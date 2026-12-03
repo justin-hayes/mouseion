@@ -880,7 +880,7 @@ article.narrow {
 }
 
 /* Keep short later pages scrollable to their results summary after a page swap. */
-#vocabulary-browse-results:has(nav[aria-label="Word pages"]) {
+#vocabulary-browse-results:has(nav[aria-label="Word pages"] a) {
   min-height: 100vh;
 }
 

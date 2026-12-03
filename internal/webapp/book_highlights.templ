@@ -1,55 +1,55 @@
 package webapp
 
-// BookHighlights lists the Book's Highlights: those found in the Book's text in
-// reading order, then the rest by time, each with the reason it could not be
-// found. Each is a passage the learner marked in KOReader for one of the Book's
-// linked documents, shown as a quotation with its note, chapter, Device and date. It shows nothing when the
-// Book has none. A Highlight is a signal only: nothing here changes Study. A
-// page past the last one says so and links back; a failed read says so in place
-// of the list.
+// BookHighlights lists the Book's Highlights as quote cards: those found in the
+// Book's text in reading order, then the rest by time, each with the reason it
+// could not be found. Each is a passage the learner marked in KOReader for one
+// of the Book's linked documents, quoted with its note, chapter, Device and
+// local date. It shows nothing when the Book has none. A Highlight is a signal
+// only: nothing here changes Study. A page past the last one says so and links
+// back; a failed read says so in place of the list.
 templ BookHighlights(view bookHighlightsView) {
 	if view.Failed {
-		<section id="book-detail-highlights" class="reading-note book-highlights" aria-labelledby="book-detail-highlights-heading">
-			<h2 id="book-detail-highlights-heading">Highlights</h2>
+		<section id="book-detail-highlights" class="book-quotes book-highlights" aria-labelledby="book-detail-highlights-heading">
+			<h2 id="book-detail-highlights-heading" class="book-card__title">Highlights</h2>
 			<p role="alert">The Highlights could not be loaded. The rest of this Book is unaffected; reload the page to try again.</p>
 		</section>
 	} else if len(view.Page.Highlights) > 0 || view.Number > 1 {
-		<section id="book-detail-highlights" class="reading-note book-highlights" aria-labelledby="book-detail-highlights-heading">
-			<h2 id="book-detail-highlights-heading">Highlights</h2>
+		<section id="book-detail-highlights" class="book-quotes book-highlights" aria-labelledby="book-detail-highlights-heading">
+			<h2 id="book-detail-highlights-heading" class="book-card__title">Highlights</h2>
 			if len(view.Page.Highlights) == 0 {
 				<p>There are no Highlights on this page. <a href={ templ.SafeURL(bookHighlightsPageURL(view.BookID, 1)) }>Back to the first page</a></p>
 			}
-			<ol class="reading-position__links">
+			<ol class="book-quotes__list">
 				for _, highlight := range view.Page.Highlights {
 					<li data-highlight>
-						<blockquote class="reading-text" data-highlight-text>{ highlight.Text }</blockquote>
+						<blockquote class="book-quote__text" lang={ view.StudyLanguage } data-highlight-text>{ highlight.Text }</blockquote>
 						if highlight.Note != "" {
-							<p data-highlight-note>Note: { highlight.Note }</p>
+							<p class="book-quote__note" data-highlight-note>Note: { highlight.Note }</p>
 						}
 						if !highlight.Resolution.Resolved {
-							<p class="metadata" data-highlight-unresolved>{ highlightUnresolvedText(highlight.Resolution) }</p>
+							<p class="book-quote__meta" data-highlight-unresolved>{ highlightUnresolvedText(highlight.Resolution) }</p>
 						}
-						if highlight.Study != nil && !highlight.Study.Unavailable && view.StudyLanguage != "" {
-							<p><a data-highlight-study href={ templ.SafeURL(highlightStudyURL(view.StudyLanguage, view.BookID, view.Number, highlight.Resolution, *highlight.Study)) }>Study this sentence</a></p>
-						}
-						<span class="metadata">
+						<p class="book-quote__meta">
 							if highlight.Chapter != "" {
 								<span data-highlight-chapter>{ highlight.Chapter }</span>
 								·
 							}
 							{ highlight.DeviceName }
-							· <time datetime={ highlight.CreatedAt.UTC().Format("2006-01-02") }>{ highlight.CreatedAt.UTC().Format("January 2, 2006") }</time>
-						</span>
+							· <time datetime={ highlight.CreatedAt.UTC().Format("2006-01-02") } title={ localDateTime(highlight.CreatedAt) }>{ localShortDate(highlight.CreatedAt) }</time>
+						</p>
+						if highlight.Study != nil && !highlight.Study.Unavailable && view.StudyLanguage != "" {
+							<p class="book-quote__action"><a data-highlight-study href={ templ.SafeURL(highlightStudyURL(view.StudyLanguage, view.BookID, view.Number, highlight.Resolution, *highlight.Study)) }>Study this sentence</a></p>
+						}
 					</li>
 				}
 			</ol>
 			if view.Number > 1 || view.Page.More {
-				<nav aria-label="Highlight pages">
+				<nav class="book-pager" aria-label="Highlight pages">
 					if view.Number > 1 {
-						<a class="btn btn-outline" href={ templ.SafeURL(bookHighlightsPageURL(view.BookID, view.Number-1)) }>Previous</a>
+						<a class="button--outline" href={ templ.SafeURL(bookHighlightsPageURL(view.BookID, view.Number-1)) }>Previous</a>
 					}
 					if view.Page.More {
-						<a class="btn btn-outline" href={ templ.SafeURL(bookHighlightsPageURL(view.BookID, view.Number+1)) }>Next</a>
+						<a class="button--outline" href={ templ.SafeURL(bookHighlightsPageURL(view.BookID, view.Number+1)) }>Next</a>
 					}
 				</nav>
 			}

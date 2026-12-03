@@ -85,9 +85,13 @@ per study language), showing the others in neutral title order.
    plugin has sent Page visits for its linked documents (the sum of their
    durations as hours and minutes, also for a Previously read Book, nothing when
    there are none; see [Devices](devices.md)) with the Book's **Reading days**
-   (below), and lists the Book's words in a read-only list of the Book's words by
-   Study state ([Vocabulary Browse and
-   Concordance](vocabulary-browse-and-concordance.md)). `/reading?reading={bookID}`,
+   (below), and lists the Book's words in a read-only table of the Book's words by
+   Study state, which a Study state filter can narrow ([Vocabulary Browse and
+   Concordance](vocabulary-browse-and-concordance.md)). A Book the Reading feed
+   lists (one with a Library file) says it is read in KOReader and arrives
+   through the reading feed; while its pushed file is still being acquired it
+   says it is not available for e-readers yet, and any other Book says nothing
+   about e-readers. There is no in-app reader. `/reading?reading={bookID}`,
    an address of the retired working desk, goes to that Book's detail page, and
    the former `/library` address redirects to Reading.
 9. **Remove from Reading** is the opposite of Add: it ends membership without

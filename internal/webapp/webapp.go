@@ -181,6 +181,9 @@ type StoreDependencies struct {
 	// Encounters reads how many times the learner met each word while reading
 	// the Book, from its linked Read spans.
 	Encounters BookEncountersStore
+	// ReadingFeed tells whether the Reading feed serves a Book, for Book
+	// detail's KOReader hint.
+	ReadingFeed BookReadingFeedStore
 }
 
 // BookAnalysisExportStore streams a Book's published analysis for its CoNLL-U

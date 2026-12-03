@@ -19,13 +19,14 @@ const (
 	originKeyPage     = "from_page"
 	originKeyRow      = "from_row"
 	originKeyRevision = "from_rev"
+	originKeyState    = "from_state"
 
 	// maxOriginValueLength bounds every carried value so a hand-built link cannot
 	// inflate each page and form that propagates it.
 	maxOriginValueLength = 512
 )
 
-var originKeys = []string{originKeyBook, originKeyPrefix, originKeyPage, originKeyRow, originKeyRevision}
+var originKeys = []string{originKeyBook, originKeyPrefix, originKeyPage, originKeyRow, originKeyRevision, originKeyState}
 
 // browseOrigin names the Current reading Book, the applied Browse controls, the
 // row the learner left from, and the live Browse evidence revision at that time.
@@ -37,6 +38,8 @@ type browseOrigin struct {
 	Page     int
 	Row      string
 	Revision string
+	// State is the applied Study state filter, empty for every state.
+	State string
 }
 
 // Active reports whether this origin names a Book. A direct
@@ -59,6 +62,10 @@ func parseBrowseOrigin(values url.Values) browseOrigin {
 	origin := browseOrigin{
 		BookID: strings.TrimSpace(values.Get(originKeyBook)),
 		Prefix: values.Get(originKeyPrefix), Row: values.Get(originKeyRow), Revision: values.Get(originKeyRevision), Page: 1,
+		State: values.Get(originKeyState),
+	}
+	if _, ok := bookWordStateFilterOf(origin.State); !ok {
+		return browseOrigin{}
 	}
 	if raw := values.Get(originKeyPage); raw != "" {
 		page, err := strconv.Atoi(raw)
@@ -92,6 +99,9 @@ func (o browseOrigin) Values() url.Values {
 	if o.Revision != "" {
 		values.Set(originKeyRevision, o.Revision)
 	}
+	if o.State != "" {
+		values.Set(originKeyState, o.State)
+	}
 	return values
 }
 
@@ -112,10 +122,10 @@ func (o browseOrigin) Apply(raw string) string {
 }
 
 // ReturnURL is Back to book vocabulary: the Book's detail page at the prefix,
-// page, evidence revision and row the learner left from. The page revalidates
-// the evidence revision before showing anything.
+// Study state filter, page, evidence revision and row the learner left from.
+// The page revalidates the evidence revision before showing anything.
 func (o browseOrigin) ReturnURL() string {
-	return bookWordsURL(o.BookID, max(o.Page, 1), o.Prefix, o.Revision, o.Row)
+	return bookWordsURL(o.BookID, bookWordsFilter{Prefix: o.Prefix, State: o.State}, max(o.Page, 1), o.Revision, o.Row)
 }
 
 // browseRowKey identifies a Browse row by its effective identity. The lexical

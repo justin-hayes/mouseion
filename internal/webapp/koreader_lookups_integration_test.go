@@ -174,12 +174,13 @@ func TestKoreaderLookupsAppearOnBookDetailThroughAnAutomaticLink(t *testing.T) {
 
 	detail := s.aliceDetail(t, "")
 	assert.Contains(t, detail, `id="book-detail-lookups"`)
-	assert.Contains(t, detail, "Habe nun, ach! <strong>Gelehrten</strong> und bin so klug")
-	assert.Contains(t, detail, "Word: Gelehrte", "the word is shown when it differs from the selection")
-	assert.Contains(t, detail, "mit heißem <strong>Bemühn</strong> Da steh ich nun")
-	assert.NotContains(t, detail, "Word: Bemühn")
+	assert.Contains(t, detail, "Habe nun, ach! <mark>Gelehrten</mark> und bin so klug")
+	assert.Contains(t, detail, "data-lookup-word>Gelehrte<", "the card is headed by the word looked up")
+	assert.Contains(t, detail, "mit heißem <mark>Bemühn</mark> Da steh ich nun")
+	assert.Contains(t, detail, "data-lookup-word>Bemühn<")
 	assert.Contains(t, detail, "Palma")
-	assert.Contains(t, detail, `<time datetime="2026-09-21">September 21, 2026</time>`, "the date")
+	assert.Contains(t, detail, `<time datetime="2026-09-21"`, "the date")
+	assert.Contains(t, detail, `>Sep 21, 2026</time>`, "the local date")
 	assert.Less(t, strings.Index(detail, "Bemühn"), strings.Index(detail, "Gelehrten"), "newest first")
 	assert.NotContains(t, getAs(t, s.h, bookDetailURL(s.bobBook.ID), s.bobCookies).Body.String(), "Gelehrten")
 }
@@ -210,7 +211,7 @@ func TestKoreaderLookupsOfARevokedDeviceAreKept(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, status, "a revoked Device can no longer send")
 	detail := s.aliceDetail(t, "")
 
-	assert.Contains(t, detail, "<strong>Haus</strong>")
+	assert.Contains(t, detail, "<mark>Haus</mark>")
 	assert.Contains(t, detail, "Palma")
 }
 
@@ -226,7 +227,7 @@ func TestKoreaderLookupsAreTheOwnersOwn(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, status)
 	assert.JSONEq(t, `{"accepted":1,"duplicates":0}`, body, "another learner's identical Lookup is not a duplicate")
-	assert.Equal(t, 1, strings.Count(s.aliceDetail(t, ""), "<strong>Haus</strong>"))
+	assert.Equal(t, 1, strings.Count(s.aliceDetail(t, ""), "<mark>Haus</mark>"))
 	assert.NotContains(t, getAs(t, s.h, bookDetailURL(s.bobBook.ID), s.bobCookies).Body.String(), "book-detail-lookups", "Bob's Book has no link, so it lists none")
 }
 
@@ -242,15 +243,15 @@ func TestBookDetailPagesTheLookups(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, body)
 
 	first := s.aliceDetail(t, "")
-	assert.Contains(t, first, "<strong>w22</strong>")
-	assert.NotContains(t, first, "<strong>w02</strong>")
+	assert.Contains(t, first, "<mark>w22</mark>")
+	assert.NotContains(t, first, "<mark>w02</mark>")
 	assert.Contains(t, first, "?lookups=2#book-detail-lookups")
 	assert.NotContains(t, first, ">Previous<")
 
 	second := s.aliceDetail(t, "?lookups=2")
-	assert.Contains(t, second, "<strong>w02</strong>")
-	assert.Contains(t, second, "<strong>w00</strong>")
-	assert.NotContains(t, second, "<strong>w22</strong>")
+	assert.Contains(t, second, "<mark>w02</mark>")
+	assert.Contains(t, second, "<mark>w00</mark>")
+	assert.NotContains(t, second, "<mark>w22</mark>")
 	assert.Contains(t, second, ">Previous<")
 	assert.NotContains(t, second, ">Next<")
 }

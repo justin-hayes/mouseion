@@ -17,18 +17,18 @@ test('Book detail lists the Book Lookups newest first with the text emphasised i
   const items = section.locator('li[data-lookup]');
   await expect(items).toHaveCount(20);
 
-  // The newest has no selection, so its word is emphasised and not repeated.
+  // The newest has no selection, so its word is marked in the passage and heads the card.
   const newest = items.first();
-  await expect(newest.locator('strong')).toHaveText('Gelehrte');
-  await expect(newest.locator('[data-lookup-word]')).toHaveCount(0);
+  await expect(newest.locator('mark')).toHaveText('Gelehrte');
+  await expect(newest.locator('[data-lookup-word]')).toHaveText('Gelehrte');
   await expect(newest).toContainText('Fixture Boox');
   await expect(newest.locator('time')).toBeVisible();
   await expect(newest).toContainText('und bin so klug als wie zuvor.');
 
-  // The others emphasise the selection and show the word it differs from.
+  // The others mark the selection and are headed by the word looked up.
   const second = items.nth(1);
-  await expect(second.locator('strong')).toHaveText('Wörter01');
-  await expect(second.locator('[data-lookup-word]')).toHaveText('Word: Wort01');
+  await expect(second.locator('mark')).toHaveText('Wörter01');
+  await expect(second.locator('[data-lookup-word]')).toHaveText('Wort01');
 
   // An unbroken run of context wraps inside the list instead of scrolling the page.
   await expect(second).toContainText('Donaudampfschifffahrt'.repeat(20));
@@ -42,7 +42,7 @@ test('Book detail shows a resolved Lookup as its word and sentence, and an unres
 
   // Resolved to a word: the sentence with the surface emphasised, and the word linked as the word list links it.
   const resolved = items.nth(2);
-  await expect(resolved.locator('[data-lookup-sentence] strong')).toHaveText('Theologie');
+  await expect(resolved.locator('[data-lookup-sentence] mark')).toHaveText('Theologie');
   await expect(resolved).toContainText('durchaus studiert, mit heißem Bemühn und bin so klug als wie zuvor.');
   const word = resolved.locator('[data-lookup-resolved-word] a');
   await expect(word).toHaveText('Theologie');
@@ -50,13 +50,13 @@ test('Book detail shows a resolved Lookup as its word and sentence, and an unres
 
   // Resolved to an occurrence that is no word.
   const noWord = items.nth(3);
-  await expect(noWord.locator('[data-lookup-sentence] strong')).toHaveText('Wittenberg');
+  await expect(noWord.locator('[data-lookup-sentence] mark')).toHaveText('Wittenberg');
   await expect(noWord.locator('[data-lookup-no-word]')).toHaveText('no word');
   await expect(noWord.locator('[data-lookup-resolved-word]')).toHaveCount(0);
 
   // Unresolved: the raw strings stay, with the reason.
   const notFound = items.nth(4);
-  await expect(notFound.locator('strong')).toHaveText('Wörter04');
+  await expect(notFound.locator('mark')).toHaveText('Wörter04');
   await expect(notFound.locator('[data-lookup-unresolved]')).toHaveText("Not found in the Book's text");
   // Tried before the Book had text: it has text now, so it waits for the analysis.
   await expect(items.nth(5).locator('[data-lookup-unresolved]')).toHaveText("Waiting for the Book's analysis");
@@ -72,7 +72,7 @@ test('a Lookup of a Previously read Book without text says the Book needs its te
 
   const items = page.locator('#book-detail-lookups li[data-lookup]');
   await expect(items).toHaveCount(1);
-  await expect(items.first().locator('strong')).toHaveText('Sommer');
+  await expect(items.first().locator('mark')).toHaveText('Sommer');
   await expect(items.first().locator('[data-lookup-unresolved]')).toHaveText("Needs the Book's text: add it to To Read");
   await expectNoPageOverflow(page, 'the unresolved Lookup fits the viewport');
 });
@@ -88,7 +88,7 @@ test('Book detail pages the Lookups', async ({ page }) => {
   await expect(page).toHaveURL(/\?lookups=2#book-detail-lookups$/);
   const items = page.locator('#book-detail-lookups li[data-lookup]');
   await expect(items).toHaveCount(2);
-  await expect(items.last().locator('strong')).toHaveText('Wörter21');
+  await expect(items.last().locator('mark')).toHaveText('Wörter21');
   await expect(page.locator('#book-detail-lookups').getByRole('link', { name: 'Next' })).toHaveCount(0);
 
   await page.locator('#book-detail-lookups').getByRole('link', { name: 'Previous' }).click();

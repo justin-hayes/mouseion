@@ -72,7 +72,7 @@ func TestAmbiguousDocumentListsAndResolvesToAChosenCandidate(t *testing.T) {
 			require.Equal(t, refusal.status, refusal.post().Code)
 		})
 	}
-	assert.NotContains(t, getAs(t, s.h, bookDetailURL(second.ID), s.aliceCookies).Body.String(), "<strong>42%</strong>", "no report while ambiguous")
+	assert.NotContains(t, getAs(t, s.h, bookDetailURL(second.ID), s.aliceCookies).Body.String(), `data-reading-position="42">42%<`, "no report while ambiguous")
 	noBook := s.resolve(t, "", s.aliceCSRF, s.aliceCookies)
 	require.Equal(t, http.StatusSeeOther, noBook.Code)
 	assert.Contains(t, getAs(t, s.h, noBook.Header().Get("Location"), s.aliceCookies).Body.String(), documentNoBookChosen)
@@ -84,7 +84,7 @@ func TestAmbiguousDocumentListsAndResolvesToAChosenCandidate(t *testing.T) {
 	assert.Contains(t, page, documentLinkedNotice)
 	assert.NotContains(t, page, "This document matches several of your Books")
 	detail := getAs(t, s.h, bookDetailURL(second.ID), s.aliceCookies).Body.String()
-	assert.Contains(t, detail, "<strong>42%</strong>")
+	assert.Contains(t, detail, `data-reading-position="42">42%<`)
 	var how string
 	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT how FROM document_links WHERE owner_id=$1 AND document_digest=$2`, s.alice.ID, unlinkedTitledDigest).Scan(&how))
 	assert.Equal(t, "confirmed", how)

@@ -74,7 +74,7 @@ func TestKosyncPushesWithinFiveMinutesLeaveOneReport(t *testing.T) {
 	push("second", "0.2")
 	push("third", "0.3")
 	assert.Equal(t, []string{"third"}, progresses(), "one report holds the last push")
-	assert.Contains(t, getAs(t, h, bookDetailURL(book.ID), cookies).Body.String(), "<strong>30%</strong>")
+	assert.Contains(t, getAs(t, h, bookDetailURL(book.ID), cookies).Body.String(), `data-reading-position="30">30%<`)
 	pulled := kosyncRequest(t, h, http.MethodGet, "/kosync/syncs/progress/"+kosyncDocument, username, key, "")
 	require.Equal(t, http.StatusOK, pulled.Code)
 	assert.Contains(t, pulled.Body.String(), `"progress":"third"`)
@@ -86,5 +86,5 @@ func TestKosyncPushesWithinFiveMinutesLeaveOneReport(t *testing.T) {
 	require.NoError(t, err)
 	push("fourth", "0.4")
 	assert.Equal(t, []string{"third", "fourth"}, progresses(), "a push after the window adds a second report")
-	assert.Contains(t, getAs(t, h, bookDetailURL(book.ID), cookies).Body.String(), "<strong>40%</strong>")
+	assert.Contains(t, getAs(t, h, bookDetailURL(book.ID), cookies).Body.String(), `data-reading-position="40">40%<`)
 }

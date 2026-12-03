@@ -61,7 +61,7 @@ func TestAPreviouslyReadBookWithADevicePositionAndNoTextShowsNoNeedsTextHint(t *
 
 	page := s.pageOf(t, book, s.aliceCookies)
 	t.Run("the position shows", func(t *testing.T) {
-		require.Contains(t, page, "<strong>43%</strong>")
+		require.Contains(t, page, `data-reading-position="43">43%<`)
 	})
 	t.Run("the retired hint is gone", func(t *testing.T) {
 		require.NotContains(t, page, "data-needs-book-text")

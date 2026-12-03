@@ -101,12 +101,19 @@ test.describe('native WebKit smoke journey', () => {
       await page.goto('/de/reading');
       await chooseStudyLanguage(page, 'de', true);
       await page.goto('/books/fixture-book');
-      const prefix = page.getByRole('searchbox', { name: 'Canonical lemma prefix' });
-      await expect(prefix).toHaveClass(/\binput\b/);
+      const prefix = page.getByRole('searchbox', { name: 'Lemma starts with' });
       await prefix.fill('haus');
       await prefix.press('Enter');
       await expect(page).toHaveURL(/\/books\/fixture-book\?q=haus/);
       await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+      // The native Study state select applies with Search, and a compact row opens with its native disclosure.
+      await page.getByRole('combobox', { name: 'Study state' }).selectOption('mature');
+      await page.getByRole('button', { name: 'Search', exact: true }).click();
+      await expect(page).toHaveURL(/state=mature/);
+      const row = page.locator('tr[data-book-word]').first();
+      await expect(row.locator('.book-word__pos-chip')).toBeHidden();
+      await row.locator('details[data-book-word-toggle] > summary').click();
+      await expect(row.locator('.book-word__pos-chip')).toBeVisible();
       await expectNoHorizontalOverflow(page);
     } finally {
       await context.close();

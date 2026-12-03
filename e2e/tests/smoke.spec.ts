@@ -784,7 +784,8 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
   test('a metadata-only Book has a detail page with its Book language', async ({ page }) => {
     const response = await page.goto('/books/fixture-metadata-only');
     expect(response?.status()).toBe(200);
-    await expect(page.locator('[data-book-language]')).toContainText('de');
+    await expect(page.locator('[data-book-language]')).toHaveAttribute('data-book-language', 'de');
+    await expect(page.locator('[data-book-language]')).toHaveText('German');
     await expect(page.locator('#book-detail-analysis')).toBeVisible();
 
     await page.goto('/de/reading');
@@ -843,9 +844,10 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
     await expect(page.getByText('Route evidence pending').first()).toBeVisible();
     await expect(page.getByRole('region', { name: 'Reading coverage forecast' })).toHaveCount(0);
     await page.goto('/books/fixture-book');
-    await expect(page.getByRole('heading', { name: 'Words', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Words in this book', exact: true })).toBeVisible();
     await expect(page.locator('form.vocabulary-language-picker')).toHaveCount(0);
-    await expect(page.getByText(/study language.*de/)).toBeVisible();
+    // The words are in the Book's own language, named on its title page.
+    await expect(page.locator('[data-book-language="de"]')).toHaveText('German');
     await expect(page.getByRole('heading', { name: 'Known vocabulary', exact: true })).toHaveCount(0);
     await expect(page.getByRole('table', { name: 'Words by Study state' }).getByRole('row')).toHaveCount(4);
     await page.goto('/de/reading');

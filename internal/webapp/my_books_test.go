@@ -116,7 +116,7 @@ func TestMyBookMarginEvidenceUsesOnlyPresentCurrentEvidence(t *testing.T) {
 		{name: "stale", book: domain.MyBook{Acquired: &domain.SourceMaterialSummary{Signals: testStale}}, want: "Analysis out of date."},
 		{name: "unavailable", book: domain.MyBook{Acquired: &domain.SourceMaterialSummary{Signals: testNoContent}}, want: "Content unavailable."},
 		{name: "not analysed", book: domain.MyBook{Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ContentRevisionID: "revision", ContentSnapshotID: "snapshot"}, Signals: testNotAnalyzed}}, want: "Not analysed yet."},
-		{name: "coverage with next band gap", book: domain.MyBook{Acquired: &domain.SourceMaterialSummary{Signals: testAnalyzed}, CoverageMatureTokens: 974, CoverageTotalTokens: 1000}, want: "97.4% of running words Mature. 16 more words to reach 99%. 97.4% with words in study.", omit: "ready"},
+		{name: "coverage with next band gap", book: domain.MyBook{Acquired: &domain.SourceMaterialSummary{Signals: testAnalyzed}, CoverageMatureTokens: 974, CoverageTotalTokens: 1000}, omit: "with words in study"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -596,7 +596,7 @@ func TestMyBookRowShowsReadyCoverageAsFigures(t *testing.T) {
 	)
 	assert.NotContains(t, html, "library-book__evidence", "ready coverage is figures, not an evidence sentence")
 	assert.NotContains(t, html, "of running words Mature")
-	assert.Equal(t, "97.4% of running words Mature. 16 more words to reach 99%. 98.1% with words in study.", myBookMarginEvidence(book, time.Time{}), "Book detail keeps the sentence")
+	assert.Empty(t, myBookMarginEvidence(book, time.Time{}), "ready coverage is figures on Book detail too, never a sentence")
 }
 
 func TestMyBookRowWithoutCoverageShowsNoFigures(t *testing.T) {

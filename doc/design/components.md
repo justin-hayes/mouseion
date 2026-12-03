@@ -48,15 +48,18 @@ markup.
 | `PageHeader`      | Establish the page goal, context, and highest-priority action              | Optional description, status, and actions         | My Books, Catalog, Jobs, Study, Vocabulary |
 | `Breadcrumb`      | Return from a nested resource to its parent context                        | One parent link in the focused-task/Job workflow | Catalog source management and Classical catalog work |
 | `StatusBadge`     | Compactly identify a resource state                                        | Neutral, information, success, warning, danger    | Book detail, Catalog, and Jobs                  |
-| `StatusPill` | Name a Book's state in one or two words with a dot in its state group's colour (Lesepult) | Blue, green, neutral, amber, red, grey | Reading rows (the Reading status) |
+| `StatusPill` | Name a Book's state in one or two words with a dot in its state group's colour (Lesepult) | Blue, green, neutral, amber, red, grey | Reading rows and the Book page title (the Reading status) |
 | `Feedback`        | Explain a result, degraded state, or blocking error                        | Information, success, warning, error              | Book detail, My Books, Catalog, Jobs, Vocabulary         |
 | `EmptyState`      | Explain why a collection is empty and the next useful action               | With or without an action                         | My Books, Catalog, Jobs, Vocabulary                      |
-| `ResourceCard`    | Group one resource's identity, metadata, status, and action                | Content-defined; not a generic marketing card     | Book detail summary and My Books' current Book (page markup using the `resource-card` class) |
+| `ResourceCard`    | Group one resource's identity, metadata, status, and action                | Content-defined; not a generic marketing card     | My Books' current Book (page markup using the `resource-card` class) |
 | `ActionGroup`     | Keep peer actions together while preserving reading order                  | Primary, secondary, and consequential children    | Jobs, Catalog, and Classical catalog                     |
-| `ResponsiveTable` | Contain tabular overflow without creating page-level horizontal scrolling  | Labeled focusable region                          | Book detail, Classical catalog, Vocabulary, and Jobs     |
+| `ResponsiveTable` | Contain tabular overflow without creating page-level horizontal scrolling  | Labeled focusable region                          | Classical catalog, Vocabulary, and Jobs (the Book page's word table follows the same rules in its own markup) |
 | `AsyncStatus`     | Present one live asynchronous operation with progress and recovery actions | Busy or settled; optional progress                | Analysis status on Jobs                  |
 | `Confirmation`    | Reveal consequences before submitting a consequential server action        | Neutral or danger; copy remains workflow-specific | My Books and analysis or source-structure updates |
-| `ComprehensionBar` | Show how much of one Book the learner can read: Mature, then In study, the rest empty, with its figures | Ready only; updating and unavailable counts show no bar | Current reading hero on Reading |
+| `ComprehensionBar` | Show how much of one Book the learner can read: Mature, then In study, the rest empty, with its figures | Ready only; updating and unavailable counts show no bar | Current reading hero on Reading; the Book page's key figures reuse its Mature and In study shares |
+| Key-figure strip | A Book's few real figures side by side in one bordered strip (Lesepult) | Present figures only; 2 × 2 on compact screens | Book page |
+| Quote card | One passage from a Book with what it is about beside it (Lesepult) | Lookup (word beside the passage, marked text) or Highlight (passage, note, chapter) | Book page Lookups and Highlights |
+| Word table | A Book's words by Study state with a state filter; one-line rows that expand on compact screens (Lesepult) | All states or one state; collapsed or expanded row | Book page |
 | Row actions menu | Hold a row's less common actions behind one 44px icon button (Lesepult) | Closed or open; destructive items as red text | Reading rows |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books/read-only | Per-language pages only: My Books, Study, Vocabulary |
 
@@ -66,13 +69,9 @@ Vocabulary has one view, Concordance, under a compact 25px “Vocabulary”
 heading with no peer-view links; do not repeat a larger view title above its
 primary task.
 
-Browse, on Reading's working desk for the current Book, uses the shared `.input` search field and `.btn` actions for
-search and paging. The include-all checkbox remains native; its glyph stays
-compact while its associated label provides a 44px-or-larger click target. The
-default Known, Reserved, and prepared-Book-deck exclusions remain visible next
-to the include-all control, and applied search context stays with the results.
-Do not add select, radio, or textarea component styles to this workflow: they
-are not used here.
+Browse is the Book page's word table (see Book page below): a Lemma starts
+with field and a native Study state `select`, with a Search button that applies
+both without JavaScript, and Previous and Next paging links.
 
 The application shell is one top bar at every width, one shared partial
 (`siteHeader` in `internal/webapp/site_header.templ`) on every page. Its
@@ -1027,6 +1026,66 @@ and “Review updates”. `MyBooksFilter` is a segmented control of links with
 `aria-current="page"` on the chosen one, 44px tall (the artboard's 36px grows
 to the touch target), on `--fill` with the chosen segment raised on
 `--surface`. Reference: `designs/ReadingAttention.dc.html`.
+
+### Book page (Lesepult)
+
+**Answers:** Where am I in this Book, how much of it can I read, where was it
+hard, which of its words do I know, and is its analysis in order?
+
+Templates: `internal/webapp/book_detail.templ` (title page, key figures, What
+you've read, Analysis, word table), `book_lookups.templ`,
+`book_highlights.templ`, `book_reading_time.templ`, and `DocumentLinksList` in
+`reading_position.templ`; styles in `internal/webapp/styles/book.css`; the
+optional enhancements in `static/book.js`. Design:
+`doc/design/redesign/designs/Book.dc.html` and `BookMobile.dc.html`.
+
+- **Breadcrumb.** "Reading / <title>"; on compact screens only a back arrow
+  and "Reading", a 44px target.
+- **Title page.** Cover, the Reading status `StatusPill` and the Book language
+  by its English name in a neutral chip, the Literata title (52px, 30px
+  compact) and author, then one muted line: "Pushed from <library> on <local
+  date>" and the KOReader hint. The hint follows the Reading feed: "Read it in
+  KOReader; it arrives through the reading feed" (linking to the Devices
+  page's Reading feed) only for a Book with a current Library file, "Not
+  available for e-readers yet" while a pushed file is acquired, and nothing for
+  any other Book. There is no Open book action. **Boost this Book** is the one
+  primary action (46px; full width on compact screens) with its one-line
+  explanation and the active Boosts.
+- **Key-figure strip.** One bordered strip of cells on `--line` with 1px gaps:
+  Reading position (percentage, chapter, Device and age, or "No position
+  yet", which is not 0%), Reading time ("on N days"), Mature (`--mature`, "N of
+  M occurrences") and In study (`--in-study-text`, the share in study but not
+  yet Mature, with the words missing to the next band). A figure the Book does
+  not have is left out; coverage that is not ready shows no figures and the
+  Analysis card says "Coverage updating." Values are 28px tabular (22px
+  compact).
+- **What you've read.** One row of cells, one per selected unit, filled from
+  the bottom in `--ink-blue` by the unit's share on `--track`; the row is an
+  image whose name lists the read units with their shares and counts the
+  rest. Under it the first and last unit's titles, the three units read most
+  recently, every unit behind "All N sections", the sentence the Reading
+  position is anchored to, and the unplaced Read spans line.
+- **Quote cards.** A Lookup card puts the word (Literata 21px, linked to its
+  Concordance when resolved) and "<Device> · <local date>" beside the passage
+  in Literata with the looked-up text in a `<mark>` on `--in-study-tint`; a
+  Highlight card is the passage, its note, chapter, Device and date. On compact
+  screens the word sits above the passage.
+- **Word table.** Columns Lemma, Part of speech, In this book, All books and
+  Study state (a dot in the state's colour, the word beside it). The filter is
+  a plain GET form; choosing a state applies it at once with JavaScript, and
+  htmx swaps only the results, pushes the address and focuses the results
+  heading. Below 768px the table keeps its semantics through explicit ARIA
+  roles while each row becomes one line (lemma, "N×", the state dot, a 44px
+  chevron); a tap on the row, or its native disclosure without JavaScript,
+  expands it to show the state, part of speech, all-books count and Restore.
+- **Side column.** Reading time (short local dates with bars against the
+  longest day on the page, "A day starts at 5:00 Berlin time"), Linked
+  documents (digest shortened to its first and last eight characters, Device,
+  how linked, last push; Unlink on links made by the learner), and Analysis
+  (the evidence sentence with a dot: red when the Book needs action, blue while
+  a job runs, green once analysed; recovery, updates and the CoNLL-U download;
+  codes and UTC times only behind **Technical details**). On compact screens
+  the side column follows the main column.
 
 ### Row actions menu
 

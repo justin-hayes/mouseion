@@ -1,63 +1,54 @@
 package webapp
 
-import "strconv"
-
-// BookReadingTime shows the Book's Reading time: the time KOReader's Page
-// visits add up to over the Book's linked documents, as hours and minutes. It
-// shows nothing when the Book has no Page visits. Reading time is a signal
-// only: nothing here changes Study. A failed read says so in place of the time.
+// BookReadingTime is Book detail's Reading time card: the Book's Reading days,
+// newest first, each with a bar against the longest day on the page and its
+// time in hours and minutes, and when the last day was. The total sits in the
+// key figures. It shows nothing when the Book has no Page visits. Reading time
+// is a signal only: nothing here changes Study. A failed read says so in place
+// of the days.
 templ BookReadingTime(view bookReadingTimeView) {
 	if view.Failed {
-		<section id="book-detail-reading-time" class="reading-note book-reading-time" aria-labelledby="book-detail-reading-time-heading">
-			<h2 id="book-detail-reading-time-heading">Reading time</h2>
+		<section id="book-detail-reading-time" class="book-card book-side-card" aria-labelledby="book-detail-reading-time-heading">
+			<h2 id="book-detail-reading-time-heading" class="book-side-card__title">Reading time</h2>
 			<p role="alert">The Reading time could not be loaded. The rest of this Book is unaffected; reload the page to try again.</p>
 		</section>
 	} else if view.Time.Visits > 0 {
-		<section id="book-detail-reading-time" class="reading-note book-reading-time" aria-labelledby="book-detail-reading-time-heading">
-			<h2 id="book-detail-reading-time-heading">Reading time</h2>
-			<p>
-				You have read this Book for
-				<strong><time data-reading-time-total datetime={ readingDurationISO(view.Time.Total) }>{ readingDuration(view.Time.Total) }</time></strong>
-				on KOReader.
-			</p>
+		<section id="book-detail-reading-time" class="book-card book-side-card" aria-labelledby="book-detail-reading-time-heading">
+			<h2 id="book-detail-reading-time-heading" class="book-side-card__title">Reading time</h2>
 			if view.DaysFailed {
 				<p role="alert">The Reading days could not be loaded. Reload the page to try again.</p>
-			}
-			if view.Days.Count > 0 {
-				<p>
-					You read it on <strong data-reading-days-count>{ strconv.Itoa(view.Days.Count) }</strong>
-					if view.Days.Count == 1 {
-						day,
-					} else {
-						days,
-					}
-					the last on <time data-reading-days-last datetime={ view.Days.Last }>{ readingDayDate(view.Days.Last) }</time>.
-					A day starts at 5:00 Berlin time.
-				</p>
 			}
 			if len(view.Days.Days) == 0 && view.Number > 1 {
 				<p>There are no Reading days on this page. <a href={ templ.SafeURL(bookReadingDaysPageURL(view.BookID, 1)) }>Back to the first page</a></p>
 			}
 			if len(view.Days.Days) > 0 {
-				<ol class="reading-position__links" data-reading-days>
+				<ol class="book-days" data-reading-days>
 					for _, day := range view.Days.Days {
-						<li data-reading-day>
-							<time datetime={ day.Day }>{ readingDayDate(day.Day) }</time>
-							· <time data-reading-day-total datetime={ readingDurationISO(day.Total) }>{ readingDuration(day.Total) }</time>
+						<li class="book-day" data-reading-day>
+							<time class="book-day__date" datetime={ day.Day }>{ bookReadingDayLabel(day.Day) }</time>
+							<span class="book-day__bar" aria-hidden="true"><span class="book-day__fill" style={ bookReadingDayWidth(view.Days.Days, day) }></span></span>
+							<time class="book-day__total numeric" data-reading-day-total datetime={ readingDurationISO(day.Total) }>{ readingDuration(day.Total) }</time>
 						</li>
 					}
 				</ol>
 			}
 			if view.Number > 1 || view.Days.More {
-				<nav aria-label="Reading day pages">
+				<nav class="book-pager" aria-label="Reading day pages">
 					if view.Number > 1 {
-						<a class="btn btn-outline" href={ templ.SafeURL(bookReadingDaysPageURL(view.BookID, view.Number-1)) }>Previous</a>
+						<a class="button--outline" href={ templ.SafeURL(bookReadingDaysPageURL(view.BookID, view.Number-1)) }>Previous</a>
 					}
 					if view.Days.More {
-						<a class="btn btn-outline" href={ templ.SafeURL(bookReadingDaysPageURL(view.BookID, view.Number+1)) }>Next</a>
+						<a class="button--outline" href={ templ.SafeURL(bookReadingDaysPageURL(view.BookID, view.Number+1)) }>Next</a>
 					}
 				</nav>
 			}
+			<p class="book-side-card__note">
+				From KOReader.
+				if view.Days.Count > 0 {
+					Last read on <time data-reading-days-last datetime={ view.Days.Last }>{ readingDayDate(view.Days.Last) }</time>.
+				}
+				A day starts at 5:00 Berlin time.
+			</p>
 		</section>
 	}
 }

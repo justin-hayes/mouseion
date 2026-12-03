@@ -9,11 +9,12 @@ test('Book detail shows the chapter a Device position points into', async ({ pag
   await signIn(page);
   await page.goto(detail);
 
-  const summary = page.locator('#reading-position [data-reading-position]');
-  await expect(summary).toContainText('43%');
+  // The Reading position is the first key figure.
+  const summary = page.locator('#reading-position');
+  await expect(summary.locator('[data-reading-position]')).toHaveText('43%');
   await expect(summary.locator('[data-reading-chapter]')).toHaveText('Zweites Kapitel');
   // The chapter sits between the fraction and the source wording.
-  await expect(summary).toHaveText(/^43% · in Zweites Kapitel · from Palma, /);
+  expect(await summary.innerText()).toMatch(/43%\s+in Zweites Kapitel\s+from Palma, /);
 
   // The line fits every layout, compact included.
   await expect(summary).toBeVisible();
@@ -24,12 +25,14 @@ test('Book detail quotes the sentence a Device position is anchored to, shortene
   await signIn(page);
   await page.goto(detail);
 
-  const quote = page.locator('#reading-position [data-reading-sentence]');
+  const quote = page.locator('#book-detail-reading-share [data-reading-sentence]');
   // The anchored sentence is longer than the quote, so it is cut at a word with an ellipsis.
   await expect(quote).toHaveText(/^Mein Vater, mein Vater, und siehst du nicht dort Erlkönigs Töchter am düstern Ort\? Mein Sohn, .*[^ ]…$/);
   expect((await quote.innerText()).length).toBeLessThanOrEqual(160);
-  // It sits under the chapter line, in the Reading position.
-  await expect(page.locator('#reading-position [data-reading-position] + [data-reading-sentence]')).toBeVisible();
+  // It sits in What you've read, captioned as the Reading position's place.
+  const where = page.locator('#book-detail-reading-share figure.book-progress__position');
+  await expect(where.locator('figcaption')).toHaveText('Where your Reading position is');
+  await expect(where.locator('[data-reading-sentence]')).toBeVisible();
 
   for (const viewport of [{ width: 320, height: 640 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(viewport);
@@ -41,7 +44,7 @@ test('Book detail quotes the sentence a Device position is anchored to, shortene
 test('a quote holding a long unbroken word wraps on Book detail', async ({ page }) => {
   await signIn(page);
   await page.goto('/books/fixture-italian-goal');
-  await expect(page.locator('#reading-position [data-reading-sentence]')).toContainText('Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfabrikationsvorschriftenzusammenfassung');
+  await expect(page.locator('#book-detail-reading-share [data-reading-sentence]')).toContainText('Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfabrikationsvorschriftenzusammenfassung');
   for (const viewport of [{ width: 320, height: 640 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(viewport);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

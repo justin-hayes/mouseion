@@ -101,6 +101,9 @@ type VocabularyBrowseQuery struct {
 	Sort          string
 	Revision      string
 	Page          int
+	// StudyState keeps only the words in that Study state, before paging; empty
+	// keeps every word. It is a real filter: Total counts the kept words.
+	StudyState VocabularyStudyState
 }
 
 type VocabularyBrowseBook struct {

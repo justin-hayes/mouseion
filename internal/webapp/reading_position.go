@@ -33,8 +33,8 @@ func documentLinkHow(how domain.LinkHow) string {
 }
 
 // positionAge is how long before now a report was recorded: "just now" under a
-// minute, then whole minutes, hours or days, and the date after a week. A time
-// ahead of now reads as "just now".
+// minute, then whole minutes, hours or days, and the Europe/Berlin date after a
+// week. A time ahead of now reads as "just now".
 func positionAge(recordedAt, now time.Time) string {
 	age := now.Sub(recordedAt)
 	switch {
@@ -47,7 +47,7 @@ func positionAge(recordedAt, now time.Time) string {
 	case age < 7*24*time.Hour:
 		return pluralAge(int(age/(24*time.Hour)), "day")
 	}
-	return recordedAt.UTC().Format("January 2, 2006")
+	return localDate(recordedAt)
 }
 
 func pluralAge(n int, unit string) string {

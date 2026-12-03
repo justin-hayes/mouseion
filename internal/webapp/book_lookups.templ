@@ -1,73 +1,76 @@
 package webapp
 
-// BookLookups lists the Book's Lookups, newest first: each dictionary lookup
-// KOReader sent for one of the Book's linked documents, with the text looked up
-// emphasised in its context. A Lookup resolved to the word selected in the
-// Book's text shows that word, by its effective vocabulary identity, and the
-// sentence it was made in; one that is not shows its reason. It shows nothing
-// when the Book has none. A Lookup is a signal only: nothing here changes Study. A page past the last one says
-// so and links back; a failed read says so in place of the list.
-templ BookLookups(view bookLookupsView) {
+// BookLookups lists the Book's Lookups, newest first, as quote cards: each
+// dictionary lookup KOReader sent for one of the Book's linked documents, the
+// word beside the passage it was made in with the text looked up marked. A
+// Lookup resolved to the word selected in the Book's text shows that word, by
+// its effective vocabulary identity, and the sentence it was made in; one that
+// is not shows its reason. It shows nothing when the Book has none. A Lookup is
+// a signal only: nothing here changes Study. A page past the last one says so
+// and links back; a failed read says so in place of the list. Language is the
+// Book's, for the quoted text.
+templ BookLookups(view bookLookupsView, language string) {
 	if view.Failed {
-		<section id="book-detail-lookups" class="reading-note book-lookups" aria-labelledby="book-detail-lookups-heading">
-			<h2 id="book-detail-lookups-heading">Lookups</h2>
+		<section id="book-detail-lookups" class="book-quotes book-lookups" aria-labelledby="book-detail-lookups-heading">
+			<h2 id="book-detail-lookups-heading" class="book-card__title">Lookups</h2>
 			<p role="alert">The Lookups could not be loaded. The rest of this Book is unaffected; reload the page to try again.</p>
 		</section>
 	} else if len(view.Page.Lookups) > 0 || view.Number > 1 {
-		<section id="book-detail-lookups" class="reading-note book-lookups" aria-labelledby="book-detail-lookups-heading">
-			<h2 id="book-detail-lookups-heading">Lookups</h2>
+		<section id="book-detail-lookups" class="book-quotes book-lookups" aria-labelledby="book-detail-lookups-heading">
+			<h2 id="book-detail-lookups-heading" class="book-card__title">Lookups</h2>
 			if len(view.Page.Lookups) == 0 {
 				<p>There are no Lookups on this page. <a href={ templ.SafeURL(bookLookupsPageURL(view.BookID, 1)) }>Back to the first page</a></p>
 			}
-			<ol class="reading-position__links">
+			<ol class="book-quotes__list">
 				for _, lookup := range view.Page.Lookups {
 					<li data-lookup>
-						if lookup.Resolution.Resolved {
-							<span data-lookup-context data-lookup-sentence>{ lookup.Resolution.Sentence.Before }<strong>{ lookup.Resolution.Sentence.Surface }</strong>{ lookup.Resolution.Sentence.After }</span>
-							<br/>
-							if len(lookup.Resolution.Words) > 0 {
-								<span data-lookup-multiword>
-									Words:
-									for _, word := range lookup.Resolution.Words {
-										<span data-lookup-multiword-word>
-											if word.Identity != nil {
-												<a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*word.Identity)) }>{ word.Surface }</a>
-											} else {
-												{ word.Surface }
+						<div class="book-quote__head">
+							if lookup.Resolution.Resolved {
+								if len(lookup.Resolution.Words) > 0 {
+									<span class="book-quote__word" data-lookup-multiword lang={ language }>
+										for i, word := range lookup.Resolution.Words {
+											if i > 0 {
+												{ " " }
 											}
-										</span>
-									}
-								</span>
-							} else if lookup.Resolution.Identity != nil {
-								<span data-lookup-resolved-word>Word: <a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*lookup.Resolution.Identity)) }>{ lookupWordText(*lookup.Resolution.Identity) }</a></span>
+											<span data-lookup-multiword-word>
+												if word.Identity != nil {
+													<a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*word.Identity)) }>{ word.Surface }</a>
+												} else {
+													{ word.Surface }
+												}
+											</span>
+										}
+									</span>
+								} else if lookup.Resolution.Identity != nil {
+									<span class="book-quote__word" data-lookup-resolved-word lang={ language }><a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*lookup.Resolution.Identity)) }>{ lookupWordText(*lookup.Resolution.Identity) }</a></span>
+								} else {
+									<span class="book-quote__word book-quote__word--none" data-lookup-no-word>no word</span>
+								}
 							} else {
-								<span data-lookup-no-word>no word</span>
+								<span class="book-quote__word" lang={ language } data-lookup-word>{ lookupHeadWord(lookup) }</span>
 							}
-							·
+							<span class="book-quote__meta">
+								{ lookup.DeviceName } · <time datetime={ lookup.LookedUpAt.UTC().Format("2006-01-02") } title={ localDateTime(lookup.LookedUpAt) }>{ localShortDate(lookup.LookedUpAt) }</time>
+							</span>
+							if !lookup.Resolution.Resolved && lookup.Resolution.Tried {
+								<span class="book-quote__meta" data-lookup-unresolved={ string(lookup.Resolution.Reason) }>{ lookupUnresolvedText(lookup.Resolution.Reason) }</span>
+							}
+						</div>
+						if lookup.Resolution.Resolved {
+							<blockquote class="book-quote__text" lang={ language } data-lookup-context data-lookup-sentence>{ lookup.Resolution.Sentence.Before }<mark>{ lookup.Resolution.Sentence.Surface }</mark>{ lookup.Resolution.Sentence.After }</blockquote>
 						} else {
-							<span data-lookup-context>{ lookup.ContextBefore } <strong>{ lookupEmphasis(lookup) }</strong> { lookup.ContextAfter }</span>
-							<br/>
-							if lookupShowsWord(lookup) {
-								<span data-lookup-word>Word: { lookup.Word }</span>
-								·
-							}
-							if lookup.Resolution.Tried {
-								<span data-lookup-unresolved={ string(lookup.Resolution.Reason) }>{ lookupUnresolvedText(lookup.Resolution.Reason) }</span>
-								·
-							}
+							<blockquote class="book-quote__text" lang={ language } data-lookup-context>{ lookup.ContextBefore } <mark>{ lookupEmphasis(lookup) }</mark> { lookup.ContextAfter }</blockquote>
 						}
-						{ lookup.DeviceName }
-						· <time datetime={ lookup.LookedUpAt.UTC().Format("2006-01-02") }>{ lookup.LookedUpAt.UTC().Format("January 2, 2006") }</time>
 					</li>
 				}
 			</ol>
 			if view.Number > 1 || view.Page.More {
-				<nav aria-label="Lookup pages">
+				<nav class="book-pager" aria-label="Lookup pages">
 					if view.Number > 1 {
-						<a class="btn btn-outline" href={ templ.SafeURL(bookLookupsPageURL(view.BookID, view.Number-1)) }>Previous</a>
+						<a class="button--outline" href={ templ.SafeURL(bookLookupsPageURL(view.BookID, view.Number-1)) }>Previous</a>
 					}
 					if view.Page.More {
-						<a class="btn btn-outline" href={ templ.SafeURL(bookLookupsPageURL(view.BookID, view.Number+1)) }>Next</a>
+						<a class="button--outline" href={ templ.SafeURL(bookLookupsPageURL(view.BookID, view.Number+1)) }>Next</a>
 					}
 				</nav>
 			}
