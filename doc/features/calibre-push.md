@@ -144,14 +144,16 @@ the kept file. A missing file on the volume is recorded as
 
 ## In Mouseion
 
-- The **Devices** page has a **Calibre libraries** section: a plugin download
-  link with its version, the setup steps (install the zip through Preferences,
-  Plugins, Load plugin from file; restart Calibre; enter the address, username
-  and password; Test connection), an **Add Calibre library** form that shows the
-  username, password and Mouseion address once, and the list of libraries with
-  their last push and a Revoke button. Revoking stops that library's pushes and
-  changes nothing else.
-- The **Devices** page also has a **Reading feed** section with the address
+- The **Devices & sync** page lists each Calibre library as a card beside the
+  KOReader Devices, with its last push in local time and a Revoke access button
+  behind a confirmation. A **Connect a Calibre library** form adds one and shows
+  the username, password and Mouseion address once, in a dialog (see
+  [`devices.md`](devices.md#the-credentials-dialog)). The **Calibre plugin** setup
+  guide (anchor `#calibre-plugin`) has the plugin download link with its version
+  and the steps (install the zip through Preferences, Plugins, Load plugin from
+  file; restart Calibre; enter the address, username and password; Test
+  connection). Revoking stops that library's pushes and changes nothing else.
+- The **Devices** page also has a **Reading feed (OPDS)** setup guide with the address
   (`http://<host>/opds`) and the KOReader steps for adding it as an OPDS
   catalog with a Device's username and password and syncing it (Sync catalog,
   a sync folder, "max files" raised or Force sync once). The feed is one list, newest

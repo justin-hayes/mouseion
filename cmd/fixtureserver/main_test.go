@@ -229,3 +229,35 @@ func TestFixtureScenarioRoutes(t *testing.T) {
 		require.Equal(t, http.StatusNoContent, post("/fixture/vocabulary-browse-scenario", "scenario="))
 	})
 }
+
+func TestSeedSeenDevices(t *testing.T) {
+	t.Run("seeds a winter and a summer Device with fixed last-seen times", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_DEVICE_SEEN", "1")
+		devices := fixtures.NewDeviceStore()
+
+		seedSeenDevices(devices)
+
+		list, err := devices.ListDevices(context.Background(), fixtures.OwnerID)
+		require.NoError(t, err)
+		seen := map[string]time.Time{}
+		for _, device := range list {
+			require.NotNil(t, device.LastSeenAt)
+			seen[device.Username] = *device.LastSeenAt
+		}
+		require.Equal(t, map[string]time.Time{
+			"fixture-seen-winter": time.Date(2026, time.January, 15, 18, 30, 0, 0, time.UTC),
+			"fixture-seen-summer": time.Date(2026, time.July, 15, 18, 30, 0, 0, time.UTC),
+		}, seen)
+	})
+
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_DEVICE_SEEN", "")
+		devices := fixtures.NewDeviceStore()
+
+		seedSeenDevices(devices)
+
+		list, err := devices.ListDevices(context.Background(), fixtures.OwnerID)
+		require.NoError(t, err)
+		require.Empty(t, list)
+	})
+}

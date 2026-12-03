@@ -61,6 +61,9 @@ markup.
 | Quote card | One passage from a Book with what it is about beside it (Lesepult) | Lookup (word beside the passage, marked text) or Highlight (passage, note, chapter) | Book page Lookups and Highlights |
 | Word table | A Book's words by Study state with a state filter; one-line rows that expand on compact screens (Lesepult) | All states or one state; collapsed or expanded row | Book page |
 | Row actions menu | Hold a row's less common actions behind one 44px icon button (Lesepult) | Closed or open; destructive items as red text | Reading rows |
+| Device card | One KOReader Device or Calibre library with its status, last contact in local time and Revoke (Lesepult) | Active or Revoked; update notice; Revoke confirmation open or closed | Devices & sync |
+| Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens (Lesepult) | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
+| Credentials dialog | Show a new login once, with Copy buttons (Lesepult) | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
 | Study overview card | One language's review and New-word figures with its Study status switch (Lesepult) | Acquiring, Maintaining or Paused; done and empty states | Study overview |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books/read-only | Per-language pages only: My Books, Study, Vocabulary |
 
@@ -1221,6 +1224,60 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   button, the "Reading: <book>" line and the "N more new words are ready"
   line, and the Discarded words link, are left out: the first two have no
   real source on this page, and the rest repeat figures Today shows.
+
+### Devices & sync (Lesepult)
+
+**Answers:** Which e-readers and libraries send reading data to Mouseion, which
+documents they reported still need a Book, and how do I set one up?
+
+Templates: `internal/webapp/devices.templ` (`DevicesPage`, `DeviceCardView`,
+`DevicesSetup`), `devices_documents.templ` (the worklist), `devices_unlinked.templ`,
+`devices_ambiguous.templ` and `devices_confirmed_links.templ` (the three tabs'
+rows), `devices_credential.templ` (the dialog), helpers in `devices_view.go`,
+styles in `internal/webapp/styles/devices.css`, optional enhancements in
+`static/devices.js`. Design: `doc/design/redesign/designs/Devices.dc.html`,
+`DevicesMobile.dc.html` and `DeviceAdded.dc.html`.
+
+- **Header.** "Devices & sync" with its one-line explanation, an **Add
+  e-reader** primary link and an **Add Calibre library** link, both anchors to
+  the two dashed add cards (no JavaScript).
+- **Connected.** A grid of cards, one per Device then one per Calibre library
+  (`article.device-card`): icon, name (`h3`), kind, a Status pill (Active, or
+  Revoked in `--danger`), then **Last sync** or **Last push** in Europe/Berlin
+  local time ("Today, 07:22", "Never"), **Sends**, **Login** (the username) and
+  **Added**. A Device that reads without sending Read spans shows the plugin
+  update notice. **Technical details** holds the UTC times. The footer has the
+  **Setup guide** link to the plugin's card and **Revoke access to <name>**.
+  The two add cards hold the name forms; with nothing connected an `EmptyState`
+  says so above them.
+- **Revoke, Unlink and Dismiss** are red text buttons that open the shared
+  `Confirmation` (a native `<details>`); the button inside the confirmation is a
+  red-outlined text button, never a red fill (`.devices button.button--danger`).
+- **Documents worklist.** A card with the heading "Documents from your
+  e-reader", an "N need your attention" badge, and **tabs that are links**
+  (`nav[aria-label="Document state"]`, `aria-current` on the current one) with
+  real counts, backed by `?documents=unlinked|several|linked`. Only the current
+  tab's rows render; at most 10 with "Showing 10 of N" and **Show all N**. A row
+  is title (Literata), a one-line meta (authors, digest, position, device, age
+  with the local time as its title) and the actions: Link (a select and a button),
+  the suggestion, and Dismiss for Not linked; the matching Books or recorded
+  titles, the remedy and a picker for Several matches; Unlink for Linked.
+- **Compact layout.** Tabs become pills that scroll sideways. A row is one line
+  with a 44px chevron (`details[data-doc-toggle]`); its actions open below, and a
+  tap on the row outside its controls toggles it (`static/devices.js`, also
+  working without JavaScript through the chevron).
+- **Set up.** Three numbered cards: **KOReader plugin** (anchor
+  `#koreader-plugin`), **Reading feed (OPDS)** (`#reading-feed`, with the feed
+  address in a read-only field and Copy) and **Calibre plugin**
+  (`#calibre-plugin`, which other pages link to).
+- **Credentials dialog.** After adding a Device or Calibre library: a native
+  `<dialog>` rendered open (an inline card without JavaScript), made modal by
+  `devices.js`. It shows the address, username and password, each selectable
+  text with a Copy button that appears only with JavaScript and a clipboard, the
+  warning "This password will not be shown again.", a plugin download link and
+  **Done**. Closing removes it and the password from the page.
+- **Not built.** The back arrow in the compact header belongs to the shell's
+  compact layout.
 
 ### Row actions menu
 

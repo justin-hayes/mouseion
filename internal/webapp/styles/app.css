@@ -14,6 +14,7 @@
 @import "./study.css" layer(components);
 @import "./book.css" layer(components);
 @import "./activity.css" layer(components);
+@import "./devices.css" layer(components);
 @plugin "../../../.tmp/frontend-css/daisyui-5.0.50.mjs" {
   themes: false;
   include: button, input, alert;
@@ -129,5 +130,17 @@
 
   button.button--danger:hover:not(:disabled) {
     background: color-mix(in srgb, var(--danger) 85%, black);
+  }
+
+  /* Devices & sync confirms Revoke, Unlink and Dismiss with a red text button,
+   * never a red fill (doc/design/redesign/HANDOFF.md). */
+  .devices button.button--danger {
+    border-color: var(--danger);
+    color: var(--danger);
+    background: transparent;
+  }
+
+  .devices button.button--danger:hover:not(:disabled) {
+    background: var(--danger-tint);
   }
 }

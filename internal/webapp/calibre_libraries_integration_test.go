@@ -130,17 +130,17 @@ func TestCalibreLibraryCredentialAgainstPostgres(t *testing.T) {
 		body := perform(t, h, http.MethodGet, "/devices", nil, aliceCookies).Body.String()
 		assert.Contains(t, body, "Latin Shelf")
 		assert.Contains(t, body, username)
-		assert.Contains(t, body, "Last push: Never")
+		assert.Contains(t, body, `Last push</dt><dd class="device-card__last">Never</dd>`)
 		assert.NotContains(t, body, password)
 	})
 
 	t.Run("another owner never sees the library", func(t *testing.T) {
 		page := perform(t, h, http.MethodGet, "/devices", nil, bobCookies)
 		assert.NotContains(t, page.Body.String(), username)
-		assert.Contains(t, page.Body.String(), "No Calibre libraries yet")
+		assert.Contains(t, page.Body.String(), "Nothing connected yet")
 		bobAdded := perform(t, h, http.MethodPost, "/devices/calibre-libraries", url.Values{"csrf_token": {bobCSRF}, "name": {"Latin Shelf"}}, bobCookies)
 		require.Equal(t, http.StatusOK, bobAdded.Code)
 		again := perform(t, h, http.MethodGet, "/devices", nil, aliceCookies)
-		assert.Equal(t, 1, strings.Count(again.Body.String(), "Last push: "))
+		assert.Equal(t, 1, strings.Count(again.Body.String(), "Last push</dt>"))
 	})
 }

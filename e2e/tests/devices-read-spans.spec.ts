@@ -9,10 +9,10 @@ test.describe('Devices Read span notice', () => {
     await signIn(page);
     await page.goto('/devices');
 
-    const outdated = page.locator('article.catalog-record').filter({ hasText: 'fixture-kobo-old-plugin' });
+    const outdated = page.locator('article.device-card').filter({ hasText: 'fixture-kobo-old-plugin' });
     await expect(outdated.getByText(notice)).toBeVisible();
 
-    const current = page.locator('article.catalog-record').filter({ hasText: 'fixture-palma-current-plugin' });
+    const current = page.locator('article.device-card').filter({ hasText: 'fixture-palma-current-plugin' });
     await expect(current).toBeVisible();
     await expect(current.getByText(notice)).toHaveCount(0);
   });
