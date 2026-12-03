@@ -24,7 +24,7 @@ test('the documents tabs are links that carry their state in the URL', async ({ 
 
   const tabs = page.getByRole('navigation', { name: 'Document state' });
   await expect(tabs.getByRole('link')).toHaveText([/^Not linked\s*3$/, /^Several matches\s*0$/, /^Linked\s*1$/]);
-  await expect(tabs.locator('[aria-current]')).toHaveText(/^Not linked/);
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText(/^Not linked/);
   await expect(page.getByText('3 need your attention')).toBeVisible();
   await expect(page.locator('#unlinked-documents [data-unlinked-document]')).toHaveCount(3);
 

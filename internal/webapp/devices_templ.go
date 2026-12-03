@@ -636,14 +636,14 @@ func DevicesSetup(view DevicesView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "</a></article><article id=\"reading-feed\" class=\"setup-card reading-feed\" aria-labelledby=\"reading-feed-heading\"><div class=\"setup-card__head\"><h3 id=\"reading-feed-heading\">Reading feed (OPDS)</h3><span>Download books in Reading straight to KOReader</span></div><p class=\"setup-card__lede\">It lists the Books in Reading that have a Library file in Mouseion, and downloads them to KOReader when you choose Sync. It uses an e-reader's username and password.</p><div class=\"copy-field\"><label for=\"reading-feed-address\">Feed address</label><div class=\"copy-field__row\"><input id=\"reading-feed-address\" class=\"input\" readonly value=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "</a></article><article id=\"reading-feed\" class=\"setup-card reading-feed\" aria-labelledby=\"reading-feed-heading\"><div class=\"setup-card__head\"><h3 id=\"reading-feed-heading\">Reading feed (OPDS)</h3><span>Download books in Reading straight to KOReader</span></div><p class=\"setup-card__lede\">It lists the Books in Reading that have a Library file in Mouseion, and downloads them to KOReader when you choose Sync. It uses an e-reader's username and password.</p><span class=\"sr-only\" role=\"status\" data-copy-status></span><div class=\"copy-field\"><label for=\"reading-feed-address\">Feed address</label><div class=\"copy-field__row\"><input id=\"reading-feed-address\" class=\"input\" readonly value=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var31 string
 		templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.ResolveAttributeValue(view.ReadingFeedAddress)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 215, Col: 93}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 216, Col: 93}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var31)
 		if templ_7745c5c3_Err != nil {
@@ -656,7 +656,7 @@ func DevicesSetup(view DevicesView) templ.Component {
 		var templ_7745c5c3_Var32 string
 		templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(" feed address")
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 216, Col: 132}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 217, Col: 132}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 		if templ_7745c5c3_Err != nil {
@@ -669,7 +669,7 @@ func DevicesSetup(view DevicesView) templ.Component {
 		var templ_7745c5c3_Var33 string
 		templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(" for Calibre")
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 236, Col: 294}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 237, Col: 294}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
 		if templ_7745c5c3_Err != nil {
@@ -682,7 +682,7 @@ func DevicesSetup(view DevicesView) templ.Component {
 		var templ_7745c5c3_Var34 string
 		templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(view.PluginVersion)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 236, Col: 328}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 237, Col: 328}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 		if templ_7745c5c3_Err != nil {

@@ -41,8 +41,11 @@
         var label = button.firstChild;
         var original = label.nodeValue;
         label.nodeValue = 'Copied';
+        var region = button.closest?.('dialog, article')?.querySelector('[data-copy-status]');
+        if (region) region.textContent = 'Copied';
         later(function () {
           label.nodeValue = original;
+          if (region) region.textContent = '';
         }, COPIED_FOR_MS);
         return true;
       },

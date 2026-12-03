@@ -56,8 +56,11 @@ test('toggleRow opens and closes a compact row on a tap', () => {
   assert.equal(toggle.open, false);
 });
 
-function fakeButton(selector, label = 'Copy') {
-  return { dataset: { copy: selector }, firstChild: { nodeValue: label }, hidden: true };
+function fakeButton(selector, label = 'Copy', region = null) {
+  return {
+    dataset: { copy: selector }, firstChild: { nodeValue: label }, hidden: true,
+    closest: () => ({ querySelector: () => region }),
+  };
 }
 
 function fakeDoc(fields, buttons = []) {
@@ -78,15 +81,18 @@ test('copy writes the field to the clipboard and says Copied for a moment', asyn
   const written = [];
   const nav = { clipboard: { writeText: (text) => (written.push(text), Promise.resolve()) } };
   const doc = fakeDoc({ '#pw': { tagName: 'CODE', textContent: 'abcd-efgh' } });
-  const button = fakeButton('#pw');
+  const region = { textContent: '' };
+  const button = fakeButton('#pw', 'Copy', region);
   const timers = [];
   assert.equal(await copy(doc, nav, button, (fn, ms) => timers.push([fn, ms])), true);
   assert.deepEqual(written, ['abcd-efgh']);
   assert.equal(button.firstChild.nodeValue, 'Copied');
+  assert.equal(region.textContent, 'Copied', 'screen readers hear it');
   assert.equal(timers.length, 1);
   assert.equal(timers[0][1], 2000);
   timers[0][0]();
   assert.equal(button.firstChild.nodeValue, 'Copy');
+  assert.equal(region.textContent, '');
 });
 
 test('copy reports a refused clipboard write and leaves the button alone', async () => {

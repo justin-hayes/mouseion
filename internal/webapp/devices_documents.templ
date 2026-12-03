@@ -22,7 +22,11 @@ templ DevicesDocuments(view DevicesView, csrf string) {
 		</div>
 		<nav class="documents-tabs" aria-label="Document state">
 			for _, t := range documentsTabs {
-				<a class={ documentsTabClass(t.Key, tab) } href={ templ.SafeURL(documentsTabURL(t.Key)) } aria-current?={ t.Key == tab } data-documents-tab={ t.Key }>
+				<a class={ documentsTabClass(t.Key, tab) } href={ templ.SafeURL(documentsTabURL(t.Key)) } data-documents-tab={ t.Key }
+					if t.Key == tab {
+						aria-current="page"
+					}
+				>
 					{ t.Label }
 					<span class={ documentsCountClass(t.Key) }>{ view.documentsTabCountText(t.Key) }</span>
 				</a>
