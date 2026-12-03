@@ -43,7 +43,7 @@ func TestConcordanceSnippetsCutAtWordBoundaries(t *testing.T) {
 
 	// A cut that lands inside a word drops the part word.
 	midWord := "x" + strings.Repeat("Wort ", 40)
-	assert.True(t, strings.HasPrefix(concordanceSnippetBefore(midWord), "… Wort"), concordanceSnippetBefore(midWord))
+	assert.True(t, strings.HasPrefix(concordanceSnippetBefore(midWord+"Wort"), "… Wort"), concordanceSnippetBefore(midWord+"Wort"))
 	assert.True(t, strings.HasSuffix(concordanceSnippetAfter(midWord), "Wort …"), concordanceSnippetAfter(midWord))
 
 	// A cut that lands on a space keeps every word it reaches.
