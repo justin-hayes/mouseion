@@ -4,8 +4,6 @@
 package cardpolicy
 
 import (
-	"sync"
-
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 )
 
@@ -200,46 +198,5 @@ func For(language string) Policy {
 	case "la":
 		policy = sourceEvidenceLatin
 	}
-	if on, ok := studyOverride(tag); ok {
-		policy.Study = on
-	}
 	return policy
-}
-
-var (
-	studyOverridesMu sync.RWMutex
-	studyOverrides   map[string]bool
-)
-
-// studyOverride returns the Study value a test installed for a language.
-func studyOverride(tag string) (on, ok bool) {
-	studyOverridesMu.RLock()
-	defer studyOverridesMu.RUnlock()
-	on, ok = studyOverrides[tag]
-	return on, ok
-}
-
-// OverrideStudyForTest sets the Study switch of one language until the returned
-// function is called. It is the test seam for exercising Study on a language
-// whose switch is still off in production: nothing outside tests calls it, and
-// there is no learner setting or runtime toggle (ADR 0138). The switch is
-// process-wide, so a test that calls it must not run in parallel.
-func OverrideStudyForTest(language string, on bool) (restore func()) {
-	tag := canonicalization.NormalizeLanguage(language)
-	studyOverridesMu.Lock()
-	defer studyOverridesMu.Unlock()
-	previous, had := studyOverrides[tag]
-	if studyOverrides == nil {
-		studyOverrides = map[string]bool{}
-	}
-	studyOverrides[tag] = on
-	return func() {
-		studyOverridesMu.Lock()
-		defer studyOverridesMu.Unlock()
-		if had {
-			studyOverrides[tag] = previous
-		} else {
-			delete(studyOverrides, tag)
-		}
-	}
 }

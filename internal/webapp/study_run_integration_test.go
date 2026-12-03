@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -199,9 +198,8 @@ func TestStudyRunDropsInvalidParameters(t *testing.T) {
 }
 
 func TestStudyRunLeavesLanguagesStudyDoesNotServe(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
-	s := newStudyHarness(t)
+	t.Parallel()
+	s := newStudyHarnessWithout(t, "la")
 	s.seedWord("la", "domus", "review", berlinTime(t, 25, 8, 0), nil)
 	page := getAs(t, s.h, "/la/study?run=1", s.cookies).Body.String()
 	assert.NotContains(t, page, `id="study-run"`, "a language Study does not serve has no run")

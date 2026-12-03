@@ -8,7 +8,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/study"
 )
 
 type activeStudyLanguageOption struct {
@@ -37,6 +36,9 @@ type shellView struct {
 	// status is the Study status of each language, read at most once per render:
 	// the chip leaves out Paused languages.
 	status statusRead
+	// available reports whether Study serves a language. A nil value serves
+	// every language, so a shell built directly in a test need not supply one.
+	available func(language string) bool
 	// pageDue is the counts pages have already read and reconciled, by language.
 	// They replace the grouped count's figure for that language.
 	pageDue map[string]int
@@ -79,6 +81,15 @@ func (v *shellView) statuses(ctx context.Context) (map[string]domain.StudyStatus
 
 func (v *shellView) failed() bool { return v.due.err != nil }
 
+// studyAvailable reports whether Study serves a language. A shell without one
+// serves every language.
+func (v *shellView) studyAvailable(language string) bool {
+	if v == nil || v.available == nil {
+		return true
+	}
+	return v.available(language)
+}
+
 // studyDue is the Study tab's due count: the sum over the listed languages
 // Study serves that are not Paused (Maintaining counts), each taken from the page's own reconciled count when it has one
 // and from the grouped read otherwise. The grouped read happens once, on first
@@ -101,7 +112,7 @@ func (v *shellView) studyDue(ctx context.Context) int {
 		return 0
 	}
 	for _, option := range v.Options {
-		if !study.Available(option.Language) || domain.StudyStatusOf(statuses, option.Language) == domain.StudyStatusPaused {
+		if !v.studyAvailable(option.Language) || domain.StudyStatusOf(statuses, option.Language) == domain.StudyStatusPaused {
 			continue
 		}
 		if due, ok := v.pageDue[option.Language]; ok {
@@ -261,6 +272,7 @@ func (h *Handler) loadShellView(ctx context.Context, owner string) (*shellView, 
 	}
 	view := &shellView{
 		LastLanguage: active,
+		available:    h.studyAvailable,
 	}
 	for _, language := range studyLanguages {
 		view.Options = append(view.Options, activeStudyLanguageOption{

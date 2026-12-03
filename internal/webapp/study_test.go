@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/study"
@@ -18,7 +17,7 @@ import (
 )
 
 func TestStudyPageSaysPlainlyWhenALanguageHasNoStudy(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
+	t.Parallel()
 	cases := []struct {
 		name, language string
 	}{
@@ -26,11 +25,8 @@ func TestStudyPageSaysPlainlyWhenALanguageHasNoStudy(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			// Latin's switch is on in production (#2768), so the page for a
-			// language without Study is exercised with the switch forced off.
-			t.Cleanup(cardpolicy.OverrideStudyForTest(tc.language, false))
 			var body bytes.Buffer
-			view := studyPageView{Language: tc.language, LanguageLabel: tc.name, Available: study.Available(tc.language)}
+			view := studyPageView{Language: tc.language, LanguageLabel: tc.name, Available: false}
 			require.NoError(t, StudyPage(domain.User{}, "csrf", view).Render(t.Context(), &body))
 			require.Contains(t, body.String(), "Study isn't available for this language yet")
 			require.NotContains(t, body.String(), "study-ready")
