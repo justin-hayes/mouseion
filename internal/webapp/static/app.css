@@ -537,6 +537,10 @@
     --cover-latin: #6A3326;
     --on-cover: #F2E6CC;
     --focus: #16202A;
+    --on-focus: #F5F6F3;
+    --on-focus-muted: #B9C3CB;
+    --on-focus-mature: #3FA08F;
+    --on-focus-track: #3A4855;
     --space-1: 4px;
     --space-2: 8px;
     --space-3: 12px;
@@ -583,6 +587,10 @@
       --cover-latin: #7A3D2E;
       --on-cover: #F2E6CC;
       --focus: #26323E;
+      --on-focus: #E8ECEA;
+      --on-focus-muted: #B9C3CB;
+      --on-focus-mature: #5CC2AC;
+      --on-focus-track: #3A4652;
       color-scheme: dark;
     }
   }
@@ -613,6 +621,10 @@
     --cover-latin: #7A3D2E;
     --on-cover: #F2E6CC;
     --focus: #26323E;
+    --on-focus: #E8ECEA;
+    --on-focus-muted: #B9C3CB;
+    --on-focus-mature: #5CC2AC;
+    --on-focus-track: #3A4652;
     color-scheme: dark;
   }
 }
@@ -2653,12 +2665,6 @@
     background: var(--ground);
   }
   .login-screen {
-    --login-brand-bg: #16202A;
-    --login-brand-ink: #F5F6F3;
-    --login-brand-muted: #B9C3CB;
-    --login-brand-teal: #3FA08F;
-    --login-brand-amber: #D08A2E;
-    --login-brand-slate: #3A4855;
     display: flex;
     flex-wrap: wrap;
     min-height: 100vh;
@@ -2676,8 +2682,8 @@
     min-height: 20rem;
     box-sizing: border-box;
     padding: clamp(var(--space-6), 5vw, 3.5rem);
-    background: var(--login-brand-bg);
-    color: var(--login-brand-ink);
+    background: var(--focus);
+    color: var(--on-focus);
   }
   .login-brand p {
     margin: 0;
@@ -2697,7 +2703,7 @@
     font-family: var(--font-serif);
     font-size: 0.9375rem;
     font-style: italic;
-    color: var(--login-brand-muted);
+    color: var(--on-focus-muted);
   }
   .login-brand__tagline {
     max-width: 32rem;
@@ -2719,19 +2725,19 @@
   }
   .login-brand__bar span:nth-child(1) {
     flex: 5 1 0;
-    background: var(--login-brand-teal);
+    background: var(--on-focus-mature);
   }
   .login-brand__bar span:nth-child(2) {
     flex: 3 1 0;
-    background: var(--login-brand-amber);
+    background: var(--in-study);
   }
   .login-brand__bar span:nth-child(3) {
     flex: 2 1 0;
-    background: var(--login-brand-slate);
+    background: var(--on-focus-track);
   }
   .login-brand__foot {
     font-size: 0.8125rem;
-    color: var(--login-brand-muted);
+    color: var(--on-focus-muted);
   }
   .login-panel {
     display: flex;

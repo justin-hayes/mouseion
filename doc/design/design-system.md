@@ -160,6 +160,10 @@ under `prefers-color-scheme: dark` and an explicit `data-theme="dark"`, and
 | `--danger-tint` | `#FDF1EF` | `#3A1F1D` | Error background |
 | `--cover-greek`, `--cover-latin`, `--on-cover` | | | Generated cover plates and their text |
 | `--focus` | `#16202A` | `#26323E` | Background of the one focus card per page; **not** a focus-ring colour |
+| `--on-focus` | `#F5F6F3` | `#E8ECEA` | Text on the `--focus` surface (sign-in brand panel, focus cards) |
+| `--on-focus-muted` | `#B9C3CB` | `#B9C3CB` | Secondary text on the `--focus` surface |
+| `--on-focus-mature` | `#3FA08F` | `#5CC2AC` | Mature segment on the `--focus` surface |
+| `--on-focus-track` | `#3A4855` | `#3A4652` | Empty track segment on the `--focus` surface (decorative) |
 
 Rules that follow from the table:
 
