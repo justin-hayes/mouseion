@@ -32,7 +32,21 @@ test.describe('site header', () => {
       probe.remove();
       return color;
     });
-    expect(await current.evaluate(node => getComputedStyle(node).backgroundColor)).toBe(fill);
+    if (isCompact()) {
+      // The compact tab bar marks the current section in blue, not a fill.
+      const blue = await page.evaluate(() => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--ink-blue)';
+        document.body.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+      });
+      expect(await current.evaluate(node => getComputedStyle(node).color)).toBe(blue);
+      expect(await current.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    } else {
+      expect(await current.evaluate(node => getComputedStyle(node).backgroundColor)).toBe(fill);
+    }
     expect(await navigation.getByRole('link', { name: 'Corpus', exact: true }).evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
 
     await page.goto('/de/corpus');

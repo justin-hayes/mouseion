@@ -111,12 +111,12 @@ The application shell is one top bar at every width, one shared partial
 document and keyboard order is wordmark, four destinations, study language,
 activity pill (only while Books are in preparation or need attention), then account. Wide screens
 show that same order on one horizontal bar when space permits, with the study
-language, activity pill and account at the trailing end. Compact screens
-intentionally use two visual rows: wordmark, active study language, activity
-pill and account menu first; the four destinations second. This visual
-arrangement keeps the destinations together and learner controls within easy
-reach while preserving the stable keyboard sequence. It remains one navigation
-landmark; long labels and enlarged text reflow without clipping. The wordmark is
+language, activity pill and account at the trailing end. Below 768px the
+header is one row (wordmark, active study language, activity pill as icon and
+count, account menu) and the four destinations become the bottom tab bar (see
+Application shell); the document and keyboard order stays the same, so it
+remains one navigation landmark. Long labels and enlarged text reflow without
+clipping; at enlarged text the header's tools wrap under the wordmark. The wordmark is
 “Mouseion” in Literata with the italic Greek sub-mark “Μουσεῖον”, hidden from
 assistive technology (it repeats the name) and dropped on compact screens. Do
 not add icon-only destinations, counters, or a second navigation system. The
@@ -137,7 +137,8 @@ the batch summary is shown) is the **Study session**, in a focus layout
 (`shellStyleFocus`) without the site header and main navigation
 (`doc/design/redesign/designs/StudySession*.dc.html`). The skip link still
 leads to `main#main-content`. Today with no card to answer (waiting, the
-New-word offer, Fluency, the Study run handoff) keeps the ordinary page.
+New-word offer, Fluency, the Study run handoff) keeps the ordinary page, with
+the tab bar on compact screens.
 
 - **Header:** **End session**, a plain link to the Study overview (icon only,
   with the same accessible name, on compact widths); the segmented progress of
@@ -838,6 +839,23 @@ Reading is the page of the learner's chosen Books, opening with the Current
 reading hero; the Catalog owns per-book acquisition. The shipped shell
 marks the current context while compatibility routes redirect without exposing
 Learning as a peer destination.
+
+**Compact shell: tab bar and back link.** Below 768px (`max-width:
+47.99rem`, `styles/shell.css`; `ReadingMobile.dc.html` and the other
+`*Mobile` artboards) the header's list of destinations is fixed to the foot
+of the screen as the **tab bar**: four equal columns, each a 56px link with a
+22px stroke icon (`aria-hidden`) above its 12px label, on `--surface` with a
+`--line` top border and the bottom safe-area inset as padding. The current
+destination keeps `aria-current="page"` and shows in `--ink-blue` at weight
+600 instead of the wide screens' filled tab (in forced colours a Highlight bar
+marks it). The Study due chip sits at the Study icon's top right and the link
+keeps its "Study, N reviews due" name. The tab bar is the same `nav` landmark
+as the header, not a second one, so the keyboard order is unchanged: skip
+link, wordmark, the four tabs, study language, activity pill,
+account, then main. Main gets bottom padding for the tab bar's height plus the
+inset, and the ready notices sit just above it, so neither is ever covered;
+only the page scrolls, never sideways. The Study session's focus layout has no
+site header and therefore no tab bar.
 
 **Account menu.** The account control is a native `details` disclosure, not an
 ARIA `menu`: its `summary` shows the learner's initial in an `--ink-blue` circle

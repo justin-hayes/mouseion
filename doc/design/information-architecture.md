@@ -211,7 +211,8 @@ canonical learner-facing architecture.
 
 The shell also carries a native **active study language** control after the four
 destinations in document and keyboard order. Wide screens place it at the
-trailing end; compact screens show it beside the wordmark above the destinations.
+trailing end; compact screens show it beside the wordmark, with the
+destinations in the bottom tab bar (see Mobile navigation).
 Changing it navigates to the same screen in the new language on language-scoped
 screens and updates the stored mode elsewhere; it lists the derived study
 languages plus any known-vocabulary-only language marked "no books", marks a
@@ -221,6 +222,17 @@ sync.
 There is no separate **Catalogues / Browse** sub-navigation. `/catalogs` is the
 Catalog, and `/reading` is the
 canonical local browse surface.
+
+### Mobile navigation
+
+Below 768px (`doc/design/redesign/designs/*Mobile.dc.html`) the four
+destinations leave the header for a **bottom tab bar**, the same links in the
+same order with an icon above each label. The header keeps the wordmark, the
+study-language picker where the page has one, the activity pill (its icon and
+count) and the account menu. The tab bar shows on every signed-in page:
+Book marks Reading as current, as it does on wide screens; Activity and
+Devices & sync, which the account menu reaches, mark no destination. The Study session's focus layout has neither header nor
+tab bar while a card shows. There is no fifth tab and no hamburger menu.
 
 ## Route and screen hierarchy
 
@@ -295,7 +307,8 @@ The application does not present a duplicate Book-detail, analysis-result, queue
 campaign, or plan surface.
 
 The authenticated shell therefore exposes exactly Reading, Study,
-Corpus, and Catalog in the top navigation. **Activity** (`/activity`) is a
+Corpus, and Catalog in the primary navigation (the top bar on wide screens,
+the bottom tab bar on compact ones). **Activity** (`/activity`) is a
 supporting surface, not a navigation destination: the account menu links it,
 and the header's activity pill links it while Books are in preparation or need
 attention. The former `/jobs` and `/jobs/{id}` addresses redirect to it, the

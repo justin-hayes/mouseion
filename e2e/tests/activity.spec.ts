@@ -198,7 +198,13 @@ test.describe('Activity', () => {
     const box = (await notice.boundingBox())!;
     const viewport = page.viewportSize()!;
     expect(box.x).toBeLessThan(viewport.width / 2);
-    expect(box.y + box.height).toBeGreaterThan(viewport.height - 48);
+    // Bottom left, and on compact screens just above the tab bar.
+    const tabs = page.locator('.site-header__navigation');
+    const floor = (await tabs.evaluate(node => getComputedStyle(node).position)) === 'fixed'
+      ? (await tabs.boundingBox())!.y
+      : viewport.height;
+    expect(box.y + box.height).toBeLessThanOrEqual(floor);
+    expect(box.y + box.height).toBeGreaterThan(floor - 48);
     const dismiss = notice.getByRole('button', { name: 'Dismiss' });
     expect((await dismiss.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
