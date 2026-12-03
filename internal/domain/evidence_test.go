@@ -234,7 +234,7 @@ func TestClassifyBookEvidenceReproducesPresentationStates(t *testing.T) {
 			name:    "completed run whose publication failed",
 			signals: with(PublishedNone, RunPublicationFailed),
 			toRead:  true, language: "de",
-			evidence: BookAcquiredUnassessed, phase: PhaseNotAnalyzed, eligibility: CurrentReadingNoCompletedAnalysis, recovery: RecoveryNone,
+			evidence: BookAcquiredUnassessed, phase: PhaseNotAnalyzed, eligibility: CurrentReadingNoCompletedAnalysis, recovery: RecoveryRetryAnalysis,
 		},
 		{
 			name:    "failed analysis run",
@@ -360,7 +360,8 @@ func TestClassifyBookEvidenceHoldsForEverySignalCombination(t *testing.T) {
 						}
 
 						shadowedRetry := published == PublishedCurrent && (run == RunFailed || run == RunCancelled)
-						retryAnalysis := got.Phase == PhaseFailed || got.Phase == PhaseCancelled || got.Phase == PhaseStale || shadowedRetry
+						publicationFailed := run == RunPublicationFailed && published != PublishedCurrent
+						retryAnalysis := got.Phase == PhaseFailed || got.Phase == PhaseCancelled || got.Phase == PhaseStale || shadowedRetry || publicationFailed
 						if content != ContentNotAcquired {
 							assert.Equal(t, retryAnalysis, got.Recovery == RecoveryRetryAnalysis, "recovery for %+v", signals)
 						}
@@ -422,6 +423,52 @@ func TestBookEvidenceClassificationPublicationPending(t *testing.T) {
 	queued := ClassifyBookEvidence(AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunQueued}, true, "de")
 	assert.False(t, queued.PublicationPending())
 	assert.False(t, queued.RunFinished())
+}
+
+func TestBookEvidenceClassificationPublicationFailed(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		signals  AnalysisSignals
+		run      LatestRunSignal
+		failed   bool
+		pending  bool
+		phase    AnalysisPhase
+		recovery BookEvidenceRecovery
+	}{
+		{
+			name:    "pending with live work",
+			signals: AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunPublicationPending},
+			run:     RunPublicationPending, pending: true, phase: PhaseAnalyzing, recovery: RecoveryNone,
+		},
+		{
+			name:    "pending whose work is gone",
+			signals: AnalysisSignals{Content: ContentCurrentEPUB, LatestRun: RunPublicationPending, RunWorkGone: true},
+			run:     RunPublicationFailed, failed: true, phase: PhaseNotAnalyzed, recovery: RecoveryRetryAnalysis,
+		},
+		{
+			name:    "stale publication whose work is gone",
+			signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedStale, LatestRun: RunPublicationPending, RunWorkGone: true},
+			run:     RunPublicationFailed, failed: true, phase: PhaseStale, recovery: RecoveryRetryAnalysis,
+		},
+		{
+			name:    "a completed run is never a failed publication",
+			signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunCompleted, RunWorkGone: true},
+			run:     RunCompleted, phase: PhaseAnalyzed, recovery: RecoveryNone,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := ClassifyBookEvidence(tt.signals, true, "de")
+			assert.Equal(t, tt.run, got.Run)
+			assert.Equal(t, tt.failed, got.PublicationFailed())
+			assert.Equal(t, tt.pending, got.PublicationPending())
+			assert.Equal(t, tt.phase, got.Phase)
+			assert.Equal(t, tt.recovery, got.Recovery)
+			assert.Equal(t, ActiveJob{}, got.Job, "a completed run has no active job")
+		})
+	}
 }
 
 func TestSourceMaterialSummaryEvidenceDelegatesToClassification(t *testing.T) {

@@ -49,4 +49,20 @@ test.describe('Book job states on Reading and the Book page', () => {
     );
     await expect(analysis.getByRole('button', { name: 'Restart analysis', exact: true })).toBeVisible();
   });
+
+  test('a failed publication is its own state with Retry and needs action', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/de/reading');
+    const row = page.locator('#book-row-fixture-publication-failed');
+    await expect(row.locator('.library-book__evidence')).toHaveText(
+      "Couldn't save analysis. The analysis finished but publishing it failed.",
+    );
+    await expect(row.locator('[data-needs-action]')).toHaveText("Couldn't save analysis.");
+    const retry = row.getByRole('button', { name: 'Retry analysis', exact: true });
+    await expect(retry).toBeVisible();
+    await expect(retry.locator('xpath=..')).toHaveAttribute('action', '/reading/books/fixture-publication-failed/reanalyze');
+
+    await page.goto('/de/reading?needs=action');
+    await expect(page.locator('#book-row-fixture-publication-failed')).toHaveCount(1);
+  });
 });

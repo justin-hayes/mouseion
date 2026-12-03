@@ -172,3 +172,30 @@ func TestPopulateAnalysisRunActivityDetectsOrphanedRuns(t *testing.T) {
 		})
 	}
 }
+
+// TestPopulateAnalysisRunActivityDetectsFailedPublication proves a completed,
+// unpublished run is pending while its River job is live and failed once that
+// job is discarded, and that it carries no queued or running clock.
+func TestPopulateAnalysisRunActivityDetectsFailedPublication(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newBookPreparationFailureFixture(t, Migrate)
+	queuedAt := time.Date(2026, time.December, 3, 10, 0, 0, 0, time.UTC)
+	startedAt := queuedAt.Add(time.Minute)
+
+	publishing := seedAnalysisRun(t, ctx, f.pool, f.store, f.owner, "Publishing", "completed", queuedAt, &startedAt, "running")
+	failed := seedAnalysisRun(t, ctx, f.pool, f.store, f.owner, "Publication failed", "completed", queuedAt, &startedAt, "discarded")
+	books := []*domain.MyBook{activityBook(publishing, domain.RunPublicationPending), activityBook(failed, domain.RunPublicationPending)}
+	for _, book := range books {
+		book.Acquired.Signals.Content = domain.ContentCurrentEPUB
+	}
+	require.NoError(t, f.store.populateAnalysisRunActivity(ctx, f.owner, books))
+
+	assert.False(t, books[0].Acquired.Signals.RunWorkGone)
+	assert.True(t, books[0].Classification().PublicationPending())
+	assert.True(t, books[1].Acquired.Signals.RunWorkGone)
+	assert.True(t, books[1].Classification().PublicationFailed())
+	for _, book := range books {
+		assert.True(t, book.Acquired.Signals.RunSince.IsZero(), "a completed run has no queued or running clock")
+	}
+}

@@ -9,7 +9,8 @@ import (
 )
 
 // populateAnalysisRunActivity attaches when each Book's latest analysis run was
-// queued or started running, and whether its River work is gone. The latest
+// queued or started running, and whether its River work is gone; for a
+// completed run awaiting publication, only the latter. The latest
 // run is the one the evidence view reads: the source's newest analysis job. A
 // queued run counts from its newest attempt's creation, so a requeued run
 // starts counting again; a running run counts from when that attempt started.
@@ -18,23 +19,7 @@ import (
 // River's own table, which sqlc's schema does not include, so it is written
 // here like the other River-backed status reads.
 func (s *PostgresStore) populateAnalysisRunActivity(ctx context.Context, owner string, books []*domain.MyBook) error {
-	ids := make([]string, 0, len(books))
-	bySource := make(map[string]*domain.MyBook, len(books))
-	for _, book := range books {
-		if book.Acquired == nil || book.Acquired.Source.ID == "" {
-			continue
-		}
-		book.Acquired.Signals.RunSince = time.Time{}
-		book.Acquired.Signals.RunWorkGone = false
-		switch book.Acquired.Signals.LatestRun {
-		case domain.RunQueued, domain.RunRunning:
-		case domain.RunNone, domain.RunPublicationPending, domain.RunPublicationFailed,
-			domain.RunFailed, domain.RunCancelled, domain.RunCompleted:
-			continue
-		}
-		ids = append(ids, book.Acquired.Source.ID)
-		bySource[book.Acquired.Source.ID] = book
-	}
+	ids, bySource := analysisRunActivitySources(books)
 	if len(ids) == 0 {
 		return nil
 	}
@@ -68,7 +53,7 @@ func (s *PostgresStore) populateAnalysisRunActivity(ctx context.Context, owner s
 		    LIMIT 1
 		) attempt ON true
 		WHERE s.owner_id = $1 AND s.id = ANY($2::uuid[])
-		  AND run.state IN ('queued', 'running')`, owner, ids)
+		  AND run.state IN ('queued', 'running', 'completed')`, owner, ids)
 	if err != nil {
 		return fmt.Errorf("read analysis run activity: %w", err)
 	}
@@ -80,15 +65,44 @@ func (s *PostgresStore) populateAnalysisRunActivity(ctx context.Context, owner s
 		if err := rows.Scan(&sourceID, &since, &gone); err != nil {
 			return fmt.Errorf("scan analysis run activity: %w", err)
 		}
-		book := bySource[sourceID]
-		if book == nil {
-			continue
+		if book := bySource[sourceID]; book != nil {
+			applyAnalysisRunActivity(&book.Acquired.Signals, since, gone)
 		}
-		book.Acquired.Signals.RunSince = timeOrZero(since)
-		book.Acquired.Signals.RunWorkGone = gone
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("read analysis run activity: %w", err)
 	}
 	return nil
+}
+
+// analysisRunActivitySources clears each acquired Book's run activity and
+// returns, keyed by source, the Books whose latest run is queued, running, or
+// awaiting publication: the only runs whose activity is read.
+func analysisRunActivitySources(books []*domain.MyBook) ([]string, map[string]*domain.MyBook) {
+	ids := make([]string, 0, len(books))
+	bySource := make(map[string]*domain.MyBook, len(books))
+	for _, book := range books {
+		if book.Acquired == nil || book.Acquired.Source.ID == "" {
+			continue
+		}
+		book.Acquired.Signals.RunSince = time.Time{}
+		book.Acquired.Signals.RunWorkGone = false
+		switch book.Acquired.Signals.LatestRun {
+		case domain.RunQueued, domain.RunRunning, domain.RunPublicationPending:
+			ids = append(ids, book.Acquired.Source.ID)
+			bySource[book.Acquired.Source.ID] = book
+		case domain.RunNone, domain.RunPublicationFailed,
+			domain.RunFailed, domain.RunCancelled, domain.RunCompleted:
+		}
+	}
+	return ids, bySource
+}
+
+// applyAnalysisRunActivity records whether the run's River work is gone and,
+// for a queued or running run, when it entered that state.
+func applyAnalysisRunActivity(signals *domain.AnalysisSignals, since *time.Time, gone bool) {
+	signals.RunWorkGone = gone
+	if signals.LatestRun != domain.RunPublicationPending {
+		signals.RunSince = timeOrZero(since)
+	}
 }

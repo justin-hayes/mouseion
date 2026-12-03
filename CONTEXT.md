@@ -631,6 +631,15 @@ reconciles it by the same rule. Only an analysis run can be orphaned: an EPUB
 acquisition's or Classical preparation's state is its River job's own state.
 _Avoid_: zombie job, lost job, stuck (it is not taking longer; it has stopped).
 
+**Analysis publication failure**:
+An analysis run that completed but whose result was never published, while no
+River job for it is live any more, so nothing will publish it. It is its own
+evidence state, "Couldn't save analysis", that needs the learner's action:
+Retry replays the publication without running the analysis again. While the
+run's River work is still live, the result is merely being published.
+_Avoid_: analysis in progress (for a publication nothing will finish),
+analysis failed (the analysis itself succeeded).
+
 **EPUB preparation**:
 The Book preparation of a Book added from a Catalog entry: it acquires the
 entry's Catalog file, then analyzes it. EPUB acquisition is its first stage, not

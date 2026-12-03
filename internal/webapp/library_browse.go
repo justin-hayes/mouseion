@@ -72,6 +72,8 @@ func myBookAnalysisMarginNotes(book domain.MyBook, now time.Time) []string {
 		notes = append(notes, note)
 	}
 	switch {
+	case classification.PublicationFailed():
+		notes = append(notes, analysisPublicationFailedLabel+". "+analysisPublicationFailedReason)
 	case classification.PublicationPending():
 		notes = append(notes, analysisPublicationPendingNote)
 	case classification.Phase == domain.PhaseAnalyzing:
@@ -534,6 +536,8 @@ func myBookEvidenceNeedsAction(book domain.MyBook) (string, bool) {
 		switch attention {
 		case analysisAttentionFailed:
 			return "Analysis failed.", true
+		case analysisAttentionPublicationFailed:
+			return analysisPublicationFailedLabel + ".", true
 		case analysisAttentionReAnalysisFailed:
 			return "Re-analysis failed.", true
 		case analysisAttentionStale:

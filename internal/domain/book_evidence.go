@@ -37,7 +37,9 @@ const (
 // LatestRunSignal is the state of the Book's most recent analysis run.
 // Queued and running are kept apart because the lifecycle copy names them
 // differently. A run that completed but did not publish is kept apart from a
-// failed run because only the latter is presented as a failed analysis.
+// failed run because only the latter is presented as a failed analysis. A
+// completed, unpublished run is publication-pending while River work for it
+// is live and publication-failed once that work is gone.
 type LatestRunSignal string
 
 const (
@@ -74,8 +76,10 @@ type AnalysisSignals struct {
 	RunSince time.Time
 	// RunWorkGone reports that no River job for the latest run is in a live
 	// state (available, pending, running, retryable or scheduled): the job is
-	// gone, finalized, or discarded. Persistence reads it for a queued or
-	// running run; the rule is the one the Jobs page reconciles with.
+	// gone, finalized, or discarded. Persistence reads it for a queued,
+	// running, or publication-pending run; the rule is the one the Jobs page
+	// reconciles with. A publication-pending run whose work is gone is
+	// classified as publication-failed.
 	RunWorkGone bool
 	// FailureCode is the stable analysis failure code recorded on the latest
 	// run or its attempt. It is empty for a run that failed before codes were
@@ -184,11 +188,19 @@ type BookEvidenceClassification struct {
 	Job ActiveJob
 }
 
-// PublicationPending reports a completed analysis run whose result is not yet
-// published and whose Book is not stale or failed.
+// PublicationPending reports a completed analysis run whose result is still
+// being published and whose Book is not stale or failed.
 func (c BookEvidenceClassification) PublicationPending() bool {
-	return (c.Run == RunPublicationPending || c.Run == RunPublicationFailed) &&
+	return c.Run == RunPublicationPending &&
 		(c.Phase == PhaseAnalyzing || c.Phase == PhaseNotAnalyzed)
+}
+
+// PublicationFailed reports a completed analysis run whose result was never
+// published and whose River work is gone, while no published analysis is in
+// effect. Retry publishes it again.
+func (c BookEvidenceClassification) PublicationFailed() bool {
+	return c.Run == RunPublicationFailed &&
+		(c.Phase == PhaseNotAnalyzed || c.Phase == PhaseStale)
 }
 
 // CompletedAnalysis reports a published analysis of the Book's current content
@@ -244,6 +256,7 @@ func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string)
 	if content == "" {
 		content = ContentNotAcquired
 	}
+	signals.LatestRun = latestRun(signals)
 	evidencePhase := analysisPhase(signals)
 	phase := evidencePhase
 	evidence := evidenceState(content, evidencePhase)
@@ -280,6 +293,15 @@ func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string)
 		Update:      analysisUpdateOffer(content, signals, toRead),
 		Job:         job,
 	}
+}
+
+// latestRun settles a publication-pending run whose River work is gone as
+// publication-failed: nothing will publish it any more.
+func latestRun(signals AnalysisSignals) LatestRunSignal {
+	if signals.LatestRun == RunPublicationPending && signals.RunWorkGone {
+		return RunPublicationFailed
+	}
+	return signals.LatestRun
 }
 
 // analysisJob is the latest analysis run while it is queued or running.
@@ -421,6 +443,9 @@ func recoveryAction(content ContentSignal, signals AnalysisSignals, phase Analys
 	}
 	if analysisJob(signals).Orphaned {
 		return RecoveryRestartAnalysis
+	}
+	if signals.LatestRun == RunPublicationFailed && signals.Published != PublishedCurrent {
+		return RecoveryRetryAnalysis
 	}
 	if signals.Published == PublishedCurrent && retryableRun(signals.LatestRun) {
 		return RecoveryRetryAnalysis

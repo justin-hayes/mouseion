@@ -11,6 +11,14 @@ const (
 	analysisPublicationPendingNote        = "Analysis in progress."
 )
 
+// analysisPublicationFailedLabel and analysisPublicationFailedReason present a
+// finished run whose publication failed and that nothing will publish any
+// more. Retry publishes it again.
+const (
+	analysisPublicationFailedLabel  = "Couldn't save analysis"
+	analysisPublicationFailedReason = "The analysis finished but publishing it failed."
+)
+
 // analysisReadyForReading reports whether a Book's published analysis can be
 // opened in Reading. A newer run that is queued, running, failed, or cancelled
 // does not withdraw the published analysis while it still matches the content.
@@ -26,17 +34,20 @@ type analysisAttention int
 
 const (
 	analysisAttentionFailed analysisAttention = iota + 1
+	analysisAttentionPublicationFailed
 	analysisAttentionReAnalysisFailed
 	analysisAttentionStale
 )
 
-// analysisAttentionFor reports whether the Book's analysis failed, is out of
-// date, or has a failed re-analysis shadowed by a published one. Missing
-// statistics alone need no action.
+// analysisAttentionFor reports whether the Book's analysis failed, could not
+// be published, is out of date, or has a failed re-analysis shadowed by a
+// published one. Missing statistics alone need no action.
 func analysisAttentionFor(c domain.BookEvidenceClassification) (analysisAttention, bool) {
 	switch {
 	case c.Phase == domain.PhaseFailed:
 		return analysisAttentionFailed, true
+	case c.PublicationFailed():
+		return analysisAttentionPublicationFailed, true
 	case c.ReAnalysisShadowed() && c.Run == domain.RunFailed:
 		return analysisAttentionReAnalysisFailed, true
 	case c.Phase == domain.PhaseStale:
