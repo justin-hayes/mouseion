@@ -190,14 +190,17 @@ test('compact word rows expand with their own disclosure without JavaScript', as
   }
 });
 
-test('More actions holds the secondary actions on compact screens only', async ({ page }) => {
+test('Remove sits in More actions on compact screens and in the Analysis card on wide ones', async ({ page }) => {
   await signIn(page);
   await page.goto(detail);
   const more = page.locator('#book-more-actions');
+  const analysisRemove = page.locator('#book-detail-analysis').getByRole('button', { name: 'Remove from Reading' });
   if (!isCompact(test.info().project.name)) {
     await expect(more).toBeHidden();
+    await expect(analysisRemove).toBeVisible();
     return;
   }
+  await expect(analysisRemove).toBeHidden();
   await expect(more.locator('summary')).toHaveText('More actions');
   await expect(more.getByRole('button', { name: 'Remove from Reading' })).toBeHidden();
   await more.locator('summary').click();

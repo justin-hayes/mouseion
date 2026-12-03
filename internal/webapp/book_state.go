@@ -155,7 +155,7 @@ func bookStatePhrase(condition domain.BookCondition) string {
 		return "no Book language"
 	case domain.ConditionCatalogUnavailable:
 		return "Classical catalog unavailable"
-	case domain.ConditionCancelled:
+	case domain.ConditionCancelled, domain.ConditionReanalysisCancelled:
 		return "analysis cancelled"
 	default:
 		return ""
@@ -182,7 +182,7 @@ func bookStateStatusLine(condition domain.BookCondition) string {
 		return "Re-analysis failed."
 	case domain.ConditionContentUnavailable:
 		return "Content unavailable."
-	case domain.ConditionCancelled:
+	case domain.ConditionCancelled, domain.ConditionReanalysisCancelled:
 		return analysisStoppedLabel + "."
 	case domain.ConditionAnalysisUpdate:
 		return "Analysis update available."
@@ -247,6 +247,11 @@ func bookStateOffersRemove(state domain.BookState) bool {
 	if state.Condition == domain.ConditionNoLanguage {
 		// The Book's language is chosen on its detail page, so it offers
 		// Details instead.
+		return false
+	}
+	if state.Condition == domain.ConditionReanalysisCancelled {
+		// The Book stays readable on its published analysis, so a cancelled
+		// re-analysis offers only Start again.
 		return false
 	}
 	return state.Group == domain.BookStateDeadEnd || state.Group == domain.BookStateStopped

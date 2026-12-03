@@ -93,6 +93,9 @@ const (
 
 	// Stopped.
 	ConditionCancelled BookCondition = "cancelled"
+	// ConditionReanalysisCancelled is a cancelled re-analysis over a published
+	// analysis: Stopped, but the Book stays readable.
+	ConditionReanalysisCancelled BookCondition = "reanalysis-cancelled"
 
 	// Updates.
 	ConditionAnalysisUpdate BookCondition = "analysis-update"
@@ -230,7 +233,7 @@ func analysisState(book MyBook, classification BookEvidenceClassification, now t
 		case RunCancelled:
 			// The published analysis stays readable, but the cancelled
 			// re-analysis only runs again when the learner starts it.
-			return BookState{BookStateStopped, ConditionCancelled}
+			return BookState{BookStateStopped, ConditionReanalysisCancelled}
 		case RunNone, RunPublicationFailed, RunCompleted:
 		}
 	}

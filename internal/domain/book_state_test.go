@@ -141,7 +141,7 @@ func TestClassifyBookStateCoversEveryDesignedState(t *testing.T) {
 
 		// Stopped.
 		{"analysis cancelled", stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunCancelled)), BookState{BookStateStopped, ConditionCancelled}},
-		{"re-analysis cancelled over a published analysis", stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunCancelled)), BookState{BookStateStopped, ConditionCancelled}},
+		{"re-analysis cancelled over a published analysis", stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunCancelled)), BookState{BookStateStopped, ConditionReanalysisCancelled}},
 
 		// Updates.
 		{"analysis update available", with(stateBook(ReadingBucketStarted, analysed()), func(b *MyBook) {

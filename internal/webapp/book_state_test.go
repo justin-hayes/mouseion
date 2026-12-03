@@ -1,6 +1,8 @@
 package webapp
 
 import (
+	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -212,6 +214,7 @@ func TestEveryNeedsActionConditionHasAPillAPhraseAndAnAction(t *testing.T) {
 		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage},
 		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionCatalogUnavailable},
 		{Group: domain.BookStateStopped, Condition: domain.ConditionCancelled},
+		{Group: domain.BookStateStopped, Condition: domain.ConditionReanalysisCancelled},
 	}
 	for _, state := range states {
 		assert.NotEmpty(t, attentionStatePill(state).Label, state)
@@ -264,4 +267,26 @@ func TestBookStateMessageUsesTheEvidenceWhateverTheReadingStatus(t *testing.T) {
 	assert.Equal(t, "Analysis failed.", bookStateMessage(stated, finished), "a Read Book's failure is explained, not its finished date")
 	assert.Equal(t, "Choose a Book language.", bookStateMessage(myBooksStatedBook{State: domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage}}, finished))
 	assert.Equal(t, bookLanguageUnsupportedMessage, bookStateMessage(myBooksStatedBook{State: domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionLanguageUnsupported}}, finished))
+}
+
+func TestCancelledReanalysisOfAReadableBookOffersStartAgainNotRemove(t *testing.T) {
+	t.Parallel()
+	reanalysis := domain.ClassifyBookState(publicationBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}), time.Time{})
+	first := domain.ClassifyBookState(publicationBook(testCancelled), time.Time{})
+	require.Equal(t, domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionReanalysisCancelled}, reanalysis)
+	require.Equal(t, domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionCancelled}, first)
+
+	render := func(state domain.BookState, book domain.MyBook) string {
+		var out bytes.Buffer
+		require.NoError(t, BookStateActions("csrf", myBooksStatedBook{Book: book, State: state}, "/de/reading", "").Render(context.Background(), &out))
+		return out.String()
+	}
+	got := render(reanalysis, publicationBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}))
+	assert.Contains(t, got, `action="/reading/books/book/reanalyze"`)
+	assert.NotContains(t, got, "/remove")
+	assert.Contains(t, got, ">Details</a>")
+
+	got = render(first, publicationBook(testCancelled))
+	assert.Contains(t, got, ">Start again</button>")
+	assert.Contains(t, got, `action="/library/books/book/remove"`)
 }
