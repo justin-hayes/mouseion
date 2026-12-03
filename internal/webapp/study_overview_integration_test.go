@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,8 +31,8 @@ func (s *studyHarness) overviewRows() (languages []string, rows map[string]strin
 }
 
 func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	s := newStudyHarness(t)
+	t.Parallel()
+	s := newStudyHarnessWithout(t, "xx")
 	s.prepared()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
 	for i := range 3 {
@@ -41,8 +40,6 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	}
 	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
 	s.seedWord("fr", "maison", "review", berlinTime(t, 27, 8, 0), nil) // tomorrow's
-	restore := cardpolicy.OverrideStudyForTest("xx", false)
-	t.Cleanup(restore)
 	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
 
 	languages, rows := s.overviewRows()
@@ -60,14 +57,13 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 }
 
 func TestStudyOverviewPutsPausedLanguagesInACollapsedGroupBeforeUnserved(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	s := newStudyHarness(t)
+	t.Parallel()
+	s := newStudyHarnessWithout(t, "xx")
 	s.prepared()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
 	s.seedWord("de", "de-1", "review", berlinTime(t, 26, 8, 0), nil)
 	s.seedWord("fr", "maison", "review", berlinTime(t, 26, 8, 0), nil)
 	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
-	t.Cleanup(cardpolicy.OverrideStudyForTest("xx", false))
 	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
 	require.NoError(t, s.h.services.Store.Study.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusPaused, s.clock.Now()))
 	require.NoError(t, s.h.services.Store.Study.SetStudyLanguageStatus(s.ctx, s.owner.ID, "fr", domain.StudyStatusMaintaining, s.clock.Now()))

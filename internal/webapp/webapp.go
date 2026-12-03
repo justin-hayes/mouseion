@@ -22,6 +22,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/lemmareview"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
+	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 )
 
@@ -279,6 +280,11 @@ type Services struct {
 	// function so a test can pass a controllable clock whose state the handler
 	// shares.
 	Clock func() time.Time
+	// StudyAvailable reports whether Study serves a study language.
+	// NewWithError uses study.Available when it is nil. It is passed in rather
+	// than read from the card policy so handlers built side by side (parallel
+	// tests) need no process-wide state.
+	StudyAvailable func(language string) bool
 }
 
 // defaultInteractiveReadTimeout stays below the 9s htmx request timeout so the
@@ -308,6 +314,9 @@ func NewWithError(s Services) (*Handler, error) {
 	}
 	if s.Clock == nil {
 		s.Clock = time.Now
+	}
+	if s.StudyAvailable == nil {
+		s.StudyAvailable = study.Available
 	}
 	if s.LemmaReview == nil {
 		s.LemmaReview = lemmareview.New(lemmareview.Config{Store: s.Store.Reading, BrowseCounts: s.Analysis})

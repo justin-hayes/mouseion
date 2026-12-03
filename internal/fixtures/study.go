@@ -37,7 +37,7 @@ func (s *Store) ListStudyCandidates(_ context.Context, owner, language string) (
 }
 
 // tallyStudyBookLocked adds one Book's effective occurrences to the candidates'
-// counts. Every Book in Reading contributes to both counts: Study stays
+// counts. Every Book in Reading contributes to the count: Study stays
 // independent of the Book's reading-state bucket (ADR 0153 §7).
 func (s *Store) tallyStudyBookLocked(tallies map[domain.StudyItem]*domain.StudyCandidate, owner, language, bookID string) {
 	for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, bookID)] {
@@ -50,8 +50,7 @@ func (s *Store) tallyStudyBookLocked(tallies map[domain.StudyItem]*domain.StudyC
 			entry = &domain.StudyCandidate{StudyItem: identity}
 			tallies[identity] = entry
 		}
-		entry.PersonalOccurrences++
-		entry.ReadingOccurrences++
+		entry.Occurrences++
 	}
 }
 

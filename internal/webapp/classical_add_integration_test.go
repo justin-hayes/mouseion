@@ -26,7 +26,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// countingTransport counts every default-client request. Add must make none.
+// countingTransport counts every request the preparation client makes. Add
+// must make none.
 type countingTransport struct {
 	count *atomic.Int64
 }
@@ -38,9 +39,9 @@ func (c countingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 
 // classicalAddHarness provisions a migrated database, reconciles the fixture
 // release, and wires the web handler to it. layerRequests counts every request
-// a hypothetical layer fetch would make; Add must leave it at zero. It
-// replaces the process-wide http.DefaultTransport, so its callers must not run
-// in parallel.
+// a hypothetical layer fetch would make; Add must leave it at zero. The
+// preparation worker gets its own counting client, so callers may run in
+// parallel.
 func classicalAddHarness(t *testing.T) (context.Context, *persistence.PostgresStore, *pgxpool.Pool, *Handler, *atomic.Int64) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -49,8 +50,11 @@ func classicalAddHarness(t *testing.T) (context.Context, *persistence.PostgresSt
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
+	var layerRequests atomic.Int64
 	workers := river.NewWorkers()
-	analysis.AddClassicalPreparationWorker(workers, store, analysis.ClassicalPreparationConfig{})
+	analysis.AddClassicalPreparationWorker(workers, store, analysis.ClassicalPreparationConfig{
+		HTTPClient: &http.Client{Transport: countingTransport{count: &layerRequests}},
+	})
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{analysis.ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
@@ -63,10 +67,6 @@ func classicalAddHarness(t *testing.T) (context.Context, *persistence.PostgresSt
 	catalog, err := classical.NewCatalog(definitions)
 	require.NoError(t, err)
 	authService := auth.New(store, time.Hour)
-	var layerRequests atomic.Int64
-	originalTransport := http.DefaultTransport
-	http.DefaultTransport = countingTransport{count: &layerRequests}
-	t.Cleanup(func() { http.DefaultTransport = originalTransport })
 	h := New(Services{
 		Auth:                 authService,
 		WebAuth:              webauth.New(authService, false, time.Hour),
@@ -101,7 +101,7 @@ func countRows(t *testing.T, pool *pgxpool.Pool, query string, args ...any) int 
 }
 
 func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, layerRequests := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-add-whole", "learner-password")
 	_, err := store.CreateBook(ctx, domain.Book{
@@ -215,7 +215,7 @@ func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
 }
 
 func TestClassicalCatalogAddConfirmationIsUnchangedWhenAncientGreekIsActive(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-add-greek-active", "learner-password")
 	// Ancient Greek is already the learner's study language and active.
@@ -255,7 +255,7 @@ func TestClassicalCatalogAddConfirmationIsUnchangedWhenAncientGreekIsActive(t *t
 }
 
 func TestClassicalCatalogAddNamesAncientGreekForOneBook(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-add-one-book", "learner-password")
 	_, err := store.CreateBook(ctx, domain.Book{
@@ -313,7 +313,7 @@ func TestClassicalCatalogAddNamesAncientGreekForOneBook(t *testing.T) {
 }
 
 func TestClassicalCatalogAddsOneBookAndAWholeWorkUnitFromTheIndex(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, layerRequests := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-add-single", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
@@ -339,7 +339,7 @@ func TestClassicalCatalogAddsOneBookAndAWholeWorkUnitFromTheIndex(t *testing.T) 
 }
 
 func TestClassicalCatalogOffersAndAddsEachEditionSeparately(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-add-editions", "learner-password")
 	_, err := store.CreateBook(ctx, domain.Book{
@@ -398,7 +398,7 @@ func TestClassicalCatalogOffersAndAddsEachEditionSeparately(t *testing.T) {
 }
 
 func TestClassicalCatalogAddFailureRedirectsWithRecoveryMessage(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-add-stale-unit", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
@@ -413,7 +413,7 @@ func TestClassicalCatalogAddFailureRedirectsWithRecoveryMessage(t *testing.T) {
 }
 
 func TestClassicalCatalogAddIsUnavailableWithLegacyRows(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-add-legacy", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
@@ -435,7 +435,7 @@ func TestClassicalCatalogAddIsUnavailableWithLegacyRows(t *testing.T) {
 }
 
 func TestClassicalCatalogInMyBooksIsOwnerScoped(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, _, h, _ := classicalAddHarness(t)
 	owner := createAccount(t, ctx, store, "classical-add-owner-scope", "learner-password")
 	other := createAccount(t, ctx, store, "classical-add-other", "learner-password")
@@ -451,7 +451,7 @@ func TestClassicalCatalogInMyBooksIsOwnerScoped(t *testing.T) {
 // TestClassicalCatalogSectionIsNotScopedToTheStudyLanguage keeps the
 // pre-existing catalog rule: an active German learner still reaches the shelf.
 func TestClassicalCatalogSectionIsNotScopedToTheStudyLanguage(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, _, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-add-catalog-scope", "learner-password")
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, "de"))
@@ -463,7 +463,7 @@ func TestClassicalCatalogSectionIsNotScopedToTheStudyLanguage(t *testing.T) {
 }
 
 func TestClassicalCatalogWholeWorkAddIgnoresWithdrawnPerBookBooks(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-add-withdrawn-books", "learner-password")
 

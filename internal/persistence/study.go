@@ -28,12 +28,17 @@ func (s *PostgresStore) ListStudyCandidates(ctx context.Context, owner, language
 	}
 	candidates := make([]domain.StudyCandidate, 0, len(rows))
 	for _, row := range rows {
-		candidates = append(candidates, domain.StudyCandidate{
-			Language: language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
-			PersonalOccurrences: row.PersonalOccurrences, ReadingOccurrences: row.ReadingOccurrences,
-		})
+		candidates = append(candidates, studyCandidateFromRow(language, row))
 	}
 	return candidates, nil
+}
+
+// studyCandidateFromRow maps one ListStudyCandidates row to a candidate.
+func studyCandidateFromRow(language string, row sqlcgen.ListStudyCandidatesRow) domain.StudyCandidate {
+	return domain.StudyCandidate{
+		StudyItem:   domain.WordItem(language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator),
+		Occurrences: row.Occurrences,
+	}
 }
 
 // ListStudyCandidatesAmong is ListStudyCandidates for the given identities
@@ -62,11 +67,9 @@ func (s *PostgresStore) ListStudyCandidatesAmong(ctx context.Context, owner, lan
 	}
 	candidates := make([]domain.StudyCandidate, 0, len(rows))
 	for _, row := range rows {
-		identity := domain.StudyItem{Language: language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator}
-		if wanted[identity] {
-			candidates = append(candidates, domain.StudyCandidate{
-				StudyItem: identity, PersonalOccurrences: row.PersonalOccurrences, ReadingOccurrences: row.ReadingOccurrences,
-			})
+		candidate := studyCandidateFromRow(language, row)
+		if wanted[candidate.StudyItem] {
+			candidates = append(candidates, candidate)
 		}
 	}
 	return candidates, nil

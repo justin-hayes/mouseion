@@ -165,7 +165,7 @@ func TestStudyLemmaCorrectionOntoADiscardedWordIsStillDiscarded(t *testing.T) {
 
 	hofAfter, ok := candidate(hof.StudyItem)
 	require.True(t, ok)
-	assert.Greater(t, hofAfter.PersonalOccurrences, hofBefore.PersonalOccurrences, "the correction moved an occurrence onto the Discarded identity")
+	assert.Greater(t, hofAfter.Occurrences, hofBefore.Occurrences, "the correction moved an occurrence onto the Discarded identity")
 
 	reports, err := s.store.ListOpenStudyReports(s.ctx, s.owner.ID, "de", domain.StudyReportWrongWord)
 	require.NoError(t, err)

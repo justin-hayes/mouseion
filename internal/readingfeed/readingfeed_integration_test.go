@@ -86,7 +86,6 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "reading-feed-integration-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -190,6 +189,7 @@ func (f *fixture) feed(path string) atomFeed {
 }
 
 func TestDeviceCredentialsAuthenticateAndEverythingElseGetsAChallenge(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	assert.Equal(t, http.StatusOK, f.as("/opds").Code)
 	device, err := f.store.DeviceByUsername(f.ctx, f.device.Device.Username)
@@ -217,6 +217,7 @@ func TestDeviceCredentialsAuthenticateAndEverythingElseGetsAChallenge(t *testing
 }
 
 func TestRootServesAtBothPathsAsOneAcquisitionFeed(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id, _ := f.seed(f.owner, bookSpec{title: "Faust", author: "Goethe", language: "de", file: "current"})
 	for _, path := range []string{"/opds", "/opds/"} {
@@ -250,6 +251,7 @@ func TestRootServesAtBothPathsAsOneAcquisitionFeed(t *testing.T) {
 }
 
 func TestRootListsEveryBookInReadingWithACurrentFileAcrossLanguages(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	other, err := f.store.CreateUser(f.ctx, "feed-carol", false)
 	require.NoError(t, err)
@@ -273,6 +275,7 @@ func TestRootListsEveryBookInReadingWithACurrentFileAcrossLanguages(t *testing.T
 }
 
 func TestRootOrdersByJoinTimeNewestFirstAndStampsEntriesWithIt(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	set := func(id, activated, received string) {
 		f.t.Helper()
@@ -325,6 +328,7 @@ func TestRootOrdersByJoinTimeNewestFirstAndStampsEntriesWithIt(t *testing.T) {
 }
 
 func TestRootPagesAcrossMoreThanFiftyBooks(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	for i := range 51 {
 		f.seed(f.owner, bookSpec{title: fmt.Sprintf("Book %02d", i), language: "de", file: "current"})
@@ -348,6 +352,7 @@ func TestRootPagesAcrossMoreThanFiftyBooks(t *testing.T) {
 }
 
 func TestRootEntryDescribesTheBookAndItsFile(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id, content := f.seed(f.owner, bookSpec{title: "Faust", author: "Goethe", language: "de", file: "current"})
 
@@ -375,6 +380,7 @@ func TestRootEntryDescribesTheBookAndItsFile(t *testing.T) {
 }
 
 func TestOnlyReadingBooksWithACurrentFileAreListedAndServed(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	other, err := f.store.CreateUser(f.ctx, "feed-bob", false)
 	require.NoError(t, err)
@@ -423,6 +429,7 @@ func TestOnlyReadingBooksWithACurrentFileAreListedAndServed(t *testing.T) {
 }
 
 func TestFileDownloadStreamsTheCurrentFileUnchanged(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id, content := f.seed(f.owner, bookSpec{title: `Faust: Part/1 "Der Tragödie"`, author: "Johann Wolfgang von Goethe", language: "de", file: "both"})
 
@@ -442,6 +449,7 @@ func TestFileDownloadStreamsTheCurrentFileUnchanged(t *testing.T) {
 }
 
 func TestFileRouteAnswers404WhenTheFileIsMissingFromTheVolume(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id, content := f.seed(f.owner, bookSpec{title: "Gone", language: "de", file: "current"})
 	sum := sha256.Sum256(content)
@@ -510,6 +518,7 @@ func (f *fixture) makeCurrent(owner, id string) {
 }
 
 func TestABookOutsideReadingIsInNeitherFeedAndItsRoutesAnswer404(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id, _ := f.seed(f.owner, bookSpec{title: "Removed", language: "de", file: "current", removed: true})
 	f.pushCover(id, "image/png", "v", []byte("cover"))
@@ -523,6 +532,7 @@ func TestABookOutsideReadingIsInNeitherFeedAndItsRoutesAnswer404(t *testing.T) {
 }
 
 func TestReadBooksAreDownloadable(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id, content := f.seed(f.owner, bookSpec{title: "Done", language: "de", file: "current"})
 	f.finished(f.owner, id, "de")
@@ -534,6 +544,7 @@ func TestReadBooksAreDownloadable(t *testing.T) {
 }
 
 func TestReadBooksListAndServeTheirPushedCover(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id, _ := f.seed(f.owner, bookSpec{title: "Done", language: "de", file: "current"})
 	f.finished(f.owner, id, "de")
@@ -555,6 +566,7 @@ func TestReadBooksListAndServeTheirPushedCover(t *testing.T) {
 }
 
 func TestRootOrderIsUnchangedWhenABooksReadingStateChanges(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		change func(f *fixture, id string)
 		label  string
@@ -583,6 +595,7 @@ func TestRootOrderIsUnchangedWhenABooksReadingStateChanges(t *testing.T) {
 }
 
 func TestOldSectionAddressesRedirectToTheRoot(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	for _, path := range []string{"/opds/to-read", "/opds/read", "/opds/to-read?page=2", "/opds/read?page=2"} {
 		t.Run(path, func(t *testing.T) {
@@ -594,6 +607,7 @@ func TestOldSectionAddressesRedirectToTheRoot(t *testing.T) {
 }
 
 func TestOldSectionAddressesRefuseAnyCredentialButAnActiveDevice(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/opds/to-read", "/opds/read"} {
 		t.Run(path, func(t *testing.T) {
 			f := newFixture(t)
@@ -619,6 +633,7 @@ func TestOldSectionAddressesRefuseAnyCredentialButAnActiveDevice(t *testing.T) {
 }
 
 func TestEntriesSayCurrentlyReadingStartedOnHoldToReadOrRead(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	current, _ := f.seed(f.owner, bookSpec{title: "Current DE", language: "de", file: "current"})
 	f.report(f.owner, current, string(domain.BookStatusReading), "2026-05-01")

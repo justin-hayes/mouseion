@@ -32,7 +32,6 @@ type readSpansSetup struct {
 
 func newReadSpansSetup(t *testing.T) *readSpansSetup {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "read-spans-integration-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -76,6 +75,7 @@ func (s *readSpansSetup) stored(t *testing.T) int {
 }
 
 func TestKoreaderReadSpanContractFixturesReplayAsThePluginSendsThem(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"live", "several_titles", "cap", "redraw", "sub_second", "duplicate", "malformed"} {
 		t.Run(name, func(t *testing.T) {
 			fixture := loadReadSpanContractCase(t, name)
@@ -107,6 +107,7 @@ func TestKoreaderReadSpanContractFixturesReplayAsThePluginSendsThem(t *testing.T
 }
 
 func TestKoreaderReadSpansOfARevokedDeviceAreKept(t *testing.T) {
+	t.Parallel()
 	s := newReadSpansSetup(t)
 	live := loadReadSpanContractCase(t, "live")
 	w := s.post(t, string(live.Request))
@@ -121,6 +122,7 @@ func TestKoreaderReadSpansOfARevokedDeviceAreKept(t *testing.T) {
 }
 
 func TestKoreaderReadSpansNeedADeviceCredentialAgainstPostgres(t *testing.T) {
+	t.Parallel()
 	s := newReadSpansSetup(t)
 	live := loadReadSpanContractCase(t, "live")
 	cases := map[string]struct{ user, key string }{
@@ -139,6 +141,7 @@ func TestKoreaderReadSpansNeedADeviceCredentialAgainstPostgres(t *testing.T) {
 }
 
 func TestKoreaderReadSpansRegisterTheirDocumentsAsUnlinked(t *testing.T) {
+	t.Parallel()
 	s := newReadSpansSetup(t)
 	live := loadReadSpanContractCase(t, "live")
 	w := s.post(t, string(live.Request))

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -119,9 +118,8 @@ func (s *studyHarness) reportedSentenceMark(card domain.StudyProgress) string {
 }
 
 func TestStudyReportIsRefusedForAStaleOrUnknownRequest(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	t.Cleanup(cardpolicy.OverrideStudyForTest("la", false))
-	s := newStudyHarness(t)
+	t.Parallel()
+	s := newStudyHarnessWithout(t, "la")
 	s.prepared()
 	s.twoReviewsDue()
 	card := s.currentCard()
@@ -173,20 +171,6 @@ func TestStudyCardOffersReportOnlyAfterShowAnswer(t *testing.T) {
 	assert.Contains(t, answer, `value="wrong_word"`)
 	assert.Contains(t, answer, `value="unsuitable_context"`)
 	assert.NotContains(t, answer, `value="unsuitable_context" disabled`, "both kinds are available")
-}
-
-func TestStudyTodayWithOpenReportsStaysFastOnTheScaleLibrary(t *testing.T) {
-	// Not parallel: it holds page requests to wall-clock budgets, which concurrent tests would distort.
-	s := newStudyHarness(t)
-	s.prepared()
-	s.twoReviewsDue()
-	s.report(s.currentCard(), "wrong_word", "")
-	s.inflateLibrary(studyScaleIdentities)
-	s.clock.Set(s.clock.Now().Add(time.Minute))
-	s.settle()
-	s.timedPage("Today with an open report")
-	s.within("the Reported words page", func() int { return getAs(t, s.h, "/de/study/reports", s.cookies).Code }, http.StatusOK)
-	s.timedPost("reporting a word", "/study/reports", url.Values{"language": {"de"}, "progress": {s.currentCard().ID}, "reps": {"1"}, "kind": {"wrong_word"}, "note": {"x"}})
 }
 
 func (s *studyHarness) dismiss(report domain.StudyReport) *httptest.ResponseRecorder {

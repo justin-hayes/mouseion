@@ -868,9 +868,9 @@ type Querier interface {
 	// Study material prepared for them.
 	// Effective vocabulary identities of the owner's currently analyzed Books in
 	// Reading (Read Books included, ADR 0136 §2) in the study language, with their
-	// Personal analyzed-Book occurrences. The counts are the Browse count
-	// projection, which already applies confirmed Lemma corrections and Occurrence
-	// exclusions. A Book whose projection is not ready contributes nothing yet.
+	// occurrences across those Books. The counts are the Browse count projection,
+	// which already applies confirmed Lemma corrections and Occurrence exclusions.
+	// A Book whose projection is not ready contributes nothing yet.
 	// Known and Reserved vocabulary are deliberately not consulted (ADR 0134 §3).
 	// The builder version is the one Browse reads. With only_lemmas, the rows of
 	// those lemmas alone are read (the identity index finds them), so a batch is

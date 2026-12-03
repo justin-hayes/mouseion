@@ -79,26 +79,15 @@ func (i StudyItem) Headword() (string, bool) {
 }
 
 // StudyCandidate is one effective vocabulary identity that Study could offer
-// as a new word. PersonalOccurrences and ReadingOccurrences are both its
-// occurrences across the learner's currently analyzed Books in Reading in the
-// study language; every Book in Reading counts, whatever its bucket, so Study
-// stays independent of reading state (ADR 0153 §7). Known and Reserved
-// vocabulary are deliberately not part of a candidate: Study never consults
-// them (ADR 0134 §3).
+// as a new word. Occurrences is the count that ranks it: a word's occurrences
+// across every one of the learner's currently analyzed Books in Reading in the
+// study language, whatever the Book's bucket, so Study stays independent of
+// reading state (ADR 0153 §7); an Idiom's candidate count in the Corpus
+// (ADR 0137 §4). Known and Reserved vocabulary are deliberately not part of a
+// candidate: Study never consults them (ADR 0134 §3).
 type StudyCandidate struct {
 	StudyItem
-	PersonalOccurrences int64
-	ReadingOccurrences  int64
-}
-
-// frequency is the count a candidate is ranked by outside the Boosts: a word's
-// occurrences summed over the Books in Reading, and an Idiom's candidate count
-// in the Corpus.
-func (c StudyCandidate) frequency() int64 {
-	if c.IsIdiom() {
-		return c.PersonalOccurrences
-	}
-	return c.ReadingOccurrences
+	Occurrences int64
 }
 
 // StudyStream is what orders the Study stream: the candidates a store read and
@@ -184,8 +173,8 @@ func boostedFirst(candidates []StudyCandidate, boosts [][]StudyItem) ([]StudyCan
 
 // studyStreamBefore reports whether a comes before b in stream order.
 func studyStreamBefore(a, b StudyCandidate) bool {
-	if a.frequency() != b.frequency() {
-		return a.frequency() > b.frequency()
+	if a.Occurrences != b.Occurrences {
+		return a.Occurrences > b.Occurrences
 	}
 	return studyKeyBefore(a, b)
 }
@@ -435,8 +424,8 @@ type IdiomCandidateCount struct {
 }
 
 // IdiomStudyCandidates are the Idioms of a language as Study candidates: each
-// headword is an Idiom item whose Personal occurrences are its candidate count
-// across the Corpus (ADR 0137 §4).
+// headword is an Idiom item whose Occurrences is its candidate count across the
+// Corpus (ADR 0137 §4).
 func IdiomStudyCandidates(language string, counts []IdiomCandidateCount) []StudyCandidate {
 	candidates := make([]StudyCandidate, 0, len(counts))
 	for _, count := range counts {
@@ -444,7 +433,7 @@ func IdiomStudyCandidates(language string, counts []IdiomCandidateCount) []Study
 			continue
 		}
 		candidates = append(candidates, StudyCandidate{
-			StudyItem: IdiomItem(language, count.Headword), PersonalOccurrences: count.Candidates,
+			StudyItem: IdiomItem(language, count.Headword), Occurrences: count.Candidates,
 		})
 	}
 	return candidates

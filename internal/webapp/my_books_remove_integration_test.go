@@ -32,7 +32,7 @@ func workPreparationJobs(t *testing.T, pool *pgxpool.Pool) (queues, bookIDs []st
 }
 
 func TestMyBooksRemoveBookEndsMembershipAndRemovesTheCurrentReading(t *testing.T) {
-	// Not parallel: classicalAddHarness replaces the process-wide http.DefaultTransport.
+	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "remove-book", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")

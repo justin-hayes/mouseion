@@ -34,6 +34,7 @@ func (w *blockingWorker) Work(ctx context.Context, _ *river.Job[blockingArgs]) e
 }
 
 func TestShutdownLeavesNoJobRunning(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, pool := testutil.Postgres(t, ctx, persistence.Migrate)
 	worker := &blockingWorker{started: make(chan struct{})}

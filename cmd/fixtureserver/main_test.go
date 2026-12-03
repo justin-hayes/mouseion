@@ -57,6 +57,18 @@ func TestSeedDueReviewsIfRequested(t *testing.T) {
 	})
 }
 
+func TestSeedStudyCandidate(t *testing.T) {
+	store := fixtures.NewStore()
+	seedStudyCandidate(store, "it", "casa", 0)
+
+	candidates, err := store.ListStudyCandidates(t.Context(), fixtures.OwnerID, "it")
+	require.NoError(t, err)
+	require.Equal(t, []domain.StudyCandidate{{
+		StudyItem:   domain.WordItem("it", "casa", "NOUN", ""),
+		Occurrences: 10,
+	}}, candidates)
+}
+
 func TestSeedDeviceCompletion(t *testing.T) {
 	t.Run("seeds a Device completion for a To Read Book", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_DEVICE_COMPLETION", "1")

@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -57,14 +56,12 @@ func TestChoosingAStudyStatusPersistsItAndChangesNothingElse(t *testing.T) {
 }
 
 func TestStudyStatusRefusesForgedRequests(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	s := newStudyHarness(t)
+	t.Parallel()
+	s := newStudyHarnessWithout(t, "xx")
 	s.prepared()
 	response := perform(t, s.h, http.MethodPost, "/study/status", url.Values{"language": {"de"}, "status": {"paused"}}, s.cookies)
 	require.Equal(t, http.StatusForbidden, response.Code, "a missing CSRF token is refused")
 
-	restore := cardpolicy.OverrideStudyForTest("xx", false)
-	t.Cleanup(restore)
 	for name, form := range map[string]struct {
 		values url.Values
 		code   int
@@ -83,8 +80,8 @@ func TestStudyStatusRefusesForgedRequests(t *testing.T) {
 }
 
 func TestStudyStatusNoticeNamesTheSavedStatusAndOnlyForServedLanguages(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	s := newStudyHarness(t)
+	t.Parallel()
+	s := newStudyHarnessWithout(t, "xx")
 	s.prepared()
 	s.setStatus(domain.StudyStatusPaused)
 
@@ -92,19 +89,15 @@ func TestStudyStatusNoticeNamesTheSavedStatusAndOnlyForServedLanguages(t *testin
 	assert.Contains(t, page, "Deutsch is now Paused.", "the notice follows the saved status, not the query")
 	assert.NotContains(t, page, "is now Acquiring")
 
-	restore := cardpolicy.OverrideStudyForTest("xx", false)
-	t.Cleanup(restore)
 	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
 	page = getAs(t, s.h, "/study?status_language=xx&status=paused", s.cookies).Body.String()
 	assert.NotContains(t, page, "is now")
 }
 
 func TestStudyStatusIsOfferedOnlyForServedLanguages(t *testing.T) {
-	// Not parallel: cardpolicy.OverrideStudyForTest switches Study process-wide.
-	s := newStudyHarness(t)
+	t.Parallel()
+	s := newStudyHarnessWithout(t, "xx")
 	s.prepared()
-	restore := cardpolicy.OverrideStudyForTest("xx", false)
-	t.Cleanup(restore)
 	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
 	_, rows := s.overviewRows()
 	assert.NotContains(t, rows["xx"], "<form")

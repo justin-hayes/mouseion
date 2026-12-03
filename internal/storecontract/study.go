@@ -41,7 +41,7 @@ func studyScenarios() []Scenario {
 			ordered := domain.OrderStudyStream(candidates, nil)
 			require.Len(t, ordered, 2)
 			assert.Equal(t, studyNoun("hund"), ordered[0].StudyItem, "frequency across the Books in Reading decides; the reading bucket orders nothing")
-			assert.EqualValues(t, 3, ordered[1].PersonalOccurrences, "occurrences count across analyzed Books")
+			assert.EqualValues(t, 3, ordered[1].Occurrences, "occurrences count across analyzed Books")
 			assert.Equal(t, studyNoun("haus"), ordered[1].StudyItem)
 
 			none, err := h.Study().ListStudyCandidates(h.Seeds().OtherOwner(), Language)
@@ -65,7 +65,7 @@ func studyScenarios() []Scenario {
 			require.NoError(t, err)
 			require.Len(t, candidates, 1)
 			assert.Equal(t, studyNoun("weg"), candidates[0].StudyItem)
-			assert.EqualValues(t, 2, candidates[0].PersonalOccurrences)
+			assert.EqualValues(t, 2, candidates[0].Occurrences)
 
 			corrected := reviewProposal(h, bookID, "correct", "pfad", reviewOccurrence(t, h, bookID, 0))
 			require.NoError(t, h.LemmaReview().PutLemmaDecisionProposal(corrected, previewProposal(t, h, corrected)))
@@ -73,7 +73,7 @@ func studyScenarios() []Scenario {
 			require.NoError(t, err)
 			counts := map[string]int64{}
 			for _, candidate := range candidates {
-				counts[candidate.CanonicalLemma] = candidate.PersonalOccurrences
+				counts[candidate.CanonicalLemma] = candidate.Occurrences
 			}
 			assert.Equal(t, map[string]int64{"weg": 1, "pfad": 1}, counts, "a correction moves one occurrence to the corrected identity")
 
@@ -507,7 +507,7 @@ func studyStreamScenario() Scenario {
 		require.ElementsMatch(t, among, amongStream.Candidates)
 		require.Equal(t, stream.Boosts, amongStream.Boosts, "the identities asked for do not change the Boosts")
 
-		idiom := domain.StudyCandidate{PersonalOccurrences: 99}
+		idiom := domain.StudyCandidate{Occurrences: 99}
 		idiom.ItemKind, idiom.Language, idiom.CanonicalLemma = domain.StudyItemIdiom, Language, "ins gras beissen"
 		ordered := stream.Ordered([]domain.StudyCandidate{idiom})
 		require.Len(t, ordered, len(all)+1, "the Idioms are ranked among the candidates")
@@ -651,23 +651,23 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 
 	candidates, err := h.Study().ListStudyCandidates(owner, Language)
 	require.NoError(t, err)
-	type counts struct{ personal, toRead int64 }
-	got := map[string]counts{}
+	got := map[string]int64{}
 	for _, candidate := range candidates {
-		got[candidate.CanonicalLemma] = counts{candidate.PersonalOccurrences, candidate.ReadingOccurrences}
+		got[candidate.CanonicalLemma] = candidate.Occurrences
 	}
-	assert.Equal(t, map[string]counts{
-		"haus":  {personal: 7, toRead: 7},
-		"hund":  {personal: 4, toRead: 4},
-		"katze": {personal: 11, toRead: 11},
+	assert.Equal(t, map[string]int64{
+		"haus":  7,
+		"hund":  4,
+		"katze": 11,
 	}, got, "every Book in Reading counts, whatever its bucket")
 
 	among, err := h.Study().ListStudyCandidatesAmong(owner, Language, []domain.StudyItem{studyNoun("haus"), studyNoun("katze")})
 	require.NoError(t, err)
-	require.Len(t, among, 2)
+	amongCounts := make(map[string]int64, len(among))
 	for _, candidate := range among {
-		assert.Equal(t, counts{candidate.PersonalOccurrences, candidate.ReadingOccurrences}, got[candidate.CanonicalLemma], candidate.CanonicalLemma)
+		amongCounts[candidate.CanonicalLemma] = candidate.Occurrences
 	}
+	assert.Equal(t, map[string]int64{"haus": 7, "katze": 11}, amongCounts, "Among returns the same counts as the full list")
 
 	ordered := domain.OrderStudyStream(candidates, nil)
 	require.Len(t, ordered, 3)
