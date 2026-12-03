@@ -27,10 +27,10 @@ type StudyIdiomSentence struct {
 }
 
 // ListStudyIdiomCandidates returns the Idioms of the language as Study
-// candidates, unordered, with their Personal occurrences: each headword's
-// candidate count across the Corpus. PendingBooks counts the Books whose counts
-// are not ready yet at indexVersion, so a headword missing from the list may
-// only be waiting. Page requests never call it: planning does.
+// candidates, unordered, with their Occurrences: each headword's candidate
+// count across the Corpus. PendingBooks counts the Books whose counts are not
+// ready yet at indexVersion, so a headword missing from the list may only be
+// waiting. Page requests never call it: planning does.
 func (s *PostgresStore) ListStudyIdiomCandidates(ctx context.Context, owner, language, indexVersion string) ([]domain.StudyCandidate, int64, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	counts, err := s.ListCorpusIdiomCandidateCounts(ctx, owner, language, indexVersion)
