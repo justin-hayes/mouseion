@@ -104,7 +104,7 @@ func TestBookHighlightsShowThePassageAsAQuotationWithItsNoteChapterDeviceAndDate
 	assert.Contains(t, body, `<blockquote class="book-quote__text" lang="de" data-highlight-text>Habe nun, ach!</blockquote>`)
 	assert.Contains(t, body, `Note: Der Anfang`)
 	assert.Contains(t, body, `data-highlight-chapter>Nacht<`)
-	assert.Contains(t, body, `<time datetime="2026-11-01" title="November 1, 2026, 10:00">Nov 1, 2026</time>`, "the date is local (Europe/Berlin)")
+	assert.Contains(t, body, `<time datetime="2026-11-01T09:00:00Z" title="November 1, 2026, 10:00">Nov 1, 2026</time>`, "the date is local (Europe/Berlin)")
 	assert.Equal(t, 1, strings.Count(body, "data-highlight-chapter"), "a Highlight with no chapter lists none")
 	assert.Equal(t, 1, strings.Count(body, "data-highlight-note"), "a Highlight with no note lists none")
 }
