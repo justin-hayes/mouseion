@@ -201,9 +201,13 @@ func TestStudyDueChipCountsEveryStudyLanguage(t *testing.T) {
 	}
 
 	// On a language's Today, that language's part is Today's reconciled count;
-	// the words seeded without a library sentence leave it.
+	// the words seeded without a library sentence leave it. Today then offers
+	// the New-word batch in the focus layout, without the main navigation, so
+	// the chip is read on Reading once Today has reconciled.
 	today := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	count, ok := dueChip(t, today)
+	_, ok := dueChip(t, today)
+	assert.False(t, ok, "the New-word offer's focus layout has no main navigation")
+	count, ok := dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
 	require.True(t, ok)
 	assert.Equal(t, todayRemaining(t, today)+1, count, "Today's own count plus the other language's")
 }
