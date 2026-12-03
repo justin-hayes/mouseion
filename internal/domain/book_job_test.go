@@ -200,3 +200,9 @@ func TestOrphanedRunNeverTakesLong(t *testing.T) {
 	job := ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleRunning, Since: jobClock.Add(-3 * time.Hour), Orphaned: true}
 	assert.False(t, job.TakingLong(jobClock), "an orphaned run is reported as orphaned, not as taking long")
 }
+
+func TestActiveJobOfAnUnknownKindNeverTakesLong(t *testing.T) {
+	t.Parallel()
+	job := ActiveJob{Kind: BookJobKind("unknown"), State: JobLifecycleRunning, Since: jobClock.Add(-24 * time.Hour)}
+	assert.False(t, job.TakingLong(jobClock), "a kind without a threshold has no stuck verdict")
+}
