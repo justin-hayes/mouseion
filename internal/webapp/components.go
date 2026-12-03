@@ -2,7 +2,6 @@ package webapp
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -21,7 +20,7 @@ const (
 	shellStyleReading
 	shellStyleCorpus
 	shellStyleCatalogs
-	shellStyleJobs
+	shellStyleActivity
 	// shellStyleFocus is a focus page such as the Study session: no site header
 	// or main navigation, and the page renders its own header and main.
 	shellStyleFocus
@@ -44,8 +43,8 @@ func shellBodyClass(styles []shellStyle) string {
 		return "corpus-shell"
 	case shellStyleCatalogs:
 		return "catalogs-shell"
-	case shellStyleJobs:
-		return "jobs-shell"
+	case shellStyleActivity:
+		return "activity-shell"
 	case shellStyleFocus:
 		return "focus-shell"
 	case shellStyleDefault, shellStyleLogin:
@@ -244,26 +243,6 @@ func feedbackAttributes(kind FeedbackKind) templ.Attributes {
 		return templ.Attributes{"tabindex": "-1"}
 	}
 	return nil
-}
-
-func boolString(value bool) string { return strconv.FormatBool(value) }
-
-func jobStatusAttributes(id int64, running bool) templ.Attributes {
-	attributes := templ.Attributes{"data-workflow": "analysis"}
-	if !running {
-		return attributes
-	}
-	attributes["hx-get"] = fmt.Sprintf("/jobs/%d/status", id)
-	attributes["hx-trigger"] = "every 2s"
-	attributes["hx-swap"] = "outerHTML"
-	return attributes
-}
-
-func maxOne(value int) int {
-	if value < 1 {
-		return 1
-	}
-	return value
 }
 
 func completedAtLabel(value *time.Time) string {

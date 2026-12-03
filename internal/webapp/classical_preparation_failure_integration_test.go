@@ -252,7 +252,7 @@ func (h *classicalFailureHarness) detail(owner, bookID string) domain.MyBook {
 
 func (h *classicalFailureHarness) jobsPage(cookies []*http.Cookie) *httptest.ResponseRecorder {
 	h.t.Helper()
-	return perform(h.t, h.h, http.MethodGet, "/jobs", nil, cookies)
+	return perform(h.t, h.h, http.MethodGet, "/activity?done=all", nil, cookies)
 }
 
 func containsGreek(value string) bool {
@@ -459,7 +459,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		require.ErrorIs(t, err, analysis.ErrWithdrawnClassicalDefinition)
 		jobs := h.jobsPage(cookies).Body.String()
 		assert.Contains(t, jobs, classical.WithdrawnCode, "a refused withdrawn preparation still appears on the jobs surface")
-		assert.Contains(t, jobs, ">Failed</span>", "an orphan failure row is presented as failed, not queued")
+		assert.Contains(t, jobs, "<td>Classical preparation</td><td>Failed</td>", "an orphan failure row is presented as failed, not queued")
 	})
 
 	t.Run("withdrawal after enqueue records the withdrawn code", func(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -68,18 +69,18 @@ func (s *PostgresStore) ListBookPreparationJobs(ctx context.Context, owner strin
 	return jobs, nil
 }
 
-// CountBooksInPreparation is the number of the owner's Books with a queued or
-// running Classical preparation, EPUB acquisition or analysis job: the header's
-// background activity count, read in one query on every page load. An analysis
-// job is active by its run, the way /jobs reads it: the run is queued or
+// BooksInPreparation is the ids of the owner's Books with a queued or running
+// Classical preparation, EPUB acquisition or analysis job, in id order: the
+// header's background activity count, read in one query on every page load,
+// and the set its poll compares to notice a Book that finished. An analysis
+// job is active by its run, the way Activity reads it: the run is queued or
 // running, or it completed with a finalization attempt still live in River. A
 // legacy analysis job with no run is active while its River job is. A River
 // job is active in the states domain.JobLifecycleForRiverState reads as queued
 // or running.
-func (s *PostgresStore) CountBooksInPreparation(ctx context.Context, owner string) (int, error) {
-	var count int
-	err := s.pool.QueryRow(ctx, `
-		SELECT count(DISTINCT book.id)
+func (s *PostgresStore) BooksInPreparation(ctx context.Context, owner string) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT book.id::text
 		FROM (
 			SELECT job.args->>'book_id' AS book_id
 			FROM river_job job
@@ -107,11 +108,16 @@ func (s *PostgresStore) CountBooksInPreparation(ctx context.Context, owner strin
 			           AND COALESCE(attempt_job.state::text, '') NOT IN ('discarded', 'cancelled'))
 			       OR (aj.analysis_run_id IS NULL AND legacy_job.state::text IN ('available', 'pending', 'retryable', 'scheduled', 'running')))
 		) active
-		JOIN books book ON book.owner_id = $1::uuid AND book.id::text = active.book_id`, owner).Scan(&count)
+		JOIN books book ON book.owner_id = $1::uuid AND book.id::text = active.book_id
+		ORDER BY 1`, owner)
 	if err != nil {
-		return 0, fmt.Errorf("count Books in preparation: %w", err)
+		return nil, fmt.Errorf("list Books in preparation: %w", err)
 	}
-	return count, nil
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("read Books in preparation: %w", err)
+	}
+	return ids, nil
 }
 
 // bookPreparationJobBefore orders two Book preparation rows: newest first,

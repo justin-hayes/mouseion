@@ -300,11 +300,12 @@ func bookActionRedirect(w http.ResponseWriter, r *http.Request, bookID, key, tex
 	redirect(w, r, bookActionPath(r, bookID)+"?"+key+"="+url.QueryEscape(text))
 }
 
-// bookActionPath is where a Book action returns: the Book's detail page when
-// the form came from it, otherwise Reading.
+// bookActionPath is where a Book action returns: the Book's detail page or
+// Activity when the form came from it, otherwise Reading.
 func bookActionPath(r *http.Request, bookID string) string {
-	if r.FormValue("return_to") == bookDetailURL(bookID) {
-		return bookDetailURL(bookID)
+	switch returnTo := r.FormValue("return_to"); returnTo {
+	case bookDetailURL(bookID), activityPath:
+		return returnTo
 	}
 	return readingPagePath(r.Context())
 }

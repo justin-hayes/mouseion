@@ -6,9 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -36,7 +39,7 @@ func TestAccountMenuListsItsItemsInOrder(t *testing.T) {
 		`<strong class="account-menu__name">justin</strong>`,
 		`<span class="account-menu__context">Studying Deutsch</span>`,
 		`href="/devices"`, `Devices &amp; sync</a>`,
-		`href="/jobs"`, `Activity</a>`,
+		`href="/activity"`, `Activity</a>`,
 		`href="/de/study/reports"`, `Reported words</a>`,
 		`action="/logout"`, `Log out</button>`,
 	}
@@ -89,29 +92,29 @@ func TestActivityIndicatorShowsOnlyWhileBooksArePreparingOrNeedAttention(t *test
 		return output.String()
 	}
 	t.Run("one Book preparing", func(t *testing.T) {
-		html := render(t, headerActivity{Preparing: 1})
-		assert.Contains(t, html, `<a class="activity-pill" href="/jobs" aria-label="Background activity: preparing 1 book" data-activity="preparing">`)
+		html := render(t, headerActivity{PreparingBooks: []string{"book-a"}})
+		assert.Contains(t, html, `<a class="activity-pill" href="/activity" aria-label="Background activity: preparing 1 book" data-activity="preparing">`)
 		assert.Contains(t, html, `<span class="activity-pill__text">Preparing 1 book</span>`)
-		assert.Contains(t, html, `hx-get="/shell/activity"`)
+		assert.Contains(t, html, `hx-get="/shell/activity?preparing=book-a"`)
 		assert.Contains(t, html, `hx-trigger="every 5s"`)
 		assert.Contains(t, html, `hx-swap="outerHTML"`)
 	})
 	t.Run("several Books preparing", func(t *testing.T) {
-		html := render(t, headerActivity{Preparing: 3})
+		html := render(t, headerActivity{PreparingBooks: []string{"book-a", "book-b", "book-c"}})
 		assert.Contains(t, html, `aria-label="Background activity: preparing 3 books"`)
 		assert.Contains(t, html, `Preparing 3 books`)
 	})
 	t.Run("one Book needs attention and nothing runs", func(t *testing.T) {
 		html := render(t, headerActivity{NeedsAttention: 1})
-		assert.Contains(t, html, `<a class="activity-pill activity-pill--attention" href="/jobs" aria-label="Background activity: 1 book needs attention" data-activity="attention">`)
+		assert.Contains(t, html, `<a class="activity-pill activity-pill--attention" href="/activity" aria-label="Background activity: 1 book needs attention" data-activity="attention">`)
 		assert.Contains(t, html, `<span class="activity-pill__text">1 book needs attention</span>`)
 		assert.NotContains(t, html, "hx-get", "an error pill with nothing running stays still")
 	})
 	t.Run("attention replaces the running pill and keeps polling", func(t *testing.T) {
-		html := render(t, headerActivity{Preparing: 2, NeedsAttention: 3})
+		html := render(t, headerActivity{PreparingBooks: []string{"book-a", "book-b"}, NeedsAttention: 3})
 		assert.Contains(t, html, `3 books need attention`)
 		assert.NotContains(t, html, "Preparing 2 books")
-		assert.Contains(t, html, `hx-get="/shell/activity"`)
+		assert.Contains(t, html, `hx-get="/shell/activity?preparing=book-a&amp;preparing=book-b"`)
 	})
 	t.Run("nothing running renders a placeholder that stops polling", func(t *testing.T) {
 		html := render(t, headerActivity{})
@@ -123,13 +126,13 @@ func TestShellActivityPillReadsTheCountsOncePerPage(t *testing.T) {
 	t.Parallel()
 	var reads, evidenceReads atomic.Int32
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
-		services.Store.Jobs = countingJobsStore{stubJobsStore{preparing: 2}, &reads}
+		services.Store.Jobs = countingJobsStore{stubJobsStore{preparing: []string{"book-a", "book-b"}}, &reads}
 		services.Store.Reading = countingReadingStore{ReadingStore: services.Store.Reading, reads: &evidenceReads}
 	})
-	response := jobsPageRequest(t, h, cookies)
+	response := activityPageRequest(t, h, cookies)
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	assert.Contains(t, response.Body.String(), `data-activity="attention"`, "the fixture has Books that need action")
-	assert.Contains(t, response.Body.String(), `hx-get="/shell/activity"`, "Books in preparation keep the pill polling")
+	assert.Contains(t, response.Body.String(), `hx-get="/shell/activity?preparing=book-a&amp;preparing=book-b"`, "Books in preparation keep the pill polling, naming them")
 	assert.Equal(t, int32(1), reads.Load(), "one preparation read per page load")
 	assert.Equal(t, int32(1), evidenceReads.Load(), "one evidence read per page load")
 }
@@ -149,10 +152,10 @@ func TestShellActivityPillOnReadingReusesTheReadingEvidence(t *testing.T) {
 func TestShellActivityPillHidesWhenTheCountsFail(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
-		services.Store.Jobs = stubJobsStore{countErr: errors.New("database down")}
+		services.Store.Jobs = stubJobsStore{preparingErr: errors.New("database down")}
 		services.Store.Reading = countingReadingStore{ReadingStore: services.Store.Reading, reads: new(atomic.Int32), err: errors.New("database down")}
 	})
-	response := jobsPageRequest(t, h, cookies)
+	response := catalogPage(t, h, cookies, "/catalogs")
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	assert.Contains(t, response.Body.String(), `<span id="site-header-activity" class="site-header__activity" hidden></span>`)
 }
@@ -160,7 +163,7 @@ func TestShellActivityPillHidesWhenTheCountsFail(t *testing.T) {
 func TestShellActivityPillShowsTheFixtureAttention(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, nil)
-	response := jobsPageRequest(t, h, cookies)
+	response := activityPageRequest(t, h, cookies)
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	assert.Regexp(t, `aria-label="Background activity: \d+ books need attention"`, response.Body.String())
 }
@@ -170,7 +173,7 @@ func TestShellActivityPillShowsTheRunningVariantWithNothingToFix(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Store.Reading = countingReadingStore{ReadingStore: services.Store.Reading, reads: new(atomic.Int32), books: []domain.MyBook{}}
 	})
-	response := jobsPageRequest(t, h, cookies)
+	response := activityPageRequest(t, h, cookies)
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	assert.Contains(t, response.Body.String(), `aria-label="Background activity: preparing 1 book"`)
 }
@@ -191,16 +194,16 @@ func TestActivityIndicatorEndpoint(t *testing.T) {
 	t.Run("Books that need action render the error pill fragment", func(t *testing.T) {
 		t.Parallel()
 		h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
-			services.Store.Jobs = stubJobsStore{preparing: 2}
+			services.Store.Jobs = stubJobsStore{preparing: []string{"book-a", "book-b"}}
 		})
 		body := get(t, h, cookies).Body.String()
 		assert.Contains(t, body, `data-activity="attention"`)
-		assert.Contains(t, body, `hx-get="/shell/activity"`)
+		assert.Contains(t, body, `hx-get="/shell/activity?preparing=book-a&amp;preparing=book-b"`)
 	})
 	t.Run("running Books render the pill fragment", func(t *testing.T) {
 		t.Parallel()
 		h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
-			services.Store.Jobs = stubJobsStore{preparing: 2}
+			services.Store.Jobs = stubJobsStore{preparing: []string{"book-a", "book-b"}}
 			services.Store.Reading = countingReadingStore{ReadingStore: services.Store.Reading, reads: new(atomic.Int32), books: []domain.MyBook{}}
 		})
 		response := get(t, h, cookies)
@@ -225,7 +228,7 @@ func TestActivityIndicatorEndpoint(t *testing.T) {
 	t.Run("a failed read answers 500 so the pill keeps its state", func(t *testing.T) {
 		t.Parallel()
 		h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
-			services.Store.Jobs = stubJobsStore{countErr: errors.New("database down")}
+			services.Store.Jobs = stubJobsStore{preparingErr: errors.New("database down")}
 		})
 		assert.Equal(t, http.StatusInternalServerError, get(t, h, cookies).Code)
 	})
@@ -242,9 +245,9 @@ type countingJobsStore struct {
 	reads *atomic.Int32
 }
 
-func (s countingJobsStore) CountBooksInPreparation(ctx context.Context, owner string) (int, error) {
+func (s countingJobsStore) BooksInPreparation(ctx context.Context, owner string) ([]string, error) {
 	s.reads.Add(1)
-	return s.stubJobsStore.CountBooksInPreparation(ctx, owner)
+	return s.stubJobsStore.BooksInPreparation(ctx, owner)
 }
 
 // countingReadingStore counts the evidence reads one page makes and can
@@ -265,4 +268,107 @@ func (s countingReadingStore) ListMyBooksWithEvidence(ctx context.Context, owner
 		return s.books, nil
 	}
 	return s.ReadingStore.ListMyBooksWithEvidence(ctx, owner)
+}
+
+// pollActivity runs the pill's poll as the open page sends it, naming the
+// Books that were in preparation when the pill rendered.
+func pollActivity(t *testing.T, h http.Handler, cookies []*http.Cookie, previous ...string) *httptest.ResponseRecorder {
+	t.Helper()
+	target := activityIndicatorPath
+	if len(previous) > 0 {
+		target += "?" + url.Values{activityPollParam: previous}.Encode()
+	}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+	request.Header.Set("Hx-Request-Type", "partial")
+	for _, cookie := range cookies {
+		request.AddCookie(cookie)
+	}
+	response := httptest.NewRecorder()
+	h.ServeHTTP(response, request)
+	return response
+}
+
+func TestActivityPollNoticesABookThatBecameReady(t *testing.T) {
+	t.Parallel()
+	t.Run("a Book that finished since the last poll gets a ready notice", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, _, store := readingFixtureSessionWith(t, nil)
+		require.True(t, store.FinishFixturePreparation("fixture-running", time.Now()))
+		response := pollActivity(t, h, cookies, "fixture-running")
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.True(t, strings.HasPrefix(body, `<span id="site-header-activity"`), "the pill comes first: %s", body)
+		requireMarkup(t, body,
+			`<div hx-swap-oob="beforeend:#book-ready-notices">`,
+			`<div class="ready-notice" data-ready-notice="fixture-running">`,
+			`<strong class="ready-notice__title">Analyse läuft</strong> is ready to read`,
+			`<a class="ready-notice__view" href="/books/fixture-running" aria-label="View Analyse läuft">View</a>`,
+			`<button class="ready-notice__dismiss" type="button" aria-label="Dismiss" data-dismiss-ready-notice>`,
+		)
+		assert.NotContains(t, body, "hx-get", "nothing is preparing any more, so the pill stops polling")
+	})
+	t.Run("a Book still preparing gets no notice", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, _, _ := readingFixtureSessionWith(t, nil)
+		body := pollActivity(t, h, cookies, "fixture-running").Body.String()
+		assert.NotContains(t, body, "ready-notice")
+		assert.Contains(t, body, `hx-get="/shell/activity?preparing=fixture-running"`)
+	})
+	t.Run("a Book that failed instead gets no notice", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, _, _ := readingFixtureSessionWith(t, nil)
+		assert.NotContains(t, pollActivity(t, h, cookies, "fixture-running", "fixture-failed").Body.String(), "ready-notice")
+	})
+	t.Run("a Book that left Reading or is unknown gets no notice", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, _, _ := readingFixtureSessionWith(t, nil)
+		assert.NotContains(t, pollActivity(t, h, cookies, "fixture-running", "no-such-book").Body.String(), "ready-notice")
+	})
+	t.Run("a poll with nothing named reads no Book", func(t *testing.T) {
+		t.Parallel()
+		var evidenceReads atomic.Int32
+		h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
+			services.Store.Reading = failingDetailReadingStore{ReadingStore: services.Store.Reading, reads: &evidenceReads}
+		})
+		require.True(t, store.FinishFixturePreparation("fixture-running", time.Now()))
+		assert.NotContains(t, pollActivity(t, h, cookies).Body.String(), "ready-notice", "a first render never notices")
+		assert.Zero(t, evidenceReads.Load())
+		assert.NotContains(t, pollActivity(t, h, cookies, "fixture-running").Body.String(), "ready-notice", "a failed read is left out")
+		assert.Equal(t, int32(1), evidenceReads.Load(), "only the finished Book is read")
+	})
+}
+
+func TestFinishedPreparingComparesThePollWithTheCurrentBooks(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, []string{"a", "c"}, finishedPreparing([]string{"a", "b", "", "c", "a"}, []string{"b"}))
+	assert.Empty(t, finishedPreparing(nil, []string{"b"}))
+	many := make([]string, activityPollLimit+10)
+	for i := range many {
+		many[i] = strconv.Itoa(i)
+	}
+	assert.Len(t, finishedPreparing(many, nil), activityPollLimit, "a poll compares a bounded number of Books")
+}
+
+func TestShellLayoutHasTheReadyNoticeRegionForASignedInLearner(t *testing.T) {
+	t.Parallel()
+	render := func(user *domain.User) string {
+		var output bytes.Buffer
+		require.NoError(t, ShellLayout("Shell test", user, "csrf", NavigationReading).Render(context.Background(), &output))
+		return output.String()
+	}
+	html := render(&domain.User{Username: "justin"})
+	assert.Contains(t, html, `<div id="book-ready-notices" class="ready-notices" role="status" aria-live="polite"></div>`, "the region is empty on load")
+	assert.Contains(t, html, `<script src="/static/ready-notice.js" defer></script>`)
+	assert.NotContains(t, render(nil), `id="book-ready-notices"`, "a signed-out page polls nothing")
+}
+
+// failingDetailReadingStore fails every single-Book read and counts them.
+type failingDetailReadingStore struct {
+	ReadingStore
+	reads *atomic.Int32
+}
+
+func (s failingDetailReadingStore) GetBookDetail(context.Context, string, string) (domain.MyBook, error) {
+	s.reads.Add(1)
+	return domain.MyBook{}, errors.New("database down")
 }

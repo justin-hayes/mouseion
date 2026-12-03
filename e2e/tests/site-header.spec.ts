@@ -42,7 +42,7 @@ test.describe('site header', () => {
 
   test('every authenticated page carries the same header', async ({ page }) => {
     await signIn(page);
-    for (const path of ['/de/reading', '/study', '/de/study/reports', '/de/corpus', '/catalogs', '/jobs', '/jobs/42', '/devices', '/books/fixture-book']) {
+    for (const path of ['/de/reading', '/study', '/de/study/reports', '/de/corpus', '/catalogs', '/activity', '/jobs/42', '/devices', '/books/fixture-book']) {
       await page.goto(path);
       const header = page.getByRole('banner');
       await expect(header.locator('.site-header__navigation a'), path).toHaveCount(4);
@@ -69,7 +69,7 @@ test.describe('site header', () => {
     await expect(panel.locator('.account-menu__context')).toHaveText('Studying Deutsch');
     await expect(panel.locator('.account-menu__item')).toHaveText(['Devices & sync', 'Activity', 'Reported words', 'Log out']);
     await expect(panel.getByRole('link', { name: 'Devices & sync' })).toHaveAttribute('href', '/devices');
-    await expect(panel.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/jobs');
+    await expect(panel.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/activity');
     await expect(panel.getByRole('link', { name: 'Reported words' })).toHaveAttribute('href', '/de/study/reports');
     const logout = panel.getByRole('button', { name: 'Log out' });
     await expect(logout).toHaveAttribute('type', 'submit');
@@ -142,7 +142,7 @@ test.describe('site header', () => {
     await openGermanReading(page);
     const pill = page.getByRole('link', { name: 'Background activity: preparing 1 book' });
     await expect(pill).toBeVisible();
-    await expect(pill).toHaveAttribute('href', '/jobs');
+    await expect(pill).toHaveAttribute('href', '/activity');
     if (isCompact()) {
       await expect(pill.locator('.activity-pill__count')).toHaveText('1');
       await expect(pill.locator('.activity-pill__text')).toBeHidden();
@@ -157,9 +157,10 @@ test.describe('site header', () => {
     // Stop the one running fixture job in another tab; the open page's pill
     // refreshes itself and goes away without a reload.
     const other = await page.context().newPage();
-    await other.goto('/jobs/59');
-    await other.getByRole('button', { name: 'Cancel analysis' }).click();
-    await expect(other.getByRole('button', { name: 'Retry analysis' })).toBeVisible();
+    await other.goto('/activity');
+    await other.getByRole('button', { name: 'Cancel analysis of Analyse läuft' }).click();
+    await expect(other).toHaveURL(/\/activity\?message=Analysis\+cancelled\./);
+    await expect(other.getByRole('button', { name: /^Cancel analysis/ })).toHaveCount(0);
     await other.close();
 
     await expect(pill).toHaveCount(0, { timeout: 12_000 });

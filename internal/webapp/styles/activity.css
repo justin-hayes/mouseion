@@ -1,0 +1,683 @@
+/* Activity (doc/design/redesign/designs/Activity.dc.html, ActivityMobile.dc.html):
+   Needs your attention, In progress and Done, one card per Book, with the Step
+   progress block, the timeline and the Technical details disclosure, and the
+   ready notice the header's poll shows on every page. Every colour comes from
+   tokens.css. The artboard's card tints (#F0D3CF border, #EEF0EC and #F0F2EE
+   rules) have no tokens; a mix of the danger colour into the line and the
+   fill are the nearest. */
+
+.activity-page {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  max-width: 960px;
+  margin: 0 auto;
+  padding-block: var(--space-8) 80px;
+}
+
+.activity-page__header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.activity-page__header h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 2.5rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.activity-page__lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.activity-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.activity-section__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.activity-section__dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+
+.activity-section--attention .activity-section__heading {
+  color: var(--danger);
+}
+
+.activity-section--progress .activity-section__heading {
+  color: var(--ink-blue);
+}
+
+.activity-section__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.activity-section__empty,
+.activity-section__more {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.activity-section__more a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.activity-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  background: var(--surface);
+}
+
+.activity-card--attention {
+  border-color: color-mix(in srgb, var(--danger) 22%, var(--line));
+}
+
+.activity-card--done {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.activity-card--done > .activity-card__head {
+  padding: 20px var(--space-6);
+}
+
+.activity-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+
+.activity-card--attention > .activity-card__head {
+  align-items: flex-start;
+}
+
+.activity-card__cover {
+  flex: 0 0 52px;
+  width: 52px;
+}
+
+.activity-card__cover :is(img, .activity-card__cover-blank) {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 2px 4px 4px 2px;
+  box-shadow: var(--shadow-cover);
+}
+
+.activity-card__cover-blank {
+  aspect-ratio: 52 / 76;
+  border: 1px solid var(--line);
+  background: var(--fill);
+}
+
+.activity-card__text {
+  display: flex;
+  flex: 1 1 360px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.activity-card__identity {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.activity-card--attention .activity-card__identity {
+  flex: 0 0 auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.activity-card__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.activity-card__title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.activity-card__title a:hover,
+.activity-card__title a:focus-visible {
+  color: var(--ink-blue);
+  text-decoration: underline;
+}
+
+.activity-card__meta,
+.activity-card__typical {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.activity-card__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.activity-card__phrase {
+  font-weight: 600;
+}
+
+.activity-card__message {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.activity-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.activity-card__actions form {
+  margin: 0;
+}
+
+.activity-card__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-top: 1px solid var(--fill);
+  padding-top: 14px;
+}
+
+.activity-card__leave {
+  flex: 1 1 18rem;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+
+.activity-catalog {
+  gap: var(--space-2);
+}
+
+/* Step progress: three steps, each a bar and a line. A running step fills its
+   bar to its real percent; without one the whole bar shows the soft blue of
+   the current step. */
+.activity-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.activity-step__bar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--track);
+}
+
+.activity-step__fill {
+  display: block;
+  height: 100%;
+  background: var(--ink-blue);
+}
+
+.activity-step--done .activity-step__bar {
+  background: var(--mature);
+}
+
+.activity-step--running .activity-step__bar:not(:has(.activity-step__fill)) {
+  background: var(--blue-soft);
+}
+
+.activity-step__text {
+  display: flex;
+  flex-direction: column;
+}
+
+.activity-step__label {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.activity-step--done .activity-step__label {
+  color: var(--mature);
+}
+
+.activity-step--running .activity-step__label {
+  color: var(--ink-blue);
+}
+
+.activity-step__detail {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  color: var(--mature);
+  background: var(--mature-tint);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* Timeline: one event per job, a dot in its outcome's colour, local times. */
+.activity-timeline {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 4px var(--space-6) 20px 96px;
+  list-style: none;
+}
+
+.activity-card--progress .activity-timeline {
+  padding: 0;
+}
+
+.activity-event {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+  padding: 10px 0;
+}
+
+.activity-event + .activity-event {
+  border-top: 1px solid var(--fill);
+}
+
+.activity-event__dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-blue);
+}
+
+.activity-event--done .activity-event__dot {
+  background: var(--mature);
+}
+
+.activity-event--failed .activity-event__dot {
+  background: var(--danger);
+}
+
+.activity-event--stopped .activity-event__dot {
+  background: var(--muted);
+}
+
+.activity-event__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.activity-event__title {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.activity-event__detail,
+.activity-event__when {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.activity-event__when {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.activity-timeline__earlier {
+  margin: -12px 0 0;
+  padding: 0 var(--space-6) 14px 96px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.activity-card--progress .activity-timeline__earlier {
+  margin: 0;
+  padding: 0;
+}
+
+/* Technical details: codes, stages and UTC times only behind the disclosure. */
+.activity-technical {
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+
+.activity-card--done > .activity-technical {
+  border-top: 1px solid var(--fill);
+  padding: 0 var(--space-6) 6px 96px;
+}
+
+.activity-technical > summary {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 44px;
+  color: var(--ink-blue);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.activity-technical__scroll {
+  margin: var(--space-2) 0 var(--space-3);
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  background: var(--subtle);
+}
+
+.activity-technical__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+}
+
+.activity-technical__table :is(th, td) {
+  padding: 6px var(--space-2);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.activity-technical__table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.activity-technical__table tbody tr {
+  border-top: 1px solid var(--fill);
+}
+
+.activity-technical__list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px var(--space-4);
+  margin: var(--space-2) 0 0;
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  background: var(--subtle);
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+}
+
+.activity-technical__list dd {
+  margin: 0;
+}
+
+.activity-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  border: 1px dashed var(--field-line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+}
+
+.activity-empty h2,
+.activity-empty p {
+  margin: 0;
+}
+
+/* The ready notice: bottom left, inverted against the page in either theme. */
+.ready-notices {
+  position: fixed;
+  bottom: var(--space-8);
+  left: var(--space-8);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(400px, calc(100vw - 2 * var(--space-4)));
+}
+
+.ready-notices:empty {
+  display: none;
+}
+
+.ready-notice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-radius: 14px;
+  padding: 10px 10px 10px 18px;
+  color: var(--ground);
+  background: var(--ink);
+  box-shadow: 0 20px 40px -16px color-mix(in srgb, var(--ink) 50%, transparent);
+}
+
+.ready-notice__icon {
+  flex: 0 0 auto;
+  color: var(--mature-tint);
+}
+
+.ready-notice__text {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.ready-notice__title {
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+}
+
+.ready-notice__view {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--blue-tint);
+  font-weight: 600;
+}
+
+.ready-notice__view:hover,
+.ready-notice__view:focus-visible {
+  color: var(--ground);
+}
+
+.ready-notice__dismiss {
+  display: inline-flex;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius-md);
+  padding: 0;
+  color: var(--line);
+  background: transparent;
+  cursor: pointer;
+}
+
+.ready-notice__dismiss:hover {
+  color: var(--ground);
+}
+
+.ready-notice :focus-visible {
+  outline: 2px solid var(--ground);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .ready-notice {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* Compact (ActivityMobile.dc.html): one column, smaller covers, the timeline
+   under the title, and paired actions as two equal-width buttons. */
+@media (max-width: 40rem) {
+  .activity-page {
+    gap: 22px;
+    padding-block: 18px 48px;
+  }
+
+  .activity-page__header h1 {
+    font-size: 1.75rem;
+  }
+
+  .activity-page__lead {
+    font-size: 0.9375rem;
+  }
+
+  .activity-section__heading {
+    font-size: 0.75rem;
+  }
+
+  .activity-card {
+    gap: var(--space-3);
+    border-radius: 14px;
+    padding: var(--space-4);
+  }
+
+  .activity-card--done {
+    padding: 0;
+  }
+
+  .activity-card--done > .activity-card__head {
+    padding: var(--space-4);
+  }
+
+  .activity-card__head {
+    flex-wrap: nowrap;
+    gap: var(--space-3);
+  }
+
+  .activity-card--attention > .activity-card__head {
+    flex-wrap: wrap;
+  }
+
+  .activity-card__cover {
+    flex-basis: 36px;
+    width: 36px;
+  }
+
+  .activity-card__text {
+    flex-basis: calc(100% - 48px);
+  }
+
+  .activity-card__title {
+    font-size: 1.125rem;
+  }
+
+  .activity-card__typical,
+  .activity-card--done .activity-ready {
+    display: none;
+  }
+
+  .activity-card__actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .activity-card__actions :is(form, a, button) {
+    width: 100%;
+  }
+
+  .activity-steps {
+    gap: 6px;
+  }
+
+  .activity-step__bar {
+    height: 5px;
+  }
+
+  .activity-step__label,
+  .activity-step__detail {
+    font-size: 0.75rem;
+  }
+
+  .activity-timeline,
+  .activity-timeline__earlier {
+    padding: 0 var(--space-4) var(--space-2);
+  }
+
+  .activity-event {
+    grid-template-columns: 10px minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: var(--space-2) 0;
+  }
+
+  .activity-event__when {
+    grid-column: 2;
+    text-align: start;
+  }
+
+  .activity-card--done > .activity-technical {
+    padding: 0 var(--space-4);
+  }
+
+  .ready-notices {
+    right: var(--space-4);
+    bottom: var(--space-4);
+    left: var(--space-4);
+    width: auto;
+  }
+}

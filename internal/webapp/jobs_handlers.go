@@ -2,80 +2,12 @@ package webapp
 
 import (
 	"errors"
-	"fmt"
-	"log"
 	"net/http"
-	"net/url"
 	"strconv"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
-	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
-
-func (h *Handler) jobs(w http.ResponseWriter, r *http.Request) {
-	u := user(r)
-	preparations, err := h.services.Store.Jobs.ListBookPreparationJobs(r.Context(), u.ID)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	catalogCode := ""
-	legacy, legacyErr := h.services.Store.Catalogs.ListLegacyLanguageRows(r.Context(), classical.Language)
-	if legacyErr != nil {
-		fail(w, legacyErr)
-		return
-	}
-	if len(legacy) > 0 {
-		catalogCode = classical.LegacyRowsCode
-	}
-	render(w, r, JobsPage(u, h.csrf(w, r), preparations, catalogCode, r.URL.Query().Get("message")))
-}
-func (h *Handler) job(w http.ResponseWriter, r *http.Request) {
-	u := user(r)
-	status, ok := h.loadJob(w, r, u.ID)
-	if !ok {
-		return
-	}
-	book, err := h.jobBookContextForSource(r.Context(), u.ID, status.SourceMaterialID)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	render(w, r, JobPage(u, h.csrf(w, r), status, book.ReadingURL, book.Title))
-}
-func (h *Handler) jobStatus(w http.ResponseWriter, r *http.Request) {
-	status, ok := h.loadJob(w, r, user(r).ID)
-	if !ok {
-		return
-	}
-	book, err := h.jobBookContextForSource(r.Context(), user(r).ID, status.SourceMaterialID)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	render(w, r, JobStatus(h.csrf(w, r), status, book.ReadingURL, book.Title))
-}
-func (h *Handler) loadJob(w http.ResponseWriter, r *http.Request, owner string) (analysis.Status, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		http.NotFound(w, r)
-		return analysis.Status{}, false
-	}
-	if _, reconcileErr := h.services.Analysis.Reconcile(r.Context(), owner, id); reconcileErr != nil && !errors.Is(reconcileErr, analysis.ErrNotFound) {
-		log.Printf("mouseion: reconcile analysis job status: %v", reconcileErr)
-	}
-	status, err := h.services.Analysis.Get(r.Context(), owner, id)
-	if errors.Is(err, analysis.ErrNotFound) {
-		http.NotFound(w, r)
-		return analysis.Status{}, false
-	}
-	if err != nil {
-		fail(w, err)
-		return analysis.Status{}, false
-	}
-	return status, true
-}
 
 func (h *Handler) retryJob(w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
@@ -91,10 +23,10 @@ func (h *Handler) retryJob(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		redirect(w, r, "/jobs/"+r.PathValue("id")+"?error="+url.QueryEscape("This analysis is not available for retry."))
+		activityRedirectWithMessage(w, r, "error", "This analysis is not available for retry.")
 		return
 	}
-	redirect(w, r, "/jobs/"+r.PathValue("id")+"?message="+url.QueryEscape("Analysis retry submitted."))
+	activityRedirectWithMessage(w, r, "message", "Analysis retry submitted.")
 }
 
 func (h *Handler) cancelJob(w http.ResponseWriter, r *http.Request) {
@@ -111,17 +43,10 @@ func (h *Handler) cancelJob(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		redirect(w, r, "/jobs/"+r.PathValue("id")+"?error="+url.QueryEscape("This analysis could not be cancelled."))
+		activityRedirectWithMessage(w, r, "error", "This analysis could not be cancelled.")
 		return
 	}
-	redirect(w, r, "/jobs/"+r.PathValue("id")+"?message="+url.QueryEscape("Analysis cancelled."))
-}
-
-// jobLifecycleView is the one learner-facing label and tone mapping from the
-// shared lifecycle state. Every job kind on /jobs renders through it.
-type jobLifecycleView struct {
-	Label string
-	Tone  StatusTone
+	activityRedirectWithMessage(w, r, "message", "Analysis cancelled.")
 }
 
 // bookPreparationKindLabel is the learner-facing name of one Book preparation
@@ -139,57 +64,21 @@ func bookPreparationKindLabel(kind domain.BookPreparationKind) string {
 	}
 }
 
-func jobLifecycleViewFor(state domain.JobLifecycleState) jobLifecycleView {
+// jobLifecycleLabel is the one learner-facing word for the shared lifecycle
+// state, the Status column of Activity's Technical details.
+func jobLifecycleLabel(state domain.JobLifecycleState) string {
 	switch state {
-	case domain.JobLifecycleQueued:
-		return jobLifecycleView{Label: "Queued", Tone: StatusInfo}
 	case domain.JobLifecycleRunning:
-		return jobLifecycleView{Label: "Running", Tone: StatusInfo}
+		return "Running"
 	case domain.JobLifecycleCompleted:
-		return jobLifecycleView{Label: "Completed", Tone: StatusSuccess}
+		return "Completed"
 	case domain.JobLifecycleFailed:
-		return jobLifecycleView{Label: "Failed", Tone: StatusDanger}
+		return "Failed"
 	case domain.JobLifecycleCancelled:
-		return jobLifecycleView{Label: "Cancelled", Tone: StatusDanger}
-	default:
-		return jobLifecycleView{Label: "Queued", Tone: StatusInfo}
+		return "Cancelled"
+	case domain.JobLifecycleQueued:
 	}
-}
-
-// jobRunning reports whether the analysis detail page should poll and offer
-// Cancel. Finalization keeps today's action set: it is shown as Running but is
-// left to settle on its own.
-func jobRunning(status analysis.Status) bool {
-	return status.Lifecycle.Active() && status.Stage != domain.BookPreparationStageFinalize
-}
-
-const analysisCompleteSummary = "Analysis complete. Open the exact result to review its insights."
-
-func analysisStatusSummary(status analysis.Status) string {
-	if status.Stage == domain.BookPreparationStageFinalize {
-		switch status.Lifecycle {
-		case domain.JobLifecycleCompleted:
-			return analysisCompleteSummary
-		case domain.JobLifecycleFailed:
-			return "The analysis corpus is complete, but finalization failed. Its corpus was retained; retry to finish selection and publication without rerunning NLP."
-		case domain.JobLifecycleCancelled:
-			return "Analysis finalization was cancelled. The completed corpus was retained; retry when you are ready."
-		case domain.JobLifecycleQueued, domain.JobLifecycleRunning:
-			return "The analysis corpus is complete; selection and publication are still in progress."
-		}
-	}
-	switch status.Lifecycle {
-	case domain.JobLifecycleFailed:
-		return "Analysis failed. Review the message and retry the EPUB snapshot when you are ready."
-	case domain.JobLifecycleCancelled:
-		return "Analysis cancelled. Retry the EPUB snapshot when you are ready."
-	case domain.JobLifecycleCompleted:
-		return analysisCompleteSummary
-	case domain.JobLifecycleQueued, domain.JobLifecycleRunning:
-		// In-progress analyses report their progress below.
-	}
-	attempt := maxOne(status.Attempt)
-	return fmt.Sprintf("%d%% complete · attempt %d", status.Progress, attempt)
+	return "Queued"
 }
 
 // analysisFailureSentence derives the learner-facing sentence from the stable
@@ -248,16 +137,4 @@ func bookPreparationFailureReason(job domain.BookPreparationJob) string {
 		return epubAcquisitionViewFor(classification).Label
 	}
 	return ""
-}
-
-// analysisNeedsAttention reports a failed analysis detail, including a
-// completed run whose finalization failed and a run that failed before codes
-// were recorded.
-func analysisNeedsAttention(status analysis.Status) bool {
-	return status.FailureCode != domain.BookPreparationCodeNone || status.Error != "" ||
-		status.Lifecycle == domain.JobLifecycleFailed
-}
-
-func jobRetryable(status analysis.Status) bool {
-	return status.Lifecycle.Retryable()
 }

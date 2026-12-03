@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -675,16 +676,16 @@ func TestListBookPreparationJobsAttributesAJoinToItsJob(t *testing.T) {
 // pill's count: each Book with a queued or running preparation, acquisition or
 // analysis job counts once, settled jobs never count, and an analysis job is
 // read by its run the way /jobs reads it.
-func TestCountBooksInPreparationCountsDistinctBooksWithLiveJobs(t *testing.T) {
+func TestBooksInPreparationListsDistinctBooksWithLiveJobs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newBookPreparationFailureFixture(t, Migrate)
 	at := time.Date(2026, time.December, 1, 10, 0, 0, 0, time.UTC)
 	count := func(t *testing.T) int {
 		t.Helper()
-		n, err := f.store.CountBooksInPreparation(ctx, f.owner)
+		ids, err := f.store.BooksInPreparation(ctx, f.owner)
 		require.NoError(t, err)
-		return n
+		return len(ids)
 	}
 
 	analysis := insertFailedAnalysisJob(t, ctx, f.pool, f.store, f.owner, "Analysis book", 0, at)
@@ -700,10 +701,15 @@ func TestCountBooksInPreparationCountsDistinctBooksWithLiveJobs(t *testing.T) {
 	insertPreparationRiverJob(t, ctx, f.pool, "classical_preparation", f.owner, f.classicalBookID,
 		map[string]any{"reading_unit_key": f.readingUnitKey, "definition_revision": f.revision}, "retryable", at.Add(time.Minute))
 	assert.Equal(t, 2, count(t), "a retryable Classical preparation is still waiting")
+	ids, err := f.store.BooksInPreparation(ctx, f.owner)
+	require.NoError(t, err)
+	expected := []string{f.epubBookID, f.classicalBookID}
+	slices.Sort(expected)
+	assert.Equal(t, expected, ids, "the ids of the Books, in id order")
 
 	var runID string
 	require.NoError(t, f.pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM analysis_jobs WHERE river_job_id = $1`, analysis.jobID).Scan(&runID))
-	_, err := f.pool.Exec(ctx, `UPDATE analysis_runs SET state = 'running', failure_code = NULL WHERE id = $1`, runID)
+	_, err = f.pool.Exec(ctx, `UPDATE analysis_runs SET state = 'running', failure_code = NULL WHERE id = $1`, runID)
 	require.NoError(t, err)
 	assert.Equal(t, 3, count(t), "a running analysis run counts its Book")
 
@@ -725,9 +731,9 @@ func TestCountBooksInPreparationCountsDistinctBooksWithLiveJobs(t *testing.T) {
 	t.Run("another owner counts none of them", func(t *testing.T) {
 		other, err := f.store.CreateUser(ctx, "preparation-count-other-owner", false)
 		require.NoError(t, err)
-		n, err := f.store.CountBooksInPreparation(ctx, other.ID)
+		ids, err := f.store.BooksInPreparation(ctx, other.ID)
 		require.NoError(t, err)
-		assert.Zero(t, n)
+		assert.Empty(t, ids)
 	})
 }
 

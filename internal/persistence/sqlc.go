@@ -128,8 +128,8 @@ func analysisJobFromRow(row sqlcgen.ListAnalysisJobsRow) domain.AnalysisJob {
 		FailureCode: domain.BookPreparationCode(row.FailureCode),
 		Progress:    row.Progress,
 		CreatedAt:   row.CreatedAt, UpdatedAt: row.UpdatedAt,
-		Attempt:     row.Attempt,
-		FinishedAt:  analysisJobFinishedAt(domain.JobLifecycleForRiverState(row.AnalysisState), row.AttemptFinalizedAt, row.RunCompletedAt),
+		Attempt:    row.Attempt,
+		FinishedAt: analysisJobFinishedAt(domain.JobLifecycleForRiverState(row.AnalysisState), row.AttemptFinalizedAt, row.RunCompletedAt),
 	}
 }
 

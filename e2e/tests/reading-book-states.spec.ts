@@ -139,7 +139,7 @@ test.describe('Book states on Reading', () => {
     await openGermanReading(page);
     const pill = page.getByRole('link', { name: /^Background activity: \d+ books? needs? attention$/ });
     await expect(pill).toBeVisible();
-    await expect(pill).toHaveAttribute('href', '/jobs');
+    await expect(pill).toHaveAttribute('href', '/activity');
     const label = (await pill.getAttribute('aria-label'))!;
     const total = Number(label.match(/(\d+) book/)![1]);
     // The header counts every language; Reading lists the German Books.

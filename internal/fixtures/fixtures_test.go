@@ -640,7 +640,6 @@ func TestClassicalFixtureListsNoPreparationJobs(t *testing.T) {
 	require.NoError(t, err)
 	for _, job := range jobs {
 		assert.NotEqual(t, domain.BookPreparationKindClassical, job.Kind, "the browser harness binds no River queue")
-		assert.NotEqual(t, domain.BookPreparationKindEPUBAcquisition, job.Kind, "the browser harness binds no River queue")
 	}
 }
 

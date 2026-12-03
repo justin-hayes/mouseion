@@ -323,7 +323,7 @@ func TestClassicalAnalysisUpdatePublishesAndRefreshesPreparedDefinition(t *testi
 	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM analysis_decision_carry_overs WHERE owner_id=$1 AND analysis_run_id=$2 AND carried=1 AND total=3`, learner.ID, newRun))
 	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM analysis_decision_carry_overs WHERE owner_id=$1 AND analysis_run_id=$2 AND carried=0 AND total=0`, learner.ID, preparedRunID(t, pool, learner.ID, firstID)),
 		"a Book with no decisions still records 0 of 0")
-	jobs := readingGet(t, h, "/jobs", cookies)
+	jobs := readingGet(t, h, "/activity?done=all", cookies)
 	assert.Equal(t, 1, strings.Count(jobs, "1 of 3 decisions carried over"), "the publishing job's row reports the carry-over")
 	assert.NotContains(t, jobs, "0 of 0 decisions", "a row with no decisions shows no line")
 
@@ -333,7 +333,7 @@ func TestClassicalAnalysisUpdatePublishesAndRefreshesPreparedDefinition(t *testi
 	_, err = pool.Exec(ctx, `UPDATE river_job SET state='discarded', attempted_at=now()+interval '1 hour', finalized_at=now()+interval '2 hours'
 		WHERE kind='classical_preparation' AND args->>'book_id'=$1`, secondID)
 	require.NoError(t, err)
-	jobs = readingGet(t, h, "/jobs", cookies)
+	jobs = readingGet(t, h, "/activity?done=all", cookies)
 	assert.Equal(t, 1, strings.Count(jobs, "1 of 3 decisions carried over"), "a job that failed after publishing keeps its carry-over line")
 }
 

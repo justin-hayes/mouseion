@@ -6,9 +6,11 @@ package fixtures
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analysisinsights"
@@ -16,11 +18,11 @@ import (
 	"github.com/riverqueue/river/rivertype"
 )
 
-// ListBookPreparationJobs is the fixed analysis projection in the one Book
-// preparation shape /jobs renders. The in-memory fixture binds no River queue,
-// so no Classical preparation or EPUB acquisition row exists; every row is an
-// analysis row that names and links to its Book. The by-source map holds only
-// current My Books members, so every resolved row reports membership.
+// ListBookPreparationJobs is the fixed preparation history in the one Book
+// preparation shape Activity renders: the analysis projection, whose rows name
+// and link to their current My Books members, and the canned EPUB acquisition
+// rows, one of them for a Book that has left Reading. The in-memory fixture
+// binds no River queue, so the acquisition rows never change.
 func (s *Store) ListBookPreparationJobs(_ context.Context, owner string) ([]domain.BookPreparationJob, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -45,6 +47,8 @@ func (s *Store) ListBookPreparationJobs(_ context.Context, owner string) ([]doma
 			Code:          job.FailureCode,
 			Progress:      &progress,
 			CreatedAt:     job.CreatedAt,
+			FinishedAt:    job.FinishedAt,
+			Attempt:       job.Attempt,
 		}
 		if book, ok := bySource[job.SourceMaterialID]; ok {
 			row.BookID = book.Book.ID
@@ -53,24 +57,28 @@ func (s *Store) ListBookPreparationJobs(_ context.Context, owner string) ([]doma
 		}
 		jobs = append(jobs, row)
 	}
+	if owner == OwnerID {
+		jobs = append(jobs, s.preparationJobs...)
+	}
 	sort.SliceStable(jobs, func(i, j int) bool { return jobs[i].CreatedAt.After(jobs[j].CreatedAt) })
 	return jobs, nil
 }
 
-// CountBooksInPreparation counts the owner's My Books whose fixture analysis
-// job is queued or running, the same jobs ListBookPreparationJobs shows.
-func (s *Store) CountBooksInPreparation(ctx context.Context, owner string) (int, error) {
+// BooksInPreparation is the owner's My Books whose fixture analysis job is
+// queued or running, the same jobs ListBookPreparationJobs shows, in id order.
+func (s *Store) BooksInPreparation(ctx context.Context, owner string) ([]string, error) {
 	jobs, err := s.ListBookPreparationJobs(ctx, owner)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	books := map[string]bool{}
+	var ids []string
 	for _, job := range jobs {
-		if job.BookID != "" && job.Lifecycle.Active() {
-			books[job.BookID] = true
+		if job.BookID != "" && job.Lifecycle.Active() && !slices.Contains(ids, job.BookID) {
+			ids = append(ids, job.BookID)
 		}
 	}
-	return len(books), nil
+	slices.Sort(ids)
+	return ids, nil
 }
 
 func (s *Store) analysisJobState(id int64) (string, bool) {
@@ -98,15 +106,103 @@ func (s *Store) cancelFixtureAnalysisJob(id int64) bool {
 }
 
 // fixtureCancellableJobID is the only fixture analysis job that starts running,
-// so the browser smoke can cancel it without changing the fixed jobs.
+// so the browser smoke can cancel it without changing the fixed jobs. It is
+// the running analysis of Analyse läuft.
 const fixtureCancellableJobID int64 = 59
+
+// fixtureRunningSourceID is the Book whose analysis job runs: Activity shows
+// its real percent, and the browser specs finish or cancel it.
+const fixtureRunningSourceID = "fixture-running"
+
+// fixtureStaleJobID is the stale Book's analysis, finished three weeks ago, so
+// Activity's Done section keeps it out of the last seven days.
+const fixtureStaleJobID int64 = 60
+
+// stampFixtureJobs dates the fixture jobs from the server's start, so Activity
+// shows them at believable local times: the published analysis finished this
+// morning on its second try, the failure an hour ago, the running analysis
+// started twelve minutes ago, and the older history one day apart.
+func (s *Store) stampFixtureJobs(now time.Time) {
+	for i := range s.jobs {
+		job := &s.jobs[i]
+		created, took, attempt := now.Add(-time.Duration(job.DisplayNumber)*24*time.Hour), 9*time.Minute, 1
+		switch {
+		case job.ID == 42:
+			created, took, attempt = now.Add(-3*time.Hour), 80*time.Minute, 2
+		case job.ID == 43 && job.SourceMaterialID == "fixture-failed":
+			created, took = now.Add(-50*time.Minute), 9*time.Minute
+		case job.ID == fixtureCancellableJobID:
+			created, took = now.Add(-12*time.Minute), 0
+		case job.ID == fixtureStaleJobID:
+			created = now.Add(-21 * 24 * time.Hour)
+		}
+		job.CreatedAt, job.UpdatedAt, job.Attempt = created, created, attempt
+		if !job.Lifecycle.Active() {
+			finished := created.Add(took)
+			job.FinishedAt = &finished
+		}
+	}
+	s.preparationJobs = fixturePreparationJobs(now)
+}
+
+// fixturePreparationJobs are the canned EPUB acquisition rows: the running
+// Book's file received just before its analysis, the two failed acquisitions
+// Reading explains, and a Book that left Reading after its file arrived.
+func fixturePreparationJobs(now time.Time) []domain.BookPreparationJob {
+	settled := func(created time.Time, took time.Duration) *time.Time {
+		finished := created.Add(took)
+		return &finished
+	}
+	acquisition := func(id int64, bookID, title string, lifecycle domain.JobLifecycleState, created time.Time) domain.BookPreparationJob {
+		return domain.BookPreparationJob{
+			Kind: domain.BookPreparationKindEPUBAcquisition, JobID: id, BookID: bookID, BookTitle: title,
+			BookInMyBooks: true, Lifecycle: lifecycle, CreatedAt: created, FinishedAt: settled(created, time.Second), Attempt: 1,
+		}
+	}
+	running := acquisition(70, fixtureRunningSourceID, "Analyse läuft", domain.JobLifecycleCompleted, now.Add(-13*time.Minute))
+	unusable := acquisition(71, unusableFileBookID, "Unbrauchbare Datei", domain.JobLifecycleFailed, now.Add(-2*time.Hour))
+	unusable.Stage, unusable.Code = domain.BookPreparationStageSource, domain.BookPreparationCodeSourceFormatUnknown
+	download := acquisition(72, "fixture-acquisition-failed", "Nicht herunterladbar", domain.JobLifecycleFailed, now.Add(-26*time.Hour))
+	download.Stage, download.Code = domain.BookPreparationStageFetch, domain.BookPreparationCodeSourceDownloadFailed
+	left := acquisition(73, "fixture-left-reading", "Ausgelesener Roman", domain.JobLifecycleCompleted, now.Add(-2*24*time.Hour))
+	left.BookInMyBooks = false
+	return []domain.BookPreparationJob{running, unusable, download, left}
+}
+
+// FinishFixturePreparation completes a Book's running fixture analysis now:
+// its job finishes and its evidence becomes a published analysis, as when a
+// real job publishes. It reports whether the Book had a running job.
+func (s *Store) FinishFixturePreparation(bookID string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	finished := false
+	for i := range s.jobs {
+		job := &s.jobs[i]
+		if job.SourceMaterialID == bookID && job.Lifecycle.Active() {
+			job.Lifecycle, job.Stage, job.Progress = domain.JobLifecycleCompleted, domain.BookPreparationStageFinalize, 100
+			job.FinishedAt = &now
+			finished = true
+		}
+	}
+	if !finished {
+		return false
+	}
+	for i := range s.books {
+		if s.books[i].Source.ID == bookID {
+			s.books[i].Signals = analyzedSignals
+		}
+	}
+	return true
+}
 
 func fixtureJobs() []domain.AnalysisJob {
 	jobs := []domain.AnalysisJob{{ID: 42, DisplayNumber: 1, OwnerID: OwnerID, SourceMaterialID: SourceID, AnalysisRunID: ResultRunID, CorpusID: "fixture-corpus", Lifecycle: domain.JobLifecycleCompleted, Stage: domain.BookPreparationStageFinalize, Progress: 100}, {ID: 43, DisplayNumber: 2, OwnerID: OwnerID, SourceMaterialID: "fixture-failed", Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageAnalysis, FailureCode: domain.BookPreparationCodeAnalysisFailed, Progress: 42}}
 	for i := int64(3); i <= 18; i++ {
 		jobs = append(jobs, domain.AnalysisJob{ID: 40 + i, DisplayNumber: i, OwnerID: OwnerID, SourceMaterialID: SourceID, AnalysisRunID: "fixture-history-" + strconv.FormatInt(i, 10), CorpusID: "fixture-corpus", Lifecycle: domain.JobLifecycleCompleted, Stage: domain.BookPreparationStageFinalize, Progress: 100})
 	}
-	return append(jobs, domain.AnalysisJob{ID: fixtureCancellableJobID, DisplayNumber: 19, OwnerID: OwnerID, SourceMaterialID: SourceID, AnalysisRunID: "fixture-cancellable-run", CorpusID: "fixture-corpus", Lifecycle: domain.JobLifecycleRunning, Stage: domain.BookPreparationStageAnalysis, Progress: 35})
+	return append(jobs,
+		domain.AnalysisJob{ID: fixtureCancellableJobID, DisplayNumber: 19, OwnerID: OwnerID, SourceMaterialID: fixtureRunningSourceID, AnalysisRunID: "fixture-cancellable-run", Lifecycle: domain.JobLifecycleRunning, Stage: domain.BookPreparationStageAnalysis, Progress: 35},
+		domain.AnalysisJob{ID: fixtureStaleJobID, DisplayNumber: 20, OwnerID: OwnerID, SourceMaterialID: staleBookID, AnalysisRunID: "fixture-stale-run", Lifecycle: domain.JobLifecycleCompleted, Stage: domain.BookPreparationStageFinalize, Progress: 100})
 }
 
 // Analysis serves the fixed analysis projections. Only the running fixture job
@@ -119,7 +215,7 @@ func (Analysis) SubmitReadingBookAnalysis(context.Context, string, string, strin
 
 func (a Analysis) Get(ctx context.Context, owner string, id int64) (analysis.Status, error) {
 	if state, ok := a.cancellableJobState(id); ok {
-		return analysis.Status{ID: id, DisplayNumber: 19, State: rivertype.JobState(state), Progress: 35, SourceMaterialID: SourceID, RunID: "fixture-cancellable-run", Lifecycle: domain.JobLifecycleForRiverState(state), Stage: domain.BookPreparationStageAnalysis}, nil
+		return analysis.Status{ID: id, DisplayNumber: 19, State: rivertype.JobState(state), Progress: 35, SourceMaterialID: fixtureRunningSourceID, RunID: "fixture-cancellable-run", Lifecycle: domain.JobLifecycleForRiverState(state), Stage: domain.BookPreparationStageAnalysis}, nil
 	}
 	if id == 43 {
 		return analysis.Status{ID: 43, DisplayNumber: 2, State: rivertype.JobStateDiscarded, SourceMaterialID: "fixture-failed", FailureCode: domain.BookPreparationCodeAnalysisFailed, Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageAnalysis, Progress: 42}, nil

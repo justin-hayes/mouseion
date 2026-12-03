@@ -1,0 +1,410 @@
+package webapp
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// stubJobsStore is the JobsStore seam for handler tests: one fixed list of
+// Book preparation rows and the Books in preparation.
+type stubJobsStore struct {
+	rows         []domain.BookPreparationJob
+	err          error
+	preparing    []string
+	preparingErr error
+}
+
+func (s stubJobsStore) ListBookPreparationJobs(context.Context, string) ([]domain.BookPreparationJob, error) {
+	return s.rows, s.err
+}
+
+func (s stubJobsStore) BooksInPreparation(context.Context, string) ([]string, error) {
+	return s.preparing, s.preparingErr
+}
+
+// activityPageRequest runs GET /activity against the handler with the
+// session's cookies.
+func activityPageRequest(t *testing.T, h http.Handler, cookies []*http.Cookie) *httptest.ResponseRecorder {
+	t.Helper()
+	return activityGet(t, h, cookies, activityPath)
+}
+
+// activityGet runs one GET with the session's cookies.
+func activityGet(t *testing.T, h http.Handler, cookies []*http.Cookie, target string) *httptest.ResponseRecorder {
+	t.Helper()
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+	for _, cookie := range cookies {
+		request.AddCookie(cookie)
+	}
+	response := httptest.NewRecorder()
+	h.ServeHTTP(response, request)
+	return response
+}
+
+// fixtureActivity is the Activity view of the fixture learner at now.
+func fixtureActivity(t *testing.T, all bool) (activityView, time.Time) {
+	t.Helper()
+	store := fixtures.NewStore()
+	books, err := store.ListMyBooksWithEvidence(t.Context(), fixtures.OwnerID)
+	require.NoError(t, err)
+	jobs, err := store.ListBookPreparationJobs(t.Context(), fixtures.OwnerID)
+	require.NoError(t, err)
+	now := time.Now()
+	return newActivityView(books, jobs, now, all), now
+}
+
+func activityKeys(books []activityBook) []string {
+	keys := make([]string, 0, len(books))
+	for _, book := range books {
+		keys = append(keys, book.Key)
+	}
+	return keys
+}
+
+func activityEntry(t *testing.T, books []activityBook, key string) activityBook {
+	t.Helper()
+	for _, book := range books {
+		if book.Key == key {
+			return book
+		}
+	}
+	require.Failf(t, "missing Book", "%q is not in %v", key, activityKeys(books))
+	return activityBook{}
+}
+
+func TestNewActivityViewSortsEveryBookIntoOneSection(t *testing.T) {
+	t.Parallel()
+	view, now := fixtureActivity(t, false)
+	store := fixtures.NewStore()
+	books, err := store.ListMyBooksWithEvidence(t.Context(), fixtures.OwnerID)
+	require.NoError(t, err)
+
+	t.Run("Needs your attention is every Book that needs action", func(t *testing.T) {
+		assert.Len(t, view.Attention, domain.CountBookStates(books, now).NeedsAction, "the header pill and the section agree")
+		for _, entry := range view.Attention {
+			assert.True(t, entry.State.NeedsAction(), entry.Key)
+		}
+		assert.Contains(t, activityKeys(view.Attention), "fixture-failed")
+		assert.Contains(t, activityKeys(view.Attention), "fixture-unusable-file")
+		failed := activityEntry(t, view.Attention, "fixture-failed")
+		require.NotEmpty(t, failed.Jobs, "the Book's jobs come with it")
+		for _, job := range failed.Jobs {
+			assert.Equal(t, "fixture-failed", job.BookID)
+		}
+	})
+
+	t.Run("In progress is every Book in the Wait group, with or without a job", func(t *testing.T) {
+		assert.Subset(t, activityKeys(view.InProgress), []string{"fixture-running", "fixture-not-analyzed"})
+		for _, entry := range view.InProgress {
+			assert.True(t, entry.State.Group.Preparing(), entry.Key)
+		}
+		assert.Empty(t, activityEntry(t, view.InProgress, "fixture-not-analyzed").Jobs)
+	})
+
+	t.Run("Done is the other Books with a job, newest first, in the last seven days", func(t *testing.T) {
+		assert.Equal(t, []string{fixtures.BookID, "fixture-left-reading"}, activityKeys(view.Done))
+		left := view.Done[1]
+		assert.False(t, left.InReading(), "a Book that left Reading keeps its history")
+		assert.Equal(t, "Ausgelesener Roman", left.Title)
+		assert.Equal(t, 1, view.DoneHidden, "the stale Book finished three weeks ago")
+		assert.False(t, view.Empty())
+	})
+
+	t.Run("All shows the older Books too", func(t *testing.T) {
+		all, _ := fixtureActivity(t, true)
+		assert.True(t, all.DoneAll)
+		assert.Zero(t, all.DoneHidden)
+		assert.Contains(t, activityKeys(all.Done), "fixture-stale")
+	})
+}
+
+func TestNewActivityViewGroupsJobsWithoutABookByTitle(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 3, 12, 0, 0, 0, time.UTC)
+	jobs := []domain.BookPreparationJob{
+		{Kind: domain.BookPreparationKindAnalysis, JobID: 2, BookTitle: "Legacy", Lifecycle: domain.JobLifecycleCompleted, CreatedAt: now.Add(-time.Hour)},
+		{Kind: domain.BookPreparationKindAnalysis, JobID: 1, BookTitle: "Legacy", Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-2 * time.Hour)},
+		{Kind: domain.BookPreparationKindAnalysis, JobID: 3, Lifecycle: domain.JobLifecycleCompleted, CreatedAt: now.Add(-3 * time.Hour)},
+	}
+	view := newActivityView(nil, jobs, now, false)
+	require.Len(t, view.Done, 2)
+	assert.Equal(t, "Legacy", view.Done[0].Title)
+	assert.Len(t, view.Done[0].Jobs, 2)
+	assert.Equal(t, "Untitled Book", view.Done[1].Title)
+	assert.Equal(t, "activity-book-untitled-", activityBookAnchor(view.Done[1].Key))
+
+	empty := newActivityView(nil, nil, now, false)
+	assert.True(t, empty.Empty())
+	assert.Equal(t, "Nothing has finished yet.", activityDoneEmptyText(empty))
+	assert.Equal(t, "Nothing finished in the last 7 days.", activityDoneEmptyText(activityView{DoneHidden: 2}))
+}
+
+func TestActivityStepsFollowTheBooksJob(t *testing.T) {
+	t.Parallel()
+	view, now := fixtureActivity(t, false)
+	states := func(steps []activityStep) []activityStepState {
+		out := make([]activityStepState, 0, len(steps))
+		for _, step := range steps {
+			out = append(out, step.State)
+		}
+		return out
+	}
+
+	t.Run("a running analysis shows its file done, its real percent and time elapsed", func(t *testing.T) {
+		entry := activityEntry(t, view.InProgress, "fixture-running")
+		steps := activityStepsFor(entry, now)
+		assert.Equal(t, []activityStepState{activityStepDone, activityStepRunning, activityStepWaiting}, states(steps))
+		assert.Regexp(t, `^Done · \d\d:\d\d$`, steps[0].Detail, "the book file arrived at a local time")
+		require.NotNil(t, steps[1].Percent)
+		assert.Equal(t, 35, *steps[1].Percent)
+		assert.Equal(t, "35% · running · 12 min", steps[1].Detail)
+		assert.Equal(t, "Waiting", steps[2].Detail)
+		assert.Equal(t, "Usually takes about 10 minutes", activityTypicalDuration(entry))
+		assert.Equal(t, "width:35%", activityStepFill(steps[1]))
+		assert.Empty(t, activityStepFill(steps[0]))
+		assert.Equal(t, "activity-step activity-step--running", activityStepClass(steps[1]))
+	})
+
+	t.Run("a Book with no job yet waits at every step", func(t *testing.T) {
+		entry := activityEntry(t, view.InProgress, "fixture-not-analyzed")
+		assert.Equal(t, []activityStepState{activityStepWaiting, activityStepWaiting, activityStepWaiting}, states(activityStepsFor(entry, now)))
+		assert.Empty(t, activityTypicalDuration(entry))
+	})
+
+	t.Run("a result being published is finishing up", func(t *testing.T) {
+		entry := activityEntry(t, view.InProgress, "fixture-publication-pending")
+		steps := activityStepsFor(entry, now)
+		assert.Equal(t, []activityStepState{activityStepDone, activityStepDone, activityStepRunning}, states(steps))
+		assert.Equal(t, "Done", steps[1].Detail)
+		assert.Nil(t, steps[2].Percent, "no job reports a percent for publishing")
+	})
+
+	t.Run("a job running longer than usual keeps its steps on its attention card", func(t *testing.T) {
+		entry := activityEntry(t, view.Attention, "fixture-reanalysis-running")
+		assert.True(t, activityShowsSteps(entry))
+		steps := activityStepsFor(entry, now)
+		assert.Equal(t, activityStepRunning, steps[1].State)
+		assert.Equal(t, "Running · 25 min", steps[1].Detail)
+	})
+
+	t.Run("an orphaned run says it stopped", func(t *testing.T) {
+		entry := activityEntry(t, view.Attention, "fixture-orphaned")
+		assert.False(t, activityShowsSteps(entry), "only a job running longer than usual shows steps among the attention cards")
+		assert.Equal(t, "Stopped unexpectedly", activityStepsFor(entry, now)[1].Detail)
+	})
+
+	t.Run("a queued job says so", func(t *testing.T) {
+		entry := activityEntry(t, view.InProgress, "fixture-running")
+		acquired := *entry.Book.Acquired
+		acquired.Signals.LatestRun = domain.RunQueued
+		book := *entry.Book
+		book.Acquired = &acquired
+		entry.Book = &book
+		entry.Jobs = nil
+		assert.Equal(t, "Queued · 12 min", activityStepsFor(entry, now)[1].Detail)
+	})
+
+	t.Run("a Book that left Reading has no steps", func(t *testing.T) {
+		assert.Equal(t, -1, activityCurrentStep(activityBook{}))
+		assert.False(t, activityShowsSteps(activityBook{}))
+		assert.Empty(t, activityTypicalDuration(activityBook{}))
+	})
+}
+
+func TestActivityLinesNameTheBooksMomentsInLocalTime(t *testing.T) {
+	t.Parallel()
+	view, now := fixtureActivity(t, false)
+	running := activityEntry(t, view.InProgress, "fixture-running")
+	assert.Equal(t, "Nina Weber", activityAddedLine(running, now), "the fixture Book records no time it was added")
+	added := *running.Book
+	added.Book.CreatedAt = now
+	running.Book = &added
+	assert.Regexp(t, `^Nina Weber · added to Reading today, \d\d:\d\d$`, activityAddedLine(running, now))
+	assert.Regexp(t, `^Found today, \d\d:\d\d$`, activityFoundLine(activityEntry(t, view.Attention, "fixture-unusable-file"), now))
+	assert.Empty(t, activityFoundLine(activityEntry(t, view.Attention, "fixture-orphaned"), now), "no settled job recorded it")
+	assert.Regexp(t, `^Mara Weiss, .* · ready since today, \d\d:\d\d$`, activityReadyLine(view.Done[0], now))
+	assert.Equal(t, "no longer in Reading", activityReadyLine(view.Done[1], now))
+	assert.Equal(t, "You can leave this page. We'll show a notice when Analyse läuft is ready to read.", activityLeaveNote(activityEntry(t, view.InProgress, "fixture-running")))
+	assert.Equal(t, "Analysis failed", activityStatePhrase(domain.ConditionAnalysisFailed))
+	assert.Empty(t, activityStatePhrase(domain.ConditionReadable))
+}
+
+func TestActivityTimeFormatsUseEuropeBerlin(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 3, 10, 0, 0, 0, time.UTC) // 11:00 in Berlin
+	assert.Equal(t, "today, 09:41", activityWhen(time.Date(2026, time.December, 3, 8, 41, 0, 0, time.UTC), now))
+	assert.Equal(t, "yesterday, 18:02", activityWhen(time.Date(2026, time.December, 2, 17, 2, 0, 0, time.UTC), now))
+	assert.Equal(t, "Nov 28, 09:41", activityWhen(time.Date(2026, time.November, 28, 8, 41, 0, 0, time.UTC), now))
+	assert.Equal(t, "Dec 30, 2025, 09:41", activityWhen(time.Date(2025, time.December, 30, 8, 41, 0, 0, time.UTC), now))
+	assert.Equal(t, "06:53", activityClock(time.Date(2026, time.December, 3, 5, 53, 0, 0, time.UTC), now))
+
+	created := time.Date(2026, time.December, 3, 5, 53, 34, 0, time.UTC)
+	finished := created.Add(80 * time.Minute)
+	job := domain.BookPreparationJob{CreatedAt: created}
+	assert.Equal(t, "06:53", activityJobWhen(job, now), "an unfinished job shows when it started")
+	job.FinishedAt = &finished
+	assert.Equal(t, "06:53 – 08:13", activityJobWhen(job, now))
+	quick := created.Add(10 * time.Second)
+	job.FinishedAt = &quick
+	assert.Equal(t, "06:53", activityJobWhen(job, now), "a job finished within its minute shows one time")
+	earlier := domain.BookPreparationJob{CreatedAt: created.AddDate(0, 0, -5)}
+	end := earlier.CreatedAt.Add(9 * time.Minute)
+	earlier.FinishedAt = &end
+	assert.Equal(t, "Nov 28, 06:53 – 07:02", activityJobWhen(earlier, now), "one day's span names its date once")
+	overnight := domain.BookPreparationJob{CreatedAt: created.AddDate(0, 0, -1).Add(17 * time.Hour)}
+	morning := created
+	overnight.FinishedAt = &morning
+	assert.Equal(t, "Dec 2, 23:53 – 06:53", activityJobWhen(overnight, now))
+}
+
+func TestActivityTimelineTellsEachJobInLearnerWords(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 3, 10, 0, 0, 0, time.UTC)
+	created := now.Add(-2 * time.Hour)
+	finished := created.Add(80 * time.Minute)
+	progress := 62
+	event := func(job domain.BookPreparationJob) activityEvent {
+		job.CreatedAt = created
+		return activityJobEvent(job, now)
+	}
+	analysis := domain.BookPreparationJob{Kind: domain.BookPreparationKindAnalysis, Stage: domain.BookPreparationStageAnalysis}
+	acquisition := domain.BookPreparationJob{Kind: domain.BookPreparationKindEPUBAcquisition}
+	classicalJob := domain.BookPreparationJob{Kind: domain.BookPreparationKindClassical}
+
+	completed := analysis
+	completed.Lifecycle, completed.FinishedAt, completed.Attempt = domain.JobLifecycleCompleted, &finished, 2
+	completed.DecisionsCarried, completed.DecisionsTotal = 3, 4
+	assert.Equal(t, activityEvent{Title: "Text analysed", Detail: "Took 1 h 20 min · succeeded on the 2nd try · 3 of 4 decisions carried over", When: "09:00 – 10:20", Tone: activityToneDone}, event(completed))
+
+	running := analysis
+	running.Lifecycle, running.Progress = domain.JobLifecycleRunning, &progress
+	assert.Equal(t, activityEvent{Title: "Analysing text", Detail: "62%", When: "09:00", Tone: activityToneRunning}, event(running))
+
+	queued := analysis
+	queued.Lifecycle = domain.JobLifecycleQueued
+	assert.Equal(t, "Waiting to analyse the text", event(queued).Title)
+
+	failed := analysis
+	failed.Lifecycle, failed.Code = domain.JobLifecycleFailed, domain.BookPreparationCodeDependencyParsingUnavailable
+	assert.Equal(t, activityEvent{Title: "Analysis failed", Detail: "Analysis failed because dependency parsing is unavailable.", When: "09:00", Tone: activityToneFailed}, event(failed))
+
+	cancelled := analysis
+	cancelled.Lifecycle = domain.JobLifecycleCancelled
+	assert.Equal(t, activityEvent{Title: "Analysis cancelled", When: "09:00", Tone: activityToneStopped}, event(cancelled))
+
+	saving := analysis
+	saving.Stage, saving.Lifecycle, saving.Progress = domain.BookPreparationStageFinalize, domain.JobLifecycleRunning, &progress
+	assert.Equal(t, activityEvent{Title: "Saving the analysis", When: "09:00", Tone: activityToneRunning}, event(saving), "publishing reports no percent")
+	saving.Lifecycle = domain.JobLifecycleFailed
+	assert.Equal(t, "Couldn't save the analysis", event(saving).Title)
+
+	received := acquisition
+	received.Lifecycle, received.TextUnchanged, received.Attempt = domain.JobLifecycleCompleted, true, 1
+	assert.Equal(t, activityEvent{Title: "Book file received", Detail: "text unchanged, the analysis stays", When: "09:00", Tone: activityToneDone}, event(received))
+	unusable := acquisition
+	unusable.Lifecycle, unusable.Stage, unusable.Code = domain.JobLifecycleFailed, domain.BookPreparationStageSource, domain.BookPreparationCodeSourceFormatUnknown
+	assert.Equal(t, "Couldn't get the book file", event(unusable).Title)
+	assert.NotEmpty(t, event(unusable).Detail, "the reason Reading explains")
+	for lifecycle, title := range map[domain.JobLifecycleState]string{
+		domain.JobLifecycleCompleted: "Text prepared",
+		domain.JobLifecycleFailed:    "Couldn't prepare the text",
+		domain.JobLifecycleCancelled: "Preparing the text was cancelled",
+		domain.JobLifecycleQueued:    "Waiting to prepare the text",
+		domain.JobLifecycleRunning:   "Preparing the text",
+	} {
+		job := classicalJob
+		job.Lifecycle = lifecycle
+		assert.Equal(t, title, event(job).Title)
+	}
+	unknown := domain.BookPreparationJob{Kind: "other", Lifecycle: domain.JobLifecycleCompleted}
+	assert.Equal(t, "Preparation finished", event(unknown).Title)
+	for _, lifecycle := range []domain.JobLifecycleState{domain.JobLifecycleCancelled, domain.JobLifecycleRunning} {
+		job := acquisition
+		job.Lifecycle = lifecycle
+		assert.NotEmpty(t, event(job).Title)
+	}
+}
+
+func TestActivityTimelineShowsTheLatestJobsOldestFirst(t *testing.T) {
+	t.Parallel()
+	view, now := fixtureActivity(t, false)
+	book := view.Done[0]
+	require.Greater(t, len(book.Jobs), activityTimelineLimit)
+	events := activityTimeline(book, now)
+	require.Len(t, events, activityTimelineLimit)
+	assert.Equal(t, "Took 1 h 20 min · succeeded on the 2nd try", events[len(events)-1].Detail, "the newest job is last")
+	assert.Equal(t, countNoun(len(book.Jobs)-activityTimelineLimit, "earlier job", "earlier jobs")+" in Technical details", activityEarlierEvents(book))
+	assert.Empty(t, activityEarlierEvents(view.Done[1]))
+}
+
+func TestOrdinal(t *testing.T) {
+	t.Parallel()
+	for n, want := range map[int]string{1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 11: "11th", 12: "12th", 13: "13th", 21: "21st", 22: "22nd", 103: "103rd", 111: "111th"} {
+		assert.Equal(t, want, ordinal(n))
+	}
+}
+
+func TestActivityTechnicalValues(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, time.December, 3, 5, 53, 34, 0, time.FixedZone("CET", 3600))
+	assert.Equal(t, "2026-12-03 04:53:34", activityUTC(&at), "technical details stay in UTC")
+	assert.Equal(t, "—", activityUTC(nil))
+	assert.Equal(t, "—", activityUTC(&time.Time{}))
+	assert.Equal(t, "—", activityTechnicalValue(""))
+	assert.Equal(t, "fetch", activityTechnicalValue("fetch"))
+	assert.Equal(t, "—", activityTechnicalAttempt(domain.BookPreparationJob{}))
+	assert.Equal(t, "2", activityTechnicalAttempt(domain.BookPreparationJob{Attempt: 2}))
+	assert.Equal(t, "Analysis #2", activityTechnicalKind(domain.BookPreparationJob{Kind: domain.BookPreparationKindAnalysis, DisplayNumber: 2}))
+	assert.Equal(t, "EPUB acquisition", activityTechnicalKind(domain.BookPreparationJob{Kind: domain.BookPreparationKindEPUBAcquisition}))
+	assert.Equal(t, "Show 1 older Book", "Show "+activityDoneHiddenText(1))
+	assert.Equal(t, "In progress · 2", activityCountHeading("In progress", 2))
+	assert.Equal(t, "/activity?done=all#activity-done", activityDoneURL(true))
+	assert.Equal(t, "/activity#activity-done", activityDoneURL(false))
+}
+
+func TestActivityCancellableJobIsTheRunningAnalysis(t *testing.T) {
+	t.Parallel()
+	view, _ := fixtureActivity(t, false)
+	job, ok := activityCancellableJob(activityEntry(t, view.InProgress, "fixture-running"))
+	require.True(t, ok)
+	assert.Equal(t, int64(59), job.JobID)
+	_, ok = activityCancellableJob(activityEntry(t, view.InProgress, "fixture-not-analyzed"))
+	assert.False(t, ok)
+	_, ok = activityCancellableJob(view.Done[0])
+	assert.False(t, ok, "a Done Book cancels nothing")
+}
+
+func TestActivityListsAReadableBookWithALiveJobInProgress(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore()
+	books, err := store.ListMyBooksWithEvidence(t.Context(), fixtures.OwnerID)
+	require.NoError(t, err)
+	now := time.Now()
+	for _, row := range []struct {
+		job  domain.BookPreparationJob
+		step int
+		want string
+	}{
+		{domain.BookPreparationJob{Kind: domain.BookPreparationKindClassical, Lifecycle: domain.JobLifecycleRunning}, 0, "Running"},
+		{domain.BookPreparationJob{Kind: domain.BookPreparationKindAnalysis, Stage: domain.BookPreparationStageAnalysis, Lifecycle: domain.JobLifecycleQueued}, 1, "Queued"},
+		{domain.BookPreparationJob{Kind: domain.BookPreparationKindAnalysis, Stage: domain.BookPreparationStageFinalize, Lifecycle: domain.JobLifecycleRunning}, 2, "Running"},
+	} {
+		job := row.job
+		job.BookID, job.BookTitle, job.CreatedAt = fixtures.BookID, "Der lange Weg nach Hause", now
+		view := newActivityView(books, []domain.BookPreparationJob{job}, now, false)
+		entry := activityEntry(t, view.InProgress, fixtures.BookID)
+		assert.Equal(t, domain.BookStateFine, entry.State.Group, "the Book itself is readable")
+		steps := activityStepsFor(entry, now)
+		assert.Equal(t, activityStepRunning, steps[row.step].State)
+		assert.Equal(t, row.want, steps[row.step].Detail)
+		assert.NotContains(t, activityKeys(view.Done), fixtures.BookID)
+	}
+}

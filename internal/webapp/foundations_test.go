@@ -84,7 +84,7 @@ func TestOperationalAndTaskPagesLoadCompiledStylesOnTheirHostPages(t *testing.T)
 	t.Parallel()
 	var catalogs, jobs, reading bytes.Buffer
 	require.NoError(t, CatalogPage(domain.User{Username: "learner"}, "csrf", "", "", catalogBrowseView{}).Render(context.Background(), &catalogs))
-	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", nil, "", "").Render(context.Background(), &jobs))
+	require.NoError(t, ActivityPage(domain.User{Username: "learner"}, "csrf", activityView{}, "", "").Render(context.Background(), &jobs))
 	require.NoError(t, readingPageForTest(domain.User{Username: "learner"}, "csrf", readingPageView{}).Render(context.Background(), &reading))
 
 	for _, html := range []string{catalogs.String(), jobs.String(), reading.String()} {

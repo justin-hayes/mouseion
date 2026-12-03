@@ -211,7 +211,7 @@ func TestEPUBAcquisitionEntryFailureWithoutCatalogIdentityShowsEverywhere(t *tes
 	assert.Contains(t, myBooks.Body.String(), epubAcquisitionEntryMissingLabel)
 	assert.NotContains(t, myBooks.Body.String(), retryAction, "an unresolvable catalog Book asks to be pushed, not retried")
 
-	jobs := perform(t, fixture.handler, http.MethodGet, "/jobs", nil, fixture.cookies)
+	jobs := perform(t, fixture.handler, http.MethodGet, "/activity", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, jobs.Code, jobs.Body.String())
 	assert.Contains(t, jobs.Body.String(), "No catalog identity")
 	assert.Contains(t, jobs.Body.String(), epubAcquisitionEntryMissingLabel)
@@ -331,7 +331,7 @@ func TestReadingBookStatesAgainstPostgres(t *testing.T) {
 	assert.Contains(t, body, `Needs action · 2</a>`)
 	assert.Contains(t, body, `aria-label="Background activity: 2 books need attention"`, "the header counts the same states")
 
-	jobs := perform(t, fixture.handler, http.MethodGet, "/jobs", nil, fixture.cookies)
+	jobs := perform(t, fixture.handler, http.MethodGet, "/activity", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, jobs.Code)
 	assert.Contains(t, jobs.Body.String(), `aria-label="Background activity: 2 books need attention"`, "every page counts the Books that need action")
 

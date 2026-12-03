@@ -104,19 +104,7 @@ func main() {
 			log.Printf("write health response: %v", err)
 		}
 	})
-	// Browser acceptance selects the Working desk's degraded states here; the
-	// route exists only in the fixture server.
-	mux.HandleFunc("POST /fixture/vocabulary-browse-scenario", func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		if err := store.SetVocabularyBrowseScenario(r.PostForm.Get("scenario")); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
+	handleFixtureScenarios(mux, store)
 	mux.Handle("/static/", webapp.StaticHandler())
 	mux.Handle("/", h)
 	log.Print("mouseion fixture server listening")
@@ -571,4 +559,36 @@ func clearBooksNeedingActionIfRequested(store *fixtures.Store) {
 			log.Fatalf("remove Book needing action %q: %v", book.Book.ID, err)
 		}
 	}
+}
+
+// handleFixtureScenarios adds the routes browser acceptance drives the fixture
+// with; they exist only in the fixture server.
+func handleFixtureScenarios(mux *http.ServeMux, store *fixtures.Store) {
+	// Browser acceptance selects the Working desk's degraded states here; the
+	// route exists only in the fixture server.
+	mux.HandleFunc("POST /fixture/vocabulary-browse-scenario", func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := store.SetVocabularyBrowseScenario(r.PostForm.Get("scenario")); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// Browser acceptance finishes the running analysis here, so the header's
+	// poll can show the ready notice; the route exists only in the fixture
+	// server.
+	mux.HandleFunc("POST /fixture/finish-preparation", func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if !store.FinishFixturePreparation(r.PostForm.Get("book_id"), time.Now()) {
+			http.Error(w, "no running analysis", http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 }

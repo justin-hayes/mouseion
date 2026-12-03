@@ -152,28 +152,41 @@ templ MyBookAttentionRow(csrf string, stated myBooksStatedBook, returnTo string,
 			}
 		</div>
 		<div class="attention-row__actions">
-			if bookStateOffersRecovery(stated.State) {
-				if action := myBookEvidenceRecovery(book); action != "" {
-					<form method="post" action={ templ.SafeURL(myBookEvidenceRecoveryURL(book)) }>
-						<input type="hidden" name="csrf_token" value={ csrf }/>
-						<button type="submit" class={ attentionPrimaryClass(stated.State) }>{ action }</button>
-					</form>
-				}
-			}
-			if bookStateOffersPushAgain(stated.State) {
-				<a class="button--outline" href={ templ.SafeURL(bookPushAgainURL) }>How to push again</a>
-			}
-			if bookStateOffersRemove(stated.State) {
-				<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
-					<input type="hidden" name="csrf_token" value={ csrf }/>
-					<input type="hidden" name="return_to" value={ returnTo }/>
-					<button type="submit" class={ attentionRemoveClass(stated.State) } aria-label={ "Remove " + myBookDisplayTitle(book) + " from Reading" }>Remove</button>
-				</form>
-			} else {
-				<a class="button--quiet attention-row__quiet" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) } aria-label={ "Details for " + myBookDisplayTitle(book) }>Details</a>
-			}
+			@BookStateActions(csrf, stated, returnTo, "")
 		</div>
 	</li>
+}
+
+// BookStateActions are a Book's main actions for its state, shared by
+// Reading's attention block and Activity: its recovery (Retry, Restart,
+// Start again), How to push again for a dead end only a new file fixes, and
+// Remove or Details. returnTo is where Remove returns; recoveryReturn, when
+// set, is where the recovery returns instead of Reading.
+templ BookStateActions(csrf string, stated myBooksStatedBook, returnTo, recoveryReturn string) {
+	{{ book := stated.Book }}
+	if bookStateOffersRecovery(stated.State) {
+		if action := myBookEvidenceRecovery(book); action != "" {
+			<form method="post" action={ templ.SafeURL(myBookEvidenceRecoveryURL(book)) }>
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				if recoveryReturn != "" {
+					<input type="hidden" name="return_to" value={ recoveryReturn }/>
+				}
+				<button type="submit" class={ attentionPrimaryClass(stated.State) }>{ action }</button>
+			</form>
+		}
+	}
+	if bookStateOffersPushAgain(stated.State) {
+		<a class="button--outline" href={ templ.SafeURL(bookPushAgainURL) }>How to push again</a>
+	}
+	if bookStateOffersRemove(stated.State) {
+		<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<input type="hidden" name="return_to" value={ returnTo }/>
+			<button type="submit" class={ attentionRemoveClass(stated.State) } aria-label={ "Remove " + myBookDisplayTitle(book) + " from Reading" }>Remove</button>
+		</form>
+	} else {
+		<a class="button--quiet attention-row__quiet" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) } aria-label={ "Details for " + myBookDisplayTitle(book) }>Details</a>
+	}
 }
 
 // MyBooksUpdatesNotice names the optional updates in one calm line. Updates

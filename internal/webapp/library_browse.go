@@ -312,11 +312,15 @@ func parseMyBooksBrowseRequest(rURL *url.URL) (myBooksLibraryRequest, bool) {
 }
 
 // myBooksReturnURL validates a posted return location. Only a local Reading
-// address is honored, so an action can return to the exact browse state without
+// address or Activity is honored, so an action can return to the exact browse state without
 // becoming an open redirect. The result is in language, the Book's own; a
 // return location in another language keeps none of its browse state.
 func myBooksReturnURL(raw, language string) string {
 	raw = strings.TrimSpace(raw)
+	if raw == activityPath {
+		// A removal from Activity returns there.
+		return activityPath
+	}
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Scheme != "" || parsed.Host != "" {
 		return readingPath(language)

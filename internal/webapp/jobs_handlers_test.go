@@ -3,39 +3,22 @@ package webapp
 import (
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 )
 
-func TestJobLifecycleViewLabelsAndTones(t *testing.T) {
+func TestJobLifecycleLabelNamesEveryState(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		state domain.JobLifecycleState
-		label string
-		tone  StatusTone
-	}{
-		{domain.JobLifecycleQueued, "Queued", StatusInfo},
-		{domain.JobLifecycleRunning, "Running", StatusInfo},
-		{domain.JobLifecycleCompleted, "Completed", StatusSuccess},
-		{domain.JobLifecycleFailed, "Failed", StatusDanger},
-		{domain.JobLifecycleCancelled, "Cancelled", StatusDanger},
+	for state, want := range map[domain.JobLifecycleState]string{
+		domain.JobLifecycleQueued:                "Queued",
+		domain.JobLifecycleRunning:               "Running",
+		domain.JobLifecycleCompleted:             "Completed",
+		domain.JobLifecycleFailed:                "Failed",
+		domain.JobLifecycleCancelled:             "Cancelled",
+		domain.JobLifecycleState("unrecognised"): "Queued",
+	} {
+		assert.Equal(t, want, jobLifecycleLabel(state), state)
 	}
-
-	for _, test := range tests {
-		t.Run(string(test.state), func(t *testing.T) {
-			view := jobLifecycleViewFor(test.state)
-			assert.Equal(t, test.label, view.Label)
-			assert.Equal(t, test.tone, view.Tone)
-		})
-	}
-}
-
-func TestJobLifecycleViewUnknownStateDefaultsToQueued(t *testing.T) {
-	t.Parallel()
-	view := jobLifecycleViewFor(domain.JobLifecycleState("unrecognised"))
-	assert.Equal(t, "Queued", view.Label)
-	assert.Equal(t, StatusInfo, view.Tone)
 }
 
 func TestBookPreparationKindLabelNamesEveryKind(t *testing.T) {
@@ -44,49 +27,6 @@ func TestBookPreparationKindLabelNamesEveryKind(t *testing.T) {
 	assert.Equal(t, "EPUB acquisition", bookPreparationKindLabel(domain.BookPreparationKindEPUBAcquisition))
 	assert.Equal(t, "Analysis", bookPreparationKindLabel(domain.BookPreparationKindAnalysis))
 	assert.Equal(t, "Book preparation", bookPreparationKindLabel(domain.BookPreparationKind("unrecognised")))
-}
-
-func TestAnalysisStatusSummaryCoversEveryLifecycle(t *testing.T) {
-	t.Parallel()
-	tests := map[string]struct {
-		status analysis.Status
-		want   string
-	}{
-		"completed at finalize": {
-			status: analysis.Status{Lifecycle: domain.JobLifecycleCompleted, Stage: domain.BookPreparationStageFinalize},
-			want:   analysisCompleteSummary,
-		},
-		"completed at analysis": {
-			status: analysis.Status{Lifecycle: domain.JobLifecycleCompleted, Stage: domain.BookPreparationStageAnalysis},
-			want:   analysisCompleteSummary,
-		},
-		"running at finalize": {
-			status: analysis.Status{Lifecycle: domain.JobLifecycleRunning, Stage: domain.BookPreparationStageFinalize},
-			want:   "The analysis corpus is complete; selection and publication are still in progress.",
-		},
-		"running at analysis": {
-			status: analysis.Status{Lifecycle: domain.JobLifecycleRunning, Stage: domain.BookPreparationStageAnalysis, Progress: 42, Attempt: 1},
-			want:   "42% complete · attempt 1",
-		},
-		"queued at analysis": {
-			status: analysis.Status{Lifecycle: domain.JobLifecycleQueued, Stage: domain.BookPreparationStageAnalysis},
-			want:   "0% complete · attempt 1",
-		},
-		"failed at analysis": {
-			status: analysis.Status{Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageAnalysis},
-			want:   "Analysis failed. Review the message and retry the EPUB snapshot when you are ready.",
-		},
-		"cancelled at analysis": {
-			status: analysis.Status{Lifecycle: domain.JobLifecycleCancelled, Stage: domain.BookPreparationStageAnalysis},
-			want:   "Analysis cancelled. Retry the EPUB snapshot when you are ready.",
-		},
-	}
-
-	for name, test := range tests {
-		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, test.want, analysisStatusSummary(test.status))
-		})
-	}
 }
 
 func TestBookPreparationFailureReasonReusesMyBooksReasons(t *testing.T) {
@@ -181,27 +121,5 @@ func TestBookPreparationFailureReasonReusesMyBooksReasons(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			assert.Equal(t, test.want, bookPreparationFailureReason(test.job))
 		})
-	}
-}
-
-func TestAnalysisFinalizationFailureCanBeRetried(t *testing.T) {
-	t.Parallel()
-	status := analysis.Status{Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageFinalize}
-	if !jobRetryable(status) {
-		t.Fatal("completed corpus with failed publication should be retryable")
-	}
-	if got := analysisStatusSummary(status); got != "The analysis corpus is complete, but finalization failed. Its corpus was retained; retry to finish selection and publication without rerunning NLP." {
-		t.Fatalf("analysisStatusSummary() = %q", got)
-	}
-}
-
-func TestCancelledAnalysisFinalizationCanBeRetried(t *testing.T) {
-	t.Parallel()
-	status := analysis.Status{Lifecycle: domain.JobLifecycleCancelled, Stage: domain.BookPreparationStageFinalize}
-	if !jobRetryable(status) {
-		t.Fatal("cancelled finalization should be retryable")
-	}
-	if got := analysisStatusSummary(status); got != "Analysis finalization was cancelled. The completed corpus was retained; retry when you are ready." {
-		t.Fatalf("analysisStatusSummary() = %q", got)
 	}
 }

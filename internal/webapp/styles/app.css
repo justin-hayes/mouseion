@@ -13,6 +13,7 @@
 @import "./vocabulary.css" layer(components);
 @import "./study.css" layer(components);
 @import "./book.css" layer(components);
+@import "./activity.css" layer(components);
 @plugin "../../../.tmp/frontend-css/daisyui-5.0.50.mjs" {
   themes: false;
   include: button, input, alert;

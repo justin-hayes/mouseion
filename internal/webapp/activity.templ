@@ -1,0 +1,293 @@
+package webapp
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// ActivityPage is the Activity page (doc/design/redesign/designs/Activity.dc.html):
+// what Mouseion is doing in the background for the learner's Books, grouped
+// by Book under Needs your attention, In progress and Done. Each Book shows
+// its state in plain words, its Step progress while it is prepared, its
+// timeline in local time, and its jobs' codes, stages and UTC times behind
+// Technical details. The actions are Reading's, through the same routes.
+templ ActivityPage(user domain.User, csrf string, view activityView, message, pageError string) {
+	@ShellLayout("Activity", &user, csrf, NavigationNone, shellStyleActivity) {
+		<div class="activity-page">
+			<header class="activity-page__header">
+				<h1>Activity</h1>
+				<p class="activity-page__lead">What Mouseion is doing in the background: getting book files and analysing their text so you can read and study them.</p>
+			</header>
+			if message != "" {
+				@Feedback(FeedbackSuccess, "", message)
+			}
+			if pageError != "" {
+				@Feedback(FeedbackError, "Action needed", pageError)
+			}
+			if view.CatalogCode != "" {
+				@activityCatalogNotice(view.CatalogCode)
+			}
+			if view.Empty() {
+				<section class="activity-empty" aria-labelledby="activity-empty-heading">
+					<h2 id="activity-empty-heading">Nothing in the background</h2>
+					<p>When you add a Book to Reading, getting its file and analysing its text show here.</p>
+					<a class="button--outline" href="/reading">Go to Reading</a>
+				</section>
+			}
+			if len(view.Attention) > 0 {
+				<section id="activity-attention" class="activity-section activity-section--attention" aria-labelledby="activity-attention-heading">
+					<h2 id="activity-attention-heading" class="activity-section__heading"><span class="activity-section__dot" aria-hidden="true"></span>{ activityCountHeading("Needs your attention", len(view.Attention)) }</h2>
+					for _, entry := range view.Attention {
+						@activityAttentionCard(csrf, entry, view.Now)
+					}
+				</section>
+			}
+			if len(view.InProgress) > 0 {
+				<section id="activity-progress" class="activity-section activity-section--progress" aria-labelledby="activity-progress-heading">
+					<h2 id="activity-progress-heading" class="activity-section__heading"><span class="activity-section__dot" aria-hidden="true"></span>{ activityCountHeading("In progress", len(view.InProgress)) }</h2>
+					for _, entry := range view.InProgress {
+						@activityProgressCard(csrf, entry, view.Now)
+					}
+				</section>
+			}
+			if len(view.Done) > 0 || view.DoneHidden > 0 || (view.DoneAll && !view.Empty()) {
+				@activityDoneSection(view)
+			}
+		</div>
+	}
+}
+
+// activityCatalogNotice says the Classical catalog blocks preparing and adding
+// Classical works; its code stays behind Technical details.
+templ activityCatalogNotice(code string) {
+	<section class="activity-card activity-card--attention activity-catalog" aria-labelledby="activity-catalog-heading">
+		<h2 id="activity-catalog-heading" class="activity-card__title">Classical catalog unavailable</h2>
+		<p class="activity-card__message">Preparing and adding Classical works is blocked until the catalog is updated on the server.</p>
+		<details class="activity-technical">
+			<summary>Technical details</summary>
+			<dl class="activity-technical__list"><dt>Code</dt><dd><code>{ code }</code></dd></dl>
+		</details>
+	</section>
+}
+
+// activityCover is a Book's cover beside its card's title, or a plain block
+// where it has none: at this size a title plate cannot be read, and the
+// card's title names the Book.
+templ activityCover(entry activityBook) {
+	<div class="activity-card__cover" aria-hidden="true">
+		if entry.Book != nil && entry.Book.Cover.State == domain.BookCoverAvailable && entry.Book.Cover.Width > 0 && entry.Book.Cover.Height > 0 {
+			@CoverImage(bookCoverURL(entry.Book.Book.ID), entry.Book.Cover.Width, entry.Book.Cover.Height)
+		} else {
+			<span class="activity-card__cover-blank"></span>
+		}
+	</div>
+}
+
+// activityTitle is a Book's card title, linking to the Book while it is in
+// Reading.
+templ activityTitle(entry activityBook) {
+	<h3 id={ activityBookAnchor(entry.Key) + "-title" } class="activity-card__title">
+		if entry.InReading() {
+			<a href={ templ.SafeURL(bookDetailURL(entry.Book.Book.ID)) }>{ entry.Title }</a>
+		} else {
+			{ entry.Title }
+		}
+	</h3>
+}
+
+// activityAttentionCard is a Book the learner has to act on: its state pill
+// and sentence, when the problem was found, and its main actions.
+templ activityAttentionCard(csrf string, entry activityBook, now time.Time) {
+	{{ pill := attentionStatePill(entry.State) }}
+	<article id={ activityBookAnchor(entry.Key) } class="activity-card activity-card--attention" data-book-state={ string(entry.State.Group) } data-book-condition={ string(entry.State.Condition) } aria-labelledby={ activityBookAnchor(entry.Key) + "-title" }>
+		<div class="activity-card__head">
+			@activityCover(entry)
+			<div class="activity-card__text">
+				<div class="activity-card__identity">
+					@activityTitle(entry)
+					if author := entry.Author(); author != "" {
+						<span class="activity-card__meta">{ author }</span>
+					}
+				</div>
+				<p class="activity-card__state">@StatusPill(pill.Label, pill.Tone) <span class="activity-card__phrase">{ activityStatePhrase(entry.State.Condition) }</span></p>
+				if message := bookStateMessage(activityStatedBook(entry), now); message != "" {
+					<p class="activity-card__message">{ message }</p>
+				}
+				if found := activityFoundLine(entry, now); found != "" {
+					<span class="activity-card__meta">{ found }</span>
+				}
+				if activityShowsSteps(entry) {
+					@activityStepProgress(entry, now)
+				}
+				@activityTechnical(entry)
+			</div>
+			<div class="activity-card__actions">
+				@BookStateActions(csrf, activityStatedBook(entry), activityPath, activityPath)
+			</div>
+		</div>
+	</article>
+}
+
+// activityProgressCard is a Book being prepared: its Step progress, how long
+// its step usually takes, and the promise of a notice when it is ready.
+templ activityProgressCard(csrf string, entry activityBook, now time.Time) {
+	<article id={ activityBookAnchor(entry.Key) } class="activity-card activity-card--progress" data-book-state={ string(entry.State.Group) } data-book-condition={ string(entry.State.Condition) } aria-labelledby={ activityBookAnchor(entry.Key) + "-title" }>
+		<div class="activity-card__head">
+			@activityCover(entry)
+			<div class="activity-card__identity">
+				@activityTitle(entry)
+				if line := activityAddedLine(entry, now); line != "" {
+					<span class="activity-card__meta">{ line }</span>
+				}
+			</div>
+			if typical := activityTypicalDuration(entry); typical != "" {
+				<span class="activity-card__typical">{ typical }</span>
+			}
+		</div>
+		@activityStepProgress(entry, now)
+		if len(entry.Jobs) > 0 {
+			@activityTimelineList(entry, now)
+		}
+		<div class="activity-card__footer">
+			<p class="activity-card__leave">{ activityLeaveNote(entry) }</p>
+			if myBookOffersStartNow(*entry.Book, entry.State) {
+				<div class="activity-card__actions">
+					<form method="post" action={ templ.SafeURL(myBookEvidenceRecoveryURL(*entry.Book)) }>
+						<input type="hidden" name="csrf_token" value={ csrf }/>
+						<input type="hidden" name="return_to" value={ activityPath }/>
+						<button type="submit" class="button--outline">Start now</button>
+					</form>
+				</div>
+			}
+			if job, ok := activityCancellableJob(entry); ok {
+				<div class="activity-card__actions">
+					<form method="post" action={ templ.SafeURL(fmt.Sprintf("/jobs/%d/cancel", job.JobID)) }>
+						<input type="hidden" name="csrf_token" value={ csrf }/>
+						<button type="submit" class="button--quiet" aria-label={ "Cancel analysis of " + entry.Title }>Cancel analysis</button>
+					</form>
+				</div>
+			}
+		</div>
+		@activityTechnical(entry)
+	</article>
+}
+
+// activityStepProgress is the Step progress block: three steps, each with a bar and
+// a line. A running step fills its bar to its real percent, or shows no fill
+// when the job reports none.
+templ activityStepProgress(entry activityBook, now time.Time) {
+	<ol class="activity-steps" aria-label="Preparation steps">
+		for _, step := range activityStepsFor(entry, now) {
+			<li class={ activityStepClass(step) } data-step-state={ string(step.State) }>
+				<span class="activity-step__bar" aria-hidden="true">
+					if step.Percent != nil {
+						<span class="activity-step__fill" style={ activityStepFill(step) }></span>
+					}
+				</span>
+				<span class="activity-step__text">
+					<span class="activity-step__label">{ step.Label }</span>
+					<span class="activity-step__detail">{ step.Detail }</span>
+				</span>
+			</li>
+		}
+	</ol>
+}
+
+// activityDoneSection lists the Books whose preparation finished, newest
+// first, within the last seven days or all of them.
+templ activityDoneSection(view activityView) {
+	<section id="activity-done" class="activity-section activity-section--done" aria-labelledby="activity-done-heading">
+		<div class="activity-section__bar">
+			<h2 id="activity-done-heading" class="activity-section__heading">Done</h2>
+			<nav class="segmented activity-done-window" aria-label="Show finished Books">
+				<a class="segmented__option" href={ templ.SafeURL(activityDoneURL(false)) } { myBooksSelectedAttributes(!view.DoneAll)... }>Last 7 days</a>
+				<a class="segmented__option" href={ templ.SafeURL(activityDoneURL(true)) } { myBooksSelectedAttributes(view.DoneAll)... }>All</a>
+			</nav>
+		</div>
+		if len(view.Done) == 0 {
+			<p class="activity-section__empty">{ activityDoneEmptyText(view) }</p>
+		}
+		for _, entry := range view.Done {
+			@activityDoneCard(entry, view.Now)
+		}
+		if view.DoneHidden > 0 {
+			<p class="activity-section__more"><a href={ templ.SafeURL(activityDoneURL(true)) }>{ "Show " + activityDoneHiddenText(view.DoneHidden) }</a></p>
+		}
+	</section>
+}
+
+// activityDoneCard is a Book whose preparation finished: ready to read, or no
+// longer in Reading, with its timeline.
+templ activityDoneCard(entry activityBook, now time.Time) {
+	<article id={ activityBookAnchor(entry.Key) } class="activity-card activity-card--done" aria-labelledby={ activityBookAnchor(entry.Key) + "-title" }>
+		<div class="activity-card__head">
+			@activityCover(entry)
+			<div class="activity-card__identity">
+				@activityTitle(entry)
+				if line := activityReadyLine(entry, now); line != "" {
+					<span class="activity-card__meta">{ line }</span>
+				}
+			</div>
+			if entry.InReading() {
+				<span class="activity-ready">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+					Ready to read
+				</span>
+			}
+		</div>
+		@activityTimelineList(entry, now)
+		@activityTechnical(entry)
+	</article>
+}
+
+// activityTimelineList is a Book's jobs as events, oldest first, in local
+// time.
+templ activityTimelineList(entry activityBook, now time.Time) {
+	<ol class="activity-timeline" aria-label={ "Timeline for " + entry.Title }>
+		for _, event := range activityTimeline(entry, now) {
+			<li class={ "activity-event activity-event--" + string(event.Tone) }>
+				<span class="activity-event__dot" aria-hidden="true"></span>
+				<span class="activity-event__text">
+					<span class="activity-event__title">{ event.Title }</span>
+					if event.Detail != "" {
+						<span class="activity-event__detail">{ event.Detail }</span>
+					}
+				</span>
+				<span class="activity-event__when">{ event.When }</span>
+			</li>
+		}
+	</ol>
+	if earlier := activityEarlierEvents(entry); earlier != "" {
+		<p class="activity-timeline__earlier">{ earlier }</p>
+	}
+}
+
+// activityTechnical is the Book's jobs as the operational table: kind, stage,
+// code, attempt and UTC times, behind a disclosure.
+templ activityTechnical(entry activityBook) {
+	if len(entry.Jobs) > 0 {
+		<details class="activity-technical">
+			<summary>Technical details</summary>
+			<div class="activity-technical__scroll" role="region" aria-label={ "Jobs for " + entry.Title } tabindex="0">
+				<table class="activity-technical__table">
+					<thead><tr><th scope="col">Kind</th><th scope="col">Status</th><th scope="col">Stage</th><th scope="col">Code</th><th scope="col">Attempt</th><th scope="col">Created (UTC)</th><th scope="col">Finished (UTC)</th></tr></thead>
+					<tbody>
+						for _, job := range entry.Jobs {
+							<tr>
+								<td>{ activityTechnicalKind(job) }</td>
+								<td>{ jobLifecycleLabel(job.Lifecycle) }</td>
+								<td>{ activityTechnicalValue(string(job.Stage)) }</td>
+								<td>{ activityTechnicalValue(string(job.Code)) }</td>
+								<td>{ activityTechnicalAttempt(job) }</td>
+								<td>{ activityUTC(&job.CreatedAt) }</td>
+								<td>{ activityUTC(job.FinishedAt) }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		</details>
+	}
+}
