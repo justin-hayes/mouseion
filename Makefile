@@ -38,7 +38,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-go-integration go-test-clean test-integration test-integration-shared coverage coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check
+.PHONY: setup build test test-go test-go-integration go-test-clean test-integration test-integration-shared test-budget coverage coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -130,6 +130,14 @@ test-integration-shared: go-tmp
 	done; \
 	if test "$$ready" -ne 1; then docker logs "$$container"; exit 1; fi; \
 	MOUSEION_TEST_DATABASE_URL="$$database_url" go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) $(MOUSEION_TEST_PACKAGES)
+
+# The wall-clock budget tests hold requests and queries to elapsed-time budgets,
+# so concurrency and instrumentation would distort them: they run one package at
+# a time, with no race detector and no coverage, against the same PostgreSQL as
+# the integration tests. Their files carry both build tags, so every other Go
+# target, which passes only `integration`, leaves them out.
+test-budget: go-tmp
+	go test -count=1 -p 1 -timeout=$(INTEGRATION_TIMEOUT) -tags='integration budget' ./cmd/... ./internal/...
 
 # Python and Go coverage reports in .tmp/coverage (gitignored). The Calibre
 # plugin's tests need only the standard library and their stubs, so they run

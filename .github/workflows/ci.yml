@@ -327,6 +327,12 @@ jobs:
       - name: Go integration test
         run: make test-integration RACE=1
 
+      # The wall-clock budget tests are excluded from the race-detector run
+      # above: concurrency and instrumentation distort elapsed time. They run
+      # one package at a time against the same PostgreSQL.
+      - name: Go wall-clock budget tests
+        run: make test-budget
+
   govulncheck:
     name: Go vulnerability check
     needs: changes
