@@ -14,12 +14,18 @@ import (
 // stubJobsStore is the JobsStore seam for handler tests: one fixed list of
 // Book preparation rows.
 type stubJobsStore struct {
-	rows []domain.BookPreparationJob
-	err  error
+	rows      []domain.BookPreparationJob
+	err       error
+	preparing int
+	countErr  error
 }
 
 func (s stubJobsStore) ListBookPreparationJobs(context.Context, string) ([]domain.BookPreparationJob, error) {
 	return s.rows, s.err
+}
+
+func (s stubJobsStore) CountBooksInPreparation(context.Context, string) (int, error) {
+	return s.preparing, s.countErr
 }
 
 // TestJobsHandlerShowsAllThreePreparationKindsOnOnePage drives

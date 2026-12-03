@@ -12,7 +12,7 @@ test.describe('Devices', () => {
   test('adds a Device and shows its credential once', async ({ page }) => {
     await signIn(page);
     await page.locator('.site-header__account > summary').click();
-    await page.getByRole('link', { name: 'Devices' }).click();
+    await page.getByRole('link', { name: 'Devices & sync' }).click();
     await expect(page).toHaveURL(/\/devices$/);
     await expect(page.getByText('No devices yet')).toBeVisible();
 

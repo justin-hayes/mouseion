@@ -66,6 +66,52 @@ func (s *PostgresStore) ListBookPreparationJobs(ctx context.Context, owner strin
 	return jobs, nil
 }
 
+// CountBooksInPreparation is the number of the owner's Books with a queued or
+// running Classical preparation, EPUB acquisition or analysis job: the header's
+// background activity count, read in one query on every page load. An analysis
+// job is active by its run, the way /jobs reads it: the run is queued or
+// running, or it completed with a finalization attempt still live in River. A
+// legacy analysis job with no run is active while its River job is. A River
+// job is active in the states domain.JobLifecycleForRiverState reads as queued
+// or running.
+func (s *PostgresStore) CountBooksInPreparation(ctx context.Context, owner string) (int, error) {
+	var count int
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(DISTINCT book.id)
+		FROM (
+			SELECT job.args->>'book_id' AS book_id
+			FROM river_job job
+			WHERE job.kind IN ('classical_preparation', 'epub_acquisition')
+			  AND job.args->>'owner_id' = $1::text
+			  AND job.state::text IN ('available', 'pending', 'retryable', 'scheduled', 'running')
+			UNION ALL
+			SELECT source.book_id::text
+			FROM analysis_jobs aj
+			JOIN source_materials source ON source.owner_id = aj.owner_id AND source.id = aj.source_material_id
+			LEFT JOIN analysis_runs run ON run.owner_id = aj.owner_id AND run.id = aj.analysis_run_id
+			LEFT JOIN LATERAL (
+			    SELECT state, river_job_id
+			    FROM analysis_run_attempts
+			    WHERE run_id = run.id
+			    ORDER BY attempt_number DESC
+			    LIMIT 1
+			) attempt ON true
+			LEFT JOIN river_job attempt_job ON attempt_job.id = attempt.river_job_id
+			LEFT JOIN river_job legacy_job ON aj.analysis_run_id IS NULL AND legacy_job.id = aj.river_job_id
+			WHERE aj.owner_id = $1::uuid
+			  AND source.book_id IS NOT NULL
+			  AND (run.state IN ('queued', 'running')
+			       OR (run.state = 'completed' AND attempt.state IN ('queued', 'running')
+			           AND COALESCE(attempt_job.state::text, '') NOT IN ('discarded', 'cancelled'))
+			       OR (aj.analysis_run_id IS NULL AND legacy_job.state::text IN ('available', 'pending', 'retryable', 'scheduled', 'running')))
+		) active
+		JOIN books book ON book.owner_id = $1::uuid AND book.id::text = active.book_id`, owner).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("count Books in preparation: %w", err)
+	}
+	return count, nil
+}
+
 // bookPreparationJobBefore orders two Book preparation rows: newest first,
 // then Kind, then the higher job id, so identical timestamps still produce one
 // deterministic order.

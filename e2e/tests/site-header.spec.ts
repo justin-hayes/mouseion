@@ -1,0 +1,168 @@
+import { expect, Locator, Page, signIn, test } from '../support/test';
+import { renderedTextContrast } from '../support/contrast';
+
+async function openGermanReading(page: Page) {
+  await signIn(page);
+  await page.goto('/de/reading');
+  await expect(page.getByLabel('Study language')).toHaveValue('de');
+}
+
+const contrast = (element: Locator) => element.evaluate(renderedTextContrast);
+const isCompact = () => test.info().project.name.startsWith('compact');
+
+test.describe('site header', () => {
+  test('shows the wordmark, four sections with the current one filled, and the study language', async ({ page }) => {
+    await openGermanReading(page);
+    const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
+    const brand = navigation.getByRole('link', { name: 'Mouseion', exact: true });
+    await expect(brand).toHaveAttribute('href', '/');
+    await expect(navigation.locator('.site-header__submark')).toHaveText('Μουσεῖον');
+    if (isCompact()) await expect(navigation.locator('.site-header__submark')).toBeHidden();
+    else await expect(navigation.locator('.site-header__submark')).toBeVisible();
+
+    const sections = navigation.locator('.site-header__navigation a');
+    await expect(sections).toHaveText(['Reading', 'Study', 'Corpus', 'Catalog']);
+    const current = navigation.getByRole('link', { name: 'Reading', exact: true });
+    await expect(current).toHaveAttribute('aria-current', 'page');
+    const fill = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.backgroundColor = 'var(--fill)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    });
+    expect(await current.evaluate(node => getComputedStyle(node).backgroundColor)).toBe(fill);
+    expect(await navigation.getByRole('link', { name: 'Corpus', exact: true }).evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+
+    await page.goto('/de/corpus');
+    await expect(navigation.getByRole('link', { name: 'Corpus', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
+  });
+
+  test('every authenticated page carries the same header', async ({ page }) => {
+    await signIn(page);
+    for (const path of ['/de/reading', '/study', '/de/study/reports', '/de/corpus', '/catalogs', '/jobs', '/jobs/42', '/devices', '/books/fixture-book']) {
+      await page.goto(path);
+      const header = page.getByRole('banner');
+      await expect(header.locator('.site-header__navigation a'), path).toHaveCount(4);
+      await expect(header.locator('.site-header__account > summary'), path).toHaveAttribute('aria-label', 'Account: fixture-learner');
+      await expect(header.locator('.site-header__account > summary'), path).toBeVisible();
+    }
+  });
+
+  test('the account menu opens and closes from the keyboard and lists its items in order', async ({ page }) => {
+    await openGermanReading(page);
+    const account = page.locator('details.site-header__account');
+    const summary = account.locator('summary');
+    await expect(summary).toHaveAttribute('aria-label', 'Account: fixture-learner');
+    await expect(account.locator('.site-header__avatar')).toHaveText('F');
+    await expect(account.locator('.site-header__account-panel')).toBeHidden();
+    expect((await summary.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(page.locator('[role="menu"], [role="menuitem"]')).toHaveCount(0);
+
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await expect(account).toHaveAttribute('open', '');
+    const panel = account.locator('.site-header__account-panel');
+    await expect(panel.locator('.account-menu__name')).toHaveText('fixture-learner');
+    await expect(panel.locator('.account-menu__context')).toHaveText('Studying Deutsch');
+    await expect(panel.locator('.account-menu__item')).toHaveText(['Devices & sync', 'Activity', 'Reported words', 'Log out']);
+    await expect(panel.getByRole('link', { name: 'Devices & sync' })).toHaveAttribute('href', '/devices');
+    await expect(panel.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/jobs');
+    await expect(panel.getByRole('link', { name: 'Reported words' })).toHaveAttribute('href', '/de/study/reports');
+    const logout = panel.getByRole('button', { name: 'Log out' });
+    await expect(logout).toHaveAttribute('type', 'submit');
+    for (const item of await panel.locator('.account-menu__item').all()) {
+      expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('link', { name: 'Devices & sync' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(account).not.toHaveAttribute('open', '');
+    await expect(summary).toBeFocused();
+
+    await page.keyboard.press('Space');
+    await expect(account).toHaveAttribute('open', '');
+    await page.keyboard.press('Space');
+    await expect(account).not.toHaveAttribute('open', '');
+
+    await summary.click();
+    await expect(account).toHaveAttribute('open', '');
+    await page.locator('main').click({ position: { x: 5, y: 5 } });
+    await expect(account).not.toHaveAttribute('open', '');
+
+    await summary.click();
+    await panel.getByRole('link', { name: 'Reported words' }).click();
+    await expect(page).toHaveURL(/\/de\/study\/reports$/);
+  });
+
+  test('the account menu and the pill work without JavaScript', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+    const page = await context.newPage();
+    try {
+      await openGermanReading(page);
+      await expect(page.getByRole('link', { name: 'Background activity: preparing 1 book' })).toBeVisible();
+      const account = page.locator('details.site-header__account');
+      await account.locator('summary').click();
+      await expect(account.getByRole('button', { name: 'Log out' })).toBeVisible();
+      await account.getByRole('button', { name: 'Log out' }).click();
+      await expect(page).toHaveURL(/\/login/);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('header controls meet contrast in the dark theme', async ({ page }) => {
+    await openGermanReading(page);
+    await page.locator('html').evaluate(node => node.setAttribute('data-theme', 'dark'));
+    const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
+    expect(await navigation.locator('.site-header__wordmark').evaluate(node => getComputedStyle(node).color)).toBe('rgb(232, 236, 234)');
+    for (const name of ['Reading', 'Study', 'Corpus', 'Catalog']) {
+      expect(await contrast(navigation.getByRole('link', { name, exact: true })), name).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(await contrast(page.getByLabel('Study language'))).toBeGreaterThanOrEqual(4.5);
+    const pill = page.getByRole('link', { name: /^Background activity:/ });
+    expect(await contrast(pill.locator(isCompact() ? '.activity-pill__count' : '.activity-pill__text'))).toBeGreaterThanOrEqual(4.5);
+    expect(await contrast(page.locator('.site-header__avatar'))).toBeGreaterThanOrEqual(4.5);
+    const account = page.locator('details.site-header__account');
+    await account.locator('summary').click();
+    for (const item of await account.locator('.account-menu__item').all()) {
+      expect(await contrast(item), await item.innerText()).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(await contrast(account.locator('.account-menu__context'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('the activity pill shows while a Book is preparing and leaves once it stops', async ({ page }) => {
+    // The pill polls every five seconds, so the test waits for one poll.
+    test.setTimeout(30_000);
+    await openGermanReading(page);
+    const pill = page.getByRole('link', { name: 'Background activity: preparing 1 book' });
+    await expect(pill).toBeVisible();
+    await expect(pill).toHaveAttribute('href', '/jobs');
+    if (isCompact()) {
+      await expect(pill.locator('.activity-pill__count')).toHaveText('1');
+      await expect(pill.locator('.activity-pill__text')).toBeHidden();
+    } else {
+      await expect(pill.locator('.activity-pill__text')).toHaveText('Preparing 1 book');
+      await expect(pill.locator('.activity-pill__count')).toBeHidden();
+    }
+    const box = (await pill.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+
+    // Stop the one running fixture job in another tab; the open page's pill
+    // refreshes itself and goes away without a reload.
+    const other = await page.context().newPage();
+    await other.goto('/jobs/59');
+    await other.getByRole('button', { name: 'Cancel analysis' }).click();
+    await expect(other.getByRole('button', { name: 'Retry analysis' })).toBeVisible();
+    await other.close();
+
+    await expect(pill).toHaveCount(0, { timeout: 12_000 });
+    await expect(page.locator('#site-header-activity')).toBeHidden();
+    await page.goto('/de/corpus');
+    await expect(page.getByRole('link', { name: /^Background activity:/ })).toHaveCount(0);
+  });
+});

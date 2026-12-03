@@ -70,6 +70,9 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     }
     await page.keyboard.press('Tab');
     await expect(page.getByLabel('Study language')).toBeFocused();
+    // The fixture's running analysis shows the activity pill after the language.
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: /^Background activity:/ })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('.site-header__account summary')).toBeFocused();
     const focusStyle = await page.evaluate(() => {
@@ -91,6 +94,8 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     }
     await page.keyboard.press('Tab');
     await expect(page.getByLabel('Study language')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: /^Background activity:/ })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('.site-header__account summary')).toBeFocused();
   });

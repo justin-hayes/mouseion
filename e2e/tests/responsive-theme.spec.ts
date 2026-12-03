@@ -313,7 +313,7 @@ test.describe('responsive and theme regression coverage', () => {
       const language = document.querySelector<HTMLSelectElement>('#active-study-language')!;
       language.add(new Option('Modern Greek (el)', 'el-fixture'));
       language.value = 'el-fixture';
-      document.querySelector('.site-header__account-name')!.textContent = 'fixture-learner-with-a-long-account-name';
+      document.querySelector('.account-menu__name')!.textContent = 'fixture-learner-with-a-long-account-name';
     });
     await page.goto('/books/fixture-book');
     await expect(page.locator('body')).toHaveClass('reading-shell');
@@ -537,11 +537,11 @@ test.describe('responsive and theme regression coverage', () => {
       const language = document.querySelector<HTMLSelectElement>('#active-study-language')!;
       language.add(new Option('Modern Greek (el)', 'el-fixture'));
       language.value = 'el-fixture';
-      document.querySelector('.site-header__account-name')!.textContent = 'fixture-learner-with-a-long-account-name';
+      document.querySelector('.account-menu__name')!.textContent = 'fixture-learner-with-a-long-account-name';
     });
     await page.setViewportSize({ width: 320, height: 812 });
-    await expect(account.locator('.site-header__account-compact')).toBeVisible();
-    await expect(account.locator('.site-header__account-name')).toBeHidden();
+    await expect(account.locator('.site-header__avatar')).toBeVisible();
+    await expect(account.locator('.account-menu__name')).toBeHidden();
     await expect(account).not.toHaveAttribute('open', '');
     await expect(account.getByRole('button', { name: 'Log out' })).toBeHidden();
     const summary = account.locator('summary');
@@ -554,8 +554,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expectNoPageOverflow(page);
 
     await page.setViewportSize({ width: 768, height: 800 });
-    await expect(account.locator('.site-header__account-name')).toBeVisible();
-    await expect(account.locator('.site-header__account-compact')).toBeHidden();
+    await expect(account.locator('.site-header__avatar')).toBeVisible();
     const standardLanguage = await page.getByLabel('Study language').evaluate(select => {
       const option = new Option('Modern Greek (el)', 'el-fixture');
       select.add(option);
@@ -571,11 +570,7 @@ test.describe('responsive and theme regression coverage', () => {
 
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/de/reading');
-    await page.evaluate(() => {
-      document.querySelector('.site-header__account-name')!.textContent = 'fixture-learner-with-a-long-account-name';
-    });
-    await expect(page.locator('.site-header__account-name')).toBeVisible();
-    await expect(page.locator('.site-header__account-compact')).toBeHidden();
+    await expect(page.locator('.site-header__avatar')).toBeVisible();
     const languageSelect = page.getByLabel('Study language');
     const labelGeometry = await languageSelect.evaluate(select => {
       const option = new Option('Modern Greek (el)', 'el-fixture');

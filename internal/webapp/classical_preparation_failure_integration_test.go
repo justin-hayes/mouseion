@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -592,7 +593,11 @@ func TestClassicalPreparationJobsSurfaceShowsStableCodesAndNoGreek(t *testing.T)
 	page := h.jobsPage(cookies)
 	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
 	assert.Contains(t, page.Body.String(), ancientgreek.CodeSourceDownloadFailed)
-	assert.False(t, containsGreek(page.Body.String()), "jobs surface must not print Greek")
+	// The header's wordmark carries the Greek sub-mark Μουσεῖον; the jobs
+	// surface itself is the main content.
+	_, main, found := strings.Cut(page.Body.String(), `<main`)
+	require.True(t, found, "jobs page has a main landmark")
+	assert.False(t, containsGreek(main), "jobs surface must not print Greek")
 
 	var jobErrors string
 	require.NoError(t, h.pool.QueryRow(h.ctx, `

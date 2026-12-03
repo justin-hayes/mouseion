@@ -230,7 +230,7 @@ replace the ADRs' detailed storage and compatibility decisions.
 ```text
 Authentication
     sign in or first-account onboarding
-    Devices (from the account panel): add a Device, see its credential once, revoke a Device; download the Calibre plugin and follow its setup steps, add a Calibre library and see its credential once
+    Devices & sync (from the account menu): add a Device, see its credential once, revoke a Device; download the Calibre plugin and follow its setup steps, add a Calibre library and see its credential once
 
 Reading
     To Read and Read tabs
@@ -296,7 +296,10 @@ campaign, or plan surface.
 
 The authenticated shell therefore exposes exactly Reading, Study,
 Corpus, and Catalog in the top navigation. `/jobs` remains a supporting
-surface reached from direct routes, not a navigation destination. Historical My Library, Learning,
+surface, not a navigation destination: the account menu links it as
+**Activity**, and the header's activity pill links it while Books are in
+preparation. The account menu also holds **Devices & sync** (`/devices`),
+**Reported words** (the active study language's reports) and **Log out**. Historical My Library, Learning,
 queue, and learner-facing Campaign labels are not active navigation concepts;
 compatibility aliases and operational terminology remain only where required by
 existing routes, records, or infrastructure.
@@ -314,7 +317,7 @@ surface:
 /catalogs
 /connections and /catalogs/sources (compatibility redirects to `/devices#calibre-plugin`)
 /settings (compatibility redirect to `/reading`)
-/devices (account panel: add a Device, see its credential once, list Devices, revoke; Calibre libraries section: download the Calibre plugin and its setup steps, add a Calibre library, see its credential once, list Calibre libraries)
+/devices (Devices & sync in the account menu: add a Device, see its credential once, list Devices, revoke; Calibre libraries section: download the Calibre plugin and its setup steps, add a Calibre library, see its credential once, list Calibre libraries)
 /corpus (Concordance)
 ```
 

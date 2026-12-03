@@ -5,7 +5,7 @@ test.describe('Devices: KOReader plugin', () => {
   test('downloads the plugin zip from the Devices page', async ({ page }) => {
     await signIn(page);
     await page.locator('.site-header__account > summary').click();
-    await page.getByRole('link', { name: 'Devices' }).click();
+    await page.getByRole('link', { name: 'Devices & sync' }).click();
     await expect(page).toHaveURL(/\/devices$/);
 
     const section = page.locator('#koreader-plugin');

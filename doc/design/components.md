@@ -72,25 +72,29 @@ to the include-all control, and applied search context stays with the results.
 Do not add select, radio, or textarea component styles to this workflow: they
 are not used here.
 
-The application shell is one top bar at every width. Its document and keyboard
-order is wordmark, four destinations, study language, then account. Wide screens
+The application shell is one top bar at every width, one shared partial
+(`siteHeader` in `internal/webapp/site_header.templ`) on every page. Its
+document and keyboard order is wordmark, four destinations, study language,
+activity pill (only while Books are in preparation), then account. Wide screens
 show that same order on one horizontal bar when space permits, with the study
-language and account at the trailing end. Compact screens intentionally use two
-visual rows: wordmark, active study language, and account disclosure first; the
-four destinations second. This visual arrangement keeps the destinations
-together and learner controls within easy reach while preserving the stable
-keyboard sequence. It remains one navigation landmark; long labels and enlarged
-text reflow without clipping. Current context uses a textual link and annotation
-rule; do not add icon-only destinations, counters, or a second navigation
-system. The one exception is the Study due chip (see Application shell). All four authenticated destinations share the same native-link treatment. The
-current destination is identified by `aria-current="page"` and restrained
-annotation-blue underline emphasis, never a filled button treatment or button
-role. The study-language picker keeps its label, native GET navigation, and
-no-JavaScript submit button. The account disclosure is a
-native `details` element: its summary identifies the learner on wide screens
-and says “Account” on compact screens; its panel always names the learner and
-contains the native logout form. Keep its open state visible and all shell
-controls keyboard-operable without JavaScript.
+language, activity pill and account at the trailing end. Compact screens
+intentionally use two visual rows: wordmark, active study language, activity
+pill and account menu first; the four destinations second. This visual
+arrangement keeps the destinations together and learner controls within easy
+reach while preserving the stable keyboard sequence. It remains one navigation
+landmark; long labels and enlarged text reflow without clipping. The wordmark is
+“Mouseion” in Literata with the italic Greek sub-mark “Μουσεῖον”, hidden from
+assistive technology (it repeats the name) and dropped on compact screens. Do
+not add icon-only destinations, counters, or a second navigation system. The
+one exception is the Study due chip (see Application shell). All four
+authenticated destinations share the same native-link treatment in `--muted`
+text. The current destination is identified by `aria-current="page"` and a
+quiet filled tab (`--fill` background, `--ink` text, weight 600), never the
+primary-button blue or a button role. The study-language picker keeps its
+label, native GET navigation, and no-JavaScript submit button. The account
+menu (see Application shell) is a native `details` disclosure whose summary is
+the learner's initial; keep its open state visible and all shell controls
+keyboard-operable without JavaScript.
 
 ## Study report controls
 
@@ -404,7 +408,9 @@ itself.
 
 Every native disclosure uses the same chevron immediately before its visible
 summary text. The cue points right while closed and turns down while open; it is
-not replaced by browser markers, text glyphs, or workflow-specific variants.
+not replaced by browser markers, text glyphs, or workflow-specific variants. The
+one exception is the header's account menu, whose summary has no text: its
+single cue is a down chevron after the avatar that turns up while open.
 Native Enter/Space behavior, visible keyboard focus, a 44px minimum target, and
 reduced-motion support remain intact.
 
@@ -665,6 +671,31 @@ reading hero; the Catalog owns per-book acquisition. The shipped shell
 marks the current context while compatibility routes redirect without exposing
 Learning as a peer destination.
 
+**Account menu.** The account control is a native `details` disclosure, not an
+ARIA `menu`: its `summary` shows the learner's initial in an `--ink-blue` circle
+followed by a chevron, has the accessible name “Account: <username>” and a 44px
+target. Its panel holds, in order: the learner's username and, when a study
+language is active, “Studying <language>”; **Devices & sync** (`/devices`);
+**Activity** (`/jobs`); **Reported words** (the active language's
+`/{language}/study/reports`, absent without a study language); then **Log out**,
+a red text button in its own CSRF `POST /logout` form. Every item is a plain
+link or button with a decorative inline icon (`aria-hidden`, `currentColor`).
+Without JavaScript the disclosure opens and closes with Enter, Space or a
+click; with JavaScript, Escape also closes it (returning focus to the summary)
+and so does a click elsewhere.
+
+**Activity pill.** While some of the learner's Books have a queued or running
+Classical preparation, EPUB acquisition or analysis job, the header shows a
+pill linking to `/jobs`: a spinner icon and “Preparing N book(s)”, named
+“Background activity: preparing N book(s)”. Compact screens show the icon and
+the number only. The count is distinct Books, read once per page on the
+server; when nothing runs the pill is absent (an empty, hidden placeholder).
+While it shows, htmx refreshes it every five seconds from `GET
+/shell/activity`, which returns the pill or the placeholder, so polling stops
+when the work does; work that starts after that shows on the next page load. A failed read hides the pill on a page and leaves it as it
+was on a refresh; it is not a live region. The failed “N books need attention”
+variant waits for the Book-state groups.
+
 **Study due chip.** The Study tab alone carries a count: the reviews still due
 today across every listed language Study serves that is not Paused, the sum
 of the Study overview's rows outside the Paused group. On a language's Today, that language's part is Today's
@@ -689,9 +720,8 @@ Per-language pages (Reading, Study, Corpus and their deep pages) carry
 the study-language picker; job status, the Catalog, and Book-addressed pages
 (lemma review, deck preparation) do not. It is a native `select` backed by an
 ordinary GET form that navigates to the same kind of page under the chosen
-language prefix, and labeled “Study language”;
-visually hide the label on compact screens while preserving its accessible
-name, and keep the short visible label on wider screens. JavaScript may submit
+language prefix, and labeled “Study language”; the label is visually hidden at
+every width while preserving its accessible name, and the select is a pill. JavaScript may submit
 it immediately on change, while a no-script submit button remains available.
 Name options by their language endonyms (Deutsch, Italiano, Ελληνικά), without
 language codes.

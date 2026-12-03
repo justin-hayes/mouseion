@@ -66,16 +66,20 @@ test.describe('Reading collection browsing', () => {
     await signIn(page);
     await page.goto('/de/reading');
 
-    const account = page.locator('details').filter({ has: page.getByText('Account', { exact: true }) });
+    const account = page.locator('details.site-header__account');
     const summary = account.locator('summary');
+    await expect(summary).toHaveAttribute('aria-label', 'Account: fixture-learner');
     await expect(summary).toBeVisible();
     expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const closedCue = await summary.evaluate(element => getComputedStyle(element, '::before').transform);
+    // The account summary's one cue is its chevron, not the shared ::before.
+    expect(await summary.evaluate(element => getComputedStyle(element, '::before').display)).toBe('none');
+    const chevron = summary.locator('.site-header__chevron');
+    const closedCue = await chevron.evaluate(element => getComputedStyle(element).transform);
     await summary.focus();
     await page.keyboard.press('Space');
     await expect(account).toHaveAttribute('open', '');
-    const openCue = await summary.evaluate(element => getComputedStyle(element, '::before').transform);
+    const openCue = await chevron.evaluate(element => getComputedStyle(element).transform);
     expect(openCue).not.toBe(closedCue);
 
     await page.goto('/de/reading');

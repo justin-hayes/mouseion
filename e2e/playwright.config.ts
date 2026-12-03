@@ -4,6 +4,13 @@ import { defineConfig, devices } from '@playwright/test';
 // including the Current reading over a failed re-analysis; the remaining specs
 // run in Chromium only.
 const webkitSpecs = ['**/webkit-native.spec.ts', '**/analysis-evidence.spec.ts', '**/analysis-evidence-current-reading.spec.ts'];
+// The fixture always has a Book in preparation, so every signed-in page shows
+// the header's activity pill with its endlessly spinning icon. Headless WebKit
+// repaints each frame of it into Playwright's trace and video screencasts,
+// which starves a CI runner and pushes these journeys past the test timeout.
+// The WebKit projects request reduced motion, which stops the spinner; they
+// cover native controls, not motion.
+const webkit = { ...devices['Desktop Safari'], browserName: 'webkit' as const, reducedMotion: 'reduce' as const };
 
 export default defineConfig({
   testDir: './tests',
@@ -26,9 +33,9 @@ export default defineConfig({
     { name: 'desktop-dark', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, colorScheme: 'dark' } },
     { name: 'compact-light', use: { ...devices['Desktop Chrome'], viewport: { width: 375, height: 667 }, colorScheme: 'light' } },
     { name: 'compact-dark', use: { ...devices['Desktop Chrome'], viewport: { width: 375, height: 667 }, colorScheme: 'dark' } },
-    { name: 'webkit-desktop-light', testMatch: webkitSpecs, use: { ...devices['Desktop Safari'], browserName: 'webkit', viewport: { width: 1280, height: 800 }, colorScheme: 'light' } },
-    { name: 'webkit-desktop-dark', testMatch: webkitSpecs, use: { ...devices['Desktop Safari'], browserName: 'webkit', viewport: { width: 1280, height: 800 }, colorScheme: 'dark' } },
-    { name: 'webkit-compact-light', testMatch: webkitSpecs, use: { ...devices['Desktop Safari'], browserName: 'webkit', viewport: { width: 375, height: 667 }, colorScheme: 'light' } },
-    { name: 'webkit-compact-dark', testMatch: webkitSpecs, use: { ...devices['Desktop Safari'], browserName: 'webkit', viewport: { width: 375, height: 667 }, colorScheme: 'dark' } },
+    { name: 'webkit-desktop-light', testMatch: webkitSpecs, use: { ...webkit, viewport: { width: 1280, height: 800 }, colorScheme: 'light' } },
+    { name: 'webkit-desktop-dark', testMatch: webkitSpecs, use: { ...webkit, viewport: { width: 1280, height: 800 }, colorScheme: 'dark' } },
+    { name: 'webkit-compact-light', testMatch: webkitSpecs, use: { ...webkit, viewport: { width: 375, height: 667 }, colorScheme: 'light' } },
+    { name: 'webkit-compact-dark', testMatch: webkitSpecs, use: { ...webkit, viewport: { width: 375, height: 667 }, colorScheme: 'dark' } },
   ],
 });

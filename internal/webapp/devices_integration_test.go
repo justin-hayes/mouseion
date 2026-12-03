@@ -38,10 +38,10 @@ func TestDevicesAddShowsCredentialOnceAndIsolatesOwners(t *testing.T) {
 	aliceCookies, aliceCSRF := loginCookies(t, h, alice.Username, "alice-password")
 	bobCookies, bobCSRF := loginCookies(t, h, "devices-bob", "bob-password")
 
-	t.Run("account panel links Devices", func(t *testing.T) {
+	t.Run("account menu links Devices", func(t *testing.T) {
 		page := perform(t, h, http.MethodGet, "/devices", nil, aliceCookies)
 		require.Equal(t, http.StatusOK, page.Code)
-		assert.Contains(t, page.Body.String(), `<a class="button button--outline button--quiet" href="/devices">Devices</a>`)
+		assert.Contains(t, page.Body.String(), `<a class="account-menu__item" href="/devices">`)
 		assert.Contains(t, page.Body.String(), "No devices yet")
 	})
 

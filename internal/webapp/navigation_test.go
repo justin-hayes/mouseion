@@ -84,13 +84,13 @@ func TestAuthenticatedShellAccountDisclosureNamesLearnerAndKeepsLogoutNative(t *
 	t.Parallel()
 	navigation := renderedPrimaryNavigation(t, renderShell(t, NavigationReading))
 	assert.Equal(t, 1, strings.Count(navigation, `<details class="site-header__account">`))
-	assert.Contains(t, navigation, `<span class="site-header__account-name">learner</span>`)
-	assert.Contains(t, navigation, `<span class="site-header__account-compact">Account</span>`)
-	assert.Contains(t, navigation, `Signed in as <strong>learner</strong>`)
-	assert.Contains(t, navigation, `<summary`)
-	assert.Contains(t, navigation, `<a class="button button--outline button--quiet" href="/devices">Devices</a>`)
-	assert.Contains(t, navigation, `<form method="post" action="/logout"`)
-	assert.Contains(t, navigation, `<button class="button button--outline button--quiet" type="submit">Log out</button>`)
+	assert.Contains(t, navigation, `<summary aria-label="Account: learner">`)
+	assert.Contains(t, navigation, `<span class="site-header__avatar" aria-hidden="true">L</span>`)
+	assert.Contains(t, navigation, `<strong class="account-menu__name">learner</strong>`)
+	assert.Contains(t, navigation, `<a class="account-menu__item" href="/devices">`)
+	assert.Contains(t, navigation, `<form class="account-menu__logout" method="post" action="/logout"><input type="hidden" name="csrf_token" value="csrf">`)
+	assert.Contains(t, navigation, `<button class="account-menu__item account-menu__item--danger" type="submit">`)
+	assert.NotContains(t, navigation, `role="menu"`, "the account menu is a native disclosure, not an ARIA menu")
 }
 
 func TestAuthenticatedNavigationUsesLinksNotButtonControls(t *testing.T) {
@@ -122,7 +122,7 @@ func TestAuthenticatedShellCompactClassContract(t *testing.T) {
 		"grid-template-columns: auto minmax(0, 1fr)",
 		"@media (max-width: 40rem)",
 		".site-nav__link--current",
-		"box-shadow: inset 0 -2px 0 var(--ink-blue)",
+		"background: var(--fill)",
 		".site-header__language select",
 		"min-height: 44px",
 		".site-header a:focus-visible",

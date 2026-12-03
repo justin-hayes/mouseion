@@ -128,9 +128,13 @@ type BookPushProvenanceStore interface {
 	BookPushProvenance(ctx context.Context, owner, bookID string) (domain.BookPushProvenance, bool, error)
 }
 
-// JobsStore provides the one Book preparation list the jobs surface shows.
+// JobsStore provides the one Book preparation list the jobs surface shows, and
+// the count of Books in preparation the header's activity pill shows.
 type JobsStore interface {
 	ListBookPreparationJobs(context.Context, string) ([]domain.BookPreparationJob, error)
+	// CountBooksInPreparation is the number of the learner's Books with a
+	// queued or running preparation, acquisition or analysis job.
+	CountBooksInPreparation(context.Context, string) (int, error)
 }
 
 // StoreDependencies groups the persistence capabilities consumed by the web
@@ -397,6 +401,8 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /connections", h.user(http.HandlerFunc(redirectToCalibreSettings)))
 	h.mux.Handle("GET /jobs", h.user(http.HandlerFunc(h.jobs)))
 	h.mux.Handle("GET /jobs/{id}", h.user(http.HandlerFunc(h.job)))
+	// The activity pill's poll reads only its count, not the shell view.
+	h.mux.Handle("GET "+activityIndicatorPath, h.services.WebAuth.RequireUser(http.HandlerFunc(h.activityIndicator)))
 	h.mux.Handle("GET /jobs/{id}/status", h.user(http.HandlerFunc(h.jobStatus)))
 	h.mux.Handle("POST /jobs/{id}/retry", h.user(http.HandlerFunc(h.retryJob)))
 	h.mux.Handle("POST /jobs/{id}/cancel", h.user(http.HandlerFunc(h.cancelJob)))
@@ -428,6 +434,7 @@ func (h *Handler) user(next http.Handler) http.Handler {
 		if view != nil {
 			view.due = dueRead{load: h.studyDueLoader(u.ID), now: h.now()}
 			view.status = statusRead{load: h.studyStatusLoader(u.ID)}
+			view.activity = activityRead{load: h.booksInPreparationLoader(u.ID)}
 			r = r.WithContext(context.WithValue(r.Context(), shellViewContextKey{}, view))
 		}
 		next.ServeHTTP(w, r)
