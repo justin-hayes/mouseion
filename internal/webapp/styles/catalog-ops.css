@@ -186,11 +186,76 @@
 
 }
 
-.classical-work-page__greek {
+/* Work page: the generated cover beside the title and the opening, then one
+ * card per Edition. */
+.classical-work {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-8);
+}
+
+.classical-work__cover {
+  width: 150px;
+}
+
+.classical-work__main > .page-header {
+  margin-top: 0;
+}
+
+.classical-work-page__greek,
+.classical-work-page__author {
   margin: 0;
   color: var(--muted);
   font-family: var(--font-serif);
   overflow-wrap: anywhere;
+}
+
+.classical-work-page__edition {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  background: var(--surface);
+}
+
+.classical-work-page__edition-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+}
+
+.classical-work-page__edition-head h2,
+.classical-work-page__edition-head p {
+  margin: 0;
+}
+
+.classical-work-page__edition .action-group {
+  align-items: flex-start;
+}
+
+.classical-work-page__edition > * {
+  max-width: 100%;
+}
+
+@media (max-width: 40rem) {
+  .classical-work {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .classical-work__cover {
+    width: 120px;
+  }
+
+  .classical-work-page__edition {
+    padding: var(--space-4);
+  }
 }
 
 .classical-work-page__summary {
@@ -383,54 +448,66 @@
   }
 }
 
-/* Catalog browsing: one search and language filter over every source, then
-   one cover grid per OPDS section. The Classical index keeps its own layout. */
+/* Catalog (doc/design/redesign/designs/Catalog*.dc.html): one filter bar, then
+ * a cover grid over the Classical catalog. Every colour is a token. */
 .catalog-finder {
-  margin-block: var(--mouseion-space-5) var(--mouseion-space-4);
+  margin-block: var(--space-6) var(--space-6);
 }
 
-.catalog-search {
+.catalog-filter {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
-  gap: var(--mouseion-space-3);
+  align-items: center;
+  gap: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  background: var(--surface);
 }
 
-.catalog-search__text {
-  flex: 1 1 18rem;
-  min-width: 0;
-}
-
-.catalog-search__text .input,
-.catalog-search__language select {
-  width: 100%;
-}
-
-.catalog-search__language {
+.catalog-filter__text {
+  position: relative;
   display: flex;
-  flex: 0 1 14rem;
-  flex-direction: column;
-  gap: var(--mouseion-space-1);
+  flex: 1 1 20rem;
+  align-items: center;
   min-width: 0;
 }
 
-.catalog-search__language label {
+.catalog-filter__icon {
+  position: absolute;
+  inset-inline-start: 14px;
+  z-index: 1;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+/* The language toggle is the shared segmented control with buttons instead of
+ * links; the pressed one is raised. */
+.catalog-filter__languages {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+button.segmented__option {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+button.segmented__option[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent);
   font-weight: 600;
 }
 
-.catalog-search > .button {
+.catalog-filter > .button {
   flex: 0 0 auto;
-}
-
-.catalog-result-summary {
-  min-height: 1.5em;
-  margin: 0 0 var(--mouseion-space-4);
-  color: var(--muted);
-  font-size: var(--mouseion-font-size-metadata);
+  min-height: 46px;
 }
 
 .catalog-source {
-  margin-block: var(--mouseion-space-7);
+  margin-block: var(--space-6);
 }
 
 .catalog-source__header {
@@ -438,65 +515,85 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--mouseion-space-2) var(--mouseion-space-4);
-  border-bottom: 1px solid var(--ink);
-  padding-bottom: var(--mouseion-space-2);
+  gap: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--space-3);
 }
 
 .catalog-source__header h2 {
   margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.375rem;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .catalog-source__header p {
   margin: 0;
   color: var(--muted);
-  font-size: var(--mouseion-font-size-metadata);
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
 
 .catalog-cover-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
-  gap: var(--mouseion-space-4) var(--mouseion-space-4);
-  margin: var(--mouseion-space-4) 0 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.25rem), 1fr));
+  gap: 28px var(--space-6);
+  margin: var(--space-6) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .catalog-entry {
-  display: grid;
-  grid-template-rows: auto auto auto;
-  gap: var(--mouseion-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   min-width: 0;
-  align-content: start;
 }
 
-.catalog-entry > .book-cover-media {
-  width: 100%;
+.catalog-entry__cover {
+  display: block;
+  color: inherit;
+  text-decoration: none;
 }
 
-.catalog-entry .book-cover-media__label {
-  display: none;
+.catalog-entry__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .catalog-entry__title {
   margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.25;
   overflow-wrap: anywhere;
-  font-size: var(--mouseion-font-size-section-title);
-  line-height: 1.2;
 }
 
-.catalog-entry__author,
-.catalog-entry__greek,
-.catalog-entry__detail {
+.catalog-entry__title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.catalog-entry__title a:hover {
+  text-decoration: underline;
+}
+
+.catalog-entry__meta {
   margin: 0;
   color: var(--muted);
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
+}
+
+.catalog-entry__author + .catalog-entry__detail::before {
+  content: " · ";
 }
 
 .catalog-source__footer .classical-attribution {
-  margin-top: var(--mouseion-space-4);
+  margin-top: var(--space-6);
 }
 
 .catalog-entry__ownership {
@@ -509,46 +606,71 @@
   align-items: center;
 }
 
-.catalog-entry__add {
-  display: grid;
-  gap: var(--mouseion-space-2);
-  justify-items: start;
+.catalog-entry__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.catalog-entry__add,
+.catalog-entry__read {
   margin: 0;
 }
 
 .catalog-entry__add-copy {
   margin: 0;
   color: var(--muted);
-  font-size: var(--mouseion-font-size-metadata);
-}
-
-.catalog-entry__read {
-  margin: 0;
-}
-
-.catalog-entry__add + .catalog-entry__read {
-  margin-top: var(--mouseion-space-2);
+  font-size: 0.8125rem;
 }
 
 .catalog-pagination span {
   color: var(--muted);
-  font-size: var(--mouseion-font-size-metadata);
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
 
+/* Compact: the filter bar wraps with the language toggle across the full
+ * width; the grid is two columns, as on the artboard. */
 @media (max-width: 40rem) {
-  .catalog-search,
-  .catalog-search__language,
-  .catalog-search > .button {
-    width: 100%;
+  .catalog-filter__text {
+    flex-basis: 100%;
   }
 
-  .catalog-search > .button {
+  .catalog-filter__languages {
+    display: grid;
+    flex: 1 1 100%;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .catalog-filter__languages .segmented__option {
+    justify-content: center;
+    padding-inline: var(--space-2);
+  }
+
+  .catalog-filter > .button {
+    flex: 1 1 auto;
     justify-content: center;
   }
 
   .catalog-cover-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-3);
+  }
+
+  .catalog-entry__title {
+    font-size: 0.9375rem;
+  }
+
+  .catalog-entry__actions,
+  .catalog-entry__add,
+  .catalog-entry__read,
+  .catalog-entry__actions .button {
+    width: 100%;
+  }
+
+  .catalog-entry__actions .button {
+    justify-content: center;
   }
 }
 

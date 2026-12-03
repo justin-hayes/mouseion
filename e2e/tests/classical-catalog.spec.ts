@@ -21,16 +21,16 @@ test('the Classical catalog is an ordinary card section; Add leaves the Catalog 
   // offers only Classical languages.
   await expect(page.getByRole('link', { name: 'Manage sources' })).toHaveCount(0);
   await expect(page.locator('#catalog-connection-form, [id^="source-status-"]')).toHaveCount(0);
-  await expect(page.getByLabel('Language', { exact: true })).toHaveValue('');
+  const languages = page.getByRole('group', { name: 'Language', exact: true });
+  await expect(languages.getByRole('button', { name: 'All languages', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#catalog-source-classical')).toBeVisible();
-  await expect(page.getByLabel('Language', { exact: true }).locator('option[value="de"]')).toHaveCount(0);
+  await expect(languages.getByRole('button')).toHaveText(['All languages', 'Greek', 'Latin']);
   // An empty Catalog points to Calibre library settings instead of an OPDS source.
   await page.goto('/catalogs?language=&q=zzzz-nothing');
   await expect(page.getByRole('heading', { name: 'No matches', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Calibre library settings', exact: true })).toHaveAttribute('href', '/devices#calibre-plugin');
   await page.goto('/catalogs');
-  await page.getByLabel('Language', { exact: true }).selectOption('grc');
-  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('group', { name: 'Language', exact: true }).getByRole('button', { name: 'Greek', exact: true }).click();
   await expect(page).toHaveURL(/\/catalogs\?.*language=grc/);
 
   const section = page.locator('#catalog-source-classical');
