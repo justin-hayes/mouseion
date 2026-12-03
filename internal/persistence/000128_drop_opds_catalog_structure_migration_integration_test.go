@@ -36,7 +36,7 @@ func TestDropOPDSCatalogStructureKeepsLearnerData(t *testing.T) {
 		LanguageState:      domain.LanguageChosen, LanguageTag: "de",
 	})
 	require.NoError(t, err)
-	_, err = seedAliasedBook(t, ctx, store, owner.ID, "kept-identifier", "Aliased", "Author", "de")
+	err = seedAliasedBook(t, ctx, store, owner.ID, "kept-identifier", "Aliased", "Author", "de")
 	require.NoError(t, err)
 	require.NoError(t, store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
 		OwnerID: owner.ID, BookID: book.ID,
