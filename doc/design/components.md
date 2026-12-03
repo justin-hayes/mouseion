@@ -138,7 +138,8 @@ the batch summary is shown) is the **Study session**, in a focus layout
 (`doc/design/redesign/designs/StudySession*.dc.html`). The skip link still
 leads to `main#main-content`. Today with no card to answer (waiting, the
 New-word offer, Fluency, the Study run handoff) keeps the ordinary page, with
-the tab bar on compact screens.
+the tab bar on compact screens; the New-word offer's **Take these words** and
+**Not today** sit side by side, as two equal-width buttons on compact screens.
 
 - **Header:** **End session**, a plain link to the Study overview (icon only,
   with the same accessible name, on compact widths); the segmented progress of
@@ -367,7 +368,10 @@ show a bucket, analysis or preparation state.
 
 The Work page repeats the generated cover (150px, 120px on compact) beside the
 title, original title, author, opening and length strip, then shows one card per
-Edition with its Add, I've read this and the read-only contents table.
+Edition with its Add, I've read this and the read-only contents table. On
+compact screens Add and I've read this span the card, and the contents table
+(Book, Passage, Words) drops its minimum width and fits the card, the word
+count right-aligned and kept whole, so it never scrolls sideways.
 
 There is one result-summary live region, in the section header ("5 texts from 1
 source"), which announces the number of results after every search, filter or
@@ -1117,6 +1121,9 @@ Design: `doc/design/redesign/designs/Main.dc.html` and `Components.dc.html`.
   compact screens); they never carry a trophy, delta arrow or recommendation.
 - In the hero the block is headed "How much of this book you can read" with the
   analyzable occurrences ("123,456 word occurrences") opposite.
+- Below the figures, on compact screens, **Book details** and **Boost** share
+  one full-width row two to one (`ReadingMobile`), with Boost's explanation
+  under both; Book details alone fills the row.
 - States: shown only when coverage is ready. Without coverage the partials
   render nothing (Degraded: no bar, no figures, never 0%); the hero instead
   shows "Updating" or "Unavailable" in place of the two figures, muted and

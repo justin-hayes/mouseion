@@ -1182,6 +1182,29 @@ button.study-overview__option[aria-pressed="true"] {
   margin-bottom: var(--space-6);
 }
 
+/* The New-word offer's Take these words and Not today sit side by side; on
+ * compact screens as two equal-width buttons. */
+.study-batch__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.study-batch__actions > form {
+  margin: 0;
+}
+
+@media (max-width: 47.99rem) {
+  .study-batch__actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  }
+
+  .study-batch__actions .button {
+    width: 100%;
+  }
+}
+
 /* Compact: the card stacks, the switch spans the width and only the chosen
  * status's meaning shows (StudyMobile). */
 @media (max-width: 47.99rem) {

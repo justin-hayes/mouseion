@@ -3285,6 +3285,22 @@
     .classical-work-page__edition {
       padding: var(--space-4);
     }
+    .classical-work-page__edition .action-group {
+      align-self: stretch;
+    }
+    .classical-work-page__edition .table-region {
+      align-self: stretch;
+    }
+    .classical-work-page__edition .table-region table {
+      min-width: 0;
+    }
+    .classical-work-page__edition .table-region :is(th, td) {
+      padding-inline: var(--space-2);
+    }
+    .classical-work-page__edition .table-region :is(th, td):last-child {
+      text-align: right;
+      white-space: nowrap;
+    }
   }
   .classical-work-page__summary {
     max-width: var(--mouseion-width-data);
@@ -4413,6 +4429,24 @@
     }
     .current-hero .title-plate__title {
       font-size: 0.8125rem;
+    }
+    .current-hero__actions {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-2) 10px;
+    }
+    .current-hero__actions:has(> form) {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+    .current-hero__actions > a.button, .current-hero__actions > form > button {
+      width: 100%;
+    }
+    body:is(.reading-shell, .reading-list-shell) .current-hero__actions :is(a.button, button.button--outline) {
+      min-height: 48px;
+      padding-inline: var(--space-2);
+    }
+    .current-hero__boost-hint {
+      grid-column: 1 / -1;
     }
   }
   .book-lookups, .book-highlights {
@@ -6312,6 +6346,23 @@
   }
   #study-overview-done {
     margin-bottom: var(--space-6);
+  }
+  .study-batch__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .study-batch__actions > form {
+    margin: 0;
+  }
+  @media (max-width: 47.99rem) {
+    .study-batch__actions {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    }
+    .study-batch__actions .button {
+      width: 100%;
+    }
   }
   @media (max-width: 47.99rem) {
     .study-overview__head {
