@@ -19,6 +19,7 @@ const deleteManualPositionReportsMigration = 118
 // and proves it deletes the manual report alone, keeps the anchor, and changes
 // nothing when its statement runs again.
 func TestDeleteManualPositionReportsMigrationDeletesOnlyManualReports(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
 		return migrateApplicationBefore(url, deleteManualPositionReportsMigration)

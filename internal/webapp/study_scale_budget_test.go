@@ -77,8 +77,8 @@ func (s *studyHarness) timedPost(what, path string, form url.Values) {
 	s.within(what, func() int { return s.post(path, form).Code }, http.StatusSeeOther)
 }
 
+//nolint:paralleltest // it holds page requests to wall-clock budgets, which concurrent tests would distort.
 func TestStudyBatchScreenAndActionsAvoidTheFullCandidateScanOnTheScaleLibrary(t *testing.T) {
-	// Not parallel: it holds page requests to wall-clock budgets, which concurrent tests would distort.
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.inflateLibrary(studyScaleIdentities)
@@ -94,8 +94,8 @@ func TestStudyBatchScreenAndActionsAvoidTheFullCandidateScanOnTheScaleLibrary(t 
 	assert.Len(t, s.progress(), 10, "the batch is the ten words that are ready, first in stream order")
 }
 
+//nolint:paralleltest // it holds page requests to wall-clock budgets, which concurrent tests would distort.
 func TestStudyFluencyPageAndResponseAvoidTheFullCandidateScanOnTheScaleLibrary(t *testing.T) {
-	// Not parallel: it holds page requests to wall-clock budgets, which concurrent tests would distort.
 	s := newStudyHarness(t)
 	s.matureHaus()
 	s.openFluency()
@@ -113,8 +113,9 @@ func TestStudyFluencyPageAndResponseAvoidTheFullCandidateScanOnTheScaleLibrary(t
 // batch of reported words on the scale library and holds that Today's
 // reconciliation of them, and the one a Lemma decision triggers, cost a bounded
 // number of token lookups per report, never a scan of the candidates.
+//
+//nolint:paralleltest // it holds page requests to wall-clock budgets, which concurrent tests would distort.
 func TestStudyReportReconciliationIsBoundedByOpenReportsOnTheScaleLibrary(t *testing.T) {
-	// Not parallel: it holds page requests to wall-clock budgets, which concurrent tests would distort.
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.inflateLibrary(studyScaleIdentities / 5)

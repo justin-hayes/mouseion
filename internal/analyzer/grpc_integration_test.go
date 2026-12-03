@@ -20,6 +20,7 @@ import (
 )
 
 func TestGRPCAnalyzerRealPythonServer(t *testing.T) {
+	t.Parallel()
 	repo, err := filepath.Abs("../..")
 	require.NoError(t, err)
 	python := filepath.Join(repo, ".venv", "bin", "python")

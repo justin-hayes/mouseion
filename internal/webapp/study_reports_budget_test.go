@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
+//nolint:paralleltest // it holds page requests to wall-clock budgets, which concurrent tests would distort.
 func TestStudyTodayWithOpenReportsStaysFastOnTheScaleLibrary(t *testing.T) {
-	// Not parallel: it holds page requests to wall-clock budgets, which concurrent tests would distort.
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()

@@ -164,16 +164,15 @@ build tag is not analysed.
   share the integration harness, the target also rebuilds those packages' other
   integration tests; it does not filter by test name, so a new budget test
   cannot be left out. CI runs it on Go changes.
-- **Parallel tests** — every top-level test in an integration file
-  (`internal/webapp`, `internal/persistence`, `internal/analysis`, and
-  `internal/calibrepush`) and in any `internal/webapp` test file calls
-  `t.Parallel()`; its subtests may still walk one shared harness in order. A
-  test that changes process-wide state stays sequential and says why in a
-  `// Not parallel:` comment as its first line. That covers `t.Setenv`,
-  `http.DefaultTransport`, `log.SetOutput`, `cardpolicy.OverrideStudyForTest`,
-  and wall-clock budget assertions that concurrent tests would distort. The web
-  handler takes `MOUSEION_SECRET` in `Services.Secret` rather than reading the
-  environment, so tests need no `t.Setenv` for it.
+- **Parallel tests** — every top-level test in a `_integration_test.go` file
+  and in any `internal/webapp` test file calls `t.Parallel()`; its subtests may
+  still walk one shared harness in order. The `paralleltest` linter enforces the
+  rule in `make lint-go`; unit tests outside that scope are not checked. A test
+  in scope that must stay sequential, because it changes process-wide state
+  such as `log.SetOutput` or holds a wall-clock budget, opts out with
+  `//nolint:paralleltest // <reason>` above the function. The web handler takes
+  `MOUSEION_SECRET` in `Services.Secret` rather than reading the environment,
+  so tests need no `t.Setenv` for it.
 - **Targeted runs** — `make test-go PACKAGES='./internal/webapp ./internal/foo'`
   or `make test-go-integration PACKAGES='./internal/persistence'`. Both put Go
   build temporary files in a per-run directory under `.tmp/go-test`. If a

@@ -15,6 +15,7 @@ import (
 )
 
 func TestPostgresExternalCacheSharedScopedVersionedAndImmutable(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, url)
@@ -89,6 +90,7 @@ func (p *postgresFallbackProvider) Translate(_ context.Context, request enrichme
 }
 
 func TestPostgresExternalEmptyCandidateFallbackPersistsByDictionaryIdentity(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	url, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, url)
