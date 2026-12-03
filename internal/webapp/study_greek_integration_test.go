@@ -174,7 +174,7 @@ func TestGreekStudyIntroducesAWordWithItsCitedMeaning(t *testing.T) {
 
 	// Today offers the word; taking it introduces it with its citations.
 	page := getAs(t, g.h, "/grc/study", g.cookies).Body.String()
-	assert.Contains(t, page, "Take these words")
+	assert.Contains(t, page, "Learn these words")
 	response := g.post("/study/batches/take", url.Values{"language": {"grc"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	progress := g.greekProgress()

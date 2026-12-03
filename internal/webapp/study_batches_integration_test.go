@@ -112,14 +112,14 @@ func TestStudyOffersNoFourthBatchInAStudyDay(t *testing.T) {
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
 	s.seedLedger("2026-11-25", 2)
-	assert.Contains(t, s.page(), "Take these words", "a third batch is still offered")
+	assert.Contains(t, s.page(), "Learn these words", "a third batch is still offered")
 
 	s.take()
 	assert.Len(t, s.progress(), 10)
 	assert.Equal(t, 3, s.ledger().Taken)
 	s.gradeAll()
 	page := s.page()
-	assert.NotContains(t, page, "Take these words", "three batches are taken")
+	assert.NotContains(t, page, "Learn these words", "three batches are taken")
 	assert.Contains(t, page, "Nothing to study right now.")
 	s.take()
 	assert.Len(t, s.progress(), 10, "a fourth batch cannot be taken")
@@ -151,19 +151,19 @@ func TestStudyBacklogBrakeLimitsBatchesByTheNextDaysForecast(t *testing.T) {
 			assert.Equal(t, tc.reviews, domain.StudyForecast(s.progress(), s.clock.Now()))
 
 			if tc.batches == 0 {
-				assert.NotContains(t, s.page(), "Take these words")
+				assert.NotContains(t, s.page(), "Learn these words")
 				s.take()
 				assert.Empty(t, s.progress()[tc.reviews:], "no batch can be taken")
 				assert.Zero(t, s.ledger().Offered, "nothing was offered")
 				return
 			}
-			assert.Contains(t, s.page(), "Take these words")
+			assert.Contains(t, s.page(), "Learn these words")
 			s.take()
 			s.gradeAll()
 			assert.Equal(t, 1, s.ledger().Taken)
 			page := s.page()
 			if tc.batches == 1 {
-				assert.NotContains(t, page, "Take these words", "the brake leaves one batch")
+				assert.NotContains(t, page, "Learn these words", "the brake leaves one batch")
 				s.take()
 				assert.Equal(t, 1, s.ledger().Taken)
 				assert.Len(t, s.progress(), tc.reviews+10)
@@ -236,7 +236,7 @@ func TestStudyBacklogBrakeKeepsCarriedOverWordsAtTheFrontForALaterDay(t *testing
 	s.clock.Set(berlinTime(t, 26, 9, 0))
 	s.seedReviews(150, berlinTime(t, 27, 9, 0))
 	page := s.page()
-	assert.NotContains(t, page, "Take these words", "a full brake offers no batch")
+	assert.NotContains(t, page, "Learn these words", "a full brake offers no batch")
 	assert.NotContains(t, page, "study-card-heading", "the carried-over words are not shown")
 	s.take()
 	assert.Zero(t, s.ledger().Taken)
@@ -264,13 +264,13 @@ func TestStudyAStaleDeclineIsIgnored(t *testing.T) {
 	assert.Zero(t, s.ledger().Declined, "a stale decline changes nothing")
 	s.post("/study/batches/decline", url.Values{"language": {"de"}})
 	assert.Zero(t, s.ledger().Declined, "a decline that names no offer changes nothing")
-	assert.Contains(t, s.page(), "Take these words")
+	assert.Contains(t, s.page(), "Learn these words")
 
 	s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"2"}})
 	assert.Equal(t, 1, s.ledger().Declined)
 	page := s.page()
 	assert.NotContains(t, page, "Not today", "Today offers no further decline")
-	assert.Contains(t, page, "Take these words", "the batch stays takeable from inside Fluency")
+	assert.Contains(t, page, "Learn these words", "the batch stays takeable from inside Fluency")
 
 	s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"3"}})
 	assert.Equal(t, 1, s.ledger().Declined, "a decline once Today has stopped offering changes nothing")
@@ -326,7 +326,7 @@ func TestStudyADeclinedBatchTakenFromFluencyConsumesNoOtherBatch(t *testing.T) {
 
 	s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	assert.Equal(t, domain.StudyBatchLedger{StudyDay: domain.StudyDay(s.clock.Now()), Offered: 1, Declined: 1}, s.ledger())
-	assert.Contains(t, s.page(), "Take these words", "the declined batch is takeable from inside Fluency")
+	assert.Contains(t, s.page(), "Learn these words", "the declined batch is takeable from inside Fluency")
 	s.take()
 	assert.Equal(t, 1, s.ledger().Taken)
 	assert.Zero(t, s.ledger().Declined, "the declined batch was the one taken")
@@ -350,9 +350,9 @@ func TestStudyUnderTheBacklogBrakeTheDeclinedBatchIsTheOnlyTakeThePageOffers(t *
 
 	require.Contains(t, s.page(), `name="offer" value="1"`)
 	s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
-	require.Contains(t, s.page(), "Take these words", "the one declined batch can still be taken")
+	require.Contains(t, s.page(), "Learn these words", "the one declined batch can still be taken")
 	s.take()
 	assert.Equal(t, 1, s.ledger().Taken, "a take button the page shows is a take the store accepts")
 	s.gradeAll()
-	assert.NotContains(t, s.page(), "Take these words", "the brake allows no second batch")
+	assert.NotContains(t, s.page(), "Learn these words", "the brake allows no second batch")
 }

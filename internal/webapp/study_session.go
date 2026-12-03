@@ -144,7 +144,15 @@ func studyAnswerBack(back string, progress []domain.StudyProgress, progressID st
 // card, the card just reported, or the batch summary, in the focus layout
 // without the main navigation. Today with no card keeps the ordinary page.
 func studyFocused(view studyPageView) bool {
-	return view.Available && (view.Summary != nil || view.Reported != nil || view.Card != nil || view.Fluency != nil)
+	return view.Available && (view.Summary != nil || view.Reported != nil || view.Card != nil || view.Fluency != nil || studyOfferOnly(view))
+}
+
+// studyOfferOnly reports Today's New-word batch offer with no card to answer:
+// the reviews are done and a batch is offered. It takes the focus layout like
+// the batch it leads into.
+func studyOfferOnly(view studyPageView) bool {
+	return view.Available && view.Summary == nil && view.Reported == nil && view.Card == nil && view.Fluency == nil &&
+		view.Finished && view.Offer > 0 && !view.FluencyUnlocked
 }
 
 // studySessionLabel is the label of the header's segmented progress: "Done"

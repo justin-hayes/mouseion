@@ -199,7 +199,7 @@ func TestStudyTodayAnIdiomInABatchCountsAgainstTheDailyCap(t *testing.T) {
 	require.True(t, ok, "the third batch carries the Idiom")
 	assert.Equal(t, 3, s.ledger().Taken, "the batch with the Idiom is one of the day's batches")
 	s.gradeAll()
-	assert.NotContains(t, s.page(), "Take these words", "the cap is reached")
+	assert.NotContains(t, s.page(), "Learn these words", "the cap is reached")
 }
 
 func TestStudyTodayAPendingIdiomDoesNotHoldTheNoteUpWhileTheSwitchIsOff(t *testing.T) {

@@ -418,7 +418,7 @@ func TestStudyDecliningABatchIntroducesNoWord(t *testing.T) {
 
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	assert.Contains(t, page, "new words are ready to learn.")
-	assert.Contains(t, page, "Take these words")
+	assert.Contains(t, page, "Learn these words")
 
 	response := s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
@@ -429,13 +429,13 @@ func TestStudyDecliningABatchIntroducesNoWord(t *testing.T) {
 	assert.NotContains(t, page, "Not today", "Today offers no further decline")
 
 	// The learner can change their mind inside Fluency while the cap allows.
-	assert.Contains(t, page, "Take these words")
+	assert.Contains(t, page, "Learn these words")
 	s.post("/study/batches/take", url.Values{"language": {"de"}})
 	assert.NotEmpty(t, s.progress(), "the declined batch was taken from inside Fluency")
 
 	// A new Study day offers a batch again.
 	s.clock.Advance(24 * time.Hour)
-	assert.Contains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), "Take these words")
+	assert.Contains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), "Learn these words")
 }
 
 func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {

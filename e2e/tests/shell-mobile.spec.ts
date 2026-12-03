@@ -290,7 +290,7 @@ test('the Study session keeps its focus layout without the tab bar', async ({ pa
   // Today with no card is an ordinary page with the shell.
   if (isCompact()) expect(await isTabBar(page)).toBe(true);
   const offer = page.locator('.study-batch__actions');
-  const take = offer.getByRole('button', { name: 'Take these words' });
+  const take = offer.getByRole('button', { name: 'Learn these words' });
   const decline = offer.getByRole('button', { name: 'Not today' });
   const [a, b] = [(await take.boundingBox())!, (await decline.boundingBox())!];
   // The paired actions sit side by side; on compact screens at equal width.

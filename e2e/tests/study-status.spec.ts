@@ -12,6 +12,6 @@ test.describe('A Maintaining language offers no New-word batch', () => {
     await expect(page).toHaveURL(/\/de\/study$/);
     await expect(page.locator('#study-status-line')).toContainText('Maintaining');
     await expect(page.locator('#study-status-line a')).toHaveAttribute('href', '/study');
-    await expect(page.getByText('Take these words')).toHaveCount(0);
+    await expect(page.getByText('Learn these words')).toHaveCount(0);
   });
 });

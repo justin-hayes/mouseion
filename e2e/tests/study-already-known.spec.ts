@@ -12,7 +12,7 @@ test.describe('Study Already known', () => {
   test('answers an introduction Already known, which is offered on introductions only', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/study');
-    await page.getByRole('button', { name: 'Take these words' }).click();
+    await page.getByRole('button', { name: 'Learn these words' }).click();
 
     const noOverflow = async () => {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

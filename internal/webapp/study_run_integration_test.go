@@ -57,7 +57,7 @@ func TestStudyRunGoesThroughTheLanguagesInPriorityOrder(t *testing.T) {
 
 	page := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
 	assert.Contains(t, page, "Start all: Deutsch, then Italiano")
-	assert.Contains(t, page, "Take these words")
+	assert.Contains(t, page, "Learn these words")
 
 	location := s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	assert.Equal(t, "/de/study?run=1", location)
@@ -238,7 +238,7 @@ func TestStudyRunTurnEndsAfterReviewsWhenMaintainingAndAfterTheBatchWhenAcquirin
 	s.clock.Set(berlinTime(t, 27, 9, 0))
 	s.gradeAll()
 	page := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
-	if strings.Contains(page, "Take these words") {
+	if strings.Contains(page, "Learn these words") {
 		s.runPost("/study/batches/take", url.Values{"language": {"de"}})
 		s.gradeAll()
 		page = getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()

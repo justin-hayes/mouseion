@@ -267,7 +267,7 @@ func TestStudyFluencyIsReachableOnlyAfterTheFinishLineAndTheOfferedBatch(t *test
 	s.grade(s.currentCard(), "got-it")
 	require.True(t, s.today().Finished)
 	page = card()
-	assert.Contains(t, page, "Take these words")
+	assert.Contains(t, page, "Learn these words")
 	assert.NotContains(t, page, `id="fluency-card-heading"`, "an offered batch must be taken or declined first")
 
 	s.post("/study/fluency/responses", url.Values{"language": {"de"}, "context": {card0.Context.ID}, "response": {"recognised"}})
@@ -277,7 +277,7 @@ func TestStudyFluencyIsReachableOnlyAfterTheFinishLineAndTheOfferedBatch(t *test
 	require.Equal(t, http.StatusSeeOther, s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}}).Code)
 	page = card()
 	assert.Contains(t, page, `id="fluency-card-heading"`, "declining the batch opens Fluency")
-	assert.Contains(t, page, "Take these words", "the learner can still change their mind inside Fluency")
+	assert.Contains(t, page, "Learn these words", "the learner can still change their mind inside Fluency")
 	assert.NotContains(t, page, "Not today", "Today offers no further decline")
 	s.post("/study/fluency/responses", url.Values{"language": {"de"}, "context": {card0.Context.ID}, "response": {"recognised"}})
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_fluency_response WHERE owner_id=$1`, s.owner.ID).Scan(&responses))

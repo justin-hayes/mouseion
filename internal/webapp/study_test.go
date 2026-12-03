@@ -54,9 +54,10 @@ func TestStudyPageServesAGermanLearnerAndPreparesAhead(t *testing.T) {
 
 	response := getAs(t, h, "/de/study", cookies)
 	require.Equal(t, http.StatusOK, response.Code)
-	assert.Contains(t, response.Body.String(), "<h1>Study</h1>")
+	assert.Contains(t, response.Body.String(), `<h1 class="sr-only">Study · German</h1>`)
+	assert.NotContains(t, response.Body.String(), "Primary navigation", "the offer takes the focus layout")
 	assert.Contains(t, response.Body.String(), "1 new word is ready.", "opening the page prepares material for the next words")
-	assert.Contains(t, response.Body.String(), "Take these words")
+	assert.Contains(t, response.Body.String(), "Learn these words")
 
 	unprefixed := getAs(t, h, "/study", cookies)
 	assert.Equal(t, http.StatusOK, unprefixed.Code, "the unprefixed address is the overview, not a redirect")
@@ -87,7 +88,7 @@ func TestStudyDecliningABatchOverTheFixtureStoreIntroducesNothing(t *testing.T) 
 	form := url.Values{"csrf_token": {csrf}, "language": {"de"}, "offer": {"1"}}
 
 	// Opening Study prepares the material the batch is made of.
-	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Take these words")
+	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/batches/decline", form, cookies).Code)
 	page := getAs(t, h, "/de/study", cookies).Body.String()
 	assert.Contains(t, page, "Nothing is mature yet", "declining opens Fluency")
@@ -106,11 +107,11 @@ func TestStudyAfterDecliningABatchTheLearnerCanStillTakeItFromFluency(t *testing
 		return extra
 	}
 
-	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Take these words")
+	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/batches/decline", form(url.Values{"offer": {"1"}}), cookies).Code)
 	page := getAs(t, h, "/de/study", cookies).Body.String()
 	require.Contains(t, page, "Nothing is mature yet", "Fluency is open")
-	require.Contains(t, page, "Take these words", "the learner can change their mind")
+	require.Contains(t, page, "Learn these words", "the learner can change their mind")
 
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/batches/take", form(url.Values{}), cookies).Code)
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
@@ -128,7 +129,7 @@ func TestStudyTakingABatchOverTheFixtureStoreShowsACardAndGradesIt(t *testing.T)
 		return extra
 	}
 
-	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Take these words")
+	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/batches/take", form(url.Values{}), cookies).Code)
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
@@ -168,7 +169,7 @@ func TestStudyAlreadyKnownOverTheFixtureStoreIsOfferedOnlyOnTheIntroduction(t *t
 		extra.Set("language", "de")
 		return extra
 	}
-	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Take these words")
+	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/batches/take", form(url.Values{}), cookies).Code)
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)

@@ -140,7 +140,7 @@ just reported or the batch summary is shown) is the **Study session**, in a focu
 (`doc/design/redesign/designs/StudySession*.dc.html`). The skip link still
 leads to `main#main-content`. Today with no card to answer (waiting, the
 New-word offer, the Study run handoff, Fluency with no card yet) keeps the ordinary page, with
-the tab bar on compact screens; the New-word offer's **Take these words** and
+the tab bar on compact screens; the New-word offer's **Learn these words** and
 **Not today** sit side by side, as two equal-width buttons on compact screens.
 
 - **Header:** **End session**, a plain link to the Study overview (icon only,
