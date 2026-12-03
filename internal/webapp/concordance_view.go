@@ -141,3 +141,9 @@ func indexSpace(runes []rune) int {
 	}
 	return -1
 }
+
+// concordanceFormFiltered reports a lemma lookup narrowed to one form, so the
+// page names the filter and always offers the way back to every form.
+func concordanceFormFiltered(lookup domain.ConcordanceLookup, result domain.ConcordanceResult) bool {
+	return lookup.Form != "" && result.Match == domain.ConcordanceMatchLemma
+}

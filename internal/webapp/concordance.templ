@@ -152,7 +152,7 @@ templ concordanceLemmaCard(lookup domain.ConcordanceLookup, result domain.Concor
 				</ul>
 			}
 		</div>
-		if len(result.Forms) > 0 {
+		if len(result.Forms) > 0 || concordanceFormFiltered(lookup, result) {
 			<div class="corpus-forms">
 				<p class="corpus-forms__label">Forms found</p>
 				<div class="corpus-forms__list" role="group" aria-label="Filter by form">
@@ -777,6 +777,9 @@ func concordanceResultsSummary(lookup domain.ConcordanceLookup, result domain.Co
 	scope := ""
 	if lookup.ReadByYou {
 		scope = "; read by you only"
+	}
+	if concordanceFormFiltered(lookup, result) {
+		scope += "; form " + lookup.Form + " only"
 	}
 	if len(result.Occurrences) == 0 {
 		return "No results on page " + fmt.Sprintf("%d", page) + scope + "."

@@ -184,3 +184,14 @@ func TestCorpusPagesNameTheirHiddenTocMatchOnce(t *testing.T) {
 	body := renderCorpus(t, domain.ConcordanceLookup{Term: "haus"}, domain.ConcordanceResult{Page: 1, Match: domain.ConcordanceMatchLemma, Term: "haus", TocHidden: 1})
 	assert.Equal(t, 1, strings.Count(body, "1 match in the table of contents is hidden"))
 }
+
+func TestCorpusFormFilterIsNamedAndKeepsItsWayBackWithoutHits(t *testing.T) {
+	t.Parallel()
+	lookup := domain.ConcordanceLookup{Term: "haus", Form: "Xyz"}
+	result := domain.ConcordanceResult{Page: 1, Match: domain.ConcordanceMatchLemma, Term: "haus"}
+	body := renderCorpus(t, lookup, result)
+	assert.Contains(t, body, ">All forms<", "an empty narrowed page still offers every form")
+	assert.Contains(t, body, "No results on page 1; form Xyz only.")
+	assert.Contains(t, concordanceResultsSummary(lookup, domain.ConcordanceResult{Match: domain.ConcordanceMatchForm}), "No results")
+	assert.NotContains(t, concordanceResultsSummary(lookup, domain.ConcordanceResult{Match: domain.ConcordanceMatchForm}), "form Xyz")
+}
