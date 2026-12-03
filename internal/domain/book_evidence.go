@@ -185,6 +185,10 @@ type BookEvidenceClassification struct {
 	// Acquisition is the EPUB acquisition state while no analysis is in
 	// effect. Presentation reads it instead of the raw failure.
 	Acquisition AcquisitionClassification
+	// Withdrawn reports that the Book's Reading unit is withdrawn from the
+	// Classical catalog. Unlike Preparation it holds whether or not an
+	// analysis is in effect: a readable Book can be withdrawn too.
+	Withdrawn bool
 	// Update is the Analysis update offer, which is independent of Evidence.
 	Update AnalysisUpdateOffer
 	// Job is the Book's queued or running job: its Classical preparation or
@@ -200,11 +204,12 @@ func (c BookEvidenceClassification) PublicationPending() bool {
 }
 
 // PublicationFailed reports a completed analysis run whose result was never
-// published and whose River work is gone, while no published analysis is in
-// effect. Retry publishes it again.
+// published and whose River work is gone. An older published analysis that
+// still matches the content stays in effect beside it. Retry publishes it
+// again.
 func (c BookEvidenceClassification) PublicationFailed() bool {
 	return c.Run == RunPublicationFailed &&
-		(c.Phase == PhaseNotAnalyzed || c.Phase == PhaseStale)
+		(c.Phase == PhaseNotAnalyzed || c.Phase == PhaseStale || c.Phase == PhaseAnalyzed)
 }
 
 // CompletedAnalysis reports a published analysis of the Book's current content
@@ -221,8 +226,9 @@ func (c BookEvidenceClassification) RunFinished() bool {
 }
 
 // ReAnalysisShadowed reports a newer analysis run that is queued, running,
-// failed, or cancelled while the published analysis still matches the current
-// content. The published analysis stays in effect; the run is secondary.
+// failed, cancelled, or awaiting or failing publication while the published
+// analysis still matches the current content. The published analysis stays in
+// effect; the run is secondary.
 func (c BookEvidenceClassification) ReAnalysisShadowed() bool {
 	return c.Phase == PhaseAnalyzed && newerRun(c.Run)
 }
@@ -240,13 +246,14 @@ func analysisInEffect(phase AnalysisPhase, run LatestRunSignal) bool {
 }
 
 // newerRun reports the runs that a published analysis outlives while its
-// content still matches. Publication states are not included: a run awaiting
-// publication keeps the Book out of the Current reading until it resolves.
+// content still matches. A newer run awaiting or failing publication is one of
+// them: the older published analysis stays readable until the new one is
+// published.
 func newerRun(run LatestRunSignal) bool {
 	switch run {
-	case RunQueued, RunRunning, RunFailed, RunCancelled:
+	case RunQueued, RunRunning, RunFailed, RunCancelled, RunPublicationPending, RunPublicationFailed:
 		return true
-	case RunNone, RunPublicationPending, RunPublicationFailed, RunCompleted:
+	case RunNone, RunCompleted:
 	}
 	return false
 }
@@ -268,6 +275,7 @@ func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string)
 	job := analysisJob(signals)
 	preparation := classifyPreparation(signals.ClassicalPreparation)
 	acquisition := classifyEPUBAcquisition(signals.EPUBAcquisition)
+	withdrawn := preparation.classification.State == PreparationWithdrawn
 	if preparation.classification.Applies() && !analysisInEffect(evidencePhase, runOrNone(signals.LatestRun)) {
 		evidence = preparation.evidence
 		phase = preparation.phase
@@ -294,6 +302,7 @@ func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string)
 		Recovery:    recovery,
 		Preparation: preparation.classification,
 		Acquisition: acquisition.classification,
+		Withdrawn:   withdrawn,
 		Update:      analysisUpdateOffer(content, signals, toRead),
 		Job:         job,
 	}
@@ -448,7 +457,7 @@ func recoveryAction(content ContentSignal, signals AnalysisSignals, phase Analys
 	if analysisJob(signals).Orphaned {
 		return RecoveryRestartAnalysis
 	}
-	if signals.LatestRun == RunPublicationFailed && signals.Published != PublishedCurrent {
+	if signals.LatestRun == RunPublicationFailed {
 		return RecoveryRetryAnalysis
 	}
 	if signals.Published == PublishedCurrent && retryableRun(signals.LatestRun) {

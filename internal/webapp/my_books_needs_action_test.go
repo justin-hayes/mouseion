@@ -40,6 +40,16 @@ func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
 	runningAcquisition.Acquired = nil
 	runningAcquisition.EPUBAcquisition = &domain.EPUBAcquisitionStatus{State: domain.JobLifecycleRunning, Since: needsActionClock.Add(-2 * time.Minute)}
 
+	withdrawnUnprepared := needsActionBook(domain.AnalysisSignals{})
+	withdrawnUnprepared.Acquired = nil
+	withdrawnUnprepared.ReadingUnit = &domain.BookReadingUnit{Withdrawn: true}
+	withdrawnReadable := needsActionBook(testAnalyzed)
+	withdrawnReadable.ReadingUnit = &domain.BookReadingUnit{Withdrawn: true}
+	classicalFetchFailed := needsActionBook(domain.AnalysisSignals{})
+	classicalFetchFailed.Acquired = nil
+	classicalFetchFailed.ReadingUnit = &domain.BookReadingUnit{}
+	classicalFetchFailed.ClassicalPreparation = &domain.ClassicalPreparationStatus{Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed}
+
 	reanalysisFailed := needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunFailed})
 
 	tests := []struct {
@@ -57,7 +67,11 @@ func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
 		{"healthy analysed Book", needsActionBook(testAnalyzed), ""},
 		{"analysis running is not action", needsActionBook(testRunning), ""},
 		{"analysis cancelled", needsActionBook(testCancelled), "Analysis stopped."},
-		{"re-analysis cancelled over a current publication is not action", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}), ""},
+		{"re-analysis cancelled over a current publication is stopped", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}), "Analysis stopped."},
+		{"publication failed beside a current publication", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunPublicationPending, RunWorkGone: true}), "Couldn't save analysis."},
+		{"withdrawn unprepared Book is an update", withdrawnUnprepared, "No longer in the Classical catalog."},
+		{"withdrawn readable Book is an update", withdrawnReadable, "No longer in the Classical catalog."},
+		{"classical download failed", classicalFetchFailed, "Acquisition failed."},
 		{"publication failed", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunPublicationPending, RunWorkGone: true}), "Couldn't save analysis."},
 		{"orphaned run is maybe stuck", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunRunning, RunWorkGone: true}), "Analysis stopped unexpectedly."},
 		{"orphaned re-analysis over a current publication is maybe stuck", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunQueued, RunWorkGone: true}), "Analysis stopped unexpectedly."},

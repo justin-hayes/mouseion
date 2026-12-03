@@ -162,6 +162,46 @@ func bookStatePhrase(condition domain.BookCondition) string {
 	}
 }
 
+// bookStateStatusLine is the Book detail status line for a state that needs
+// action or offers an update: one short sentence per condition.
+func bookStateStatusLine(condition domain.BookCondition) string {
+	switch condition {
+	case domain.ConditionNoLanguage:
+		return "Choose a Book language."
+	case domain.ConditionTakingLong:
+		return bookJobTakingLongLabel + "."
+	case domain.ConditionOrphaned, domain.ConditionInterrupted:
+		return bookJobStoppedUnexpectedlyLabel + "."
+	case domain.ConditionPublicationFailed:
+		return analysisPublicationFailedLabel + "."
+	case domain.ConditionDownloadFailed:
+		return "Acquisition failed."
+	case domain.ConditionAnalysisFailed:
+		return "Analysis failed."
+	case domain.ConditionReanalysisFailed:
+		return "Re-analysis failed."
+	case domain.ConditionContentUnavailable:
+		return "Content unavailable."
+	case domain.ConditionCancelled:
+		return analysisStoppedLabel + "."
+	case domain.ConditionAnalysisUpdate:
+		return "Analysis update available."
+	case domain.ConditionMainTextUpdate:
+		return "Main-text selection update available."
+	case domain.ConditionOutOfDate:
+		return "Analysis out of date."
+	case domain.ConditionWithdrawn:
+		return classicalWithdrawnLabel + "."
+	default:
+		// Dead ends name what blocks the Book, as the Reading row does.
+		phrase := bookStatePhrase(condition)
+		if phrase == "" {
+			return ""
+		}
+		return strings.ToUpper(phrase[:1]) + phrase[1:] + "."
+	}
+}
+
 // bookLanguageUnsupportedMessage replaces the dependency-parsing failure with
 // words a learner can act on; the code stays on the Activity page.
 const bookLanguageUnsupportedMessage = "This server can't analyse this Book's language. Remove it, or read it without word counts."

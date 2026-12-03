@@ -67,7 +67,6 @@ func TestClassifyBookStateCoversEveryDesignedState(t *testing.T) {
 		{"on hold", stateBook(ReadingBucketOnHold, analysed()), BookState{BookStateFine, ConditionReadable}},
 		{"finished", stateBook(ReadingBucketRead, analysed()), BookState{BookStateFine, ConditionReadable}},
 		{"metadata-only finished Book", stateBook(ReadingBucketRead, nil), BookState{BookStateFine, ConditionReadable}},
-		{"cancelled re-analysis keeps the published analysis", stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunCancelled)), BookState{BookStateFine, ConditionReadable}},
 
 		// Wait.
 		{"analysis queued", stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunQueued)), BookState{BookStateWait, ConditionQueued}},
@@ -76,6 +75,7 @@ func TestClassifyBookStateCoversEveryDesignedState(t *testing.T) {
 		{"queued for hours is still waiting", with(stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunQueued)), func(b *MyBook) { b.Acquired.Signals.RunSince = bookStateNow.Add(-5 * time.Hour) }), BookState{BookStateWait, ConditionQueued}},
 		{"publication pending", stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunPublicationPending)), BookState{BookStateWait, ConditionPublishing}},
 		{"re-analysis running", stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunRunning)), BookState{BookStateWait, ConditionReanalysing}},
+		{"re-analysis awaiting publication", stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunPublicationPending)), BookState{BookStateWait, ConditionReanalysing}},
 		{"not analysed yet", stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunNone)), BookState{BookStateWait, ConditionNotStarted}},
 		{"acquisition running", with(stateBook(ReadingBucketToRead, nil), func(b *MyBook) {
 			b.EPUBAcquisition = &EPUBAcquisitionStatus{State: JobLifecycleRunning, Since: bookStateNow.Add(-time.Minute)}
@@ -110,6 +110,9 @@ func TestClassifyBookStateCoversEveryDesignedState(t *testing.T) {
 		{"publication failed", with(stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunPublicationPending)), func(b *MyBook) {
 			b.Acquired.Signals.RunWorkGone = true
 		}), BookState{BookStateMaybeStuck, ConditionPublicationFailed}},
+		{"re-analysis publication failed beside the published analysis", with(stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunPublicationPending)), func(b *MyBook) {
+			b.Acquired.Signals.RunWorkGone = true
+		}), BookState{BookStateMaybeStuck, ConditionPublicationFailed}},
 
 		// Retry.
 		{"acquisition download failed", acquisitionFailure(BookPreparationStageFetch, BookPreparationCodeSourceDownloadFailed), BookState{BookStateRetry, ConditionDownloadFailed}},
@@ -138,6 +141,7 @@ func TestClassifyBookStateCoversEveryDesignedState(t *testing.T) {
 
 		// Stopped.
 		{"analysis cancelled", stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunCancelled)), BookState{BookStateStopped, ConditionCancelled}},
+		{"re-analysis cancelled over a published analysis", stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunCancelled)), BookState{BookStateStopped, ConditionCancelled}},
 
 		// Updates.
 		{"analysis update available", with(stateBook(ReadingBucketStarted, analysed()), func(b *MyBook) {
@@ -151,6 +155,16 @@ func TestClassifyBookStateCoversEveryDesignedState(t *testing.T) {
 		}), BookState{BookStateFine, ConditionReadable}},
 		{"analysis out of date", stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedStale, RunCompleted)), BookState{BookStateUpdates, ConditionOutOfDate}},
 		{"withdrawn from the catalog", classical(&ClassicalPreparationStatus{Withdrawn: true}), BookState{BookStateUpdates, ConditionWithdrawn}},
+		{"readable Book withdrawn from the catalog", with(stateBook(ReadingBucketStarted, analysed()), func(b *MyBook) {
+			b.ReadingUnit = &BookReadingUnit{Withdrawn: true}
+		}), BookState{BookStateUpdates, ConditionWithdrawn}},
+		{"readable Book with a durable withdrawn status", with(stateBook(ReadingBucketStarted, analysed()), func(b *MyBook) {
+			b.ReadingUnit = &BookReadingUnit{}
+			b.ClassicalPreparation = &ClassicalPreparationStatus{Withdrawn: true}
+		}), BookState{BookStateUpdates, ConditionWithdrawn}},
+		{"failed re-analysis of a withdrawn Book still needs a retry", with(stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunFailed)), func(b *MyBook) {
+			b.ReadingUnit = &BookReadingUnit{Withdrawn: true}
+		}), BookState{BookStateRetry, ConditionReanalysisFailed}},
 
 		// Degraded.
 		{"cover pending", with(stateBook(ReadingBucketStarted, analysed()), func(b *MyBook) { b.Cover.State = BookCoverPending }), BookState{BookStateDegraded, ConditionCoverMissing}},

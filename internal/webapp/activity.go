@@ -673,15 +673,15 @@ func activityUTC(t *time.Time) string {
 	return t.UTC().Format("2006-01-02 15:04:05")
 }
 
-// activityCancellableJob is the running analysis job a preparing Book can
-// cancel, through the job's own Cancel route. Finalization is left to
+// activityCancellableJob is the queued or running analysis job a preparing
+// Book can cancel, through the job's own Cancel route. Finalization is left to
 // settle, as it always was.
 func activityCancellableJob(entry activityBook) (domain.BookPreparationJob, bool) {
 	if entry.Book == nil || entry.State.NeedsAction() {
 		return domain.BookPreparationJob{}, false
 	}
 	for _, job := range entry.Jobs {
-		if job.Kind == domain.BookPreparationKindAnalysis && job.Lifecycle == domain.JobLifecycleRunning && job.Stage != domain.BookPreparationStageFinalize {
+		if job.Kind == domain.BookPreparationKindAnalysis && job.Lifecycle.Active() && job.Stage != domain.BookPreparationStageFinalize {
 			return job, true
 		}
 	}

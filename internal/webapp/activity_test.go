@@ -382,7 +382,7 @@ func TestActivityTechnicalValues(t *testing.T) {
 	})
 }
 
-func TestActivityCancellableJobIsTheRunningAnalysis(t *testing.T) {
+func TestActivityCancellableJobIsTheQueuedOrRunningAnalysis(t *testing.T) {
 	t.Parallel()
 	view, _ := fixtureActivity(t, false)
 	job, ok := activityCancellableJob(activityEntry(t, view.InProgress, "fixture-running"))
@@ -392,6 +392,22 @@ func TestActivityCancellableJobIsTheRunningAnalysis(t *testing.T) {
 	assert.False(t, ok)
 	_, ok = activityCancellableJob(view.Done[0])
 	assert.False(t, ok, "a Done Book cancels nothing")
+
+	book := domain.MyBook{Book: domain.Book{ID: "queued"}}
+	for _, tt := range []struct {
+		name string
+		job  domain.BookPreparationJob
+		want bool
+	}{
+		{"queued analysis", domain.BookPreparationJob{JobID: 7, Kind: domain.BookPreparationKindAnalysis, Stage: domain.BookPreparationStageAnalysis, Lifecycle: domain.JobLifecycleQueued}, true},
+		{"queued finalization", domain.BookPreparationJob{JobID: 7, Kind: domain.BookPreparationKindAnalysis, Stage: domain.BookPreparationStageFinalize, Lifecycle: domain.JobLifecycleQueued}, false},
+		{"queued acquisition", domain.BookPreparationJob{JobID: 7, Kind: domain.BookPreparationKindEPUBAcquisition, Lifecycle: domain.JobLifecycleQueued}, false},
+		{"failed analysis", domain.BookPreparationJob{JobID: 7, Kind: domain.BookPreparationKindAnalysis, Stage: domain.BookPreparationStageAnalysis, Lifecycle: domain.JobLifecycleFailed}, false},
+	} {
+		entry := activityBook{Book: &book, State: domain.BookState{Group: domain.BookStateWait, Condition: domain.ConditionQueued}, Jobs: []domain.BookPreparationJob{tt.job}}
+		_, ok := activityCancellableJob(entry)
+		assert.Equal(t, tt.want, ok, tt.name)
+	}
 }
 
 func TestActivityListsAReadableBookWithALiveJobInProgress(t *testing.T) {

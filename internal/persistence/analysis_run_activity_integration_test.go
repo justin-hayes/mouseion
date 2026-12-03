@@ -215,3 +215,48 @@ func TestPopulateAnalysisRunActivityDetectsFailedPublication(t *testing.T) {
 	assert.False(t, staleBook.Classification().PublicationFailed())
 	assert.Equal(t, domain.PhaseStale, staleBook.Classification().Phase, "the Book stays out of date")
 }
+
+// TestPopulateAnalysisRunActivityDetectsFailedPublicationBesideAPublishedAnalysis
+// proves that a Book whose published analysis still matches its content, but
+// whose newest run of that content completed and was never published, reads
+// that run as awaiting publication, and as failed once its River work is gone.
+// The published analysis's own run stays completed.
+func TestPopulateAnalysisRunActivityDetectsFailedPublicationBesideAPublishedAnalysis(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newBookPreparationFailureFixture(t, Migrate)
+	queuedAt := time.Date(2026, time.December, 3, 10, 0, 0, 0, time.UTC)
+	startedAt := queuedAt.Add(time.Minute)
+
+	publishing := seedAnalysisRun(t, ctx, f.pool, f.store, f.owner, "Re-analysis publishing", "completed", queuedAt, &startedAt, "running")
+	failed := seedAnalysisRun(t, ctx, f.pool, f.store, f.owner, "Re-analysis publication failed", "completed", queuedAt, &startedAt, "discarded")
+	published := seedAnalysisRun(t, ctx, f.pool, f.store, f.owner, "Published", "completed", queuedAt, &startedAt, "completed")
+	for _, run := range []seededAnalysisRun{publishing, failed, published} {
+		_, err := f.pool.Exec(ctx, `UPDATE analysis_runs r SET content_revision_id=s.current_content_revision_id, snapshot_id=s.current_snapshot_id
+			FROM source_materials s WHERE s.id=r.source_material_id AND r.id=$1`, run.runID)
+		require.NoError(t, err)
+	}
+	analysed := func(run seededAnalysisRun, publishedRunID string) *domain.MyBook {
+		book := activityBook(run, domain.RunCompleted)
+		book.Book.LanguageState, book.Book.LanguageTag = domain.LanguageChosen, "de"
+		book.Acquired.Signals.Content = domain.ContentCurrentEPUB
+		book.Acquired.Signals.Published = domain.PublishedCurrent
+		book.Acquired.AnalysisRunID = publishedRunID
+		return book
+	}
+	const olderRunID = "00000000-0000-0000-0000-0000000000aa"
+	books := []*domain.MyBook{analysed(publishing, olderRunID), analysed(failed, olderRunID), analysed(published, published.runID)}
+	require.NoError(t, f.store.populateAnalysisRunActivity(ctx, f.owner, books))
+
+	assert.Equal(t, domain.RunPublicationPending, books[0].Classification().Run)
+	assert.True(t, books[0].Classification().AnalysisInEffect(), "the published analysis stays readable")
+	assert.Equal(t, domain.BookState{Group: domain.BookStateWait, Condition: domain.ConditionReanalysing}, domain.ClassifyBookState(*books[0], startedAt))
+
+	assert.True(t, books[1].Classification().PublicationFailed())
+	assert.Equal(t, domain.RecoveryRetryAnalysis, books[1].Classification().Recovery)
+	assert.True(t, books[1].Classification().AnalysisInEffect(), "the published analysis stays readable")
+	assert.Equal(t, domain.BookState{Group: domain.BookStateMaybeStuck, Condition: domain.ConditionPublicationFailed}, domain.ClassifyBookState(*books[1], startedAt))
+
+	assert.Equal(t, domain.RunCompleted, books[2].Classification().Run, "the published run is settled")
+	assert.False(t, books[2].Acquired.Signals.RunWorkGone)
+}
