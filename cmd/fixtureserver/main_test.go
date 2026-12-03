@@ -277,6 +277,14 @@ func TestRemoveAllBooksIfRequested(t *testing.T) {
 
 		assert.Zero(t, listed(store))
 	})
+	t.Run("leaves one To Read Book when asked", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_EMPTY_LEARNER", "to-read")
+		store := fixtures.NewStore()
+
+		removeAllBooksIfRequested(store)
+
+		assert.Equal(t, 1, listed(store))
+	})
 	t.Run("keeps the Books otherwise", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_EMPTY_LEARNER", "")
 		store := fixtures.NewStore()

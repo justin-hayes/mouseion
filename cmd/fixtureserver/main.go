@@ -583,12 +583,16 @@ func clearBooksNeedingActionIfRequested(store *fixtures.Store) {
 }
 
 // removeAllBooksIfRequested leaves the learner with no Book, job or word in
-// study when the browser spec asks (MOUSEION_FIXTURE_EMPTY_LEARNER), so the
-// new-user checklist and the empty states can be seen. Every other spec keeps
-// the seeded Books.
+// study when the browser spec asks (MOUSEION_FIXTURE_EMPTY_LEARNER=1), so the
+// new-user checklist and the empty states can be seen; "to-read" leaves one
+// unstarted To Read Book, so the checklist can be seen beside a Book. Every
+// other spec keeps the seeded Books.
 func removeAllBooksIfRequested(store *fixtures.Store) {
-	if os.Getenv("MOUSEION_FIXTURE_EMPTY_LEARNER") == "1" {
+	switch os.Getenv("MOUSEION_FIXTURE_EMPTY_LEARNER") {
+	case "1":
 		store.StartAsNewLearner()
+	case "to-read":
+		store.StartAsLearnerWithAToReadBook()
 	}
 }
 

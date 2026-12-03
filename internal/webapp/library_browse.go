@@ -212,8 +212,9 @@ type MyBooksBrowseState struct {
 	// Books. It is set only on a full-page render.
 	CurrentReading *readingBookView
 	// Onboarding is the new-user checklist. It is set only on a full-page
-	// render of a learner with no Book in Reading, and takes the place of the
-	// masthead and the empty state.
+	// render, while the learner has not finished its steps or started a Book,
+	// and takes the place of the masthead and the empty state; the Book list
+	// follows it.
 	Onboarding *onboardingView
 	// Now is the time a queued or running job's elapsed time counts to.
 	Now time.Time

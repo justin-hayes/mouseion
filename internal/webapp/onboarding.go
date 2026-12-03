@@ -9,17 +9,17 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// Onboarding is the new-user checklist on Reading. Its rule: it shows while the
-// learner has no Book in Reading in any language, in place of the page's
-// masthead and empty state, and goes away with the first Book. Every step is
-// derived from state the learner already has; nothing is stored:
+// Onboarding is the new-user checklist on Reading. Its rule: it stays visible
+// until all three steps are done, or until the learner has started a Book,
+// whichever comes first. A Book that is Started, On hold or Read (ADR 0153)
+// counts as started; a To Read Book, prepared or not, does not. While it shows
+// it replaces the page's masthead and empty state and sits above the Book list,
+// which appears as soon as there is a Book. Every step is derived from state
+// the learner already has; nothing is stored, and there is no way to skip it:
 //
-//   - Add a book: a Book in Reading.
+//   - Add a book: a Book in Reading in any language.
 //   - Connect an e-reader: a Device or a Calibre library.
 //   - Learn first words: Study progress in any language.
-//
-// The designed variants that keep the checklist beside a Book being prepared
-// are not built: a Book on the page already shows its own progress.
 
 // onboardingView is the checklist as the page renders it.
 type onboardingView struct {
@@ -31,8 +31,12 @@ type onboardingView struct {
 	HasWords      bool
 }
 
-// onboardingVisible is the rule above.
-func onboardingVisible(hasBook bool) bool { return !hasBook }
+// onboardingVisible is the rule above: startedBook is whether any Book is
+// Started, On hold or Read.
+func onboardingVisible(startedBook bool, view onboardingView) bool {
+	allDone := view.HasBook && view.HasConnection && view.HasWords
+	return !startedBook && !allDone
+}
 
 // onboardingStepView is one row of the checklist.
 type onboardingStepView struct {
@@ -111,14 +115,14 @@ func (v onboardingView) current() int {
 }
 
 // onboardingFor builds the checklist for the Reading page, or nil when the
-// learner has a Book. hasBook is what the page already knows; a failed read of
-// Devices or Study leaves that step undone and is logged, so the page still
-// serves.
-func (h *Handler) onboardingFor(ctx context.Context, owner domain.User, hasBook bool) *onboardingView {
-	if !onboardingVisible(hasBook) {
+// rule hides it. books is every Book in Reading in any language, with its
+// reading state. A failed read of Devices or Study leaves that step undone and
+// is logged, so the page still serves.
+func (h *Handler) onboardingFor(ctx context.Context, owner domain.User, books []domain.MyBook) *onboardingView {
+	if onboardingStartedBook(books) {
 		return nil
 	}
-	view := &onboardingView{Username: owner.Username}
+	view := &onboardingView{Username: owner.Username, HasBook: len(books) > 0}
 	if h.services.Store.Devices != nil {
 		devices, err := h.services.Store.Devices.ListDevices(ctx, owner.ID)
 		if err != nil {
@@ -140,7 +144,22 @@ func (h *Handler) onboardingFor(ctx context.Context, owner domain.User, hasBook 
 		}
 		view.HasWords = len(languages) > 0
 	}
+	if !onboardingVisible(false, *view) {
+		return nil
+	}
 	return view
+}
+
+// onboardingStartedBook reports whether any Book is Started, On hold or Read.
+func onboardingStartedBook(books []domain.MyBook) bool {
+	for _, book := range books {
+		switch book.WorkflowBucket() {
+		case domain.MyBookBucketStarted, domain.MyBookBucketOnHold, domain.MyBookBucketRead:
+			return true
+		case domain.MyBookBucketToRead, domain.MyBookBucketNone:
+		}
+	}
+	return false
 }
 
 func onboardingStepState(step onboardingStepView) string {
@@ -169,12 +188,6 @@ func onboardingActionClass(current bool) string {
 		return "button"
 	}
 	return "button button--outline"
-}
-
-// onboardingHasBook reports whether the learner has a Book in Reading in any
-// language: AllCount counts them across languages, whatever the page lists.
-func onboardingHasBook(books []domain.MyBook, browse MyBooksBrowseState) bool {
-	return len(books) > 0 || browse.AllCount > 0
 }
 
 // onboardingStepAttributes marks the step to take next for assistive

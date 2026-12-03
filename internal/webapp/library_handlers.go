@@ -58,6 +58,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 		render(w, r, MyBooksSections(h.csrf(w, r), books, browse))
 		return
 	}
+	var allBooks []domain.MyBook
 	if activeLanguage != "" {
 		readingView, viewErr := h.buildReadingView(r.Context(), u.ID, activeLanguage)
 		if viewErr != nil {
@@ -65,11 +66,21 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		browse.CurrentReading = readingView.CurrentReading
+		allBooks = readingView.AllBooks
 		// The header counts the same evidence across every language, which
 		// the Reading view has already read.
 		shellViewFromContext(r.Context()).primeNeedsAttention(readingView.AllBooks, now)
 	}
-	browse.Onboarding = h.onboardingFor(r.Context(), u, onboardingHasBook(books, browse))
+	if activeLanguage == "" && browse.AllCount > 0 {
+		// Without a study language there is no Reading view; the checklist
+		// still needs every Book's reading state.
+		var readErr error
+		if allBooks, readErr = h.services.Store.Reading.ListMyBooksWithEvidence(r.Context(), u.ID); readErr != nil {
+			h.renderMyBooksFailure(w, r, u)
+			return
+		}
+	}
+	browse.Onboarding = h.onboardingFor(r.Context(), u, allBooks)
 	render(w, r, MyBooksPage(u, h.csrf(w, r), books, r.URL.Query().Get("message"), r.URL.Query().Get("error"), browse))
 }
 
