@@ -3,6 +3,7 @@
 Status: **Proposed; needs human review** · Date: 2026-12-03 ·
 Author: Justin + OpenCode
 
+Tracked by spec [#3218](https://github.com/justin-hayes/mouseion/issues/3218).
 Amends [ADR 0134](0134-study-in-mouseion-vocabulary-review.md) §6 and
 [ADR 0107](0107-analysis-pipeline-identity-and-analysis-updates.md). It leaves
 [ADR 0135](0135-study-reports.md) §3 unchanged. The stored shape is settled in
