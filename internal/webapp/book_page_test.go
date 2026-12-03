@@ -261,7 +261,8 @@ func TestBookAnalysisTechnicalDetailsShowTheActiveJobInUTC(t *testing.T) {
 	t.Parallel()
 	since := time.Date(2026, 12, 3, 8, 0, 0, 0, time.UTC)
 	book := domain.MyBook{
-		Book:            domain.Book{ID: "book"},
+		Book:            domain.Book{ID: "book", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		ReadingBucket:   domain.ReadingBucketToRead,
 		EPUBAcquisition: &domain.EPUBAcquisitionStatus{State: domain.JobLifecycleRunning, Since: since},
 	}
 	details := map[string]string{}

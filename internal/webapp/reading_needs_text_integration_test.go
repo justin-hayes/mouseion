@@ -81,8 +81,9 @@ func TestAPreviouslyReadBookWithADevicePositionAndNoTextShowsNoNeedsTextHint(t *
 }
 
 // TestAPreviouslyReadBookWithoutTextShowsItsOrdinaryAnalysisStatus replaces the
-// retired hint with the Book's ordinary status line, which already reports a
-// Book that needs action.
+// retired hint with the Book's ordinary status. A failed acquisition presents
+// only on a To Read Book, so a Read Book's stale failure needs no action on
+// Book detail, as it needs none in Reading.
 func TestAPreviouslyReadBookWithoutTextShowsItsOrdinaryAnalysisStatus(t *testing.T) {
 	t.Parallel()
 	s := newChapterSetup(t)
@@ -96,6 +97,7 @@ func TestAPreviouslyReadBookWithoutTextShowsItsOrdinaryAnalysisStatus(t *testing
 
 	page := s.pageOf(t, book, s.aliceCookies)
 
-	require.Contains(t, page, `data-needs-action><strong>Acquisition failed.</strong>`, "the ordinary status replaces the hint")
+	require.NotContains(t, page, "data-needs-action", "Book detail agrees with Reading's state group")
+	require.Contains(t, page, `<span class="library-book__evidence">Finished `, "the ordinary status replaces the hint")
 	require.NotContains(t, page, "data-needs-book-text")
 }

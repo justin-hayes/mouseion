@@ -575,61 +575,20 @@ func myBooksBrowseBooks(browse MyBooksBrowseState, books []domain.MyBook) []doma
 	return visible
 }
 
-// myBookNeedsAction is the status line of a Book that needs the learner's
-// action at now, derived only from evidence the Book already carries. A Book
-// with nothing to do has no status line and is never listed by the
-// needs-action filter. The first applicable state wins, most basic first.
+// myBookNeedsAction is the status line of a Book at now that needs the
+// learner's action or offers an update, read from the Book's state group so
+// Book detail and Reading agree on when. A Book with nothing to do has no
+// status line.
 func myBookNeedsAction(book domain.MyBook, now time.Time) (string, bool) {
-	if book.Book.LanguageState != domain.LanguageChosen {
-		return "Choose a Book language.", true
-	}
-	if status, ok := myBookEvidenceNeedsAction(book, now); ok {
-		return status, true
-	}
-	if _, candidate := myBookAnalysisUpdate(book); candidate != nil {
-		return "Analysis update available.", true
-	}
-	if myBookSourceStructureUpdate(book) != nil {
-		return "Main-text selection update available.", true
-	}
-	return "", false
-}
-
-// myBookEvidenceNeedsAction reports a failed acquisition or preparation, a
-// Book job that may be stuck at now, and a failed, unpublished, cancelled or
-// stale analysis.
-func myBookEvidenceNeedsAction(book domain.MyBook, now time.Time) (string, bool) {
-	classification := book.Classification()
-	switch classification.Acquisition.State {
-	case domain.AcquisitionNone, domain.AcquisitionInProgress:
-	default:
-		return "Acquisition failed.", true
-	}
-	switch classification.Preparation.State {
-	case domain.PreparationFetchFailed, domain.PreparationImportFailed, domain.PreparationSourceRefused,
-		domain.PreparationWithdrawn, domain.PreparationCatalogUnavailable:
-		return "Preparation failed.", true
-	case domain.PreparationNone, domain.PreparationQueued, domain.PreparationRunning, domain.PreparationCleared:
-	}
-	if label, _, ok := bookJobMaybeStuckStatus(classification.Job, now); ok {
-		return label + ".", true
-	}
-	if book.Acquired == nil {
+	state := domain.ClassifyBookState(book, now)
+	if !state.NeedsAction() && state.Group != domain.BookStateUpdates {
 		return "", false
 	}
-	if attention, ok := analysisAttentionFor(classification); ok {
-		switch attention {
-		case analysisAttentionFailed:
-			return "Analysis failed.", true
-		case analysisAttentionPublicationFailed:
-			return analysisPublicationFailedLabel + ".", true
-		case analysisAttentionCancelled:
-			return analysisStoppedLabel + ".", true
-		case analysisAttentionReAnalysisFailed:
-			return "Re-analysis failed.", true
-		case analysisAttentionStale:
-			return "Analysis out of date.", true
-		}
-	}
-	return "", false
+	return bookStateStatusLine(state.Condition), true
+}
+
+// myBookEvidenceNeedsAction reports a Book whose state group needs action at
+// now: Retry, Dead end, Stopped or Maybe stuck.
+func myBookEvidenceNeedsAction(book domain.MyBook, now time.Time) bool {
+	return domain.ClassifyBookState(book, now).NeedsAction()
 }
