@@ -25,7 +25,7 @@
 --      (owner_id, namespace, value), the replacement for the partial
 --      strong-bibliographic index now that every alias is unscoped.
 --   5. Verifies the result and raises, rolling everything back, if any removed
---      object remains or the alias count changed.
+--      object remains or the replacement index is missing.
 --
 -- Ownership: the release operator, through the normal startup migration pass.
 -- Expected impact: DROP INDEX and ALTER TABLE take an ACCESS EXCLUSIVE lock on
@@ -41,8 +41,8 @@
 --
 -- Failure detection: the guard raises with the remaining catalog_entry alias
 -- count; any other error aborts the whole transaction. The verification at the
--- end checks that connection_id and its objects are gone, the replacement
--- index exists, and the alias count is unchanged.
+-- end checks that connection_id and its objects are gone and the replacement
+-- index exists, and the NOTICE records the kept alias count.
 --
 -- Recovery and rollback: forward-only in production (ADR 0038, ADR 0070); the
 -- down migration is a development and recovery convenience that recreates the

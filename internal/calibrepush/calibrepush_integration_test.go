@@ -979,7 +979,7 @@ func TestARemovedBookSentAsReadByAnOldPluginIsRestoredAsToRead(t *testing.T) {
 // push records (ADR 0144): alias_type 'calibre_book', namespace
 // 'calibre_uuid', no connection. The rows are written directly because the
 // push writes the alias itself only for a Book it creates.
-func (f *pushFixture) addAliasedBook(t *testing.T, owner, uuid string) string {
+func (f *pushFixture) addAliasedBook(t *testing.T, owner string) string {
 	t.Helper()
 	ctx := context.Background()
 	book, err := f.store.CreateBook(ctx, domain.Book{
@@ -989,7 +989,7 @@ func (f *pushFixture) addAliasedBook(t *testing.T, owner, uuid string) string {
 	require.NoError(t, err)
 	_, err = f.store.Pool().Exec(ctx,
 		`INSERT INTO book_aliases(owner_id, book_id, alias_type, namespace, value) VALUES ($1, $2, 'calibre_book', 'calibre_uuid', $3)`,
-		owner, book.ID, uuid)
+		owner, book.ID, uuidOne)
 	require.NoError(t, err)
 	return book.ID
 }
@@ -1006,7 +1006,7 @@ func TestAPushReachesTheBookThatAlreadyCarriesItsCalibreBookAlias(t *testing.T) 
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
-	bookID := f.addAliasedBook(t, f.alice.ID, uuidOne)
+	bookID := f.addAliasedBook(t, f.alice.ID)
 	require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.alice.ID, bookID))
 	before, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
@@ -1038,7 +1038,7 @@ func TestAPushReachesTheBookThatAlreadyCarriesItsCalibreBookAlias(t *testing.T) 
 func TestAnotherLearnersCalibreBookIsNeverFound(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	bobBook := f.addAliasedBook(t, f.bob.ID, uuidOne)
+	bobBook := f.addAliasedBook(t, f.bob.ID)
 
 	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 
@@ -1052,7 +1052,7 @@ func TestAPushForARemovedAliasedBookRestoresItAndKeepsTheFile(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
-	bookID := f.addAliasedBook(t, f.alice.ID, uuidOne)
+	bookID := f.addAliasedBook(t, f.alice.ID)
 	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, bookID))
 
 	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -1068,7 +1068,7 @@ func TestAPushForAnAliasedBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *te
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
-	bookID := f.addAliasedBook(t, f.alice.ID, uuidOne)
+	bookID := f.addAliasedBook(t, f.alice.ID)
 	seedProjectionCurrent(t, ctx, f.store, f.alice.ID, bookID)
 
 	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
