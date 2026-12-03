@@ -40,16 +40,17 @@ func (s *PostgresStore) GetStudyProgress(ctx context.Context, owner, id string) 
 	return item, nil
 }
 
-// ListStudyFluencyContexts returns every Fluency context of the learner's
-// words in the study language, with when each was last answered. Contexts that
-// disagree with the learned meaning are included; the domain shows only the
-// agreeing ones.
+// ListStudyFluencyContexts returns every shown Fluency context of the learner's
+// words in the study language, with when each was last answered. A context in a
+// sentence the learner retired, or whose sentence an Analysis update changed, is
+// left out and its slot freed. Contexts that disagree with the learned meaning
+// are included; the domain shows only the agreeing ones.
 func (s *PostgresStore) ListStudyFluencyContexts(ctx context.Context, owner, language string) ([]domain.FluencyContext, error) {
 	contexts, err := s.allStudyFluencyContexts(ctx, owner, language)
 	if err != nil {
 		return nil, err
 	}
-	return s.withoutRetiredFluencyContexts(ctx, owner, contexts)
+	return s.visibleFluencyContexts(ctx, owner, contexts)
 }
 
 // allStudyFluencyContexts lists every stored context, retired ones included.
@@ -88,11 +89,12 @@ func (s *PostgresStore) allStudyFluencyContexts(ctx context.Context, owner, lang
 	return contexts, nil
 }
 
-// withoutRetiredFluencyContexts leaves out the contexts in a sentence the
-// learner retired as the word's context (ADR 0135 §3), so a reported sentence
-// is never asked about again. The contexts stay stored. Only the retirements of
-// the words that have contexts are read.
-func (s *PostgresStore) withoutRetiredFluencyContexts(ctx context.Context, owner string, contexts []domain.FluencyContext) ([]domain.FluencyContext, error) {
+// visibleFluencyContexts leaves out the contexts in a sentence the learner
+// retired as the word's context (ADR 0135 §3), so a reported sentence is never
+// asked about again, and those whose sentence an Analysis update changed
+// (ADR 0154 §6), so a fragment is never shown. The contexts stay stored. Only
+// the retirements of the words that have contexts are read.
+func (s *PostgresStore) visibleFluencyContexts(ctx context.Context, owner string, contexts []domain.FluencyContext) ([]domain.FluencyContext, error) {
 	var words []string
 	seen := map[string]bool{}
 	for _, item := range contexts {
@@ -105,8 +107,8 @@ func (s *PostgresStore) withoutRetiredFluencyContexts(ctx context.Context, owner
 		return contexts, nil
 	}
 	rows, err := sqlcgen.New(s.pool).ListRetiredStudyReportsOfWords(ctx, sqlcgen.ListRetiredStudyReportsOfWordsParams{Owner: owner, Progress: words})
-	if err != nil || len(rows) == 0 {
-		return contexts, wrapRetiredReports(err)
+	if err != nil {
+		return nil, wrapRetiredReports(err)
 	}
 	byWord := map[string][]domain.StudyReport{}
 	for _, report := range studyReportsFromRows(rows) {
@@ -118,11 +120,42 @@ func (s *PostgresStore) withoutRetiredFluencyContexts(ctx context.Context, owner
 	}
 	kept := contexts[:0:0]
 	for _, item := range contexts {
-		if !domain.RetiredStudyOccurrence(retired[item.ProgressID], fluencyContextRef(item.BookID, item.AnalysisRunID, item.CorpusID, item.SentenceOrdinal, item.TokenOrdinal)) {
+		if domain.RetiredStudyOccurrence(retired[item.ProgressID], fluencyContextRef(item.BookID, item.AnalysisRunID, item.CorpusID, item.SentenceOrdinal, item.TokenOrdinal)) {
+			continue
+		}
+		changed, err := s.fluencyContextSentenceChanged(ctx, owner, item)
+		if err != nil {
+			return nil, err
+		}
+		if !changed {
 			kept = append(kept, item)
 		}
 	}
 	return kept, nil
+}
+
+// fluencyContextSentenceChanged reports whether the context's stored sentence
+// differs from the sentence holding the same token in the Book's current
+// analysis (ADR 0154 §6). An occurrence the stored context cannot locate, or
+// one the current analysis does not hold, is left to the correction check.
+func (s *PostgresStore) fluencyContextSentenceChanged(ctx context.Context, owner string, item domain.FluencyContext) (bool, error) {
+	located, err := s.StudyOccurrenceLocator(ctx, owner, fluencyContextRef(item.BookID, item.AnalysisRunID, item.CorpusID, item.SentenceOrdinal, item.TokenOrdinal))
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	current, err := s.StudyOccurrenceSentence(ctx, owner, located)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return domain.FluencyContextNeedsRefresh(domain.StudySentenceEvidence{
+		Source: located, Current: current.Occurrence, Sentence: item.Sentence, CurrentSentence: current.Text,
+	}), nil
 }
 
 func wrapRetiredReports(err error) error {
@@ -137,11 +170,12 @@ func fluencyContextRef(book, run, corpus string, sentence, token int64) domain.S
 }
 
 // hiddenAgreeingFluencyContexts counts the word's agreeing contexts that a
-// retired sentence hides. They do not count towards the word's limit, so the
-// slot can be refilled. It reads only the word's own contexts and retirements.
+// retired sentence or a changed sentence hides. They do not count towards the
+// word's limit, so the slot can be refilled. It reads only the word's own
+// contexts and retirements.
 func (s *PostgresStore) hiddenAgreeingFluencyContexts(ctx context.Context, owner, progressID string) (int, error) {
 	retired, err := s.ListRetiredStudyOccurrences(ctx, owner, progressID)
-	if err != nil || len(retired) == 0 {
+	if err != nil {
 		return 0, err
 	}
 	rows, err := sqlcgen.New(s.pool).ListAgreeingStudyFluencyContextSourcesOfWord(ctx, sqlcgen.ListAgreeingStudyFluencyContextSourcesOfWordParams{Owner: owner, Progress: progressID})
@@ -151,6 +185,17 @@ func (s *PostgresStore) hiddenAgreeingFluencyContexts(ctx context.Context, owner
 	hidden := 0
 	for _, row := range rows {
 		if domain.RetiredStudyOccurrence(retired, fluencyContextRef(row.BookID, row.AnalysisRunID, row.CorpusID, row.SentenceOrdinal, row.TokenOrdinal)) {
+			hidden++
+			continue
+		}
+		changed, err := s.fluencyContextSentenceChanged(ctx, owner, domain.FluencyContext{
+			BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID,
+			SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal, Sentence: row.Sentence,
+		})
+		if err != nil {
+			return 0, err
+		}
+		if changed {
 			hidden++
 		}
 	}

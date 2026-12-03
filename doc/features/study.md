@@ -423,6 +423,12 @@ Fluency gives variety once a word is familiar, without grading it.
   new completed analysis, a confirmed Lemma correction or exclusion, or the undoing of one) or the
   word lapses; a scan that stops with sentences
   still unasked leaves the word to be scanned again.
+- **After an Analysis update.** A context whose stored sentence is no longer
+  the sentence holding its token in the library's current analysis is no longer
+  shown. Its slot is freed, so preparation fills it with a new context, and its
+  earlier responses stay with the dropped context. A context whose sentence is
+  unchanged is kept, naming the new analysis without a provider call. A
+  sentence the learner retired stays retired.
 - **Only the Learned meaning.** A Fluency context is kept only if the word
   carries its Learned meaning there. Each context has its own Gloss check and
   translation, and contexts that do not agree are never shown. A disagreeing

@@ -326,9 +326,10 @@ type StudyProgressStore interface {
 // (ADR 0134 §7). Fluency writes contexts and responses and never Study
 // progress or its review log.
 type StudyFluencyStore interface {
-	// ListStudyFluencyContexts returns every context of the learner's words in
-	// the study language, agreeing and disagreeing, with when each was last
-	// answered (zero when never).
+	// ListStudyFluencyContexts returns every shown context of the learner's
+	// words in the study language, agreeing and disagreeing, with when each was
+	// last answered (zero when never). A context in a retired sentence, or one
+	// whose sentence an Analysis update changed, is left out.
 	ListStudyFluencyContexts(owner, language string) ([]domain.FluencyContext, error)
 	// RecordStudyFluencyContext stores one assessed occurrence. A word keeps at
 	// most domain.FluencyContextsPerWord agreeing contexts and one row per
