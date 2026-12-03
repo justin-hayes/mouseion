@@ -61,6 +61,7 @@ func main() {
 	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
 	seedRunLanguagesIfRequested(store)
+	clearBooksNeedingActionIfRequested(store)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
 	if err != nil {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
@@ -546,5 +547,28 @@ func fixtureReadSpan(start time.Time, i int) domain.ReadSpan {
 		EndXPointer:   fmt.Sprintf("/body/DocFragment[2]/body/p[%d]/text().40", i+1),
 		Start:         start.Add(time.Duration(i) * time.Minute),
 		Duration:      30,
+	}
+}
+
+// clearBooksNeedingActionIfRequested removes every Book that needs action
+// when the browser spec asks, so the header shows its running pill instead of
+// its attention pill. Every other spec keeps the full set of Book states.
+func clearBooksNeedingActionIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_NOTHING_NEEDS_ACTION") != "1" {
+		return
+	}
+	ctx := context.Background()
+	books, err := store.ListMyBooksWithEvidence(ctx, fixtures.OwnerID)
+	if err != nil {
+		log.Fatalf("list Books needing action: %v", err)
+	}
+	now := time.Now()
+	for _, book := range books {
+		if !domain.ClassifyBookState(book, now).NeedsAction() {
+			continue
+		}
+		if err := store.RemoveBookFromMyBooks(ctx, fixtures.OwnerID, book.Book.ID); err != nil {
+			log.Fatalf("remove Book needing action %q: %v", book.Book.ID, err)
+		}
 	}
 }

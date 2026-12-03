@@ -606,7 +606,22 @@ textarea {
 
 .activity-pill__icon {
   flex: 0 0 auto;
+}
+
+.activity-pill__icon--spin {
   animation: activity-pill-spin 1.2s linear infinite;
+}
+
+/* The error variant: Books need attention. The artboard's border (#F0D3CF)
+ * has no token; it is the danger colour mixed into its tint. */
+.activity-pill--attention {
+  border-color: color-mix(in srgb, var(--danger) 25%, var(--danger-tint));
+  color: var(--danger);
+  background: var(--danger-tint);
+}
+
+.activity-pill--attention:hover {
+  border-color: var(--danger);
 }
 
 .activity-pill__count {
@@ -620,7 +635,7 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .activity-pill__icon {
+  .activity-pill__icon--spin {
     animation: none;
   }
 }

@@ -67,7 +67,9 @@ test.describe('Analysis evidence situations', () => {
       await page.goto('/de/reading?disposition=to_read');
       const row = page.locator(`#book-row-${situation.bookId}`);
       await expect(row).toHaveCount(1);
-      await expect(row.locator('.library-book__evidence')).toHaveText(situation.evidence);
+      // A Book that needs action explains itself in the attention block;
+      // every other Book in its list row.
+      await expect(row.locator('.library-book__evidence, .attention-row__message')).toHaveText(situation.evidence);
       if (situation.recovery) {
         const recovery = row.getByRole('button', { name: situation.recovery.label, exact: true });
         await expect(recovery).toBeVisible();

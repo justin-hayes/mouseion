@@ -50,7 +50,7 @@ test.describe('Reading pins the Current reading', () => {
     await expectNoPageOverflow(page);
   });
 
-  test('the sections show Started, On hold, To Read and Read in order', async ({ page }) => {
+  test('the sections show Preparing, then Started, On hold, To Read and Read in order', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/reading');
     for (const [id, label] of [
@@ -62,7 +62,7 @@ test.describe('Reading pins the Current reading', () => {
       await expect(page.locator(`#${id} .library-section__heading`)).toContainText(label);
     }
     const positions = await page.locator('#library-results section.library-section').evaluateAll((nodes) => nodes.map((node) => node.id));
-    expect(positions).toEqual(['reading-started', 'reading-on-hold', 'reading-to-read', 'reading-read']);
+    expect(positions).toEqual(['reading-preparing', 'reading-started', 'reading-on-hold', 'reading-to-read', 'reading-read']);
     await expect(page.locator('.library-filters')).toHaveCount(0, 'the retired tab strip is gone');
   });
 

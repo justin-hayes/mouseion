@@ -43,8 +43,8 @@ type shellView struct {
 	// pageDue is the counts pages have already read and reconciled, by language.
 	// They replace the grouped count's figure for that language.
 	pageDue map[string]int
-	// activity is the header's count of Books in preparation, read once per
-	// render on first use.
+	// activity is the header's count of Books in preparation and of Books
+	// that need attention, read once per render on first use.
 	activity activityRead
 }
 

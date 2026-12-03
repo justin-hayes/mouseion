@@ -79,13 +79,15 @@ func TestCatalogCompleteLoop(t *testing.T) {
 	require.Equal(t, http.StatusOK, grcRead.Code, grcRead.Body.String())
 	assert.Contains(t, grcRead.Body.String(), "Iliad", "the classical Book is listed on the Read tab")
 	assert.Contains(t, grcRead.Body.String(), "Read before Mouseion", "the Read tab shows the Previously read completion")
-	assert.Contains(t, grcRead.Body.String(), `>Read <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`)
-	// 5. Reading shows the Read section, and the retired tabs are gone.
+	// The preparation queued when it was added is still live, so the Read Book
+	// is listed under Preparing until that job settles.
+	assert.Contains(t, grcRead.Body.String(), `>Preparing <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`)
+	// 5. Reading lists the Book by its state, and the retired tabs are gone.
 	library := perform(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, library.Code, library.Body.String())
 	body := library.Body.String()
-	assert.Contains(t, body, `id="reading-read"`)
-	assert.Contains(t, body, `>Read <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`)
+	assert.Contains(t, body, `id="reading-preparing"`)
+	assert.Contains(t, body, `>Preparing <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`)
 	assert.NotContains(t, body, `class="library-filters"`, "the retired tabs are gone")
 	assert.NotContains(t, body, "disposition=inbox", "no Inbox filter survives")
 	assert.NotContains(t, body, "needs-language", "no needs-language strip survives")

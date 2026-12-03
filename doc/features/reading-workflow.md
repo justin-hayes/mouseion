@@ -59,18 +59,25 @@ per study language), showing the others in neutral title order.
    **I've read this** creates or restores a Classical Book as Read. A Read Book
    is not moved back to To Read by hand: a Device's Reading status starts it
    again. Finishing claims no mastery and has no vocabulary effect.
-7. A Book that needs action shows a **status line** on its entry: a failed
-   acquisition or preparation, a failed, cancelled ("Start again") or
-   out-of-date analysis, an analysis whose publication failed ("Couldn't save
-   analysis"), an Analysis update or a main-text selection update available, or
-   a missing Book language. A **needs action** filter (`?needs=…`) lists only
-   those Books; a Book with nothing to do has no status line. Needs action
-   counts Retry, Dead end, Stopped and Maybe stuck. A queued or running
+7. Every Book is in one **Book state group** (`CONTEXT.md`). Books that need
+   action (Retry, Dead end, Stopped and Maybe stuck) are listed in **Needs your
+   attention** above the list, never in it, each with a group pill, its state,
+   the sentence that explains it and one main action: Retry, Restart or Start
+   again; for a dead end about the pushed file, "How to push again" (the
+   Calibre plugin on Devices) and Remove, never Retry. A job **Taking longer
+   than usual** offers no action, since the job timeout ends a hung job, which
+   then becomes a Retry. Updates (an Analysis update, a main-text selection
+   update, an out-of-date analysis, a withdrawn catalog text) are named in one
+   calm notice and stay in their Reading section. The rest of the list is
+   grouped Preparing (queued, running or not started; "Start now" when there
+   is no job), then Started, On hold, To Read and Read. A queued or running
    analysis, EPUB acquisition or Classical preparation says how long it has
-   been queued or running. Two states are **Maybe stuck** and also show a
-   status line: a running one past its threshold is **Taking longer than
-   usual** and offers no action, since it may still finish, and an **Orphaned
-   analysis run** stopped unexpectedly and offers Restart.
+   been queued or running. A segmented filter, **All**, **Needs action · N**
+   and **Preparing · N**, is a set of links kept in the address
+   (`?filter=needs-action|preparing`) that works without JavaScript; the
+   retired `?needs=action` redirects to `?filter=needs-action`. The counts and
+   the attention block cover the language's Books whatever the search; the
+   search narrows only the list. The Book detail page keeps its status line.
 8. Every Book in Reading has a **Book detail page** at `/books/{id}`. It hosts
    the Book's analysis actions (retry, Analysis update and Source structure
    update), shows its Book language and its bucket, holds its **Reading

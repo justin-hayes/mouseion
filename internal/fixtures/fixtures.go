@@ -215,6 +215,9 @@ const (
 	reAnalysisFailedBookID   = "fixture-reanalysis-failed"
 	orphanedBookID           = "fixture-orphaned"
 	publicationFailedBookID  = "fixture-publication-failed"
+	// unusableFileBookID is the Dead end Book: its pushed file is not a usable
+	// EPUB.
+	unusableFileBookID = "fixture-unusable-file"
 )
 
 // startRunningFixtureJobs dates the running fixture analyses from the server's
@@ -285,11 +288,19 @@ func NewStore() *Store {
 			CompletionCount: 1, LatestCompletionAt: new(fixtureJourneyTime.AddDate(0, 0, -12)), LatestCompletionSource: domain.ReadingCompletionPreviouslyRead,
 		}, {
 			Book: domain.Book{ID: "fixture-acquisition-failed", OwnerID: OwnerID, Title: "Nicht herunterladbar", Author: "Hanna Voss", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de", CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
+		}, {
+			// A dead end: the pushed file is not a usable EPUB, and only a new
+			// push from Calibre helps.
+			Book: domain.Book{ID: unusableFileBookID, OwnerID: OwnerID, Title: "Unbrauchbare Datei", Author: "Felix Graf", MetadataProvenance: domain.MetadataProvenanceAcquisition, LanguageState: domain.LanguageChosen, LanguageTag: "de", CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
 		}},
 		epubAcquisitionFailures: map[string]domain.EPUBAcquisitionFailureRecord{
 			fixtureBookKey(OwnerID, "fixture-acquisition-failed"): {
 				OwnerID: OwnerID, BookID: "fixture-acquisition-failed",
 				Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
+			},
+			fixtureBookKey(OwnerID, unusableFileBookID): {
+				OwnerID: OwnerID, BookID: unusableFileBookID,
+				Stage: domain.BookPreparationStageSource, Code: domain.BookPreparationCodeSourceFormatUnknown,
 			},
 		},
 		unchosen:                 make(map[string]bool),

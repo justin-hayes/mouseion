@@ -1,0 +1,362 @@
+package webapp
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// myBooksFilter is the Reading page's segmented filter: every Book, only the
+// Books that need action, or only the Books being prepared. It lives in the
+// address, so each segment is a plain link.
+type myBooksFilter string
+
+const (
+	myBooksFilterAll         myBooksFilter = ""
+	myBooksFilterNeedsAction myBooksFilter = "needs-action"
+	myBooksFilterPreparing   myBooksFilter = "preparing"
+
+	// myBooksFilterParam is the query parameter that carries the filter.
+	myBooksFilterParam = "filter"
+)
+
+// parseMyBooksFilter reads the filter parameter; ok=false refuses an unknown
+// value.
+func parseMyBooksFilter(raw string) (myBooksFilter, bool) {
+	switch filter := myBooksFilter(raw); filter {
+	case myBooksFilterAll, myBooksFilterNeedsAction, myBooksFilterPreparing:
+		return filter, true
+	default:
+		return myBooksFilterAll, false
+	}
+}
+
+// myBooksStatedBook is a Book with its state at the page's now.
+type myBooksStatedBook struct {
+	Book  domain.MyBook
+	State domain.BookState
+}
+
+// myBooksStates groups the language's Books by state: the counts behind the
+// filter and the attention summary, the Books that need action, and the
+// optional updates.
+type myBooksStates struct {
+	Counts    domain.BookStateCounts
+	Attention []myBooksStatedBook
+	Updates   []myBooksStatedBook
+}
+
+// newMyBooksStates classifies every Book at now, keeping the store's order.
+func newMyBooksStates(books []domain.MyBook, now time.Time) myBooksStates {
+	states := myBooksStates{Counts: domain.CountBookStates(books, now)}
+	for _, book := range books {
+		state := domain.ClassifyBookState(book, now)
+		switch {
+		case state.NeedsAction():
+			states.Attention = append(states.Attention, myBooksStatedBook{Book: book, State: state})
+		case state.Group == domain.BookStateUpdates:
+			states.Updates = append(states.Updates, myBooksStatedBook{Book: book, State: state})
+		}
+	}
+	return states
+}
+
+// bookStatePill is the Status pill a Book shows for its state: one or two
+// words in the group's colour.
+type bookStatePill struct {
+	Label string
+	Tone  PillTone
+}
+
+// waitStatePill is a Preparing row's pill: queued work says so, running work
+// and a result being published read as the text being analysed, and a Book
+// with no job yet waits to start.
+func waitStatePill(condition domain.BookCondition) bookStatePill {
+	switch condition {
+	case domain.ConditionQueued:
+		return bookStatePill{"Queued", PillBlue}
+	case domain.ConditionNotStarted:
+		return bookStatePill{"Waiting to start", PillBlue}
+	default:
+		return bookStatePill{"Analysing text", PillBlue}
+	}
+}
+
+// attentionStatePill is the short group pill an attention row leads with.
+func attentionStatePill(state domain.BookState) bookStatePill {
+	switch state.Group {
+	case domain.BookStateMaybeStuck:
+		if state.Condition == domain.ConditionTakingLong {
+			return bookStatePill{"Taking long", PillAmber}
+		}
+		return bookStatePill{"Failed", PillRed}
+	case domain.BookStateRetry:
+		if state.Condition == domain.ConditionReanalysisFailed {
+			// The previous analysis is still in use: a warning, not an error.
+			return bookStatePill{"Failed", PillAmber}
+		}
+		return bookStatePill{"Failed", PillRed}
+	case domain.BookStateDeadEnd:
+		if bookStateNeedsNewFile(state.Condition) {
+			return bookStatePill{"New file", PillNeutral}
+		}
+		return bookStatePill{"Blocked", PillNeutral}
+	case domain.BookStateStopped:
+		return bookStatePill{"Stopped", PillNeutral}
+	case domain.BookStateFine, domain.BookStateWait, domain.BookStateUpdates, domain.BookStateDegraded:
+	}
+	return bookStatePill{}
+}
+
+// bookStateNeedsNewFile reports a dead end only a new push from Calibre fixes.
+func bookStateNeedsNewFile(condition domain.BookCondition) bool {
+	switch condition {
+	case domain.ConditionUnusableFile, domain.ConditionOversizeFile,
+		domain.ConditionPushedFileMissing, domain.ConditionNotOnServer:
+		return true
+	default:
+		return false
+	}
+}
+
+// bookStatePhrase names an attention row's state after its title, in lower
+// case: "couldn't save analysis", "not a usable EPUB".
+func bookStatePhrase(condition domain.BookCondition) string {
+	switch condition {
+	case domain.ConditionTakingLong:
+		return "taking longer than usual"
+	case domain.ConditionOrphaned, domain.ConditionInterrupted:
+		return "stopped unexpectedly"
+	case domain.ConditionPublicationFailed:
+		return "couldn't save analysis"
+	case domain.ConditionDownloadFailed:
+		return "download failed"
+	case domain.ConditionAnalysisFailed:
+		return "analysis failed"
+	case domain.ConditionReanalysisFailed:
+		return "update failed"
+	case domain.ConditionContentUnavailable:
+		return "couldn't prepare"
+	case domain.ConditionUnusableFile:
+		return "not a usable EPUB"
+	case domain.ConditionOversizeFile:
+		return "file too large"
+	case domain.ConditionPushedFileMissing:
+		return "pushed file missing"
+	case domain.ConditionLanguageUnsupported:
+		return "language not supported"
+	case domain.ConditionAwaitingCatalogUpdate:
+		return "waiting for a catalog update"
+	case domain.ConditionNotOnServer:
+		return "not on the server"
+	case domain.ConditionNoLanguage:
+		return "no Book language"
+	case domain.ConditionCatalogUnavailable:
+		return "Classical catalog unavailable"
+	case domain.ConditionCancelled:
+		return "analysis cancelled"
+	default:
+		return ""
+	}
+}
+
+// bookLanguageUnsupportedMessage replaces the dependency-parsing failure with
+// words a learner can act on; the code stays on the Activity page.
+const bookLanguageUnsupportedMessage = "This server can't analyse this Book's language. Remove it, or read it without word counts."
+
+// bookStateMessage is an attention row's sentence: the Book's evidence note
+// whatever its Reading status, or the legacy status line for a Book with no
+// language.
+func bookStateMessage(stated myBooksStatedBook, now time.Time) string {
+	switch stated.State.Condition {
+	case domain.ConditionNoLanguage:
+		return "Choose a Book language."
+	case domain.ConditionLanguageUnsupported:
+		return bookLanguageUnsupportedMessage
+	default:
+		return myBookEvidenceMargin(stated.Book, now).Evidence
+	}
+}
+
+// bookStateOffersRecovery reports an attention row whose main action is the
+// Book's recovery (Retry, Restart, Start again). A job taking longer than
+// usual offers none: the job timeout ends a hung job, which then retries.
+// Dead ends never offer Retry.
+func bookStateOffersRecovery(state domain.BookState) bool {
+	switch state.Group {
+	case domain.BookStateRetry, domain.BookStateStopped:
+		return true
+	case domain.BookStateMaybeStuck:
+		return state.Condition != domain.ConditionTakingLong
+	case domain.BookStateFine, domain.BookStateWait, domain.BookStateDeadEnd, domain.BookStateUpdates, domain.BookStateDegraded:
+	}
+	return false
+}
+
+// bookStateOffersPushAgain reports a dead end whose main action is how to push
+// the file again from Calibre.
+func bookStateOffersPushAgain(state domain.BookState) bool {
+	return state.Group == domain.BookStateDeadEnd && bookStateNeedsNewFile(state.Condition)
+}
+
+// bookStateOffersRemove reports an attention row whose other action is Remove:
+// a dead end or a stopped analysis. Retry and Maybe stuck offer Details.
+func bookStateOffersRemove(state domain.BookState) bool {
+	if state.Condition == domain.ConditionNoLanguage {
+		// The Book's language is chosen on its detail page, so it offers
+		// Details instead.
+		return false
+	}
+	return state.Group == domain.BookStateDeadEnd || state.Group == domain.BookStateStopped
+}
+
+// bookPushAgainURL is where the Calibre plugin is explained.
+const bookPushAgainURL = "/devices#calibre-plugin"
+
+// attentionSummary is the line under "Needs your attention": how many Books
+// are in each group that needs action, such as "1 to retry · 1 needs a new
+// file · 1 stopped".
+func attentionSummary(attention []myBooksStatedBook) string {
+	var retry, stuck, newFile, blocked, stopped int
+	for _, stated := range attention {
+		switch stated.State.Group {
+		case domain.BookStateRetry:
+			retry++
+		case domain.BookStateMaybeStuck:
+			stuck++
+		case domain.BookStateDeadEnd:
+			if bookStateNeedsNewFile(stated.State.Condition) {
+				newFile++
+			} else {
+				blocked++
+			}
+		case domain.BookStateStopped:
+			stopped++
+		case domain.BookStateFine, domain.BookStateWait, domain.BookStateUpdates, domain.BookStateDegraded:
+		}
+	}
+	var parts []string
+	if retry > 0 {
+		parts = append(parts, fmt.Sprintf("%d to retry", retry))
+	}
+	if stuck > 0 {
+		parts = append(parts, fmt.Sprintf("%d may be stuck", stuck))
+	}
+	if newFile > 0 {
+		parts = append(parts, countNoun(newFile, "needs a new file", "need a new file"))
+	}
+	if blocked > 0 {
+		parts = append(parts, fmt.Sprintf("%d blocked", blocked))
+	}
+	if stopped > 0 {
+		parts = append(parts, fmt.Sprintf("%d stopped", stopped))
+	}
+	return strings.Join(parts, " · ")
+}
+
+// updateMention names one Book's update in the updates notice.
+func updateMention(stated myBooksStatedBook) string {
+	title := myBookDisplayTitle(stated.Book)
+	switch stated.State.Condition {
+	case domain.ConditionAnalysisUpdate:
+		return "a better analysis for " + title
+	case domain.ConditionMainTextUpdate:
+		return "a new main-text choice for " + title
+	case domain.ConditionOutOfDate:
+		return "a new analysis for " + title
+	case domain.ConditionWithdrawn:
+		return title + " withdrawn from the Classical catalog"
+	default:
+		return title
+	}
+}
+
+// updatesNoticeLead is the notice's bold lead: "1 update available:".
+func updatesNoticeLead(count int) string {
+	return countNoun(count, "update available:", "updates available:")
+}
+
+// updatesNoticeText lists every update after the lead, then reassures.
+func updatesNoticeText(updates []myBooksStatedBook) string {
+	mentions := make([]string, 0, len(updates))
+	for _, stated := range updates {
+		mentions = append(mentions, updateMention(stated))
+	}
+	return strings.Join(mentions, ", ") + ". Your progress is kept."
+}
+
+// updatesReviewURL is the first updated Book's row on the unfiltered page.
+func updatesReviewURL(browse MyBooksBrowseState) string {
+	if len(browse.States.Updates) == 0 {
+		return readingPath(browse.Language)
+	}
+	return readingPath(browse.Language) + "#" + myBookRowID(browse.States.Updates[0].Book.Book.ID)
+}
+
+// myBooksFilterSegment is one link of the segmented filter.
+type myBooksFilterSegment struct {
+	Filter myBooksFilter
+	Label  string
+}
+
+// myBooksFilterSegments are All, then Needs action and Preparing with their
+// counts.
+func myBooksFilterSegments(browse MyBooksBrowseState) []myBooksFilterSegment {
+	return []myBooksFilterSegment{
+		{myBooksFilterAll, "All"},
+		{myBooksFilterNeedsAction, fmt.Sprintf("Needs action · %d", browse.States.Counts.NeedsAction)},
+		{myBooksFilterPreparing, fmt.Sprintf("Preparing · %d", browse.States.Counts.Preparing)},
+	}
+}
+
+// myBooksNeedsActionPlaceholder is the list heading while the Needs action
+// filter is on: the Books themselves are listed in the attention block.
+func myBooksNeedsActionPlaceholder(browse MyBooksBrowseState) string {
+	return fmt.Sprintf("Needs action · %d (listed above)", browse.States.Counts.NeedsAction)
+}
+
+// attentionPrimaryClass styles a recovery as the row's primary button: filled
+// for a failure, outlined for a stopped analysis and a failed update, which
+// leave the Book calmer.
+func attentionPrimaryClass(state domain.BookState) string {
+	if state.Group == domain.BookStateStopped || state.Condition == domain.ConditionReanalysisFailed {
+		return "button--outline"
+	}
+	return ""
+}
+
+// attentionRemoveClass styles Remove as the main action of a dead end with
+// nothing else to offer, and as a quiet action beside another one.
+func attentionRemoveClass(state domain.BookState) string {
+	if state.Group == domain.BookStateDeadEnd && !bookStateOffersPushAgain(state) {
+		return "button--outline"
+	}
+	return "button--quiet attention-row__quiet"
+}
+
+// myBooksFilterName names a filter segment for tests and styling; All has
+// no parameter value of its own.
+func myBooksFilterName(filter myBooksFilter) string {
+	if filter == myBooksFilterAll {
+		return "all"
+	}
+	return string(filter)
+}
+
+// myBookRowMargin is a list row's margin: a Preparing row says how its
+// preparation is going whatever its Reading status; every other row keeps the
+// Reading margin.
+func myBookRowMargin(book domain.MyBook, state domain.BookState, now time.Time) myBookMargin {
+	if state.Group.Preparing() {
+		return myBookEvidenceMargin(book, now)
+	}
+	return myBookMarginFor(book, now)
+}
+
+// myBookOffersStartNow reports a Book waiting with no job and no recovery of
+// its own: Start now prepares it through the Retry route.
+func myBookOffersStartNow(book domain.MyBook, state domain.BookState) bool {
+	return state.Condition == domain.ConditionNotStarted && myBookEvidenceRecovery(book) == ""
+}

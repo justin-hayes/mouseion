@@ -103,7 +103,7 @@ test.describe('authenticated learner smoke', () => {
     await expect(page.locator('section#library-results')).toBeVisible();
     await expect(page.locator('.library-books .library-book', { hasText: 'Der lange Weg nach Hause' })).toBeVisible();
     await expect(page.locator('#primary-goal-section')).toContainText('Der lange Weg nach Hause');
-    await expect(page.locator('.library-books a[href="/books/fixture-failed"]', { hasText: 'Fehlgeschlagene Analyse' })).toHaveCount(1);
+    await expect(page.locator('#reading-attention a[href="/books/fixture-failed"]', { hasText: 'Fehlgeschlagene Analyse' })).toHaveCount(1);
     await expect(page.getByText('Analysis failed — action required')).toHaveCount(0);
     await expect(page.locator('a[href="/jobs/43"]', { hasText: 'Review failed analysis' })).toHaveCount(0);
   });

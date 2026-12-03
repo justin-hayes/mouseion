@@ -75,20 +75,29 @@ func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
 	}
 }
 
-func TestMyBooksNeedsActionFilterIsKeptInTheAddress(t *testing.T) {
+func TestMyBooksFilterIsKeptInTheAddress(t *testing.T) {
 	t.Parallel()
-	request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: "needs=action&q=faust"})
+	request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: "filter=preparing&q=faust"})
 	assert.True(t, ok)
-	assert.True(t, request.needsAction)
+	assert.Equal(t, myBooksFilterPreparing, request.filter)
+	assert.False(t, request.legacyNeeds)
+
+	request, ok = parseMyBooksBrowseRequest(&url.URL{RawQuery: "needs=action&q=faust"})
+	assert.True(t, ok)
+	assert.Equal(t, myBooksFilterNeedsAction, request.filter, "the retired needs filter reads as Needs action")
+	assert.True(t, request.legacyNeeds)
 
 	_, ok = parseMyBooksBrowseRequest(&url.URL{RawQuery: "needs=bogus"})
 	assert.False(t, ok, "an unknown needs value is not Reading")
+	_, ok = parseMyBooksBrowseRequest(&url.URL{RawQuery: "filter=bogus"})
+	assert.False(t, ok, "an unknown filter is not Reading")
 
-	browse := MyBooksBrowseState{Language: "de", NeedsAction: true, Query: "faust"}
-	assert.Equal(t, "/de/reading?needs=action&q=faust", myBooksResultsURL(browse))
-	assert.Equal(t, "/de/reading?needs=action", myBooksClearSearchURL(browse))
-	assert.Equal(t, "/de/reading?q=faust", myBooksNeedsActionToggleURL(MyBooksBrowseState{Language: "de", NeedsAction: true, Query: "faust"}))
+	browse := MyBooksBrowseState{Language: "de", Filter: myBooksFilterNeedsAction, Query: "faust"}
+	assert.Equal(t, "/de/reading?filter=needs-action&q=faust", myBooksResultsURL(browse))
+	assert.Equal(t, "/de/reading?filter=needs-action", myBooksClearSearchURL(browse))
+	assert.Equal(t, "/de/reading?filter=preparing&q=faust", myBooksFilterURL(browse, myBooksFilterPreparing))
+	assert.Equal(t, "/de/reading?q=faust", myBooksFilterURL(browse, myBooksFilterAll))
 
 	returned := myBooksReturnURL("/de/reading?needs=action&disposition=to_read", "de")
-	assert.Equal(t, "/de/reading?needs=action", returned, "the retired disposition filter is not kept")
+	assert.Equal(t, "/de/reading?filter=needs-action", returned, "a retired needs return location keeps the current filter")
 }
