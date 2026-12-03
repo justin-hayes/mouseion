@@ -37,20 +37,21 @@ func myBookEditionLabel(book domain.MyBook) string {
 
 // myBookMarginEvidence summarizes facts for the current source analysis only.
 // Empty evidence stays empty; it is never converted into a failure or 0%.
-func myBookMarginEvidence(book domain.MyBook) string {
+// A queued or running job says how long it has been waiting or running at now.
+func myBookMarginEvidence(book domain.MyBook, now time.Time) string {
 	if acquisition, ok := pendingLibraryFileAcquisitionFor(book); ok {
 		// A Read Book's new pushed file presents its failure ahead of the
 		// finished date, so its Retry has a reason beside it.
-		return acquisition.note()
+		return acquisition.note(now)
 	}
 	if book.WorkflowBucket() == domain.MyBookBucketRead && book.LatestCompletionAt != nil {
 		return "Finished " + myBooksCompletionDateLabel(book.LatestCompletionAt) + "."
 	}
 	if preparation, ok := classicalPreparationFor(book); ok {
-		return preparation.Label + "."
+		return preparation.note(now)
 	}
 	if acquisition, ok := epubAcquisitionFor(book); ok {
-		return acquisition.note()
+		return acquisition.note(now)
 	}
 	if book.AwaitingPreparation() {
 		return notPreparedYetNote
@@ -58,23 +59,23 @@ func myBookMarginEvidence(book domain.MyBook) string {
 	if book.Acquired == nil {
 		return ""
 	}
-	notes := myBookAnalysisMarginNotes(book)
+	notes := myBookAnalysisMarginNotes(book, now)
 	return strings.Join(notes, " ")
 }
 
 // myBookAnalysisMarginNotes describes the current analysis. It names the
 // re-analysis in flight first, then the published evidence it shadows.
-func myBookAnalysisMarginNotes(book domain.MyBook) []string {
+func myBookAnalysisMarginNotes(book domain.MyBook, now time.Time) []string {
 	classification := book.Classification()
 	var notes []string
-	if note := reanalysisMarginNote(classification); note != "" {
+	if note := reanalysisMarginNote(classification, now); note != "" {
 		notes = append(notes, note)
 	}
 	switch {
 	case classification.PublicationPending():
 		notes = append(notes, analysisPublicationPendingNote)
 	case classification.Phase == domain.PhaseAnalyzing:
-		notes = append(notes, "Analysis running.")
+		notes = append(notes, bookJobActivityNote("Analysis", classification.Job, now))
 	case classification.Phase == domain.PhaseFailed:
 		notes = append(notes, analysisFailureSentence(classification.FailureCode))
 	case classification.Phase == domain.PhaseCancelled:
@@ -116,15 +117,13 @@ func myBookCoverageMarginNote(book domain.MyBook) string {
 
 // reanalysisMarginNote names a newer run that a published analysis outlives.
 // The published analysis stays the evidence, so the note is secondary.
-func reanalysisMarginNote(classification domain.BookEvidenceClassification) string {
+func reanalysisMarginNote(classification domain.BookEvidenceClassification, now time.Time) string {
 	if !classification.ReAnalysisShadowed() {
 		return ""
 	}
 	switch classification.Run {
-	case domain.RunQueued:
-		return "Re-analysis queued."
-	case domain.RunRunning:
-		return "Re-analysis running."
+	case domain.RunQueued, domain.RunRunning:
+		return bookJobActivityNote("Re-analysis", classification.Job, now)
 	case domain.RunFailed:
 		if reason := analysisFailureReason(classification.FailureCode); reason != "" {
 			return "Re-analysis failed. " + reason
@@ -190,6 +189,8 @@ type MyBooksBrowseState struct {
 	// CurrentReading is the language's Current reading, pinned above the
 	// Books. It is set only on a full-page render.
 	CurrentReading *readingBookView
+	// Now is the time a queued or running job's elapsed time counts to.
+	Now time.Time
 }
 
 // myBooksFilteredURL is the one place the Reading page's search and filter

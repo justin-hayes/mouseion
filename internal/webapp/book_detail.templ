@@ -3,6 +3,7 @@ package webapp
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -27,7 +28,7 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 		@BookReadSpans(view.ReadSpans)
 		@BookLookups(view.Lookups)
 		@BookHighlights(view.Highlights)
-		@BookDetailActions(view.Book, csrf, view.CanExportAnalysis)
+		@BookDetailActions(view.Book, csrf, view.CanExportAnalysis, view.Now)
 		@BookBoosts(view, csrf)
 		if view.Words != nil {
 			@BookWords(*view.Words)
@@ -65,10 +66,10 @@ templ BookDetailSummary(book domain.MyBook, csrf string, pushed *domain.BookPush
 // BookDetailActions hosts the Book's analysis actions. They are the same
 // actions Reading offers, unchanged: retry, Analysis update and the checked
 // source-structure update, and the CoNLL-U download of the published analysis.
-templ BookDetailActions(book domain.MyBook, csrf string, canExport bool) {
+templ BookDetailActions(book domain.MyBook, csrf string, canExport bool, now time.Time) {
 	<section id="book-detail-analysis" class="reading-note" aria-labelledby="book-detail-analysis-heading">
 		<h2 id="book-detail-analysis-heading">Analysis</h2>
-		if evidence := myBookMarginEvidence(book); evidence != "" {
+		if evidence := myBookMarginEvidence(book, now); evidence != "" {
 			<p class="library-book__evidence">{ evidence }</p>
 			@MyBookEvidenceRecovery(book, csrf, bookDetailURL(book.Book.ID))
 		} else {

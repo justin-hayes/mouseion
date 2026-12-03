@@ -20,6 +20,9 @@ type EPUBAcquisitionStatus struct {
 	State JobLifecycleState
 	Stage BookPreparationStage
 	Code  BookPreparationCode
+	// Since is when the live job was queued, or when it started running. It
+	// is zero for a failure, or when persistence did not read it.
+	Since time.Time
 }
 
 // AcquisitionState is the learner-facing state of an EPUB acquisition. It names
@@ -57,6 +60,7 @@ type acquisitionEvidence struct {
 	evidence       BookEvidenceState
 	phase          AnalysisPhase
 	recovery       BookEvidenceRecovery
+	job            ActiveJob
 }
 
 // classifyEPUBAcquisition maps a durable failure onto the evidence state,
@@ -67,17 +71,18 @@ func classifyEPUBAcquisition(status *EPUBAcquisitionStatus) acquisitionEvidence 
 		return acquisitionEvidence{}
 	}
 	if status.State.Active() {
-		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionInProgress}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone}
+		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionInProgress}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone,
+			ActiveJob{Kind: BookJobEPUBAcquisition, State: status.State, Since: status.Since}}
 	}
 	switch status.Stage {
 	case BookPreparationStageEntry:
-		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionEntryMissing}, BookUnavailable, PhaseNotAnalyzed, RecoveryNone}
+		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionEntryMissing}, BookUnavailable, PhaseNotAnalyzed, RecoveryNone, ActiveJob{}}
 	case BookPreparationStageFetch:
 		state := AcquisitionFetchFailed
 		if status.Code == BookPreparationCodeLibraryFileMissing {
 			state = AcquisitionLibraryFileMissing
 		}
-		return acquisitionEvidence{AcquisitionClassification{State: state}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition}
+		return acquisitionEvidence{AcquisitionClassification{State: state}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition, ActiveJob{}}
 	case BookPreparationStageSource:
 		state := AcquisitionSourceRefused
 		switch status.Code {
@@ -88,9 +93,9 @@ func classifyEPUBAcquisition(status *EPUBAcquisitionStatus) acquisitionEvidence 
 		default:
 			// Every other source-stage code stays a refused source.
 		}
-		return acquisitionEvidence{AcquisitionClassification{State: state}, BookUnavailable, PhaseNotAnalyzed, RecoveryNone}
+		return acquisitionEvidence{AcquisitionClassification{State: state}, BookUnavailable, PhaseNotAnalyzed, RecoveryNone, ActiveJob{}}
 	case BookPreparationStageImport:
-		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionImportFailed}, BookUnavailable, PhaseFailed, RecoveryRetryAcquisition}
+		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionImportFailed}, BookUnavailable, PhaseFailed, RecoveryRetryAcquisition, ActiveJob{}}
 	case BookPreparationStageNone, BookPreparationStageCatalog, BookPreparationStageWithdrawn,
 		BookPreparationStageAnalysis, BookPreparationStageFinalize:
 		// Not an EPUB acquisition failure stage.
@@ -113,4 +118,13 @@ func (m MyBook) PendingLibraryFileAcquisition() (AcquisitionClassification, Book
 		return AcquisitionClassification{}, RecoveryNone
 	}
 	return acquisition.classification, acquisition.recovery
+}
+
+// PendingLibraryFileJob is the live acquisition job preparing the Book's
+// pending Library file, or no job.
+func (m MyBook) PendingLibraryFileJob() ActiveJob {
+	if !m.HasPendingLibraryFile {
+		return ActiveJob{}
+	}
+	return classifyEPUBAcquisition(m.EPUBAcquisition).job
 }

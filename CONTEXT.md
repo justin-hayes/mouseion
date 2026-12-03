@@ -611,6 +611,17 @@ completed, failed or cancelled), the stage it has reached, and, when it fails, a
 stable code.
 _Avoid_: job (the queue's unit, not the learner's), import, processing.
 
+**Taking longer than usual** (stuck threshold):
+A Book's analysis, EPUB acquisition or Classical preparation that has been
+running for at least its kind's stuck threshold, counted from when it started
+running: 20 minutes for analysis, 2 minutes for EPUB acquisition, 5 minutes for
+Classical preparation, each about twice its typical duration. Queued work never
+takes longer than usual, because every Book job queue has one worker and
+waiting behind another Book is normal. Reading presents it as a question beside
+the elapsed time and the typical duration, never as a failure.
+_Avoid_: stuck (as a settled verdict), hung, timed out (the job timeout is a
+separate, later limit).
+
 **EPUB preparation**:
 The Book preparation of a Book added from a Catalog entry: it acquires the
 entry's Catalog file, then analyzes it. EPUB acquisition is its first stage, not

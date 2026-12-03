@@ -43,7 +43,7 @@ const situations = [
     name: 're-analysis running over a published analysis',
     bookId: 'fixture-reanalysis-running',
     title: 'Neue Analyse läuft',
-    evidence: 'Re-analysis running. Coverage updating.',
+    evidence: /^Re-analysis running for 2\d min\. Taking longer than usual · Usually takes about 10 minutes\. Coverage updating\.$/,
     recovery: undefined,
     chooserDescription: undefined,
     chooserRetry: false,

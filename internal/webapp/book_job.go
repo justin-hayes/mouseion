@@ -1,0 +1,50 @@
+package webapp
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// bookJobTakingLongLabel names a running Book job past its kind's stuck
+// threshold.
+const bookJobTakingLongLabel = "Taking longer than usual"
+
+// bookJobActivityNote says how long the Book's job has been queued or running,
+// relative to now, and, once a running job reaches its kind's threshold, that
+// it is taking longer than usual and how long it usually takes. The subject
+// names the work, such as "Analysis". A job whose start was not read keeps the
+// plain state sentence.
+func bookJobActivityNote(subject string, job domain.ActiveJob, now time.Time) string {
+	state := "queued"
+	if job.Running() {
+		state = "running"
+	}
+	elapsed, known := job.Elapsed(now)
+	if !known {
+		return subject + " " + state + "."
+	}
+	note := fmt.Sprintf("%s %s for %s.", subject, state, bookJobElapsedLabel(elapsed))
+	if job.TakingLong(now) {
+		duration, _ := job.Kind.Duration()
+		note += " " + bookJobTakingLongLabel + " · Usually takes " + duration.Typical + "."
+	}
+	return note
+}
+
+// bookJobElapsedLabel is a relative duration in whole minutes: "under a
+// minute", "12 min", or "3 h 12 min".
+func bookJobElapsedLabel(elapsed time.Duration) string {
+	minutes := int(elapsed / time.Minute)
+	switch {
+	case minutes < 1:
+		return "under a minute"
+	case minutes < 60:
+		return fmt.Sprintf("%d min", minutes)
+	case minutes%60 == 0:
+		return fmt.Sprintf("%d h", minutes/60)
+	default:
+		return fmt.Sprintf("%d h %d min", minutes/60, minutes%60)
+	}
+}

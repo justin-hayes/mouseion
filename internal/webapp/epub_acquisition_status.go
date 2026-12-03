@@ -1,6 +1,10 @@
 package webapp
 
-import "github.com/justin-hayes/mouseion/internal/domain"
+import (
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
 
 // EPUB acquisition failure labels name the reason Reading shows. They never
 // carry a stable code or a raw error.
@@ -28,6 +32,8 @@ type epubAcquisitionView struct {
 	Recovery   string
 	Actionable bool
 	InProgress bool
+	// Job is the live acquisition job while InProgress.
+	Job domain.ActiveJob
 }
 
 // epubAcquisitionFor returns the Book's acquisition failure presentation, or
@@ -57,7 +63,7 @@ func pendingLibraryFileAcquisitionFor(book domain.MyBook) (epubAcquisitionView, 
 	if !acquisition.Applies() {
 		return epubAcquisitionView{}, false
 	}
-	return epubAcquisitionViewFor(domain.BookEvidenceClassification{Acquisition: acquisition, Recovery: recovery}), true
+	return epubAcquisitionViewFor(domain.BookEvidenceClassification{Acquisition: acquisition, Recovery: recovery, Job: book.PendingLibraryFileJob()}), true
 }
 
 // pendingLibraryFileRetry reports a Book whose pushed Library file failed to
@@ -68,8 +74,12 @@ func pendingLibraryFileRetry(book domain.MyBook) bool {
 }
 
 // note is the margin sentence the failure presents in Reading and Book detail.
-func (v epubAcquisitionView) note() string {
+// A live job also says how long it has been queued or running at now.
+func (v epubAcquisitionView) note(now time.Time) string {
 	if v.InProgress {
+		if v.Job.Active() {
+			return v.Label + ". " + bookJobActivityNote("Preparation", v.Job, now)
+		}
 		return v.Label + "."
 	}
 	return v.Label
@@ -87,6 +97,7 @@ func epubAcquisitionViewFor(classification domain.BookEvidenceClassification) ep
 	case domain.AcquisitionInProgress:
 		view.Label = epubAcquisitionInProgressLabel
 		view.InProgress = true
+		view.Job = classification.Job
 	case domain.AcquisitionEntryMissing:
 		view.Label = epubAcquisitionEntryMissingLabel
 	case domain.AcquisitionFetchFailed:

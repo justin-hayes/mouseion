@@ -112,6 +112,9 @@ func (s *PostgresStore) ListMyBooksWithEvidence(ctx context.Context, owner strin
 	if err := s.populateEPUBAcquisitionStatuses(ctx, owner, pointers); err != nil {
 		return nil, err
 	}
+	if err := s.populateAnalysisRunActivity(ctx, owner, pointers); err != nil {
+		return nil, err
+	}
 	return books, nil
 }
 
@@ -298,7 +301,7 @@ func (s *PostgresStore) collectMyBooksBrowsePage(ctx context.Context, owner, lan
 	if err := s.populateEPUBAcquisitionStatuses(ctx, owner, pointers); err != nil {
 		return err
 	}
-	return nil
+	return s.populateAnalysisRunActivity(ctx, owner, pointers)
 }
 
 // myBooksBrowseCounts is the collection size evidence around the page.
@@ -457,6 +460,9 @@ func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row
 		return domain.MyBook{}, err
 	}
 	if err := s.populateEPUBAcquisitionStatuses(ctx, owner, []*domain.MyBook{&page[0]}); err != nil {
+		return domain.MyBook{}, err
+	}
+	if err := s.populateAnalysisRunActivity(ctx, owner, []*domain.MyBook{&page[0]}); err != nil {
 		return domain.MyBook{}, err
 	}
 	return page[0], nil

@@ -43,6 +43,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	browse := myBooksBrowseState(request.query, activeLanguage, activeLanguageLabel, result)
 	browse.NeedsAction = request.needsAction
 	browse.MostReadable = request.mostReadable
+	browse.Now = h.now()
 	if err = h.loadLibraryBrowsingExtras(r.Context(), u.ID, books); err != nil {
 		h.renderMyBooksFailure(w, r, u)
 		return

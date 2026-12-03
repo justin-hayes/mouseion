@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-templ MyBookRow(csrf string, book domain.MyBook, returnTo string) {
+// MyBookRow is one Book in Reading. Now is the time a queued or running job's
+// elapsed time counts to.
+templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time) {
 	<li id={ myBookRowID(book.Book.ID) } class="library-book" aria-labelledby={ "book-title-" + book.Book.ID }>
 			<div class="library-book__identity-link">
 				@BookCoverMedia(book.Book.ID, myBookTitlePlate(book), book.Cover)
@@ -28,7 +31,7 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string) {
 			if status, needs := myBookNeedsAction(book); needs {
 				<p class="library-book__status" data-needs-action><strong>{ status }</strong></p>
 			}
-			if evidence := myBookMarginEvidence(book); evidence != "" {
+			if evidence := myBookMarginEvidence(book, now); evidence != "" {
 				<p class="library-book__evidence">{ evidence }</p>
 				@MyBookEvidenceRecovery(book, csrf, "")
 			}
@@ -155,7 +158,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 					<h2 id={ section.ID + "-heading" } class="library-section__heading">{ fmt.Sprintf("%s (%d)", section.Label, len(section.Books)) }</h2>
 					<ul class="library-books" role="list">
 						for _, book := range section.Books {
-							@MyBookRow(csrf, book, myBooksResultsURL(browse))
+							@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now)
 						}
 					</ul>
 				</section>
@@ -220,7 +223,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 				<h2 id="acquired-books-heading">Books</h2>
 				<ul class="library-books" role="list">
 					for _, book := range books {
-						@MyBookRow(csrf, book, readingPath(browse.Language))
+						@MyBookRow(csrf, book, readingPath(browse.Language), browse.Now)
 					}
 				</ul>
 			</section>

@@ -211,6 +211,21 @@ const (
 	reAnalysisFailedBookID   = "fixture-reanalysis-failed"
 )
 
+// startRunningFixtureJobs dates the running fixture analyses from the server's
+// start, so Reading shows how long each has run: the first-time analysis well
+// under its threshold, the re-analysis past it.
+func (s *Store) startRunningFixtureJobs(now time.Time) {
+	since := map[string]time.Time{
+		"fixture-running":       now.Add(-12 * time.Minute),
+		reAnalysisRunningBookID: now.Add(-25 * time.Minute),
+	}
+	for i := range s.books {
+		if at, ok := since[s.books[i].Source.ID]; ok {
+			s.books[i].Signals.RunSince = at
+		}
+	}
+}
+
 func NewStore() *Store {
 	initialActiveLanguage := "de"
 	store := &Store{
@@ -281,6 +296,7 @@ func NewStore() *Store {
 		lemmaOccurrences:         fixtureCannedLemmaOccurrences(),
 		classicalDefinitions:     fixtureClassicalDefinitionsByKey(),
 	}
+	store.startRunningFixtureJobs(time.Now())
 	// Their entries stay browsable and offer Add.
 	store.removedBooks[fixtureBookKey(OwnerID, catalogueRestoreBookID)] = struct{}{}
 	store.removedBooks[fixtureBookKey(OwnerID, catalogueRestoreSecond)] = struct{}{}

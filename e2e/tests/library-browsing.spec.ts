@@ -27,7 +27,7 @@ test.describe('Reading collection browsing', () => {
     await expect(analyzedRow.locator('.library-book__evidence')).not.toContainText('Deck');
     await expect(analyzedRow.locator('.library-book__membership')).toContainText('Started');
     await expect(page.locator('#book-row-fixture-failed .library-book__evidence')).not.toContainText('Deck');
-    await expect(page.locator('#book-row-fixture-running .library-book__evidence')).toHaveText('Analysis running.');
+    await expect(page.locator('#book-row-fixture-running .library-book__evidence')).toHaveText(/^Analysis running for 1[2-9] min\.$/);
     const unavailableRow = page.locator('#book-row-fixture-route-unavailable');
     await expect(unavailableRow.locator('.library-book__evidence')).toHaveText('Content unavailable.');
     await expect(unavailableRow.getByRole('button', { name: 'Retry acquisition' })).toBeVisible();

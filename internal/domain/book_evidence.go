@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 // ContentSignal reports whether a Book has the acquired content that analysis
 // and Reading need. Persistence derives it from the source row.
 type ContentSignal string
@@ -66,6 +68,10 @@ type AnalysisSignals struct {
 	Content   ContentSignal
 	Published PublishedAnalysisSignal
 	LatestRun LatestRunSignal
+	// RunSince is when the latest run was queued, or when it started running.
+	// It is zero when the run is not queued or running, or when persistence did
+	// not read it.
+	RunSince time.Time
 	// FailureCode is the stable analysis failure code recorded on the latest
 	// run or its attempt. It is empty for a run that failed before codes were
 	// recorded, and presentation falls back to a generic sentence.
@@ -165,6 +171,9 @@ type BookEvidenceClassification struct {
 	Acquisition AcquisitionClassification
 	// Update is the Analysis update offer, which is independent of Evidence.
 	Update AnalysisUpdateOffer
+	// Job is the Book's queued or running job: its Classical preparation or
+	// EPUB acquisition while that applies, otherwise its latest analysis run.
+	Job ActiveJob
 }
 
 // PublicationPending reports a completed analysis run whose result is not yet
@@ -231,16 +240,19 @@ func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string)
 	phase := evidencePhase
 	evidence := evidenceState(content, evidencePhase)
 	recovery := recoveryAction(content, signals, evidencePhase)
+	job := analysisJob(signals)
 	preparation := classifyPreparation(signals.ClassicalPreparation)
 	acquisition := classifyEPUBAcquisition(signals.EPUBAcquisition)
 	if preparation.classification.Applies() && !analysisInEffect(evidencePhase, runOrNone(signals.LatestRun)) {
 		evidence = preparation.evidence
 		phase = preparation.phase
 		recovery = preparation.recovery
+		job = preparation.job
 	} else if acquisition.classification.Applies() && !analysisInEffect(evidencePhase, runOrNone(signals.LatestRun)) {
 		evidence = acquisition.evidence
 		phase = acquisition.phase
 		recovery = acquisition.recovery
+		job = acquisition.job
 	} else {
 		// A failure never applies beside an analysis in effect, and an empty
 		// status never presents a preparation or acquisition state.
@@ -258,7 +270,20 @@ func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string)
 		Preparation: preparation.classification,
 		Acquisition: acquisition.classification,
 		Update:      analysisUpdateOffer(content, signals, toRead),
+		Job:         job,
 	}
+}
+
+// analysisJob is the latest analysis run while it is queued or running.
+func analysisJob(signals AnalysisSignals) ActiveJob {
+	switch signals.LatestRun {
+	case RunQueued:
+		return ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleQueued, Since: signals.RunSince}
+	case RunRunning:
+		return ActiveJob{Kind: BookJobAnalysis, State: JobLifecycleRunning, Since: signals.RunSince}
+	case RunNone, RunPublicationPending, RunPublicationFailed, RunFailed, RunCancelled, RunCompleted:
+	}
+	return ActiveJob{}
 }
 
 // preparationEvidence is the classification fragment a preparation state
@@ -268,6 +293,7 @@ type preparationEvidence struct {
 	evidence       BookEvidenceState
 	phase          AnalysisPhase
 	recovery       BookEvidenceRecovery
+	job            ActiveJob
 }
 
 // classifyPreparation maps durable classical preparation evidence onto the
@@ -278,32 +304,34 @@ func classifyPreparation(status *ClassicalPreparationStatus) preparationEvidence
 		return preparationEvidence{}
 	}
 	if status.Withdrawn {
-		return preparationEvidence{PreparationClassification{State: PreparationWithdrawn}, BookUnavailable, PhaseFailed, RecoveryNone}
+		return preparationEvidence{PreparationClassification{State: PreparationWithdrawn}, BookUnavailable, PhaseFailed, RecoveryNone, ActiveJob{}}
 	}
 	switch status.State {
 	case ClassicalPreparationQueued:
-		return preparationEvidence{PreparationClassification{State: PreparationQueued}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone}
+		return preparationEvidence{PreparationClassification{State: PreparationQueued}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone,
+			ActiveJob{Kind: BookJobClassicalPreparation, State: JobLifecycleQueued, Since: status.Since}}
 	case ClassicalPreparationRunning:
-		return preparationEvidence{PreparationClassification{State: PreparationRunning}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone}
+		return preparationEvidence{PreparationClassification{State: PreparationRunning}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone,
+			ActiveJob{Kind: BookJobClassicalPreparation, State: JobLifecycleRunning, Since: status.Since}}
 	case "":
 	}
 	switch status.Stage {
 	case BookPreparationStageFetch:
-		return preparationEvidence{PreparationClassification{State: PreparationFetchFailed}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition}
+		return preparationEvidence{PreparationClassification{State: PreparationFetchFailed}, BookUnavailable, PhaseNotAnalyzed, RecoveryRetryAcquisition, ActiveJob{}}
 	case BookPreparationStageImport:
-		return preparationEvidence{PreparationClassification{State: PreparationImportFailed}, BookAcquiredUnassessed, PhaseFailed, RecoveryRetryAnalysis}
+		return preparationEvidence{PreparationClassification{State: PreparationImportFailed}, BookAcquiredUnassessed, PhaseFailed, RecoveryRetryAnalysis, ActiveJob{}}
 	case BookPreparationStageSource:
-		return preparationEvidence{PreparationClassification{State: PreparationSourceRefused}, BookAcquiredUnassessed, PhaseFailed, RecoveryNone}
+		return preparationEvidence{PreparationClassification{State: PreparationSourceRefused}, BookAcquiredUnassessed, PhaseFailed, RecoveryNone, ActiveJob{}}
 	case BookPreparationStageWithdrawn:
-		return preparationEvidence{PreparationClassification{State: PreparationWithdrawn}, BookUnavailable, PhaseFailed, RecoveryNone}
+		return preparationEvidence{PreparationClassification{State: PreparationWithdrawn}, BookUnavailable, PhaseFailed, RecoveryNone, ActiveJob{}}
 	case BookPreparationStageCatalog:
-		return preparationEvidence{PreparationClassification{State: PreparationCatalogUnavailable}, BookUnavailable, PhaseNotAnalyzed, RecoveryNone}
+		return preparationEvidence{PreparationClassification{State: PreparationCatalogUnavailable}, BookUnavailable, PhaseNotAnalyzed, RecoveryNone, ActiveJob{}}
 	case BookPreparationStageNone, BookPreparationStageEntry, BookPreparationStageAnalysis,
 		BookPreparationStageFinalize:
 		// Not a Classical preparation failure stage.
 	}
 	if status.Cleared {
-		return preparationEvidence{PreparationClassification{State: PreparationCleared}, BookAcquiredUnassessed, PhaseNotAnalyzed, RecoveryRetryPreparation}
+		return preparationEvidence{PreparationClassification{State: PreparationCleared}, BookAcquiredUnassessed, PhaseNotAnalyzed, RecoveryRetryPreparation, ActiveJob{}}
 	}
 	return preparationEvidence{}
 }

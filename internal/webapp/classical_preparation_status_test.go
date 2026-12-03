@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -28,8 +29,8 @@ func TestClassicalPreparationLearnerStates(t *testing.T) {
 		action     bool
 		inProgress bool
 	}{
-		{name: "queued", status: domain.ClassicalPreparationStatus{State: domain.ClassicalPreparationQueued, CurrentRevision: 1}, label: classicalAnalysisIncompleteLabel, margin: "Analysis incomplete.", inProgress: true},
-		{name: "running", status: domain.ClassicalPreparationStatus{State: domain.ClassicalPreparationRunning, CurrentRevision: 1}, label: classicalAnalysisIncompleteLabel, margin: "Analysis incomplete.", inProgress: true},
+		{name: "queued", status: domain.ClassicalPreparationStatus{State: domain.ClassicalPreparationQueued, CurrentRevision: 1}, label: classicalAnalysisIncompleteLabel, margin: "Analysis incomplete. Preparation queued.", inProgress: true},
+		{name: "running", status: domain.ClassicalPreparationStatus{State: domain.ClassicalPreparationRunning, CurrentRevision: 1}, label: classicalAnalysisIncompleteLabel, margin: "Analysis incomplete. Preparation running.", inProgress: true},
 		{name: "fetch", status: domain.ClassicalPreparationStatus{Stage: domain.BookPreparationStageFetch, CurrentRevision: 1}, label: classicalAssessmentUnavailable, recovery: classicalRetryAcquisitionLabel, margin: "Assessment unavailable.", action: true},
 		{name: "import", status: domain.ClassicalPreparationStatus{Stage: domain.BookPreparationStageImport, CurrentRevision: 1}, label: classicalAnalysisFailedLabel, recovery: classicalRetryAnalysisLabel, margin: "Analysis failed.", action: true},
 		{name: "source", status: domain.ClassicalPreparationStatus{Stage: domain.BookPreparationStageSource, CurrentRevision: 1}, label: classicalSourceMismatchLabel, margin: "Source doesn't match its reviewed definition."},
@@ -46,7 +47,7 @@ func TestClassicalPreparationLearnerStates(t *testing.T) {
 			assert.Equal(t, tt.recovery, view.Recovery)
 			assert.Equal(t, tt.action, view.Actionable)
 			assert.Equal(t, tt.inProgress, view.InProgress)
-			assert.Equal(t, tt.margin, myBookMarginEvidence(book))
+			assert.Equal(t, tt.margin, myBookMarginEvidence(book, time.Time{}))
 			assert.Equal(t, tt.recovery, myBookEvidenceRecovery(book))
 			if view.Actionable {
 				assert.Equal(t, "/reading/books/greek/reanalyze", myBookEvidenceRecoveryURL(book))

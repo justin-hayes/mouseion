@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -21,7 +22,7 @@ func TestPublicationPendingHasOnePresentationOnEverySurface(t *testing.T) {
 			source := domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "book", OwnerID: "owner", Language: "de", MediaType: "application/epub+zip", ContentRevisionID: "revision", ContentSnapshotID: "snapshot"}, AnalysisRunID: "run", Signals: signals}
 			book := domain.MyBook{Book: domain.Book{ID: "book", OwnerID: "owner", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead, Acquired: &source}
 
-			assert.Equal(t, "Analysis in progress.", myBookMarginEvidence(book))
+			assert.Equal(t, "Analysis in progress.", myBookMarginEvidence(book, time.Time{}))
 			assert.Empty(t, myBookEvidenceRecovery(book))
 		})
 	}

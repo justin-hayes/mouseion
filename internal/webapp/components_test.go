@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/a-h/templ"
 	"github.com/justin-hayes/mouseion/internal/classical"
@@ -322,7 +323,7 @@ func TestTitlePlateAppearsOnCatalogMyBooksAndReading(t *testing.T) {
 		},
 		{
 			name: "Reading row",
-			html: renderPattern(t, MyBookRow("csrf", book, ""), ""),
+			html: renderPattern(t, MyBookRow("csrf", book, "", time.Time{}), ""),
 			want: []string{`class="title-plate__title">Iliad</span>`, `class="title-plate__greek" lang="grc">Ἰλιάς</span>`, `class="title-plate__author">Homer</span>`},
 		},
 		{
