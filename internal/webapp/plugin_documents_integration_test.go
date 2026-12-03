@@ -86,7 +86,7 @@ func TestKoreaderBatchLinksADocumentOneBookCarriesAutomatically(t *testing.T) {
 	assert.NotContains(t, s.devicesPage(t, s.aliceCookies), `data-unlinked-document="`+lookupsDigest+`"`)
 	detail := s.aliceDetail(t, "")
 	assert.Contains(t, detail, "linked automatically")
-	assert.Contains(t, detail, "<strong>Gelehrten</strong>")
+	assert.Contains(t, detail, "<mark>Gelehrten</mark>")
 	assert.Contains(t, detail, "No position yet", "nothing was pushed, so no position is invented")
 }
 
@@ -103,7 +103,7 @@ func TestLinkingAPluginOnlyDocumentBringsItsLookupsOntoTheBook(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, link.Code, link.Body.String())
 	detail := s.aliceDetail(t, "")
 	assert.Contains(t, detail, "linked by you")
-	assert.Contains(t, detail, "<strong>Gelehrten</strong>")
+	assert.Contains(t, detail, "<mark>Gelehrten</mark>")
 	assert.Contains(t, detail, "No position yet")
 	assert.NotContains(t, s.devicesPage(t, cookies), `data-unlinked-document="`+lookupsDigest+`"`)
 }

@@ -136,10 +136,10 @@ func TestPageVisitsRegisterTheDocumentAsUnlinkedWithoutStoringItsTitle(t *testin
 func TestReadingTimeAppearsOnBookDetailThroughAnAutomaticLink(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
-	assert.NotContains(t, s.aliceDetail(t, ""), "Reading time", "a Book with none shows no section")
+	assert.NotContains(t, s.aliceDetail(t, ""), `id="book-detail-reading-time"`, "a Book with none shows no section")
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 3600), visit(lookupsDigest, 2, 1790004000, 1500)))
 	require.Equal(t, http.StatusOK, status, body)
-	assert.NotContains(t, s.aliceDetail(t, ""), "Reading time", "unlinked visits belong to no Book")
+	assert.NotContains(t, s.aliceDetail(t, ""), `id="book-detail-reading-time"`, "unlinked visits belong to no Book")
 
 	s.carryAndPush(t)
 
@@ -277,7 +277,7 @@ func TestReadingDaysAreListedAndPagedOnBookDetail(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, body)
 
 	first := s.aliceDetail(t, "")
-	assert.Contains(t, first, `<strong data-reading-days-count>12</strong>`)
+	assert.Contains(t, first, `<span data-reading-days-count>12</span>`)
 	assert.Equal(t, bookReadingDaysPageSize, strings.Count(first, "data-reading-day>"))
 	assert.Contains(t, first, "Next")
 

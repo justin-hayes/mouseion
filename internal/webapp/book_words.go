@@ -1,9 +1,9 @@
 package webapp
 
 import (
+	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -26,6 +26,7 @@ const (
 	bookWordsChanged        bookWordsProblem = "changed"
 	bookWordsPageMalformed  bookWordsProblem = "page_malformed"
 	bookWordsPageOutOfRange bookWordsProblem = "page_out_of_range"
+	bookWordsStateMalformed bookWordsProblem = "state_malformed"
 )
 
 // bookWordState is where a word stands in Study (ADR 0136 §3). Mature is the
@@ -60,8 +61,11 @@ type bookWordsView struct {
 	BookID   string
 	Language string
 	// CSRF guards the Restore form of a Discarded word.
-	CSRF          string
-	Prefix        string
+	CSRF   string
+	Prefix string
+	// State is the applied Study state filter as its query value, empty for
+	// every state.
+	State         string
 	Query         domain.VocabularyBrowseQuery
 	Page          domain.VocabularyBrowsePage
 	Rows          []bookWordRow
@@ -74,6 +78,16 @@ type bookWordsView struct {
 	FocusRowFound bool
 }
 
+// Filter is the list's applied filters.
+func (v bookWordsView) Filter() bookWordsFilter {
+	return bookWordsFilter{Prefix: v.Prefix, State: v.State}
+}
+
+// Filtered reports whether a prefix or a Study state narrows the list.
+func (v bookWordsView) Filtered() bool {
+	return v.Prefix != "" || v.State != ""
+}
+
 // FocusRowMissing is true only when a restore named a row the page lacks.
 func (v bookWordsView) FocusRowMissing() bool {
 	return v.FocusRow != "" && !v.FocusRowFound
@@ -82,7 +96,7 @@ func (v bookWordsView) FocusRowMissing() bool {
 // rowOrigin is the Concordance origin for one word of the list.
 func (v bookWordsView) rowOrigin(row domain.VocabularyBrowseRow) browseOrigin {
 	return browseOrigin{
-		BookID: v.BookID, Prefix: v.Prefix,
+		BookID: v.BookID, Prefix: v.Prefix, State: v.State,
 		Page: v.Page.Page, Revision: v.Page.CorpusRevision, Row: browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator),
 	}
 }
@@ -102,6 +116,45 @@ func bookWordStateOf(row domain.VocabularyBrowseRow) bookWordState {
 	return bookWordNotIntroduced
 }
 
+// bookWordStateOption is one choice of the word list's Study state filter: its
+// query value and its label.
+type bookWordStateOption struct {
+	Value string
+	Label string
+}
+
+// bookWordStateOptions are the Study state filter's choices in the order the
+// filter lists them; the empty value keeps every word.
+var bookWordStateOptions = []bookWordStateOption{
+	{Value: "", Label: "All states"},
+	{Value: string(domain.VocabularyStudyNotIntroduced), Label: string(bookWordNotIntroduced)},
+	{Value: string(domain.VocabularyStudyInStudy), Label: string(bookWordInStudy)},
+	{Value: string(domain.VocabularyStudyMature), Label: string(bookWordMature)},
+	{Value: string(domain.VocabularyStudyDiscarded), Label: string(bookWordDiscarded)},
+}
+
+// bookWordStateFilterOf reads the state query value. Only an empty value or
+// one of the filter's own values is valid; anything else is a malformed link,
+// never silently widened to every state.
+func bookWordStateFilterOf(value string) (domain.VocabularyStudyState, bool) {
+	for _, option := range bookWordStateOptions {
+		if option.Value == value {
+			return domain.VocabularyStudyState(value), true
+		}
+	}
+	return "", false
+}
+
+// bookWordStateLabel is the label of a valid state filter value.
+func bookWordStateLabel(value string) string {
+	for _, option := range bookWordStateOptions {
+		if option.Value == value {
+			return option.Label
+		}
+	}
+	return value
+}
+
 // vocabularyBrowseRowLemma is the learner-facing form of a word. An imported
 // classical identity shows its citation headword, never the stored canonical
 // key; every other identity shows the language-formatted lemma.
@@ -110,10 +163,6 @@ func vocabularyBrowseRowLemma(language string, row domain.VocabularyBrowseRow) s
 		return row.Headword
 	}
 	return lemmadisplay.Format(language, row.CanonicalLemma, row.UPOS)
-}
-
-func vocabularyBrowseOccurrenceCounts(row domain.VocabularyBrowseRow) string {
-	return fmt.Sprintf("In this Book: %d; Across analyzed books: %d", row.OccurrenceCount, row.AcrossBooksOccurrenceCount)
 }
 
 func vocabularyBrowseErrorStatus(err error, ctx context.Context) int {
@@ -165,13 +214,16 @@ func (h *Handler) loadBookWords(ctx context.Context, r *http.Request, owner, lan
 // parseBookWordsRequest builds the word-list request from the page query and
 // rejects a malformed page number.
 func parseBookWordsRequest(values url.Values, language, bookID string) (bookWordsView, bookWordsProblem, int) {
-	view := bookWordsView{BookID: bookID, Language: language, Prefix: values.Get("q"), RequestedPage: values.Get("page")}
+	view := bookWordsView{BookID: bookID, Language: language, Prefix: values.Get("q"), State: values.Get("state"), RequestedPage: values.Get("page")}
+	state, ok := bookWordStateFilterOf(view.State)
 	view.Query = domain.VocabularyBrowseQuery{
 		Language: language, Prefix: view.Prefix, CurrentBookID: bookID, ReadingBookID: bookID,
-		// The list is always the Book's complete identity set in frequency order.
-		// Study state, not an accounting filter, tells the learner where each word
-		// stands.
-		Sort: "occurrences", Page: 1, Revision: values.Get("rev"),
+		// The list is the Book's complete identity set in frequency order; the
+		// learner may narrow it to one Study state.
+		Sort: "occurrences", Page: 1, Revision: values.Get("rev"), StudyState: state,
+	}
+	if !ok {
+		return view, bookWordsStateMalformed, http.StatusBadRequest
 	}
 	if view.RequestedPage != "" {
 		page, err := strconv.Atoi(view.RequestedPage)
@@ -257,11 +309,22 @@ func bookActionPath(r *http.Request, bookID string) string {
 	return readingPagePath(r.Context())
 }
 
-// bookWordsURL is the Book detail page at one page and prefix of its word list.
-func bookWordsURL(bookID string, page int, prefix, revision, row string) string {
+// bookWordsFilter is the word list's applied filters: the canonical-lemma
+// prefix and the Study state, empty for every state.
+type bookWordsFilter struct {
+	Prefix string
+	State  string
+}
+
+// bookWordsURL is the Book detail page at one page of its word list under the
+// filter.
+func bookWordsURL(bookID string, filter bookWordsFilter, page int, revision, row string) string {
 	values := url.Values{}
-	if prefix != "" {
-		values.Set("q", prefix)
+	if filter.Prefix != "" {
+		values.Set("q", filter.Prefix)
+	}
+	if filter.State != "" {
+		values.Set("state", filter.State)
 	}
 	if revision != "" {
 		values.Set("rev", revision)
@@ -279,23 +342,30 @@ func bookWordsURL(bookID string, page int, prefix, revision, row string) string 
 	return location
 }
 
-func bookWordsPageURL(page int, browse domain.VocabularyBrowsePage, query string) string {
-	return bookWordsURL(browse.CurrentBookID, page, query, browse.CorpusRevision, "")
+// bookWordsPageURL is another page of the same filtered list at the loaded
+// evidence revision.
+func bookWordsPageURL(page int, view bookWordsView) string {
+	return bookWordsURL(cmp.Or(view.Page.CurrentBookID, view.BookID), view.Filter(), page, view.Page.CorpusRevision, "")
 }
 
-// bookWordsRefreshURL re-checks count readiness for the same prefix and page.
+// bookWordsRefreshURL re-checks count readiness for the same filter and page.
 // It is a plain link: it never requeues work.
 func bookWordsRefreshURL(view bookWordsView) string {
-	return bookWordsURL(view.BookID, view.Query.Page, view.Prefix, "", "")
+	return bookWordsURL(view.BookID, view.Filter(), view.Query.Page, "", "")
 }
 
 // bookWordsClearPrefixURL drops only the prefix.
 func bookWordsClearPrefixURL(view bookWordsView) string {
-	return bookWordsURL(view.BookID, 1, "", "", "")
+	return bookWordsURL(view.BookID, bookWordsFilter{State: view.State}, 1, "", "")
+}
+
+// bookWordsAllStatesURL drops only the Study state filter.
+func bookWordsAllStatesURL(view bookWordsView) string {
+	return bookWordsURL(view.BookID, bookWordsFilter{Prefix: view.Prefix}, 1, "", "")
 }
 
 // bookWordsFirstPageURL restarts the list at its first page, dropping any stale
 // revision or page.
 func bookWordsFirstPageURL(view bookWordsView) string {
-	return bookWordsURL(view.BookID, 1, view.Prefix, "", "")
+	return bookWordsURL(view.BookID, view.Filter(), 1, "", "")
 }

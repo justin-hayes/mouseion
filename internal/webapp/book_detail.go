@@ -41,6 +41,8 @@ type bookDetailView struct {
 	// ReadSpans is the Book's unplaced Read spans, by reason; empty when every
 	// span is placed.
 	ReadSpans bookReadSpansView
+	// FeedHint is what the page says about reading the Book in KOReader.
+	FeedHint bookFeedHint
 	// Now is the time a device position's age and a job's running time count
 	// to.
 	Now time.Time
@@ -86,6 +88,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	view.ReadingTime = h.loadBookReadingTime(r, owner.ID, detail.Book.ID)
 	view.ReadingShare = h.loadBookReadingShare(r, owner.ID, detail.Book.ID)
 	view.ReadSpans = h.loadBookReadSpans(r, owner.ID, detail.Book.ID)
+	view.FeedHint = h.loadBookFeedHint(r, owner.ID, detail)
 	status := http.StatusOK
 	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)

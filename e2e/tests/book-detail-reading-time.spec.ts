@@ -16,8 +16,10 @@ test('Book detail shows the Book Reading time as hours and minutes', async ({ pa
 
   const section = page.locator('#book-detail-reading-time');
   await expect(section.getByRole('heading', { name: 'Reading time', exact: true })).toBeVisible();
-  await expect(section.locator('time[data-reading-time-total]')).toHaveText('1 h 35 min');
-  await expect(section.locator('time[data-reading-time-total]')).toHaveAttribute('datetime', 'PT1H35M0S');
+  // The total is a key figure.
+  const figures = page.getByRole('region', { name: 'Key figures' });
+  await expect(figures.locator('time[data-reading-time-total]')).toHaveText('1 h 35 min');
+  await expect(figures.locator('time[data-reading-time-total]')).toHaveAttribute('datetime', 'PT1H35M0S');
   await expectNoPageOverflow(page, 'Reading time fits the viewport');
 });
 
@@ -26,7 +28,7 @@ test('Book detail lists the Book Reading days, newest first', async ({ page }) =
   await page.goto(detail);
 
   const section = page.locator('#book-detail-reading-time');
-  await expect(section.locator('[data-reading-days-count]')).toHaveText('2');
+  await expect(page.getByRole('region', { name: 'Key figures' }).locator('[data-reading-days-count]')).toHaveText('2');
   await expect(section.locator('time[data-reading-days-last]')).toHaveAttribute('datetime', '2026-03-02');
   await expect(section.locator('time[data-reading-days-last]')).toHaveText('March 2, 2026');
   const days = section.locator('[data-reading-day]');

@@ -391,7 +391,9 @@ func TestVocabularyBrowseRendersScopedAndAcrossBookCountsAndDisplayLemma(t *test
 	}
 	html := renderBookWords(t, "de", page, "")
 	for _, want := range []string{
-		"Occurrence counts", "In this Book: 2; Across analyzed books: 5", "In this Book: 3; Across analyzed books: 3",
+		">In this book</th>", ">All books</th>",
+		`<span class="book-word__count-label">In this book: </span>2<`, `<span class="book-word__count-label">All books: </span>5<`,
+		`<span class="book-word__count-label">In this book: </span>3<`, `<span class="book-word__count-label">All books: </span>3<`,
 		">Haus</a>", ">gehen</a>",
 	} {
 		assert.Contains(t, html, want)
@@ -404,8 +406,8 @@ func TestVocabularyBrowseRendersScopedAndAcrossBookCountsAndDisplayLemma(t *test
 func TestVocabularyBrowsePagerPreservesPrefixReadingScopeAndRevision(t *testing.T) {
 	t.Parallel()
 	page := domain.VocabularyBrowsePage{Page: 2, Total: 51, CurrentBookID: "current-book", ReadingBookID: "current-book", SelectedBooks: []string{"book-1", "book-2"}, SelectedUPOS: []string{"NOUN"}, Sort: "occurrences", CorpusRevision: "revision-1"}
-	url := bookWordsPageURL(3, page, "Haus")
-	for _, value := range []string{"q=Haus", "/books/current-book", "page=3", "rev=revision-1"} {
+	url := bookWordsPageURL(3, bookWordsView{BookID: "current-book", Prefix: "Haus", State: "mature", Page: page})
+	for _, value := range []string{"q=Haus", "state=mature", "/books/current-book", "page=3", "rev=revision-1"} {
 		assert.Contains(t, url, value)
 	}
 	for _, obsolete := range []string{"book=", "pos=", "known=", "reserved=", "sort=", "all=", "reading="} {
@@ -416,7 +418,7 @@ func TestVocabularyBrowsePagerPreservesPrefixReadingScopeAndRevision(t *testing.
 func TestVocabularyBrowseRestartDropsOldRevisionAndObsoleteControls(t *testing.T) {
 	t.Parallel()
 	page := domain.VocabularyBrowsePage{CurrentBookID: "book-1", ReadingBookID: "book-1", SelectedBooks: []string{"book-1"}, SelectedUPOS: []string{"NOUN"}, Sort: "books"}
-	url := bookWordsPageURL(1, page, "Haus")
+	url := bookWordsPageURL(1, bookWordsView{BookID: "book-1", Prefix: "Haus", Page: page})
 	for _, value := range []string{"q=Haus", "/books/book-1"} {
 		assert.Contains(t, url, value)
 	}

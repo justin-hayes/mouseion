@@ -320,20 +320,20 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(page.locator('body')).toHaveClass('reading-shell');
     await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
-    await expect(page.getByRole('searchbox', { name: 'Canonical lemma prefix' })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: 'Lemma starts with' })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Words by Study state' })).toBeVisible();
     await expectNoPageOverflow(page);
-    const firstResult = page.getByRole('row').nth(1);
+    const firstResult = page.locator('tr[data-book-word]').first();
     const firstResultSize = await firstResult.boundingBox();
     expect(firstResultSize).not.toBeNull();
     expect(firstResultSize!.height).toBeGreaterThanOrEqual(44);
-    expect(await textContrast(page.locator('.vocabulary-filter button'))).toBeGreaterThanOrEqual(4.5);
+    expect(await textContrast(page.locator('.book-words__filter button'))).toBeGreaterThanOrEqual(4.5);
     expect(await textContrast(page.locator('#vocabulary-prefix'))).toBeGreaterThanOrEqual(4.5);
 
     const addFirstResult = firstResult.getByRole('button', { name: 'Select', exact: true });
     if (await addFirstResult.count()) await addFirstResult.click();
 
-    const browseControls = page.locator('.vocabulary-filter input[type="search"], .vocabulary-filter button, #vocabulary-browse-results td button, #vocabulary-browse-results tbody th a');
+    const browseControls = page.locator('.book-words__filter input[type="search"], .book-words__filter select, .book-words__filter button, #vocabulary-browse-results td button, #vocabulary-browse-results tbody th a, #vocabulary-browse-results tbody summary');
     const browseBoxes = await browseControls.evaluateAll((nodes) => nodes.map((node) => {
       const box = node.getBoundingClientRect();
       return { width: box.width, height: box.height, text: node.textContent?.trim() };
@@ -354,14 +354,18 @@ test.describe('responsive and theme regression coverage', () => {
       expect(box.height, box.text).toBeGreaterThanOrEqual(44);
     }
 
-    const tableRegion = page.locator('.table-region');
+    // At this width the table is a list of one-line rows, so nothing scrolls sideways.
+    const tableRegion = page.locator('.book-words__table-region');
     await expect(tableRegion).toBeVisible();
+    expect(await tableRegion.evaluate((node) => getComputedStyle(node).overflowX)).toBe('visible');
+    await page.setViewportSize({ width: 1280, height: 812 });
     expect(await tableRegion.evaluate((node) => getComputedStyle(node).overflowX)).toBe('auto');
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.locator('#vocabulary-prefix').focus();
     expect(await page.locator('#vocabulary-prefix').evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
 
     await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'dark'));
-    await expect.poll(() => textContrast(page.locator('.vocabulary-filter button'))).toBeGreaterThanOrEqual(4.5);
+    await expect.poll(() => textContrast(page.locator('.book-words__filter button'))).toBeGreaterThanOrEqual(4.5);
     await expect.poll(() => textContrast(page.locator('#vocabulary-prefix'))).toBeGreaterThanOrEqual(4.5);
     expect(await page.locator('#vocabulary-prefix').evaluate(renderedTextContrast, true)).toBeGreaterThanOrEqual(3);
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
@@ -846,17 +850,17 @@ test.describe('responsive and theme regression coverage', () => {
     await signIn(page);
     await page.goto('/books/fixture-book');
 
-    const cards = page.locator('.journey-book');
-    const thumbnails = cards.locator('.journey-book__cover');
+    const cards = page.locator('.book-hero');
+    const thumbnails = cards.locator('.book-hero__cover');
     await expect(thumbnails).toHaveCount(await cards.count());
-    await expect(page.locator('#book-detail-summary .journey-book__cover img')).toHaveAttribute('alt', '');
-    await expect(page.locator('#book-detail-summary .journey-book__cover img')).toHaveAttribute('src', '/books/fixture-book/cover');
-    await expect(page.locator('#book-detail-summary .journey-book__cover img')).toBeVisible();
-    await expect(page.locator('.journey-book__cover a, .journey-book__cover button, .journey-book__cover summary')).toHaveCount(0);
+    await expect(page.locator('#book-detail-summary .book-hero__cover img')).toHaveAttribute('alt', '');
+    await expect(page.locator('#book-detail-summary .book-hero__cover img')).toHaveAttribute('src', '/books/fixture-book/cover');
+    await expect(page.locator('#book-detail-summary .book-hero__cover img')).toBeVisible();
+    await expect(page.locator('.book-hero__cover a, .book-hero__cover button, .book-hero__cover summary')).toHaveCount(0);
 
     const layout = await thumbnails.evaluateAll((nodes) => nodes.map((node) => {
       const box = node.getBoundingClientRect();
-      const card = node.closest('.journey-book')?.getBoundingClientRect();
+      const card = node.closest('.book-hero')?.getBoundingClientRect();
       return { width: box.width, height: box.height, right: box.right, cardRight: card?.right ?? 0 };
     }));
     for (const item of layout) {
@@ -871,7 +875,7 @@ test.describe('responsive and theme regression coverage', () => {
     await signIn(page);
     await page.goto('/books/fixture-book');
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
-    await expect(page.getByRole('heading', { level: 2, name: 'Der lange Weg nach Hause' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Der lange Weg nach Hause' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Other To Read books', exact: true })).toHaveCount(0);
     await expect(page.locator('#book-detail-analysis')).toBeVisible();
     await expectNoPageOverflow(page);
@@ -887,17 +891,11 @@ test.describe('responsive and theme regression coverage', () => {
     for (const pill of await pills.all()) {
       expect(await pill.evaluate(renderedTextContrast), await pill.innerText()).toBeGreaterThanOrEqual(4.5);
     }
-    // The Book page keeps the shared semantic status shapes.
+    // The Book page names the Reading status with the same Status pill.
     await page.goto('/books/fixture-book');
-    const semantics = await page.locator('.status-badge').evaluateAll((nodes) => nodes.map((node) => ({
-      text: node.textContent?.trim(), color: getComputedStyle(node).color, border: getComputedStyle(node).borderTopColor,
-    })));
-    expect(semantics.length).toBeGreaterThan(0);
-    for (const item of semantics) {
-      expect(item.text).toBeTruthy();
-      expect(item.color).not.toBe('rgba(0, 0, 0, 0)');
-      expect(item.border).toBe(item.color);
-    }
+    const bookPills = page.locator('#book-detail-summary .status-pill');
+    await expect(bookPills).toHaveCount(1);
+    expect(await bookPills.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
     const measure = await page.evaluate(() => {
       const root = getComputedStyle(document.documentElement);
       const reading = document.querySelector<HTMLElement>('.reading-text, .reading-width');

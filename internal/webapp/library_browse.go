@@ -36,16 +36,13 @@ func myBookEditionLabel(book domain.MyBook) string {
 	return strings.TrimSpace(book.ReadingUnit.EditionLabel)
 }
 
-// myBookMarginEvidence summarizes facts for the current source analysis only.
-// Empty evidence stays empty; it is never converted into a failure or 0%.
-// A queued or running job says how long it has been waiting or running at now.
-// Ready coverage is spelled out as a sentence after the other notes.
+// myBookMarginEvidence summarizes facts for the current source analysis only,
+// as Book detail's Analysis card says them. Empty evidence stays empty; it is
+// never converted into a failure or 0%. A queued or running job says how long
+// it has been waiting or running at now. Ready coverage is not a sentence: it
+// shows as figures.
 func myBookMarginEvidence(book domain.MyBook, now time.Time) string {
-	margin := myBookMarginFor(book, now)
-	if !margin.Coverage.Ready {
-		return margin.Evidence
-	}
-	return strings.TrimSpace(margin.Evidence + " " + myBookCoverageMarginNote(book))
+	return myBookMarginFor(book, now).Evidence
 }
 
 // myBookMargin is a Reading row's margin: the evidence notes, and the coverage
@@ -137,21 +134,6 @@ func myBookAnalysisMarginNotes(book domain.MyBook, now time.Time) ([]string, com
 // published (ADR 0136 §3), or no coverage while its counts are not ready.
 func myBookComprehension(book domain.MyBook) comprehensionView {
 	return newComprehensionView(book.CoverageMatureTokens, book.CoverageInStudyTokens, book.CoverageTotalTokens)
-}
-
-// myBookCoverageMarginNote spells ready coverage as a sentence: the share
-// Mature, the words missing to the next band, then the lighter share that also
-// counts words in study. The caller has checked that the counts are ready.
-func myBookCoverageMarginNote(book domain.MyBook) string {
-	mature := max(min(book.CoverageMatureTokens, book.CoverageTotalTokens), 0)
-	inStudy := max(min(book.CoverageInStudyTokens, book.CoverageTotalTokens), mature)
-	percent := float64(mature) * 100 / float64(book.CoverageTotalTokens)
-	note := fmt.Sprintf("%.1f%% of running words Mature.", percent)
-	if bandTarget, gap := domain.CoverageGapToNextBand(mature, book.CoverageTotalTokens); bandTarget > 0 {
-		note += fmt.Sprintf(" %d more words to reach %d%%.", gap, bandTarget)
-	}
-	note += fmt.Sprintf(" %.1f%% with words in study.", float64(inStudy)*100/float64(book.CoverageTotalTokens))
-	return note
 }
 
 // reanalysisMarginNote names a newer run that a published analysis outlives.
@@ -433,13 +415,6 @@ func myBooksCompletionDateLabel(completedAt *time.Time) string {
 
 func myBookWorkflowLabel(book domain.MyBook) string {
 	return book.ReadingBucket.Label()
-}
-
-func myBookWorkflowTone(book domain.MyBook) StatusTone {
-	if book.WorkflowBucket() == domain.MyBookBucketStarted {
-		return StatusInfo
-	}
-	return StatusNeutral
 }
 
 // myBookDisplayTitle names a classical constituent Book by its Work and place,

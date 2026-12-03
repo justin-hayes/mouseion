@@ -133,7 +133,7 @@ func fixtureVocabularyBrowseRows() []domain.VocabularyBrowseRow {
 	}
 }
 
-// fixtureVocabularyBrowseFilteredRows applies the prefix filter and returns the
+// fixtureVocabularyBrowseFilteredRows applies the prefix and Study state filters and returns the
 // totals it drives alongside the surviving rows.
 func fixtureVocabularyBrowseFilteredRows(rows []domain.VocabularyBrowseRow, query domain.VocabularyBrowseQuery) (total, inventoryTotal, scopedInventoryTotal int64, filtered []domain.VocabularyBrowseRow) {
 	inventoryTotal = int64(len(rows))
@@ -142,6 +142,15 @@ func fixtureVocabularyBrowseFilteredRows(rows []domain.VocabularyBrowseRow, quer
 		filtered = rows[:0]
 		for _, row := range rows {
 			if strings.HasPrefix(strings.ToLower(row.CanonicalLemma), prefix) {
+				filtered = append(filtered, row)
+			}
+		}
+		rows = filtered
+	}
+	if query.StudyState != "" {
+		filtered = make([]domain.VocabularyBrowseRow, 0, len(rows))
+		for _, row := range rows {
+			if row.StudyState == query.StudyState {
 				filtered = append(filtered, row)
 			}
 		}

@@ -128,7 +128,7 @@ func TestBookDetailShowsTheChapterOfAKosyncPosition(t *testing.T) {
 	})
 	t.Run("a titled unit shows its heading with the position and Device", func(t *testing.T) {
 		s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[5]/body/p[2]/text().0")
-		require.Regexp(t, `<strong>43%</strong>\s*· in <span data-reading-chapter>Zweites Kapitel</span>\s*· from Palma`, s.alicePage(t))
+		require.Regexp(t, `data-reading-position="43">43%</dd>\s*<dd class="book-figure__sub break">in <span data-reading-chapter>Zweites Kapitel</span></dd>\s*<dd class="book-figure__sub">from Palma, `, s.alicePage(t))
 	})
 	t.Run("an untitled unit shows its place in the text", func(t *testing.T) {
 		s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[3]/body/p[1]")
@@ -136,7 +136,7 @@ func TestBookDetailShowsTheChapterOfAKosyncPosition(t *testing.T) {
 	})
 	t.Run("a position outside the text still shows the position", func(t *testing.T) {
 		s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[2]/body/p[1]")
-		require.Contains(t, s.alicePage(t), "<strong>43%</strong>")
+		require.Contains(t, s.alicePage(t), `data-reading-position="43">43%<`)
 	})
 	t.Run("a position outside the text shows no chapter", func(t *testing.T) {
 		require.NotContains(t, s.alicePage(t), "data-reading-chapter")
@@ -177,7 +177,7 @@ func TestAConfirmedLinkToADifferentFileShowsNoChapter(t *testing.T) {
 
 	page := s.alicePage(t)
 	t.Run("the linked file's position still shows", func(t *testing.T) {
-		require.Contains(t, page, "<strong>43%</strong>")
+		require.Contains(t, page, `data-reading-position="43">43%<`)
 	})
 	t.Run("another file's fragments are not this text's chapters", func(t *testing.T) {
 		require.NotContains(t, page, "data-reading-chapter")

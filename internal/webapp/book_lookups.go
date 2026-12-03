@@ -83,10 +83,13 @@ func lookupEmphasis(l domain.BookLookup) string {
 	return l.Word
 }
 
-// lookupShowsWord reports whether the Lookup lists its word beside the context:
-// the word differs from the text emphasised.
-func lookupShowsWord(l domain.BookLookup) bool {
-	return l.Word != lookupEmphasis(l)
+// lookupHeadWord is the word a Lookup's card is headed by: the word KOReader
+// looked up, or the text emphasised when it sent none.
+func lookupHeadWord(l domain.BookLookup) string {
+	if l.Word != "" {
+		return l.Word
+	}
+	return lookupEmphasis(l)
 }
 
 // lookupUnresolvedText says why a tried Lookup could not be tied to a word in the

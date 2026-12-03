@@ -25,8 +25,8 @@ func TestBookDetailShowsMatureAndInStudyWordsFromStudyProgress(t *testing.T) {
 
 	body := getAs(t, s.h, bookDetailURL(bookID), s.cookies)
 	require.Equal(t, http.StatusOK, body.Code)
-	assert.Contains(t, body.Body.String(), `data-study-state>Mature</td>`)
-	assert.Contains(t, body.Body.String(), `data-study-state>In study</td>`)
+	assert.Contains(t, body.Body.String(), `data-study-state>Mature</span>`)
+	assert.Contains(t, body.Body.String(), `data-study-state>In study</span>`)
 }
 
 // Retry posted from the Book detail page returns to it, not to Reading.

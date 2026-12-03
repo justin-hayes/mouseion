@@ -66,16 +66,16 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 
 	before := getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String()
 	require.Contains(t, before, "No position yet")
-	assert.NotContains(t, before, "Document links")
+	assert.NotContains(t, before, "Linked documents")
 
 	push("/body/DocFragment[3]/body/p.0", "0.4")
 
 	t.Run("the Book shows the Device position and its Document link", func(t *testing.T) {
 		page := getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String()
-		assert.Contains(t, page, "<strong>40%</strong>")
+		assert.Contains(t, page, `data-reading-position="40">40%<`)
 		assert.Regexp(t, `from Palma, <time datetime="[^"]+" title="[^"]+">just now</time>`, page)
 		assert.NotContains(t, page, "Undo last entry", "Undo is gone for every source")
-		assert.Contains(t, page, "Document links")
+		assert.Contains(t, page, "Linked documents")
 		assert.Contains(t, page, `data-document-link="`+kosyncDocument+`"`)
 		assert.Contains(t, page, "linked automatically")
 		assert.NotContains(t, page, "linked by you")
@@ -83,7 +83,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 
 	t.Run("a later push within the window replaces the report", func(t *testing.T) {
 		push("/body/DocFragment[5]/body/p.0", "0.6")
-		assert.Contains(t, getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String(), "<strong>60%</strong>")
+		assert.Contains(t, getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String(), `data-reading-position="60">60%<`)
 		reports := func() int {
 			var n int
 			require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2 AND source='progress_sync'`, alice.ID, book.ID).Scan(&n))

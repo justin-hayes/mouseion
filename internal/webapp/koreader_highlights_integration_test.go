@@ -124,7 +124,8 @@ func TestKoreaderHighlightsAppearOnBookDetailThroughAnAutomaticLink(t *testing.T
 	assert.Contains(t, detail, "Note: meine Notiz")
 	assert.Contains(t, detail, "Nacht")
 	assert.Contains(t, detail, "Palma")
-	assert.Contains(t, detail, `<time datetime="2026-11-01">November 1, 2026</time>`, "the date")
+	assert.Contains(t, detail, `<time datetime="2026-11-01"`, "the date")
+	assert.Contains(t, detail, `>Nov 1, 2026</time>`, "the local date")
 	assert.Less(t, strings.Index(detail, "Erster Absatz"), strings.Index(detail, "Zweiter Absatz"), "reading order")
 	assert.NotContains(t, getAs(t, s.h, bookDetailURL(s.bobBook.ID), s.bobCookies).Body.String(), "Erster Absatz")
 }

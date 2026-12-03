@@ -138,8 +138,8 @@ test.describe('Reading collection browsing', () => {
     await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
     await expect(page.locator('link[rel="stylesheet"][href*="pico"]')).toHaveCount(0);
     await expect(page.locator('body')).toHaveClass(/reading-shell/);
-    await expect(page.getByRole('heading', { level: 2, name: 'Der lange Weg nach Hause', exact: true })).toBeVisible();
-    await expect(page.locator('#vocabulary-prefix')).toHaveClass(/\binput\b/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Der lange Weg nach Hause', exact: true })).toBeVisible();
+    expect(await page.locator('#vocabulary-prefix').evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
     await expect(page.locator('#book-detail-analysis')).toHaveCount(1);
     await page.goto('/de/corpus/concordance');
     const concordanceSelects = page.locator('#concordance-workflow select');

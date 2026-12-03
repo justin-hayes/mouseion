@@ -14,7 +14,7 @@ test('boosts a Book from Book detail, lists its progress and refuses when nothin
   await signIn(page);
   await page.goto(detail);
   const boost = page.locator('#book-detail-boost');
-  await expect(boost.getByRole('heading', { name: 'Boost', exact: true })).toBeVisible();
+  await expect(boost.getByRole('button', { name: 'Boost this Book' })).toHaveAccessibleDescription("Study this Book's most frequent words that are not in study yet first.");
   await expect(boost.locator('[data-book-boost]')).toHaveCount(0);
 
   // Boosting takes no confirmation: the page returns with how many words.

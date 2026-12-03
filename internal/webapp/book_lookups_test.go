@@ -104,8 +104,8 @@ func TestBookLookupsShowAResolvedLookupAsItsWordAndSentence(t *testing.T) {
 		Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "eingehen", UPOS: "VERB"},
 	}))
 
-	t.Run("the sentence has the surface emphasised", func(t *testing.T) {
-		require.Contains(t, body, `Es ist schwer, darauf <strong>einzugehen</strong> und zu schweigen.`)
+	t.Run("the sentence has the surface marked", func(t *testing.T) {
+		require.Contains(t, body, `Es ist schwer, darauf <mark>einzugehen</mark> und zu schweigen.`)
 	})
 	t.Run("the resolved word is listed and links where the word list links", func(t *testing.T) {
 		require.Contains(t, body, `data-lookup-resolved-word`)
@@ -130,7 +130,7 @@ func TestBookLookupsShowAResolvedLookupWithNoIdentityAsNoWord(t *testing.T) {
 		require.Contains(t, body, `data-lookup-no-word>no word<`)
 	})
 	t.Run("its sentence is shown", func(t *testing.T) {
-		require.Contains(t, body, `In <strong>Berlin</strong> regnet es.`)
+		require.Contains(t, body, `In <mark>Berlin</mark> regnet es.`)
 	})
 }
 
@@ -165,7 +165,7 @@ func TestBookLookupsShowAnUnresolvedLookupWithItsReason(t *testing.T) {
 			body := lookupBodyFor(t, bookLookupOf("Haus", "", "das", "am See", domain.LookupResolution{Tried: true, Reason: tt.reason}))
 
 			require.Contains(t, body, tt.want)
-			require.Contains(t, body, `das <strong>Haus</strong> am See`, "the raw strings stay")
+			require.Contains(t, body, `das <mark>Haus</mark> am See`, "the raw strings stay")
 		})
 	}
 }
@@ -174,6 +174,6 @@ func TestBookLookupsShowALookupNotTriedYetAsItsRawStrings(t *testing.T) {
 	t.Parallel()
 	body := lookupBodyFor(t, bookLookupOf("Haus", "", "das", "am See", domain.LookupResolution{}))
 
-	assert.Contains(t, body, `das <strong>Haus</strong> am See`)
+	assert.Contains(t, body, `das <mark>Haus</mark> am See`)
 	assert.NotContains(t, body, "data-lookup-unresolved")
 }

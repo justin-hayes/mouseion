@@ -24,10 +24,11 @@ test('Book detail shows the stored Device position and no position form', async 
   await page.goto(detail);
 
   const section = page.locator('#reading-position');
-  await expect(section.getByRole('heading', { level: 2, name: 'Reading position' })).toBeVisible();
-  await expect(section).toContainText('35%');
+  // The Reading position is the first key figure.
+  await expect(section.locator('dt')).toHaveText('Reading position');
+  await expect(section.locator('[data-reading-position]')).toHaveText('35%');
   await expect(section).toContainText('from Palma');
-  await expect(section.locator('[data-reading-position] time')).toHaveCount(1);
+  await expect(section.locator('time')).toHaveCount(1);
   await expect(section).not.toContainText('No position yet');
 
   // Nothing on the page records a Reading position any more.

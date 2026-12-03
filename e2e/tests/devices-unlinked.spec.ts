@@ -60,7 +60,7 @@ test.describe('Unlinked documents', () => {
     await page.goto(linkedBook);
     const position = page.locator('#reading-position');
     await expect(position).toContainText('42%');
-    await expect(position).toContainText('from Fixture Kobo');
+    await expect(position).toContainText('Fixture Kobo');
   });
 
   test('suggests the Book with the same title and links it only when pressed', async ({ page }) => {
@@ -79,6 +79,6 @@ test.describe('Unlinked documents', () => {
     await page.goto('/books/fixture-route-differs');
     const position = page.locator('#reading-position');
     await expect(position).toContainText('64%');
-    await expect(position).toContainText('from Fixture Kobo');
+    await expect(position).toContainText('Fixture Kobo');
   });
 });
