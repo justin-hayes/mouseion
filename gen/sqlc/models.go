@@ -131,8 +131,6 @@ type BookPreparationFailure struct {
 	BookID             string
 	ReadingUnitKey     pgtype.Text
 	DefinitionRevision pgtype.Int4
-	ConnectionID       pgtype.UUID
-	EntryIdentifier    pgtype.Text
 	Stage              string
 	Code               string
 	FailedAt           time.Time

@@ -258,8 +258,6 @@ func TestEPUBAcquisitionWorkerRecordsPushGuidanceForANeverPushedBook(t *testing.
 	record := store.records[0]
 	assert.Equal(t, domain.BookPreparationStageEntry, record.Stage)
 	assert.Equal(t, domain.BookPreparationCodeCatalogEntryMissing, record.Code)
-	assert.Empty(t, record.ConnectionID, "a never-pushed Book names no connection")
-	assert.Empty(t, record.EntryIdentifier, "a never-pushed Book names no entry")
 	assert.Zero(t, analysis.calls, "nothing is analysed")
 }
 

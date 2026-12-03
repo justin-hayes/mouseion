@@ -10,19 +10,17 @@ import (
 )
 
 // RecordEPUBAcquisitionFailure records the latest failed EPUB acquisition for
-// a Book, replacing any previous record. It stores a stage, a stable code and
-// the catalog entry identity only, never source text.
+// a Book, replacing any previous record. It stores a stage and a stable code
+// only, never source text.
 func (s *PostgresStore) RecordEPUBAcquisitionFailure(ctx context.Context, record domain.EPUBAcquisitionFailureRecord) error {
 	if err := validateEPUBAcquisitionFailure(record); err != nil {
 		return err
 	}
 	err := s.queries().PutEPUBAcquisitionFailure(ctx, sqlcgen.PutEPUBAcquisitionFailureParams{
-		OwnerID:         record.OwnerID,
-		BookID:          record.BookID,
-		ConnectionID:    nullableUUIDArg(record.ConnectionID),
-		EntryIdentifier: nullableTextArg(record.EntryIdentifier),
-		Stage:           string(record.Stage),
-		Code:            string(record.Code),
+		OwnerID: record.OwnerID,
+		BookID:  record.BookID,
+		Stage:   string(record.Stage),
+		Code:    string(record.Code),
 	})
 	if err != nil {
 		return fmt.Errorf("write EPUB acquisition failure: %w", err)
@@ -56,8 +54,6 @@ func validateEPUBAcquisitionFailure(record domain.EPUBAcquisitionFailureRecord) 
 		return errors.New("persistence: EPUB acquisition failure stage is invalid")
 	case record.Code == "":
 		return errors.New("persistence: EPUB acquisition failure code is required")
-	case (record.ConnectionID == "") != (record.EntryIdentifier == ""):
-		return errors.New("persistence: EPUB acquisition failure connection and entry are recorded together")
 	}
 	return nil
 }

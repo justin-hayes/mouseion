@@ -265,7 +265,6 @@ func NewStore() *Store {
 		epubAcquisitionFailures: map[string]domain.EPUBAcquisitionFailureRecord{
 			fixtureBookKey(OwnerID, "fixture-acquisition-failed"): {
 				OwnerID: OwnerID, BookID: "fixture-acquisition-failed",
-				ConnectionID: "fixture-connection", EntryIdentifier: "fixture-entry",
 				Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
 			},
 		},
