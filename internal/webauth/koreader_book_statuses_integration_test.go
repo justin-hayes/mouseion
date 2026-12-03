@@ -32,7 +32,6 @@ type bookStatusesSetup struct {
 
 func newBookStatusesSetup(t *testing.T) *bookStatusesSetup {
 	t.Helper()
-	t.Setenv("MOUSEION_SECRET", "book-statuses-integration-secret-0123456789")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -76,6 +75,7 @@ func (s *bookStatusesSetup) stored(t *testing.T) int {
 }
 
 func TestKoreaderBookStatusContractFixturesReplayAsThePluginSendsThem(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"single", "multi_document", "backfill", "duplicate", "malformed"} {
 		t.Run(name, func(t *testing.T) {
 			fixture := loadBookStatusContractCase(t, name)
@@ -107,6 +107,7 @@ func TestKoreaderBookStatusContractFixturesReplayAsThePluginSendsThem(t *testing
 }
 
 func TestKoreaderBookStatusesStoreTheReportAsSent(t *testing.T) {
+	t.Parallel()
 	s := newBookStatusesSetup(t)
 	single := loadBookStatusContractCase(t, "single")
 	w := s.post(t, string(single.Request))
@@ -127,6 +128,7 @@ func TestKoreaderBookStatusesStoreTheReportAsSent(t *testing.T) {
 }
 
 func TestKoreaderBookStatusesOfARevokedDeviceAreKept(t *testing.T) {
+	t.Parallel()
 	s := newBookStatusesSetup(t)
 	single := loadBookStatusContractCase(t, "single")
 	w := s.post(t, string(single.Request))
@@ -141,6 +143,7 @@ func TestKoreaderBookStatusesOfARevokedDeviceAreKept(t *testing.T) {
 }
 
 func TestKoreaderBookStatusesNeedADeviceCredentialAgainstPostgres(t *testing.T) {
+	t.Parallel()
 	s := newBookStatusesSetup(t)
 	single := loadBookStatusContractCase(t, "single")
 	cases := map[string]struct{ user, key string }{
@@ -159,6 +162,7 @@ func TestKoreaderBookStatusesNeedADeviceCredentialAgainstPostgres(t *testing.T) 
 }
 
 func TestKoreaderBookStatusesRegisterTheirDocumentsAsUnlinked(t *testing.T) {
+	t.Parallel()
 	s := newBookStatusesSetup(t)
 	single := loadBookStatusContractCase(t, "single")
 	w := s.post(t, string(single.Request))
