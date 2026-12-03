@@ -170,9 +170,12 @@ SELECT d.start_offset::bigint AS start_offset,
 --   current     candidates in an eligible analysis, with their Book.
 --   matched     the candidate's current-snapshot unit and occurrence
 --               decision, the filter, and one word per written token.
---   scoped      one row per match, with how many sit in a table of contents.
---   ranked      the order and page of the matches outside a table of contents,
---               as narrow rows.
+--   scoped      one row per match.
+--   forms       the forms a lemma is found in, with their counts.
+--   chosen      scoped under the form filter, with how many sit in a table of
+--               contents.
+--   ranked      the order and page of the chosen matches outside a table of
+--               contents, as narrow rows.
 --   (final)     the page's at most 27 rows fetch the wide text.
 -- Each stage joins one relation to the previous stage. Later stages restrict
 -- big and unit tables only through join keys, never a literal owner, so the
@@ -187,7 +190,7 @@ SELECT d.start_offset::bigint AS start_offset,
 -- three together; TestConcordanceLookupMatchesTheOccurrenceView compares them.
 WITH candidates AS MATERIALIZED (
   SELECT t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal,
-         t.canonical_lemma, t.start_offset, t.end_offset
+         t.canonical_lemma, t.start_offset, t.end_offset, t.surface, t.search_key
     FROM corpus_tokens t
    WHERE sqlc.arg('match')::text = 'lemma'
      AND t.owner_id = sqlc.arg('owner')::uuid AND t.language = sqlc.arg('language')::text
@@ -198,7 +201,7 @@ WITH candidates AS MATERIALIZED (
   -- analyzer lemma differs. Decisions are few, so start from them; the
   -- analyzer-lemma branch above already holds every other occurrence.
   SELECT DISTINCT t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal,
-         t.canonical_lemma, t.start_offset, t.end_offset
+         t.canonical_lemma, t.start_offset, t.end_offset, t.surface, t.search_key
     FROM occurrence_lemma_corrections dc
     JOIN corpus_sentences ds ON ds.analysis_run_id = dc.analysis_run_id
       AND ds.owner_id = dc.owner_id AND ds.corpus_id = dc.corpus_id
@@ -220,7 +223,7 @@ WITH candidates AS MATERIALIZED (
      AND (sqlc.arg('upos')::text = '' OR t.upos = sqlc.arg('upos')::text)
   UNION ALL
   SELECT t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal,
-         t.canonical_lemma, t.start_offset, t.end_offset
+         t.canonical_lemma, t.start_offset, t.end_offset, t.surface, t.search_key
     FROM corpus_tokens t
    WHERE sqlc.arg('match')::text = 'form'
      AND t.owner_id = sqlc.arg('owner')::uuid AND t.language = sqlc.arg('language')::text
@@ -246,7 +249,7 @@ WITH candidates AS MATERIALIZED (
   -- languages have no Multiword tokens, and their stored search key is
   -- word-level.
   SELECT t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal,
-         t.canonical_lemma, t.start_offset, t.end_offset
+         t.canonical_lemma, t.start_offset, t.end_offset, t.surface, t.search_key
     FROM corpus_multiword_tokens m
     JOIN corpus_tokens t ON t.owner_id = m.owner_id AND t.analysis_run_id = m.analysis_run_id
       AND t.corpus_id = m.corpus_id AND t.sentence_ordinal = m.sentence_ordinal
@@ -289,6 +292,11 @@ matched AS MATERIALIZED (
                 SELECT 1 FROM jsonb_array_elements_text(u.landmark_types) AS lt(value)
                  WHERE lower(btrim(lt.value)) = 'toc') ELSE false END AS in_toc,
          d.canonical_lemma AS decision_lemma, d.excluded AS decision_excluded,
+         -- What a form filter and the forms found compare: the same key the
+         -- form lookup matches on, and the written surface shown for it.
+         CASE WHEN sqlc.arg('form_on_key')::boolean THEN c.search_key
+              ELSE translate(lower(c.surface), 'ς', 'σ') END AS form_key,
+         c.surface AS form_surface,
          -- A written token holding several matching words is one match: its
          -- words rank by ordinal and only the first stays (#3051).
          row_number() OVER (
@@ -328,14 +336,34 @@ matched AS MATERIALIZED (
      ) = ANY(sqlc.arg('read_occurrences')::text[]))
 ),
 scoped AS MATERIALIZED (
-  -- One row per match, with how many of the whole matched set sit in a table
-  -- of contents, computed before those rows are dropped and the page is cut.
+  -- One row per match, before any form filter or table-of-contents cut.
   SELECT x.analysis_run_id, x.corpus_id, x.sentence_ordinal, x.token_ordinal,
          x.book_id, x.source_material_id, x.snapshot_id, x.book_title,
-         x.unit_id, x.unit_order, x.in_toc, x.decision_lemma, x.decision_excluded,
-         count(*) FILTER (WHERE x.in_toc) OVER () AS toc_hidden
+         x.unit_id, x.unit_order, x.in_toc, x.form_key, x.form_surface,
+         x.decision_lemma, x.decision_excluded
     FROM matched x
    WHERE x.word_rank = 1
+),
+forms AS MATERIALIZED (
+  -- The forms a lemma is found in, most frequent first, over the visible
+  -- matches of the whole lookup, never narrowed by the form filter itself.
+  SELECT jsonb_agg(jsonb_build_object('form', f.form, 'count', f.matches)
+                   ORDER BY f.matches DESC, f.form) AS forms
+    FROM (SELECT min(lower(x.form_surface)) AS form, count(*) AS matches
+            FROM scoped x
+           WHERE sqlc.arg('match')::text = 'lemma' AND NOT x.in_toc
+           GROUP BY x.form_key) f
+),
+chosen AS MATERIALIZED (
+  -- The form filter, then how many of the chosen matches sit in a table of
+  -- contents, computed before those rows are dropped and the page is cut.
+  SELECT x.analysis_run_id, x.corpus_id, x.sentence_ordinal, x.token_ordinal,
+         x.book_id, x.source_material_id, x.snapshot_id, x.book_title,
+         x.unit_id, x.unit_order, x.in_toc, x.form_key,
+         x.decision_lemma, x.decision_excluded,
+         count(*) FILTER (WHERE x.in_toc) OVER () AS toc_hidden
+    FROM scoped x
+   WHERE sqlc.arg('form')::text = '' OR x.form_key = sqlc.arg('form')::text
 ),
 ranked AS MATERIALIZED (
   SELECT x.analysis_run_id, x.corpus_id, x.sentence_ordinal, x.token_ordinal,
@@ -343,7 +371,7 @@ ranked AS MATERIALIZED (
          x.unit_id, x.unit_order, x.decision_lemma, x.decision_excluded, x.toc_hidden,
          -- Computed over the whole visible set, before paging.
          COALESCE(bool_or(x.book_id::text = sqlc.arg('priority_book')::text) OVER (), false) AS priority_matched
-    FROM scoped x
+    FROM chosen x
    WHERE NOT x.in_toc
    ORDER BY (x.book_id::text = sqlc.arg('priority_book')::text) DESC,
             lower(x.book_title), x.book_title, x.book_id::text,
@@ -390,7 +418,8 @@ SELECT t.surface,
        (r.decision_lemma IS NOT NULL AND NOT COALESCE(r.decision_excluded, false))::boolean AS corrected,
        COALESCE(r.decision_excluded, false)::boolean AS excluded,
        r.priority_matched::boolean AS priority_matched,
-       r.toc_hidden::bigint AS toc_hidden
+       r.toc_hidden::bigint AS toc_hidden,
+       (SELECT forms FROM forms)::jsonb AS forms
   FROM ranked r
   JOIN corpus_tokens t ON t.analysis_run_id = r.analysis_run_id
     AND t.sentence_ordinal = r.sentence_ordinal AND t.token_ordinal = r.token_ordinal

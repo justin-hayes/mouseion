@@ -986,9 +986,12 @@ type Querier interface {
 	//   current     candidates in an eligible analysis, with their Book.
 	//   matched     the candidate's current-snapshot unit and occurrence
 	//               decision, the filter, and one word per written token.
-	//   scoped      one row per match, with how many sit in a table of contents.
-	//   ranked      the order and page of the matches outside a table of contents,
-	//               as narrow rows.
+	//   scoped      one row per match.
+	//   forms       the forms a lemma is found in, with their counts.
+	//   chosen      scoped under the form filter, with how many sit in a table of
+	//               contents.
+	//   ranked      the order and page of the chosen matches outside a table of
+	//               contents, as narrow rows.
 	//   (final)     the page's at most 27 rows fetch the wide text.
 	// Each stage joins one relation to the previous stage. Later stages restrict
 	// big and unit tables only through join keys, never a literal owner, so the
