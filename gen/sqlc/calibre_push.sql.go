@@ -270,44 +270,6 @@ func (q *Queries) LibraryFileSHA256Referenced(ctx context.Context, sha256 string
 	return exists, err
 }
 
-const listCatalogueUUIDAliasBooksForUpdate = `-- name: ListCatalogueUUIDAliasBooksForUpdate :many
-SELECT book_id::text AS book_id
-  FROM book_aliases
- WHERE owner_id = $1
-   AND alias_type = 'catalog_entry'
-   AND namespace = 'source_identifier'
-   AND lower(value) = 'urn:uuid:' || $2::text
- ORDER BY book_id
- FOR UPDATE
-`
-
-type ListCatalogueUUIDAliasBooksForUpdateParams struct {
-	Owner string
-	Uuid  string
-}
-
-// The owner's Books whose Catalog entry identifier is urn:uuid:<uuid>, on any
-// connection, locked. A Book appears once per connection that names it.
-func (q *Queries) ListCatalogueUUIDAliasBooksForUpdate(ctx context.Context, arg ListCatalogueUUIDAliasBooksForUpdateParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, listCatalogueUUIDAliasBooksForUpdate, arg.Owner, arg.Uuid)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var book_id string
-		if err := rows.Scan(&book_id); err != nil {
-			return nil, err
-		}
-		items = append(items, book_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const promoteLibraryFile = `-- name: PromoteLibraryFile :execrows
 UPDATE library_files
    SET state = 'current', content_revision_id = $1, became_current_at = now()

@@ -617,9 +617,6 @@ type Querier interface {
 	ListBooksWithReportsToAnchor(ctx context.Context) ([]ListBooksWithReportsToAnchorRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
-	// The owner's Books whose Catalog entry identifier is urn:uuid:<uuid>, on any
-	// connection, locked. A Book appears once per connection that names it.
-	ListCatalogueUUIDAliasBooksForUpdate(ctx context.Context, arg ListCatalogueUUIDAliasBooksForUpdateParams) ([]string, error)
 	ListChapterUnitsForSnapshot(ctx context.Context, arg ListChapterUnitsForSnapshotParams) ([]ListChapterUnitsForSnapshotRow, error)
 	// The owner's confirmed Document links with the Book's title and the Device of
 	// the digest's last push, oldest link first.

@@ -565,7 +565,7 @@ func (s *Store) ResolveOrCreateBookForAcquisition(_ context.Context, owner, sour
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, alias := range s.aliases {
-		if alias.OwnerID == owner && alias.ConnectionID == "" && alias.Namespace == domain.NamespaceSourceIdentifier && alias.Value == sourceIdentifier {
+		if alias.OwnerID == owner && alias.Namespace == domain.NamespaceSourceIdentifier && alias.Value == sourceIdentifier {
 			if !s.fixtureBookActiveLocked(owner, alias.BookID) {
 				s.restoreFixtureBookMembershipLocked(owner, alias.BookID)
 			}

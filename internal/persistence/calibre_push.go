@@ -53,47 +53,11 @@ func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.Calibre
 	case !errors.Is(err, pgx.ErrNoRows):
 		return domain.CalibrePushResult{}, err
 	}
-	// A Calibre-Web library serves the same UUID as the Catalog entry
-	// identifier; a Book added from that entry is the same Book.
-	matched, err := catalogueBookForCalibreUUID(ctx, q, owner, uuid)
-	if err != nil {
-		return domain.CalibrePushResult{}, err
-	}
-	if matched != "" {
-		if err := q.InsertCalibreBookAlias(ctx, sqlcgen.InsertCalibreBookAliasParams{
-			Owner: owner, Book: matched, Namespace: domain.NamespaceCalibreUUID, Uuid: uuid,
-		}); err != nil {
-			return domain.CalibrePushResult{}, aliasConflictError(err)
-		}
-		result, err = repushCalibreBook(ctx, q, owner, matched, push)
-		if err != nil {
-			return domain.CalibrePushResult{}, err
-		}
-		return result, tx.Commit(ctx)
-	}
 	result, err = createCalibreBook(ctx, q, owner, uuid, push)
 	if err != nil {
 		return domain.CalibrePushResult{}, err
 	}
 	return result, tx.Commit(ctx)
-}
-
-// catalogueBookForCalibreUUID finds the owner's one Book whose Catalog entry
-// identifier is urn:uuid:<uuid> on any connection. It returns "" when none
-// has it and domain.ErrCalibreBookAmbiguous when different Books do.
-func catalogueBookForCalibreUUID(ctx context.Context, q *sqlcgen.Queries, owner, uuid string) (string, error) {
-	books, err := q.ListCatalogueUUIDAliasBooksForUpdate(ctx, sqlcgen.ListCatalogueUUIDAliasBooksForUpdateParams{Owner: owner, Uuid: uuid})
-	if err != nil {
-		return "", err
-	}
-	matched := ""
-	for _, book := range books {
-		if matched != "" && book != matched {
-			return "", domain.ErrCalibreBookAmbiguous
-		}
-		matched = book
-	}
-	return matched, nil
 }
 
 // createCalibreBook writes the To Read Book (Read, sent as read) a push of a new Calibre book makes.
