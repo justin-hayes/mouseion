@@ -160,6 +160,30 @@ def test_german_ordinal_stays_inside_its_sentence() -> None:
     assert spans(3)[-2:] == ["14", "."]
 
 
+@requires_provisioned_models
+def test_german_ordinal_split_from_its_period_stays_inside_its_sentence() -> None:
+    # In running text the pinned tokenizer cuts this sentence as "des 14" "." |
+    # "Jahrhunderts"; a year that ends a sentence before a month stays cut.
+    whole = (
+        "Dadurch wurden aber nicht nur die Historiker verwirrt, sondern auch die "
+        "Zeitgenossen des 14. Jahrhunderts selbst, die selten oder nie in einem Datum "
+        "für ein bestimmtes Ereignis übereinstimmen."
+    )
+    text = f"Sie sprachen von der Fastenzeit. {whole} Der Krieg dauerte bis 1918. Mai war schlimm."
+    with offline_pipeline("de") as producer:
+        artifact = producer.analyze(text, "de")
+
+    assert [sentence.text for sentence in artifact.sentences] == [
+        "Sie sprachen von der Fastenzeit.",
+        whole,
+        "Der Krieg dauerte bis 1918.",
+        "Mai war schlimm.",
+    ]
+    for sentence in artifact.sentences:
+        location = sentence.location
+        assert text[location.start_offset : location.end_offset] == sentence.text
+
+
 @pytest.mark.parametrize(
     ("language", "sentence", "person", "place"),
     [

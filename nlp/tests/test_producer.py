@@ -14,7 +14,11 @@ from stanza.pipeline.core import DownloadMethod
 
 from mouseion_nlp import Producer, SourceDocument
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
-from mouseion_nlp.producer import merge_french_dialogue_sentences, merge_german_ordinal_sentences
+from mouseion_nlp.producer import (
+    TokenizerToken,
+    merge_french_dialogue_sentences,
+    merge_german_ordinal_sentences,
+)
 
 
 def word(  # noqa: PLR0913 - mirrors the Stanza Word fields the fake token exposes
@@ -331,7 +335,7 @@ def test_german_normalization_preserves_modern_sharp_s_and_maps_historical_forms
         "esszimmer",
     ]
     assert artifact.normalization_profile.name == "german-standard-post-1996"
-    assert artifact.normalization_profile.version == "11"
+    assert artifact.normalization_profile.version == "12"
 
 
 def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
@@ -562,7 +566,7 @@ def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
     assert prepositional[1].canonical_lemma == "stehen"
     assert fixed[1].canonical_lemma == "bleiben"
     assert unknown[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "11"
+    assert artifact.normalization_profile.version == "12"
 
 
 def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
@@ -761,7 +765,7 @@ def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
     assert pre_verbal[1].canonical_lemma == "sehen"
     assert homograph[1].canonical_lemma == "stehen"
     assert other_homograph[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "11"
+    assert artifact.normalization_profile.version == "12"
 
 
 def test_modern_greek_canonicalization_matches_identity_contract() -> None:
@@ -3038,7 +3042,7 @@ def test_multiword_token_with_every_word_rejected_is_not_emitted() -> None:
 def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
-    assert producer.normalization_identity("de")[1] == "11"
+    assert producer.normalization_identity("de")[1] == "12"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("unicode-casefold", "1.5.0")
@@ -3306,6 +3310,70 @@ def test_german_ordinal_merger_ignores_empty_and_non_word_followers() -> None:
     assert merge_german_ordinal_sentences(sentences) == sentences
     assert merge_german_ordinal_sentences([]) == []
     assert merge_german_ordinal_sentences([["14."], []]) == [["14."], []]
+
+
+def test_german_ordinal_merger_rejoins_an_ordinal_whose_period_was_split_off() -> None:
+    # The pinned tokenizer cuts this book sentence as "des 14" "." | "Jahrhunderts".
+    sentences = [
+        ["sondern", "auch", "die", "Zeitgenossen", "des", "14", "."],
+        ["Jahrhunderts", "selbst", ",", "die", "selten", "übereinstimmen", "."],
+    ]
+
+    assert merge_german_ordinal_sentences(sentences) == [
+        [
+            "sondern",
+            "auch",
+            "die",
+            "Zeitgenossen",
+            "des",
+            "14",
+            ".",
+            "Jahrhunderts",
+            "selbst",
+            ",",
+            "die",
+            "selten",
+            "übereinstimmen",
+            ".",
+        ]
+    ]
+
+
+@pytest.mark.parametrize(
+    ("before", "follower"),
+    [
+        (["Im", "20"], "Jahrhundert"),
+        (["Am", "3"], "Mai"),
+        ([("zum", ("zu", "dem")), "2"], "Mal"),
+        (["des", "XIV"], "Jahrhunderts"),
+        (["der", "5"], "auflage"),
+    ],
+)
+def test_german_ordinal_merger_rejoins_a_split_ordinal_after_an_article(
+    before: list[TokenizerToken], follower: str
+) -> None:
+    sentences = [[*before, "."], [follower, "kam", "es", "."]]
+
+    assert merge_german_ordinal_sentences(sentences) == [[*before, ".", follower, "kam", "es", "."]]
+
+
+@pytest.mark.parametrize(
+    "sentences",
+    [
+        # A year that ends a sentence before a month or a listed noun.
+        [["Der", "Krieg", "dauerte", "bis", "1918", "."], ["Mai", "war", "schlimm", "."]],
+        [["im", "Jahr", "1348", "."], ["Jahrhunderte", "später", "."]],
+        # An article before the number but an unlisted capital after it.
+        [["Er", "war", "der", "14", "."], ["Dann", "kam", "der", "Winter", "."]],
+        # No lone period after the number.
+        [["Er", "war", "der", "14"], ["Jahrhundert", "."]],
+        [["14", "."], ["Jahrhundert", "."]],
+    ],
+)
+def test_german_ordinal_merger_leaves_other_split_numbers(
+    sentences: list[list[TokenizerToken]],
+) -> None:
+    assert merge_german_ordinal_sentences(sentences) == sentences
 
 
 def test_german_ordinal_merger_unwraps_multiword_tokens() -> None:

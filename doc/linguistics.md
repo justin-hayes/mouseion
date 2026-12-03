@@ -72,15 +72,24 @@ stays two sentences). Evidence: with the pinned German tokenizer, "des 14.
 Jahrhunderts" was the only split among a probe of dates, regnal numbers and
 true ends, and only when its sentence opened a paragraph; the same sentence in
 running text, and the other probes (*am 3. Mai 1348*, *Karl IV. starb*), were
-already whole. Merging moves tokens only: the sentence text and every token's
-source span stay exact (the ordinal's span is `14.`), while its lexical
-surface drops the edge period like any other token's (`14`). Limits: the follower list is
-closed, so an ordinal before another capitalised noun (*der 5. Straße*,
-*Karl IV. Sein Sohn*) is cut where the tokenizer cuts it, and an ordinal that
-truly ends a sentence before a month or listed noun is wrongly joined. Italian
+already whole. In running text, though, the tokenizer cuts the same phrase
+differently: it splits the period off (`des 14` `.` | `Jahrhunderts`), exactly
+as it tokenizes a true end. So the split form is rejoined too, but only when
+an article or an article-bearing preposition (*der*, *des*, *dem*, *den*,
+*die*, *das*, *am*, *im*, *vom*, *zum*, *zur*, *beim*, *ins*, *ans*, *aufs*)
+stands before the number and the next sentence starts as above: no German
+sentence ends on *des 14.*, while a year can (*bis 1918. Mai war …*, *im Jahr
+1348. Jahrhunderte später …* stay two sentences). Merging moves tokens only:
+the sentence text and every token's source span stay exact (the ordinal's span
+is `14.`, or `14` and `.` when the tokenizer split them; tokens are never
+fused), while a lexical surface drops the edge period like any other token's
+(`14`). Limits: the follower list is closed, so an ordinal before another
+capitalised noun (*der 5. Straße*, *Karl IV. Sein Sohn*) is cut where the
+tokenizer cuts it, and an ordinal that truly ends a sentence before a month or
+listed noun is wrongly joined. Italian
 and Modern Greek write ordinals without a trailing period (*XIV secolo*,
-*14ο*), so the rule does not apply to them. The change bumps the German
-normalization version, so Books analysed earlier are offered an Analysis update
+*14ο*), so the rule does not apply to them. Each change to the rule bumps the
+German normalization version, so Books analysed earlier are offered an Analysis update
 ([ADR 0107](adr/0107-analysis-pipeline-identity-and-analysis-updates.md)).
 
 Named entity recognition, constituency parsing, coreference, sentiment and

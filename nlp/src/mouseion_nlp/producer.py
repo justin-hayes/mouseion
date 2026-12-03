@@ -66,8 +66,9 @@ NAMED_ENTITY_OTHER_TYPE = "other"
 GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
 # Version 10 adds Named entities, so words inside a person name stop being
 # vocabulary evidence (ADR 0148). Version 11 keeps an ordinal inside its
-# sentence (``des 14. Jahrhunderts``).
-GERMAN_NORMALIZATION_VERSION = "11"
+# sentence (``des 14. Jahrhunderts``). Version 12 also rejoins the cut when the
+# tokenizer splits the period off the ordinal (``des 14 .``).
+GERMAN_NORMALIZATION_VERSION = "12"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
@@ -106,9 +107,34 @@ FRENCH_INCISE_BOUNDARY = frozenset({"?", "!", "…", FRENCH_CLOSING_GUILLEMET})
 # Stanza's tokenizer keeps ``14.`` as one token but may still end the sentence
 # after it when a capitalised noun follows (``des 14. | Jahrhunderts``). The
 # producer rejoins such a split when the next sentence starts with a lower-case
-# word, a month name, or a noun that routinely follows an ordinal. A sentence
-# that really ends on a number is tokenized as ``14`` ``.`` and is never merged.
+# word, a month name, or a noun that routinely follows an ordinal. Inside running
+# text the tokenizer instead splits the period off (``des 14 | . | Jahrhunderts``),
+# just as it does for a sentence that really ends on a number (``Es waren 14 .``).
+# That split form is merged only when an article or an article-bearing
+# preposition stands before the number, because no German sentence ends on
+# ``des 14.``; ``bis 1918. Mai war …`` and ``im Jahr 1348. Jahrhunderte …`` stay
+# split.
 GERMAN_ORDINAL_TOKEN = re.compile(r"^(?:\d+|[IVXLCDM]+)\.$")
+GERMAN_ORDINAL_NUMBER = re.compile(r"^(?:\d+|[IVXLCDM]+)$")
+GERMAN_ORDINAL_DETERMINERS = frozenset(
+    {
+        "der",
+        "des",
+        "dem",
+        "den",
+        "die",
+        "das",
+        "am",
+        "im",
+        "vom",
+        "zum",
+        "zur",
+        "beim",
+        "ins",
+        "ans",
+        "aufs",
+    }
+)
 GERMAN_ORDINAL_FOLLOWERS = (
     "januar",
     "jänner",
@@ -377,7 +403,10 @@ def _german_ordinal_continues(
     """Detect a sentence cut straight after a German ordinal such as ``14.``."""
     if not previous or not current:
         return False
-    if not GERMAN_ORDINAL_TOKEN.match(_dialogue_token_text(previous[-1])):
+    if not (
+        GERMAN_ORDINAL_TOKEN.match(_dialogue_token_text(previous[-1]))
+        or _ends_on_a_split_ordinal(previous)
+    ):
         return False
     following = _dialogue_token_text(current[0])
     if not following or not following[0].isalpha():
@@ -387,13 +416,24 @@ def _german_ordinal_continues(
     return following.lower().startswith(GERMAN_ORDINAL_FOLLOWERS)
 
 
+def _ends_on_a_split_ordinal(tokens: list[TokenizerToken]) -> bool:
+    """Detect ``des 14`` ``.``: an article, a bare number, then a lone period."""
+    if len(tokens) < 3 or _dialogue_token_text(tokens[-1]) != ".":
+        return False
+    if not GERMAN_ORDINAL_NUMBER.match(_dialogue_token_text(tokens[-2])):
+        return False
+    return _dialogue_token_text(tokens[-3]).lower() in GERMAN_ORDINAL_DETERMINERS
+
+
 def merge_german_ordinal_sentences(
     sentences: list[list[TokenizerToken]],
 ) -> list[list[TokenizerToken]]:
     """Rejoin German sentences that Stanza's tokenizer cuts after an ordinal.
 
     ``Zeitgenossen des 14. Jahrhunderts`` is split after ``14.`` because a
-    capitalised noun follows, which looks like a sentence start. A sentence that
+    capitalised noun follows, which looks like a sentence start; in running
+    text the cut comes as ``des 14`` ``.``, which is rejoined too because of
+    the article before the number. Tokens are never fused. A sentence that
     ends on a numeral and a following capital that is not a known ordinal
     follower (``Es waren 14. Dann kam der Winter``) stays split; a bare
     capitalised word after a Roman-numeral name (``Karl IV. Sein Sohn``) is
