@@ -335,6 +335,7 @@ a.corpus-form[aria-current="true"] {
   overflow: hidden;
   color: var(--ink);
   font-family: var(--font-serif);
+  font-style: italic;
   font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.4;
@@ -556,9 +557,11 @@ body.corpus-shell #study-discards > p {
 }
 
 /* Compact: the key word does not get a column. Each hit is a sentence snippet
-   with the key word marked; the row opens to its complete sentence and Study. */
+   with the key word marked; the row opens to its complete sentence, and the
+   Study link keeps its own 44px column at the row end. */
 @media (max-width: 47.99rem) {
   body.corpus-shell > #main-content > .vocabulary-page-header {
+    margin-bottom: var(--space-3);
     padding-top: 0;
   }
 
@@ -588,14 +591,26 @@ body.corpus-shell #study-discards > p {
     flex: 1 0 100%;
   }
 
+  /* The field's description stays for assistive technology; sighted readers get
+     the hits a screen higher. */
+  .concordance-term-help {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .corpus-results {
-    gap: var(--space-4);
-    margin-top: var(--space-4);
+    gap: var(--space-3);
+    margin-top: var(--space-3);
   }
 
   .corpus-lemma {
-    padding: var(--space-4);
-    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    gap: var(--space-2) var(--space-3);
     border-radius: 14px;
   }
 
@@ -621,22 +636,18 @@ body.corpus-shell #study-discards > p {
   }
 
   .corpus-hits__head {
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--space-4);
   }
 
   .corpus-note,
   .corpus-empty {
-    padding-inline: var(--space-4);
+    padding: var(--space-2) var(--space-4);
   }
 
   .corpus-hits .concordance-parallels-nav,
   .corpus-hits .concordance-unsearched,
   .corpus-hits .concordance-tier {
     margin-inline: var(--space-4);
-  }
-
-  .concordance-result {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .concordance-source {
@@ -662,7 +673,7 @@ body.corpus-shell #study-discards > p {
 
   .concordance-row > summary {
     display: block;
-    padding: 14px var(--space-4);
+    padding: 14px 0 14px var(--space-4);
     color: var(--ink);
   }
 
@@ -687,36 +698,12 @@ body.corpus-shell #study-discards > p {
   }
 
   .concordance-context {
-    padding: 0 var(--space-4) var(--space-3);
+    padding: 0 var(--space-2) var(--space-3) var(--space-4);
   }
 
   .concordance-result-end {
-    justify-content: flex-start;
-    padding: 0 var(--space-4) 14px;
-  }
-
-  .concordance-result:not(:has(details[open])) > .concordance-result-end {
-    display: none;
-  }
-
-  .concordance-study-link {
-    width: auto;
-    min-height: 44px;
-    padding-inline: var(--space-4);
-    background: var(--blue-tint);
-    color: var(--ink-blue);
-  }
-
-  .concordance-study-link .icon {
-    display: none;
-  }
-
-  .concordance-study-link__text {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
+    align-self: start;
+    padding-inline-end: var(--space-2);
   }
 
   .corpus-hits__foot {

@@ -181,7 +181,7 @@ func (s *Store) ListVocabularyConcordance(ctx context.Context, owner, language s
 	if strings.EqualFold(strings.TrimSpace(query.Term), "fixture-books") {
 		return fixtureMultiBookConcordance(result), nil
 	}
-	if strings.EqualFold(strings.TrimSpace(query.Term), "fixture-forms") {
+	if strings.EqualFold(strings.TrimSpace(query.Term), "krieg") {
 		return fixtureFormsConcordance(result, query), nil
 	}
 	if strings.EqualFold(strings.TrimSpace(query.Term), "fixture-whole-line") {
@@ -814,7 +814,7 @@ func fixtureSyntaxLongStudy(book string, sentence, target int64, targetSurface s
 // snippet, so the lemma card, the form filter and the compact layout have
 // evidence to show.
 func fixtureFormsConcordance(result domain.ConcordanceResult, query domain.ConcordanceLookup) domain.ConcordanceResult {
-	result.Match, result.Term = domain.ConcordanceMatchLemma, "fixture-forms"
+	result.Match, result.Term = domain.ConcordanceMatchLemma, "krieg"
 	type row struct{ text, surface string }
 	rows := []row{
 		{"Zu Beginn schien der Krieg keine ernsthafte Kraftprobe zwischen England und Frankreich zu sein, und kaum jemand im ganzen Land rechnete damit, dass er ein Jahrhundert dauern würde, wie es die Chronisten später berichten sollten.", "Krieg"},

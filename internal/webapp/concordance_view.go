@@ -70,6 +70,16 @@ func concordanceSwapAttributes(href string) templ.Attributes {
 	}
 }
 
+// concordanceFormChipAttributes are a form chip's swap attributes, plus
+// aria-current on the form the lookup is narrowed to.
+func concordanceFormChipAttributes(href string, applied bool) templ.Attributes {
+	attributes := concordanceSwapAttributes(href)
+	if applied {
+		attributes["aria-current"] = "true"
+	}
+	return attributes
+}
+
 // concordanceTocHiddenText says how many matches the page leaves out because
 // they sit in a Book's table of contents.
 func concordanceTocHiddenText(hidden int64) string {
@@ -84,10 +94,13 @@ func concordanceTocHiddenText(hidden int64) string {
 // has to show the key word in its surroundings, on a phone as well as a desktop.
 const concordanceSnippetRunes = 90
 
+// A sentence with authorial line breaks (verse, a play) is never cut: its lines
+// are its structure and the summary shows each break.
+
 // concordanceSnippetBefore keeps the end of the text before the key word,
 // starting at a word boundary and marked with an ellipsis when it was cut.
 func concordanceSnippetBefore(text string) string {
-	if utf8.RuneCountInString(text) <= concordanceSnippetRunes {
+	if utf8.RuneCountInString(text) <= concordanceSnippetRunes || strings.Contains(text, "\n") {
 		return text
 	}
 	runes := []rune(text)
@@ -103,7 +116,7 @@ func concordanceSnippetBefore(text string) string {
 // concordanceSnippetAfter keeps the start of the text after the key word, ending
 // at a word boundary and marked with an ellipsis when it was cut.
 func concordanceSnippetAfter(text string) string {
-	if utf8.RuneCountInString(text) <= concordanceSnippetRunes {
+	if utf8.RuneCountInString(text) <= concordanceSnippetRunes || strings.Contains(text, "\n") {
 		return text
 	}
 	runes := []rune(text)

@@ -66,9 +66,36 @@ markup.
 
 ### Vocabulary Browse controls
 
-Vocabulary has one view, Concordance, under a compact 25px “Vocabulary”
-heading with no peer-view links; do not repeat a larger view title above its
-primary task.
+Corpus has one view, Concordance (Lesepult, `doc/design/redesign/designs/Corpus.dc.html`
+and `CorpusMobile.dc.html`). Its heading is the Literata page title “Corpus”
+(40px; 24px on compact screens) with a one-line subtitle naming the study
+language, and no peer-view links. Under it sit three blocks:
+
+- **Search card:** one `role="search"` form with the lemma-or-form field
+  (Literata, search icon, a visually hidden label), the “Only sentences I've
+  read” checkbox and Find. On compact screens the field and Find share a row
+  and the checkbox follows.
+- **Lemma card:** the applied lookup as the card heading (the lemma in Literata
+  with its part of speech as a chip when the lookup names one), the reading
+  history line, and **Forms found**: “All forms” and one chip per form the
+  lemma was found in, most frequent first. The chips are links that narrow the
+  lemma lookup to one form (`form`), the current choice marked with
+  `aria-current="true"`; they swap the results with htmx and work as plain links
+  without JavaScript. The pill is 36px with a 44px target. They are the one
+  thing on the page that may scroll sideways, and only on compact screens.
+  A form or parallels lookup has no chips.
+- **Hits card:** the results summary, “N matches in the table of contents are
+  hidden” when there are any, per-Book group labels, the hits, and a footer with
+  “Click a line to see the whole sentence” and Previous 25 / Next 25.
+
+A hit's key word is a `<mark>`. On wide screens it sits in its own column
+between the right-aligned left context and the right context, with “read” (the
+occurrence was met while reading) and a Study icon link at the row end. Each side
+is cut to a snippet of about 90 characters at a word boundary, marked with an
+ellipsis; the complete sentence is one disclosure away. Below 48rem the key word
+loses its column: the hit is a wrapped sentence snippet with the key word
+marked, and its Study link (“Study this sentence”, a 44px button) appears when
+the row is opened.
 
 Browse is the Book page's word table (see Book page below): a Lemma starts
 with field and a native Study state `select`, with a Search button that applies
@@ -559,19 +586,18 @@ and occurrence decisions remain labeled native forms inside native disclosures.
 Disclosure state is visible without color alone, checkable labels retain a
 generous target around the native-size checkbox, and the result list remains one
 server-rendered ordered list (with an explicit list role when CSS removes native
-markers). Results read as one uninterrupted keyword-in-context list across Book
-boundaries: no Book headings, dividers, group gaps, numbered keys, or per-row
-titles. Only the first occurrence in each page-local Book group carries a quiet
-static source label (a single-line, visually ellipsized title plus an explicitly
-page-local count) in a margin column; the label is plain text with no
+markers). Results read as one keyword-in-context list across Book boundaries: no
+dividers between hits of one Book, numbered keys, or per-row titles. Only the
+first occurrence in each page-local Book group carries a quiet static source
+label (a single-line, visually ellipsized title plus an explicitly page-local
+count) on its own line above the group (Lesepult); the label is plain text with no
 disclosure, chevron, tooltip, or tab stop, keeps its complete text in the
 DOM, and cannot enlarge the row or leave a gap after a one-hit Book. The
 matched form sits directly between its right-aligned left context and
-left-aligned right context. On narrow screens closed rows stay compact and the
-expanded sentence takes the full row width; under severe enlargement the source
-label moves after the example. One sentence names the applied lookup,
+left-aligned right context. On compact screens closed rows are sentence
+snippets and the expanded sentence takes the full row width. One sentence names the applied lookup,
 Book scope, grammar filter, and result range. In the shipped implementation,
-every occurrence has a visible “Study” link; the accepted source-line target
+every occurrence has a Study link (the plus icon, named “Study this sentence”); the accepted source-line target
 below adds the speaker-overlap exception. Sentence study remains a separate
 named link, and return navigation keeps its occurrence/results-summary focus
 contract. Playwright role/name assertions

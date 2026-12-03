@@ -171,9 +171,9 @@ templ concordanceLemmaCard(lookup domain.ConcordanceLookup, result domain.Concor
 templ concordanceFormChip(lookup domain.ConcordanceLookup, result domain.ConcordanceResult, origin browseOrigin, form domain.ConcordanceForm, label string) {
 	{{ href := origin.Apply(concordanceFormURL(lookup, result, form)) }}
 	if form.Surface == "" {
-		<a class="corpus-form corpus-form--all" href={ templ.SafeURL(href) } aria-current?={ form.Applied } { concordanceSwapAttributes(href)... }>{ label }</a>
+		<a class="corpus-form corpus-form--all" href={ templ.SafeURL(href) } { concordanceFormChipAttributes(href, form.Applied)... }>{ label }</a>
 	} else {
-		<a class="corpus-form" lang={ lookup.Language } href={ templ.SafeURL(href) } aria-current?={ form.Applied } { concordanceSwapAttributes(href)... }>{ label }</a>
+		<a class="corpus-form" lang={ lookup.Language } href={ templ.SafeURL(href) } { concordanceFormChipAttributes(href, form.Applied)... }>{ label }</a>
 	}
 }
 
