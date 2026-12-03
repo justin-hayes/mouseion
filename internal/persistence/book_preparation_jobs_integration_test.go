@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -668,5 +669,171 @@ func TestListBookPreparationJobsAttributesAJoinToItsJob(t *testing.T) {
 	})
 	t.Run("a preparation that has not completed reports no result", func(t *testing.T) {
 		require.False(t, byJob[runningJobID].TextUnchanged)
+	})
+}
+
+// TestBooksInPreparationListsDistinctBooksWithLiveJobs proves the header
+// pill's count: each Book with a queued or running preparation, acquisition or
+// analysis job counts once, settled jobs never count, and an analysis job is
+// read by its run and counts only while a River job for that run is live, the
+// orphan rule the Book's evidence uses.
+func TestBooksInPreparationListsDistinctBooksWithLiveJobs(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newBookPreparationFailureFixture(t, Migrate)
+	at := time.Date(2026, time.December, 1, 10, 0, 0, 0, time.UTC)
+	count := func(t *testing.T) int {
+		t.Helper()
+		ids, err := f.store.BooksInPreparation(ctx, f.owner)
+		require.NoError(t, err)
+		return len(ids)
+	}
+
+	analysis := insertFailedAnalysisJob(t, ctx, f.pool, f.store, f.owner, "Analysis book", 0, at)
+	insertPreparationRiverJob(t, ctx, f.pool, "classical_preparation", f.owner, f.classicalBookID,
+		map[string]any{"reading_unit_key": f.readingUnitKey, "definition_revision": f.revision}, "completed", at)
+	insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, f.epubBookID, nil, "discarded", at)
+	assert.Zero(t, count(t), "settled jobs and a failed run do not count")
+
+	insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, f.epubBookID, nil, "available", at.Add(time.Minute))
+	insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, f.epubBookID, nil, "running", at.Add(2*time.Minute))
+	assert.Equal(t, 1, count(t), "two live jobs for one Book count once")
+
+	insertPreparationRiverJob(t, ctx, f.pool, "classical_preparation", f.owner, f.classicalBookID,
+		map[string]any{"reading_unit_key": f.readingUnitKey, "definition_revision": f.revision}, "retryable", at.Add(time.Minute))
+	assert.Equal(t, 2, count(t), "a retryable Classical preparation is still waiting")
+	ids, err := f.store.BooksInPreparation(ctx, f.owner)
+	require.NoError(t, err)
+	expected := []string{f.epubBookID, f.classicalBookID}
+	slices.Sort(expected)
+	assert.Equal(t, expected, ids, "the ids of the Books, in id order")
+
+	var runID string
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM analysis_jobs WHERE river_job_id = $1`, analysis.jobID).Scan(&runID))
+	_, err = f.pool.Exec(ctx, `UPDATE analysis_runs SET state = 'running', failure_code = NULL WHERE id = $1`, runID)
+	require.NoError(t, err)
+	assert.Equal(t, 2, count(t), "an orphaned running run, with no live River job, is not in preparation")
+	runJobID := insertPreparationRiverJob(t, ctx, f.pool, "analyze_corpus", f.owner, analysis.bookID, map[string]any{"run_id": runID}, "running", at)
+	assert.Equal(t, 3, count(t), "a running analysis run counts its Book")
+	_, err = f.pool.Exec(ctx, `UPDATE analysis_runs SET state = 'queued' WHERE id = $1`, runID)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `UPDATE river_job SET state = 'retryable' WHERE id = $1`, runJobID)
+	require.NoError(t, err)
+	assert.Equal(t, 3, count(t), "a queued run whose River job will retry counts its Book")
+	_, err = f.pool.Exec(ctx, `UPDATE river_job SET state = 'discarded', finalized_at = now() WHERE id = $1`, runJobID)
+	require.NoError(t, err)
+	assert.Equal(t, 2, count(t), "a queued run whose River job was discarded is orphaned")
+
+	t.Run("a completed run counts while its finalization is live in River", func(t *testing.T) {
+		_, err := f.pool.Exec(ctx, `UPDATE analysis_runs SET state = 'completed' WHERE id = $1`, runID)
+		require.NoError(t, err)
+		require.Equal(t, 2, count(t))
+		_, err = f.pool.Exec(ctx, `
+			INSERT INTO analysis_run_attempts(run_id, owner_id, source_material_id, attempt_number, river_job_id, state)
+			VALUES ($1, $2, $3, 1, $4, 'running')`, runID, f.owner, analysis.sourceID, runJobID)
+		require.NoError(t, err)
+		assert.Equal(t, 2, count(t), "an open finalization attempt whose River job was discarded is orphaned")
+		_, err = f.pool.Exec(ctx, `DELETE FROM analysis_run_attempts WHERE run_id = $1`, runID)
+		require.NoError(t, err)
+		finalizeJobID := insertPreparationRiverJob(t, ctx, f.pool, "analyze_corpus", f.owner, analysis.bookID, map[string]any{"run_id": runID}, "running", at)
+		_, err = f.pool.Exec(ctx, `
+			INSERT INTO analysis_run_attempts(run_id, owner_id, source_material_id, attempt_number, river_job_id, state)
+			VALUES ($1, $2, $3, 1, $4, 'running')`, runID, f.owner, analysis.sourceID, finalizeJobID)
+		require.NoError(t, err)
+		assert.Equal(t, 3, count(t))
+		_, err = f.pool.Exec(ctx, `UPDATE river_job SET state = 'discarded', finalized_at = now() WHERE id = $1`, finalizeJobID)
+		require.NoError(t, err)
+		assert.Equal(t, 2, count(t), "River settled the finalization the attempt row still calls running")
+	})
+
+	t.Run("a failed read reports the error", func(t *testing.T) {
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+		_, err := f.store.BooksInPreparation(cancelled, f.owner)
+		require.Error(t, err)
+	})
+
+	t.Run("another owner counts none of them", func(t *testing.T) {
+		other, err := f.store.CreateUser(ctx, "preparation-count-other-owner", false)
+		require.NoError(t, err)
+		ids, err := f.store.BooksInPreparation(ctx, other.ID)
+		require.NoError(t, err)
+		assert.Empty(t, ids)
+	})
+}
+
+// TestListBookPreparationJobsReportsWhenEachJobFinished proves the timing the
+// Activity timeline reads: a settled job reports when it finished and its
+// latest attempt, from River for the preparation kinds and from the run's
+// latest attempt for analysis, while a queued or running job has not finished.
+func TestListBookPreparationJobsReportsWhenEachJobFinished(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newBookPreparationFailureFixture(t, Migrate)
+	at := time.Date(2026, time.December, 3, 5, 53, 34, 0, time.UTC)
+
+	acquisitionJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, f.epubBookID, nil, "completed", at)
+	_, err := f.pool.Exec(ctx, `UPDATE river_job SET attempt = 1, finalized_at = $2 WHERE id = $1`, acquisitionJobID, at.Add(time.Second))
+	require.NoError(t, err)
+	runningJobID := insertPreparationRiverJob(t, ctx, f.pool, "classical_preparation", f.owner, f.classicalBookID,
+		map[string]any{"reading_unit_key": f.readingUnitKey, "definition_revision": f.revision}, "running", at)
+
+	analysis := insertFailedAnalysisJob(t, ctx, f.pool, f.store, f.owner, "Timed analysis", 100, at)
+	var runID string
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM analysis_jobs WHERE river_job_id = $1`, analysis.jobID).Scan(&runID))
+	finished := at.Add(80*time.Minute + 12*time.Second)
+	_, err = f.pool.Exec(ctx, `UPDATE analysis_runs SET state = 'completed', failure_code = NULL, attempt_count = 2, completed_at = $2 WHERE id = $1`, runID, finished.Add(-time.Minute))
+	require.NoError(t, err)
+	for attempt, state := range []string{"failed", "completed"} {
+		attemptJobID := insertPreparationRiverJob(t, ctx, f.pool, "analysis", f.owner, analysis.bookID, nil, "completed", at)
+		_, err = f.pool.Exec(ctx, `
+			INSERT INTO analysis_run_attempts(run_id, owner_id, source_material_id, attempt_number, river_job_id, state, finalized_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`, runID, f.owner, analysis.sourceID, attempt+1, attemptJobID, state, finished)
+		require.NoError(t, err)
+	}
+
+	jobs, err := f.store.ListBookPreparationJobs(ctx, f.owner)
+	require.NoError(t, err)
+	byID := map[int64]domain.BookPreparationJob{}
+	for _, job := range jobs {
+		byID[job.JobID] = job
+	}
+
+	t.Run("a settled River job reports River's finish and attempt", func(t *testing.T) {
+		row := byID[acquisitionJobID]
+		require.NotNil(t, row.FinishedAt)
+		assert.True(t, row.FinishedAt.Equal(at.Add(time.Second)))
+		assert.Equal(t, 1, row.Attempt)
+	})
+
+	t.Run("a running job has not finished", func(t *testing.T) {
+		assert.Nil(t, byID[runningJobID].FinishedAt)
+	})
+
+	t.Run("an analysis reports its latest attempt's finalization", func(t *testing.T) {
+		row := byID[analysis.jobID]
+		assert.Equal(t, domain.JobLifecycleCompleted, row.Lifecycle)
+		assert.Equal(t, 2, row.Attempt)
+		require.NotNil(t, row.FinishedAt)
+		assert.True(t, row.FinishedAt.Equal(finished))
+	})
+
+	t.Run("a failure record with no job finished when it failed", func(t *testing.T) {
+		require.NoError(t, f.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
+			OwnerID: f.owner, BookID: f.epubBookID,
+			Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
+		}))
+		jobs, err := f.store.ListBookPreparationJobs(ctx, f.owner)
+		require.NoError(t, err)
+		var synthetic *domain.BookPreparationJob
+		for i := range jobs {
+			if jobs[i].JobID == 0 && jobs[i].BookID == f.epubBookID {
+				synthetic = &jobs[i]
+			}
+		}
+		require.NotNil(t, synthetic, "the record shows as its own failed row: %+v", jobs)
+		require.NotNil(t, synthetic.FinishedAt)
+		assert.True(t, synthetic.FinishedAt.Equal(synthetic.CreatedAt))
+		assert.Zero(t, synthetic.Attempt)
 	})
 }

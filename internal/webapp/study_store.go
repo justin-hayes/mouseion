@@ -85,6 +85,9 @@ type StudyGradeStore interface {
 	// introduction as an event, never a grade, with the word's new state; an
 	// introduction already answered is domain.ErrStudyStale.
 	RecordStudyAlreadyKnown(ctx context.Context, owner string, record domain.StudyAlreadyKnownRecord) error
+	// ListStudyReviewLog is a word's graded reviews, oldest first. An
+	// Already-known answer is not among them: it is never a grade.
+	ListStudyReviewLog(ctx context.Context, owner, progressID string) ([]domain.StudyReviewLog, error)
 	StudyCorrectionsStore
 }
 

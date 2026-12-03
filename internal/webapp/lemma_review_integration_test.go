@@ -162,8 +162,8 @@ func TestLemmaCorrectionPersistsOnlyForExactOwnedOccurrence(t *testing.T) {
 	cookies, _ := loginCookies(t, myBooksHandler, "lemma-review-owner", "learner-password")
 	myBooksPage := perform(t, myBooksHandler, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, myBooksPage.Code)
-	assert.Contains(t, myBooksPage.Body.String(), fmt.Sprintf("%.1f%% of running words Mature.", float64(coverage.MatureTokenCount)*100/float64(coverage.AnalyzableTokenCount)), "Reading margin coverage must match analysisinsights.Coverage after the exact-occurrence correction and exclusion decisions")
-	assert.NotContains(t, myBooksPage.Body.String(), ">0.0% of running words Mature.")
+	assert.Contains(t, myBooksPage.Body.String(), fmt.Sprintf(`<strong class="library-book__mature">%.1f%%</strong> Mature`, float64(coverage.MatureTokenCount)*100/float64(coverage.AnalyzableTokenCount)), "Reading row coverage must match analysisinsights.Coverage after the exact-occurrence correction and exclusion decisions")
+	assert.NotContains(t, myBooksPage.Body.String(), `<strong class="library-book__mature">0.0%</strong>`)
 	assert.Equal(t, coverage.InStudyTokenCount, coverage.MatureTokenCount)
 
 	currentOccurrences, err := store.ListLemmaReviewOccurrences(ctx, owner.ID, book.ID, "Drachen")

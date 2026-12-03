@@ -83,8 +83,7 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 	// Reading shows the same figures on its page.
 	myBooksPage := perform(t, h, http.MethodGet, "/reading?disposition=to_read", nil, cookies)
 	require.Equal(t, http.StatusOK, myBooksPage.Code)
-	assert.Contains(t, myBooksPage.Body.String(), "66.7% of running words Mature.")
-	assert.Contains(t, myBooksPage.Body.String(), "83.3% with words in study.")
+	assert.Contains(t, myBooksPage.Body.String(), `<strong class="library-book__mature">66.7%</strong> Mature · <strong class="library-book__in-study">16.7%</strong> in study`)
 
 	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
 	page, err := h.buildReadingView(ctx, owner.ID, "de")
@@ -99,9 +98,10 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 	// The pinned Current reading on Reading shows the same figures.
 	pinned := perform(t, h, http.MethodGet, "/de/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, pinned.Code)
-	assert.Contains(t, pinned.Body.String(), `data-current-reading-mature>66.7%</span>`)
-	assert.Contains(t, pinned.Body.String(), `4 of 6 word occurrences are Mature.`)
-	assert.Contains(t, pinned.Body.String(), `data-current-reading-in-study>83.3%</span>`)
+	assert.Contains(t, pinned.Body.String(), `data-comprehension-mature>66.7%</span>`)
+	assert.Contains(t, pinned.Body.String(), `6 word occurrences`)
+	assert.Contains(t, pinned.Body.String(), `data-comprehension-in-study>16.7%</span>`)
+	assert.Contains(t, pinned.Body.String(), `aria-label="66.7% Mature, 16.7% in study, 16.7% not yet studied"`)
 }
 
 func bookSummary(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, bookID string) domain.SourceMaterialSummary {

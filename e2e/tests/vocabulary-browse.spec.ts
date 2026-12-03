@@ -25,7 +25,7 @@ test('Corpus heading keeps the compact hierarchy without peer navigation', async
     const title = element.querySelector('h1')!.getBoundingClientRect();
     return { titleSize: getComputedStyle(element.querySelector('h1')!).fontSize };
   });
-  expect(desktopLayout.titleSize).toBe('25px');
+  expect(desktopLayout.titleSize).toBe('40px');
 
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(heading).toBeVisible();
@@ -42,9 +42,9 @@ test('Concordance query and applied results summary fit the first desktop and co
   const initiallyVisible = await page.evaluate(() => {
     const selectors = [
       '#concordance-term',
-      '.concordance-query-term-controls > button',
+      '.concordance-query button[type="submit"]',
       '#concordance-summary',
-      '#concordance-results > .concordance-results-summary',
+      '.corpus-hits__head .concordance-results-summary',
       '#concordance-native-results li:first-child .concordance-row > summary',
     ];
     return Object.fromEntries(selectors.map(selector => {
@@ -54,9 +54,9 @@ test('Concordance query and applied results summary fit the first desktop and co
   });
   expect(initiallyVisible, `query and result summary intersect ${viewport.width}x${viewport.height}`).toEqual({
     '#concordance-term': true,
-    '.concordance-query-term-controls > button': true,
+    '.concordance-query button[type="submit"]': true,
     '#concordance-summary': true,
-    '#concordance-results > .concordance-results-summary': true,
+    '.corpus-hits__head .concordance-results-summary': true,
     '#concordance-native-results li:first-child .concordance-row > summary': true,
   });
   const bookLabel = page.locator('.concordance-source').first();
@@ -77,11 +77,11 @@ test('Concordance query and applied results summary fit the first desktop and co
     };
   });
   expect(rowPresentation.sourceFont).toContain('Literata');
-  if (viewport.width > 600) {
+  if (viewport.width >= 768) {
     expect(rowPresentation.beforeRight).toBeLessThanOrEqual(rowPresentation.targetLeft);
     expect(rowPresentation.afterLeft).toBeGreaterThanOrEqual(rowPresentation.targetRight);
   } else {
-    expect(rowPresentation.beforeDisplay).toBe('block');
+    expect(rowPresentation.beforeDisplay).toBe('inline');
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -167,7 +167,7 @@ test('Read by you narrows Concordance before paging and its links keep the filte
   await expect(page.locator('.concordance-row')).toHaveCount(5);
 
   await page.goto('/de/corpus/concordance?term=Gewissen');
-  await page.getByLabel('Read by you').check();
+  await page.getByLabel("Only sentences I've read").check();
   await page.getByRole('button', { name: 'Find', exact: true }).click();
   await expect(page).toHaveURL(/read=you/);
   await expect(page.locator('.concordance-row')).toHaveCount(25);
@@ -188,7 +188,7 @@ test('Read by you works without JavaScript', async ({ browser, baseURL }) => {
   try {
     await signIn(page);
     await page.goto('/de/corpus/concordance?term=Gewissen');
-    await page.getByLabel('Read by you').check();
+    await page.getByLabel("Only sentences I've read").check();
     await page.getByRole('button', { name: 'Find', exact: true }).click();
     await expect(page).toHaveURL(/read=you/);
     await expect(page.locator('.concordance-row')).toHaveCount(25);
@@ -199,7 +199,7 @@ test('Read by you works without JavaScript', async ({ browser, baseURL }) => {
     await expect(page.locator('.concordance-row')).toHaveCount(2);
 
     await page.goto('/de/corpus/concordance?term=Gewissen&read=you');
-    await expect(page.getByLabel('Read by you')).toBeChecked();
+    await expect(page.getByLabel("Only sentences I've read")).toBeChecked();
   } finally {
     await context.close();
   }

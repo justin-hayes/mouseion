@@ -117,7 +117,7 @@ func TestUnlinkedDocumentsListLinkAndRefuse(t *testing.T) {
 	assert.NotContains(t, page, "Eine Geschichte")
 	assert.Contains(t, page, "Untitled document")
 	detail := getAs(t, s.h, bookDetailURL(s.aliceBook.ID), s.aliceCookies).Body.String()
-	assert.Contains(t, detail, "<strong>42%</strong>")
+	assert.Contains(t, detail, `data-reading-position="42">42%<`)
 	assert.Contains(t, detail, "from Kobo")
 
 	// A linked digest is refused, whichever Book is chosen.

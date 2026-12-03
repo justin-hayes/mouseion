@@ -64,6 +64,18 @@ func (s *DeviceStore) RevokeDevice(_ context.Context, ownerID, deviceID string, 
 	return auth.ErrDeviceNotFound
 }
 
+// SeedLastSeen records when the Device was last heard from, for the browser
+// scenarios that show local times. An unknown Device is ignored.
+func (s *DeviceStore) SeedLastSeen(deviceID string, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.devices {
+		if s.devices[i].device.ID == deviceID {
+			s.devices[i].device.LastSeenAt = &at
+		}
+	}
+}
+
 // DeviceByUsername is not used by the fixture server, which serves no device
 // protocol; it reports every Device as unknown.
 func (*DeviceStore) DeviceByUsername(context.Context, string) (auth.DeviceRecord, error) {

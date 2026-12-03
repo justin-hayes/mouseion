@@ -34,10 +34,20 @@ test.describe('Study', () => {
     await expect(navigation.getByRole('link', { name: 'Reading', exact: true })).not.toHaveAttribute('aria-current', 'page');
   });
 
+  test('offers the New-word batch in the focus layout', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/de/study');
+    await expect(page.getByRole('button', { name: 'Learn these words' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Not today' })).toBeVisible();
+    // No main navigation; a way out to Study.
+    await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'End session' })).toHaveAttribute('href', '/study');
+  });
+
   test('takes the batch and grades each card with Show answer, Again and Got it', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/study');
-    await page.getByRole('button', { name: 'Take these words' }).click();
+    await page.getByRole('button', { name: 'Learn these words' }).click();
 
     const noOverflow = async () => {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -73,7 +83,7 @@ test.describe('Study', () => {
     // The repeated word is not due for a minute, so Today waits for it.
     await expect(page.locator('#study-repeating')).toHaveText('1 word comes back later today.');
     await expect(page.getByRole('button', { name: 'Show answer' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Take these words' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Learn these words' })).toHaveCount(0);
     await noOverflow();
   });
 
@@ -82,7 +92,7 @@ test.describe('Study', () => {
     await page.goto('/study');
     await expect(page).toHaveURL(url => url.pathname === "/study");
     await expect(page.locator('#study-overview')).toBeVisible();
-    await page.getByRole('link', { name: /Deutsch/ }).click();
+    await page.getByRole('link', { name: 'Continue Deutsch' }).click();
     await expect(page).toHaveURL(/\/de\/study$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Study' })).toBeVisible();
   });

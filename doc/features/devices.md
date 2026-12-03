@@ -11,7 +11,7 @@ accept instead (ADR 0143, spec #2868).
 
 ## Goals
 
-- Add a Device by name from **Devices** in the account panel.
+- Add a Device by name from **Devices & sync** in the account menu.
 - Show its generated username, its password and the `/kosync` server address
   once, right after adding it. The password is never shown again; a lost one
   means adding another Device.
@@ -33,12 +33,34 @@ accept instead (ADR 0143, spec #2868).
   matching the scheme and host the learner is using. Mouseion is meant for the tailnet over plain HTTP (ADR 0009).
 - Every listed Device shows a status badge, Active or Revoked; a revoked Device
   stays listed.
-- **Revoke** on an active Device is a CSRF-protected POST with no confirmation, styled as a danger button. It is the
-  documented exception to confirming destructive actions: it keeps all data, and
-  recovery is adding a new Device. It sets the revocation time and returns to the
-  list with a message.
-- The credential is shown with brief KOReader steps: Progress sync, Custom
+- **Revoke** on an active Device is a CSRF-protected POST behind a confirmation
+  (a native disclosure that says what stops working and that it cannot be
+  undone), opened from a red text button, never a red fill. It keeps all data,
+  and recovery is adding a new Device. It sets the revocation time and returns to
+  the list with a message.
+- The credential is shown in a dialog (see "The credentials dialog") with the
+  Mouseion address the plugin takes, the username and the password, and, behind a
+  disclosure, KOReader's built-in Progress sync steps: Progress sync, Custom
   sync server, Login.
+- Every time on the page (last sync, last push, "last pushed") is Europe/Berlin
+  local time, such as "Today, 07:22" or "Dec 1, 14:05". UTC appears only behind a
+  card's **Technical details** disclosure.
+
+## The credentials dialog
+
+Adding a Device, or a Calibre library, answers with the Devices page itself and a
+dialog over it: "<name> is ready", the Mouseion address, username and password
+each with a **Copy** button, the warning "This password will not be shown again."
+with what to do if it is lost (revoke and add again), a link to the plugin
+download and a **Done** link back to `/devices`. The password is never shown on a
+later load, and nothing is cached (`Cache-Control: no-store`).
+
+The dialog is a native `<dialog>` rendered open, so without JavaScript it is an
+inline card: the password is plain, selectable text, the Copy and Close buttons
+stay hidden, and Done is an ordinary link. With JavaScript (`static/devices.js`)
+it opens as a modal, focuses its title, reveals Copy (when the browser has a
+clipboard) and Close, and on Escape or Close removes the dialog, and the password
+with it, from the page and returns focus to the page.
 - The page and the add response are served with `Cache-Control: no-store`.
 
 ## KOReader login
@@ -73,7 +95,9 @@ Mouseion is reached over the tailnet, so the e-reader must stay connected:
 
 ## KOReader plugin
 
-The Devices page has a **KOReader plugin** section with a download of the
+The Devices page has a **KOReader plugin** setup guide (the first of three
+numbered cards under **Set up**, beside **Reading feed (OPDS)** and **Calibre
+plugin**) with a download of the
 Mouseion plugin (`GET /devices/koreader-plugin.zip`, session-authenticated) and
 its version. The zip holds one `mouseion.koplugin/` folder, packed from files
 embedded in the server so it always matches the version the server expects.
@@ -87,6 +111,14 @@ embedded in the server so it always matches the version the server expects.
 3. Choose **Test connection**. The plugin calls `GET /koreader/v1/plugin`
    and reports that it connected, that Mouseion refused the credential, or that
    Mouseion could not be reached.
+
+### Pushed files
+
+The KOReader plugin never uploads Book files, so it has no size check. The
+Calibre plugin does (see [calibre-push.md](calibre-push.md)): a pushed file may
+be at most 100 MiB, the same limit the server keeps files to, and the server
+refuses a larger one with `413` and `{"reason": "file_too_large"}`, creating no
+Book.
 
 ### Updating the plugin
 
@@ -725,8 +757,16 @@ numbering.
 
 A push for a Document digest that is not linked to a Book (see "Document links"
 in [`reading-workflow.md`](reading-workflow.md#reading-position)) leaves an
-Unlinked document. The Devices page lists them under **Unlinked documents**,
-newest push first, after the Devices. The section is absent when there are none.
+Unlinked document. The Devices page lists them in the **Not linked** tab of its
+documents worklist, newest push first, after the Devices. The worklist has three
+tabs, each a link (`/devices?documents=unlinked|several|linked`, so it works
+without JavaScript) with the count of its documents: **Not linked**, **Several
+matches** and **Linked**. Without a `documents` value the page opens the first of
+Not linked and Several matches that has documents, then Linked. A tab lists its
+first 10 documents with "Showing 10 of N" and **Show all N** (`show=all`). A badge
+says how many documents (Not linked plus Several matches) need the learner's
+attention. On compact screens a row is one line, with its actions behind a
+disclosure that opens on tap.
 
 - A row shows the title and authors when the push sent metadata, and "Untitled
   document" with the first 8 characters of the digest when it did not. It shows
@@ -788,7 +828,7 @@ learner's Books carries its digest, or KOReader's statistics record the digest
 under several titles, as when a stale sidecar cache gave three books one digest.
 An ambiguous document stays unlinked, and its pushes create no Position reports,
 until the learner chooses a Book. Nothing links it automatically and it gets no
-title suggestion. The Devices page lists it under **Ambiguous documents** with
+title suggestion. The Devices page lists it in the **Several matches** tab with
 the same details as an Unlinked document. Each row says "This document matches
 several of your Books" and gives the remedy: reset this book's settings in
 KOReader (Book information → Reset settings) and open it again.
@@ -822,7 +862,7 @@ the same way.
 
 A confirmed Document link, one the learner made with **Link**, can be undone
 with **Unlink**. It shows beside the link in the Book detail's Document links
-list and in **Linked documents** on the Devices page, which lists each confirmed
+list and in the **Linked** tab on the Devices page, which lists each confirmed
 link with its Book and last push (a CSRF-protected POST to
 `/library/books/<id>/links/<digest>/unlink`; the form returns to the page it
 came from).
@@ -831,7 +871,7 @@ came from).
   that digest, and nothing else: the Book's other digests, bucket and
   reading history stay. The Book's Reading position falls back to its latest
   remaining report.
-- The digest is listed under **Unlinked documents** again, with its stored push.
+- The digest is listed in the **Not linked** tab again, with its stored push.
 - An automatic link has no Unlink button, and a request to unlink one answers
   not found, as does another learner's link or a link of a different Book.
 

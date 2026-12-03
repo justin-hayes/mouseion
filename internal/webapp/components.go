@@ -2,11 +2,11 @@ package webapp
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/a-h/templ"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -21,18 +21,57 @@ const (
 	shellStyleReading
 	shellStyleCorpus
 	shellStyleCatalogs
-	shellStyleJobs
+	shellStyleActivity
+	// shellStyleFocus is a focus page such as the Study session: no site header
+	// or main navigation, and the page renders its own header and main.
+	shellStyleFocus
 )
 
-func selectedShellStyle(styles []shellStyle) shellStyle {
-	if len(styles) == 0 {
-		return shellStyleDefault
-	}
-	return styles[0]
+// shellOption configures ShellLayout: a shellStyle, a shellParent, or both.
+type shellOption interface {
+	isShellOption()
 }
 
-func shellBodyClass(styles []shellStyle) string {
-	switch selectedShellStyle(styles) {
+func (shellStyle) isShellOption() {}
+
+// shellParent marks a sub-page (Book, Activity, Devices & sync): on compact
+// screens the site header leads with a back link to the parent page in place
+// of the wordmark. Label is the parent page's visible name.
+type shellParent struct {
+	Href  string
+	Label string
+}
+
+func (shellParent) isShellOption() {}
+
+// shellParentReading is the parent of a sub-page whose logical parent is
+// Reading in the learner's last study language.
+func shellParentReading(ctx context.Context) shellParent {
+	return shellParent{Href: shellNavigationPath(ctx, pageKindReading), Label: "Reading"}
+}
+
+// selectedShellStyle is the first shellStyle among the options.
+func selectedShellStyle(options []shellOption) shellStyle {
+	for _, option := range options {
+		if style, ok := option.(shellStyle); ok {
+			return style
+		}
+	}
+	return shellStyleDefault
+}
+
+// selectedShellParent is the first shellParent among the options, if any.
+func selectedShellParent(options []shellOption) (shellParent, bool) {
+	for _, option := range options {
+		if parent, ok := option.(shellParent); ok && parent.Href != "" {
+			return parent, true
+		}
+	}
+	return shellParent{}, false
+}
+
+func shellBodyClass(options []shellOption) string {
+	switch selectedShellStyle(options) {
 	case shellStyleReadingList:
 		return "reading-list-shell"
 	case shellStyleReading:
@@ -41,9 +80,13 @@ func shellBodyClass(styles []shellStyle) string {
 		return "corpus-shell"
 	case shellStyleCatalogs:
 		return "catalogs-shell"
-	case shellStyleJobs:
-		return "jobs-shell"
-	case shellStyleDefault, shellStyleLogin:
+	case shellStyleActivity:
+		return "activity-shell"
+	case shellStyleFocus:
+		return "focus-shell"
+	case shellStyleLogin:
+		return "login-shell"
+	case shellStyleDefault:
 		return ""
 	}
 	return ""
@@ -96,6 +139,68 @@ func newTitlePlate(title, originalTitle, originalLang, author string) titlePlate
 		OriginalLang:  strings.TrimSpace(originalLang),
 		Author:        strings.TrimSpace(author),
 	}
+}
+
+// generatedCover is the cover the Catalog draws for a text that has no cover
+// image: the language, the text's original title and its author on a tinted
+// surface. It is decoration beside the real title text, never stored.
+type generatedCover struct {
+	// Tone is "greek" or "latin" and selects the cover colour token.
+	Tone string
+	// LanguageLabel is the short language name printed at the top.
+	LanguageLabel string
+	// Title is the title the cover shows: the original title when the text has
+	// a distinct one, otherwise the English title.
+	Title string
+	// TitleLang is the language tag of Title.
+	TitleLang string
+	Author    string
+	// Size is "", "long" or "longer"; a longer title is set smaller so it fits.
+	Size string
+}
+
+// generatedCoverLongTitle and generatedCoverLongerTitle are the rune counts
+// from which a title is set smaller.
+const (
+	generatedCoverLongTitle   = 22
+	generatedCoverLongerTitle = 44
+)
+
+// newGeneratedCover builds the cover for a text in a language (a Definition
+// language tag such as "grc" or "la"). An original title that only repeats the
+// English title is dropped (ADR 0132), so the cover shows one title.
+func newGeneratedCover(language, title, originalTitle, author string) generatedCover {
+	cover := generatedCover{
+		Tone:          "greek",
+		LanguageLabel: generatedCoverLanguageLabel(language),
+		Title:         strings.TrimSpace(title),
+		TitleLang:     "en",
+		Author:        strings.TrimSpace(author),
+	}
+	if language == "la" {
+		cover.Tone = "latin"
+	}
+	if original := distinctOriginalTitle(title, originalTitle); original != "" {
+		cover.Title = original
+		cover.TitleLang = strings.TrimSpace(language)
+	}
+	switch length := utf8.RuneCountInString(cover.Title); {
+	case length > generatedCoverLongerTitle:
+		cover.Size = "longer"
+	case length > generatedCoverLongTitle:
+		cover.Size = "long"
+	}
+	return cover
+}
+
+func generatedCoverLanguageLabel(language string) string {
+	switch language {
+	case "grc":
+		return "Greek"
+	case "la":
+		return "Latin"
+	}
+	return strings.ToUpper(strings.TrimSpace(language))
 }
 
 // readingUnitOriginalTitle is the trimmed original title of a Book's Reading unit, or
@@ -241,29 +346,23 @@ func feedbackAttributes(kind FeedbackKind) templ.Attributes {
 	return nil
 }
 
-func boolString(value bool) string { return strconv.FormatBool(value) }
-
-func jobStatusAttributes(id int64, running bool) templ.Attributes {
-	attributes := templ.Attributes{"data-workflow": "analysis"}
-	if !running {
-		return attributes
-	}
-	attributes["hx-get"] = fmt.Sprintf("/jobs/%d/status", id)
-	attributes["hx-trigger"] = "every 2s"
-	attributes["hx-swap"] = "outerHTML"
-	return attributes
-}
-
-func maxOne(value int) int {
-	if value < 1 {
-		return 1
-	}
-	return value
-}
-
 func completedAtLabel(value *time.Time) string {
 	if value == nil || value.IsZero() {
 		return "Unavailable"
 	}
 	return value.UTC().Format("2006-01-02 15:04:05 UTC")
 }
+
+// EmptyIcon is the SVG path data of an Empty state's line icon, drawn on a
+// 24-unit grid.
+type EmptyIcon string
+
+// The icons of the Empty states pattern (doc/design/redesign/designs/EmptyStates.dc.html).
+const (
+	EmptyIconBook   EmptyIcon = "M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"
+	EmptyIconCheck  EmptyIcon = "m5 12.5 4.5 4.5L19 7.5"
+	EmptyIconSearch EmptyIcon = "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"
+	EmptyIconList   EmptyIcon = "M4 6h16M7 12h10M10 18h4"
+	EmptyIconDevice EmptyIcon = "M7 2.5h10a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM10 18h4"
+	EmptyIconPulse  EmptyIcon = "M3 12h4l3-7 4 14 3-7h4"
+)

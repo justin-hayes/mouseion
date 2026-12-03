@@ -143,6 +143,12 @@ build tag is not analysed.
   reproduce a race failure locally. `RACE=1` is shared with the other Go test
   targets, so `make test`, `make test-go-integration`, `make test-integration`,
   and `make test-integration-shared` all accept it.
+- **JavaScript unit tests** — `make test-js` (also run by `make test`) runs the
+  tests under `internal/webapp/static/test/` with Node's built-in runner (Node 20
+  or newer, no npm packages), using a hand-rolled fake DOM. `make coverage` also
+  writes `.tmp/coverage/js.lcov`, which SonarQube Cloud reads. CI's Build and
+  test job runs `make test-js` whenever a frontend file changes. List a new
+  test file in `JS_TESTS` in the Makefile.
 - **Integration tests** — `make test-integration` runs every package with the
   `integration` build tag and `-count=1`, so results are never cached. They use
   one named, reusable Testcontainers PostgreSQL instance; a template database is
@@ -254,8 +260,9 @@ runs `make coverage` (Python, Go unit, and Go integration), and then runs the
 official scan action. The scan's settings live in
 `sonar-project.properties` at the repository root. Excluded paths are
 generated code, vendored static assets, the generated stylesheet, the
-immutable baseline migration, and the deliberate EPUB and card-export test
-fixtures. Intended behaviour that Sonar flags is recorded there as
+immutable baseline migration, the deliberate EPUB and card-export test
+fixtures, and the design artboards under `doc/design/redesign/designs/`, which
+are reference material rather than shipped pages. Intended behaviour that Sonar flags is recorded there as
 issue-ignore criteria, each scoped to one rule and one file, with its reason in
 a comment. Python test files under `nlp/tests` are classified as tests, not
 sources.

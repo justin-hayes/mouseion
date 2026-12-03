@@ -9,20 +9,22 @@ async function signIn(page: Page) {
 }
 
 test.describe('compact task rhythm', () => {
-  test('job status keeps its task identity, timestamps, progress, and recovery together', async ({ page }) => {
+  test('a Book that needs attention keeps its identity, state, time, details and recovery together', async ({ page }) => {
     await signIn(page);
-    await page.goto('/jobs/43');
+    await page.goto('/activity');
 
-    const status = page.locator('#job-status');
-    await expect(page.getByRole('heading', { name: /Analysis job #\d+/ })).toBeVisible();
-    await expect(status).toContainText('Failed');
-    await expect(status.locator('.operational-metadata')).toContainText('Created');
-    await expect(status.locator('.operational-metadata')).toContainText('Attempt');
-    await expect(status.locator('.operational-metadata')).toContainText('Fehlgeschlagene Analyse');
-    await expect(status.getByRole('progressbar')).toBeVisible();
-    await expect(status.getByRole('button', { name: 'Retry analysis' })).toBeVisible();
+    const card = page.locator('#activity-book-fixture-unusable-file');
+    await expect(card.getByRole('heading', { name: 'Unbrauchbare Datei' })).toBeVisible();
+    await expect(card.locator('.status-pill')).toHaveText('New file');
+    await expect(card.locator('.activity-card__meta').last()).toHaveText(/^Found today, \d\d:\d\d$/);
+    await card.getByText('Technical details', { exact: true }).click();
+    const details = card.getByRole('region', { name: 'Jobs for Unbrauchbare Datei' });
+    await expect(details).toContainText('Created (UTC)');
+    await expect(details).toContainText('Attempt');
+    await expect(details).toContainText('source_format_unknown');
+    await expect(card.getByRole('link', { name: 'How to push again' })).toBeVisible();
 
     await page.goto('/jobs');
-    await expect(page.getByRole('region', { name: 'Book preparations' })).toContainText('Fehlgeschlagene Analyse');
+    await expect(page.locator('#activity-attention')).toContainText('Fehlgeschlagene Analyse');
   });
 });

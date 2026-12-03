@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Study session (mobile, dark) · Mouseion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.btn{cursor:pointer;font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #12181e; font-family: 'Commissioner', system-ui, sans-serif; color: #e8ecea; font-size: 15px; line-height: 1.5; display: flex; flex-direction: column">
+
+<header style="padding: 12px 16px; display: flex; align-items: center; gap: 12px; background: #1a222a; border-bottom: 1px solid #2c3640">
+<a href="Study.dc.html" aria-label="End session" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #c3cbd1">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></a>
+<div role="progressbar" aria-label="Batch progress" aria-valuemin="0" aria-valuemax="10" aria-valuenow="3" style="flex: 1 1 auto; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px">
+<span style="height: 5px; border-radius: 999px; background: #7fa6e8"></span><span style="height: 5px; border-radius: 999px; background: #7fa6e8"></span><span style="height: 5px; border-radius: 999px; background: #7fa6e8"></span><span style="height: 5px; border-radius: 999px; background: #4d6a9c"></span><span style="height: 5px; border-radius: 999px; background: #2c3640"></span><span style="height: 5px; border-radius: 999px; background: #2c3640"></span><span style="height: 5px; border-radius: 999px; background: #2c3640"></span><span style="height: 5px; border-radius: 999px; background: #2c3640"></span><span style="height: 5px; border-radius: 999px; background: #2c3640"></span><span style="height: 5px; border-radius: 999px; background: #2c3640"></span>
+</div>
+<span style="font-size: 13px; color: #9aa6af; font-variant-numeric: tabular-nums">4 / 10</span>
+</header>
+
+<main style="flex: 1 1 auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 16px; overflow: hidden">
+<article style="background: #1a222a; border: 1px solid #2c3640; border-radius: 18px; overflow: hidden">
+<div style="padding: 24px 22px; display: flex; flex-direction: column; gap: 14px">
+<span style="align-self: flex-start; padding: 3px 9px; border-radius: 999px; background: #33281a; color: #e0a65a; font-size: 12px; font-weight: 600">New word</span>
+<p lang="de" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 22px; line-height: 1.45">Die Frauen waren in der Überzahl, weil die Männer im <mark style="background: #4a3a22; color: #e8ecea; padding: 0 3px; border-radius: 3px; box-shadow: inset 0 -2px 0 #d99a45">Krieg</mark> getötet wurden.</p>
+</div>
+<div style="border-top: 1px solid #26303a; background: #161d24; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px">
+<span lang="de" style="font-family: 'Literata', Georgia, serif; font-size: 30px; font-weight: 600">Krieg</span>
+<span style="font-size: 22px; font-weight: 600; color: #7fa6e8">war</span>
+</div>
+<span style="font-size: 13px; color: #9aa6af">Noun · der Krieg, die Kriege</span>
+<p style="margin: 0; font-family: 'Literata', Georgia, serif; font-style: italic; font-size: 16px; color: #c3cbd1">Women were in the majority because the men had been killed in war.</p>
+<span style="font-size: 12px; color: #9aa6af">268× in this book</span>
+</div>
+</article>
+<button class="btn" style="align-self: center; min-height: 40px; padding: 0 12px; border: none; background: transparent; color: #9aa6af; font-size: 14px">Something wrong with this card?</button>
+</main>
+
+<div role="group" aria-label="How did it go?" style="padding: 12px 16px 28px; background: #1a222a; border-top: 1px solid #2c3640; display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px">
+<button class="btn" style="min-height: 56px; border-radius: 12px; border: 1px solid #5a2e2a; background: #1a222a; color: #f0877f; font-size: 15px; font-weight: 600">Again</button>
+<button class="btn" style="min-height: 56px; border-radius: 12px; border: none; background: {{accent}}; color: #1a222a; font-size: 15px; font-weight: 600">Got it</button>
+<button class="btn" style="min-height: 56px; border-radius: 12px; border: 1px solid #2d5a51; background: #1a222a; color: #5cc2ac; font-size: 15px; font-weight: 600">Known</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#7fa6e8","options":["#7fa6e8","#5cc2ac","#7A2E2A","#e8ecea"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#7fa6e8' };
+  }
+}
+</script>
+</body>
+</html>

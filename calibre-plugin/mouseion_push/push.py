@@ -14,6 +14,8 @@ BOOKS_PATH = "/calibre/v1/books"
 TIMEOUT_SECONDS = 120
 BACKOFF_SECONDS = (1, 2, 4)
 RETRIED_STATUSES = (502, 503, 504)
+# The most the server keeps (100 MiB); it refuses a larger pushed file with 413.
+MAX_EPUB_BYTES = 100 * 1024 * 1024
 
 NO_EPUB = "no_epub"
 CANCELLED = "cancelled"
@@ -33,7 +35,7 @@ REFUSALS = {
     "language_english": "English books are not supported",
     "language_not_ready": "Mouseion cannot read that language yet",
     "language_unknown": "the language code is not recognized",
-    "file_too_large": "the EPUB is too large",
+    "file_too_large": "the file is over 100 MiB and was not sent",
     "not_epub": "the file is not a valid EPUB",
     "ambiguous_book": "the book matches more than one Mouseion book",
 }
@@ -88,7 +90,7 @@ def encode_multipart(metadata: dict, epub_path, cover: bytes | None) -> tuple[by
 def interpret(title: str, status: int, answer: dict) -> Outcome:
     if status == 200 and answer.get("result") in RESULTS:
         return Outcome(title, answer["result"])
-    if status == 422 and answer.get("reason") in REFUSALS:
+    if status in (413, 422) and answer.get("reason") in REFUSALS:
         return Outcome(title, answer["reason"])
     return Outcome(title, ERROR, f"Mouseion answered with an unexpected response ({status}).")
 
@@ -107,6 +109,8 @@ def _post(request, urlopen):
 
 def send_book(settings, book, urlopen=urllib.request.urlopen, sleep=_sleep) -> Outcome:
     """Send one book, retrying network errors and gateway errors with a growing backoff."""
+    if book.epub_path.stat().st_size > MAX_EPUB_BYTES:
+        return Outcome(book.title, "file_too_large")
     body, content_type = encode_multipart(build_metadata(book), book.epub_path, book.cover)
     request = urllib.request.Request(  # noqa: S310 - the learner's own Mouseion address
         settings.address.rstrip("/") + BOOKS_PATH,

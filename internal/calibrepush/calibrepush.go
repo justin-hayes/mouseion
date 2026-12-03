@@ -31,8 +31,10 @@ import (
 )
 
 const (
-	// MaxEPUBBytes is the largest EPUB a push accepts, as for a Catalog file.
-	MaxEPUBBytes = int64(512 << 20)
+	// MaxEPUBBytes is the largest EPUB a push accepts: the most the server
+	// keeps (epub.DefaultRetainedLimit), so no accepted file can later fail as
+	// oversize.
+	MaxEPUBBytes = epub.DefaultRetainedLimit
 	// maxMetadataBytes bounds the JSON metadata part on its own.
 	maxMetadataBytes = int64(1 << 20)
 	// maxCoverBytes is the most a cover image may be before normalization, as
@@ -132,6 +134,8 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case refusal != "":
 		if refusal == reasonFileTooLarge {
 			drain(r)
+			respond(w, http.StatusRequestEntityTooLarge, answer{Reason: refusal})
+			return
 		}
 		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
 		return

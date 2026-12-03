@@ -38,11 +38,11 @@ func TestDevicesAddShowsCredentialOnceAndIsolatesOwners(t *testing.T) {
 	aliceCookies, aliceCSRF := loginCookies(t, h, alice.Username, "alice-password")
 	bobCookies, bobCSRF := loginCookies(t, h, "devices-bob", "bob-password")
 
-	t.Run("account panel links Devices", func(t *testing.T) {
+	t.Run("account menu links Devices", func(t *testing.T) {
 		page := perform(t, h, http.MethodGet, "/devices", nil, aliceCookies)
 		require.Equal(t, http.StatusOK, page.Code)
-		assert.Contains(t, page.Body.String(), `<a class="button button--outline button--quiet" href="/devices">Devices</a>`)
-		assert.Contains(t, page.Body.String(), "No devices yet")
+		assert.Contains(t, page.Body.String(), `<a class="account-menu__item" href="/devices">`)
+		assert.Contains(t, page.Body.String(), "No e-reader connected")
 	})
 
 	var password, username string
@@ -53,7 +53,7 @@ func TestDevicesAddShowsCredentialOnceAndIsolatesOwners(t *testing.T) {
 		assert.Empty(t, response.Header().Get("Location"))
 		body := response.Body.String()
 		assert.Contains(t, body, "This password will not be shown again")
-		assert.Contains(t, body, `id="device-credential" role="status"`, "the one-time password is announced")
+		assert.Contains(t, body, `id="device-credential"`, "the one-time password is a dialog")
 		assert.Contains(t, body, "http://example.com/kosync")
 		username = regexp.MustCompile(`id="device-username">([^<]+)<`).FindStringSubmatch(body)[1]
 		password = regexp.MustCompile(`id="device-password">([^<]+)<`).FindStringSubmatch(body)[1]
@@ -67,7 +67,7 @@ func TestDevicesAddShowsCredentialOnceAndIsolatesOwners(t *testing.T) {
 		assert.Equal(t, "no-store", page.Header().Get("Cache-Control"))
 		assert.Contains(t, body, username)
 		assert.Contains(t, body, "Palma")
-		assert.Contains(t, body, "Last seen: Never")
+		assert.Contains(t, body, `Last sync</dt><dd class="device-card__last">Never</dd>`)
 		assert.NotContains(t, body, password)
 		assert.NotContains(t, body, "will not be shown again")
 	})
@@ -75,11 +75,11 @@ func TestDevicesAddShowsCredentialOnceAndIsolatesOwners(t *testing.T) {
 	t.Run("another owner never sees the Device", func(t *testing.T) {
 		page := perform(t, h, http.MethodGet, "/devices", nil, bobCookies)
 		assert.NotContains(t, page.Body.String(), username)
-		assert.Contains(t, page.Body.String(), "No devices yet")
+		assert.Contains(t, page.Body.String(), "No e-reader connected")
 		added := perform(t, h, http.MethodPost, "/devices", url.Values{"csrf_token": {bobCSRF}, "name": {"Palma"}}, bobCookies)
 		require.Equal(t, http.StatusOK, added.Code)
 		again := perform(t, h, http.MethodGet, "/devices", nil, aliceCookies)
-		assert.Equal(t, 1, strings.Count(again.Body.String(), "Username: <code>"))
+		assert.Equal(t, 1, strings.Count(again.Body.String(), "<dt>Login</dt><dd><code>"))
 	})
 
 	t.Run("a missing or wrong CSRF token is refused", func(t *testing.T) {

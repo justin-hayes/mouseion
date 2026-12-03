@@ -58,8 +58,8 @@ func TestLookupsSentThroughThePluginAreResolvedByTheQueuedJobAndMarkTheWordList(
 	s.waitForLookupResolutionJobs(t, 1)
 
 	detail := s.detail(t)
-	assert.Contains(t, detail, `Das <strong>Haus</strong> am See ist alt.`, "the resolved sentence, with the surface emphasised")
-	assert.Contains(t, detail, `Das <strong>Haus</strong> am See gefällt mir.`)
+	assert.Contains(t, detail, `Das <mark>Haus</mark> am See ist alt.`, "the resolved sentence, with the surface emphasised")
+	assert.Contains(t, detail, `Das <mark>Haus</mark> am See gefällt mir.`)
 	assert.Contains(t, wordRow(s.words(t, ""), "haus"), "looked up 2×")
 }
 

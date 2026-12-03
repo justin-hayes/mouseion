@@ -14,9 +14,9 @@ test('Book detail explains the Read spans it could not place', async ({ page }) 
   await signIn(page);
   await page.goto(detail);
 
-  const section = page.locator('#book-detail-read-spans');
-  await expect(section.getByRole('heading', { name: 'Read spans', exact: true })).toBeVisible();
-  await expect(section.locator('[data-read-spans-unplaced]')).toHaveText(
+  // The line closes the What you've read card.
+  const section = page.locator('#book-detail-reading-share');
+  await expect(section.locator('#book-detail-read-spans[data-read-spans-unplaced]')).toHaveText(
     "12 reading stretches couldn't be placed: another file (8), position too coarse (4)",
   );
   await expectNoPageOverflow(page, 'Read spans fit the viewport');

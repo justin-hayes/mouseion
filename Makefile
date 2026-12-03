@@ -38,7 +38,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-go-integration go-test-clean test-integration test-integration-shared test-budget coverage coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-integration-shared test-budget coverage coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -74,9 +74,22 @@ python-test-preflight:
 		exit 1; \
 	}
 
-test: python-test-preflight go-tmp
+test: python-test-preflight js-preflight go-tmp
 	go test $(RACE_FLAG) ./...
 	PYTHONPATH=nlp/src:gen/python $(VENV_BIN)/pytest -q nlp/tests
+	$(MAKE) test-js
+
+# First-party JavaScript unit tests (Node's built-in runner, no npm packages).
+JS_TESTS := internal/webapp/static/test/study.test.js internal/webapp/static/test/book.test.js internal/webapp/static/test/ready-notice.test.js internal/webapp/static/test/devices.test.js
+
+js-preflight:
+	@command -v node >/dev/null 2>&1 || { \
+		printf '%s\n' "node (20 or newer) is required for the JavaScript unit tests but is not on PATH." >&2; \
+		exit 1; \
+	}
+
+test-js: js-preflight
+	node --test $(JS_TESTS)
 
 # Opt-in French release gate. The pinned-model golden check is excluded from
 # `make test` (CI saves no models); run it against a provisioned directory with
@@ -147,10 +160,11 @@ test-budget: go-tmp
 # a database. Fails before any test runs when the Python environment is missing.
 COVERAGE_DIR := .tmp/coverage
 
-coverage: python-test-preflight go-tmp
+coverage: python-test-preflight js-preflight go-tmp
 	mkdir -p $(COVERAGE_DIR)
 	PYTHONPATH=nlp/src:gen/python COVERAGE_FILE=$(COVERAGE_DIR)/python.coverage $(VENV_BIN)/pytest -q nlp/tests --cov --cov-config=nlp/pyproject.toml --cov-report=xml:$(COVERAGE_DIR)/python.xml
 	COVERAGE_FILE=$(COVERAGE_DIR)/calibre-plugin.coverage $(VENV_BIN)/pytest -q -c calibre-plugin/pyproject.toml calibre-plugin/tests --cov --cov-config=calibre-plugin/pyproject.toml --cov-report=xml:$(COVERAGE_DIR)/calibre-plugin.xml
+	node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=$(COVERAGE_DIR)/js.lcov --test-reporter=spec --test-reporter-destination=stdout $(JS_TESTS)
 	tools/go-coverage.sh
 
 # Previews SonarQube Cloud's 80% new-code coverage gate for the lines changed

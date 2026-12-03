@@ -14,7 +14,7 @@ func TestFixtureClassicalCatalogCarriesConstituentBooksAndAWholeWork(t *testing.
 	catalog, err := NewClassicalCatalog()
 	require.NoError(t, err)
 
-	assert.Equal(t, classical.CatalogCounts{Works: 3, Authors: 2, Units: 3}, catalog.Counts())
+	assert.Equal(t, classical.CatalogCounts{Works: 5, Authors: 4, Units: 5}, catalog.Counts())
 
 	iliad, ok := catalog.Work("fixture-iliad")
 	require.True(t, ok)

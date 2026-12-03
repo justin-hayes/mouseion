@@ -47,5 +47,5 @@ func TestBookDetailNamesTheCalibreLibraryThatPushedTheBook(t *testing.T) {
 	require.NoError(t, err)
 	pushed := perform(t, h, http.MethodGet, bookDetailURL(bookID), nil, cookies)
 	require.Equal(t, http.StatusOK, pushed.Code, pushed.Body.String())
-	assert.Contains(t, pushed.Body.String(), "<strong>Pushed from</strong> Study Calibre, <time datetime=\"2026-03-04\">March 4, 2026</time>")
+	assert.Contains(t, pushed.Body.String(), "Pushed from Study Calibre on <time datetime=\"2026-03-04\">March 4, 2026</time>")
 }

@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -199,5 +202,96 @@ func TestSeedReadSpanDevices(t *testing.T) {
 		list, err := devices.ListDevices(context.Background(), fixtures.OwnerID)
 		require.NoError(t, err)
 		require.Empty(t, list)
+	})
+}
+
+func TestFixtureScenarioRoutes(t *testing.T) {
+	store := fixtures.NewStore()
+	mux := http.NewServeMux()
+	handleFixtureScenarios(mux, store)
+	post := func(path, body string) int {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		return response.Code
+	}
+	t.Run("finishing the running analysis publishes it once", func(t *testing.T) {
+		require.Equal(t, http.StatusNoContent, post("/fixture/finish-preparation", "book_id=fixture-running"))
+		require.Equal(t, http.StatusNotFound, post("/fixture/finish-preparation", "book_id=fixture-running"))
+	})
+	t.Run("a malformed form is refused", func(t *testing.T) {
+		require.Equal(t, http.StatusBadRequest, post("/fixture/finish-preparation", "%zz"))
+		require.Equal(t, http.StatusBadRequest, post("/fixture/vocabulary-browse-scenario", "%zz"))
+	})
+	t.Run("a browse scenario is selected or refused", func(t *testing.T) {
+		require.Equal(t, http.StatusBadRequest, post("/fixture/vocabulary-browse-scenario", "scenario=no-such-scenario"))
+		require.Equal(t, http.StatusNoContent, post("/fixture/vocabulary-browse-scenario", "scenario="))
+	})
+}
+
+func TestSeedSeenDevices(t *testing.T) {
+	t.Run("seeds a winter and a summer Device with fixed last-seen times", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_DEVICE_SEEN", "1")
+		devices := fixtures.NewDeviceStore()
+
+		seedSeenDevices(devices)
+
+		list, err := devices.ListDevices(context.Background(), fixtures.OwnerID)
+		require.NoError(t, err)
+		seen := map[string]time.Time{}
+		for _, device := range list {
+			require.NotNil(t, device.LastSeenAt)
+			seen[device.Username] = *device.LastSeenAt
+		}
+		require.Equal(t, map[string]time.Time{
+			"fixture-seen-winter": time.Date(2026, time.January, 15, 18, 30, 0, 0, time.UTC),
+			"fixture-seen-summer": time.Date(2026, time.July, 15, 18, 30, 0, 0, time.UTC),
+		}, seen)
+	})
+
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_DEVICE_SEEN", "")
+		devices := fixtures.NewDeviceStore()
+
+		seedSeenDevices(devices)
+
+		list, err := devices.ListDevices(context.Background(), fixtures.OwnerID)
+		require.NoError(t, err)
+		require.Empty(t, list)
+	})
+}
+
+func TestRemoveAllBooksIfRequested(t *testing.T) {
+	listed := func(store *fixtures.Store) int {
+		books, err := store.ListMyBooksWithEvidence(context.Background(), fixtures.OwnerID)
+		require.NoError(t, err)
+		return len(books)
+	}
+	t.Run("leaves the learner with no Book when the browser spec asks", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_EMPTY_LEARNER", "1")
+		store := fixtures.NewStore()
+		require.NotZero(t, listed(store))
+
+		removeAllBooksIfRequested(store)
+
+		assert.Zero(t, listed(store))
+	})
+	t.Run("leaves one To Read Book when asked", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_EMPTY_LEARNER", "to-read")
+		store := fixtures.NewStore()
+
+		removeAllBooksIfRequested(store)
+
+		assert.Equal(t, 1, listed(store))
+	})
+	t.Run("keeps the Books otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_EMPTY_LEARNER", "")
+		store := fixtures.NewStore()
+		before := listed(store)
+
+		removeAllBooksIfRequested(store)
+
+		assert.Equal(t, before, listed(store))
 	})
 }

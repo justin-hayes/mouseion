@@ -5,9 +5,12 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-templ ShellLayout(title string, user *domain.User, csrf string, context NavigationContext, shellStyles ...shellStyle) {
-	<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>{ title } · Mouseion</title>
-	<link rel="preload" href="/static/vendor/fonts/commissioner-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin/><link rel="stylesheet" href="/static/app.css"/><script src="/static/vendor/htmx-4.0.0.min.js" defer></script><script src="/static/my-books.js" defer></script><script>
+// ShellLayout is every full page: the site header (with the compact tab bar and,
+// for a sub-page given a shellParent, the compact back link), main, and the
+// ready notices. A shellStyleFocus page brings its own header and main.
+templ ShellLayout(title string, user *domain.User, csrf string, context NavigationContext, options ...shellOption) {
+	<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/><title>{ title } · Mouseion</title>
+	<link rel="preload" href="/static/vendor/fonts/commissioner-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin/><link rel="stylesheet" href="/static/app.css"/><script src="/static/vendor/htmx-4.0.0.min.js" defer></script><script src="/static/my-books.js" defer></script><script src="/static/ready-notice.js" defer></script><script>
 window.escapeHtml = function (s) {
   return String(s).replace(/[&<>"']/g, function (c) {
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
@@ -18,6 +21,25 @@ document.addEventListener('submit', function (evt) {
   if (!form) return;
   var button = form.querySelector('button[type="submit"]');
   if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); button.textContent = 'Adding to Reading…'; }
+});
+// The account menu and each Book's actions menu are native disclosures;
+// Escape and a click elsewhere also close them, and Escape returns focus to
+// the summary.
+var openMenus = function () {
+  return document.querySelectorAll('.site-header__account[open], .row-menu[open]');
+};
+document.addEventListener('keydown', function (evt) {
+  if (evt.key !== 'Escape') return;
+  openMenus().forEach(function (menu) {
+    var focused = menu.contains(document.activeElement);
+    menu.removeAttribute('open');
+    if (focused) menu.querySelector('summary').focus();
+  });
+});
+document.addEventListener('click', function (evt) {
+  openMenus().forEach(function (menu) {
+    if (!menu.contains(evt.target)) menu.removeAttribute('open');
+  });
 });
 window.showConcordanceNetworkRecovery = function (ctx) {
   if (!ctx || !ctx.sourceElement || !ctx.sourceElement.closest('#concordance-workflow') || ctx.response) return;
@@ -106,30 +128,59 @@ document.addEventListener('htmx:after:swap', function (evt) {
     region.removeAttribute('data-focus-id');
   });
 });
-	</script></head><body class={ shellBodyClass(shellStyles) }><a class="skip-link" href="#main-content">Skip to main content</a><header class="page-container site-header"><nav class="site-header__nav" aria-label="Primary navigation" data-navigation-context={ string(context) }><a class="site-header__brand" href="/"><strong>Mouseion</strong></a>
-	if user != nil {
-		<ul class="site-header__navigation">
-		<li><a href={ templ.SafeURL(shellNavigationPath(ctx, pageKindReading)) } { destinationAttributes(context, NavigationReading)... }>Reading</a></li><li><a href="/study" { studyDestinationAttributes(ctx, context, shellViewFromContext(ctx))... }>@studyTabLabel(shellViewFromContext(ctx))</a></li><li><a href={ templ.SafeURL(shellNavigationPath(ctx, pageKindCorpus)) } { destinationAttributes(context, NavigationCorpus)... }>Corpus</a></li><li><a href="/catalogs" { destinationAttributes(context, NavigationCatalogs)... }>Catalog</a></li></ul>
-		<div class="site-header__tools">@ActiveStudyLanguageSwitcher(shellViewFromContext(ctx), context)
-		<details class="site-header__account"><summary><span class="site-header__account-name">{ user.Username }</span><span class="site-header__account-compact">Account</span></summary><div class="site-header__account-panel"><p>Signed in as <strong>{ user.Username }</strong></p><a class="button button--outline button--quiet" href="/devices">Devices</a><form method="post" action="/logout"><input type="hidden" name="csrf_token" value={ csrf }/><button class="button button--outline button--quiet" type="submit">Log out</button></form></div></details></div>
+	</script></head><body class={ shellBodyClass(options) }><a class="skip-link" href="#main-content">Skip to main content</a>
+	if selectedShellStyle(options) == shellStyleFocus || selectedShellStyle(options) == shellStyleLogin {
+		// A focus page and the sign-in page bring their own header or brand
+		// panel and their main#main-content, the skip link's target, in place
+		// of the site header and main navigation.
+		{ children... }
+	} else {
+		@siteHeader(user, csrf, context, options...)
+		<main id="main-content" class="page-container" tabindex="-1">{ children... }</main>
+		if user != nil {
+			@bookReadyNotices()
+		}
 	}
-	</nav></header><main id="main-content" class="page-container" tabindex="-1">{ children... }</main></body></html>
+	</body></html>
 }
 
 templ LoginPage(csrf, message, next string, onboarding bool) {
-	@ShellLayout("Sign in", nil, csrf, navigationContextForTitle("Sign in"), shellStyleLogin) { <article class="narrow login-screen">
-	if onboarding {
-		<h1>Create your account</h1><p class="login-screen__intro">Set up the first learner account for this Mouseion installation.</p>
-	} else {
-		<h1>Sign in</h1><p class="login-screen__intro">Return to your reading desk.</p>
+	@ShellLayout("Sign in", nil, csrf, navigationContextForTitle("Sign in"), shellStyleLogin) {
+		<div class="login-screen">
+			<section class="login-brand" aria-hidden="true">
+				<p class="login-brand__mark"><span class="login-brand__wordmark">Mouseion</span><span class="login-brand__greek" lang="grc">Μουσεῖον</span></p>
+				<p class="login-brand__tagline">Learn a language one book at a time.</p>
+				<span class="login-brand__bar"><span></span><span></span><span></span></span>
+				<p class="login-brand__foot">Your reading desk</p>
+			</section>
+			<main id="main-content" class="login-panel" tabindex="-1">
+				if onboarding {
+					<form class="login-form" method="post" action="/onboarding">
+						<div class="login-form__head"><h1>Create your account</h1><p class="login-screen__intro">Set up the first learner account for this Mouseion installation.</p></div>
+						@loginError(message)
+						<input type="hidden" name="csrf_token" value={ csrf }/>
+						<label class="login-field">Username<input name="username" required autocomplete="username"/></label>
+						<label class="login-field">Password<input type="password" name="password" minlength="8" required autocomplete="new-password"/><small>Use at least 8 characters.</small></label>
+						<button class="btn btn-primary" type="submit">Create account</button>
+					</form>
+				} else {
+					<form class="login-form" method="post" action="/login">
+						<div class="login-form__head"><h1>Sign in</h1><p class="login-screen__intro">Return to your reading desk.</p></div>
+						@loginError(message)
+						<input type="hidden" name="csrf_token" value={ csrf }/>
+						<input type="hidden" name="next" value={ next }/>
+						<label class="login-field">Username<input name="username" required autocomplete="username"/></label>
+						<label class="login-field">Password<input type="password" name="password" required autocomplete="current-password"/></label>
+						<button class="btn btn-primary" type="submit">Sign in</button>
+					</form>
+				}
+			</main>
+		</div>
 	}
+}
+
+templ loginError(message string) {
 	if message != "" {
 		<p class="alert alert-error login-screen__error" role="alert">{ message }</p>
 	}
-	if onboarding {
-		<form class="login-form" method="post" action="/onboarding"><input type="hidden" name="csrf_token" value={ csrf }/><label class="login-field">Username<input name="username" required autocomplete="username"/></label><label class="login-field">Password<input type="password" name="password" minlength="8" required autocomplete="new-password"/><small>Use at least 8 characters.</small></label><button class="btn btn-primary" type="submit">Create account</button></form>
-	} else {
-		<form class="login-form" method="post" action="/login"><input type="hidden" name="csrf_token" value={ csrf }/><input type="hidden" name="next" value={ next }/><label class="login-field">Username<input name="username" required autocomplete="username"/></label><label class="login-field">Password<input type="password" name="password" required autocomplete="current-password"/></label><button class="btn btn-primary" type="submit">Sign in</button></form>
-	}
-	</article> }
 }

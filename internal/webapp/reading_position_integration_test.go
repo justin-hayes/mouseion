@@ -49,7 +49,7 @@ func TestThePositionWithdrawRouteIsGone(t *testing.T) {
 	form := url.Values{"csrf_token": {s.aliceCSRF}}
 	response := perform(t, s.h, http.MethodPost, "/library/books/"+s.aliceBook.ID+"/position/withdraw", form, s.aliceCookies)
 	require.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, response.Code)
-	require.Contains(t, s.alicePage(t), "<strong>43%</strong>", "the position stays")
+	require.Contains(t, s.alicePage(t), `data-reading-position="43">43%<`, "the position stays")
 }
 
 func TestReadingListEntriesShowTheWholePercentWhenThereIsADevicePosition(t *testing.T) {

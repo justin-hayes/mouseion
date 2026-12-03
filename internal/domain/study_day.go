@@ -50,3 +50,9 @@ func NextStudyDayStart(t time.Time) time.Time {
 func StudyDay(t time.Time) string {
 	return StudyDayStart(t).Format(time.DateOnly)
 }
+
+// StudyLocation is Europe/Berlin, the zone the learner's local times are shown
+// in.
+func StudyLocation() *time.Location {
+	return studyLocation
+}

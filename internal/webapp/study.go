@@ -114,6 +114,12 @@ type studyPageView struct {
 	// RunLabel is the language's name as the Study overview spells it.
 	RunLabel string
 	RunNext  *studyRunTurn
+	// Batch is where the card shown stands in the current New-word batch, nil
+	// when the card is not a word of it.
+	Batch *studyBatchProgressView
+	// Summary is the end of the batch an answer has just completed, shown once
+	// in place of the next card.
+	Summary *studyBatchSummaryView
 }
 
 // cardFace is what a graded card and a Fluency card present alike: the
@@ -132,6 +138,9 @@ type cardFace struct {
 	Headword        string
 	Gloss           string
 	Translation     string
+	// PartOfSpeech names a word's part of speech under its headword; it is
+	// empty for an Idiom.
+	PartOfSpeech string
 	// EncounterLine is the answer-side "Met N× in your reading · last <age>"
 	// line, empty when the word was never met or the card is an Idiom.
 	EncounterLine string
@@ -148,6 +157,9 @@ func newCardFace(language string, progress domain.StudyProgress, sentence, targe
 		Headword:    lemmadisplay.Format(language, progress.CanonicalLemma, progress.UPOS),
 		Gloss:       progress.LearnedMeaning,
 		Translation: translation,
+	}
+	if !progress.IsIdiom() && progress.UPOS != "" {
+		face.PartOfSpeech = capitalized(concordancePartOfSpeechName(progress.UPOS))
 	}
 	face.Before, face.Target, face.After, face.Marked = markTarget(sentence, targetWord)
 	return face
@@ -174,6 +186,9 @@ type studyCardView struct {
 	// speech>) everywhere" (an Idiom's: "<headword> (idiom)"), and is empty
 	// where Discard is not offered: on the card of an item already held.
 	DiscardLabel string
+	// DiscardName and DiscardPartOfSpeech name the item on the Never study
+	// control; both are empty where Discard is not offered.
+	DiscardName, DiscardPartOfSpeech string
 	// Corrected marks the re-introduction of a word after a correction.
 	Corrected bool
 	// Idiom marks the card of an Idiom, whose Report offers Unsuitable context
@@ -427,14 +442,13 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 		// The reported card is shown with Undo; it is not a new card or offer.
 		return nil
 	}
+	if err := h.loadStudyBatchSummary(r, owner, progress, now, view); err != nil {
+		return err
+	}
 	card, err := store.NextStudyCard(ctx, owner, view.Language, now)
 	switch {
 	case err == nil:
-		view.Card = newStudyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
-		view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
-		h.loadCardEncounters(ctx, owner, view.Language, card.Progress, &view.Card.cardFace)
-		attachSourceEvidence(ctx, h.services.Dictionary, view.Language, card, view.Card)
-		return h.markCardSentence(ctx, owner, card, view.Card)
+		return h.loadStudyCard(r, owner, card, progress, now, view)
 	case !errors.Is(err, domain.ErrNotFound):
 		return err
 	}
@@ -461,6 +475,18 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 		return nil
 	}
 	return h.loadFluencyView(r, owner, view, progress, now)
+}
+
+// loadStudyCard shows the card that is due, with where it stands in the
+// current batch.
+func (h *Handler) loadStudyCard(r *http.Request, owner string, card domain.StudyCard, progress []domain.StudyProgress, now time.Time, view *studyPageView) error {
+	ctx := r.Context()
+	view.Card = newStudyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
+	view.Batch = studyBatchProgressOf(progress, card.Progress.ID, now)
+	view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
+	h.loadCardEncounters(ctx, owner, view.Language, card.Progress, &view.Card.cardFace)
+	attachSourceEvidence(ctx, h.services.Dictionary, view.Language, card, view.Card)
+	return h.markCardSentence(ctx, owner, card, view.Card)
 }
 
 // loadFluencyView picks the Fluency card to show with the weighted rotation over
@@ -759,6 +785,7 @@ func (h *Handler) readyIdiomCandidates(r *http.Request, owner, language string, 
 
 func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *studyCardView {
 	memory := card.Progress.Memory
+	discardName, discardPartOfSpeech := studyDiscardParts(language, card.Progress)
 	face := newCardFace(language, card.Progress, card.Material.Sentence, card.Material.TargetWord, card.Material.SentenceTranslation, showAnswer)
 	if card.Progress.IsIdiom() {
 		face.markIdiom(card.Material.Sentence, idiomForms(card.Material.TargetWord), card.Material.SentenceTranslation, card.Material.SentenceTranslationTargets)
@@ -772,6 +799,7 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 		Corrected:    card.Progress.Corrected(),
 		Idiom:        card.Progress.IsIdiom(),
 		DiscardLabel: studyDiscardLabel(language, card.Progress),
+		DiscardName:  discardName, DiscardPartOfSpeech: discardPartOfSpeech,
 	}
 }
 
@@ -952,11 +980,14 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 	err = store.RecordStudyGrade(r.Context(), owner, domain.StudyGradeRecord{
 		ProgressID: progressID, ExpectedReps: reps, Grade: grade, ReviewedAt: now, StudyDay: domain.StudyDay(now), After: after,
 	})
-	if err != nil && !errors.Is(err, domain.ErrStudyStale) {
+	switch {
+	case err == nil:
+		redirect(w, r, studyAnswerBack(back, progress, progressID, now))
+	case errors.Is(err, domain.ErrStudyStale):
+		redirect(w, r, back)
+	default:
 		fail(w, err)
-		return
 	}
-	redirect(w, r, back)
 }
 
 func findStudyProgress(progress []domain.StudyProgress, id string) *domain.StudyProgress {
@@ -1003,11 +1034,14 @@ func (h *Handler) alreadyKnownStudyCard(w http.ResponseWriter, r *http.Request) 
 		ProgressID: progressID, ExpectedReps: reps, AnsweredAt: now, StudyDay: domain.StudyDay(now),
 		After: domain.StudyAlreadyKnownMemory(current.Memory, now),
 	})
-	if err != nil && !errors.Is(err, domain.ErrStudyStale) {
+	switch {
+	case err == nil:
+		redirect(w, r, studyAnswerBack(back, progress, progressID, now))
+	case errors.Is(err, domain.ErrStudyStale):
+		redirect(w, r, back)
+	default:
 		fail(w, err)
-		return
 	}
-	redirect(w, r, back)
 }
 
 // recordFluencyResponse records the learner's answer to a Fluency card. Fluency

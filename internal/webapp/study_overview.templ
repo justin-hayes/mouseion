@@ -4,31 +4,40 @@ import "github.com/justin-hayes/mouseion/internal/domain"
 
 templ StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavailable bool, rows []studyOverviewRow, notice string, priorityNotice string, pausedOpen bool) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
-		@PageHeader("Study", "Your languages and the reviews due in each today.", nil)
+		@PageHeader("Study", "Your languages and what's due in each today.", nil) {
+			if startAll {
+				<form id="study-run-start" method="post" action={ templ.SafeURL(studyRunStartPath) }>
+					<input type="hidden" name="csrf_token" value={ csrf }/>
+					<button class="button study-overview__start" type="submit">
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"></path></svg>
+						Start all
+					</button>
+				</form>
+			}
+		}
 		if notice != "" {
 			<p id="study-status-notice" class="study-status" role="status">{ notice }</p>
 		}
 		if priorityNotice != "" {
 			<p id="study-priority-notice" class="study-status" role="status">{ priorityNotice }</p>
 		}
-		if startAll {
-			<form id="study-run-start" method="post" action={ templ.SafeURL(studyRunStartPath) }>
-				<input type="hidden" name="csrf_token" value={ csrf }/>
-				@ActionGroup() {
-					<button class="button" type="submit">Start all</button>
-				}
-			</form>
-		}
 		if startAllUnavailable {
 			<p id="study-run-unavailable" class="study-status" role="status">Start all is unavailable because today's review counts could not be read. Reload to try again.</p>
 		}
 		if len(rows) == 0 {
 			<div id="study-overview-empty">
-				@EmptyState("No study languages yet", "Add or sync a Book with a chosen language to start studying it.") {
-					<a href="/catalogs">Connect a catalog</a>
+				@EmptyStateWithIcon(EmptyIconBook, "Nothing to study yet", "Study picks words from the books you read. Add a book first, then come back here.") {
+					<a class="button" href="/catalogs">Browse the Catalog</a>
 				}
 			</div>
 		} else {
+			if studyOverviewAllDone(rows) {
+				<div id="study-overview-done">
+					@EmptyStateWithIcon(EmptyIconCheck, "You're done for today", studyOverviewDoneMessage()) {
+						<a class="button button--outline" href={ templ.SafeURL(shellNavigationPath(ctx, pageKindReading)) }>Back to reading</a>
+					}
+				</div>
+			}
 			<ul id="study-overview" class="study-overview" role="list">
 				{{ active, paused, unserved := studyOverviewGroups(rows) }}
 				for _, row := range active {
@@ -50,51 +59,90 @@ templ StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavail
 					@studyOverviewItem(row, csrf)
 				}
 			</ul>
+			<p class="study-overview__more">
+				Want to study another language? Add a text in it from the
+				<a href="/catalogs">Catalog</a>.
+			</p>
 		}
 	}
 }
 
+// studyOverviewItem is one language's card: its identity and figures, the
+// Study status switch with what each status means, and the order and
+// Reported words controls.
 templ studyOverviewItem(row studyOverviewRow, csrf string) {
 	<li class="study-overview__row" id={ studyOverviewRowID(row.Language) } data-language={ row.Language }>
+		<div class="study-overview__head">
+			<span class="study-overview__badge" aria-hidden="true">{ studyOverviewBadge(row.Language) }</span>
+			<h2 class="study-overview__language">{ row.Label }</h2>
+			if row.Available {
+				<dl class="study-overview__figures">
+					<div>
+						<dt>Reviews</dt>
+						<dd class={ "study-overview__due", templ.KV("study-overview__due--done", !row.DueUnavailable && row.Due == 0) }>
+							if !row.DueUnavailable && row.Due == 0 {
+								<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+							}
+							{ studyOverviewDue(row) }
+						</dd>
+					</div>
+					<div>
+						<dt>New words</dt>
+						<dd class="study-overview__batches">{ studyOverviewBatches(row.BatchesLeft, row.Status) }</dd>
+					</div>
+				</dl>
+				<a class="button button--outline study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) } aria-label={ "Continue " + row.Label }>Continue</a>
+			} else {
+				<p class="study-overview__due">Study not available yet</p>
+			}
+		</div>
 		if row.Available {
-			<a class="study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) }>
-				<span class="study-overview__language">{ row.Label }</span>
-				<span class="study-overview__due">{ studyOverviewDue(row) }</span>
-				<span class="study-overview__batches">{ studyOverviewBatches(row.BatchesLeft, row.Status) }</span>
-			</a>
-			<form class="study-overview__status" method="post" action="/study/status" role="group" aria-label={ row.Label + " Study status: " + row.Status.Label() }>
-				<input type="hidden" name="csrf_token" value={ csrf }/>
-				<input type="hidden" name="language" value={ row.Language }/>
-				for _, status := range domain.StudyStatuses() {
-					<button
-						class={ "button", templ.KV("button--outline", status != row.Status) }
-						type="submit"
-						name="status"
-						value={ string(status) }
-						if status == row.Status {
-							aria-pressed="true"
-							disabled
-						} else {
-							aria-pressed="false"
-						}
-					>{ status.Label() }</button>
-				}
-			</form>
-			if row.CanMoveUp || row.CanMoveDown {
-				<form class="study-overview__status" method="post" action="/study/priority" role="group" aria-label={ row.Label + " Study priority" }>
+			<div class="study-overview__controls">
+				<form class="study-overview__status" method="post" action="/study/status" role="group" aria-label={ row.Label + " Study status: " + row.Status.Label() } aria-describedby={ studyOverviewStatusID(row.Language, row.Status) }>
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ row.Language }/>
-					if row.CanMoveUp {
-						<button class="button button--outline" type="submit" name="direction" value="up" aria-label={ "Move " + row.Label + " up" }>Move up</button>
-					}
-					if row.CanMoveDown {
-						<button class="button button--outline" type="submit" name="direction" value="down" aria-label={ "Move " + row.Label + " down" }>Move down</button>
-					}
+					<span class="study-overview__status-label">Study status for { row.Label }</span>
+					<span class="study-overview__switch">
+						for _, status := range domain.StudyStatuses() {
+							<button
+								class="study-overview__option"
+								type="submit"
+								name="status"
+								value={ string(status) }
+								if status == row.Status {
+									aria-pressed="true"
+									disabled
+								} else {
+									aria-pressed="false"
+								}
+							>{ status.Label() }</button>
+						}
+					</span>
 				</form>
-			}
-		} else {
-			<span class="study-overview__language">{ row.Label }</span>
-			<span class="study-overview__due">Study not available yet</span>
+				<div class="study-overview__meanings">
+					for _, status := range domain.StudyStatuses() {
+						<p id={ studyOverviewStatusID(row.Language, status) } class="study-overview__meaning" data-current?={ status == row.Status }>
+							<strong>{ status.Label() }</strong>
+							<span>{ studyOverviewMeaning(status) }</span>
+						</p>
+					}
+				</div>
+				<div class="study-overview__more-actions">
+					<a class="study-overview__reported" href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, row.Language)) } aria-label={ "Reported words in " + row.Label }>Reported words</a>
+					if row.CanMoveUp || row.CanMoveDown {
+						<form class="study-overview__order" method="post" action="/study/priority" role="group" aria-label={ row.Label + " Study priority" }>
+							<input type="hidden" name="csrf_token" value={ csrf }/>
+							<input type="hidden" name="language" value={ row.Language }/>
+							if row.CanMoveUp {
+								<button class="button button--outline" type="submit" name="direction" value="up" aria-label={ "Move " + row.Label + " up" }>Move up</button>
+							}
+							if row.CanMoveDown {
+								<button class="button button--outline" type="submit" name="direction" value="down" aria-label={ "Move " + row.Label + " down" }>Move down</button>
+							}
+						</form>
+					}
+				</div>
+			</div>
 		}
 	</li>
 }

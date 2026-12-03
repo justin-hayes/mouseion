@@ -89,15 +89,21 @@ to the Book's current or pending Library file is never new. Preparation is
 submitted for a new Book, a new file, and a restored Book that was never
 prepared; a repeat push of an already-prepared Book starts no job.
 
-A push answers `422` with `{"reason"}` when it is refused; `reason` is
+A push answers `422` with `{"reason"}` when it is refused (`413` for
+`file_too_large`, whose body is the same `{"reason": "file_too_large"}`; the
+plugin reads either status); `reason` is
 `language_missing`, `language_multiple`, `language_english`,
 `language_not_ready`, `language_unknown`, `file_too_large` or `not_epub`.
 `ambiguous_book` remains in the plugin's reason vocabulary but the server no
 longer sends it: only a Calibre-book alias can match, and an alias names one
 Book. A refused push creates and
-changes nothing: no Book, file, metadata or cover. When the EPUB is over the
-limit (512 MiB) the server discards the rest of the upload, up to a fixed
-bound, before answering, so the plugin reads the reason.
+changes nothing: no Book, file, metadata or cover. The pushed file may be at most
+100 MiB, the same limit the server applies when it keeps a file, so an
+accepted file never ends as an oversize dead end. When the EPUB is over the
+limit the server discards the rest of the upload, up to a fixed bound, before
+answering `413`, so the plugin reads the reason. The plugin checks the size
+first and does not send a file over 100 MiB; it tells the learner the file is
+over 100 MiB and was not sent.
 
 `not_epub` means the upload is not a ZIP with a `mimetype` entry holding
 `application/epub+zip`, the same container check the EPUB import applies; the
@@ -138,14 +144,16 @@ the kept file. A missing file on the volume is recorded as
 
 ## In Mouseion
 
-- The **Devices** page has a **Calibre libraries** section: a plugin download
-  link with its version, the setup steps (install the zip through Preferences,
-  Plugins, Load plugin from file; restart Calibre; enter the address, username
-  and password; Test connection), an **Add Calibre library** form that shows the
-  username, password and Mouseion address once, and the list of libraries with
-  their last push and a Revoke button. Revoking stops that library's pushes and
-  changes nothing else.
-- The **Devices** page also has a **Reading feed** section with the address
+- The **Devices & sync** page lists each Calibre library as a card beside the
+  KOReader Devices, with its last push in local time and a Revoke access button
+  behind a confirmation. A **Connect a Calibre library** form adds one and shows
+  the username, password and Mouseion address once, in a dialog (see
+  [`devices.md`](devices.md#the-credentials-dialog)). The **Calibre plugin** setup
+  guide (anchor `#calibre-plugin`) has the plugin download link with its version
+  and the steps (install the zip through Preferences, Plugins, Load plugin from
+  file; restart Calibre; enter the address, username and password; Test
+  connection). Revoking stops that library's pushes and changes nothing else.
+- The **Devices** page also has a **Reading feed (OPDS)** setup guide with the address
   (`http://<host>/opds`) and the KOReader steps for adding it as an OPDS
   catalog with a Device's username and password and syncing it (Sync catalog,
   a sync folder, "max files" raised or Force sync once). The feed is one list, newest

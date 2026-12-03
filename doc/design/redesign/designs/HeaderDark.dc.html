@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Header (dark) · Mouseion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<header style="position: relative; z-index: 10; background: #1a222a; border-bottom: 1px solid #2c3640; font-family: 'Commissioner', system-ui, sans-serif; color: #e8ecea; font-size: 15px; line-height: 1.5">
+<div style="max-width: 1240px; margin: 0 auto; padding: 0 32px; min-height: 68px; display: flex; align-items: center; gap: 32px; flex-wrap: wrap">
+<a href="Main.dc.html" style="display: flex; align-items: baseline; gap: 10px; text-decoration: none; color: #e8ecea">
+<span style="font-family: 'Literata', Georgia, serif; font-size: 22px; font-weight: 600; letter-spacing: -0.01em">Mouseion</span>
+<span style="font-family: 'Literata', Georgia, serif; font-size: 13px; color: #87939c; font-style: italic">Μουσεῖον</span>
+</a>
+
+<nav aria-label="Primary navigation" style="display: flex; gap: 4px; flex: 1 1 auto; flex-wrap: wrap">
+<sc-for list="{{nav}}" as="n" hint-placeholder-count="4">
+<a href="{{n.href}}" aria-current="{{n.current}}" style="text-decoration: none; padding: 8px 14px; border-radius: 8px; color: {{n.color}}; font-weight: {{n.weight}}; background: {{n.bg}}">{{n.label}}</a>
+</sc-for>
+</nav>
+
+<div style="display: flex; align-items: center; gap: 10px">
+<select aria-label="Study language" style="font-family: inherit; font-size: 14px; font-weight: 600; color: #e8ecea; min-height: 40px; padding: 0 12px; border: 1px solid #3a4652; border-radius: 999px; background: #1a222a">
+<option>Deutsch</option>
+</select>
+
+<sc-if value="{{showRunning}}" hint-placeholder-val="{{ false }}">
+<a href="Activity.dc.html" aria-label="Background activity: preparing 1 book" style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 12px; border-radius: 999px; border: 1px solid #34507a; background: #1f2e45; color: #7fa6e8; font-size: 14px; font-weight: 600; text-decoration: none">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.56"/></svg>Preparing 1 book</a>
+</sc-if>
+<sc-if value="{{showError}}" hint-placeholder-val="{{ false }}">
+<a href="Activity.dc.html" aria-label="Background activity: 1 book needs attention" style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 12px; border-radius: 999px; border: 1px solid #5a2e2a; background: #3a1f1d; color: #f0877f; font-size: 14px; font-weight: 600; text-decoration: none">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.5v.5"/></svg>1 book needs attention</a>
+</sc-if>
+
+<button type="button" onClick="{{toggleMenu}}" aria-haspopup="menu" aria-expanded="{{expanded}}" aria-label="Account: justin" style="cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 2px 8px 2px 2px; border-radius: 999px; border: 1px solid {{avatarRing}}; background: #1a222a; font-family: inherit">
+<span style="width: 38px; height: 38px; border-radius: 999px; background: #7fa6e8; color: #1a222a; font-weight: 600; font-size: 15px; display: flex; align-items: center; justify-content: center">J</span>
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9aa6af" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+</button>
+</div>
+</div>
+
+<sc-if value="{{open}}" hint-placeholder-val="{{ false }}">
+<div role="menu" aria-label="Account" style="position: absolute; top: 72px; right: max(32px, calc((100% - 1240px) / 2 + 32px)); width: 280px; background: #1a222a; border: 1px solid #2c3640; border-radius: 14px; box-shadow: 0 24px 60px -20px rgba(0,0,0,0.35); overflow: hidden">
+<div style="padding: 16px 18px; border-bottom: 1px solid #26303a; display: flex; flex-direction: column">
+<span style="font-weight: 600">justin</span>
+<span style="font-size: 13px; color: #9aa6af">Studying Deutsch</span>
+</div>
+<div style="padding: 6px; display: flex; flex-direction: column">
+<a role="menuitem" href="Devices.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 9px; color: #e8ecea; text-decoration: none; font-size: 14px">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9aa6af" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M10 18h4"/></svg>Devices &amp; sync</a>
+<a role="menuitem" href="Activity.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 9px; color: #e8ecea; text-decoration: none; font-size: 14px">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9aa6af" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Activity</a>
+<a role="menuitem" href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 9px; color: #e8ecea; text-decoration: none; font-size: 14px">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9aa6af" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>Reported words</a>
+</div>
+<div style="padding: 6px; border-top: 1px solid #26303a">
+<button role="menuitem" type="button" style="cursor: pointer; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 9px; border: none; background: transparent; color: #f0877f; font-family: inherit; font-size: 14px; font-weight: 600; text-align: left">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>Log out</button>
+</div>
+</div>
+</sc-if>
+</header>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["reading","study","corpus","catalog","none"],"default":"reading"},"activity":{"editor":"enum","options":["none","running","error"],"default":"none"},"menuOpen":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":380}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { open: null };
+  }
+  renderVals() {
+    const active = this.props.active ?? 'reading';
+    const activity = this.props.activity ?? 'none';
+    const open = this.state.open === null ? !!this.props.menuOpen : this.state.open;
+    const items = [['reading', 'Reading', 'Main.dc.html'], ['study', 'Study', 'Study.dc.html'], ['corpus', 'Corpus', 'Corpus.dc.html'], ['catalog', 'Catalog', 'Catalog.dc.html']];
+    const nav = items.map(([id, label, href]) => {
+      const on = id === active;
+      return { label, href, current: on ? 'page' : 'false', color: on ? '#e8ecea' : '#9aa6af', weight: on ? 600 : 500, bg: on ? '#26303a' : 'transparent' };
+    });
+    return {
+      nav,
+      showRunning: activity === 'running',
+      showError: activity === 'error',
+      open,
+      expanded: open ? 'true' : 'false',
+      avatarRing: open ? '#7fa6e8' : '#2c3640',
+      toggleMenu: () => this.setState({ open: !open })
+    };
+  }
+}
+</script>
+</body>
+</html>

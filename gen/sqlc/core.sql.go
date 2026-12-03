@@ -627,13 +627,16 @@ SELECT j.river_job_id,
        (COALESCE(r.failure_code, attempt.failure_code, ''))::text AS failure_code,
        j.progress,
        j.created_at,
-       j.updated_at
+       j.updated_at,
+       (COALESCE(attempt.attempt_number, r.attempt_count, 0))::int AS attempt,
+       attempt.finalized_at AS attempt_finalized_at,
+       r.completed_at AS run_completed_at
 FROM analysis_jobs j
 LEFT JOIN source_materials sm ON sm.owner_id = j.owner_id AND sm.id = j.source_material_id
 LEFT JOIN books b ON b.owner_id = sm.owner_id AND b.id = sm.book_id
 LEFT JOIN analysis_runs r ON r.owner_id = j.owner_id AND r.id = j.analysis_run_id
 LEFT JOIN LATERAL (
-    SELECT state, failure_code
+    SELECT state, failure_code, attempt_number, finalized_at
     FROM analysis_run_attempts
     WHERE run_id = r.id
     ORDER BY attempt_number DESC
@@ -645,21 +648,24 @@ LIMIT 100
 `
 
 type ListAnalysisJobsRow struct {
-	RiverJobID        int64
-	DisplayNumber     int64
-	JOwnerID          string
-	JSourceMaterialID string
-	ContentHash       string
-	CorpusID          string
-	AnalysisRunID     string
-	BookID            string
-	BookTitle         string
-	AnalysisState     string
-	AnalysisStage     string
-	FailureCode       string
-	Progress          int
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	RiverJobID         int64
+	DisplayNumber      int64
+	JOwnerID           string
+	JSourceMaterialID  string
+	ContentHash        string
+	CorpusID           string
+	AnalysisRunID      string
+	BookID             string
+	BookTitle          string
+	AnalysisState      string
+	AnalysisStage      string
+	FailureCode        string
+	Progress           int
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	Attempt            int
+	AttemptFinalizedAt pgtype.Timestamptz
+	RunCompletedAt     pgtype.Timestamptz
 }
 
 func (q *Queries) ListAnalysisJobs(ctx context.Context, ownerID string) ([]ListAnalysisJobsRow, error) {
@@ -687,6 +693,9 @@ func (q *Queries) ListAnalysisJobs(ctx context.Context, ownerID string) ([]ListA
 			&i.Progress,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Attempt,
+			&i.AttemptFinalizedAt,
+			&i.RunCompletedAt,
 		); err != nil {
 			return nil, err
 		}

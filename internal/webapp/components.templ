@@ -2,7 +2,6 @@ package webapp
 
 import "fmt"
 import "strconv"
-import "time"
 import "github.com/justin-hayes/mouseion/internal/domain"
 
 templ PageHeader(title, description string, status templ.Component) {
@@ -48,6 +47,25 @@ templ BookCoverMedia(bookID string, plate titlePlate, cover domain.BookCover) {
 	</div>
 }
 
+// GeneratedCover is the cover drawn for a text without a cover image: its
+// language, original title and author on a Greek or Latin surface. It is
+// decoration beside the visible title text, so it is hidden from assistive
+// technology, and it scales its title to fit any thumbnail size.
+templ GeneratedCover(cover generatedCover) {
+	<div class={ "generated-cover", "generated-cover--" + cover.Tone, templ.KV("generated-cover--"+cover.Size, cover.Size != "") } aria-hidden="true">
+		<div class="generated-cover__face">
+			<span class="generated-cover__language">{ cover.LanguageLabel }</span>
+			<div class="generated-cover__body">
+				<span class="generated-cover__title" lang={ cover.TitleLang }>{ cover.Title }</span>
+				if cover.Author != "" {
+					<span class="generated-cover__rule"></span>
+					<span class="generated-cover__author">{ cover.Author }</span>
+				}
+			</div>
+		</div>
+	</div>
+}
+
 templ Breadcrumb(href, label string) {
 	<nav class="breadcrumb" aria-label="Breadcrumb">
 		<a href={ templ.SafeURL(href) }>← { label }</a>
@@ -70,9 +88,27 @@ templ Feedback(kind FeedbackKind, title, message string) {
 	</article>
 }
 
+// EmptyState is the shared empty pattern: a dashed outline, a small line icon,
+// one sentence and the one action that fills the page. The children are the
+// action link or button. It uses the neutral list icon; EmptyStateWithIcon
+// picks the page's own.
 templ EmptyState(title, message string) {
+	@EmptyStateWithIcon(EmptyIconList, title, message) {
+		{ children... }
+	}
+}
+
+// EmptyStateWithIcon is EmptyState with the icon that names the page. An empty
+// title leaves the heading out, for an empty tab or list that has only its one
+// sentence.
+templ EmptyStateWithIcon(icon EmptyIcon, title, message string) {
 	<article class="empty-state">
-		<h2>{ title }</h2>
+		<span class="empty-state__icon" aria-hidden="true">
+			<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d={ string(icon) }></path></svg>
+		</span>
+		if title != "" {
+			<h2>{ title }</h2>
+		}
 		if message != "" {
 			<p>{ message }</p>
 		}
@@ -106,43 +142,6 @@ templ ResponsiveTable(label string) {
 			{ children... }
 		</table>
 	</div>
-}
-
-templ AsyncStatus(attributes templ.Attributes, id, title, summary string, value, max int, busy bool, metadata templ.Component) {
-	<section { attributes... } id={ id } class="async-status" role="status" aria-live="polite" aria-atomic="true" aria-busy={ boolString(busy) }>
-		<p class="async-status__title"><strong>{ title }</strong></p>
-		if summary != "" {
-			<p>{ summary }</p>
-		}
-		if max > 0 {
-			<progress aria-label={ title + " progress" } value={ fmt.Sprintf("%d", value) } max={ fmt.Sprintf("%d", max) }>{ fmt.Sprintf("%d of %d", value, max) }</progress>
-		}
-		if metadata != nil {
-			@metadata
-		}
-		<div class="async-status__actions">
-			{ children... }
-		</div>
-	</section>
-}
-
-templ OperationalJobMetadata(identityLabel, identity string, createdAt time.Time, attempt, attemptCount int, finishedAt *time.Time) {
-	<dl class="operational-metadata" aria-live="off">
-		if identity != "" {
-			<div><dt>{ identityLabel }</dt><dd>{ identity }</dd></div>
-		}
-		<div><dt>Created</dt><dd>
-			if createdAt.IsZero() {
-				Unavailable
-			} else {
-				<time datetime={ createdAt.UTC().Format(time.RFC3339) }>{ createdAt.UTC().Format("2006-01-02 15:04:05 UTC") }</time>
-			}
-		</dd></div>
-		<div><dt>Attempt</dt><dd>{ fmt.Sprintf("%d of %d", maxOne(attempt), maxOne(attemptCount)) }</dd></div>
-		if finishedAt != nil && !finishedAt.IsZero() {
-			<div><dt>Finished</dt><dd><time datetime={ finishedAt.UTC().Format(time.RFC3339) }>{ finishedAt.UTC().Format("2006-01-02 15:04:05 UTC") }</time></dd></div>
-		}
-	</dl>
 }
 
 templ ActiveStudyLanguageSwitcher(view *shellView, context NavigationContext) {

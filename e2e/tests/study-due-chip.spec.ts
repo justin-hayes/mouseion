@@ -7,7 +7,7 @@ import { expect, signIn, test } from '../support/test';
 test.describe('Study tab due chip', () => {
   test('shows the due count on every page with the destination and count as its name', async ({ page }) => {
     await signIn(page);
-    for (const path of ['/de/reading', '/de/corpus', '/jobs', '/catalogs']) {
+    for (const path of ['/de/reading', '/de/corpus', '/activity', '/catalogs']) {
       await page.goto(path);
       const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
       const study = navigation.getByRole('link', { name: 'Study, 17 reviews due', exact: true });
@@ -35,5 +35,19 @@ test.describe('Study tab due chip', () => {
     });
     expect(chip.height).toBeLessThan(32);
     expect(chip.width).toBeGreaterThan(0);
+  });
+
+  test('sits on the Study tab of the compact tab bar and keeps its name', async ({ page }) => {
+    await signIn(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/de/corpus');
+    const study = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Study, 17 reviews due', exact: true });
+    await expect(study).toBeVisible();
+    const tab = (await study.boundingBox())!;
+    const chip = (await study.locator('.site-nav__count').boundingBox())!;
+    expect(chip.x).toBeGreaterThanOrEqual(tab.x);
+    expect(chip.x + chip.width).toBeLessThanOrEqual(tab.x + tab.width);
+    expect(chip.y).toBeGreaterThanOrEqual(tab.y);
+    expect(chip.y + chip.height).toBeLessThanOrEqual(tab.y + tab.height);
   });
 });

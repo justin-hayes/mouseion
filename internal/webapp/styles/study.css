@@ -1,0 +1,1279 @@
+/* Study session (doc/design/redesign/designs/StudySession*.dc.html): Today's
+ * card flow in the focus layout, and the card face, grades and quiet controls
+ * the Fluency card shares on the ordinary Today page. Every colour is a token. */
+
+/* Focus layout: the session's own header instead of the site header. */
+body.focus-shell {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+.study-session-header {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.study-session-header__inner {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  max-width: 65rem;
+  min-height: 64px;
+  gap: var(--space-6);
+  margin: 0 auto;
+  padding: var(--space-2) max(var(--space-8), var(--safe-right)) var(--space-2) max(var(--space-8), var(--safe-left));
+}
+
+.study-session-header__end {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 44px;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.study-session-header__end:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.study-session-header__progress {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.study-session-header__label {
+  min-width: 6rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.study-session-header__short {
+  display: none;
+}
+
+/* One segment per word of the batch. */
+.study-progress {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-1);
+}
+
+.study-progress__segment {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--track);
+}
+
+.study-progress__segment--answered {
+  background: var(--ink-blue);
+}
+
+.study-progress__segment--current {
+  background: var(--blue-soft);
+}
+
+@media (forced-colors: active) {
+  .study-progress__segment {
+    border: 1px solid CanvasText;
+  }
+
+  .study-progress__segment--answered {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+/* The id outranks the shared #main-content measure and gutter. */
+#main-content.study-session {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  max-width: 51.25rem;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: 0 auto;
+  padding: var(--space-12) max(var(--space-8), var(--safe-right)) 4rem max(var(--space-8), var(--safe-left));
+}
+
+#main-content.study-session > section {
+  margin-bottom: 0;
+}
+
+#main-content.study-session:focus-visible {
+  outline: var(--mouseion-focus-width) solid var(--ink-blue);
+  outline-offset: calc(-1 * var(--space-2));
+}
+
+.study-session__notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.study-session .study-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.study-session__notices form.study-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.study-session__footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.study-session__footer p {
+  margin: 0;
+}
+
+.study-session__footer h2 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+/* The card. */
+.study-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.study-card__face {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+.study-card__front {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.375rem;
+  padding: var(--space-10) var(--space-12) 2.25rem;
+}
+
+.study-card__kind {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) 0.625rem;
+  color: var(--ink-blue);
+  background: var(--blue-tint);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.5;
+}
+
+.study-card__kind--new {
+  color: var(--in-study-text);
+  background: var(--in-study-tint);
+}
+
+.study-card__kind--fluency {
+  color: var(--mature);
+  background: var(--mature-tint);
+}
+
+.study-card__kind--reported {
+  color: var(--text-2);
+  background: var(--fill);
+}
+
+.study-card__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.study-card__sentence {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 1.875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* The studied word, marked as In study. */
+.study-card__target {
+  border-radius: 4px;
+  padding: 0 var(--space-1);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--in-study) 28%, var(--surface));
+  box-shadow: inset 0 -2px 0 var(--in-study);
+}
+
+.study-card__target strong {
+  font-weight: 650;
+}
+
+@media (forced-colors: active) {
+  .study-card__target {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
+}
+
+.study-card__back {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  border-top: 1px solid var(--line);
+  padding: var(--space-8) var(--space-12);
+  background: var(--subtle);
+}
+
+.study-card__answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1.25rem var(--space-10);
+  margin: 0;
+}
+
+.study-card__answer > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.study-card__answer dd {
+  margin: 0;
+}
+
+.study-card__answer dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.study-card__answer-translation {
+  flex: 1 0 100%;
+}
+
+.study-card__headword {
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 2.5rem;
+  font-weight: 600;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.study-card__kind-label {
+  margin-inline-start: var(--space-2);
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.study-card__pos {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.study-card__gloss {
+  color: var(--ink-blue);
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.study-card__translation {
+  color: var(--text-2);
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-style: italic;
+}
+
+.study-card__translation mark {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--in-study) 28%, var(--surface));
+}
+
+.study-card__encounters {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+/* Show answer, the grades and the quiet controls under the card. */
+.study-session__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.study-session__actions--reveal {
+  align-items: center;
+}
+
+.study-session__actions form {
+  margin: 0;
+}
+
+button.study-reveal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: min(17.5rem, 100%);
+  min-height: 56px;
+  gap: var(--space-3);
+  border: 1px solid var(--ink-blue);
+  border-radius: 14px;
+  padding: 0 1.75rem;
+  color: var(--ground);
+  background: var(--ink-blue);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+button.study-reveal:hover {
+  border-color: var(--ink-blue-hover);
+  background: var(--ink-blue-hover);
+}
+
+/* A shortcut's key, shown only once the shortcuts script runs. */
+.study-key {
+  display: none;
+}
+
+.study-shortcuts .study-key {
+  display: inline-block;
+  margin-inline-start: var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  vertical-align: 0.15em;
+}
+
+/* Three equal grade buttons (two on a review, which has no Already known). */
+.study-grades {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-3);
+}
+
+button.study-grade {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  min-height: 64px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid var(--control-line);
+  border-radius: 14px;
+  padding: var(--space-2) var(--space-3);
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.study-grade__label {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.study-grade__hint {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+button.study-grade--again {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+button.study-grade--known {
+  border-color: var(--mature);
+  color: var(--mature);
+}
+
+button.study-grade--got-it {
+  border-color: var(--ink-blue);
+  color: var(--ground);
+  background: var(--ink-blue);
+}
+
+button.study-grade--got-it .study-grade__hint {
+  color: var(--ground);
+}
+
+button.study-grade:hover {
+  background: var(--fill);
+}
+
+button.study-grade--got-it:hover {
+  border-color: var(--ink-blue-hover);
+  background: var(--ink-blue-hover);
+}
+
+.study-session__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0 var(--space-2);
+}
+
+.study-session__separator {
+  align-self: center;
+  color: var(--muted);
+}
+
+/* An open Report takes its own row, so the separator has nothing to join. */
+.study-session__more:has(.study-report[open]) .study-session__separator {
+  display: none;
+}
+
+button.study-quiet,
+summary.study-quiet {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-3);
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+button.study-quiet strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+button.study-quiet:hover,
+summary.study-quiet:hover {
+  color: var(--ink);
+  background: transparent;
+  text-decoration: underline;
+}
+
+.study-report[open] {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  align-items: center;
+}
+
+.study-report[open] > summary.study-quiet {
+  color: var(--ink);
+}
+
+.study-report__form {
+  box-sizing: border-box;
+  display: flex;
+  align-self: stretch;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1.25rem var(--space-6);
+  background: var(--surface);
+}
+
+.study-report__kinds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.study-report__kinds legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+label.study-report__kind {
+  display: flex;
+  align-items: flex-start;
+  min-height: 44px;
+  gap: 0.625rem;
+  font-size: 0.875rem;
+}
+
+.study-report__kind input {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  margin: 2px 0 0;
+}
+
+.study-report__question,
+.study-report__consequence {
+  display: block;
+}
+
+.study-report__consequence {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+label.study-report__note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.study-report__note textarea {
+  width: 100%;
+  max-width: none;
+  min-height: 4.5rem;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.study-report__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+button.study-report__cancel {
+  border: 0;
+  padding: 0 0.875rem;
+  color: var(--text-2);
+  background: transparent;
+  font-weight: 600;
+}
+
+button.study-report__cancel[hidden] {
+  display: none;
+}
+
+button.study-report__cancel:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+button.study-report__send {
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-4);
+  color: var(--surface);
+  background: var(--ink);
+  font-weight: 600;
+}
+
+/* The batch summary. */
+.study-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  padding: var(--space-10);
+  background: var(--surface);
+}
+
+.study-summary__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.study-summary__eyebrow {
+  margin: 0;
+  color: var(--mature);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.study-summary h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 2.5rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.study-summary__counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.study-summary__count {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  border-radius: 14px;
+  padding: 1.125rem;
+  background: var(--fill);
+}
+
+.study-summary__count dt {
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+
+.study-summary__count dd {
+  margin: 0;
+  font-size: 1.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.study-summary__count--again {
+  background: var(--danger-tint);
+}
+
+.study-summary__count--again dd {
+  color: var(--danger);
+}
+
+.study-summary__count--got-it {
+  background: var(--blue-tint);
+}
+
+.study-summary__count--got-it dd {
+  color: var(--ink-blue);
+}
+
+.study-summary__count--known {
+  background: var(--mature-tint);
+}
+
+.study-summary__count--known dd {
+  color: var(--mature);
+}
+
+.study-summary__next {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.study-summary__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.study-summary__actions form {
+  margin: 0;
+}
+
+a.study-action,
+button.study-action {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  border: 1px solid var(--control-line);
+  border-radius: 12px;
+  padding: 0 1.25rem;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+a.study-action:hover,
+button.study-action:hover {
+  border-color: var(--ink);
+  background: var(--surface);
+}
+
+a.study-action--primary {
+  border-color: var(--ink-blue);
+  color: var(--ground);
+  background: var(--ink-blue);
+}
+
+a.study-action--primary:hover {
+  border-color: var(--ink-blue-hover);
+  color: var(--ground);
+  background: var(--ink-blue-hover);
+}
+
+/* Compact (StudySessionMobile): the header keeps only the close icon, and the
+ * grades, or Show answer, sit at the bottom of the screen within thumb reach,
+ * with "Something wrong with this card?" above them. */
+@media (max-width: 47.99rem) {
+  .study-session-header__inner {
+    min-height: 0;
+    gap: var(--space-3);
+    padding: var(--space-3) max(var(--space-4), var(--safe-right)) var(--space-3) max(var(--space-4), var(--safe-left));
+  }
+
+  .study-session-header__end {
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .study-session-header__end-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .study-session-header__label {
+    min-width: 0;
+    font-size: 0.8125rem;
+  }
+
+  .study-session-header__long {
+    display: none;
+  }
+
+  .study-session-header__short {
+    display: inline;
+  }
+
+  .study-progress {
+    gap: 3px;
+  }
+
+  .study-progress__segment {
+    height: 5px;
+  }
+
+  /* Room under the content for the fixed answer bar. */
+  #main-content.study-session {
+    gap: var(--space-4);
+    padding: 1.25rem max(var(--space-4), var(--safe-right)) calc(6.5rem + env(safe-area-inset-bottom, 0px)) max(var(--space-4), var(--safe-left));
+  }
+
+  .study-card {
+    gap: var(--space-4);
+  }
+
+  .study-card__face {
+    border-radius: 18px;
+  }
+
+  .study-card__front {
+    gap: 0.875rem;
+    padding: var(--space-6) 1.375rem;
+  }
+
+  .study-card__sentence {
+    font-size: 1.375rem;
+  }
+
+  .study-card__back {
+    gap: var(--space-3);
+    padding: 1.25rem 1.375rem;
+  }
+
+  .study-card__answer {
+    gap: var(--space-3) var(--space-6);
+  }
+
+  .study-card__headword {
+    font-size: 1.875rem;
+  }
+
+  .study-card__gloss {
+    font-size: 1.375rem;
+  }
+
+  .study-card__translation {
+    font-size: 1rem;
+  }
+
+  /* The grades, or Show answer, are a bar fixed at the foot of the screen. */
+  .study-session .study-grades,
+  .study-session .study-session__actions--reveal > form {
+    position: fixed;
+    z-index: 5;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    border-top: 1px solid var(--line);
+    padding: var(--space-3) max(var(--space-4), var(--safe-right)) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)) max(var(--space-4), var(--safe-left));
+    background: var(--surface);
+  }
+
+  /* While a report is being written the grades step back into the page, so
+   * the bar never covers the form. */
+  .study-session .study-session__actions:has(.study-report[open]) .study-grades {
+    position: static;
+    border-top: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  /* Focus and scrolled-to controls stay clear of the bar. */
+  :root:has(.study-session .study-grades, .study-session .study-session__actions--reveal) {
+    scroll-padding-bottom: 7rem;
+  }
+
+  .study-session .study-session__actions--reveal {
+    align-items: stretch;
+  }
+
+  .study-session .study-session__actions--reveal button.study-reveal {
+    width: 100%;
+  }
+
+  .study-grades {
+    gap: var(--space-2);
+  }
+
+  button.study-grade {
+    min-height: 56px;
+    border-radius: 12px;
+    padding: var(--space-2);
+  }
+
+  .study-grade__label {
+    font-size: 0.9375rem;
+  }
+
+  .study-grade__hint,
+  .study-shortcuts .study-key {
+    display: none;
+  }
+
+  .study-report__form {
+    padding: var(--space-4);
+  }
+
+  /* The quiet controls stack, centred, above the answer bar. */
+  .study-session__more {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .study-session__separator {
+    display: none;
+  }
+
+  .study-report[open] {
+    flex: none;
+    align-self: stretch;
+  }
+
+  .study-summary {
+    padding: var(--space-6);
+  }
+
+  .study-summary h2 {
+    font-size: 1.75rem;
+  }
+
+  .study-summary__counts {
+    gap: var(--space-2);
+  }
+
+  .study-summary__count {
+    padding: var(--space-3);
+  }
+
+  .study-summary__count dd {
+    font-size: 1.5rem;
+  }
+
+  .study-summary__actions > * {
+    flex: 1 1 100%;
+  }
+
+  .study-summary__actions a.study-action,
+  .study-summary__actions button.study-action {
+    width: 100%;
+  }
+}
+
+/* Study overview (doc/design/redesign/designs/Study*.dc.html): one card per
+ * language with its figures, the Study status switch and what each status
+ * means. Every colour is a token. */
+.study-overview {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-overview__start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  gap: var(--space-2);
+  padding-inline: var(--space-6);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.study-overview__row {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+.study-overview__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-6) var(--space-8);
+}
+
+.study-overview__badge {
+  display: flex;
+  width: 64px;
+  height: 64px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 1.625rem;
+  font-weight: 600;
+}
+
+.study-overview__language {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.625rem;
+  font-weight: 600;
+}
+
+.study-overview__figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-10);
+  margin: 0;
+}
+
+.study-overview__figures div {
+  display: grid;
+  gap: 2px;
+}
+
+.study-overview__figures dt {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.study-overview__figures dd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.study-overview__figures .study-overview__due--done {
+  color: var(--mature);
+}
+
+.study-overview__link {
+  min-height: 46px;
+  padding-inline: var(--space-6);
+}
+
+.study-overview__controls {
+  display: grid;
+  gap: var(--space-4);
+  border-top: 1px solid var(--track);
+  padding: var(--space-6) var(--space-8) var(--space-8);
+  background: var(--subtle);
+}
+
+.study-overview__status {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.study-overview__status-label {
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* The status switch: three submit buttons in a form, the chosen one raised
+ * and disabled. It works without JavaScript. */
+.study-overview__switch {
+  display: inline-flex;
+  gap: 4px;
+  border-radius: var(--radius-md);
+  padding: 3px;
+  background: var(--fill);
+}
+
+.study-overview__option {
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-4);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.study-overview__option:hover:not(:disabled) {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+button.study-overview__option:disabled,
+button.study-overview__option[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+  /* The base layer dims every disabled button; the chosen status is the one
+   * to read, so it keeps full strength. */
+  cursor: default !important;
+  opacity: 1 !important;
+}
+
+.study-overview__meanings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-overview__meaning {
+  display: grid;
+  margin: 0;
+  align-content: start;
+  gap: 6px;
+  border: 1px solid var(--track);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.study-overview__meaning strong {
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.study-overview__meaning[data-current] {
+  border-color: var(--ink-blue);
+}
+
+.study-overview__more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+
+.study-overview__reported {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.study-overview__order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.study-overview__paused {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+}
+
+.study-overview__paused summary {
+  min-height: 2.75rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.study-overview__paused .study-overview {
+  margin-top: var(--space-3);
+}
+
+.study-overview__more {
+  margin: var(--space-6) 0 0;
+  border: 1px dashed var(--field-line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-6);
+  color: var(--text-2);
+}
+
+#study-overview-done {
+  margin-bottom: var(--space-6);
+}
+
+/* The New-word offer's Learn these words and Not today sit side by side; on
+ * compact screens as two equal-width buttons. */
+.study-batch__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.study-batch__actions > form {
+  margin: 0;
+}
+
+@media (max-width: 47.99rem) {
+  .study-batch__actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  }
+
+  .study-batch__actions .button {
+    width: 100%;
+  }
+}
+
+/* Compact: the card stacks, the switch spans the width and only the chosen
+ * status's meaning shows (StudyMobile). */
+@media (max-width: 47.99rem) {
+  .study-overview__head {
+    gap: var(--space-4);
+    padding: var(--space-4);
+  }
+
+  .study-overview__badge {
+    width: 48px;
+    height: 48px;
+    font-size: 1.25rem;
+  }
+
+  .study-overview__language {
+    flex-basis: 0;
+    min-width: 8rem;
+  }
+
+  .study-overview__figures,
+  .study-overview__link {
+    flex: 1 1 100%;
+  }
+
+  .study-overview__link {
+    min-height: 50px;
+  }
+
+  .study-overview__start {
+    width: 100%;
+  }
+
+  .study-overview__controls {
+    padding: var(--space-4);
+  }
+
+  .study-overview__status,
+  .study-overview__switch {
+    display: grid;
+    justify-items: stretch;
+  }
+
+  .study-overview__switch {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .study-overview__option {
+    padding-inline: var(--space-1);
+  }
+
+  .study-overview__meanings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .study-overview__meaning:not([data-current]) {
+    display: none;
+  }
+
+  .study-overview__meaning {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  .study-overview__meaning strong {
+    display: none;
+  }
+
+  .study-overview__order {
+    width: 100%;
+  }
+
+  .study-overview__order > * {
+    flex: 1 1 0;
+  }
+}

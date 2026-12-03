@@ -148,13 +148,13 @@ func TestCatalogShowsSearchFilterAndOnlyTheClassicalCatalog(t *testing.T) {
 		"<title>Catalog · Mouseion</title>",
 		"<h1>Catalog</h1>",
 		`href="/catalogs" aria-current="page"`,
-		`<form class="catalog-search" role="search" method="get" action="/catalogs">`,
+		`<form class="catalog-filter" role="search" method="get" action="/catalogs">`,
 		`id="catalog-search-query"`,
 		`placeholder="Title, author, Greek title, or Book number"`,
-		`id="catalog-language-filter"`,
-		`<option value="" selected>All languages</option>`,
-		`<option value="grc">Ancient Greek</option>`,
-		`<button class="button" type="submit">Search</button>`,
+		`role="group" aria-label="Language"`,
+		`name="language" value="" aria-pressed="true">All languages</button>`,
+		`name="language" value="grc" aria-pressed="false">Greek</button>`,
+		`<button class="button" type="submit" name="language" value="">Search</button>`,
 		`id="catalog-result-summary"`,
 		`role="status" aria-live="polite" aria-atomic="true"`,
 		`id="catalog-source-classical"`,
@@ -170,7 +170,7 @@ func TestCatalogShowsSearchFilterAndOnlyTheClassicalCatalog(t *testing.T) {
 		`id="source-status-`,
 		"OPDS",
 		"Cyropaedia",
-		`<option value="de"`,
+		`name="language" value="de"`,
 	} {
 		assert.NotContains(t, body, unwanted, "GET /catalogs must not show %q", unwanted)
 	}
@@ -186,7 +186,7 @@ func TestCatalogSearchAndLanguageFilterCoverTheClassicalCatalog(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Code)
 	body := response.Body.String()
 	for _, want := range []string{
-		"1 result from 1 source.",
+		"1 text from 1 source",
 		`id="catalog-source-classical"`,
 		`id="catalog-entry-title-classical-homer-iliad"`,
 		`href="/catalogs?language=">Clear search</a>`,
@@ -203,8 +203,8 @@ func TestCatalogLanguageFilterListsOnlyClassicalLanguages(t *testing.T) {
 	})
 
 	body := catalogPage(t, h, cookies, "/catalogs?language=").Body.String()
-	assert.Contains(t, body, `<option value="grc">Ancient Greek</option>`)
-	assert.NotContains(t, body, `<option value="nl"`)
+	assert.Contains(t, body, `name="language" value="grc" aria-pressed="false">Greek</button>`)
+	assert.NotContains(t, body, `name="language" value="nl"`)
 }
 
 func TestCatalogEmptyStatesAreDistinct(t *testing.T) {
@@ -273,8 +273,9 @@ func TestClassicalSectionRendersOneOrdinaryCardPerReadingUnit(t *testing.T) {
 		`class="catalog-entry"`,
 		`<a href="/catalogs/classical/works/xenophon-anabasis">Anabasis</a>`,
 		`lang="grc"`,
-		`class="catalog-entry__author">Homer</p>`,
+		`class="catalog-entry__author">Homer</span>`,
 		`class="catalog-entry__detail"`,
+		`class="generated-cover generated-cover--greek"`, `aria-hidden="true"`, `class="generated-cover__title" lang="grc">Ἀνάβασις</span>`,
 		`action="/catalogs/classical/units/plato-republic/add"`,
 		`action="/catalogs/classical/units/plato-republic/previously-read"`,
 		`name="return" value="index"`,
@@ -633,7 +634,7 @@ func TestCatalogLanguageFilterDefaultsToAllWithoutAStudyLanguage(t *testing.T) {
 	response := catalogPage(t, h, cookies, "/catalogs")
 	require.Equal(t, http.StatusOK, response.Code)
 	body := response.Body.String()
-	assert.Contains(t, body, `<option value="" selected>All languages</option>`)
+	assert.Contains(t, body, `name="language" value="" aria-pressed="true">All languages</button>`)
 	assert.Contains(t, body, `id="catalog-source-classical"`, "all languages includes the Classical catalog")
 }
 
@@ -651,7 +652,7 @@ func TestCatalogLanguageFilterIgnoresAStudyLanguageTheClassicalCatalogLacks(t *t
 	for _, language := range []string{"it", "de"} {
 		require.Equal(t, http.StatusOK, catalogPage(t, h, cookies, "/"+language+"/reading").Code)
 		body := catalogPage(t, h, cookies, "/catalogs").Body.String()
-		assert.Contains(t, body, `<option value="" selected>All languages</option>`, "a study language the Classical catalog lacks never becomes the default filter")
+		assert.Contains(t, body, `name="language" value="" aria-pressed="true">All languages</button>`, "a study language the Classical catalog lacks never becomes the default filter")
 		assert.Contains(t, body, `id="catalog-source-classical"`, "the Catalog is not empty because of a study language")
 		assert.NotContains(t, body, "Nothing in")
 
@@ -814,7 +815,7 @@ func TestCatalogOmitsTheShellStudyLanguagePicker(t *testing.T) {
 		assert.Contains(t, body, `class="site-header__account"`, "%s keeps the account menu", path)
 	}
 	catalog := catalogPage(t, h, cookies, "/catalogs").Body.String()
-	assert.Contains(t, catalog, `<select id="catalog-language-filter" name="language">`, "the Language filter is the Catalog's language control")
+	assert.Contains(t, catalog, `role="group" aria-label="Language"`, "the Language filter is the Catalog's language control")
 
 	reading := catalogPage(t, h, cookies, "/de/reading").Body.String()
 	assert.Contains(t, reading, `id="active-study-language"`, "per-language pages keep the picker")
@@ -834,12 +835,12 @@ func TestCatalogLanguageFilterAlwaysOffersAncientGreekAndGatesTheClassicalSectio
 	require.NoError(t, err)
 
 	german := catalogPage(t, h, cookies, "/catalogs?language=de").Body.String()
-	assert.Contains(t, german, `<option value="grc"`, "Ancient Greek is offered whatever the learner reads")
+	assert.Contains(t, german, `name="language" value="grc"`, "Greek is offered whatever the learner reads")
 	assert.NotContains(t, german, `id="catalog-source-classical"`, "the Classical section is hidden for another language")
 
 	greek := catalogPage(t, h, cookies, "/catalogs?language=grc").Body.String()
 	assert.Contains(t, greek, `id="catalog-source-classical"`)
-	assert.Contains(t, greek, `<option value="grc" selected`)
+	assert.Contains(t, greek, `name="language" value="grc" aria-pressed="true">Greek</button>`)
 
 	all := catalogPage(t, h, cookies, "/catalogs?language=").Body.String()
 	assert.Contains(t, all, `id="catalog-source-classical"`)
@@ -859,8 +860,8 @@ func TestCatalogLanguageFilterCoversEachClassicalLanguagePresent(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) { services.Classical = catalog })
 
 	for language, want := range map[string]struct{ shown, hidden, option string }{
-		"la":  {"Aeneid", "Anabasis", `<option value="la"`},
-		"grc": {"Anabasis", "Aeneid", `<option value="grc"`},
+		"la":  {"Aeneid", "Anabasis", `name="language" value="la"`},
+		"grc": {"Anabasis", "Aeneid", `name="language" value="grc"`},
 	} {
 		response := catalogPage(t, h, cookies, "/catalogs?language="+language)
 		require.Equal(t, http.StatusOK, response.Code, language)
@@ -870,12 +871,12 @@ func TestCatalogLanguageFilterCoversEachClassicalLanguagePresent(t *testing.T) {
 		assert.NotContains(t, body, want.hidden, language)
 		assert.Contains(t, body, want.option, language)
 	}
-	assert.Contains(t, catalogPage(t, h, cookies, "/catalogs?language=la").Body.String(), `lang="la">Aeneis</p>`)
+	assert.Contains(t, catalogPage(t, h, cookies, "/catalogs?language=la").Body.String(), `class="generated-cover__title" lang="la">Aeneis</span>`)
 
 	// With no language requested, the filter already offers both.
 	all := catalogPage(t, h, cookies, "/catalogs?language=").Body.String()
-	assert.Contains(t, all, `<option value="la"`)
-	assert.Contains(t, all, `<option value="grc"`)
+	assert.Contains(t, all, `name="language" value="la"`)
+	assert.Contains(t, all, `name="language" value="grc"`)
 
 	// A Latin Work whose original title repeats its English title shows it once.
 	same := latin
@@ -884,5 +885,33 @@ func TestCatalogLanguageFilterCoversEachClassicalLanguagePresent(t *testing.T) {
 	require.NoError(t, err)
 	cards := classicalCatalogCardsIn(sameCatalog.Authors(), "", "", classicalCatalogView{})
 	require.Len(t, cards, 1)
-	assert.Empty(t, cards[0].OriginalTitle)
+	assert.Equal(t, "Aeneis", cards[0].Cover.Title)
+	assert.Equal(t, "en", cards[0].Cover.TitleLang, "a repeated original title is dropped, so the cover shows the English title once")
+}
+
+func TestCatalogFilterBarKeepsTheLanguageOnEverySubmit(t *testing.T) {
+	t.Parallel()
+	latin := catalogFixtureDefinition("virgil-aeneid", "virgil-aeneid", "Aeneid", "Virgil", "Aeneis",
+		"virgil-aeneid-test", "1.1", "12.952", nil, 1, 63000, false, false)
+	latin.Language = classical.LanguageLatin
+	catalog, err := classical.NewCatalog(append(catalogFixtureDefinitions(), latin))
+	require.NoError(t, err)
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) { services.Classical = catalog })
+
+	body := catalogPage(t, h, cookies, "/catalogs?language=la&q=aen").Body.String()
+	for _, want := range []string{
+		// The first submit button is what Enter in the search field presses.
+		`<form class="catalog-filter" role="search" method="get" action="/catalogs"><button class="sr-only" type="submit" name="language" value="la"`,
+		`name="language" value="" aria-pressed="false">All languages</button>`,
+		`name="language" value="grc" aria-pressed="false">Greek</button>`,
+		`name="language" value="la" aria-pressed="true">Latin</button>`,
+		`<button class="button" type="submit" name="language" value="la">Search</button>`,
+		`name="q" value="aen"`,
+		`generated-cover--latin`,
+		`class="generated-cover__language">Latin</span>`,
+		`1 text from 1 source`,
+	} {
+		assert.Contains(t, body, want, "filter bar missing %q", want)
+	}
+	assert.NotContains(t, body, "<select", "the language is a toggle, not a select")
 }

@@ -4,32 +4,59 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-templ MyBookRow(csrf string, book domain.MyBook, returnTo string) {
+// MyBookRow is one Book in Reading: its cover and identity, its Reading status
+// as a Status pill (or, while it is being prepared, its preparation state), how
+// far it is read, its coverage or evidence, and a menu of the less common
+// actions. Now is the time a queued or running job's elapsed time counts to.
+templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, jobs []domain.BookPreparationJob) {
+	{{ state := domain.ClassifyBookState(book, now) }}
+	{{ margin := myBookRowMargin(book, state, now) }}
 	<li id={ myBookRowID(book.Book.ID) } class="library-book" aria-labelledby={ "book-title-" + book.Book.ID }>
-			<div class="library-book__identity-link">
-				@BookCoverMedia(book.Book.ID, myBookTitlePlate(book), book.Cover)
-				<div class="library-book__text">
-					<h2 id={ "book-title-" + book.Book.ID } class="bibliographic-title"><a class="library-book__details" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) }>{ myBookDisplayTitle(book) }</a></h2>
-					if author := strings.TrimSpace(book.Book.Author); author != "" {
-						<span class="library-book__author">By { author }</span>
-					}
-					@MyBookIdentityDetails(book)
-				</div>
+		<div class="library-book__identity-link">
+			@BookCoverMedia(book.Book.ID, myBookTitlePlate(book), book.Cover)
+			<div class="library-book__text">
+				<h2 id={ "book-title-" + book.Book.ID } class="bibliographic-title"><a class="library-book__details" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) }>{ myBookDisplayTitle(book) }</a></h2>
+				if author := strings.TrimSpace(book.Book.Author); author != "" {
+					<span class="library-book__author">{ author }</span>
+				}
+				@MyBookIdentityDetails(book)
 			</div>
-		<div class="library-book__notes">
-			<p class="library-book__membership">@StatusBadge(myBookWorkflowLabel(book), myBookWorkflowTone(book))</p>
+		</div>
+		<div class="library-book__state" data-book-state={ string(state.Group) }>
+			if state.Group.Preparing() {
+				{{ pill := waitStatePill(state.Condition) }}
+				<p class="library-book__membership">@StatusPill(pill.Label, pill.Tone)</p>
+				if progress := myBookPreparationProgress(book, state, jobs, now); progress != "" {
+					<p class="metadata library-book__preparation numeric" data-preparation-progress>{ progress }</p>
+				}
+			} else if label := myBookWorkflowLabel(book); label != "" {
+				<p class="library-book__membership">@StatusPill(label, readingStatusPillTone(book.WorkflowBucket()))</p>
+			}
 			if book.ReadingPosition != nil {
-				<p class="metadata library-book__reading-position" data-reading-position={ fmt.Sprint(book.ReadingPosition.Percent()) }><strong>{ fmt.Sprint(book.ReadingPosition.Percent()) }%</strong> read</p>
+				<div class="library-book__progress">
+					<p class="metadata library-book__reading-position" data-reading-position={ fmt.Sprint(book.ReadingPosition.Percent()) }><strong>{ fmt.Sprint(book.ReadingPosition.Percent()) }%</strong> read</p>
+					<span class="simple-progress" aria-hidden="true"><span class="simple-progress__fill" style={ percentWidth(float64(book.ReadingPosition.Percent())) }></span></span>
+				</div>
 			}
-			if status, needs := myBookNeedsAction(book); needs {
-				<p class="library-book__status" data-needs-action><strong>{ status }</strong></p>
+		</div>
+		<div class="library-book__notes">
+			if margin.Coverage.Ready {
+				<p class="library-book__coverage numeric" data-coverage><strong class="library-book__mature">{ margin.Coverage.MatureText }</strong> Mature · <strong class="library-book__in-study">{ margin.Coverage.InStudyText }</strong> in study</p>
+				if gap := comprehensionGapText(margin.Coverage); gap != "" {
+					<p class="library-book__gap numeric">{ gap }</p>
+				}
 			}
-			if evidence := myBookMarginEvidence(book); evidence != "" {
-				<p class="library-book__evidence">{ evidence }</p>
+			if margin.Evidence != "" {
+				<p class="library-book__evidence">{ margin.Evidence }</p>
+			}
+			if myBookOffersStartNow(book, state) {
+				@MyBookStartNow(book, csrf)
+			} else if margin.Evidence != "" || margin.Coverage.Ready {
 				@MyBookEvidenceRecovery(book, csrf, "")
 			}
 			@AnalysisUpdateNotice(book, csrf, "", "btn btn-outline")
@@ -40,9 +67,12 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string) {
 			}
 		</div>
 		<div class="library-book__actions">
-			<details class="more-actions">
-				<summary>More actions</summary>
-				<div class="more-actions__body">
+			<details class="more-actions row-menu">
+				<summary class="row-menu__trigger">
+					@iconMore()
+					<span class="sr-only">More actions for { myBookDisplayTitle(book) }</span>
+				</summary>
+				<div class="more-actions__body row-menu__panel">
 					if book.CanMarkPreviouslyRead() {
 						@Confirmation("Mark as previously read", "This records one completion from before Mouseion and moves the Book to Read.", StatusNeutral) {
 							<form method="post" action={ templ.SafeURL("/library/books/"+url.PathEscape(book.Book.ID)+"/previously-read") }><input type="hidden" name="csrf_token" value={ csrf }/><button type="submit" class="btn btn-outline">Confirm previously read</button></form>
@@ -51,12 +81,16 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string) {
 					<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
 						<input type="hidden" name="csrf_token" value={ csrf }/>
 						<input type="hidden" name="return_to" value={ returnTo }/>
-						<button type="submit" class="btn btn-outline">Remove from Reading</button>
+						<button type="submit" class="button--danger-text">Remove from Reading</button>
 					</form>
 				</div>
 			</details>
 		</div>
 	</li>
+}
+
+templ iconMore() {
+	<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
 }
 
 // MyBookEvidenceRecovery is the Book's retry: the one action that queues its
@@ -73,6 +107,116 @@ templ MyBookEvidenceRecovery(book domain.MyBook, csrf, returnTo string) {
 	}
 }
 
+// MyBookStartNow starts preparing a Book that is waiting with no job, through
+// the same route as Retry.
+templ MyBookStartNow(book domain.MyBook, csrf string) {
+	<form method="post" action={ templ.SafeURL(myBookEvidenceRecoveryURL(book)) }>
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<button type="submit" class="button--outline">Start now</button>
+	</form>
+}
+
+// MyBooksAttention is the "Needs your attention" block: every Book in the
+// language that needs action, each with its one main action. It is not
+// narrowed by the search or the filter.
+templ MyBooksAttention(csrf string, browse MyBooksBrowseState) {
+	if len(browse.States.Attention) > 0 {
+		<section id="reading-attention" class="reading-attention" aria-labelledby="reading-attention-heading">
+			<div class="reading-attention__head">
+				<div class="reading-attention__heading">
+					<h2 id="reading-attention-heading">Needs your attention</h2>
+					<p class="reading-attention__summary">{ attentionSummary(browse.States.Attention) }</p>
+				</div>
+				if browse.Filter != myBooksFilterNeedsAction {
+					<a class="button--outline reading-attention__only" href={ templ.SafeURL(myBooksFilterURL(browse, myBooksFilterNeedsAction)) }>Show only these</a>
+				}
+			</div>
+			<ul class="reading-attention__list" role="list">
+				for _, stated := range browse.States.Attention {
+					@MyBookAttentionRow(csrf, stated, myBooksResultsURL(browse), browse.Now)
+				}
+			</ul>
+		</section>
+	}
+}
+
+// MyBookAttentionRow is one Book that needs action: its group pill, its title
+// and state, the sentence that explains it, and its main action. Retry and
+// Maybe stuck add Details; a dead end or a stopped analysis add Remove.
+templ MyBookAttentionRow(csrf string, stated myBooksStatedBook, returnTo string, now time.Time) {
+	{{ book := stated.Book }}
+	{{ pill := attentionStatePill(stated.State) }}
+	<li id={ myBookRowID(book.Book.ID) } class="attention-row" data-book-state={ string(stated.State.Group) } data-book-condition={ string(stated.State.Condition) }>
+		<span class="attention-row__pill">@StatusPill(pill.Label, pill.Tone)</span>
+		<div class="attention-row__text">
+			<p class="attention-row__identity"><a class="attention-row__title" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) }>{ myBookDisplayTitle(book) }</a> <span class="attention-row__state">· { bookStatePhrase(stated.State.Condition) }</span></p>
+			if message := bookStateMessage(stated, now); message != "" {
+				<p class="attention-row__message">{ message }</p>
+			}
+		</div>
+		<div class="attention-row__actions">
+			@BookStateActions(csrf, stated, returnTo, "")
+		</div>
+	</li>
+}
+
+// BookStateActions are a Book's main actions for its state, shared by
+// Reading's attention block and Activity: its recovery (Retry, Restart,
+// Start again), How to push again for a dead end only a new file fixes, and
+// Remove or Details. returnTo is where Remove returns; recoveryReturn, when
+// set, is where the recovery returns instead of Reading.
+templ BookStateActions(csrf string, stated myBooksStatedBook, returnTo, recoveryReturn string) {
+	{{ book := stated.Book }}
+	if bookStateOffersRecovery(stated.State) {
+		if action := myBookEvidenceRecovery(book); action != "" {
+			<form method="post" action={ templ.SafeURL(myBookEvidenceRecoveryURL(book)) }>
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				if recoveryReturn != "" {
+					<input type="hidden" name="return_to" value={ recoveryReturn }/>
+				}
+				<button type="submit" class={ attentionPrimaryClass(stated.State) }>{ action }</button>
+			</form>
+		}
+	}
+	if bookStateOffersPushAgain(stated.State) {
+		<a class="button--outline" href={ templ.SafeURL(bookPushAgainURL) }>How to push again</a>
+	}
+	if bookStateOffersRemove(stated.State) {
+		<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<input type="hidden" name="return_to" value={ returnTo }/>
+			<button type="submit" class={ attentionRemoveClass(stated.State) } aria-label={ "Remove " + myBookDisplayTitle(book) + " from Reading" }>Remove</button>
+		</form>
+	} else {
+		<a class="button--quiet attention-row__quiet" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) } aria-label={ "Details for " + myBookDisplayTitle(book) }>Details</a>
+	}
+}
+
+// MyBooksUpdatesNotice names the optional updates in one calm line. Updates
+// are counted on their own and never need action.
+templ MyBooksUpdatesNotice(browse MyBooksBrowseState) {
+	if len(browse.States.Updates) > 0 {
+		<section class="reading-notices" aria-label="Updates">
+			<div class="reading-notice reading-notice--update" data-updates-notice>
+				<svg class="reading-notice__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"></path></svg>
+				<p class="reading-notice__text"><strong>{ updatesNoticeLead(len(browse.States.Updates)) }</strong> { updatesNoticeText(browse.States.Updates) }</p>
+				<a class="reading-notice__link" href={ templ.SafeURL(updatesReviewURL(browse)) }>Review updates</a>
+			</div>
+		</section>
+	}
+}
+
+// MyBooksFilter is the segmented filter: All, Needs action and Preparing with
+// their counts, as links that keep the choice in the address. An enhanced
+// search swaps it out of band, so its links carry the new search.
+templ MyBooksFilter(browse MyBooksBrowseState, outOfBand bool) {
+	<nav id="reading-filter" class="segmented" aria-label="Filter books" data-reading-filter { myBooksOutOfBandAttributes(outOfBand)... }>
+		for _, segment := range myBooksFilterSegments(browse) {
+			<a class="segmented__option" href={ templ.SafeURL(myBooksFilterURL(browse, segment.Filter)) } data-filter={ myBooksFilterName(segment.Filter) } { myBooksSelectedAttributes(browse.Filter == segment.Filter)... }>{ segment.Label }</a>
+		}
+	</nav>
+}
+
 templ MyBookIdentityDetails(book domain.MyBook) {
 	if edition := myBookEditionLabel(book); edition != "" {
 		<span class="library-book__edition">{ edition }</span>
@@ -86,18 +230,6 @@ templ MyBookIdentityDetails(book domain.MyBook) {
 	if myBookOriginalTitle(book) != "" || myBookPositionLabel(book) != "" || myBookEditionLabel(book) != "" {
 		<span class="library-book__provenance">Classical catalog</span>
 	}
-}
-
-templ MyBooksNeedsActionFilter(browse MyBooksBrowseState) {
-	<p class="library-needs-filter">
-		<a data-needs-action-filter { myBooksSelectedAttributes(browse.NeedsAction)... } href={ templ.SafeURL(myBooksNeedsActionToggleURL(browse)) }>
-			if browse.NeedsAction {
-				Show all Books
-			} else {
-				Show only Books that need action
-			}
-		</a>
-	</p>
 }
 
 templ MyBooksSortControl(browse MyBooksBrowseState) {
@@ -130,32 +262,49 @@ templ MyBooksFailurePage(user domain.User, csrf, message, retryURL string) {
 
 templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseState) {
 	{{ visible := myBooksBrowseBooks(browse, books) }}
-	{{ sections := myBooksSections(visible, browse.MostReadable) }}
+	{{ sections := myBooksSections(visible, browse) }}
+	if browse.OutOfBandFilter {
+		@MyBooksFilter(browse, true)
+	}
 	<section id="library-results" tabindex="-1" aria-label="Reading results" data-focus-id="library-results">
-		if browse.Total == 0 {
-			<p { myBooksResultAnnouncementAttributes()... }>
-				if browse.NeedsAction {
-					No Books in { myBooksLanguageName(browse) } need action.
-					if browse.Query != "" {
-						<a data-reading-enhanced data-focus-results="true" href={ templ.SafeURL(myBooksClearSearchURL(browse)) }>Clear search</a>
+		if browse.Filter == myBooksFilterNeedsAction {
+			if browse.States.Counts.NeedsAction == 0 {
+				<div { myBooksResultAnnouncementAttributes()... }>
+					@EmptyStateWithIcon(EmptyIconList, "No books need action", "Everything in Reading is up to date. Show all books to see your whole shelf.") {
+						<a class="button button--outline" data-reading-enhanced data-focus-results="true" href={ templ.SafeURL(myBooksFilterURL(browse, myBooksFilterAll)) } hx-get={ myBooksFilterURL(browse, myBooksFilterAll) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false">Show all books</a>
 					}
-				} else if browse.TextNoMatch {
+				</div>
+			} else {
+				<section class="library-section" aria-labelledby="reading-needs-action-heading">
+					<h2 id="reading-needs-action-heading" class="library-section__heading">{ myBooksNeedsActionPlaceholder(browse) }</h2>
+				</section>
+			}
+		} else if browse.Total == 0 {
+			<p { myBooksResultAnnouncementAttributes()... }>
+				if browse.TextNoMatch {
 					No Books in { myBooksLanguageName(browse) } match “{ browse.Query }”.
 					<a data-reading-enhanced data-focus-results="true" href={ templ.SafeURL(myBooksClearSearchURL(browse)) } hx-get={ myBooksClearSearchURL(browse) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false">Clear search</a>
 				} else if browse.Language != "" {
 					No Books in Reading in { myBooksLanguageName(browse) }. <a href="/catalogs">Find a Book in the Catalog</a>.
 				}
 			</p>
+		} else if browse.Filter == myBooksFilterPreparing && myBooksListedCount(sections) == 0 {
+			<p { myBooksResultAnnouncementAttributes()... }>
+				No Books in { myBooksLanguageName(browse) } are being prepared.
+				if browse.Query != "" {
+					<a data-reading-enhanced data-focus-results="true" href={ templ.SafeURL(myBooksClearSearchURL(browse)) }>Clear search</a>
+				}
+			</p>
 		} else if myBooksHasActiveResultFilter(browse) {
-			<p { myBooksResultAnnouncementAttributes()... }>{ myBooksResultCount(browse.Total) }</p>
+			<p { myBooksResultAnnouncementAttributes()... }>{ myBooksResultCount(myBooksListedCount(sections)) }</p>
 		}
 		for _, section := range sections {
 			if len(section.Books) > 0 {
 				<section id={ section.ID } class="library-section" aria-labelledby={ section.ID + "-heading" }>
-					<h2 id={ section.ID + "-heading" } class="library-section__heading">{ fmt.Sprintf("%s (%d)", section.Label, len(section.Books)) }</h2>
+					<h2 id={ section.ID + "-heading" } class="library-section__heading">{ section.Label } <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(section.Books)) }</span></h2>
 					<ul class="library-books" role="list">
 						for _, book := range section.Books {
-							@MyBookRow(csrf, book, myBooksResultsURL(browse))
+							@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID])
 						}
 					</ul>
 				</section>
@@ -166,40 +315,53 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 
 templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message, pageError string, browse MyBooksBrowseState) {
 	@ShellLayout("Reading", &user, csrf, NavigationReading, shellStyleReadingList) {
-		<section class="library-masthead" aria-labelledby="library-page-title">
-			<h1 id="library-page-title">Reading</h1>
-			if browse.Language != "" {
-				<p class="library-language-context">{ myBooksLanguageName(browse) } collection</p>
-			}
-		</section>
+		if browse.Onboarding == nil {
+			<section class="library-masthead" aria-labelledby="library-page-title">
+				<h1 id="library-page-title">Reading</h1>
+				if browse.Language != "" {
+					<p class="library-language-context">{ myBooksLanguageName(browse) } collection</p>
+				}
+			</section>
+		}
 		if message != "" {
 			@Feedback(FeedbackSuccess, "", message)
 		}
 		if pageError != "" {
 			@Feedback(FeedbackError, "Reading needs attention", pageError)
 		}
+		if browse.Onboarding != nil {
+			@OnboardingChecklist(*browse.Onboarding)
+		}
 		if browse.CurrentReading != nil {
 			@CurrentReadingSection(browse.CurrentReading, csrf, "", "", "")
 		}
-		if len(books) == 0 && (!browse.Enabled || (browse.AllCount == 0 && browse.Language != "")) {
-			@EmptyState("Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
-				<a role="button" href="/catalogs">Browse the Catalog</a>
+		if browse.Onboarding == nil && len(books) == 0 && (!browse.Enabled || (browse.AllCount == 0 && browse.Language != "")) {
+			@EmptyStateWithIcon(EmptyIconBook, "Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
+				<a class="button" href="/catalogs">Browse the Catalog</a>
 			}
 		}
 		if browse.Enabled && browse.Language == "" {
 			if browse.AllCount == 0 {
-				@EmptyState("Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
-					<a role="button" href="/catalogs">Browse the Catalog</a>
+				if browse.Onboarding == nil {
+					@EmptyStateWithIcon(EmptyIconBook, "Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
+						<a class="button" href="/catalogs">Browse the Catalog</a>
+					}
 				}
 			} else {
 				@EmptyState("Choose a study language", "Choose a language in the shell before browsing its Books.") {}
 			}
 		} else if browse.Enabled && browse.AllCount > 0 {
+			@MyBooksAttention(csrf, browse)
+			@MyBooksUpdatesNotice(browse)
+			<div class="reading-books__head">
+				<h2 id="reading-books-heading" class="reading-books__heading">Your books</h2>
+				@MyBooksFilter(browse, false)
+			</div>
 			<section class="library-finder" aria-label="Find books">
 				<form class="library-search" role="search" method="get" action={ templ.SafeURL(readingPath(browse.Language)) } hx-get={ readingPath(browse.Language) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false" data-reading-enhanced>
 					// A GET submit replaces the action's query string with the form fields, so the active controls travel as hidden fields.
-					if browse.NeedsAction {
-						<input type="hidden" name="needs" value="action"/>
+					if browse.Filter != myBooksFilterAll {
+						<input type="hidden" name="filter" value={ string(browse.Filter) }/>
 					}
 					if browse.MostReadable {
 						<input type="hidden" name="sort" value="readable"/>
@@ -210,7 +372,6 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 						<button class="btn btn-outline" type="submit">Search</button>
 					</div>
 				</form>
-				@MyBooksNeedsActionFilter(browse)
 				@MyBooksSortControl(browse)
 			</section>
 			<div id="library-recovery" aria-live="polite"></div>
@@ -220,7 +381,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 				<h2 id="acquired-books-heading">Books</h2>
 				<ul class="library-books" role="list">
 					for _, book := range books {
-						@MyBookRow(csrf, book, readingPath(browse.Language))
+						@MyBookRow(csrf, book, readingPath(browse.Language), browse.Now, browse.Jobs[book.Book.ID])
 					}
 				</ul>
 			</section>

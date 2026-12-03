@@ -55,18 +55,21 @@ func main() {
 	seedBookEncounters(store)
 	seedDeviceCompletion(store)
 	seedReadSpanDevices(store, deviceStore)
+	seedSeenDevices(deviceStore)
 	seedChapterPosition(store)
 	seedReadingPositionBook(store)
 	seedNeedsTextPosition(store)
 	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
 	seedRunLanguagesIfRequested(store)
+	clearBooksNeedingActionIfRequested(store)
+	removeAllBooksIfRequested(store)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
 	if err != nil {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
 	}
 	books := fixtureBooksStore{Store: store}
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, ReadingShare: store, Encounters: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -103,19 +106,7 @@ func main() {
 			log.Printf("write health response: %v", err)
 		}
 	})
-	// Browser acceptance selects the Working desk's degraded states here; the
-	// route exists only in the fixture server.
-	mux.HandleFunc("POST /fixture/vocabulary-browse-scenario", func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		if err := store.SetVocabularyBrowseScenario(r.PostForm.Get("scenario")); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
+	handleFixtureScenarios(mux, store)
 	mux.Handle("/static/", webapp.StaticHandler())
 	mux.Handle("/", h)
 	log.Print("mouseion fixture server listening")
@@ -142,6 +133,25 @@ func fixtureSecret() string {
 // readSpanFixtureDocument is the Document digest the Read span Device fixtures
 // read.
 const readSpanFixtureDocument = "99999999999999999999999999999999"
+
+// seedSeenDevices gives the Devices page two Devices last seen at fixed UTC
+// times, one in winter and one in summer, when the browser spec asks, so it can
+// check the Europe/Berlin offset in both seasons.
+func seedSeenDevices(devices *fixtures.DeviceStore) {
+	if os.Getenv("MOUSEION_FIXTURE_DEVICE_SEEN") != "1" {
+		return
+	}
+	for username, seen := range map[string]time.Time{
+		"fixture-seen-winter": time.Date(2026, time.January, 15, 18, 30, 0, 0, time.UTC),
+		"fixture-seen-summer": time.Date(2026, time.July, 15, 18, 30, 0, 0, time.UTC),
+	} {
+		device, err := devices.CreateDevice(context.Background(), fixtures.OwnerID, username, username, "fixture-seen-key")
+		if err != nil {
+			log.Fatalf("seed seen Device %q: %v", username, err)
+		}
+		devices.SeedLastSeen(device.ID, seen)
+	}
+}
 
 // seedReadSpanDevices gives the Devices page one Device that reads without
 // sending Read spans and one that sends both, when the browser spec asks, so
@@ -547,4 +557,73 @@ func fixtureReadSpan(start time.Time, i int) domain.ReadSpan {
 		Start:         start.Add(time.Duration(i) * time.Minute),
 		Duration:      30,
 	}
+}
+
+// clearBooksNeedingActionIfRequested removes every Book that needs action
+// when the browser spec asks, so the header shows its running pill instead of
+// its attention pill. Every other spec keeps the full set of Book states.
+func clearBooksNeedingActionIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_NOTHING_NEEDS_ACTION") != "1" {
+		return
+	}
+	ctx := context.Background()
+	books, err := store.ListMyBooksWithEvidence(ctx, fixtures.OwnerID)
+	if err != nil {
+		log.Fatalf("list Books needing action: %v", err)
+	}
+	now := time.Now()
+	for _, book := range books {
+		if !domain.ClassifyBookState(book, now).NeedsAction() {
+			continue
+		}
+		if err := store.RemoveBookFromMyBooks(ctx, fixtures.OwnerID, book.Book.ID); err != nil {
+			log.Fatalf("remove Book needing action %q: %v", book.Book.ID, err)
+		}
+	}
+}
+
+// removeAllBooksIfRequested leaves the learner with no Book, job or word in
+// study when the browser spec asks (MOUSEION_FIXTURE_EMPTY_LEARNER=1), so the
+// new-user checklist and the empty states can be seen; "to-read" leaves one
+// unstarted To Read Book, so the checklist can be seen beside a Book. Every
+// other spec keeps the seeded Books.
+func removeAllBooksIfRequested(store *fixtures.Store) {
+	switch os.Getenv("MOUSEION_FIXTURE_EMPTY_LEARNER") {
+	case "1":
+		store.StartAsNewLearner()
+	case "to-read":
+		store.StartAsLearnerWithAToReadBook()
+	}
+}
+
+// handleFixtureScenarios adds the routes browser acceptance drives the fixture
+// with; they exist only in the fixture server.
+func handleFixtureScenarios(mux *http.ServeMux, store *fixtures.Store) {
+	// Browser acceptance selects the Working desk's degraded states here; the
+	// route exists only in the fixture server.
+	mux.HandleFunc("POST /fixture/vocabulary-browse-scenario", func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := store.SetVocabularyBrowseScenario(r.PostForm.Get("scenario")); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// Browser acceptance finishes the running analysis here, so the header's
+	// poll can show the ready notice; the route exists only in the fixture
+	// server.
+	mux.HandleFunc("POST /fixture/finish-preparation", func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if !store.FinishFixturePreparation(r.PostForm.Get("book_id"), time.Now()) {
+			http.Error(w, "no running analysis", http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 }

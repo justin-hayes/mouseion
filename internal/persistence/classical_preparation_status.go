@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
@@ -15,6 +16,7 @@ import (
 type classicalPreparationRow struct {
 	bookID          string
 	jobState        string
+	jobSince        *time.Time
 	jobRevision     int
 	stage           string
 	code            string
@@ -53,6 +55,7 @@ func (s *PostgresStore) populateClassicalPreparationPointers(ctx context.Context
 	rows, err := s.pool.Query(ctx, `
 		SELECT b.id::text,
 		       COALESCE(job.state::text, ''),
+		       CASE WHEN job.state = 'running' THEN job.attempted_at ELSE job.created_at END,
 		       COALESCE((job.args->>'definition_revision')::integer, 0),
 		       COALESCE(failure.stage, ''),
 		       COALESCE(failure.code, ''),
@@ -67,7 +70,7 @@ func (s *PostgresStore) populateClassicalPreparationPointers(ctx context.Context
 		       )
 		FROM books b
 		LEFT JOIN LATERAL (
-		    SELECT j.state, j.args
+		    SELECT j.state, j.args, j.created_at, j.attempted_at
 		    FROM river_job j
 		    WHERE j.kind = 'classical_preparation'
 		      AND j.args->>'owner_id' = b.owner_id::text
@@ -85,7 +88,7 @@ func (s *PostgresStore) populateClassicalPreparationPointers(ctx context.Context
 	defer rows.Close()
 	for rows.Next() {
 		var row classicalPreparationRow
-		if err := rows.Scan(&row.bookID, &row.jobState, &row.jobRevision,
+		if err := rows.Scan(&row.bookID, &row.jobState, &row.jobSince, &row.jobRevision,
 			&row.stage, &row.code, &row.failureRevision, &row.prepared); err != nil {
 			return fmt.Errorf("scan classical preparation status: %w", err)
 		}
@@ -130,8 +133,10 @@ func applyLivePreparationJob(status *domain.ClassicalPreparationStatus, revision
 	switch row.jobState {
 	case "available", "pending", "retryable", "scheduled":
 		status.State = domain.ClassicalPreparationQueued
+		status.Since = timeOrZero(row.jobSince)
 	case "running":
 		status.State = domain.ClassicalPreparationRunning
+		status.Since = timeOrZero(row.jobSince)
 	}
 }
 

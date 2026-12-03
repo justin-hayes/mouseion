@@ -1,0 +1,188 @@
+package webapp
+
+import (
+	"strconv"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// siteHeader is the one header every page shares: the wordmark and, for a
+// signed-in learner, the four sections, the study language, the activity pill
+// and the account menu, in that document and keyboard order. Below 768px the
+// four sections become the bottom tab bar (one landmark at every width), and a
+// sub-page given a shellParent leads with a back link in place of the wordmark.
+templ siteHeader(user *domain.User, csrf string, context NavigationContext, options ...shellOption) {
+	{{ parent, subpage := selectedShellParent(options) }}
+	<header class={ "page-container site-header", templ.KV("site-header--subpage", subpage && user != nil) }>
+		<nav class="site-header__nav" aria-label="Primary navigation" data-navigation-context={ string(context) }>
+			if subpage && user != nil {
+				<a class="site-header__back" href={ templ.SafeURL(parent.Href) } aria-label={ "Back to " + parent.Label }>
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6"></path></svg>
+					{ parent.Label }
+				</a>
+			}
+			<a class="site-header__brand" href="/"><span class="site-header__wordmark">Mouseion</span><span class="site-header__submark" lang="grc" aria-hidden="true">Μουσεῖον</span></a>
+			if user != nil {
+				<ul class="site-header__navigation">
+					<li>
+						<a href={ templ.SafeURL(shellNavigationPath(ctx, pageKindReading)) } { destinationAttributes(context, NavigationReading)... }>
+							@tabIcon(NavigationReading)
+							<span class="site-nav__label">Reading</span>
+						</a>
+					</li>
+					<li>
+						<a href="/study" { studyDestinationAttributes(ctx, context, shellViewFromContext(ctx))... }>
+							@tabIcon(NavigationStudy)
+							@studyTabLabel(shellViewFromContext(ctx))
+						</a>
+					</li>
+					<li>
+						<a href={ templ.SafeURL(shellNavigationPath(ctx, pageKindCorpus)) } { destinationAttributes(context, NavigationCorpus)... }>
+							@tabIcon(NavigationCorpus)
+							<span class="site-nav__label">Corpus</span>
+						</a>
+					</li>
+					<li>
+						<a href="/catalogs" { destinationAttributes(context, NavigationCatalogs)... }>
+							@tabIcon(NavigationCatalogs)
+							<span class="site-nav__label">Catalog</span>
+						</a>
+					</li>
+				</ul>
+				<div class="site-header__tools">
+					@ActiveStudyLanguageSwitcher(shellViewFromContext(ctx), context)
+					@ActivityIndicator(shellViewFromContext(ctx).headerActivity(ctx))
+					@accountMenu(user, csrf, shellViewFromContext(ctx))
+				</div>
+			}
+		</nav>
+	</header>
+}
+
+// tabIcon is a destination's icon, shown only in the compact tab bar and
+// hidden from assistive technology (the label names the link).
+templ tabIcon(destination NavigationContext) {
+	<svg class="site-nav__icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+		switch destination {
+			case NavigationReading:
+				<path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"></path>
+			case NavigationStudy:
+				<rect x="3" y="5" width="14" height="15" rx="2"></rect><path d="M7 2h12a2 2 0 0 1 2 2v13"></path>
+			case NavigationCorpus:
+				<circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path>
+			default:
+				<path d="M4 4v16M9 4v16M14 5l4 15"></path>
+		}
+	</svg>
+}
+
+// ActivityIndicator is the header's background activity pill, linking to
+// Activity. It shows "N books need attention" while some of the learner's Books
+// need action, otherwise "Preparing N books" while some are in preparation,
+// and nothing else. While Books are in preparation it refreshes itself every
+// five seconds; a fragment with nothing in preparation stops polling. A
+// failed refresh keeps the pill as it was.
+templ ActivityIndicator(activity headerActivity) {
+	if activity.NeedsAttention > 0 || activity.Preparing() > 0 {
+		<span id="site-header-activity" class="site-header__activity" { activityPollAttributes(activity)... }>
+			if activity.NeedsAttention > 0 {
+				<a class="activity-pill activity-pill--attention" href={ templ.SafeURL(activityPath) } aria-label={ attentionPillLabel(activity.NeedsAttention) } data-activity="attention">
+					<svg class="activity-pill__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 7.5v5.5M12 16.5v.5"></path></svg>
+					<span class="activity-pill__text">{ attentionPillText(activity.NeedsAttention) }</span>
+					<span class="activity-pill__count" aria-hidden="true">{ strconv.Itoa(activity.NeedsAttention) }</span>
+				</a>
+			} else {
+				<a class="activity-pill" href={ templ.SafeURL(activityPath) } aria-label={ activityPillLabel(activity.Preparing()) } data-activity="preparing">
+					<svg class="activity-pill__icon activity-pill__icon--spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-6.2-8.56"></path></svg>
+					<span class="activity-pill__text">{ activityPillText(activity.Preparing()) }</span>
+					<span class="activity-pill__count" aria-hidden="true">{ strconv.Itoa(activity.Preparing()) }</span>
+				</a>
+			}
+		</span>
+	} else {
+		<span id="site-header-activity" class="site-header__activity" hidden></span>
+	}
+}
+
+// ActivityIndicatorPoll is the pill's poll response: the pill, then a ready
+// notice for each Book that finished preparing since the last poll, appended
+// out of band to the page's notices.
+templ ActivityIndicatorPoll(activity headerActivity) {
+	@ActivityIndicator(activity)
+	if len(activity.Ready) > 0 {
+		<div hx-swap-oob="beforeend:#book-ready-notices">
+			for _, book := range activity.Ready {
+				@bookReadyNotice(book)
+			}
+		</div>
+	}
+}
+
+// bookReadyNotices is the page's polite live region for ready notices,
+// bottom left. It is empty on every page load: only the pill's poll fills
+// it, so a notice names a Book that finished while the page was open.
+templ bookReadyNotices() {
+	<div id="book-ready-notices" class="ready-notices" role="status" aria-live="polite"></div>
+}
+
+// bookReadyNotice is one short notice: "<Title> is ready to read · View",
+// with a Dismiss button.
+templ bookReadyNotice(book readyBook) {
+	<div class="ready-notice" data-ready-notice={ book.ID }>
+		<svg class="ready-notice__icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+		<p class="ready-notice__text"><strong class="ready-notice__title">{ book.Title }</strong> is ready to read <span aria-hidden="true">·</span> <a class="ready-notice__view" href={ templ.SafeURL(bookDetailURL(book.ID)) } aria-label={ readyNoticeLabel(book) }>View</a></p>
+		<button class="ready-notice__dismiss" type="button" aria-label="Dismiss" data-dismiss-ready-notice>
+			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+		</button>
+	</div>
+}
+
+// accountMenu is the account disclosure: a native details element whose summary
+// is the learner's initial, with Devices & sync, Activity, Reported words (only
+// with a study language) and the logout form.
+templ accountMenu(user *domain.User, csrf string, view *shellView) {
+	<details class="site-header__account">
+		<summary aria-label={ "Account: " + user.Username }>
+			<span class="site-header__avatar" aria-hidden="true">{ accountInitial(user.Username) }</span>
+			<svg class="site-header__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"></path></svg>
+		</summary>
+		<div class="site-header__account-panel">
+			{{ language, languageName := accountStudyLanguage(view) }}
+			<p class="account-menu__identity">
+				<strong class="account-menu__name">{ user.Username }</strong>
+				if language != "" {
+					<span class="account-menu__context">Studying { languageName }</span>
+				}
+			</p>
+			<ul class="account-menu__items">
+				<li>
+					<a class="account-menu__item" href="/devices">
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="2.5" width="14" height="19" rx="2"></rect><path d="M10 18h4"></path></svg>
+						Devices &amp; sync
+					</a>
+				</li>
+				<li>
+					<a class="account-menu__item" href={ templ.SafeURL(activityPath) }>
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg>
+						Activity
+					</a>
+				</li>
+				if language != "" {
+					<li>
+						<a class="account-menu__item" href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, language)) }>
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 21V4h11l-2 4 2 4H5"></path></svg>
+							Reported words
+						</a>
+					</li>
+				}
+			</ul>
+			<form class="account-menu__logout" method="post" action="/logout">
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				<button class="account-menu__item account-menu__item--danger" type="submit">
+					<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"></path></svg>
+					Log out
+				</button>
+			</form>
+		</div>
+	</details>
+}

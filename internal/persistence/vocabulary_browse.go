@@ -51,6 +51,12 @@ func normalizeVocabularyBrowseQuery(queryParams domain.VocabularyBrowseQuery) do
 	if queryParams.Sort != "occurrences" && queryParams.Sort != "books" {
 		queryParams.Sort = "lemma"
 	}
+	switch queryParams.StudyState {
+	case "", domain.VocabularyStudyMature, domain.VocabularyStudyInStudy, domain.VocabularyStudyNotIntroduced, domain.VocabularyStudyDiscarded:
+	default:
+		// An unknown state filters nothing rather than emptying the list.
+		queryParams.StudyState = ""
+	}
 	return queryParams
 }
 
@@ -58,7 +64,7 @@ func normalizeVocabularyBrowseQuery(queryParams domain.VocabularyBrowseQuery) do
 // parameters. The Browse scale test explains the same text with these
 // arguments, so it inspects the plan a learner's request executes.
 func vocabularyBrowseArgs(owner, language string, queryParams domain.VocabularyBrowseQuery) []any {
-	return []any{owner, language, strings.TrimSpace(queryParams.Prefix), queryParams.BookIDs, queryParams.UPOS, queryParams.Sort, queryParams.Page, queryParams.CurrentBookID, int64(domain.FluencyMaturityDays)}
+	return []any{owner, language, strings.TrimSpace(queryParams.Prefix), queryParams.BookIDs, queryParams.UPOS, queryParams.Sort, queryParams.Page, queryParams.CurrentBookID, int64(domain.FluencyMaturityDays), string(queryParams.StudyState)}
 }
 
 const vocabularyBrowseSQL = `
@@ -191,6 +197,7 @@ WITH all_books AS (
   SELECT a.lemma,a.upos,a.discriminator,a.headword,a.bare_with_numbered_sibling,a.occurrences,a.across_books_occurrences,a.books,a.corrected,a.study_state,a.discard_id
   FROM annotated a
   WHERE ($3='' OR left(lower(lemma),length(lower($3)))=lower($3))
+    AND ($10='' OR study_state=$10)
 ), page_rows AS (
   SELECT * FROM eligible
   ORDER BY CASE WHEN $6='occurrences' THEN occurrences END DESC,

@@ -16,7 +16,7 @@ async function signIn(page: Page) {
 // only the Wrong-word test leaves a word held.
 async function openRevealedCard(page: Page) {
   await page.goto('/de/study');
-  const take = page.getByRole('button', { name: 'Take these words' });
+  const take = page.getByRole('button', { name: 'Learn these words' });
   if (await take.count()) await take.click();
   await page.getByRole('button', { name: 'Show answer' }).click();
 }
@@ -25,7 +25,7 @@ test.describe('Study reports', () => {
   test('reports a wrong word after Show answer, goes on to the next card and lists the report', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/study');
-    const take = page.getByRole('button', { name: 'Take these words' });
+    const take = page.getByRole('button', { name: 'Learn these words' });
     if (await take.count()) await take.click();
 
     // Report waits for Show answer.

@@ -611,6 +611,37 @@ completed, failed or cancelled), the stage it has reached, and, when it fails, a
 stable code.
 _Avoid_: job (the queue's unit, not the learner's), import, processing.
 
+**Taking longer than usual** (stuck threshold):
+A Book's analysis, EPUB acquisition or Classical preparation that has been
+running for at least its kind's stuck threshold, counted from when it started
+running: 20 minutes for analysis, 2 minutes for EPUB acquisition, 5 minutes for
+Classical preparation, each about twice its typical duration. Queued work never
+takes longer than usual, because every Book job queue has one worker and
+waiting behind another Book is normal. Reading presents it as a question beside
+the elapsed time and the typical duration, never as a failure. It is Maybe
+stuck, so the Book needs action, but it offers no action: the job may still
+finish.
+_Avoid_: stuck (as a settled verdict), hung, timed out (the job timeout is a
+separate, later limit).
+
+**Orphaned analysis run**:
+An analysis run that is still recorded as queued or running while no River job
+for it is in a live state: its job is gone, finalized, or discarded. Reading
+says it stopped unexpectedly and offers Restart, which fails the orphaned
+attempt with `analysis_interrupted` and queues the run again; Activity lists
+it under Needs your attention by the same rule. It is Maybe stuck, so the Book needs action. Only an analysis run can be orphaned: an EPUB
+acquisition's or Classical preparation's state is its River job's own state.
+_Avoid_: zombie job, lost job, stuck (it is not taking longer; it has stopped).
+
+**Analysis publication failure**:
+An analysis run that completed but whose result was never published, while no
+River job for it is live any more, so nothing will publish it. It is its own
+evidence state, "Couldn't save analysis", that needs the learner's action:
+Retry replays the publication without running the analysis again. While the
+run's River work is still live, the result is merely being published.
+_Avoid_: analysis in progress (for a publication nothing will finish),
+analysis failed (the analysis itself succeeded).
+
 **EPUB preparation**:
 The Book preparation of a Book added from a Catalog entry: it acquires the
 entry's Catalog file, then analyzes it. EPUB acquisition is its first stage, not
@@ -761,9 +792,13 @@ _Avoid_: start, first read, new reading, text opening.
 **Reading**:
 The learner's chosen Books, on one page per study language at
 `/{language}/reading`: the Current reading hero at the top with its coverage,
-then Started, On hold, To Read and Read. It owns Mark as previously read and
-Remove from Reading, but not finding texts (Catalog). A Book that needs action
-shows a status line, and a filter shows only those Books. To Read is in title
+then "Needs your attention" listing every Book that needs action with its one
+main action, a calm notice of Updates, and the Books grouped by Book state
+group: Preparing (the Wait group), then Started, On hold, To Read and Read. It
+owns Mark as previously read and Remove from Reading, but not finding texts
+(Catalog). A segmented filter (All, Needs action, Preparing) shows the counts and
+keeps its choice in the address. Needs action counts Retry, Dead end, Stopped
+and Maybe stuck (see Book state group). To Read is in title
 order unless the learner chooses the optional **most readable** sort by Mature
 coverage, which the address keeps. It was called My Books until the rename. A
 separate, earlier Reading page that held the Current reading was retired by ADR
@@ -772,6 +807,36 @@ name. A classical Book is a whole Work in one Edition, so it is read, finished
 and chosen as one unit; its Constituent books are locations within it, never
 entries of their own. Reading keeps no learner-authored order.
 _Avoid_: My Books, library queue, reading plan.
+
+**Book state group**:
+What the learner can do about a Book; every Book in Reading is in exactly one,
+classified by `domain.ClassifyBookState` at the page's time. **Fine**: readable,
+only its Reading status shows. **Wait**: preparation queued, running or not
+started yet (Reading's Preparing). **Maybe stuck**: an Orphaned analysis run,
+an interrupted analysis, an Analysis publication failure, or work Taking longer
+than usual. **Retry**: a failed download, analysis, Classical preparation or
+re-analysis, or content unavailable. **Dead end**: only a new push from Calibre,
+a catalog update or removing the Book helps (an unusable, oversize or missing
+pushed file, a language this server cannot analyse, a refused Classical source,
+and the legacy no-language, not-on-the-server and catalog-unavailable states).
+**Stopped**: a cancelled analysis. **Updates**: an Analysis update, a main-text
+selection update, an out-of-date analysis or a withdrawn catalog text; counted
+on their own and never needing action. **Degraded**: readable but missing its
+cover or its coverage counts; no pill and no count. **Needs action** is Retry,
+Dead end, Stopped and Maybe stuck together; the header's activity pill shows
+"N books need attention" for it across every language.
+_Avoid_: error (Updates and Stopped are not errors), status (the Reading status
+is a different thing).
+
+**Activity**:
+The page (`/activity`) that shows the background work behind each of the
+learner's Books, grouped by Book: **Needs your attention** (the Books whose
+Book state group needs action), **In progress** (the Wait group and any Book
+with a live job) and **Done**. Its **Step progress** is a preparing Book's
+three steps: get the book file, analyse the text, finish up. The header's
+activity pill links it, and its **ready notice** says a Book became ready to
+read while a page was open. It replaced the Jobs page (`/jobs`).
+_Avoid_: Jobs, job queue, background tasks.
 
 **Inbox** (retired):
 Retired by ADR 0117: a Book does not exist before the learner chooses it, so

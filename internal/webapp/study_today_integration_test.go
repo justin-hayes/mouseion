@@ -89,7 +89,7 @@ func TestStudyRepeatBeforeTheBoundaryIsNotLostAndTheDayCountsReviewsAfterMidnigh
 	assert.Equal(t, domain.StudyStateRelearning, s.progressByID(second.ID).Memory.State)
 	assert.Equal(t, 1, s.today().Remaining, "the repeat is still to answer")
 	assert.NotContains(t, s.page(), "Today is finished.")
-	assert.NotContains(t, s.page(), "Take these words")
+	assert.NotContains(t, s.page(), "Learn these words")
 	assert.Contains(t, s.page(), "1 review left today.")
 
 	boundary := berlinTime(t, 27, 5, 0)
@@ -138,7 +138,7 @@ func TestStudyTodayStaysFinishedWhenMoreMaterialBecomesReady(t *testing.T) {
 	s.clock.Set(berlinTime(t, 26, 9, 30))
 	page := s.page()
 	assert.Contains(t, page, `id="study-finished"`, "the finish line is stated even when a batch is on offer")
-	assert.Contains(t, page, "Take these words")
+	assert.Contains(t, page, "Learn these words")
 }
 
 func TestStudyAfterThreeMissedDaysEveryOverdueReviewIsDue(t *testing.T) {
@@ -151,7 +151,7 @@ func TestStudyAfterThreeMissedDaysEveryOverdueReviewIsDue(t *testing.T) {
 	assert.Equal(t, 2, s.today().Remaining, "both words are overdue")
 	page := s.page()
 	assert.Contains(t, page, "Show answer")
-	assert.NotContains(t, page, "Take these words", "new words wait for the reviews")
+	assert.NotContains(t, page, "Learn these words", "new words wait for the reviews")
 	s.grade(s.currentCard(), "got-it")
 	s.grade(s.currentCard(), "got-it")
 	assert.True(t, s.today().Finished)

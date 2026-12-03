@@ -145,6 +145,6 @@ func TestReadingHeroFollowsTheProjection(t *testing.T) {
 	page = perform(t, s.h, http.MethodGet, "/de/reading", nil, s.cookies)
 	body := page.Body.String()
 	assert.Contains(t, body, `class="current-hero__title"><a href="`+bookDetailURL(first.ID)+`">Projection first</a>`)
-	assert.Contains(t, body, ">Open Book</a>")
+	assert.Contains(t, body, "Book details</a>")
 	assert.NotContains(t, body, "current-hero__status", "an analysed Book needs no action")
 }

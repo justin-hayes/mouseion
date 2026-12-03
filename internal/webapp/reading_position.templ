@@ -7,17 +7,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// ReadingPositionSection is the Reading position on Book detail: the Book's
-// latest known place in it. A Book with no position shows none, which is not
-// the same as 0%.
-templ ReadingPositionSection(book domain.MyBook, csrf string, now time.Time) {
-	<section id="reading-position" class="reading-note reading-position" aria-labelledby="reading-position-heading">
-		<h2 id="reading-position-heading">Reading position</h2>
-		@ReadingPositionSummary(book.ReadingPosition, now)
-		@DocumentLinksList(book.Book.ID, book.DocumentLinks, csrf, now)
-	</section>
-}
-
 // ReadingPositionSummary shows the position as a whole percentage floored, the
 // chapter a Device report points into when it can be told ("in Zweites
 // Kapitel"), the sentence it is anchored to under it as a quote, shortened at a
@@ -48,7 +37,7 @@ templ ReadingPositionSummary(position *domain.ReadingPosition, now time.Time) {
 
 // devicePositionAge is how long ago a device or statistics report was recorded.
 templ devicePositionAge(position *domain.ReadingPosition, now time.Time) {
-	<time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ position.RecordedAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(position.RecordedAt, now) }</time>
+	<time datetime={ position.RecordedAt.UTC().Format(time.RFC3339) } title={ localDateTime(position.RecordedAt) }>{ positionAge(position.RecordedAt, now) }</time>
 }
 
 // CurrentReadingPosition is the Reading position on the Current reading hero:
@@ -60,25 +49,30 @@ templ CurrentReadingPosition(item readingBookView, now time.Time) {
 	</section>
 }
 
-// DocumentLinksList lists the Document digests linked to the Book: the Device
-// that last pushed each, how the link was made and when it last pushed.
+// DocumentLinksList is Book detail's Linked documents card: each Document
+// digest linked to the Book, shortened with the full digest as its title, the
+// Device that last pushed it, how the link was made and when it last pushed.
+// A link made by the learner offers Unlink. It is absent when there are none.
 templ DocumentLinksList(bookID string, links []domain.BookDocumentLink, csrf string, now time.Time) {
 	if len(links) > 0 {
-		<h3 id="document-links-heading">Document links</h3>
-		<ul class="reading-position__links" aria-labelledby="document-links-heading">
-			for _, link := range links {
-				<li data-document-link={ link.Digest }>
-					<code>{ link.Digest }</code>
-					· { documentLinkDevice(link) }
-					· { documentLinkHow(link.How) }
-					if !link.LastPushAt.IsZero() {
-						· last push <time datetime={ link.LastPushAt.UTC().Format(time.RFC3339) } title={ link.LastPushAt.UTC().Format("January 2, 2006 15:04 MST") }>{ positionAge(link.LastPushAt, now) }</time>
-					}
-					if link.How == domain.LinkConfirmed {
-						@UnlinkDocumentForm(bookID, link.Digest, bookDetailURL(bookID), csrf)
-					}
-				</li>
-			}
-		</ul>
+		<section id="book-detail-documents" class="book-card book-side-card" aria-labelledby="document-links-heading">
+			<h2 id="document-links-heading" class="book-side-card__title">Linked documents</h2>
+			<ul class="book-documents">
+				for _, link := range links {
+					<li class="book-document" data-document-link={ link.Digest }>
+						<code class="book-document__digest" title={ link.Digest }>{ bookDocumentDigest(link.Digest) }</code>
+						<span class="book-document__meta">
+							{ documentLinkDevice(link) } · { documentLinkHow(link.How) }
+							if !link.LastPushAt.IsZero() {
+								· last push <time datetime={ link.LastPushAt.UTC().Format(time.RFC3339) } title={ localDateTime(link.LastPushAt) }>{ positionAge(link.LastPushAt, now) }</time>
+							}
+						</span>
+						if link.How == domain.LinkConfirmed {
+							@UnlinkDocumentForm(bookID, link.Digest, bookDetailURL(bookID), csrf)
+						}
+					</li>
+				}
+			</ul>
+		</section>
 	}
 }

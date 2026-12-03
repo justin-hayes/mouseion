@@ -39,8 +39,7 @@ See the [Reading workflow specification](features/reading-workflow.md) and
 0136. [ADR 0072](adr/0072-goal-owned-vocabulary-and-journey-forecast.md) is
 historical and documents the retired Goal/ordered-Journey model.
 
-Catalogue synchronization status is part of the learner-owned Catalog surface
-at `/catalogs`, with detailed work under `/jobs`.
+The Catalog at `/catalogs` holds only the Classical catalog; OPDS catalog connections and their synchronization are retired (ADR 0147). Book preparation (acquisition and analysis) is shown on the Activity page at `/activity`, which replaced `/jobs`.
 
 Study languages are derived from the distinct normalized language tags of the
 learner's active chosen-language Books; there is no study-language preference or

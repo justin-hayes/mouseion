@@ -75,12 +75,18 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Discarding the batch's last unanswered word completes the batch too.
+	progress, err := store.ListStudyProgress(r.Context(), owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	discard, err := store.DiscardStudyItem(r.Context(), owner, domain.StudyDiscardRecord{
 		ProgressID: progressID, MaterialID: strings.TrimSpace(r.FormValue("material")), ExpectedReps: reps, DiscardedAt: now,
 	})
 	switch {
 	case err == nil:
-		redirectAfterDiscard(w, r, back, discard)
+		redirectAfterDiscard(w, r, studyAnswerBack(back, progress, progressID, now), discard)
 	case errors.Is(err, domain.ErrNotFound) && state == studyCardUnknown:
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):

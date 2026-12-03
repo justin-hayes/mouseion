@@ -2,29 +2,37 @@ package webapp
 
 import "time"
 
-// ConfirmedLinksSection lists the Document links the learner confirmed, each
-// with an Unlink button. Nothing is shown when there are none.
-templ ConfirmedLinksSection(view ConfirmedLinksView, csrf string) {
-	if len(view.Rows) > 0 {
-		<section id="confirmed-links" aria-labelledby="confirmed-links-heading">
-			<h2 id="confirmed-links-heading">Linked documents</h2>
-			<p>Unlinking a document undoes a link you confirmed.</p>
-			<div class="catalog-list">
-				for _, row := range view.Rows {
-					<article class="catalog-record" data-confirmed-link={ row.Digest }>
-						<header><h3><a href={ templ.SafeURL(bookDetailURL(row.BookID)) }>{ confirmedLinkBookTitle(row) }</a></h3></header>
-						<div class="catalog-record__details">
-							<p>Document: <code>{ row.ShortDigest }</code></p>
-							if !row.LastPushAt.IsZero() {
-								<p>Last pushed from { row.DeviceName }, <time datetime={ row.LastPushAt.UTC().Format(time.RFC3339) } title={ row.LastPushAt.UTC().Format("January 2, 2006 15:04 MST") }>{ row.Age }</time></p>
-							}
+// ConfirmedLinksPanel lists the Document links the learner confirmed, each
+// with an Unlink button.
+templ ConfirmedLinksPanel(view ConfirmedLinksView, showAll bool, csrf string) {
+	<div id="confirmed-links" class="documents__panel">
+		if len(view.Rows) == 0 {
+			@documentsEmpty("You have not confirmed any document links yet.")
+		} else {
+			<h3 class="sr-only">Linked documents</h3>
+			<ul class="doc-list">
+				for _, row := range view.Rows[:documentsShown(len(view.Rows), showAll)] {
+					<li class="doc-row" data-confirmed-link={ row.Digest }>
+						<div class="doc-row__main">
+							<h4 class="doc-row__title"><a href={ templ.SafeURL(bookDetailURL(row.BookID)) }>{ confirmedLinkBookTitle(row) }</a></h4>
+							<p class="doc-row__meta">
+								<span>Document <code>{ row.ShortDigest }</code></span>
+								if !row.LastPushAt.IsZero() {
+									<span>Last pushed from { row.DeviceName }, <time datetime={ row.LastPushAt.UTC().Format(time.RFC3339) } title={ localTitle(row.LastPushAt) }>{ row.Age }</time></span>
+								}
+							</p>
+						</div>
+						@documentToggle(confirmedLinkBookTitle(row))
+						<div class="doc-row__actions">
 							@UnlinkDocumentForm(row.BookID, row.Digest, "", csrf)
 						</div>
-					</article>
+					</li>
 				}
-			</div>
-		</section>
-	}
+			</ul>
+			@documentsMore(documentsTabLinked, len(view.Rows), showAll)
+			<p class="documents__note">Only links you confirmed are listed. Unlinking undoes the link.</p>
+		}
+	</div>
 }
 
 // UnlinkDocumentForm unlinks one confirmed Document link. A returnTo naming the
@@ -36,7 +44,7 @@ templ UnlinkDocumentForm(bookID, digest, returnTo, csrf string) {
 			if returnTo != "" {
 				<input type="hidden" name="return_to" value={ returnTo }/>
 			}
-			<button class="button button--danger" type="submit">Unlink this document<span class="sr-only"> { shortDigest(digest) }</span></button>
+			<button class="button button--danger" type="submit">Unlink this document<span class="sr-only">{ " " + shortDigest(digest) }</span></button>
 		</form>
 	}
 }

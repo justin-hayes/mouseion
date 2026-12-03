@@ -365,7 +365,7 @@ func TestClassicalCatalogOffersAndAddsEachEditionSeparately(t *testing.T) {
 	for _, unit := range definitions {
 		require.Contains(t, index.Body.String(), `action="/catalogs/classical/units/`+unit.Key+`/add"`, "each Edition is its own card")
 	}
-	require.Contains(t, index.Body.String(), `class="catalog-entry__detail">Second Edition</p>`)
+	require.Contains(t, index.Body.String(), `class="catalog-entry__detail">Second Edition</span>`)
 	require.Empty(t, ownerBooks(t, pool, learner.ID))
 
 	page := perform(t, h, "GET", workURL, nil, cookies)

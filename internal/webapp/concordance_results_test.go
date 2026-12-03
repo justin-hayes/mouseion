@@ -55,10 +55,10 @@ func TestConcordanceResultsRenderOneNativeList(t *testing.T) {
 	}
 	body := rendered.String()
 	for _, want := range []string{
-		`<ol id="concordance-native-results" class="concordance-results" role="list">`,
+		`<ol id="concordance-native-results" class="concordance-results" role="list"`,
 		`<details class="concordance-row" name="concordance-occurrences"`,
 		`<a class="concordance-study-link"`,
-		`>Study</a>`,
+		`Study this sentence</span></a>`,
 		`class="concordance-source"`,
 		`2 occurrences on this page`,
 		`1 occurrence on this page`,
@@ -97,7 +97,7 @@ func TestConcordanceResultsRenderOneNativeList(t *testing.T) {
 	summaryStart := strings.Index(body, `<p class="concordance-results-summary">`)
 	summaryEnd := strings.Index(body[summaryStart:], `</p>`)
 	summary := body[summaryStart : summaryStart+summaryEnd]
-	if !strings.Contains(summary, `Results 1–3 on page 1.`) || !strings.Contains(body, `>Word form haus</h2>`) {
+	if !strings.Contains(summary, `Results 1–3 on page 1.`) || !strings.Contains(body, `<span class="sr-only">Word form </span><span class="corpus-lemma__term" lang="">haus</span>`) {
 		t.Fatal("results omitted the applied interpretation or result range")
 	}
 	emptySummary := concordanceResultsSummary(domain.ConcordanceLookup{}, domain.ConcordanceResult{Page: 1})
@@ -237,7 +237,7 @@ func TestConcordanceReturnFocusIsServerRendered(t *testing.T) {
 	}
 
 	got = render("occurrence-no-longer-present", result)
-	if !strings.Contains(got, `<h2 id="concordance-summary" tabindex="-1" autofocus>Word form haus</h2>`) {
+	if !strings.Contains(got, `<h2 id="concordance-summary" class="corpus-lemma__heading" tabindex="-1" autofocus>`) {
 		t.Fatal("missing returned occurrence did not focus Current results in server-rendered HTML")
 	}
 }

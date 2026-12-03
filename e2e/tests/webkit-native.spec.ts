@@ -76,6 +76,7 @@ test.describe('native WebKit smoke journey', () => {
 
   test('Vocabulary Browse retains native controls and recovery without JavaScript', async ({ browser, baseURL }) => {
     const context = await browser.newContext({
+      reducedMotion: test.info().project.use.reducedMotion,
       baseURL,
       javaScriptEnabled: false,
       viewport: { width: 375, height: 812 },
@@ -85,12 +86,12 @@ test.describe('native WebKit smoke journey', () => {
       await signIn(page);
       const account = page.locator('.site-header__account');
       const accountSummary = account.locator('summary');
-      await expect(account.locator('.site-header__account-compact')).toBeVisible();
+      await expect(account.locator('.site-header__avatar')).toBeVisible();
       await expect(account.getByRole('button', { name: 'Log out' })).toBeHidden();
       await accountSummary.focus();
       await page.keyboard.press('Enter');
       await expect(account).toHaveAttribute('open', '');
-      await expect(account).toContainText('Signed in as fixture-learner');
+      await expect(account.locator('.account-menu__name')).toHaveText('fixture-learner');
       const logout = account.getByRole('button', { name: 'Log out' });
       await expect(logout).toBeVisible();
       await expect(logout).toHaveAttribute('type', 'submit');
@@ -100,12 +101,19 @@ test.describe('native WebKit smoke journey', () => {
       await page.goto('/de/reading');
       await chooseStudyLanguage(page, 'de', true);
       await page.goto('/books/fixture-book');
-      const prefix = page.getByRole('searchbox', { name: 'Canonical lemma prefix' });
-      await expect(prefix).toHaveClass(/\binput\b/);
+      const prefix = page.getByRole('searchbox', { name: 'Lemma starts with' });
       await prefix.fill('haus');
       await prefix.press('Enter');
       await expect(page).toHaveURL(/\/books\/fixture-book\?q=haus/);
       await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+      // The native Study state select applies with Search, and a compact row opens with its native disclosure.
+      await page.getByRole('combobox', { name: 'Study state' }).selectOption('mature');
+      await page.getByRole('button', { name: 'Search', exact: true }).click();
+      await expect(page).toHaveURL(/state=mature/);
+      const row = page.locator('tr[data-book-word]').first();
+      await expect(row.locator('.book-word__pos-chip')).toBeHidden();
+      await row.locator('details[data-book-word-toggle] > summary').click();
+      await expect(row.locator('.book-word__pos-chip')).toBeVisible();
       await expectNoHorizontalOverflow(page);
     } finally {
       await context.close();
@@ -175,13 +183,13 @@ test.describe('native WebKit smoke journey', () => {
     await expect(page.locator('.library-language-context')).toContainText(/italian/i);
     await expect(page.getByLabel('Study language')).toHaveValue('it');
 
-    const themeTokens = ['--mouseion-color-text', '--mouseion-color-text-muted'];
+    const themeTokens = ['--ink', '--muted'];
     await page.evaluate(tokens => {
       for (const token of tokens) {
         const probe = document.createElement('span');
         probe.dataset.contrastToken = token;
         probe.style.color = `var(${token})`;
-        probe.style.backgroundColor = 'var(--mouseion-color-surface)';
+        probe.style.backgroundColor = 'var(--ground)';
         probe.textContent = token;
         document.body.append(probe);
       }
@@ -200,6 +208,7 @@ test.describe('native WebKit smoke journey', () => {
 
   test('job recovery remains native without JavaScript', async ({ browser, baseURL }) => {
     const context = await browser.newContext({
+      reducedMotion: test.info().project.use.reducedMotion,
       baseURL,
       javaScriptEnabled: false,
       colorScheme: test.info().project.use.colorScheme,
@@ -208,12 +217,11 @@ test.describe('native WebKit smoke journey', () => {
     const page = await context.newPage();
     try {
       await signIn(page);
-      await page.goto('/jobs/43');
-      const retry = page.getByRole('button', { name: 'Retry analysis' });
-      await expect(retry).toHaveClass(/\bbutton\b/);
+      await page.goto('/activity');
+      const retry = page.locator('#activity-book-fixture-failed').getByRole('button', { name: 'Retry analysis' });
       const retryForm = retry.locator('xpath=ancestor::form');
       await expect(retryForm).toHaveAttribute('method', 'post');
-      await expect(retryForm).toHaveAttribute('action', '/jobs/43/retry');
+      await expect(retryForm).toHaveAttribute('action', '/reading/books/fixture-failed/reanalyze');
       await expect(retry).toBeEnabled();
       await expectNoHorizontalOverflow(page);
     } finally {
@@ -286,10 +294,17 @@ test.describe('native WebKit smoke journey', () => {
     expect(new Set(measurements.map(item => item.selectRadius)).size).toBe(1);
     expect(measurements.every(item => item.labelDirection === 'row')).toBe(true);
     expect(measurements.every(item => item.selectHeight >= 44)).toBe(true);
-    // The current destination carries an inset accent rule rather than an underline.
-    expect(measurements.every(item => item.currentMarker.includes('inset'))).toBe(true);
+    // The current destination is the same everywhere and never an accent
+    // rule: a quiet filled tab on wide screens, never the primary-button
+    // blue; in the compact tab bar, blue text on no fill.
+    expect(measurements.every(item => item.currentMarker === 'none')).toBe(true);
     expect(new Set(measurements.map(item => item.currentBackground)).size, JSON.stringify(measurements)).toBe(1);
-    expect(measurements.every(item => item.currentBackground !== 'rgb(36, 87, 178)')).toBe(true);
+    if (page.viewportSize()!.width < 768) {
+      expect(measurements.every(item => item.currentBackground === 'rgba(0, 0, 0, 0)')).toBe(true);
+    } else {
+      expect(measurements.every(item => item.currentBackground !== 'rgba(0, 0, 0, 0)')).toBe(true);
+      expect(measurements.every(item => item.currentBackground !== 'rgb(31, 78, 158)')).toBe(true);
+    }
     await expectNoHorizontalOverflow(page);
   });
 
@@ -340,7 +355,6 @@ test.describe('native WebKit smoke journey', () => {
     const firstRow = page.locator('#concordance-native-results details').first();
     const secondRow = page.locator('#concordance-native-results details').nth(1);
     const firstSummary = firstRow.locator('summary');
-    const closedOccurrenceCue = await firstSummary.evaluate(element => getComputedStyle(element, '::before').transform);
     await expect(page.locator('.concordance-source').first()).toContainText('Der lange Weg nach Hause');
     await expect(page.locator('.concordance-source-count').first()).toContainText('25 occurrences on this page');
     await expect(firstSummary).toContainText('Haus');
@@ -348,8 +362,6 @@ test.describe('native WebKit smoke journey', () => {
     // Pointer activation opens native context; keyboard focus remains visible.
     await firstSummary.click();
     await expect(firstRow).toHaveAttribute('open', '');
-    // The chevron rotates over a short transition, so poll for its settled state.
-    await expect.poll(() => firstSummary.evaluate(element => getComputedStyle(element, '::before').transform)).not.toBe(closedOccurrenceCue);
     await expect(firstRow.locator('.concordance-context')).toContainText('Das Haus sieht gut aus.');
     await expect(firstRow.locator('.concordance-observed-target')).toHaveText('Haus');
     await firstSummary.focus();
@@ -390,6 +402,7 @@ test.describe('native WebKit smoke journey', () => {
 
   test('Concordance lookup, context, and study navigation work without JavaScript', async ({ browser, baseURL }) => {
     const context = await browser.newContext({
+      reducedMotion: test.info().project.use.reducedMotion,
       baseURL,
       javaScriptEnabled: false,
       viewport: test.info().project.use.viewport,
@@ -437,6 +450,7 @@ test.describe('native WebKit smoke journey', () => {
 
   test('server-rendered sign-in and authenticated native forms work without JavaScript', async ({ browser, baseURL }) => {
     const context = await browser.newContext({
+      reducedMotion: test.info().project.use.reducedMotion,
       baseURL,
       javaScriptEnabled: false,
       viewport: test.info().project.use.viewport,

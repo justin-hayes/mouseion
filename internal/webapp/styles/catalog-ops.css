@@ -8,7 +8,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--mouseion-color-border);
+  border-top: 1px solid var(--line);
 }
 
 .catalog-source-status > li {
@@ -18,7 +18,7 @@
   justify-content: space-between;
   gap: var(--mouseion-space-2) var(--mouseion-space-4);
   padding-block: var(--mouseion-space-3);
-  border-bottom: 1px solid var(--mouseion-color-border);
+  border-bottom: 1px solid var(--line);
 }
 
 .catalog-source-status > li > p {
@@ -46,13 +46,13 @@
 }
 
 .catalog-list {
-  border-top: 2px solid var(--mouseion-color-text);
+  border-top: 2px solid var(--ink);
 }
 
 .catalog-list > article {
   margin: 0;
   border: 0;
-  border-bottom: 1px solid var(--mouseion-color-border);
+  border-bottom: 1px solid var(--line);
   border-radius: 0;
   padding: var(--mouseion-space-6) 0;
   background: transparent;
@@ -78,9 +78,7 @@
 .catalog-record__status {
   grid-area: status;
   min-width: 0;
-  border-inline-start: 3px solid var(--mouseion-color-info);
-  padding-inline-start: var(--mouseion-space-3);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
 }
 
@@ -114,7 +112,7 @@
 .classical-opening {
   max-width: 34em;
   margin: 0 0 var(--mouseion-space-4);
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
   font-optical-sizing: auto;
   font-size: var(--mouseion-font-size-page-title);
   line-height: 1.45;
@@ -126,15 +124,15 @@
   display: inline-block;
   margin-inline-end: var(--mouseion-space-3);
   vertical-align: 0.5em;
-  color: var(--mouseion-color-text-muted);
-  font-family: var(--mouseion-font-application);
+  color: var(--muted);
+  font-family: var(--font-sans);
   font-size: var(--mouseion-font-size-metadata);
   font-variant-numeric: tabular-nums;
 }
 
 .classical-length-caption {
   margin: 0 0 var(--mouseion-space-1);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   font-variant-numeric: tabular-nums;
 }
@@ -148,27 +146,27 @@
   flex: none;
   box-sizing: border-box;
   min-width: 4px;
-  border-inline-end: 2px solid var(--mouseion-color-surface);
-  border-top: 5px solid var(--mouseion-color-control-border);
+  border-inline-end: 2px solid var(--ground);
+  border-top: 5px solid var(--control-line);
   padding-top: 2px;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   line-height: 1.2;
   text-align: center;
 }
 
 .classical-length__segment--owned {
-  border-top-color: var(--mouseion-color-accent);
-  color: var(--mouseion-color-accent);
+  border-top-color: var(--ink-blue);
+  color: var(--ink-blue);
   font-weight: 600;
 }
 
 .classical-attribution {
   max-width: var(--mouseion-width-data);
   margin-top: var(--mouseion-space-6);
-  border-top: 1px solid var(--mouseion-color-border);
+  border-top: 1px solid var(--line);
   padding-top: var(--mouseion-space-3);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
 }
 
@@ -188,16 +186,105 @@
 
 }
 
-.classical-work-page__greek {
+/* Work page: the generated cover beside the title and the opening, then one
+ * card per Edition. */
+.classical-work {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-8);
+}
+
+.classical-work__cover {
+  width: 150px;
+}
+
+.classical-work__main > .page-header {
+  margin-top: 0;
+}
+
+.classical-work-page__greek,
+.classical-work-page__author {
   margin: 0;
-  color: var(--mouseion-color-text-muted);
-  font-family: var(--mouseion-font-reading);
+  color: var(--muted);
+  font-family: var(--font-serif);
   overflow-wrap: anywhere;
+}
+
+.classical-work-page__edition {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  background: var(--surface);
+}
+
+.classical-work-page__edition-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+}
+
+.classical-work-page__edition-head h2,
+.classical-work-page__edition-head p {
+  margin: 0;
+}
+
+.classical-work-page__edition .action-group {
+  align-items: flex-start;
+}
+
+.classical-work-page__edition > * {
+  max-width: 100%;
+}
+
+@media (max-width: 40rem) {
+  .classical-work {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .classical-work__cover {
+    width: 120px;
+  }
+
+  .classical-work-page__edition {
+    padding: var(--space-4);
+  }
+
+  /* Add and I've read this span the card. */
+  .classical-work-page__edition .action-group {
+    align-self: stretch;
+  }
+
+  /* The contents (Book, Passage, Words) are three short columns: they fit
+     the card instead of scrolling sideways, with the count kept whole. */
+  .classical-work-page__edition .table-region {
+    align-self: stretch;
+  }
+
+  .classical-work-page__edition .table-region table {
+    min-width: 0;
+  }
+
+  .classical-work-page__edition .table-region :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+
+  .classical-work-page__edition .table-region :is(th, td):last-child {
+    text-align: right;
+    white-space: nowrap;
+  }
 }
 
 .classical-work-page__summary {
   max-width: var(--mouseion-width-data);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
 }
 
 @media (max-width: 40rem) {
@@ -205,10 +292,10 @@
 
 #catalog-connection-form {
   max-width: var(--mouseion-width-data);
-  border: 1px solid var(--mouseion-color-border);
-  border-top: var(--mouseion-space-1) solid var(--mouseion-color-accent);
+  border: 1px solid var(--line);
+  border-top: var(--mouseion-space-1) solid var(--ink-blue);
   padding: var(--mouseion-space-5);
-  background: var(--mouseion-color-surface-raised);
+  background: var(--surface);
   box-shadow: none;
 }
 
@@ -225,7 +312,7 @@
 }
 
 .catalog-connection-form label small {
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-weight: 400;
 }
 
@@ -272,9 +359,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--mouseion-space-3);
-  border: 1px solid var(--mouseion-color-border);
-  border-top: var(--mouseion-space-1) solid var(--mouseion-color-accent);
-  background: var(--mouseion-color-surface-raised);
+  border: 1px solid var(--line);
+  border-top: var(--mouseion-space-1) solid var(--ink-blue);
+  background: var(--surface);
   box-shadow: none;
 }
 
@@ -285,7 +372,7 @@
 
 .catalog-loading {
   display: none;
-  color: var(--mouseion-color-info);
+  color: var(--ink-blue);
 }
 
 .catalog-loading.htmx-request {
@@ -341,9 +428,9 @@
   gap: var(--mouseion-space-3);
   min-width: 0;
   margin: 0;
-  border-inline-start: 3px solid var(--mouseion-color-border);
+  border-inline-start: 3px solid var(--line);
   padding-inline-start: var(--mouseion-space-3);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   overflow-wrap: anywhere;
 }
@@ -371,7 +458,7 @@
   .catalog-record__status,
   .operational-metadata {
     border-inline-start: 0;
-    border-top: 1px solid var(--mouseion-color-border);
+    border-top: 1px solid var(--line);
     padding: var(--mouseion-space-2) 0 0;
   }
 
@@ -385,54 +472,66 @@
   }
 }
 
-/* Catalog browsing: one search and language filter over every source, then
-   one cover grid per OPDS section. The Classical index keeps its own layout. */
+/* Catalog (doc/design/redesign/designs/Catalog*.dc.html): one filter bar, then
+ * a cover grid over the Classical catalog. Every colour is a token. */
 .catalog-finder {
-  margin-block: var(--mouseion-space-5) var(--mouseion-space-4);
+  margin-block: var(--space-6) var(--space-6);
 }
 
-.catalog-search {
+.catalog-filter {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
-  gap: var(--mouseion-space-3);
+  align-items: center;
+  gap: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  background: var(--surface);
 }
 
-.catalog-search__text {
-  flex: 1 1 18rem;
-  min-width: 0;
-}
-
-.catalog-search__text .input,
-.catalog-search__language select {
-  width: 100%;
-}
-
-.catalog-search__language {
+.catalog-filter__text {
+  position: relative;
   display: flex;
-  flex: 0 1 14rem;
-  flex-direction: column;
-  gap: var(--mouseion-space-1);
+  flex: 1 1 20rem;
+  align-items: center;
   min-width: 0;
 }
 
-.catalog-search__language label {
+.catalog-filter__icon {
+  position: absolute;
+  inset-inline-start: 14px;
+  z-index: 1;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+/* The language toggle is the shared segmented control with buttons instead of
+ * links; the pressed one is raised. */
+.catalog-filter__languages {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+button.segmented__option {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+button.segmented__option[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent);
   font-weight: 600;
 }
 
-.catalog-search > .button {
+.catalog-filter > .button {
   flex: 0 0 auto;
-}
-
-.catalog-result-summary {
-  min-height: 1.5em;
-  margin: 0 0 var(--mouseion-space-4);
-  color: var(--mouseion-color-text-muted);
-  font-size: var(--mouseion-font-size-metadata);
+  min-height: 46px;
 }
 
 .catalog-source {
-  margin-block: var(--mouseion-space-7);
+  margin-block: var(--space-6);
 }
 
 .catalog-source__header {
@@ -440,65 +539,85 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--mouseion-space-2) var(--mouseion-space-4);
-  border-bottom: 1px solid var(--mouseion-color-text);
-  padding-bottom: var(--mouseion-space-2);
+  gap: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--space-3);
 }
 
 .catalog-source__header h2 {
   margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.375rem;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .catalog-source__header p {
   margin: 0;
-  color: var(--mouseion-color-text-muted);
-  font-size: var(--mouseion-font-size-metadata);
+  color: var(--muted);
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
 
 .catalog-cover-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
-  gap: var(--mouseion-space-4) var(--mouseion-space-4);
-  margin: var(--mouseion-space-4) 0 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.25rem), 1fr));
+  gap: 28px var(--space-6);
+  margin: var(--space-6) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .catalog-entry {
-  display: grid;
-  grid-template-rows: auto auto auto;
-  gap: var(--mouseion-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   min-width: 0;
-  align-content: start;
 }
 
-.catalog-entry > .book-cover-media {
-  width: 100%;
+.catalog-entry__cover {
+  display: block;
+  color: inherit;
+  text-decoration: none;
 }
 
-.catalog-entry .book-cover-media__label {
-  display: none;
+.catalog-entry__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .catalog-entry__title {
   margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.25;
   overflow-wrap: anywhere;
-  font-size: var(--mouseion-font-size-section-title);
-  line-height: 1.2;
 }
 
-.catalog-entry__author,
-.catalog-entry__greek,
-.catalog-entry__detail {
+.catalog-entry__title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.catalog-entry__title a:hover {
+  text-decoration: underline;
+}
+
+.catalog-entry__meta {
   margin: 0;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
+}
+
+.catalog-entry__author + .catalog-entry__detail::before {
+  content: " · ";
 }
 
 .catalog-source__footer .classical-attribution {
-  margin-top: var(--mouseion-space-4);
+  margin-top: var(--space-6);
 }
 
 .catalog-entry__ownership {
@@ -511,46 +630,71 @@
   align-items: center;
 }
 
-.catalog-entry__add {
-  display: grid;
-  gap: var(--mouseion-space-2);
-  justify-items: start;
+.catalog-entry__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.catalog-entry__add,
+.catalog-entry__read {
   margin: 0;
 }
 
 .catalog-entry__add-copy {
   margin: 0;
-  color: var(--mouseion-color-text-muted);
-  font-size: var(--mouseion-font-size-metadata);
-}
-
-.catalog-entry__read {
-  margin: 0;
-}
-
-.catalog-entry__add + .catalog-entry__read {
-  margin-top: var(--mouseion-space-2);
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 .catalog-pagination span {
-  color: var(--mouseion-color-text-muted);
-  font-size: var(--mouseion-font-size-metadata);
+  color: var(--muted);
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
 
+/* Compact: the filter bar wraps with the language toggle across the full
+ * width; the grid is two columns, as on the artboard. */
 @media (max-width: 40rem) {
-  .catalog-search,
-  .catalog-search__language,
-  .catalog-search > .button {
-    width: 100%;
+  .catalog-filter__text {
+    flex-basis: 100%;
   }
 
-  .catalog-search > .button {
+  .catalog-filter__languages {
+    display: grid;
+    flex: 1 1 100%;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .catalog-filter__languages .segmented__option {
+    justify-content: center;
+    padding-inline: var(--space-2);
+  }
+
+  .catalog-filter > .button {
+    flex: 1 1 auto;
     justify-content: center;
   }
 
   .catalog-cover-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-3);
+  }
+
+  .catalog-entry__title {
+    font-size: 0.9375rem;
+  }
+
+  .catalog-entry__actions,
+  .catalog-entry__add,
+  .catalog-entry__read,
+  .catalog-entry__actions .button {
+    width: 100%;
+  }
+
+  .catalog-entry__actions .button {
+    justify-content: center;
   }
 }
 

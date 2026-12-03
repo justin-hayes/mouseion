@@ -101,6 +101,9 @@ type VocabularyBrowseQuery struct {
 	Sort          string
 	Revision      string
 	Page          int
+	// StudyState keeps only the words in that Study state, before paging; empty
+	// keeps every word. It is a real filter: Total counts the kept words.
+	StudyState VocabularyStudyState
 }
 
 type VocabularyBrowseBook struct {
@@ -389,6 +392,10 @@ type ConcordanceLookup struct {
 	Priority string
 	Page     int
 	Revision string
+	// Form narrows a lemma lookup to the occurrences written in this one form
+	// (the "Forms found" filter). Empty means every form; any other kind of
+	// lookup ignores it.
+	Form string
 	// Subtype restricts a construction lookup to one shipped subtype label.
 	Subtype string
 	// Origin is the occurrence a construction lookup came from; it is required
@@ -439,6 +446,15 @@ type ConcordanceResult struct {
 	// Continued is true when the first page-local Book group began on an
 	// earlier page.
 	Continued bool
+	// Forms are the forms a lemma lookup was found in, most frequent first,
+	// counted over the whole lookup rather than the page and never narrowed by
+	// the form filter. They are empty for a form or construction lookup, and
+	// for a page with no rows.
+	Forms []ConcordanceForm
+	// TocHidden is how many matches of the whole lookup sit in a Book's table of
+	// contents and are left out of Occurrences. It is read from the page's rows,
+	// so it is zero when the page has none.
+	TocHidden int64
 	// InvalidOrigin reports a construction lookup whose origin occurrence is
 	// missing, unowned, outside the captured Book, or has no Reading unit.
 	InvalidOrigin bool
@@ -451,6 +467,14 @@ type ConcordanceResult struct {
 	// met while reading, in page order. It is empty for a form or construction
 	// lookup and for every page whose identities were never met.
 	EncounterSummaries []ConcordanceEncounterSummary
+}
+
+// ConcordanceForm is one written form a lemma was found in. Applied reports
+// the form the lookup is currently narrowed to.
+type ConcordanceForm struct {
+	Surface string
+	Count   int64
+	Applied bool
 }
 
 // ConcordanceEncounterSummary is the learner's history with one matched
@@ -671,6 +695,12 @@ type AnalysisJob struct {
 	FailureCode          BookPreparationCode
 	Progress             int
 	CreatedAt, UpdatedAt time.Time
+	// Attempt is the run's latest attempt, counted from 1; zero for a legacy
+	// job with no run.
+	Attempt int
+	// FinishedAt is when the run settled (completed, failed or cancelled),
+	// nil while it is queued or running or when no time was recorded.
+	FinishedAt *time.Time
 }
 type CorpusSelectedUnit struct {
 	UnitID, SourceHref, ResolvedHref, Title string

@@ -19,14 +19,14 @@ func TestAuthenticatedShellLazilyDefaultsWithoutWritingStoredLanguage(t *testing
 	h, cookies, _, store := readingFixtureSession(t)
 	require.NoError(t, store.SetActiveStudyLanguage(context.Background(), fixtures.OwnerID, ""))
 
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/jobs", nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/activity", nil)
 	for _, cookie := range cookies {
 		request.AddCookie(cookie)
 	}
 	response := httptest.NewRecorder()
 	h.ServeHTTP(response, request)
 	assert.Equal(t, http.StatusOK, response.Code)
-	assert.NotContains(t, response.Body.String(), `id="active-study-language"`, "job status has no page language and no picker")
+	assert.NotContains(t, response.Body.String(), `id="active-study-language"`, "Activity has no page language and no picker")
 	assert.Contains(t, response.Body.String(), `href="/it/reading"`, "navigation uses the most recently activated language")
 	stored, err := store.GetStoredActiveStudyLanguage(context.Background(), fixtures.OwnerID)
 	require.NoError(t, err)
@@ -107,6 +107,7 @@ func TestSupportedConcordanceAndBrowseURLsCarryLanguage(t *testing.T) {
 	lookup := domain.ConcordanceLookup{Language: "de", Term: "haus", Match: domain.ConcordanceMatchLemma, UPOS: "NOUN"}
 	assert.Equal(t, "/de/corpus/concordance?as=lemma&page=2&term=haus&upos=NOUN", vocabularyConcordancePageURL(2, lookup))
 	assert.Equal(t, "/de/corpus/concordance?as=lemma&page=1&term=haus&upos=NOUN", vocabularyConcordanceURL("de", "haus", "NOUN"))
-	assert.Equal(t, "/books/book-1?page=2&q=ha", bookWordsPageURL(2, domain.VocabularyBrowsePage{CurrentBookID: "book-1"}, "ha"))
+	assert.Equal(t, "/books/book-1?page=2&q=ha", bookWordsPageURL(2, bookWordsView{BookID: "book-1", Prefix: "ha"}))
+	assert.Equal(t, "/books/book-1?page=2&q=ha&state=in-study", bookWordsPageURL(2, bookWordsView{BookID: "book-1", Prefix: "ha", State: "in-study"}))
 	assert.Equal(t, "/corpus/concordance?page=1&term=x", vocabularyConcordancePageURL(1, domain.ConcordanceLookup{Term: "x"}))
 }

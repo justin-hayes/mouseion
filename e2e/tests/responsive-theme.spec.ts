@@ -17,9 +17,8 @@ async function signIn(page: Page) {
 const representativePages: Array<[string, RegExp]> = [
   ['/de/reading', /Reading/],
   ['/books/fixture-book', /Der lange Weg nach Hause/],
-  ['/jobs/42', /Analysis job #1/],
   ['/books/fixture-route-tie-a/analyses/fixture-route-tie-a-run', /Route tie A/],
-  ['/jobs', /Jobs/],
+  ['/activity', /^Activity$/],
   ['/catalogs', /Catalog/],
   ['/de/reading', /Reading/],
   ['/de/corpus', /Corpus/],
@@ -171,29 +170,29 @@ test.describe('responsive and theme regression coverage', () => {
     await page.evaluate(() => document.body.lastElementChild?.remove());
   });
 
-  test('Jobs uses owned styling for history, recovery, and asynchronous status', async ({ page }) => {
+  test('Activity uses owned styling for history and recovery', async ({ page }) => {
     await signIn(page);
 
     // Runs at the project's viewport; desktop and compact are separate projects.
-    await page.goto('/jobs');
-    await expect(page.locator('body')).toHaveClass('jobs-shell');
+    await page.goto('/activity');
+    await expect(page.locator('body')).toHaveClass('activity-shell');
     await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
-    const preparations = page.getByRole('region', { name: 'Book preparations' });
-    await expect(preparations.getByRole('table')).toBeVisible();
-    await expect(preparations).toContainText('Completed');
-    await expect(preparations).toContainText('Failed');
-    await expect(page.getByRole('region', { name: 'Catalog sync' })).toHaveCount(0);
-    await expectNoPageOverflow(page);
-    await expect(preparations).toHaveCSS('overflow-x', 'auto');
-
-    await page.goto('/jobs/43');
-    await expect(page.locator('body')).toHaveClass('jobs-shell');
-    const retry = page.getByRole('button', { name: 'Retry analysis' });
+    // Focus before any click, so the focus ring shows as it does from the
+    // keyboard.
+    const retry = page.locator('#activity-book-fixture-failed').getByRole('button', { name: 'Retry analysis' });
     await expect(retry).toBeVisible();
     await retry.focus();
     await expect(retry).toBeFocused();
     expect(await retry.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
+
+    const book = page.locator('#activity-book-fixture-book');
+    await book.getByText('Technical details', { exact: true }).click();
+    const preparations = book.getByRole('region', { name: 'Jobs for Der lange Weg nach Hause' });
+    await expect(preparations.getByRole('table')).toBeVisible();
+    await expect(preparations).toContainText('Completed');
+    await expectNoPageOverflow(page);
+    await expect(preparations).toHaveCSS('overflow-x', 'auto');
     const retryBox = await retry.boundingBox();
     expect(retryBox?.width).toBeGreaterThanOrEqual(44);
     expect(retryBox?.height).toBeGreaterThanOrEqual(44);
@@ -284,7 +283,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
     await expect(page.locator('ul.library-books').first()).toBeVisible();
     await expect(page.locator('ol.library-books')).toHaveCount(0);
-    await expect(page.locator('#primary-goal-section [data-current-reading-mature]').first()).toHaveText('37.0%');
+    await expect(page.locator('#primary-goal-section [data-comprehension-mature]').first()).toHaveText('37.0%');
     await expectNoPageOverflow(page);
     const chooserSummaries = await page.locator('.library-book details > summary:visible').evaluateAll((nodes) => nodes.map((node) => {
       const box = node.getBoundingClientRect();
@@ -300,7 +299,8 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(page).toHaveURL(/\/it\/reading$/);
     // Italian has no current Book, so its unassessed To Read titles are plain rows.
     await page.goto('/it/reading?disposition=to_read');
-    await expect(page.getByRole('heading', { name: /Donaudampfschifffahrtsgesellschaftskapitänsmütze/ })).toBeVisible();
+    // The Book needs action, so its title links from the attention block.
+    await expect(page.locator('main').getByRole('link', { name: /Donaudampfschifffahrtsgesellschaftskapitänsmütze/ }).first()).toBeVisible();
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await expectNoPageOverflow(page);
@@ -313,26 +313,26 @@ test.describe('responsive and theme regression coverage', () => {
       const language = document.querySelector<HTMLSelectElement>('#active-study-language')!;
       language.add(new Option('Modern Greek (el)', 'el-fixture'));
       language.value = 'el-fixture';
-      document.querySelector('.site-header__account-name')!.textContent = 'fixture-learner-with-a-long-account-name';
+      document.querySelector('.account-menu__name')!.textContent = 'fixture-learner-with-a-long-account-name';
     });
     await page.goto('/books/fixture-book');
     await expect(page.locator('body')).toHaveClass('reading-shell');
     await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
-    await expect(page.getByRole('searchbox', { name: 'Canonical lemma prefix' })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: 'Lemma starts with' })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Words by Study state' })).toBeVisible();
     await expectNoPageOverflow(page);
-    const firstResult = page.getByRole('row').nth(1);
+    const firstResult = page.locator('tr[data-book-word]').first();
     const firstResultSize = await firstResult.boundingBox();
     expect(firstResultSize).not.toBeNull();
     expect(firstResultSize!.height).toBeGreaterThanOrEqual(44);
-    expect(await textContrast(page.locator('.vocabulary-filter button'))).toBeGreaterThanOrEqual(4.5);
+    expect(await textContrast(page.locator('.book-words__filter button'))).toBeGreaterThanOrEqual(4.5);
     expect(await textContrast(page.locator('#vocabulary-prefix'))).toBeGreaterThanOrEqual(4.5);
 
     const addFirstResult = firstResult.getByRole('button', { name: 'Select', exact: true });
     if (await addFirstResult.count()) await addFirstResult.click();
 
-    const browseControls = page.locator('.vocabulary-filter input[type="search"], .vocabulary-filter button, #vocabulary-browse-results td button, #vocabulary-browse-results tbody th a');
+    const browseControls = page.locator('.book-words__filter input[type="search"], .book-words__filter select, .book-words__filter button, #vocabulary-browse-results td button, #vocabulary-browse-results tbody th a, #vocabulary-browse-results tbody summary');
     const browseBoxes = await browseControls.evaluateAll((nodes) => nodes.map((node) => {
       const box = node.getBoundingClientRect();
       return { width: box.width, height: box.height, text: node.textContent?.trim() };
@@ -353,14 +353,18 @@ test.describe('responsive and theme regression coverage', () => {
       expect(box.height, box.text).toBeGreaterThanOrEqual(44);
     }
 
-    const tableRegion = page.locator('.table-region');
+    // At this width the table is a list of one-line rows, so nothing scrolls sideways.
+    const tableRegion = page.locator('.book-words__table-region');
     await expect(tableRegion).toBeVisible();
+    expect(await tableRegion.evaluate((node) => getComputedStyle(node).overflowX)).toBe('visible');
+    await page.setViewportSize({ width: 1280, height: 812 });
     expect(await tableRegion.evaluate((node) => getComputedStyle(node).overflowX)).toBe('auto');
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.locator('#vocabulary-prefix').focus();
     expect(await page.locator('#vocabulary-prefix').evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
 
     await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'dark'));
-    await expect.poll(() => textContrast(page.locator('.vocabulary-filter button'))).toBeGreaterThanOrEqual(4.5);
+    await expect.poll(() => textContrast(page.locator('.book-words__filter button'))).toBeGreaterThanOrEqual(4.5);
     await expect.poll(() => textContrast(page.locator('#vocabulary-prefix'))).toBeGreaterThanOrEqual(4.5);
     expect(await page.locator('#vocabulary-prefix').evaluate(renderedTextContrast, true)).toBeGreaterThanOrEqual(3);
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
@@ -411,8 +415,7 @@ test.describe('responsive and theme regression coverage', () => {
   test('shared shell keeps native navigation, language context, focus, and touch targets', async ({ page }) => {
     await page.goto('/login');
     await expect(page.locator('body > a.skip-link[href="#main-content"]')).toHaveCount(1);
-    await expect(page.getByRole('banner')).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+    // The sign-in page has no site header or navigation; the skip link leads to its form.
     await expect(page.getByRole('main')).toHaveAttribute('id', 'main-content');
 
     await page.keyboard.press('Tab');
@@ -451,7 +454,7 @@ test.describe('responsive and theme regression coverage', () => {
     const colors = await page.locator('.site-header').evaluate((node) => {
       const style = getComputedStyle(node);
       const probe = document.createElement('span');
-      probe.style.backgroundColor = 'var(--mouseion-color-surface-raised)';
+      probe.style.backgroundColor = 'var(--surface)';
       document.body.append(probe);
       const tokenBackground = getComputedStyle(probe).backgroundColor;
       probe.remove();
@@ -494,7 +497,6 @@ test.describe('responsive and theme regression coverage', () => {
       ['/de/reading', 'Reading'],
       ['/de/corpus', 'Corpus'],
       ['/catalogs', 'Catalog'],
-      ['/jobs', 'Reading'],
     ] as const) {
       await page.goto(path);
       const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
@@ -537,11 +539,11 @@ test.describe('responsive and theme regression coverage', () => {
       const language = document.querySelector<HTMLSelectElement>('#active-study-language')!;
       language.add(new Option('Modern Greek (el)', 'el-fixture'));
       language.value = 'el-fixture';
-      document.querySelector('.site-header__account-name')!.textContent = 'fixture-learner-with-a-long-account-name';
+      document.querySelector('.account-menu__name')!.textContent = 'fixture-learner-with-a-long-account-name';
     });
     await page.setViewportSize({ width: 320, height: 812 });
-    await expect(account.locator('.site-header__account-compact')).toBeVisible();
-    await expect(account.locator('.site-header__account-name')).toBeHidden();
+    await expect(account.locator('.site-header__avatar')).toBeVisible();
+    await expect(account.locator('.account-menu__name')).toBeHidden();
     await expect(account).not.toHaveAttribute('open', '');
     await expect(account.getByRole('button', { name: 'Log out' })).toBeHidden();
     const summary = account.locator('summary');
@@ -554,8 +556,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expectNoPageOverflow(page);
 
     await page.setViewportSize({ width: 768, height: 800 });
-    await expect(account.locator('.site-header__account-name')).toBeVisible();
-    await expect(account.locator('.site-header__account-compact')).toBeHidden();
+    await expect(account.locator('.site-header__avatar')).toBeVisible();
     const standardLanguage = await page.getByLabel('Study language').evaluate(select => {
       const option = new Option('Modern Greek (el)', 'el-fixture');
       select.add(option);
@@ -571,11 +572,7 @@ test.describe('responsive and theme regression coverage', () => {
 
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/de/reading');
-    await page.evaluate(() => {
-      document.querySelector('.site-header__account-name')!.textContent = 'fixture-learner-with-a-long-account-name';
-    });
-    await expect(page.locator('.site-header__account-name')).toBeVisible();
-    await expect(page.locator('.site-header__account-compact')).toBeHidden();
+    await expect(page.locator('.site-header__avatar')).toBeVisible();
     const languageSelect = page.getByLabel('Study language');
     const labelGeometry = await languageSelect.evaluate(select => {
       const option = new Option('Modern Greek (el)', 'el-fixture');
@@ -601,11 +598,7 @@ test.describe('responsive and theme regression coverage', () => {
   test('sign-in controls are styled, focused, and reachable at 200 percent text size', async ({ page }) => {
     await page.goto('/login');
     await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
-    const shell = await page.locator('body > header.site-header').evaluate((node) => {
-      const style = getComputedStyle(node);
-      return style.maxWidth;
-    });
-    expect(shell).toBe('none');
+    await expect(page.locator('header.site-header')).toHaveCount(0);
 
     const username = page.getByLabel('Username');
     const initial = await username.evaluate((node) => {
@@ -645,7 +638,7 @@ test.describe('responsive and theme regression coverage', () => {
       const root = getComputedStyle(document.documentElement);
       return {
         colorScheme: root.colorScheme,
-        surface: root.getPropertyValue('--mouseion-color-surface').trim(),
+        surface: root.getPropertyValue('--ground').trim(),
         border: style.borderTopColor,
         background: style.backgroundColor,
       };
@@ -670,20 +663,20 @@ test.describe('responsive and theme regression coverage', () => {
     await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'dark'));
     rendered = await appearance();
     expect(rendered.colorScheme).toBe('dark');
-    expect(rendered.surface).not.toBe('#f3f6f7');
+    expect(rendered.surface).not.toBe('#F5F6F3');
     expect(ratio(rendered.border, rendered.background)).toBeGreaterThanOrEqual(3);
     await page.locator('html').evaluate((node) => node.removeAttribute('data-theme'));
 
     await page.emulateMedia({ colorScheme: 'dark' });
     rendered = await appearance();
     expect(rendered.colorScheme).toBe('dark');
-    expect(rendered.surface).not.toBe('#f3f6f7');
+    expect(rendered.surface).not.toBe('#F5F6F3');
     expect(ratio(rendered.border, rendered.background)).toBeGreaterThanOrEqual(3);
 
     await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'light'));
     rendered = await appearance();
     expect(rendered.colorScheme).toBe('light');
-    expect(rendered.surface).toBe('#f3f6f7');
+    expect(rendered.surface).toBe('#F5F6F3');
 
     await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'dark'));
     rendered = await appearance();
@@ -725,7 +718,7 @@ test.describe('responsive and theme regression coverage', () => {
       await expect(page).toHaveURL(/\/de\/reading$/);
     }
     await expect(page.locator('.library-books .library-book').filter({ hasText: 'Der lange Weg nach Hause' })).toBeVisible();
-    await expect(page.locator('.library-books a[href="/books/fixture-failed"]')).toHaveCount(1);
+    await expect(page.locator('#reading-attention a[href="/books/fixture-failed"]')).toHaveCount(2);
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await expectNoPageOverflow(page);
     const libraryControls = page.locator('.library-books button:visible, .library-books a.library-book__journey-action:visible, .library-books > .library-book > details > summary:visible');
@@ -745,9 +738,9 @@ test.describe('responsive and theme regression coverage', () => {
       await page.goto('/de/reading');
       await page.getByLabel('Study language').selectOption('it');
       await expect(page).toHaveURL(/\/it\/reading$/);
-      // Italian has no current Book, so its unassessed titles are plain rows.
+      // Italian has no current Book; its long title links from its row or the attention block.
       await page.goto('/it/reading?disposition=to_read');
-      await expect(page.getByRole('heading', { name: /Donaudampfschifffahrtsgesellschaftskapitänsmütze/ })).toBeVisible();
+      await expect(page.locator('main').getByRole('link', { name: /Donaudampfschifffahrtsgesellschaftskapitänsmütze/ }).first()).toBeVisible();
       await expectNoPageOverflow(page);
     }
   });
@@ -758,13 +751,15 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(page.locator('#book-detail-summary')).toBeVisible();
     await expect(page.getByText('Vocabulary investment', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Highest-impact unknown vocabulary', { exact: true })).toHaveCount(0);
-    await page.goto('/jobs');
-    await expect(page.getByRole('region', { name: 'Book preparations' }).locator('tbody tr')).toHaveCount(19);
+    await page.goto('/activity');
+    const history = page.locator('#activity-book-fixture-book');
+    await history.getByText('Technical details', { exact: true }).click();
+    await expect(history.getByRole('region', { name: 'Jobs for Der lange Weg nach Hause' }).locator('tbody tr')).toHaveCount(17);
     await page.goto('/books/fixture-book');
     await expect(page.getByRole('heading', { name: "This Book's vocabulary study" })).toHaveCount(0);
-    await page.goto('/jobs/43');
-    await expect(page.getByRole('alert')).toContainText(/Retry the analysis when you are ready/);
-    await expect(page.getByRole('button', { name: 'Retry analysis' })).toBeVisible();
+    await page.goto('/activity');
+    await expect(page.locator('#activity-book-fixture-failed .activity-card__message')).toHaveText('Analysis failed.');
+    await expect(page.locator('#activity-book-fixture-failed').getByRole('button', { name: 'Retry analysis' })).toBeVisible();
 
     await page.goto('/de/corpus');
     await expect(page.getByRole('heading', { name: 'Corpus', exact: true })).toBeVisible();
@@ -850,17 +845,17 @@ test.describe('responsive and theme regression coverage', () => {
     await signIn(page);
     await page.goto('/books/fixture-book');
 
-    const cards = page.locator('.journey-book');
-    const thumbnails = cards.locator('.journey-book__cover');
+    const cards = page.locator('.book-hero');
+    const thumbnails = cards.locator('.book-hero__cover');
     await expect(thumbnails).toHaveCount(await cards.count());
-    await expect(page.locator('#book-detail-summary .journey-book__cover img')).toHaveAttribute('alt', '');
-    await expect(page.locator('#book-detail-summary .journey-book__cover img')).toHaveAttribute('src', '/books/fixture-book/cover');
-    await expect(page.locator('#book-detail-summary .journey-book__cover img')).toBeVisible();
-    await expect(page.locator('.journey-book__cover a, .journey-book__cover button, .journey-book__cover summary')).toHaveCount(0);
+    await expect(page.locator('#book-detail-summary .book-hero__cover img')).toHaveAttribute('alt', '');
+    await expect(page.locator('#book-detail-summary .book-hero__cover img')).toHaveAttribute('src', '/books/fixture-book/cover');
+    await expect(page.locator('#book-detail-summary .book-hero__cover img')).toBeVisible();
+    await expect(page.locator('.book-hero__cover a, .book-hero__cover button, .book-hero__cover summary')).toHaveCount(0);
 
     const layout = await thumbnails.evaluateAll((nodes) => nodes.map((node) => {
       const box = node.getBoundingClientRect();
-      const card = node.closest('.journey-book')?.getBoundingClientRect();
+      const card = node.closest('.book-hero')?.getBoundingClientRect();
       return { width: box.width, height: box.height, right: box.right, cardRight: card?.right ?? 0 };
     }));
     for (const item of layout) {
@@ -875,7 +870,7 @@ test.describe('responsive and theme regression coverage', () => {
     await signIn(page);
     await page.goto('/books/fixture-book');
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
-    await expect(page.getByRole('heading', { level: 2, name: 'Der lange Weg nach Hause' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Der lange Weg nach Hause' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Other To Read books', exact: true })).toHaveCount(0);
     await expect(page.locator('#book-detail-analysis')).toBeVisible();
     await expectNoPageOverflow(page);
@@ -883,18 +878,19 @@ test.describe('responsive and theme regression coverage', () => {
 
   test('semantic status text, readable measures, and live theme tokens meet contrast targets', async ({ page }) => {
     await signIn(page);
-    // Completed-analysis result URLs redirect to the canonical Reading anchor;
-    // exercise the shared semantic status shapes on their current Reading surface.
+    // Reading shows each Book's state as a Status pill; its word meets text
+    // contrast on its tinted fill.
     await page.goto('/de/reading');
-    const semantics = await page.locator('.status-badge').evaluateAll((nodes) => nodes.map((node) => ({
-      text: node.textContent?.trim(), color: getComputedStyle(node).color, border: getComputedStyle(node).borderTopColor,
-    })));
-    expect(semantics.length).toBeGreaterThan(0);
-    for (const item of semantics) {
-      expect(item.text).toBeTruthy();
-      expect(item.color).not.toBe('rgba(0, 0, 0, 0)');
-      expect(item.border).toBe(item.color);
+    const pills = page.locator('.status-pill');
+    expect(await pills.count()).toBeGreaterThan(0);
+    for (const pill of await pills.all()) {
+      expect(await pill.evaluate(renderedTextContrast), await pill.innerText()).toBeGreaterThanOrEqual(4.5);
     }
+    // The Book page names the Reading status with the same Status pill.
+    await page.goto('/books/fixture-book');
+    const bookPills = page.locator('#book-detail-summary .status-pill');
+    await expect(bookPills).toHaveCount(1);
+    expect(await bookPills.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
     const measure = await page.evaluate(() => {
       const root = getComputedStyle(document.documentElement);
       const reading = document.querySelector<HTMLElement>('.reading-text, .reading-width');
@@ -903,20 +899,20 @@ test.describe('responsive and theme regression coverage', () => {
     expect(measure.token).toBe('42rem');
     if (measure.width !== null) expect(measure.width).toBeLessThanOrEqual(42 * measure.rootFontSize + 1);
 
-    const contrastTokens = ['--mouseion-color-text', '--mouseion-color-text-muted', '--mouseion-color-info', '--mouseion-color-success', '--mouseion-color-warning', '--mouseion-color-danger', '--mouseion-color-focus'];
+    const contrastTokens = ['--ink', '--muted', '--ink-blue', '--mature', '--in-study-text', '--danger', '--control-line'];
     await page.evaluate((tokens) => {
       for (const token of tokens) {
         const probe = document.createElement('span');
         probe.dataset.contrastToken = token;
         probe.style.color = `var(${token})`;
-        probe.style.backgroundColor = 'var(--mouseion-color-surface)';
+        probe.style.backgroundColor = 'var(--ground)';
         probe.textContent = token;
         document.body.append(probe);
       }
     }, contrastTokens);
     for (const token of contrastTokens) {
       const value = await page.locator(`[data-contrast-token="${token}"]`).evaluate(renderedTextContrast);
-      expect(value, token).toBeGreaterThanOrEqual(token === '--mouseion-color-focus' ? 3 : 4.5);
+      expect(value, token).toBeGreaterThanOrEqual(token === '--control-line' ? 3 : 4.5);
     }
     await page.locator('[data-contrast-token]').evaluateAll(nodes => nodes.forEach(node => node.remove()));
   });

@@ -128,9 +128,13 @@ type BookPushProvenanceStore interface {
 	BookPushProvenance(ctx context.Context, owner, bookID string) (domain.BookPushProvenance, bool, error)
 }
 
-// JobsStore provides the one Book preparation list the jobs surface shows.
+// JobsStore provides the one Book preparation list Activity shows, and the
+// Books in preparation the header's activity pill counts.
 type JobsStore interface {
 	ListBookPreparationJobs(context.Context, string) ([]domain.BookPreparationJob, error)
+	// BooksInPreparation is the ids of the learner's Books with a queued or
+	// running preparation, acquisition or analysis job, in id order.
+	BooksInPreparation(context.Context, string) ([]string, error)
 }
 
 // StoreDependencies groups the persistence capabilities consumed by the web
@@ -177,6 +181,9 @@ type StoreDependencies struct {
 	// Encounters reads how many times the learner met each word while reading
 	// the Book, from its linked Read spans.
 	Encounters BookEncountersStore
+	// ReadingFeed tells whether the Reading feed serves a Book, for Book
+	// detail's KOReader hint.
+	ReadingFeed BookReadingFeedStore
 }
 
 // BookAnalysisExportStore streams a Book's published analysis for its CoNLL-U
@@ -395,9 +402,14 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /catalogs/classical/books/{bookID}/in-my-books", h.user(http.HandlerFunc(h.classicalBookInMyBooks)))
 	h.mux.Handle("GET /catalogs/books/{bookID}/in-my-books", h.user(http.HandlerFunc(h.catalogBookInMyBooks)))
 	h.mux.Handle("GET /connections", h.user(http.HandlerFunc(redirectToCalibreSettings)))
-	h.mux.Handle("GET /jobs", h.user(http.HandlerFunc(h.jobs)))
-	h.mux.Handle("GET /jobs/{id}", h.user(http.HandlerFunc(h.job)))
-	h.mux.Handle("GET /jobs/{id}/status", h.user(http.HandlerFunc(h.jobStatus)))
+	h.mux.Handle("GET "+activityPath, h.user(http.HandlerFunc(h.activity)))
+	// /jobs and /jobs/{id} are Activity's former addresses; the status
+	// fragment is the poll of a job page opened before Activity replaced it.
+	h.mux.Handle("GET /jobs", h.user(http.HandlerFunc(redirectJobsToActivity)))
+	h.mux.Handle("GET /jobs/{id}", h.user(http.HandlerFunc(h.redirectJobToActivity)))
+	h.mux.Handle("GET /jobs/{id}/status", h.services.WebAuth.RequireUser(http.HandlerFunc(h.redirectJobToActivity)))
+	// The activity pill's poll reads only its count, not the shell view.
+	h.mux.Handle("GET "+activityIndicatorPath, h.services.WebAuth.RequireUser(http.HandlerFunc(h.activityIndicator)))
 	h.mux.Handle("POST /jobs/{id}/retry", h.user(http.HandlerFunc(h.retryJob)))
 	h.mux.Handle("POST /jobs/{id}/cancel", h.user(http.HandlerFunc(h.cancelJob)))
 	h.perLanguage(pageKindCorpus, h.corpusConcordancePage)
@@ -428,6 +440,7 @@ func (h *Handler) user(next http.Handler) http.Handler {
 		if view != nil {
 			view.due = dueRead{load: h.studyDueLoader(u.ID), now: h.now()}
 			view.status = statusRead{load: h.studyStatusLoader(u.ID)}
+			view.activity = activityRead{preparing: h.booksInPreparationLoader(u.ID), attention: h.booksNeedingAttentionLoader(u.ID)}
 			r = r.WithContext(context.WithValue(r.Context(), shellViewContextKey{}, view))
 		}
 		next.ServeHTTP(w, r)

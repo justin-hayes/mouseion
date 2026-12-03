@@ -14,17 +14,17 @@
 .library-book__position,
 .library-book__greek {
   display: block;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 
 .library-book__greek {
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
 }
 
 .library-book__provenance {
   display: inline-block;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   overflow-wrap: anywhere;
 }
@@ -32,5 +32,650 @@
 @media (max-width: 40rem) {
   .library-search__controls {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+/* Reading (Lesepult): the page title with its collection, then each Reading
+   section as one card whose header strip names the section and its count, and
+   one row per Book: cover and identity, Reading status and how far it is read,
+   coverage or evidence, and the actions menu. */
+body.reading-list-shell .library-masthead {
+  gap: var(--space-2) 14px;
+  margin-bottom: var(--space-8);
+}
+
+body.reading-list-shell .library-masthead h1 {
+  font-family: var(--font-serif);
+  font-size: clamp(1.75rem, 4vw, 2.125rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+body.reading-list-shell .library-language-context {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+body.reading-list-shell #primary-goal-section {
+  margin-bottom: var(--space-10);
+}
+
+body.reading-list-shell .library-search__controls :is(input, button) {
+  min-height: 46px;
+  border-radius: var(--radius-md);
+}
+
+.library-section {
+  margin-top: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+#library-results .library-section__heading {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: var(--space-3) var(--space-6);
+  color: var(--muted);
+  background: var(--subtle);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.library-books > .library-book {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4) 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 18px var(--space-6);
+}
+
+.library-books > .library-book + .library-book {
+  border-top: 1px solid var(--line);
+}
+
+.library-book__identity-link {
+  display: flex;
+  flex: 3 1 17.5rem;
+  gap: var(--space-4);
+  align-items: flex-start;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.library-book__identity-link .book-cover-media {
+  flex: 0 0 52px;
+  width: 52px;
+  max-width: 52px;
+  box-shadow: var(--shadow-cover);
+}
+
+.library-book__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.library-book__identity-link .bibliographic-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.library-book__author {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.library-book__state {
+  display: flex;
+  flex: 1 1 8.75rem;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.library-book__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 12rem;
+}
+
+.library-book__reading-position {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.library-book__reading-position strong {
+  color: var(--ink);
+}
+
+.library-book__notes {
+  display: flex;
+  flex: 2 1 13.75rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.library-book__notes p {
+  margin: 0;
+  max-width: 40ch;
+  overflow-wrap: anywhere;
+}
+
+.library-book__notes > form {
+  min-width: 0;
+  margin: 0;
+}
+
+.library-book__notes :is(button, .btn) {
+  border-radius: var(--radius-md);
+}
+
+.library-book__mature {
+  color: var(--mature);
+}
+
+.library-book__in-study {
+  color: var(--in-study-text);
+}
+
+.library-book__actions {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
+@media (max-width: 40rem) {
+  body.reading-list-shell .library-masthead {
+    margin-bottom: var(--space-4);
+  }
+
+  .library-books > .library-book {
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+
+  #library-results .library-section__heading {
+    padding-inline: var(--space-4);
+  }
+
+  .library-book__identity-link {
+    flex-basis: 100%;
+  }
+
+  .library-book__state,
+  .library-book__notes {
+    flex-basis: 100%;
+  }
+}
+
+/* Book states on Reading (doc/design/redesign/designs/ReadingAttention.dc.html):
+   the "Needs your attention" card, the calm updates notice, and the "Your
+   books" heading with its segmented filter. */
+.reading-attention {
+  margin-bottom: var(--space-6);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.reading-attention__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--line);
+  padding: 20px 26px;
+}
+
+.reading-attention__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reading-attention__heading h2,
+.reading-books__heading {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.reading-attention__summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.reading-attention__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attention-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: 14px 26px;
+}
+
+.attention-row + .attention-row {
+  border-top: 1px solid var(--line);
+}
+
+.attention-row__pill {
+  display: flex;
+  flex: 0 0 6rem;
+}
+
+.attention-row__pill .status-pill {
+  justify-content: center;
+  width: 100%;
+}
+
+.attention-row__text {
+  display: flex;
+  flex: 1 1 22.5rem;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.attention-row__identity,
+.attention-row__message {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.attention-row__title {
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.attention-row__title:hover,
+.attention-row__title:focus-visible {
+  color: var(--ink-blue);
+  text-decoration: underline;
+}
+
+.attention-row__state {
+  color: var(--muted);
+}
+
+.attention-row__message {
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+
+.attention-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.attention-row__actions form {
+  margin: 0;
+}
+
+:is(a, button).attention-row__quiet,
+:is(a, button).attention-row__quiet:hover:not(:disabled) {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.reading-notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+}
+
+/* The artboard's notice fill (#F4F7FC) and border (#D5DFEF) have no tokens;
+ * the blue tint and a mix of the soft blue into it are the nearest. */
+.reading-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--space-3);
+  padding: var(--space-3) 18px;
+  background: var(--surface);
+  font-size: 0.875rem;
+}
+
+.reading-notice--update {
+  border-color: color-mix(in srgb, var(--blue-soft) 50%, var(--blue-tint));
+  background: var(--blue-tint);
+}
+
+.reading-notice__icon {
+  flex: 0 0 auto;
+  color: var(--ink-blue);
+}
+
+.reading-notice__text {
+  flex: 1 1 18.75rem;
+  margin: 0;
+  color: var(--ink);
+}
+
+.reading-notice__text strong {
+  font-weight: 600;
+}
+
+.reading-notice__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.reading-books__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+/* Segmented control: one link per filter, the current one raised. The
+ * artboard's 36 px segments grow to the 44 px touch target. */
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  border-radius: var(--radius-md);
+  padding: 3px;
+  background: var(--fill);
+}
+
+.segmented__option {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  padding: 0 14px;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.segmented__option:hover {
+  text-decoration: underline;
+}
+
+.segmented__option[aria-current="page"] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent);
+  font-weight: 600;
+}
+
+@media (max-width: 40rem) {
+  .reading-attention__head,
+  .attention-row {
+    padding-inline: var(--space-4);
+  }
+}
+
+/* Onboarding: the new-user checklist that stands in for an empty Reading page. */
+.onboarding {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-block: var(--space-8) var(--space-10);
+}
+
+.onboarding__intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 45rem;
+}
+
+.onboarding__intro p,
+.onboarding__intro h1 {
+  margin: 0;
+}
+
+.onboarding__eyebrow {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.onboarding__intro h1 {
+  font-family: var(--font-serif);
+  font-size: clamp(1.875rem, 4.5vw, 2.75rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+}
+
+.onboarding__lead {
+  color: var(--text-2);
+  font-size: 1.0625rem;
+}
+
+.onboarding__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+
+.onboarding__steps {
+  display: flex;
+  flex: 999 1 37.5rem;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboarding-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6) 28px;
+  background: var(--surface);
+}
+
+.onboarding-step--current {
+  border-color: var(--blue-soft);
+}
+
+.onboarding-step--locked {
+  background: var(--subtle);
+}
+
+.onboarding-step__badge {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1.5px solid var(--field-line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.onboarding-step--current .onboarding-step__badge {
+  border-color: var(--ink-blue);
+  background: var(--ink-blue);
+  color: var(--ground);
+}
+
+.onboarding-step--done .onboarding-step__badge {
+  border-color: var(--mature);
+  background: var(--mature);
+  color: var(--ground);
+}
+
+.onboarding-step--locked .onboarding-step__badge {
+  border-color: var(--line);
+  background: var(--subtle);
+}
+
+.onboarding-step__content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.onboarding-step__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.onboarding-step__head h2,
+.onboarding-step__content p {
+  margin: 0;
+}
+
+.onboarding-step__head h2 {
+  font-family: var(--font-serif);
+  font-size: 1.3125rem;
+  font-weight: 600;
+}
+
+.onboarding-step__content p {
+  color: var(--text-2);
+}
+
+.onboarding-step__tag {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.onboarding-step--done .onboarding-step__tag {
+  color: var(--mature);
+}
+
+.onboarding-step__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.onboarding-step__actions .button {
+  min-height: 46px;
+}
+
+.onboarding__how {
+  display: flex;
+  flex: 1 1 20rem;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  padding: var(--space-8) 28px;
+  background: var(--focus);
+  color: var(--on-focus);
+}
+
+.onboarding__how h2 {
+  margin: 0;
+  color: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.onboarding__how ol {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboarding__how li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: var(--space-3);
+}
+
+.onboarding__how-number {
+  color: var(--on-focus-accent);
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.onboarding__how-note {
+  margin: 0;
+  border-top: 1px solid var(--on-focus-accent);
+  padding-top: 18px;
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 40rem) {
+  .onboarding {
+    gap: var(--space-6);
+    padding-block: var(--space-4) var(--space-6);
+  }
+
+  .onboarding-step {
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+
+  .onboarding-step__actions .button {
+    flex: 1 1 100%;
+  }
+
+  .onboarding__how {
+    padding: var(--space-6) var(--space-4);
   }
 }

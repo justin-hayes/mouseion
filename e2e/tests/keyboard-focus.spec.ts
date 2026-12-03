@@ -70,6 +70,9 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     }
     await page.keyboard.press('Tab');
     await expect(page.getByLabel('Study language')).toBeFocused();
+    // The fixture's running analysis shows the activity pill after the language.
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: /^Background activity:/ })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('.site-header__account summary')).toBeFocused();
     const focusStyle = await page.evaluate(() => {
@@ -91,6 +94,8 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     }
     await page.keyboard.press('Tab');
     await expect(page.getByLabel('Study language')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: /^Background activity:/ })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('.site-header__account summary')).toBeFocused();
   });
@@ -118,7 +123,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     await expect(page.getByRole('status').first()).toContainText('Journey updated');
     // The pinned Current reading precedes the To Read list.
     expect(await goalHeading.evaluate((node) => node.compareDocumentPosition(document.querySelector('#library-results')!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
-    // Real Tab order in the hero: the title link, Open Book, then Boost.
+    // Real Tab order in the hero: the title link, Book details, then Boost.
     // The cover link is aria-hidden and stays out of the tab order.
     const titleLink = page.locator('.current-hero__title a');
     await titleLink.focus();
@@ -133,7 +138,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
       await page.keyboard.press('Tab');
       order.push(await focused());
     }
-    expect(order).toEqual(['Open Book', 'Boost']);
+    expect(order).toEqual(['Book details', 'Boost']);
     await expect(page.locator('.current-hero__cover a')).toHaveAttribute('tabindex', '-1');
   });
 
@@ -163,27 +168,27 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     const switcher = page.getByLabel('Study language');
     if (await switcher.inputValue() !== 'de') await switcher.selectOption('de');
     await expect(page.locator('#library-page-title')).toHaveText('Reading');
-    await page.goto('/jobs');
-    const region = page.getByRole('region', { name: 'Book preparations' });
+    await page.goto('/activity');
+    const card = page.locator('#activity-book-fixture-book');
+    await card.getByText('Technical details', { exact: true }).click();
+    const region = card.getByRole('region', { name: 'Jobs for Der lange Weg nach Hause' });
     await expect(region).toHaveAttribute('tabindex', '0');
-    await expect(region).toHaveAttribute('aria-label', 'Book preparations');
     await region.focus();
     await expect(region).toBeFocused();
   });
 
   test('failed analysis exposes keyboard-operable recovery and intentional error focus pattern', async ({ page }) => {
     await signIn(page);
-    await page.goto('/jobs/43');
-    const error = page.getByRole('alert').filter({ hasText: 'Analysis needs attention' });
-    await expect(error).toBeVisible();
-    const retry = page.getByRole('button', { name: 'Retry analysis' });
-    await expect(retry).toHaveClass(/\bbutton\b/);
+    await page.goto('/activity');
+    const card = page.locator('#activity-book-fixture-failed');
+    await expect(card.locator('.status-pill')).toHaveText('Failed');
+    const retry = card.getByRole('button', { name: 'Retry analysis' });
     await expect(retry.locator('xpath=ancestor::form')).toHaveAttribute('method', 'post');
-    await expect(retry.locator('xpath=ancestor::form')).toHaveAttribute('action', '/jobs/43/retry');
+    await expect(retry.locator('xpath=ancestor::form')).toHaveAttribute('action', '/reading/books/fixture-failed/reanalyze');
     await expect(retry).toBeVisible();
     await retry.focus();
     await expect(retry).toBeFocused();
     await retry.press('Enter');
-    await expect(page).toHaveURL(/\/jobs\/43\?message=/);
+    await expect(page).toHaveURL(/\/activity\?message=/);
   });
 });

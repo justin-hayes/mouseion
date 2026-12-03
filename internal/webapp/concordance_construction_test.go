@@ -219,7 +219,7 @@ func TestConcordanceParallelsPageHeadsEachTierOnceAndReusesTheExtract(t *testing
 	tiers := regexp.MustCompile(`<h3 class="concordance-tier" id="concordance-tier-([a-z_]+)">([^<]+)</h3>`).FindAllStringSubmatch(body, -1)
 	require.Len(t, tiers, 3)
 	assert.Equal(t, []string{"This Book", "This author", "Other authors"}, []string{tiers[0][2], tiers[1][2], tiers[2][2]})
-	assert.Contains(t, body, `<h2 id="concordance-summary" tabindex="-1">Parallels of Genitive absolute</h2>`)
+	assert.Contains(t, body, `<h2 id="concordance-summary" class="corpus-lemma__heading" tabindex="-1">Parallels of Genitive absolute</h2>`)
 	assert.Equal(t, 6, strings.Count(body, `<li class="concordance-result">`))
 	assert.Contains(t, body, `<div class="concordance-construction">`)
 	assert.Contains(t, body, `<p class="sr-only">Words: λέγει … ἄνδρας καλούς</p>`)

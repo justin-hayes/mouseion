@@ -128,7 +128,25 @@ func analysisJobFromRow(row sqlcgen.ListAnalysisJobsRow) domain.AnalysisJob {
 		FailureCode: domain.BookPreparationCode(row.FailureCode),
 		Progress:    row.Progress,
 		CreatedAt:   row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		Attempt:    row.Attempt,
+		FinishedAt: analysisJobFinishedAt(domain.JobLifecycleForRiverState(row.AnalysisState), row.AttemptFinalizedAt, row.RunCompletedAt),
 	}
+}
+
+// analysisJobFinishedAt is when a settled analysis job finished: its latest
+// attempt's finalization, else the run's completion. A queued or running job
+// has not finished.
+func analysisJobFinishedAt(lifecycle domain.JobLifecycleState, attemptFinalizedAt, runCompletedAt pgtype.Timestamptz) *time.Time {
+	if lifecycle.Active() {
+		return nil
+	}
+	for _, at := range []pgtype.Timestamptz{attemptFinalizedAt, runCompletedAt} {
+		if at.Valid {
+			finished := at.Time
+			return &finished
+		}
+	}
+	return nil
 }
 
 func curatedSentenceFromFields(id, ownerID, exampleSentenceID, language, canonicalLemma, upos, notes string, createdAt time.Time) domain.CuratedSentence {

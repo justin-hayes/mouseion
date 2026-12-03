@@ -41,10 +41,10 @@ func TestMyBooksPageShowsEverySectionInOrder(t *testing.T) {
 
 	for _, want := range []string{
 		`id="library-results"`, `data-focus-id="library-results"`,
-		`id="reading-started"`, `Started (1)`,
-		`id="reading-on-hold"`, `On hold (1)`,
-		`id="reading-to-read"`, `To Read (1)`,
-		`id="reading-read"`, `Read (1)`,
+		`id="reading-started"`, `>Started <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`,
+		`id="reading-on-hold"`, `>On hold <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`,
+		`id="reading-to-read"`, `>To Read <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`,
+		`id="reading-read"`, `>Read <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`,
 		`href="/books/started"`, `href="/books/on-hold"`,
 	} {
 		assert.Contains(t, html, want, "browse markup missing %q: %s", want, html)
@@ -101,16 +101,17 @@ func TestMyBooksBrowseNoMatchStatesPreserveTheRightFilters(t *testing.T) {
 			for _, want := range tc.wants {
 				assert.Contains(t, html, want, "no-match markup missing %q: %s", want, html)
 			}
-			assert.Equal(t, 1, strings.Count(html, `role="status"`), "no-match state should have one scoped live region: %s", html)
+			main := html[strings.Index(html, `<main`):strings.Index(html, `</main>`)]
+			assert.Equal(t, 1, strings.Count(main, `role="status"`), "no-match state should have one scoped live region: %s", html)
 		})
 	}
 }
 
 // A GET form submit replaces its action's query string with the fields it
-// carries, so the needs-action filter and sort travel as hidden fields.
+// carries, so the segmented filter and sort travel as hidden fields.
 func TestMyBooksSearchFormCarriesFiltersWithoutJavaScript(t *testing.T) {
 	t.Parallel()
-	state := MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 2, NeedsAction: true, MostReadable: true}
+	state := MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 2, Filter: myBooksFilterNeedsAction, MostReadable: true}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", state).Render(context.Background(), &output))
 	html := output.String()
@@ -119,7 +120,7 @@ func TestMyBooksSearchFormCarriesFiltersWithoutJavaScript(t *testing.T) {
 	form := html[start : start+strings.Index(html[start:], "</form>")]
 	assert.Contains(t, form, `action="/de/reading"`)
 	assert.Contains(t, form, `hx-get="/de/reading"`)
-	assert.Contains(t, form, `<input type="hidden" name="needs" value="action">`)
+	assert.Contains(t, form, `<input type="hidden" name="filter" value="needs-action">`)
 	assert.Contains(t, form, `<input type="hidden" name="sort" value="readable">`)
 	assert.NotContains(t, form, `name="disposition"`)
 	assert.NotContains(t, form, `name="history"`)
@@ -130,13 +131,14 @@ func TestMyBooksBrowseRequestKeepsOnlySearchAndFilters(t *testing.T) {
 	request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: "q=+title+&language=de&page=-4&disposition=to_read&history=read"})
 	require.True(t, ok)
 	assert.Equal(t, "title", request.query)
-	assert.False(t, request.needsAction)
+	assert.Equal(t, myBooksFilterAll, request.filter)
 	assert.False(t, request.mostReadable)
 
 	request, ok = parseMyBooksBrowseRequest(&url.URL{RawQuery: "q=title&needs=action&sort=readable"})
 	require.True(t, ok)
 	assert.Equal(t, "title", request.query)
-	assert.True(t, request.needsAction)
+	assert.Equal(t, myBooksFilterNeedsAction, request.filter)
+	assert.True(t, request.legacyNeeds)
 	assert.True(t, request.mostReadable)
 
 	for _, raw := range []string{"needs=invalid", "sort=invalid"} {

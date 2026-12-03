@@ -15,11 +15,11 @@ test.describe('Study discards', () => {
     await expect(page.locator('#study-discards-empty')).toContainText('Nothing is discarded');
 
     await page.goto('/de/study');
-    const take = page.getByRole('button', { name: 'Take these words' });
+    const take = page.getByRole('button', { name: 'Learn these words' });
     if (await take.count()) await take.click();
     await page.getByRole('button', { name: 'Show answer' }).click();
     const discard = page.locator('#study-discard');
-    const label = (await discard.innerText()).replace(/^Discard /, '').replace(/ everywhere$/, '');
+    const label = (await discard.innerText()).replace(/^Never study /, '').replace(/\s*everywhere$/, '');
     await discard.click();
 
     await page.goto('/de/corpus');

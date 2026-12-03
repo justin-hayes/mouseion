@@ -62,12 +62,12 @@ Owned by [ADR 0135](../adr/0135-study-reports.md).
 | **Mark as previously read** | The Reading form of **I've read this**. It appears only on an unstarted To Read Book and moves that Book to Read. | Mark as read, complete book |
 | **Move to To Read** (retired) | Retired by ADR 0153 with the stored disposition. Add (a Calibre push or Catalog **Add**) creates or restores the Book as To Read; Read again is gone. | Start analysis, import and analyze, add to queue |
 | **Catalog connection** (retired, ADR 0147) | A learner-owned OPDS endpoint and credentials. Retired: the app no longer creates, manages, syncs or reads connections, and their data is deleted. Do not use it in new copy. | Global catalog, admin catalog |
-| **Catalog sync** (retired, ADR 0147) | The periodic reconciliation that maintained each OPDS connection's Catalog index. Retired with the connections: no job runs it and `/jobs` no longer lists it. | Import all books, mirror, admin sync |
+| **Catalog sync** (retired, ADR 0147) | The periodic reconciliation that maintained each OPDS connection's Catalog index. Retired with the connections: no job runs it and Activity does not list it. | Import all books, mirror, admin sync |
 | **Catalog entry** | One entry of the built-in Classical catalog. It is browsable and addable but is not a Book until the learner chooses it. (An entry of a retired OPDS connection's Catalog index is retired with it, ADR 0147.) | Imported book, synced Book |
 | **Metadata-only Book** | A Book with active Reading membership and no validated EPUB source snapshot yet, such as a Classical Book awaiting preparation or a retired catalog Book that was never pushed. | Imported book, acquired book, placeholder source |
 | **Lazy content acquisition** | Fetch or import and validate EPUB content only after the learner expresses intent to use a metadata-only Book. A Calibre push or Catalog **Add** triggers acquisition and analysis; restoring a removed Book reuses its work. A never-pushed catalog Book is not fetched: it asks to be pushed from Calibre. | Sync download, automatic analysis |
-| **Book preparation** | The durable work that makes a To Read Book readable. It has two kinds, **Classical preparation** and **EPUB preparation** (acquire, then analyze), and `/jobs` shows every preparation job in one Book preparations table: kind, Book, status, stage, code where one exists, progress where known, and created. An EPUB preparation appears as its acquisition row and its analysis row. | Download job, import, processing |
-| **Queued / Running / Completed / Failed / Cancelled** | The one lifecycle vocabulary every `/jobs` row uses, for Book preparations. | Processing, Syncing on `/jobs`, done |
+| **Book preparation** | The durable work that makes a To Read Book readable. It has two kinds, **Classical preparation** and **EPUB preparation** (acquire, then analyze), and **Activity** (`/activity`) shows every preparation job grouped by Book: in learner words on its timeline, and in its Technical details table with kind, status, stage, code where one exists, attempt, and created and finished times in UTC. An EPUB preparation appears as its acquisition row and its analysis row. | Download job, import, processing |
+| **Queued / Running / Completed / Failed / Cancelled** | The one lifecycle vocabulary every row of Activity's Technical details uses, for Book preparations. | Processing, Syncing, done |
 | **Book** | The learner-facing bibliographic object, led by title and author and qualified by edition when evidence depends on it. | Source, corpus, artifact when referring to the book |
 | **Book cover** | The optional catalog-supplied image representing a Book. It may lead visually in Reading and support identity on the Book detail page, but title and author remain visible and authoritative. | Cover art, thumbnail when referring to the metadata |
 | **Title plate** | The image Mouseion composes from a text's own title, Greek title and author where no Book cover exists, such as for every Classical Reading unit. Presentation only: never retained, never supplied by a catalog. | Generated cover, placeholder cover, title initial |
@@ -98,7 +98,7 @@ My Books** or **Add to library**.
 Use **job** only for operational history or implementation-facing detail. A
 Book's learner-facing state may be **ready to analyze**, **analysis queued**,
 **analysis running**, **analysis result ready**, **stale**, or **unavailable**
-even when backend state is expressed differently. **Book preparations** is the operational table on `GET /jobs`, not
+even when backend state is expressed differently. **Activity** (`GET /activity`) holds the operational record, not
 a learner-facing Book-page section; a failed preparation row states the same
 stage and code Reading explains for that Book. Run-specific analysis URLs
 remain only as compatibility redirects to Reading.

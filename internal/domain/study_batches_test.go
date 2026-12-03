@@ -299,3 +299,39 @@ func TestStudyBatchesLeftAfterSwitchingBackToAcquiringKeepsTheEarlierLedger(t *t
 	assert.Zero(t, StudyBatchesLeft(ledger, StudyStatusMaintaining, 0))
 	assert.Equal(t, 1, StudyBatchesLeft(ledger, StudyStatusAcquiring, 0))
 }
+
+func TestStudyCurrentBatchIsTheLatestBatchTakenToday(t *testing.T) {
+	now := berlin(11, 26, 12, 0)
+	first, second := berlin(11, 26, 9, 0), berlin(11, 26, 11, 0)
+	answered := untouched("beta", second)
+	answered.Memory.Reps = 1
+	held := untouched("held", second)
+	held.Held = true
+	all := []StudyProgress{
+		untouched("yesterday", berlin(11, 25, 9, 0)),
+		untouched("first", first),
+		untouched("gamma", second),
+		answered,
+		held,
+	}
+
+	batch := StudyCurrentBatch(all, now)
+	require.Len(t, batch, 2, "only the latest take of today, without the held word")
+	assert.Equal(t, []string{"beta", "gamma"}, []string{batch[0].CanonicalLemma, batch[1].CanonicalLemma})
+	assert.Empty(t, StudyCurrentBatch([]StudyProgress{untouched("yesterday", berlin(11, 25, 9, 0))}, now), "no batch was taken today")
+}
+
+func TestStudyBatchCompletedByIsTheLastUnansweredWord(t *testing.T) {
+	now := berlin(11, 26, 12, 0)
+	taken := berlin(11, 26, 11, 0)
+	answered, last, other := untouched("answered", taken), untouched("last", taken), untouched("other", taken)
+	answered.ID, last.ID, other.ID = "p-answered", "p-last", "p-other"
+	answered.Memory.Reps = 1
+
+	assert.False(t, StudyBatchCompletedBy([]StudyProgress{answered, last, other}, "p-last", now), "another word is still unanswered")
+	other.Memory.Reps = 1
+	all := []StudyProgress{answered, last, other}
+	assert.True(t, StudyBatchCompletedBy(all, "p-last", now))
+	assert.False(t, StudyBatchCompletedBy(all, "p-answered", now), "a repeat of an answered word completes nothing")
+	assert.False(t, StudyBatchCompletedBy(all, "p-missing", now), "a word outside the batch completes nothing")
+}

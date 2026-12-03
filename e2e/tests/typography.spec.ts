@@ -9,8 +9,8 @@ test('locally served fonts shape Latin and Greek text on the sign-in page', asyn
   await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByLabel('Username')).toBeVisible();
-  await page.locator('main').evaluate((main) => {
-    main.insertAdjacentHTML('beforeend', '<p id="font-proof" class="reading-text">Für Donaudampfschifffahrtsgesellschaftskapitän; città; συνταγματολόγος — Αθήνα, ΐ and Ϊ.</p>');
+  await page.locator('body').evaluate((body) => {
+    body.insertAdjacentHTML('beforeend', '<p id="font-proof" class="reading-text">Für Donaudampfschifffahrtsgesellschaftskapitän; città; συνταγματολόγος — Αθήνα, ΐ and Ϊ.</p>');
   });
 
   const proof = await page.locator('#font-proof').evaluate(async (element) => {
@@ -47,7 +47,9 @@ test('loads the Greek Extended subset only when a page contains polytonic Greek'
   await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  expect(fontRequests.some((url) => url.includes('greek-ext'))).toBe(false);
+  // The header's italic sub-mark Μουσεῖον is the only polytonic Greek on the
+  // sign-in page, so only the italic Greek Extended subset loads.
+  expect(fontRequests.some((url) => url.includes('literata-greek-ext-opsz-normal'))).toBe(false);
 
   const polytonic = 'ὅτι μὲν ὑμεῖς, ὦ ἄνδρες Ἀθηναῖοι, πεπόνθατε ὑπὸ τῶν ἐμῶν κατηγόρων· ᾳ ῃ ῳ';
   await page.locator('main').evaluate((main, sample) => {
@@ -131,8 +133,10 @@ test('loads self-hosted Literata italic only for italic Book labels', async ({ p
   });
   await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
   expect(fontRequests.every(url => url.startsWith(new URL('/static/vendor/fonts/', page.url()).origin))).toBe(true);
-  expect(fontRequests.some(url => url.includes('-italic.woff2'))).toBe(false);
+  // The header's Greek sub-mark is italic, so only the Greek italic subsets load.
+  expect(fontRequests.filter(url => url.includes('-italic.woff2')).every(url => /literata-greek(-ext)?-opsz-italic/.test(url))).toBe(true);
   expect(await page.locator('link[rel="preload"][href*="italic"]').count()).toBe(0);
 
   await page.getByLabel('Username').fill('fixture-learner');
@@ -148,15 +152,15 @@ test('loads self-hosted Literata italic only for italic Book labels', async ({ p
   });
   expect(face.style).toBe('italic');
   expect(face.loaded).toBe(true);
-  expect(fontRequests.some(url => url.includes('-italic.woff2'))).toBe(true);
+  expect(fontRequests.some(url => url.includes('literata-latin-opsz-italic.woff2'))).toBe(true);
   expect(fontRequests.every(url => url.startsWith(new URL('/static/vendor/fonts/', page.url()).origin))).toBe(true);
 });
 
 test('sign-in and Greek text remain visible and usable when local font requests fail', async ({ page }) => {
   await page.route('**/*.woff2', (route) => route.abort());
   await page.goto('/login');
-  await page.locator('main').evaluate((main) => {
-    main.insertAdjacentHTML('beforeend', '<p id="fallback-proof" class="reading-text">Für Donaudampfschifffahrtsgesellschaftskapitän; città; συνταγματολόγος — Αθήνα, ΐ and Ϊ.</p>');
+  await page.locator('body').evaluate((body) => {
+    body.insertAdjacentHTML('beforeend', '<p id="fallback-proof" class="reading-text">Für Donaudampfschifffahrtsgesellschaftskapitän; città; συνταγματολόγος — Αθήνα, ΐ and Ϊ.</p>');
   });
 
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();

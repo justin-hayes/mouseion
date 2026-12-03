@@ -145,6 +145,52 @@ func studyIntroducedBefore(a, b StudyProgress) bool {
 	return a.LexicalDiscriminator < b.LexicalDiscriminator
 }
 
+// StudyCurrentBatch returns the words of the latest New-word batch taken on the
+// current Study day, in introduction order. A batch's words are introduced
+// together, so they share the take's introduction time. A withdrawn or held
+// word is left out: it has no card to answer. The batch is empty when none was
+// taken on the current Study day.
+func StudyCurrentBatch(progress []StudyProgress, now time.Time) []StudyProgress {
+	start := StudyDayStart(now)
+	var latest time.Time
+	for _, item := range progress {
+		if !item.IntroducedAt.Before(start) && item.IntroducedAt.After(latest) {
+			latest = item.IntroducedAt
+		}
+	}
+	if latest.IsZero() {
+		return nil
+	}
+	var batch []StudyProgress
+	for _, item := range progress {
+		if item.IntroducedAt.Equal(latest) && !item.Withdrawn && !item.Held {
+			batch = append(batch, item)
+		}
+	}
+	sort.SliceStable(batch, func(i, j int) bool { return studyIntroducedBefore(batch[i], batch[j]) })
+	return batch
+}
+
+// StudyBatchCompletedBy reports whether answering the word completes the current
+// batch: the word is in it and not yet answered, and every other word of the
+// batch is.
+func StudyBatchCompletedBy(progress []StudyProgress, progressID string, now time.Time) bool {
+	batch := StudyCurrentBatch(progress, now)
+	found := false
+	for _, item := range batch {
+		switch {
+		case item.ID == progressID:
+			if item.Graded() {
+				return false
+			}
+			found = true
+		case !item.Graded():
+			return false
+		}
+	}
+	return found
+}
+
 // StudyBatchIsShort reports whether a batch holds fewer words than a full
 // batch while more words are still being prepared, so Today says why.
 func StudyBatchIsShort(batch []StudyBatchItem, preparing int) bool {

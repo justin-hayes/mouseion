@@ -22,7 +22,7 @@ body:is(.reading-shell, .reading-list-shell) #primary-goal-section {
 }
 
 body:is(.reading-shell, .reading-list-shell) .journey-goal {
-  color: var(--mouseion-color-text);
+  color: var(--ink);
 }
 
 body:is(.reading-shell, .reading-list-shell) .journey-book__identity,
@@ -63,10 +63,10 @@ body.reading-shell form.focused-deck-form {
   display: grid;
   gap: var(--mouseion-space-4);
   max-width: var(--mouseion-width-form);
-  border: 1px solid var(--mouseion-color-border);
-  border-top: var(--mouseion-space-1) solid var(--mouseion-color-accent);
+  border: 1px solid var(--line);
+  border-top: var(--mouseion-space-1) solid var(--ink-blue);
   padding: var(--mouseion-space-5);
-  background: var(--mouseion-color-surface-raised);
+  background: var(--surface);
 }
 
 body:is(.reading-shell, .reading-list-shell) .focused-deck-form > :last-child {
@@ -188,7 +188,7 @@ body.reading-shell .scope-unit label > :not(input) {
 	min-width: 0;
   margin: 0;
   border: 0;
-  border-bottom: 1px solid var(--mouseion-color-border);
+  border-bottom: 1px solid var(--line);
   border-radius: 0;
   padding: var(--mouseion-space-5) var(--mouseion-space-4);
   background: transparent;
@@ -206,7 +206,7 @@ body.reading-shell .scope-unit label > :not(input) {
 }
 
 .journey-list > li + li {
-  border-top: 1px solid var(--mouseion-color-border);
+  border-top: 1px solid var(--line);
 }
 
 /* At thumbnail size the adjacent title identifies a missing cover. */
@@ -234,14 +234,14 @@ body.reading-shell .scope-unit label > :not(input) {
 }
 
 .journey-book--provisional .journey-book__identity-link {
-  color: var(--mouseion-color-text);
+  color: var(--ink);
   text-decoration: none;
 }
 
 .journey-book--provisional .journey-book__identity-link:hover,
 .journey-book--provisional .journey-book__identity-link:focus-visible {
   text-decoration: underline;
-  text-decoration-color: var(--mouseion-color-accent);
+  text-decoration-color: var(--ink-blue);
   text-underline-offset: 0.15em;
 }
 
@@ -253,17 +253,17 @@ body.reading-shell .scope-unit label > :not(input) {
   grid-column: 3;
   grid-row: 1 / span 2;
   align-self: stretch;
-  border-left: 2px solid var(--mouseion-color-surface-quiet);
+  border-left: 2px solid var(--fill);
   padding-left: var(--mouseion-space-4);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   overflow-wrap: anywhere;
 }
 
 .journey-book--provisional .journey-book__margin h4 {
   margin: 0 0 var(--mouseion-space-1);
-  color: var(--mouseion-color-text-muted);
-  font: 550 var(--mouseion-font-size-metadata)/1.4 var(--mouseion-font-application);
+  color: var(--muted);
+  font: 550 var(--mouseion-font-size-metadata)/1.4 var(--font-sans);
   letter-spacing: 0;
 }
 
@@ -300,7 +300,7 @@ body.reading-shell .scope-unit label > :not(input) {
 }
 
 .journey-book h3 {
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
   font-size: clamp(1.3rem, 2.4vw, 1.7rem);
 }
 
@@ -328,7 +328,7 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .journey-book__author {
   margin: calc(var(--mouseion-space-2) * -1) 0 var(--mouseion-space-3);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 
@@ -383,7 +383,7 @@ body.reading-shell .scope-unit label > :not(input) {
   display: flex;
   min-height: 44px;
   align-items: center;
-  color: var(--mouseion-color-accent);
+  color: var(--ink-blue);
   cursor: pointer;
   font-size: var(--mouseion-font-size-metadata);
   font-weight: 550;
@@ -422,7 +422,7 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .journey-book--goal .journey-book__author {
   margin: 0;
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
   font-size: var(--mouseion-font-size-section-title);
   line-height: 1.4;
 }
@@ -448,7 +448,7 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .journey-book__title {
   margin: 0 0 var(--mouseion-space-2);
-  font-family: var(--mouseion-font-reading);
+  font-family: var(--font-serif);
   font-size: clamp(2.4375rem, 4vw, 3.0625rem);
   font-weight: 520;
   letter-spacing: -0.005em;
@@ -458,7 +458,7 @@ body.reading-shell .scope-unit label > :not(input) {
 }
 
 .journey-book--goal .journey-book__title a {
-  color: var(--mouseion-color-text);
+  color: var(--ink);
   text-decoration: none;
   text-decoration-thickness: 0.08em;
   text-underline-offset: 0.12em;
@@ -475,8 +475,8 @@ body.reading-shell .scope-unit label > :not(input) {
   align-items: baseline;
   gap: var(--mouseion-space-1);
   margin: 0 0 var(--mouseion-space-2);
-  color: var(--mouseion-color-text-muted);
-  font-family: var(--mouseion-font-application);
+  color: var(--muted);
+  font-family: var(--font-sans);
   font-size: var(--mouseion-font-size-metadata);
   font-weight: 400;
   line-height: 1.4;
@@ -485,7 +485,7 @@ body.reading-shell .scope-unit label > :not(input) {
 .journey-book--goal .journey-book__evidence {
   grid-column: 3;
   max-width: 18rem;
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
 }
 
@@ -496,7 +496,7 @@ body.reading-shell .scope-unit label > :not(input) {
 /* Apparatus notes are labelled like a definition list, not as page sections. */
 .journey-book--goal .reading-note h2 {
   margin-bottom: var(--mouseion-space-1);
-  color: var(--mouseion-color-text);
+  color: var(--ink);
   font-size: var(--mouseion-font-size-metadata);
   font-weight: 650;
   letter-spacing: 0;
@@ -548,9 +548,9 @@ body.reading-shell .scope-unit label > :not(input) {
   gap: var(--mouseion-space-4);
   padding: var(--mouseion-space-3) var(--mouseion-space-4);
   margin-bottom: var(--mouseion-space-4);
-  border: 1px solid var(--mouseion-color-accent);
+  border: 1px solid var(--ink-blue);
   border-left-width: var(--mouseion-space-1);
-  background: var(--mouseion-color-surface-quiet);
+  background: var(--fill);
 }
 
 .scope-units {
@@ -560,9 +560,9 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .scope-unit {
   margin: 0;
-  border: 1px solid var(--mouseion-color-border);
+  border: 1px solid var(--line);
   border-radius: var(--mouseion-radius);
-  background: var(--mouseion-color-surface-raised);
+  background: var(--surface);
   box-shadow: none;
 }
 
@@ -583,8 +583,6 @@ body.reading-shell .scope-unit label > :not(input) {
 }
 
 .scope-warning {
-  border-left: var(--mouseion-space-1) solid var(--mouseion-color-info);
-  padding-left: var(--mouseion-space-3);
 }
 
 @media (max-width: 40rem) {
@@ -683,7 +681,7 @@ body.reading-shell .scope-unit label > :not(input) {
   grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, 18rem);
   align-items: start;
   gap: var(--mouseion-space-4);
-  border-bottom: 1px solid var(--mouseion-color-border);
+  border-bottom: 1px solid var(--line);
   padding-block: var(--mouseion-space-5);
 }
 
@@ -707,7 +705,7 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .reading-chooser-entry__identity > p {
   margin-bottom: var(--mouseion-space-3);
-  color: var(--mouseion-color-text-muted);
+  color: var(--muted);
 }
 
 .reading-chooser-entry__actions {
@@ -735,10 +733,10 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .reading-chooser-entry__evidence {
   min-width: 0;
-  border-left: 2px solid var(--mouseion-color-border);
+  border-left: 2px solid var(--line);
   padding: var(--mouseion-space-3);
-  background: var(--mouseion-color-surface-quiet);
-  color: var(--mouseion-color-text-muted);
+  background: var(--fill);
+  color: var(--muted);
   font-size: 0.9375rem;
 }
 
@@ -765,7 +763,7 @@ body.reading-shell .scope-unit label > :not(input) {
  * native disclosure on compact ones. */
 .reading-browse {
   margin-block-start: var(--mouseion-space-8);
-  border-block-start: 1px solid var(--mouseion-color-border);
+  border-block-start: 1px solid var(--line);
   padding-block-start: var(--mouseion-space-6);
 }
 
@@ -788,25 +786,33 @@ body.reading-shell .scope-unit label > :not(input) {
   }
 }
 
-/* The Current reading hero: a raised card led by a large cover. Wide, the cover
-   sits left of the Book's identity, coverage and actions; compact, a small
+/* The Current reading hero (Lesepult): a card led by a large cover, then the
+   Book's identity, any action it needs, its Comprehension bar, the actions and
+   the Reading position. Wide, the cover sits left of the rest; compact, a small
    cover sits beside the identity and the rest runs full width below. */
 body:is(.reading-shell, .reading-list-shell) .current-hero {
   display: grid;
-  grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr);
-  gap: var(--mouseion-space-6);
+  grid-template-columns: 196px minmax(0, 1fr);
+  gap: 36px;
   align-items: start;
   min-width: 0;
   margin: 0;
-  border: 1px solid var(--mouseion-color-border);
-  border-radius: var(--mouseion-radius);
-  padding: var(--mouseion-space-6);
-  background: var(--mouseion-color-surface-raised);
-  color: var(--mouseion-color-text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-8);
+  background: var(--surface);
+  color: var(--ink);
 }
 
 body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   color: inherit;
+}
+
+.current-hero__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
 }
 
 .current-hero__cover a {
@@ -814,8 +820,8 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
 }
 
 .current-hero .book-cover-media {
-  border-radius: 2px;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 8px 24px rgb(0 0 0 / 0.14);
+  border-radius: 4px 8px 8px 4px;
+  box-shadow: var(--shadow-cover);
 }
 
 .current-hero .book-cover-media__label {
@@ -828,19 +834,20 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
 
 .current-hero__label {
   margin: 0;
-  color: var(--mouseion-color-text-muted);
-  font-size: var(--mouseion-font-size-metadata);
+  color: var(--muted);
+  font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .current-hero__title {
-  margin: var(--mouseion-space-2) 0 var(--mouseion-space-1);
-  font-family: var(--mouseion-font-reading);
-  font-size: clamp(2rem, 4.5vw, 3.25rem);
-  font-weight: 520;
-  line-height: 1.08;
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -855,127 +862,124 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
 
 .current-hero__original {
   margin: 0;
-  color: var(--mouseion-color-text-muted);
-  font-family: var(--mouseion-font-reading);
-  font-size: var(--mouseion-font-size-section-title);
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
 }
 
-.current-hero__author {
+.current-hero__byline {
   margin: 0;
-  color: var(--mouseion-color-text-muted);
-  font-family: var(--mouseion-font-reading);
-  font-size: var(--mouseion-font-size-section-title);
-  font-style: italic;
+  color: var(--text-2);
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
 }
 
 .current-hero__since {
-  margin: var(--mouseion-space-2) 0 0;
-  color: var(--mouseion-color-text-muted);
-  font-family: var(--mouseion-font-reading);
-  font-size: var(--mouseion-font-size-metadata);
+  color: var(--muted);
+  font-size: 0.9375rem;
   font-style: italic;
 }
 
+/* A status line is the one thing the reader must act on: a tinted note, not a
+   coloured side border. */
 .current-hero__status {
-  margin: var(--mouseion-space-3) 0 0;
-  border-left: 3px solid var(--mouseion-color-warning);
-  padding: var(--mouseion-space-2) var(--mouseion-space-3);
-  background: color-mix(in srgb, var(--mouseion-color-warning) 10%, transparent);
-  font-size: var(--mouseion-font-size-metadata);
+  margin: var(--space-3) 0 0;
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  color: var(--ink);
+  background: var(--in-study-tint);
+  font-size: 0.875rem;
 }
 
 .current-hero__status strong {
-  color: var(--mouseion-color-warning);
+  color: var(--in-study-text);
 }
 
-.current-hero__details {
-  margin-top: var(--mouseion-space-2);
+.current-hero__comprehension {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
 }
 
-.current-hero__coverage {
-  margin-top: var(--mouseion-space-5);
-}
-
-.current-hero__figures {
+.current-hero__comprehension-head {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--mouseion-space-2) var(--mouseion-space-6);
-  margin-bottom: var(--mouseion-space-3);
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
 }
 
-.current-hero__stat {
-  display: grid;
+.current-hero__comprehension-heading {
   margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
-.current-hero__figure {
-  color: var(--mouseion-color-success);
-  font-family: var(--mouseion-font-reading);
-  font-size: var(--mouseion-font-size-hero-stat);
-  font-weight: 500;
-  line-height: 1;
-}
-
-.current-hero__figure--study {
-  color: var(--mouseion-color-accent);
-}
-
-.current-hero__figure--word {
-  color: var(--mouseion-color-text-muted);
-  font-size: calc(var(--mouseion-font-size-hero-stat) * 0.7);
-  font-style: italic;
-}
-
-.current-hero__caption {
-  margin-top: var(--mouseion-space-1);
-  color: var(--mouseion-color-text-muted);
-  font-size: var(--mouseion-font-size-metadata);
+.current-hero__occurrences {
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 .current-hero__detail {
-  margin: var(--mouseion-space-2) 0 0;
-  color: var(--mouseion-color-text-muted);
+  margin: 0;
+  color: var(--muted);
 }
 
-.coverage-bar {
-  display: flex;
-  height: 0.5rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--mouseion-color-surface-quiet);
-}
-
-.coverage-bar__mature {
-  background: var(--mouseion-color-success);
-}
-
-.coverage-bar__study {
-  background: color-mix(in srgb, var(--mouseion-color-accent) 55%, transparent);
+.current-hero__boosts {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
 }
 
 .current-hero__actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: start;
-  gap: var(--mouseion-space-3) var(--mouseion-space-4);
-  margin-top: var(--mouseion-space-5);
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: 14px;
 }
 
-.current-hero__boosts {
-  margin: var(--mouseion-space-3) 0 0;
-  padding: 0;
-  list-style: none;
-  color: var(--mouseion-color-text-muted);
+.current-hero__actions form {
+  margin: 0;
+}
+
+body:is(.reading-shell, .reading-list-shell) .current-hero__actions :is(a.button, button.button--outline) {
+  gap: var(--space-2);
+  min-height: 46px;
+  border-radius: var(--radius-md);
+  padding: 0 22px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+body:is(.reading-shell, .reading-list-shell) .current-hero__actions button.button--outline {
+  padding-inline: 20px;
+}
+
+.current-hero__boost-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 .current-hero__position {
-  margin-top: var(--mouseion-space-5);
   min-width: 0;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  color: var(--text-2);
+  font-size: 0.875rem;
 }
 
 .current-hero__position-heading {
   margin: 0;
-  font-size: var(--mouseion-font-size-metadata);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 @media (max-width: 40rem) {
@@ -983,8 +987,8 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
     /* The cover yields at the narrowest widths, where enlarged text would
        otherwise leave no room beside it. */
     grid-template-columns: min(6.5rem, 28vw) minmax(0, 1fr);
-    gap: var(--mouseion-space-2) var(--mouseion-space-4);
-    padding: var(--mouseion-space-4);
+    gap: var(--space-2) var(--space-4);
+    padding: var(--space-4);
   }
 
   .current-hero__body {
@@ -996,41 +1000,53 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   }
 
   .current-hero__cover {
-    grid-row: 1 / span 5;
+    grid-row: 1 / span 4;
   }
 
-  .current-hero__body > :is(.current-hero__label, .current-hero__title, .current-hero__original, .current-hero__author, .current-hero__since) {
+  .current-hero__body > :is(.current-hero__label, .current-hero__title, .current-hero__original, .current-hero__byline) {
     grid-column: 2;
   }
 
   .current-hero__title {
-    margin-top: 0;
     font-size: 1.625rem;
   }
 
-  .current-hero__author {
+  .current-hero__byline {
     font-size: 1rem;
   }
 
-  .current-hero__coverage {
-    margin-top: var(--mouseion-space-3);
-  }
-
-  body:is(.reading-shell, .reading-list-shell) .current-hero {
-    --mouseion-font-size-hero-stat: 1.75rem;
-  }
-
-  .current-hero__figures {
-    column-gap: var(--mouseion-space-6);
-    margin-bottom: var(--mouseion-space-2);
-  }
-
-  .current-hero__detail {
-    margin-top: var(--mouseion-space-1);
+  .current-hero .comprehension-figures__figure {
+    font-size: 1.375rem;
   }
 
   .current-hero .title-plate__title {
     font-size: 0.8125rem;
+  }
+
+  /* Book details and Boost share the row at full width, two to one
+     (ReadingMobile); the hint spans it. Book details alone fills it. */
+  .current-hero__actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2) 10px;
+  }
+
+  .current-hero__actions:has(> form) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+
+  .current-hero__actions > a.button,
+  .current-hero__actions > form > button {
+    width: 100%;
+  }
+
+  body:is(.reading-shell, .reading-list-shell) .current-hero__actions :is(a.button, button.button--outline) {
+    min-height: 48px;
+    padding-inline: var(--space-2);
+  }
+
+  .current-hero__boost-hint {
+    grid-column: 1 / -1;
   }
 }
 
@@ -1049,5 +1065,5 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   margin: 0 0 var(--mouseion-space-1);
   overflow-wrap: anywhere;
   padding-inline-start: var(--mouseion-space-3);
-  border-inline-start: 3px solid var(--mouseion-color-border);
+  border-inline-start: 3px solid var(--line);
 }

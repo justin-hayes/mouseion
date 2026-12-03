@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reading · Mouseion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F5F6F3}
+a{color:#1F4E9E}a:hover{color:#163A78}
+.btn{cursor:pointer;font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 100%; background: #F5F6F3; font-family: 'Commissioner', system-ui, sans-serif; color: #16202A; font-size: 15px; line-height: 1.5">
+<dc-import name="Header" active="reading" activity="running" hint-size="100%,69px"></dc-import>
+
+<main id="main-content" style="max-width: 1240px; margin: 0 auto; padding: 40px 32px 80px; display: flex; flex-direction: column; gap: 28px">
+
+<div style="display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap">
+<h1 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 34px; font-weight: 600; letter-spacing: -0.015em">Reading</h1>
+<span style="font-size: 14px; color: #4E5B66">German collection</span>
+</div>
+
+<section style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; padding: 22px 26px; display: flex; gap: 24px; align-items: center; flex-wrap: wrap">
+<div role="img" aria-label="Cover: Der ferne Spiegel" style="width: 60px; height: 88px; border-radius: 2px 5px 5px 2px; background: #7A2E2A; box-shadow: 0 10px 20px -10px rgba(22,32,42,0.45); flex: 0 0 auto"></div>
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #4E5B66">Currently reading</span>
+<a href="Book.dc.html" style="font-family: 'Literata', Georgia, serif; font-size: 26px; font-weight: 600; color: #16202A; text-decoration: none">Der ferne Spiegel</a>
+<span style="font-size: 14px; color: #4E5B66">Barbara Tuchman · 0% read · synced from Palma 2, 3 hours ago</span>
+</div>
+<div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 8px">
+<div style="height: 10px; border-radius: 999px; background: #E6E9E4; overflow: hidden; display: flex"><span style="width: 0%; background: #0F5E54"></span><span style="width: 5.4%; background: #D08A2E"></span></div>
+<span style="font-size: 13px; color: #4E5B66"><strong style="color: #0F5E54">0.0%</strong> Mature · <strong style="color: #8A520A">5.4%</strong> in study</span>
+</div>
+<a href="Book.dc.html" style="display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px; border-radius: 10px; background: #1F4E9E; color: #FFFFFF; font-weight: 600; text-decoration: none">Book details</a>
+</section>
+
+<section aria-labelledby="attention" style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px; overflow: hidden">
+<div style="padding: 20px 26px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid #EEF0EC">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h2 id="attention" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 22px; font-weight: 600">Needs your attention</h2>
+<span style="font-size: 14px; color: #4E5B66">1 to retry · 1 needs a new file · 1 stopped</span>
+</div>
+<button class="btn" onClick="{{showNeeds}}" style="min-height: 40px; padding: 0 14px; border-radius: 9px; border: 1px solid #CDD3CE; background: #FFFFFF; color: #16202A; font-size: 14px; font-weight: 600">Show only these</button>
+</div>
+<ul style="list-style: none; margin: 0; padding: 0">
+<sc-for list="{{attention}}" as="a" hint-placeholder-count="4">
+<li style="display: flex; align-items: center; gap: 16px; padding: 14px 26px; border-top: 1px solid #F0F2EE; flex-wrap: wrap">
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: {{a.bg}}; color: {{a.fg}}; font-size: 12px; font-weight: 600; width: 96px; justify-content: center; box-sizing: border-box">{{a.group}}</span>
+<div style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column">
+<span style="font-size: 15px"><strong style="font-family: 'Literata', Georgia, serif; font-weight: 600">{{a.title}}</strong> <span style="color: #4E5B66">· {{a.state}}</span></span>
+<span style="font-size: 13px; color: #3A4650">{{a.message}}</span>
+</div>
+<div style="display: flex; gap: 8px">
+<button class="btn" style="min-height: 40px; padding: 0 14px; border-radius: 9px; border: {{a.pBorder}}; background: {{a.pBg}}; color: {{a.pFg}}; font-size: 14px; font-weight: 600">{{a.primary}}</button>
+<button class="btn" style="min-height: 40px; padding: 0 10px; border-radius: 9px; border: none; background: transparent; color: #3A4650; font-size: 14px">{{a.secondary}}</button>
+</div>
+</li>
+</sc-for>
+</ul>
+</section>
+
+<section aria-label="From your devices" style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-radius: 12px; background: #FFFFFF; border: 1px solid #DCE0DC; flex-wrap: wrap">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4E5B66" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M10 18h4"/></svg>
+<span style="flex: 1 1 300px; font-size: 14px"><strong style="font-weight: 600">Justin's Palma 2</strong> reported 19 documents that aren't linked to a book, so their position and lookups don't show here.</span>
+<a href="Devices.dc.html" style="font-size: 14px; font-weight: 600">Link documents</a>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-radius: 12px; background: #F4F7FC; border: 1px solid #D5DFEF; flex-wrap: wrap">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F4E9E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg>
+<span style="flex: 1 1 300px; font-size: 14px"><strong style="font-weight: 600">2 updates available:</strong> a better analysis for Tyll, a new main-text choice for Max Frisch: Tagebuch. Your progress is kept.</span>
+<a href="BookStates.dc.html" style="font-size: 14px; font-weight: 600">Review updates</a>
+</div>
+</section>
+
+<section aria-labelledby="books" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap">
+<h2 id="books" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 22px; font-weight: 600">Your books</h2>
+<div role="group" aria-label="Filter" style="display: flex; padding: 3px; background: #E9ECE7; border-radius: 10px">
+<sc-for list="{{filters}}" as="f" hint-placeholder-count="3">
+<button class="btn" aria-pressed="{{f.pressed}}" onClick="{{f.pick}}" style="min-height: 36px; padding: 0 14px; border: none; border-radius: 8px; background: {{f.bg}}; font-size: 14px; font-weight: {{f.weight}}; color: #16202A; box-shadow: {{f.shadow}}">{{f.label}}</button>
+</sc-for>
+</div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 16px">
+<sc-for list="{{sections}}" as="s" hint-placeholder-count="3">
+<div style="padding: 10px 24px; background: #F9FAF8; border-top: 1px solid #E6E9E4; font-size: 13px; font-weight: 600; color: #4E5B66">{{s.label}}</div>
+<sc-for list="{{s.rows}}" as="r" hint-placeholder-count="2">
+<div style="position: relative; display: grid; grid-template-columns: 44px minmax(0, 1.2fr) minmax(0, 1.6fr) 44px; gap: 18px; align-items: center; padding: 14px 24px; border-top: 1px solid #F0F2EE">
+<div aria-hidden="true" style="width: 44px; height: 64px; border-radius: 2px 4px 4px 2px; background: {{r.cover}}; display: flex; align-items: flex-end; padding: 4px; box-sizing: border-box; font-family: 'Literata', Georgia, serif; font-size: 8px; line-height: 1.1; color: #F2E6CC">{{r.plate}}</div>
+<div style="display: flex; flex-direction: column; min-width: 0">
+<span style="font-family: 'Literata', Georgia, serif; font-size: 17px; font-weight: 600">{{r.title}}</span>
+<span style="font-size: 13px; color: #4E5B66">{{r.author}}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: {{r.bg}}; color: {{r.fg}}; font-size: 12px; font-weight: 600"><span style="width: 7px; height: 7px; border-radius: 999px; background: {{r.fg}}"></span>{{r.pill}}</span><span style="font-size: 13px; color: #4E5B66">{{r.meta}}</span></span>
+<sc-if value="{{r.hasBar}}" hint-placeholder-val="{{ false }}"><div style="height: 5px; border-radius: 999px; background: #E6E9E4; overflow: hidden; max-width: 300px"><div style="height: 100%; width: {{r.bar}}; background: {{r.barColor}}"></div></div></sc-if>
+</div>
+<button class="btn" onClick="{{r.toggle}}" aria-haspopup="menu" aria-expanded="{{r.expanded}}" aria-label="More actions for {{r.title}}" style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid {{r.menuLine}}; background: #FFFFFF; color: #4E5B66; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+<sc-if value="{{r.open}}" hint-placeholder-val="{{ false }}">
+<div role="menu" aria-label="Actions for {{r.title}}" style="position: absolute; right: 24px; top: 64px; z-index: 5; width: 260px; background: #FFFFFF; border: 1px solid #DCE0DC; border-radius: 14px; box-shadow: 0 24px 60px -20px rgba(22,32,42,0.35); padding: 6px">
+<a role="menuitem" href="Book.dc.html" style="display: flex; align-items: center; min-height: 42px; padding: 0 12px; border-radius: 9px; color: #16202A; text-decoration: none; font-size: 14px">Book details</a>
+<button role="menuitem" class="btn" style="width: 100%; text-align: left; display: flex; align-items: center; min-height: 42px; padding: 0 12px; border-radius: 9px; border: none; background: transparent; color: #16202A; font-size: 14px">Boost its words in Study</button>
+<button role="menuitem" class="btn" style="width: 100%; text-align: left; display: flex; align-items: center; min-height: 42px; padding: 0 12px; border-radius: 9px; border: none; background: transparent; color: #16202A; font-size: 14px">Mark as finished</button>
+<a role="menuitem" href="#" style="display: flex; align-items: center; min-height: 42px; padding: 0 12px; border-radius: 9px; color: #16202A; text-decoration: none; font-size: 14px">Download analysis (CoNLL-U)</a>
+<div style="height: 1px; background: #EEF0EC; margin: 6px 4px"></div>
+<button role="menuitem" class="btn" style="width: 100%; text-align: left; display: flex; align-items: center; min-height: 42px; padding: 0 12px; border-radius: 9px; border: none; background: transparent; color: #A3302A; font-size: 14px; font-weight: 600">Remove from Reading…</button>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</sc-for>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1800}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { filter: 'all', menu: 'spiegel' };
+  }
+  renderVals() {
+    const s = this.state;
+    const decide = { bg: '#FBF1E2', fg: '#8A520A' }, retry = { bg: '#FDF1EF', fg: '#A3302A' }, blocked = { bg: '#EEF1EC', fg: '#3A4650' };
+    const blue = { pBorder: 'none', pBg: '#1F4E9E', pFg: '#FFFFFF' }, sec = { pBorder: '1px solid #CDD3CE', pBg: '#FFFFFF', pFg: '#16202A' };
+    const attention = [
+      Object.assign({ group: 'Failed', title: 'Meno', state: 'couldn’t save analysis', message: 'The analysis finished but publishing it failed.', primary: 'Retry', secondary: 'Details' }, retry, blue),
+      Object.assign({ group: 'New file', title: 'Deutsche Hörer!', state: 'not a usable EPUB', message: 'Damaged, copy-protected or no text. Push a DRM-free copy from Calibre.', primary: 'How to push again', secondary: 'Remove' }, blocked, sec),
+      Object.assign({ group: 'Stopped', title: 'Die Scherben der Erde', state: 'analysis cancelled', message: 'Start it again when you want to read this book.', primary: 'Start again', secondary: 'Remove' }, blocked, sec)
+    ];
+    const B = { bg: '#E8EEF8', fg: '#1F4E9E' }, M = { bg: '#E3F0EC', fg: '#0F5E54' }, N = { bg: '#EEF1EC', fg: '#3A4650' };
+    const row = (id, title, author, cover, plate, pill, meta, c, bar, barColor) => Object.assign({
+      id, title, author, cover, plate, pill, meta, hasBar: !!bar, bar: bar || '0%', barColor: barColor || '#1F4E9E',
+      open: s.menu === id, expanded: s.menu === id ? 'true' : 'false', menuLine: s.menu === id ? '#1F4E9E' : 'transparent',
+      toggle: () => this.setState({ menu: this.state.menu === id ? null : id })
+    }, c);
+    const preparing = { label: 'Preparing · 2', rows: [
+      row('agricola', 'Agricola', 'Tacitus', '#6A3326', '', 'Analysing text', 'Step 2 of 3 · 62% · 18 min', B, '62%'),
+      row('griechenland', 'Das archaische Griechenland', '[Author]', '#C9CFD3', 'Das archaische Griechenland', 'Taking longer than usual', 'Running 3 h 12 min · may be stuck', { bg: '#FBF1E2', fg: '#8A520A' }, '62%', '#D08A2E')
+    ] };
+    const started = { label: 'Started · 1', rows: [
+      row('spiegel', 'Der ferne Spiegel', 'Barbara Tuchman', '#7A2E2A', '', 'Started', '0% read · 0.0% Mature · 5.4% in study', B, '5.4%', '#D08A2E')
+    ] };
+    const notStarted = { label: 'Not started · 1', rows: [
+      row('kairos', 'Kairos', 'Jenny Erpenbeck', '#C9CFD3', 'Kairos', 'Not started', 'Ready to read', N)
+    ] };
+    const finished = { label: 'Finished · 1', rows: [
+      row('germania', 'Germania', 'Tacitus', '#6A3326', '', 'Finished', 'Finished Nov 30', M)
+    ] };
+    let sections = [preparing, started, notStarted, finished];
+    if (s.filter === 'preparing') sections = [preparing];
+    if (s.filter === 'needs') sections = [{ label: 'Needs action · 3 (listed above)', rows: [] }];
+    const defs = [['all', 'All'], ['needs', 'Needs action · 3'], ['preparing', 'Preparing · 2']];
+    const filters = defs.map(([id, label]) => {
+      const on = s.filter === id;
+      return { label, pressed: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', weight: on ? 600 : 500, shadow: on ? '0 1px 2px rgba(22,32,42,0.12)' : 'none', pick: () => this.setState({ filter: id }) };
+    });
+    return { attention, sections, filters, showNeeds: () => this.setState({ filter: 'needs' }) };
+  }
+}
+</script>
+</body>
+</html>

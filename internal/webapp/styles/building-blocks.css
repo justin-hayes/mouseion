@@ -1,0 +1,361 @@
+/* Lesepult shared building blocks (doc/design/redesign/designs/Components.dc.html):
+   the Status pill, the Comprehension bar and its figures, the simple progress
+   bar, the row actions menu and the red text button for destructive actions.
+   Every colour comes from tokens.css, so each block follows the theme. */
+
+/* Status pill: one word and a dot in the state group's colour. */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  gap: 6px;
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.status-pill__dot {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+
+.status-pill--blue {
+  color: var(--ink-blue);
+  background: var(--blue-tint);
+}
+
+.status-pill--green {
+  color: var(--mature);
+  background: var(--mature-tint);
+}
+
+.status-pill--neutral {
+  color: var(--text-2);
+  background: var(--fill);
+}
+
+.status-pill--amber {
+  color: var(--in-study-text);
+  background: var(--in-study-tint);
+}
+
+.status-pill--red {
+  color: var(--danger);
+  background: var(--danger-tint);
+}
+
+.status-pill--grey {
+  color: var(--muted);
+  background: var(--subtle);
+}
+
+/* Comprehension bar: Mature, then In study, the rest the empty track. */
+.comprehension-bar {
+  display: flex;
+  height: 12px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--track);
+}
+
+.comprehension-bar__mature {
+  background: var(--mature);
+}
+
+.comprehension-bar__study {
+  background: var(--in-study);
+}
+
+.comprehension-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) 28px;
+}
+
+.comprehension-figures__stat {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.comprehension-figures__caption {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.comprehension-swatch {
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.comprehension-swatch--mature {
+  background: var(--mature);
+}
+
+.comprehension-swatch--study {
+  background: var(--in-study);
+}
+
+.comprehension-figures__figure {
+  color: var(--ink);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.comprehension-figures__figure--mature {
+  color: var(--mature);
+}
+
+.comprehension-figures__figure--study {
+  color: var(--in-study-text);
+}
+
+/* Coverage that is not ready reads as a word, quieter than a figure. */
+.comprehension-figures__figure--word {
+  color: var(--muted);
+  font-size: 1.25rem;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.comprehension-figures__unit {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+/* Simple progress: one 6px bar for how far a Book is read. Decorative; the
+   percentage beside it carries the value. */
+.simple-progress {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--track);
+}
+
+.simple-progress__fill {
+  display: block;
+  height: 100%;
+  background: var(--ink-blue);
+}
+
+/* Row actions menu: a native disclosure whose summary is a 44px icon button
+   and whose panel is a popover anchored to its trailing edge. */
+.row-menu {
+  position: relative;
+}
+
+.row-menu > summary.row-menu__trigger {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+}
+
+/* The icon is the menu's one cue, so the shared disclosure chevron is off. */
+.row-menu > summary.row-menu__trigger::before {
+  display: none;
+}
+
+.row-menu > summary.row-menu__trigger:hover,
+.row-menu[open] > summary.row-menu__trigger {
+  border-color: var(--line);
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.row-menu__panel {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--space-2);
+  width: max-content;
+  min-width: 15rem;
+  max-width: min(22rem, calc(100vw - 2 * var(--space-4)));
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: var(--space-2);
+  background: var(--surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.row-menu:not([open]) > .row-menu__panel {
+  display: none;
+}
+
+.row-menu__panel form {
+  margin: 0;
+}
+
+/* A destructive action is red text, never a red fill. */
+button.button--danger-text {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-md);
+  padding: 0 14px;
+  color: var(--danger);
+  background: transparent;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+button.button--danger-text:hover:not(:disabled) {
+  background: var(--danger-tint);
+}
+
+@media (forced-colors: active) {
+  .status-pill {
+    border: 1px solid CanvasText;
+  }
+
+  .status-pill__dot,
+  .comprehension-swatch {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .comprehension-bar,
+  .simple-progress {
+    border: 1px solid CanvasText;
+  }
+
+  .comprehension-bar__mature,
+  .simple-progress__fill {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .comprehension-bar__study {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
+}
+
+/* Generated cover (GeneratedCover): the language, original title and author on
+ * a Greek or Latin surface for a text without a cover image. The cover is its
+ * own size container, so the title scales with the width it is drawn at and a
+ * long title is set smaller and clamped to whole lines instead of overflowing. */
+.generated-cover {
+  --generated-cover-surface: var(--cover-greek);
+  container-type: inline-size;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 3px 8px 8px 3px;
+  background-color: var(--generated-cover-surface);
+  box-shadow: var(--shadow-cover);
+  color: var(--on-cover);
+}
+
+.generated-cover--latin {
+  --generated-cover-surface: var(--cover-latin);
+}
+
+.generated-cover__face {
+  box-sizing: border-box;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 9cqw 8cqw;
+}
+
+.generated-cover__language {
+  flex: none;
+  font-family: var(--font-sans);
+  font-size: clamp(0.625rem, 6cqw, 0.6875rem);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.generated-cover__body {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.generated-cover__title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: clamp(0.8125rem, 11cqw, 1.375rem);
+  font-weight: 600;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+}
+
+.generated-cover--long .generated-cover__title {
+  font-size: clamp(0.75rem, 9cqw, 1.125rem);
+}
+
+.generated-cover--longer .generated-cover__title {
+  font-size: clamp(0.6875rem, 7.5cqw, 1rem);
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+}
+
+.generated-cover__rule {
+  width: 28px;
+  height: 1px;
+  background: var(--on-cover);
+}
+
+.generated-cover__author {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: clamp(0.6875rem, 7.5cqw, 0.875rem);
+  font-style: italic;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* A thumbnail has room for the language and the title only. */
+@container (max-width: 7.5rem) {
+  .generated-cover__rule,
+  .generated-cover__author {
+    display: none;
+  }
+}

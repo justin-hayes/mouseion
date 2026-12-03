@@ -149,7 +149,7 @@ func (s *resolutionSetup) resolve(t *testing.T) {
 func lookupItem(detail, word string) string {
 	for _, item := range strings.Split(detail, "<li data-lookup>")[1:] {
 		item, _, _ = strings.Cut(item, "</li>")
-		if strings.Contains(item, "<strong>"+word) {
+		if strings.Contains(item, "<mark>"+word) {
 			return item
 		}
 	}
@@ -180,7 +180,7 @@ func TestPluginLookupsResolveToTheirOccurrencesAfterTheJob(t *testing.T) {
 	detail := s.detail(t)
 	haus := lookupItem(detail, "Haus")
 	assert.NotEmpty(t, haus)
-	assert.Contains(t, detail, `Das <strong>Haus</strong> am See ist alt.`, "the sentence, with the surface emphasised")
+	assert.Contains(t, detail, `Das <mark>Haus</mark> am See ist alt.`, "the sentence, with the surface emphasised")
 	assert.Contains(t, detail, `data-lookup-resolved-word`)
 	assert.Contains(t, detail, `term=haus&amp;upos=NOUN`, "the word links like the word list")
 	assert.Contains(t, detail, `data-lookup-unresolved="ambiguous"`)
@@ -189,7 +189,7 @@ func TestPluginLookupsResolveToTheirOccurrencesAfterTheJob(t *testing.T) {
 	assert.Contains(t, berlin, "no word", "a proper noun is listed but is no word")
 	assert.NotContains(t, berlin, "data-lookup-resolved-word")
 	brücke := lookupItem(detail, "Brücke")
-	assert.Contains(t, brücke, "Über die <strong>Brücke</strong>", "umlauts do not shift the span")
+	assert.Contains(t, brücke, "Über die <mark>Brücke</mark>", "umlauts do not shift the span")
 	assert.Contains(t, brücke, `data-lookup-resolved-word`)
 }
 

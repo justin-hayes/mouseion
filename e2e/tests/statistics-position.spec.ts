@@ -9,8 +9,8 @@ test('Book detail says a Reading position came from a Device statistics', async 
   await signIn(page);
   await page.goto(detail);
 
-  const position = page.locator('[data-reading-position]').first();
-  await expect(position).toHaveAttribute('data-reading-position', '1');
+  await expect(page.locator('[data-reading-position]').first()).toHaveAttribute('data-reading-position', '1');
+  const position = page.locator('#reading-position');
   await expect(position).toContainText('from Fixture Boox statistics,');
   await expect(position).not.toContainText('entered');
 });

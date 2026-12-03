@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -251,7 +252,7 @@ func (h *classicalFailureHarness) detail(owner, bookID string) domain.MyBook {
 
 func (h *classicalFailureHarness) jobsPage(cookies []*http.Cookie) *httptest.ResponseRecorder {
 	h.t.Helper()
-	return perform(h.t, h.h, http.MethodGet, "/jobs", nil, cookies)
+	return perform(h.t, h.h, http.MethodGet, "/activity?done=all", nil, cookies)
 }
 
 func containsGreek(value string) bool {
@@ -458,7 +459,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		require.ErrorIs(t, err, analysis.ErrWithdrawnClassicalDefinition)
 		jobs := h.jobsPage(cookies).Body.String()
 		assert.Contains(t, jobs, classical.WithdrawnCode, "a refused withdrawn preparation still appears on the jobs surface")
-		assert.Contains(t, jobs, ">Failed</span>", "an orphan failure row is presented as failed, not queued")
+		assert.Contains(t, jobs, "<td>Classical preparation</td><td>Failed</td>", "an orphan failure row is presented as failed, not queued")
 	})
 
 	t.Run("withdrawal after enqueue records the withdrawn code", func(t *testing.T) {
@@ -592,7 +593,11 @@ func TestClassicalPreparationJobsSurfaceShowsStableCodesAndNoGreek(t *testing.T)
 	page := h.jobsPage(cookies)
 	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
 	assert.Contains(t, page.Body.String(), ancientgreek.CodeSourceDownloadFailed)
-	assert.False(t, containsGreek(page.Body.String()), "jobs surface must not print Greek")
+	// The header's wordmark carries the Greek sub-mark Μουσεῖον; the jobs
+	// surface itself is the main content.
+	_, main, found := strings.Cut(page.Body.String(), `<main`)
+	require.True(t, found, "jobs page has a main landmark")
+	assert.False(t, containsGreek(main), "jobs surface must not print Greek")
 
 	var jobErrors string
 	require.NoError(t, h.pool.QueryRow(h.ctx, `

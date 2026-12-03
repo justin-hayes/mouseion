@@ -397,7 +397,7 @@ func TestAnEPUBOverTheSizeLimitIsRefusedWhileStreamingAndCreatesNothing(t *testi
 
 	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: f.epub})
 
-	assert.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
+	assert.Equal(t, http.StatusRequestEntityTooLarge, response.Code, response.Body.String())
 	assert.Equal(t, "file_too_large", decode(t, response).Reason)
 	books, err := f.store.ListMyBooks(context.Background(), f.alice.ID)
 	require.NoError(t, err)
@@ -415,6 +415,12 @@ func TestAnEPUBWhoseMimetypeEntryIsNotFirstIsAccepted(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	assert.Len(t, libraryFilesOnDisk(t, f.libraryDir), 1, "the file is kept as pushed")
+}
+
+func TestThePushLimitIsTheRetainedEPUBLimit(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, calibrepush.MaxEPUBBytes, int64(100<<20))
+	assert.Equal(t, calibrepush.MaxEPUBBytes, epub.DefaultRetainedLimit)
 }
 
 func TestAnEPUBAtTheSizeLimitIsAccepted(t *testing.T) {
@@ -1175,7 +1181,7 @@ func TestARefusedFileTooLargeIsAnsweredToAClientStillSendingIt(t *testing.T) {
 
 	require.NoError(t, err, "the client reads the answer instead of a reset")
 	defer func() { require.NoError(t, response.Body.Close()) }()
-	require.Equal(t, http.StatusUnprocessableEntity, response.StatusCode)
+	require.Equal(t, http.StatusRequestEntityTooLarge, response.StatusCode)
 	var answer pushAnswer
 	require.NoError(t, json.NewDecoder(response.Body).Decode(&answer))
 	assert.Equal(t, "file_too_large", answer.Reason)

@@ -77,7 +77,7 @@ func TestKosyncLoginWithDeviceCredentialAgainstPostgres(t *testing.T) {
 	key := auth.DeviceKey(password)
 
 	t.Run("never seen before the first login", func(t *testing.T) {
-		assert.Contains(t, perform(t, h, http.MethodGet, "/devices", nil, aliceCookies).Body.String(), "Last seen: Never")
+		assert.Contains(t, perform(t, h, http.MethodGet, "/devices", nil, aliceCookies).Body.String(), `Last sync</dt><dd class="device-card__last">Never</dd>`)
 	})
 
 	t.Run("a good credential logs in", func(t *testing.T) {
@@ -90,8 +90,8 @@ func TestKosyncLoginWithDeviceCredentialAgainstPostgres(t *testing.T) {
 
 	t.Run("the Devices page shows when it was last seen", func(t *testing.T) {
 		body := perform(t, h, http.MethodGet, "/devices", nil, aliceCookies).Body.String()
-		assert.NotContains(t, body, "Last seen: Never")
-		assert.Contains(t, body, "Last seen: ")
+		assert.NotContains(t, body, `Last sync</dt><dd class="device-card__last">Never</dd>`)
+		assert.Contains(t, body, `Last sync</dt><dd class="device-card__last">`)
 	})
 
 	t.Run("refusals are alike", func(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -58,11 +59,20 @@ func validateEPUBAcquisitionFailure(record domain.EPUBAcquisitionFailureRecord) 
 	return nil
 }
 
+// timeOrZero reads a nullable timestamp as the zero time when it is NULL.
+func timeOrZero(at *time.Time) time.Time {
+	if at == nil {
+		return time.Time{}
+	}
+	return *at
+}
+
 // populateEPUBAcquisitionStatuses attaches each Book's live acquisition job or
 // latest failed EPUB acquisition, and whether a pushed Library file is waiting
 // to be imported. The status is evidence only while no analysis is in effect,
 // or while a pending Library file is prepared, which the domain classification
-// decides. A live job supersedes a failure recorded by an earlier attempt.
+// decides. A live job supersedes a failure recorded by an earlier attempt, and
+// carries when it was queued or, once River attempted it, when it started.
 func (s *PostgresStore) populateEPUBAcquisitionStatuses(ctx context.Context, owner string, books []*domain.MyBook) error {
 	ids := make([]string, 0, len(books))
 	byID := make(map[string]*domain.MyBook, len(books))
@@ -78,13 +88,14 @@ func (s *PostgresStore) populateEPUBAcquisitionStatuses(ctx context.Context, own
 	rows, err := s.pool.Query(ctx, `
 		SELECT b.id::text,
 		       COALESCE(job.state::text, ''),
+		       CASE WHEN job.state = 'running' THEN job.attempted_at ELSE job.created_at END,
 		       COALESCE(failure.stage, ''),
 		       COALESCE(failure.code, ''),
 		       EXISTS (SELECT 1 FROM library_files pending
 		                WHERE pending.owner_id = b.owner_id AND pending.book_id = b.id AND pending.state = 'pending')
 		FROM books b
 		LEFT JOIN LATERAL (
-		    SELECT j.state
+		    SELECT j.state, j.created_at, j.attempted_at
 		    FROM river_job j
 		    WHERE j.kind = 'epub_acquisition'
 		      AND j.args->>'owner_id' = b.owner_id::text
@@ -102,8 +113,9 @@ func (s *PostgresStore) populateEPUBAcquisitionStatuses(ctx context.Context, own
 	defer rows.Close()
 	for rows.Next() {
 		var bookID, jobState, stage, code string
+		var since *time.Time
 		var pending bool
-		if err := rows.Scan(&bookID, &jobState, &stage, &code, &pending); err != nil {
+		if err := rows.Scan(&bookID, &jobState, &since, &stage, &code, &pending); err != nil {
 			return fmt.Errorf("scan EPUB acquisition status: %w", err)
 		}
 		book := byID[bookID]
@@ -114,7 +126,7 @@ func (s *PostgresStore) populateEPUBAcquisitionStatuses(ctx context.Context, own
 		lifecycle := domain.JobLifecycleForRiverState(jobState)
 		switch {
 		case jobState != "" && lifecycle.Active():
-			book.EPUBAcquisition = &domain.EPUBAcquisitionStatus{State: lifecycle}
+			book.EPUBAcquisition = &domain.EPUBAcquisitionStatus{State: lifecycle, Since: timeOrZero(since)}
 		case stage != "":
 			book.EPUBAcquisition = &domain.EPUBAcquisitionStatus{
 				Stage: domain.BookPreparationStage(stage),

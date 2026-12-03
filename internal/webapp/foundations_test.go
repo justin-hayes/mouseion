@@ -31,12 +31,15 @@ func TestShellLayoutUsesSingleBundledFrontendFoundation(t *testing.T) {
 		assert.Contains(t, html, want, "layout missing bundled asset %q", want)
 	}
 	assert.NotContains(t, html, "cdn.jsdelivr.net", "layout must not depend on the jsDelivr CDN")
+	// The page is drawn under the notch and home indicator; the CSS gutters
+	// and the tab bar pad for the safe-area insets.
+	assert.Contains(t, html, `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`)
 
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/static/app.css", nil)
 	response := httptest.NewRecorder()
 	StaticHandler().ServeHTTP(response, request)
 	assert.Equal(t, http.StatusOK, response.Code)
-	for _, want := range []string{"--mouseion-color-surface:", ".login-screen", ".library-search__controls", ".btn-primary", ".corpus-shell", "*::before"} {
+	for _, want := range []string{"--ground:", ".login-screen", ".library-search__controls", ".btn-primary", ".corpus-shell", "*::before"} {
 		assert.Contains(t, response.Body.String(), want, "unified asset is missing %q", want)
 	}
 	picoRequest := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/static/vendor/pico-2.1.1.min.css", nil)
@@ -84,7 +87,7 @@ func TestOperationalAndTaskPagesLoadCompiledStylesOnTheirHostPages(t *testing.T)
 	t.Parallel()
 	var catalogs, jobs, reading bytes.Buffer
 	require.NoError(t, CatalogPage(domain.User{Username: "learner"}, "csrf", "", "", catalogBrowseView{}).Render(context.Background(), &catalogs))
-	require.NoError(t, JobsPage(domain.User{Username: "learner"}, "csrf", nil, "", "").Render(context.Background(), &jobs))
+	require.NoError(t, ActivityPage(domain.User{Username: "learner"}, "csrf", activityView{}, "", "").Render(context.Background(), &jobs))
 	require.NoError(t, readingPageForTest(domain.User{Username: "learner"}, "csrf", readingPageView{}).Render(context.Background(), &reading))
 
 	for _, html := range []string{catalogs.String(), jobs.String(), reading.String()} {
@@ -183,16 +186,19 @@ func TestLoginOnboardingAndRecoveryKeepNativeFormsAndAccessibleFeedback(t *testi
 		message    string
 		onboarding bool
 		want       []string
+		avoid      []string
 	}{
 		{
 			name:    "invalid credentials",
 			message: "Invalid credentials",
-			want:    []string{`role="alert"`, `class="alert alert-error login-screen__error"`, `action="/login"`, `autocomplete="current-password"`, `name="next" value="/de/reading"`},
+			want:    []string{`role="alert"`, `class="alert alert-error login-screen__error"`, "Invalid credentials", `action="/login"`, `autocomplete="current-password"`, `name="next" value="/de/reading"`, `name="csrf_token" value="csrf"`, "Learn a language one book at a time.", "Μουσεῖον", `<main id="main-content"`, `class="login-shell"`, "<h1>Sign in</h1>"},
+			avoid:   []string{`class="site-header`, "Create your account", `action="/onboarding"`},
 		},
 		{
 			name:       "first account",
 			onboarding: true,
-			want:       []string{`action="/onboarding"`, `autocomplete="new-password"`, `minlength="8"`, "Use at least 8 characters."},
+			want:       []string{`action="/onboarding"`, `autocomplete="new-password"`, `minlength="8"`, "Use at least 8 characters.", "<h1>Create your account</h1>", "Set up the first learner account", "Learn a language one book at a time.", `<main id="main-content"`},
+			avoid:      []string{`role="alert"`, `action="/login"`, `name="next"`, "<h1>Sign in</h1>"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -200,6 +206,9 @@ func TestLoginOnboardingAndRecoveryKeepNativeFormsAndAccessibleFeedback(t *testi
 			require.NoError(t, LoginPage("csrf", test.message, "/de/reading", test.onboarding).Render(context.Background(), &output))
 			for _, want := range test.want {
 				assert.Contains(t, output.String(), want)
+			}
+			for _, avoid := range test.avoid {
+				assert.NotContains(t, output.String(), avoid)
 			}
 		})
 	}
@@ -215,15 +224,15 @@ func TestAppStylesExposeMouseionFoundations(t *testing.T) {
 
 	css := response.Body.String()
 	for _, want := range []string{
-		"--mouseion-color-surface:",
-		"--mouseion-color-text-muted:",
-		"--mouseion-color-border:",
-		"--mouseion-color-accent:",
-		"--mouseion-color-success:",
-		"--mouseion-color-warning:",
-		"--mouseion-color-danger:",
-		"--mouseion-font-application:",
-		"--mouseion-font-reading:",
+		"--ground:",
+		"--muted:",
+		"--line:",
+		"--ink-blue:",
+		"--mature:",
+		"--in-study-text:",
+		"--danger:",
+		"--font-sans:",
+		"--font-serif:",
 		"--mouseion-space-1:",
 		"--mouseion-space-8:",
 		"--mouseion-width-reading:",
@@ -326,7 +335,7 @@ func TestShellLayoutExposesAccessibleApplicationShell(t *testing.T) {
 func TestVocabularyHeaderHasNoPeerViews(t *testing.T) {
 	t.Parallel()
 	var output bytes.Buffer
-	require.NoError(t, VocabularyPageHeader().Render(context.Background(), &output))
+	require.NoError(t, VocabularyPageHeader("").Render(context.Background(), &output))
 	html := output.String()
 	assert.Contains(t, html, `<header class="vocabulary-page-header"><h1>Corpus</h1></header>`)
 	assert.NotContains(t, html, "<nav", "Concordance is the only Vocabulary view, so no peer navigation is rendered")
@@ -391,7 +400,9 @@ func TestVocabularyBrowseRendersScopedAndAcrossBookCountsAndDisplayLemma(t *test
 	}
 	html := renderBookWords(t, "de", page, "")
 	for _, want := range []string{
-		"Occurrence counts", "In this Book: 2; Across analyzed books: 5", "In this Book: 3; Across analyzed books: 3",
+		">In this book</th>", ">All books</th>",
+		`<span class="book-word__count-label">In this book: </span>2<`, `<span class="book-word__count-label">All books: </span>5<`,
+		`<span class="book-word__count-label">In this book: </span>3<`, `<span class="book-word__count-label">All books: </span>3<`,
 		">Haus</a>", ">gehen</a>",
 	} {
 		assert.Contains(t, html, want)
@@ -404,8 +415,8 @@ func TestVocabularyBrowseRendersScopedAndAcrossBookCountsAndDisplayLemma(t *test
 func TestVocabularyBrowsePagerPreservesPrefixReadingScopeAndRevision(t *testing.T) {
 	t.Parallel()
 	page := domain.VocabularyBrowsePage{Page: 2, Total: 51, CurrentBookID: "current-book", ReadingBookID: "current-book", SelectedBooks: []string{"book-1", "book-2"}, SelectedUPOS: []string{"NOUN"}, Sort: "occurrences", CorpusRevision: "revision-1"}
-	url := bookWordsPageURL(3, page, "Haus")
-	for _, value := range []string{"q=Haus", "/books/current-book", "page=3", "rev=revision-1"} {
+	url := bookWordsPageURL(3, bookWordsView{BookID: "current-book", Prefix: "Haus", State: "mature", Page: page})
+	for _, value := range []string{"q=Haus", "state=mature", "/books/current-book", "page=3", "rev=revision-1"} {
 		assert.Contains(t, url, value)
 	}
 	for _, obsolete := range []string{"book=", "pos=", "known=", "reserved=", "sort=", "all=", "reading="} {
@@ -416,7 +427,7 @@ func TestVocabularyBrowsePagerPreservesPrefixReadingScopeAndRevision(t *testing.
 func TestVocabularyBrowseRestartDropsOldRevisionAndObsoleteControls(t *testing.T) {
 	t.Parallel()
 	page := domain.VocabularyBrowsePage{CurrentBookID: "book-1", ReadingBookID: "book-1", SelectedBooks: []string{"book-1"}, SelectedUPOS: []string{"NOUN"}, Sort: "books"}
-	url := bookWordsPageURL(1, page, "Haus")
+	url := bookWordsPageURL(1, bookWordsView{BookID: "book-1", Prefix: "Haus", Page: page})
 	for _, value := range []string{"q=Haus", "/books/book-1"} {
 		assert.Contains(t, url, value)
 	}

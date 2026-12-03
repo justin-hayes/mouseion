@@ -211,7 +211,8 @@ canonical learner-facing architecture.
 
 The shell also carries a native **active study language** control after the four
 destinations in document and keyboard order. Wide screens place it at the
-trailing end; compact screens show it beside the wordmark above the destinations.
+trailing end; compact screens show it beside the wordmark, with the
+destinations in the bottom tab bar (see Mobile navigation).
 Changing it navigates to the same screen in the new language on language-scoped
 screens and updates the stored mode elsewhere; it lists the derived study
 languages plus any known-vocabulary-only language marked "no books", marks a
@@ -222,6 +223,21 @@ There is no separate **Catalogues / Browse** sub-navigation. `/catalogs` is the
 Catalog, and `/reading` is the
 canonical local browse surface.
 
+### Mobile navigation
+
+Below 768px (`doc/design/redesign/designs/*Mobile.dc.html`) the four
+destinations leave the header for a **bottom tab bar**, the same links in the
+same order with an icon above each label. The header keeps the wordmark, the
+study-language picker where the page has one, the activity pill (its icon and
+count) and the account menu. Book (`/books/{id}`), Activity and Devices & sync
+are **sub-pages**: on compact screens their header leads with a back link to
+their logical parent in place of the wordmark, "Back to Reading" (the Book's
+Reading search for its title, otherwise the Last study language's Reading).
+The tab bar stays on sub-pages: Book marks Reading as current, as it does on
+wide screens; Activity and Devices & sync, which the account menu reaches,
+mark no destination. The Study session's focus layout has neither header nor
+tab bar while a card shows. There is no fifth tab and no hamburger menu.
+
 ## Route and screen hierarchy
 
 The hierarchy below records shipped conceptual and route ownership. It does not
@@ -230,7 +246,7 @@ replace the ADRs' detailed storage and compatibility decisions.
 ```text
 Authentication
     sign in or first-account onboarding
-    Devices (from the account panel): add a Device, see its credential once, revoke a Device; download the Calibre plugin and follow its setup steps, add a Calibre library and see its credential once
+    Devices & sync (from the account menu): add a Device, see its credential once, revoke a Device; download the Calibre plugin and follow its setup steps, add a Calibre library and see its credential once
 
 Reading
     To Read and Read tabs
@@ -270,7 +286,7 @@ Corpus (partially shipped)
     focused sentence study and grammar exploration (shipped)
 
 Secondary history
-    operational Book preparations history (`/jobs`)
+    Activity: Book preparations grouped by Book (`/activity`)
     reading, preparation, and vocabulary-transition history
 ```
 
@@ -295,8 +311,15 @@ The application does not present a duplicate Book-detail, analysis-result, queue
 campaign, or plan surface.
 
 The authenticated shell therefore exposes exactly Reading, Study,
-Corpus, and Catalog in the top navigation. `/jobs` remains a supporting
-surface reached from direct routes, not a navigation destination. Historical My Library, Learning,
+Corpus, and Catalog in the primary navigation (the top bar on wide screens,
+the bottom tab bar on compact ones). **Activity** (`/activity`) is a
+supporting surface, not a navigation destination: the account menu links it,
+and the header's activity pill links it while Books are in preparation or need
+attention. The former `/jobs` and `/jobs/{id}` addresses redirect to it, the
+latter to its Book's card (`/activity?done=all#activity-book-<id>`, so an older finished Book is listed); the former job
+page's polling fragment `/jobs/{id}/status` tells an open htmx poll to navigate
+there (`HX-Redirect`). The account menu also holds **Devices & sync** (`/devices`),
+**Reported words** (the active study language's reports) and **Log out**. Historical My Library, Learning,
 queue, and learner-facing Campaign labels are not active navigation concepts;
 compatibility aliases and operational terminology remain only where required by
 existing routes, records, or infrastructure.
@@ -308,13 +331,13 @@ surface:
 ```text
 /journey/{bookID} (compatibility bookmark to the Reading Book anchor)
 /books/{id}/analyses/{analysis-run-id} (compatibility redirect)
-/jobs/{id}
+/activity (the former /jobs and /jobs/{id} redirect here)
 /deck-preparations/{id}/status
 /deck-preparations/{id}/download
 /catalogs
 /connections and /catalogs/sources (compatibility redirects to `/devices#calibre-plugin`)
 /settings (compatibility redirect to `/reading`)
-/devices (account panel: add a Device, see its credential once, list Devices, revoke; Calibre libraries section: download the Calibre plugin and its setup steps, add a Calibre library, see its credential once, list Calibre libraries)
+/devices (Devices & sync in the account menu: add a Device, see its credential once, list Devices, revoke; Calibre libraries section: download the Calibre plugin and its setup steps, add a Calibre library, see its credential once, list Calibre libraries)
 /corpus (Concordance)
 ```
 
@@ -342,7 +365,7 @@ Reading owns the Current reading hero, the bucket sections, current evidence, an
 recovery actions. Reading communicates each Book's bucket and keeps its
 explicit reading-state and removal actions. Books without a
 reachable Reading anchor remain operable without a detail page. Exact analysis
-history and provenance are operational facts available through `/jobs`, not
+history and provenance are operational facts available through Activity, not
 sections on a generic learner-facing Book page. The grid remains moderately
 dense and does not establish a generic large-card pattern.
 
@@ -354,7 +377,7 @@ Edition labels. Each row carries the ordinary per-Book Analysis update notice;
 there is no Work-level move, removal or update. Filters count Books.
 Reading opens with the Current reading hero, with its coverage, then lists the
 Started, On hold, To Read and Read sections; analysis evidence beyond coverage
-bands lives on the Book detail page and `/jobs`.
+bands lives on the Book detail page and Activity.
 
 ## Reading information hierarchy
 
@@ -401,11 +424,13 @@ Deck preparation is a separate focused task at
 analysis and returns to the originating Reading Book anchor; it does not replace
 Book identity, start current reading, or mark vocabulary known.
 
-The operational job page remains responsible for queued/running progress,
-cancellation, retry, attempts, and failure recovery. When work completes, its
-primary action is **View in Reading**, which opens the canonical Book
-anchor directly or through the compatibility redirect. `GET /jobs` remains the
-operational history surface for current and prior runs.
+Activity (`GET /activity`) is responsible for queued/running progress,
+cancellation, retry, attempts, and failure recovery, grouped by Book under
+Needs your attention, In progress and Done, with each Book's jobs behind
+Technical details. Its actions are Reading's, through the same routes, and
+return to Activity. When a Book's work completes while a page is open, the
+header's ready notice links to the Book page. Activity is the operational
+history surface for current and prior runs.
 
 ## Active study language, study languages, and Corpus ownership
 

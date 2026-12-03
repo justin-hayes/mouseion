@@ -70,7 +70,14 @@ func fixtureClassicalDefinitions() []classical.Definition {
 	}
 	hellenica := fixtureClassicalDefinition("fixture-hellenica", "fixture-hellenica", "Hellenica", "Xenophon", "Ἑλληνικά",
 		"fixture-hellenica-dindorf-1866", "1.1.1", "1.1.10", "μετὰ δὲ ταῦτα οὐ πολλαῖς ἡμέραις ὕστερον", nil, 1, 500)
-	return append([]classical.Definition{odyssey, iliad, hellenica}, withdrawn...)
+	// A Latin Work and a Greek Work with a very long title let the browser
+	// exercise the Latin filter and the generated cover's title fitting.
+	catiline := fixtureClassicalDefinition("fixture-catiline", "fixture-catiline", "Against Catiline", "Cicero", "In L. Catilinam",
+		"fixture-catiline-clark-1908", "1.1.1", "1.1.10", "quo usque tandem abutere, Catilina, patientia nostra", nil, 1, 400)
+	catiline.Language = classical.LanguageLatin
+	apology := fixtureClassicalDefinition("fixture-apology", "fixture-apology", "Apology", "Plato", "Ἀπολογία Σωκράτους πρὸς τοὺς δικαστὰς τῶν Ἀθηναίων καὶ πρὸς τὴν πόλιν",
+		"fixture-apology-burnet-1905", "17a", "42a", "ὅτι μὲν ὑμεῖς, ὦ ἄνδρες Ἀθηναῖοι, πεπόνθατε ὑπὸ τῶν ἐμῶν κατηγόρων", nil, 1, 300)
+	return append([]classical.Definition{odyssey, iliad, hellenica, catiline, apology}, withdrawn...)
 }
 
 // SeedWithdrawnClassicalBooks models a learner who owned per-book units
