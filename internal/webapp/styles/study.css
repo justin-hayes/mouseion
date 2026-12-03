@@ -1178,7 +1178,7 @@ button.study-overview__option[aria-pressed="true"] {
   margin-bottom: var(--space-6);
 }
 
-/* The New-word offer's Take these words and Not today sit side by side; on
+/* The New-word offer's Learn these words and Not today sit side by side; on
  * compact screens as two equal-width buttons. */
 .study-batch__actions {
   display: flex;

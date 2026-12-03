@@ -7,7 +7,7 @@ test.use({ javaScriptEnabled: false });
 test('the Study session reveals and grades a card without JavaScript', async ({ page }) => {
   await signIn(page);
   await page.goto('/de/study');
-  await page.getByRole('button', { name: 'Take these words' }).click();
+  await page.getByRole('button', { name: 'Learn these words' }).click();
 
   const progress = page.getByRole('progressbar', { name: 'Batch progress' });
   await expect(progress).toHaveAttribute('aria-valuenow', '0');

@@ -27,7 +27,7 @@ async function expectNoOverflow(page: Page) {
 test('the Study session grades a batch with keyboard shortcuts and ends with its summary', async ({ page }) => {
   await signIn(page);
   await page.goto('/de/study');
-  await page.getByRole('button', { name: 'Take these words' }).click();
+  await page.getByRole('button', { name: 'Learn these words' }).click();
 
   // Focus layout: no main navigation, a way back to Study and the skip link.
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);

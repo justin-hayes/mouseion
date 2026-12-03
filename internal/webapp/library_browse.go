@@ -221,6 +221,9 @@ type MyBooksBrowseState struct {
 	Onboarding *onboardingView
 	// Now is the time a queued or running job's elapsed time counts to.
 	Now time.Time
+	// Jobs are the Books' preparation job rows by Book id, read for the step
+	// progress a preparing row shows.
+	Jobs map[string][]domain.BookPreparationJob
 	// States are the language's Books grouped by state at Now, whatever the
 	// search: the attention block, the updates notice and the filter counts
 	// read them. They are set only on a full-page render.

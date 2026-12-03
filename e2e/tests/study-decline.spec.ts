@@ -23,7 +23,7 @@ test.describe('Study new-word batch', () => {
     await expect(page.locator('#study-ready')).toHaveText('3 new words are ready.');
 
     // The learner can still change their mind from inside Fluency.
-    await page.getByRole('button', { name: 'Take these words' }).click();
+    await page.getByRole('button', { name: 'Learn these words' }).click();
     await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
   });
 });

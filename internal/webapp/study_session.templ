@@ -54,6 +54,8 @@ templ StudySession(csrf string, view studyPageView) {
 			if view.Repeating > 0 {
 				<p id="study-repeating" class="study-status">{ studyRepeatingText(view.Repeating-view.RepeatingIdioms, view.RepeatingIdioms) }</p>
 			}
+		} else if studyOfferOnly(view) {
+			@StudyBatchOffer(csrf, view)
 		} else {
 			@StudyCard(csrf, view)
 		}

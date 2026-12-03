@@ -191,3 +191,20 @@ func TestStudyFluencyKeepsTheOfferAndStatusInTheFocusLayout(t *testing.T) {
 	assert.Contains(t, page, `id="study-repeating"`)
 	assert.Contains(t, page, `name="answer" value="1"`, "Show answer stays a form")
 }
+
+func TestStudyOfferOnlyTakesTheFocusLayout(t *testing.T) {
+	t.Parallel()
+	offer := studyPageView{Available: true, Finished: true, Offer: 10}
+	assert.True(t, studyOfferOnly(offer))
+	assert.True(t, studyFocused(offer))
+
+	unlocked := offer
+	unlocked.FluencyUnlocked = true
+	assert.False(t, studyOfferOnly(unlocked))
+	waiting := offer
+	waiting.Finished = false
+	assert.False(t, studyOfferOnly(waiting))
+	none := offer
+	none.Offer = 0
+	assert.False(t, studyFocused(none))
+}

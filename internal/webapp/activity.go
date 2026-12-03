@@ -343,31 +343,62 @@ func activityPercent(progress int) int { return min(max(progress, 0), 100) }
 // activityStepRunningDetail is the current step's line: its percent where
 // real, whether it runs or waits in the queue, and for how long.
 func activityStepRunningDetail(entry activityBook, percent *int, now time.Time) string {
-	job := activityActiveJob(*entry.Book)
 	var parts []string
 	if percent != nil {
 		parts = append(parts, fmt.Sprintf("%d%%", *percent))
 	}
-	queued := job.Active() && !job.Running()
-	elapsed, known := job.Elapsed(now)
-	if row := activityActiveRow(entry.Jobs); !job.Active() && row != nil {
-		// The classification reads no job; the live row says how long.
-		queued = row.Lifecycle == domain.JobLifecycleQueued
-		elapsed, known = max(now.Sub(row.CreatedAt), 0), !row.CreatedAt.IsZero()
-	}
-	switch {
-	case job.Orphaned:
-		parts = append(parts, "stopped unexpectedly")
-	case queued:
-		parts = append(parts, "queued")
-	default:
-		parts = append(parts, "running")
-	}
-	if known && !job.Orphaned {
-		parts = append(parts, bookJobElapsedLabel(elapsed))
+	state, elapsed := activityRunningState(entry, now)
+	parts = append(parts, state)
+	if elapsed != "" {
+		parts = append(parts, elapsed)
 	}
 	detail := strings.Join(parts, " · ")
 	return strings.ToUpper(detail[:1]) + detail[1:]
+}
+
+// activityRunningState is the current step's state word ("queued", "running",
+// "stopped unexpectedly") and how long it has been so, empty when unknown.
+func activityRunningState(entry activityBook, now time.Time) (state, elapsed string) {
+	job := activityActiveJob(*entry.Book)
+	queued := job.Active() && !job.Running()
+	duration, known := job.Elapsed(now)
+	if row := activityActiveRow(entry.Jobs); !job.Active() && row != nil {
+		// The classification reads no job; the live row says how long.
+		queued = row.Lifecycle == domain.JobLifecycleQueued
+		duration, known = max(now.Sub(row.CreatedAt), 0), !row.CreatedAt.IsZero()
+	}
+	switch {
+	case job.Orphaned:
+		state = "stopped unexpectedly"
+	case queued:
+		state = "queued"
+	default:
+		state = "running"
+	}
+	if known && !job.Orphaned {
+		elapsed = bookJobElapsedLabel(duration)
+	}
+	return state, elapsed
+}
+
+// myBookPreparationProgress is a preparing Book's Reading line: its step, the
+// step's real percent where the job reports one, and how long it has been at
+// it, such as "Step 2 of 3 · 62% · 18 min". It is empty for a Book that has
+// not started.
+func myBookPreparationProgress(book domain.MyBook, state domain.BookState, jobs []domain.BookPreparationJob, now time.Time) string {
+	entry := activityBook{Book: &book, State: state, Jobs: jobs}
+	current := activityCurrentStep(entry)
+	if current < 0 {
+		return ""
+	}
+	parts := []string{fmt.Sprintf("Step %d of %d", current+1, len(activityStepLabels))}
+	if percent := activityStepPercent(entry, current); percent != nil {
+		parts = append(parts, fmt.Sprintf("%d%%", *percent))
+	}
+	if _, elapsed := activityRunningState(entry, now); elapsed != "" {
+		parts = append(parts, elapsed)
+	}
+	return strings.Join(parts, " · ")
 }
 
 // activityShowsSteps reports an attention card that shows Step progress: a

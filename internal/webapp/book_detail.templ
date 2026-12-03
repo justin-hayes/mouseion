@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 			<span class="book-breadcrumb__separator" aria-hidden="true">/</span>
 			<span class="book-breadcrumb__current" aria-current="page">{ myBookDisplayTitle(view.Book) }</span>
 		</nav>
+		@BookMoreActions(view.Book, csrf)
 		if message != "" {
 			@Feedback(FeedbackSuccess, "", message)
 		}
@@ -56,6 +58,23 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 		</div>
 		<script src="/static/book.js" defer></script>
 	}
+}
+
+// BookMoreActions is the compact header's "More actions" disclosure: the
+// Book's secondary actions that wide screens show in place, the analysis retry
+// and Remove from Reading (a red text button). It is hidden on wide screens.
+templ BookMoreActions(book domain.MyBook, csrf string) {
+	<details id="book-more-actions" class="book-more">
+		<summary class="book-more__summary">More actions</summary>
+		<div class="book-more__body">
+			@MyBookEvidenceRecovery(book, csrf, bookDetailURL(book.Book.ID))
+			<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				<input type="hidden" name="return_to" value={ myBookSearchURL(book) }/>
+				<button type="submit" class="button--danger-text">Remove from Reading</button>
+			</form>
+		</div>
+	</details>
 }
 
 // BookDetailSummary is the Book's title page: cover, Reading status and Book

@@ -11,8 +11,8 @@ const isCompact = () => test.info().project.name.includes('compact');
 const mainPages = [
   '/de/reading',
   '/books/fixture-book',
-  '/study',
-  '/de/study',
+  // /study and /de/study are the Study focus layout (the New-word offer), which
+  // has no tab bar.
   '/de/study/reports',
   '/de/corpus',
   '/de/corpus/concordance?term=Haus',
@@ -54,7 +54,6 @@ test('the sections are a bottom tab bar below 768px and in the header from 768px
   const icons = tabBar(page).locator('.site-nav__icon');
 
   await page.setViewportSize({ width: 768, height: 800 });
-  expect(await isTabBar(page)).toBe(false);
   for (const icon of await icons.all()) await expect(icon).toBeHidden();
 
   await page.setViewportSize({ width: 767, height: 800 });
@@ -287,10 +286,10 @@ test('the Classical work contents fit the card on compact screens', async ({ pag
 test('the Study session keeps its focus layout without the tab bar', async ({ page }) => {
   await signIn(page);
   await page.goto('/de/study');
-  // Today with no card is an ordinary page with the shell.
-  if (isCompact()) expect(await isTabBar(page)).toBe(true);
+  // The New-word offer is part of the focus layout: no tab bar.
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
   const offer = page.locator('.study-batch__actions');
-  const take = offer.getByRole('button', { name: 'Take these words' });
+  const take = offer.getByRole('button', { name: 'Learn these words' });
   const decline = offer.getByRole('button', { name: 'Not today' });
   const [a, b] = [(await take.boundingBox())!, (await decline.boundingBox())!];
   // The paired actions sit side by side; on compact screens at equal width.

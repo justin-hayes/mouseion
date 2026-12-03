@@ -190,6 +190,21 @@ test('compact word rows expand with their own disclosure without JavaScript', as
   }
 });
 
+test('More actions holds the secondary actions on compact screens only', async ({ page }) => {
+  await signIn(page);
+  await page.goto(detail);
+  const more = page.locator('#book-more-actions');
+  if (!isCompact(test.info().project.name)) {
+    await expect(more).toBeHidden();
+    return;
+  }
+  await expect(more.locator('summary')).toHaveText('More actions');
+  await expect(more.getByRole('button', { name: 'Remove from Reading' })).toBeHidden();
+  await more.locator('summary').click();
+  await expect(more.getByRole('button', { name: 'Remove from Reading' })).toBeVisible();
+  await expectNoPageOverflow(page, 'More actions open');
+});
+
 test('the Book page keeps readable contrast in this colour scheme', async ({ page }) => {
   await signIn(page);
   await page.goto(detail);

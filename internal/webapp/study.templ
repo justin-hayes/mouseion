@@ -57,8 +57,6 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 					<h2 id="study-today-heading">Today</h2>
 					<p id="study-waiting">The next review comes back in a few minutes.</p>
 				</section>
-			} else if view.Offer > 0 && !view.FluencyUnlocked {
-				@StudyBatchOffer(csrf, view)
 			} else if view.Run.On && view.FluencyUnlocked {
 				@StudyRunHandoff(view)
 			} else {
@@ -500,7 +498,7 @@ templ StudyBatchOffer(csrf string, view studyPageView) {
 				<input type="hidden" name="csrf_token" value={ csrf }/>
 				<input type="hidden" name="language" value={ view.Language }/>
 				@studyRunFields(view)
-				<button class="button" type="submit">Take these words</button>
+				<button class="button" type="submit">Learn these words</button>
 			</form>
 			if !view.FluencyUnlocked {
 				<form method="post" action="/study/batches/decline">

@@ -53,6 +53,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	browse.MostReadable = request.mostReadable
 	browse.Now = now
 	browse.States = states
+	browse.Jobs = h.preparingJobs(r.Context(), u.ID, books)
 	if isPartialHTMXRequest(r) {
 		browse.OutOfBandFilter = activeLanguage != ""
 		render(w, r, MyBooksSections(h.csrf(w, r), books, browse))
@@ -371,4 +372,34 @@ func removedBookLanguage(ctx context.Context, book domain.MyBook, hasDetail bool
 		}
 	}
 	return fallbackBookLanguage(ctx)
+}
+
+// preparingJobs reads the preparation job rows of the listed Books that are
+// being prepared, by Book id. A read failure leaves the rows without a
+// percent rather than failing the page.
+func (h *Handler) preparingJobs(ctx context.Context, owner string, books []domain.MyBook) map[string][]domain.BookPreparationJob {
+	if h.services.Store.Jobs == nil {
+		return nil
+	}
+	now := h.now()
+	preparing := false
+	for _, book := range books {
+		if domain.ClassifyBookState(book, now).Group.Preparing() {
+			preparing = true
+			break
+		}
+	}
+	if !preparing {
+		return nil
+	}
+	rows, err := h.services.Store.Jobs.ListBookPreparationJobs(ctx, owner)
+	if err != nil {
+		return nil
+	}
+	byBook := map[string][]domain.BookPreparationJob{}
+	for _, row := range rows {
+		key := activityJobKey(row)
+		byBook[key] = append(byBook[key], row)
+	}
+	return byBook
 }

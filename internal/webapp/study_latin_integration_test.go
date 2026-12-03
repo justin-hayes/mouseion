@@ -80,7 +80,7 @@ func TestLatinStudyIntroducesAWordWithItsCitedEntry(t *testing.T) {
 
 	page := getAs(t, s.h, "/la/study", s.cookies).Body.String()
 	assert.NotContains(t, page, "Study isn't available for this language yet")
-	assert.Contains(t, page, "Take these words")
+	assert.Contains(t, page, "Learn these words")
 	require.Equal(t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"la"}}).Code)
 	progress, err := s.store.ListStudyProgress(s.ctx, s.owner.ID, "la")
 	require.NoError(t, err)
