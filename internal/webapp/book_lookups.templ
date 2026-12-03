@@ -1,5 +1,7 @@
 package webapp
 
+import "time"
+
 // BookLookups lists the Book's Lookups, newest first, as quote cards: each
 // dictionary lookup KOReader sent for one of the Book's linked documents, the
 // word beside the passage it was made in with the text looked up marked. A
@@ -50,7 +52,7 @@ templ BookLookups(view bookLookupsView, language string) {
 								<span class="book-quote__word" lang={ language } data-lookup-word>{ lookupHeadWord(lookup) }</span>
 							}
 							<span class="book-quote__meta">
-								{ lookup.DeviceName } · <time datetime={ lookup.LookedUpAt.UTC().Format("2006-01-02") } title={ localDateTime(lookup.LookedUpAt) }>{ localShortDate(lookup.LookedUpAt) }</time>
+								{ lookup.DeviceName } · <time datetime={ lookup.LookedUpAt.UTC().Format(time.RFC3339) } title={ localDateTime(lookup.LookedUpAt) }>{ localShortDate(lookup.LookedUpAt) }</time>
 							</span>
 							if !lookup.Resolution.Resolved && lookup.Resolution.Tried {
 								<span class="book-quote__meta" data-lookup-unresolved={ string(lookup.Resolution.Reason) }>{ lookupUnresolvedText(lookup.Resolution.Reason) }</span>

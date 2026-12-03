@@ -534,6 +534,9 @@
   color: var(--ground);
 }
 
+/* The notice is --ink in both themes, so --ground is the inverse surface: the
+   ring keeps about 15:1 against the notice it sits inside (--ink-blue would
+   not), and the 2px offset keeps it clear of the control. */
 .ready-notice :focus-visible {
   outline: 2px solid var(--ground);
   outline-offset: 2px;

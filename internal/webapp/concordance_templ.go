@@ -3911,7 +3911,7 @@ func concordanceEncounterLine(language string, summary domain.ConcordanceEncount
 	}
 	return fmt.Sprintf("%s · Met %d× in %s · first %s · last %s · looked up %d×",
 		term, summary.Count, concordanceBookCountText(summary.BookCount),
-		summary.First.UTC().Format("January 2, 2006"), positionAge(summary.Last, now), summary.Lookups)
+		localDate(summary.First), positionAge(summary.Last, now), summary.Lookups)
 }
 
 // concordanceBookCountText names how many Books the identity was met in.

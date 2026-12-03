@@ -123,20 +123,14 @@ func localMoment(t, now time.Time) string {
 	ty, tm, td := today.Date()
 	yesterday := time.Date(ty, tm, td-1, 0, 0, 0, 0, zone)
 	switch {
-	case sameLocalDay(local, today):
+	case sameLocalDate(local, today):
 		return "Today, " + clock
-	case sameLocalDay(local, yesterday):
+	case sameLocalDate(local, yesterday):
 		return "Yesterday, " + clock
 	case local.Year() == ty:
 		return local.Format("Jan 2, ") + clock
 	}
 	return local.Format("Jan 2, 2006, ") + clock
-}
-
-func sameLocalDay(a, b time.Time) bool {
-	ay, am, ad := a.Date()
-	by, bm, bd := b.Date()
-	return ay == by && am == bm && ad == bd
 }
 
 // localMomentOrNever is localMoment for an optional time, "Never" when the

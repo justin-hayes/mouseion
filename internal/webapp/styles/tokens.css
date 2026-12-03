@@ -31,6 +31,7 @@
   --focus: #16202A;
   --on-focus: #F5F6F3;
   --on-focus-muted: #B9C3CB;
+  --on-focus-accent: #9FB3D6;
   --on-focus-mature: #3FA08F;
   --on-focus-track: #3A4855;
   --space-1: 4px;
@@ -82,6 +83,7 @@
     --focus: #26323E;
     --on-focus: #E8ECEA;
     --on-focus-muted: #B9C3CB;
+    --on-focus-accent: #9FB3D6;
     --on-focus-mature: #5CC2AC;
     --on-focus-track: #3A4652;
     color-scheme: dark;
@@ -117,6 +119,7 @@
   --focus: #26323E;
   --on-focus: #E8ECEA;
   --on-focus-muted: #B9C3CB;
+  --on-focus-accent: #9FB3D6;
   --on-focus-mature: #5CC2AC;
   --on-focus-track: #3A4652;
   color-scheme: dark;

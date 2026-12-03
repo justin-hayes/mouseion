@@ -618,9 +618,6 @@ body.reading-list-shell .library-search__controls :is(input, button) {
   min-width: 0;
   border-radius: var(--radius-lg);
   padding: var(--space-8) 28px;
-  /* The focus card is dark in both themes, so its text is light in both. */
-  --on-focus: #F5F6F3;
-  --on-focus-accent: #9FB3D6;
   background: var(--focus);
   color: var(--on-focus);
 }

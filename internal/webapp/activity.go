@@ -633,6 +633,8 @@ func activityWhen(t, now time.Time) string {
 	return activityClock(t, now)
 }
 
+// sameLocalDate reports whether a and b fall on the same calendar date in their
+// own location; callers convert both to Europe/Berlin first.
 func sameLocalDate(a, b time.Time) bool {
 	ay, am, ad := a.Date()
 	by, bm, bd := b.Date()

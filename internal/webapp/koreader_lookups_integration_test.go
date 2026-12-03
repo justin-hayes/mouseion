@@ -179,8 +179,8 @@ func TestKoreaderLookupsAppearOnBookDetailThroughAnAutomaticLink(t *testing.T) {
 	assert.Contains(t, detail, "mit heißem <mark>Bemühn</mark> Da steh ich nun")
 	assert.Contains(t, detail, "data-lookup-word>Bemühn<")
 	assert.Contains(t, detail, "Palma")
-	assert.Contains(t, detail, `<time datetime="2026-09-21"`, "the date")
-	assert.Contains(t, detail, `>Sep 21, 2026</time>`, "the local date")
+	assert.Contains(t, detail, `<time datetime="2026-09-21T14:14:20Z" title="September 21, 2026, 16:14">Sep 21, 2026</time>`,
+		"the instant in UTC, shown as the Europe/Berlin date with the local time on hover")
 	assert.Less(t, strings.Index(detail, "Bemühn"), strings.Index(detail, "Gelehrten"), "newest first")
 	assert.NotContains(t, getAs(t, s.h, bookDetailURL(s.bobBook.ID), s.bobCookies).Body.String(), "Gelehrten")
 }
