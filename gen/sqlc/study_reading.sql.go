@@ -44,7 +44,18 @@ SELECT e.book_id::text AS book_id,
          WHEN l.report_id IS NULL THEN 0
          WHEN l.precision = 'unit' THEN COALESCE(su.start_offset, 0)
          ELSE COALESCE(su.start_offset + cs.start_offset, su.start_offset, 0)
-       END::bigint AS start_book_offset
+       END::bigint AS start_book_offset,
+       -- The same start as a sentence ordinal, so the token read can skip
+       -- everything before it without reading the unread text. A unit anchor
+       -- starts at the unit's first sentence.
+       CASE
+         WHEN l.report_id IS NULL THEN 0
+         WHEN l.precision = 'unit' THEN COALESCE((
+           SELECT min(fs.sentence_ordinal) FROM corpus_sentences fs
+            WHERE fs.owner_id = e.owner_id AND fs.analysis_run_id = e.analysis_run_id
+              AND fs.corpus_id = e.corpus_id AND fs.unit_id = l.unit_id), 0)
+         ELSE l.sentence_ordinal
+       END::bigint AS start_sentence_ordinal
   FROM eligible e
   LEFT JOIN latest l ON l.book_id = e.book_id
   LEFT JOIN source_material_units su ON su.owner_id = e.owner_id
@@ -63,12 +74,13 @@ type ListStudyReadingStartsParams struct {
 }
 
 type ListStudyReadingStartsRow struct {
-	BookID          string
-	Precision       string
-	UnitID          string
-	UnitOffset      int64
-	SentenceOrdinal int64
-	StartBookOffset int64
+	BookID               string
+	Precision            string
+	UnitID               string
+	UnitOffset           int64
+	SentenceOrdinal      int64
+	StartBookOffset      int64
+	StartSentenceOrdinal int64
 }
 
 // Reading-driven new words (spec #3261): where a Started Book's Reading
@@ -97,6 +109,7 @@ func (q *Queries) ListStudyReadingStarts(ctx context.Context, arg ListStudyReadi
 			&i.UnitOffset,
 			&i.SentenceOrdinal,
 			&i.StartBookOffset,
+			&i.StartSentenceOrdinal,
 		); err != nil {
 			return nil, err
 		}
@@ -108,11 +121,23 @@ func (q *Queries) ListStudyReadingStarts(ctx context.Context, arg ListStudyReadi
 	return items, nil
 }
 
-const listStudyUpcomingOccurrencesForBooks = `-- name: ListStudyUpcomingOccurrencesForBooks :many
-SELECT ca.book_id::text AS book_id,
-       t.sentence_ordinal,
+const listStudyUpcomingOccurrencePage = `-- name: ListStudyUpcomingOccurrencePage :many
+WITH eligible AS MATERIALIZED (
+  SELECT ca.owner_id, ca.book_id, ca.analysis_run_id, ca.corpus_id, ca.source_material_id, ca.snapshot_id
+    FROM current_analysis_identity ca
+   WHERE ca.owner_id = $7::uuid AND ca.book_id = $8::uuid
+),
+person_tokens AS MATERIALIZED (
+  SELECT DISTINCT e.owner_id, e.analysis_run_id, e.corpus_id, e.sentence_ordinal, g AS token_ordinal
+    FROM corpus_named_entities e
+    JOIN eligible ca ON ca.owner_id = e.owner_id AND ca.analysis_run_id = e.analysis_run_id
+     AND ca.corpus_id = e.corpus_id
+    CROSS JOIN LATERAL generate_series(e.first_word_ordinal, e.last_word_ordinal) AS g
+   WHERE e.type = 'person'
+)
+SELECT t.sentence_ordinal,
        t.token_ordinal,
-       cs.unit_id::text AS unit_id,
+       t.unit_id::text AS unit_id,
        t.start_offset::bigint AS token_start,
        t.end_offset::bigint AS token_end,
        t.language::text AS language,
@@ -123,45 +148,54 @@ SELECT ca.book_id::text AS book_id,
        COALESCE(t.headword, '')::text AS headword,
        COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
        COALESCE(c.excluded, false)::boolean AS excluded,
-       COALESCE(EXISTS (
-         SELECT 1 FROM corpus_named_entities e
-          WHERE e.owner_id = t.owner_id AND e.analysis_run_id = t.analysis_run_id
-            AND e.corpus_id = t.corpus_id AND e.sentence_ordinal = t.sentence_ordinal
-            AND e.type = 'person'
-            AND t.token_ordinal BETWEEN e.first_word_ordinal AND e.last_word_ordinal), false)::boolean AS in_person_entity,
-       (u.start_offset + t.start_offset)::bigint AS book_start_offset
-  FROM current_analysis_identity ca
-  JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
-   AND cs.corpus_id = ca.corpus_id
-  JOIN corpus_tokens t ON t.owner_id = cs.owner_id AND t.analysis_run_id = cs.analysis_run_id
-   AND t.corpus_id = cs.corpus_id AND t.sentence_ordinal = cs.sentence_ordinal
-  JOIN source_material_units u ON u.owner_id = ca.owner_id
-   AND u.source_material_id = ca.source_material_id AND u.snapshot_id = ca.snapshot_id
-   AND u.unit_id = cs.unit_id
+       (pe.owner_id IS NOT NULL)::boolean AS in_person_entity
+  FROM eligible ca
+  CROSS JOIN LATERAL (
+    SELECT p0.owner_id, p0.language, p0.analysis_run_id, p0.corpus_id, p0.sentence_ordinal, p0.token_ordinal, p0.surface, p0.raw_lemma, p0.canonical_lemma, p0.upos, p0.morphology, p0.start_offset, p0.end_offset, p0.dependency, p0.head, p0.lexical_discriminator, p0.headword, p0.search_key, p0.head_unprinted_node, p0.native_tag, cs.unit_id
+      FROM (
+        SELECT t0.owner_id, t0.language, t0.analysis_run_id, t0.corpus_id, t0.sentence_ordinal, t0.token_ordinal, t0.surface, t0.raw_lemma, t0.canonical_lemma, t0.upos, t0.morphology, t0.start_offset, t0.end_offset, t0.dependency, t0.head, t0.lexical_discriminator, t0.headword, t0.search_key, t0.head_unprinted_node, t0.native_tag
+          FROM corpus_tokens t0
+         WHERE t0.analysis_run_id = ca.analysis_run_id
+           AND t0.language = $1::text
+           AND (t0.sentence_ordinal, t0.token_ordinal) > ($2::bigint, $3::bigint)
+           AND t0.sentence_ordinal >= $4::bigint
+         ORDER BY t0.sentence_ordinal, t0.token_ordinal
+         LIMIT $5::int
+      ) p0
+      JOIN corpus_sentences cs ON cs.owner_id = p0.owner_id AND cs.analysis_run_id = p0.analysis_run_id
+       AND cs.corpus_id = p0.corpus_id AND cs.sentence_ordinal = p0.sentence_ordinal
+      JOIN source_material_units u ON u.owner_id = ca.owner_id
+       AND u.source_material_id = ca.source_material_id AND u.snapshot_id = ca.snapshot_id
+       AND u.unit_id = cs.unit_id
+     WHERE (u.start_offset + p0.start_offset) >= $6::bigint
+     ORDER BY p0.sentence_ordinal, p0.token_ordinal
+  ) t
   LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = ca.owner_id AND c.book_id = ca.book_id
    AND c.corpus_id = ca.corpus_id AND c.analysis_run_id = ca.analysis_run_id
-   AND c.source_document_id = cs.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
+   AND c.source_document_id = t.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
    AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
      WHERE dw.owner_id = t.owner_id AND dw.analysis_run_id = t.analysis_run_id
        AND dw.corpus_id = t.corpus_id AND dw.sentence_ordinal = t.sentence_ordinal
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
- WHERE ca.owner_id = $1::uuid
-   AND ca.book_id = ANY($2::uuid[])
-   AND t.language = $3::text
-   AND (u.start_offset + t.start_offset) >= ($4::bigint[])[array_position($2::uuid[], ca.book_id)]
- ORDER BY ca.book_id, book_start_offset, t.sentence_ordinal, t.token_ordinal
+  LEFT JOIN person_tokens pe ON pe.owner_id = ca.owner_id AND pe.analysis_run_id = ca.analysis_run_id
+   AND pe.corpus_id = ca.corpus_id AND pe.sentence_ordinal = t.sentence_ordinal
+   AND pe.token_ordinal = t.token_ordinal
+ ORDER BY t.sentence_ordinal, t.token_ordinal
 `
 
-type ListStudyUpcomingOccurrencesForBooksParams struct {
-	Owner       string
-	Books       []string
-	Language    string
-	FromOffsets []int64
+type ListStudyUpcomingOccurrencePageParams struct {
+	Language      string
+	AfterSentence int64
+	AfterToken    int64
+	FromSentence  int64
+	PageSize      int
+	FromOffset    int64
+	Owner         string
+	Book          string
 }
 
-type ListStudyUpcomingOccurrencesForBooksRow struct {
-	BookID               string
+type ListStudyUpcomingOccurrencePageRow struct {
 	SentenceOrdinal      int64
 	TokenOrdinal         int64
 	UnitID               string
@@ -176,32 +210,43 @@ type ListStudyUpcomingOccurrencesForBooksRow struct {
 	CorrectedLemma       string
 	Excluded             bool
 	InPersonEntity       bool
-	BookStartOffset      int64
 }
 
-// The tokens of each Book's current analysis at or after its reading-order
-// start, in reading order, with the analyzer's facts and the learner's decision.
-// One read answers every Started Book, so the store does not run one query per
-// Book. The effective identity, corrections, exclusions, person entities and
-// speaker labels are applied in Go, as the word list applies them. The
-// correction applies to the first word of a shared span only (ADR 0150). The
-// offset is Book-absolute: the unit's start plus the token's offset in the unit.
-func (q *Queries) ListStudyUpcomingOccurrencesForBooks(ctx context.Context, arg ListStudyUpcomingOccurrencesForBooksParams) ([]ListStudyUpcomingOccurrencesForBooksRow, error) {
-	rows, err := q.db.Query(ctx, listStudyUpcomingOccurrencesForBooks,
-		arg.Owner,
-		arg.Books,
+// One keyset page of a Book's current-analysis tokens at or after its
+// reading-order start, in reading order, with the analyzer's facts and the
+// learner's decision. The store reads pages per Book and stops once the
+// horizon's word tokens are counted, so it never reads the unread rest of a
+// Book (spec #3261, Further Notes). The keyset is the sentence and token
+// ordinal; sentence ordinals are assigned in reading order, so this matches the
+// Book-absolute offset order. The effective identity, corrections, exclusions,
+// person entities and speaker labels are applied in Go, as the word list
+// applies them. The correction applies to the first word of a shared span only
+// (ADR 0150). The offset is Book-absolute: the unit's start plus the token's
+// offset in the unit.
+//
+// A person entity is expanded once, from the Book's analysis, and joined
+// set-based instead of a per-token subquery. The section of a unit before the
+// reading start is skipped by sentence ordinal, so the page never begins in
+// already-read text.
+func (q *Queries) ListStudyUpcomingOccurrencePage(ctx context.Context, arg ListStudyUpcomingOccurrencePageParams) ([]ListStudyUpcomingOccurrencePageRow, error) {
+	rows, err := q.db.Query(ctx, listStudyUpcomingOccurrencePage,
 		arg.Language,
-		arg.FromOffsets,
+		arg.AfterSentence,
+		arg.AfterToken,
+		arg.FromSentence,
+		arg.PageSize,
+		arg.FromOffset,
+		arg.Owner,
+		arg.Book,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListStudyUpcomingOccurrencesForBooksRow{}
+	items := []ListStudyUpcomingOccurrencePageRow{}
 	for rows.Next() {
-		var i ListStudyUpcomingOccurrencesForBooksRow
+		var i ListStudyUpcomingOccurrencePageRow
 		if err := rows.Scan(
-			&i.BookID,
 			&i.SentenceOrdinal,
 			&i.TokenOrdinal,
 			&i.UnitID,
@@ -216,7 +261,6 @@ func (q *Queries) ListStudyUpcomingOccurrencesForBooks(ctx context.Context, arg 
 			&i.CorrectedLemma,
 			&i.Excluded,
 			&i.InPersonEntity,
-			&i.BookStartOffset,
 		); err != nil {
 			return nil, err
 		}

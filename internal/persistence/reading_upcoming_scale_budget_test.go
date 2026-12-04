@@ -18,11 +18,13 @@ import (
 // studyReadingSignalsBudget is how long the language-wide reading signals may
 // take on a library of several novel-length Started Books. The read is the input
 // of every batch offer and every planning run, and of the New-word reason per
-// card shown; it must stay interactive (spec #3261, Further Notes). It measured
-// about 3.1 s for four 100,000-token Books on a 16-core machine, nearly all of
-// it reading the rest of each Book once; the budget leaves headroom for a
-// loaded CI machine while catching a return to a read per Book.
-const studyReadingSignalsBudget = 5 * time.Second
+// card shown; it must stay interactive (spec #3261, Further Notes). Before the
+// horizon bound it measured about 3.1 s for four 100,000-token Books on a
+// 16-core machine, nearly all of it reading the rest of each Book once. Reading
+// only to the horizon in keyset pages brought it to about 0.19 s; the budget
+// keeps a loaded CI machine's headroom while still catching a return to a read
+// per Book.
+const studyReadingSignalsBudget = 500 * time.Millisecond
 
 // TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks seeds four Started
 // Books of about 100,000 tokens each, the shape of a learner's open novels, and
