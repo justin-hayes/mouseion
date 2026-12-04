@@ -387,19 +387,26 @@ func TestStudyMeaningChangeRetiresUnusedReviewContexts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, card.Context, "the next Mature review does not use the earlier meaning's context")
 
-	// A new candidate is checked against the meaning now in force.
+	// A new candidate is checked against the meaning now in force. It may be
+	// copied from a Fluency context (which Fluency judged against that meaning),
+	// so no provider call is then needed.
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	var replacement domain.ReviewContext
 	testutil.Eventually(t, 60*time.Second, "a replacement Review context", func() (bool, string) {
 		for _, item := range s.reviewContexts() {
 			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale {
+				replacement = item
 				return true, ""
 			}
 		}
 		return false, "no replacement is ready"
 	})
-	requests := s.provider.fluencyRequests()
-	require.NotEmpty(t, requests)
-	assert.Equal(t, refreshed.LearnedMeaning, requests[len(requests)-1].LearnedMeaning, "the new candidate is checked against the new meaning")
+	assert.False(t, replacement.CreatedAt.Before(refreshed.MeaningRefreshedAt), "the replacement is judged against the new meaning")
+	if replacement.SeededFromFluencyContextID == "" {
+		requests := s.provider.fluencyRequests()
+		require.NotEmpty(t, requests)
+		assert.Equal(t, refreshed.LearnedMeaning, requests[len(requests)-1].LearnedMeaning, "the new candidate is checked against the new meaning")
+	}
 }
 
 func TestStudyCorrectedReintroductionRetiresUnusedReviewContexts(t *testing.T) {
