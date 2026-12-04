@@ -1,6 +1,6 @@
 # ADR 0120: Retire the catalogue alias backfill
 
-Status: **Accepted** · Date: 2026-11-21 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2530); retired by ADR 0147 (catalogue entry aliases removed)** · Date: 2026-11-21 · Author: Justin + OpenCode
 
 Amends [ADR 0044](0044-catalogue-entry-connection-scoped-identity.md) by
 retiring its operator-run catalogue alias backfill, and

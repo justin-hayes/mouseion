@@ -1,6 +1,6 @@
 # ADR 0004: Web application as the sole v1 client (no standalone CLI)
 
-Status: **Accepted** · Date: 2026-08-21 · Author: Justin + Hermes
+Status: **Accepted; amended by ADR 0136 (no deck download), ADR 0143 (KOReader Devices as clients), ADR 0144 (the Calibre plugin as a client), ADR 0147 (no OPDS browsing)** · Date: 2026-08-21 · Author: Justin + Hermes
 
 ## Context
 

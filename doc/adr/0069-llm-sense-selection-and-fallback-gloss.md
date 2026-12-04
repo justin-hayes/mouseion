@@ -1,6 +1,6 @@
 # ADR 0069: LLM sense selection and fallback gloss
 
-Status: **Accepted** · Date: 2026-09-14 · Author: Justin + opencode
+Status: **Accepted; partially superseded by ADR 0079 (index-based sense selection, fallback gloss, consent and standing-gloss clauses replaced by an evidence-cited contextual gloss); deck clauses retired by ADR 0136 (frozen candidates, render overlay, completeness summary)** · Date: 2026-09-14 · Author: Justin + opencode
 
 Amends **ADR 0007** (gloss classification and privacy), the card contract of
 **ADR 0029**, and **ADR 0064** (sense ordering and fallback alternatives);

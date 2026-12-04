@@ -1,6 +1,6 @@
 # ADR 0021: Contextual sentence translation cache and privacy
 
-Status: **Accepted** · Date: 2026-08-24 · Author: Justin + Hermes
+Status: **Accepted; amended by ADR 0136 (Anki card and deck-export clauses retired; translations serve Study material)** · Date: 2026-08-24 · Author: Justin + Hermes
 
 ## Context
 
