@@ -14,7 +14,8 @@ How to build, test, and change Mouseion. For running an installation, see the
 - govulncheck for call-reachable vulnerability scanning (`make vuln`; run from
   the `go.mod` tool directive, with no install step)
 - Docker, for Testcontainers-based integration tests
-- Node.js 20, only for the Playwright browser suite
+- Node.js 20, for the JavaScript unit tests (`make test-js`) and the Playwright
+  browser suite
 
 Go dependencies are pinned in `go.mod`/`go.sum`. Python dependencies are
 declared in `nlp/pyproject.toml` and locked, with hashes, in `nlp/uv.lock`
@@ -60,22 +61,27 @@ a justified `# noqa` rather than a raised limit.
 | --- | --- |
 | `make build` | `go build ./...` plus Python `compileall` |
 | `make test` | Go unit tests and pytest |
+| `make test-js` | First-party JavaScript unit tests under `internal/webapp/static/test/` (Node's built-in runner); `make test` runs it too |
 | `make test-go RACE=1` | Go unit tests under the race detector; the same command CI runs. `RACE=1` is shared with `make test` and the integration targets |
 | `make coverage` | Python and Go coverage reports in `.tmp/coverage/` (the Go integration part needs the `make test-integration` database prerequisites) |
 | `make coverage-new` | `make coverage`, then previews SonarQube Cloud's 80% new-code coverage gate for the lines changed since `origin/main` and lists the uncovered ones |
 | `make test-integration RACE=1` | PostgreSQL-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
-| `make lint` | golangci-lint (including `gofmt` and `goimports` formatting) over the whole module, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml` |
+| `make lint` | golangci-lint (including `gofmt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml` |
 | `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (LuaJIT 2.1, busted 2.3.0-1, luacheck 1.2.0-1, dkjson 2.8-1 as the specs' JSON). On first use it builds that toolchain with hererocks (run by uv) into a per-user cache shared by every worktree; it needs a C compiler and network access then. `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
 | `make deadcode` | Fails on any function in the packages the `main` packages import that none of them reaches, with tests not counted (see "Dead code check"). CI runs it in "Build and test" on Go changes |
 | `make vuln` | govulncheck over the whole module: fails on call-reachable vulnerabilities in dependencies or in the Go standard library and toolchain. CI runs it on Go changes |
 | `make browser-smoke` | Playwright suite against the in-memory fixture server |
+| `make browser-smoke-webkit` | Only the WebKit projects of that suite |
+| `make screenshot-my-books` | Regenerate the README screenshots in `doc/images/` (see "Regenerating screenshots"; not part of CI) |
+| `make check-dockerfile-go` | Fail when the `Dockerfile`'s `golang` image is older than `go.mod`'s `go` directive; CI runs it on Go changes |
 | `make dev` | Run the web server (needs PostgreSQL and the NLP service) |
 | `make gen` | Regenerate protobuf code from `proto/` |
 | `make sqlc` | Regenerate `gen/sqlc` from `sqlc/queries/` and the migrations |
 | `make templ` | Regenerate `internal/webapp/*_templ.go` |
 | `make classical-manifest` | Regenerate `internal/classical/manifest.jsonl` from `overrides.jsonl`, `layers.json` and the pinned upstream files named by `CLASSICAL_MANIFEST_UPSTREAM` |
 | `make verify-classical-manifest` | Reproduce the committed Classical manifest byte-for-byte; CI runs this gate |
-| `make frontend-css` | Rebuild the committed stylesheet |
+| `make frontend-css` | Rebuild the committed stylesheet `internal/webapp/static/app.css` from `internal/webapp/styles/` |
+| `make check-frontend-css` | Verify the Tailwind source boundary, rebuild the stylesheet, and fail if `static/app.css` differs from the committed file; CI runs it on frontend changes |
 
 ## Dead code check
 
@@ -189,7 +195,8 @@ build tag is not analysed.
   `cmd/fixtureserver`, a deterministic in-memory server with no PostgreSQL,
   River, or NLP ([ADR 0033](adr/0033-browser-acceptance-harness.md)). Chromium
   runs the full suite across desktop and compact viewports in light and dark
-  schemes; WebKit runs a focused native-behavior journey. See
+  schemes; WebKit runs a focused set of specs (native controls, Analysis
+  evidence, Book states, the compact shell). See
   [`e2e/README.md`](../e2e/README.md).
 - **Python** — pytest under `nlp/tests` covers the NLP producer, gRPC server,
   model provisioning, dictionary-index derivation, and the precision
@@ -278,10 +285,22 @@ SonarQube Cloud analysis and no decoration.
 
 ## Regenerating screenshots
 
-`make screenshot-my-books` regenerates the README screenshots in `doc/images/`:
-`my-books.png` and `my-books-dark.png` (the To Read tab), `my-books-read.png`
-and `my-books-read-dark.png` (the Read tab), `reading.png`, `concordance.png`, and
-`sentence-study.png`. They come from a real run of Mouseion's analysis on pinned
+`make screenshot-my-books` regenerates the README screenshots in `doc/images/`,
+each 1280 pixels wide:
+
+- `my-books.png` and `my-books-dark.png`: the Reading page from the top, with
+  the Current reading hero and the first sections, in the light and dark
+  schemes.
+- `my-books-read.png` and `my-books-read-dark.png`: the Read section of the
+  Reading page, in the light and dark schemes.
+- `reading.png`: the Book detail page of the Current reading, with its words by
+  Study state.
+- `concordance.png`: a Concordance lookup of the lemma configured in
+  `e2e/screenshot/manifest.json`.
+- `sentence-study.png`: the sentence Study of one result of that lookup.
+
+The `my-books` file names predate the rename of My Books to Reading. The images
+come from a real run of Mouseion's analysis on pinned
 public-domain German novels from Project Gutenberg, on an isolated Compose stack
 (project `mouseion-screenshot`, web port bound to `127.0.0.1`). Nothing is
 written unless every assertion passes. The tool is run by hand. It is **not part
@@ -339,14 +358,40 @@ Clean-up:
 ## Frontend
 
 The web application is server-rendered with [templ](https://templ.guide/) and
-enhanced with htmx. All pages load one committed, compiled stylesheet at
-`/static/app.css`. Tailwind scans only authored `internal/webapp/*.templ`
-files, the explicit Go class mappings, and the owned enhancement script;
-generated templates, tests, vendor assets, and temporary files are excluded.
-After changing those inputs or the CSS sources under `internal/webapp/styles/`,
-run `make frontend-css` and verify with `make check-frontend-css`. Go builds and
-the fixture server use the committed output and need neither Node.js nor a CSS
-compiler.
+enhanced with htmx and a few small scripts. All pages load one committed,
+compiled stylesheet at `/static/app.css`, built from the sources under
+`internal/webapp/styles/`:
+
+- `app.css` is the build entry point. It imports the other files into the
+  `components` cascade layer, in order, and enables the daisyUI `button`,
+  `input` and `alert` components with its themes switched off.
+- `tokens.css` holds the Lesepult design tokens (colors, spacing, radii,
+  shadows and the font stacks) as custom properties on `:root`, with the dark
+  scheme under `prefers-color-scheme: dark` and an explicit `data-theme`
+  override. Their source is `doc/design/redesign/tokens.json`; the file adds
+  `--control-line` for form-control boundaries. `mouseion.css` maps the tokens
+  onto daisyUI's theme variables and the shared component rules, and
+  `fonts.css` declares the embedded Commissioner and Literata faces.
+- The rest is one file per area: `shell.css`, `building-blocks.css`,
+  `login.css`, `my-books.css` (Reading), `catalog-ops.css`, `reading.css`,
+  `vocabulary.css`, `corpus.css`, `study.css`, `book.css`, `activity.css` and
+  `devices.css`.
+
+Tailwind scans only authored `internal/webapp/*.templ` files,
+`internal/webapp/components.go`, and `static/my-books.js`; generated
+templates, tests, vendor assets, and temporary files are excluded.
+After changing those inputs or the CSS sources, run `make frontend-css` and
+verify with `make check-frontend-css`, which also checks that boundary. Go
+builds and the fixture server use the committed output and need neither Node.js
+nor a CSS compiler. The pinned build tools and the shipped fonts are listed in
+[`internal/webapp/static/vendor/README.md`](../internal/webapp/static/vendor/README.md).
+
+First-party scripts live in `internal/webapp/static/` and are embedded with the
+server: `my-books.js` and `ready-notice.js` load on every page, and `book.js`,
+`devices.js` and `study.js` only on the Book detail, Devices and Study session
+pages. The scripts other than `my-books.js` have unit tests under
+`static/test/` (see "Tests"); a page must stay usable with scripts disabled, and
+the browser suite checks it.
 
 Concordance occurrences are rendered once by the server as native disclosures
 with ordinary paging and study links
@@ -421,7 +466,7 @@ stylesheet check.
 | Templates (`*.templ`) | Go, stylesheet, and regeneration | run | run |
 | Stylesheet classes and embedded assets (`internal/webapp/components.go`, `internal/webapp/static/**`) | Go and stylesheet | run | run |
 | Fixture server and packages it compiles (`cmd/fixtureserver/**`, `internal/**` non-test code) | Go | run | run |
-| Other Go code and Go test inputs (`cmd/**`, `*_test.go`, `testdata/**`, test helpers) | Go | run | skipped |
+| Other Go code and Go test inputs (`cmd/**`, `.golangci.yml`, `*_test.go`, `testdata/**`, test helpers) | Go | run | skipped |
 | Embedded Go data (`internal/canonicalization/german_post1996.json`) | Go | run | run |
 | Protobuf and sqlc inputs (`proto/**`, `sqlc/**`, `sqlc.yaml`) | Go and regeneration (Python for `proto/**`) | run | skipped |
 | Committed generated Go, sqlc, and templ (`gen/go/**`, `gen/sqlc/**`, `internal/webapp/*_templ.go`) | Go and regeneration | run | run |

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Documentation screenshots of My Books, run by `make screenshot-my-books`.
+// Documentation screenshots of Reading, run by `make screenshot-my-books`.
 //
 // 1. Fetches and verifies the pinned Project Gutenberg books (cached under .tmp).
 // 2. Prepares EPUB 3 files and typographic covers.
@@ -7,13 +7,14 @@
 //    localhost-only port, generated secrets, German only, and the LLM disabled.
 // 4. Runs the learner workflow in Playwright (e2e/screenshot/my-books.spec.ts),
 //    which pushes the scenario Books from a Calibre library as the plugin does,
-//    analyzes the scenario Books, seeds Known vocabulary by finishing
-//    readings, and looks up the configured Concordance lemma and one sentence
-//    Study.
+//    analyzes the scenario Books, records the Device reading facts (finished
+//    Books and the Current reading), and looks up the configured Concordance
+//    lemma and one sentence Study.
 // 5. Writes the optimized screenshots to doc/images (my-books and
-//    my-books-dark for the To Read tab, my-books-read and my-books-read-dark
-//    for the Read tab, reading, concordance, sentence-study) and stops the
-//    stack, keeping the Stanza model volume.
+//    my-books-dark for the Reading page from the top, my-books-read and
+//    my-books-read-dark for its Read section, reading for the Current reading's
+//    Book detail, concordance, sentence-study) and stops the stack, keeping the
+//    Stanza model volume.
 //
 // `--clean` removes the project's containers and volumes, then exits.
 import { spawn } from 'node:child_process';
