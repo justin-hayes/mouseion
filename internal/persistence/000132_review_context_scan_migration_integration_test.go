@@ -47,8 +47,8 @@ SELECT string_agg(a.attname, ',' ORDER BY a.attnum)
 
 	t.Run("a word has one scan, replaced by a newer one", func(t *testing.T) {
 		owner := insertMigrationUser(t, ctx, pool, "review-context-scan-owner")
-		material := insertMigrationMaterial(t, ctx, pool, owner, "haus")
-		progress := insertMigrationProgress(t, ctx, pool, owner, material, "haus")
+		material := insertMigrationMaterial(t, ctx, pool, owner)
+		progress := insertMigrationProgress(t, ctx, pool, owner, material)
 		_, err := pool.Exec(ctx, `INSERT INTO study_review_context_scan (owner_id, progress_id, exhausted_at) VALUES ($1, $2, now())`, owner, progress)
 		require.NoError(t, err)
 		_, err = pool.Exec(ctx, `INSERT INTO study_review_context_scan (owner_id, progress_id, exhausted_at) VALUES ($1, $2, now())`, owner, progress)
@@ -59,8 +59,8 @@ SELECT string_agg(a.attname, ',' ORDER BY a.attnum)
 
 	t.Run("a scan needs a word and is removed with it", func(t *testing.T) {
 		owner := insertMigrationUser(t, ctx, pool, "review-context-scan-progress-cascade")
-		material := insertMigrationMaterial(t, ctx, pool, owner, "haus")
-		progress := insertMigrationProgress(t, ctx, pool, owner, material, "haus")
+		material := insertMigrationMaterial(t, ctx, pool, owner)
+		progress := insertMigrationProgress(t, ctx, pool, owner, material)
 		_, err := pool.Exec(ctx, `INSERT INTO study_review_context_scan (owner_id, progress_id, exhausted_at) VALUES ($1, gen_random_uuid(), now())`, owner)
 		require.Error(t, err, "a scan must name the owner's word")
 
@@ -75,8 +75,8 @@ SELECT string_agg(a.attname, ',' ORDER BY a.attnum)
 
 	t.Run("a scan is removed with its owner", func(t *testing.T) {
 		owner := insertMigrationUser(t, ctx, pool, "review-context-scan-owner-cascade")
-		material := insertMigrationMaterial(t, ctx, pool, owner, "haus")
-		progress := insertMigrationProgress(t, ctx, pool, owner, material, "haus")
+		material := insertMigrationMaterial(t, ctx, pool, owner)
+		progress := insertMigrationProgress(t, ctx, pool, owner, material)
 		_, err := pool.Exec(ctx, `INSERT INTO study_review_context_scan (owner_id, progress_id, exhausted_at) VALUES ($1, $2, now())`, owner, progress)
 		require.NoError(t, err)
 
