@@ -206,7 +206,9 @@ func TestBoostMessageSaysWaitingWhenTheLanguageIsNotAcquiring(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("waiting", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	s.nameGerman()
+	// The stored display name is not shown: the learner sees the English name.
+	_, err := s.store.PutSupportedLanguage(s.ctx, "de", "Deutsch")
+	require.NoError(t, err)
 	s.setStatus(domain.StudyStatusMaintaining)
 
 	location, status := s.boostBook(book)
