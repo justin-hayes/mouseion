@@ -276,8 +276,9 @@ func (w *ReviewContextWorker) askAbout(ctx context.Context, owner string, word d
 // seedCandidates returns the word's still-valid agreeing Fluency contexts that
 // have not seeded a Review context yet and whose occurrence has not been
 // assessed. The store's visible read already leaves out a retired occurrence, a
-// sentence an Analysis update changed and an agreement judged against an earlier
-// Learned meaning.
+// sentence an Analysis update changed and an agreement judged against a meaning
+// a refresh replaced. It does not know about a corrected re-introduction, so the
+// meaning is checked here too (ADR 0157 §8 and §10).
 func (w *ReviewContextWorker) seedCandidates(ctx context.Context, owner string, word domain.StudyProgress, contexts []domain.ReviewContext, assessed map[occurrenceKey]bool) ([]domain.FluencyContext, error) {
 	existing, err := w.Store.ListStudyFluencyContexts(ctx, owner, word.Language)
 	if err != nil {
@@ -294,12 +295,26 @@ func (w *ReviewContextWorker) seedCandidates(ctx context.Context, owner string, 
 		if item.ProgressID != word.ID || item.Agreement != domain.FluencyAgrees || seeded[item.ID] {
 			continue
 		}
+		if !seedMeaningCurrent(word, item) {
+			continue
+		}
 		if assessed[occurrenceKey{item.AnalysisRunID, item.SentenceOrdinal, item.TokenOrdinal}] {
 			continue
 		}
 		seeds = append(seeds, item)
 	}
 	return seeds, nil
+}
+
+// seedMeaningCurrent reports whether a Fluency context was judged against the
+// word's Learned meaning now in force. A meaning refresh and a corrected
+// re-introduction each replace it; a context created after both survives.
+func seedMeaningCurrent(word domain.StudyProgress, seed domain.FluencyContext) bool {
+	changedAt := word.MeaningRefreshedAt
+	if word.CorrectedAt.After(changedAt) {
+		changedAt = word.CorrectedAt
+	}
+	return changedAt.IsZero() || !seed.CreatedAt.Before(changedAt)
 }
 
 // recordSeed copies one still-valid agreeing Fluency context as the word's

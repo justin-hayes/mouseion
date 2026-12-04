@@ -174,9 +174,15 @@ func TestReviewContextWorkerDoesNotSeedAnInvalidFluencyContext(t *testing.T) {
 			seed.SentenceOrdinal = 1
 			seed.Sentence = "An earlier sentence."
 		}},
-		{"meaning stale", func(store *reviewContextFakeStore, seed *domain.FluencyContext) {
+		{"meaning refreshed", func(store *reviewContextFakeStore, seed *domain.FluencyContext) {
 			seed.CreatedAt = time.Now().Add(-time.Hour)
 			store.progress.MeaningRefreshedAt = time.Now()
+		}},
+		{"corrected re-introduction", func(store *reviewContextFakeStore, seed *domain.FluencyContext) {
+			// The visible read does not know about a corrected re-introduction;
+			// the worker judges it against the later event time.
+			seed.CreatedAt = time.Now().Add(-time.Hour)
+			store.progress.CorrectedAt = time.Now()
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
