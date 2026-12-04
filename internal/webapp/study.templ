@@ -173,10 +173,13 @@ templ StudyCard(csrf string, view studyPageView) {
 			}
 			if view.Card.Reason != nil {
 				<p id="study-reason" class="study-card__note" data-study-reason>
-					if view.Card.Reason.LookupCount > 0 {
+					if view.Card.Reason.LookupCount > 0 && view.Card.Reason.Count == 0 {
 						You looked this up { fmt.Sprint(view.Card.Reason.LookupCount) }×
 					} else {
 						Coming up { fmt.Sprint(view.Card.Reason.Count) }× in <em lang={ view.Card.Reason.Language }>{ view.Card.Reason.BookTitle }</em>
+						if view.Card.Reason.LookupCount > 0 {
+							· you looked this up { fmt.Sprint(view.Card.Reason.LookupCount) }×
+						}
 					}
 				</p>
 			}

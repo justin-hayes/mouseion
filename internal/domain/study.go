@@ -129,16 +129,18 @@ func (s StudyStream) Ordered(idioms []StudyCandidate) []StudyCandidate {
 // the most recent first, and they interleave round-robin, each taking its next
 // remaining item in rank order in turn. An item on several boosts appears once,
 // at its earliest position, and an item that is not a candidate is passed over.
-// The reading signals then place the rest in tiers (spec #3261): tier 2 words,
-// upcoming at least UpcomingMinCount times in the Current reading, follow the
-// Boosts; tier 3 words, upcoming as often in another Started Book, follow tier 2.
-// Tier 3 ranks by the count in its best Book, then that Book's Last read; tier 4
-// words, looked up at least LookupMinCount times in the language, follow tier 3
-// and rank by their count. Every other candidate follows in today's frequency
-// order across the Books in Reading (an Idiom's count is its candidate count in
-// the Corpus), then by kind (words before Idioms) and key, so the order is
-// deterministic. Idioms take no part in the reading tiers. The input is not
-// modified.
+// The reading signals then place the rest in tiers (spec #3261): tier 1 words,
+// upcoming in the Current reading and looked up at least once in the language,
+// follow the Boosts; tier 2 words, upcoming at least UpcomingMinCount times in
+// the Current reading, follow tier 1; tier 3 words, upcoming as often in another
+// Started Book, follow tier 2. Tier 1 and 2 rank by the count in the Current
+// reading. Tier 3 ranks by the count in its best Book, then that Book's Last
+// read; tier 4 words, looked up at least LookupMinCount times in the language,
+// follow tier 3 and rank by their count. Every other candidate follows in
+// today's frequency order across the Books in Reading (an Idiom's count is its
+// candidate count in the Corpus), then by kind (words before Idioms) and key, so
+// the order is deterministic. Idioms take no part in the reading tiers. The
+// input is not modified.
 func OrderStudyStream(candidates []StudyCandidate, boosts [][]StudyItem, signals StudyReadingSignals) StudyOrder {
 	rest := append([]StudyCandidate{}, candidates...)
 	sort.SliceStable(rest, func(i, j int) bool { return studyStreamBefore(rest[i], rest[j], signals) })
@@ -229,7 +231,7 @@ func lastReadAfter(a, b *time.Time) bool {
 // frequency alone leave it undecided.
 func studyTierEvidenceBefore(a, b StudyPlacement) (before, decided bool) {
 	switch a.Tier {
-	case StudyTierUpcomingCurrent:
+	case StudyTierUpcomingLookedUp, StudyTierUpcomingCurrent:
 		if a.UpcomingCount != b.UpcomingCount {
 			return a.UpcomingCount > b.UpcomingCount, true
 		}
