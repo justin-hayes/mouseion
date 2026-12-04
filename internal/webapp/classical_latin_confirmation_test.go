@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/classical"
@@ -27,6 +28,18 @@ func TestClassicalAddConfirmationNamesTheAddedLanguage(t *testing.T) {
 		greekActive := classicalAddConfirmationIn(report, classicalAddPreparation{}, "grc", classical.LanguageLatin)
 
 		assert.Contains(t, greekActive.Message, "in Latin")
+	})
+	t.Run("a Latin Add offers the Latin work in Reading", func(t *testing.T) {
+		var output bytes.Buffer
+		confirmation := classicalAddConfirmation{
+			Message:  "Added 1 Book to Reading in Latin. Your study language is unchanged.",
+			BookID:   "book-1",
+			Language: classical.LanguageLatin,
+		}
+		require.NoError(t, ClassicalAddFeedback(confirmation).Render(t.Context(), &output))
+
+		require.Contains(t, output.String(), ">Open Latin in Reading</a>")
+		require.NotContains(t, output.String(), "Ancient Greek")
 	})
 }
 

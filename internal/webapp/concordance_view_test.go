@@ -15,14 +15,47 @@ import (
 
 func TestCorpusSubtitleNamesTheStudyLanguage(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, "See every place a word appears in your German books.", corpusSubtitle("de"))
-	assert.Equal(t, "See every place a word appears in your Italian books.", corpusSubtitle("it"))
-	assert.Equal(t, "See every place a word appears in your French books.", corpusSubtitle("fr"))
-	assert.Equal(t, "See every place a word appears in your Greek books.", corpusSubtitle("el"))
-	assert.Equal(t, "See every place a word appears in your Latin books.", corpusSubtitle("la"))
-	assert.Equal(t, "See every place a word appears in your Ancient Greek books.", corpusSubtitle("grc"))
-	assert.Equal(t, "See every place a word appears in your xx-not-a-tag books.", corpusSubtitle("xx-not-a-tag"))
-	assert.Empty(t, corpusSubtitle(""))
+	for _, test := range []struct {
+		code string
+		want string
+	}{
+		{"de", "See every place a word appears in your German books."},
+		{"it", "See every place a word appears in your Italian books."},
+		{"fr", "See every place a word appears in your French books."},
+		{"el", "See every place a word appears in your Greek books."},
+		{"la", "See every place a word appears in your Latin books."},
+		{"grc", "See every place a word appears in your Ancient Greek books."},
+		{"xx-not-a-tag", "See every place a word appears in your xx-not-a-tag books."},
+		{"", ""},
+	} {
+		t.Run(test.code, func(t *testing.T) {
+			require.Equal(t, test.want, corpusSubtitle(test.code))
+		})
+	}
+}
+
+func TestCorpusPageRendersTheStudyLanguageNameInEnglish(t *testing.T) {
+	t.Parallel()
+	t.Run("no results", func(t *testing.T) {
+		var output bytes.Buffer
+		lookup := domain.ConcordanceLookup{Language: "fr", Term: "maison", Page: 1}
+		result := domain.ConcordanceResult{Match: domain.ConcordanceMatchForm, Term: "maison"}
+		require.NoError(t, VocabularyConcordancePageView(domain.User{}, "", "fr", lookup, result, true, false, "", "", browseOrigin{}, nil, time.Now()).Render(t.Context(), &output))
+		require.Contains(t, output.String(), "in your French Books")
+		require.NotContains(t, output.String(), "in your fr Books")
+	})
+	t.Run("error page", func(t *testing.T) {
+		var output bytes.Buffer
+		require.NoError(t, VocabularyConcordanceErrorPageView(domain.User{}, "", "fr", domain.ConcordanceLookup{}, false, browseOrigin{}).Render(t.Context(), &output))
+		require.Contains(t, output.String(), "Active study language: French.")
+		require.NotContains(t, output.String(), "Active study language: fr")
+	})
+	t.Run("changed page", func(t *testing.T) {
+		var output bytes.Buffer
+		require.NoError(t, VocabularyConcordanceChangedPageView(domain.User{}, "", "fr", domain.ConcordanceLookup{}, browseOrigin{}).Render(t.Context(), &output))
+		require.Contains(t, output.String(), "Active study language: French.")
+		require.NotContains(t, output.String(), "Active study language: fr")
+	})
 }
 
 func TestConcordanceTocHiddenTextCountsTheHiddenMatches(t *testing.T) {

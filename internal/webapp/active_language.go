@@ -193,14 +193,8 @@ func (v *shellView) pageLanguageOrEmpty() string {
 
 type shellViewContextKey struct{}
 
-// studyLanguageName is a study language's name as the shell shows it: its
-// English name, or the code when the language library has no name for it.
-func studyLanguageName(option activeStudyLanguageOption) string {
-	return englishLanguageName(option.Language)
-}
-
 func activeStudyLanguageLabel(option activeStudyLanguageOption) string {
-	label := studyLanguageName(option)
+	label := englishLanguageName(option.Language)
 	if !option.HasBooks {
 		label += " (no books)"
 	}

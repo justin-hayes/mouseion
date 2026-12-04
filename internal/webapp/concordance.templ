@@ -78,9 +78,9 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 								if concordanceConstruction(lookup) {
 									<p class="corpus-empty">{ concordanceNoParallelsText(lookup, language) }</p>
 								} else if lookup.ReadByYou {
-									<p class="corpus-empty">No sentences you've read match this { concordanceMatchNoun(result) } in your { language } Books. This is a corpus result, not a lookup failure.</p>
+									<p class="corpus-empty">No sentences you've read match this { concordanceMatchNoun(result) } in your { englishLanguageName(language) } Books. This is a corpus result, not a lookup failure.</p>
 								} else {
-									<p class="corpus-empty">No analyzed occurrences of this { concordanceMatchNoun(result) } in your { language } Books. This is a corpus result, not a lookup failure.</p>
+									<p class="corpus-empty">No analyzed occurrences of this { concordanceMatchNoun(result) } in your { englishLanguageName(language) } Books. This is a corpus result, not a lookup failure.</p>
 								}
 							}
 							if len(result.Occurrences) == 0 && lookup.Page > 1 {
@@ -987,7 +987,7 @@ func codePointByteOffset(text string, offset int64) (int, bool) {
 templ VocabularyConcordanceErrorPageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, timeout bool, origin browseOrigin) {
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
 		@VocabularyPageHeader("")
-		<p>Active study language: <code>{ language }</code>.</p>
+		<p>Active study language: { englishLanguageName(language) }.</p>
 		@concordanceOriginReturn(origin, language)
 		@VocabularyConcordanceErrorRecovery(lookup, timeout, origin)
 	}
@@ -1029,7 +1029,7 @@ templ VocabularyConcordanceErrorRecovery(lookup domain.ConcordanceLookup, timeou
 templ VocabularyConcordanceChangedPageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, origin browseOrigin) {
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
 		@VocabularyPageHeader("")
-		<p>Active study language: <code>{ language }</code>.</p>
+		<p>Active study language: { englishLanguageName(language) }.</p>
 		@concordanceOriginReturn(origin, language)
 		@VocabularyConcordanceChangedRecovery(lookup, origin)
 	}

@@ -260,7 +260,7 @@ func TestConcordanceParallelsEmptyResultIsACorpusResult(t *testing.T) {
 	t.Parallel()
 	lookup, result := fixtureParallels(t, "result", "")
 	assert.Empty(t, result.Occurrences)
-	assert.Contains(t, renderParallels(t, lookup, result), "No other analyzed occurrences of Result clause in your grc Books. This is a corpus result, not a lookup failure.")
+	assert.Contains(t, renderParallels(t, lookup, result), "No other analyzed occurrences of Result clause in your Ancient Greek Books. This is a corpus result, not a lookup failure.")
 }
 
 func TestConcordanceTierGroupsKeepTheOrderOfOnePage(t *testing.T) {

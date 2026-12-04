@@ -268,7 +268,7 @@ func accountStudyLanguage(view *shellView) (language, name string) {
 	}
 	for _, option := range view.Options {
 		if option.Language == language {
-			return language, studyLanguageName(option)
+			return language, englishLanguageName(option.Language)
 		}
 	}
 	return language, language

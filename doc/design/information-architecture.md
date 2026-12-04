@@ -148,7 +148,7 @@ returns to the result or Highlight it came from.
 ### Catalog
 
 **Catalog** (`/catalogs`) shows the Classical catalog: one filter bar (search,
-language as All languages / Greek / Latin, Search), a paged card grid (12 a
+language as All languages / Ancient Greek / Latin, Search), a paged card grid (12 a
 page, title then author) with generated covers, and a Work page per Work. Each
 card offers **Add** and **I've read this**, or **In Reading** once owned. The
 Language filter is the Catalog's only language control; the shell picker is not
