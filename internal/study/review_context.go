@@ -93,6 +93,9 @@ type ReviewContextStore interface {
 	sentenceReader
 	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
 	RecordStudyReviewContext(ctx context.Context, owner string, record domain.ReviewContextRecord) error
+	// unreadPartStore reads the Started Books' unread-part starts, so a Review
+	// context never comes from text the learner has not read (spec #3261).
+	unreadPartStore
 	// StudyBookInCorpus reports whether the Book is still an active member of
 	// My Books, so a removed Book never supplies a Review context.
 	StudyBookInCorpus(ctx context.Context, owner, book string) (bool, error)
@@ -293,6 +296,10 @@ func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string
 // library repeats that text.
 func (w *ReviewContextWorker) otherOccurrences(ctx context.Context, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader) ([]sentenceChoice, error) {
 	introducing := strings.TrimSpace(material.Sentence)
+	unread, err := readUnreadParts(ctx, w.Store, owner, word.Language)
+	if err != nil {
+		return nil, err
+	}
 	var kept []sentenceChoice
 	for page := 1; page <= maxReviewContextPages; page++ {
 		result, err := w.Store.ListVocabularyConcordance(ctx, owner, word.Language, domain.ConcordanceLookup{
@@ -302,7 +309,7 @@ func (w *ReviewContextWorker) otherOccurrences(ctx context.Context, owner string
 		if err != nil {
 			return nil, err
 		}
-		choices, _, err := scoreOccurrences(ctx, w.Store, owner, word.StudyItem, result.Occurrences, retired, reader, unreadParts{})
+		choices, _, err := scoreOccurrences(ctx, w.Store, owner, word.StudyItem, result.Occurrences, retired, reader, unread)
 		if err != nil {
 			return nil, err
 		}

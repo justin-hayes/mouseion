@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -233,4 +234,146 @@ func TestStudyLearningReviewKeepsTheIntroducingSentence(t *testing.T) {
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.NotContains(t, page, "steht am See.", "a learning review keeps the introducing sentence")
 	assert.NotContains(t, page, "data-study-context-source")
+}
+
+// newReviewContextHarness is a German harness that prepares Review contexts.
+func newReviewContextHarness(t *testing.T) *studyHarness {
+	t.Helper()
+	return newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
+}
+
+// introduceHausForReviewContext takes the one new word and makes it Mature, as
+// weeks of reviews would, so its next due review prepares a Review context.
+func (s *studyHarness) introduceHausForReviewContext() domain.StudyProgress {
+	s.t.Helper()
+	s.startStudy()
+	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+	s.clock.Set(berlinTime(s.t, 25, 9, 0))
+	require.Equal(s.t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
+	s.grade(s.currentCard(), "got-it")
+	return s.makeMature("haus", 30)
+}
+
+// liveReviewContextJobs counts the Review-context preparation jobs River has
+// not finished.
+func (s *studyHarness) liveReviewContextJobs() int {
+	s.t.Helper()
+	var n int
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT count(*) FROM river_job WHERE kind=$1 AND state IN ('available','pending','retryable','scheduled','running')`,
+		(study.PrepareReviewContextArgs{}).Kind()).Scan(&n))
+	return n
+}
+
+// waitForReviewContextPreparation waits until every queued Review-context job
+// has finished, including one that finds nothing to store.
+func (s *studyHarness) waitForReviewContextPreparation() {
+	s.t.Helper()
+	testutil.Eventually(s.t, 60*time.Second, "Review-context preparation to finish", func() (bool, string) {
+		return s.liveReviewContextJobs() == 0, "Review-context jobs remain"
+	})
+}
+
+// recordReviewContextBookStatus records a KOReader status for the Book, so the
+// reading projection places it in that status's bucket.
+func (s *studyHarness) recordReviewContextBookStatus(t *testing.T, book domain.Book, status domain.BookStatus) {
+	t.Helper()
+	digest := fmt.Sprintf("reviewcontext%032x", time.Now().UnixNano())
+	device, err := s.store.CreateDevice(s.ctx, s.owner.ID, "Palma", "review-context-"+digest, "keyhash")
+	require.NoError(t, err)
+	observed := time.Now().UTC()
+	receipt, err := s.store.RecordBookStatuses(s.ctx, s.owner.ID, device.ID, domain.BookStatusBatch{
+		Documents: []domain.BookStatusDocument{{Digest: digest, Title: book.Title, Authors: "Study"}},
+		Statuses: []domain.BookStatusReport{{
+			Digest: digest, Status: status, StatusDate: observed.Format(time.DateOnly), ObservedAt: observed,
+		}},
+	}, observed)
+	require.NoError(t, err)
+	require.Equal(t, 1, receipt.Accepted)
+	require.NoError(t, s.store.LinkUnlinkedDocument(s.ctx, s.owner.ID, digest, book.ID))
+}
+
+// A better-ranked form after the Started Book's Reading position is never
+// chosen; the Review context comes only from the read part (spec #3261).
+func TestStudyReviewContextNeverComesFromTheUnreadPartOfAStartedBook(t *testing.T) {
+	t.Parallel()
+	s := newReviewContextHarness(t)
+	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	for _, form := range fluencyForms {
+		s.addFluencySentence("reading", form)
+	}
+	// Read: sentences 0 and 1. Unread: sentence 2 onward, where the better
+	// ranked forms lie.
+	s.seedCurrentReadingPosition(t, reading, 2)
+	word := s.introduceHausForReviewContext()
+	s.makeReviewDue(word.ID)
+
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	s.waitForReviewContextPreparation()
+
+	contexts := s.reviewContexts()
+	require.Len(t, contexts, 1)
+	assert.Equal(t, reading.ID, contexts[0].BookID)
+	assert.Less(t, contexts[0].SentenceOrdinal, int64(2), "the context comes only from the read part")
+	assert.Equal(t, "haus", contexts[0].TargetWord, "a better-ranked form after the position is passed over")
+}
+
+// A Started Book with no placed anchor is unread in full, so it supplies no
+// Review context; the word is reviewed in its introducing sentence (spec #3261).
+func TestStudyReviewContextTreatsAStartedBookWithNoAnchorAsUnreadInFull(t *testing.T) {
+	t.Parallel()
+	s := newReviewContextHarness(t)
+	candidates := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	for _, form := range fluencyForms {
+		s.addFluencySentence("reading", form)
+	}
+	// Started with no placed anchor: its whole text is unread.
+	s.markStarted(t, candidates)
+	// An unrestricted Book supplies the introducing sentence.
+	s.seedBook("library", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	word := s.introduceHausForReviewContext()
+	s.makeReviewDue(word.ID)
+
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	s.waitForReviewContextPreparation()
+
+	assert.Empty(t, s.reviewContexts(), "no context comes from the wholly unread Started Book")
+	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	assert.Nil(t, card.Context, "the word is reviewed in its introducing sentence, not exhausted")
+}
+
+// Only Started Books are restricted: an On hold, Read or To Read Book still
+// supplies a Review context even with no Reading position (spec #3261).
+func TestStudyReviewContextIgnoresBooksThatAreNotStarted(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name   string
+		status domain.BookStatus
+	}{
+		{"On hold", domain.BookStatusAbandoned},
+		{"Read", domain.BookStatusComplete},
+		{"To Read", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			s := newReviewContextHarness(t)
+			book := s.seedBook("candidates", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+			for _, form := range fluencyForms {
+				s.addFluencySentence("candidates", form)
+			}
+			if test.status != "" {
+				s.recordReviewContextBookStatus(t, book, test.status)
+			}
+			word := s.introduceHausForReviewContext()
+			s.makeReviewDue(word.ID)
+
+			require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+			s.waitForReviewContextPreparation()
+
+			contexts := s.reviewContexts()
+			require.Len(t, contexts, 1)
+			assert.Equal(t, book.ID, contexts[0].BookID, "a Book that is not Started is unrestricted")
+		})
+	}
 }
