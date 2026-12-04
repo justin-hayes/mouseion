@@ -228,6 +228,19 @@ func TestReadingPageShowsAStandInCurrentReading(t *testing.T) {
 	}
 }
 
+func TestMyBooksPageKeepsTheEmptyCurrentReadingOutOfTheOnboardingChecklist(t *testing.T) {
+	t.Parallel()
+	books := []domain.MyBook{{Book: domain.Book{ID: "to-read", OwnerID: "owner", Title: "To read"}}}
+	var output bytes.Buffer
+	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", MyBooksBrowseState{
+		Enabled: true, Language: "de", LanguageLabel: "Deutsch", AllCount: 1, ScopeTotal: 1,
+		Onboarding: &onboardingView{Username: "learner", HasBook: true},
+	}).Render(context.Background(), &output))
+	html := output.String()
+	assert.Contains(t, html, `id="onboarding-title"`, "the checklist is shown: %s", html)
+	assert.NotContains(t, html, "No current Book yet", "the checklist takes the empty state's place")
+}
+
 func TestReadingPageShowsAReportedCurrentReading(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
