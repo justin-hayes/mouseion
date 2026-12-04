@@ -24,6 +24,27 @@ SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
    AND (sqlc.arg('progress')::text = '' OR c.progress_id::text = sqlc.arg('progress')::text)
  ORDER BY c.created_at, c.id;
 
+-- name: UpsertStudyReviewContextScan :exec
+-- Records that a scan of the word found no unassessed Review-context
+-- candidate. A later scan replaces the time; a word that is not the owner's
+-- records nothing.
+INSERT INTO study_review_context_scan (owner_id, progress_id, exhausted_at)
+SELECT p.owner_id, p.id, sqlc.arg('exhausted_at')::timestamptz
+  FROM study_progress p
+ WHERE p.owner_id = sqlc.arg('owner') AND p.id = sqlc.arg('progress')
+ON CONFLICT (owner_id, progress_id) DO UPDATE SET exhausted_at = EXCLUDED.exhausted_at;
+
+-- name: ListStudyReviewContextScans :many
+-- The Review-context scans of the owner's words in the study language, each
+-- with the word's last lapse: its newest "again" review; the Unix epoch means
+-- it never lapsed.
+SELECT s.progress_id::text AS progress_id, s.exhausted_at,
+       COALESCE((SELECT max(l.reviewed_at) FROM study_review_log l
+                  WHERE l.owner_id = s.owner_id AND l.progress_id = s.progress_id AND l.grade = 'again'), 'epoch'::timestamptz)::timestamptz AS last_lapse_at
+  FROM study_review_context_scan s
+  JOIN study_progress p ON p.owner_id = s.owner_id AND p.id = s.progress_id
+ WHERE s.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language');
+
 -- name: InsertStudyReviewContext :one
 -- Stores one assessed occurrence of a word. An occurrence already assessed for
 -- the word returns no row.

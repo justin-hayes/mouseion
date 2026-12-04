@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -58,6 +60,40 @@ func (s *PostgresStore) NextStudyReviewContext(ctx context.Context, owner, progr
 		}
 	}
 	return domain.ReviewContext{}, false, nil
+}
+
+// RecordStudyReviewContextExhausted records that a scan of the word, begun at
+// scannedAt, found no unassessed Review-context candidate in the Corpus
+// (ADR 0157 §9). It returns ErrNotFound when the word is not the learner's.
+func (s *PostgresStore) RecordStudyReviewContextExhausted(ctx context.Context, owner, progressID string, scannedAt time.Time) error {
+	if !validUUID(progressID) {
+		return ErrNotFound
+	}
+	q := sqlcgen.New(s.pool)
+	if _, err := q.GetStudyProgress(ctx, sqlcgen.GetStudyProgressParams{Owner: owner, ID: progressID}); errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return fmt.Errorf("get study progress: %w", err)
+	}
+	if err := q.UpsertStudyReviewContextScan(ctx, sqlcgen.UpsertStudyReviewContextScanParams{Owner: owner, Progress: progressID, ExhaustedAt: scannedAt}); err != nil {
+		return fmt.Errorf("record study review context exhausted: %w", err)
+	}
+	return nil
+}
+
+// ListStudyReviewContextScans returns the recorded Review-context scans of the
+// learner's words in the study language, each with the word's last lapse (the
+// zero time when it never lapsed).
+func (s *PostgresStore) ListStudyReviewContextScans(ctx context.Context, owner, language string) ([]domain.ReviewContextScan, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyReviewContextScans(ctx, sqlcgen.ListStudyReviewContextScansParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
+	if err != nil {
+		return nil, fmt.Errorf("list study review context scans: %w", err)
+	}
+	scans := make([]domain.ReviewContextScan, 0, len(rows))
+	for _, row := range rows {
+		scans = append(scans, domain.ReviewContextScan{ProgressID: row.ProgressID, ExhaustedAt: row.ExhaustedAt, LastLapseAt: epochAsZero(row.LastLapseAt)})
+	}
+	return scans, nil
 }
 
 // RecordStudyReviewContext stores one assessed occurrence of a word. It returns

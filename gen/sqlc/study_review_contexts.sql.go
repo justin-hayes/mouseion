@@ -89,6 +89,49 @@ func (q *Queries) InsertStudyReviewContext(ctx context.Context, arg InsertStudyR
 	return id, err
 }
 
+const listStudyReviewContextScans = `-- name: ListStudyReviewContextScans :many
+SELECT s.progress_id::text AS progress_id, s.exhausted_at,
+       COALESCE((SELECT max(l.reviewed_at) FROM study_review_log l
+                  WHERE l.owner_id = s.owner_id AND l.progress_id = s.progress_id AND l.grade = 'again'), 'epoch'::timestamptz)::timestamptz AS last_lapse_at
+  FROM study_review_context_scan s
+  JOIN study_progress p ON p.owner_id = s.owner_id AND p.id = s.progress_id
+ WHERE s.owner_id = $1 AND p.language = $2
+`
+
+type ListStudyReviewContextScansParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyReviewContextScansRow struct {
+	ProgressID  string
+	ExhaustedAt time.Time
+	LastLapseAt time.Time
+}
+
+// The Review-context scans of the owner's words in the study language, each
+// with the word's last lapse: its newest "again" review; the Unix epoch means
+// it never lapsed.
+func (q *Queries) ListStudyReviewContextScans(ctx context.Context, arg ListStudyReviewContextScansParams) ([]ListStudyReviewContextScansRow, error) {
+	rows, err := q.db.Query(ctx, listStudyReviewContextScans, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyReviewContextScansRow{}
+	for rows.Next() {
+		var i ListStudyReviewContextScansRow
+		if err := rows.Scan(&i.ProgressID, &i.ExhaustedAt, &i.LastLapseAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyReviewContexts = `-- name: ListStudyReviewContexts :many
 
 SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
@@ -194,4 +237,26 @@ func (q *Queries) ListStudyReviewContexts(ctx context.Context, arg ListStudyRevi
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertStudyReviewContextScan = `-- name: UpsertStudyReviewContextScan :exec
+INSERT INTO study_review_context_scan (owner_id, progress_id, exhausted_at)
+SELECT p.owner_id, p.id, $1::timestamptz
+  FROM study_progress p
+ WHERE p.owner_id = $2 AND p.id = $3
+ON CONFLICT (owner_id, progress_id) DO UPDATE SET exhausted_at = EXCLUDED.exhausted_at
+`
+
+type UpsertStudyReviewContextScanParams struct {
+	ExhaustedAt time.Time
+	Owner       string
+	Progress    string
+}
+
+// Records that a scan of the word found no unassessed Review-context
+// candidate. A later scan replaces the time; a word that is not the owner's
+// records nothing.
+func (q *Queries) UpsertStudyReviewContextScan(ctx context.Context, arg UpsertStudyReviewContextScanParams) error {
+	_, err := q.db.Exec(ctx, upsertStudyReviewContextScan, arg.ExhaustedAt, arg.Owner, arg.Progress)
+	return err
 }

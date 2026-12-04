@@ -1030,6 +1030,10 @@ type Querier interface {
 	// waiting for completion; a completed one has cleared the reference and is the
 	// word's current material.
 	ListStudyRefreshes(ctx context.Context, arg ListStudyRefreshesParams) ([]ListStudyRefreshesRow, error)
+	// The Review-context scans of the owner's words in the study language, each
+	// with the word's last lapse: its newest "again" review; the Unix epoch means
+	// it never lapsed.
+	ListStudyReviewContextScans(ctx context.Context, arg ListStudyReviewContextScansParams) ([]ListStudyReviewContextScansRow, error)
 	// Review contexts (ADR 0157, spec #3281, ticket #3284). A Mature review rotates
 	// to another sentence where the word has its Learned meaning. Preparation
 	// stores assessed occurrences; the review log records the context a graded
@@ -1346,6 +1350,10 @@ type Querier interface {
 	// status; an existing row keeps its status.
 	UpsertStudyLanguagePriority(ctx context.Context, arg UpsertStudyLanguagePriorityParams) error
 	UpsertStudyLanguageStatus(ctx context.Context, arg UpsertStudyLanguageStatusParams) error
+	// Records that a scan of the word found no unassessed Review-context
+	// candidate. A later scan replaces the time; a word that is not the owner's
+	// records nothing.
+	UpsertStudyReviewContextScan(ctx context.Context, arg UpsertStudyReviewContextScanParams) error
 	// Classical reading units and their Book association. Definitions are shared
 	// reference data upserted from reviewed application values; the association is
 	// insert-only. Domain-level identity and refusal decisions remain in
