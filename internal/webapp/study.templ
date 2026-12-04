@@ -350,8 +350,18 @@ templ cardFaceView(language, prefix string, face cardFace) {
 							<dd id={ prefix + "-translation" } class="study-card__translation">{ face.Translation }</dd>
 						</div>
 					</dl>
-					if face.EncounterLine != "" {
-						<p class="study-card__encounters" data-study-encounters>{ face.EncounterLine }</p>
+					if face.EncounterLine != "" || face.FromTitle != "" {
+						<p class="study-card__encounters" data-study-encounters>
+							if face.EncounterLine != "" {
+								{ face.EncounterLine }
+							}
+							if face.FromTitle != "" {
+								if face.EncounterLine != "" {
+									<span aria-hidden="true"> · </span>
+								}
+								<span data-study-context-source>From <em lang={ face.FromLanguage }>{ face.FromTitle }</em></span>
+							}
+						</p>
 					}
 					@sourceCardSections(language, face.Source)
 				}
@@ -482,6 +492,10 @@ templ studyGradeForm(csrf string, view studyPageView, grade, key, label, hint, v
 		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
 		<input type="hidden" name="grade" value={ grade }/>
+		<input type="hidden" name="context_kind" value={ view.Card.ContextKind }/>
+		if view.Card.ContextID != "" {
+			<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
+		}
 		@studyRunFields(view)
 		@studyGradeButton(key, label, hint, variant)
 	</form>

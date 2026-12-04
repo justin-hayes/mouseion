@@ -227,6 +227,9 @@ type Study interface {
 	// EnqueueFluencyPreparation asks for Fluency contexts for the mature words
 	// that lack them.
 	EnqueueFluencyPreparation(ctx context.Context, owner, language string) error
+	// EnqueueReviewContextPreparation asks for one Review context ahead for the
+	// mature words whose next review is due by the end of the next Study day.
+	EnqueueReviewContextPreparation(ctx context.Context, owner, language string) error
 	// IdiomCandidates are the language's Idioms in the stream, with their
 	// Corpus candidate counts; none while the language's idiom switch is off.
 	IdiomsActive(language string) bool

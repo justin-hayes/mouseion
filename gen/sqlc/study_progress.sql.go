@@ -12,25 +12,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const appendStudyReviewLog = `-- name: AppendStudyReviewLog :exec
-INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after)
-VALUES ($1, $2, $3, $4, $5,
-        $6::date, $7::jsonb, $8::jsonb)
+const appendStudyReviewLog = `-- name: AppendStudyReviewLog :execrows
+INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after, context_kind, review_context_id)
+SELECT $1, $2, $3, $4, $5,
+       $6::date, $7::jsonb, $8::jsonb,
+       $9, $10::uuid
+ WHERE $10::uuid IS NULL
+    OR EXISTS (SELECT 1 FROM study_review_context c
+                WHERE c.owner_id = $1 AND c.id = $10::uuid
+                  AND c.progress_id = $2 AND c.agreement = 'agrees'
+                  AND NOT EXISTS (SELECT 1 FROM study_review_log l
+                                   WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id))
 `
 
 type AppendStudyReviewLogParams struct {
-	Owner       string
-	Progress    string
-	Material    string
-	Grade       string
-	ReviewedAt  time.Time
-	StudyDay    pgtype.Date
-	StateBefore []byte
-	StateAfter  []byte
+	Owner         string
+	Progress      string
+	Material      string
+	Grade         string
+	ReviewedAt    time.Time
+	StudyDay      pgtype.Date
+	StateBefore   []byte
+	StateAfter    []byte
+	ContextKind   pgtype.Text
+	ReviewContext pgtype.UUID
 }
 
-func (q *Queries) AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) error {
-	_, err := q.db.Exec(ctx, appendStudyReviewLog,
+// The review log records the kind of card shown and, for a Review-context card,
+// the context itself. A context is written only when it belongs to the word,
+// agrees with its Learned meaning and is unused: marking it used is the same
+// append. No row means the context was already used or was not the word's.
+func (q *Queries) AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) (int64, error) {
+	result, err := q.db.Exec(ctx, appendStudyReviewLog,
 		arg.Owner,
 		arg.Progress,
 		arg.Material,
@@ -39,8 +52,13 @@ func (q *Queries) AppendStudyReviewLog(ctx context.Context, arg AppendStudyRevie
 		arg.StudyDay,
 		arg.StateBefore,
 		arg.StateAfter,
+		arg.ContextKind,
+		arg.ReviewContext,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const completeStudyRefreshes = `-- name: CompleteStudyRefreshes :execrows
@@ -486,7 +504,7 @@ func (q *Queries) ListStudyProgress(ctx context.Context, arg ListStudyProgressPa
 }
 
 const listStudyReviewLog = `-- name: ListStudyReviewLog :many
-SELECT id, owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after, created_at FROM study_review_log
+SELECT id, owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after, created_at, context_kind, review_context_id FROM study_review_log
  WHERE owner_id = $1 AND progress_id = $2
  ORDER BY reviewed_at, created_at, id
 `
@@ -516,6 +534,8 @@ func (q *Queries) ListStudyReviewLog(ctx context.Context, arg ListStudyReviewLog
 			&i.StateBefore,
 			&i.StateAfter,
 			&i.CreatedAt,
+			&i.ContextKind,
+			&i.ReviewContextID,
 		); err != nil {
 			return nil, err
 		}
