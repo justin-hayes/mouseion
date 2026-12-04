@@ -131,8 +131,8 @@ func (s *PostgresStore) addStudyEvidenceReviews(ctx context.Context, facts *doma
 		}
 		history := facts.Histories[item]
 		history.Reviews = append(history.Reviews, domain.StudyEvidenceReview{At: row.ReviewedAt, After: after})
-		history.Forms = appendStudyEvidenceForm(history.Forms, row.TargetWord, row.ReviewedAt)
 		facts.Histories[item] = history
+		facts.Forms = appendStudyEvidenceForm(facts.Forms, row.TargetWord, row.ReviewedAt)
 	}
 	return nil
 }
@@ -151,8 +151,8 @@ func (s *PostgresStore) addStudyEvidenceAlreadyKnown(ctx context.Context, facts 
 		}
 		history := facts.Histories[item]
 		history.AlreadyKnown = append(history.AlreadyKnown, domain.StudyEvidenceAlreadyKnown{At: row.AnsweredAt})
-		history.Forms = appendStudyEvidenceForm(history.Forms, row.TargetWord, row.AnsweredAt)
 		facts.Histories[item] = history
+		facts.Forms = appendStudyEvidenceForm(facts.Forms, row.TargetWord, row.AnsweredAt)
 	}
 	return nil
 }
@@ -165,13 +165,7 @@ func (s *PostgresStore) addStudyEvidenceFluencyForms(ctx context.Context, facts 
 		return fmt.Errorf("read the responded Fluency forms: %w", err)
 	}
 	for _, row := range rows {
-		item := studyEvidenceItem(row.ItemKind, row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
-		if item.ItemKind != domain.StudyItemWord {
-			continue
-		}
-		history := facts.Histories[item]
-		history.Forms = appendStudyEvidenceForm(history.Forms, row.Surface, row.RespondedAt)
-		facts.Histories[item] = history
+		facts.Forms = appendStudyEvidenceForm(facts.Forms, row.Surface, row.RespondedAt)
 	}
 	return nil
 }

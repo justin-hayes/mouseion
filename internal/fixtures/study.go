@@ -91,7 +91,8 @@ func (s *Store) studyStream(ctx context.Context, owner, language string, candida
 }
 
 // StudyReadingSignals is empty in the fixture store: its canned Reading state
-// carries no Device position or anchors, so new words keep today's order.
+// carries no Device position, anchors or Lookups, so new words keep today's
+// order.
 func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.StudyReadingSignals, error) {
 	return domain.StudyReadingSignals{}, nil
 }
