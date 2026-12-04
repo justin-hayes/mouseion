@@ -2949,6 +2949,20 @@
     font-weight: 600;
     line-height: 1.5;
   }
+  #library-results .library-section__subheading {
+    margin: 0;
+    border-bottom: 1px solid var(--line);
+    padding: var(--space-2) var(--space-6);
+    color: var(--muted);
+    background: var(--subtle);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+  #library-results .library-books + .library-section__subheading {
+    border-top: 1px solid var(--line);
+  }
   .library-books > .library-book {
     display: flex;
     flex-wrap: wrap;
@@ -3060,6 +3074,9 @@
       padding: var(--space-4);
     }
     #library-results .library-section__heading {
+      padding-inline: var(--space-4);
+    }
+    #library-results .library-section__subheading {
       padding-inline: var(--space-4);
     }
     .library-book__identity-link {

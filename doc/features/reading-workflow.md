@@ -29,11 +29,15 @@ per study language), showing the others in neutral title order.
    unavailable; evidence status does not create a recommendation or order.
 3. Reading, one page per study language, opens with the **Current reading** hero
    at the top with its coverage, then **Started**, **On hold**, **To Read**, then
-   **Read**. A Book appears in exactly one section. The hero shows the Book's
-   Reading since date, position, coverage (or "coverage unavailable"), and
-   Boosts. To Read is in title order; the optional **most readable** sort orders
-   it by Mature coverage, the choice is kept in the address (`?sort=readable`),
-   and no other section takes it.
+   **Read**. A Book appears in exactly one section. Within Started, Books read
+   within the last 14 days come first, and the rest follow under a **Not read
+   recently · N** subheading, absent when every Started Book is recent; a
+   Started Book with no Last read is Not read recently. The Current reading's
+   row joins them when it is old, while its hero stays at the top. The hero
+   shows the Book's Reading since date, position, coverage (or "coverage
+   unavailable"), and Boosts. To Read is in title order; the optional **most
+   readable** sort orders it by Mature coverage, the choice is kept in the
+   address (`?sort=readable`), and no other section takes it.
 4. A Book's bucket follows its latest **Reading event**, ordered by the report's
    status date or the completion's UTC date, then by time. Its Reading events are
    the Book status reports of its linked Document digests, from every Device and
@@ -45,15 +49,23 @@ per study language), showing the others in neutral title order.
    exists, so opening a Book on a second Device never undoes the first. Reopening
    a Read Book reports nothing; **Mark as reading** on the Device starts it
    again. On hold moves a Book aside, and Reading takes it back to Started.
-5. The **Current reading** in each study language is the Started Book with the
-   most recent qualifying Reading day in its current run; a day qualifies at 5
-   minutes or more, and a tie goes to the larger Reading time that day. A run
-   begins on the date of the reading event that made the Book Started, and
-   "Reading since" is the first qualifying day of the run. A Started Book with
-   no qualifying day is never current, so opening a Book to look at it never
-   takes the hero. The Current reading needs no analysis: an unanalysed Book
-   shows coverage as unavailable. Device reading never adds a Book to Reading or
-   restores a removed one.
+5. The **Current reading** in each study language is chosen in tiers, the first
+   tier that yields a Book winning. The Started Book with the most recent
+   qualifying Reading day in its current run wins first; a day qualifies at 5
+   minutes or more, and a tie goes to the larger Reading time that day. While no
+   Started Book of the language qualifies, the Started Book whose current run has
+   the latest Page visit stands in. While none has a Page visit there either, the
+   Started Book whose run-starting Reading status report is latest stands in, and
+   a tie goes to the Book identifier. A run begins on the date of the reading
+   event that made the Book Started; "Reading since" is the first qualifying
+   Reading day of a tier-1 Book, the run's first Reading day for a Page-visit
+   stand-in, or the run-starting report's status date for a reported one, and
+   Page visits before the run do not count. A Book from a lower tier always beats
+   one from a higher, so a brief look still never moves an established Current
+   reading. Without a Started Book the hero gives way to the empty state, whose
+   copy does not mention five minutes. The Current reading needs no analysis: an
+   unanalysed Book shows coverage as unavailable. Device reading never adds a
+   Book to Reading or restores a removed one.
 6. **Mark as previously read** is offered and accepted only on a To Read Book;
    it records one completion and moves the Book to Read. From the Catalog,
    **I've read this** creates or restores a Classical Book as Read. A Read Book

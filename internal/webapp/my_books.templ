@@ -24,6 +24,9 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time,
 				if author := strings.TrimSpace(book.Book.Author); author != "" {
 					<span class="library-book__author">{ author }</span>
 				}
+				if lastRead := book.LastRead; lastRead != nil && book.ReadingBucket == domain.ReadingBucketStarted && !state.Group.Preparing() {
+					<span class="metadata library-book__last-read" data-last-read>read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, now) }</time></span>
+				}
 				@MyBookIdentityDetails(book)
 			</div>
 		</div>
@@ -299,14 +302,25 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 			<p { myBooksResultAnnouncementAttributes()... }>{ myBooksResultCount(myBooksListedCount(sections)) }</p>
 		}
 		for _, section := range sections {
-			if len(section.Books) > 0 {
+			{{ bookCount := len(section.Books) + len(section.NotReadRecently) }}
+			if bookCount > 0 {
 				<section id={ section.ID } class="library-section" aria-labelledby={ section.ID + "-heading" }>
-					<h2 id={ section.ID + "-heading" } class="library-section__heading">{ section.Label } <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(section.Books)) }</span></h2>
-					<ul class="library-books" role="list">
-						for _, book := range section.Books {
-							@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID])
-						}
-					</ul>
+					<h2 id={ section.ID + "-heading" } class="library-section__heading">{ section.Label } <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(bookCount) }</span></h2>
+					if len(section.Books) > 0 {
+						<ul class="library-books" role="list">
+							for _, book := range section.Books {
+								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID])
+							}
+						</ul>
+					}
+					if len(section.NotReadRecently) > 0 {
+						<h3 id={ section.ID + "-not-read-recently-heading" } class="library-section__subheading">Not read recently <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(section.NotReadRecently)) }</span></h3>
+						<ul class="library-books" role="list" aria-labelledby={ section.ID + "-not-read-recently-heading" }>
+							for _, book := range section.NotReadRecently {
+								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID])
+							}
+						</ul>
+					}
 				</section>
 			}
 		}
@@ -332,7 +346,11 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		if browse.Onboarding != nil {
 			@OnboardingChecklist(*browse.Onboarding)
 		}
-		if browse.CurrentReading != nil {
+		// The empty Current reading state appears only when the language has
+		// Books but none is Started; a language with no Books keeps its own
+		// empty state, and the onboarding checklist takes the empty state's
+		// place.
+		if browse.Onboarding == nil && (browse.CurrentReading != nil || (browse.Language != "" && browse.ScopeTotal > 0)) {
 			@CurrentReadingSection(browse.CurrentReading, csrf, "", "", "")
 		}
 		if browse.Onboarding == nil && len(books) == 0 && (!browse.Enabled || (browse.AllCount == 0 && browse.Language != "")) {

@@ -895,7 +895,7 @@ _Avoid_: in progress, secondary reading, recent books.
 **Not read recently**:
 A Started Book with no Last read in the last 14 days, including one never read
 on a Device. It is still Started; Reading lists it apart from the other Started
-Books (ADR 0155, not yet implemented).
+Books (ADR 0155).
 _Avoid_: not opened recently, stale, dormant, abandoned.
 
 **End current reading** (retired):

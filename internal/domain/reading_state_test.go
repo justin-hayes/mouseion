@@ -21,7 +21,9 @@ func TestProjectReadingStateBuckets(t *testing.T) {
 	completion := func(source ReadingCompletionSource, at time.Time) ReadingCompletion {
 		return ReadingCompletion{CompletedAt: at, Source: source}
 	}
-	book := func() BookReadingFacts { return BookReadingFacts{BookID: "book", Language: "de"} }
+	// The bucket tests leave the language empty so a Started Book does not also
+	// become a Current reading; the tier selection is tested separately.
+	book := func() BookReadingFacts { return BookReadingFacts{BookID: "book"} }
 	withBook := func(change func(*BookReadingFacts)) ReadingFacts {
 		facts := book()
 		change(&facts)
@@ -252,18 +254,18 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
 		},
 		{
-			"just under five minutes is never current",
+			"just under five minutes stands in as the Current reading",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10", visit("2026-01-10", 12, 0, 5*time.Minute-time.Second)),
 			},
-			[]CurrentReadingProjection{},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
 		},
 		{
-			"a Started Book with no qualifying day is never current",
+			"a Started Book with no Page visit is current from its report when nothing is read",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10"),
 			},
-			[]CurrentReadingProjection{},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
 		},
 		{
 			"a later qualifying day wins in one language",
@@ -275,6 +277,142 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					visit("2026-01-06", 12, 0, 10*time.Minute)),
 			},
 			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-06"}},
+		},
+		{
+			"a qualifying Book beats a more recently read stand-in",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, 5*time.Minute)),
+				startedBook("b", "de", "2026-01-01", visit("2026-01-06", 12, 0, time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"the most recently read stand-in is current",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
+				startedBook("b", "de", "2026-01-01", visit("2026-01-06", 12, 0, time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-06"}},
+		},
+		{
+			"a stand-in gives way once another Book qualifies",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-01", visit("2026-01-06", 12, 0, time.Minute)),
+				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 12, 0, 5*time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"Reading since of a stand-in is the run's first Reading day",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-10",
+					visit("2026-01-11", 12, 0, time.Minute),
+					visit("2026-01-12", 12, 0, time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-11"}},
+		},
+		{
+			"a stand-in does not count visits before the run",
+			[]BookReadingFacts{{
+				BookID: "a", Language: "de",
+				Completions: []ReadingCompletion{{
+					CompletedAt: time.Date(2026, time.January, 1, 12, 0, 0, 0, time.UTC),
+					Source:      ReadingCompletionPreviouslyRead,
+				}},
+				StatusReports: []BookStatusReport{{
+					Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading,
+					StatusDate: "2026-01-10", ObservedAt: at("2026-01-10", 12, 0),
+				}},
+				Spans: SummarizeReadingDays([]PageVisit{
+					visit("2026-01-05", 12, 0, 30*time.Minute),
+					visit("2026-01-11", 12, 0, time.Minute),
+				}),
+			}},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-11"}},
+		},
+		{
+			"a visit before the run leaves the report to set Reading since",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-10", visit("2026-01-09", 12, 0, time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
+		},
+		{
+			"the latest Page visit end wins among stand-ins",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
+				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 13, 0, time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"a stand-in tie falls to the Book identifier whatever the fact order",
+			[]BookReadingFacts{
+				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
+				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"a briefly read Book beats a more recently reported unread one",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-05", visit("2026-01-05", 12, 0, time.Minute)),
+				startedBook("b", "de", "2026-01-06"),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"among unread Books the latest report wins",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-05"),
+				startedBook("b", "de", "2026-01-06"),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-06"}},
+		},
+		{
+			"an unread Book's Reading since is its run-starting report's status date",
+			[]BookReadingFacts{{
+				BookID: "a", Language: "de",
+				StatusReports: []BookStatusReport{
+					{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading, StatusDate: "2026-01-05", ObservedAt: at("2026-01-05", 12, 0)},
+					{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading, StatusDate: "2026-01-08", ObservedAt: at("2026-01-08", 12, 0)},
+				},
+			}},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"an unread Book ranks by its run-starting report, not a later one",
+			[]BookReadingFacts{
+				{
+					BookID: "a", Language: "de",
+					StatusReports: []BookStatusReport{
+						{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading, StatusDate: "2026-01-05", ObservedAt: at("2026-01-05", 12, 0)},
+						{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading, StatusDate: "2026-01-20", ObservedAt: at("2026-01-20", 12, 0)},
+					},
+				},
+				startedBook("b", "de", "2026-01-06"),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-06"}},
+		},
+		{
+			"an unread Book tie falls to the Book identifier whatever the fact order",
+			[]BookReadingFacts{
+				startedBook("b", "de", "2026-01-05"),
+				startedBook("a", "de", "2026-01-05"),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"a skipped opening does not start an unread Book's run",
+			[]BookReadingFacts{{
+				BookID: "a", Language: "de",
+				StatusReports: []BookStatusReport{
+					{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusComplete, StatusDate: "2026-01-01", ObservedAt: at("2026-01-01", 12, 0)},
+					{Digest: "digest-a", DeviceID: "device-b", Status: BookStatusReading, StatusDate: "2026-01-02", ObservedAt: at("2026-01-02", 12, 0)},
+					{Digest: "digest-a", DeviceID: "device-b", Status: BookStatusReading, StatusDate: "2026-01-03", ObservedAt: at("2026-01-03", 12, 0)},
+				},
+			}},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-03"}},
 		},
 		{
 			"a day that does not qualify does not beat an earlier one",
@@ -312,6 +450,17 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 			[]CurrentReadingProjection{
 				{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 				{Language: "it", BookID: "b", ReadingSince: "2026-01-06"},
+			},
+		},
+		{
+			"a reported unread Book is current in its own language only",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-05"),
+				startedBook("b", "it", "2026-01-06", visit("2026-01-07", 12, 0, 10*time.Minute)),
+			},
+			[]CurrentReadingProjection{
+				{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
+				{Language: "it", BookID: "b", ReadingSince: "2026-01-07"},
 			},
 		},
 		{
@@ -383,11 +532,11 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-09"}},
 		},
 		{
-			"a visit before midnight the day before does not count",
+			"a visit before midnight the day before does not make a stand-in",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10", visit("2026-01-09", 23, 50, 10*time.Minute)),
 			},
-			[]CurrentReadingProjection{},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
 		},
 		{
 			"a Classical Book is never current",
@@ -413,6 +562,98 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			projection := ProjectReadingState(ReadingFacts{Books: tt.books})
 			require.Equal(t, tt.want, projection.Current)
+		})
+	}
+}
+
+func TestIsNotReadRecently(t *testing.T) {
+	now := time.Date(2026, time.February, 10, 18, 0, 0, 0, time.UTC)
+	at := func(age time.Duration) *time.Time {
+		value := now.Add(-age)
+		return &value
+	}
+	tests := []struct {
+		name     string
+		lastRead *time.Time
+		want     bool
+	}{
+		{name: "read now is recent", lastRead: at(0)},
+		{name: "read just inside the window is recent", lastRead: at(NotReadRecentlyWindow - time.Minute)},
+		{name: "exactly the window ago is recent", lastRead: at(NotReadRecentlyWindow)},
+		{name: "just over the window is not recent", lastRead: at(NotReadRecentlyWindow + time.Minute), want: true},
+		{name: "no Last read is not recent", lastRead: nil, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, IsNotReadRecently(tt.lastRead, now))
+		})
+	}
+}
+
+func TestProjectReadingStateLastRead(t *testing.T) {
+	at := func(date string, hour, minute int) time.Time {
+		day, err := time.ParseInLocation(time.DateOnly, date, studyLocation)
+		require.NoError(t, err)
+		return day.Add(time.Duration(hour)*time.Hour + time.Duration(minute)*time.Minute)
+	}
+	visit := func(date string, hour, minute int, duration time.Duration) PageVisit {
+		return PageVisit{Digest: "digest", Start: at(date, hour, minute), Duration: int(duration / time.Second)}
+	}
+	started := func(runDay string, visits ...PageVisit) BookReadingFacts {
+		return BookReadingFacts{
+			BookID:   "book",
+			Language: "de",
+			StatusReports: []BookStatusReport{{
+				Digest: "digest", DeviceID: "device", Status: BookStatusReading,
+				StatusDate: runDay, ObservedAt: at(runDay, 12, 0),
+			}},
+			Spans: SummarizeReadingDays(visits),
+		}
+	}
+	ptr := func(value time.Time) *time.Time { return &value }
+	tests := []struct {
+		name  string
+		facts BookReadingFacts
+		want  *time.Time
+	}{
+		{
+			"the latest visit end across all spans",
+			started("2026-01-10",
+				visit("2026-01-05", 12, 0, 10*time.Minute),
+				visit("2026-01-10", 12, 0, 3*time.Minute),
+				visit("2026-01-12", 9, 0, 2*time.Minute)),
+			ptr(at("2026-01-12", 9, 2)),
+		},
+		{
+			"a visit before the current run still counts",
+			started("2026-01-10", visit("2026-01-05", 12, 0, 10*time.Minute)),
+			ptr(at("2026-01-05", 12, 10)),
+		},
+		{
+			"no visit has no Last read",
+			started("2026-01-10"),
+			nil,
+		},
+		{
+			"a Book outside Started still carries its Last read",
+			BookReadingFacts{
+				BookID:   "book",
+				Language: "de",
+				Spans:    SummarizeReadingDays([]PageVisit{visit("2026-01-05", 12, 0, 10*time.Minute)}),
+			},
+			ptr(at("2026-01-05", 12, 10)),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			projection := ProjectReadingState(ReadingFacts{Books: []BookReadingFacts{tt.facts}})
+			require.Len(t, projection.Books, 1)
+			if tt.want == nil {
+				require.Nil(t, projection.Books[0].LastRead)
+				return
+			}
+			require.NotNil(t, projection.Books[0].LastRead)
+			require.True(t, tt.want.Equal(*projection.Books[0].LastRead), "got %s, want %s", projection.Books[0].LastRead, tt.want)
 		})
 	}
 }

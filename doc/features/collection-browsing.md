@@ -95,7 +95,8 @@ current evidence and current-reading presentation.
   material all remain.
 - The Current reading can be removed too: it ends membership like any other
   Book, and the Started Book with the latest qualifying Reading day becomes
-  current.
+  current; while no Started Book qualifies, the most recently read Started Book
+  stands in.
 - The Catalog offers **Add** for a Classical entry whose Book left Reading.
   Adding it again restores the same Book with its evidence. A pushed Book is
   restored by pushing it again from Calibre.

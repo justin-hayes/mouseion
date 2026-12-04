@@ -90,6 +90,28 @@ type BookCoverResource struct {
 	Width, Height                           int
 }
 
+// SortMyBooksLastReadFirst orders a Started section by Last read, most recent
+// first, with Books without a Last read after every Book that has one. Books
+// with the same Last read keep the caller's order.
+func SortMyBooksLastReadFirst(books []MyBook) {
+	sort.SliceStable(books, func(i, j int) bool {
+		return myBookLastReadBefore(books[i], books[j])
+	})
+}
+
+// myBookLastReadBefore reports whether left sorts before right: a known Last
+// read before an unknown one, and a more recent one first.
+func myBookLastReadBefore(left, right MyBook) bool {
+	switch {
+	case left.LastRead == nil:
+		return false
+	case right.LastRead == nil:
+		return true
+	default:
+		return left.LastRead.After(*right.LastRead)
+	}
+}
+
 // SortMyBooksMostReadableFirst orders a browse list for the most-readable
 // sort (ADR 0136 §3): the highest share of running words Mature first, then
 // title order. A Book without a coverage figure sorts last, after every Book
@@ -142,7 +164,9 @@ type MyBook struct {
 	IsCurrentReading      bool
 	// ReadingBucket is the bucket the reading state projection gives the Book.
 	// It is empty for a MyBook that was not read through a store projection.
-	ReadingBucket          ReadingBucket
+	ReadingBucket ReadingBucket
+	// LastRead is the end of the Book's latest Page visit, nil when it has none.
+	LastRead               *time.Time
 	CompletionCount        int
 	LatestCompletionAt     *time.Time
 	LatestCompletionSource ReadingCompletionSource

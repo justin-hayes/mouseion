@@ -315,7 +315,11 @@ flowchart TD
   Finished status records a Reading completion; Mark as previously read records
   one without a Device. The Current reading of a language is the Started Book
   with the latest Reading day of at least five minutes of Reading time in its
-  current run. The projection is computed from the stored facts on each read
+  current run; while no Started Book of the language qualifies, the Started Book
+  whose run has the latest Page visit stands in, and while none has a Page visit
+  there either, the most recently reported Started Book. A lower tier always
+  wins.
+  The projection is computed from the stored facts on each read
   ([`internal/domain/reading_state.go`](internal/domain/reading_state.go),
   [`internal/persistence/reading_projection.go`](internal/persistence/reading_projection.go),
   [ADR 0153](doc/adr/0153-book-reading-state-is-a-projection.md)).

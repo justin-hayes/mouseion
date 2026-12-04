@@ -27,6 +27,22 @@ const (
 // a Started Book its language's Current reading (ADR 0153).
 const CurrentReadingQualifyingTime = 5 * time.Minute
 
+// NotReadRecentlyWindow is how long a Started Book stays recently read: after
+// it, or without a Last read at all, Reading lists the Book as Not read
+// recently (ADR 0155 §4).
+const NotReadRecentlyWindow = 14 * 24 * time.Hour
+
+// IsNotReadRecently reports whether a Started Book with the given Last read is
+// Not read recently at now: it has none, or its Last read is more than
+// NotReadRecentlyWindow before now. A Last read exactly one window before now
+// is still recent.
+func IsNotReadRecently(lastRead *time.Time, now time.Time) bool {
+	if lastRead == nil {
+		return true
+	}
+	return lastRead.Before(now.Add(-NotReadRecentlyWindow))
+}
+
 // Label is the bucket's learner-facing name, the one Reading and the OPDS feed
 // show. It is empty for an unknown bucket.
 func (b ReadingBucket) Label() string {
@@ -90,14 +106,19 @@ type BookReadingBucket struct {
 	BookID   string
 	Language string
 	Bucket   ReadingBucket
+	// LastRead is the end of the Book's latest Page visit over all its
+	// Reading-day spans, nil when it has none.
+	LastRead *time.Time
 }
 
 // CurrentReadingProjection is the Current reading in one study language.
 type CurrentReadingProjection struct {
 	Language string
 	BookID   string
-	// ReadingSince is the earliest qualifying Reading day in the Book's run, as
-	// YYYY-MM-DD.
+	// ReadingSince is the Book's Reading since date as YYYY-MM-DD: the earliest
+	// qualifying Reading day in a tier-1 Book's run, the run's first Reading day
+	// for a tier-2 stand-in, or the run-starting report's status date for a
+	// tier-3 Book.
 	ReadingSince string
 }
 
@@ -109,8 +130,11 @@ type ReadingProjection struct {
 }
 
 // ProjectReadingState works out each Book's bucket and each study language's
-// Current reading from the stored facts (ADR 0153). It reads no stored state
-// itself, and the order the facts arrive in does not change the result.
+// Current reading from the stored facts (ADR 0153, ADR 0155 §2). The tiers
+// apply in order: a qualifying Reading day wins first, then the most recently
+// read Started Book, then the most recently reported Started Book. It reads no
+// stored state itself, and the order the facts arrive in does not change the
+// result.
 func ProjectReadingState(facts ReadingFacts) ReadingProjection {
 	projection := ReadingProjection{
 		Books:   make([]BookReadingBucket, 0, len(facts.Books)),
@@ -123,15 +147,21 @@ func ProjectReadingState(facts ReadingFacts) ReadingProjection {
 			BookID:   book.BookID,
 			Language: book.Language,
 			Bucket:   bucket,
+			LastRead: readingLastRead(book.Spans),
 		})
 		if bucket != ReadingBucketStarted || book.Language == "" {
 			continue
 		}
-		days, ok := readingRunQualifyingDays(book.Spans, runStart)
-		if !ok {
-			continue
+		var candidate currentReadingCandidate
+		if days, ok := readingRunQualifyingDays(book.Spans, runStart); ok {
+			candidate = currentReadingCandidate{bookID: book.BookID, tier: 1, since: days.earliest, days: days}
+		} else if since, latestEnd, ok := readingRunStandIn(book.Spans, runStart); ok {
+			candidate = currentReadingCandidate{bookID: book.BookID, tier: 2, since: since, latestEnd: latestEnd}
+		} else {
+			// No Page visit in the run, so the run-starting report's status date
+			// is both the tier-3 date and its Reading since.
+			candidate = currentReadingCandidate{bookID: book.BookID, tier: 3, since: runStart}
 		}
-		candidate := currentReadingCandidate{bookID: book.BookID, days: days}
 		if existing, ok := candidates[book.Language]; !ok || candidate.leads(existing) {
 			candidates[book.Language] = candidate
 		}
@@ -146,7 +176,7 @@ func ProjectReadingState(facts ReadingFacts) ReadingProjection {
 		projection.Current = append(projection.Current, CurrentReadingProjection{
 			Language:     language,
 			BookID:       candidate.bookID,
-			ReadingSince: candidate.days.earliest,
+			ReadingSince: candidate.since,
 		})
 	}
 	return projection
@@ -318,6 +348,22 @@ func SummarizeReadingDays(visits []PageVisit) []ReadingDaySpan {
 	return spans
 }
 
+// readingLastRead is the end of the latest Page visit across the Book's
+// Reading-day spans, nil without one. It spans every Reading day, including
+// days before the current run, because Last read is a signal of its own.
+func readingLastRead(spans []ReadingDaySpan) *time.Time {
+	var latest time.Time
+	for _, span := range spans {
+		if span.LatestEnd.After(latest) {
+			latest = span.LatestEnd
+		}
+	}
+	if latest.IsZero() {
+		return nil
+	}
+	return &latest
+}
+
 // readingRunDays are the qualifying Reading days in a Book's run: the earliest,
 // and the latest with that day's Reading time and latest visit end.
 type readingRunDays struct {
@@ -362,25 +408,69 @@ func readingRunQualifyingDays(spans []ReadingDaySpan, runStart string) (readingR
 	return days, found
 }
 
-// currentReadingCandidate is a Started Book in the running for its language's
-// Current reading.
-type currentReadingCandidate struct {
-	bookID string
-	days   readingRunDays
+// readingRunStandIn reports the first Reading day in a Book's run and the end of
+// its latest Page visit there. The second result is false when the run holds no
+// Page visit. Like readingRunQualifyingDays, it keeps only spans whose visits
+// started at or after midnight of the run's status date, so a visit before the
+// run neither starts the stand-in nor ranks it.
+func readingRunStandIn(spans []ReadingDaySpan, runStart string) (since string, latestEnd time.Time, ok bool) {
+	for _, span := range spans {
+		if span.StartDate < runStart {
+			continue
+		}
+		if !ok || span.Day < since {
+			since = span.Day
+		}
+		if span.LatestEnd.After(latestEnd) {
+			latestEnd = span.LatestEnd
+		}
+		ok = true
+	}
+	return since, latestEnd, ok
 }
 
-// leads reports whether c wins the Current reading over other: the latest
-// qualifying day, then that day's larger Reading time, then that day's latest
-// visit end.
+// currentReadingCandidate is a Started Book in the running for its language's
+// Current reading. A lower tier wins over a higher one: tier 1 has a qualifying
+// Reading day, tier 2 is a stand-in with a Page visit in its current run, and
+// tier 3 has no Page visit there but a Reading report that started it.
+type currentReadingCandidate struct {
+	bookID string
+	tier   int
+	// since is the candidate's Reading since date.
+	since string
+	days  readingRunDays
+	// latestEnd is a tier-2 stand-in's latest Page visit end in its run.
+	latestEnd time.Time
+}
+
+// leads reports whether c wins the Current reading over other: a lower tier
+// first, then the tier's rule (the latest qualifying day, that day's larger
+// Reading time, then that day's latest visit end for tier 1; the latest Page
+// visit end for tier 2; the latest run-starting report's status date for tier
+// 3). Remaining ties fall to the Book identifier.
 func (c currentReadingCandidate) leads(other currentReadingCandidate) bool {
-	if c.days.latest != other.days.latest {
-		return c.days.latest > other.days.latest
+	if c.tier != other.tier {
+		return c.tier < other.tier
 	}
-	if c.days.latestTotal != other.days.latestTotal {
-		return c.days.latestTotal > other.days.latestTotal
-	}
-	if !c.days.latestEnd.Equal(other.days.latestEnd) {
-		return c.days.latestEnd.After(other.days.latestEnd)
+	switch c.tier {
+	case 1:
+		if c.days.latest != other.days.latest {
+			return c.days.latest > other.days.latest
+		}
+		if c.days.latestTotal != other.days.latestTotal {
+			return c.days.latestTotal > other.days.latestTotal
+		}
+		if !c.days.latestEnd.Equal(other.days.latestEnd) {
+			return c.days.latestEnd.After(other.days.latestEnd)
+		}
+	case 2:
+		if !c.latestEnd.Equal(other.latestEnd) {
+			return c.latestEnd.After(other.latestEnd)
+		}
+	default:
+		if c.since != other.since {
+			return c.since > other.since
+		}
 	}
 	return c.bookID < other.bookID
 }
