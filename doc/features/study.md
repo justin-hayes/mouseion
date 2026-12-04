@@ -111,8 +111,8 @@ and is absent when only Paused languages have reviews due.
 The learner orders their study languages with **Move up** and **Move down** on
 each Study overview row, after the row's status control. The overview keeps that
 order every day. Priority orders things only: it never shares out New words, the
-cap, the backlog brake or preparation between languages, and the due chip, Today,
-Boosts and the Last study language ignore it.
+cap, the backlog brake or preparation between languages, and the due chip, Today
+and the Last study language ignore it.
 
 The order is one rule: served languages that are not Paused first, placed ones by
 their position and then unplaced ones by language name; then the Paused group,
@@ -307,8 +307,8 @@ word.
   maximum offer of provider calls, and nothing is sent without configuration
   and consent.
 - Preparation follows the language's Study status. Under Maintaining or Paused
-  no new-word material is prepared, Boosted words included; re-introduction and
-  Fluency material still are. Every trigger still queues planning, and planning
+  no new-word material is prepared; re-introduction and Fluency material still
+  are. Every trigger still queues planning, and planning
   decides. Choosing Acquiring queues planning at once, as opening Today does.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
@@ -442,8 +442,8 @@ on one of its reviews in Today.
   another part of speech of the same lemma stays separate. An occurrence
   corrected to a Discarded identity is Discarded.
 - **It claims no knowledge.** A Discarded item is never Mature by being
-  discarded, and it is never a candidate for New-word batches, Boosts or Study
-  material preparation.
+  discarded, and it is never a candidate for New-word batches or Study material
+  preparation.
 - **In a taken batch**, a discarded new word shrinks the batch: nothing
   replaces it, and it does not count against the day's cap.
 - **An item in study is held.** It keeps its Study progress and Learned
@@ -688,10 +688,9 @@ and introduced Idioms as items with their own Study progress
   the word is ordinary: a lapse ends its maturity.
 - New words come from the **Corpus**, the analysed Books in Reading. Study
   draws Study material and Fluency contexts from all of it, Read Books included.
-  The words of any active Boost come first; after them, the reading tiers and
-  then frequency across the Books in Reading decide (ADR 0156), and a Book's
-  bucket does not take it out of the frequency count. Removing a Book never
-  costs Study progress.
+  The reading tiers and then frequency across the Books in Reading decide
+  (ADR 0156), and a Book's bucket does not take it out of the frequency count.
+  Removing a Book never costs Study progress.
 - A Book's coverage counts Mature words, with in-study coverage shown as a
   second figure. The same Mature coverage drives the comprehension bar,
   Analysis Insights and Reading.

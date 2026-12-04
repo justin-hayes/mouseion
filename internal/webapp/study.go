@@ -199,7 +199,7 @@ type studyCardView struct {
 	// off, so it is not offered then.
 	NoReport bool
 	// Reason is the New-word reason shown on an introduction for a reading
-	// tier (spec #3261); nil on a review, a Boost and a frequency-order word.
+	// tier (spec #3261); nil on a review and a frequency-order word.
 	Reason *newWordReason
 }
 

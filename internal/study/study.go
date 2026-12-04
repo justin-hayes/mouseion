@@ -298,9 +298,8 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 		}
 	}
 	// Only an Acquiring language takes new words (ADR 0145): under Maintaining
-	// or Paused no new-word target is planned, Boosted ones included, so no
-	// provider is paid for a word that will not be offered. Re-introductions
-	// below still run.
+	// or Paused no new-word target is planned, so no provider is paid for a
+	// word that will not be offered. Re-introductions below still run.
 	statuses, err := s.store.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return err

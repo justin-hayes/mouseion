@@ -56,8 +56,8 @@ var readingSixCoverage = map[string]struct{ mature, withInStudy, total int64 }{
 	readingSixCaesarBookID:   {mature: 45678, withInStudy: 52000, total: 123456},
 	readingSixAnabasisBookID: {mature: 45678, withInStudy: 52000, total: 123456},
 	readingSixOvidBookID:     {mature: 45678, withInStudy: 52000, total: 123456},
-	// The stand-in and reported heroes show coverage and Boost like any other
-	// started Book.
+	// The stand-in and reported heroes show coverage like any other started
+	// Book.
 	StandInBookID:     {mature: 45678, withInStudy: 52000, total: 123456},
 	ReportedBookID:    {mature: 45678, withInStudy: 52000, total: 123456},
 	ItalianGoalBookID: {mature: 45678, withInStudy: 52000, total: 123456},
@@ -68,7 +68,7 @@ var readingSixCoverage = map[string]struct{ mature, withInStudy, total int64 }{
 // doc/design/reading-all-languages/: one hero, three Also reading cards and the
 // two-Book summary row. Each Book has a recent Page visit, so Last read and the
 // qualifying Reading day exist, and an analysis, so its hero, cards and rows
-// show coverage and Boost like any other Book.
+// show coverage like any other Book.
 func (s *Store) SeedReadingSixBooks(owner string) {
 	// The default shelf has its own Started Books and many other states, which
 	// would change the counts this six-Book page asserts.

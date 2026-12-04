@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -125,28 +124,6 @@ func TestTierBookUnreadSentenceIsNotUsed(t *testing.T) {
 	assert.Equal(t, library.ID, material.BookID, "the unread tier Book is never quoted")
 }
 
-// An item on an active Boost is introduced from the tier Book, not the Boost's
-// Book (spec #3271, #3276).
-func TestTierBookWinsOverTheBoostBook(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	current := s.seedBook("reading", testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 5})
-	boosted := s.seedBook("boost", testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3})
-	s.markStarted(t, boosted)
-	s.anchorReadingPosition(t, boosted, 1) // sentence 0 read, two upcoming
-	s.seedCurrentReadingPosition(t, current, 1)
-	_, err := s.store.StartStudyBoost(s.ctx, s.owner.ID, boosted.ID, "", s.clock.Now())
-	require.NoError(t, err)
-
-	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
-
-	material := s.materialByLemma()["anfang"]
-	require.Equal(t, domain.StudyMaterialReady, material.State)
-	assert.Equal(t, current.ID, material.BookID, "the tier Book's sentence is chosen, not the Boost Book's")
-	assert.Equal(t, int64(0), material.SentenceOrdinal, "the sentence comes from the tier Book's read part")
-}
-
 // A sentence the learner has met still wins over the tier Book (spec #3261,
 // #3270, #3271).
 func TestMetSentenceStillWinsOverTheTierBook(t *testing.T) {
@@ -189,28 +166,4 @@ func (s *studyHarness) hausMaterial() domain.StudyMaterial {
 func (s *studyHarness) hausMaterialBook() string {
 	s.t.Helper()
 	return s.hausMaterial().BookID
-}
-
-// Material prepared before a Boost is taken keeps its sentence and record:
-// taking a Boost never re-prepares ready material (spec #3276).
-func TestTakingABoostDoesNotPrepareReadyMaterialAgain(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	first := s.seedBook("first", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
-	second := s.seedBook("second", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
-	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
-	before := s.hausMaterial()
-
-	other := first
-	if before.BookID == first.ID {
-		other = second
-	}
-	_, err := s.store.StartStudyBoost(s.ctx, s.owner.ID, other.ID, "", s.clock.Now())
-	require.NoError(t, err)
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
-	testutil.Eventually(t, 60*time.Second, "planning to settle", s.settled)
-	after := s.hausMaterial()
-	assert.Equal(t, before.ID, after.ID, "the material is not prepared again for the new Boost")
-	assert.Equal(t, before.BookID, after.BookID, "its sentence is not chosen again for the new Boost")
 }

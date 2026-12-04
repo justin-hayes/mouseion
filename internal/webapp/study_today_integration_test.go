@@ -48,29 +48,6 @@ func (s *studyHarness) introduceAllGotIt() {
 	}
 }
 
-// Today no longer shows Boosts: an active Boost has no list, progress or
-// Remove control, and no Waiting line, whatever the language's Study status.
-func TestStudyTodayShowsNoBoosts(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	book := s.seedBook("reading",
-		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
-		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	_, err := s.store.StartStudyBoost(s.ctx, s.owner.ID, book.ID, "", s.clock.Now())
-	require.NoError(t, err)
-
-	for _, status := range []domain.StudyStatus{domain.StudyStatusAcquiring, domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
-		t.Run(status.Label(), func(t *testing.T) {
-			s.setStatus(status)
-			page := s.page()
-			assert.NotContains(t, page, `id="study-boosts"`)
-			assert.NotContains(t, page, `data-study-boost`)
-			assert.NotContains(t, page, "Waiting:")
-			assert.NotContains(t, page, "Boost removed.")
-		})
-	}
-}
-
 func TestStudyRepeatBeforeTheBoundaryIsNotLostAndTheDayCountsReviewsAfterMidnight(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
