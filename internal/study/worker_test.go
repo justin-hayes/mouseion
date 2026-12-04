@@ -58,6 +58,12 @@ type fakeStore struct {
 	pinned domain.ConcordanceResultOccurrence
 	// pinnedErr fails reading the pinned occurrence.
 	pinnedErr error
+	// unread are the Started Books' unread-part starts.
+	unread []domain.StudyUnreadPart
+}
+
+func (s *fakeStore) StudyUnreadParts(context.Context, string, string) ([]domain.StudyUnreadPart, error) {
+	return s.unread, nil
 }
 
 func (s *fakeStore) GetStudyPinnedOccurrence(context.Context, string, string, domain.StudyOccurrenceRef) (domain.ConcordanceResultOccurrence, error) {
@@ -269,6 +275,70 @@ func TestWorkRecordsASentenceQualityOmissionWithoutCallingTheProvider(t *testing
 	assert.Equal(t, domain.StudyOmissionSentenceQuality, store.unpreparable)
 	assert.Nil(t, store.ready)
 	assert.Empty(t, enricher.requests)
+}
+
+// A word is never introduced from the unread part of a Started Book, even when
+// that sentence ranks best; the search reads on to an already-read sentence in
+// another Book (spec #3261).
+func TestWorkNeverIntroducesAWordFromAnUnreadPart(t *testing.T) {
+	store := &fakeStore{
+		unread: []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 100}},
+		occurrences: []domain.ConcordanceResultOccurrence{
+			occurrence(readingBook, goodText, 2), // offset 200: unread, and the better sentence
+			occurrence(otherBook, otherText, 3),  // read
+		},
+	}
+	enricher := &fakeEnricher{meaning: resolved()}
+	require.NoError(t, work(newWorker(store, enricher)))
+	require.NotNil(t, store.ready)
+	assert.Equal(t, otherBook, store.ready.BookID, "the unread sentence is passed over")
+	assert.Equal(t, otherText, store.ready.Sentence)
+	require.Len(t, enricher.requests, 1)
+	assert.Equal(t, otherText, enricher.requests[0].ExampleSentence, "the provider never sees the unread sentence")
+}
+
+// A Started Book with no placed anchor starts at offset zero, so it is unread in
+// full and contributes no introducing sentence (spec #3261).
+func TestWorkTreatsAStartedBookWithNoAnchorAsUnreadInFull(t *testing.T) {
+	store := &fakeStore{
+		unread:      []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 0}},
+		occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, goodText, 0)},
+	}
+	enricher := &fakeEnricher{meaning: resolved()}
+	require.NoError(t, work(newWorker(store, enricher)))
+	assert.Nil(t, store.ready)
+	assert.Empty(t, store.unpreparable, "an unread sentence does not make the word unpreparable")
+	assert.Empty(t, enricher.requests)
+}
+
+// A word whose only passing sentences lie in an unread part waits: nothing is
+// recorded against it, so a later plan tries it again (spec #3261).
+func TestWorkLeavesAWordWaitingWhenOnlyUnreadSentencesPass(t *testing.T) {
+	store := &fakeStore{
+		unread:      []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 100}},
+		occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, goodText, 2)},
+	}
+	enricher := &fakeEnricher{meaning: resolved()}
+	require.NoError(t, work(newWorker(store, enricher)))
+	assert.Nil(t, store.ready)
+	assert.Empty(t, store.unpreparable, "the word is not recorded unpreparable")
+	assert.Empty(t, store.evidence, "nothing is recorded against it")
+	assert.Empty(t, enricher.requests, "no provider is asked")
+}
+
+// The Boost Book's preference holds only over its already-read part.
+func TestWorkPrefersTheBoostBookOnlyFromItsReadPart(t *testing.T) {
+	store := &fakeStore{
+		boostBook: readingBook,
+		unread:    []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 100}},
+		occurrences: []domain.ConcordanceResultOccurrence{
+			occurrence(readingBook, goodText, 2), // offset 200: unread
+			occurrence(otherBook, otherText, 3),  // read
+		},
+	}
+	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
+	require.NotNil(t, store.ready)
+	assert.Equal(t, otherBook, store.ready.BookID, "the Boost Book's unread sentence is not used")
 }
 
 func TestWorkRecordsAMeaningOmission(t *testing.T) {

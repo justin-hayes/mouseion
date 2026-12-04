@@ -90,7 +90,12 @@ func TestTheCurrentReadingOrdersNewWordsAndExplainsTheIntroduction(t *testing.T)
 		testutil.CorpusWord{Lemma: "beginn", UPOS: "NOUN", Occurrences: 2},
 		testutil.CorpusWord{Lemma: "einmal", UPOS: "NOUN", Occurrences: 1},
 	)
-	s.seedBook("library", libraryWords()...)
+	// The current reading's upcoming words cannot be introduced from its unread
+	// part (spec #3261), so the Library gives them a sentence already read.
+	s.seedBook("library", append(libraryWords(),
+		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "beginn", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "einmal", UPOS: "NOUN", Occurrences: 1})...)
 	s.seedCurrentReadingPosition(t, reading, 10) // after the ten read "alt" sentences
 
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
@@ -167,7 +172,11 @@ func TestABoostIntroductionShowsNoReadingReason(t *testing.T) {
 		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3},
 		testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 2},
 	)
-	s.seedBook("library", libraryWords()...)
+	// The reading itself is unread in full; the Library gives the Boosted words
+	// a sentence already read (spec #3261).
+	s.seedBook("library", append(libraryWords(),
+		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 1})...)
 	s.seedCurrentReadingPosition(t, reading, 0)
 	_, err := s.store.StartStudyBoost(s.ctx, s.owner.ID, reading.ID, "", time.Now())
 	require.NoError(t, err)

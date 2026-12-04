@@ -77,6 +77,35 @@ func TestWorkIdiomSkipsAMatchInsideANamedEntity(t *testing.T) {
 	assert.Equal(t, int64(2), store.ready.SentenceOrdinal)
 }
 
+// An Idiom is never introduced from the unread part of a Started Book, even
+// when that sentence ranks best (spec #3261).
+func TestWorkIdiomNeverUsesASentenceFromAnUnreadPart(t *testing.T) {
+	unread := idiomSentence(readingBook, 1, "mit") // offset 100: the better-ranked sentence
+	read := idiomSentence(otherBook, 2, "mit")
+	store := &fakeStore{
+		unread:         []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 100}},
+		idiomSentences: []persistence.StudyIdiomSentence{unread, read},
+	}
+	require.NoError(t, work(newIdiomWorker(store, &fakeEnricher{idiom: confirmedIdiom()})))
+	require.NotNil(t, store.ready)
+	assert.Equal(t, otherBook, store.ready.BookID, "the unread sentence is passed over")
+	assert.Equal(t, int64(2), store.ready.SentenceOrdinal)
+}
+
+// An Idiom whose only usable sentences lie in an unread part waits instead of
+// being recorded unpreparable (spec #3261).
+func TestWorkIdiomWaitsWhenOnlyUnreadSentencesAreUsable(t *testing.T) {
+	store := &fakeStore{
+		unread:         []domain.StudyUnreadPart{{BookID: otherBook, StartBookOffset: 0}},
+		idiomSentences: []persistence.StudyIdiomSentence{idiomSentence(otherBook, 1, "mit")},
+	}
+	enricher := &fakeEnricher{idiom: confirmedIdiom()}
+	require.NoError(t, work(newIdiomWorker(store, enricher)))
+	assert.Nil(t, store.ready)
+	assert.Empty(t, store.unpreparable, "the Idiom is not recorded unpreparable")
+	assert.Empty(t, enricher.idiomCards, "no provider is asked")
+}
+
 func TestWorkIdiomPrefersTheBoostBooksSentence(t *testing.T) {
 	// The Corpus's earlier sentence would win a tie; the Boost's Book wins instead.
 	store := &fakeStore{boostBook: readingBook, idiomSentences: []persistence.StudyIdiomSentence{idiomSentence(otherBook, 1, "mit"), idiomSentence(readingBook, 2, "mit")}}
