@@ -106,7 +106,7 @@ func TestMyBooksFilterIsKeptInTheAddress(t *testing.T) {
 	_, ok = parseMyBooksBrowseRequest(&url.URL{RawQuery: "filter=bogus"})
 	assert.False(t, ok, "an unknown filter is not Reading")
 
-	browse := MyBooksBrowseState{Language: "de", Filter: myBooksFilterNeedsAction, Query: "faust"}
+	browse := MyBooksBrowseState{Filter: myBooksFilterNeedsAction, Query: "faust"}
 	assert.Equal(t, "/reading?filter=needs-action&q=faust", myBooksResultsURL(browse))
 	assert.Equal(t, "/reading?filter=needs-action", myBooksClearSearchURL(browse))
 	assert.Equal(t, "/reading?filter=preparing&q=faust", myBooksFilterURL(browse, myBooksFilterPreparing))

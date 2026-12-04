@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/analysisinsights"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -131,7 +130,55 @@ func (h *Handler) annotateBookToReadLanguage(_ context.Context, _, _ string, boo
 	}
 }
 
-func (h *Handler) buildReadingView(ctx context.Context, owner string) (readingPageView, error) {
+// readingBookIndex maps the Reading read model back to the evidence the hero
+// and cards render.
+type readingBookIndex struct {
+	books                 map[string]domain.SourceMaterialSummary
+	covers                map[string]domain.BookCover
+	readingUnits          map[string]*domain.BookReadingUnit
+	classicalPreparations map[string]*domain.ClassicalPreparationStatus
+	languageMissing       map[string]bool
+	myBooks               map[string]domain.MyBook
+}
+
+func newReadingBookIndex(books []domain.SourceMaterialSummary, myBooks []domain.MyBook) readingBookIndex {
+	index := readingBookIndex{
+		books:                 make(map[string]domain.SourceMaterialSummary, len(books)+len(myBooks)),
+		covers:                make(map[string]domain.BookCover),
+		readingUnits:          make(map[string]*domain.BookReadingUnit, len(myBooks)),
+		classicalPreparations: make(map[string]*domain.ClassicalPreparationStatus, len(myBooks)),
+		languageMissing:       make(map[string]bool, len(myBooks)),
+		myBooks:               make(map[string]domain.MyBook, len(myBooks)),
+	}
+	for _, book := range books {
+		index.books[book.Source.ID] = book
+	}
+	for _, myBook := range myBooks {
+		index.myBooks[myBook.Book.ID] = myBook
+		index.covers[myBook.Book.ID] = myBook.Cover
+		index.readingUnits[myBook.Book.ID] = myBook.ReadingUnit
+		index.classicalPreparations[myBook.Book.ID] = myBook.ClassicalPreparation
+		index.languageMissing[myBook.Book.ID] = myBook.Book.LanguageState != domain.LanguageChosen
+		if myBook.Acquired != nil {
+			book := *myBook.Acquired
+			book.BookTitle = myBook.Book.Title
+			book.BookAuthor = myBook.Book.Author
+			index.books[myBook.Book.ID] = book
+			index.books[book.Source.ID] = book
+			index.covers[book.Source.ID] = myBook.Cover
+		} else {
+			index.books[myBook.Book.ID] = domain.SourceMaterialSummary{
+				Source:     domain.SourceMaterial{ID: myBook.Book.ID, OwnerID: myBook.Book.OwnerID, Title: myBook.Book.Title, Language: myBook.Book.LanguageTag},
+				BookTitle:  myBook.Book.Title,
+				BookAuthor: myBook.Book.Author,
+				BookID:     myBook.Book.ID,
+			}
+		}
+	}
+	return index
+}
+
+func (h *Handler) buildReadingView(ctx context.Context, owner string, myBooks []domain.MyBook) (readingPageView, error) {
 	currentReading, err := h.services.Store.Reading.GetCurrentReadingAcrossLanguages(ctx, owner)
 	if err != nil {
 		return readingPageView{}, err
@@ -140,42 +187,10 @@ func (h *Handler) buildReadingView(ctx context.Context, owner string) (readingPa
 	if err != nil {
 		return readingPageView{}, err
 	}
-	bookByID := make(map[string]domain.SourceMaterialSummary, len(books))
-	coverByBookID := make(map[string]domain.BookCover)
-	readingUnitByID := make(map[string]*domain.BookReadingUnit, len(books))
-	classicalPreparationByID := make(map[string]*domain.ClassicalPreparationStatus, len(books))
-	languageMissingByID := make(map[string]bool, len(books))
-	for _, book := range books {
-		bookByID[book.Source.ID] = book
-	}
-	myBooks, readErr := h.services.Store.Reading.ListMyBooksWithEvidence(ctx, owner)
-	if readErr != nil {
-		return readingPageView{}, readErr
-	}
-	for _, myBook := range myBooks {
-		coverByBookID[myBook.Book.ID] = myBook.Cover
-		readingUnitByID[myBook.Book.ID] = myBook.ReadingUnit
-		classicalPreparationByID[myBook.Book.ID] = myBook.ClassicalPreparation
-		languageMissingByID[myBook.Book.ID] = myBook.Book.LanguageState != domain.LanguageChosen
-		if myBook.Acquired != nil {
-			book := *myBook.Acquired
-			book.BookTitle = myBook.Book.Title
-			book.BookAuthor = myBook.Book.Author
-			bookByID[myBook.Book.ID] = book
-			bookByID[book.Source.ID] = book
-			coverByBookID[book.Source.ID] = myBook.Cover
-		} else {
-			bookByID[myBook.Book.ID] = domain.SourceMaterialSummary{
-				Source:     domain.SourceMaterial{ID: myBook.Book.ID, OwnerID: myBook.Book.OwnerID, Title: myBook.Book.Title, Language: myBook.Book.LanguageTag},
-				BookTitle:  myBook.Book.Title,
-				BookAuthor: myBook.Book.Author,
-				BookID:     myBook.Book.ID,
-			}
-		}
-	}
+	index := newReadingBookIndex(books, myBooks)
 
 	view := readingPageView{AllBooks: myBooks}
-	features, featureErr := h.readingFeatures(ctx, owner, myBooks, currentReadingBookID(currentReading), bookByID)
+	features, featureErr := h.readingFeatures(ctx, owner, myBooks, currentReadingBookID(currentReading), index.books)
 	if featureErr != nil {
 		return readingPageView{}, featureErr
 	}
@@ -183,17 +198,22 @@ func (h *Handler) buildReadingView(ctx context.Context, owner string) (readingPa
 	view.Remaining = features.Remaining
 	view.ShowLanguageLabels = features.ShowLanguageLabels
 	if currentReading.IsActive() {
-		book, bookErr := h.readingBook(ctx, owner, currentReading.BookID, bookByID)
+		book, bookErr := h.readingBook(ctx, owner, currentReading.BookID, index.books)
 		if bookErr != nil {
 			return readingPageView{}, bookErr
 		}
 		book.CurrentReading = true
-		book.ReadingUnit = readingUnitByID[currentReading.BookID]
-		book.ClassicalPreparation = classicalPreparationByID[currentReading.BookID]
-		book.Cover = coverByBookID[currentReading.BookID]
-		book.LanguageMissing = languageMissingByID[currentReading.BookID]
+		book.ReadingUnit = index.readingUnits[currentReading.BookID]
+		book.ClassicalPreparation = index.classicalPreparations[currentReading.BookID]
+		book.Cover = index.covers[currentReading.BookID]
+		book.LanguageMissing = index.languageMissing[currentReading.BookID]
 		book.ReadingSince = currentReading.CreatedAt
 		book.LastRead = features.HeroLastRead
+		if myBook, ok := index.myBooks[currentReading.BookID]; ok {
+			book.Coverage, book.CountsUpdating = readingCoverageFor(myBook)
+		} else {
+			book.CountsUpdating = book.Book.EvidenceState() == domain.BookAnalyzed
+		}
 		if err := h.addCurrentReadingDetails(ctx, owner, &book); err != nil {
 			return readingPageView{}, err
 		}
@@ -267,9 +287,7 @@ func (h *Handler) alsoReadingCards(ctx context.Context, owner string, books []do
 		card.LastRead = book.LastRead
 		card.LanguageMissing = book.Book.LanguageState != domain.LanguageChosen
 		card.Now = h.now()
-		if err := h.addReadingEvidence(ctx, owner, &card); err != nil {
-			return nil, err
-		}
+		card.Coverage, card.CountsUpdating = readingCoverageFor(book)
 		h.addReadingBoostOffer(&card)
 		cards = append(cards, card)
 	}
@@ -277,15 +295,27 @@ func (h *Handler) alsoReadingCards(ctx context.Context, owner string, books []do
 }
 
 // addCurrentReadingDetails loads what only the Current reading's hero shows:
-// its Reading position, its coverage and its active Boosts.
+// its Reading position and its active Boosts. Coverage comes with the Books the
+// page already read, in the same batch as the rows, never per Book.
 func (h *Handler) addCurrentReadingDetails(ctx context.Context, owner string, book *readingBookView) error {
 	if err := h.addReadingPosition(ctx, owner, book); err != nil {
 		return err
 	}
-	if err := h.addReadingEvidence(ctx, owner, book); err != nil {
-		return err
-	}
 	return h.addReadingBoosts(ctx, owner, book)
+}
+
+// readingCoverageFor is the batch-read coverage counts as the hero and cards
+// show them. A Book whose analysed counts are not ready has no coverage and
+// reads as updating; an unanalysed Book has none to update.
+func readingCoverageFor(book domain.MyBook) (*domain.AnalysisCoverage, bool) {
+	if book.CoverageTotalTokens <= 0 {
+		return nil, book.EvidenceState() == domain.BookAnalyzed
+	}
+	return &domain.AnalysisCoverage{
+		AnalyzableTokenCount: book.CoverageTotalTokens,
+		MatureTokenCount:     book.CoverageMatureTokens,
+		InStudyTokenCount:    book.CoverageInStudyTokens,
+	}, false
 }
 
 // addReadingPosition loads the Current reading's Reading position: one read for
@@ -320,31 +350,6 @@ func (h *Handler) readingBook(ctx context.Context, owner, bookID string, bookByI
 		return readingBookView{}, err
 	}
 	return readingBookView{Book: domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: book.ID, OwnerID: owner, Title: book.Title, Language: book.LanguageTag}, BookTitle: book.Title, BookAuthor: book.Author}, BookID: book.ID}, nil
-}
-
-func (h *Handler) addReadingEvidence(ctx context.Context, owner string, book *readingBookView) error {
-	state := book.Book.EvidenceState()
-	if state == domain.BookStale {
-		return nil
-	}
-	if state != domain.BookAnalyzed || book.Book.CorpusID == "" || h.services.AnalysisInsights == nil {
-		book.StatisticsUnavailable = state == domain.BookAnalyzed
-		return nil
-	}
-	coverage, err := h.services.AnalysisInsights.Coverage(ctx, owner, book.Book.CorpusID)
-	if errors.Is(err, analysisinsights.ErrStatisticsUnavailable) {
-		book.StatisticsUnavailable = true
-		return nil
-	}
-	if errors.Is(err, analysisinsights.ErrCountsUpdating) {
-		book.CountsUpdating = true
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	book.Coverage = &coverage
-	return nil
 }
 
 // canBoostReading reports whether the server would accept a Boost of the

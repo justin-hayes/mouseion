@@ -21,7 +21,7 @@ func TestMyBooksOffersPreviouslyReadOnlyOnToReadBooks(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	ctx := t.Context()
-	current, err := store.GetCurrentReading(ctx, fixtures.OwnerID, "de")
+	current, err := store.GetCurrentReadingAcrossLanguages(ctx, fixtures.OwnerID)
 	require.NoError(t, err)
 	currentRefusal := readingTestRequest(t, h, "/library/books/"+current.BookID+"/previously-read", url.Values{"csrf_token": {csrf}}, cookies)
 	assert.Equal(t, http.StatusSeeOther, currentRefusal.Code)
@@ -394,7 +394,7 @@ func TestMyBooksListUsesNativeListAndStablePresentationStates(t *testing.T) {
 
 func TestMyBooksBrowseResultsOmitUnfilteredCountAndRedundantHeading(t *testing.T) {
 	t.Parallel()
-	state := MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 2, ScopeTotal: 2, Total: 2}
+	state := MyBooksBrowseState{Enabled: true, LanguageLabel: "German", AllCount: 2, ScopeTotal: 2, Total: 2}
 	books := []domain.MyBook{
 		{Book: domain.Book{ID: "book-one", OwnerID: "owner", Title: "One", LanguageTag: "de", LanguageState: domain.LanguageChosen}},
 		{Book: domain.Book{ID: "book-two", OwnerID: "owner", Title: "Two", LanguageTag: "de", LanguageState: domain.LanguageChosen}},
@@ -452,7 +452,7 @@ func TestMyBooksEmptyOnboardingGuidesConnectionLanguageAndSync(t *testing.T) {
 func TestMyBooksEmptyAncientGreekStateLinksToTheCatalog(t *testing.T) {
 	t.Parallel()
 	var output bytes.Buffer
-	browse := MyBooksBrowseState{Enabled: true, Language: "grc", LanguageLabel: "Ancient Greek", AllCount: 0}
+	browse := MyBooksBrowseState{Enabled: true, LanguageLabel: "Ancient Greek", AllCount: 0}
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", browse).Render(context.Background(), &output))
 	html := output.String()
 	for _, want := range []string{"Find your first Book", `href="/catalogs">Browse the Catalog</a>`} {
@@ -568,7 +568,7 @@ func TestMyBooksTellsTwoEditionsOfOneWorkApartAsOrdinaryRows(t *testing.T) {
 		}
 	}
 	books := []domain.MyBook{edition("edition-a", "Perseus edition"), edition("edition-b", "Oxford edition")}
-	state := MyBooksBrowseState{Enabled: true, Language: "grc", AllCount: 2, ScopeTotal: 2, Total: 2}
+	state := MyBooksBrowseState{Enabled: true, AllCount: 2, ScopeTotal: 2, Total: 2}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
 	body := output.String()

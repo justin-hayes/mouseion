@@ -143,8 +143,8 @@ func contractReviewOccurrences(owner, bookID string, seeds []storecontract.Occur
 	return occurrences
 }
 
-func (h *contractHarness) GetCurrentReading(owner, language string) (domain.CurrentReading, error) {
-	return h.store.GetCurrentReading(context.Background(), owner, language)
+func (h *contractHarness) GetCurrentReadingAcrossLanguages(owner string) (domain.CurrentReading, error) {
+	return h.store.GetCurrentReadingAcrossLanguages(context.Background(), owner)
 }
 
 func (h *contractHarness) ListLemmaReviewOccurrences(owner, bookID, surface string) ([]domain.LemmaReviewOccurrence, error) {

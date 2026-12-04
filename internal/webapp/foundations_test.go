@@ -355,7 +355,7 @@ func (studyProgressContextStore) ListStudyProgressLanguages(context.Context, str
 func (studyProgressContextStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
 	return nil, nil
 }
-func (studyProgressContextStore) GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error) {
+func (studyProgressContextStore) GetCurrentReadingAcrossLanguages(context.Context, string) (domain.CurrentReading, error) {
 	return domain.CurrentReading{BookID: "book-1"}, nil
 }
 func (studyProgressContextStore) ListVocabularyBrowsePage(_ context.Context, _, _ string, query domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {

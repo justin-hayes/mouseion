@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// projectionCurrentBook reads the projection's Current reading in one language.
-func projectionCurrentBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, language string) string {
+// projectionCurrentBook reads the projection's one Current reading.
+func projectionCurrentBook(t *testing.T, ctx context.Context, store *PostgresStore, owner string) string {
 	t.Helper()
-	current, err := store.GetCurrentReading(ctx, owner, language)
+	current, err := store.GetCurrentReadingAcrossLanguages(ctx, owner)
 	require.NoError(t, err)
 	return current.BookID
 }

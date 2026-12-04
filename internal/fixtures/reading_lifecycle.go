@@ -24,22 +24,8 @@ func (s *Store) ImportPreviouslyRead(_ context.Context, owner, bookID string) (d
 	return s.importedHistory[key], nil
 }
 
-func (s *Store) GetCurrentReading(_ context.Context, owner, language string) (domain.CurrentReading, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	language = normalizeFixtureLanguage(language)
-	if language == "" {
-		return domain.CurrentReading{}, nil
-	}
-	current := fixtureCurrentReading(owner, s.fixtureReadingProjectionLocked(owner))
-	if current.Language != language {
-		return domain.CurrentReading{}, nil
-	}
-	return current, nil
-}
-
-// GetCurrentReadingAcrossLanguages is the fixture's cross-language Current
-// reading, projected the same way as GetCurrentReading.
+// GetCurrentReadingAcrossLanguages is the fixture's one Current reading across
+// every study language.
 func (s *Store) GetCurrentReadingAcrossLanguages(_ context.Context, owner string) (domain.CurrentReading, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

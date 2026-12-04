@@ -24,6 +24,8 @@ type ReadingFeatureSet struct {
 	// Remaining are every other Started Book, most recently read first, for
 	// the summary row.
 	Remaining []MyBook
+	// StartedLanguages is the number of study languages the Started Books span.
+	StartedLanguages int
 	// ShowLanguageLabels reports that the Started Books span two or more
 	// languages.
 	ShowLanguageLabels bool
@@ -49,7 +51,8 @@ func FeatureReading(started []MyBook, currentBookID string, now time.Time) Readi
 			languages[language] = struct{}{}
 		}
 	}
-	feature.ShowLanguageLabels = len(languages) >= 2
+	feature.StartedLanguages = len(languages)
+	feature.ShowLanguageLabels = feature.StartedLanguages >= 2
 
 	for i := range ordered {
 		book := ordered[i]

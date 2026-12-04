@@ -26,9 +26,10 @@ templ StartedSummaryRow(remaining []domain.MyBook, now time.Time) {
 					if i > 0 {
 						<span aria-hidden="true">, </span>
 					}
-					<span { bookLanguageAttributes(book.Book.LanguageTag)... }>{ myBookDisplayTitle(book) }</span>
+					{{ language := myBookStudyLanguage(book) }}
+					<span { bookLanguageAttributes(language)... }>{ myBookDisplayTitle(book) }</span>
 					if lastRead := book.LastRead; lastRead != nil {
-						<span class="started-summary__read">read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, now) }</time></span>
+						<span class="started-summary__read">read @readTime(*lastRead, now)</span>
 					}
 				}
 			</p>

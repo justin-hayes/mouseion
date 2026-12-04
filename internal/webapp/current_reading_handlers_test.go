@@ -233,7 +233,7 @@ func TestMyBooksPageKeepsTheEmptyCurrentReadingOutOfTheOnboardingChecklist(t *te
 	books := []domain.MyBook{{Book: domain.Book{ID: "to-read", OwnerID: "owner", Title: "To read"}}}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", MyBooksBrowseState{
-		Enabled: true, Language: "de", LanguageLabel: "Deutsch", AllCount: 1, ScopeTotal: 1,
+		Enabled: true, LanguageLabel: "Deutsch", AllCount: 1, ScopeTotal: 1,
 		Onboarding: &onboardingView{Username: "learner", HasBook: true},
 	}).Render(context.Background(), &output))
 	html := output.String()

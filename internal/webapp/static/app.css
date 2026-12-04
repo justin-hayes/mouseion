@@ -400,6 +400,9 @@
     white-space: nowrap;
     border-width: 0;
   }
+  .absolute {
+    position: absolute;
+  }
   .relative {
     position: relative;
   }
@@ -3702,6 +3705,13 @@
     }
     .also-reading__grid {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .also-reading-card__actions {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    }
+    .also-reading-card__actions form, .also-reading-card__actions :is(a, button) {
+      width: 100%;
     }
     .started-summary {
       margin-bottom: var(--space-8);

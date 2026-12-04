@@ -27,10 +27,10 @@ test.describe('Reading pins the Current reading', () => {
     await expect(pinned.locator('.current-hero__label')).toContainText('Currently reading');
     await expect(pinned.locator('.current-hero__status')).toHaveCount(0);
 
-    await expect(pinned.locator('[data-comprehension-mature]')).toHaveText('37.0%');
-    await expect(pinned.locator('[data-comprehension-in-study]')).toHaveText('5.1%');
-    await expect(pinned.getByRole('img', { name: '37.0% Mature, 5.1% in study, 57.9% not yet studied' })).toBeVisible();
-    await expect(pinned).toContainText('123,456 word occurrences');
+    await expect(pinned.locator('[data-comprehension-mature]')).toHaveText('97.4%');
+    await expect(pinned.locator('[data-comprehension-in-study]')).toHaveText('0.0%');
+    await expect(pinned.getByRole('img', { name: '97.4% Mature, 0.0% in study, 2.6% not yet studied' })).toBeVisible();
+    await expect(pinned).toContainText('1,000 word occurrences');
     await expect(pinned).not.toContainText('Target coverage');
 
     expect(await pinned.evaluate((node) => Boolean(node.compareDocumentPosition(document.querySelector('#library-results')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);

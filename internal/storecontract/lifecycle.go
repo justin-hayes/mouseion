@@ -25,7 +25,7 @@ func seedToRead(t *testing.T, h Harness, vocabulary []domain.SnapshotIdentity) s
 // requireCurrent asserts that the learner's current reading is bookID.
 func requireCurrent(t *testing.T, h Harness, bookID string) {
 	t.Helper()
-	current, err := h.Store().GetCurrentReading(h.Seeds().Owner(), Language)
+	current, err := h.Store().GetCurrentReadingAcrossLanguages(h.Seeds().Owner())
 	require.NoError(t, err)
 	assert.Equal(t, bookID, current.BookID)
 }
@@ -33,7 +33,7 @@ func requireCurrent(t *testing.T, h Harness, bookID string) {
 // requireNoCurrent asserts that the learner has no Current reading.
 func requireNoCurrent(t *testing.T, h Harness) {
 	t.Helper()
-	current, err := h.Store().GetCurrentReading(h.Seeds().Owner(), Language)
+	current, err := h.Store().GetCurrentReadingAcrossLanguages(h.Seeds().Owner())
 	require.NoError(t, err)
 	assert.Empty(t, current.BookID)
 }

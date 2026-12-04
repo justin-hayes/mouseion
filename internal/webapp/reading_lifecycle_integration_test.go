@@ -68,7 +68,7 @@ func (s *readingLifecycleHarness) post(path string) *httptest.ResponseRecorder {
 // current reads the projection's Current reading, which the hero presents.
 func (s *readingLifecycleHarness) current() domain.CurrentReading {
 	s.t.Helper()
-	current, err := s.store.GetCurrentReading(s.ctx, s.owner.ID, "de")
+	current, err := s.store.GetCurrentReadingAcrossLanguages(s.ctx, s.owner.ID)
 	require.NoError(s.t, err)
 	return current
 }

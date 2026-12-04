@@ -26,20 +26,20 @@ test.describe('the Current reading hero', () => {
       const hero = page.getByRole('region', { name: 'Der lange Weg nach Hause' });
       const mature = hero.locator('[data-comprehension-mature]');
       const inStudy = hero.locator('[data-comprehension-in-study]');
-      const bar = hero.getByRole('img', { name: '37.0% Mature, 5.1% in study, 57.9% not yet studied' });
+      const bar = hero.getByRole('img', { name: '97.4% Mature, 0.0% in study, 2.6% not yet studied' });
 
       for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
         await page.setViewportSize(viewport);
-        await expect(mature).toHaveText('37.0%');
-        await expect(inStudy).toHaveText('5.1%');
+        await expect(mature).toHaveText('97.4%');
+        await expect(inStudy).toHaveText('0.0%');
         await expect(hero.getByText('How much of this book you can read', { exact: true })).toBeVisible();
-        await expect(hero.getByText('123,456 word occurrences', { exact: true })).toBeVisible();
-        await expect(hero.locator('[data-comprehension-gap]')).toHaveText('71,606 words');
+        await expect(hero.getByText('1,000 word occurrences', { exact: true })).toBeVisible();
+        await expect(hero.locator('[data-comprehension-gap]')).toHaveText('16 words');
         await expect(bar).toBeVisible();
         const widths = await bar.locator('span').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().width));
         const total = await bar.evaluate((node) => node.getBoundingClientRect().width);
-        expect(widths[0] / total).toBeCloseTo(0.37, 2);
-        expect(widths[1] / total).toBeCloseTo(0.051, 2);
+        expect(widths[0] / total).toBeCloseTo(0.974, 2);
+        expect(widths[1] / total).toBeCloseTo(0, 2);
         const colours = await bar.locator('span').evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).backgroundColor));
         const track = await bar.evaluate((node) => getComputedStyle(node).backgroundColor);
         expect(new Set([...colours, track]).size, `Mature, study and track colours differ (${colorScheme})`).toBe(3);

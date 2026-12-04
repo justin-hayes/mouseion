@@ -14,8 +14,8 @@ The Classical catalog ships *Anabasis* as seven Reading units and *Republic* as
 ten, so a learner who adds either Work owns seven or ten Books. Reading groups
 them, but every other surface treats each constituent book as a separate Book:
 
-- Reading has one Current reading per language, so the learner reads and
-  finishes *Anabasis* Book 3, not *Anabasis*;
+- Reading has one Current reading across every language, so the learner reads
+  and finishes *Anabasis* Book 3, not *Anabasis*;
 - each constituent book has its own Corpus inventory, coverage and analysis
   insights;
 - Concordance lists *Anabasis* up to seven times for one lemma, each run with

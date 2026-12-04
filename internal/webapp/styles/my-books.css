@@ -979,6 +979,18 @@ a.button.also-reading-card__details:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Paired actions become equal-width buttons on compact content
+     (doc/design/design-system.md, Responsive behaviour). */
+  .also-reading-card__actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  }
+
+  .also-reading-card__actions form,
+  .also-reading-card__actions :is(a, button) {
+    width: 100%;
+  }
+
   .started-summary {
     margin-bottom: var(--space-8);
   }

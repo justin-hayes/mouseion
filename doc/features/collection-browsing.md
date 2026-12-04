@@ -13,49 +13,50 @@ collection; this feature makes that promise concrete.
 ## Goal
 
 Let learners find and open a Book in a large local Reading collection through
-text search and a Reading status layout scoped to the active study language,
-while keeping bibliographic identity and learner intention ahead of analysis
-evidence. Reading is always browsed within the active study language; there is
-no cross-language "All languages" default
-([ADR 0050](../adr/0050-active-study-language.md)).
+text search and a Reading status layout across every study language, while
+keeping bibliographic identity and learner intention ahead of analysis
+evidence. Reading is one page at `/reading`; `?language=` narrows its book
+sections and their counts (ADR 0155).
 
 ## Scope
 
-This feature applies to Reading at `/{language}/reading`. It defines collection
-controls, collection hierarchy, progressive enhancement, and accessibility.
-Reading is the sole browse surface for Books; the Catalog at `/catalogs`
-separately browses the Classical catalog. There is no live catalog browse or
-search surface.
+This feature applies to Reading at `/reading`. It defines collection controls,
+collection hierarchy, progressive enhancement, and accessibility. The retired
+per-language Reading addresses redirect there. Reading is the sole browse
+surface for Books; the Catalog at `/catalogs` separately browses the Classical
+catalog. There is no live catalog browse or search surface.
 
 ## Row presentation
 
-[Book Covers](book-covers.md) defines the presentation of the repeated
-active-language results: one row per Book with its cover thumbnail, title and
-author always visible, its Reading status as a Status pill, and a More actions
-menu. The Current reading opens the page as a hero above the rows. Reading owns
-current evidence and current-reading presentation.
+[Book Covers](book-covers.md) defines the presentation of the listed results:
+one row per Book with its cover thumbnail, title and author always visible, its
+Reading status as a Status pill, and a More actions menu. The Current reading
+opens the page as a hero above the rows. Reading owns current evidence and
+current-reading presentation.
 
 ## Requirements
 
-### Active-language scope
+### Language filter and scope
 
-- Reading always presents the active study language's Books. Search is scoped to
-  it; the shell's active-language switcher changes the scope instead of a
-  per-page control.
+- Reading presents every study language's Books, with a language filter (All,
+  then one option per language with a Book) that narrows the book sections and
+  their counts. The Needs your attention block and the Updates notice stay
+  cross-language.
 - Reading holds only chosen Books: every Book is Started, On hold, To Read or
-  Read. Books without a chosen language belong to no language partition and are
-  not listed; one with reading history keeps its membership. See
+  Read. Books without a chosen language are not listed; one with reading history
+  keeps its membership. See
   [Upgrading existing accounts](#upgrading-existing-accounts).
-- The active language is context, not a finding aid: it is carried by the page
-  heading ("<Language> collection") and the switcher, not repeated per row.
+- The language filter is a finding aid carried in the address and the filter
+  control; a row names its own language only when the Started Books span two or
+  more languages.
 
-### Scoped collection search
+### Collection search
 
-- One text search filters the active study language's Reading collection. It is
-  a local query and depends on no upstream service.
-- Search combines predictably with the active language, the filter and the sort,
-  and keeps each in the address (`q`, `filter`, `sort`).
-- The page lists every Book of the language; it has no paging.
+- One text search filters the Reading collection. It is a local query and
+  depends on no upstream service.
+- Search combines predictably with the language filter, the status filter and
+  the sort, and keeps each in the address (`q`, `language`, `filter`, `sort`).
+- The page lists every Book of the collection; it has no paging.
 - Empty-collection, search-empty, and no-language-results states remain distinct
   and offer an appropriate way to clear the search, revise a query, or find a
   Book in the Catalog at `/catalogs`.
@@ -63,7 +64,8 @@ current evidence and current-reading presentation.
 ### Collection hierarchy and book selection
 
 - Items lead with the Book cover thumbnail, followed by the full title and
-  author; the language tag is carried by the heading, not repeated per item.
+  author; a row names its language when the Started Books span two or more
+  languages.
 - Below the Current reading hero, the page shows "Needs your attention" (every
   Book whose Book state group needs action, each with its one main action), a
   calm notice of Updates, and then the sections **Preparing**, **Started**,
@@ -71,9 +73,10 @@ current evidence and current-reading presentation.
   A Book appears in exactly one place: a Book that needs action is listed only in
   the attention block. The Inbox and needs-language states and the separate
   Read-history filter are retired.
-- A segmented filter shows **All**, **Needs action** and **Preparing** with their
-  counts. It is a set of links that keep the choice in the address. Search does
-  not narrow the attention block or the counts.
+- A segmented status filter shows **All**, **Needs action** and **Preparing**
+  with their counts, counted within the active language filter. It is a set of
+  links that keep the choice in the address. Search does not narrow the counts,
+  the attention block or the Updates notice.
 - To Read is in title order; the optional **Most readable first** sort orders it
   by Mature coverage and is kept in the address. Every other section is in title
   order.
@@ -137,9 +140,9 @@ current evidence and current-reading presentation.
 | State | Required presentation | Primary action |
 |---|---|---|
 | Empty collection | Explain Reading and lead to the Catalog. | Browse the Catalog |
-| Collection available | Show the hero, the attention block, the filter, scoped search and the status sections for the active language. | Open a Book from its title; More actions offer Mark as previously read (unstarted To Read) or Remove from Reading |
+| Collection available | Show the hero, the attention block, the language and status filters, search and the status sections for every language or the filtered one. | Open a Book from its title; More actions offer Mark as previously read (unstarted To Read) or Remove from Reading |
 | Cover unavailable or pending | Keep the title and author visible beside a truthful placeholder. | The same actions as with a cover |
-| Search empty | Retain the query within the active language and state that the local collection has no match. | Revise or clear search |
+| Search empty | Retain the query and language filter and state that the local collection has no match. | Revise or clear search |
 | Filter empty | Name the empty filter ("No books need action", "No Books … are being prepared"). | Show all books |
 | Enhancement failed | Keep or restore the ordinary server-rendered form/link path. | Submit normally |
 
@@ -154,7 +157,8 @@ members.
 ## Non-goals
 
 - Live catalog search, discovery, or upstream pagination.
-- Cross-language browse or search; an "All languages" default.
+- A per-language Reading page or an address-carried active language; the
+  language filter's All is the cross-language view.
 - Batch selection or batch analysis.
 - A default readiness ranking, recommendation, or “best next book.”
 - Changing Book identity, evidence, current reading, or reading history
@@ -163,14 +167,15 @@ members.
 
 ## Acceptance criteria
 
-- Search and the filter return only Books in the active study language.
+- Search and the language filter narrow the book sections and their counts; the
+  Needs your attention block and the Updates notice stay cross-language.
 - Reading lists the Books in the sections Preparing, Started, On hold, To Read and
   Read, with Books that need action in the attention block only. The old
   `disposition` and read-history parameters are accepted and ignored, so an old
   bookmark still opens Reading.
-- Query, filter and sort combinations preserve their state in navigable URLs.
-- Search covers the active language's local collection and performs no
-  upstream request.
+- Query, language, status filter and sort combinations preserve their state in
+  navigable URLs.
+- Search covers the local collection and performs no upstream request.
 - Every row links its title to the Book's detail page.
 - Empty, no-match and filter-empty states are distinct.
 - Remove on any Book in Reading, the Current reading included, ends membership
