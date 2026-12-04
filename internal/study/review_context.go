@@ -194,7 +194,7 @@ func reviewContextState(contexts []domain.ReviewContext, progressID string) (map
 			continue
 		}
 		assessed[occurrenceKey{item.AnalysisRunID, item.SentenceOrdinal, item.TokenOrdinal}] = true
-		if item.Agreement == domain.FluencyAgrees && !item.Used {
+		if item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale {
 			ready = true
 		}
 	}

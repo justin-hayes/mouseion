@@ -53,7 +53,7 @@ func (s *Store) NextStudyReviewContext(_ context.Context, owner, progressID stri
 		return domain.ReviewContext{}, false, err
 	}
 	for _, item := range contexts {
-		if item.Agreement == domain.FluencyAgrees && !item.Used {
+		if item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale {
 			return item, true, nil
 		}
 	}
