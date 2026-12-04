@@ -140,7 +140,7 @@ func MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, 
 				return templ_7745c5c3_Err
 			}
 		}
-		if lastRead := book.LastRead; lastRead != nil && book.ReadingBucket == domain.ReadingBucketStarted {
+		if lastRead := book.LastRead; lastRead != nil && book.ReadingBucket == domain.ReadingBucketStarted && !state.Group.Preparing() {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<span class=\"metadata library-book__last-read\" data-last-read>read <time datetime=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

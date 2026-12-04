@@ -679,6 +679,16 @@ func TestMyBookRowShowsLastReadOnlyOnStartedRows(t *testing.T) {
 		require.NotContains(t, html, "data-last-read")
 		require.NotContains(t, html, "minutes ago")
 	})
+	t.Run("a Preparing row is unchanged", func(t *testing.T) {
+		book := started(&lastRead)
+		book.Book.LanguageState = domain.LanguageChosen
+		book.Book.LanguageTag = "grc"
+		book.ReadingUnit = &domain.BookReadingUnit{WorkTitle: "Preparing Work"}
+		book.ClassicalPreparation = &domain.ClassicalPreparationStatus{State: domain.ClassicalPreparationQueued}
+		html := render(book)
+		require.NotContains(t, html, "data-last-read")
+		require.NotContains(t, html, "minutes ago")
+	})
 }
 
 func TestMyBookRowMoreActionsIsANativeMenu(t *testing.T) {
