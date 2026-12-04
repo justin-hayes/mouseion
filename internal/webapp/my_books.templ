@@ -220,14 +220,15 @@ templ MyBooksFilter(browse MyBooksBrowseState, outOfBand bool) {
 	</nav>
 }
 
-// MyBooksLanguageFilter is the segmented language filter: All and every
-// language with Books, with their counts, as links that keep the search and
-// status filter. An enhanced search swaps it out of band, so its links carry
-// the new search.
+// MyBooksLanguageFilter is the language filter: All and every language with
+// Books, with their counts, as links that keep the search and status filter.
+// It is one segmented strip until six languages need wrapping chips. An
+// enhanced search swaps it out of band, so its links carry the new search.
 templ MyBooksLanguageFilter(browse MyBooksBrowseState, outOfBand bool) {
-	<nav id="reading-language-filter" class="segmented" aria-label="Filter books by language" data-reading-language-filter { myBooksOutOfBandAttributes(outOfBand)... }>
+	{{ chips := myBooksLanguageFilterChips(browse) }}
+	<nav id="reading-language-filter" class={ myBooksLanguageFilterClass(chips) } aria-label="Filter books by language" data-reading-language-filter { myBooksOutOfBandAttributes(outOfBand)... }>
 		for _, option := range browse.LanguageOptions {
-			<a class="segmented__option" href={ templ.SafeURL(myBooksLanguageFilterURL(browse, option.Language)) } data-language-filter={ myBooksLanguageFilterName(option.Language) } { myBooksSelectedAttributes(browse.LanguageFilter == option.Language)... }>{ option.Label }</a>
+			<a class={ myBooksLanguageFilterOptionClass(chips) } href={ templ.SafeURL(myBooksLanguageFilterURL(browse, option.Language)) } data-language-filter={ myBooksLanguageFilterName(option.Language) } { myBooksSelectedAttributes(browse.LanguageFilter == option.Language)... }>{ option.Label }</a>
 		}
 	</nav>
 }

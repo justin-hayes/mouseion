@@ -3268,6 +3268,33 @@
     }
     font-weight: 600;
   }
+  .language-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .language-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    border: 1px solid var(--control-line);
+    border-radius: var(--radius-pill);
+    padding: 0 14px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .language-chip:hover {
+    border-color: var(--ink);
+  }
+  .language-chip[aria-current="page"] {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--surface);
+    font-weight: 600;
+  }
   @media (max-width: 40rem) {
     .reading-attention__head, .attention-row {
       padding-inline: var(--space-4);

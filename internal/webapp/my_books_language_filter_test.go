@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -63,6 +64,36 @@ func TestMyBooksLanguageOptionsCountEveryBookOfTheLanguage(t *testing.T) {
 	assert.False(t, myBooksBookInLanguage(browse, books[3]), "an unchosen Book belongs to no language")
 }
 
+func TestMyBooksLanguageFilterBecomesChipsFromSixLanguages(t *testing.T) {
+	t.Parallel()
+	booksFor := func(languages ...string) []domain.MyBook {
+		books := make([]domain.MyBook, 0, len(languages))
+		for i, language := range languages {
+			books = append(books, domain.MyBook{Book: domain.Book{
+				ID: fmt.Sprintf("book-%d", i), LanguageState: domain.LanguageChosen, LanguageTag: language,
+			}})
+		}
+		return books
+	}
+	render := func(languages ...string) string {
+		options := myBooksLanguageOptions(booksFor(languages...))
+		var output bytes.Buffer
+		require.NoError(t, MyBooksLanguageFilter(MyBooksBrowseState{Enabled: true, LanguageOptions: options}, false).Render(context.Background(), &output))
+		return output.String()
+	}
+
+	five := render("de", "it", "fr", "el", "grc")
+	assert.Contains(t, five, `class="segmented"`)
+	assert.NotContains(t, five, "language-chip", "five languages stay one segmented strip")
+
+	six := render("de", "it", "fr", "el", "grc", "la")
+	assert.Contains(t, six, `class="language-chips"`, "six languages render as wrapping chips")
+	assert.Contains(t, six, `class="language-chip"`)
+	assert.NotContains(t, six, `class="segmented"`)
+	assert.Contains(t, six, `data-language-filter="all"`)
+	assert.Contains(t, six, `data-language-filter="la"`, "every language with Books is an option")
+}
+
 func TestReadingPageLanguageFilterNarrowsTheSectionsOnly(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
@@ -103,6 +134,25 @@ func TestReadingPageLanguageFilterNarrowsTheSectionsOnly(t *testing.T) {
 		assert.Contains(t, body, want, "language filter changed the page above the sections: %s", body)
 	}
 	assert.NotContains(t, body, `id="book-row-`+fixtures.BookID+`"`, "the German Started row is narrowed away: %s", body)
+}
+
+func TestReadingPageLanguageFilterCombinesWithSearchAndSort(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSession(t)
+
+	page := performReadingRequest(t, h, http.MethodGet, "/reading?language=it&q=Una&sort=readable", nil, cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, `id="book-row-`+fixtures.ItalianGoalBookID+`"`)
+	assert.NotContains(t, body, `id="book-row-`+fixtures.BookID+`"`)
+	assert.Contains(t, body, "Title order", "the most-readable sort stays on")
+	assert.Contains(t, body, `data-language-filter="it" aria-current="page"`)
+	assert.Contains(t, body, "/reading?language=it&amp;q=Una&amp;sort=readable", "the filter links keep the search and sort")
+	assert.Contains(t, body, "/reading?language=de&amp;q=Una&amp;sort=readable", "another language keeps the search and sort")
+
+	none := performReadingRequest(t, h, http.MethodGet, "/reading?language=de&q=Una", nil, cookies)
+	require.Equal(t, http.StatusOK, none.Code)
+	assert.Contains(t, none.Body.String(), "No Books in German match", "a filtered search says which language had no match")
 }
 
 func TestReadingPageUnknownLanguageShowsAll(t *testing.T) {

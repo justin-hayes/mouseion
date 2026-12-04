@@ -345,6 +345,30 @@ func myBooksLanguageFilterName(language string) string {
 	return language
 }
 
+// myBooksLanguageFilterChips reports whether the language filter switches from
+// one segmented strip to wrapping chips: six or more languages, plus All.
+func myBooksLanguageFilterChips(browse MyBooksBrowseState) bool {
+	return len(browse.LanguageOptions) > 6
+}
+
+// myBooksLanguageFilterClass is the language filter's wrapper class: one
+// segmented strip until six languages need wrapping chips.
+func myBooksLanguageFilterClass(chips bool) string {
+	if chips {
+		return "language-chips"
+	}
+	return "segmented"
+}
+
+// myBooksLanguageFilterOptionClass is one language option's class in its
+// segmented or chip presentation.
+func myBooksLanguageFilterOptionClass(chips bool) string {
+	if chips {
+		return "language-chip"
+	}
+	return "segmented__option"
+}
+
 // readingPath is the Reading address for a language, unprefixed only when the
 // learner has no study language.
 func readingPath(language string) string {
