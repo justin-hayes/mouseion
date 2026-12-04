@@ -364,6 +364,9 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		if browse.Onboarding == nil && (browse.CurrentReading != nil || browse.ScopeTotal > 0) {
 			@CurrentReadingSection(browse.CurrentReading, csrf, "", "", "")
 		}
+		if browse.Onboarding == nil {
+			@AlsoReadingCards(csrf, browse.AlsoReading)
+		}
 		if browse.Onboarding == nil && len(books) == 0 && (!browse.Enabled || browse.AllCount == 0) {
 			@EmptyStateWithIcon(EmptyIconBook, "Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
 				<a class="button" href="/catalogs">Browse the Catalog</a>

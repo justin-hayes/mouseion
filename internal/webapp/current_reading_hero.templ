@@ -1,5 +1,7 @@
 package webapp
 
+import "time"
+
 // CurrentReadingHero is the Current reading at the top of Reading: a raised
 // card led by the cover, then the Book's identity, any action it needs, its
 // coverage and the lifecycle actions (#2843).
@@ -11,7 +13,11 @@ templ CurrentReadingHero(item readingBookView, csrf string) {
 			<a href={ templ.SafeURL(bookDetailURL(readingBookID(item))) } tabindex="-1" aria-hidden="true">@BookCoverMedia(readingBookID(item), plate, item.Cover)</a>
 		</div>
 		<div class="current-hero__body">
-			<p class="current-hero__label">Currently reading</p>
+			<p class="current-hero__label">Currently reading
+				if lastRead := item.LastRead; lastRead != nil {
+					<span class="current-hero__last-read">· read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, item.Now) }</time></span>
+				}
+			</p>
 			<h2 id={ currentReadingHeroTitleID() } class="current-hero__title">
 				<a href={ templ.SafeURL(bookDetailURL(readingBookID(item))) }>{ currentReadingHeroTitle(item) }</a>
 			</h2>

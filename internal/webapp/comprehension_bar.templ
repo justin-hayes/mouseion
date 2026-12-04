@@ -14,6 +14,18 @@ templ ComprehensionBar(view comprehensionView) {
 	}
 }
 
+// ComprehensionBarCompact is the card's 8px bar: the same shares and spoken
+// label as the hero, sized for an Also reading card. A Book without coverage
+// renders no bar at all.
+templ ComprehensionBarCompact(view comprehensionView) {
+	if view.Ready {
+		<div class="comprehension-bar comprehension-bar--compact" role="img" aria-label={ view.Label }>
+			<span class="comprehension-bar__mature" aria-hidden="true" style={ percentWidth(view.MaturePct) }></span>
+			<span class="comprehension-bar__study" aria-hidden="true" style={ percentWidth(view.InStudyPct) }></span>
+		</div>
+	}
+}
+
 // ComprehensionFigures is the bar's legend: the Mature and In study shares as
 // text, each with its segment's swatch, and the words missing to the next
 // coverage band. It renders nothing for a Book without coverage.
