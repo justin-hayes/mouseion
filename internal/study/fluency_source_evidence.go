@@ -31,15 +31,21 @@ type fluencyEvidence struct {
 	learnedSenses []string
 }
 
+// sourceEvidenceEnricher is the provider surface a source-evidence pass and its
+// agreement variant need. Both the Fluency and Review-context workers use it.
+type sourceEvidenceEnricher interface {
+	EnrichEvidenceAssistedPass(ctx context.Context, candidate enrichment.Candidate, passageContext string) (enrichment.EvidenceAssistedMeaning, error)
+	EnrichSourceEvidenceFluencyAgreement(ctx context.Context, candidate enrichment.Candidate, learnedMeaning string, learned, occurrence []string) (enrichment.FluencyAgreement, error)
+}
+
 // sourceEvidence prepares a source-evidence word's evidence. It reports not ready,
 // and nothing is sent, when the pass or the agreement variant is not recorded
 // for the language, the dictionary or its source is missing, the lemma resolves
 // to nothing, or the Learned meaning cites no sense to compare an occurrence
 // against (ADR 0138 §4).
-func (w *FluencyWorker) sourceEvidence(ctx context.Context, word domain.StudyProgress, policy cardpolicy.Policy) (evidence *fluencyEvidence, ready, wait bool) {
-	source := w.Evidence
-	if source == nil || source.MaySend == nil || w.MaySendAgreement == nil || word.LearnedCitations.Empty() ||
-		source.MaySend(word.Language) != nil || w.MaySendAgreement(word.Language) != nil {
+func sourceEvidence(ctx context.Context, source *SourceEvidence, maySendAgreement func(string) error, word domain.StudyProgress, policy cardpolicy.Policy) (evidence *fluencyEvidence, ready, wait bool) {
+	if source == nil || source.MaySend == nil || maySendAgreement == nil || word.LearnedCitations.Empty() ||
+		source.MaySend(word.Language) != nil || maySendAgreement(word.Language) != nil {
 		return nil, false, false
 	}
 	if source.Lexical == nil || (source.Available != nil && !source.Available(policy)) {
@@ -62,13 +68,13 @@ func (w *FluencyWorker) sourceEvidence(ctx context.Context, word domain.StudyPro
 // valid, or that abstains, is undefendable; one whose cited entries share none
 // with the Learned meaning's, on the same pin, is a different meaning with no
 // agreement call; every other goes to the agreement variant.
-func (w *FluencyWorker) assessSourceEvidence(ctx context.Context, word domain.StudyProgress, choice sentenceChoice, candidate enrichment.Candidate, evidence *fluencyEvidence) (fluencyAnswer, error) {
+func assessSourceEvidence(ctx context.Context, enricher sourceEvidenceEnricher, word domain.StudyProgress, choice sentenceChoice, candidate enrichment.Candidate, evidence *fluencyEvidence) (fluencyAnswer, error) {
 	passage, err := sourceevidence.ResolvePassageOfBook(ctx, evidence.source.Translations, evidence.policy, word.OwnerID, choice.occurrence.BookID, choice.citations)
 	if err != nil {
 		return fluencyAnswer{}, err
 	}
 	candidate.CandidateSenses = evidence.senses
-	meaning, err := w.Enricher.EnrichEvidenceAssistedPass(ctx, candidate, passage.Text)
+	meaning, err := enricher.EnrichEvidenceAssistedPass(ctx, candidate, passage.Text)
 	if err != nil {
 		return fluencyAnswer{}, err
 	}
@@ -85,7 +91,7 @@ func (w *FluencyWorker) assessSourceEvidence(ctx context.Context, word domain.St
 		answer.Reason = enrichment.FluencyReasonDifferentMeaning
 		return answer, nil
 	}
-	agreement, err := w.Enricher.EnrichSourceEvidenceFluencyAgreement(ctx, candidate, word.LearnedMeaning,
+	agreement, err := enricher.EnrichSourceEvidenceFluencyAgreement(ctx, candidate, word.LearnedMeaning,
 		evidence.learnedSenses, citedSenseDefinitions(evidence.resolution, cited))
 	if err != nil {
 		return fluencyAnswer{}, err
