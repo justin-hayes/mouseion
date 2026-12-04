@@ -13,9 +13,9 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// ResolveBookPositionAnchors anchors every progress_sync Position report of the
-// Book that has a unit anchor from its chapter and no position anchor yet, or one from
-// an earlier analysis (which it replaces), to the
+// ResolveBookPositionAnchorsWithPlanning anchors every progress_sync Position
+// report of the Book that has a unit anchor from its chapter and no position
+// anchor yet, or one from an earlier analysis (which it replaces), to the
 // sentence of the Book's current analysis its xpointer falls in. A report whose
 // xpointer is matched to a character (exact or unwrapped), or to the start of an
 // element of its path, gets the sentence there; any other report that names a
@@ -24,12 +24,10 @@ import (
 // from an earlier analysis is deleted.
 // Anchoring twice changes nothing, so a retry after a failure repeats only what
 // was not stored; and when the Book's analysis changes while it runs, it stores
-// nothing, since the new analysis queues its own run.
-// ResolveBookPositionAnchorsWithPlanning anchors the Book's Position reports and,
-// in the same transaction after the anchors are stored, queues Study planning for
-// a Started Book when enqueue is not nil. The plan is therefore always inserted
-// after the position it must read, and a crash cannot leave the position stored
-// with no plan.
+// nothing, since the new analysis queues its own run. In the same transaction
+// after the anchors are stored, it queues Study planning for a Started Book when
+// enqueue is not nil. The plan is therefore always inserted after the position it
+// must read, and a crash cannot leave the position stored with no plan.
 func ResolveBookPositionAnchorsWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, now time.Time, place PositionPlacer, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
