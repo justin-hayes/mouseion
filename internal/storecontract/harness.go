@@ -267,9 +267,6 @@ type StudyBoostStore interface {
 	// ListStudyBoostsForBook returns the Book's active Boosts, most recent
 	// first, with how many of their items are in study.
 	ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error)
-	// GetStudyBoostBook is the Book of the most recent active Boost that lists
-	// the item, or "" when none does.
-	GetStudyBoostBook(owner string, item domain.StudyItem) (string, error)
 	// ListStudyBoosts returns the language's active Boosts, most recent first,
 	// each with its Book's title and how many of its items are in study.
 	ListStudyBoosts(owner, language string) ([]domain.BoostProgress, error)

@@ -166,19 +166,6 @@ func (s *Store) ListStudyBoosts(ctx context.Context, owner, language string, idi
 	return domain.ActiveBoostProgress(domain.WithIdiomSwitch(statuses, idiomsActive)), nil
 }
 
-// GetStudyBoostBook is the Book of the most recent active Boost that lists the
-// item, "" when none does.
-func (s *Store) GetStudyBoostBook(_ context.Context, owner string, item domain.StudyItem) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, boost := range slices.Backward(s.studyBoosts) {
-		if boost.OwnerID == owner && !s.boostEndedLocked(boost.ID) && slices.Contains(boost.Items, item) {
-			return boost.BookID, nil
-		}
-	}
-	return "", nil
-}
-
 // boostBookTitleLocked is the Book's title. The caller holds s.mu.
 func (s *Store) boostBookTitleLocked(owner, bookID string) string {
 	for _, source := range s.books {
