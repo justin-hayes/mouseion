@@ -70,7 +70,8 @@ Books are never matched.
 - A Book in Reading **keeps its place**, whatever its bucket, including being
   the Current reading: only its metadata and file change. A language
   correction gives the Book its new language, and the old language promotes
-  another qualifying Started Book when it has one.
+  another Started Book: one with a qualifying Reading day first, otherwise the
+  most recently read.
 
 ## Results and refusals
 
