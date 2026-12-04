@@ -151,6 +151,6 @@ would stop being taught at all once the deck retires.
 
 ## Related
 
-- [Idiom cards](../features/idiom-cards.md)
+- [Idiom cards](../archive/features/idiom-cards.md)
 - [Study](../features/study.md)
 - [ADR 0135: Study reports](0135-study-reports.md)

@@ -1,6 +1,6 @@
 # ADR 0144: Push from a Calibre library and serve a Reading feed
 
-Status: **Proposed; needs human review** · Date: 2026-11-28 ·
+Status: **Accepted; implemented (#2974, #2980, #3077)** · Date: 2026-11-28 ·
 Author: Justin + OpenCode
 
 Tracked by [#2932](https://github.com/justin-hayes/mouseion/issues/2932)

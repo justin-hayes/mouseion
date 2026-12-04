@@ -104,7 +104,7 @@ completed analysis that supplied its corpus.
 
 ## Related
 
-- [Book analysis and deck workflow](../design/workflows/book-analysis-and-deck.md)
+- [Book analysis and deck workflow](../design/workflows/book-analysis.md)
 - [Information architecture: Analysis continuity](../design/information-architecture.md#analysis-continuity)
 - [Analysis Insights](../features/analysis-insights.md)
 - [Product summary and ADR register](../product.md)

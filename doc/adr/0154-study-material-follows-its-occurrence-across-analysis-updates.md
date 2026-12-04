@@ -1,6 +1,6 @@
 # ADR 0154: Study material follows its occurrence across Analysis updates
 
-Status: **Proposed; needs human review** · Date: 2026-12-03 ·
+Status: **Accepted; implemented (#3224)** · Date: 2026-12-03 ·
 Author: Justin + OpenCode
 
 Tracked by spec [#3218](https://github.com/justin-hayes/mouseion/issues/3218).

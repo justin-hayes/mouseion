@@ -1,6 +1,6 @@
 # ADR 0147: Retire OPDS catalog connections
 
-Status: **Proposed; needs human review** · Date: 2026-11-30 ·
+Status: **Accepted; implemented (#3078, #3167)** · Date: 2026-11-30 ·
 Author: Justin + OpenCode
 
 Tracked by [#2997](https://github.com/justin-hayes/mouseion/issues/2997)

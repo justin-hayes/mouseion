@@ -96,7 +96,7 @@ provenance rather than being silently backfilled.
 
 ## Related
 
-- [Learner review of analyzer lemmas](../features/lemma-review-and-correction.md)
+- [Learner review of analyzer lemmas](../archive/features/lemma-review-and-correction.md)
 - [ADR 0018: Remove global frequency dataset](0018-remove-dwds-frequency.md)
 - [ADR 0065: Canonicalize pre-1996 German ß spellings](0065-german-pre-1996-sharp-s-canonicalization.md)
 - [ADR 0076: Roll forward when a ready deck requires re-preparation](0076-reprepare-ready-deck.md)

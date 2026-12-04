@@ -1,6 +1,6 @@
 # ADR 0103: Version source structure without rewriting frozen evidence
 
-Status: **Accepted — implementation pending** · Date: 2026-10-17 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2260, #2263, #2264, #2266)** · Date: 2026-10-17 · Author: Justin + OpenCode
 
 Accepted through [Decision: accept the Faust I poetry specification and
 handoff](https://github.com/justin-hayes/mouseion/issues/2151). Behavior and release

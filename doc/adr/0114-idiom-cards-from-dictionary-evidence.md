@@ -143,7 +143,7 @@ change only by explicit re-preparation (ADR 0076).
 
 ## Related
 
-- [Idiom cards specification](../features/idiom-cards.md)
+- [Idiom cards specification](../archive/features/idiom-cards.md)
 - [Contextual gloss preparation](../features/contextual-gloss-preparation.md)
 - [ADR 0064: Built-in dictionary enrichment provider](0064-dictionary-enrichment-provider.md)
 - [ADR 0067: Recognition-card morphology and multi-span target presentation](0067-recognition-card-morphology-presentation.md)

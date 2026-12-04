@@ -69,9 +69,6 @@ ones rather than rewriting them. A short path through the most representative:
 - [ADR 0147](adr/0147-retire-opds-catalog-connections.md) — OPDS catalog
   connections are retired; a learner's own books arrive by Calibre push.
 
-ADRs 0143, 0144, 0147 and 0151–0153 are implemented but still marked proposed,
-pending human review.
-
 **System architecture**
 
 - [ADR 0001](adr/0001-go-core-python-nlp-service.md) and
