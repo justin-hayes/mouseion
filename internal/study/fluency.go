@@ -411,7 +411,8 @@ func rankSentenceChoices(introduced domain.FluencyForm, choices []sentenceChoice
 // otherOccurrences reads the word's other occurrences for Fluency: no unread
 // part restricts it, since Fluency was not a Today card.
 func (w *FluencyWorker) otherOccurrences(ctx context.Context, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader) ([]sentenceChoice, bool, error) {
-	return otherScoredOccurrences(ctx, w.Store, owner, word, material, assessed, retired, reader, nil, maxFluencyPages)
+	kept, complete, _, err := otherScoredOccurrences(ctx, w.Store, owner, word, material, assessed, retired, reader, nil, maxFluencyPages)
+	return kept, complete, err
 }
 
 // introducedForm is the form the word took in its introducing sentence. It is
