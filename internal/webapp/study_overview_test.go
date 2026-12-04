@@ -44,6 +44,16 @@ func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 	assert.NotContains(t, page, `id="study-overview-done"`, "reviews are due")
 }
 
+func TestStudyOverviewPausedLanguageOffersItsStudyEvidence(t *testing.T) {
+	t.Parallel()
+	page := renderStudyOverview(t, []studyOverviewRow{
+		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusPaused, Group: domain.StudyPriorityPaused},
+	}, false)
+
+	assert.Contains(t, page, `href="/de/study/evidence"`, "Paused languages still link to Study evidence")
+	assert.Contains(t, page, `aria-label="Study evidence for German"`)
+}
+
 func TestStudyOverviewDoneStateNamesTheStudyDayStartFromTheConstant(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{

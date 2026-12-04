@@ -94,7 +94,7 @@ func StudyEvidencePage(user domain.User, csrf string, view studyEvidenceView) te
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"study-evidence__table-region\"><table id=\"study-evidence\" class=\"study-evidence\"><caption class=\"sr-only\">Lookups per 100 Encounters by Study state at the moment the word was met</caption> <thead><tr><th scope=\"col\">Study state</th><th scope=\"col\" class=\"study-evidence__number\">Encounters</th><th scope=\"col\" class=\"study-evidence__number\">Lookups</th><th scope=\"col\" class=\"study-evidence__number\">Lookups per 100 Encounters</th></tr></thead> <tbody>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"study-evidence__table-region\" role=\"region\" aria-labelledby=\"study-evidence-caption\" tabindex=\"0\"><table id=\"study-evidence\" class=\"study-evidence\"><caption id=\"study-evidence-caption\" class=\"sr-only\">Lookups per 100 Encounters by Study state at the moment the word was met</caption> <thead><tr><th scope=\"col\">Study state</th><th scope=\"col\" class=\"study-evidence__number\">Encounters</th><th scope=\"col\" class=\"study-evidence__number\">Lookups</th><th scope=\"col\" class=\"study-evidence__number\">Lookups per 100 Encounters</th></tr></thead> <tbody>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

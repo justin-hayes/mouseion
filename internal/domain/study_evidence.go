@@ -66,6 +66,13 @@ type StudyEvidenceAt struct {
 // At classifies the word at the moment of an event with the given written
 // surface. It is pure: it reads the history only.
 func (h StudyEvidenceHistory) At(moment time.Time, surface string) StudyEvidenceAt {
+	return StudyEvidenceAt{State: h.StateAt(moment), FormShown: h.formShown(surface, moment)}
+}
+
+// StateAt is the word's Study state at the moment, without the form lookup. An
+// answer or review at the same instant counts as having happened: the event is
+// "at" that moment, not before it.
+func (h StudyEvidenceHistory) StateAt(moment time.Time) StudyEvidenceState {
 	state, latest := StudyEvidenceNotInStudy, time.Time{}
 	consider := func(at time.Time, next StudyEvidenceState) {
 		if at.After(moment) || (!latest.IsZero() && at.Before(latest)) {
@@ -83,7 +90,7 @@ func (h StudyEvidenceHistory) At(moment time.Time, surface string) StudyEvidence
 		}
 		consider(review.At, next)
 	}
-	return StudyEvidenceAt{State: state, FormShown: h.formShown(surface, moment)}
+	return state
 }
 
 // formShown reports whether the surface is one of the forms Study showed before
@@ -153,7 +160,7 @@ func (e StudyEvidenceFacts) Tallies() map[StudyEvidenceState]StudyEvidenceTally 
 		tallies[state] = StudyEvidenceTally{}
 	}
 	for _, event := range e.Events {
-		state := e.Histories[event.Identity].At(event.At, event.Surface).State
+		state := e.Histories[event.Identity].StateAt(event.At)
 		tally := tallies[state]
 		switch event.Kind {
 		case StudyEvidenceEncounter:

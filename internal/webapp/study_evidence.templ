@@ -17,9 +17,9 @@ templ StudyEvidencePage(user domain.User, csrf string, view studyEvidenceView) {
 				<a class="button" href="/devices">Devices</a>
 			}
 		} else {
-			<div class="study-evidence__table-region">
+			<div class="study-evidence__table-region" role="region" aria-labelledby="study-evidence-caption" tabindex="0">
 				<table id="study-evidence" class="study-evidence">
-					<caption class="sr-only">Lookups per 100 Encounters by Study state at the moment the word was met</caption>
+					<caption id="study-evidence-caption" class="sr-only">Lookups per 100 Encounters by Study state at the moment the word was met</caption>
 					<thead>
 						<tr>
 							<th scope="col">Study state</th>

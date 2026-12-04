@@ -1,7 +1,7 @@
 import { expect, signIn, test } from '../support/test';
 
 // The fixture server seeds one word in each Study state with deterministic
-// Encounters, Lookups and response times, so the table's counts and rates are
+// Encounters, Lookups and Study history, so the table's counts and rates are
 // known here.
 test('the Study evidence page shows the three states with proper headers', async ({ page }) => {
   await signIn(page);
@@ -19,12 +19,17 @@ test('the Study evidence page shows the three states with proper headers', async
   const rows = page.locator('#study-evidence tbody tr');
   await expect(rows).toHaveCount(3);
   const notInStudy = page.locator('#study-evidence tr[data-study-state="Not in study"]');
-  await expect(notInStudy).toContainText('4');
-  await expect(notInStudy).toContainText('50.0');
-  await expect(page.locator('#study-evidence tr[data-study-state="In study, not Mature"]')).toContainText('33.3');
+  await expect(notInStudy.locator('td').nth(0)).toHaveText('4');
+  await expect(notInStudy.locator('td').nth(1)).toHaveText('2');
+  await expect(notInStudy.locator('td').nth(2)).toHaveText('50.0');
+  const inStudy = page.locator('#study-evidence tr[data-study-state="In study, not Mature"]');
+  await expect(inStudy.locator('td').nth(0)).toHaveText('3');
+  await expect(inStudy.locator('td').nth(1)).toHaveText('1');
+  await expect(inStudy.locator('td').nth(2)).toHaveText('33.3');
   const mature = page.locator('#study-evidence tr[data-study-state="Mature"]');
-  await expect(mature).toContainText('5');
-  await expect(mature).toContainText('0.0');
+  await expect(mature.locator('td').nth(0)).toHaveText('5');
+  await expect(mature.locator('td').nth(1)).toHaveText('0');
+  await expect(mature.locator('td').nth(2)).toHaveText('0.0');
 });
 
 test('the Study evidence table fits a phone viewport', async ({ page }) => {

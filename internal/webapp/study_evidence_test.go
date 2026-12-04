@@ -29,6 +29,7 @@ func TestStudyEvidencePageRendersARealTableWithHeaders(t *testing.T) {
 		},
 	})
 
+	assert.Contains(t, page, `role="region" aria-labelledby="study-evidence-caption" tabindex="0"`, "the scrolling table region is reachable by keyboard")
 	assert.Contains(t, page, `<table id="study-evidence" class="study-evidence">`)
 	assert.Contains(t, page, `<th scope="col">Study state</th>`)
 	assert.Contains(t, page, `<th scope="col" class="study-evidence__number">Encounters</th>`)
