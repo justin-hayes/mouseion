@@ -176,6 +176,24 @@ func TestStudyTodayQueuesReviewContextPreparationWithoutCallingTheProvider(t *te
 	assert.Equal(t, 1, queued, "opening Today queues one Review-context job")
 }
 
+func TestStudyTodayQueuesReviewContextPreparationInEveryStatus(t *testing.T) {
+	t.Parallel()
+	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
+		t.Run(string(status), func(t *testing.T) {
+			s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
+			word := s.matureHaus()
+			s.makeReviewDue(word.ID)
+			require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", status, s.clock.Now()))
+			require.NoError(t, s.client.Stop(s.ctx))
+
+			require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+			var queued int
+			require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM river_job WHERE kind='study_prepare_review_context' AND state IN ('available','pending','retryable','scheduled','running')`).Scan(&queued))
+			assert.Equal(t, 1, queued, "review contexts are prepared in every Study status")
+		})
+	}
+}
+
 func TestStudyTodayPreparesOneReviewContextAhead(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
