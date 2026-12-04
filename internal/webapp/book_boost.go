@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -68,29 +67,10 @@ func (h *Handler) boostedRedirect(w http.ResponseWriter, r *http.Request, owner,
 		if err != nil {
 			log.Printf("mouseion: read study status for the Boost confirmation: %v", err)
 		} else if status != domain.StudyStatusAcquiring {
-			name, err := h.languageDisplayName(r.Context(), owner, boost.Language)
-			if err != nil {
-				log.Printf("mouseion: read language name for the Boost confirmation: %v", err)
-			}
-			message = boostedWaitingMessage(len(boost.Items), boostWaitingText(name, status))
+			message = boostedWaitingMessage(len(boost.Items), boostWaitingText(englishLanguageName(boost.Language), status))
 		}
 	}
 	bookActionRedirect(w, r, bookID, "message", message)
-}
-
-// languageDisplayName is the language's name as the learner's study languages
-// list it, or its code when it is not listed.
-func (h *Handler) languageDisplayName(ctx context.Context, owner, language string) (string, error) {
-	languages, err := h.services.Store.Shell.ListStudyLanguages(ctx, owner)
-	if err != nil {
-		return language, err
-	}
-	for _, studyLanguage := range languages {
-		if studyLanguage.Language == language && studyLanguage.DisplayName != "" {
-			return studyLanguage.DisplayName, nil
-		}
-	}
-	return language, nil
 }
 
 // boostWaitingText says a Boost waits because its language is not Acquiring,
