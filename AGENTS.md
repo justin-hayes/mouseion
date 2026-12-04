@@ -70,14 +70,14 @@ See ADR 0038 and ADR 0070. Rules an agent will otherwise get wrong:
 
 ## Human-review boundary
 
-`.github/CODEOWNERS` requires human review for: workflows/CI, `migrations/`, `doc/adr/`, `doc/product.md`, `internal/auth/`, `internal/webauth/`, `internal/security/`, `go.mod`/`go.sum`, `nlp/pyproject.toml`, `nlp/uv.lock`, Dockerfiles, compose files, `.env*`, and `AGENTS.md`. PRs touching these must not be auto-merged without that review. Do not modify secrets, production, rulesets, or branch protection.
+`.github/CODEOWNERS` requires human review for: workflows/CI, `migrations/`, `doc/adr/`, `doc/product.md`, `internal/auth/`, `internal/webauth/`, `internal/security/`, `go.mod`/`go.sum`, `nlp/pyproject.toml`, `nlp/uv.lock`, Dockerfiles, compose files (`compose*.yaml`, `docker-compose*.yml`), `.env*`, and `AGENTS.md`. PRs touching these must not be auto-merged without that review. Do not modify secrets, production, rulesets, or branch protection.
 
 ## Repo conventions
 
 - Conventional Commits: `type(scope): imperative summary`.
 - Never commit directly to `main`; work on a feature branch and open a PR referencing the issue.
 - Local learner accounts: first sign-in on a fresh install creates the account; there is no admin role and no public-registration setting (ADR 0017/0024).
-- NLP language availability is discovered from the running service (capabilities), not a web-app allowlist. Deployment-supported languages are `de`, `it`, and `el`; `make dev` default is `de` only.
+- NLP language availability is discovered from the running service (capabilities), not a web-app allowlist. Deployment-supported languages are `de`, `it`, `el`, and `fr`; `make dev` default is `de` only.
 - App is meant to be reachable only over the tailnet (plain HTTP, ADR 0009); `MOUSEION_COOKIE_SECURE` only if serving HTTPS.
 - Study is the only vocabulary workflow: knowing a word means it is Mature in Study. Known vocabulary, the Prepared deck and Lemma review are retired; do not reintroduce them (ADR 0136). Their tables were dropped in #2746, and no production code may read or write them.
 

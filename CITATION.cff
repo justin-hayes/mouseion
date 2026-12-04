@@ -13,8 +13,8 @@ doi: 10.5281/zenodo.23268985
 abstract: >-
   Mouseion analyzes the ebooks in a learner's own library with Stanza, persists
   a normalized, dependency-parsed corpus, measures the learner's vocabulary
-  coverage of each book, and prepares Anki recognition cards for the recurring
-  unknown lemmas, using example sentences from the book itself. It supports
+  coverage of each book, and teaches the recurring unknown lemmas in a
+  scheduled Study workflow, using example sentences from the learner's books. It supports
   German, Italian, and Modern Greek, with language-specific lemmatization
   (German separable verbs, pre-1996 orthography, Greek contractions), EPUB
   main-text selection, GDEX-informed example-sentence scoring, and a
