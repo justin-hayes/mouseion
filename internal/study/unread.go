@@ -7,16 +7,23 @@ import (
 )
 
 // unreadParts is where each Started Book's unread part starts, in Book-absolute
-// offsets. Study material is never prepared from one: a new word or Idiom waits
-// until its position moves past a passing sentence (spec #3261). A Book absent
-// from the parts is not restricted: On hold, Read and To Read Books are
-// unaffected, and a Book with no current analysis contributes no sentence
+// offsets. Neither Study material nor a Review context is prepared from one: a
+// new word or Idiom waits until its position moves past a passing sentence
+// (spec #3261), and a Review context comes only from a read sentence (#3287). A
+// Book absent from the parts is not restricted: On hold, Read and To Read Books
+// are unaffected, and a Book with no current analysis contributes no sentence
 // anyway.
 type unreadParts []domain.StudyUnreadPart
 
-// readUnreadParts reads the language's Started Books' unread starts. Only new
-// material reads it: a refresh keeps its pinned occurrence.
-func readUnreadParts(ctx context.Context, store MaterialStore, owner, language string) (unreadParts, error) {
+// unreadPartStore reads every Started Book's unread-part start.
+type unreadPartStore interface {
+	StudyUnreadParts(ctx context.Context, owner, language string) ([]domain.StudyUnreadPart, error)
+}
+
+// readUnreadParts reads the language's Started Books' unread starts. New
+// material and Review contexts read it; a material refresh keeps its pinned
+// occurrence.
+func readUnreadParts(ctx context.Context, store unreadPartStore, owner, language string) (unreadParts, error) {
 	parts, err := store.StudyUnreadParts(ctx, owner, language)
 	if err != nil {
 		return nil, err

@@ -253,6 +253,79 @@ UPDATE study_material SET target_word='Winde'
 	assert.NotContains(t, otherPage.Body.String(), "In study, not Mature")
 }
 
+// seedEvidenceReviewContext stores a ready Review context of a word whose form
+// is surface, so a graded review can use it.
+func (s *studyHarness) seedEvidenceReviewContext(word domain.StudyProgress, surface string) domain.ReviewContext {
+	s.t.Helper()
+	material, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, word.MaterialID)
+	require.NoError(s.t, err)
+	require.NoError(s.t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
+		ProgressID: word.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
+		SentenceOrdinal: 50, TokenOrdinal: 0,
+		Sentence: "Ein Haus steht am See.", TargetWord: surface, Gloss: "a house", SentenceTranslation: "A translation.",
+		Form: domain.FluencyForm{Surface: surface}, RankingStep: 3,
+	}))
+	for _, context := range s.reviewContexts() {
+		if context.ProgressID == word.ID {
+			return context
+		}
+	}
+	s.t.Fatalf("no recorded Review context for %q", surface)
+	return domain.ReviewContext{}
+}
+
+func TestStudyEvidencePageCountsUsedReviewContextFormsAsShown(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	book := s.seedBook("evidence-review-context", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
+	s.prepareStudyBooks()
+	device := s.encounterDevice()
+	start := s.clock.Now()
+
+	s.take()
+	var word domain.StudyProgress
+	for _, item := range s.progress() {
+		if item.CanonicalLemma == "haus" {
+			word = item
+		}
+	}
+	require.NotEmpty(t, word.ID)
+	// The word becomes Mature at once through an Already-known answer.
+	require.Equal(t, http.StatusSeeOther, s.post("/study/already-known", url.Values{
+		"language": {"de"}, "progress": {word.ID}, "reps": {"0"},
+	}).Code)
+	// The word is read in a different form than its material showed.
+	_, err := s.store.Pool().Exec(s.ctx, `
+UPDATE corpus_tokens SET surface='Häuser'
+ WHERE owner_id=$1 AND canonical_lemma='haus'`, s.owner.ID)
+	require.NoError(t, err)
+
+	// The form is read before the Review context shows it...
+	s.placeBookReadSpan(device, "evid_review_context_before", book, start.Add(time.Hour))
+	// ...then a Mature review uses a context whose form is that surface...
+	s.makeReviewDue(word.ID)
+	s.clock.Set(start.Add(2 * time.Hour))
+	s.seedEvidenceReviewContext(word, "Häuser")
+	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	require.NotNil(t, card.Context)
+	s.gradeShown(card, "got-it")
+	// ...and it is read again after.
+	s.clock.Set(start.Add(3 * time.Hour))
+	s.placeBookReadSpan(device, "evid_review_context_after", book, s.clock.Now())
+
+	page := getAs(t, s.h, "/de/study/evidence", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	shown := evidenceRow(t, body, "Mature, in a form Study has shown")
+	assert.Equal(t, []string{"2", "0", "0.0"}, evidenceNumbers(t, shown),
+		"the two Encounters after the Review context showed the form")
+	unshown := evidenceRow(t, body, "Mature, in a form Study has not shown")
+	assert.Equal(t, []string{"2", "0", "0.0"}, evidenceNumbers(t, unshown),
+		"the two Encounters before the Review context showed the form")
+}
+
 func TestStudyEvidencePageShowsAgainRateOnMatureReviews(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

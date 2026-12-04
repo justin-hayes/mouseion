@@ -80,4 +80,10 @@ VALUES ($1, $2, $3, $4, 0, 15, 'exact', 'exact')`, spanID, runID, corpusID, unit
 		require.NoError(t, err)
 		require.Equal(t, int64(2), stats[identity].Count)
 	})
+	t.Run("the form-aware reader keeps the latest time the form was met", func(t *testing.T) {
+		forms, err := store.IdentityEncounterForms(ctx, owner.ID, []domain.LookupIdentity{identity})
+		require.NoError(t, err)
+		require.NotNil(t, forms[identity]["haus"])
+		require.True(t, start.Add(2*time.Minute).Equal(forms[identity]["haus"]))
+	})
 }
