@@ -1,6 +1,6 @@
 # ADR 0075: Catalogue-sourced Book author metadata
 
-Status: **Accepted** · Date: 2026-09-22 · Author: Justin + opencode
+Status: **Accepted; amended by ADR 0144 (pushes own a pushed Book's author), ADR 0147 (OPDS author source retired)** · Date: 2026-09-22 · Author: Justin + opencode
 
 ## Context
 

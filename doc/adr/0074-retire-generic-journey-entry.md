@@ -1,6 +1,6 @@
 # ADR 0074: Retire the generic Journey entry surface
 
-Status: Accepted · Date: 2026-09-22 · Supersedes: the learner-facing Journey-entry and deck-surface portions of ADRs 0040, 0055, and 0072
+Status: **Accepted; retired by ADR 0078 (`/reading` replaced the Journey routes; the `/journey` redirect was removed in #1212)** · Date: 2026-09-22 · Supersedes: the learner-facing Journey-entry and deck-surface portions of ADRs 0040, 0055, and 0072
 
 ## Context
 
