@@ -45,15 +45,19 @@ per study language), showing the others in neutral title order.
    exists, so opening a Book on a second Device never undoes the first. Reopening
    a Read Book reports nothing; **Mark as reading** on the Device starts it
    again. On hold moves a Book aside, and Reading takes it back to Started.
-5. The **Current reading** in each study language is the Started Book with the
-   most recent qualifying Reading day in its current run; a day qualifies at 5
-   minutes or more, and a tie goes to the larger Reading time that day. A run
-   begins on the date of the reading event that made the Book Started, and
-   "Reading since" is the first qualifying day of the run. A Started Book with
-   no qualifying day is never current, so opening a Book to look at it never
-   takes the hero. The Current reading needs no analysis: an unanalysed Book
-   shows coverage as unavailable. Device reading never adds a Book to Reading or
-   restores a removed one.
+5. The **Current reading** in each study language is chosen in tiers, the first
+   tier that yields a Book winning. The Started Book with the most recent
+   qualifying Reading day in its current run wins first; a day qualifies at 5
+   minutes or more, and a tie goes to the larger Reading time that day. While no
+   Started Book of the language qualifies, the Started Book whose current run has
+   the latest Page visit stands in, and a tie goes to the Book identifier. A run
+   begins on the date of the reading event that made the Book Started; "Reading
+   since" is the first qualifying Reading day of a tier-1 Book, or the run's
+   first Reading day for a stand-in, and Page visits before the run do not count.
+   A Book with a qualifying day always beats a stand-in, so a brief look still
+   never moves an established Current reading. The Current reading needs no
+   analysis: an unanalysed Book shows coverage as unavailable. Device reading
+   never adds a Book to Reading or restores a removed one.
 6. **Mark as previously read** is offered and accepted only on a To Read Book;
    it records one completion and moves the Book to Read. From the Catalog,
    **I've read this** creates or restores a Classical Book as Read. A Read Book

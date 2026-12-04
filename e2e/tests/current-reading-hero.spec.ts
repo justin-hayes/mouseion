@@ -146,6 +146,20 @@ test.describe('the Current reading hero', () => {
     await expect(row).toContainText('Homer');
   });
 
+  test('shows a recently read Started Book as a stand-in hero', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/el/reading');
+    const hero = page.getByRole('region', { name: 'Ένα ξεκινημένο βιβλίο' });
+    await expect(hero.getByText('Currently reading', { exact: true })).toBeVisible();
+    await expect(hero.getByRole('heading', { level: 2 })).toHaveText('Ένα ξεκινημένο βιβλίο');
+    await expect(hero.locator('.book-cover-media__image')).toBeVisible();
+    await expect(hero.locator('[data-comprehension-mature]')).toBeVisible();
+    await expect(hero.locator('.current-hero__since')).toContainText('January 2, 2026');
+    await expect(hero.getByRole('link', { name: 'Book details' })).toBeVisible();
+    await expect(hero.getByRole('button', { name: 'Boost', exact: true })).toBeVisible();
+    await expect(hero.getByRole('region', { name: 'Reading position' })).toBeVisible();
+  });
+
   test('has no hero in a language with no Current reading', async ({ page }) => {
     await signIn(page);
     await page.goto('/fr/reading');
