@@ -25,6 +25,31 @@ func (s *studyHarness) reviewContextJobs() int {
 	return n
 }
 
+// planJobsFor counts the live planning jobs queued for one language.
+func (s *studyHarness) planJobsFor(language string) int {
+	s.t.Helper()
+	var n int
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT count(*) FROM river_job WHERE kind=$1 AND state IN ('available','pending','retryable','scheduled','running') AND args->>'language'=$2`,
+		(study.PlanPreparationArgs{}).Kind(), language).Scan(&n))
+	return n
+}
+
+// seedMatureWord puts one word in study on a mature, day-scale schedule whose
+// review is due tomorrow, independent of the corpus.
+func (s *studyHarness) seedMatureWord(language, lemma string) {
+	s.t.Helper()
+	_, err := s.store.Pool().Exec(s.ctx, `
+WITH m AS (
+  INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state, omission_reason)
+  VALUES ($1, $2, $3, 'NOUN', 'unpreparable', 'sentence-quality')
+  RETURNING id)
+INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, last_review)
+SELECT $1, $2, $3, 'NOUN', id, $4, 'seeded', 'review', $5, 30, 5, 30, 1, $4 FROM m`,
+		s.owner.ID, language, lemma, s.clock.Now().Add(-48*time.Hour), s.clock.Now().Add(time.Hour))
+	require.NoError(s.t, err)
+}
+
 // clearPlanJobs stops the workers and drops every planning and Review-context
 // job, so a trigger's enqueue is measured on its own.
 func (s *studyHarness) clearPlanJobs() {
@@ -58,6 +83,21 @@ func TestStudyDayRolloverQueuesOnePlanForABurst(t *testing.T) {
 	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
 
 	assert.Equal(t, 1, s.planJobs(), "a burst of rollovers queues one plan for the language")
+}
+
+func TestStudyDayRolloverPlansEveryLanguageAndStatus(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedMatureWord("de", "haus")
+	s.seedMatureWord("it", "casa")
+	s.setStatus(domain.StudyStatusPaused)
+	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "it", domain.StudyStatusMaintaining, s.clock.Now()))
+	require.NoError(t, s.client.Stop(s.ctx))
+
+	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
+
+	assert.Equal(t, 1, s.planJobsFor("de"), "a Paused language is planned")
+	assert.Equal(t, 1, s.planJobsFor("it"), "a Maintaining language is planned")
 }
 
 func TestStudyDayRolloverPreparesAReviewContextWithoutTodayBeingOpened(t *testing.T) {
@@ -108,6 +148,29 @@ func TestStudyGradedReviewContextQueuesTheNextPreparation(t *testing.T) {
 	s.gradeShown(card, "got-it")
 
 	assert.Equal(t, 1, s.planJobs(), "a Mature review that used a Review context queues the next preparation")
+}
+
+func TestStudyGradedReviewContextBurstQueuesOnePlan(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
+	word := s.matureHaus()
+	s.seedReviewContext(word, "Ein Haus steht am See.", 80)
+	s.seedReviewContext(word, "Das schoene Haus ist alt.", 81)
+	s.makeReviewDue(word.ID)
+	s.clearPlanJobs()
+
+	first, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	require.NotNil(t, first.Context)
+	s.gradeShown(first, "got-it")
+
+	s.makeReviewDue(word.ID)
+	second, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	require.NotNil(t, second.Context)
+	s.gradeShown(second, "got-it")
+
+	assert.Equal(t, 1, s.planJobs(), "a burst of used Review contexts queues one pending plan")
 }
 
 func TestStudyGradedReviewWithoutAContextQueuesNoPreparation(t *testing.T) {

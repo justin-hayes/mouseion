@@ -167,8 +167,9 @@ func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareRe
 		return nil
 	}
 	if err := w.MaySend(word.Language); err != nil {
-		// Nothing is sent. The job ends instead of waiting: opening Today
-		// enqueues it again once the assessment is recorded.
+		// Nothing is sent. The job ends instead of waiting: a later plan
+		// enqueues it again once the assessment is recorded and this finished
+		// job has fallen out of River's retention.
 		return nil //nolint:nilerr // an unrecorded assessment is not a failure: nothing is sent
 	}
 	ranked, err := w.rankedCandidates(ctx, owner, word, assessed)

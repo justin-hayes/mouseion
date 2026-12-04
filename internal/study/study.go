@@ -155,7 +155,8 @@ var waitingPlanStates = []string{
 // queue twice while one is waiting or running, and reads nothing else: the
 // planning runs in PlanWorker. A page open carries no new signal, so a running
 // plan may absorb it. It is safe to call whenever Today is opened or a batch is
-// taken; the Study-day rollover is seen by the next page load, as before.
+// taken, or after a Mature review uses a Review context; the Study-day rollover
+// queues its own coalesced plan instead.
 func (s *Service) EnqueueStudyPreparation(ctx context.Context, owner, language string) error {
 	if _, err := s.client.Insert(ctx, PlanPreparationArgs{OwnerID: owner, Language: language}, planInsertOpts()); err != nil {
 		return fmt.Errorf("enqueue study preparation planning: %w", err)
@@ -163,10 +164,10 @@ func (s *Service) EnqueueStudyPreparation(ctx context.Context, owner, language s
 	return nil
 }
 
-// planInsertOpts makes a plan unique by its arguments. A plan is inserted with
-// a Trigger no other plan has, so a running plan never absorbs it; coalescing is
-// decided by insertCoalescedPlan, which can exclude a running plan because
-// River's uniqueness cannot.
+// planInsertOpts makes a plan unique by its arguments. A coalesced plan is
+// inserted with a Trigger no other plan has, so a running plan never absorbs
+// it; coalescing is decided by insertCoalescedPlan, which can exclude a running
+// plan because River's uniqueness cannot.
 func planInsertOpts() *river.InsertOpts {
 	return &river.InsertOpts{
 		Queue: Queue, MaxAttempts: maxPreparationAttempts,
@@ -184,8 +185,11 @@ var planInserter = sync.OnceValues(func() (*river.Client[pgx.Tx], error) {
 // EnqueuePlanningTx queues Study preparation planning for the learner and
 // language in the caller's transaction, so planning is durable exactly when the
 // analysis it follows is published (ADR 0010). It stamps a Trigger no other plan
-// has, so a running plan cannot absorb it. It queues nothing for a language
-// Study does not serve.
+// has, so neither a running plan nor one that starts before this transaction
+// commits can absorb it: only a plan reading after the commit sees the new
+// stream. A burst of publications therefore queues more than one plan; they
+// stay safe because each plan's per-word work is unique. It queues nothing for
+// a language Study does not serve.
 func EnqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language string) error {
 	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger())
 }
