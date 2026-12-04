@@ -1111,6 +1111,32 @@ Design: `doc/design/redesign/designs/Main.dc.html` and `Components.dc.html`.
 - Replaces the retired `CoverageBar` and the hero's large serif coverage
   figures.
 
+### `AlsoReadingCard` (Reading page)
+
+**Answers:** Which other Books am I reading, and when did I last read each one?
+
+Partial: `AlsoReadingCards` and `AlsoReadingCard` in
+`internal/webapp/reading_cards.templ`, fed by `domain.FeatureReading`
+(`internal/domain/reading_features.go`). Styles in
+`internal/webapp/styles/my-books.css`; the 8px bar is the
+`ComprehensionBarCompact` variant in `internal/webapp/comprehension_bar.templ`.
+Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
+
+- The block renders only when there are cards: no heading without cards. Its
+  eyebrow is an h2 "Also reading · {n}" with the note "Most recently read · up
+  to 3" opposite; cards are a 3-column grid that becomes one column on narrow
+  screens. Card titles are h3.
+- Each card carries a decorative cover (`alt=""`, link `aria-hidden`), the
+  title and author with the Book's own `lang`, "read {relative time}" as a
+  `<time datetime title>`, an 8px Comprehension bar (`role="img"`, the full
+  "x% Mature, y% in study, z% not yet studied" name) with "x% Mature · y% in
+  study", **Book details** on `--blue-tint` and **Boost** outlined beside it.
+  All actions are at least 44px tall.
+- States: no coverage draws no bar and no figures, never 0%; a Book without an
+  author has no author line; a Book without a Last read in the last 14 days is
+  never a card; Boost appears only where the server would accept it. Book
+  details and Boost leave the study language unchanged.
+
 ### `StatusPill`
 
 **Answers:** What state is this Book in, at a glance?

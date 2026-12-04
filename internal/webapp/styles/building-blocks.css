@@ -65,6 +65,11 @@
   background: var(--track);
 }
 
+/* A compact card carries the bar at 8px, the hero at 12px. */
+.comprehension-bar--compact {
+  height: 8px;
+}
+
 .comprehension-bar__mature {
   background: var(--mature);
 }

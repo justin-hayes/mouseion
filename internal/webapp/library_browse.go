@@ -231,6 +231,9 @@ type MyBooksBrowseState struct {
 	// CurrentReading is the language's Current reading, pinned above the
 	// Books. It is set only on a full-page render.
 	CurrentReading *readingBookView
+	// AlsoReading are the Started Books featured beside the hero, most recently
+	// read first. It is set only on a full-page render.
+	AlsoReading []readingBookView
 	// Onboarding is the new-user checklist. It is set only on a full-page
 	// render, while the learner has not finished its steps or started a Book,
 	// and takes the place of the masthead and the empty state; the Book list
