@@ -96,7 +96,11 @@ session** returns to the Study overview. **Sign in** has no site header.
 
 **Reading** is one page per study language. It opens with the **Current
 reading** hero (cover, title, author and "reading since", the Comprehension
-bar and figures, Boosts, Book details, Boost and the Reading position), then:
+bar and figures, Boosts, Book details, Boost and the Reading position). The hero
+is the Started Book with the latest qualifying Reading day in its current run;
+while no Started Book of the language qualifies, the most recently read Started
+Book stands in, shown the same way and dated from its run's first Reading day.
+Then:
 
 - **Needs your attention**: every Book whose Book state group needs action
   (Retry, Dead end, Stopped, Maybe stuck), each with its one main action;

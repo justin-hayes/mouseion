@@ -252,14 +252,14 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
 		},
 		{
-			"just under five minutes is never current",
+			"just under five minutes stands in as the Current reading",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10", visit("2026-01-10", 12, 0, 5*time.Minute-time.Second)),
 			},
-			[]CurrentReadingProjection{},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
 		},
 		{
-			"a Started Book with no qualifying day is never current",
+			"a Started Book with no Page visit is never current",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10"),
 			},
@@ -275,6 +275,81 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					visit("2026-01-06", 12, 0, 10*time.Minute)),
 			},
 			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-06"}},
+		},
+		{
+			"a qualifying Book beats a more recently read stand-in",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, 5*time.Minute)),
+				startedBook("b", "de", "2026-01-01", visit("2026-01-06", 12, 0, time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"the most recently read stand-in is current",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
+				startedBook("b", "de", "2026-01-01", visit("2026-01-06", 12, 0, time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-06"}},
+		},
+		{
+			"a stand-in gives way once another Book qualifies",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-01", visit("2026-01-06", 12, 0, time.Minute)),
+				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 12, 0, 5*time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"Reading since of a stand-in is the run's first Reading day",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-10",
+					visit("2026-01-11", 12, 0, time.Minute),
+					visit("2026-01-12", 12, 0, time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-11"}},
+		},
+		{
+			"a stand-in does not count visits before the run",
+			[]BookReadingFacts{{
+				BookID: "a", Language: "de",
+				Completions: []ReadingCompletion{{
+					CompletedAt: time.Date(2026, time.January, 1, 12, 0, 0, 0, time.UTC),
+					Source:      ReadingCompletionPreviouslyRead,
+				}},
+				StatusReports: []BookStatusReport{{
+					Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading,
+					StatusDate: "2026-01-10", ObservedAt: at("2026-01-10", 12, 0),
+				}},
+				Spans: SummarizeReadingDays([]PageVisit{
+					visit("2026-01-05", 12, 0, 30*time.Minute),
+					visit("2026-01-11", 12, 0, time.Minute),
+				}),
+			}},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-11"}},
+		},
+		{
+			"a visit before the run does not make a stand-in",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-10", visit("2026-01-09", 12, 0, time.Minute)),
+			},
+			[]CurrentReadingProjection{},
+		},
+		{
+			"the latest Page visit end wins among stand-ins",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
+				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 13, 0, time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"a stand-in tie falls to the Book identifier whatever the fact order",
+			[]BookReadingFacts{
+				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
+				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
 		},
 		{
 			"a day that does not qualify does not beat an earlier one",
