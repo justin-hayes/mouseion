@@ -473,6 +473,9 @@ type myBooksSection struct {
 	ID     string
 	Label  string
 	Books  []domain.MyBook
+	// NotReadRecently are the section's Books that are Not read recently,
+	// listed after Books under their own subheading. Only Started fills it.
+	NotReadRecently []domain.MyBook
 }
 
 // myBooksPreparingSectionID anchors the Preparing section.
@@ -483,9 +486,9 @@ const myBooksPreparingSectionID = "reading-preparing"
 // every Book with nothing to wait for. Books that need action are listed in
 // the attention block instead, never here. The Preparing filter keeps only
 // Preparing, and the Needs action filter keeps none. Started is ordered by
-// Last read, most recent first, with Books without one last. To Read keeps the
-// optional most-readable sort; every other section keeps the store's title
-// order.
+// Last read, most recent first, and its Books that are Not read recently
+// follow the others. To Read keeps the optional most-readable sort; every
+// other section keeps the store's title order.
 func myBooksSections(books []domain.MyBook, browse MyBooksBrowseState) []myBooksSection {
 	preparing := myBooksSection{ID: myBooksPreparingSectionID, Label: "Preparing"}
 	sections := []myBooksSection{
@@ -509,6 +512,8 @@ func myBooksSections(books []domain.MyBook, browse MyBooksBrowseState) []myBooks
 		}
 	}
 	domain.SortMyBooksLastReadFirst(sections[0].Books)
+	recent, notRecently := splitNotReadRecently(sections[0].Books, browse.Now)
+	sections[0].Books, sections[0].NotReadRecently = recent, notRecently
 	if browse.MostReadable {
 		domain.SortMyBooksMostReadableFirst(sections[2].Books)
 	}
@@ -522,11 +527,24 @@ func myBooksSections(books []domain.MyBook, browse MyBooksBrowseState) []myBooks
 	return append([]myBooksSection{preparing}, sections...)
 }
 
+// splitNotReadRecently separates the Books Read recently at now from those
+// that are Not read recently, keeping each group's order.
+func splitNotReadRecently(books []domain.MyBook, now time.Time) (recent, notRecently []domain.MyBook) {
+	for _, book := range books {
+		if domain.IsNotReadRecently(book.LastRead, now) {
+			notRecently = append(notRecently, book)
+		} else {
+			recent = append(recent, book)
+		}
+	}
+	return recent, notRecently
+}
+
 // myBooksListedCount is how many Books the sections list.
 func myBooksListedCount(sections []myBooksSection) int {
 	total := 0
 	for _, section := range sections {
-		total += len(section.Books)
+		total += len(section.Books) + len(section.NotReadRecently)
 	}
 	return total
 }

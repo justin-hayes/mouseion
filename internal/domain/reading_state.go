@@ -27,6 +27,22 @@ const (
 // a Started Book its language's Current reading (ADR 0153).
 const CurrentReadingQualifyingTime = 5 * time.Minute
 
+// NotReadRecentlyWindow is how long a Started Book stays recently read: after
+// it, or without a Last read at all, Reading lists the Book as Not read
+// recently (ADR 0155 §4).
+const NotReadRecentlyWindow = 14 * 24 * time.Hour
+
+// IsNotReadRecently reports whether a Started Book with the given Last read is
+// Not read recently at now: it has none, or its Last read is more than
+// NotReadRecentlyWindow before now. A Last read exactly one window before now
+// is still recent.
+func IsNotReadRecently(lastRead *time.Time, now time.Time) bool {
+	if lastRead == nil {
+		return true
+	}
+	return lastRead.Before(now.Add(-NotReadRecentlyWindow))
+}
+
 // Label is the bucket's learner-facing name, the one Reading and the OPDS feed
 // show. It is empty for an unknown bucket.
 func (b ReadingBucket) Label() string {
