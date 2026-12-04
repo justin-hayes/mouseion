@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -48,7 +49,9 @@ type LookupResolutionWorker struct {
 }
 
 func (w *LookupResolutionWorker) Work(ctx context.Context, job *river.Job[LookupResolutionArgs]) error {
-	return persistence.ResolveBookLookups(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID)
+	// The plan is inserted after the resolutions, in the same transaction, so it
+	// never misses the Lookups it must count (spec #3261).
+	return persistence.ResolveBookLookupsWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, study.EnqueueCoalescedPlanningTx)
 }
 
 // lookupResolutionInserter is the insert-only River client that queues a

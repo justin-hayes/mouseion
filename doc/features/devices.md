@@ -420,11 +420,12 @@ minutes, for Previously read Books too, and nothing when it has none. It is not
 KOReader's per-book total, which caps each distinct page at 120 seconds.
 Statistics are a signal only: they never change a Book's bucket, the Current
 reading or Reading history, nor Study progress, scheduling or grading. They do
-place the learner in a linked Book, so a statistics Position report also orders
-new words through the Book's Upcoming text and unread part (ADR 0156): each
-Reading day a batch touches replaces that digest's statistics Position report
-for the day with the position of the day's last visit, from the Device that sent
-it, and linking a digest records them for the visits already stored (see
+place the learner in a linked Book, but a statistics Position report never
+orders new words: only a Device's `progress_sync` Reading position starts the
+Book's Upcoming text and unread part (ADR 0156). Each Reading day a batch touches
+replaces that digest's statistics Position report for the day with the position
+of the day's last visit, from the Device that sent it, and linking a digest
+records them for the visits already stored (see
 [`reading-workflow.md`](reading-workflow.md)).
 
 ## Read spans

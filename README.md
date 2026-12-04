@@ -56,7 +56,9 @@ it will be read.
    with its Mature coverage. The reading state is worked out from the learner's
    Devices: a Reading Book status starts a Book, On hold puts it aside, and
    Finished records it in the Reading history; the learner can also mark a Book
-   previously read. It never changes Study
+   previously read. It can order new words by what the learner is about to read
+   ([ADR 0156](doc/adr/0156-reading-driven-new-words.md)) but never changes Study
+   progress, scheduling or grading
    ([ADR 0153](doc/adr/0153-book-reading-state-is-a-projection.md)).
 4. **Devices.** KOReader, signed in with a Device credential, sends its
    progress sync, and the Mouseion KOReader plugin reports Book statuses, page

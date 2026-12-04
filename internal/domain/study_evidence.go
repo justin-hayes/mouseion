@@ -78,10 +78,40 @@ type StudyEvidenceAlreadyKnown struct {
 	At time.Time
 }
 
-// StudyEvidenceForm is a written form Study showed the learner, and when.
-type StudyEvidenceForm struct {
-	Surface string
-	ShownAt time.Time
+// StudyEvidenceForms indexes the forms Study has shown by the word whose
+// material showed them and their case-folded written form, remembering the
+// earliest moment each was shown. It is an index, not a list of events, so the
+// evidence page looks a form up in constant time rather than comparing every
+// event with every form.
+type StudyEvidenceForms map[StudyItem]map[string]time.Time
+
+// Add records a non-empty form Study showed the word at the moment. A form
+// shown more than once keeps its earliest moment, which is the one that
+// decides whether an earlier event met it.
+func (f StudyEvidenceForms) Add(identity StudyItem, surface string, at time.Time) {
+	key := caseFoldVocabularySurface(surface)
+	if key == "" {
+		return
+	}
+	forms := f[identity]
+	if forms == nil {
+		forms = map[string]time.Time{}
+		f[identity] = forms
+	}
+	if first, ok := forms[key]; !ok || at.Before(first) {
+		forms[key] = at
+	}
+}
+
+// Shown reports whether the word was shown the surface before the moment, or
+// at it. Forms and surfaces compare case-folded, as Fluency compares them.
+func (f StudyEvidenceForms) Shown(identity StudyItem, surface string, moment time.Time) bool {
+	key := caseFoldVocabularySurface(surface)
+	if key == "" {
+		return false
+	}
+	first, ok := f[identity][key]
+	return ok && !first.After(moment)
 }
 
 // StudyEvidenceHistory is everything the stored facts say about one word's
@@ -103,7 +133,7 @@ type StudyEvidenceAt struct {
 // At classifies the word at the moment of an event with the given written
 // surface. It is pure: it reads the facts' history and shown forms only.
 func (e StudyEvidenceFacts) At(identity StudyItem, moment time.Time, surface string) StudyEvidenceAt {
-	return StudyEvidenceAt{State: e.Histories[identity].StateAt(moment), FormShown: e.formShown(surface, moment)}
+	return StudyEvidenceAt{State: e.Histories[identity].StateAt(moment), FormShown: e.Forms.Shown(identity, surface, moment)}
 }
 
 // StateAt is the word's Study state at the moment, without the form lookup. An
@@ -130,27 +160,13 @@ func (h StudyEvidenceHistory) StateAt(moment time.Time) StudyEvidenceState {
 	return state
 }
 
-// formShown reports whether the surface is one of the forms Study showed before
-// the moment. Forms and surfaces compare case-folded, as Fluency compares them.
-func (e StudyEvidenceFacts) formShown(surface string, moment time.Time) bool {
-	key := studyEvidenceSurfaceKey(surface)
-	if key == "" {
-		return false
-	}
-	for _, form := range e.Forms {
-		if form.ShownAt.After(moment) {
-			continue
-		}
-		if studyEvidenceSurfaceKey(form.Surface) == key {
-			return true
-		}
-	}
-	return false
-}
-
-// studyEvidenceSurfaceKey is the case-folded form the evidence page compares.
-func studyEvidenceSurfaceKey(surface string) string {
-	return strings.ToLower(strings.TrimSpace(surface))
+// caseFoldVocabularySurface is the one case-folded form Study, Fluency and the
+// concordance compare written forms by: trimmed, lowercased, and with Greek
+// final sigma folded to sigma, so a form shown in capitals ("ΛΟΓΟΣ") matches
+// the same form read ("λόγος"). The SQL reads fold the same way
+// (translate(lower(...), 'ς', 'σ')).
+func caseFoldVocabularySurface(surface string) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(surface)), "ς", "σ")
 }
 
 // StudyEvidenceEventKind is whether one reading signal was an Encounter or a
@@ -173,13 +189,13 @@ type StudyEvidenceEvent struct {
 	Surface  string
 }
 
-// StudyEvidenceFacts is the language-wide evidence the page reads: every Encounter
-// and Lookup, each word's Study history, and every form Study showed the learner
-// in the language. It is computed on read and stored nowhere.
+// StudyEvidenceFacts is the language-wide evidence the page reads: every
+// Encounter and Lookup, each word's Study history, and every form Study showed
+// the learner in the language. It is computed on read and stored nowhere.
 type StudyEvidenceFacts struct {
 	Events    []StudyEvidenceEvent
 	Histories map[StudyItem]StudyEvidenceHistory
-	Forms     []StudyEvidenceForm
+	Forms     StudyEvidenceForms
 }
 
 // HasData reports whether any Device reading signal exists. A page with Study

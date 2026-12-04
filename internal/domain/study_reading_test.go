@@ -299,24 +299,28 @@ func TestOrderStudyStreamRanksOtherBooksByTheLargestCountInOneBook(t *testing.T)
 	assert.Equal(t, "book-two", order.Placements[studyID("beta")].BookID)
 }
 
-func TestOrderStudyStreamBreaksAnOtherBookTieByTheLaterLastRead(t *testing.T) {
+func TestOrderStudyStreamNamesTheLaterReadTierBookButBreaksTiesByFrequency(t *testing.T) {
 	earlier := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	later := earlier.Add(48 * time.Hour)
 	candidates := []StudyCandidate{
 		{StudyItem: studyID("alpha"), Occurrences: 100},
 		{StudyItem: studyID("beta"), Occurrences: 100},
 	}
+	// alpha is upcoming three times in two Books; the later-read one names its
+	// placement. beta's count is equal, so the order between the words is
+	// today's frequency order, not the Books' Last reads.
 	signals := StudyReadingSignals{UpcomingOther: []StudyBookUpcoming{
 		otherSignals("book-earlier", &earlier, map[string]int{"alpha": 3}),
-		otherSignals("book-later", &later, map[string]int{"beta": 3}),
+		otherSignals("book-later", &later, map[string]int{"alpha": 3}),
+		otherSignals("book-other", &earlier, map[string]int{"beta": 3}),
 	}}
 
 	order := OrderStudyStream(candidates, nil, signals)
 
-	assert.Equal(t, []string{"beta", "alpha"}, orderedLemmas(order.Candidates),
-		"equal counts go to the Book read more recently")
+	assert.Equal(t, []string{"alpha", "beta"}, orderedLemmas(order.Candidates),
+		"equal upcoming counts fall back to frequency order")
 	assert.Equal(t, StudyPlacement{Tier: StudyTierUpcomingOther, UpcomingCount: 3, BookID: "book-later", BookLastRead: &later},
-		order.Placements[studyID("beta")], "the card names the Book that won the tie")
+		order.Placements[studyID("alpha")], "the Book read more recently names the placement")
 }
 
 func TestOrderStudyStreamKeepsATierTwoWordInTierTwo(t *testing.T) {

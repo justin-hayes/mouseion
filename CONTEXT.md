@@ -49,7 +49,7 @@ made Study the only vocabulary workflow at one cutover. It defines **Corpus**,
 **Already known** and **Book detail** below. **Read next** is retired (ADR 0153).
 [ADR 0156](doc/adr/0156-reading-driven-new-words.md) defines **Upcoming text**,
 the **New-word reason** and **Study evidence**, and lets reading order new words
-(not yet implemented; it supersedes ADR 0141's ordering).
+(implemented in #3261; it supersedes ADR 0141's ordering).
 The cutover retired **Known vocabulary**, **Prepared deck** and every term that
 served them, marked retired below the way **Inbox** is: **Recurring
 vocabulary**, **Book vocabulary candidates**, **Reserved vocabulary**,

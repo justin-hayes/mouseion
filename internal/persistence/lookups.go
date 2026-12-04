@@ -31,7 +31,7 @@ func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID str
 	if err := s.registerAndAnchorPluginDocuments(ctx, tx, ownerID, deviceID, batch.Documents); err != nil {
 		return domain.LookupReceipt{}, err
 	}
-	receipt, storedNew, err := storeLookupBatch(ctx, q, ownerID, deviceID, batch, at)
+	receipt, err = storeLookupBatch(ctx, q, ownerID, deviceID, batch, at)
 	if err != nil {
 		return domain.LookupReceipt{}, err
 	}
@@ -41,27 +41,23 @@ func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID str
 	if err := s.queueDigestHighlightResolutions(ctx, tx, ownerID, batch.Digests()...); err != nil {
 		return domain.LookupReceipt{}, err // registering a document may have linked a digest with Highlights waiting
 	}
-	if storedNew {
-		if err := s.queueLookupStudyPlanning(ctx, tx, ownerID, batch.Digests()); err != nil {
-			return domain.LookupReceipt{}, err
-		}
-	}
+	// Study planning is queued by the resolution job, after the new Lookups are
+	// resolved: a plan that ran here could read the old Lookup counts.
 	if err := tx.Commit(ctx); err != nil {
 		return domain.LookupReceipt{}, err
 	}
 	return receipt, nil
 }
 
-// storeLookupBatch stores the batch's Lookups and reports whether one was new.
-// It reads the dismissed flag once per digest.
-func storeLookupBatch(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, batch domain.LookupBatch, at time.Time) (domain.LookupReceipt, bool, error) {
+// storeLookupBatch stores the batch's Lookups. It reads the dismissed flag once
+// per digest.
+func storeLookupBatch(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, batch domain.LookupBatch, at time.Time) (domain.LookupReceipt, error) {
 	var receipt domain.LookupReceipt
 	dismissed := map[string]bool{}
-	storedNew := false
 	for _, l := range batch.Lookups {
 		drop, err := digestDismissed(ctx, q, dismissed, ownerID, l.Digest)
 		if err != nil {
-			return domain.LookupReceipt{}, false, err
+			return domain.LookupReceipt{}, err
 		}
 		if drop {
 			receipt.Accepted++
@@ -72,16 +68,15 @@ func storeLookupBatch(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID
 			ContextBefore: l.ContextBefore, ContextAfter: l.ContextAfter, LookedUpAt: l.LookedUpAt, ReceivedAt: at,
 		})
 		if err != nil {
-			return domain.LookupReceipt{}, false, err
+			return domain.LookupReceipt{}, err
 		}
 		if stored == 0 {
 			receipt.Duplicates++
 		} else {
 			receipt.Accepted++
-			storedNew = true
 		}
 	}
-	return receipt, storedNew, nil
+	return receipt, nil
 }
 
 // BookLookups lists the Lookups of the owner's Book's linked digests, newest

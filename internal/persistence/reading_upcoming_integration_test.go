@@ -267,6 +267,49 @@ func TestStudyReadingSignalsStartsAtUnitsAfterTheFirst(t *testing.T) {
 	})
 }
 
+func TestStudyReadingSignalsSkipsANewerReportWhoseAnchorIsNotPlaced(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-unanchored", false)
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	f := newUpcomingBook(t, ctx, store, owner.ID, "unanchored", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "alt eins neu drei", 0, 17)},
+		[]concordanceSentence{
+			upcomingSentence(unit, 0, 0, "alt eins", noun("alt", 0, 3), noun("eins", 4, 8)),
+			upcomingSentence(unit, 1, 9, "neu drei", noun("neu", 9, 12), noun("drei", 13, 17)),
+		})
+
+	// A report whose anchor is not placed yet is newer than the anchored one;
+	// while it waits, the Book must keep the position its earlier report gives,
+	// not become unread in full.
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO reading_position_reports(owner_id,book_id,source,fraction,recorded_at,device_id,document_digest,progress)
+VALUES($1,$2,'progress_sync',0.9,now(),$3,$4,'/body/DocFragment[2]/body/p[1]/text()[1].0')`,
+		owner.ID, f.book.ID, f.device, f.digest)
+	require.NoError(t, err)
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, signals.Unread[0].StartBookOffset, "no placed anchor starts at the Book's beginning")
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("alt")])
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
+
+	f.anchorAt(1, domain.PositionPrecisionExact)
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO reading_position_reports(owner_id,book_id,source,fraction,recorded_at,device_id,document_digest,progress)
+VALUES($1,$2,'progress_sync',0.9,now() + interval '1 minute',$3,$4,'/body/DocFragment[2]/body/p[1]/text()[1].0')`,
+		owner.ID, f.book.ID, f.device, f.digest)
+	require.NoError(t, err)
+
+	signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.EqualValues(t, 9, signals.Unread[0].StartBookOffset, "the latest placed anchor still decides")
+	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")])
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
+}
+
 func TestStudyReadingSignalsIgnoresANewerStatisticsReport(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

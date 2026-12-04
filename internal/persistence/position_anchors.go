@@ -25,7 +25,12 @@ import (
 // Anchoring twice changes nothing, so a retry after a failure repeats only what
 // was not stored; and when the Book's analysis changes while it runs, it stores
 // nothing, since the new analysis queues its own run.
-func ResolveBookPositionAnchors(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, now time.Time, place PositionPlacer) error {
+// ResolveBookPositionAnchorsWithPlanning anchors the Book's Position reports and,
+// in the same transaction after the anchors are stored, queues Study planning for
+// a Started Book when enqueue is not nil. The plan is therefore always inserted
+// after the position it must read, and a crash cannot leave the position stored
+// with no plan.
+func ResolveBookPositionAnchorsWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, now time.Time, place PositionPlacer, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		current, hasAnalysis, err := currentAnalysisForLookups(ctx, q, owner, bookID)
@@ -44,7 +49,10 @@ func ResolveBookPositionAnchors(ctx context.Context, pool *pgxpool.Pool, owner, 
 		if err != nil {
 			return err
 		}
-		return storeAnchorsIfCurrent(ctx, q, owner, bookID, current.AnalysisRunID, anchors, unplaced)
+		if err := storeAnchorsIfCurrent(ctx, q, owner, bookID, current.AnalysisRunID, anchors, unplaced); err != nil {
+			return err
+		}
+		return queueStartedBookStudyPlanningTx(ctx, tx, owner, bookID, enqueue)
 	})
 }
 
@@ -247,8 +255,9 @@ func ListBooksWithReportsToAnchor(ctx context.Context, pool *pgxpool.Pool) ([]Po
 
 // PositionAnchorEnqueuer queues the anchoring of one Book's Position reports in
 // the caller's transaction. analysis.EnqueuePositionAnchorsTx is the production
-// one.
-type PositionAnchorEnqueuer func(ctx context.Context, tx pgx.Tx, owner, bookID string) error
+// one. planStudy says whether a placed anchor should queue Study planning: a
+// push that moved the position does, a push at the stored position does not.
+type PositionAnchorEnqueuer func(ctx context.Context, tx pgx.Tx, owner, bookID string, planStudy bool) error
 
 // SetPositionAnchorEnqueuer makes a push that adds a report to a linked digest
 // queue the Book's anchoring in its own transaction, so a crash never leaves the
@@ -260,7 +269,7 @@ func (s *PostgresStore) SetPositionAnchorEnqueuer(enqueue PositionAnchorEnqueuer
 // queueDigestPositionAnchors queues, in the caller's transaction, the anchoring
 // of the Book the digest is linked to. A digest linked to no Book added no
 // report, so it queues nothing.
-func (s *PostgresStore) queueDigestPositionAnchors(ctx context.Context, tx pgx.Tx, owner, digest string) error {
+func (s *PostgresStore) queueDigestPositionAnchors(ctx context.Context, tx pgx.Tx, owner, digest string, planStudy bool) error {
 	if s.enqueuePositionAnchors == nil {
 		return nil
 	}
@@ -271,7 +280,7 @@ func (s *PostgresStore) queueDigestPositionAnchors(ctx context.Context, tx pgx.T
 	if err != nil {
 		return fmt.Errorf("find the Book of a pushed document: %w", err)
 	}
-	return s.enqueuePositionAnchors(ctx, tx, owner, bookID)
+	return s.enqueuePositionAnchors(ctx, tx, owner, bookID, planStudy)
 }
 
 // queuePluginDocumentAnchors queues, in the caller's transaction, the anchoring
@@ -281,7 +290,7 @@ func (s *PostgresStore) queueDigestPositionAnchors(ctx context.Context, tx pgx.T
 // queues nothing new.
 func (s *PostgresStore) queuePluginDocumentAnchors(ctx context.Context, tx pgx.Tx, owner string, documents []domain.PluginDocument) error {
 	for _, document := range documents {
-		if err := s.queueDigestPositionAnchors(ctx, tx, owner, document.Digest); err != nil {
+		if err := s.queueDigestPositionAnchors(ctx, tx, owner, document.Digest, true); err != nil {
 			return err
 		}
 	}

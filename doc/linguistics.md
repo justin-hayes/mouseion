@@ -223,9 +223,9 @@ lemma, and is none of these:
 - a word inside a person entity, where the analysis records entities.
 
 There is no frequency floor: a word that occurs once is a candidate. New words
-come first from the Books the learner has boosted, then by frequency across
-the whole Corpus. A Book's reading state does not order them, and starting or
-finishing a Book changes nothing in Study. Idioms found from dictionary
+come first from the Books the learner has boosted, then by the reading-driven
+tiers of ADR 0156, and finally by frequency across the whole Corpus. Starting
+or finishing a Book changes nothing in Study. Idioms found from dictionary
 evidence are Study items alongside words and do not change coverage
 ([ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md),
 [ADR 0137](adr/0137-idioms-are-study-items.md),

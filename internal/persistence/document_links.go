@@ -83,15 +83,16 @@ func registerPluginDocument(ctx context.Context, q *sqlcgen.Queries, owner, devi
 
 // queueDigestWork queues, in the caller's transaction, every durable job a newly
 // linked digest makes resolvable: its Lookups, Highlights, Position reports and
-// Read spans.
-func (s *PostgresStore) queueDigestWork(ctx context.Context, tx pgx.Tx, owner, digest string) error {
+// Read spans. planStudy says whether the anchoring should queue Study planning;
+// a push at the stored position passes false.
+func (s *PostgresStore) queueDigestWork(ctx context.Context, tx pgx.Tx, owner, digest string, planStudy bool) error {
 	if err := s.queueDigestLookupResolutions(ctx, tx, owner, digest); err != nil {
 		return err
 	}
 	if err := s.queueDigestHighlightResolutions(ctx, tx, owner, digest); err != nil {
 		return err
 	}
-	if err := s.queueDigestPositionAnchors(ctx, tx, owner, digest); err != nil {
+	if err := s.queueDigestPositionAnchors(ctx, tx, owner, digest, planStudy); err != nil {
 		return err
 	}
 	return s.queueDigestReadSpanPlacements(ctx, tx, owner, digest)

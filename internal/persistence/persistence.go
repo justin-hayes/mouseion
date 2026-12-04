@@ -67,9 +67,6 @@ type PostgresStore struct {
 	// the transaction of the write that stored or linked them. Nil queues
 	// nothing.
 	enqueueReadSpanPlacements ReadSpanPlacementEnqueuer
-	// enqueueStudyPlanning queues Study planning for a Device report's language
-	// in the transaction of the write that carried it. Nil queues nothing.
-	enqueueStudyPlanning StudyPlanningEnqueuer
 }
 
 // Pool exposes the shared pgx pool to infrastructure packages that need to

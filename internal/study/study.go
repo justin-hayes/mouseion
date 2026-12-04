@@ -113,10 +113,10 @@ func NewService(store *persistence.PostgresStore, client riverClient) *Service {
 type PlanPreparationArgs struct {
 	OwnerID  string `json:"owner_id" river:"unique"`
 	Language string `json:"language" river:"unique"`
-	// Trigger is empty for a page trigger, so waiting and running plans absorb
-	// it. A publication sets a value no other plan has: a running plan may
-	// already have read the stream before that analysis was published, so it
-	// must never absorb the publication's plan.
+	// Trigger is empty for a coalesced trigger, so a plan that has not started
+	// yet absorbs it. A publication sets a value no other plan has: a started
+	// plan may already have read the stream before that analysis was published,
+	// so it must never absorb the publication's plan.
 	Trigger string `json:"trigger,omitempty" river:"unique"`
 }
 
@@ -125,17 +125,26 @@ func (PlanPreparationArgs) Kind() string { return "study_plan_preparation" }
 
 // liveUniqueStates are River's default unique states without completed: a job
 // that has finished must not stop a later trigger from queueing the same work
-// again. A waiting or running job still coalesces.
+// again. A waiting or running job still coalesces a trigger that names itself.
 var liveUniqueStates = []rivertype.JobState{
 	rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning,
 	rivertype.JobStateRetryable, rivertype.JobStateScheduled,
 }
 
+// waitingPlanStates are the River states of a plan that has not started. Only
+// such a plan has not read the stream yet, so only it may absorb a coalesced
+// trigger.
+var waitingPlanStates = []string{
+	string(rivertype.JobStateAvailable), string(rivertype.JobStatePending),
+	string(rivertype.JobStateRetryable), string(rivertype.JobStateScheduled),
+}
+
 // EnqueueStudyPreparation asks for the learner's Study material to be brought
 // up to date with the stream. It inserts one planning job, which River does not
-// queue twice while one is waiting, and reads nothing else: the planning runs in
-// PlanWorker. It is safe to call whenever Today is opened or a batch is taken;
-// the Study-day rollover is seen by the next page load, as before.
+// queue twice while one is waiting or running, and reads nothing else: the
+// planning runs in PlanWorker. A page open carries no new signal, so a running
+// plan may absorb it. It is safe to call whenever Today is opened or a batch is
+// taken; the Study-day rollover is seen by the next page load, as before.
 func (s *Service) EnqueueStudyPreparation(ctx context.Context, owner, language string) error {
 	if _, err := s.client.Insert(ctx, PlanPreparationArgs{OwnerID: owner, Language: language}, planInsertOpts()); err != nil {
 		return fmt.Errorf("enqueue study preparation planning: %w", err)
@@ -143,6 +152,10 @@ func (s *Service) EnqueueStudyPreparation(ctx context.Context, owner, language s
 	return nil
 }
 
+// planInsertOpts makes a plan unique by its arguments. A plan is inserted with
+// a Trigger no other plan has, so a running plan never absorbs it; coalescing is
+// decided by insertCoalescedPlan, which can exclude a running plan because
+// River's uniqueness cannot.
 func planInsertOpts() *river.InsertOpts {
 	return &river.InsertOpts{
 		Queue: Queue, MaxAttempts: maxPreparationAttempts,
@@ -161,18 +174,49 @@ var planInserter = sync.OnceValues(func() (*river.Client[pgx.Tx], error) {
 // language in the caller's transaction, so planning is durable exactly when the
 // analysis it follows is published (ADR 0010). It stamps a Trigger no other plan
 // has, so a running plan cannot absorb it. It queues nothing for a language
-// Study does not serve, and River does not queue a second plan while one waits.
+// Study does not serve.
 func EnqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language string) error {
-	return enqueuePlanningTx(ctx, tx, owner, language, strconv.FormatInt(time.Now().UnixNano(), 10))
+	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger())
 }
 
 // EnqueueCoalescedPlanningTx queues Study preparation planning for the learner
-// and language in the caller's transaction as a Device signal does. The empty
-// Trigger lets a waiting or running plan absorb it, so a burst of Device reports
-// queues one plan per language. It queues nothing for a language Study does not
-// serve.
+// and language in the caller's transaction as a Device signal does. One plan
+// that has not started yet absorbs it, so a burst of Device reports queues one
+// plan per language; a running plan never absorbs it, since it may already have
+// read the signal. It queues nothing for a language Study does not serve.
 func EnqueueCoalescedPlanningTx(ctx context.Context, tx pgx.Tx, owner, language string) error {
-	return enqueuePlanningTx(ctx, tx, owner, language, "")
+	if language == "" || !Available(language) {
+		return nil
+	}
+	return insertCoalescedPlan(ctx, tx, owner, language)
+}
+
+// uniqueTrigger is a Trigger value no other plan has.
+func uniqueTrigger() string {
+	return strconv.FormatInt(time.Now().UnixNano(), 10)
+}
+
+// insertCoalescedPlan inserts one plan unless a plan that has not started exists
+// for the learner and language. River's uniqueness cannot leave a running plan
+// out of its key, so the check is explicit and serialized per learner and
+// language by a transaction-scoped advisory lock: a waiting plan absorbs the
+// trigger atomically with the signal it must read.
+func insertCoalescedPlan(ctx context.Context, tx pgx.Tx, owner, language string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, owner+":"+language); err != nil {
+		return fmt.Errorf("serialize study planning trigger: %w", err)
+	}
+	var waiting bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM river_job
+		 WHERE kind = $1 AND state::text = ANY($2::text[])
+		   AND args->>'owner_id' = $3 AND args->>'language' = $4)`,
+		(PlanPreparationArgs{}).Kind(), waitingPlanStates, owner, language).Scan(&waiting); err != nil {
+		return fmt.Errorf("check for a waiting study plan: %w", err)
+	}
+	if waiting {
+		return nil
+	}
+	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger())
 }
 
 func enqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language, trigger string) error {

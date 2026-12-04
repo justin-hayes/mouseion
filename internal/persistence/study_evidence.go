@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -19,7 +18,7 @@ import (
 // spec #3261).
 func (s *PostgresStore) StudyEvidence(ctx context.Context, owner, language string) (domain.StudyEvidenceFacts, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	facts := domain.StudyEvidenceFacts{Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{}}
+	facts := domain.StudyEvidenceFacts{Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{}, Forms: domain.StudyEvidenceForms{}}
 	for _, read := range []func(context.Context, *domain.StudyEvidenceFacts, string, string) error{
 		s.addStudyEvidenceEncounters,
 		s.addStudyEvidenceLookups,
@@ -79,37 +78,15 @@ func (s *PostgresStore) addStudyEvidenceEncounters(ctx context.Context, facts *d
 // current analysis, with the occurrence's written surface and the Lookup's own
 // time.
 func (s *PostgresStore) addStudyEvidenceLookups(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
-	rows, err := sqlcgen.New(s.pool).ListResolvedLookupOccurrences(ctx, sqlcgen.ListResolvedLookupOccurrencesParams{Owner: owner, Language: language})
-	if err != nil {
-		return fmt.Errorf("read the learner's resolved Lookups: %w", err)
-	}
-	structures := make(map[string]domain.SnapshotStructure)
-	for _, row := range rows {
-		structure, loaded := structures[row.BookID]
-		if !loaded {
-			structure, err = bookLookupStructure(ctx, s.pool, owner, row.BookID)
-			if err != nil {
-				return err
-			}
-			structures[row.BookID] = structure
-		}
-		identity := lookupIdentity(structure, lookupOccurrence{
-			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
-			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
-			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma,
-			Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
-		})
-		if identity == nil || identity.Language != language {
-			continue
-		}
+	return forEachResolvedLookup(ctx, s.pool, owner, language, func(row sqlcgen.ListResolvedLookupOccurrencesRow, identity domain.LookupIdentity) error {
 		facts.Events = append(facts.Events, domain.StudyEvidenceEvent{
 			Identity: domain.WordItem(identity.Language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator),
 			Kind:     domain.StudyEvidenceLookup,
 			At:       row.LookedUpAt,
 			Surface:  row.Surface,
 		})
-	}
-	return nil
+		return nil
+	})
 }
 
 // addStudyEvidenceReviews adds each word's graded reviews, with the scheduling
@@ -132,7 +109,7 @@ func (s *PostgresStore) addStudyEvidenceReviews(ctx context.Context, facts *doma
 		history := facts.Histories[item]
 		history.Reviews = append(history.Reviews, domain.StudyEvidenceReview{At: row.ReviewedAt, After: after})
 		facts.Histories[item] = history
-		facts.Forms = appendStudyEvidenceForm(facts.Forms, row.TargetWord, row.ReviewedAt)
+		facts.Forms.Add(item, row.TargetWord, row.ReviewedAt)
 	}
 	return nil
 }
@@ -152,20 +129,25 @@ func (s *PostgresStore) addStudyEvidenceAlreadyKnown(ctx context.Context, facts 
 		history := facts.Histories[item]
 		history.AlreadyKnown = append(history.AlreadyKnown, domain.StudyEvidenceAlreadyKnown{At: row.AnsweredAt})
 		facts.Histories[item] = history
-		facts.Forms = appendStudyEvidenceForm(facts.Forms, row.TargetWord, row.AnsweredAt)
+		facts.Forms.Add(item, row.TargetWord, row.AnsweredAt)
 	}
 	return nil
 }
 
 // addStudyEvidenceFluencyForms adds the form of every responded Fluency context,
-// with the time the learner answered it.
+// with the time the learner answered it. A form belongs to the word whose
+// context showed it.
 func (s *PostgresStore) addStudyEvidenceFluencyForms(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
 	rows, err := sqlcgen.New(s.pool).ListStudyEvidenceFluencyForms(ctx, sqlcgen.ListStudyEvidenceFluencyFormsParams{Owner: owner, Language: language})
 	if err != nil {
 		return fmt.Errorf("read the responded Fluency forms: %w", err)
 	}
 	for _, row := range rows {
-		facts.Forms = appendStudyEvidenceForm(facts.Forms, row.Surface, row.RespondedAt)
+		item := studyEvidenceItem(row.ItemKind, row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
+		if item.ItemKind != domain.StudyItemWord {
+			continue
+		}
+		facts.Forms.Add(item, row.Surface, row.RespondedAt)
 	}
 	return nil
 }
@@ -176,12 +158,4 @@ func studyEvidenceItem(kind, language, canonicalLemma, upos, lexicalDiscriminato
 		ItemKind: studyItemKind(kind), Language: language, CanonicalLemma: canonicalLemma,
 		UPOS: upos, LexicalDiscriminator: lexicalDiscriminator,
 	}
-}
-
-// appendStudyEvidenceForm records a non-empty form Study showed.
-func appendStudyEvidenceForm(forms []domain.StudyEvidenceForm, surface string, shownAt time.Time) []domain.StudyEvidenceForm {
-	if surface == "" {
-		return forms
-	}
-	return append(forms, domain.StudyEvidenceForm{Surface: surface, ShownAt: shownAt})
 }
