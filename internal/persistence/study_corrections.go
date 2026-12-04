@@ -225,10 +225,13 @@ func effectiveStudyDiscriminator(occurrence domain.ConcordanceResultOccurrence, 
 // the current analysis does not hold has no entry.
 type StudyMaterialSentence struct {
 	Source, Current domain.StudyOccurrenceRef
-	CurrentSentence string
-	EffectiveLemma  string
-	UPOS            string
-	Excluded        bool
+	// CurrentBookStartOffset is where the current occurrence sits in its Book's
+	// reading order, to test it against a Started Book's unread part.
+	CurrentBookStartOffset int64
+	CurrentSentence        string
+	EffectiveLemma         string
+	UPOS                   string
+	Excluded               bool
 }
 
 // ListStudyMaterialSentences reads every current ready Study material record of
@@ -254,11 +257,29 @@ func (s *PostgresStore) ListStudyMaterialSentences(ctx context.Context, owner, l
 				SentenceOrdinal: row.CurrentSentenceOrdinal, TokenOrdinal: row.CurrentTokenOrdinal,
 				UnitID: row.CurrentUnitID, StartOffset: row.CurrentStartOffset, EndOffset: row.CurrentEndOffset,
 			},
-			CurrentSentence: row.CurrentSentenceText,
-			EffectiveLemma:  row.EffectiveLemma,
-			UPOS:            row.Upos,
-			Excluded:        row.Excluded,
+			CurrentBookStartOffset: row.CurrentBookStartOffset,
+			CurrentSentence:        row.CurrentSentenceText,
+			EffectiveLemma:         row.EffectiveLemma,
+			UPOS:                   row.Upos,
+			Excluded:               row.Excluded,
 		}
+	}
+	return result, nil
+}
+
+// ListStudyMaterialPositions reads where each current ready Study material's
+// introducing occurrence now sits in its Book's reading order, by material ID,
+// so the page can keep material prepared before its Book was Started out of the
+// unread part (spec #3261). It is one set-based read, never one per word.
+func (s *PostgresStore) ListStudyMaterialPositions(ctx context.Context, owner, language string) (map[string]domain.StudyMaterialPosition, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	rows, err := sqlcgen.New(s.pool).ListStudyMaterialCurrentSentences(ctx, sqlcgen.ListStudyMaterialCurrentSentencesParams{Owner: owner, Language: language})
+	if err != nil {
+		return nil, fmt.Errorf("list study material positions: %w", err)
+	}
+	result := make(map[string]domain.StudyMaterialPosition, len(rows))
+	for _, row := range rows {
+		result[row.MaterialID] = domain.StudyMaterialPosition{BookID: row.BookID, BookStartOffset: row.CurrentBookStartOffset}
 	}
 	return result, nil
 }

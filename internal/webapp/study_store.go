@@ -25,6 +25,10 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// language-wide resolved Lookup counts, the Current reading's upcoming counts
 	// and every Started Book's unread start.
 	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
+	// StudyUnreadParts is where every Started Book's unread part starts, so
+	// material prepared before a Book was Started is not offered from text the
+	// learner has not read (spec #3261).
+	StudyUnreadParts(ctx context.Context, owner, language string) ([]domain.StudyUnreadPart, error)
 	// StudyBoostItems lists the items on the language's active Boosts, done ones
 	// included, so a card introduced from a Boost shows no New-word reason.
 	StudyBoostItems(ctx context.Context, owner, language string) ([]domain.StudyItem, error)
@@ -80,6 +84,15 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	StudyDiscardStore
 	StudyDiscardUndoStore
 	StudyEvidenceStore
+	StudyMaterialPlacementStore
+}
+
+// StudyMaterialPlacementStore is where each current ready material's
+// introducing occurrence sits in its Book's reading order, so the page can keep
+// material prepared before its Book was Started out of the unread part (spec
+// #3261).
+type StudyMaterialPlacementStore interface {
+	ListStudyMaterialPositions(ctx context.Context, owner, language string) (map[string]domain.StudyMaterialPosition, error)
 }
 
 // StudyEvidenceStore is the Study evidence page's language-wide read: every

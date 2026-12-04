@@ -67,6 +67,27 @@ type StudyUnreadPart struct {
 	StartBookOffset int64
 }
 
+// StudyMaterialPosition is where a current Study material's introducing
+// occurrence sits in its Book's reading order, so Study can keep it out of a
+// Started Book's unread part (spec #3261).
+type StudyMaterialPosition struct {
+	BookID string
+	// BookStartOffset is the occurrence's Book-absolute offset.
+	BookStartOffset int64
+}
+
+// UnreadStudyOffset reports whether an offset in a Book lies at or after the
+// Book's unread-part start. A Book absent from the parts is unrestricted: On
+// hold, Read and To Read Books are unaffected (spec #3261).
+func UnreadStudyOffset(unread []StudyUnreadPart, bookID string, offset int64) bool {
+	for _, part := range unread {
+		if part.BookID == bookID && offset >= part.StartBookOffset {
+			return true
+		}
+	}
+	return false
+}
+
 // StudyBookUpcoming is one Started Book's upcoming word counts and its Last
 // read, the facts tier 3 ranks and names a word by (spec #3261).
 type StudyBookUpcoming struct {

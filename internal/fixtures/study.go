@@ -97,6 +97,12 @@ func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.Stu
 	return domain.StudyReadingSignals{}, nil
 }
 
+// StudyUnreadParts is empty in the fixture store: its canned Reading state
+// carries no Device position or anchors, so no Book has an unread part.
+func (s *Store) StudyUnreadParts(context.Context, string, string) ([]domain.StudyUnreadPart, error) {
+	return nil, nil
+}
+
 // ListStudyCandidatesAmong is ListStudyCandidates for the given identities only.
 func (s *Store) ListStudyCandidatesAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error) {
 	all, err := s.ListStudyCandidates(ctx, owner, language)
@@ -194,6 +200,12 @@ func (s *Store) ListCurrentStudyMaterial(_ context.Context, owner, language stri
 		}
 	}
 	return material, nil
+}
+
+// ListStudyMaterialPositions is empty in the fixture store: it stores no token
+// offsets, so no canned material is ever inside an unread part.
+func (s *Store) ListStudyMaterialPositions(context.Context, string, string) (map[string]domain.StudyMaterialPosition, error) {
+	return map[string]domain.StudyMaterialPosition{}, nil
 }
 
 // GetStudyMaterial returns one Study material record.
