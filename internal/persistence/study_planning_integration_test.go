@@ -172,6 +172,17 @@ func TestLookupsForALinkedBookQueueStudyPlanning(t *testing.T) {
 		require.Equal(t, 1, receipt.Accepted)
 		assert.Empty(t, f.calls)
 	})
+	t.Run("a Book that is not Started still queues its language", func(t *testing.T) {
+		t.Parallel()
+		f := newStudyPlanningFixture(t)
+		f.capture(t)
+		f.linkBook(t, "", planningDigest)
+		f.setStatus(t, planningDigest, domain.BookStatusAbandoned)
+
+		receipt := f.lookUp(t, planningDigest, "haus")
+		require.Equal(t, 1, receipt.Accepted)
+		assert.Equal(t, []string{"de"}, f.calls, "Lookups need only a Book in a study language")
+	})
 	t.Run("a duplicate-only batch queues nothing", func(t *testing.T) {
 		t.Parallel()
 		f := newStudyPlanningFixture(t)
