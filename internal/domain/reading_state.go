@@ -97,8 +97,9 @@ type CurrentReadingProjection struct {
 	Language string
 	BookID   string
 	// ReadingSince is the Book's Reading since date as YYYY-MM-DD: the earliest
-	// qualifying Reading day in a tier-1 Book's run, or the run's first Reading
-	// day for a stand-in.
+	// qualifying Reading day in a tier-1 Book's run, the run's first Reading day
+	// for a tier-2 stand-in, or the run-starting report's status date for a
+	// tier-3 Book.
 	ReadingSince string
 }
 
@@ -110,10 +111,11 @@ type ReadingProjection struct {
 }
 
 // ProjectReadingState works out each Book's bucket and each study language's
-// Current reading from the stored facts (ADR 0153, ADR 0155 §2). A qualifying
-// Reading day wins first; while none qualifies, the most recently read Started
-// Book stands in. It reads no stored state itself, and the order the facts
-// arrive in does not change the result.
+// Current reading from the stored facts (ADR 0153, ADR 0155 §2). The tiers
+// apply in order: a qualifying Reading day wins first, then the most recently
+// read Started Book, then the most recently reported Started Book. It reads no
+// stored state itself, and the order the facts arrive in does not change the
+// result.
 func ProjectReadingState(facts ReadingFacts) ReadingProjection {
 	projection := ReadingProjection{
 		Books:   make([]BookReadingBucket, 0, len(facts.Books)),
@@ -136,7 +138,9 @@ func ProjectReadingState(facts ReadingFacts) ReadingProjection {
 		} else if since, latestEnd, ok := readingRunStandIn(book.Spans, runStart); ok {
 			candidate = currentReadingCandidate{bookID: book.BookID, tier: 2, since: since, latestEnd: latestEnd}
 		} else {
-			continue
+			// No Page visit in the run, so the run-starting report's status date
+			// is both the tier-3 date and its Reading since.
+			candidate = currentReadingCandidate{bookID: book.BookID, tier: 3, since: runStart}
 		}
 		if existing, ok := candidates[book.Language]; !ok || candidate.leads(existing) {
 			candidates[book.Language] = candidate
@@ -391,7 +395,8 @@ func readingRunStandIn(spans []ReadingDaySpan, runStart string) (since string, l
 
 // currentReadingCandidate is a Started Book in the running for its language's
 // Current reading. A lower tier wins over a higher one: tier 1 has a qualifying
-// Reading day, tier 2 is a stand-in with a Page visit in its current run.
+// Reading day, tier 2 is a stand-in with a Page visit in its current run, and
+// tier 3 has no Page visit there but a Reading report that started it.
 type currentReadingCandidate struct {
 	bookID string
 	tier   int
@@ -405,12 +410,14 @@ type currentReadingCandidate struct {
 // leads reports whether c wins the Current reading over other: a lower tier
 // first, then the tier's rule (the latest qualifying day, that day's larger
 // Reading time, then that day's latest visit end for tier 1; the latest Page
-// visit end for tier 2). Remaining ties fall to the Book identifier.
+// visit end for tier 2; the latest run-starting report's status date for tier
+// 3). Remaining ties fall to the Book identifier.
 func (c currentReadingCandidate) leads(other currentReadingCandidate) bool {
 	if c.tier != other.tier {
 		return c.tier < other.tier
 	}
-	if c.tier == 1 {
+	switch c.tier {
+	case 1:
 		if c.days.latest != other.days.latest {
 			return c.days.latest > other.days.latest
 		}
@@ -420,8 +427,14 @@ func (c currentReadingCandidate) leads(other currentReadingCandidate) bool {
 		if !c.days.latestEnd.Equal(other.days.latestEnd) {
 			return c.days.latestEnd.After(other.days.latestEnd)
 		}
-	} else if !c.latestEnd.Equal(other.latestEnd) {
-		return c.latestEnd.After(other.latestEnd)
+	case 2:
+		if !c.latestEnd.Equal(other.latestEnd) {
+			return c.latestEnd.After(other.latestEnd)
+		}
+	default:
+		if c.since != other.since {
+			return c.since > other.since
+		}
 	}
 	return c.bookID < other.bookID
 }

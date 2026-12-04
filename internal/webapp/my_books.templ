@@ -332,7 +332,10 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		if browse.Onboarding != nil {
 			@OnboardingChecklist(*browse.Onboarding)
 		}
-		if browse.CurrentReading != nil {
+		// The empty Current reading state appears only when the language has
+		// Books but none is Started; a language with no Books keeps its own
+		// empty state.
+		if browse.CurrentReading != nil || (browse.Language != "" && browse.ScopeTotal > 0) {
 			@CurrentReadingSection(browse.CurrentReading, csrf, "", "", "")
 		}
 		if browse.Onboarding == nil && len(books) == 0 && (!browse.Enabled || (browse.AllCount == 0 && browse.Language != "")) {

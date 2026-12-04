@@ -18,7 +18,7 @@ var fixtureCoverPNG = []byte{137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 7
 
 func fixtureCover(bookID string) domain.BookCover {
 	switch bookID {
-	case BookID, SourceID, routeMatchBookID, ItalianGoalBookID, StandInBookID:
+	case BookID, SourceID, routeMatchBookID, ItalianGoalBookID, StandInBookID, ReportedBookID:
 		return domain.BookCover{State: domain.BookCoverAvailable, Width: 600, Height: 900}
 	case "fixture-failed", routeTieBBookID:
 		return domain.BookCover{State: domain.BookCoverPending}

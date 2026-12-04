@@ -35,7 +35,7 @@ func TestCurrentReadingSectionRendersEmptyStateAndLiveFeedback(t *testing.T) {
 		`role="status"`,
 		"current reading cleared.",
 		"No current Book yet",
-		"Read a Book in Reading on your Device for five minutes to make it the Current reading.",
+		"Read a Book in Reading on your Device to make it the Current reading.",
 	} {
 		assert.Contains(t, html, want, "Goal section missing %q: %s", want, html)
 	}
@@ -226,6 +226,57 @@ func TestReadingPageShowsAStandInCurrentReading(t *testing.T) {
 	} {
 		assert.Contains(t, body, want, "stand-in hero missing %q: %s", want, body)
 	}
+}
+
+func TestReadingPageShowsAReportedCurrentReading(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
+		services.AnalysisInsights = fixtures.Insights{}
+	})
+	store.SeedReadingReported(fixtures.OwnerID)
+
+	page := performReadingRequest(t, h, http.MethodGet, "/el/reading", nil, cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, `id="journey-book-`+fixtures.ReportedBookID+`"`, "the reported Book is the hero: %s", body)
+	for _, want := range []string{
+		"Currently reading",
+		"Ένα δηλωμένο βιβλίο",
+		"January 5, 2026",
+		"How much of this book you can read",
+		"data-comprehension-mature",
+		`class="book-cover-media__image"`,
+		"Book details",
+		"Boost",
+		"Reading position",
+	} {
+		assert.Contains(t, body, want, "reported hero missing %q: %s", want, body)
+	}
+}
+
+func TestReadingPageShowsTheEmptyStateOnlyWithoutAStartedBook(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, store := readingFixtureSession(t)
+	ctx := context.Background()
+	books, err := store.ListMyBooksWithEvidence(ctx, fixtures.OwnerID)
+	require.NoError(t, err)
+	for _, book := range books {
+		if book.Book.LanguageTag == "de" && book.WorkflowBucket() == domain.MyBookBucketStarted {
+			require.NoError(t, store.RemoveBookFromMyBooks(ctx, fixtures.OwnerID, book.Book.ID))
+		}
+	}
+
+	page := performReadingRequest(t, h, http.MethodGet, "/de/reading", nil, cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, "No current Book yet", "a language with Books but no Started Book shows the empty Current reading state: %s", body)
+	assert.Contains(t, body, "Read a Book in Reading on your Device to make it the Current reading.")
+	assert.NotContains(t, body, "five minutes")
+	assert.NotContains(t, body, `class="current-hero"`)
+
+	empty := performReadingRequest(t, h, http.MethodGet, "/fr/reading", nil, cookies)
+	require.Equal(t, http.StatusOK, empty.Code)
+	assert.NotContains(t, empty.Body.String(), "No current Book yet", "a language with no Book keeps its own empty state")
 }
 
 func TestReadingPageReservesNothingAndOffersNoDeck(t *testing.T) {

@@ -40,7 +40,7 @@ func requireNoCurrent(t *testing.T, h Harness) {
 
 func lifecycleScenarios() []Scenario {
 	return []Scenario{{
-		Name: "an opening makes a Book Started, and a qualifying day makes it current",
+		Name: "an opening makes a Book Started and current, and a qualifying day keeps it current",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID, device := linkedReadingBook(t, h)
@@ -48,7 +48,7 @@ func lifecycleScenarios() []Scenario {
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
 
 			assert.Equal(t, domain.MyBookBucketStarted, requireDetail(t, h, owner, bookID).WorkflowBucket())
-			requireNoCurrent(t, h)
+			requireCurrent(t, h, bookID)
 
 			recordReadingVisits(t, h, owner, device, kosyncDigest, at.Add(time.Hour))
 			requireCurrent(t, h, bookID)
