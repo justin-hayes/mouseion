@@ -22,15 +22,43 @@ func (s *PostgresStore) StudyEvidence(ctx context.Context, owner, language strin
 	for _, read := range []func(context.Context, *domain.StudyEvidenceFacts, string, string) error{
 		s.addStudyEvidenceEncounters,
 		s.addStudyEvidenceLookups,
-		s.addStudyEvidenceReviews,
-		s.addStudyEvidenceAlreadyKnown,
-		s.addStudyEvidenceFluencyForms,
+		s.addStudyEvidenceForms,
 	} {
 		if err := read(ctx, &facts, owner, language); err != nil {
 			return domain.StudyEvidenceFacts{}, err
 		}
 	}
 	return facts, nil
+}
+
+// addStudyEvidenceForms adds every stored form Study has shown: graded
+// reviews, Already-known answers, responded Fluency contexts and used Review
+// contexts. The evidence page and Review-context preparation share it so their
+// idea of a shown form agrees (ADR 0157 §4).
+func (s *PostgresStore) addStudyEvidenceForms(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
+	for _, read := range []func(context.Context, *domain.StudyEvidenceFacts, string, string) error{
+		s.addStudyEvidenceReviews,
+		s.addStudyEvidenceAlreadyKnown,
+		s.addStudyEvidenceFluencyForms,
+		s.addStudyEvidenceReviewContexts,
+	} {
+		if err := read(ctx, facts, owner, language); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// StudyEvidenceForms is the forms Study has shown the learner in a language,
+// built from the same sources as the evidence page. Review-context preparation
+// reads it so the ranking counts a used Review context as shown.
+func (s *PostgresStore) StudyEvidenceForms(ctx context.Context, owner, language string) (domain.StudyEvidenceForms, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	facts := domain.StudyEvidenceFacts{Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{}, Forms: domain.StudyEvidenceForms{}}
+	if err := s.addStudyEvidenceForms(ctx, &facts, owner, language); err != nil {
+		return nil, err
+	}
+	return facts.Forms, nil
 }
 
 // addStudyEvidenceEncounters derives every Encounter of the language from the
@@ -344,6 +372,24 @@ func (s *PostgresStore) addStudyEvidenceFluencyForms(ctx context.Context, facts 
 			continue
 		}
 		facts.Forms.Add(item, row.Surface, row.RespondedAt)
+	}
+	return nil
+}
+
+// addStudyEvidenceReviewContexts adds the form of every used Review context,
+// with the time the learner reviewed it. A form belongs to the word whose
+// context showed it.
+func (s *PostgresStore) addStudyEvidenceReviewContexts(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
+	rows, err := sqlcgen.New(s.pool).ListStudyEvidenceReviewContexts(ctx, sqlcgen.ListStudyEvidenceReviewContextsParams{Owner: owner, Language: language})
+	if err != nil {
+		return fmt.Errorf("read the used Review context forms: %w", err)
+	}
+	for _, row := range rows {
+		item := studyEvidenceItem(row.ItemKind, row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
+		if item.ItemKind != domain.StudyItemWord {
+			continue
+		}
+		facts.Forms.Add(item, row.Surface, row.ReviewedAt)
 	}
 	return nil
 }

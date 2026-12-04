@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -18,6 +19,27 @@ type reviewContextFakeStore struct {
 	*fluencyFakeStore
 	contexts []domain.ReviewContext
 	recorded []domain.ReviewContextRecord
+	// metForms are the forms the learner met in reading, by identity.
+	metForms map[domain.LookupIdentity]domain.ReviewContextFormTimes
+	// shownForms are the forms Study has shown, by word.
+	shownForms domain.StudyEvidenceForms
+}
+
+func (s *reviewContextFakeStore) IdentityEncounterForms(_ context.Context, _ string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.ReviewContextFormTimes, error) {
+	met := map[domain.LookupIdentity]domain.ReviewContextFormTimes{}
+	for _, identity := range identities {
+		if forms, ok := s.metForms[identity]; ok {
+			met[identity] = forms
+		}
+	}
+	return met, nil
+}
+
+func (s *reviewContextFakeStore) StudyEvidenceForms(context.Context, string, string) (domain.StudyEvidenceForms, error) {
+	if s.shownForms == nil {
+		return domain.StudyEvidenceForms{}, nil
+	}
+	return s.shownForms, nil
 }
 
 func (s *reviewContextFakeStore) ListStudyReviewContexts(_ context.Context, _, _, progressID string) ([]domain.ReviewContext, error) {
@@ -153,4 +175,35 @@ func TestReviewContextWorkerRecordsAnotherSentenceInTheSameForm(t *testing.T) {
 	require.Len(t, store.recorded, 1)
 	assert.Equal(t, 4, store.recorded[0].RankingStep, "the same form is step 4")
 	assert.NotEqual(t, store.material.Sentence, enricher.requests[0].ExampleSentence)
+}
+
+func TestReviewContextWorkerPrefersAFormMetInReading(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.addOccurrence(2, "hausa", nominative())
+	store.addOccurrence(3, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
+	store.metForms = map[domain.LookupIdentity]domain.ReviewContextFormTimes{
+		encounterIdentityOf(store.progress.StudyItem): {"haeuser": time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)},
+	}
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, enricher.requests, 1)
+	assert.Equal(t, "haeuser", enricher.requests[0].TargetWord, "a met form Study has not shown is asked about first")
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, 1, store.recorded[0].RankingStep, "a met, unshown form is step 1")
+}
+
+func TestReviewContextWorkerTreatsAShownMetFormAsAnyOtherForm(t *testing.T) {
+	worker, store, _ := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
+	metAt := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	store.metForms = map[domain.LookupIdentity]domain.ReviewContextFormTimes{
+		encounterIdentityOf(store.progress.StudyItem): {"haeuser": metAt},
+	}
+	store.shownForms = domain.StudyEvidenceForms{
+		store.progress.StudyItem: {"haeuser": metAt.Add(-time.Hour)},
+	}
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, 3, store.recorded[0].RankingStep, "a met form Study has shown is no longer step 1")
 }

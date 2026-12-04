@@ -45,6 +45,26 @@ SELECT COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface,
  WHERE r.owner_id = sqlc.arg('owner')::uuid AND p.language = sqlc.arg('language')::text
  ORDER BY r.responded_at, r.created_at, r.id;
 
+-- name: ListStudyEvidenceReviewContexts :many
+-- Every form a used Review context showed the learner: a graded review whose
+-- context kind is review-context contributes that context's written form,
+-- falling back to its target word when the form was not recorded, at the review
+-- time. A form belongs to the word whose context showed it.
+SELECT COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface,
+       l.reviewed_at,
+       p.item_kind::text AS item_kind,
+       p.language::text AS language,
+       p.canonical_lemma::text AS canonical_lemma,
+       p.upos::text AS upos,
+       COALESCE(p.lexical_discriminator, '')::text AS lexical_discriminator
+  FROM study_review_log l
+  JOIN study_review_context c ON c.owner_id = l.owner_id AND c.id = l.review_context_id
+  JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
+ WHERE l.owner_id = sqlc.arg('owner')::uuid
+   AND l.context_kind = 'review-context'
+   AND p.language = sqlc.arg('language')::text
+ ORDER BY l.reviewed_at, l.created_at, l.id;
+
 -- name: ListStudyEvidenceReadBooks :many
 -- The Books that have a linked Read span in their current analysis, so the
 -- evidence page only reads Books the learner has actually read. The token read
