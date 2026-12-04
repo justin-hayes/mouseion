@@ -158,7 +158,7 @@ func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
 	assert.Equal(t, "de", active, "Add does not change the active study language")
 
 	// Ancient Greek joins the study languages while German stays active.
-	libraryAfterAdd := perform(t, h, "GET", "/reading", nil, cookies)
+	libraryAfterAdd := perform(t, h, "GET", "/de/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, libraryAfterAdd.Code)
 	assert.Contains(t, libraryAfterAdd.Body.String(), "Ancient Greek")
 	assert.Contains(t, libraryAfterAdd.Body.String(), "German")

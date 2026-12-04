@@ -285,15 +285,25 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 		} else if browse.Total == 0 {
 			<p { myBooksResultAnnouncementAttributes()... }>
 				if browse.TextNoMatch {
-					No Books in { myBooksLanguageName(browse) } match “{ browse.Query }”.
+					if browse.Language != "" {
+						No Books in { myBooksLanguageName(browse) } match “{ browse.Query }”.
+					} else {
+						No Books match “{ browse.Query }”.
+					}
 					<a data-reading-enhanced data-focus-results="true" href={ templ.SafeURL(myBooksClearSearchURL(browse)) } hx-get={ myBooksClearSearchURL(browse) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false">Clear search</a>
 				} else if browse.Language != "" {
 					No Books in Reading in { myBooksLanguageName(browse) }. <a href="/catalogs">Find a Book in the Catalog</a>.
+				} else {
+					No Books in Reading. <a href="/catalogs">Find a Book in the Catalog</a>.
 				}
 			</p>
 		} else if browse.Filter == myBooksFilterPreparing && myBooksListedCount(sections) == 0 {
 			<p { myBooksResultAnnouncementAttributes()... }>
-				No Books in { myBooksLanguageName(browse) } are being prepared.
+				if browse.Language != "" {
+					No Books in { myBooksLanguageName(browse) } are being prepared.
+				} else {
+					No Books in Reading are being prepared.
+				}
 				if browse.Query != "" {
 					<a data-reading-enhanced data-focus-results="true" href={ templ.SafeURL(myBooksClearSearchURL(browse)) }>Clear search</a>
 				}
@@ -334,6 +344,8 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 				<h1 id="library-page-title">Reading</h1>
 				if browse.Language != "" {
 					<p class="library-language-context">{ myBooksLanguageName(browse) } collection</p>
+				} else if meta := myBooksMastheadMeta(browse); meta != "" {
+					<p class="library-language-context">{ meta }</p>
 				}
 			</section>
 		}
@@ -346,29 +358,18 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		if browse.Onboarding != nil {
 			@OnboardingChecklist(*browse.Onboarding)
 		}
-		// The empty Current reading state appears only when the language has
-		// Books but none is Started; a language with no Books keeps its own
-		// empty state, and the onboarding checklist takes the empty state's
-		// place.
-		if browse.Onboarding == nil && (browse.CurrentReading != nil || (browse.Language != "" && browse.ScopeTotal > 0)) {
+		// The empty Current reading state appears when the page has Books but
+		// none is Started; a page with no Books keeps its own empty state, and
+		// the onboarding checklist takes the empty state's place.
+		if browse.Onboarding == nil && (browse.CurrentReading != nil || browse.ScopeTotal > 0) {
 			@CurrentReadingSection(browse.CurrentReading, csrf, "", "", "")
 		}
-		if browse.Onboarding == nil && len(books) == 0 && (!browse.Enabled || (browse.AllCount == 0 && browse.Language != "")) {
+		if browse.Onboarding == nil && len(books) == 0 && (!browse.Enabled || browse.AllCount == 0) {
 			@EmptyStateWithIcon(EmptyIconBook, "Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
 				<a class="button" href="/catalogs">Browse the Catalog</a>
 			}
 		}
-		if browse.Enabled && browse.Language == "" {
-			if browse.AllCount == 0 {
-				if browse.Onboarding == nil {
-					@EmptyStateWithIcon(EmptyIconBook, "Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
-						<a class="button" href="/catalogs">Browse the Catalog</a>
-					}
-				}
-			} else {
-				@EmptyState("Choose a study language", "Choose a language in the shell before browsing its Books.") {}
-			}
-		} else if browse.Enabled && browse.AllCount > 0 {
+		if browse.Enabled && browse.AllCount > 0 {
 			@MyBooksAttention(csrf, browse)
 			@MyBooksUpdatesNotice(browse)
 			<div class="reading-books__head">

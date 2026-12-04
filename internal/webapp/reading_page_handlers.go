@@ -121,8 +121,17 @@ func (h *Handler) annotateBookToReadLanguage(_ context.Context, _, _ string, boo
 	}
 }
 
+// readingCurrentReading is the page's Current reading: the language's own on a
+// per-language page, and the one across all study languages on /reading.
+func (h *Handler) readingCurrentReading(ctx context.Context, owner, language string) (domain.CurrentReading, error) {
+	if language == "" {
+		return h.services.Store.Reading.GetCurrentReadingAcrossLanguages(ctx, owner)
+	}
+	return h.services.Store.Reading.GetCurrentReading(ctx, owner, language)
+}
+
 func (h *Handler) buildReadingView(ctx context.Context, owner, language string) (readingPageView, error) {
-	currentReading, err := h.services.Store.Reading.GetCurrentReading(ctx, owner, language)
+	currentReading, err := h.readingCurrentReading(ctx, owner, language)
 	if err != nil {
 		return readingPageView{}, err
 	}

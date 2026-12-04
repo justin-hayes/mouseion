@@ -39,18 +39,23 @@ type myBooksStatedBook struct {
 	State domain.BookState
 }
 
-// myBooksStates groups the language's Books by state: the counts behind the
-// filter and the attention summary, the Books that need action, and the
-// optional updates.
+// myBooksStates groups the page's Books by state: the counts behind the
+// filter and the attention summary, the Books that need action, the optional
+// updates, and the Started Books the masthead summarises.
 type myBooksStates struct {
 	Counts    domain.BookStateCounts
 	Attention []myBooksStatedBook
 	Updates   []myBooksStatedBook
+	// Started is how many Books in Reading are Started, and
+	// StartedLanguages is how many study languages they span.
+	Started          int
+	StartedLanguages int
 }
 
 // newMyBooksStates classifies every Book at now, keeping the store's order.
 func newMyBooksStates(books []domain.MyBook, now time.Time) myBooksStates {
 	states := myBooksStates{Counts: domain.CountBookStates(books, now)}
+	startedLanguages := map[string]bool{}
 	for _, book := range books {
 		state := domain.ClassifyBookState(book, now)
 		switch {
@@ -59,7 +64,15 @@ func newMyBooksStates(books []domain.MyBook, now time.Time) myBooksStates {
 		case state.Group == domain.BookStateUpdates:
 			states.Updates = append(states.Updates, myBooksStatedBook{Book: book, State: state})
 		}
+		if book.WorkflowBucket() != domain.MyBookBucketStarted {
+			continue
+		}
+		states.Started++
+		if language := myBookStudyLanguage(book); language != "" {
+			startedLanguages[language] = true
+		}
 	}
+	states.StartedLanguages = len(startedLanguages)
 	return states
 }
 

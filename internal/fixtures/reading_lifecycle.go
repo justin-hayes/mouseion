@@ -46,3 +46,22 @@ func (s *Store) GetCurrentReading(_ context.Context, owner, language string) (do
 	}
 	return domain.CurrentReading{}, nil
 }
+
+// GetCurrentReadingAcrossLanguages is the fixture's cross-language Current
+// reading, projected the same way as GetCurrentReading.
+func (s *Store) GetCurrentReadingAcrossLanguages(_ context.Context, owner string) (domain.CurrentReading, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current := s.fixtureReadingProjectionLocked(owner).CurrentAcrossLanguages
+	if current == nil {
+		return domain.CurrentReading{}, nil
+	}
+	since, err := time.Parse(time.DateOnly, current.ReadingSince)
+	if err != nil {
+		since = time.Time{}
+	}
+	return domain.CurrentReading{
+		OwnerID: owner, Language: current.Language, BookID: current.BookID,
+		CreatedAt: since, UpdatedAt: since,
+	}, nil
+}
