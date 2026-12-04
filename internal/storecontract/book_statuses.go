@@ -388,6 +388,7 @@ func bookStatusScenarios() []Scenario {
 			}})
 			before, err := h.Study().ListStudyCandidates(owner, Language)
 			require.NoError(t, err)
+			require.NotEmpty(t, before, "the Book has Study candidates to compare")
 
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
