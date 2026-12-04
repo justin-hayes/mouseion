@@ -245,7 +245,7 @@ func (w *FluencyWorker) wordGate(ctx context.Context, word domain.StudyProgress)
 	policy := cardpolicy.For(word.Language)
 	if policy.SourceEvidence {
 		var ready, wait bool
-		if evidence, ready, wait = w.sourceEvidence(ctx, word, policy); !ready {
+		if evidence, ready, wait = sourceEvidence(ctx, w.Evidence, w.MaySendAgreement, word, policy); !ready {
 			if wait {
 				// A missing dictionary, or one without the source, waits like a
 				// missing provider; it is never an answer.
@@ -306,7 +306,7 @@ func (w *FluencyWorker) assess(ctx context.Context, word domain.StudyProgress, c
 		agreement, err := w.Enricher.EnrichFluencyAgreement(ctx, candidate, word.LearnedMeaning)
 		return fluencyAnswer{FluencyAgreement: agreement}, err
 	}
-	return w.assessSourceEvidence(ctx, word, choice, candidate, evidence)
+	return assessSourceEvidence(ctx, w.Enricher, word, choice, candidate, evidence)
 }
 
 func (w *FluencyWorker) record(ctx context.Context, owner, progressID string, choice sentenceChoice, agreement fluencyAnswer) (bool, error) {
@@ -385,6 +385,13 @@ func (w *FluencyWorker) rankedCandidates(ctx context.Context, owner string, word
 	if err != nil {
 		return nil, false, err
 	}
+	return rankSentenceChoices(introduced, choices), complete, nil
+}
+
+// rankSentenceChoices orders a word's candidate occurrences by the same steps
+// Fluency's form ranking uses: a different form first, then another sentence of
+// a form already chosen.
+func rankSentenceChoices(introduced domain.FluencyForm, choices []sentenceChoice) []sentenceChoice {
 	byKey := make(map[string]sentenceChoice, len(choices))
 	candidates := make([]domain.FluencyCandidate, 0, len(choices))
 	for _, choice := range choices {
@@ -396,11 +403,11 @@ func (w *FluencyWorker) rankedCandidates(ctx context.Context, owner string, word
 		})
 	}
 	ranked := domain.RankFluencyCandidates(introduced, candidates)
-	ordered = make([]sentenceChoice, 0, len(ranked))
+	ordered := make([]sentenceChoice, 0, len(ranked))
 	for _, candidate := range ranked {
 		ordered = append(ordered, byKey[candidate.Key])
 	}
-	return ordered, complete, nil
+	return ordered
 }
 
 // otherOccurrences reads the word's concordance page by page and keeps the

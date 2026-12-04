@@ -86,10 +86,18 @@ type greekStudyHarness struct {
 // on since #2767.
 func newGreekStudyHarness(t *testing.T) *greekStudyHarness {
 	t.Helper()
+	return newGreekStudyHarnessWith(t, false)
+}
+
+// newGreekStudyHarnessWith serves Ancient Greek Study and, when asked, prepares
+// Review contexts through the Evidence-assisted pass.
+func newGreekStudyHarnessWith(t *testing.T, reviewContexts bool) *greekStudyHarness {
+	t.Helper()
 	pin := greekStudyDictionary
 	h := newStudyHarnessWith(t, studyHarnessOptions{
-		capabilities: readyGreek(),
-		dictionary:   greekStudyLexicon{pin: &pin},
+		capabilities:   readyGreek(),
+		dictionary:     greekStudyLexicon{pin: &pin},
+		reviewContexts: reviewContexts,
 		evidence: func(store *persistence.PostgresStore) *study.SourceEvidence {
 			return &study.SourceEvidence{Lexical: greekStudyLexicon{pin: &pin}, Translations: store, MaySend: func(string) error { return nil }}
 		},

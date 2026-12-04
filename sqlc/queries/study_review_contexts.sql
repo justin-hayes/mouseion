@@ -24,6 +24,95 @@ SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
    AND (sqlc.arg('progress')::text = '' OR c.progress_id::text = sqlc.arg('progress')::text)
  ORDER BY c.created_at, c.id;
 
+-- name: ListStudyReviewContextCurrentSentences :many
+-- Every stored context of the owner's words in the study language (or of one
+-- word when progress is not empty), with the token it was stored from, the same
+-- token in the Book's current analysis found by its locator, the sentence
+-- holding it there, and the word's two meaning-change times: when a material
+-- refresh changed the Gloss and when a correction re-introduced the word. A
+-- context whose token the current analysis does not hold has empty current
+-- fields. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+SELECT c.id::text AS context_id,
+       c.progress_id::text AS progress_id,
+       c.agreement,
+       c.sentence AS sentence,
+       c.created_at,
+       COALESCE(p.meaning_refreshed_at, 'epoch'::timestamptz)::timestamptz AS meaning_refreshed_at,
+       COALESCE(p.corrected_at, 'epoch'::timestamptz)::timestamptz AS corrected_at,
+       c.book_id::text AS book_id,
+       c.analysis_run_id::text AS analysis_run_id,
+       c.corpus_id::text AS corpus_id,
+       c.sentence_ordinal,
+       c.token_ordinal,
+       COALESCE(ss.unit_id, '') AS source_unit_id,
+       COALESCE(st.start_offset, 0)::bigint AS source_start_offset,
+       COALESCE(st.end_offset, 0)::bigint AS source_end_offset,
+       COALESCE(cur.analysis_run_id::text, '')::text AS current_analysis_run_id,
+       COALESCE(cur.corpus_id::text, '')::text AS current_corpus_id,
+       COALESCE(cur.sentence_ordinal, -1)::bigint AS current_sentence_ordinal,
+       COALESCE(cur.token_ordinal, -1)::bigint AS current_token_ordinal,
+       COALESCE(cur.unit_id, '') AS current_unit_id,
+       COALESCE(cur.start_offset, 0)::bigint AS current_start_offset,
+       COALESCE(cur.end_offset, 0)::bigint AS current_end_offset,
+       COALESCE(cur.sentence_text, '') AS current_sentence_text
+  FROM study_review_context c
+  JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
+  LEFT JOIN corpus_tokens st ON st.owner_id = c.owner_id AND st.analysis_run_id = c.analysis_run_id
+   AND st.corpus_id = c.corpus_id AND st.sentence_ordinal = c.sentence_ordinal AND st.token_ordinal = c.token_ordinal
+  LEFT JOIN corpus_sentences ss ON ss.owner_id = st.owner_id AND ss.analysis_run_id = st.analysis_run_id
+   AND ss.corpus_id = st.corpus_id AND ss.sentence_ordinal = st.sentence_ordinal
+  LEFT JOIN LATERAL (
+    SELECT ca.analysis_run_id, ca.corpus_id, ct.sentence_ordinal, ct.token_ordinal,
+           cs.unit_id, ct.start_offset, ct.end_offset, cs.sentence_text
+      FROM current_analysis_identity ca
+      JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
+       AND cs.corpus_id = ca.corpus_id AND cs.unit_id = ss.unit_id
+      JOIN corpus_tokens ct ON ct.owner_id = cs.owner_id AND ct.analysis_run_id = cs.analysis_run_id
+       AND ct.corpus_id = cs.corpus_id AND ct.sentence_ordinal = cs.sentence_ordinal
+       AND ct.start_offset = st.start_offset AND ct.end_offset = st.end_offset
+     WHERE ca.owner_id = c.owner_id AND ca.book_id = c.book_id
+     ORDER BY ct.sentence_ordinal, ct.token_ordinal
+     LIMIT 1
+  ) cur ON true
+ WHERE c.owner_id = sqlc.arg('owner')::uuid
+   AND (sqlc.arg('language')::text = '' OR p.language = sqlc.arg('language')::text)
+   AND (sqlc.arg('progress')::text = '' OR c.progress_id::text = sqlc.arg('progress')::text);
+
+-- name: RelocateStudyReviewContext :execrows
+-- Names the occurrence a Review context's unchanged sentence now comes from in
+-- the Book's current analysis. The sentence, Gloss and translation are kept. A
+-- target occurrence the word already has a context for keeps the earlier row.
+UPDATE study_review_context c
+   SET analysis_run_id = sqlc.arg('analysis_run')::uuid, corpus_id = sqlc.arg('corpus')::uuid,
+       sentence_ordinal = sqlc.arg('sentence_ordinal'), token_ordinal = sqlc.arg('token_ordinal')
+ WHERE c.owner_id = sqlc.arg('owner') AND c.id = sqlc.arg('id')::uuid
+   AND NOT EXISTS (SELECT 1 FROM study_review_context other
+                    WHERE other.owner_id = c.owner_id AND other.progress_id = c.progress_id
+                      AND other.analysis_run_id = sqlc.arg('analysis_run')::uuid AND other.corpus_id = sqlc.arg('corpus')::uuid
+                      AND other.sentence_ordinal = sqlc.arg('sentence_ordinal') AND other.token_ordinal = sqlc.arg('token_ordinal')
+                      AND other.id <> c.id);
+
+-- name: UpsertStudyReviewContextScan :exec
+-- Records that a scan of the word found no unassessed Review-context
+-- candidate. A later scan replaces the time; a word that is not the owner's
+-- records nothing.
+INSERT INTO study_review_context_scan (owner_id, progress_id, exhausted_at)
+SELECT p.owner_id, p.id, sqlc.arg('exhausted_at')::timestamptz
+  FROM study_progress p
+ WHERE p.owner_id = sqlc.arg('owner') AND p.id = sqlc.arg('progress')
+ON CONFLICT (owner_id, progress_id) DO UPDATE SET exhausted_at = EXCLUDED.exhausted_at;
+
+-- name: ListStudyReviewContextScans :many
+-- The Review-context scans of the owner's words in the study language, each
+-- with the word's last lapse: its newest "again" review; the Unix epoch means
+-- it never lapsed.
+SELECT s.progress_id::text AS progress_id, s.exhausted_at,
+       COALESCE((SELECT max(l.reviewed_at) FROM study_review_log l
+                  WHERE l.owner_id = s.owner_id AND l.progress_id = s.progress_id AND l.grade = 'again'), 'epoch'::timestamptz)::timestamptz AS last_lapse_at
+  FROM study_review_context_scan s
+  JOIN study_progress p ON p.owner_id = s.owner_id AND p.id = s.progress_id
+ WHERE s.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language');
+
 -- name: InsertStudyReviewContext :one
 -- Stores one assessed occurrence of a word. An occurrence already assessed for
 -- the word returns no row.

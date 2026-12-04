@@ -102,7 +102,7 @@ func (p *studyProvider) Translate(ctx context.Context, request enrichment.Transl
 	if request.RequireIdiomCard {
 		return p.answerIdiom(request)
 	}
-	if request.RequireFluencyAgreement {
+	if request.RequireFluencyAgreement || request.RequireSourceEvidenceFluencyAgreement {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.fluency = append(p.fluency, request)
@@ -228,7 +228,7 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	}
 	study.AddMaterialWorker(workers, store, enricher, evidence, options.idioms)
 	study.AddFluencyWorker(workers, store, enricher, func(string) error { return nil }, nil, nil, options.idioms)
-	study.AddReviewContextWorker(workers, store, enricher, func(string) error { return nil }, options.idioms)
+	study.AddReviewContextWorker(workers, store, enricher, func(string) error { return nil }, evidence, func(string) error { return nil }, options.idioms)
 	client, err := river.NewClient[pgx.Tx](riverpgxv5.New(store.Pool()), &river.Config{
 		Queues: map[string]river.QueueConfig{study.Queue: {MaxWorkers: 2}}, Workers: workers,
 		// A short retry keeps the provider-omission scenario fast.

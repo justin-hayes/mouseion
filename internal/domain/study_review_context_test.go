@@ -60,24 +60,55 @@ func TestReviewContextsNeededKeepsOneAheadWithinTheWindow(t *testing.T) {
 	withContext.Memory.Due = now.Add(2 * time.Hour)
 	usedContext := matureWord("used", StudyStateReview, 21)
 	usedContext.Memory.Due = now.Add(2 * time.Hour)
+	staleContext := matureWord("stale", StudyStateReview, 21)
+	staleContext.Memory.Due = now.Add(2 * time.Hour)
 
-	progress := []StudyProgress{dueSoon, dueTomorrow, dueAfter, held, learning, withContext, usedContext}
+	progress := []StudyProgress{dueSoon, dueTomorrow, dueAfter, held, learning, withContext, usedContext, staleContext}
 	contexts := []ReviewContext{
 		reviewContextFor("ready", false),
 		reviewContextFor("used", true),
+		{ID: "stale-context", ProgressID: "stale", Agreement: FluencyAgrees, Stale: true},
 		{ID: "disagree", ProgressID: "used", Agreement: FluencyDisagrees},
 	}
-	got := ReviewContextsNeeded(progress, contexts, now)
+	got := ReviewContextsNeeded(progress, contexts, nil, time.Time{}, now)
 	ids := make([]string, 0, len(got))
 	for _, item := range got {
 		ids = append(ids, item.ID)
 	}
-	if len(ids) != 3 || ids[0] != "due" || ids[1] != "tomorrow" || ids[2] != "used" {
-		t.Fatalf("ReviewContextsNeeded = %v, want [due tomorrow used]", ids)
+	if len(ids) != 4 || ids[0] != "due" || ids[1] != "tomorrow" || ids[2] != "used" || ids[3] != "stale" {
+		t.Fatalf("ReviewContextsNeeded = %v, want [due tomorrow used stale]", ids)
 	}
 	if got := ReviewContextPreparationWindowEnd(now); !got.Equal(NextStudyDayStart(NextStudyDayStart(now))) {
 		t.Fatalf("ReviewContextPreparationWindowEnd = %v, want two Study-day starts", got)
 	}
+}
+
+func TestReviewContextsNeededSkipsAWordWhoseScanStillExhaustsItsCorpus(t *testing.T) {
+	now := reviewContextNow()
+	word := matureWord("exhausted", StudyStateReview, 21)
+	word.Memory.Due = now.Add(time.Hour)
+	scanned := now.Add(-time.Hour)
+
+	t.Run("a scan newer than the Corpus and the last lapse exhausts it", func(t *testing.T) {
+		scans := []ReviewContextScan{{ProgressID: "exhausted", ExhaustedAt: scanned}}
+		if got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, scanned.Add(-time.Minute), now); len(got) != 0 {
+			t.Fatalf("ReviewContextsNeeded = %v, want none", got)
+		}
+	})
+	t.Run("a Corpus change since the scan makes it scannable again", func(t *testing.T) {
+		scans := []ReviewContextScan{{ProgressID: "exhausted", ExhaustedAt: scanned}}
+		got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, scanned.Add(time.Minute), now)
+		if len(got) != 1 || got[0].ID != "exhausted" {
+			t.Fatalf("ReviewContextsNeeded = %v, want [exhausted]", got)
+		}
+	})
+	t.Run("a lapse since the scan makes it scannable again", func(t *testing.T) {
+		scans := []ReviewContextScan{{ProgressID: "exhausted", ExhaustedAt: scanned, LastLapseAt: scanned.Add(time.Minute)}}
+		got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, scanned.Add(-time.Minute), now)
+		if len(got) != 1 || got[0].ID != "exhausted" {
+			t.Fatalf("ReviewContextsNeeded = %v, want [exhausted]", got)
+		}
+	})
 }
 
 func TestReviewContextRankingStep(t *testing.T) {

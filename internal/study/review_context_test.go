@@ -2,6 +2,7 @@ package study
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -19,6 +20,9 @@ type reviewContextFakeStore struct {
 	*fluencyFakeStore
 	contexts []domain.ReviewContext
 	recorded []domain.ReviewContextRecord
+	// exhausted holds when each Review-context scan that found nothing left to
+	// ask began.
+	exhausted []time.Time
 }
 
 func (s *reviewContextFakeStore) ListStudyReviewContexts(_ context.Context, _, _, progressID string) ([]domain.ReviewContext, error) {
@@ -87,6 +91,11 @@ func (s *reviewContextFakeStore) RecordStudyReviewContext(_ context.Context, _ s
 	return nil
 }
 
+func (s *reviewContextFakeStore) RecordStudyReviewContextExhausted(_ context.Context, _, _ string, scannedAt time.Time) error {
+	s.exhausted = append(s.exhausted, scannedAt)
+	return nil
+}
+
 func newReviewContextFixture() (*ReviewContextWorker, *reviewContextFakeStore, *fluencyFakeEnricher) {
 	inner := &fluencyFakeStore{
 		tokens: map[int64][]analyzer.Token{},
@@ -110,8 +119,9 @@ func reviewContextWork(w *ReviewContextWorker) error {
 }
 
 // fluencyContextForSeed is a still-valid agreeing Fluency context of the
-// fixture's word in the given form.
-func fluencyContextForSeed(ordinal int64, surface, features string) domain.FluencyContext {
+// fixture's word in another form.
+func fluencyContextForSeed(ordinal int64) domain.FluencyContext {
+	surface, features := "haeuser", "Case=Nom|Number=Plur"
 	return domain.FluencyContext{
 		ID: "fluency-1", OwnerID: "owner", ProgressID: "p1",
 		Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
@@ -127,7 +137,7 @@ func fluencyContextForSeed(ordinal int64, surface, features string) domain.Fluen
 
 func TestReviewContextWorkerSeedsAnAgreeingFluencyContext(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
-	seed := fluencyContextForSeed(2, "haeuser", "Case=Nom|Number=Plur")
+	seed := fluencyContextForSeed(2)
 	store.existing = []domain.FluencyContext{seed}
 
 	require.NoError(t, reviewContextWork(worker))
@@ -142,7 +152,7 @@ func TestReviewContextWorkerSeedsAnAgreeingFluencyContext(t *testing.T) {
 
 func TestReviewContextWorkerSeedsAFluencyContextAtMostOnce(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
-	store.existing = []domain.FluencyContext{fluencyContextForSeed(2, "haeuser", "Case=Nom|Number=Plur")}
+	store.existing = []domain.FluencyContext{fluencyContextForSeed(2)}
 
 	require.NoError(t, reviewContextWork(worker))
 	require.Len(t, store.recorded, 1)
@@ -158,25 +168,37 @@ func TestReviewContextWorkerSeedsAFluencyContextAtMostOnce(t *testing.T) {
 func TestReviewContextWorkerSeedsWhenTheProviderGateIsClosed(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	worker.MaySend = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
-	seed := fluencyContextForSeed(2, "haeuser", "Case=Nom|Number=Plur")
+	seed := fluencyContextForSeed(2)
 	store.existing = []domain.FluencyContext{seed}
 
 	require.NoError(t, reviewContextWork(worker))
 	assert.Empty(t, enricher.requests, "a seed needs no provider call")
 	require.Len(t, store.recorded, 1)
 	assert.Equal(t, seed.ID, store.recorded[0].SeededFromFluencyContextID)
+	assert.Empty(t, store.exhausted, "a seed means the word is not exhausted")
 }
 
-func TestReviewContextWorkerDoesNotSeedBehindAnUnseededCandidateWhenTheGateIsClosed(t *testing.T) {
+func TestReviewContextWorkerSeedsWhenTheProviderGateIsClosedWithCandidatesRemaining(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	worker.MaySend = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
-	// The seed is step 4, behind an unassessed different form (step 3).
-	store.existing = []domain.FluencyContext{fluencyContextForSeed(3, "haus", "Case=Nom|Number=Sing")}
-	store.addOccurrence(2, "haeuser", map[string]string{"Case": "Nom", "Number": "Plur"})
+	seed := fluencyContextForSeed(2)
+	store.existing = []domain.FluencyContext{seed}
+	store.addOccurrence(3, "hauses", map[string]string{"Case": "Gen"})
 
 	require.NoError(t, reviewContextWork(worker))
-	assert.Empty(t, enricher.requests, "nothing may be sent")
-	assert.Empty(t, store.recorded, "the seed ranked behind the unassessed candidate is not copied")
+	assert.Empty(t, enricher.requests, "seeding sends nothing")
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, seed.ID, store.recorded[0].SeededFromFluencyContextID, "the seed is taken before the gate and the scan")
+	assert.Empty(t, store.exhausted)
+}
+
+func TestReviewContextWorkerDoesNotRecordExhaustionWhenASeedIsTaken(t *testing.T) {
+	worker, store, _ := newReviewContextFixture()
+	store.existing = []domain.FluencyContext{fluencyContextForSeed(2)}
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, store.recorded, 1)
+	assert.Empty(t, store.exhausted, "the seed takes the place of an exhausted scan")
 }
 
 func TestReviewContextWorkerDoesNotSeedAnInvalidFluencyContext(t *testing.T) {
@@ -211,7 +233,7 @@ func TestReviewContextWorkerDoesNotSeedAnInvalidFluencyContext(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			worker, store, enricher := newReviewContextFixture()
-			seed := fluencyContextForSeed(2, "haeuser", "Case=Nom|Number=Plur")
+			seed := fluencyContextForSeed(2)
 			test.mutate(store, &seed)
 			store.existing = []domain.FluencyContext{seed}
 
@@ -222,22 +244,9 @@ func TestReviewContextWorkerDoesNotSeedAnInvalidFluencyContext(t *testing.T) {
 	}
 }
 
-func TestReviewContextWorkerPrefersAHigherStepUnseededCandidate(t *testing.T) {
-	worker, store, enricher := newReviewContextFixture()
-	// The seed is only another sentence in the introduced form (step 4).
-	store.existing = []domain.FluencyContext{fluencyContextForSeed(3, "haus", "Case=Nom|Number=Sing")}
-	store.addOccurrence(2, "haeuser", map[string]string{"Case": "Nom", "Number": "Plur"})
-
-	require.NoError(t, reviewContextWork(worker))
-	require.Len(t, enricher.requests, 1)
-	assert.Equal(t, "haeuser", enricher.requests[0].TargetWord, "the higher-step unseeded candidate is assessed first")
-	require.Len(t, store.recorded, 1)
-	assert.Empty(t, store.recorded[0].SeededFromFluencyContextID, "the seed ranked behind it is not copied")
-}
-
 func TestReviewContextWorkerSeedsAHigherStepCandidateWithoutACall(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
-	seed := fluencyContextForSeed(3, "haeuser", "Case=Nom|Number=Plur")
+	seed := fluencyContextForSeed(3)
 	store.existing = []domain.FluencyContext{seed}
 	// Only another sentence in the introduced form (step 4) is unassessed.
 	sentence := store.addOccurrence(2, "haus", nominative())
@@ -271,6 +280,21 @@ func TestReviewContextWorkerPreparesOneAheadInRankOrder(t *testing.T) {
 	// provider is not asked again.
 	require.NoError(t, reviewContextWork(worker))
 	assert.Len(t, enricher.requests, 1)
+}
+
+func TestReviewContextWorkerPreparesWhenTheOnlyContextIsStale(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
+	store.contexts = append(store.contexts, domain.ReviewContext{
+		ID: "context-stale", ProgressID: "p1", Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		AnalysisRunID: "run-stale", CorpusID: "corpus-stale", SentenceOrdinal: 9,
+		Sentence: "Ein altes Haus.", Stale: true,
+	})
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, enricher.requests, 1, "a stale context is not ready, so preparation runs")
+	require.Len(t, store.recorded, 1, "a replacement is stored")
+	assert.Equal(t, domain.FluencyAgrees, store.recorded[0].Agreement)
 }
 
 func TestReviewContextWorkerKeepsDisagreeingCandidatesUnshown(t *testing.T) {
@@ -317,6 +341,81 @@ func TestReviewContextWorkerRotatesOnlyMatureWords(t *testing.T) {
 			assert.Empty(t, store.recorded)
 		})
 	}
+}
+
+func TestReviewContextWorkerRecordsAWordWhoseCandidatesAreAllAssessedAsExhausted(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
+	item := store.occurrences[1]
+	store.contexts = []domain.ReviewContext{{ProgressID: "p1", Agreement: domain.FluencyDisagrees, Reason: domain.FluencyReasonUndefendable, AnalysisRunID: item.AnalysisRunID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal}}
+	before := time.Now()
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, enricher.requests)
+	require.Len(t, store.exhausted, 1)
+	assert.False(t, store.exhausted[0].Before(before), "the scan is dated by its start")
+}
+
+func TestReviewContextWorkerRecordsAWordWithNoOtherOccurrenceAsExhausted(t *testing.T) {
+	worker, store, _ := newReviewContextFixture()
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Len(t, store.exhausted, 1)
+}
+
+func TestReviewContextWorkerRecordsExhaustionWithoutARecordedAssessment(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	worker.MaySend = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, enricher.requests)
+	assert.Len(t, store.exhausted, 1, "that nothing is left to ask does not depend on the provider")
+}
+
+func TestReviewContextWorkerDoesNotRecordExhaustionWhileCandidatesRemain(t *testing.T) {
+	worker, store, _ := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
+	worker.MaySend = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, store.exhausted, "an unassessed candidate is left")
+}
+
+func TestReviewContextWorkerDoesNotRecordExhaustionWhenItStopsAtTheAskLimit(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.onePage = true
+	for i := range maxReviewContextAsks + 1 {
+		surface := "haus" + string(rune('a'+i))
+		store.addOccurrence(int64(i+2), surface, map[string]string{"Case": surface})
+		enricher.disagree[surface] = true
+	}
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, enricher.requests, maxReviewContextAsks)
+	assert.Empty(t, store.exhausted, "a candidate is left beyond the ask limit")
+}
+
+func TestReviewContextWorkerDoesNotRecordExhaustionWhenAProviderFailureStopsIt(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
+	enricher.err = errors.New("provider down")
+
+	require.Error(t, reviewContextWork(worker))
+	assert.Empty(t, store.exhausted)
+}
+
+func TestReviewContextWorkerDoesNotRecordExhaustionWhenThePageCapStopsTheRead(t *testing.T) {
+	worker, store, _ := newReviewContextFixture()
+	for i := range maxReviewContextPages + 1 {
+		store.addOccurrence(int64(i+2), "haus"+string(rune('a'+i)), map[string]string{"Case": "x"})
+	}
+	// Every occurrence the capped read can reach is already assessed.
+	for _, item := range store.occurrences[:maxReviewContextPages] {
+		store.contexts = append(store.contexts, domain.ReviewContext{ProgressID: "p1", Agreement: domain.FluencyDisagrees, Reason: domain.FluencyReasonUndefendable, AnalysisRunID: item.AnalysisRunID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal})
+	}
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, store.exhausted, "occurrences remain beyond the page cap")
 }
 
 func TestReviewContextWorkerRecordsAnotherSentenceInTheSameForm(t *testing.T) {
