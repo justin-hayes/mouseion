@@ -72,12 +72,16 @@ func TestMyBooksResolvesItsLanguageFromTheURL(t *testing.T) {
 	assert.Contains(t, again.Body.String(), "Language context")
 	assert.Equal(t, "de", stored())
 
-	// An unprefixed address redirects to the prefixed form; the one-request
-	// ?language= override no longer exists.
+	// The unprefixed address serves the cross-language page directly, and its
+	// ?language= is left for the language filter.
+	for _, path := range []string{"/reading?q=haus", "/reading?language=it", "/reading?language=fr&q=haus"} {
+		cross := getAs(t, h, path, cookies)
+		require.Equal(t, http.StatusOK, cross.Code, path)
+	}
+	assert.Equal(t, "de", stored(), "the cross-language page does not record the Last study language")
+
+	// A prefixed address still resolves or recovers its prefix.
 	redirects := []struct{ name, path, want string }{
-		{"unprefixed", "/reading?q=haus", "/de/reading?q=haus"},
-		{"a valid old language link keeps its language", "/reading?language=it", "/it/reading"},
-		{"an invalid old language link uses the Last study language", "/reading?language=fr&q=haus", "/de/reading?q=haus"},
 		{"an unknown prefix recovers under the Last study language", "/fr/reading?q=haus", "/de/reading?q=haus"},
 		{"a different case is canonical", "/DE/reading", "/de/reading"},
 		{"a locale suffix de-DE", "/de-DE/reading?q=haus", "/de/reading?q=haus"},

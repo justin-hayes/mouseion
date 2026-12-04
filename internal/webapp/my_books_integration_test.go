@@ -220,7 +220,7 @@ func TestMyBooksSearchMatchesAuthorEnglishAndOriginalTitlesButNotATrailingBookNu
 	t.Run("a trailing number is not a Book number", func(t *testing.T) {
 		missing := perform(t, h, http.MethodGet, "/reading?q="+url.QueryEscape("iliad 2"), nil, cookies)
 		require.Equal(t, http.StatusOK, missing.Code)
-		assert.Contains(t, missing.Body.String(), "No Books in Ancient Greek match “iliad 2”.")
+		assert.Contains(t, missing.Body.String(), "No Books match “iliad 2”.")
 	})
 }
 

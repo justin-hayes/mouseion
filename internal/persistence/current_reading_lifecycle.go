@@ -168,6 +168,34 @@ func (s *PostgresStore) GetCurrentReading(ctx context.Context, owner, language s
 	return domain.CurrentReading{}, nil
 }
 
+// GetCurrentReadingAcrossLanguages returns the owner's Current reading across
+// every study language, derived from the reading state projection. No row is
+// the ordinary absent current-reading state. Reading since is carried in
+// CreatedAt as GetCurrentReading carries it.
+func (s *PostgresStore) GetCurrentReadingAcrossLanguages(ctx context.Context, owner string) (domain.CurrentReading, error) {
+	projection, err := s.ReadingProjection(ctx, owner)
+	if err != nil {
+		return domain.CurrentReading{}, err
+	}
+	return currentReadingFromProjection(owner, projection.CurrentAcrossLanguages), nil
+}
+
+// currentReadingFromProjection projects a projection's Current reading as a
+// CurrentReading; a nil projection is the absent reading.
+func currentReadingFromProjection(owner string, current *domain.CurrentReadingProjection) domain.CurrentReading {
+	if current == nil {
+		return domain.CurrentReading{}
+	}
+	since, err := time.Parse(time.DateOnly, current.ReadingSince)
+	if err != nil {
+		since = time.Time{}
+	}
+	return domain.CurrentReading{
+		OwnerID: owner, Language: current.Language, BookID: current.BookID,
+		CreatedAt: since, UpdatedAt: since,
+	}
+}
+
 // lockBookForUpdate locks the owner's Book row for update and reports a missing
 // Book as ErrNotFound. Callers use it to fence the Book before they lock the
 // Current reading or preparation rows that hang off it.

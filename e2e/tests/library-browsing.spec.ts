@@ -331,12 +331,12 @@ test.describe('Reading collection browsing', () => {
     await expect(page.locator('#library-results .library-books').getByText('Der lange Weg nach Hause', { exact: true })).toBeVisible();
   });
 
-  test('navigates to a complete corrected page after enhanced browse redirects', async ({ page }) => {
+  test('keeps a complete page after browse address changes', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/reading');
 
     for (const [requestPath, correctedPath] of [
-      ['/reading?q=Der', '/de/reading?q=Der'],
+      ['/reading?q=Der', '/reading?q=Der'],
       ['/de/reading?page=999', '/de/reading?page=999'],
     ]) {
       await page.goto('/de/reading');
@@ -361,7 +361,7 @@ test.describe('Reading collection browsing', () => {
       await expect(page).toHaveURL(correctedPath);
       await expect(page.locator('#library-results')).toBeVisible();
       await expect(page.locator('#library-results .library-books').getByText('Der lange Weg nach Hause', { exact: true })).toBeVisible();
-      if (correctedPath === '/de/reading?q=Der') {
+      if (correctedPath === '/reading?q=Der') {
         await page.goBack();
         await expect(page).toHaveURL('/de/reading');
         await page.goForward();

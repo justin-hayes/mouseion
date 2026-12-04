@@ -69,6 +69,9 @@ type ReadingStore interface {
 	ResolveBookID(context.Context, string, string) (string, bool, error)
 	ListMyBooksWithEvidence(context.Context, string) ([]domain.MyBook, error)
 	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
+	// GetCurrentReadingAcrossLanguages is the one Current reading across every
+	// study language, for Reading at /reading.
+	GetCurrentReadingAcrossLanguages(context.Context, string) (domain.CurrentReading, error)
 	ListVocabularyBrowsePage(context.Context, string, string, domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error)
 	lemmareview.Store
 }
@@ -341,7 +344,10 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.HandleFunc("POST /onboarding", h.onboard)
 	h.mux.Handle("POST /logout-all", h.user(http.HandlerFunc(h.logoutAll)))
 	h.mux.Handle("GET /{$}", h.user(http.HandlerFunc(h.dashboard)))
-	h.perLanguage(pageKindReading, h.library)
+	// Reading keeps its per-language route and also serves /reading directly
+	// as the cross-language page (ADR 0155 §1).
+	h.perLanguagePrefixedOnly(pageKindReading, h.library)
+	h.mux.Handle("GET /reading", h.user(http.HandlerFunc(h.library)))
 	h.perLanguageRetired(pageKindLegacyLibrary)
 	h.perLanguage(pageKindReadingSwitch, h.switchReadingPage)
 	h.perLanguagePrefixedOnly(pageKindStudy, h.study)

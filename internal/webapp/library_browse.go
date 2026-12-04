@@ -578,6 +578,21 @@ func myBooksLanguageName(browse MyBooksBrowseState) string {
 	return browse.Language
 }
 
+// myBooksMastheadMeta is the cross-language Reading page's subtitle: how many
+// study languages the Started Books span and how many of them are Started.
+// The languages part is left out for one language, and the line is empty
+// without a Started Book (ADR 0155 §2).
+func myBooksMastheadMeta(browse MyBooksBrowseState) string {
+	if browse.States.Started == 0 {
+		return ""
+	}
+	started := fmt.Sprintf("%d started", browse.States.Started)
+	if browse.States.StartedLanguages < 2 {
+		return started
+	}
+	return fmt.Sprintf("%d languages · %s", browse.States.StartedLanguages, started)
+}
+
 func myBooksBookInLanguage(browse MyBooksBrowseState, book domain.MyBook) bool {
 	if browse.Language == "" {
 		return true

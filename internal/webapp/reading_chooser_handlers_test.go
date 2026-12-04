@@ -128,11 +128,10 @@ func TestRetiredReadingSwitchAndLibraryAddressesRedirectToReadingKeepingTheStudy
 	}
 	assert.Equal(t, http.StatusOK, getAs(t, h, "/de/reading", cookies).Code)
 
-	for _, path := range []string{"/reading", "/library"} {
-		unprefixed := getAs(t, h, path, cookies)
-		require.Equal(t, http.StatusSeeOther, unprefixed.Code, path)
-		assert.Equal(t, "/de/reading", unprefixed.Header().Get("Location"), "the unprefixed address takes the language in one hop")
-	}
+	assert.Equal(t, http.StatusOK, getAs(t, h, "/reading", cookies).Code, "the cross-language page serves directly")
+	unprefixed := getAs(t, h, "/library", cookies)
+	require.Equal(t, http.StatusSeeOther, unprefixed.Code)
+	assert.Equal(t, "/de/reading", unprefixed.Header().Get("Location"), "the retired address still takes the language in one hop")
 }
 
 // chooserEvidenceBooks supplies the chooser's candidates and a read failure that

@@ -240,16 +240,17 @@ func TestMyBooksBrowseRequestKeepsOnlySearchAndFilters(t *testing.T) {
 
 type browseRecordingStore struct {
 	*fixtures.Store
-	result persistence.MyBooksBrowseResult
-	err    error
-	owner  string
-	query  string
-	offset int
-	limit  int
+	result   persistence.MyBooksBrowseResult
+	err      error
+	owner    string
+	query    string
+	language string
+	offset   int
+	limit    int
 }
 
-func (s *browseRecordingStore) ListMyBooksBrowse(_ context.Context, owner, query, _, _ string, _ bool, offset, limit int) (persistence.MyBooksBrowseResult, error) {
-	s.owner, s.query, s.offset, s.limit = owner, query, offset, limit
+func (s *browseRecordingStore) ListMyBooksBrowse(_ context.Context, owner, query, language, _ string, _ bool, offset, limit int) (persistence.MyBooksBrowseResult, error) {
+	s.owner, s.query, s.language, s.offset, s.limit = owner, query, language, offset, limit
 	return s.result, s.err
 }
 
@@ -325,9 +326,44 @@ func TestLibraryHandlerParsesBrowseState(t *testing.T) {
 	assert.Contains(t, vary, "Accept-Encoding")
 	assert.Contains(t, response.Body.String(), `id="reading-to-read"`)
 
-	legacy := request("/reading?language=it&q=Dampf")
-	assert.Equal(t, http.StatusSeeOther, legacy.Code)
-	assert.Equal(t, "/it/reading?q=Dampf", legacy.Header().Get("Location"), "a valid legacy language query names the prefix and is stripped")
+	crossLanguage := request("/reading?language=it&q=Dampf")
+	assert.Equal(t, http.StatusOK, crossLanguage.Code, "the cross-language page serves the request directly")
+	assert.Equal(t, "Dampf", store.query)
+}
+
+func TestMyBooksMastheadMetaCountsStartedBooksAcrossLanguages(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name   string
+		states myBooksStates
+		want   string
+	}{
+		{"no Started Book", myBooksStates{}, ""},
+		{"one language leaves the languages out", myBooksStates{Started: 1, StartedLanguages: 1}, "1 started"},
+		{"several languages", myBooksStates{Started: 5, StartedLanguages: 3}, "3 languages · 5 started"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, myBooksMastheadMeta(MyBooksBrowseState{States: tt.states}))
+		})
+	}
+}
+
+func TestReadingPageLanguageReadsOnlyThePagePrefix(t *testing.T) {
+	t.Parallel()
+	view := &shellView{LastLanguage: "de", PageLanguage: "it"}
+	ctx := context.WithValue(context.Background(), shellViewContextKey{}, view)
+	language, label := readingPageLanguage(ctx)
+	assert.Equal(t, "it", language)
+	assert.Equal(t, "Italian", label)
+
+	view.PageLanguage = ""
+	language, label = readingPageLanguage(ctx)
+	assert.Empty(t, language, "the cross-language page has no language")
+	assert.Empty(t, label)
+
+	language, label = readingPageLanguage(context.Background())
+	assert.Empty(t, language)
+	assert.Empty(t, label)
 }
 
 func TestLibraryHandlerNeverOffersRetiredMetadataRefresh(t *testing.T) {
@@ -388,11 +424,12 @@ func TestLibraryHandlerOmitsRetiredLanguageView(t *testing.T) {
 	}
 }
 
-func TestLibraryHandlerDropsAnExplicitLanguageParameter(t *testing.T) {
+func TestLibraryHandlerServesTheCrossLanguageReading(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, fixtureStore := readingFixtureSession(t)
 	handler := requireHandler(t, h)
-	handler.services.Store = storeDependencies(&browseRecordingStore{Store: fixtureStore})
+	store := &browseRecordingStore{Store: fixtureStore}
+	handler.services.Store = storeDependencies(store)
 
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading?language=de&q=Dampf", nil)
 	for _, cookie := range cookies {
@@ -401,6 +438,7 @@ func TestLibraryHandlerDropsAnExplicitLanguageParameter(t *testing.T) {
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 
-	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/reading?q=Dampf", response.Header().Get("Location"))
+	assert.Equal(t, http.StatusOK, response.Code, "the cross-language page serves instead of redirecting")
+	assert.Equal(t, "Dampf", store.query)
+	assert.Empty(t, store.language, "the cross-language page reads every study language")
 }
