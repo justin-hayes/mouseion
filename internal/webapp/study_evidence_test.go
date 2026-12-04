@@ -26,6 +26,11 @@ func populatedStudyEvidenceView() studyEvidenceView {
 			{Label: "Mature, in a form Study has shown", Encounters: 4, Lookups: 0, Rate: "0.0"},
 			{Label: "Mature, in a form Study has not shown", Encounters: 1, Lookups: 0, Rate: "0.0"},
 		},
+		AgainRows: []studyEvidenceAgainRow{
+			{Label: "With a Review context", Reviews: 4, Again: 1, Rate: "25.0"},
+			{Label: "With the introducing sentence", Reviews: 2, Again: 1, Rate: "50.0"},
+		},
+		Readiness: studyEvidenceReadiness{Used: 4, Qualifying: 6, Share: "66.7"},
 	}
 }
 
@@ -70,6 +75,64 @@ func TestStudyEvidencePageRendersARealTableWithHeaders(t *testing.T) {
 		t.Parallel()
 		require.Contains(t, page, `href="/de/study"`)
 	})
+}
+
+func TestStudyEvidencePageRendersTheAgainRateTable(t *testing.T) {
+	t.Parallel()
+	page := renderStudyEvidence(t, populatedStudyEvidenceView())
+
+	t.Run("the second table has its own accessible name", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `role="region" aria-label="Again rate on Mature reviews"`)
+	})
+	t.Run("the table has a caption", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<caption class="sr-only">Again rate on Mature reviews with a Review context against with the introducing sentence</caption>`)
+	})
+	t.Run("every column has a header", func(t *testing.T) {
+		t.Parallel()
+		for _, header := range []string{
+			`<th scope="col">Context</th>`,
+			`<th scope="col" class="study-evidence__number">Reviews</th>`,
+			`<th scope="col" class="study-evidence__number">Again</th>`,
+			`<th scope="col" class="study-evidence__number">Again rate</th>`,
+		} {
+			require.Contains(t, page, header)
+		}
+	})
+	t.Run("both rows have row headers and their counts", func(t *testing.T) {
+		t.Parallel()
+		for _, row := range []string{"With a Review context", "With the introducing sentence"} {
+			require.Contains(t, page, `<th scope="row">`+row+`</th>`)
+		}
+		require.Contains(t, page, `data-study-context="With a Review context"`)
+		require.Contains(t, page, `data-study-context="With the introducing sentence"`)
+		require.Contains(t, page, "25.0")
+		require.Contains(t, page, "50.0")
+	})
+	t.Run("readiness shows its count and share", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, "66.7% (4 of 6 Mature reviews used a Review context)")
+	})
+	t.Run("the page does not state the gate", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, "80%")
+		require.NotContains(t, page, "four weeks")
+	})
+}
+
+func TestStudyEvidenceRateIsADashWithoutReviews(t *testing.T) {
+	t.Parallel()
+	page := renderStudyEvidence(t, studyEvidenceView{
+		Language: "de",
+		HasData:  true,
+		AgainRows: []studyEvidenceAgainRow{
+			{Label: "With a Review context", Rate: studyEvidenceAgainRate(domain.StudyEvidenceContextTally{})},
+			{Label: "With the introducing sentence", Rate: studyEvidenceAgainRate(domain.StudyEvidenceContextTally{})},
+		},
+		Readiness: studyEvidenceReadiness{Share: "—"},
+	})
+	require.Contains(t, page, "— no Mature reviews yet")
 }
 
 func TestStudyEvidenceErrorPageExplainsWhatToDo(t *testing.T) {

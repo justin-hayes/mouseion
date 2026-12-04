@@ -149,3 +149,71 @@ func TestStudyEvidenceWithoutEventsHasNoData(t *testing.T) {
 	t.Parallel()
 	require.False(t, StudyEvidenceFacts{}.HasData())
 }
+
+func TestStudyEvidenceContextTalliesCountMatureReviewsSinceD1(t *testing.T) {
+	t.Parallel()
+	mature := StudyMemory{State: StudyStateReview, ScheduledDays: FluencyMaturityDays}
+	lapsed := StudyMemory{State: StudyStateRelearning, ScheduledDays: 1}
+	learning := StudyMemory{State: StudyStateLearning, ScheduledDays: 5}
+	word := WordItem("de", "haus", "NOUN", "")
+	facts := StudyEvidenceFacts{Histories: map[StudyItem]StudyEvidenceHistory{
+		word: {Reviews: []StudyEvidenceReview{
+			{At: evidenceDay(1), Grade: StudyGradeGotIt, Before: mature, After: mature, ContextKind: ReviewContextReview},
+			{At: evidenceDay(2), Grade: StudyGradeAgain, Before: mature, After: lapsed, ContextKind: ReviewContextReview},
+			{At: evidenceDay(3), Grade: StudyGradeGotIt, Before: mature, After: mature, ContextKind: ReviewContextIntroducing},
+			{At: evidenceDay(4), Grade: StudyGradeAgain, Before: mature, After: lapsed, ContextKind: ReviewContextIntroducing},
+			{At: evidenceDay(5), Grade: StudyGradeAgain, Before: mature, After: lapsed, ContextKind: ReviewContextIntroducing},
+			// A review from before D1: the context kind was not recorded.
+			{At: evidenceDay(6), Grade: StudyGradeAgain, Before: mature, After: lapsed},
+			// A non-Mature review keeps the introducing sentence and does not
+			// count.
+			{At: evidenceDay(7), Grade: StudyGradeAgain, Before: learning, After: lapsed, ContextKind: ReviewContextIntroducing},
+		}},
+	}}
+
+	tallies, readiness := facts.ContextTallies()
+	require.Equal(t, StudyEvidenceContextTally{Reviews: 2, Again: 1}, tallies[StudyEvidenceContextReview])
+	require.Equal(t, StudyEvidenceContextTally{Reviews: 3, Again: 2}, tallies[StudyEvidenceContextIntroducing])
+	reviewRate, ok := tallies[StudyEvidenceContextReview].AgainRate()
+	require.True(t, ok)
+	require.InDelta(t, 50.0, reviewRate, 0.0001)
+	introducingRate, ok := tallies[StudyEvidenceContextIntroducing].AgainRate()
+	require.True(t, ok)
+	require.InDelta(t, 66.6667, introducingRate, 0.0001)
+	require.Equal(t, StudyEvidenceReadiness{Used: 2, Qualifying: 5}, readiness)
+	share, ok := readiness.Share()
+	require.True(t, ok)
+	require.InDelta(t, 40.0, share, 0.0001)
+}
+
+func TestStudyEvidenceContextTalliesAreEmptyWithoutQualifyingReviews(t *testing.T) {
+	t.Parallel()
+	mature := StudyMemory{State: StudyStateReview, ScheduledDays: FluencyMaturityDays}
+	learning := StudyMemory{State: StudyStateLearning, ScheduledDays: 5}
+	word := WordItem("de", "haus", "NOUN", "")
+	facts := StudyEvidenceFacts{Histories: map[StudyItem]StudyEvidenceHistory{
+		word: {Reviews: []StudyEvidenceReview{
+			{At: evidenceDay(1), Grade: StudyGradeAgain, Before: mature}, // pre-D1
+			{At: evidenceDay(2), Grade: StudyGradeAgain, Before: learning, ContextKind: ReviewContextIntroducing},
+		}},
+	}}
+
+	tallies, readiness := facts.ContextTallies()
+	require.Equal(t, StudyEvidenceContextTally{}, tallies[StudyEvidenceContextReview])
+	require.Equal(t, StudyEvidenceContextTally{}, tallies[StudyEvidenceContextIntroducing])
+	_, ok := tallies[StudyEvidenceContextReview].AgainRate()
+	require.False(t, ok)
+	_, ok = tallies[StudyEvidenceContextIntroducing].AgainRate()
+	require.False(t, ok)
+	require.Equal(t, StudyEvidenceReadiness{}, readiness)
+	_, ok = readiness.Share()
+	require.False(t, ok)
+}
+
+func TestStudyEvidenceContextRowsListTheTableInItsOrder(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, []StudyEvidenceContextRow{
+		StudyEvidenceContextReview,
+		StudyEvidenceContextIntroducing,
+	}, StudyEvidenceContextRows())
+}
