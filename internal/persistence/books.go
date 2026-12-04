@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -91,9 +92,11 @@ func (s *PostgresStore) ListMyBooksWithEvidence(ctx context.Context, owner strin
 	for _, book := range projection.Books {
 		buckets[book.BookID] = book.Bucket
 	}
+	lastReads := readingLastReads(projection)
 	current := readingCurrentBookIDs(projection)
 	for i := range books {
 		books[i].ReadingBucket = buckets[books[i].Book.ID]
+		books[i].LastRead = lastReads[books[i].Book.ID]
 		books[i].IsCurrentReading = current[books[i].Book.ID]
 	}
 	// Reading-unit association is part of the MyBook read model: it carries the
@@ -136,6 +139,7 @@ func (s *PostgresStore) ListMyBooksBrowse(ctx context.Context, owner, query, lan
 		history:     history,
 		window:      myBooksBrowsePageWindow(offset, limit),
 		buckets:     make(map[string]domain.ReadingBucket, len(projection.Books)),
+		lastReads:   readingLastReads(projection),
 		current:     readingCurrentBookIDs(projection),
 	}
 	for _, book := range projection.Books {
@@ -204,6 +208,7 @@ type myBooksBrowseAccumulator struct {
 	history     bool
 	window      myBooksBrowseWindow
 	buckets     map[string]domain.ReadingBucket
+	lastReads   map[string]*time.Time
 	current     map[string]bool
 	result      MyBooksBrowseResult
 	books       []domain.MyBook
@@ -223,6 +228,7 @@ func (a *myBooksBrowseAccumulator) visit(row sqlcgen.BrowseMyBooksEvidenceRow) e
 		return nil
 	}
 	book.ReadingBucket = bucket
+	book.LastRead = a.lastReads[book.Book.ID]
 	book.IsCurrentReading = a.current[book.Book.ID]
 	a.books = append(a.books, book)
 	return nil
@@ -439,6 +445,7 @@ func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row
 		return domain.MyBook{}, ErrNotFound
 	}
 	book.IsCurrentReading = readingCurrentBookIDs(projection)[book.Book.ID]
+	book.LastRead = readingLastReads(projection)[book.Book.ID]
 	completion, err := s.queries().GetMyBookCompletionSummary(ctx, sqlcgen.GetMyBookCompletionSummaryParams{Owner: owner, Book: book.Book.ID})
 	if err != nil {
 		return domain.MyBook{}, err

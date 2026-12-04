@@ -90,6 +90,9 @@ type BookReadingBucket struct {
 	BookID   string
 	Language string
 	Bucket   ReadingBucket
+	// LastRead is the end of the Book's latest Page visit over all its
+	// Reading-day spans, nil when it has none.
+	LastRead *time.Time
 }
 
 // CurrentReadingProjection is the Current reading in one study language.
@@ -128,6 +131,7 @@ func ProjectReadingState(facts ReadingFacts) ReadingProjection {
 			BookID:   book.BookID,
 			Language: book.Language,
 			Bucket:   bucket,
+			LastRead: readingLastRead(book.Spans),
 		})
 		if bucket != ReadingBucketStarted || book.Language == "" {
 			continue
@@ -326,6 +330,22 @@ func SummarizeReadingDays(visits []PageVisit) []ReadingDaySpan {
 		}
 	}
 	return spans
+}
+
+// readingLastRead is the end of the latest Page visit across the Book's
+// Reading-day spans, nil without one. It spans every Reading day, including
+// days before the current run, because Last read is a signal of its own.
+func readingLastRead(spans []ReadingDaySpan) *time.Time {
+	var latest time.Time
+	for _, span := range spans {
+		if span.LatestEnd.After(latest) {
+			latest = span.LatestEnd
+		}
+	}
+	if latest.IsZero() {
+		return nil
+	}
+	return &latest
 }
 
 // readingRunDays are the qualifying Reading days in a Book's run: the earliest,
