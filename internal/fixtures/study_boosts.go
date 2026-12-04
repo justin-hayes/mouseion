@@ -132,9 +132,9 @@ type studyBoostEnd struct {
 	Reason domain.BoostEnd
 }
 
-// endStudyBoostLocked records that the Boost ended, once. It is the one place
-// either ending (the learner removed it, or its Book left Reading) is written,
-// as ended_at and end_reason are together in PostgreSQL. The caller holds s.mu.
+// endStudyBoostLocked records that the learner removed the Boost, once. It is
+// the one place the ending is written, as ended_at and end_reason are together
+// in PostgreSQL. The caller holds s.mu.
 func (s *Store) endStudyBoostLocked(id string, at time.Time, reason domain.BoostEnd) {
 	if s.boostEndedLocked(id) {
 		return
@@ -143,16 +143,6 @@ func (s *Store) endStudyBoostLocked(id string, at time.Time, reason domain.Boost
 		s.endedStudyBoosts = map[string]studyBoostEnd{}
 	}
 	s.endedStudyBoosts[id] = studyBoostEnd{At: at, Reason: reason}
-}
-
-// endBookBoostsLocked ends every active Boost of the Book that left Reading.
-// The caller holds s.mu.
-func (s *Store) endBookBoostsLocked(owner, bookID string, at time.Time) {
-	for _, boost := range s.studyBoosts {
-		if boost.OwnerID == owner && boost.BookID == bookID {
-			s.endStudyBoostLocked(boost.ID, at, domain.BoostEndBookRemoved)
-		}
-	}
 }
 
 // ListStudyBoosts returns the language's active Boosts, most recent first, each

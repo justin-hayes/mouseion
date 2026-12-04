@@ -214,9 +214,6 @@ type Querier interface {
 	DismissKosyncDocument(ctx context.Context, arg DismissKosyncDocumentParams) (int64, error)
 	// Ends the learner's active Boost of the language as removed; nothing else changes.
 	EndStudyBoost(ctx context.Context, arg EndStudyBoostParams) (int64, error)
-	// Ends every active Boost of a Book that left Reading. A later Add leaves them
-	// ended. Study progress is not touched.
-	EndStudyBoostsOfBook(ctx context.Context, arg EndStudyBoostsOfBookParams) error
 	// Ends an open report. A report already ended is left as it is.
 	EndStudyReport(ctx context.Context, arg EndStudyReportParams) (int64, error)
 	FillSourceContentRevisionDocumentDigest(ctx context.Context, arg FillSourceContentRevisionDocumentDigestParams) error
