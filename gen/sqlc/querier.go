@@ -948,6 +948,11 @@ type Querier interface {
 	// keeps the study language's tokens. The Encounter derivation still runs per
 	// Book.
 	ListStudyEvidenceReadBooks(ctx context.Context, owner string) ([]string, error)
+	// Every form a used Review context showed the learner: a graded review whose
+	// context kind is review-context contributes that context's written form,
+	// falling back to its target word when the form was not recorded, at the review
+	// time. A form belongs to the word whose context showed it.
+	ListStudyEvidenceReviewContexts(ctx context.Context, arg ListStudyEvidenceReviewContextsParams) ([]ListStudyEvidenceReviewContextsRow, error)
 	// Study evidence (#3272, spec #3261): the language-wide facts the evidence page
 	// rebuilds on every read. Nothing here is stored; each query joins the append-
 	// only history to the material or context that was displayed.

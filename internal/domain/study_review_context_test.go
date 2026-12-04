@@ -113,23 +113,3 @@ func TestReviewContextsNeededSkipsAWordWhoseScanStillExhaustsItsCorpus(t *testin
 		}
 	})
 }
-
-func TestReviewContextRankingStep(t *testing.T) {
-	introduced := FluencyForm{Surface: "haus", Features: "Case=Nom|Number=Sing"}
-	tests := []struct {
-		name string
-		form FluencyForm
-		want int
-	}{
-		{"same form, another sentence", introduced, 4},
-		{"another surface of the same form", FluencyForm{Surface: "Haus", Features: "Case=Nom|Number=Sing"}, 4},
-		{"another form", FluencyForm{Surface: "haeuser", Features: "Case=Nom|Number=Plur"}, 3},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := ReviewContextRankingStep(introduced, test.form); got != test.want {
-				t.Fatalf("ReviewContextRankingStep = %d, want %d", got, test.want)
-			}
-		})
-	}
-}
