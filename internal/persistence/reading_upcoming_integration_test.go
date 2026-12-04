@@ -228,6 +228,49 @@ func TestStudyReadingSignalsStartsUpcomingTextAtTheReadingPosition(t *testing.T)
 	})
 }
 
+func TestStudyReadingSignalsRecordsTheFormsInUpcomingText(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-forms", false)
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	f := newUpcomingBook(t, ctx, store, owner.ID, "forms", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "haus alt stehe auf", 0, 18)},
+		[]concordanceSentence{
+			upcomingSentence(unit, 0, 0, "haus alt",
+				concordanceToken{Surface: "haus", Lemma: "haus", Upos: "NOUN", Dependency: "root", Morphology: map[string]string{"Case": "Nom", "Number": "Sing"}, Start: 0, End: 4},
+				noun("alt", 5, 8)),
+			upcomingSentence(unit, 1, 9, "stehe auf",
+				concordanceToken{Surface: "stehe", Lemma: "aufstehen", Upos: "VERB", Dependency: "root", Morphology: map[string]string{"VerbForm": "Fin"}, Start: 9, End: 14},
+				concordanceToken{Surface: "auf", Lemma: "auf", Upos: "ADV", Dependency: "compound:prt", Head: 0, Start: 15, End: 18}),
+		})
+	houseForm := domain.NewFluencyForm("haus", map[string]string{"Case": "Nom", "Number": "Sing"}, false)
+	verb := domain.WordItem("de", "aufstehen", "VERB", "")
+	verbForm := domain.NewFluencyForm("stehe", map[string]string{"VerbForm": "Fin"}, true)
+
+	t.Run("the current analysis's upcoming forms are read with their morphology and split", func(t *testing.T) {
+		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		require.Contains(t, signals.UpcomingForms, f.word("haus"))
+		assert.True(t, signals.UpcomingForms[f.word("haus")].ReviewContextForms().Contains(houseForm))
+		assert.False(t, signals.UpcomingForms[f.word("haus")].ReviewContextForms().Contains(domain.NewFluencyForm("haus", map[string]string{"Case": "Acc", "Number": "Sing"}, false)),
+			"a different form of the same word is not the upcoming one")
+		require.Contains(t, signals.UpcomingForms, verb)
+		assert.True(t, signals.UpcomingForms[verb].ReviewContextForms().Contains(verbForm),
+			"a separable verb's form is split, as Fluency records it")
+	})
+
+	t.Run("read text contributes no upcoming form", func(t *testing.T) {
+		f.anchorAt(1, domain.PositionPrecisionExact)
+		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		assert.NotContains(t, signals.UpcomingForms, f.word("haus"), "the first sentence is read")
+		require.Contains(t, signals.UpcomingForms, verb)
+		assert.True(t, signals.UpcomingForms[verb].ReviewContextForms().Contains(verbForm))
+	})
+}
+
 func TestStudyReadingSignalsStartsAtUnitsAfterTheFirst(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -2,6 +2,8 @@ package domain
 
 import (
 	"errors"
+	"sort"
+	"strings"
 	"time"
 )
 
@@ -87,6 +89,10 @@ func (r FluencyReason) Agreement() FluencyAgreement {
 	return FluencyDisagrees
 }
 
+// SeparablePrefixDependency is the dependency tag of a separable verb's prefix
+// token; its head is the verb it belongs to.
+const SeparablePrefixDependency = "compound:prt"
+
 // FluencyForm is the form a word takes in one occurrence: its surface form and
 // morphological features, and whether it is a separable verb split from its
 // prefix.
@@ -94,6 +100,32 @@ type FluencyForm struct {
 	Surface  string
 	Features string
 	Split    bool
+}
+
+// NewFluencyForm builds the form an occurrence takes from its written surface,
+// its morphological features and whether a separable prefix is split from it.
+// The features are rendered in a stable order, so the same analysis gives the
+// same form whether it is read from a sentence or from an upcoming-text row.
+func NewFluencyForm(surface string, morphology map[string]string, split bool) FluencyForm {
+	return FluencyForm{Surface: surface, Features: fluencyFeatures(morphology), Split: split}
+}
+
+// fluencyFeatures renders morphological features as the stable form key Fluency
+// stores and compares: sorted keys joined as key=value.
+func fluencyFeatures(morphology map[string]string) string {
+	if len(morphology) == 0 {
+		return ""
+	}
+	keys := make([]string, 0, len(morphology))
+	for key := range morphology {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	features := make([]string, 0, len(keys))
+	for _, key := range keys {
+		features = append(features, key+"="+morphology[key])
+	}
+	return strings.Join(features, "|")
 }
 
 // Key is the form's identity apart from its surface: its morphological
