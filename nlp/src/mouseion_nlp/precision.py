@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .producer import GERMAN_SEPARABLE_PREFIXES, Producer, recovered_advmod_particles
@@ -51,102 +51,121 @@ class Measurement:
     spot_checks: tuple[Reattachment, ...]
 
 
+@dataclass
+class _Tally:
+    """Running counts and rows accumulated while measuring one corpus."""
+
+    prefix_counts: Counter[str] = field(default_factory=Counter)
+    lemma_pairs: Counter[tuple[str, str]] = field(default_factory=Counter)
+    spot_checks: list[Reattachment] = field(default_factory=list)
+    reattachment_count: int = 0
+    accepted_particle_count: int = 0
+    skipped_particle_count: int = 0
+    advmod_recovery_count: int = 0
+    token_count: int = 0
+
+
 def measure(corpus: Any) -> Measurement:
     """Measure producer reattachments in a normalized corpus artifact."""
-    prefix_counts: Counter[str] = Counter()
-    lemma_pairs: Counter[tuple[str, str]] = Counter()
-    spot_checks: list[Reattachment] = []
-    reattachment_count = 0
-    accepted_particle_count = 0
-    skipped_particle_count = 0
-    advmod_recovery_count = 0
-    token_count = 0
+    tally = _Tally()
 
     for sentence_number, sentence in enumerate(corpus.sentences, start=1):
         tokens = list(sentence.tokens)
-        token_count += len(tokens)
+        tally.token_count += len(tokens)
         for verb_index, verb in enumerate(tokens):
-            if verb.pos != "VERB":
-                continue
-            particles = [
-                token
-                for token_index, token in enumerate(tokens)
-                if token.head == verb_index
-                and token.dependency == "compound:prt"
-                and token_index != verb_index
-            ]
-            accepted = [
-                token
-                for token in particles
-                if token.surface.casefold() in GERMAN_SEPARABLE_PREFIXES
-            ]
-            skipped_particle_count += len(particles) - len(accepted)
-            recoveries = _advmod_recoveries(tokens, verb_index, verb)
-            advmod_recovery_count += len(recoveries)
-            if not accepted and not recoveries:
-                continue
-
-            accepted_particle_count += len(accepted)
-            for particle in accepted:
-                prefix_counts[particle.surface.casefold()] += 1
-
-            normalized_raw = Producer._canonical_lemma("de", verb.raw_lemma)
-            if verb.canonical_lemma == normalized_raw:
-                continue
-
-            reattachment_count += 1
-            lemma_pairs[(verb.raw_lemma, verb.canonical_lemma)] += 1
-            if accepted:
-                accepted_ids = {id(token) for token in accepted}
-                particle_distance = {
-                    id(token): abs(token_index - verb_index)
-                    for token_index, token in enumerate(tokens)
-                    if id(token) in accepted_ids
-                }
-                spot_checks.append(
-                    Reattachment(
-                        sentence_number=sentence_number,
-                        sentence=" ".join(sentence.text.split()),
-                        particles=tuple(token.surface for token in accepted),
-                        raw_lemma=verb.raw_lemma,
-                        full_lemma=verb.canonical_lemma,
-                        review_flag=(
-                            "debatable"
-                            if any(
-                                token.surface.casefold() in DEBATABLE_PREFIXES
-                                or particle_distance[id(token)] > 8
-                                for token in accepted
-                            )
-                            else ""
-                        ),
-                    )
-                )
-            for particle in recoveries:
-                spot_checks.append(
-                    Reattachment(
-                        sentence_number=sentence_number,
-                        sentence=" ".join(sentence.text.split()),
-                        particles=(particle.surface,),
-                        raw_lemma=verb.raw_lemma,
-                        full_lemma=verb.canonical_lemma,
-                        review_flag="advmod-recovered",
-                    )
-                )
+            if verb.pos == "VERB":
+                _measure_verb(tally, sentence_number, sentence, tokens, verb_index)
 
     return Measurement(
         sentence_count=len(corpus.sentences),
-        token_count=token_count,
-        reattachment_count=reattachment_count,
-        accepted_particle_count=accepted_particle_count,
-        skipped_particle_count=skipped_particle_count,
-        advmod_recovery_count=advmod_recovery_count,
-        prefix_counts=tuple(sorted(prefix_counts.items())),
+        token_count=tally.token_count,
+        reattachment_count=tally.reattachment_count,
+        accepted_particle_count=tally.accepted_particle_count,
+        skipped_particle_count=tally.skipped_particle_count,
+        advmod_recovery_count=tally.advmod_recovery_count,
+        prefix_counts=tuple(sorted(tally.prefix_counts.items())),
         lemma_pairs=tuple(
             (raw_lemma, full_lemma, count)
-            for (raw_lemma, full_lemma), count in sorted(lemma_pairs.items())
+            for (raw_lemma, full_lemma), count in sorted(tally.lemma_pairs.items())
         ),
-        spot_checks=tuple(spot_checks),
+        spot_checks=tuple(tally.spot_checks),
     )
+
+
+def _measure_verb(
+    tally: _Tally,
+    sentence_number: int,
+    sentence: Any,
+    tokens: list[Any],
+    verb_index: int,
+) -> None:
+    """Add one verb's particle observations and reattachment to the tally."""
+    verb = tokens[verb_index]
+    particles = [
+        token
+        for token_index, token in enumerate(tokens)
+        if token.head == verb_index
+        and token.dependency == "compound:prt"
+        and token_index != verb_index
+    ]
+    accepted = [
+        token for token in particles if token.surface.casefold() in GERMAN_SEPARABLE_PREFIXES
+    ]
+    tally.skipped_particle_count += len(particles) - len(accepted)
+    recoveries = _advmod_recoveries(tokens, verb_index, verb)
+    tally.advmod_recovery_count += len(recoveries)
+    if not accepted and not recoveries:
+        return
+
+    tally.accepted_particle_count += len(accepted)
+    for particle in accepted:
+        tally.prefix_counts[particle.surface.casefold()] += 1
+
+    normalized_raw = Producer._canonical_lemma("de", verb.raw_lemma)
+    if verb.canonical_lemma == normalized_raw:
+        return
+
+    tally.reattachment_count += 1
+    tally.lemma_pairs[(verb.raw_lemma, verb.canonical_lemma)] += 1
+    sentence_text = " ".join(sentence.text.split())
+    if accepted:
+        tally.spot_checks.append(
+            Reattachment(
+                sentence_number=sentence_number,
+                sentence=sentence_text,
+                particles=tuple(token.surface for token in accepted),
+                raw_lemma=verb.raw_lemma,
+                full_lemma=verb.canonical_lemma,
+                review_flag=_accepted_review_flag(tokens, verb_index, accepted),
+            )
+        )
+    for particle in recoveries:
+        tally.spot_checks.append(
+            Reattachment(
+                sentence_number=sentence_number,
+                sentence=sentence_text,
+                particles=(particle.surface,),
+                raw_lemma=verb.raw_lemma,
+                full_lemma=verb.canonical_lemma,
+                review_flag="advmod-recovered",
+            )
+        )
+
+
+def _accepted_review_flag(tokens: list[Any], verb_index: int, accepted: list[Any]) -> str:
+    """Flag a spot check as debatable for a debatable prefix or a distant particle."""
+    accepted_ids = {id(token) for token in accepted}
+    particle_distance = {
+        id(token): abs(token_index - verb_index)
+        for token_index, token in enumerate(tokens)
+        if id(token) in accepted_ids
+    }
+    if any(
+        token.surface.casefold() in DEBATABLE_PREFIXES or particle_distance[id(token)] > 8
+        for token in accepted
+    ):
+        return "debatable"
+    return ""
 
 
 def _advmod_recoveries(tokens: list[Any], verb_index: int, verb: Any) -> list[Any]:
