@@ -292,7 +292,13 @@ type ReviewContext struct {
 	Cited StudyCitations
 	// Used is true once a graded review has shown the context. A used context is
 	// never shown again.
-	Used      bool
+	Used bool
+	// Stale is true when the context must not be shown: its sentence is no
+	// longer the sentence holding its token in the Book's current analysis, or
+	// the word's Learned meaning changed after the context was created (ADR
+	// 0157 §10). The store sets it when it reads the context; a used context is
+	// never stale. It is kept as evidence but no longer ready.
+	Stale     bool
 	CreatedAt time.Time
 }
 
@@ -328,11 +334,11 @@ func ReviewContextPreparationWindowEnd(now time.Time) time.Time {
 // ReviewContextsNeeded reports which words have no ready Review context and
 // need one prepared one ahead: a Mature word, not held, whose next review is
 // due by the end of the next Study day (ADR 0157 §7). A ready context is an
-// agreeing one no graded review has used.
+// agreeing one no graded review has used and that is not stale.
 func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, now time.Time) []StudyProgress {
 	ready := map[string]bool{}
 	for _, context := range contexts {
-		if context.Agreement == FluencyAgrees && !context.Used {
+		if context.Agreement == FluencyAgrees && !context.Used && !context.Stale {
 			ready[context.ProgressID] = true
 		}
 	}
