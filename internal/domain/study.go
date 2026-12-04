@@ -136,11 +136,11 @@ func (s StudyStream) Ordered(idioms []StudyCandidate) []StudyCandidate {
 // Started Book, follow tier 2. Tier 1 and 2 rank by the count in the Current
 // reading. Tier 3 ranks by the count in its best Book, then that Book's Last
 // read; tier 4 words, looked up at least LookupMinCount times in the language,
-// follow tier 3 and rank by their count. Every other candidate follows in today's frequency
-// order across the Books in Reading (an Idiom's count is its candidate count in
-// the Corpus), then by kind (words before Idioms) and key, so the order is
-// deterministic. Idioms take no part in the reading tiers. The input is not
-// modified.
+// follow tier 3 and rank by their count. Every other candidate follows in
+// today's frequency order across the Books in Reading (an Idiom's count is its
+// candidate count in the Corpus), then by kind (words before Idioms) and key, so
+// the order is deterministic. Idioms take no part in the reading tiers. The
+// input is not modified.
 func OrderStudyStream(candidates []StudyCandidate, boosts [][]StudyItem, signals StudyReadingSignals) StudyOrder {
 	rest := append([]StudyCandidate{}, candidates...)
 	sort.SliceStable(rest, func(i, j int) bool { return studyStreamBefore(rest[i], rest[j], signals) })
