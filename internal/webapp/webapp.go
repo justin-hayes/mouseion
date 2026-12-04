@@ -81,6 +81,10 @@ type ReadingStore interface {
 type VocabularyStore interface {
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
 	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
+	// GetCurrentReadingAcrossLanguages is the one Current reading across every
+	// study language, which a fresh concordance lookup prefers when it is in the
+	// page's language.
+	GetCurrentReadingAcrossLanguages(context.Context, string) (domain.CurrentReading, error)
 	ListVocabularyConcordance(context.Context, string, string, domain.ConcordanceLookup) (domain.ConcordanceResult, error)
 	GetVocabularySentenceStudy(context.Context, string, string, string, string, string, int64, int64, string) (domain.SentenceStudy, error)
 }
