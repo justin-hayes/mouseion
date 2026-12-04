@@ -1097,8 +1097,8 @@ for browsing upcoming words).
 **Corpus**:
 The analysed Books in Reading in one study language. Study draws Study
 material, Review contexts and Fluency contexts from all of it, Read Books
-included, and Concordance searches it. Adding a Book from the Catalog is how a learner
-includes it. New words are ordered by the reading tiers, then by frequency
+included, and Concordance searches it. Adding a Book from the Catalog is how a
+learner includes it. New words are ordered by the reading tiers, then by frequency
 across all of its Books, Read Books included (ADR 0156); a Book's bucket does
 not take it out of the frequency count.
 The **Corpus page**, at `/{language}/corpus`, is the destination for the language

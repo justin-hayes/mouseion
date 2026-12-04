@@ -115,8 +115,10 @@ beside it.
    provider, preparation takes an agreeing Fluency context that is still valid
    (its sentence unchanged, not retired, and agreeing with the current Learned
    meaning) and not yet seeded, and copies it as a Review context without a
-   provider call. It ranks by the same four steps. Seeding happens at runtime
-   only; there is no data migration.
+   provider call. It ranks by the same four steps. The copy's `created_at` is
+   when it was seeded, not the Fluency context's time, so the meaning-change
+   check in decision 10 judges it against the meaning current at seeding.
+   Seeding happens at runtime only; there is no data migration.
 
 9. **A word whose Corpus is exhausted is not scanned again.** A scan that finds
    no unassessed candidate records that the word's Corpus is exhausted. The
@@ -169,9 +171,11 @@ beside it.
     matches the spec:
 
     - **`study_review_context`**, owned by the learner and belonging to the
-      word's Study progress. It carries the source occurrence as plain data, as
-      Fluency contexts do, so a replaced analysis never deletes a shown
-      sentence: `owner_id`, `progress_id`, `book_id`, `analysis_run_id`,
+      word's Study progress. It is **words only**: it has no `item_kind` column,
+      and preparation never selects an Idiom, so no Idiom's progress row is
+      referenced. It carries the source occurrence as plain data, as Fluency
+      contexts do, so a replaced analysis never deletes a shown sentence:
+      `owner_id`, `progress_id`, `book_id`, `analysis_run_id`,
       `corpus_id`, `sentence_ordinal`, `token_ordinal`, `sentence`,
       `target_word`. It carries the assessment: `agreement`
       (`agrees`/`disagrees`) and `reason` with Fluency's word vocabulary
@@ -193,8 +197,9 @@ beside it.
       context seeds at most one Review context. An index on `(owner_id,
       progress_id, created_at)` orders the word's contexts.
     - **`study_review_context_scan`**, as the Fluency scan table: one row per
-      exhausted word, keyed `(owner_id, progress_id)`, with `exhausted_at`. A
-      later scan replaces the time; the row stops applying when the Corpus
+      exhausted word, keyed `(owner_id, progress_id)`, with `exhausted_at` and
+      foreign keys to `users` and `study_progress` that both cascade on delete.
+      A later scan replaces the time; the row stops applying when the Corpus
       changes or the word lapses after it.
     - **`study_review_log`** gains two nullable columns. `context_kind` is
       `introducing` or `review-context`; `review_context_id` references
