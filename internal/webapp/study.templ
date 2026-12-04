@@ -171,6 +171,11 @@ templ StudyCard(csrf string, view studyPageView) {
 			if view.Card.Corrected {
 				<p id="study-corrected" class="study-status study-card__note">Corrected: a new sentence for a word already in study.</p>
 			}
+			if view.Card.Reason != nil {
+				<p id="study-reason" class="study-card__note" data-study-reason>
+					Coming up { fmt.Sprint(view.Card.Reason.Count) }× in <em lang={ view.Card.Reason.Language }>{ view.Card.Reason.BookTitle }</em>
+				</p>
+			}
 		}
 		if view.Card.ShowAnswer {
 			<div class="study-session__actions">
