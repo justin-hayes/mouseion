@@ -10,17 +10,25 @@ import (
 )
 
 // StudyReadingSignals reads the reading facts that place a language's new words
-// in tiers (spec #3261): the Current reading's upcoming word-token counts by
+// in tiers (spec #3261): every word's resolved Lookup count across the
+// language's Books, the Current reading's upcoming word-token counts by
 // effective vocabulary identity, and where every Started Book's unread part
 // starts. It reuses the reading-state projection for the buckets and the Current
 // reading, and the resolved Position anchors for the reading position, all in
 // one call. No Device data changes Study progress or scheduling.
 func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	signals := domain.StudyReadingSignals{UpcomingCurrent: map[domain.StudyItem]int{}}
+	signals := domain.StudyReadingSignals{UpcomingCurrent: map[domain.StudyItem]int{}, LookupCounts: map[domain.StudyItem]int{}}
 	if language == "" {
 		return signals, nil
 	}
+	// Tier 4 needs no Started Book: a Lookup in a Read or To Read Book still
+	// counts.
+	lookups, err := languageLookupCounts(ctx, s.pool, owner, language)
+	if err != nil {
+		return domain.StudyReadingSignals{}, err
+	}
+	signals.LookupCounts = lookups
 	projection, err := s.ReadingProjection(ctx, owner)
 	if err != nil {
 		return domain.StudyReadingSignals{}, err

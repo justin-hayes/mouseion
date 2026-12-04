@@ -22,7 +22,8 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// without reading the library's other candidates.
 	GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
 	// StudyReadingSignals is the reading facts that place new words in tiers: the
-	// Current reading's upcoming counts and every Started Book's unread start.
+	// language-wide resolved Lookup counts, the Current reading's upcoming counts
+	// and every Started Book's unread start.
 	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
 	// StudyBoostItems lists the items on the language's active Boosts, done ones
 	// included, so a card introduced from a Boost shows no New-word reason.

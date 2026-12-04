@@ -59,6 +59,46 @@ func identityLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language 
 	return counts, nil
 }
 
+// languageLookupCounts totals the owner's Lookups in one study language by
+// effective vocabulary identity, across every Book and with no time window:
+// the language-wide count that places repeatedly looked-up words in tier 4
+// (spec #3261). It reads once, applies each Book's Lemma corrections and
+// Occurrence exclusions as the word list does, and keys the result like a Study
+// item. An unresolved or stale Lookup and a Lookup that resolves to no identity
+// or another identity counts for nothing. Identities with no resolved Lookup are
+// absent.
+func languageLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language string) (map[domain.StudyItem]int, error) {
+	rows, err := sqlcgen.New(db).ListResolvedLookupOccurrences(ctx, sqlcgen.ListResolvedLookupOccurrencesParams{
+		Owner: owner, Language: language,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the learner's resolved Lookups: %w", err)
+	}
+	structures := make(map[string]domain.SnapshotStructure)
+	counts := make(map[domain.StudyItem]int)
+	for _, row := range rows {
+		structure, loaded := structures[row.BookID]
+		if !loaded {
+			structure, err = bookLookupStructure(ctx, db, owner, row.BookID)
+			if err != nil {
+				return nil, err
+			}
+			structures[row.BookID] = structure
+		}
+		identity := lookupIdentity(structure, lookupOccurrence{
+			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
+			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
+			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma,
+			Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
+		})
+		if identity == nil || identity.Language != language {
+			continue
+		}
+		counts[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)]++
+	}
+	return counts, nil
+}
+
 // markLookedUpWords sets LookedUpCount on the page's rows: how many of the
 // owner's Lookups resolved, against the Book's current analysis, to each row's
 // effective vocabulary identity. Confirmed corrections move a Lookup to the

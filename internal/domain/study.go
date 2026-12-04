@@ -131,7 +131,8 @@ func (s StudyStream) Ordered(idioms []StudyCandidate) []StudyCandidate {
 // at its earliest position, and an item that is not a candidate is passed over.
 // The reading signals then place the rest in tiers (spec #3261): tier 2 words,
 // upcoming at least UpcomingMinCount times in the Current reading, follow the
-// Boosts and rank by upcoming count. Every other candidate follows in today's
+// Boosts, then tier 4 words, looked up at least LookupMinCount times in the
+// language, rank by their count. Every other candidate follows in today's
 // frequency order across the Books in Reading (an Idiom's count is its candidate
 // count in the Corpus), then by kind (words before Idioms) and key, so the order
 // is deterministic. Idioms take no part in the reading tiers. The input is not
@@ -191,10 +192,29 @@ func studyStreamBefore(a, b StudyCandidate, signals StudyReadingSignals) bool {
 	if placementA.Tier != placementB.Tier {
 		return placementA.Tier < placementB.Tier
 	}
-	if placementA.Tier == StudyTierUpcomingCurrent && placementA.UpcomingCount != placementB.UpcomingCount {
-		return placementA.UpcomingCount > placementB.UpcomingCount
+	if before, decided := studyTierEvidenceBefore(placementA, placementB); decided {
+		return before
 	}
 	return studyFrequencyBefore(a, b)
+}
+
+// studyTierEvidenceBefore ranks two items of the same tier by the evidence that
+// placed them, reporting whether it decided the order. Tiers that rank by
+// frequency alone leave it undecided.
+func studyTierEvidenceBefore(a, b StudyPlacement) (before, decided bool) {
+	switch a.Tier {
+	case StudyTierUpcomingCurrent:
+		if a.UpcomingCount != b.UpcomingCount {
+			return a.UpcomingCount > b.UpcomingCount, true
+		}
+	case StudyTierLookedUp:
+		if a.LookupCount != b.LookupCount {
+			return a.LookupCount > b.LookupCount, true
+		}
+	case StudyTierBoost, StudyTierFrequency:
+		// These tiers rank by frequency alone.
+	}
+	return false, false
 }
 
 // studyFrequencyBefore is today's order: occurrences, then the key.
