@@ -33,11 +33,11 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	}
 	if request.legacyNeeds {
 		// The retired needs=action filter is now the Needs action segment.
-		redirectMyBooksBrowse(w, r, myBooksFilteredURL(language, request.query, request.filter, request.mostReadable))
+		redirectMyBooksBrowse(w, r, myBooksFilteredURL(language, request.query, request.filter, request.mostReadable, request.languageFilter))
 		return
 	}
 	now := h.now()
-	result, states, err := h.listMyBooksPage(r.Context(), u.ID, request, language, now)
+	result, states, languageOptions, err := h.listMyBooksPage(r.Context(), u.ID, request, language, now)
 	if err != nil {
 		h.renderMyBooksFailure(w, r, u)
 		return
@@ -46,9 +46,18 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	browse := myBooksBrowseState(request.query, language, languageLabel, result)
 	browse.Filter = request.filter
 	browse.MostReadable = request.mostReadable
+	browse.LanguageOptions = languageOptions
+	browse.LanguageFilter = myBooksActiveLanguageFilter(request.languageFilter, languageOptions)
+	if browse.LanguageFilter != "" {
+		browse.LanguageFilterLabel = englishLanguageName(browse.LanguageFilter)
+	}
 	browse.Now = now
 	browse.States = states
 	browse.Jobs = h.preparingJobs(r.Context(), u.ID, books)
+	// The language filter narrows the sections in memory, so the result state
+	// follows what they will list without touching the page-wide counts above.
+	browse.Total = len(myBooksBrowseBooks(browse, books))
+	browse.TextNoMatch = request.query != "" && browse.Total == 0
 	if isPartialHTMXRequest(r) {
 		browse.OutOfBandFilter = browse.Enabled && browse.AllCount > 0
 		render(w, r, MyBooksSections(h.csrf(w, r), books, browse))
@@ -87,21 +96,23 @@ func readingPageLanguage(ctx context.Context) (language, label string) {
 // depend on the search. With a search, the listed Books are the scope's Books
 // that match it, decorated the same way. The page shows one section per group,
 // so it never pages.
-func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myBooksLibraryRequest, language string, now time.Time) (domain.MyBooksBrowseResult, myBooksStates, error) {
+func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myBooksLibraryRequest, language string, now time.Time) (domain.MyBooksBrowseResult, myBooksStates, []myBooksLanguageOption, error) {
 	all, err := h.listMyBooksMatching(ctx, owner, "", language)
 	if err != nil {
-		return domain.MyBooksBrowseResult{}, myBooksStates{}, err
+		return domain.MyBooksBrowseResult{}, myBooksStates{}, nil, err
 	}
 	if err := h.loadLibraryBrowsingExtras(ctx, owner, all.Items); err != nil {
-		return domain.MyBooksBrowseResult{}, myBooksStates{}, err
+		return domain.MyBooksBrowseResult{}, myBooksStates{}, nil, err
 	}
 	states := newMyBooksStates(all.Items, now)
+	// The options count every Book of the page's scope, never the search.
+	languageOptions := myBooksLanguageOptions(all.Items)
 	if request.query == "" {
-		return all, states, nil
+		return all, states, languageOptions, nil
 	}
 	matched, err := h.listMyBooksMatching(ctx, owner, request.query, language)
 	if err != nil {
-		return domain.MyBooksBrowseResult{}, myBooksStates{}, err
+		return domain.MyBooksBrowseResult{}, myBooksStates{}, nil, err
 	}
 	decorated := make(map[string]domain.MyBook, len(all.Items))
 	for _, book := range all.Items {
@@ -112,7 +123,7 @@ func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myB
 			matched.Items[i] = found
 		}
 	}
-	return matched, states, nil
+	return matched, states, languageOptions, nil
 }
 
 // listMyBooksMatching reads every Book in the language, or in every language
@@ -141,10 +152,11 @@ func (h *Handler) listMyBooksMatching(ctx context.Context, owner, query, languag
 // legacyNeeds marks the retired needs=action spelling of the Needs action
 // filter.
 type myBooksLibraryRequest struct {
-	query        string
-	filter       myBooksFilter
-	legacyNeeds  bool
-	mostReadable bool
+	query          string
+	filter         myBooksFilter
+	legacyNeeds    bool
+	mostReadable   bool
+	languageFilter string
 }
 
 // loadLibraryBrowsingExtras runs the Reading reads that decorate the result

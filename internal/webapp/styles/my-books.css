@@ -430,6 +430,13 @@ body.reading-list-shell .library-search__controls :is(input, button) {
   margin-bottom: var(--space-4);
 }
 
+/* The language filter sits beside the status filter and wraps with it. */
+.reading-books__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 /* Segmented control: one link per filter, the current one raised. The
  * artboard's 36 px segments grow to the 44 px touch target. */
 .segmented {
@@ -460,6 +467,39 @@ body.reading-list-shell .library-search__controls :is(input, button) {
 .segmented__option[aria-current="page"] {
   background: var(--surface);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent);
+  font-weight: 600;
+}
+
+/* From six languages on, the language filter is wrapping chips instead of one
+ * segmented strip. The target stays 44 px and the chosen chip is raised. */
+.language-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.language-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-pill);
+  padding: 0 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.language-chip:hover {
+  border-color: var(--ink);
+}
+
+.language-chip[aria-current="page"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
   font-weight: 600;
 }
 
