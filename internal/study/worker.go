@@ -53,6 +53,9 @@ type MaterialStore interface { //nolint:interfacebloat // one seam over the read
 	// language, so a new word or Idiom never takes its introducing sentence from
 	// text the learner has not read (spec #3261).
 	StudyUnreadParts(ctx context.Context, owner, language string) ([]domain.StudyUnreadPart, error)
+	// IdentityEncounters reads what the learner's reading gave a word, so its
+	// Representative sentence prefers a sentence the learner has met (#3270).
+	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
 	idiomSentenceStore
 }
 
@@ -323,18 +326,24 @@ type sentenceChoice struct {
 	// the language's idiom switch is on; the sentence then ranks behind any
 	// sentence where it does not.
 	inIdiom bool
+	// metAt is when the learner last met this occurrence while reading, zero
+	// when they have not. It places the sentence in the met preference (#3270).
+	metAt time.Time
 }
 
 // representativeSentence chooses the word's Representative sentence from
-// current evidence with the existing sentence-quality gate and ranking: the
-// Book of the item's most recent active Boost when one of its occurrences
-// passes, otherwise the whole Corpus's best (ADR 0141). The concordance lists
-// that Book's occurrences first and is read page by page until the choice is
-// settled or the evidence is exhausted. Sentences in the unread part of a
-// Started Book are filtered out before the search decides a page settled, so an
-// eligible read sentence later in the concordance is still found (spec #3261).
-// sentenceUnavailable is reported only when every occurrence fails the gate;
-// sentenceAwaitingRead when every passing sentence is unread.
+// current evidence with the existing sentence-quality gate and ranking: a
+// sentence the learner has met while reading, the latest Encounter first, then
+// the Book of the item's most recent active Boost when one of its occurrences
+// passes, otherwise the whole Corpus's best (ADR 0141, spec #3261). The
+// concordance lists that Book's occurrences first and is read page by page
+// until the choice is settled or the evidence is exhausted. A met sentence can
+// appear later, so the search reads on until every met occurrence has been
+// seen. Sentences in the unread part of a Started Book are filtered out before
+// the search decides a page settled, so an eligible read sentence later in the
+// concordance is still found (spec #3261). sentenceUnavailable is reported only
+// when every occurrence fails the gate; sentenceAwaitingRead when every passing
+// sentence is unread.
 func (w *MaterialWorker) representativeSentence(ctx context.Context, owner string, identity domain.StudyItem) (sentenceChoice, sentenceOutcome, error) {
 	unread, err := readUnreadParts(ctx, w.Store, owner, identity.Language)
 	if err != nil {
@@ -344,34 +353,19 @@ func (w *MaterialWorker) representativeSentence(ctx context.Context, owner strin
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err
 	}
-	lookupPriority := priority
-	if lookupPriority == "" {
-		lookupPriority = domain.ConcordancePriorityNone
-	}
 	retired, err := w.Store.ListRetiredStudyOccurrencesOfWord(ctx, owner, identity)
+	if err != nil {
+		return sentenceChoice{}, sentenceUnavailable, err
+	}
+	met, err := readMetScan(ctx, w.Store, owner, identity)
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err
 	}
 	reader := w.Idioms.reader(identity.Language)
 	search := newSearch(priority, reader != nil)
-	unreadOnly := 0
-	for page := 1; ; page++ {
-		result, err := w.Store.ListVocabularyConcordance(ctx, owner, identity.Language, domain.ConcordanceLookup{
-			Language: identity.Language, Term: identity.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
-			UPOS: identity.UPOS, Priority: lookupPriority, Page: page,
-		})
-		if err != nil {
-			return sentenceChoice{}, sentenceUnavailable, err
-		}
-		choices, skippedUnread, err := w.scoreOccurrences(ctx, owner, identity, result.Occurrences, retired, reader, unread)
-		if err != nil {
-			return sentenceChoice{}, sentenceUnavailable, err
-		}
-		unreadOnly += skippedUnread
-		search.add(result.Occurrences, choices)
-		if search.settled() || !result.HasNext {
-			break
-		}
+	unreadOnly, err := w.scanConcordance(ctx, owner, identity, priority, retired, unread, reader, search, met)
+	if err != nil {
+		return sentenceChoice{}, sentenceUnavailable, err
 	}
 	choice, found, err := search.best()
 	if err != nil {
@@ -385,6 +379,84 @@ func (w *MaterialWorker) representativeSentence(ctx context.Context, owner strin
 	}
 	return sentenceChoice{}, sentenceUnavailable, nil
 }
+
+// scanConcordance reads the word's concordance page by page into search until
+// the choice is settled and every met occurrence has been seen, or the evidence
+// is exhausted. It returns how many gate-passing occurrences lay in an unread
+// part.
+func (w *MaterialWorker) scanConcordance(ctx context.Context, owner string, identity domain.StudyItem, priority string, retired []domain.StudyOccurrenceRef, unread unreadParts, reader *idiomReader, search *search, met metScan) (int, error) {
+	lookupPriority := priority
+	if lookupPriority == "" {
+		lookupPriority = domain.ConcordancePriorityNone
+	}
+	unreadOnly := 0
+	for page := 1; ; page++ {
+		result, err := w.Store.ListVocabularyConcordance(ctx, owner, identity.Language, domain.ConcordanceLookup{
+			Language: identity.Language, Term: identity.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
+			UPOS: identity.UPOS, Priority: lookupPriority, Page: page,
+		})
+		if err != nil {
+			return 0, err
+		}
+		choices, skippedUnread, err := w.scoreOccurrences(ctx, owner, identity, result.Occurrences, retired, reader, unread)
+		if err != nil {
+			return 0, err
+		}
+		unreadOnly += skippedUnread
+		search.add(result.Occurrences, choices)
+		met.see(result.Occurrences)
+		if (search.settled() && met.complete()) || !result.HasNext {
+			return unreadOnly, nil
+		}
+	}
+}
+
+// encounterIdentityOf is the vocabulary identity an Encounter is keyed by.
+func encounterIdentityOf(identity domain.StudyItem) domain.LookupIdentity {
+	return domain.LookupIdentity{
+		Language: identity.Language, CanonicalLemma: identity.CanonicalLemma,
+		UPOS: identity.UPOS, LexicalDiscriminator: identity.LexicalDiscriminator,
+	}
+}
+
+// metScan names the occurrences the learner has met while reading and which of
+// them the search has seen, so the search reads on until every met candidate is
+// considered (#3270).
+type metScan struct {
+	keys map[domain.EncounterOccurrenceKey]struct{}
+	seen map[domain.EncounterOccurrenceKey]struct{}
+}
+
+// readMetScan reads the met occurrences of one word from its Encounters.
+func readMetScan(ctx context.Context, store MaterialStore, owner string, identity domain.StudyItem) (metScan, error) {
+	lookup := encounterIdentityOf(identity)
+	encounters, err := store.IdentityEncounters(ctx, owner, []domain.LookupIdentity{lookup})
+	if err != nil {
+		return metScan{}, err
+	}
+	last := encounters[lookup].OccurrenceLast
+	keys := make(map[domain.EncounterOccurrenceKey]struct{}, len(last))
+	for key := range last {
+		keys[key] = struct{}{}
+	}
+	return metScan{keys: keys, seen: make(map[domain.EncounterOccurrenceKey]struct{}, len(keys))}, nil
+}
+
+// see records which of the met occurrences a page held.
+func (m metScan) see(occurrences []domain.ConcordanceResultOccurrence) {
+	for _, occurrence := range occurrences {
+		key := domain.EncounterOccurrenceKey{
+			BookID: occurrence.BookID, UnitID: occurrence.UnitID,
+			Start: occurrence.UnitStartOffset, End: occurrence.UnitEndOffset,
+		}
+		if _, ok := m.keys[key]; ok {
+			m.seen[key] = struct{}{}
+		}
+	}
+}
+
+// complete reports that every met occurrence has been seen.
+func (m metScan) complete() bool { return len(m.seen) == len(m.keys) }
 
 // search is the sentence search of one word. With the idiom switch on it runs
 // the Idiom-avoiding search and, beside it, the search as it ran before Idioms,
@@ -404,12 +476,27 @@ func newSearch(priority string, avoidIdioms bool) *search {
 }
 
 func (s *search) add(occurrences []domain.ConcordanceResultOccurrence, choices []sentenceChoice) {
-	if !s.existing.settled() {
+	// The existing search is the fallback when no sentence lies outside every
+	// Idiom candidate, and it stops reading where it always did. A page that
+	// shows a met occurrence is still read, since a met sentence can lie beyond
+	// that early stop (#3270).
+	if !s.existing.settled() || showsMetOccurrence(occurrences) {
 		s.existing.add(occurrences, choices)
 	}
 	if s.preferred != nil {
 		s.preferred.add(occurrences, choices)
 	}
+}
+
+// showsMetOccurrence reports whether the page holds an occurrence the learner
+// met while reading.
+func showsMetOccurrence(occurrences []domain.ConcordanceResultOccurrence) bool {
+	for _, occurrence := range occurrences {
+		if !occurrence.LastMet.IsZero() {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *search) settled() bool {
@@ -425,15 +512,26 @@ func (s *search) best() (sentenceChoice, bool, error) {
 	return s.existing.best()
 }
 
-// sentenceSearch collects accepted sentences page by page, the priority
-// Book's (the item's Boost Book) apart from the Corpus's.
+// sentenceSearch collects accepted sentences page by page: a sentence the
+// learner has met while reading, the priority Book's (the item's Boost Book),
+// and the Corpus's.
 type sentenceSearch struct {
 	priority          string
+	met               []sentenceChoice
 	inBook, elsewhere []sentenceChoice
 	pastBook          bool
 	// preferOutsideIdiom limits the search to sentences where the word is
 	// outside every Idiom candidate, ahead of the Boost Book's order.
 	preferOutsideIdiom bool
+}
+
+// sentencePreference is one step of the introducing-sentence preference: its
+// candidates and how they are ranked among themselves. Steps are tried in
+// order, so a later step is reached only when every earlier one has no passing
+// sentence.
+type sentencePreference struct {
+	candidates []sentenceChoice
+	choose     func([]sentenceChoice) (sentenceChoice, bool)
 }
 
 // outsideIdiom counts the choices outside every Idiom candidate.
@@ -453,9 +551,12 @@ func (s *sentenceSearch) inPriorityBook(occurrence domain.ConcordanceResultOccur
 
 func (s *sentenceSearch) add(occurrences []domain.ConcordanceResultOccurrence, choices []sentenceChoice) {
 	for _, choice := range choices {
-		if s.inPriorityBook(choice.occurrence) {
+		switch {
+		case !choice.metAt.IsZero():
+			s.met = append(s.met, choice)
+		case s.inPriorityBook(choice.occurrence):
 			s.inBook = append(s.inBook, choice)
-		} else {
+		default:
 			s.elsewhere = append(s.elsewhere, choice)
 		}
 	}
@@ -464,28 +565,40 @@ func (s *sentenceSearch) add(occurrences []domain.ConcordanceResultOccurrence, c
 	}
 }
 
-// settled reports that one more page cannot change the choice. The concordance
-// lists the priority Book's occurrences first, so once it has moved past them
-// an accepted sentence in it settles the choice; with no priority Book the
-// first page with an accepted sentence settles it, as it always has.
+// settled reports that one more page cannot change the choice. A met sentence
+// settles it (#3270). Otherwise the concordance lists the priority Book's
+// occurrences first, so once it has moved past them an accepted sentence in it
+// settles the choice; with no priority Book the first page with an accepted
+// sentence settles it, as it always has.
 func (s *sentenceSearch) settled() bool {
-	inBook, elsewhere := s.inBook, s.elsewhere
+	met, inBook, elsewhere := s.met, s.inBook, s.elsewhere
 	if s.preferOutsideIdiom {
-		inBook, elsewhere = outsideIdiom(inBook), outsideIdiom(elsewhere)
+		met, inBook, elsewhere = outsideIdiom(met), outsideIdiom(inBook), outsideIdiom(elsewhere)
 	}
-	return (len(inBook) > 0 && s.pastBook) || (s.priority == "" && len(elsewhere) > 0)
+	return len(met) > 0 || (len(inBook) > 0 && s.pastBook) || (s.priority == "" && len(elsewhere) > 0)
 }
 
-// best returns the priority Book's best sentence, else the Corpus's.
-func (s *sentenceSearch) best() (sentenceChoice, bool, error) {
-	groups := [][]sentenceChoice{s.inBook, s.elsewhere}
-	if s.preferOutsideIdiom {
-		// Only a sentence outside every Idiom candidate, the Boost Book's
-		// before the Corpus's; the caller falls back to the existing search.
-		groups = [][]sentenceChoice{outsideIdiom(s.inBook), outsideIdiom(s.elsewhere)}
+// preferences are the search's steps in order: a sentence the learner has met
+// while reading, the latest Encounter first (#3270); then the priority Book's;
+// then the Corpus's.
+func (s *sentenceSearch) preferences() []sentencePreference {
+	return []sentencePreference{
+		{candidates: s.met, choose: latestMetChoice},
+		{candidates: s.inBook, choose: bestChoice},
+		{candidates: s.elsewhere, choose: bestChoice},
 	}
-	for _, group := range groups {
-		if best, ok := bestChoice(group); ok {
+}
+
+// best returns the first preference step that has a passing sentence.
+func (s *sentenceSearch) best() (sentenceChoice, bool, error) {
+	for _, preference := range s.preferences() {
+		candidates := preference.candidates
+		if s.preferOutsideIdiom {
+			// Only a sentence outside every Idiom candidate; the caller falls
+			// back to the existing search.
+			candidates = outsideIdiom(candidates)
+		}
+		if best, ok := preference.choose(candidates); ok {
 			return best, true, nil
 		}
 	}
@@ -579,7 +692,7 @@ func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence 
 	if err != nil {
 		return sentenceChoice{}, scoredSkipped, err
 	}
-	return sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface, quality: quality, form: fluencyFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom}, scoredAccepted, nil
+	return sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface, quality: quality, form: fluencyFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom, metAt: occurrence.LastMet}, scoredAccepted, nil
 }
 
 // insideNamedEntity reports whether the word at ordinal lies inside any Named
@@ -676,20 +789,40 @@ func bestChoice(choices []sentenceChoice) (sentenceChoice, bool) {
 	if len(choices) == 0 {
 		return sentenceChoice{}, false
 	}
+	sort.SliceStable(choices, func(i, j int) bool { return qualityLess(choices[i], choices[j]) })
+	return choices[0], true
+}
+
+// qualityLess is the quality ranking: descending GDEX score, descending quality
+// score, then source position.
+func qualityLess(a, b sentenceChoice) bool {
+	switch {
+	case a.quality.GDEXScore != b.quality.GDEXScore:
+		return a.quality.GDEXScore > b.quality.GDEXScore
+	case a.quality.Score != b.quality.Score:
+		return a.quality.Score > b.quality.Score
+	case a.occurrence.BookStartOffset != b.occurrence.BookStartOffset:
+		return a.occurrence.BookStartOffset < b.occurrence.BookStartOffset
+	case a.occurrence.SentenceOrdinal != b.occurrence.SentenceOrdinal:
+		return a.occurrence.SentenceOrdinal < b.occurrence.SentenceOrdinal
+	default:
+		return a.sentence < b.sentence
+	}
+}
+
+// latestMetChoice is the met sentence whose latest Encounter is later. A tie on
+// the Encounter falls back to the quality ranking, so the choice is
+// deterministic.
+func latestMetChoice(choices []sentenceChoice) (sentenceChoice, bool) {
+	if len(choices) == 0 {
+		return sentenceChoice{}, false
+	}
 	sort.SliceStable(choices, func(i, j int) bool {
 		a, b := choices[i], choices[j]
-		switch {
-		case a.quality.GDEXScore != b.quality.GDEXScore:
-			return a.quality.GDEXScore > b.quality.GDEXScore
-		case a.quality.Score != b.quality.Score:
-			return a.quality.Score > b.quality.Score
-		case a.occurrence.BookStartOffset != b.occurrence.BookStartOffset:
-			return a.occurrence.BookStartOffset < b.occurrence.BookStartOffset
-		case a.occurrence.SentenceOrdinal != b.occurrence.SentenceOrdinal:
-			return a.occurrence.SentenceOrdinal < b.occurrence.SentenceOrdinal
-		default:
-			return a.sentence < b.sentence
+		if !a.metAt.Equal(b.metAt) {
+			return a.metAt.After(b.metAt)
 		}
+		return qualityLess(a, b)
 	})
 	return choices[0], true
 }
