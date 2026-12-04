@@ -85,10 +85,12 @@ func TestStudyDoesNotReplaceAnInStudyWordsMaterialForAnUnreadPart(t *testing.T) 
 	s.page()
 	s.take()
 	require.Len(t, s.progress(), 1, "haus is in study")
+	// Let the plan the take queued finish before the Reading position moves, so
+	// the direct plan below is the only one running.
+	testutil.Eventually(t, 60*time.Second, "the take's plan to settle", func() (bool, string) { return s.settled() })
 
 	s.seedCurrentReadingPosition(t, reading, 0)
 	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 
 	after := s.materialByLemma()
 	require.Equal(t, domain.StudyMaterialReady, after["haus"].State)
