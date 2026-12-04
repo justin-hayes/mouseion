@@ -32,6 +32,8 @@ func (s *Store) ListStudyReviewContexts(_ context.Context, owner, language, prog
 			continue
 		}
 		item.Used = used[item.ID]
+		retired := s.retiredLocked(owner, func(r domain.StudyReport) bool { return r.ProgressID == item.ProgressID })
+		item.Retired = domain.RetiredStudyOccurrence(retired, item.Source())
 		item.SentenceTranslationTargets = append([]string{}, item.SentenceTranslationTargets...)
 		item.Cited = item.Cited.Clone()
 		contexts = append(contexts, item)
@@ -46,14 +48,14 @@ func (s *Store) ListStudyReviewContexts(_ context.Context, owner, language, prog
 }
 
 // NextStudyReviewContext returns the oldest ready, unused Review context of a
-// word.
+// word, skipping one whose sentence a report retired.
 func (s *Store) NextStudyReviewContext(_ context.Context, owner, progressID string) (domain.ReviewContext, bool, error) {
 	contexts, err := s.ListStudyReviewContexts(context.Background(), owner, "", progressID)
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
 	for _, item := range contexts {
-		if item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale {
+		if item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale && !item.Retired {
 			return item, true, nil
 		}
 	}
@@ -107,4 +109,15 @@ func (s *Store) usedReviewContextsLocked(owner string) map[string]bool {
 		}
 	}
 	return used
+}
+
+// reviewContextLocked finds one stored Review context of the word. The caller
+// holds s.mu.
+func (s *Store) reviewContextLocked(owner, progressID, id string) (domain.ReviewContext, bool) {
+	for _, item := range s.studyReviewContexts {
+		if item.OwnerID == owner && item.ProgressID == progressID && item.ID == id {
+			return item, true
+		}
+	}
+	return domain.ReviewContext{}, false
 }

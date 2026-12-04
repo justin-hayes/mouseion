@@ -25,7 +25,38 @@ func (s *PostgresStore) ListStudyReviewContexts(ctx context.Context, owner, lang
 	if err != nil {
 		return nil, err
 	}
-	return s.checkedStudyReviewContexts(ctx, owner, language, progressID, contexts)
+	contexts, err = s.checkedStudyReviewContexts(ctx, owner, language, progressID, contexts)
+	if err != nil {
+		return nil, err
+	}
+	return s.retiredStudyReviewContexts(ctx, owner, contexts)
+}
+
+// retiredStudyReviewContexts marks the contexts whose sentence an
+// Unsuitable-context report retired for the word (ADR 0157 §12), in every run
+// the retirement is known in. It reads the retirements the way material
+// preparation and Fluency do, so a sentence carried to a new analysis stays
+// retired.
+func (s *PostgresStore) retiredStudyReviewContexts(ctx context.Context, owner string, contexts []domain.ReviewContext) ([]domain.ReviewContext, error) {
+	if len(contexts) == 0 {
+		return contexts, nil
+	}
+	words := make([]string, 0, len(contexts))
+	seen := map[string]bool{}
+	for _, item := range contexts {
+		if !seen[item.ProgressID] {
+			seen[item.ProgressID] = true
+			words = append(words, item.ProgressID)
+		}
+	}
+	retired, err := s.retiredFluencyContexts(ctx, owner, words)
+	if err != nil {
+		return nil, err
+	}
+	for i := range contexts {
+		contexts[i].Retired = domain.RetiredStudyOccurrence(retired[contexts[i].ProgressID], contexts[i].Source())
+	}
+	return contexts, nil
 }
 
 // allStudyReviewContexts lists every stored context, as it was written.
@@ -212,16 +243,16 @@ func (s *PostgresStore) RelocateStudyReviewContext(ctx context.Context, owner, c
 	return nil
 }
 
-// NextStudyReviewContext returns the oldest ready, unused Review context of a
-// word: agreeing, not yet shown in a graded review, and not stale. ok is false
-// when the word has none.
+// NextStudyReviewContext returns the oldest ready Review context of a word:
+// agreeing, not yet shown in a graded review, not stale, and not retired by a
+// report. ok is false when the word has none.
 func (s *PostgresStore) NextStudyReviewContext(ctx context.Context, owner, progressID string) (domain.ReviewContext, bool, error) {
 	contexts, err := s.ListStudyReviewContexts(ctx, owner, "", progressID)
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
 	for _, item := range contexts {
-		if item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale {
+		if item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale && !item.Retired {
 			return item, true, nil
 		}
 	}

@@ -6,7 +6,9 @@
 -- name: ListStudyReviewContexts :many
 -- The owner's contexts in the study language (or of one word when progress is
 -- not empty), oldest first. used is true once a graded review has shown the
--- context; such a context is never shown again.
+-- context; such a context is never shown again. Retirement by an
+-- Unsuitable-context report is read with the word's reports, in every run the
+-- sentence is known in.
 SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
        c.agreement, c.reason,
        c.book_id::text AS book_id, c.analysis_run_id::text AS analysis_run_id, c.corpus_id::text AS corpus_id,

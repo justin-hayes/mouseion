@@ -46,6 +46,41 @@ func (s *studyHarness) seedReviewContext(progress domain.StudyProgress, sentence
 	return domain.ReviewContext{}
 }
 
+// seedReviewContextAt stores a ready Review context for the word's occurrence
+// in the given corpus sentence, as preparation would: the sentence and the
+// word's own token are the Book's.
+func (s *studyHarness) seedReviewContextAt(progress domain.StudyProgress, ordinal int64) domain.ReviewContext {
+	s.t.Helper()
+	material, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, progress.MaterialID)
+	require.NoError(s.t, err)
+	sentences, err := s.store.ListCorpusSentences(s.ctx, s.owner.ID, material.CorpusID, []int64{ordinal})
+	require.NoError(s.t, err)
+	sentence, ok := sentences[ordinal]
+	require.True(s.t, ok, "no corpus sentence at ordinal %d", ordinal)
+	tokenOrdinal, targetWord := int64(-1), ""
+	for index, token := range sentence.Tokens {
+		if token.CanonicalLemma == progress.CanonicalLemma {
+			tokenOrdinal, targetWord = int64(index), token.Surface
+			break
+		}
+	}
+	require.NotEqual(s.t, int64(-1), tokenOrdinal, "the sentence holds no token of %s", progress.CanonicalLemma)
+	require.NoError(s.t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
+		ProgressID: progress.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
+		SentenceOrdinal: ordinal, TokenOrdinal: tokenOrdinal,
+		Sentence: sentence.Text, TargetWord: targetWord, Gloss: "a house", SentenceTranslation: "A translation.",
+		Form: domain.FluencyForm{Surface: targetWord}, RankingStep: 3,
+	}))
+	for _, context := range s.reviewContexts() {
+		if context.ProgressID == progress.ID && context.SentenceOrdinal == ordinal {
+			return context
+		}
+	}
+	s.t.Fatalf("no review context at ordinal %d", ordinal)
+	return domain.ReviewContext{}
+}
+
 // makeReviewDue makes a word due now and answered before the current Study day,
 // as a review due today is.
 func (s *studyHarness) makeReviewDue(progressID string) {

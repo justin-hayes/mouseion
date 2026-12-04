@@ -323,7 +323,9 @@ type ListStudyReviewContextsRow struct {
 // review used, and a context is used exactly when the log references it.
 // The owner's contexts in the study language (or of one word when progress is
 // not empty), oldest first. used is true once a graded review has shown the
-// context; such a context is never shown again.
+// context; such a context is never shown again. Retirement by an
+// Unsuitable-context report is read with the word's reports, in every run the
+// sentence is known in.
 func (q *Queries) ListStudyReviewContexts(ctx context.Context, arg ListStudyReviewContextsParams) ([]ListStudyReviewContextsRow, error) {
 	rows, err := q.db.Query(ctx, listStudyReviewContexts, arg.Owner, arg.Language, arg.Progress)
 	if err != nil {

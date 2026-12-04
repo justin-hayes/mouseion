@@ -137,10 +137,13 @@ type Querier interface {
 	CreateFirstUserAndSession(ctx context.Context, arg CreateFirstUserAndSessionParams) (CreateFirstUserAndSessionRow, error)
 	// Study reports (ADR 0135, spec #2714): a learner's report that a word's Study
 	// material is wrong. See migration 000073.
-	// Records a report of the word's current Study material, copying the
-	// occurrence, sentence, Gloss and translation from it. An Unsuitable-context
-	// report also records what Undo restores. No row means the material is not
-	// ready and current.
+	// Records a report of the card the learner was shown, copying the occurrence,
+	// sentence, Gloss and translation from its sentence: the word's introducing
+	// Study material, or the Review context a Mature review rotated to. An
+	// Unsuitable-context report of the material also records what Undo restores; a
+	// Review-context report restores nothing because it replaces nothing. The
+	// report's material_id is always the word's current material. No row means the
+	// shown sentence is not ready and current.
 	CreateStudyReport(ctx context.Context, arg CreateStudyReportParams) (StudyReport, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
 	CreateUserWithPassword(ctx context.Context, arg CreateUserWithPasswordParams) (CreateUserWithPasswordRow, error)
@@ -1056,7 +1059,9 @@ type Querier interface {
 	// review used, and a context is used exactly when the log references it.
 	// The owner's contexts in the study language (or of one word when progress is
 	// not empty), oldest first. used is true once a graded review has shown the
-	// context; such a context is never shown again.
+	// context; such a context is never shown again. Retirement by an
+	// Unsuitable-context report is read with the word's reports, in every run the
+	// sentence is known in.
 	ListStudyReviewContexts(ctx context.Context, arg ListStudyReviewContextsParams) ([]ListStudyReviewContextsRow, error)
 	ListStudyReviewLog(ctx context.Context, arg ListStudyReviewLogParams) ([]StudyReviewLog, error)
 	// The Lemma corrections and Occurrence exclusions on the tokens of the given
