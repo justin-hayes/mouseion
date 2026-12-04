@@ -37,9 +37,21 @@ func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 	assert.Contains(t, page, "3 batches left")
 	assert.Contains(t, page, `aria-label="Continue German"`)
 	assert.Contains(t, page, `href="/de/study/reports"`, "the Reported words link stays")
+	assert.Contains(t, page, `href="/de/study/evidence"`, "the Study evidence link is offered")
+	assert.Contains(t, page, `aria-label="Study evidence for German"`)
 	assert.Contains(t, page, `id="study-run-start"`)
 	assert.Contains(t, page, `aria-describedby="study-language-de-acquiring"`)
 	assert.NotContains(t, page, `id="study-overview-done"`, "reviews are due")
+}
+
+func TestStudyOverviewPausedLanguageOffersItsStudyEvidence(t *testing.T) {
+	t.Parallel()
+	page := renderStudyOverview(t, []studyOverviewRow{
+		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusPaused, Group: domain.StudyPriorityPaused},
+	}, false)
+
+	assert.Contains(t, page, `href="/de/study/evidence"`, "Paused languages still link to Study evidence")
+	assert.Contains(t, page, `aria-label="Study evidence for German"`)
 }
 
 func TestStudyOverviewDoneStateNamesTheStudyDayStartFromTheConstant(t *testing.T) {

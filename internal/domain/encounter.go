@@ -43,6 +43,7 @@ type EncounterSpan struct {
 type EncounterOccurrence struct {
 	Unit     string
 	Start    int64
+	Surface  string
 	Identity *LookupIdentity
 	Key      EncounterOccurrenceKey
 }
