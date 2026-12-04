@@ -1,6 +1,6 @@
 # ADR 0153: Book reading state is a projection of learner assertions and Device signals
 
-Status: **Accepted; implemented (#3135, #3146); amended by ADR 0155 (decision 2: one Current reading across all languages, with stand-ins)** · Date: 2026-12-01 ·
+Status: **Accepted; implemented (#3135, #3146); amended by ADR 0155 (decision 2: one Current reading across all languages, with stand-ins) and ADR 0156 (decision 7: reading may order new words)** · Date: 2026-12-01 ·
 Author: Justin + OpenCode
 
 Tracked by [#3110](https://github.com/justin-hayes/mouseion/issues/3110) (spec
@@ -163,3 +163,12 @@ happened, and no surface can tell which one is right.
 - [ADR 0107: Analysis pipeline identity and learner-confirmed Analysis updates](0107-analysis-pipeline-identity-and-analysis-updates.md)
 - [ADR 0141: Boosts order new words; the Current reading is a focus](0141-boosts-order-new-words-the-current-reading-is-a-focus.md)
 - [ADR 0143: Device credentials and the KOReader integration](0143-device-credentials-and-the-koreader-integration.md)
+
+## Amendment (2026-12-04)
+
+[ADR 0156](0156-reading-driven-new-words.md) narrows decision 7: reading state
+may order new words. The Current reading, the other Started Books, Upcoming text,
+Lookups and Encounters order new words and choose the sentence that introduces
+one; they are never evidence a word is known and never change Study progress,
+scheduling or grading. Boosts still lead during the transition, and finishing a
+Book still records history only (ADR 0136).

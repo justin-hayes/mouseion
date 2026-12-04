@@ -47,6 +47,9 @@ are defined by [ADR 0134](doc/adr/0134-study-in-mouseion-vocabulary-review.md),
 [ADR 0136](doc/adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)
 made Study the only vocabulary workflow at one cutover. It defines **Corpus**,
 **Already known** and **Book detail** below. **Read next** is retired (ADR 0153).
+[ADR 0156](doc/adr/0156-reading-driven-new-words.md) defines **Upcoming text**,
+the **New-word reason** and **Study evidence**, and lets reading order new words
+(not yet implemented; it supersedes ADR 0141's ordering).
 The cutover retired **Known vocabulary**, **Prepared deck** and every term that
 served them, marked retired below the way **Inbox** is: **Recurring
 vocabulary**, **Book vocabulary candidates**, **Reserved vocabulary**,
@@ -879,10 +882,12 @@ while none has been read on a Device, the most recently reported Started Book
 ("Reading since" that report). A Book with a qualifying day is never displaced
 by one without, so a brief look into another Book never changes it, and Reading
 has a Current reading whenever a Book is Started. The Current reading needs no
-analysis: an unanalysed Book shows coverage as unavailable. It has no effect on
-Study; its words come first only if the learner boosts it (ADR 0153). ADR 0155
-makes it one across all languages instead of one per language and adds the
-stand-ins; that change is not yet implemented.
+analysis: an unanalysed Book shows coverage as unavailable. It orders new words
+in its own study language, after any Boost: words coming up in its Upcoming text
+come first, and a word it earns is introduced in its already-read part (ADR
+0156). It never changes Study progress, scheduling or grading. ADR 0155 makes it
+one across all languages instead of one per language and adds the stand-ins;
+that change is not yet implemented.
 _Avoid_: Primary Goal, reading status, current project.
 
 **Also reading**:
@@ -958,6 +963,22 @@ device report, only unlink the Document link they came through, which deletes
 that digest's device reports with the link.
 _Avoid_: progress update, sync, checkpoint.
 
+**Upcoming text**:
+The part of a Started Book's current analysis after its Reading position,
+limited to a horizon of the next 15,000 word tokens in reading order. It counts
+only the occurrences that count towards Personal analyzed-Book occurrences,
+after Lemma corrections and Occurrence exclusions; punctuation, non-vocabulary
+tokens and text the analysis leaves out are not counted. A sentence-precision
+anchor starts it at the anchored sentence and a unit-precision anchor at the
+start of that unit; a Started Book with no anchor in its current analysis starts
+at its beginning, and a Reading fraction or page never starts it. On hold, Read
+and To Read Books have none, and neither has a Started Book without a current
+completed analysis or outside the study language. It is derived, never stored,
+and only orders Study; it never changes Study progress, scheduling or grading
+(ADR 0156).
+_Avoid_: upcoming words (not every new word is upcoming), unread text (that is
+the rest of the Book).
+
 **Page visit**:
 One stretch of time a Device recorded on one page of a document: the page, the
 document's page count at that time, the start and the duration. Page visits
@@ -970,7 +991,9 @@ _Avoid_: session (a later grouping of visits), page view.
 A stretch of a Book's text a Device showed the learner, with when and for how
 long. It belongs to the Document digest, like a Page visit, so it follows its
 Document link. Only text positions a Device reported make a Read span; a Page
-visit's page fraction is never turned into one.
+visit's page fraction is never turned into one. Read spans and the Encounters
+they give may choose the sentence that introduces a new word; they never change
+Study progress, scheduling or grading (ADR 0156).
 _Avoid_: read range, page span, estimated position.
 
 **Encounter**:
@@ -980,8 +1003,9 @@ Encounters only for occurrences it newly shows, so scrolling or a redraw does
 not count a word twice, while paging back or rereading counts again. A Read span
 too brief to have been read, or whose ends cannot be placed in the text, gives
 none. Encounters count by effective vocabulary identity, and text the analysis
-leaves out gives none. An Encounter is a signal only: it is not evidence the
-word is known and never changes Study.
+leaves out gives none. An Encounter is not evidence the word is known; it may
+choose the sentence that introduces a new word (ADR 0156), and it never changes
+Study progress, scheduling or grading.
 _Avoid_: exposure, sighting, view.
 
 **Reading time**:
@@ -1047,18 +1071,22 @@ One dictionary lookup the learner made while reading on a Device: the string
 looked up, the text selected, its surrounding context and its time. It
 resolves to an Annotation occurrence only when its linked Book is analysed and
 its context is found in one of that Book's sentences; otherwise it stays
-unresolved. It is a signal only: it never adds a word to Study or changes its
-order. Mouseion keeps every lookup it receives, so a re-lookup is a new one.
+unresolved. It is a signal only: it never adds a word to Study and is never
+evidence a word is known, but it may order new words and help choose the
+sentence that introduces one (ADR 0156). Mouseion keeps every lookup it
+receives, so a re-lookup is a new one.
 _Avoid_: look-up word, vocabulary builder word, saved word.
 
 **Study**:
 The learner's in-Mouseion review of vocabulary from their reading, on one card
 surface: Today's due reviews, then New-word batches, then Fluency. It is one
 continuous stream per study language, drawn from the Corpus, and it is the only
-way the learner studies vocabulary. New words come from Boosts first, then by
-frequency across the Books in Reading; a Book's reading state has no effect,
-so starting, putting aside or finishing a Book changes nothing in Study. It is separate from Sentence study, which
-studies one sentence's grammar.
+way the learner studies vocabulary. New words come from Boosts first during the
+transition, then from the reading tiers: words coming up in the Current reading,
+in another Started Book, or kept Lookups, and only then by frequency across the
+Books in Reading (ADR 0156). Starting, putting aside or finishing a Book never
+changes what the learner knows, but reading it reorders new words. It is
+separate from Sentence study, which studies one sentence's grammar.
 _Avoid_: review deck, practice, SRS, vocabulary study, Explore (a retired idea
 for browsing upcoming words).
 
@@ -1066,8 +1094,9 @@ for browsing upcoming words).
 The analysed Books in Reading in one study language. Study draws Study
 material and Fluency contexts from all of it, Read Books included, and
 Concordance searches it. Adding a Book from the Catalog is how a learner
-includes it. New words come from Boosts first, then by frequency across
-all of its Books, Read Books included.
+includes it. New words are ordered by the reading tiers, then by frequency
+across all of its Books, Read Books included (ADR 0156); a Book's bucket does
+not take it out of the frequency count.
 The **Corpus page**, at `/{language}/corpus`, is the destination for the language
 as a whole; it holds Concordance and the language's Discarded items, where the
 learner restores them.
@@ -1075,11 +1104,12 @@ _Avoid_: library, analysed library, collection.
 
 **Boost**:
 A fixed list of up to 50 of a Book's most frequent words and Idioms not yet in
-study, taken when the learner boosts the Book. Its words come first among new
-words in that language's Study, taking turns with other active Boosts, most
-recent first, and are introduced in that Book's sentences when it has a good
-one. A Boost is complete when every listed word is in study or can no longer be
-offered; a Discarded word can no longer be offered. Removing it, or removing the Book from Reading, ends it without
+study, taken when the learner boosts the Book. Its words lead new words in that
+language's Study until Spec B retires Boosts, taking turns with other active
+Boosts, most recent first, and are introduced in that Book's already-read
+sentences when it has a good one, because no sentence may come from an unread
+part (ADR 0156). A Boost is complete when every listed word is in study or can
+no longer be offered; a Discarded word can no longer be offered. Removing it, or removing the Book from Reading, ends it without
 costing Study progress.
 _Avoid_: focus, priority, pre-read list, Current reading boost.
 
@@ -1087,7 +1117,7 @@ _Avoid_: focus, priority, pre-read list, Current reading boost.
 [ADR 0141](doc/adr/0141-boosts-order-new-words-the-current-reading-is-a-focus.md)):
 The fixed 98% coverage up to which the Current reading's words used to come
 first among new words. It no longer orders anything and no screen shows it;
-Boosts order new words instead.
+new words now follow the reading tiers (ADR 0156).
 _Avoid_: readiness, goal, threshold (alone).
 
 **Already known**:
@@ -1129,6 +1159,18 @@ learner may take or decline. Taking one introduces its words. A daily cap
 limits how many are offered, and fewer, or none, are offered when the
 forecast review load is high.
 _Avoid_: daily new allowance, new-card limit, quota.
+
+**New-word reason**:
+Why Study offered a new word, shown on its introduction card before the answer,
+in the card's header area: "Coming up N× in *Title*" for a word upcoming in the
+Current reading or another Started Book, "You looked this up M×" for a word the
+learner keeps looking up, and "Coming up N× in *Title* · you looked this up M×"
+for one that is both. Boost items and frequency-ordered words show none, and a
+review never shows one. It is worked out from the reading evidence when the card
+is shown, so it says nothing when the word no longer qualifies, and it is stored
+nowhere (ADR 0156).
+_Avoid_: tier (the ordering's internal place), reason line, explanation (the
+Gloss explains the word).
 
 **Study status**:
 A study language's standing in Study, chosen by the learner: **Acquiring**,
@@ -1256,6 +1298,17 @@ is one of two kinds:
   context.
 
 _Avoid_: flag, suspend, bury, bug report.
+
+**Study evidence**:
+The per-language page at `/{language}/study/evidence` showing whether Study is
+reducing the learner's dictionary use. It shows Lookups per 100 Encounters, with
+the Encounters and Lookups, for words not in study, in study but not Mature,
+Mature in a form Study has shown, and Mature in a form Study has not shown, each
+word classified by its Study state at the moment it was met. It is computed from
+current Encounters, Lookups and the review log every time it is read and is
+stored nowhere. It is not a Study report: that is a learner's Wrong-word or
+Unsuitable-context report (ADR 0135).
+_Avoid_: Study report, learning analytics, dictionary-use report.
 
 **Fluency**:
 The ungraded, open-ended part of Study after Today's reviews and new words,
