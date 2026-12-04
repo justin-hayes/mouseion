@@ -1137,6 +1137,29 @@ Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
   never a card; Boost appears only where the server would accept it. Book
   details and Boost leave the study language unchanged.
 
+### `StartedSummaryRow` (Reading page)
+
+**Answers:** What else am I reading beyond the hero and the three cards?
+
+Partial: `StartedSummaryRow` in `internal/webapp/reading_summary.templ`, fed by
+`domain.FeatureReading`'s `Remaining` (`internal/domain/reading_features.go`).
+Styles in `internal/webapp/styles/my-books.css`.
+Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
+
+- Renders only when a Started Book remains: no row when every Started Book is
+  the hero or a card.
+- One quiet row on `--subtle`, a 1px `--line` border and `--radius-lg`: up to
+  three decorative 30 × 46 mini covers (`aria-hidden`; the titles carry the
+  identity), then a bold lead "N more started books" (singular "1 more started
+  book"), then the first two remaining titles in Last read order, each with the
+  Book's own `lang` and "read {relative time}" as a `<time datetime title>`.
+- **Show in Your books** is a 44px link to the Started section with no filter,
+  built from `readingPath(language)` and `#reading-started`, so it follows the
+  cross-language Reading address. It wraps under the text on narrow screens.
+- States: a Book read more than 14 days ago is in the row, never a card; "N"
+  counts every remaining Started Book, including those the list splits under
+  Not read recently.
+
 ### `StatusPill`
 
 **Answers:** What state is this Book in, at a glance?

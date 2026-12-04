@@ -61,6 +61,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	}
 	browse.CurrentReading = readingView.CurrentReading
 	browse.AlsoReading = readingView.AlsoReading
+	browse.Remaining = readingView.Remaining
 	allBooks := readingView.AllBooks
 	// The header counts the same evidence across every language, which the
 	// Reading view has already read.
