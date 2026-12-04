@@ -108,7 +108,6 @@ def main() -> None:
         compile_to(output_a)
         compile_to(output_b)
         first = output_a.read_text(encoding="utf-8")
-        second = output_b.read_text(encoding="utf-8")
 
         for relative, candidate in included.items():
             require(selector(candidate) in first, f"declared source not emitted ({relative}): {candidate}")
