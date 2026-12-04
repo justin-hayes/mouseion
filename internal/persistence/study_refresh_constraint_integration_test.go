@@ -16,6 +16,45 @@ import (
 // a source while it is not ready, an in-flight refresh is not the word's current
 // material, at most one refresh exists per refreshed material, and a record
 // cannot refresh itself.
+// TestStudyMaterialCurrentSentencesResolveASharedSpanToItsFirstToken holds the
+// locator's first-word rule (ADR 0150): a Multiword token's words share one
+// span, so the occurrence the current analysis holds is the first of them.
+func TestStudyMaterialCurrentSentencesResolveASharedSpanToItsFirstToken(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-shared-span", false)
+	require.NoError(t, err)
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Shared span", "study-shared-span", []domain.ExtractedUnit{
+		concordanceUnit(0, "chapter", "zum Haus steht.", 0, 15),
+	})
+	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{
+		{UnitID: "epub-unit-v1:0:chapter", Ordinal: 0, Text: "zum Haus steht.", Start: 0, End: 15, Tokens: []concordanceToken{
+			{Surface: "zum", Lemma: "zu", Upos: "APPR", Dependency: "root", Head: 0, Morphology: map[string]string{}, Start: 0, End: 3},
+			{Surface: "zum", Lemma: "der", Upos: "ART", Dependency: "det", Head: 0, Morphology: map[string]string{}, Start: 0, End: 3},
+			{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "root", Head: 0, Morphology: map[string]string{}, Start: 4, End: 8},
+		}},
+	})
+	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, book.ID)
+	item := domain.StudyItem{Language: "de", CanonicalLemma: "zu", UPOS: "APPR"}
+	id, created, err := store.ReserveStudyMaterial(ctx, owner.ID, item)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, store.RecordStudyMaterialReady(ctx, owner.ID, id, domain.StudyMaterialReadyContent{
+		BookID: book.ID, AnalysisRunID: run, CorpusID: corpus,
+		Sentence: "zum Haus steht.", TargetWord: "zum", Gloss: "to the", SentenceTranslation: "to the house stands.",
+		SentenceOrdinal: 0, TokenOrdinal: 1,
+	}))
+
+	sentences, err := store.ListStudyMaterialSentences(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	moved, ok := sentences[id]
+	require.True(t, ok)
+	assert.Equal(t, int64(0), moved.Current.TokenOrdinal, "the shared span resolves to its first token")
+	assert.Equal(t, "zu", moved.EffectiveLemma)
+	assert.Equal(t, "APPR", moved.UPOS)
+}
+
 func TestStudyMaterialRefreshShapeIsEnforcedByTheDatabase(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

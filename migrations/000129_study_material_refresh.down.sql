@@ -1,5 +1,11 @@
 -- Development convenience only; not a supported production rollback (ADR 0038,
--- ADR 0070). Any in-flight refresh records are kept, their reference removed.
+-- ADR 0070). In-flight refresh records cannot exist under the earlier schema:
+-- the pending-record constraint allows no source on a non-ready record, and the
+-- one-current-material index would count the earlier material and its
+-- replacement. Delete them first, so the earlier constraints can be restored.
+-- The earlier material each one replaced is left current.
+DELETE FROM public.study_material WHERE refresh_of_id IS NOT NULL;
+
 DROP INDEX public.study_material_refresh_of_idx;
 DROP INDEX public.study_material_current_word_idx;
 CREATE UNIQUE INDEX study_material_current_word_idx

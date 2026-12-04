@@ -302,6 +302,58 @@ SELECT l.analysis_run_id::text AS analysis_run_id,
         AND dw.token_ordinal < l.token_ordinal)
  WHERE l.language = sqlc.arg('language')::text;
 
+-- name: ListStudyMaterialCurrentSentences :many
+-- For each of the owner's current ready Study material records in the study
+-- language, the token it was taken from in its own run, the same token in the
+-- Book's current analysis (found by the locator an Analysis update carries
+-- decisions by), the sentence holding it there, and that token's effective
+-- lemma, part of speech and exclusion. A token the current analysis does not
+-- hold has no row. A shared span (a Multiword token's words, ADR 0150) resolves
+-- to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
+-- to decide every refresh (ADR 0154).
+SELECT DISTINCT ON (m.id) m.id::text AS material_id,
+       m.book_id::text AS book_id,
+       st.analysis_run_id::text AS source_analysis_run_id,
+       st.corpus_id::text AS source_corpus_id,
+       st.sentence_ordinal AS source_sentence_ordinal,
+       st.token_ordinal AS source_token_ordinal,
+       ss.unit_id AS source_unit_id,
+       st.start_offset::bigint AS source_start_offset,
+       st.end_offset::bigint AS source_end_offset,
+       ca.analysis_run_id::text AS current_analysis_run_id,
+       ca.corpus_id::text AS current_corpus_id,
+       ct.sentence_ordinal AS current_sentence_ordinal,
+       ct.token_ordinal AS current_token_ordinal,
+       cs.unit_id AS current_unit_id,
+       ct.start_offset::bigint AS current_start_offset,
+       ct.end_offset::bigint AS current_end_offset,
+       cs.sentence_text AS current_sentence_text,
+       COALESCE(d.canonical_lemma, ct.canonical_lemma) AS effective_lemma,
+       ct.upos AS upos,
+       COALESCE(d.excluded, false)::boolean AS excluded
+  FROM study_material m
+  JOIN corpus_tokens st ON st.owner_id = m.owner_id AND st.analysis_run_id = m.analysis_run_id
+   AND st.corpus_id = m.corpus_id AND st.sentence_ordinal = m.sentence_ordinal AND st.token_ordinal = m.token_ordinal
+  JOIN corpus_sentences ss ON ss.owner_id = st.owner_id AND ss.analysis_run_id = st.analysis_run_id
+   AND ss.corpus_id = st.corpus_id AND ss.sentence_ordinal = st.sentence_ordinal
+  JOIN current_analysis_identity ca ON ca.owner_id = m.owner_id AND ca.book_id = m.book_id
+  JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
+   AND cs.corpus_id = ca.corpus_id AND cs.unit_id = ss.unit_id
+  JOIN corpus_tokens ct ON ct.owner_id = cs.owner_id AND ct.analysis_run_id = cs.analysis_run_id
+   AND ct.corpus_id = cs.corpus_id AND ct.sentence_ordinal = cs.sentence_ordinal
+   AND ct.start_offset = st.start_offset AND ct.end_offset = st.end_offset
+  LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = m.owner_id
+   AND d.book_id = m.book_id AND d.analysis_run_id = ca.analysis_run_id AND d.corpus_id = ca.corpus_id
+   AND d.source_document_id = cs.unit_id AND d.start_offset = ct.start_offset AND d.end_offset = ct.end_offset
+   -- A decision on a shared span applies to its first word only (ADR 0150).
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.owner_id = ct.owner_id AND dw.analysis_run_id = ct.analysis_run_id AND dw.corpus_id = ct.corpus_id
+       AND dw.sentence_ordinal = ct.sentence_ordinal AND dw.start_offset = ct.start_offset AND dw.end_offset = ct.end_offset
+       AND dw.token_ordinal < ct.token_ordinal)
+ WHERE m.owner_id = sqlc.arg('owner') AND m.language = sqlc.arg('language')::text
+   AND m.superseded_at IS NULL AND m.state = 'ready' AND m.refresh_of_id IS NULL AND m.book_id IS NOT NULL
+ ORDER BY m.id, ct.sentence_ordinal, ct.token_ordinal;
+
 -- name: StudyBookInLibrary :one
 -- Whether the Book is still an active member of the learner's library.
 SELECT EXISTS (SELECT 1 FROM book_membership

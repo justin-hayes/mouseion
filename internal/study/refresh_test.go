@@ -58,6 +58,26 @@ func TestWorkRecordsAFailedRefreshWithItsPinnedEvidence(t *testing.T) {
 	assert.Empty(t, enricher.requests)
 }
 
+func TestWorkDiscardsARefreshWhoseOccurrenceNoLongerIdentifiesTheWord(t *testing.T) {
+	cases := map[string]func(*domain.ConcordanceResultOccurrence){
+		"the occurrence is excluded":          func(o *domain.ConcordanceResultOccurrence) { o.Excluded = true },
+		"the effective lemma is another word": func(o *domain.ConcordanceResultOccurrence) { o.EffectiveLemma = "hof" },
+		"the part of speech differs":          func(o *domain.ConcordanceResultOccurrence) { o.UPOS = "VERB" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			pinned := occurrence(otherBook, goodText, 1)
+			mutate(&pinned)
+			store := &fakeStore{pinned: pinned}
+			enricher := &fakeEnricher{meaning: resolved()}
+			require.NoError(t, work(refreshWorker(store)))
+			assert.Equal(t, domain.StudyOmissionSentenceQuality, store.unpreparable, "the refresh is discarded")
+			assert.Nil(t, store.ready)
+			assert.Empty(t, enricher.requests, "no provider is asked")
+		})
+	}
+}
+
 func TestRefreshAllowedSkipsARetiredSentence(t *testing.T) {
 	current := domain.StudyOccurrenceRef{BookID: "b", AnalysisRunID: "run-2", CorpusID: "c2", SentenceOrdinal: 4, TokenOrdinal: 1}
 	retired := []domain.StudyOccurrenceRef{{BookID: "b", AnalysisRunID: "run-1", CorpusID: "c1", SentenceOrdinal: 2, TokenOrdinal: 1}}

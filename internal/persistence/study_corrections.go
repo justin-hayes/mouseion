@@ -151,9 +151,15 @@ func (s *PostgresStore) studySourceOccurrenceOf(ctx context.Context, owner strin
 	if err != nil {
 		return domain.ConcordanceResultOccurrence{}, err
 	}
+	effectiveLemma := row.CanonicalLemma
+	if row.DecisionLemma.Valid {
+		effectiveLemma = row.DecisionLemma.String
+	}
 	occurrence := domain.ConcordanceResultOccurrence{ //nolint:modernize // the embedded occurrence keeps its fields grouped below
 		RawLemma:         row.RawLemma,
+		EffectiveLemma:   effectiveLemma,
 		Corrected:        row.DecisionLemma.Valid && !row.DecisionExcluded,
+		Excluded:         row.DecisionExcluded,
 		SpeakerLabel:     speakerLabelOverlap(structure, row.UnitID, row.UnitStartOffset, row.UnitEndOffset),
 		StudyUnavailable: speakerLabelOverlap(structure, row.UnitID, row.SentenceUnitStartOffset, row.SentenceUnitEndOffset),
 	}
@@ -210,6 +216,51 @@ func effectiveStudyDiscriminator(occurrence domain.ConcordanceResultOccurrence, 
 		return ""
 	}
 	return sentence.Tokens[occurrence.TokenOrdinal].LexicalDiscriminator
+}
+
+// StudyMaterialSentence is the current analysis's view of one current ready
+// Study material record: the occurrence it was prepared from, the same token in
+// the Book's current analysis found by its locator, the sentence holding it
+// there, and the token's effective lemma, part of speech and exclusion. A token
+// the current analysis does not hold has no entry.
+type StudyMaterialSentence struct {
+	Source, Current domain.StudyOccurrenceRef
+	CurrentSentence string
+	EffectiveLemma  string
+	UPOS            string
+	Excluded        bool
+}
+
+// ListStudyMaterialSentences reads every current ready Study material record of
+// the learner's words in the language with the facts that decide whether its
+// source occurrence still holds and what sentence now holds it (ADR 0154). It is
+// one set-based read, so planning never queries per word.
+func (s *PostgresStore) ListStudyMaterialSentences(ctx context.Context, owner, language string) (map[string]StudyMaterialSentence, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	rows, err := sqlcgen.New(s.pool).ListStudyMaterialCurrentSentences(ctx, sqlcgen.ListStudyMaterialCurrentSentencesParams{Owner: owner, Language: language})
+	if err != nil {
+		return nil, fmt.Errorf("list study material current sentences: %w", err)
+	}
+	result := make(map[string]StudyMaterialSentence, len(rows))
+	for _, row := range rows {
+		result[row.MaterialID] = StudyMaterialSentence{
+			Source: domain.StudyOccurrenceRef{
+				BookID: row.BookID, AnalysisRunID: row.SourceAnalysisRunID, CorpusID: row.SourceCorpusID,
+				SentenceOrdinal: row.SourceSentenceOrdinal, TokenOrdinal: row.SourceTokenOrdinal,
+				UnitID: row.SourceUnitID, StartOffset: row.SourceStartOffset, EndOffset: row.SourceEndOffset,
+			},
+			Current: domain.StudyOccurrenceRef{
+				BookID: row.BookID, AnalysisRunID: row.CurrentAnalysisRunID, CorpusID: row.CurrentCorpusID,
+				SentenceOrdinal: row.CurrentSentenceOrdinal, TokenOrdinal: row.CurrentTokenOrdinal,
+				UnitID: row.CurrentUnitID, StartOffset: row.CurrentStartOffset, EndOffset: row.CurrentEndOffset,
+			},
+			CurrentSentence: row.CurrentSentenceText,
+			EffectiveLemma:  row.EffectiveLemma,
+			UPOS:            row.Upos,
+			Excluded:        row.Excluded,
+		}
+	}
+	return result, nil
 }
 
 // SupersedeStudyMaterial replaces a word's current Study material after a

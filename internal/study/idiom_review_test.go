@@ -32,6 +32,7 @@ type reviewFakeStore struct {
 	failing    string
 	missing    string
 	superseded []string
+	relocated  []string
 	withdrawn  []bool
 	restored   int
 }
@@ -76,6 +77,11 @@ func (s *reviewFakeStore) SupersedeStudyMaterial(_ context.Context, _, id string
 	return s.fail("supersede")
 }
 
+func (s *reviewFakeStore) RelocateStudyMaterial(_ context.Context, _, id string, _ domain.StudyOccurrenceRef) error {
+	s.relocated = append(s.relocated, id)
+	return s.fail("relocate")
+}
+
 func (s *reviewFakeStore) SetStudyWordWithdrawn(_ context.Context, _, _ string, withdrawn bool, _ time.Time) error {
 	s.withdrawn = append(s.withdrawn, withdrawn)
 	return s.fail("withdraw")
@@ -100,12 +106,13 @@ func reviewedIdiom() domain.StudyProgress {
 // still holds it.
 func newReviewFixture() *reviewFakeStore {
 	sentence := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"})
-	occurrence := domain.StudyOccurrenceRef{BookID: "b1", AnalysisRunID: "r1", CorpusID: "c1", SentenceOrdinal: 4, TokenOrdinal: 3}
+	occurrence := domain.StudyOccurrenceRef{BookID: "b1", AnalysisRunID: "r1", CorpusID: "c1", SentenceOrdinal: 4, TokenOrdinal: 3, UnitID: "u1", StartOffset: 10, EndOffset: 13}
 	return &reviewFakeStore{
 		candidates: []domain.StudyCandidate{{StudyItem: domain.IdiomItem("de", "mit dem haus")}},
 		material: domain.StudyMaterial{
 			ID: "m1", StudyItem: domain.IdiomItem("de", "mit dem haus"), State: domain.StudyMaterialReady,
 			BookID: "b1", AnalysisRunID: "r1", CorpusID: "c1", SentenceOrdinal: 4, TokenOrdinal: 3,
+			Sentence: sentence.Text,
 		},
 		tokens:   map[int64][]analyzer.Token{4: sentence.Tokens},
 		refs:     []persistence.StudyIdiomSentenceRef{{BookID: "b1", AnalysisRunID: "r1", CorpusID: "c1", SentenceOrdinal: 4}},
@@ -193,12 +200,21 @@ func TestReviewIdiomReintroducesAnIdiomWhoseIntroducingSentenceNoLongerMatches(t
 		store := newReviewFixture()
 		moved := store.located
 		moved.AnalysisRunID, moved.CorpusID = "r2", "c2"
-		store.located = moved
 		store.sentence.Occurrence = moved
+		store.refs = []persistence.StudyIdiomSentenceRef{{BookID: "b1", AnalysisRunID: "r2", CorpusID: "c2", SentenceOrdinal: 4}}
 		changed, err := review(store, reviewedIdiom(), true)
 		require.NoError(t, err)
 		require.False(t, changed, "the same token still holds the Idiom, so no re-introduction")
 		require.Empty(t, store.superseded)
+		require.Equal(t, []string{"m1"}, store.relocated, "the material names the new analysis")
+	})
+	t.Run("its sentence is no longer in a Book in My Books", func(t *testing.T) {
+		store := newReviewFixture()
+		store.refs = nil
+		changed, err := review(store, reviewedIdiom(), true)
+		require.NoError(t, err)
+		require.True(t, changed, "the introducing sentence is gone from the library")
+		require.Equal(t, []string{"m1"}, store.superseded)
 	})
 	t.Run("the same token no longer holds the headword", func(t *testing.T) {
 		store := newReviewFixture()

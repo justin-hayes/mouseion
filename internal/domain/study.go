@@ -291,9 +291,7 @@ type StudyRefresh struct {
 // refresh is worth trying again against the now-loaded dictionary, as
 // StudyMaterial.RetriesAgainstDictionary does for ordinary material.
 func (r StudyRefresh) RetriesAgainstDictionary(currentPin string) bool {
-	currentPin = strings.TrimSpace(currentPin)
-	return r.State == StudyMaterialUnpreparable && r.OmissionReason == StudyOmissionNoDictionaryEntry &&
-		currentPin != "" && r.OmissionDictionaryPin != currentPin
+	return retriesAgainstDictionary(r.State, r.OmissionReason, r.OmissionDictionaryPin, currentPin)
 }
 
 // RetriesAgainstDictionary reports whether a no-dictionary-entry omission is
@@ -302,9 +300,15 @@ func (r StudyRefresh) RetriesAgainstDictionary(currentPin string) bool {
 // sentence-quality omission is never retried here, and an unknown pin never
 // retries, since without a dictionary there is nothing new to ask.
 func (m StudyMaterial) RetriesAgainstDictionary(currentPin string) bool {
+	return retriesAgainstDictionary(m.State, m.OmissionReason, m.OmissionDictionaryPin, currentPin)
+}
+
+// retriesAgainstDictionary is the one retry rule of a no-dictionary-entry
+// omission, shared by ordinary material and a refresh.
+func retriesAgainstDictionary(state StudyMaterialState, reason, omittedPin, currentPin string) bool {
 	currentPin = strings.TrimSpace(currentPin)
-	return m.State == StudyMaterialUnpreparable && m.OmissionReason == StudyOmissionNoDictionaryEntry &&
-		currentPin != "" && m.OmissionDictionaryPin != currentPin
+	return state == StudyMaterialUnpreparable && reason == StudyOmissionNoDictionaryEntry &&
+		currentPin != "" && omittedPin != currentPin
 }
 
 // StudyCitations are the dictionary senses a source-evidence Gloss rests on
