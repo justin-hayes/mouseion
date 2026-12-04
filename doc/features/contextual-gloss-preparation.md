@@ -86,7 +86,7 @@ one-to-three-word cue would mislead, especially for function words or idioms.
   word rather than guessing. A malformed/invalid provider outcome or transport
   failure fails the job and River retries it, with no dictionary-only fallback.
   A valid outcome with an unresolved gloss omits only that word.
-- Omitting a word's Study material changes no Study progress, Boost or reading
+- Omitting a word's Study material changes no Study progress or reading
   history.
 - Review every new prompt contract version before rollout. An operator command
   (`cmd/glossreview`), never run in CI, sends a frozen, versioned review case set through the real
