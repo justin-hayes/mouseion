@@ -146,13 +146,37 @@ func TestReviewContextWorkerSeedsAFluencyContextAtMostOnce(t *testing.T) {
 
 	require.NoError(t, reviewContextWork(worker))
 	require.Len(t, store.recorded, 1)
-	// With the seeded context used, the word needs another; the same Fluency
-	// context is never copied twice.
+	// With the seeded context used, the word needs another; the occurrence index
+	// keeps the same Fluency context from being copied again.
 	store.contexts[0].Used = true
 
 	require.NoError(t, reviewContextWork(worker))
 	assert.Len(t, store.recorded, 1)
 	assert.Empty(t, enricher.requests)
+}
+
+func TestReviewContextWorkerSeedsWhenTheProviderGateIsClosed(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	worker.MaySend = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
+	seed := fluencyContextForSeed(2, "haeuser", "Case=Nom|Number=Plur")
+	store.existing = []domain.FluencyContext{seed}
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, enricher.requests, "a seed needs no provider call")
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, seed.ID, store.recorded[0].SeededFromFluencyContextID)
+}
+
+func TestReviewContextWorkerDoesNotSeedBehindAnUnseededCandidateWhenTheGateIsClosed(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	worker.MaySend = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
+	// The seed is step 4, behind an unassessed different form (step 3).
+	store.existing = []domain.FluencyContext{fluencyContextForSeed(3, "haus", "Case=Nom|Number=Sing")}
+	store.addOccurrence(2, "haeuser", map[string]string{"Case": "Nom", "Number": "Plur"})
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, enricher.requests, "nothing may be sent")
+	assert.Empty(t, store.recorded, "the seed ranked behind the unassessed candidate is not copied")
 }
 
 func TestReviewContextWorkerDoesNotSeedAnInvalidFluencyContext(t *testing.T) {

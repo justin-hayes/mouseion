@@ -172,7 +172,7 @@ func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareRe
 		// One context ahead is enough.
 		return nil
 	}
-	seeds, err := w.seedCandidates(ctx, owner, word, contexts, assessed)
+	seeds, err := w.seedCandidates(ctx, owner, word, assessed)
 	if err != nil {
 		return err
 	}
@@ -273,26 +273,20 @@ func (w *ReviewContextWorker) askAbout(ctx context.Context, owner string, word d
 	return stored && agreement.Agrees(), err
 }
 
-// seedCandidates returns the word's still-valid agreeing Fluency contexts that
-// have not seeded a Review context yet and whose occurrence has not been
-// assessed. The store's visible read already leaves out a retired occurrence, a
-// sentence an Analysis update changed and an agreement judged against a meaning
-// a refresh replaced. It does not know about a corrected re-introduction, so the
-// meaning is checked here too (ADR 0157 §8 and §10).
-func (w *ReviewContextWorker) seedCandidates(ctx context.Context, owner string, word domain.StudyProgress, contexts []domain.ReviewContext, assessed map[occurrenceKey]bool) ([]domain.FluencyContext, error) {
+// seedCandidates returns the word's still-valid agreeing Fluency contexts whose
+// occurrence has not been assessed. The store's visible read already leaves out
+// a retired occurrence, a sentence an Analysis update changed and an agreement
+// judged against a meaning a refresh replaced. It does not know about a
+// corrected re-introduction, so the meaning is checked here too (ADR 0157 §8
+// and §10). The store's unique indexes keep a source from seeding twice.
+func (w *ReviewContextWorker) seedCandidates(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool) ([]domain.FluencyContext, error) {
 	existing, err := w.Store.ListStudyFluencyContexts(ctx, owner, word.Language)
 	if err != nil {
 		return nil, err
 	}
-	seeded := map[string]bool{}
-	for _, item := range contexts {
-		if item.ProgressID == word.ID && item.SeededFromFluencyContextID != "" {
-			seeded[item.SeededFromFluencyContextID] = true
-		}
-	}
 	var seeds []domain.FluencyContext
 	for _, item := range existing {
-		if item.ProgressID != word.ID || item.Agreement != domain.FluencyAgrees || seeded[item.ID] {
+		if item.ProgressID != word.ID || item.Agreement != domain.FluencyAgrees {
 			continue
 		}
 		if !seedMeaningCurrent(word, item) {
