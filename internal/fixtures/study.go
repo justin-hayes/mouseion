@@ -58,7 +58,7 @@ func (s *Store) tallyStudyBookLocked(tallies map[domain.StudyItem]*domain.StudyC
 // candidate.
 func (s *Store) GetStudyStream(ctx context.Context, owner, language string) (domain.StudyStream, error) {
 	candidates, err := s.ListStudyCandidates(ctx, owner, language)
-	return s.studyStream(ctx, owner, language, candidates, err)
+	return studyStream(candidates, err)
 }
 
 // GetStudyStreamAmong is GetStudyStream for the given identities only.
@@ -72,7 +72,7 @@ func (s *Store) GetStudyStreamAmong(ctx context.Context, owner, language string,
 
 // studyStream pairs the candidates just read, the one place a stream's ordering
 // input is assembled.
-func (s *Store) studyStream(_ context.Context, _ string, _ string, candidates []domain.StudyCandidate, err error) (domain.StudyStream, error) {
+func studyStream(candidates []domain.StudyCandidate, err error) (domain.StudyStream, error) {
 	if err != nil {
 		return domain.StudyStream{}, err
 	}

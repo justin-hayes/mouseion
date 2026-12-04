@@ -56,7 +56,8 @@ func TestStudyBoostDropMigration(t *testing.T) {
 		VALUES($1, 'de', 'weg', 'NOUN', now())`, owner.ID)
 	require.NoError(t, err)
 
-	collect := func(query string) []string {
+	collect := func(t *testing.T, query string) []string {
+		t.Helper()
 		rows, err := pool.Query(ctx, query)
 		require.NoError(t, err)
 		defer rows.Close()
@@ -69,9 +70,9 @@ func TestStudyBoostDropMigration(t *testing.T) {
 		require.NoError(t, rows.Err())
 		return out
 	}
-	progressBefore := collect(`SELECT p::text FROM study_progress p ORDER BY p.id`)
-	materialBefore := collect(`SELECT m::text FROM study_material m ORDER BY m.id`)
-	discardBefore := collect(`SELECT d::text FROM study_discard d ORDER BY d.id`)
+	progressBefore := collect(t, `SELECT p::text FROM study_progress p ORDER BY p.id`)
+	materialBefore := collect(t, `SELECT m::text FROM study_material m ORDER BY m.id`)
+	discardBefore := collect(t, `SELECT d::text FROM study_discard d ORDER BY d.id`)
 
 	migrateApplicationMigrationsToLatest(t, databaseURL)
 
@@ -83,13 +84,13 @@ func TestStudyBoostDropMigration(t *testing.T) {
 		}
 	})
 	t.Run("Study progress survives", func(t *testing.T) {
-		assert.Equal(t, progressBefore, collect(`SELECT p::text FROM study_progress p ORDER BY p.id`))
+		assert.Equal(t, progressBefore, collect(t, `SELECT p::text FROM study_progress p ORDER BY p.id`))
 	})
 	t.Run("Study material survives", func(t *testing.T) {
-		assert.Equal(t, materialBefore, collect(`SELECT m::text FROM study_material m ORDER BY m.id`))
+		assert.Equal(t, materialBefore, collect(t, `SELECT m::text FROM study_material m ORDER BY m.id`))
 	})
 	t.Run("Discards survive", func(t *testing.T) {
-		assert.Equal(t, discardBefore, collect(`SELECT d::text FROM study_discard d ORDER BY d.id`))
+		assert.Equal(t, discardBefore, collect(t, `SELECT d::text FROM study_discard d ORDER BY d.id`))
 	})
 	t.Run("the down script restores the empty tables", func(t *testing.T) {
 		down, err := migrations.FS.ReadFile("000131_drop_study_boosts.down.sql")

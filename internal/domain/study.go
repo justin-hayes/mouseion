@@ -125,15 +125,15 @@ func (s StudyStream) Ordered(idioms []StudyCandidate) []StudyCandidate {
 // the order is deterministic. Idioms take no part in the reading tiers. The
 // input is not modified.
 func OrderStudyStream(candidates []StudyCandidate, signals StudyReadingSignals) StudyOrder {
-	rest := append([]StudyCandidate{}, candidates...)
+	ordered := append([]StudyCandidate{}, candidates...)
 	placements := make(map[StudyItem]StudyPlacement, len(candidates))
 	for _, candidate := range candidates {
 		placements[candidate.StudyItem] = StudyPlacementOf(candidate.StudyItem, signals)
 	}
 	// The placement is read once per candidate, so the sort never recomputes it
 	// per comparison.
-	sort.SliceStable(rest, func(i, j int) bool { return studyStreamBefore(rest[i], rest[j], placements) })
-	return StudyOrder{Candidates: rest, Placements: placements}
+	sort.SliceStable(ordered, func(i, j int) bool { return studyStreamBefore(ordered[i], ordered[j], placements) })
+	return StudyOrder{Candidates: ordered, Placements: placements}
 }
 
 // studyStreamBefore reports whether a comes before b in stream order, reading

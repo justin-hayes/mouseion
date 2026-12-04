@@ -178,13 +178,13 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
   batch** is shown while one is on offer, and **Back to reading** leaves.
 - The status lines of a card (the run, held words, waiting reviews, the
   discard's Undo) sit above the card, and the rest of Today (preparation,
-  Boosts, Reported words, withdrawn words, source notices) at the foot of the
+  Reported words, withdrawn words, source notices) at the foot of the
   session, below the card.
 - **New-word reason.** An introduction card whose word a reading tier placed
   says why under the kind heading, in the quiet `study-card__note` style
   (`data-study-reason`), before the answer: "Coming up 4× in *Der Process*" for
   tiers 1–3, with "· you looked this up 3×" added in tiers 1–2, or "You looked
-  this up 3×" in tier 4. A Boost item, a frequency-order word and a review show
+  this up 3×" in tier 4. A frequency-order word and a review show
   none, and the reason never changes ordering or scheduling. It is worked out
   for the card's word when shown and stored nowhere ([ADR 0156](../adr/0156-reading-driven-new-words.md)).
 - A card note sits directly under the card's kind heading, as quiet pencil-tone
@@ -728,7 +728,7 @@ and 1200px, both themes and enlarged text.
   "· read {relative time}" when it has a Last read, the title (Literata, an
   `h2` linking to Book detail) and "author · reading since <date>", then a
   status line only when the Book needs action, then the Comprehension bar,
-  Boosts, **Book details** and **Boost**, and the Reading position. It offers
+  **Book details**, and the Reading position. It offers
   no lifecycle action: the Device starts and finishes Books.
 - Every Book collection on Reading is unordered: sections list Books in
   neutral title order (To Read optionally by **most readable**), one ordinary
@@ -1108,9 +1108,8 @@ Design: `doc/design/redesign/designs/Main.dc.html` and `Components.dc.html`.
   compact screens); they never carry a trophy, delta arrow or recommendation.
 - In the hero the block is headed "How much of this book you can read" with the
   analyzable occurrences ("123,456 word occurrences") opposite.
-- Below the figures, on compact screens, **Book details** and **Boost** share
-  one full-width row two to one (`ReadingMobile`), with Boost's explanation
-  under both; Book details alone fills the row.
+- Below the figures, on compact screens, **Book details** fills the full-width
+  row (`ReadingMobile`).
 - States: shown only when coverage is ready. Without coverage the partials
   render nothing (Degraded: no bar, no figures, never 0%); the hero instead
   shows "Updating" or "Unavailable" in place of the two figures, muted and
@@ -1137,12 +1136,10 @@ Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
   title and author with the Book's own `lang`, "read {relative time}" as a
   `<time datetime title>`, an 8px Comprehension bar (`role="img"`, the full
   "x% Mature, y% in study, z% not yet studied" name) with "x% Mature · y% in
-  study", **Book details** on `--blue-tint` and **Boost** outlined beside it.
-  All actions are at least 44px tall.
+  study", **Book details** on `--blue-tint`. All actions are at least 44px tall.
 - States: no coverage draws no bar and no figures, never 0%; a Book without an
   author has no author line; a Book without a Last read in the last 14 days is
-  never a card; Boost appears only where the server would accept it. Book
-  details and Boost leave the study language unchanged.
+  never a card. Book details leaves the study language unchanged.
 
 ### `StartedSummaryRow` (Reading page)
 
@@ -1254,9 +1251,7 @@ optional enhancements in `static/book.js`. Design:
   KOReader; it arrives through the reading feed" (linking to the Devices
   page's Reading feed) only for a Book with a current Library file, "Not
   available for e-readers yet" while a pushed file is acquired, and nothing for
-  any other Book. There is no Open book action. **Boost this Book** is the one
-  primary action (46px; full width on compact screens) with its one-line
-  explanation and the active Boosts.
+  any other Book. There is no Open book action and no primary action.
 - **Key-figure strip.** One bordered strip of cells on `--line` with 1px gaps:
   Reading position (percentage, chapter, Device and age, or "No position
   yet", which is not 0%), Reading time ("on N days"), Mature (`--mature`, "N of

@@ -147,23 +147,3 @@ func TestMetSentenceStillWinsOverTheTierBook(t *testing.T) {
 	assert.Equal(t, strings.TrimSpace(met.Text), material.Sentence, "the met sentence is chosen")
 	assert.Equal(t, metBook.ID, material.BookID, "the met sentence wins over the Current reading's tier Book")
 }
-
-// hausMaterial is the ready material of "haus".
-func (s *studyHarness) hausMaterial() domain.StudyMaterial {
-	s.t.Helper()
-	material, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
-	require.NoError(s.t, err)
-	for _, item := range material {
-		if item.CanonicalLemma == "haus" && item.State == domain.StudyMaterialReady {
-			return item
-		}
-	}
-	require.FailNow(s.t, "no ready material for haus")
-	return domain.StudyMaterial{}
-}
-
-// hausMaterialBook is the Book the ready material of "haus" introduces it in.
-func (s *studyHarness) hausMaterialBook() string {
-	s.t.Helper()
-	return s.hausMaterial().BookID
-}

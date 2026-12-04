@@ -178,7 +178,7 @@ Goal-specific behavior in ADR 0072 is historical.
 
 Always state whether a number is current, token-weighted, scoped, stale, or
 unavailable. Coverage bands are evidence labels, not a literary judgment or a
-claim that the learner can or cannot read a book. Study orders new words by Boosts, then frequency; selection makes no coverage claim.
+claim that the learner can or cannot read a book. Study orders new words by the reading-driven tiers, then frequency; selection makes no coverage claim.
 
 Reading may annotate a Book with current analysis state, current token-weighted
 Mature coverage and the gap to the next coverage band, or the latest completion

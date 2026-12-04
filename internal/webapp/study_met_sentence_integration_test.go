@@ -63,7 +63,7 @@ func TestMetSentenceIsChosenOverABetterScoringUnmetOne(t *testing.T) {
 	s.placeBookReadSpan(device, "studymetsentence", metBook, s.clock.Now().Add(-time.Hour))
 
 	assert.Equal(t, strings.TrimSpace(met.Text), s.preparedSentence())
-	assert.Equal(t, metBook.ID, s.hausMaterialBook(), "the met Book wins, not the better-scoring %s", betterBook.ID)
+	assert.Equal(t, metBook.ID, s.currentMaterialByLemma("haus").BookID, "the met Book wins, not the better-scoring %s", betterBook.ID)
 }
 
 // Among met sentences, the one whose latest Encounter is later wins (#3270).
@@ -79,7 +79,7 @@ func TestLatestMetSentenceIsChosenAmongMetSentences(t *testing.T) {
 	s.placeBookReadSpan(device, "studymetlater", later, s.clock.Now().Add(-time.Hour))
 
 	s.preparedSentence()
-	assert.Equal(t, later.ID, s.hausMaterialBook(), "the later Encounter wins though %s comes first", earlier.ID)
+	assert.Equal(t, later.ID, s.currentMaterialByLemma("haus").BookID, "the later Encounter wins though %s comes first", earlier.ID)
 }
 
 // A met sentence that fails the quality gate is not chosen (#3270).
@@ -101,7 +101,7 @@ func TestMetSentenceFailingTheGateIsNotChosen(t *testing.T) {
 		"the rejected sentence really was met")
 
 	s.preparedSentence()
-	assert.Equal(t, passBook.ID, s.hausMaterialBook(), "a met sentence the gate rejects is no candidate")
+	assert.Equal(t, passBook.ID, s.currentMaterialByLemma("haus").BookID, "a met sentence the gate rejects is no candidate")
 }
 
 // Seeding Read spans, and so Encounters, does not reorder new words (#3270).
