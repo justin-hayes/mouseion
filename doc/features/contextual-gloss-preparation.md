@@ -64,7 +64,7 @@ one-to-three-word cue would mislead, especially for function words or idioms.
 - The prompt contract has its own version, so cached results from an earlier
   version are never reused. The evidence-assisted passes for Ancient Greek and
   Latin have their own prompt versions.
-- Collect local English meaning evidence for `de`, `it`, and `el` from the
+- Collect local English meaning evidence for `de`, `it`, `el`, and `fr` from the
   Wiktionary/Kaikki index. Gather a **bounded** candidate payload for the target
   lemma/POS, labeling a missing-POS match as weaker. Retain stable candidate
   IDs, source, origin, version, and sense text for the call. A word the

@@ -180,7 +180,7 @@ correction on that occurrence, and is offered the other occurrences in the
 Corpus with the same surface and source lemma. When a Book is reanalysed, a
 decision carries over to the same word (same source span, surface and source
 lemma) in the new analysis
-([spec](features/lemma-review-and-correction.md),
+([spec](features/study.md),
 [ADR 0081](adr/0081-learner-owned-occurrence-lemma-corrections.md),
 [ADR 0126](adr/0126-analysis-updates-carry-decisions-onto-identical-tokens.md)).
 

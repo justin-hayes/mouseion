@@ -165,7 +165,7 @@ evaluation and known limitations:
   [ADR 0079](doc/adr/0079-contextual-glosses-require-llm.md)).
 - **Learner corrections.** Corrections to analyzer lemmas are stored as an
   owner-scoped layer over the immutable analysis rather than edits to it
-  ([spec](doc/features/lemma-review-and-correction.md),
+  ([spec](doc/features/study.md),
   [ADR 0081](doc/adr/0081-learner-owned-occurrence-lemma-corrections.md)).
 
 ## Architecture

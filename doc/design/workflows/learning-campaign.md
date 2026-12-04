@@ -20,7 +20,7 @@ What replaced them:
   Mature there
   ([ADR 0136](../../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)).
 - Analysis serves a Book without a deck: see
-  [`book-analysis-and-deck.md`](book-analysis-and-deck.md).
+  [`book-analysis.md`](book-analysis.md).
 
 The decisions this page once illustrated, including the Goal-owned vocabulary
 and Journey forecast of

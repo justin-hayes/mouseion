@@ -1,10 +1,10 @@
 # Idiom cards
 
-Status: **Idiom cards retired at the Study cutover (ADR 0136); idiom detection serves Study (ADR 0137)** · Date: 2026-11-07 · Decisions:
-[ADR 0114](../adr/0114-idiom-cards-from-dictionary-evidence.md),
-[ADR 0112](../adr/0112-gloss-is-lemma-sense-in-citation-form.md)
+Status: **Retired at the Study cutover (ADR 0136)** · Date: 2026-11-07 · Decisions:
+[ADR 0114](../../adr/0114-idiom-cards-from-dictionary-evidence.md),
+[ADR 0112](../../adr/0112-gloss-is-lemma-sense-in-citation-form.md)
 
-**Resolved:** [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) retired the Prepared deck, so there are no Idiom cards, no per-deck idiom-card bound and no Idiom omission or overflow. An Idiom is a Study item with its own Study progress, Learned meaning and batch place ([ADR 0137](../adr/0137-idioms-are-study-items.md)); candidates are matched across the Corpus and still confirmed by the provider. The sections below that describe cards in a deck record the retired design.
+> **Historical archive. Retired design.** [ADR 0136](../../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) retired the Prepared deck, so there are no Idiom cards, no per-deck idiom-card bound and no Idiom omission or overflow. An Idiom is now a Study item with its own Study progress, Learned meaning and batch place ([ADR 0137](../../adr/0137-idioms-are-study-items.md)). Idiom detection as Study uses it is documented in [Study](../../features/study.md#idiom-detection). This document records the retired design and is kept for provenance.
 
 Decided in [#2351](https://github.com/justin-hayes/mouseion/issues/2351).
 
@@ -263,30 +263,30 @@ gush out".
       (#2379).
 - [x] Italian review report committed and passing the gate before Italian is
       enabled. German and Modern Greek each follow with their own report.
-      The [2026-11-08 Italian review](../reviews/idiom-review-2026-11-08.md)
+      The [2026-11-08 Italian review](../../reviews/idiom-review-2026-11-08.md)
       failed the gate (three wrong-meaning sample cards); Italian stays off
       until a new report for `idiom-card-v2` and `idiom-review-v2` (#2378)
       passes it (#2367). The
-      [2026-11-08 v2 re-run](../reviews/idiom-review-v2-2026-11-08.md) also
+      [2026-11-08 v2 re-run](../../reviews/idiom-review-v2-2026-11-08.md) also
       failed: idiom senses carry no evidence IDs, and unresolved answers with
       an empty translation are rejected; Italian stays off (#2385). The
       re-run after #2387 still failed on the *fare bene* control and two
       sample cards (*in giro*, *casa isolata*); Italian stays off until a
       report for `idiom-card-v3` and `idiom-review-v3` passes (#2389). The
-      [v3 review](../reviews/idiom-review-v3-2026-11-08.md) failed at `low`
-      and a [`medium` run](../reviews/idiom-review-v3-medium-2026-11-08.md)
+      [v3 review](../../reviews/idiom-review-v3-2026-11-08.md) failed at `low`
+      and a [`medium` run](../../reviews/idiom-review-v3-medium-2026-11-08.md)
       also failed: *fare bene* is still confirmed and *casa isolata* is still
       sampled as "detached house"; Italian stays off. ADR 0115 then replaced
       the zero-tolerance gate, and the
-      [run of record](../reviews/idiom-review-v3-gate2-2026-11-08.md) at
+      [run of record](../../reviews/idiom-review-v3-gate2-2026-11-08.md) at
       `medium` passed with 3 near-miss control cards and no misleading card;
       the Italian assessment is recorded (#2389).
 
 ## Related
 
-- [ADR 0114: Idiom cards from dictionary evidence](../adr/0114-idiom-cards-from-dictionary-evidence.md)
-- [ADR 0115: The idiom review gate grades severity and tolerates a few near-misses](../adr/0115-idiom-review-gate-tolerates-near-misses.md)
-- [Contextual gloss preparation](contextual-gloss-preparation.md)
-- [Dictionary gloss enrichment](dictionary-gloss-enrichment.md)
-- [Recognition card sentence presentation](../archive/features/recognition-card-sentence-presentation.md)
-- [Gloss review case set](../reviews/README.md)
+- [ADR 0114: Idiom cards from dictionary evidence](../../adr/0114-idiom-cards-from-dictionary-evidence.md)
+- [ADR 0115: The idiom review gate grades severity and tolerates a few near-misses](../../adr/0115-idiom-review-gate-tolerates-near-misses.md)
+- [Contextual gloss preparation](../../features/contextual-gloss-preparation.md)
+- [Dictionary gloss enrichment](../../features/dictionary-gloss-enrichment.md)
+- [Recognition card sentence presentation](recognition-card-sentence-presentation.md)
+- [Gloss review case set](../../reviews/README.md)

@@ -319,6 +319,34 @@ word.
   material as it is, and an Idiom not yet introduced is prepared again like a
   new word only while the switch is on.
 
+### Idiom detection
+
+Idiom candidates are matched deterministically in a sentence, by the matcher of
+[ADR 0114](../adr/0114-idiom-cards-from-dictionary-evidence.md) as carried into
+Study by [ADR 0137](../adr/0137-idioms-are-study-items.md):
+
+- An **idiom** is a multi-word lexeme with its own entry in the dictionary
+  index or in Mouseion's reviewed idiom list for the language. Figurative
+  idioms and fixed compounds (*macchina da scrivere*, "typewriter") both
+  count, and transparent compounds such as *sistema solare* stay idioms.
+- A candidate entry has two to four words. Entries whose senses are all
+  inflected-form or alternative-form references, Wiktionary proper-name
+  entries, and entries whose only sense is Wiktionary's literal-use marker are
+  excluded; beside a real sense, the marker stays as evidence of literal use.
+- The **reviewed idiom list** is Mouseion-owned data per language, kept like
+  the reviewed separable-verb pairs. Each row gives a headword and its words.
+  It supplements Wiktionary, mainly for Modern Greek, and starts empty for
+  Italian and German.
+- A candidate is a match of an entry in one sentence: every word of the
+  headword matches a sentence token, by case-folded surface form or by
+  analyzer lemma after the language's canonicalization profile, in headword
+  order, with at most a bounded number of other tokens between consecutive
+  words. The bound is a named, versioned matching parameter, initially 2.
+- When candidates overlap, the longest headword wins and ties go to the
+  earlier position.
+- The provider confirms each candidate in its own request. It sees only what
+  the matcher found and never adds an Idiom.
+
 ### Learned meaning
 
 The Gloss the learner sees when a word is introduced becomes its **Learned

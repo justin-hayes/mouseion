@@ -57,7 +57,7 @@ and surface a material conflict rather than silently choosing one.
 - [`workflows/acquisition-to-library.md`](workflows/acquisition-to-library.md) —
   Acquisition to Reading: Calibre push and Classical Add, preparation into
   Reading, Book detail and the KOReader Reading feed.
-- [`workflows/book-analysis-and-deck.md`](workflows/book-analysis-and-deck.md) —
+- [`workflows/book-analysis.md`](workflows/book-analysis.md) —
   the Book analysis lifecycle: the ensure-once analysis trigger, updates and
   recovery.
 - [`../features/reading-workflow.md`](../features/reading-workflow.md) — shipped
@@ -72,7 +72,7 @@ and surface a material conflict rather than silently choosing one.
   — accepted, implementation-pending source-line, attribution and explicit
   source-update contract; reusable presentation target in
   [`components.md`](components.md#accepted-source-line-presentation-target).
-- [`workflows/study-languages-and-known-vocabulary.md`](workflows/study-languages-and-known-vocabulary.md)
+- [`workflows/study-languages.md`](workflows/study-languages.md)
   — how study languages are derived and how per-language addresses select one.
 - [`workflows/learning-campaign.md`](workflows/learning-campaign.md) and
   [`workflows/catalog-sync.md`](workflows/catalog-sync.md) — retired stubs

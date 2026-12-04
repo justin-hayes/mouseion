@@ -23,7 +23,7 @@ Phases 0 through 3 are merged. Their durable decisions live in:
 - [Information architecture](information-architecture.md)
 - [Design system](design-system.md)
 - [Components](components.md)
-- [Workflows](workflows/book-analysis-and-deck.md) (and the sibling workflow
+- [Workflows](workflows/book-analysis.md) (and the sibling workflow
   documents for acquisition and study languages)
 
 The GitHub issues behind each phase were tracked under the matching Milestone.

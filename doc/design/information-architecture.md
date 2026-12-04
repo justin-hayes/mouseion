@@ -319,7 +319,7 @@ to resolve unprefixed addresses and navigation links. It is set when a
 per-language page renders (or a Book is opened from the Catalog), defaults
 deterministically, and resets lazily when it leaves the set. A newly arrived
 study language appears passively in the picker. See
-[`workflows/study-languages-and-known-vocabulary.md`](workflows/study-languages-and-known-vocabulary.md).
+[`workflows/study-languages.md`](workflows/study-languages.md).
 
 <a id="contract-changes-requiring-planneradr-work"></a>
 
