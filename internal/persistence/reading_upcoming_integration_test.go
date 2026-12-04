@@ -158,6 +158,17 @@ SELECT owner_id,language,$3,$4,sentence_ordinal,token_ordinal,surface,raw_lemma,
 	f.buildReadiness()
 }
 
+// visit records one qualifying Page visit, which also gives the Book a Last
+// read.
+func (f *upcomingBook) visit(start time.Time, duration int) {
+	f.t.Helper()
+	_, err := f.store.RecordPageVisits(f.ctx, f.owner, f.device, domain.PageVisitBatch{
+		Documents: []domain.PageVisitDocument{{Digest: f.digest, Title: "Upcoming " + f.book.ID, Authors: "Upcoming"}},
+		Visits:    []domain.PageVisit{{Digest: f.digest, Page: 1, TotalPages: 100, Start: start, Duration: duration}},
+	}, time.Now().UTC())
+	require.NoError(f.t, err)
+}
+
 func (f *upcomingBook) word(lemma string) domain.StudyItem {
 	return domain.WordItem("de", lemma, "NOUN", "")
 }
@@ -385,11 +396,55 @@ VALUES($1,$2,$3,$4,$5,5,9,true)`, owner.ID, f.book.ID, f.corpus, f.runID, unit)
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("halt"), "an On hold Book contributes no upcoming text")
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("fertig"), "a Read Book contributes no upcoming text")
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("spaeter"), "a To Read Book contributes no upcoming text")
+	assert.Empty(t, signals.UpcomingOther, "a Book in another bucket is no other Started Book")
 	require.Len(t, signals.Unread, 1)
 	assert.Equal(t, f.book.ID, signals.Unread[0].BookID)
 	for _, other := range []*upcomingBook{onHold, read, toRead} {
 		assert.NotEqual(t, other.book.ID, signals.Unread[0].BookID)
 	}
+}
+
+func TestStudyReadingSignalsGroupsEveryOtherStartedBooksUpcomingText(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-other-books", false)
+	require.NoError(t, err)
+	const currentUnit = "epub-unit-v1:0:current"
+	current := newUpcomingBook(t, ctx, store, owner.ID, "current", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "current", "alpha alpha", 0, 11)},
+		[]concordanceSentence{upcomingSentence(currentUnit, 0, 0, "alpha alpha", noun("alpha", 0, 5), noun("alpha", 6, 11))})
+	otherOne := newUpcomingBook(t, ctx, store, owner.ID, "otherone", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "other-one", "beta beta beta gamma", 0, 20)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:other-one", 0, 0, "beta beta beta gamma",
+			noun("beta", 0, 4), noun("beta", 5, 9), noun("beta", 10, 14), noun("gamma", 15, 20))})
+	otherTwo := newUpcomingBook(t, ctx, store, owner.ID, "othertwo", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "other-two", "beta beta delta delta", 0, 21)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:other-two", 0, 0, "beta beta delta delta",
+			noun("beta", 0, 4), noun("beta", 5, 9), noun("delta", 10, 15), noun("delta", 16, 21))})
+
+	// Two qualifying Page visits on the same day: the later one makes the
+	// current Book the Current reading and gives the other Book a Last read.
+	otherTwo.visit(time.Now().UTC().Add(-45*time.Minute), 600)
+	current.visit(time.Now().UTC().Add(-15*time.Minute), 600)
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+
+	require.Equal(t, current.book.ID, signals.CurrentBookID)
+	require.Len(t, signals.UpcomingOther, 2, "only the two other Started Books contribute")
+	byBook := make(map[string]domain.StudyBookUpcoming, len(signals.UpcomingOther))
+	for _, book := range signals.UpcomingOther {
+		byBook[book.BookID] = book
+	}
+	assert.NotContains(t, byBook, current.book.ID, "the Current reading is not another Started Book")
+	assert.Equal(t, 3, byBook[otherOne.book.ID].Counts[otherOne.word("beta")])
+	assert.Equal(t, 1, byBook[otherOne.book.ID].Counts[otherOne.word("gamma")])
+	assert.Equal(t, 2, byBook[otherTwo.book.ID].Counts[otherTwo.word("beta")],
+		"each Book keeps its own count; they are not summed")
+	assert.Equal(t, 2, byBook[otherTwo.book.ID].Counts[otherTwo.word("delta")])
+	assert.Nil(t, byBook[otherOne.book.ID].LastRead)
+	require.NotNil(t, byBook[otherTwo.book.ID].LastRead)
 }
 
 func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {
@@ -422,6 +477,7 @@ func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {
 
 	require.Len(t, signals.Unread, 1, "only the analysed, ready Started Book contributes")
 	assert.Equal(t, started.book.ID, signals.Unread[0].BookID)
+	assert.Empty(t, signals.UpcomingOther, "a Started Book without a current analysis or ready counts contributes no other-Book counts")
 	assert.Equal(t, started.book.ID, signals.CurrentBookID)
 	assert.Equal(t, 1, signals.UpcomingCurrent[started.word("haus")])
 }
