@@ -111,13 +111,6 @@ UPDATE study_boost
    AND language = sqlc.arg('language')::text AND ended_at IS NULL;
 
 
--- name: EndStudyBoostsOfBook :exec
--- Ends every active Boost of a Book that left Reading. A later Add leaves them
--- ended. Study progress is not touched.
-UPDATE study_boost
-   SET ended_at = now(), end_reason = 'book_removed'
- WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND ended_at IS NULL;
-
 -- name: ListStudyBoostItemStatuses :many
 -- The items of the learner's active Boosts, the most recent Boost first, each in
 -- rank order, with what decides whether each is done (ADR 0141): in study (a
