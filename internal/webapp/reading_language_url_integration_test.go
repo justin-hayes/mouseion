@@ -72,7 +72,7 @@ func TestReadingAddressNamingABookMovesToItsDetailPage(t *testing.T) {
 	// An old prefixed address first lands on the one Reading page.
 	redirected := getAs(t, h, "/de/reading"+origin, cookies)
 	require.Equal(t, http.StatusMovedPermanently, redirected.Code)
-	assert.Equal(t, "/reading"+origin, redirected.Header().Get("Location"))
+	assert.Equal(t, "/reading?language=de&reading="+book.ID, redirected.Header().Get("Location"))
 	landed := getAs(t, h, redirected.Header().Get("Location"), cookies)
 	require.Equal(t, http.StatusSeeOther, landed.Code)
 	assert.Equal(t, bookDetailURL(book.ID), landed.Header().Get("Location"))

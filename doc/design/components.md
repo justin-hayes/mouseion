@@ -1137,6 +1137,29 @@ Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
   never a card; Boost appears only where the server would accept it. Book
   details and Boost leave the study language unchanged.
 
+### `StartedSummaryRow` (Reading page)
+
+**Answers:** What else am I reading beyond the hero and the three cards?
+
+Partial: `StartedSummaryRow` in `internal/webapp/reading_summary.templ`, fed by
+`domain.FeatureReading`'s `Remaining` (`internal/domain/reading_features.go`).
+Styles in `internal/webapp/styles/my-books.css`.
+Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
+
+- Renders only when a Started Book remains: no row when every Started Book is
+  the hero or a card.
+- One quiet row on `--subtle`, a 1px `--line` border and `--radius-lg`: up to
+  three decorative 30 × 46 mini covers (`aria-hidden`; the titles carry the
+  identity), then a bold lead "N more started books" (singular "1 more started
+  book"), then the first two remaining titles in Last read order, each with the
+  Book's own `lang` and "read {relative time}" as a `<time datetime title>`.
+- **Show in Your books** is a 44px link to the Started section with no filter,
+  built from `readingPath(language)` and `#reading-started`, so it follows the
+  cross-language Reading address. It wraps under the text on narrow screens.
+- States: a Book read more than 14 days ago is in the row, never a card; "N"
+  counts every remaining Started Book, including those the list splits under
+  Not read recently.
+
 ### `StatusPill`
 
 **Answers:** What state is this Book in, at a glance?
@@ -1162,6 +1185,27 @@ Preparing row's pill names its Wait state instead, in blue: "Queued",
 group's short pill: "Failed" (red, amber for a failed re-analysis), "Taking
 long" (amber), "New file" or "Blocked" (neutral), "Stopped" (neutral).
 Degraded states (cover or coverage unavailable) get no pill.
+
+### `BookLanguageLabel` (Reading)
+
+**Answers:** Which language is this Book in, when I am reading in several?
+
+Partial: `BookLanguageLabel(language)` in `internal/webapp/language_label.templ`.
+The `StatusPill` box without its dot: `--fill` on `--text-2`, 13px semibold,
+`--radius-pill`, 3px 10px padding. The language is named in English
+(`englishLanguageName`), so the label carries no `lang`; the title and author
+beside it keep the Book's own.
+
+- Reading labels the hero, each Also reading card and each "Your books" row
+  only when the Started Books span two or more languages (ADR 0155 §5); with
+  one language no label renders anywhere.
+- The hero and cards show the pill; a row adds "· {language}" to its meta line
+  before "read {relative time}". A Book without a chosen language has no label.
+  Each label carries `data-book-language` with the code, never a `lang`.
+- Styles in `internal/webapp/styles/building-blocks.css`; the hero's spacing
+  for the pill is in `internal/webapp/styles/reading.css`, and the row's meta
+  line is `.library-book__meta` in `internal/webapp/styles/my-books.css`. In
+  forced-colors mode the pill gets the `StatusPill` border.
 
 ### Needs your attention, Updates notice and segmented filter
 

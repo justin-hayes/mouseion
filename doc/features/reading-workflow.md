@@ -27,9 +27,13 @@ per study language), showing the others in neutral title order.
    preparing it makes no network request and asks the learner to push it from
    Calibre, with no Retry. Analysis may be queued, running, ready, stale, failed, or
    unavailable; evidence status does not create a recommendation or order.
-3. Reading, one page per study language, opens with the **Current reading** hero
-   at the top with its coverage, then **Started**, **On hold**, **To Read**, then
-   **Read**. A Book appears in exactly one section. Within Started, Books read
+3. Reading is one page at `/reading` across every study language; its retired
+   per-language addresses redirect there permanently. Your books offers a
+   language filter (All, then every language with a Book) beside the status
+   filter and search. The page opens with the **Current reading** hero at the
+   top with its coverage, then the Also reading cards and the More started books
+   row, then **Started**, **On hold**, **To Read**, then **Read**. A Book
+   appears in exactly one section. Within Started, Books read
    within the last 14 days come first, and the rest follow under a **Not read
    recently · N** subheading, absent when every Started Book is recent; a
    Started Book with no Last read is Not read recently. The Current reading's
@@ -49,12 +53,12 @@ per study language), showing the others in neutral title order.
    exists, so opening a Book on a second Device never undoes the first. Reopening
    a Read Book reports nothing; **Mark as reading** on the Device starts it
    again. On hold moves a Book aside, and Reading takes it back to Started.
-5. The **Current reading** in each study language is chosen in tiers, the first
-   tier that yields a Book winning. The Started Book with the most recent
-   qualifying Reading day in its current run wins first; a day qualifies at 5
-   minutes or more, and a tie goes to the larger Reading time that day. While no
-   Started Book of the language qualifies, the Started Book whose current run has
-   the latest Page visit stands in. While none has a Page visit there either, the
+5. The one **Current reading** across every study language is chosen in tiers,
+   the first tier that yields a Book winning. The Started Book with the most
+   recent qualifying Reading day in its current run wins first; a day qualifies
+   at 5 minutes or more, and a tie goes to the larger Reading time that day.
+   While no Started Book qualifies, the Started Book whose current run has the
+   latest Page visit stands in. While none has a Page visit there either, the
    Started Book whose run-starting Reading status report is latest stands in, and
    a tie goes to the Book identifier. A run begins on the date of the reading
    event that made the Book Started; "Reading since" is the first qualifying

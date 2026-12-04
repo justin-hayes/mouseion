@@ -21,8 +21,6 @@ test.describe('migration and epistemic regression coverage', () => {
 
   test('shows migrated Reading states and server-rendered controls', async ({ page }) => {
     await page.goto('/reading');
-    const switcher = page.getByLabel('Study language');
-    if (await switcher.inputValue() !== 'de') await switcher.selectOption('de');
     await expect(page.locator('#library-page-title')).toHaveText('Reading');
     await expect(page.locator('#library-results .bibliographic-title', { hasText: 'Metadata-only migration book' })).toHaveCount(1);
     await expect(page.getByText('Analysis result ready')).toHaveCount(0);

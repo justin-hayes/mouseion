@@ -201,12 +201,13 @@ func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
 	location := inMyBooks.Header().Get("Location")
 	assert.Contains(t, location, "/reading")
 	assert.Contains(t, location, "#"+myBookRowID(ids[0]))
-	// The redirect alone changes nothing; the prefixed page records the language.
+	// Reading has no language, so the redirect does not change the Last study
+	// language; the added Book is on the one page.
 	landing, _, _ := strings.Cut(location, "#")
 	require.Equal(t, http.StatusOK, perform(t, h, "GET", landing, nil, cookies).Code)
 	active, err = store.GetStoredActiveStudyLanguage(ctx, learner.ID)
 	require.NoError(t, err)
-	assert.Equal(t, classical.Language, active)
+	assert.Equal(t, "de", active)
 
 	library := perform(t, h, "GET", "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, library.Code)
@@ -296,7 +297,7 @@ func TestClassicalCatalogAddNamesAncientGreekForOneBook(t *testing.T) {
 		require.Equal(t, http.StatusOK, perform(t, h, "GET", landing, nil, cookies).Code)
 		active, err := store.GetStoredActiveStudyLanguage(ctx, learner.ID)
 		require.NoError(t, err)
-		require.Equal(t, classical.Language, active)
+		require.Equal(t, "de", active, "Reading does not record the Last study language")
 		library := perform(t, h, "GET", "/reading", nil, cookies)
 		require.Equal(t, http.StatusOK, library.Code)
 		require.Contains(t, library.Body.String(), "Iliad")

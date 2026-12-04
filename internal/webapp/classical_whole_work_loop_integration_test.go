@@ -84,7 +84,7 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 	library := perform(t, h.handler, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, library.Code, library.Body.String())
 	assert.Equal(t, 1, strings.Count(library.Body.String(), `id="book-row-`+book+`"`))
-	assert.Equal(t, 1, strings.Count(library.Body.String(), `<h2 id="book-title-`+book+`" class="bibliographic-title"><a class="library-book__details" href="/books/`+book+`">Synthetic Treatise</a></h2>`), "one title for the whole Work; its Title plate repeats it as decoration")
+	assert.Equal(t, 1, strings.Count(library.Body.String(), `<h2 id="book-title-`+book+`" class="bibliographic-title" lang="grc"><a class="library-book__details" href="/books/`+book+`">Synthetic Treatise</a></h2>`), "one title for the whole Work; its Title plate repeats it as decoration")
 	for _, retired := range []string{"Book 1 of", "library-work", "Books in", "Move the work", "Remove the work"} {
 		assert.NotContains(t, library.Body.String(), retired)
 	}
@@ -143,7 +143,7 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 	for _, id := range legacyBooks {
 		analysisPage := perform(t, h.handler, http.MethodGet, "/books/"+id+"/analyses/"+legacyRuns[id], nil, legacyCookies)
 		assert.Equal(t, http.StatusSeeOther, analysisPage.Code, "a legacy Book's analysis stays reachable")
-		assert.Equal(t, readingBookURL("grc", id), analysisPage.Header().Get("Location"))
+		assert.Equal(t, readingBookURL(id), analysisPage.Header().Get("Location"))
 	}
 	assert.NotContains(t, page.Body.String(), "Remove the work")
 }

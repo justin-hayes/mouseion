@@ -12,11 +12,6 @@ async function signInToGreek(page: Page) {
   await page.goto('/catalogs/classical/works/fixture-iliad');
   const add = page.getByRole('button', { name: 'Add to Reading', exact: true });
   if (await add.isVisible().catch(() => false)) await add.click();
-  await page.goto('/reading');
-  await page.getByLabel('Study language').selectOption('grc');
-  const noScriptSwitch = page.getByRole('button', { name: 'Switch language' });
-  if (await noScriptSwitch.isVisible().catch(() => false)) await noScriptSwitch.click();
-  await expect(page.getByLabel('Study language')).toHaveValue('grc');
 }
 
 // Activating with the keyboard (focus, then Enter) rather than the pointer.

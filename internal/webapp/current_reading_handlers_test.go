@@ -22,7 +22,7 @@ import (
 func renderCurrentReadingSection(t *testing.T, currentReading *readingBookView, message, pageError, focusBookID string) string {
 	t.Helper()
 	var output bytes.Buffer
-	require.NoError(t, CurrentReadingSection(currentReading, "csrf-token", message, pageError, focusBookID).Render(context.Background(), &output))
+	require.NoError(t, CurrentReadingSection(currentReading, "csrf-token", message, pageError, focusBookID, false).Render(context.Background(), &output))
 	return output.String()
 }
 

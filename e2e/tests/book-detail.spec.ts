@@ -16,10 +16,6 @@ async function signIn(page: Page) {
   await page.getByLabel('Password').fill('fixture-password');
   await page.getByRole('button', { name: /sign in|log in/i }).click();
   await expect(page).toHaveURL(/\/reading/);
-  await page.getByLabel('Study language').selectOption('de');
-  const noScriptSwitch = page.getByRole('button', { name: 'Switch language' });
-  if (await noScriptSwitch.isVisible().catch(() => false)) await noScriptSwitch.click();
-  await expect(page).toHaveURL(/\/reading$/);
 }
 
 function isCompact(projectName: string) {
@@ -82,7 +78,7 @@ test('Retired working-desk addresses move to the Book detail page or Reading', a
   await expect(page.locator('#vocabulary-workflow')).toBeVisible();
   for (const address of ['/reading?page=1', '/reading?q=ha&all=1&row=NOUN%3Ahaus', '/reading']) {
     await page.goto(address);
-    await expect(page, address).toHaveURL(/\/de\/reading(\?.*)?$/);
+    await expect(page, address).toHaveURL(/\/reading(\?.*)?$/);
     await expect(page.locator('#vocabulary-workflow'), address).toHaveCount(0);
   }
   const missing = await page.goto('/books/no-such-book');

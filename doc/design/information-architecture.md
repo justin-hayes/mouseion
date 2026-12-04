@@ -49,9 +49,10 @@ None of this changes Study, except a Boost the learner asks for.
 The authenticated shell (`siteHeader`, `internal/webapp/site_header.templ`)
 exposes exactly four destinations, in this order:
 
-- **Reading** (`/{language}/reading`) — the learner's chosen Books in one study
-  language: the Current reading hero, Needs your attention, Updates, and the
-  Books grouped as Preparing, Started, On hold, To Read and Read;
+- **Reading** (`/reading`) — the learner's chosen Books across every study
+  language: the one Current reading hero, Needs your attention, Updates, and the
+  Books grouped as Preparing, Started, On hold, To Read and Read, with a
+  language filter on Your books;
 - **Study** (`/study`) — the Study overview across languages; each language's
   Today is `/{language}/study`. The tab carries the due chip and is current on
   the overview, on Today, and on Study reports and remediation pages;
@@ -68,8 +69,7 @@ language, else the Last study language; absent without one) and **Log out**.
 There is no Dashboard, Explore, Settings or fifth destination, no hamburger
 menu and no theme control.
 
-The wordmark links to `/`, which redirects to Reading in the Last study
-language.
+The wordmark links to `/`, which permanently redirects to `/reading`.
 
 ### Mobile navigation
 
@@ -94,24 +94,27 @@ session** returns to the Study overview. **Sign in** has no site header.
 
 ### Reading
 
-**Reading** is one page per study language. It opens with the **Current
-reading** hero (cover, title, author and "reading since", the Comprehension
-bar and figures, Boosts, Book details, Boost and the Reading position). The hero
-is the Started Book with the latest qualifying Reading day in its current run;
-while no Started Book of the language qualifies, the most recently read Started
-Book stands in, shown the same way and dated from its run's first Reading day;
-and while none has been read on a Device, the most recently reported Started
-Book stands in, dated from its run-starting report. A Started Book always gives
-the language a Current reading; without one the hero shows its empty state,
-whose copy does not mention five minutes. Then:
+**Reading** is one page at `/reading`, across every study language. Its retired
+per-language addresses redirect there permanently, the language prefix becoming
+the `?language=` filter. It opens with the **Current reading** hero (cover,
+title, author and "reading since", the Comprehension bar and figures, Boosts,
+Book details, Boost and the Reading position). The hero is the Started Book
+with the latest qualifying Reading day in its current run, across all
+languages; while no Started Book qualifies, the most recently read Started Book
+stands in, shown the same way and dated from its run's first Reading day; and
+while none has been read on a Device, the most recently reported Started Book
+stands in, dated from its run-starting report. A Started Book always gives
+Reading a Current reading; without one the hero shows its empty state, whose
+copy does not mention five minutes. Then:
 
 - **Needs your attention**: every Book whose Book state group needs action
   (Retry, Dead end, Stopped, Maybe stuck), each with its one main action;
 - an **Updates** notice when Analysis or source updates are available;
-- **Your books**: a segmented filter (All, Needs action, Preparing), a search
-  over title, author and Greek title, the optional **most readable** sort for
-  To Read, and the sections **Preparing**, **Started**, **On hold**, **To
-  Read** and **Read**, each a card headed "<Section> · <count>".
+- **Your books**: a language filter (All, then one option per language with a
+  Book), a segmented status filter (All, Needs action, Preparing), a search over
+  title, author and Greek title, the optional **most readable** sort for To
+  Read, and the sections **Preparing**, **Started**, **On hold**, **To Read**
+  and **Read**, each a card headed "<Section> · <count>".
 
 Each Book appears in exactly one place: a Book that needs action is listed
 only under Needs your attention, never in a section. A row shows the cover, title and
@@ -122,8 +125,8 @@ Books or points to a next Book. A Book without a chosen language is not listed.
 
 A learner who has not started a Book and has not finished the three setup
 steps sees the **onboarding checklist** (add a book, connect an e-reader, learn
-first words) in place of the page heading. With no Book in the language, an
-empty state leads to the Catalog.
+first words) in place of the page heading. With no Book matching the search or
+the language filter, an empty state leads to the Catalog.
 
 ### Book detail
 
@@ -210,7 +213,7 @@ These objects matter but do not define navigation:
 ```text
 Sign in (/login; POST /login, POST /onboarding for the first account)
 
-Reading (/{language}/reading)
+Reading (/reading; /{language}/reading redirects)
     Current reading hero
     Needs your attention, Updates notice
     filter, search, sort; Preparing, Started, On hold, To Read, Read
@@ -249,13 +252,13 @@ picker submits to `/study-language`, which redirects to the chosen page.
 
 ### Per-language addresses
 
-Reading, Today, Study reports and the Corpus pages live under a language prefix
-(`/de/reading`, `/de/study`, `/de/corpus`). The unprefixed `/reading`,
-`/study/reports` and `/corpus` (and its deep pages) redirect to the prefixed
-form in the query's valid `?language=`, else the Last study language. The
-unprefixed `/study` is the Study overview, not a redirect. Book detail,
-Activity, Devices & sync and the Catalog are not per-language pages and show no
-picker.
+Today, Study reports and the Corpus pages live under a language prefix
+(`/de/study`, `/de/corpus`). Their unprefixed forms redirect to the prefixed
+form in the query's valid `?language=`, else the Last study language. Reading is
+one page at `/reading`; its former per-language addresses are compatibility
+redirects whose prefix becomes the language filter. The unprefixed `/study` is
+the Study overview, not a redirect. Book detail, Activity, Devices & sync, the
+Catalog and Reading are not per-language pages and show no picker.
 
 The picker is a native `select` in a GET form. It lists the study languages by
 English name, marks a language with Study progress but no Book "(no books)" and a
@@ -265,14 +268,15 @@ switches language by itself.
 
 ### Compatibility redirects
 
-Every redirect below is a `303 See Other`, except the retired Classical pages,
-which answer `301 Moved Permanently`. `/` itself redirects to Reading in the
-Last study language.
+Most redirects below are `303 See Other`. The retired Reading addresses, the
+retired Classical pages and `/` are `301 Moved Permanently`, because their
+targets never move back. `/` redirects to `/reading`.
 
 | Former address | Now |
 | --- | --- |
-| `/library`, `/{language}/library` (My Books) | Reading in the same or Last study language, keeping the query |
-| `/reading/switch`, `/{language}/reading/switch` | Reading |
+| `/{language}/reading` | `/reading?language={language}`, keeping the rest of the query (`301`) |
+| `/library`, `/{language}/library` (My Books) | `/reading` (with the language filter when prefixed; `301`) |
+| `/reading/switch`, `/{language}/reading/switch` | `/reading` |
 | `/{language}/reading?reading={book-id}` | That Book's detail page |
 | `/vocabulary`, `/vocabulary/concordance`, `/vocabulary/concordance/sentence` (and prefixed) | The matching Corpus page |
 | `/jobs`, `/jobs/{id}`, `/jobs/{id}/status` | Activity; a job's Book card (`/activity?done=all#activity-book-<id>`); an htmx poll gets `HX-Redirect` |
@@ -280,6 +284,7 @@ Last study language.
 | `/catalogs/classical`, `/catalogs/classical/authors/{author}` | `/catalogs?language=grc` (`301`) |
 | `/catalogs/sources`, `/connections` | `/devices#calibre-plugin` |
 | `/settings` | `/reading` |
+| `/` | `/reading` (`301`) |
 
 Retired pages without a redirect (the Journey, Known vocabulary, deck
 preparation and Custom deck routes) return 404.

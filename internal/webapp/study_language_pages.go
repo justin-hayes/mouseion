@@ -9,7 +9,7 @@ import (
 )
 
 // studyLanguagePageKind names a surface whose study language is carried by the
-// URL (ADR 0131), such as Reading at /de/reading.
+// URL (ADR 0131), such as Corpus at /de/corpus. Reading is not one of them.
 type studyLanguagePageKind string
 
 const (
@@ -118,6 +118,7 @@ func retiredReadingRedirect(w http.ResponseWriter, r *http.Request) {
 	if encoded := values.Encode(); encoded != "" {
 		location += "?" + encoded
 	}
+	// #nosec G710 -- the destination is the local Reading path plus the request's query.
 	http.Redirect(w, r, location, http.StatusMovedPermanently)
 }
 
@@ -128,6 +129,7 @@ func retiredLibraryRedirect(w http.ResponseWriter, r *http.Request) {
 	if encoded := r.URL.Query().Encode(); encoded != "" {
 		location += "?" + encoded
 	}
+	// #nosec G710 -- the destination is the local Reading path plus the request's query.
 	http.Redirect(w, r, location, http.StatusMovedPermanently)
 }
 

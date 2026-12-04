@@ -13,10 +13,6 @@ async function signIn(page: Page) {
   await page.getByLabel('Password').fill('fixture-password');
   await page.getByRole('button', { name: /sign in|log in/i }).click();
   await expect(page).toHaveURL(/\/reading/);
-  await page.getByLabel('Study language').selectOption('de');
-  const noScriptSwitch = page.getByRole('button', { name: 'Switch language' });
-  if (await noScriptSwitch.isVisible().catch(() => false)) await noScriptSwitch.click();
-  await expect(page).toHaveURL(/\/reading$/);
 }
 
 test('Book detail shows the stored Device position and no position form', async ({ page }) => {
@@ -50,7 +46,7 @@ test('Book detail shows the stored Device position and no position form', async 
   // The fixture server also pushes a device position for fixture-route-match
   // (reading-chapter.spec.ts) and gives fixture-lemma-flag-book a statistics
   // position (statistics-position.spec.ts); no other entry shows one.
-  await expect(page.locator('.library-book [data-reading-position]')).toHaveCount(4);
+  await expect(page.locator('.library-book [data-reading-position]')).toHaveCount(5);
   await expect(page.locator('#book-row-fixture-route-match [data-reading-position]')).toHaveText('43% read');
   await expect(page.locator('#book-row-fixture-lemma-flag-book [data-reading-position]')).toHaveText('1% read');
   const box = await entry.boundingBox();

@@ -56,6 +56,26 @@
   background: var(--subtle);
 }
 
+/* Book language label: the Status pill's box without a dot. The name is
+   English, so it never carries the Book's lang and is never uppercased by a
+   surrounding eyebrow. */
+.book-language-label {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: var(--radius-pill);
+  padding: 3px 10px;
+  color: var(--text-2);
+  background: var(--fill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+}
+
 /* Comprehension bar: Mature, then In study, the rest the empty track. */
 .comprehension-bar {
   display: flex;
@@ -241,7 +261,8 @@ button.button--danger-text:hover:not(:disabled) {
 }
 
 @media (forced-colors: active) {
-  .status-pill {
+  .status-pill,
+  .book-language-label {
     border: 1px solid CanvasText;
   }
 

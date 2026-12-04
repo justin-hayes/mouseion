@@ -15,7 +15,7 @@ import (
 // readingPageForTest renders the Current reading where it lives now: pinned at
 // the top of the merged Reading page.
 func readingPageForTest(user domain.User, csrf string, view readingPageView) templ.Component {
-	return MyBooksPage(user, csrf, nil, "", "", MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", CurrentReading: view.CurrentReading, AlsoReading: view.AlsoReading})
+	return MyBooksPage(user, csrf, nil, "", "", MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", CurrentReading: view.CurrentReading, AlsoReading: view.AlsoReading, Remaining: view.Remaining, ShowLanguageLabels: view.ShowLanguageLabels})
 }
 
 func renderReading(t *testing.T, view readingPageView) string {
@@ -41,7 +41,7 @@ func TestReadingPageIdentifiesCurrentReadingSinceAndKeepsLifecycleActionsWithBoo
 	assert.Contains(t, html, `<time datetime="2026-01-03">January 3, 2026</time>`)
 	assert.Contains(t, html, "Der lange Weg nach Hause")
 	assert.NotContains(t, html, "By A. Reader", "the hero shows the author without a byline")
-	assert.Contains(t, html, `<span class="current-hero__author">A. Reader</span>`)
+	assert.Contains(t, html, `<span class="current-hero__author" lang="de">A. Reader</span>`)
 	assert.NotContains(t, html, "Mark reading finished", "Finish is retired")
 	assert.NotContains(t, html, "Switch current reading", "the Switch page is retired")
 	assert.NotContains(t, html, "End current reading", "End is retired")

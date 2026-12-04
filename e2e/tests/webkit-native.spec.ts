@@ -11,20 +11,6 @@ async function signIn(page: Page, username = 'fixture-learner', password = 'fixt
   await expect(page).toHaveURL(/\/reading$/);
 }
 
-async function chooseStudyLanguage(page: Page, language: string, noJavaScript = false) {
-  const switcher = page.getByLabel('Study language');
-  await switcher.selectOption(language);
-  if (!noJavaScript) return;
-  // The native submit navigates through a POST and a redirect back to the
-  // referring page. Wait for that navigation to settle so the caller's next
-  // page.goto is not interrupted by it, including when the referrer is the
-  // page already open.
-  const navigated = page.waitForEvent('framenavigated', frame => frame === page.mainFrame());
-  await page.getByRole('button', { name: 'Switch language' }).click();
-  await navigated;
-  await page.waitForLoadState('load');
-}
-
 async function expectNoHorizontalOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 }
@@ -98,8 +84,6 @@ test.describe('native WebKit smoke journey', () => {
       await page.keyboard.press('Space');
       await expect(account).not.toHaveAttribute('open', '');
 
-      await page.goto('/reading');
-      await chooseStudyLanguage(page, 'de', true);
       await page.goto('/books/fixture-book');
       const prefix = page.getByRole('searchbox', { name: 'Lemma starts with' });
       await prefix.fill('haus');
@@ -178,10 +162,10 @@ test.describe('native WebKit smoke journey', () => {
     }
 
     await page.goto('/reading');
-    await chooseStudyLanguage(page, 'it');
-    await expect(page).toHaveURL(/\/it\/reading$/);
-    await expect(page.locator('.library-language-context')).toContainText(/italian/i);
-    await expect(page.getByLabel('Study language')).toHaveValue('it');
+    await expect(page.getByLabel('Study language')).toHaveCount(0);
+    await page.locator('[data-language-filter="it"]').click();
+    await expect(page).toHaveURL('/reading?language=it');
+    await expect(page.locator('#reading-language-filter [aria-current="page"]')).toContainText('Italian');
 
     const themeTokens = ['--ink', '--muted'];
     await page.evaluate(tokens => {
@@ -202,8 +186,6 @@ test.describe('native WebKit smoke journey', () => {
     await expectNoHorizontalOverflow(page);
     await expectMainWithinViewport(page);
 
-    await page.goto('/reading');
-    await chooseStudyLanguage(page, 'de');
   });
 
   test('job recovery remains native without JavaScript', async ({ browser, baseURL }) => {
@@ -267,10 +249,10 @@ test.describe('native WebKit smoke journey', () => {
         const style = getComputedStyle(link);
         return { background: style.backgroundColor, marker: style.boxShadow };
       });
-      // The Catalog has no page language, so it carries no picker (ADR 0131).
-      if (destination.path === '/catalogs') {
+      // Only the Corpus page carries the study-language picker (ADR 0131,
+      // ADR 0155 §1); Reading and the Catalog have no page language.
+      if (destination.path !== '/de/corpus') {
         await expect(page.getByLabel('Study language')).toHaveCount(0);
-        measurements.push({ destination: destination.name, ...measurements[0], currentBackground: currentStyle.background, currentMarker: currentStyle.marker });
         continue;
       }
       const style = await page.getByLabel('Study language').evaluate(select => {
@@ -466,13 +448,9 @@ test.describe('native WebKit smoke journey', () => {
       await vocabularyLink.click();
       await expect(page).toHaveURL(/\/corpus$/);
       await page.goto('/reading');
-      await chooseStudyLanguage(page, 'it', true);
-      await expect(page).toHaveURL(/\/it\/reading$/);
-      await expect(page.locator('.library-language-context')).toContainText(/italian/i);
-
-      await page.goto('/reading');
-      await chooseStudyLanguage(page, 'de', true);
-      await expect(page.getByLabel('Study language')).toHaveValue('de');
+      await expect(page.getByLabel('Study language')).toHaveCount(0);
+      await page.locator('[data-language-filter="it"]').click();
+      await expect(page).toHaveURL('/reading?language=it');
     } finally {
       await context.close();
     }

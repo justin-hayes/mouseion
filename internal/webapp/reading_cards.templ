@@ -8,7 +8,7 @@ import (
 // AlsoReadingCards is the Also reading block below the hero: up to three other
 // Started Books read within the last 14 days, most recently read first. It
 // renders nothing without cards, so the page never carries an empty heading.
-templ AlsoReadingCards(csrf string, cards []readingBookView) {
+templ AlsoReadingCards(csrf string, cards []readingBookView, showLanguageLabels bool) {
 	if len(cards) > 0 {
 		<section id="also-reading" class="also-reading" aria-labelledby="also-reading-heading">
 			<div class="also-reading__head">
@@ -17,7 +17,7 @@ templ AlsoReadingCards(csrf string, cards []readingBookView) {
 			</div>
 			<ul class="also-reading__grid" role="list">
 				for _, card := range cards {
-					@AlsoReadingCard(csrf, card)
+					@AlsoReadingCard(csrf, card, showLanguageLabels)
 				}
 			</ul>
 		</section>
@@ -27,7 +27,7 @@ templ AlsoReadingCards(csrf string, cards []readingBookView) {
 // AlsoReadingCard is one Started Book beside the hero: a decorative cover and
 // the Book's identity, when it was last read, its comprehension, and the two
 // actions that do not change the study language.
-templ AlsoReadingCard(csrf string, item readingBookView) {
+templ AlsoReadingCard(csrf string, item readingBookView, showLanguageLabels bool) {
 	{{ language := readingBookLanguage(item) }}
 	{{ plate := newTitlePlate(currentReadingHeroTitle(item), readingUnitOriginalTitle(item.ReadingUnit), item.Book.Source.Language, canonicalBookAuthor(item.Book)) }}
 	{{ coverage := currentReadingCoverageFor(item) }}
@@ -36,11 +36,14 @@ templ AlsoReadingCard(csrf string, item readingBookView) {
 			<a href={ templ.SafeURL(bookDetailURL(readingBookID(item))) } tabindex="-1" aria-hidden="true">@BookCoverMedia(readingBookID(item), plate, item.Cover)</a>
 		</div>
 		<div class="also-reading-card__body">
-			<h3 class="also-reading-card__title" { readingCardLanguageAttributes(language)... }>
+			if showLanguageLabels && language != "" {
+				@BookLanguageLabel(language)
+			}
+			<h3 class="also-reading-card__title" { bookLanguageAttributes(language)... }>
 				<a href={ templ.SafeURL(bookDetailURL(readingBookID(item))) }>{ currentReadingHeroTitle(item) }</a>
 			</h3>
 			if author := canonicalBookAuthor(item.Book); author != "" {
-				<p class="also-reading-card__author" { readingCardLanguageAttributes(language)... }>{ author }</p>
+				<p class="also-reading-card__author" { bookLanguageAttributes(language)... }>{ author }</p>
 			}
 			if lastRead := item.LastRead; lastRead != nil {
 				<p class="also-reading-card__last-read">read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, item.Now) }</time></p>

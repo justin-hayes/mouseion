@@ -13,19 +13,33 @@ import (
 // as a Status pill (or, while it is being prepared, its preparation state), how
 // far it is read, its coverage or evidence, and a menu of the less common
 // actions. Now is the time a queued or running job's elapsed time counts to.
-templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, jobs []domain.BookPreparationJob) {
+// showLanguageLabels names the Book's language in the meta line when the
+// Started Books span two or more languages.
+templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, jobs []domain.BookPreparationJob, showLanguageLabels bool) {
 	{{ state := domain.ClassifyBookState(book, now) }}
 	{{ margin := myBookRowMargin(book, state, now) }}
+	{{ language := myBookStudyLanguage(book) }}
 	<li id={ myBookRowID(book.Book.ID) } class="library-book" aria-labelledby={ "book-title-" + book.Book.ID }>
 		<div class="library-book__identity-link">
 			@BookCoverMedia(book.Book.ID, myBookTitlePlate(book), book.Cover)
 			<div class="library-book__text">
-				<h2 id={ "book-title-" + book.Book.ID } class="bibliographic-title"><a class="library-book__details" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) }>{ myBookDisplayTitle(book) }</a></h2>
-				if author := strings.TrimSpace(book.Book.Author); author != "" {
-					<span class="library-book__author">{ author }</span>
-				}
-				if lastRead := book.LastRead; lastRead != nil && book.ReadingBucket == domain.ReadingBucketStarted && !state.Group.Preparing() {
-					<span class="metadata library-book__last-read" data-last-read>read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, now) }</time></span>
+				<h2 id={ "book-title-" + book.Book.ID } class="bibliographic-title" { bookLanguageAttributes(language)... }><a class="library-book__details" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) }>{ myBookDisplayTitle(book) }</a></h2>
+				{{ author := strings.TrimSpace(book.Book.Author) }}
+				{{ showLanguage := showLanguageLabels && language != "" }}
+				{{ lastRead := book.LastRead }}
+				{{ showLastRead := lastRead != nil && book.ReadingBucket == domain.ReadingBucketStarted && !state.Group.Preparing() }}
+				if author != "" || showLanguage || showLastRead {
+					<p class="library-book__meta">
+						if author != "" {
+							<span class="library-book__author" { bookLanguageAttributes(language)... }>{ author }</span>
+						}
+						if showLanguage {
+							<span class="metadata library-book__language" data-book-language={ language }>· { englishLanguageName(language) }</span>
+						}
+						if showLastRead {
+							<span class="metadata library-book__last-read" data-last-read>{ myBookMetaReadSeparator(author != "", showLanguage) }read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, now) }</time></span>
+						}
+					</p>
 				}
 				@MyBookIdentityDetails(book)
 			</div>
@@ -333,7 +347,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 					if len(section.Books) > 0 {
 						<ul class="library-books" role="list">
 							for _, book := range section.Books {
-								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID])
+								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels)
 							}
 						</ul>
 					}
@@ -341,7 +355,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 						<h3 id={ section.ID + "-not-read-recently-heading" } class="library-section__subheading">Not read recently <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(section.NotReadRecently)) }</span></h3>
 						<ul class="library-books" role="list" aria-labelledby={ section.ID + "-not-read-recently-heading" }>
 							for _, book := range section.NotReadRecently {
-								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID])
+								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels)
 							}
 						</ul>
 					}
@@ -376,10 +390,11 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		// none is Started; a page with no Books keeps its own empty state, and
 		// the onboarding checklist takes the empty state's place.
 		if browse.Onboarding == nil && (browse.CurrentReading != nil || browse.ScopeTotal > 0) {
-			@CurrentReadingSection(browse.CurrentReading, csrf, "", "", "")
+			@CurrentReadingSection(browse.CurrentReading, csrf, "", "", "", browse.ShowLanguageLabels)
 		}
 		if browse.Onboarding == nil {
-			@AlsoReadingCards(csrf, browse.AlsoReading)
+			@AlsoReadingCards(csrf, browse.AlsoReading, browse.ShowLanguageLabels)
+			@StartedSummaryRow(browse.Remaining, browse.Now)
 		}
 		if browse.Onboarding == nil && len(books) == 0 && (!browse.Enabled || browse.AllCount == 0) {
 			@EmptyStateWithIcon(EmptyIconBook, "Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
@@ -423,7 +438,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 				<h2 id="acquired-books-heading">Books</h2>
 				<ul class="library-books" role="list">
 					for _, book := range books {
-						@MyBookRow(csrf, book, readingPath(), browse.Now, browse.Jobs[book.Book.ID])
+						@MyBookRow(csrf, book, readingPath(), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels)
 					}
 				</ul>
 			</section>

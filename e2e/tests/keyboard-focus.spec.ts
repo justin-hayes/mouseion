@@ -13,9 +13,6 @@ async function signIn(page: Page, disableEnhancement = false) {
 
 async function openGermanReading(page: Page) {
   await page.goto('/reading');
-  const language = page.getByLabel('Study language');
-  if (await language.inputValue() !== 'de') await language.selectOption('de');
-  await page.goto('/reading');
 }
 
 // The projection decides the hero, so the same page is checked whether or not
@@ -93,8 +90,6 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
       if (name !== 'Catalog') await page.keyboard.press('Tab');
     }
     await page.keyboard.press('Tab');
-    await expect(page.getByLabel('Study language')).toBeFocused();
-    await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: /^Background activity:/ })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('.site-header__account summary')).toBeFocused();
@@ -103,8 +98,6 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
   test('Reading exposes keyboard-reachable identity links and failed-analysis recovery', async ({ page }) => {
     await signIn(page);
     await page.goto('/reading');
-    const switcher = page.getByLabel('Study language');
-    if (await switcher.inputValue() !== 'de') await switcher.selectOption('de');
     await expect(page.locator('#library-page-title')).toHaveText('Reading');
     const item = page.locator('.library-books .library-book').filter({ hasText: 'Der lange Weg nach Hause' });
     const itemFocusStops = item.locator('a, button:not([disabled]), summary');
@@ -165,8 +158,6 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
   test('Reading and table region are keyboard-scrollable', async ({ page }) => {
     await signIn(page);
     await page.goto('/reading');
-    const switcher = page.getByLabel('Study language');
-    if (await switcher.inputValue() !== 'de') await switcher.selectOption('de');
     await expect(page.locator('#library-page-title')).toHaveText('Reading');
     await page.goto('/activity');
     const card = page.locator('#activity-book-fixture-book');

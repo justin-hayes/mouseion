@@ -23,9 +23,9 @@ const mainPages = [
 ];
 
 const subPages = [
-  { path: '/books/fixture-book', parent: /^\/de\/reading/ },
-  { path: '/activity', parent: /^\/de\/reading$/ },
-  { path: '/devices', parent: /^\/de\/reading$/ },
+  { path: '/books/fixture-book', parent: /^\/reading/ },
+  { path: '/activity', parent: /^\/reading$/ },
+  { path: '/devices', parent: /^\/reading$/ },
 ];
 
 async function expectNoPageOverflow(page: Page, label: string) {
@@ -130,9 +130,8 @@ test('the keyboard reaches the header, then the tabs, then the tools, then the p
   expect(order[0]).toBe('Skip to main content');
   expect(order[1]).toMatch(/^Mouseion/);
   expect(order.slice(2, 6)).toEqual(['Reading', 'Study', 'Corpus', 'Catalog']);
-  expect(order[6]).toMatch(/German/);
-  expect(order[7]).toMatch(/^Background activity:/);
-  expect(order[8]).toBe('Account: fixture-learner');
+  expect(order[6]).toMatch(/^Background activity:/);
+  expect(order[7]).toBe('Account: fixture-learner');
 
   // A focused tab is visible above the page.
   await tabBar(page).getByRole('link', { name: 'Corpus' }).focus();
@@ -213,7 +212,7 @@ test('Book, Activity and Devices lead with a back link to Reading on compact scr
   test.skip(!isCompact(), 'The back link shows on compact screens only.');
   await page.goto('/activity');
   await page.getByRole('link', { name: 'Back to Reading' }).click();
-  await expect(page).toHaveURL(/\/de\/reading$/);
+  await expect(page).toHaveURL(/\/reading$/);
 });
 
 test('no main page scrolls sideways at 360 and 390 px, nor at 200% text', async ({ page }) => {

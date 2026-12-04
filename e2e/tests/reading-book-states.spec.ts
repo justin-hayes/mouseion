@@ -66,7 +66,7 @@ test.describe('Book states on Reading', () => {
     await expect(preparing.locator('#book-row-fixture-running .library-book__evidence')).toHaveText(/^Analysis running for \d+ min\.$/);
     await expect(preparing.locator('#book-row-fixture-running [data-preparation-progress]')).toHaveText(/^Step 2 of 3( · \d+%)? · (under a minute|\d+ min)$/);
     await expect(preparing.locator('#book-row-fixture-not-analyzed .status-pill')).toHaveText('Waiting to start');
-    await expect(preparing.getByRole('button', { name: 'Start now' })).toBeVisible();
+    await expect(preparing.locator('#book-row-fixture-not-analyzed').getByRole('button', { name: 'Start now' })).toBeVisible();
     const headings = await page.locator('#library-results .library-section__heading').allInnerTexts();
     expect(headings[0]).toMatch(/^Preparing/);
 
@@ -83,7 +83,7 @@ test.describe('Book states on Reading', () => {
     const needsCount = await segmentCount(filter.getByRole('link', { name: /^Needs action/ }));
 
     await page.getByRole('link', { name: 'Show only these' }).click();
-    await expect(page).toHaveURL(/\/de\/reading\?filter=needs-action$/);
+    await expect(page).toHaveURL(/\/reading\?filter=needs-action$/);
     await expect(filter.getByRole('link', { name: /^Needs action/ })).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('#library-results .library-book')).toHaveCount(0);
     await expect(page.locator('#library-results')).toContainText(`Needs action · ${needsCount} (listed above)`);
@@ -98,7 +98,7 @@ test.describe('Book states on Reading', () => {
     await expect(filter.getByRole('link', { name: /^Preparing/ })).toHaveAttribute('aria-current', 'page');
 
     await filter.getByRole('link', { name: 'All', exact: true }).click();
-    await expect(page).toHaveURL(/\/de\/reading$/);
+    await expect(page).toHaveURL(/\/reading$/);
     await expect(page.locator('#reading-started')).toBeVisible();
 
     // An enhanced search swaps the filter too, so its links carry the search.
@@ -118,7 +118,7 @@ test.describe('Book states on Reading', () => {
     const page = await context.newPage();
     try {
       await openGermanReading(page, '?needs=action');
-      await expect(page).toHaveURL(/\/de\/reading\?filter=needs-action$/);
+      await expect(page).toHaveURL(/\/reading\?filter=needs-action$/);
       const filter = page.getByRole('navigation', { name: 'Filter books' });
       await expect(filter.getByRole('link', { name: /^Needs action/ })).toHaveAttribute('aria-current', 'page');
       await filter.getByRole('link', { name: /^Preparing/ }).click();

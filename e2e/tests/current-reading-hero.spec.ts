@@ -85,7 +85,7 @@ test.describe('the Current reading hero', () => {
     await expect(hero.locator('[data-current-reading-boost]')).toHaveCount(0);
 
     await hero.getByRole('button', { name: 'Boost', exact: true }).click();
-    await expect(page).toHaveURL(/\/de\/reading\?message=/);
+    await expect(page).toHaveURL(/\/reading\?message=/);
     await expect(page.getByText(/Boosted \d+ words?\./)).toBeVisible();
     await expect(hero.locator('[data-current-reading-boost]')).toHaveCount(1);
     await expect(hero.locator('[data-current-reading-boost]')).toHaveText(/^Boost: 0 of \d+$/);
@@ -98,7 +98,7 @@ test.describe('the Current reading hero', () => {
     }
 
     await hero.getByRole('button', { name: 'Boost', exact: true }).click();
-    await expect(page).toHaveURL(/\/de\/reading\?error=/);
+    await expect(page).toHaveURL(/\/reading\?error=/);
     await expect(page.getByText('Every word of this Book is already in study.')).toBeVisible();
     await expect(hero.locator('[data-current-reading-boost]')).toHaveCount(1);
   });
@@ -140,30 +140,26 @@ test.describe('the Current reading hero', () => {
     await page.goto('/reading');
     const row = page.locator('.library-books .library-book').filter({ hasText: 'Iliad' }).first();
     await expect(row).toBeVisible();
-    await expect(page.locator('.current-hero')).toHaveCount(0);
     await expect(row.getByText('To Read', { exact: true })).toBeVisible();
     await expect(row).toContainText('Ἰλιάς');
     await expect(row).toContainText('Homer');
   });
 
-  test('shows a recently read Started Book as a stand-in hero', async ({ page }) => {
+  test('features a recently read Started Book in More started books', async ({ page }) => {
     await signIn(page);
     await page.goto('/reading');
-    const hero = page.getByRole('region', { name: 'Ένα ξεκινημένο βιβλίο' });
-    await expect(hero.getByText('Currently reading', { exact: true })).toBeVisible();
-    await expect(hero.getByRole('heading', { level: 2 })).toHaveText('Ένα ξεκινημένο βιβλίο');
-    await expect(hero.locator('.book-cover-media__image')).toBeVisible();
-    await expect(hero.locator('[data-comprehension-mature]')).toBeVisible();
-    await expect(hero.locator('.current-hero__since')).toContainText('January 2, 2026');
-    await expect(hero.getByRole('link', { name: 'Book details' })).toBeVisible();
-    await expect(hero.getByRole('button', { name: 'Boost', exact: true })).toBeVisible();
-    await expect(hero.getByRole('region', { name: 'Reading position' })).toBeVisible();
+    const summary = page.getByRole('region', { name: 'More started books' });
+    await expect(summary).toBeVisible();
+    await expect(summary).toContainText('Ένα ξεκινημένο βιβλίο');
+    await expect(summary).toContainText('January 2, 2026');
+    await expect(summary.getByRole('link', { name: 'Show in Your books' })).toHaveAttribute('href', '/reading#reading-started');
+    await expect(page.locator('#also-reading')).toHaveCount(0, 'no started Book was read within the recent window');
   });
 
-  test('has no hero in a language with no Current reading', async ({ page }) => {
+  test('shows the one hero whatever the language filter', async ({ page }) => {
     await signIn(page);
-    await page.goto('/reading');
-    await expect(page.locator('.current-hero')).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'Current reading' })).toHaveCount(0);
+    await page.goto('/reading?language=fr');
+    await expect(page.locator('.current-hero')).toHaveCount(1);
+    await expect(page.getByRole('region', { name: 'Der lange Weg nach Hause' })).toBeVisible();
   });
 });
