@@ -243,7 +243,7 @@ link and comes first in document order, **Skip** and **Stop** are outline, and
 leaves the run. Continue, Stop and Stay are links, not forms: they change
 nothing. Skip is a GET form, so it too changes nothing stored: it carries the
 run and the skips so far plus the next language. Its text names the language
-("Skip Italiano"), like the other run controls. The
+("Skip Italian"), like the other run controls. The
 "Skipped" list on "All done for today" is a plain list of links to each
 language's ordinary Today. Every form on Today
 includes the `studyRunFields` fragment, so the run cannot be lost by a missed
@@ -333,7 +333,7 @@ what does each one hold?
 
 The Catalog has one **filter bar** above the Classical catalog (Lesepult,
 `doc/design/redesign/designs/Catalog.dc.html`): a search field, the language as
-a segmented group of toggle buttons (**All languages**, **Greek**, **Latin**,
+a segmented group of toggle buttons (**All languages**, **Ancient Greek**, **Latin**,
 the Classical languages present; the pressed one is raised and carries
 `aria-pressed`), and **Search**, in one bordered card that wraps. On compact
 screens the search field takes its own row, the toggle spans the width in equal
@@ -935,7 +935,10 @@ to the same kind of page under the chosen language prefix (a deep page falls
 back to its section's landing page). It is labelled “Study language”, the
 label visually hidden at every width, and the select is a pill. JavaScript
 submits it on change; a no-script **Switch language** button remains. Options
-are named by their endonyms (Deutsch, Italiano, Ελληνικά) without codes; a
+are named in English (German, Italian, Greek, Latin, Ancient Greek), the way
+every list of study languages names them; the name comes from the standard
+language library's English display name, with the code itself as the fallback
+when the library has no name for it. No name carries a `lang` attribute. A
 newly arrived language is marked “(new)” and a language with Study progress but
 no Book “(no books)”. The selected option is the page's language, read from
 the URL prefix, and rendering never writes a default.
@@ -1233,14 +1236,14 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   unavailable"), the **New words** figure ("N batches left", "None today", or
   "No new words (Maintaining)" for a language that is not Acquiring), and
   **Continue**, an outline link to that language's Today named "Continue
-  Deutsch". A language Study does not serve has its name and "Study not
+  German". A language Study does not serve has its name and "Study not
   available yet" only. All figures are real.
 - **Study status switch.** Under the figures, on `--subtle`: the label "Study
-  status for Deutsch" and a segmented control of three submit buttons
+  status for German" and a segmented control of three submit buttons
   (Acquiring, Maintaining, Paused) in a form that posts to `/study/status`. It
   needs no JavaScript. The chosen status is raised on `--surface`, disabled and
   `aria-pressed="true"` at full strength (the base layer dims disabled buttons,
-  so the rule uses `!important`); the group is named "Deutsch Study status:
+  so the rule uses `!important`); the group is named "German Study status:
   Acquiring" and described by the chosen status's meaning. The control is
   called "Study status", never "mode". Buttons are 44px; on compact screens the
   switch spans the card in three equal columns.
@@ -1250,7 +1253,7 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   "No new words, and left out of the counts across languages. Its reviews
   still fall due." On compact screens only the chosen status's meaning shows.
 - **Card footer.** The **Reported words** link (named "Reported words in
-  Deutsch") and the Move up / Move down buttons of Study priority, each in its
+  German") and the Move up / Move down buttons of Study priority, each in its
   own form and hidden where no move applies. Paused cards stay in the
   collapsed "N paused" group after the others; a language Study does not
   serve comes last. A dashed note links to the Catalog to study another

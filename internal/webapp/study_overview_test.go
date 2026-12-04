@@ -20,12 +20,12 @@ func renderStudyOverview(t *testing.T, rows []studyOverviewRow, startAll bool) s
 func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
-		{Language: "de", Label: "Deutsch", Available: true, Due: 4, BatchesLeft: 3, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
+		{Language: "de", Label: "German", Available: true, Due: 4, BatchesLeft: 3, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
 	}, true)
 
 	assert.Contains(t, page, `action="/study/status"`)
-	assert.Contains(t, page, `aria-label="Deutsch Study status: Acquiring"`)
-	assert.Contains(t, page, "Study status for Deutsch")
+	assert.Contains(t, page, `aria-label="German Study status: Acquiring"`)
+	assert.Contains(t, page, "Study status for German")
 	assert.NotRegexp(t, `(?i)\bmode\b`, page)
 	assert.Contains(t, page, `name="status" value="acquiring" aria-pressed="true" disabled`)
 	assert.Contains(t, page, `name="status" value="maintaining" aria-pressed="false"`)
@@ -35,7 +35,7 @@ func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 	assert.Contains(t, page, "Its reviews still fall due.")
 	assert.Contains(t, page, "4 reviews due")
 	assert.Contains(t, page, "3 batches left")
-	assert.Contains(t, page, `aria-label="Continue Deutsch"`)
+	assert.Contains(t, page, `aria-label="Continue German"`)
 	assert.Contains(t, page, `href="/de/study/reports"`, "the Reported words link stays")
 	assert.Contains(t, page, `id="study-run-start"`)
 	assert.Contains(t, page, `aria-describedby="study-language-de-acquiring"`)
@@ -45,7 +45,7 @@ func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 func TestStudyOverviewDoneStateNamesTheStudyDayStartFromTheConstant(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
-		{Language: "de", Label: "Deutsch", Available: true, Status: domain.StudyStatusMaintaining, Group: domain.StudyPriorityActive},
+		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusMaintaining, Group: domain.StudyPriorityActive},
 	}, false)
 
 	assert.Contains(t, page, `id="study-overview-done"`)

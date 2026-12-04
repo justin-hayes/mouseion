@@ -161,7 +161,7 @@ func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
 	libraryAfterAdd := perform(t, h, "GET", "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, libraryAfterAdd.Code)
 	assert.Contains(t, libraryAfterAdd.Body.String(), "Ancient Greek")
-	assert.Contains(t, libraryAfterAdd.Body.String(), "Deutsch")
+	assert.Contains(t, libraryAfterAdd.Body.String(), "German")
 
 	// The added language is now a study language; the catalog shows ownership
 	// instead of preparation or coverage.

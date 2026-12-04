@@ -32,12 +32,12 @@ test('a card names the Study status control and describes each status in the glo
   await signIn(page);
   await acquireAll(page);
   const de = card(page, 'de');
-  await expect(de.getByRole('heading', { level: 2, name: 'Deutsch' })).toBeVisible();
-  const group = de.getByRole('group', { name: 'Deutsch Study status: Acquiring' });
+  await expect(de.getByRole('heading', { level: 2, name: 'German' })).toBeVisible();
+  const group = de.getByRole('group', { name: 'German Study status: Acquiring' });
   await expect(group.getByRole('button', { name: 'Acquiring' })).toHaveAttribute('aria-pressed', 'true');
   await expect(group.getByRole('button', { name: 'Maintaining' })).toHaveAttribute('aria-pressed', 'false');
   await expect(group.getByRole('button', { name: 'Paused' })).toHaveAttribute('aria-pressed', 'false');
-  await expect(de.getByText('Study status for Deutsch')).toBeVisible();
+  await expect(de.getByText('Study status for German')).toBeVisible();
   await expect(page.getByText(/\bmode\b/i)).toHaveCount(0);
   await expect(de.getByText('Today offers New-word batches after the reviews.')).toBeVisible();
   const maintaining = de.getByText('Reviews and Fluency, no new words.');
@@ -50,8 +50,8 @@ test('a card names the Study status control and describes each status in the glo
     await expect(maintaining).toBeVisible();
     await expect(paused).toBeVisible();
   }
-  await expect(de.getByRole('link', { name: 'Reported words in Deutsch' })).toHaveAttribute('href', '/de/study/reports');
-  await expect(de.getByRole('link', { name: 'Continue Deutsch' })).toHaveAttribute('href', '/de/study');
+  await expect(de.getByRole('link', { name: 'Reported words in German' })).toHaveAttribute('href', '/de/study/reports');
+  await expect(de.getByRole('link', { name: 'Continue German' })).toHaveAttribute('href', '/de/study');
   await expect(de.locator('.study-overview__batches')).toHaveText(/^\d+ batches? left$/);
 });
 
@@ -60,8 +60,8 @@ test('choosing a Study status posts the form and the card shows it', async ({ pa
   await acquireAll(page);
   const de = card(page, 'de');
   await de.getByRole('button', { name: 'Maintaining' }).click();
-  await expect(page.locator('#study-status-notice')).toHaveText('Deutsch is now Maintaining.');
-  await expect(card(page, 'de').getByRole('group', { name: 'Deutsch Study status: Maintaining' })).toBeVisible();
+  await expect(page.locator('#study-status-notice')).toHaveText('German is now Maintaining.');
+  await expect(card(page, 'de').getByRole('group', { name: 'German Study status: Maintaining' })).toBeVisible();
   await expect(card(page, 'de').getByRole('button', { name: 'Maintaining' })).toHaveAttribute('aria-pressed', 'true');
   await expect(card(page, 'de').locator('.study-overview__batches')).toHaveText('No new words (Maintaining)');
   await expectNoPageOverflow(page);
@@ -76,7 +76,7 @@ test('the Study status switch works without JavaScript', async ({ browser, baseU
     await choose(page, 'it', 'Acquiring');
     await page.goto('/study');
     await card(page, 'it').getByRole('button', { name: 'Paused' }).click();
-    await expect(page.locator('#study-status-notice')).toHaveText('Italiano is now Paused.');
+    await expect(page.locator('#study-status-notice')).toHaveText('Italian is now Paused.');
     await expect(page.locator('.study-overview__paused summary')).toContainText('paused');
   } finally {
     await context.close();
@@ -102,7 +102,7 @@ test('the compact card keeps 44px targets and fits the screen', async ({ page })
   await signIn(page);
   await acquireAll(page);
   const de = card(page, 'de');
-  for (const control of [de.getByRole('button', { name: 'Maintaining' }), de.getByRole('button', { name: 'Paused' }), de.getByRole('link', { name: 'Continue Deutsch' }), de.getByRole('link', { name: 'Reported words in Deutsch' })]) {
+  for (const control of [de.getByRole('button', { name: 'Maintaining' }), de.getByRole('button', { name: 'Paused' }), de.getByRole('link', { name: 'Continue German' }), de.getByRole('link', { name: 'Reported words in German' })]) {
     const box = await control.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
   }
@@ -125,8 +125,8 @@ test('the overview keeps readable contrast in this colour scheme', async ({ page
     de.getByRole('button', { name: 'Acquiring' }),
     de.getByRole('button', { name: 'Maintaining' }),
     de.locator('.study-overview__meaning[data-current]'),
-    de.getByRole('link', { name: 'Reported words in Deutsch' }),
-    de.getByRole('link', { name: 'Continue Deutsch' }),
+    de.getByRole('link', { name: 'Reported words in German' }),
+    de.getByRole('link', { name: 'Continue German' }),
     page.locator('.study-overview__more'),
   ];
   for (const sample of samples) {
@@ -134,5 +134,5 @@ test('the overview keeps readable contrast in this colour scheme', async ({ page
     await expect(sample).toBeVisible();
     expect(await sample.evaluate(renderedTextContrast), await sample.evaluate(element => element.outerHTML.slice(0, 80))).toBeGreaterThanOrEqual(4.5);
   }
-  expect(await de.getByRole('link', { name: 'Continue Deutsch' }).evaluate(renderedTextContrast, true)).toBeGreaterThanOrEqual(3);
+  expect(await de.getByRole('link', { name: 'Continue German' }).evaluate(renderedTextContrast, true)).toBeGreaterThanOrEqual(3);
 });

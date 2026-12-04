@@ -39,7 +39,7 @@ func TestAccountMenuListsItsItemsInOrder(t *testing.T) {
 	ordered := []string{
 		`<summary aria-label="Account: justin">`,
 		`<strong class="account-menu__name">justin</strong>`,
-		`<span class="account-menu__context">Studying Deutsch</span>`,
+		`<span class="account-menu__context">Studying German</span>`,
 		`href="/devices"`, `Devices &amp; sync</a>`,
 		`href="/activity"`, `Activity</a>`,
 		`href="/de/study/reports"`, `Reported words</a>`,
@@ -74,7 +74,7 @@ func TestAccountMenuNamesThePageLanguage(t *testing.T) {
 	view.Options = append(view.Options, activeStudyLanguageOption{Language: "it", DisplayName: "Italian", HasBooks: true})
 	view.PageLanguage = "it"
 	navigation := renderShellWith(t, view)
-	assert.Contains(t, navigation, `Studying Italiano`)
+	assert.Contains(t, navigation, `Studying Italian`)
 	assert.Contains(t, navigation, `href="/it/study/reports"`)
 }
 
