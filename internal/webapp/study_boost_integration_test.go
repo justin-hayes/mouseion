@@ -215,6 +215,31 @@ func TestBoostMessageSaysWaitingWhenTheLanguageIsNotAcquiring(t *testing.T) {
 	require.Len(t, s.boosts(book), 1)
 }
 
+// A Calibre-pushed language is stored under its code, with no display name; the
+// waiting message still names it in English.
+func TestBoostMessageNamesACodeStoredLanguageInEnglish(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	book := s.seedBook("waiting", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	s.setStatus(domain.StudyStatusMaintaining)
+
+	location, status := s.boostBook(book)
+	require.Equal(t, http.StatusSeeOther, status)
+	assert.Equal(t, "/books/"+book.ID+"?message=Boosted+1+word.+Waiting%3A+German+is+Maintaining.", location)
+}
+
+// A Classical language is named in English in the waiting message.
+func TestBoostMessageNamesAClassicalLanguageInEnglish(t *testing.T) {
+	t.Parallel()
+	s := newGreekStudyHarness(t)
+	book := s.seedBookIn("grc", "anabasis", testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
+	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "grc", domain.StudyStatusMaintaining, s.clock.Now()))
+
+	location, status := s.boostBook(book)
+	require.Equal(t, http.StatusSeeOther, status)
+	assert.Equal(t, "/books/"+book.ID+"?message=Boosted+1+word.+Waiting%3A+Ancient+Greek+is+Maintaining.", location)
+}
+
 // nameGerman gives German its display name, as a deployment's supported
 // languages do.
 func (s *studyHarness) nameGerman() {

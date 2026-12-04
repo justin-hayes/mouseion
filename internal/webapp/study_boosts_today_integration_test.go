@@ -48,12 +48,13 @@ func TestStudyTodayListsTheLanguagesActiveBoosts(t *testing.T) {
 }
 
 // A Boost in a language that is not Acquiring is marked as waiting beside its
-// progress and Remove; under Acquiring there is no mark. Remove still works.
+// progress and Remove; under Acquiring there is no mark. The mark names the
+// language in English even when the stored name is its code. Remove still
+// works.
 func TestStudyTodayMarksBoostsWaitingWhenTheLanguageIsNotAcquiring(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("first", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	s.nameGerman()
 	_, status := s.boostBook(book)
 	require.Equal(t, http.StatusSeeOther, status)
 	assert.NotContains(t, s.page(), "Waiting:")

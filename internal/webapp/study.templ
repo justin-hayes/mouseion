@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"cmp"
 	"fmt"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"strings"
@@ -777,7 +776,7 @@ templ StudyBoosts(csrf string, view studyPageView) {
 						<a href={ templ.SafeURL(bookDetailURL(boost.BookID)) }>{ boost.BookTitle }</a>
 						<span data-study-boost-progress>{ boostProgressText(boost) }</span>
 						if view.Status != domain.StudyStatusAcquiring {
-							<span data-study-boost-waiting>{ boostWaitingText(cmp.Or(view.LanguageLabel, view.Language), view.Status) }</span>
+							<span data-study-boost-waiting>{ boostWaitingText(englishLanguageName(view.Language), view.Status) }</span>
 						}
 						<form method="post" action={ templ.SafeURL(studyBoostRemoveURL(boost.ID)) }>
 							<input type="hidden" name="csrf_token" value={ csrf }/>
