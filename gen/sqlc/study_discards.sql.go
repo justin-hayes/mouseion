@@ -221,7 +221,7 @@ func (q *Queries) LockStudyDiscard(ctx context.Context, arg LockStudyDiscardPara
 }
 
 const lockStudyProgressOfIdentity = `-- name: LockStudyProgressOfIdentity :one
-SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind FROM study_progress
+SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind, meaning_refreshed_at FROM study_progress
  WHERE owner_id = $1 AND item_kind = $2::text AND language = $3::text
    AND canonical_lemma = $4::text AND upos = $5::text
    AND lexical_discriminator = $6::text
@@ -277,6 +277,7 @@ func (q *Queries) LockStudyProgressOfIdentity(ctx context.Context, arg LockStudy
 		&i.LearnedEntryIds,
 		&i.LearnedDictionaryPin,
 		&i.ItemKind,
+		&i.MeaningRefreshedAt,
 	)
 	return i, err
 }
@@ -294,7 +295,7 @@ SELECT m.owner_id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical
                       AND r.upos = m.upos AND r.lexical_discriminator = m.lexical_discriminator
                       AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
 ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING
-RETURNING id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind
+RETURNING id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind, meaning_refreshed_at
 `
 
 type RestoreDiscardedStudyWordParams struct {
@@ -339,6 +340,7 @@ func (q *Queries) RestoreDiscardedStudyWord(ctx context.Context, arg RestoreDisc
 		&i.LearnedEntryIds,
 		&i.LearnedDictionaryPin,
 		&i.ItemKind,
+		&i.MeaningRefreshedAt,
 	)
 	return i, err
 }

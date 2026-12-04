@@ -166,6 +166,9 @@ templ StudyCard(csrf string, view studyPageView) {
 					Review
 				}
 			</h2>
+			if view.Card.MeaningChanged {
+				<p id="study-meaning-changed" class="study-status study-card__note">Updated: this word's sentence changed, and so did its meaning.</p>
+			}
 			if view.Card.Corrected {
 				<p id="study-corrected" class="study-status study-card__note">Corrected: a new sentence for a word already in study.</p>
 			}

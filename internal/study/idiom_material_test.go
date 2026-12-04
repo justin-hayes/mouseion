@@ -266,3 +266,118 @@ func TestIdiomOmissionsAreComparedWithTheIndexVersion(t *testing.T) {
 	assert.Equal(t, "v7", service.pinOf(domain.IdiomItem("de", "x"), "dict"))
 	assert.Equal(t, "dict", service.pinOf(domain.WordItem("de", "x", "NOUN", ""), "dict"))
 }
+
+// idiomRefreshWorker returns a worker preparing a refresh of "mit dem haus",
+// pinned to the first matched token (ordinal 3) of the sentence at ordinal 1 of
+// otherBook.
+func idiomRefreshWorker(store *fakeStore, enricher *fakeEnricher) *MaterialWorker {
+	worker := newIdiomWorker(store, enricher)
+	store.material = domain.StudyMaterial{
+		ID: "m2", StudyItem: domain.IdiomItem("de", "mit dem haus"), State: domain.StudyMaterialPending,
+		RefreshOfID: "m1", BookID: otherBook, AnalysisRunID: "run-" + otherBook, CorpusID: "corpus-" + otherBook,
+		SentenceOrdinal: 1, TokenOrdinal: 3,
+	}
+	store.materials = map[string]domain.StudyMaterial{"m1": {
+		ID: "m1", StudyItem: domain.IdiomItem("de", "mit dem haus"), State: domain.StudyMaterialReady,
+		BookID: otherBook, AnalysisRunID: "run-" + otherBook, CorpusID: "corpus-" + otherBook,
+		SentenceOrdinal: 1, TokenOrdinal: 3, MatchedTokenOrdinals: []int{3, 4, 5},
+	}}
+	return worker
+}
+
+// pinnedIdiomOccurrence is the seeded sentence's first matched word as the
+// current analysis holds it, for a refresh pinned to it.
+func pinnedIdiomOccurrence(sentence persistence.StudyIdiomSentence) domain.ConcordanceResultOccurrence {
+	pinned := occurrence(sentence.BookID, sentence.Sentence.Text, sentence.SentenceOrdinal)
+	pinned.Surface, pinned.TokenOrdinal = "mit", 3
+	pinned.BookStartOffset = sentence.BookStartOffset
+	return pinned
+}
+
+func TestWorkIdiomRefreshPreparesFromThePinnedSentenceAndKeepsTheSameWords(t *testing.T) {
+	seeded := idiomSentence(otherBook, 1, "mit")
+	pinned := pinnedIdiomOccurrence(seeded)
+	store := &fakeStore{
+		pinned:      pinned,
+		occurrences: []domain.ConcordanceResultOccurrence{pinned},
+		tokens:      map[int64][]analyzer.Token{1: seeded.Sentence.Tokens},
+	}
+	enricher := &fakeEnricher{idiom: confirmedIdiom()}
+
+	require.NoError(t, work(idiomRefreshWorker(store, enricher)))
+
+	require.NotNil(t, store.ready)
+	assert.Equal(t, seeded.Sentence.Text, store.ready.Sentence, "the pinned sentence is used")
+	assert.Equal(t, []int{3, 4, 5}, store.ready.MatchedTokenOrdinals, "the same matched words are marked")
+	assert.Equal(t, int64(3), store.ready.TokenOrdinal, "the first matched word")
+	assert.Equal(t, "mit dem haus", strings.ToLower(store.ready.TargetWord))
+	assert.Equal(t, pinned.AnalysisRunID, store.ready.AnalysisRunID)
+	assert.Equal(t, pinned.SentenceOrdinal, store.ready.SentenceOrdinal)
+	require.Len(t, enricher.idiomCards, 1)
+	assert.Equal(t, seeded.Sentence.Text, enricher.idiomCards[0].Sentence, "the provider sees the whole sentence")
+	assert.Empty(t, store.batches, "no candidate sentence is searched")
+}
+
+func TestWorkIdiomRefreshRequiresTheSameMatchedTokensByLocator(t *testing.T) {
+	seeded := idiomSentence(otherBook, 1, "mit")
+	pinned := pinnedIdiomOccurrence(seeded)
+	store := &fakeStore{
+		pinned:      pinned,
+		occurrences: []domain.ConcordanceResultOccurrence{pinned},
+		tokens:      map[int64][]analyzer.Token{1: seeded.Sentence.Tokens},
+	}
+	enricher := &fakeEnricher{idiom: confirmedIdiom()}
+	worker := idiomRefreshWorker(store, enricher)
+	original := store.materials["m1"]
+	original.MatchedTokenOrdinals = []int{0, 1, 2}
+	store.materials["m1"] = original
+
+	require.NoError(t, work(worker))
+	assert.Equal(t, domain.StudyOmissionSentenceQuality, store.unpreparable, "another use of the Idiom in the sentence is not the occurrence met")
+	assert.Nil(t, store.ready)
+	assert.Empty(t, enricher.idiomCards)
+}
+
+func TestWorkIdiomRefreshRecordsAFailedAttemptWithItsPinnedEvidence(t *testing.T) {
+	seeded := idiomSentence(otherBook, 1, "mit")
+	seeded.Sentence.Text = "Haus."
+	pinned := pinnedIdiomOccurrence(seeded)
+	store := &fakeStore{
+		pinned:      pinned,
+		occurrences: []domain.ConcordanceResultOccurrence{pinned},
+		tokens:      map[int64][]analyzer.Token{1: seeded.Sentence.Tokens},
+	}
+	enricher := &fakeEnricher{idiom: confirmedIdiom()}
+
+	require.NoError(t, work(idiomRefreshWorker(store, enricher)))
+
+	assert.Equal(t, domain.StudyOmissionSentenceQuality, store.unpreparable)
+	assert.Equal(t, domain.StudyEvidenceFingerprint([]domain.StudyOccurrenceRef{pinned.StudyRef()}), store.evidence,
+		"the failed refresh remembers only the occurrence it was pinned to")
+	assert.Nil(t, store.ready)
+	assert.Empty(t, enricher.idiomCards, "a sentence that fails the gate is never sent")
+}
+
+func TestWorkIdiomRefreshGivesUpWhenThePinnedOccurrenceIsGone(t *testing.T) {
+	store := &fakeStore{pinnedErr: domain.ErrNotFound}
+	enricher := &fakeEnricher{idiom: confirmedIdiom()}
+
+	require.NoError(t, work(idiomRefreshWorker(store, enricher)))
+
+	assert.Equal(t, domain.StudyOmissionSentenceQuality, store.unpreparable)
+	assert.Nil(t, store.ready)
+	assert.Empty(t, enricher.idiomCards)
+}
+
+func TestWorkIdiomRefreshPreparesNothingWhileTheSwitchIsOff(t *testing.T) {
+	store := &fakeStore{}
+	enricher := &fakeEnricher{idiom: confirmedIdiom()}
+	worker := idiomRefreshWorker(store, enricher)
+	worker.Idioms = nil
+
+	require.NoError(t, work(worker))
+
+	assert.Nil(t, store.ready, "the record stays pending while no replacement can be prepared")
+	assert.Empty(t, store.unpreparable)
+	assert.Empty(t, enricher.idiomCards)
+}

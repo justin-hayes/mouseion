@@ -437,6 +437,36 @@ func (h *contractHarness) SeedBookAnalysis(_ *testing.T, owner, bookID string) {
 	}
 }
 
+// SeedStudySentenceChange publishes another analysis of the Book that keeps
+// every token's locator and gives the sentence at sentenceOrdinal new text.
+func (h *contractHarness) SeedStudySentenceChange(_ *testing.T, owner, bookID string, sentenceOrdinal int64, sentence string) {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	if h.store.reanalyses == nil {
+		h.store.reanalyses = map[string]int{}
+	}
+	key := owner + "/" + bookID
+	h.store.reanalyses[key]++
+	generation := 1 + h.store.reanalyses[key]
+	runID, corpusID := fmt.Sprintf("%s-run-%d", bookID, generation), fmt.Sprintf("%s-corpus-%d", bookID, generation)
+	occurrences := h.store.lemmaOccurrences[lemmaOccurrenceKey(owner, bookID)]
+	if h.store.studyLocatorAliases == nil {
+		h.store.studyLocatorAliases = map[string]domain.StudyOccurrenceRef{}
+	}
+	for i := range occurrences {
+		moved := occurrences[i]
+		h.store.studyLocatorAliases[studyLocatorKey(owner, moved.AnalysisRunID, moved.CorpusID, moved.SentenceOrdinal, moved.TokenOrdinal)] = domain.StudyOccurrenceRef{
+			BookID: moved.BookID, AnalysisRunID: moved.AnalysisRunID, CorpusID: moved.CorpusID,
+			SentenceOrdinal: moved.SentenceOrdinal, TokenOrdinal: moved.TokenOrdinal,
+			UnitID: moved.SourceDocumentID, StartOffset: moved.StartOffset, EndOffset: moved.EndOffset,
+		}
+		occurrences[i].AnalysisRunID, occurrences[i].CorpusID = runID, corpusID
+		if occurrences[i].SentenceOrdinal == sentenceOrdinal {
+			occurrences[i].SentenceText = sentence
+		}
+	}
+}
+
 func (h *contractHarness) SeedBookDocumentDigest(_ *testing.T, owner, bookID, digest string) {
 	h.store.mu.Lock()
 	defer h.store.mu.Unlock()

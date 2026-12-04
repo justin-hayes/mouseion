@@ -25,6 +25,17 @@ func runKnownVocabularyBackfill(t *testing.T, ctx context.Context, store *Postgr
 	require.NoError(t, err)
 }
 
+// seedKnownVocabulary writes the retired Known vocabulary rows the backfill
+// reads: homographs, a context-less word, a lemma-wide row that names no word,
+// another language, another owner, and "haus", which is already in study.
+func seedKnownVocabulary(t *testing.T, ctx context.Context, store *PostgresStore, alice, bob string) {
+	t.Helper()
+	_, err := store.Pool().Exec(ctx, `INSERT INTO known_vocabulary(owner_id, language, canonical_lemma, upos, lexical_discriminator) VALUES
+		($1,'de','gehen','VERB',''), ($1,'de','bank','NOUN','1'), ($1,'de','bank','NOUN','2'), ($1,'de','kuchen','NOUN',''),
+		($1,'de','ding','',''), ($1,'it','casa','NOUN',''), ($1,'de','haus','NOUN',''), ($2,'de','gehen','VERB','')`, alice, bob)
+	require.NoError(t, err)
+}
+
 func backfillSnapshot(t *testing.T, ctx context.Context, store *PostgresStore) (progress, material, events []string) {
 	t.Helper()
 	collect := func(query string) []string {
@@ -74,13 +85,7 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// Known vocabulary: homographs, a context-less word, a lemma-wide row that
-	// names no word, another language, another owner, and "haus", which is
-	// already in study.
-	_, err = store.Pool().Exec(ctx, `INSERT INTO known_vocabulary(owner_id, language, canonical_lemma, upos, lexical_discriminator) VALUES
-		($1,'de','gehen','VERB',''), ($1,'de','bank','NOUN','1'), ($1,'de','bank','NOUN','2'), ($1,'de','kuchen','NOUN',''),
-		($1,'de','ding','',''), ($1,'it','casa','NOUN',''), ($1,'de','haus','NOUN',''), ($2,'de','gehen','VERB','')`, alice.ID, bob.ID)
-	require.NoError(t, err)
+	seedKnownVocabulary(t, ctx, store, alice.ID, bob.ID)
 	var existingMaterial string
 	require.NoError(t, store.Pool().QueryRow(ctx, `INSERT INTO study_material(owner_id, language, canonical_lemma, upos, state, omission_reason) VALUES($1,'de','haus','NOUN','unpreparable','test') RETURNING id::text`, alice.ID).Scan(&existingMaterial))
 	existingDue := time.Date(2031, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -91,6 +96,14 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT p::text FROM study_progress p WHERE canonical_lemma='haus'`).Scan(&existingBefore))
 
 	runKnownVocabularyBackfill(t, ctx, store)
+	var existingAfter string
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT p::text FROM study_progress p WHERE canonical_lemma='haus'`).Scan(&existingAfter))
+	assert.Equal(t, existingBefore, existingAfter, "existing progress is never touched")
+
+	// The store reads the current schema, so the backfilled rows are checked
+	// through it after the later migrations have run on them.
+	migrateApplicationMigrationsToLatest(t, databaseURL)
+	store = openIntegrationStore(t, ctx, databaseURL)
 
 	progress, err := store.ListStudyProgress(ctx, alice.ID, "de")
 	require.NoError(t, err)
@@ -100,10 +113,6 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	}
 	require.Len(t, byWord, 5, "haus plus the four Known words with a word identity")
 	assert.NotContains(t, byWord, "ding|", "a lemma-wide Known row names no word")
-
-	var existingAfter string
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT p::text FROM study_progress p WHERE canonical_lemma='haus'`).Scan(&existingAfter))
-	assert.Equal(t, existingBefore, existingAfter, "existing progress is never touched")
 
 	var at time.Time
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT min(answered_at) FROM study_already_known_event`).Scan(&at))
@@ -173,7 +182,12 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 		}
 	}
 
-	// A second run changes nothing.
+	// A second run changes nothing. Migration 122 dropped Known vocabulary and
+	// its down migration recreates the table empty, so the rows are written
+	// again at the version the backfill ran against.
+	moveApplicationMigrationsTo(t, databaseURL, 121)
+	store = openIntegrationStore(t, ctx, databaseURL)
+	seedKnownVocabulary(t, ctx, store, alice.ID, bob.ID)
 	progressBefore, materialBefore, eventsBefore := backfillSnapshot(t, ctx, store)
 	runKnownVocabularyBackfill(t, ctx, store)
 	progressAfter, materialAfter, eventsAfter := backfillSnapshot(t, ctx, store)

@@ -26,10 +26,13 @@ type reviewFakeStore struct {
 	current    []domain.StudyMaterial
 	tokens     map[int64][]analyzer.Token
 	refs       []persistence.StudyIdiomSentenceRef
+	located    domain.StudyOccurrenceRef
+	sentence   domain.StudySentence
 
 	failing    string
 	missing    string
 	superseded []string
+	relocated  []string
 	withdrawn  []bool
 	restored   int
 }
@@ -61,9 +64,22 @@ func (s *reviewFakeStore) ListStudyEffectiveTokens(context.Context, string, stri
 	return s.tokens, s.fail("tokens")
 }
 
+func (s *reviewFakeStore) StudyOccurrenceLocator(context.Context, string, domain.StudyOccurrenceRef) (domain.StudyOccurrenceRef, error) {
+	return s.located, s.fail("locator")
+}
+
+func (s *reviewFakeStore) StudyOccurrenceSentence(context.Context, string, domain.StudyOccurrenceRef) (domain.StudySentence, error) {
+	return s.sentence, s.fail("sentence")
+}
+
 func (s *reviewFakeStore) SupersedeStudyMaterial(_ context.Context, _, id string) error {
 	s.superseded = append(s.superseded, id)
 	return s.fail("supersede")
+}
+
+func (s *reviewFakeStore) RelocateStudyMaterial(_ context.Context, _, id string, _ domain.StudyOccurrenceRef) error {
+	s.relocated = append(s.relocated, id)
+	return s.fail("relocate")
 }
 
 func (s *reviewFakeStore) SetStudyWordWithdrawn(_ context.Context, _, _ string, withdrawn bool, _ time.Time) error {
@@ -90,14 +106,18 @@ func reviewedIdiom() domain.StudyProgress {
 // still holds it.
 func newReviewFixture() *reviewFakeStore {
 	sentence := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"})
+	occurrence := domain.StudyOccurrenceRef{BookID: "b1", AnalysisRunID: "r1", CorpusID: "c1", SentenceOrdinal: 4, TokenOrdinal: 3, UnitID: "u1", StartOffset: 10, EndOffset: 13}
 	return &reviewFakeStore{
 		candidates: []domain.StudyCandidate{{StudyItem: domain.IdiomItem("de", "mit dem haus")}},
 		material: domain.StudyMaterial{
 			ID: "m1", StudyItem: domain.IdiomItem("de", "mit dem haus"), State: domain.StudyMaterialReady,
-			BookID: "b1", AnalysisRunID: "r1", CorpusID: "c1", SentenceOrdinal: 4,
+			BookID: "b1", AnalysisRunID: "r1", CorpusID: "c1", SentenceOrdinal: 4, TokenOrdinal: 3,
+			Sentence: sentence.Text,
 		},
-		tokens: map[int64][]analyzer.Token{4: sentence.Tokens},
-		refs:   []persistence.StudyIdiomSentenceRef{{BookID: "b1", AnalysisRunID: "r1", CorpusID: "c1", SentenceOrdinal: 4}},
+		tokens:   map[int64][]analyzer.Token{4: sentence.Tokens},
+		refs:     []persistence.StudyIdiomSentenceRef{{BookID: "b1", AnalysisRunID: "r1", CorpusID: "c1", SentenceOrdinal: 4}},
+		located:  occurrence,
+		sentence: domain.StudySentence{Occurrence: occurrence, Text: sentence.Text},
 	}
 }
 
@@ -176,6 +196,36 @@ func TestReviewIdiomReintroducesAnIdiomWhoseIntroducingSentenceNoLongerMatches(t
 		require.False(t, changed)
 		require.Empty(t, store.superseded)
 	})
+	t.Run("an Analysis update moved it to another run with the same sentence", func(t *testing.T) {
+		store := newReviewFixture()
+		moved := store.located
+		moved.AnalysisRunID, moved.CorpusID = "r2", "c2"
+		store.sentence.Occurrence = moved
+		store.refs = []persistence.StudyIdiomSentenceRef{{BookID: "b1", AnalysisRunID: "r2", CorpusID: "c2", SentenceOrdinal: 4}}
+		changed, err := review(store, reviewedIdiom(), true)
+		require.NoError(t, err)
+		require.False(t, changed, "the same token still holds the Idiom, so no re-introduction")
+		require.Empty(t, store.superseded)
+		require.Equal(t, []string{"m1"}, store.relocated, "the material names the new analysis")
+	})
+	t.Run("its sentence is no longer in a Book in My Books", func(t *testing.T) {
+		store := newReviewFixture()
+		store.refs = nil
+		changed, err := review(store, reviewedIdiom(), true)
+		require.NoError(t, err)
+		require.True(t, changed, "the introducing sentence is gone from the library")
+		require.Equal(t, []string{"m1"}, store.superseded)
+	})
+	t.Run("the same token no longer holds the headword", func(t *testing.T) {
+		store := newReviewFixture()
+		// The sentence still holds the headword, but at another occurrence.
+		store.located.TokenOrdinal = 0
+		store.sentence.Occurrence.TokenOrdinal = 0
+		changed, err := review(store, reviewedIdiom(), true)
+		require.NoError(t, err)
+		require.True(t, changed, "the pinned token is not part of the Idiom any more")
+		require.Equal(t, []string{"m1"}, store.superseded)
+	})
 	t.Run("the sentence no longer holds the headword", func(t *testing.T) {
 		store := newReviewFixture()
 		store.tokens = map[int64][]analyzer.Token{4: {{Surface: "anna", CanonicalLemma: "anna"}}}
@@ -186,7 +236,7 @@ func TestReviewIdiomReintroducesAnIdiomWhoseIntroducingSentenceNoLongerMatches(t
 	})
 	t.Run("the sentence is no longer in a current analysis", func(t *testing.T) {
 		store := newReviewFixture()
-		store.refs = nil
+		store.missing = "locator"
 		changed, err := review(store, reviewedIdiom(), true)
 		require.NoError(t, err)
 		require.True(t, changed)
@@ -276,9 +326,12 @@ func TestReviewIdiomReportsAStoreFailure(t *testing.T) {
 			s.current = []domain.StudyMaterial{{ID: "m2", StudyItem: withdrawn.StudyItem, State: domain.StudyMaterialUnpreparable}}
 		}},
 		{"material", reviewedIdiom(), nil},
+		{"locator", reviewedIdiom(), nil},
+		{"sentence", reviewedIdiom(), nil},
 		{"tokens", reviewedIdiom(), nil},
-		{"refs", reviewedIdiom(), nil},
-		{"supersede", reviewedIdiom(), func(s *reviewFakeStore) { s.refs = nil }},
+		{"supersede", reviewedIdiom(), func(s *reviewFakeStore) {
+			s.tokens = map[int64][]analyzer.Token{4: {{Surface: "anna", CanonicalLemma: "anna"}}}
+		}},
 	}
 	for _, c := range cases {
 		t.Run(c.method+" for "+c.word.ID, func(t *testing.T) {

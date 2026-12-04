@@ -38,6 +38,10 @@ SELECT c.canonical_lemma::text AS canonical_lemma,
  GROUP BY c.canonical_lemma, c.upos, c.lexical_discriminator;
 
 -- name: ListCurrentStudyMaterial :many
+-- Every word's current material. An in-flight refresh (refresh_of_id is set)
+-- is not current yet: the earlier material stays in use until completion
+-- clears the reference (ADR 0154), so every reader that assumes one record per
+-- word keeps seeing exactly one.
 SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state, omission_reason,
        COALESCE(book_id::text, '')::text AS book_id,
        COALESCE(analysis_run_id::text, '')::text AS analysis_run_id,
@@ -46,9 +50,11 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
        COALESCE(token_ordinal, 0)::bigint AS token_ordinal,
        sentence, target_word, gloss, sentence_translation, sentence_translation_targets, evidence_fingerprint,
        cited_sense_ids, cited_entry_ids, dictionary_pin, passage_context, passage_citation, passage_translation_pin,
-       omission_dictionary_pin, matched_token_ordinals, created_at, updated_at
+       omission_dictionary_pin, matched_token_ordinals, COALESCE(refresh_of_id::text, '')::text AS refresh_of_id,
+       created_at, updated_at
   FROM study_material
  WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language') AND superseded_at IS NULL
+   AND refresh_of_id IS NULL
  ORDER BY canonical_lemma, upos, lexical_discriminator;
 
 -- name: GetStudyMaterial :one
@@ -60,7 +66,8 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
        COALESCE(token_ordinal, 0)::bigint AS token_ordinal,
        sentence, target_word, gloss, sentence_translation, sentence_translation_targets, evidence_fingerprint,
        cited_sense_ids, cited_entry_ids, dictionary_pin, passage_context, passage_citation, passage_translation_pin,
-       omission_dictionary_pin, matched_token_ordinals, created_at, updated_at
+       omission_dictionary_pin, matched_token_ordinals, COALESCE(refresh_of_id::text, '')::text AS refresh_of_id,
+       created_at, updated_at
   FROM study_material
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
 
@@ -68,6 +75,7 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
 SELECT state, count(*)::bigint AS total
   FROM study_material
  WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language') AND superseded_at IS NULL
+   AND refresh_of_id IS NULL
  GROUP BY state;
 
 -- name: ReserveStudyMaterial :one
@@ -75,8 +83,49 @@ SELECT state, count(*)::bigint AS total
 -- material returns no row.
 INSERT INTO study_material (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state)
 VALUES (sqlc.arg('owner'), sqlc.arg('item_kind'), sqlc.arg('language'), sqlc.arg('canonical_lemma'), sqlc.arg('upos'), sqlc.arg('lexical_discriminator'), 'pending')
-ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) WHERE superseded_at IS NULL DO NOTHING
+ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) WHERE superseded_at IS NULL AND refresh_of_id IS NULL DO NOTHING
 RETURNING id::text AS id;
+
+-- name: ReserveStudyRefresh :one
+-- Starts a replacement for a word's current material: the pending record points
+-- at the material it refreshes and carries the pinned occurrence it is prepared
+-- from (ADR 0154). A second refresh of the same material returns no row. The
+-- earlier material stays current until completion.
+INSERT INTO study_material (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state,
+                            refresh_of_id, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal)
+VALUES (sqlc.arg('owner'), sqlc.arg('item_kind'), sqlc.arg('language'), sqlc.arg('canonical_lemma'), sqlc.arg('upos'),
+        sqlc.arg('lexical_discriminator'), 'pending', sqlc.arg('refresh_of')::uuid, sqlc.arg('book')::uuid,
+        sqlc.arg('analysis_run')::uuid, sqlc.arg('corpus')::uuid, sqlc.arg('sentence_ordinal')::bigint,
+        sqlc.arg('token_ordinal')::bigint)
+ON CONFLICT (owner_id, refresh_of_id) WHERE refresh_of_id IS NOT NULL DO NOTHING
+RETURNING id::text AS id;
+
+-- name: ListStudyRefreshes :many
+-- The in-flight replacements of a word's Study material: pending or
+-- unpreparable records that point at the material they refresh. A ready one is
+-- waiting for completion; a completed one has cleared the reference and is the
+-- word's current material.
+SELECT id::text AS id, refresh_of_id::text AS refresh_of_id, state, evidence_fingerprint,
+       omission_reason, omission_dictionary_pin
+  FROM study_material
+ WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language')
+   AND refresh_of_id IS NOT NULL AND superseded_at IS NULL
+ ORDER BY refresh_of_id, created_at;
+
+-- name: DeleteStudyRefreshesOfMaterial :exec
+-- An Unsuitable-context report retired the sentence the material was taken
+-- from, so any refresh already preparing it is discarded: the learner judged
+-- that context and it must not come back (ADR 0154 §8, ADR 0135 §3).
+DELETE FROM study_material
+ WHERE owner_id = sqlc.arg('owner') AND refresh_of_id = sqlc.arg('material')::uuid AND superseded_at IS NULL;
+
+-- name: DeleteStudyRefresh :execrows
+-- Discards an in-flight replacement that can never be used: its preparation
+-- failed, or its sentence was retired. The earlier material stays current and a
+-- later attempt for different evidence may start again.
+DELETE FROM study_material
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id')
+   AND refresh_of_id IS NOT NULL AND superseded_at IS NULL;
 
 -- name: MarkStudyMaterialReady :execrows
 UPDATE study_material
@@ -140,6 +189,38 @@ SELECT s.unit_id::text AS unit_id, t.start_offset::bigint AS start_offset, t.end
  WHERE t.owner_id = sqlc.arg('owner') AND t.analysis_run_id = sqlc.arg('analysis_run') AND t.corpus_id = sqlc.arg('corpus')
    AND t.sentence_ordinal = sqlc.arg('sentence_ordinal') AND t.token_ordinal = sqlc.arg('token_ordinal');
 
+-- name: GetStudyOccurrenceSentence :one
+-- The sentence that holds a stored occurrence's token in the Book's current
+-- analysis, found by the locator an Analysis update carries decisions across
+-- runs by: the same unit and source span (ADR 0126). A token the current
+-- analysis does not hold returns no row. The sentence decides whether Study
+-- material needs a refresh (ADR 0154), so the current run and sentence text
+-- come back with the occurrence.
+WITH current_run AS MATERIALIZED (
+  SELECT ca.owner_id, ca.analysis_run_id, ca.corpus_id
+    FROM current_analysis_identity ca
+   WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid
+)
+SELECT cr.analysis_run_id::text AS analysis_run_id,
+       cr.corpus_id::text AS corpus_id,
+       t.sentence_ordinal,
+       t.token_ordinal,
+       s.unit_id::text AS unit_id,
+       t.start_offset::bigint AS start_offset,
+       t.end_offset::bigint AS end_offset,
+       s.sentence_text AS sentence_text
+  FROM current_run cr
+  JOIN corpus_sentences s ON s.owner_id = cr.owner_id AND s.analysis_run_id = cr.analysis_run_id
+   AND s.corpus_id = cr.corpus_id
+  JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+   AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+ WHERE sqlc.arg('unit_id')::text <> ''
+   AND s.unit_id = sqlc.arg('unit_id')::text
+   AND t.start_offset = sqlc.arg('start_offset')::bigint
+   AND t.end_offset = sqlc.arg('end_offset')::bigint
+ ORDER BY t.sentence_ordinal, t.token_ordinal
+ LIMIT 1;
+
 -- name: ListStudySourceTokens :many
 -- The tokens of one Book's current analysis that a Study word's introducing
 -- occurrence can be found as: the token itself when its run is still current,
@@ -189,8 +270,12 @@ SELECT l.analysis_run_id::text AS analysis_run_id,
        l.start_offset AS unit_start_offset,
        l.end_offset AS unit_end_offset,
        s.unit_id,
+       s.sentence_text,
+       s.citations AS sentence_citations,
        s.start_offset::bigint AS sentence_unit_start_offset,
        s.end_offset::bigint AS sentence_unit_end_offset,
+       (u.start_offset + l.start_offset)::bigint AS book_start_offset,
+       (u.start_offset + l.end_offset)::bigint AS book_end_offset,
        cr.book_id::text AS book_id,
        cr.source_material_id::text AS source_material_id,
        cr.snapshot_id::text AS snapshot_id,
@@ -216,6 +301,58 @@ SELECT l.analysis_run_id::text AS analysis_run_id,
         AND dw.start_offset = l.start_offset AND dw.end_offset = l.end_offset
         AND dw.token_ordinal < l.token_ordinal)
  WHERE l.language = sqlc.arg('language')::text;
+
+-- name: ListStudyMaterialCurrentSentences :many
+-- For each of the owner's current ready Study material records in the study
+-- language, the token it was taken from in its own run, the same token in the
+-- Book's current analysis (found by the locator an Analysis update carries
+-- decisions by), the sentence holding it there, and that token's effective
+-- lemma, part of speech and exclusion. A token the current analysis does not
+-- hold has no row. A shared span (a Multiword token's words, ADR 0150) resolves
+-- to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
+-- to decide every refresh (ADR 0154).
+SELECT DISTINCT ON (m.id) m.id::text AS material_id,
+       m.book_id::text AS book_id,
+       st.analysis_run_id::text AS source_analysis_run_id,
+       st.corpus_id::text AS source_corpus_id,
+       st.sentence_ordinal AS source_sentence_ordinal,
+       st.token_ordinal AS source_token_ordinal,
+       ss.unit_id AS source_unit_id,
+       st.start_offset::bigint AS source_start_offset,
+       st.end_offset::bigint AS source_end_offset,
+       ca.analysis_run_id::text AS current_analysis_run_id,
+       ca.corpus_id::text AS current_corpus_id,
+       ct.sentence_ordinal AS current_sentence_ordinal,
+       ct.token_ordinal AS current_token_ordinal,
+       cs.unit_id AS current_unit_id,
+       ct.start_offset::bigint AS current_start_offset,
+       ct.end_offset::bigint AS current_end_offset,
+       cs.sentence_text AS current_sentence_text,
+       COALESCE(d.canonical_lemma, ct.canonical_lemma) AS effective_lemma,
+       ct.upos AS upos,
+       COALESCE(d.excluded, false)::boolean AS excluded
+  FROM study_material m
+  JOIN corpus_tokens st ON st.owner_id = m.owner_id AND st.analysis_run_id = m.analysis_run_id
+   AND st.corpus_id = m.corpus_id AND st.sentence_ordinal = m.sentence_ordinal AND st.token_ordinal = m.token_ordinal
+  JOIN corpus_sentences ss ON ss.owner_id = st.owner_id AND ss.analysis_run_id = st.analysis_run_id
+   AND ss.corpus_id = st.corpus_id AND ss.sentence_ordinal = st.sentence_ordinal
+  JOIN current_analysis_identity ca ON ca.owner_id = m.owner_id AND ca.book_id = m.book_id
+  JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
+   AND cs.corpus_id = ca.corpus_id AND cs.unit_id = ss.unit_id
+  JOIN corpus_tokens ct ON ct.owner_id = cs.owner_id AND ct.analysis_run_id = cs.analysis_run_id
+   AND ct.corpus_id = cs.corpus_id AND ct.sentence_ordinal = cs.sentence_ordinal
+   AND ct.start_offset = st.start_offset AND ct.end_offset = st.end_offset
+  LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = m.owner_id
+   AND d.book_id = m.book_id AND d.analysis_run_id = ca.analysis_run_id AND d.corpus_id = ca.corpus_id
+   AND d.source_document_id = cs.unit_id AND d.start_offset = ct.start_offset AND d.end_offset = ct.end_offset
+   -- A decision on a shared span applies to its first word only (ADR 0150).
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.owner_id = ct.owner_id AND dw.analysis_run_id = ct.analysis_run_id AND dw.corpus_id = ct.corpus_id
+       AND dw.sentence_ordinal = ct.sentence_ordinal AND dw.start_offset = ct.start_offset AND dw.end_offset = ct.end_offset
+       AND dw.token_ordinal < ct.token_ordinal)
+ WHERE m.owner_id = sqlc.arg('owner') AND m.language = sqlc.arg('language')::text
+   AND m.superseded_at IS NULL AND m.state = 'ready' AND m.refresh_of_id IS NULL AND m.book_id IS NOT NULL
+ ORDER BY m.id, ct.sentence_ordinal, ct.token_ordinal;
 
 -- name: StudyBookInLibrary :one
 -- Whether the Book is still an active member of the learner's library.

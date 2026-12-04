@@ -294,11 +294,36 @@ word.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
   reason and skipped. Any other provider omission is retried later.
+- When an Analysis update changes the sentence holding a word's token, material
+  prepared for a word not yet introduced is prepared again from current
+  evidence, so the word is never introduced from a sentence the update fixed.
+  Material whose sentence is unchanged is kept, its source naming the new
+  analysis.
+- A word already in study is **refreshed** instead: the replacement is prepared
+  from the same occurrence in its new sentence, with a new Gloss and
+  translation, while the earlier card stays in use. Its Study progress, FSRS
+  state, due time and correction time are kept. A refresh never shows the
+  Corrected mark; it is not a correction. When the new Gloss differs from the
+  earlier Learned meaning, the next card notes that the sentence and the
+  meaning changed, until the learner answers. A sentence the learner retired
+  with an Unsuitable-context report starts no refresh, and a refresh whose
+  preparation fails leaves the earlier card in place and is not tried again
+  until its evidence or dictionary changes.
+- An Idiom follows the same rule while its language's idiom switch is on: it is
+  refreshed from the same matched words of its new sentence, and its new Gloss
+  and cited senses become its Learned meaning. With the switch off it keeps its
+  material as it is, and an Idiom not yet introduced is prepared again like a
+  new word only while the switch is on.
 
 ### Learned meaning
 
 The Gloss the learner sees when a word is introduced becomes its **Learned
-meaning**. Later study keeps to that meaning.
+meaning**. Later study keeps to that meaning. When an Analysis update refreshes
+the word or Idiom, the new Gloss becomes the Learned meaning, with its cited
+senses, entries and dictionary pin; only a correction marks the card as
+corrected. If that Gloss differs from the earlier Learned meaning, the word's
+next card says "Updated: this word's sentence changed, and so did its meaning."
+until the learner answers; a refresh that keeps the meaning shows no note.
 
 ### After a correction
 
@@ -409,6 +434,12 @@ Fluency gives variety once a word is familiar, without grading it.
   new completed analysis, a confirmed Lemma correction or exclusion, or the undoing of one) or the
   word lapses; a scan that stops with sentences
   still unasked leaves the word to be scanned again.
+- **After an Analysis update.** A context whose stored sentence is no longer
+  the sentence holding its token in the library's current analysis is no longer
+  shown. Its slot is freed, so preparation fills it with a new context, and its
+  earlier responses stay with the dropped context. A context whose sentence is
+  unchanged is kept, naming the new analysis without a provider call. A
+  sentence the learner retired stays retired.
 - **Only the Learned meaning.** A Fluency context is kept only if the word
   carries its Learned meaning there. Each context has its own Gloss check and
   translation, and contexts that do not agree are never shown. A disagreeing

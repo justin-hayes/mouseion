@@ -36,6 +36,74 @@ func (r StudyOccurrenceRef) sameToken(o StudyOccurrenceRef) bool {
 	return r.UnitID != "" && r.BookID == o.BookID && r.UnitID == o.UnitID && r.StartOffset == o.StartOffset && r.EndOffset == o.EndOffset
 }
 
+// StudySentence is an analyzed occurrence with the sentence holding it, as one
+// analysis run stores them.
+type StudySentence struct {
+	Occurrence StudyOccurrenceRef
+	Text       string
+}
+
+// StudyRefreshAction is what an Analysis update leaves a stored sentence
+// needing (ADR 0154).
+type StudyRefreshAction string
+
+const (
+	// StudyRefreshNone leaves the stored material as it is.
+	StudyRefreshNone StudyRefreshAction = ""
+	// StudyRefreshRelocate names the occurrence in the Book's current analysis:
+	// the same token still sits in the same sentence.
+	StudyRefreshRelocate StudyRefreshAction = "relocate"
+	// StudyRefreshRefresh replaces the stored material: the same token now sits
+	// in a different sentence.
+	StudyRefreshRefresh StudyRefreshAction = "refresh"
+)
+
+// StudySentenceEvidence compares the sentence stored with Study material or a
+// Fluency context with the sentence that holds the same token in the Book's
+// current analysis. Source carries the stored occurrence and its locator;
+// Current is the occurrence the locator now finds, zero when the current
+// analysis does not hold it.
+type StudySentenceEvidence struct {
+	Source, Current           StudyOccurrenceRef
+	Sentence, CurrentSentence string
+}
+
+// StudyOccurrenceIdentifies reports whether an occurrence still resolves to the
+// item's identity under current decisions: it is not excluded, its effective
+// lemma is the item's, and its part of speech matches. An Idiom's occurrence is
+// one of the words in its headword, never the headword itself, so only the
+// exclusion applies to it.
+func StudyOccurrenceIdentifies(item StudyItem, excluded bool, effectiveLemma, upos string) bool {
+	if excluded {
+		return false
+	}
+	if item.IsIdiom() {
+		return true
+	}
+	return effectiveLemma == item.CanonicalLemma && (item.UPOS == "" || upos == item.UPOS)
+}
+
+// ReviewStudySentence decides what an Analysis update leaves a stored sentence
+// needing. An occurrence still in its own run with the sentence it stores needs
+// nothing. The same token keeps its material, which then names the current
+// analysis, when the sentence around it is unchanged, and needs a refresh when
+// the sentence changed. That includes an occurrence a relocation already moved
+// into its new run while the stored sentence stayed the one from the old run.
+// An occurrence the current analysis does not hold needs nothing here: the
+// correction check decides what an occurrence that left the library needs.
+func ReviewStudySentence(e StudySentenceEvidence) (StudyOccurrenceRef, StudyRefreshAction) {
+	if e.Current.BookID == "" || !e.Source.sameToken(e.Current) {
+		return StudyOccurrenceRef{}, StudyRefreshNone
+	}
+	if strings.TrimSpace(e.Sentence) == strings.TrimSpace(e.CurrentSentence) {
+		if e.Source.sameRun(e.Current) {
+			return StudyOccurrenceRef{}, StudyRefreshNone
+		}
+		return e.Current, StudyRefreshRelocate
+	}
+	return e.Current, StudyRefreshRefresh
+}
+
 // StudyEvidenceFingerprint identifies a set of occurrences, whatever their
 // order, so a word whose material could not be prepared is only tried again
 // when its evidence is not what the failed attempt saw.

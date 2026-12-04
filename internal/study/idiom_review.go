@@ -17,7 +17,8 @@ import (
 
 // idiomReviewStore is what checking an Idiom against current evidence reads and
 // writes (ADR 0137 §5). The PostgreSQL store satisfies it.
-type idiomReviewStore interface {
+type idiomReviewStore interface { //nolint:interfacebloat // one seam over the review's reads and writes
+
 	ListStudyIdiomCandidates(ctx context.Context, owner, language, indexVersion string) ([]domain.StudyCandidate, int64, error)
 	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
 	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
@@ -25,6 +26,12 @@ type idiomReviewStore interface {
 	SupersedeStudyMaterial(ctx context.Context, owner, materialID string) error
 	SetStudyWordWithdrawn(ctx context.Context, owner, progressID string, withdrawn bool, now time.Time) error
 	ListStudyIdiomSentenceRefs(ctx context.Context, owner, language, headword string, words []string) ([]persistence.StudyIdiomSentenceRef, error)
+	// StudyOccurrenceLocator completes a stored occurrence with the locator an
+	// Analysis update carries across runs; StudyOccurrenceSentence finds the
+	// same token, and the sentence holding it, in the Book's current analysis.
+	StudyOccurrenceLocator(ctx context.Context, owner string, ref domain.StudyOccurrenceRef) (domain.StudyOccurrenceRef, error)
+	StudyOccurrenceSentence(ctx context.Context, owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error)
+	RelocateStudyMaterial(ctx context.Context, owner, materialID string, ref domain.StudyOccurrenceRef) error
 	RestoreStudyMaterial(ctx context.Context, owner string, word domain.StudyProgress) error
 }
 
@@ -142,18 +149,39 @@ func returnIdiom(ctx context.Context, store idiomReviewStore, avoidance *IdiomAv
 	return true, ignoreMissing(store.SupersedeStudyMaterial(ctx, owner, current.ID))
 }
 
-// introducingSentenceMatches reports whether the Idiom's introducing sentence,
-// read with the effective lemmas, still holds a candidate of its headword. A
-// sentence that is no longer in a current analysis does not.
+// introducingSentenceMatches reports whether the Idiom's introducing token still
+// holds a candidate of its headword in a current analysis of a Book in My Books.
+// The token is found by its locator, as a word's is, so an Analysis update that
+// re-published an unchanged sentence moves the material to the new analysis,
+// and a changed sentence is refreshed from the same token instead of
+// re-introducing the Idiom (ADR 0154 §7). A token the current analysis no longer
+// holds, or a sentence no longer in My Books, does not match.
 func introducingSentenceMatches(ctx context.Context, store idiomReviewStore, avoidance *IdiomAvoidance, owner string, word domain.StudyProgress, material domain.StudyMaterial) (bool, error) {
-	source := material.Source()
-	tokens, err := store.ListStudyEffectiveTokens(ctx, owner, source.BookID, source.AnalysisRunID, source.CorpusID, []int64{source.SentenceOrdinal})
+	located, err := store.StudyOccurrenceLocator(ctx, owner, material.Source())
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
-	sentence := tokens[source.SentenceOrdinal]
-	if len(sentence) == 0 {
+	current, err := store.StudyOccurrenceSentence(ctx, owner, located)
+	if errors.Is(err, domain.ErrNotFound) {
 		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	ref, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
+		Source: located, Current: current.Occurrence, Sentence: material.Sentence, CurrentSentence: current.Text,
+	})
+	switch action {
+	case domain.StudyRefreshRefresh:
+		return false, nil
+	case domain.StudyRefreshRelocate:
+		if err := store.RelocateStudyMaterial(ctx, owner, material.ID, ref); err != nil {
+			return false, err
+		}
+	case domain.StudyRefreshNone:
 	}
 	headword, _ := word.Headword()
 	reader := &idiomReader{avoidance: avoidance, index: idiom.NewCachedIndex(avoidance.Index), language: canonicalization.NormalizeLanguage(word.Language)}
@@ -164,26 +192,51 @@ func introducingSentenceMatches(ctx context.Context, store idiomReviewStore, avo
 		// no sentence to compare it with.
 		return true, err
 	}
-	// The sentence must still be in a current analysis of a Book in My Books.
-	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.Words)
+	// The sentence must still be a candidate of a Book in My Books in the
+	// language, found in the Book's current analysis. The identity view carries
+	// neither the My Books membership nor the language.
+	inLibrary, err := idiomSentenceInLibrary(ctx, store, owner, word.Language, entry, current.Occurrence)
+	if err != nil || !inLibrary {
+		return false, err
+	}
+	tokens, err := store.ListStudyEffectiveTokens(ctx, owner, current.Occurrence.BookID, current.Occurrence.AnalysisRunID, current.Occurrence.CorpusID, []int64{current.Occurrence.SentenceOrdinal})
 	if err != nil {
 		return false, err
 	}
-	if !slices.ContainsFunc(refs, func(ref persistence.StudyIdiomSentenceRef) bool {
-		return ref.BookID == source.BookID && ref.AnalysisRunID == source.AnalysisRunID && ref.SentenceOrdinal == source.SentenceOrdinal
-	}) {
+	sentence := tokens[current.Occurrence.SentenceOrdinal]
+	if len(sentence) == 0 {
 		return false, nil
 	}
-	candidates, err := idiom.CandidatesInSentence(ctx, reader.index, avoidance.Parameters, reader.language, sentence)
+	return idiomCandidateHoldsAnchor(ctx, reader, headword, sentence, current.Occurrence.TokenOrdinal)
+}
+
+// idiomCandidateHoldsAnchor reports whether the sentence has a candidate of the
+// headword that holds the token ordinal.
+func idiomCandidateHoldsAnchor(ctx context.Context, reader *idiomReader, headword string, sentence []analyzer.Token, anchor int64) (bool, error) {
+	candidates, err := idiom.CandidatesInSentence(ctx, reader.index, reader.avoidance.Parameters, reader.language, sentence)
 	if err != nil {
 		return false, fmt.Errorf("study: idiom candidates: %w", err)
 	}
 	for _, candidate := range candidates {
-		if strings.EqualFold(candidate.Entry.Headword, headword) {
+		if strings.EqualFold(candidate.Entry.Headword, headword) && slices.Contains(candidate.MatchedTokenOrdinals, int(anchor)) {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+// idiomSentenceInLibrary reports whether the occurrence's sentence is one of
+// the Idiom's candidate sentences in a current analysis of a Book in My Books in
+// the language.
+func idiomSentenceInLibrary(ctx context.Context, store idiomReviewStore, owner, language string, entry idiom.Entry, occurrence domain.StudyOccurrenceRef) (bool, error) {
+	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, language, entry.Headword, entry.Words)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(refs, func(ref persistence.StudyIdiomSentenceRef) bool {
+		return ref.BookID == occurrence.BookID && ref.AnalysisRunID == occurrence.AnalysisRunID &&
+			ref.CorpusID == occurrence.CorpusID && ref.SentenceOrdinal == occurrence.SentenceOrdinal
+	}), nil
 }
 
 // idiomEvidence names the candidate sentences the Idiom has now, as the

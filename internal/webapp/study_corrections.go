@@ -18,7 +18,7 @@ import (
 // never put into study: this only acts on words already in it.
 func (h *Handler) reconcileStudyCorrections(ctx context.Context, owner, language string, now time.Time) error {
 	store := h.services.Store.Study
-	if err := store.CompleteStudyReintroductions(ctx, owner, language, now); err != nil {
+	if err := h.completeStudyMaterial(ctx, store, owner, language, now); err != nil {
 		return err
 	}
 	progress, err := h.keepIdiomsReviewable(ctx, owner, language)
@@ -47,6 +47,17 @@ func (h *Handler) reconcileStudyCorrections(ctx context.Context, owner, language
 			return err
 		}
 	}
+}
+
+// completeStudyMaterial applies a refresh prepared after an Analysis update
+// changed a word's sentence and any re-introduction a correction prepared. A
+// refresh becomes current before any card is shown; it never waits for a
+// correction (ADR 0154).
+func (h *Handler) completeStudyMaterial(ctx context.Context, store StudyCorrectionsStore, owner, language string, now time.Time) error {
+	if err := store.CompleteStudyRefreshes(ctx, owner, language, now); err != nil {
+		return err
+	}
+	return store.CompleteStudyReintroductions(ctx, owner, language, now)
 }
 
 // keepIdiomsReviewable reads the learner's progress, after returning each Idiom

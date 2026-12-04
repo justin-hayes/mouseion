@@ -16,6 +16,7 @@ const countCurrentStudyMaterial = `-- name: CountCurrentStudyMaterial :many
 SELECT state, count(*)::bigint AS total
   FROM study_material
  WHERE owner_id = $1 AND language = $2 AND superseded_at IS NULL
+   AND refresh_of_id IS NULL
  GROUP BY state
 `
 
@@ -49,6 +50,46 @@ func (q *Queries) CountCurrentStudyMaterial(ctx context.Context, arg CountCurren
 	return items, nil
 }
 
+const deleteStudyRefresh = `-- name: DeleteStudyRefresh :execrows
+DELETE FROM study_material
+ WHERE owner_id = $1 AND id = $2
+   AND refresh_of_id IS NOT NULL AND superseded_at IS NULL
+`
+
+type DeleteStudyRefreshParams struct {
+	Owner string
+	ID    string
+}
+
+// Discards an in-flight replacement that can never be used: its preparation
+// failed, or its sentence was retired. The earlier material stays current and a
+// later attempt for different evidence may start again.
+func (q *Queries) DeleteStudyRefresh(ctx context.Context, arg DeleteStudyRefreshParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStudyRefresh, arg.Owner, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteStudyRefreshesOfMaterial = `-- name: DeleteStudyRefreshesOfMaterial :exec
+DELETE FROM study_material
+ WHERE owner_id = $1 AND refresh_of_id = $2::uuid AND superseded_at IS NULL
+`
+
+type DeleteStudyRefreshesOfMaterialParams struct {
+	Owner    string
+	Material string
+}
+
+// An Unsuitable-context report retired the sentence the material was taken
+// from, so any refresh already preparing it is discarded: the learner judged
+// that context and it must not come back (ADR 0154 §8, ADR 0135 §3).
+func (q *Queries) DeleteStudyRefreshesOfMaterial(ctx context.Context, arg DeleteStudyRefreshesOfMaterialParams) error {
+	_, err := q.db.Exec(ctx, deleteStudyRefreshesOfMaterial, arg.Owner, arg.Material)
+	return err
+}
+
 const getStudyMaterial = `-- name: GetStudyMaterial :one
 SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state, omission_reason,
        COALESCE(book_id::text, '')::text AS book_id,
@@ -58,7 +99,8 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
        COALESCE(token_ordinal, 0)::bigint AS token_ordinal,
        sentence, target_word, gloss, sentence_translation, sentence_translation_targets, evidence_fingerprint,
        cited_sense_ids, cited_entry_ids, dictionary_pin, passage_context, passage_citation, passage_translation_pin,
-       omission_dictionary_pin, matched_token_ordinals, created_at, updated_at
+       omission_dictionary_pin, matched_token_ordinals, COALESCE(refresh_of_id::text, '')::text AS refresh_of_id,
+       created_at, updated_at
   FROM study_material
  WHERE owner_id = $1 AND id = $2
 `
@@ -96,6 +138,7 @@ type GetStudyMaterialRow struct {
 	PassageTranslationPin      string
 	OmissionDictionaryPin      string
 	MatchedTokenOrdinals       []int
+	RefreshOfID                string
 	CreatedAt                  time.Time
 	UpdatedAt                  time.Time
 }
@@ -131,6 +174,7 @@ func (q *Queries) GetStudyMaterial(ctx context.Context, arg GetStudyMaterialPara
 		&i.PassageTranslationPin,
 		&i.OmissionDictionaryPin,
 		&i.MatchedTokenOrdinals,
+		&i.RefreshOfID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -175,6 +219,80 @@ func (q *Queries) GetStudyOccurrenceLocator(ctx context.Context, arg GetStudyOcc
 	return i, err
 }
 
+const getStudyOccurrenceSentence = `-- name: GetStudyOccurrenceSentence :one
+WITH current_run AS MATERIALIZED (
+  SELECT ca.owner_id, ca.analysis_run_id, ca.corpus_id
+    FROM current_analysis_identity ca
+   WHERE ca.owner_id = $4::uuid AND ca.book_id = $5::uuid
+)
+SELECT cr.analysis_run_id::text AS analysis_run_id,
+       cr.corpus_id::text AS corpus_id,
+       t.sentence_ordinal,
+       t.token_ordinal,
+       s.unit_id::text AS unit_id,
+       t.start_offset::bigint AS start_offset,
+       t.end_offset::bigint AS end_offset,
+       s.sentence_text AS sentence_text
+  FROM current_run cr
+  JOIN corpus_sentences s ON s.owner_id = cr.owner_id AND s.analysis_run_id = cr.analysis_run_id
+   AND s.corpus_id = cr.corpus_id
+  JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+   AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+ WHERE $1::text <> ''
+   AND s.unit_id = $1::text
+   AND t.start_offset = $2::bigint
+   AND t.end_offset = $3::bigint
+ ORDER BY t.sentence_ordinal, t.token_ordinal
+ LIMIT 1
+`
+
+type GetStudyOccurrenceSentenceParams struct {
+	UnitID      string
+	StartOffset int64
+	EndOffset   int64
+	Owner       string
+	Book        string
+}
+
+type GetStudyOccurrenceSentenceRow struct {
+	AnalysisRunID   string
+	CorpusID        string
+	SentenceOrdinal int64
+	TokenOrdinal    int64
+	UnitID          string
+	StartOffset     int64
+	EndOffset       int64
+	SentenceText    string
+}
+
+// The sentence that holds a stored occurrence's token in the Book's current
+// analysis, found by the locator an Analysis update carries decisions across
+// runs by: the same unit and source span (ADR 0126). A token the current
+// analysis does not hold returns no row. The sentence decides whether Study
+// material needs a refresh (ADR 0154), so the current run and sentence text
+// come back with the occurrence.
+func (q *Queries) GetStudyOccurrenceSentence(ctx context.Context, arg GetStudyOccurrenceSentenceParams) (GetStudyOccurrenceSentenceRow, error) {
+	row := q.db.QueryRow(ctx, getStudyOccurrenceSentence,
+		arg.UnitID,
+		arg.StartOffset,
+		arg.EndOffset,
+		arg.Owner,
+		arg.Book,
+	)
+	var i GetStudyOccurrenceSentenceRow
+	err := row.Scan(
+		&i.AnalysisRunID,
+		&i.CorpusID,
+		&i.SentenceOrdinal,
+		&i.TokenOrdinal,
+		&i.UnitID,
+		&i.StartOffset,
+		&i.EndOffset,
+		&i.SentenceText,
+	)
+	return i, err
+}
+
 const listCurrentStudyMaterial = `-- name: ListCurrentStudyMaterial :many
 SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state, omission_reason,
        COALESCE(book_id::text, '')::text AS book_id,
@@ -184,9 +302,11 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
        COALESCE(token_ordinal, 0)::bigint AS token_ordinal,
        sentence, target_word, gloss, sentence_translation, sentence_translation_targets, evidence_fingerprint,
        cited_sense_ids, cited_entry_ids, dictionary_pin, passage_context, passage_citation, passage_translation_pin,
-       omission_dictionary_pin, matched_token_ordinals, created_at, updated_at
+       omission_dictionary_pin, matched_token_ordinals, COALESCE(refresh_of_id::text, '')::text AS refresh_of_id,
+       created_at, updated_at
   FROM study_material
  WHERE owner_id = $1 AND language = $2 AND superseded_at IS NULL
+   AND refresh_of_id IS NULL
  ORDER BY canonical_lemma, upos, lexical_discriminator
 `
 
@@ -223,10 +343,15 @@ type ListCurrentStudyMaterialRow struct {
 	PassageTranslationPin      string
 	OmissionDictionaryPin      string
 	MatchedTokenOrdinals       []int
+	RefreshOfID                string
 	CreatedAt                  time.Time
 	UpdatedAt                  time.Time
 }
 
+// Every word's current material. An in-flight refresh (refresh_of_id is set)
+// is not current yet: the earlier material stays in use until completion
+// clears the reference (ADR 0154), so every reader that assumes one record per
+// word keeps seeing exactly one.
 func (q *Queries) ListCurrentStudyMaterial(ctx context.Context, arg ListCurrentStudyMaterialParams) ([]ListCurrentStudyMaterialRow, error) {
 	rows, err := q.db.Query(ctx, listCurrentStudyMaterial, arg.Owner, arg.Language)
 	if err != nil {
@@ -264,6 +389,7 @@ func (q *Queries) ListCurrentStudyMaterial(ctx context.Context, arg ListCurrentS
 			&i.PassageTranslationPin,
 			&i.OmissionDictionaryPin,
 			&i.MatchedTokenOrdinals,
+			&i.RefreshOfID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -361,6 +487,182 @@ func (q *Queries) ListStudyCandidates(ctx context.Context, arg ListStudyCandidat
 	return items, nil
 }
 
+const listStudyMaterialCurrentSentences = `-- name: ListStudyMaterialCurrentSentences :many
+SELECT DISTINCT ON (m.id) m.id::text AS material_id,
+       m.book_id::text AS book_id,
+       st.analysis_run_id::text AS source_analysis_run_id,
+       st.corpus_id::text AS source_corpus_id,
+       st.sentence_ordinal AS source_sentence_ordinal,
+       st.token_ordinal AS source_token_ordinal,
+       ss.unit_id AS source_unit_id,
+       st.start_offset::bigint AS source_start_offset,
+       st.end_offset::bigint AS source_end_offset,
+       ca.analysis_run_id::text AS current_analysis_run_id,
+       ca.corpus_id::text AS current_corpus_id,
+       ct.sentence_ordinal AS current_sentence_ordinal,
+       ct.token_ordinal AS current_token_ordinal,
+       cs.unit_id AS current_unit_id,
+       ct.start_offset::bigint AS current_start_offset,
+       ct.end_offset::bigint AS current_end_offset,
+       cs.sentence_text AS current_sentence_text,
+       COALESCE(d.canonical_lemma, ct.canonical_lemma) AS effective_lemma,
+       ct.upos AS upos,
+       COALESCE(d.excluded, false)::boolean AS excluded
+  FROM study_material m
+  JOIN corpus_tokens st ON st.owner_id = m.owner_id AND st.analysis_run_id = m.analysis_run_id
+   AND st.corpus_id = m.corpus_id AND st.sentence_ordinal = m.sentence_ordinal AND st.token_ordinal = m.token_ordinal
+  JOIN corpus_sentences ss ON ss.owner_id = st.owner_id AND ss.analysis_run_id = st.analysis_run_id
+   AND ss.corpus_id = st.corpus_id AND ss.sentence_ordinal = st.sentence_ordinal
+  JOIN current_analysis_identity ca ON ca.owner_id = m.owner_id AND ca.book_id = m.book_id
+  JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
+   AND cs.corpus_id = ca.corpus_id AND cs.unit_id = ss.unit_id
+  JOIN corpus_tokens ct ON ct.owner_id = cs.owner_id AND ct.analysis_run_id = cs.analysis_run_id
+   AND ct.corpus_id = cs.corpus_id AND ct.sentence_ordinal = cs.sentence_ordinal
+   AND ct.start_offset = st.start_offset AND ct.end_offset = st.end_offset
+  LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = m.owner_id
+   AND d.book_id = m.book_id AND d.analysis_run_id = ca.analysis_run_id AND d.corpus_id = ca.corpus_id
+   AND d.source_document_id = cs.unit_id AND d.start_offset = ct.start_offset AND d.end_offset = ct.end_offset
+   -- A decision on a shared span applies to its first word only (ADR 0150).
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.owner_id = ct.owner_id AND dw.analysis_run_id = ct.analysis_run_id AND dw.corpus_id = ct.corpus_id
+       AND dw.sentence_ordinal = ct.sentence_ordinal AND dw.start_offset = ct.start_offset AND dw.end_offset = ct.end_offset
+       AND dw.token_ordinal < ct.token_ordinal)
+ WHERE m.owner_id = $1 AND m.language = $2::text
+   AND m.superseded_at IS NULL AND m.state = 'ready' AND m.refresh_of_id IS NULL AND m.book_id IS NOT NULL
+ ORDER BY m.id, ct.sentence_ordinal, ct.token_ordinal
+`
+
+type ListStudyMaterialCurrentSentencesParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyMaterialCurrentSentencesRow struct {
+	MaterialID             string
+	BookID                 string
+	SourceAnalysisRunID    string
+	SourceCorpusID         string
+	SourceSentenceOrdinal  int64
+	SourceTokenOrdinal     int64
+	SourceUnitID           string
+	SourceStartOffset      int64
+	SourceEndOffset        int64
+	CurrentAnalysisRunID   string
+	CurrentCorpusID        string
+	CurrentSentenceOrdinal int64
+	CurrentTokenOrdinal    int64
+	CurrentUnitID          string
+	CurrentStartOffset     int64
+	CurrentEndOffset       int64
+	CurrentSentenceText    string
+	EffectiveLemma         string
+	Upos                   string
+	Excluded               bool
+}
+
+// For each of the owner's current ready Study material records in the study
+// language, the token it was taken from in its own run, the same token in the
+// Book's current analysis (found by the locator an Analysis update carries
+// decisions by), the sentence holding it there, and that token's effective
+// lemma, part of speech and exclusion. A token the current analysis does not
+// hold has no row. A shared span (a Multiword token's words, ADR 0150) resolves
+// to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
+// to decide every refresh (ADR 0154).
+func (q *Queries) ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyMaterialCurrentSentences, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyMaterialCurrentSentencesRow{}
+	for rows.Next() {
+		var i ListStudyMaterialCurrentSentencesRow
+		if err := rows.Scan(
+			&i.MaterialID,
+			&i.BookID,
+			&i.SourceAnalysisRunID,
+			&i.SourceCorpusID,
+			&i.SourceSentenceOrdinal,
+			&i.SourceTokenOrdinal,
+			&i.SourceUnitID,
+			&i.SourceStartOffset,
+			&i.SourceEndOffset,
+			&i.CurrentAnalysisRunID,
+			&i.CurrentCorpusID,
+			&i.CurrentSentenceOrdinal,
+			&i.CurrentTokenOrdinal,
+			&i.CurrentUnitID,
+			&i.CurrentStartOffset,
+			&i.CurrentEndOffset,
+			&i.CurrentSentenceText,
+			&i.EffectiveLemma,
+			&i.Upos,
+			&i.Excluded,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyRefreshes = `-- name: ListStudyRefreshes :many
+SELECT id::text AS id, refresh_of_id::text AS refresh_of_id, state, evidence_fingerprint,
+       omission_reason, omission_dictionary_pin
+  FROM study_material
+ WHERE owner_id = $1 AND language = $2
+   AND refresh_of_id IS NOT NULL AND superseded_at IS NULL
+ ORDER BY refresh_of_id, created_at
+`
+
+type ListStudyRefreshesParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyRefreshesRow struct {
+	ID                    string
+	RefreshOfID           string
+	State                 string
+	EvidenceFingerprint   string
+	OmissionReason        string
+	OmissionDictionaryPin string
+}
+
+// The in-flight replacements of a word's Study material: pending or
+// unpreparable records that point at the material they refresh. A ready one is
+// waiting for completion; a completed one has cleared the reference and is the
+// word's current material.
+func (q *Queries) ListStudyRefreshes(ctx context.Context, arg ListStudyRefreshesParams) ([]ListStudyRefreshesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyRefreshes, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyRefreshesRow{}
+	for rows.Next() {
+		var i ListStudyRefreshesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RefreshOfID,
+			&i.State,
+			&i.EvidenceFingerprint,
+			&i.OmissionReason,
+			&i.OmissionDictionaryPin,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudySourceTokens = `-- name: ListStudySourceTokens :many
 WITH current_run AS MATERIALIZED (
   SELECT ca.owner_id, ca.book_id, ca.analysis_run_id, ca.corpus_id, ca.source_material_id, ca.snapshot_id
@@ -399,8 +701,12 @@ SELECT l.analysis_run_id::text AS analysis_run_id,
        l.start_offset AS unit_start_offset,
        l.end_offset AS unit_end_offset,
        s.unit_id,
+       s.sentence_text,
+       s.citations AS sentence_citations,
        s.start_offset::bigint AS sentence_unit_start_offset,
        s.end_offset::bigint AS sentence_unit_end_offset,
+       (u.start_offset + l.start_offset)::bigint AS book_start_offset,
+       (u.start_offset + l.end_offset)::bigint AS book_end_offset,
        cr.book_id::text AS book_id,
        cr.source_material_id::text AS source_material_id,
        cr.snapshot_id::text AS snapshot_id,
@@ -452,8 +758,12 @@ type ListStudySourceTokensRow struct {
 	UnitStartOffset         int64
 	UnitEndOffset           int64
 	UnitID                  string
+	SentenceText            string
+	SentenceCitations       []string
 	SentenceUnitStartOffset int64
 	SentenceUnitEndOffset   int64
+	BookStartOffset         int64
+	BookEndOffset           int64
 	BookID                  string
 	SourceMaterialID        string
 	SnapshotID              string
@@ -503,8 +813,12 @@ func (q *Queries) ListStudySourceTokens(ctx context.Context, arg ListStudySource
 			&i.UnitStartOffset,
 			&i.UnitEndOffset,
 			&i.UnitID,
+			&i.SentenceText,
+			&i.SentenceCitations,
 			&i.SentenceUnitStartOffset,
 			&i.SentenceUnitEndOffset,
+			&i.BookStartOffset,
+			&i.BookEndOffset,
 			&i.BookID,
 			&i.SourceMaterialID,
 			&i.SnapshotID,
@@ -690,7 +1004,7 @@ func (q *Queries) ReopenStudyMaterialNoDictionaryEntry(ctx context.Context, arg 
 const reserveStudyMaterial = `-- name: ReserveStudyMaterial :one
 INSERT INTO study_material (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state)
 VALUES ($1, $2, $3, $4, $5, $6, 'pending')
-ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) WHERE superseded_at IS NULL DO NOTHING
+ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) WHERE superseded_at IS NULL AND refresh_of_id IS NULL DO NOTHING
 RETURNING id::text AS id
 `
 
@@ -713,6 +1027,56 @@ func (q *Queries) ReserveStudyMaterial(ctx context.Context, arg ReserveStudyMate
 		arg.CanonicalLemma,
 		arg.Upos,
 		arg.LexicalDiscriminator,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const reserveStudyRefresh = `-- name: ReserveStudyRefresh :one
+INSERT INTO study_material (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state,
+                            refresh_of_id, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal)
+VALUES ($1, $2, $3, $4, $5,
+        $6, 'pending', $7::uuid, $8::uuid,
+        $9::uuid, $10::uuid, $11::bigint,
+        $12::bigint)
+ON CONFLICT (owner_id, refresh_of_id) WHERE refresh_of_id IS NOT NULL DO NOTHING
+RETURNING id::text AS id
+`
+
+type ReserveStudyRefreshParams struct {
+	Owner                string
+	ItemKind             string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	RefreshOf            string
+	Book                 string
+	AnalysisRun          string
+	Corpus               string
+	SentenceOrdinal      int64
+	TokenOrdinal         int64
+}
+
+// Starts a replacement for a word's current material: the pending record points
+// at the material it refreshes and carries the pinned occurrence it is prepared
+// from (ADR 0154). A second refresh of the same material returns no row. The
+// earlier material stays current until completion.
+func (q *Queries) ReserveStudyRefresh(ctx context.Context, arg ReserveStudyRefreshParams) (string, error) {
+	row := q.db.QueryRow(ctx, reserveStudyRefresh,
+		arg.Owner,
+		arg.ItemKind,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+		arg.RefreshOf,
+		arg.Book,
+		arg.AnalysisRun,
+		arg.Corpus,
+		arg.SentenceOrdinal,
+		arg.TokenOrdinal,
 	)
 	var id string
 	err := row.Scan(&id)

@@ -43,6 +43,51 @@ func (q *Queries) AppendStudyReviewLog(ctx context.Context, arg AppendStudyRevie
 	return err
 }
 
+const completeStudyRefreshes = `-- name: CompleteStudyRefreshes :execrows
+UPDATE study_progress p
+   SET material_id = r.id, learned_meaning = r.gloss,
+       meaning_refreshed_at = CASE WHEN p.learned_meaning IS DISTINCT FROM r.gloss
+                                   THEN $1::timestamptz ELSE p.meaning_refreshed_at END,
+       learned_sense_ids = r.cited_sense_ids, learned_entry_ids = r.cited_entry_ids,
+       learned_dictionary_pin = r.dictionary_pin, updated_at = now()
+  FROM study_material r, study_material old
+ WHERE p.owner_id = $2 AND p.language = $3 AND p.withdrawn_at IS NULL
+   AND old.owner_id = p.owner_id AND old.id = p.material_id AND old.superseded_at IS NULL
+   AND r.owner_id = p.owner_id AND r.item_kind = p.item_kind AND r.language = p.language
+   AND r.canonical_lemma = p.canonical_lemma AND r.upos = p.upos
+   AND r.lexical_discriminator = p.lexical_discriminator
+   AND r.refresh_of_id = old.id AND r.state = 'ready' AND r.superseded_at IS NULL
+   AND NOT EXISTS (SELECT 1 FROM study_report w
+                    WHERE w.owner_id = p.owner_id AND w.item_kind = p.item_kind AND w.language = p.language
+                      AND w.canonical_lemma = p.canonical_lemma AND w.upos = p.upos
+                      AND w.lexical_discriminator = p.lexical_discriminator
+                      AND w.kind = 'wrong_word' AND w.ended_at IS NULL)
+   AND NOT EXISTS (SELECT 1 FROM study_discard d
+                    WHERE d.owner_id = p.owner_id AND d.item_kind = p.item_kind AND d.language = p.language
+                      AND d.canonical_lemma = p.canonical_lemma AND d.upos = p.upos
+                      AND d.lexical_discriminator = p.lexical_discriminator)
+`
+
+type CompleteStudyRefreshesParams struct {
+	Now      time.Time
+	Owner    string
+	Language string
+}
+
+// Moves each word onto its ready refresh after an Analysis update changed its
+// sentence: the new Gloss becomes the learned meaning, with its cited senses,
+// entries and dictionary pin (ADR 0154). The FSRS state, due time, introduction
+// and correction time are untouched: a refresh is not a correction. When the
+// new Gloss differs from the earlier Learned meaning, meaning_refreshed_at
+// records when, so the card can note the change until the next answer.
+func (q *Queries) CompleteStudyRefreshes(ctx context.Context, arg CompleteStudyRefreshesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeStudyRefreshes, arg.Now, arg.Owner, arg.Language)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const completeStudyReintroductions = `-- name: CompleteStudyReintroductions :execrows
 UPDATE study_progress p
    SET material_id = m.id, learned_meaning = m.gloss, learned_sense_ids = m.cited_sense_ids,
@@ -54,6 +99,7 @@ UPDATE study_progress p
    AND old.owner_id = p.owner_id AND old.id = p.material_id
    AND m.owner_id = p.owner_id AND m.item_kind = p.item_kind AND m.language = p.language AND m.canonical_lemma = p.canonical_lemma
    AND m.upos = p.upos AND m.lexical_discriminator = p.lexical_discriminator
+   AND m.refresh_of_id IS NULL
    AND m.superseded_at IS NULL AND m.state = 'ready' AND m.id <> p.material_id
 `
 
@@ -240,7 +286,7 @@ SELECT m.owner_id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical
                     WHERE d.owner_id = m.owner_id AND d.item_kind = m.item_kind AND d.language = m.language AND d.canonical_lemma = m.canonical_lemma
                       AND d.upos = m.upos AND d.lexical_discriminator = m.lexical_discriminator)
 ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING
-RETURNING id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind
+RETURNING id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind, meaning_refreshed_at
 `
 
 type IntroduceStudyWordParams struct {
@@ -291,6 +337,7 @@ func (q *Queries) IntroduceStudyWord(ctx context.Context, arg IntroduceStudyWord
 		&i.LearnedEntryIds,
 		&i.LearnedDictionaryPin,
 		&i.ItemKind,
+		&i.MeaningRefreshedAt,
 	)
 	return i, err
 }
@@ -342,7 +389,7 @@ func (q *Queries) ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudy
 
 const listStudyProgress = `-- name: ListStudyProgress :many
 
-SELECT p.id, p.owner_id, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator, p.material_id, p.introduced_at, p.learned_meaning, p.state, p.due, p.stability, p.difficulty, p.scheduled_days, p.reps, p.lapses, p.remaining_steps, p.last_review, p.withdrawn_at, p.created_at, p.updated_at, p.corrected_at, p.withdrawn_reason, p.learned_sense_ids, p.learned_entry_ids, p.learned_dictionary_pin, p.item_kind, (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
+SELECT p.id, p.owner_id, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator, p.material_id, p.introduced_at, p.learned_meaning, p.state, p.due, p.stability, p.difficulty, p.scheduled_days, p.reps, p.lapses, p.remaining_steps, p.last_review, p.withdrawn_at, p.created_at, p.updated_at, p.corrected_at, p.withdrawn_reason, p.learned_sense_ids, p.learned_entry_ids, p.learned_dictionary_pin, p.item_kind, p.meaning_refreshed_at, (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
        (m.omission_reason IS NOT DISTINCT FROM 'known_vocabulary_backfill')::boolean AS awaiting_first_material,
        (EXISTS (SELECT 1 FROM study_report r
                  WHERE r.owner_id = p.owner_id AND r.item_kind = p.item_kind AND r.language = p.language AND r.canonical_lemma = p.canonical_lemma
@@ -422,6 +469,7 @@ func (q *Queries) ListStudyProgress(ctx context.Context, arg ListStudyProgressPa
 			&i.StudyProgress.LearnedEntryIds,
 			&i.StudyProgress.LearnedDictionaryPin,
 			&i.StudyProgress.ItemKind,
+			&i.StudyProgress.MeaningRefreshedAt,
 			&i.Reintroducing,
 			&i.AwaitingFirstMaterial,
 			&i.Held,
@@ -480,7 +528,7 @@ func (q *Queries) ListStudyReviewLog(ctx context.Context, arg ListStudyReviewLog
 }
 
 const lockStudyProgress = `-- name: LockStudyProgress :one
-SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind FROM study_progress
+SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind, meaning_refreshed_at FROM study_progress
  WHERE owner_id = $1 AND id = $2
  FOR UPDATE
 `
@@ -521,6 +569,7 @@ func (q *Queries) LockStudyProgress(ctx context.Context, arg LockStudyProgressPa
 		&i.LearnedEntryIds,
 		&i.LearnedDictionaryPin,
 		&i.ItemKind,
+		&i.MeaningRefreshedAt,
 	)
 	return i, err
 }
@@ -575,6 +624,56 @@ func (q *Queries) SetStudyProgressWithdrawn(ctx context.Context, arg SetStudyPro
 	return result.RowsAffected(), nil
 }
 
+const settleStudyRefreshes = `-- name: SettleStudyRefreshes :execrows
+UPDATE study_material r
+   SET refresh_of_id = NULL, updated_at = now()
+ WHERE r.owner_id = $1 AND r.language = $2
+   AND r.refresh_of_id IS NOT NULL AND r.state = 'ready' AND r.superseded_at IS NULL
+   AND EXISTS (SELECT 1 FROM study_progress p WHERE p.owner_id = r.owner_id AND p.material_id = r.id)
+`
+
+type SettleStudyRefreshesParams struct {
+	Owner    string
+	Language string
+}
+
+// A completed refresh becomes the word's ordinary current material: it no
+// longer points at what it replaced, so a later Analysis update can refresh it
+// again.
+func (q *Queries) SettleStudyRefreshes(ctx context.Context, arg SettleStudyRefreshesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, settleStudyRefreshes, arg.Owner, arg.Language)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const supersedeRefreshedStudyMaterial = `-- name: SupersedeRefreshedStudyMaterial :execrows
+UPDATE study_material old
+   SET superseded_at = now(), updated_at = now()
+  FROM study_material r
+ WHERE old.owner_id = $1 AND old.language = $2
+   AND r.owner_id = old.owner_id AND r.language = old.language AND r.refresh_of_id = old.id
+   AND r.state = 'ready' AND r.superseded_at IS NULL AND old.superseded_at IS NULL
+   AND EXISTS (SELECT 1 FROM study_progress p WHERE p.owner_id = r.owner_id AND p.material_id = r.id)
+`
+
+type SupersedeRefreshedStudyMaterialParams struct {
+	Owner    string
+	Language string
+}
+
+// The earlier material of a completed refresh is replaced, kept for the review
+// log. It is superseded before the refresh's reference is cleared, so the one
+// current-material index never sees both.
+func (q *Queries) SupersedeRefreshedStudyMaterial(ctx context.Context, arg SupersedeRefreshedStudyMaterialParams) (int64, error) {
+	result, err := q.db.Exec(ctx, supersedeRefreshedStudyMaterial, arg.Owner, arg.Language)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const supersedeStudyMaterial = `-- name: SupersedeStudyMaterial :execrows
 UPDATE study_material
    SET superseded_at = now(), updated_at = now()
@@ -603,7 +702,7 @@ UPDATE study_progress
  WHERE owner_id = $2 AND id = $3 AND language = $4
    AND state = 'new' AND reps = 0 AND withdrawn_at IS NULL
    AND introduced_at < $5::timestamptz
-RETURNING id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind
+RETURNING id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind, meaning_refreshed_at
 `
 
 type TakeCarriedStudyWordParams struct {
@@ -654,6 +753,7 @@ func (q *Queries) TakeCarriedStudyWord(ctx context.Context, arg TakeCarriedStudy
 		&i.LearnedEntryIds,
 		&i.LearnedDictionaryPin,
 		&i.ItemKind,
+		&i.MeaningRefreshedAt,
 	)
 	return i, err
 }
@@ -746,6 +846,7 @@ UPDATE study_progress p
  WHERE p.owner_id = $2 AND p.language = $3 AND p.withdrawn_at IS NULL
    AND m.owner_id = p.owner_id AND m.item_kind = p.item_kind AND m.language = p.language AND m.canonical_lemma = p.canonical_lemma
    AND m.upos = p.upos AND m.lexical_discriminator = p.lexical_discriminator
+   AND m.refresh_of_id IS NULL
    AND m.superseded_at IS NULL AND m.state = 'unpreparable' AND m.id <> p.material_id
 `
 

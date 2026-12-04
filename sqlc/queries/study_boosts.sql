@@ -149,6 +149,7 @@ SELECT b.id::text AS boost_id, b.language::text AS language, b.book_id::text AS 
          SELECT 1 FROM study_material m
           WHERE m.owner_id = i.owner_id AND m.language = i.language AND m.item_kind = i.item_kind
             AND m.canonical_lemma = i.canonical_lemma AND m.upos = i.upos AND m.lexical_discriminator = i.lexical_discriminator
+            AND m.refresh_of_id IS NULL
             AND m.superseded_at IS NULL AND m.state = 'unpreparable'
        )::boolean AS unpreparable,
        ((i.item_kind = 'word'

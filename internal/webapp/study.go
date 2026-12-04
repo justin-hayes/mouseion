@@ -191,6 +191,10 @@ type studyCardView struct {
 	DiscardName, DiscardPartOfSpeech string
 	// Corrected marks the re-introduction of a word after a correction.
 	Corrected bool
+	// MeaningChanged marks a refreshed word whose Learned meaning changed and
+	// that the learner has not answered since. It is never shown together with
+	// the Corrected mark: a correction takes precedence.
+	MeaningChanged bool
 	// Idiom marks the card of an Idiom, whose Report offers Unsuitable context
 	// only.
 	Idiom bool
@@ -790,16 +794,20 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 	if card.Progress.IsIdiom() {
 		face.markIdiom(card.Material.Sentence, idiomForms(card.Material.TargetWord), card.Material.SentenceTranslation, card.Material.SentenceTranslationTargets)
 	}
+	corrected := card.Progress.Corrected()
 	return &studyCardView{
 		cardFace:   face,
 		ProgressID: card.Progress.ID, MaterialID: card.Progress.MaterialID,
 		Reps:         memory.Reps,
 		Introduction: memory.State == domain.StudyStateNew || memory.State == domain.StudyStateLearning,
 		AlreadyKnown: domain.StudyAlreadyKnownOffered(card.Progress),
-		Corrected:    card.Progress.Corrected(),
-		Idiom:        card.Progress.IsIdiom(),
-		DiscardLabel: studyDiscardLabel(language, card.Progress),
-		DiscardName:  discardName, DiscardPartOfSpeech: discardPartOfSpeech,
+		Corrected:    corrected,
+		// A correction outranks the note of a refresh; the two are never shown
+		// together.
+		MeaningChanged: !corrected && card.Progress.MeaningChanged(),
+		Idiom:          card.Progress.IsIdiom(),
+		DiscardLabel:   studyDiscardLabel(language, card.Progress),
+		DiscardName:    discardName, DiscardPartOfSpeech: discardPartOfSpeech,
 	}
 }
 

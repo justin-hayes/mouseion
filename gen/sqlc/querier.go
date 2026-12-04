@@ -65,6 +65,13 @@ type Querier interface {
 	// Removes a span's placements, so a placement pass stores exactly what it
 	// places and a span that is no longer placed keeps no stale piece.
 	ClearReadSpanPlacements(ctx context.Context, arg ClearReadSpanPlacementsParams) error
+	// Moves each word onto its ready refresh after an Analysis update changed its
+	// sentence: the new Gloss becomes the learned meaning, with its cited senses,
+	// entries and dictionary pin (ADR 0154). The FSRS state, due time, introduction
+	// and correction time are untouched: a refresh is not a correction. When the
+	// new Gloss differs from the earlier Learned meaning, meaning_refreshed_at
+	// records when, so the card can note the change until the next answer.
+	CompleteStudyRefreshes(ctx context.Context, arg CompleteStudyRefreshesParams) (int64, error)
 	// Moves each word whose replacement material is ready onto it: the new
 	// Gloss becomes the learned meaning and the word is marked corrected, unless
 	// the replaced material is the placeholder of a word migrated from Known
@@ -170,6 +177,14 @@ type Querier interface {
 	// one a fuller day's visits replace.
 	DeleteStatisticsPositionReport(ctx context.Context, arg DeleteStatisticsPositionReportParams) error
 	DeleteStudyDiscard(ctx context.Context, arg DeleteStudyDiscardParams) (int64, error)
+	// Discards an in-flight replacement that can never be used: its preparation
+	// failed, or its sentence was retired. The earlier material stays current and a
+	// later attempt for different evidence may start again.
+	DeleteStudyRefresh(ctx context.Context, arg DeleteStudyRefreshParams) (int64, error)
+	// An Unsuitable-context report retired the sentence the material was taken
+	// from, so any refresh already preparing it is discarded: the learner judged
+	// that context and it must not come back (ADR 0154 §8, ADR 0135 §3).
+	DeleteStudyRefreshesOfMaterial(ctx context.Context, arg DeleteStudyRefreshesOfMaterialParams) error
 	// A Wrong-word report of a word with no graded review leaves it unintroduced
 	// (ADR 0135 §2): its Study progress goes, and the report keeps naming the word
 	// (study_report.progress_id is set to null). A word with a graded review is
@@ -405,6 +420,13 @@ type Querier interface {
 	// Where an analyzed token sits in its Book's extracted unit: the locator an
 	// Analysis update carries decisions across runs by.
 	GetStudyOccurrenceLocator(ctx context.Context, arg GetStudyOccurrenceLocatorParams) (GetStudyOccurrenceLocatorRow, error)
+	// The sentence that holds a stored occurrence's token in the Book's current
+	// analysis, found by the locator an Analysis update carries decisions across
+	// runs by: the same unit and source span (ADR 0126). A token the current
+	// analysis does not hold returns no row. The sentence decides whether Study
+	// material needs a refresh (ADR 0154), so the current run and sentence text
+	// come back with the occurrence.
+	GetStudyOccurrenceSentence(ctx context.Context, arg GetStudyOccurrenceSentenceParams) (GetStudyOccurrenceSentenceRow, error)
 	// The token a retired occurrence names, with the locator and the surface and
 	// source lemma an Analysis update carries a decision across runs by (ADR 0126).
 	GetStudyOccurrenceToken(ctx context.Context, arg GetStudyOccurrenceTokenParams) (GetStudyOccurrenceTokenRow, error)
@@ -525,9 +547,6 @@ type Querier interface {
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
 	LibraryFileSHA256Referenced(ctx context.Context, sha256 string) (bool, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
-	// The occurrences of one word's agreeing contexts, to count those a retired
-	// sentence hides.
-	ListAgreeingStudyFluencyContextSourcesOfWord(ctx context.Context, arg ListAgreeingStudyFluencyContextSourcesOfWordParams) ([]ListAgreeingStudyFluencyContextSourcesOfWordRow, error)
 	// Ambiguous documents (ADR 0143, spec #2873, spec #2908): a pushed Document
 	// digest that two or more of the owner's Books carry in a content revision,
 	// current or superseded, or that statistics report under several titles. The
@@ -680,6 +699,10 @@ type Querier interface {
 	// rejects a target inside one (ADR 0148).
 	ListCorpusNamedEntities(ctx context.Context, arg ListCorpusNamedEntitiesParams) ([]ListCorpusNamedEntitiesRow, error)
 	ListCorpusSentences(ctx context.Context, arg ListCorpusSentencesParams) ([]ListCorpusSentencesRow, error)
+	// Every word's current material. An in-flight refresh (refresh_of_id is set)
+	// is not current yet: the earlier material stays in use until completion
+	// clears the reference (ADR 0154), so every reader that assumes one record per
+	// word keeps seeing exactly one.
 	ListCurrentStudyMaterial(ctx context.Context, arg ListCurrentStudyMaterialParams) ([]ListCurrentStudyMaterialRow, error)
 	// The owner's Devices, revoked ones included, oldest first.
 	ListDevices(ctx context.Context, owner string) ([]ListDevicesRow, error)
@@ -879,6 +902,13 @@ type Querier interface {
 	// or discriminator it did not ask for may come back with its lemma.
 	ListStudyCandidates(ctx context.Context, arg ListStudyCandidatesParams) ([]ListStudyCandidatesRow, error)
 	ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsParams) ([]StudyDiscard, error)
+	// Every stored context of the owner's words in the study language (or of one
+	// word when progress is not empty), with the token it was stored from, the same
+	// token in the Book's current analysis found by its locator, the sentence
+	// holding it there, and the word's meaning-refresh time. A context whose token
+	// the current analysis does not hold has empty current fields. One read decides
+	// every context (ADR 0154 §6).
+	ListStudyFluencyContextCurrentSentences(ctx context.Context, arg ListStudyFluencyContextCurrentSentencesParams) ([]ListStudyFluencyContextCurrentSentencesRow, error)
 	// Every answer to the owner's contexts in the study language, oldest first:
 	// the evidence the weighted rotation reads.
 	ListStudyFluencyContextResponses(ctx context.Context, arg ListStudyFluencyContextResponsesParams) ([]ListStudyFluencyContextResponsesRow, error)
@@ -908,6 +938,15 @@ type Querier interface {
 	// Book, membership, and alias identity queries. Domain-level conflict and
 	// ownership decisions remain in the persistence methods.
 	ListStudyLanguages(ctx context.Context, ownerID string) ([]ListStudyLanguagesRow, error)
+	// For each of the owner's current ready Study material records in the study
+	// language, the token it was taken from in its own run, the same token in the
+	// Book's current analysis (found by the locator an Analysis update carries
+	// decisions by), the sentence holding it there, and that token's effective
+	// lemma, part of speech and exclusion. A token the current analysis does not
+	// hold has no row. A shared span (a Multiword token's words, ADR 0150) resolves
+	// to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
+	// to decide every refresh (ADR 0154).
+	ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error)
 	// Study progress, the review log and the per-day batch ledger (ADR 0134, spec
 	// #2691).
 	// reintroducing is true while the word's own Study material has been
@@ -924,6 +963,11 @@ type Querier interface {
 	// The languages the learner has Study progress in, whether or not a Book of the
 	// language is still in My Books.
 	ListStudyProgressLanguages(ctx context.Context, ownerID string) ([]ListStudyProgressLanguagesRow, error)
+	// The in-flight replacements of a word's Study material: pending or
+	// unpreparable records that point at the material they refresh. A ready one is
+	// waiting for completion; a completed one has cleared the reference and is the
+	// word's current material.
+	ListStudyRefreshes(ctx context.Context, arg ListStudyRefreshesParams) ([]ListStudyRefreshesRow, error)
 	ListStudyReviewLog(ctx context.Context, arg ListStudyReviewLogParams) ([]StudyReviewLog, error)
 	// The Lemma corrections and Occurrence exclusions on the tokens of the given
 	// sentences of one Book's analysis: the decisions that make a lemma effective.
@@ -1087,6 +1131,10 @@ type Querier interface {
 	// (pushed or not) keeps everything and takes the plugin's title or authors only
 	// where kosync sent none.
 	RegisterKosyncDocument(ctx context.Context, arg RegisterKosyncDocumentParams) error
+	// Names the occurrence a Fluency context's unchanged sentence now comes from in
+	// the Book's current analysis. The sentence, Gloss and translation are kept. A
+	// target occurrence the word already has a context for keeps the earlier row.
+	RelocateStudyFluencyContext(ctx context.Context, arg RelocateStudyFluencyContextParams) (int64, error)
 	// An Analysis update re-published the word's introducing occurrence in a new
 	// run: the material keeps its sentence, Gloss and translation and names the
 	// occurrence where it now is.
@@ -1099,6 +1147,11 @@ type Querier interface {
 	// Starts a Study item's material as pending. A word that already has current
 	// material returns no row.
 	ReserveStudyMaterial(ctx context.Context, arg ReserveStudyMaterialParams) (string, error)
+	// Starts a replacement for a word's current material: the pending record points
+	// at the material it refreshes and carries the pinned occurrence it is prepared
+	// from (ADR 0154). A second refresh of the same material returns no row. The
+	// earlier material stays current until completion.
+	ReserveStudyRefresh(ctx context.Context, arg ReserveStudyRefreshParams) (string, error)
 	ResolveLinkedSourceBook(ctx context.Context, arg ResolveLinkedSourceBookParams) (string, error)
 	// Undo of a discard that removed a never-graded word's progress: the word
 	// returns to its batch from the ready, current material it was introduced
@@ -1124,6 +1177,10 @@ type Querier interface {
 	SetStudyMaterialEvidence(ctx context.Context, arg SetStudyMaterialEvidenceParams) (int64, error)
 	SetStudyProgressWithdrawn(ctx context.Context, arg SetStudyProgressWithdrawnParams) (int64, error)
 	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) (int64, error)
+	// A completed refresh becomes the word's ordinary current material: it no
+	// longer points at what it replaced, so a later Analysis update can refresh it
+	// again.
+	SettleStudyRefreshes(ctx context.Context, arg SettleStudyRefreshesParams) (int64, error)
 	// Whether the learner took any Study action in the language after the instant:
 	// a graded review, an Already-known answer, a batch taken or declined, a Fluency response or another
 	// report or discard. Times are the database's own clock. The report or
@@ -1137,6 +1194,10 @@ type Querier interface {
 	// Undo of an Unsuitable-context report: the word's current material, other than
 	// the one being restored, is replaced so the restored record can be current.
 	SupersedeOtherCurrentStudyMaterialOfWord(ctx context.Context, arg SupersedeOtherCurrentStudyMaterialOfWordParams) (int64, error)
+	// The earlier material of a completed refresh is replaced, kept for the review
+	// log. It is superseded before the refresh's reference is cleared, so the one
+	// current-material index never sees both.
+	SupersedeRefreshedStudyMaterial(ctx context.Context, arg SupersedeRefreshedStudyMaterialParams) (int64, error)
 	// A correction left the word's introducing occurrence resolving elsewhere:
 	// its current material is replaced, so the word has none and new material is
 	// prepared. The superseded record is kept for the review log.

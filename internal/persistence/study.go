@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -132,6 +133,7 @@ func (s *PostgresStore) ListCurrentStudyMaterial(ctx context.Context, owner, lan
 		item.Cited = domain.StudyCitations{SenseIDs: row.CitedSenseIds, EntryIDs: row.CitedEntryIds, DictionaryPin: row.DictionaryPin}
 		item.Passage = domain.StudyPassage{Text: row.PassageContext, Citation: row.PassageCitation, TranslationPin: row.PassageTranslationPin}
 		item.MatchedTokenOrdinals = matchedTokenOrdinals(row.MatchedTokenOrdinals)
+		item.RefreshOfID = row.RefreshOfID
 		item.OwnerID = owner
 		item.CreatedAt, item.UpdatedAt = row.CreatedAt, row.UpdatedAt
 		material = append(material, item)
@@ -161,6 +163,7 @@ func (s *PostgresStore) GetStudyMaterial(ctx context.Context, owner, id string) 
 	item.Cited = domain.StudyCitations{SenseIDs: row.CitedSenseIds, EntryIDs: row.CitedEntryIds, DictionaryPin: row.DictionaryPin}
 	item.Passage = domain.StudyPassage{Text: row.PassageContext, Citation: row.PassageCitation, TranslationPin: row.PassageTranslationPin}
 	item.MatchedTokenOrdinals = matchedTokenOrdinals(row.MatchedTokenOrdinals)
+	item.RefreshOfID = row.RefreshOfID
 	item.OwnerID = owner
 	item.CreatedAt, item.UpdatedAt = row.CreatedAt, row.UpdatedAt
 	return item, nil
@@ -229,6 +232,112 @@ func reserveStudyMaterial(ctx context.Context, q *sqlcgen.Queries, owner string,
 		return "", false, fmt.Errorf("reserve study material: %w", err)
 	}
 	return id, true, nil
+}
+
+// ReserveStudyRefresh starts a replacement for a word's current material,
+// pinned to the occurrence it is prepared from. It reports false with no ID when
+// the material already has a refresh in flight. The earlier material stays
+// current (ADR 0154).
+func (s *PostgresStore) ReserveStudyRefresh(ctx context.Context, owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error) {
+	return reserveStudyRefresh(ctx, sqlcgen.New(s.pool), owner, identity, refreshOf, ref)
+}
+
+// ReserveStudyRefreshTx is ReserveStudyRefresh inside the caller's transaction,
+// so the study job package enqueues the preparation job in the same transaction
+// as the pending record it prepares (ADR 0010).
+func (s *PostgresStore) ReserveStudyRefreshTx(ctx context.Context, tx pgx.Tx, owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error) {
+	return reserveStudyRefresh(ctx, sqlcgen.New(tx), owner, identity, refreshOf, ref)
+}
+
+func reserveStudyRefresh(ctx context.Context, q *sqlcgen.Queries, owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error) {
+	identity = normalizedStudyIdentity(identity)
+	if identity.Language == "" || identity.CanonicalLemma == "" || (identity.UPOS == "") != identity.IsIdiom() || (identity.IsIdiom() && identity.LexicalDiscriminator != "") {
+		return "", false, fmt.Errorf("reserve study refresh: %w", domain.ErrInvalidStudyMaterial)
+	}
+	if !validUUID(refreshOf) || !validUUID(ref.BookID) || !validUUID(ref.AnalysisRunID) || !validUUID(ref.CorpusID) {
+		return "", false, fmt.Errorf("reserve study refresh: %w", domain.ErrInvalidStudyMaterial)
+	}
+	id, err := q.ReserveStudyRefresh(ctx, sqlcgen.ReserveStudyRefreshParams{
+		Owner: owner, ItemKind: identity.ItemKind.String(), Language: identity.Language, CanonicalLemma: identity.CanonicalLemma,
+		Upos: identity.UPOS, LexicalDiscriminator: identity.LexicalDiscriminator, RefreshOf: refreshOf,
+		Book: ref.BookID, AnalysisRun: ref.AnalysisRunID, Corpus: ref.CorpusID,
+		SentenceOrdinal: ref.SentenceOrdinal, TokenOrdinal: ref.TokenOrdinal,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("reserve study refresh: %w", err)
+	}
+	return id, true, nil
+}
+
+// ListStudyRefreshes returns the in-flight replacements of the learner's Study
+// material in the language: pending or unpreparable records that point at the
+// material they replace. A completed replacement is not among them.
+func (s *PostgresStore) ListStudyRefreshes(ctx context.Context, owner, language string) ([]domain.StudyRefresh, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyRefreshes(ctx, sqlcgen.ListStudyRefreshesParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
+	if err != nil {
+		return nil, fmt.Errorf("list study refreshes: %w", err)
+	}
+	refreshes := make([]domain.StudyRefresh, 0, len(rows))
+	for _, row := range rows {
+		refreshes = append(refreshes, domain.StudyRefresh{
+			ID: row.ID, MaterialID: row.RefreshOfID, State: domain.StudyMaterialState(row.State),
+			EvidenceFingerprint: row.EvidenceFingerprint, OmissionReason: row.OmissionReason, OmissionDictionaryPin: row.OmissionDictionaryPin,
+		})
+	}
+	return refreshes, nil
+}
+
+// DeleteStudyRefresh discards an in-flight replacement that can never be used.
+// The earlier material stays current. A missing or foreign record is
+// domain.ErrNotFound.
+func (s *PostgresStore) DeleteStudyRefresh(ctx context.Context, owner, id string) error {
+	return deleteStudyRefresh(ctx, sqlcgen.New(s.pool), owner, id)
+}
+
+// DeleteStudyRefreshTx is DeleteStudyRefresh inside the caller's transaction.
+func (s *PostgresStore) DeleteStudyRefreshTx(ctx context.Context, tx pgx.Tx, owner, id string) error {
+	return deleteStudyRefresh(ctx, sqlcgen.New(tx), owner, id)
+}
+
+func deleteStudyRefresh(ctx context.Context, q *sqlcgen.Queries, owner, id string) error {
+	if !validUUID(id) {
+		return ErrNotFound
+	}
+	deleted, err := q.DeleteStudyRefresh(ctx, sqlcgen.DeleteStudyRefreshParams{Owner: owner, ID: id})
+	if err != nil {
+		return fmt.Errorf("delete study refresh: %w", err)
+	}
+	if deleted == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// CompleteStudyRefreshes moves each word whose refreshed material is ready onto
+// it in one transaction: the earlier material is superseded, the refresh
+// becomes current, and the progress takes the new Gloss as learned meaning with
+// its cited senses, entries and pin. A Gloss that differs from the earlier
+// Learned meaning records when it changed, so the next card can note it. The
+// FSRS state, due time, introduction and correction time are untouched
+// (ADR 0154).
+func (s *PostgresStore) CompleteStudyRefreshes(ctx context.Context, owner, language string, now time.Time) error {
+	language = canonicalization.NormalizeLanguage(language)
+	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		if _, err := q.CompleteStudyRefreshes(ctx, sqlcgen.CompleteStudyRefreshesParams{Owner: owner, Language: language, Now: now.UTC()}); err != nil {
+			return fmt.Errorf("complete study refreshes: %w", err)
+		}
+		if _, err := q.SupersedeRefreshedStudyMaterial(ctx, sqlcgen.SupersedeRefreshedStudyMaterialParams{Owner: owner, Language: language}); err != nil {
+			return fmt.Errorf("supersede refreshed study material: %w", err)
+		}
+		if _, err := q.SettleStudyRefreshes(ctx, sqlcgen.SettleStudyRefreshesParams{Owner: owner, Language: language}); err != nil {
+			return fmt.Errorf("settle study refreshes: %w", err)
+		}
+		return nil
+	})
 }
 
 // nonNilStrings returns a slice a NOT NULL array column accepts: a nil slice

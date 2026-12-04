@@ -242,10 +242,19 @@ func seedRunLanguagesIfRequested(store *fixtures.Store) {
 // reviews. The fixture server binds no provider or River to prepare them.
 func seedFluencyWord(store *fixtures.Store) {
 	identity := domain.StudyItem{Language: "de", CanonicalLemma: "gehen", UPOS: "VERB"}
+	const sentence = "Ich gehe jeden Morgen zur Arbeit."
+	// The material's occurrence is in the fixture Book's analysis with the same
+	// sentence, so an Analysis-update refresh leaves the word as seeded.
+	store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+		OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
+		SourceDocumentID: "fixture-unit", StartOffset: 60, EndOffset: 64,
+		SentenceOrdinal: 4, TokenOrdinal: 1, Surface: "gehe", RawLemma: "gehen",
+		CanonicalLemma: "gehen", UPOS: "VERB", SentenceText: sentence,
+	})
 	progressID := store.SeedMatureStudyWord(fixtures.OwnerID, identity, domain.StudyMaterialReadyContent{
 		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
-		SentenceOrdinal: 1, TokenOrdinal: 1,
-		Sentence: "Ich gehe jeden Morgen zur Arbeit.", TargetWord: "gehe",
+		SentenceOrdinal: 4, TokenOrdinal: 1,
+		Sentence: sentence, TargetWord: "gehe",
 		Gloss: "to go", SentenceTranslation: "I go to work every morning.", SentenceTranslationTargets: []string{"go"},
 	}, time.Now())
 	for i, context := range []domain.FluencyContextRecord{

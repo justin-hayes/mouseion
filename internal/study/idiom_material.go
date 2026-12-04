@@ -99,6 +99,9 @@ func (w *MaterialWorker) workIdiom(ctx context.Context, owner string, material d
 	if reader == nil {
 		return nil
 	}
+	if material.IsRefresh() {
+		return w.workIdiomRefresh(ctx, owner, material, reader)
+	}
 	entry, found, err := reader.entry(ctx, headword)
 	if err != nil {
 		return err
@@ -132,6 +135,167 @@ func (w *MaterialWorker) workIdiom(ctx context.Context, owner string, material d
 		return w.unpreparable(ctx, owner, material.ID, material.StudyItem, reason)
 	}
 	return w.recordIdiomReady(ctx, owner, material.ID, choice, meaning)
+}
+
+// workIdiomRefresh prepares an Idiom's replacement from the sentence its pinned
+// occurrence now sits in: the same matched tokens are found there again, and no
+// other sentence is chosen (ADR 0154 §7). The quality gate, named-entity veto,
+// speaker-label restrictions and retired-sentence rule apply as to any Idiom. A
+// failure is recorded against the pinned occurrence, so the earlier card stays
+// and the same evidence is not tried again.
+func (w *MaterialWorker) workIdiomRefresh(ctx context.Context, owner string, material domain.StudyMaterial, reader *idiomReader) error {
+	occurrence, usable, err := w.idiomRefreshPinned(ctx, owner, material)
+	if err != nil {
+		return err
+	}
+	if !usable {
+		return w.unpreparableFor(ctx, owner, material, occurrence, domain.StudyOmissionSentenceQuality, "")
+	}
+	headword, _ := material.Headword()
+	entry, found, err := reader.entry(ctx, headword)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return w.unpreparableFor(ctx, owner, material, occurrence, domain.StudyOmissionNoDictionaryEntry, w.Idioms.IndexVersion)
+	}
+	pinned, found, err := w.idiomPinnedSentence(ctx, owner, occurrence)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return w.unpreparableFor(ctx, owner, material, occurrence, domain.StudyOmissionSentenceQuality, "")
+	}
+	choice, ok, err := reader.choose(ctx, entry, pinned, occurrence.StudyRef(), occurrence.TokenOrdinal)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return w.unpreparableFor(ctx, owner, material, occurrence, domain.StudyOmissionSentenceQuality, "")
+	}
+	same, err := w.idiomRefreshKeepsItsWords(ctx, owner, material, pinned, choice)
+	if err != nil {
+		return err
+	}
+	if !same {
+		// Another use of the Idiom in the same sentence is not the occurrence the
+		// learner met: keep the earlier card.
+		return w.unpreparableFor(ctx, owner, material, occurrence, domain.StudyOmissionSentenceQuality, "")
+	}
+	_, meaning, reason, err := w.confirmIdiom(ctx, material, []idiomChoice{choice})
+	if err != nil {
+		return err
+	}
+	if reason != "" {
+		return w.unpreparableFor(ctx, owner, material, occurrence, reason, "")
+	}
+	return w.recordIdiomReady(ctx, owner, material.ID, choice, meaning)
+}
+
+// idiomRefreshPinned reads the occurrence a refresh was pinned to and reports
+// whether it may still supply the Idiom's sentence: it exists in the Book's
+// current analysis, is not excluded, speaker-labelled or unavailable, and its
+// sentence is not retired.
+func (w *MaterialWorker) idiomRefreshPinned(ctx context.Context, owner string, material domain.StudyMaterial) (domain.ConcordanceResultOccurrence, bool, error) {
+	occurrence, err := w.Store.GetStudyPinnedOccurrence(ctx, owner, material.Language, material.Source())
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.ConcordanceResultOccurrence{}, false, nil
+	}
+	if err != nil {
+		return domain.ConcordanceResultOccurrence{}, false, err
+	}
+	if occurrence.Excluded || occurrence.StudyUnavailable || occurrence.SpeakerLabel {
+		return occurrence, false, nil
+	}
+	retired, err := w.Store.ListRetiredStudyOccurrencesOfWord(ctx, owner, material.StudyItem)
+	if err != nil {
+		return occurrence, false, err
+	}
+	if domain.RetiredStudyOccurrence(retired, occurrence.StudyRef()) {
+		return occurrence, false, nil
+	}
+	return occurrence, true, nil
+}
+
+// idiomRefreshKeepsItsWords reports whether the candidate matches the same set
+// of tokens as the material it refreshes. A token is identified by its locator,
+// its source span, which an Analysis update carries across runs; a sentence can
+// hold the same Idiom more than once, so the anchor alone does not name the
+// occurrence the learner met (ADR 0154 §7). Every token of a sentence shares
+// its unit, and the anchor already matched by unit and span, so the spans
+// distinguish the matched words.
+func (w *MaterialWorker) idiomRefreshKeepsItsWords(ctx context.Context, owner string, material domain.StudyMaterial, sentence persistence.StudyIdiomSentence, choice idiomChoice) (bool, error) {
+	if material.RefreshOfID == "" {
+		return false, nil
+	}
+	original, err := w.Store.GetStudyMaterial(ctx, owner, material.RefreshOfID)
+	if err != nil {
+		return false, err
+	}
+	if len(original.MatchedTokenOrdinals) == 0 {
+		return false, nil
+	}
+	previous, err := w.Store.ListCorpusSentences(ctx, owner, original.CorpusID, []int64{original.SentenceOrdinal})
+	if err != nil {
+		return false, err
+	}
+	old, ok := previous[original.SentenceOrdinal]
+	if !ok {
+		return false, nil
+	}
+	expected, ok := tokenSpans(old.Tokens, original.MatchedTokenOrdinals)
+	if !ok {
+		return false, nil
+	}
+	actual, ok := tokenSpans(sentence.Sentence.Tokens, choice.matched)
+	if !ok || len(expected) != len(actual) {
+		return false, nil
+	}
+	for span := range actual {
+		if !expected[span] {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// tokenSpans are the source spans of the given token ordinals, by locator. A
+// sentence's tokens share its unit, so the spans identify them across runs.
+func tokenSpans(tokens []analyzer.Token, ordinals []int) (map[[2]uint64]bool, bool) {
+	spans := make(map[[2]uint64]bool, len(ordinals))
+	for _, ordinal := range ordinals {
+		if ordinal < 0 || ordinal >= len(tokens) {
+			return nil, false
+		}
+		spans[[2]uint64{tokens[ordinal].Location.StartOffset, tokens[ordinal].Location.EndOffset}] = true
+	}
+	return spans, true
+}
+
+// idiomPinnedSentence loads the sentence a pinned occurrence now sits in, with
+// the analysed sentence and the learner's decisions applied to its tokens.
+func (w *MaterialWorker) idiomPinnedSentence(ctx context.Context, owner string, occurrence domain.ConcordanceResultOccurrence) (persistence.StudyIdiomSentence, bool, error) {
+	sentences, err := w.Store.ListCorpusSentences(ctx, owner, occurrence.CorpusID, []int64{occurrence.SentenceOrdinal})
+	if err != nil {
+		return persistence.StudyIdiomSentence{}, false, err
+	}
+	sentence, ok := sentences[occurrence.SentenceOrdinal]
+	if !ok {
+		return persistence.StudyIdiomSentence{}, false, nil
+	}
+	effective, err := w.Store.ListStudyEffectiveTokens(ctx, owner, occurrence.BookID, occurrence.AnalysisRunID, occurrence.CorpusID, []int64{occurrence.SentenceOrdinal})
+	if err != nil {
+		return persistence.StudyIdiomSentence{}, false, err
+	}
+	tokens := effective[occurrence.SentenceOrdinal]
+	if len(tokens) == 0 {
+		return persistence.StudyIdiomSentence{}, false, nil
+	}
+	return persistence.StudyIdiomSentence{
+		BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
+		SentenceOrdinal: occurrence.SentenceOrdinal, BookStartOffset: occurrence.BookStartOffset,
+		Sentence: sentence, Effective: tokens,
+	}, true, nil
 }
 
 // confirmIdiom asks the provider about each candidate sentence, best first,
@@ -240,7 +404,7 @@ func (r *idiomReader) usableSentences(ctx context.Context, entry idiom.Entry, se
 		if domain.RetiredStudyOccurrence(retired, ref) {
 			continue
 		}
-		choice, ok, err := r.choose(ctx, entry, sentence, ref)
+		choice, ok, err := r.choose(ctx, entry, sentence, ref, -1)
 		if err != nil {
 			return nil, err
 		}
@@ -252,14 +416,19 @@ func (r *idiomReader) usableSentences(ctx context.Context, entry idiom.Entry, se
 }
 
 // choose reads the sentence's Idiom candidates on its effective tokens and
-// scores the one of the entry's headword.
-func (r *idiomReader) choose(ctx context.Context, entry idiom.Entry, sentence persistence.StudyIdiomSentence, ref domain.StudyOccurrenceRef) (idiomChoice, bool, error) {
+// scores the one of the entry's headword. An anchor at or above zero restricts
+// the choice to a candidate that holds that token ordinal, as a refresh re-finds
+// its own occurrence and not another use of the Idiom in the sentence.
+func (r *idiomReader) choose(ctx context.Context, entry idiom.Entry, sentence persistence.StudyIdiomSentence, ref domain.StudyOccurrenceRef, anchor int64) (idiomChoice, bool, error) {
 	candidates, err := idiom.CandidatesInSentence(ctx, r.index, r.avoidance.Parameters, r.language, sentence.Effective)
 	if err != nil {
 		return idiomChoice{}, false, fmt.Errorf("study: idiom candidates: %w", err)
 	}
 	for _, candidate := range candidates {
 		if candidate.Entry.Headword != entry.Headword {
+			continue
+		}
+		if anchor >= 0 && !slices.Contains(candidate.MatchedTokenOrdinals, int(anchor)) {
 			continue
 		}
 		forms, matched := matchedForms(sentence.Sentence.Tokens, candidate.MatchedTokenOrdinals)

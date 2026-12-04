@@ -5,6 +5,7 @@ package fixtures
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -64,6 +65,11 @@ func (s *Store) SupersedeStudyMaterial(_ context.Context, owner, materialID stri
 				s.studySuperseded = map[string]bool{}
 			}
 			s.studySuperseded[item.ID] = true
+			for _, refresh := range s.studyMaterial {
+				if refresh.RefreshOfID == materialID && !s.studySuperseded[refresh.ID] {
+					s.studySuperseded[refresh.ID] = true
+				}
+			}
 			return nil
 		}
 	}
@@ -97,7 +103,7 @@ func (s *Store) CompleteStudyReintroductions(_ context.Context, owner, language 
 			continue
 		}
 		for _, material := range s.studyMaterial {
-			if material.OwnerID != owner || material.StudyItem != item.StudyItem || s.studySuperseded[material.ID] || material.ID == item.MaterialID {
+			if material.OwnerID != owner || material.StudyItem != item.StudyItem || s.studySuperseded[material.ID] || material.ID == item.MaterialID || material.IsRefresh() {
 				continue
 			}
 			switch material.State {
@@ -146,7 +152,51 @@ func (s *Store) studyLocatorLocked(owner string, ref domain.StudyOccurrenceRef) 
 			}
 		}
 	}
+	// The fixture keeps only the current run's occurrences, so an occurrence an
+	// Analysis update moved to another run is found by the locator recorded
+	// when it moved.
+	if alias, ok := s.studyLocatorAliases[studyLocatorKey(owner, ref.AnalysisRunID, ref.CorpusID, ref.SentenceOrdinal, ref.TokenOrdinal)]; ok {
+		return alias, nil
+	}
 	return domain.StudyOccurrenceRef{}, errNotFound
+}
+
+// studyLocatorKey identifies one stored occurrence's place in its run.
+func studyLocatorKey(owner, run, corpus string, sentence, token int64) string {
+	return fmt.Sprintf("%s\x00%s\x00%s\x00%d\x00%d", owner, run, corpus, sentence, token)
+}
+
+// StudyOccurrenceSentence returns the token at an occurrence's locator with the
+// sentence holding it. A token no seeded analysis holds is domain.ErrNotFound.
+func (s *Store) StudyOccurrenceSentence(_ context.Context, owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.studyOccurrenceSentenceLocked(owner, ref)
+}
+
+// studyOccurrenceSentenceLocked returns the token at an occurrence's locator
+// with the sentence holding it. The caller holds s.mu.
+func (s *Store) studyOccurrenceSentenceLocked(owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error) {
+	for key, occurrences := range s.lemmaOccurrences {
+		if !strings.HasPrefix(key, owner+"\x00") {
+			continue
+		}
+		for _, occurrence := range occurrences {
+			if occurrence.BookID != ref.BookID || occurrence.SourceDocumentID != ref.UnitID ||
+				occurrence.StartOffset != ref.StartOffset || occurrence.EndOffset != ref.EndOffset {
+				continue
+			}
+			return domain.StudySentence{
+				Occurrence: domain.StudyOccurrenceRef{
+					BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
+					SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
+					UnitID: occurrence.SourceDocumentID, StartOffset: occurrence.StartOffset, EndOffset: occurrence.EndOffset,
+				},
+				Text: occurrence.SentenceText,
+			}, nil
+		}
+	}
+	return domain.StudySentence{}, errNotFound
 }
 
 // RelocateStudyMaterial names the occurrence a word's ready, current material

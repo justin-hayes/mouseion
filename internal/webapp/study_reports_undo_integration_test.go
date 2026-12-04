@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,6 +58,37 @@ func TestStudyUndoRestoresTheReportedWordAndItsCard(t *testing.T) {
 
 	// A second tap changes nothing and is not an error.
 	assert.Equal(t, http.StatusSeeOther, s.undo(report.ID).Code)
+}
+
+func TestStudyUndoRestoresTheMeaningRefreshTime(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
+	s.clock.Set(berlinTime(t, 25, 22, 0))
+	s.introduceAllGotIt()
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+	haus := s.word("haus")
+	original := s.material(haus.MaterialID)
+	s.provider.answerGloss(wholeSentence, "a house (gloss)")
+
+	newRun := s.republish(bookID, "")
+	s.changeSentenceAt(newRun, original.SentenceOrdinal+10, wholeSentence)
+	refreshed := s.waitForRefresh(haus.MaterialID)
+	require.NotZero(t, refreshed.MeaningRefreshedAt)
+	require.True(t, refreshed.MeaningChanged())
+
+	require.Equal(t, http.StatusSeeOther, s.report(refreshed, "unsuitable_context", "").Code)
+	report := s.unsuitableReports()[0]
+	stored, err := s.store.GetStudyReport(s.ctx, s.owner.ID, report.ID)
+	require.NoError(t, err)
+	assert.True(t, refreshed.MeaningRefreshedAt.Equal(stored.PreviousMeaningRefreshedAt), "the report saves the meaning-refresh time")
+	s.waitForNewMaterial("haus", refreshed.MaterialID)
+
+	require.Equal(t, http.StatusSeeOther, s.undo(report.ID).Code)
+	restored := s.word("haus")
+	assert.True(t, refreshed.MeaningRefreshedAt.Equal(restored.MeaningRefreshedAt), "Undo restores the meaning-refresh time")
+	assert.True(t, restored.MeaningChanged(), "the note is due again on the restored card")
+	assert.Contains(t, s.showWordCard(restored), `id="study-meaning-changed"`)
 }
 
 func TestStudyUndoIsRefusedOnceAnotherStudyActionFollowed(t *testing.T) {

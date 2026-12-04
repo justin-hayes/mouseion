@@ -35,6 +35,26 @@ func (h *postgresHarness) StudyOccurrenceLocator(owner string, ref domain.StudyO
 	return h.store.StudyOccurrenceLocator(h.ctx, owner, ref)
 }
 
+func (h *postgresHarness) StudyOccurrenceSentence(owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error) {
+	return h.store.StudyOccurrenceSentence(h.ctx, owner, ref)
+}
+
+func (h *postgresHarness) ReserveStudyRefresh(owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error) {
+	return h.store.ReserveStudyRefresh(h.ctx, owner, identity, refreshOf, ref)
+}
+
+func (h *postgresHarness) ListStudyRefreshes(owner, language string) ([]domain.StudyRefresh, error) {
+	return h.store.ListStudyRefreshes(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) DeleteStudyRefresh(owner, id string) error {
+	return h.store.DeleteStudyRefresh(h.ctx, owner, id)
+}
+
+func (h *postgresHarness) CompleteStudyRefreshes(owner, language string, now time.Time) error {
+	return h.store.CompleteStudyRefreshes(h.ctx, owner, language, now)
+}
+
 func (h *postgresHarness) RelocateStudyMaterial(owner, materialID string, ref domain.StudyOccurrenceRef) error {
 	return h.store.RelocateStudyMaterial(h.ctx, owner, materialID, ref)
 }

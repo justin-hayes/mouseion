@@ -34,6 +34,26 @@ func (h *contractHarness) StudyOccurrenceLocator(owner string, ref domain.StudyO
 	return h.store.StudyOccurrenceLocator(context.Background(), owner, ref)
 }
 
+func (h *contractHarness) StudyOccurrenceSentence(owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error) {
+	return h.store.StudyOccurrenceSentence(context.Background(), owner, ref)
+}
+
+func (h *contractHarness) ReserveStudyRefresh(owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error) {
+	return h.store.ReserveStudyRefresh(context.Background(), owner, identity, refreshOf, ref)
+}
+
+func (h *contractHarness) ListStudyRefreshes(owner, language string) ([]domain.StudyRefresh, error) {
+	return h.store.ListStudyRefreshes(context.Background(), owner, language)
+}
+
+func (h *contractHarness) DeleteStudyRefresh(owner, id string) error {
+	return h.store.DeleteStudyRefresh(context.Background(), owner, id)
+}
+
+func (h *contractHarness) CompleteStudyRefreshes(owner, language string, now time.Time) error {
+	return h.store.CompleteStudyRefreshes(context.Background(), owner, language, now)
+}
+
 func (h *contractHarness) RelocateStudyMaterial(owner, materialID string, ref domain.StudyOccurrenceRef) error {
 	return h.store.RelocateStudyMaterial(context.Background(), owner, materialID, ref)
 }

@@ -1132,6 +1132,7 @@ type StudyMaterial struct {
 	ItemKind string
 	// Idiom material: the sentence token ordinals the headword matched, in sentence order; empty for a word
 	MatchedTokenOrdinals []int
+	RefreshOfID          pgtype.UUID
 }
 
 type StudyProgress struct {
@@ -1162,7 +1163,8 @@ type StudyProgress struct {
 	LearnedEntryIds      []string
 	LearnedDictionaryPin string
 	// Study item kind: word keyed by lemma, UPOS and discriminator, idiom keyed by headword in canonical_lemma
-	ItemKind string
+	ItemKind           string
+	MeaningRefreshedAt pgtype.Timestamptz
 }
 
 type StudyReport struct {
@@ -1196,7 +1198,8 @@ type StudyReport struct {
 	PreviousLearnedEntryIds      []string
 	PreviousLearnedDictionaryPin pgtype.Text
 	// Study item kind: word keyed by lemma, UPOS and discriminator, idiom keyed by headword in canonical_lemma
-	ItemKind string
+	ItemKind                   string
+	PreviousMeaningRefreshedAt pgtype.Timestamptz
 }
 
 type StudyReviewLog struct {

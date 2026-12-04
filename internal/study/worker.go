@@ -23,7 +23,8 @@ const (
 )
 
 // MaterialStore is what the worker needs from the store.
-type MaterialStore interface {
+type MaterialStore interface { //nolint:interfacebloat // one seam over the reads and settles material preparation needs
+
 	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
 	ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error)
 	boostBookReader
@@ -39,6 +40,15 @@ type MaterialStore interface {
 	// reported as an unsuitable context for the word (ADR 0135 §3). They are
 	// never chosen again, whatever Analysis run they are now in.
 	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
+	// GetStudyPinnedOccurrence returns the occurrence a refresh was pinned to,
+	// in the Book's current analysis, with its sentence (ADR 0154). It is how a
+	// refresh is prepared from the same token instead of choosing a new
+	// Representative sentence.
+	GetStudyPinnedOccurrence(ctx context.Context, owner, language string, source domain.StudyOccurrenceRef) (domain.ConcordanceResultOccurrence, error)
+	// ListStudyEffectiveTokens returns a sentence's tokens with the learner's
+	// decisions applied, so an Idiom's refresh re-matches its words on the same
+	// tokens (ADR 0154 §7).
+	ListStudyEffectiveTokens(ctx context.Context, owner, book, run, corpus string, ordinals []int64) (map[int64][]analyzer.Token, error)
 	idiomSentenceStore
 }
 
@@ -122,12 +132,12 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 	if policy := cardpolicy.For(material.Language); policy.SourceEvidence {
 		return w.workSourceEvidence(ctx, owner, material, policy)
 	}
-	evidence, found, err := w.representativeSentence(ctx, owner, material.StudyItem)
+	evidence, seen, found, err := w.sentenceFor(ctx, owner, material)
 	if err != nil {
 		return err
 	}
 	if !found {
-		return w.unpreparable(ctx, owner, id, material.StudyItem, domain.StudyOmissionSentenceQuality)
+		return w.unpreparableFor(ctx, owner, material, seen, domain.StudyOmissionSentenceQuality, "")
 	}
 	meaning, err := w.Enricher.EnrichExternalContextual(ctx, enrichment.Candidate{
 		Language: material.Language, CanonicalLemma: material.CanonicalLemma, UPOS: material.UPOS,
@@ -141,7 +151,7 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 		return err
 	}
 	if !meaning.Resolved() || strings.TrimSpace(meaning.SentenceTranslation) == "" {
-		return w.unpreparable(ctx, owner, id, material.StudyItem, domain.StudyOmissionMeaning)
+		return w.unpreparableFor(ctx, owner, material, seen, domain.StudyOmissionMeaning, "")
 	}
 	return w.Store.RecordStudyMaterialReady(ctx, owner, id, domain.StudyMaterialReadyContent{
 		BookID: evidence.occurrence.BookID, AnalysisRunID: evidence.occurrence.AnalysisRunID, CorpusID: evidence.occurrence.CorpusID,
@@ -150,6 +160,85 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 		Gloss: meaning.Gloss, SentenceTranslation: meaning.SentenceTranslation,
 		SentenceTranslationTargets: meaning.SentenceTranslationTargets,
 	})
+}
+
+// sentenceFor finds the sentence a word's material is prepared from: the
+// Representative sentence for ordinary material, or the occurrence a refresh
+// was pinned to for a refresh (ADR 0154). seen is that occurrence when the
+// refresh was found, for the failure fingerprint.
+func (w *MaterialWorker) sentenceFor(ctx context.Context, owner string, material domain.StudyMaterial) (sentenceChoice, domain.ConcordanceResultOccurrence, bool, error) {
+	if material.IsRefresh() {
+		return w.pinnedSentence(ctx, owner, material)
+	}
+	choice, found, err := w.representativeSentence(ctx, owner, material.StudyItem)
+	return choice, domain.ConcordanceResultOccurrence{}, found, err
+}
+
+// pinnedSentence prepares a refresh from the occurrence it was pinned to, now
+// in its new sentence. It applies the same quality gate, named-entity veto,
+// speaker-label restrictions, retired-sentence rule and lexical identity as a
+// Representative sentence, but never looks for another occurrence.
+func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, material domain.StudyMaterial) (sentenceChoice, domain.ConcordanceResultOccurrence, bool, error) {
+	occurrence, err := w.Store.GetStudyPinnedOccurrence(ctx, owner, material.Language, material.Source())
+	if errors.Is(err, domain.ErrNotFound) {
+		return sentenceChoice{}, domain.ConcordanceResultOccurrence{}, false, nil
+	}
+	if err != nil {
+		return sentenceChoice{}, domain.ConcordanceResultOccurrence{}, false, err
+	}
+	if occurrence.Excluded || occurrence.StudyUnavailable || occurrence.SpeakerLabel ||
+		!domain.StudyOccurrenceIdentifies(material.StudyItem, occurrence.Excluded, occurrence.EffectiveLemma, occurrence.UPOS) {
+		return sentenceChoice{}, occurrence, false, nil
+	}
+	retired, err := w.Store.ListRetiredStudyOccurrencesOfWord(ctx, owner, material.StudyItem)
+	if err != nil {
+		return sentenceChoice{}, occurrence, false, err
+	}
+	if domain.RetiredStudyOccurrence(retired, occurrence.StudyRef()) {
+		return sentenceChoice{}, occurrence, false, nil
+	}
+	sentences, err := w.Store.ListCorpusSentences(ctx, owner, occurrence.CorpusID, []int64{occurrence.SentenceOrdinal})
+	if err != nil {
+		return sentenceChoice{}, occurrence, false, err
+	}
+	sentence, ok := sentences[occurrence.SentenceOrdinal]
+	if !ok || effectiveDiscriminator(occurrence, sentence) != material.LexicalDiscriminator {
+		return sentenceChoice{}, occurrence, false, nil
+	}
+	if targetInsideNamedEntity(sentence, occurrence) {
+		return sentenceChoice{}, occurrence, false, nil
+	}
+	quality := sentencequality.ScoreSentenceQuality(material.Language, occurrence.Surface, occurrence.BookStartOffset, sentence)
+	if !quality.Accepted {
+		return sentenceChoice{}, occurrence, false, nil
+	}
+	return sentenceChoice{
+		occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface,
+		quality: quality, form: fluencyFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations,
+	}, occurrence, true, nil
+}
+
+// unpreparableFor records a failed preparation. A refresh remembers the pinned
+// occurrence it saw, so planning does not try it again on the same evidence; a
+// new-word omission records the word's whole occurrence list.
+func (w *MaterialWorker) unpreparableFor(ctx context.Context, owner string, material domain.StudyMaterial, seen domain.ConcordanceResultOccurrence, reason, pin string) error {
+	if !material.IsRefresh() {
+		if reason == domain.StudyOmissionNoDictionaryEntry {
+			return w.unpreparableNoDictionaryEntry(ctx, owner, material.ID, material.StudyItem, pin)
+		}
+		return w.unpreparable(ctx, owner, material.ID, material.StudyItem, reason)
+	}
+	evidence := material.Source()
+	if seen.BookID != "" {
+		evidence = seen.StudyRef()
+	}
+	if err := w.Store.SetStudyMaterialEvidence(ctx, owner, material.ID, domain.StudyEvidenceFingerprint([]domain.StudyOccurrenceRef{evidence})); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	if reason == domain.StudyOmissionNoDictionaryEntry {
+		return w.Store.RecordStudyMaterialNoDictionaryEntry(ctx, owner, material.ID, pin)
+	}
+	return w.Store.RecordStudyMaterialUnpreparable(ctx, owner, material.ID, reason)
 }
 
 // unpreparable records the occurrences the attempt saw and then the omission.

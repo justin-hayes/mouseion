@@ -75,7 +75,7 @@ func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain
 		CreatedAt: record.CreatedAt.UTC(),
 	}
 	if record.Kind == domain.StudyReportUnsuitableContext {
-		report.PreviousMaterialID, report.PreviousCorrectedAt, report.PreviousLearnedMeaning = progress.MaterialID, progress.CorrectedAt, progress.LearnedMeaning
+		report.PreviousMaterialID, report.PreviousCorrectedAt, report.PreviousMeaningRefreshedAt, report.PreviousLearnedMeaning = progress.MaterialID, progress.CorrectedAt, progress.MeaningRefreshedAt, progress.LearnedMeaning
 		report.PreviousLearnedCitations = progress.LearnedCitations.Clone()
 	}
 	s.supersedeReportedLocked(record.Kind, material.ID)
@@ -125,13 +125,17 @@ func (s *Store) repeatedOrStaleReportLocked(owner string, progress *domain.Study
 // report: its reported material is replaced, so new material is prepared from
 // another context (ADR 0135 §3). The caller holds s.mu.
 func (s *Store) supersedeReportedLocked(kind domain.StudyReportKind, materialID string) {
-	if kind != domain.StudyReportUnsuitableContext {
-		return
-	}
 	if s.studySuperseded == nil {
 		s.studySuperseded = map[string]bool{}
 	}
-	s.studySuperseded[materialID] = true
+	if kind == domain.StudyReportUnsuitableContext {
+		s.studySuperseded[materialID] = true
+	}
+	for _, item := range s.studyMaterial {
+		if item.RefreshOfID == materialID && !s.studySuperseded[item.ID] {
+			s.studySuperseded[item.ID] = true
+		}
+	}
 }
 
 // repeatedStudyReportLocked finds the open report a new report would repeat: a
@@ -331,18 +335,89 @@ func (s *Store) contextReportedAtLocked(owner, progressID string) time.Time {
 	return latest
 }
 
-// withoutRetiredFluencyContextsLocked leaves out the contexts in a sentence the
-// learner retired as the word's context. The caller holds s.mu.
-func (s *Store) withoutRetiredFluencyContextsLocked(owner string, contexts []domain.FluencyContext) []domain.FluencyContext {
+// visibleFluencyContextsLocked leaves out the contexts in a sentence the
+// learner retired as the word's context, those whose sentence an Analysis
+// update changed, and agreeing contexts judged against an earlier Learned
+// meaning (ADR 0154 §6). An unchanged sentence moves the context onto the new
+// analysis. The caller holds s.mu.
+func (s *Store) visibleFluencyContextsLocked(owner string, contexts []domain.FluencyContext) []domain.FluencyContext {
 	kept := contexts[:0:0]
 	for _, item := range contexts {
 		retired := s.retiredLocked(owner, func(r domain.StudyReport) bool { return r.ProgressID == item.ProgressID })
 		ref := domain.StudyOccurrenceRef{BookID: item.BookID, AnalysisRunID: item.AnalysisRunID, CorpusID: item.CorpusID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal}
-		if !domain.RetiredStudyOccurrence(retired, ref) {
-			kept = append(kept, item)
+		if domain.RetiredStudyOccurrence(retired, ref) || s.fluencyContextMeaningStaleLocked(owner, item) {
+			continue
 		}
+		moved, action := s.fluencyContextSentenceActionLocked(owner, item)
+		switch action {
+		case domain.StudyRefreshRefresh:
+			continue
+		case domain.StudyRefreshRelocate:
+			s.relocateFluencyContextLocked(owner, item.ID, moved)
+			item.AnalysisRunID, item.CorpusID = moved.AnalysisRunID, moved.CorpusID
+			item.SentenceOrdinal, item.TokenOrdinal = moved.SentenceOrdinal, moved.TokenOrdinal
+		case domain.StudyRefreshNone:
+		}
+		kept = append(kept, item)
 	}
 	return kept
+}
+
+// fluencyContextMeaningStaleLocked reports whether an agreeing context's
+// agreement was judged against a Learned meaning a refresh has since replaced.
+// The caller holds s.mu.
+func (s *Store) fluencyContextMeaningStaleLocked(owner string, item domain.FluencyContext) bool {
+	if item.Agreement != domain.FluencyAgrees {
+		return false
+	}
+	progress := s.progressByIDLocked(owner, item.ProgressID)
+	return progress != nil && !progress.MeaningRefreshedAt.IsZero() && item.CreatedAt.Before(progress.MeaningRefreshedAt)
+}
+
+// fluencyContextSentenceActionLocked reports what the Book's current analysis
+// leaves the context needing. The caller holds s.mu.
+func (s *Store) fluencyContextSentenceActionLocked(owner string, item domain.FluencyContext) (domain.StudyOccurrenceRef, domain.StudyRefreshAction) {
+	ref := domain.StudyOccurrenceRef{BookID: item.BookID, AnalysisRunID: item.AnalysisRunID, CorpusID: item.CorpusID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal}
+	located, err := s.studyLocatorLocked(owner, ref)
+	if err != nil {
+		return domain.StudyOccurrenceRef{}, domain.StudyRefreshNone
+	}
+	current, err := s.studyOccurrenceSentenceLocked(owner, located)
+	if err != nil {
+		return domain.StudyOccurrenceRef{}, domain.StudyRefreshNone
+	}
+	return domain.ReviewStudySentence(domain.StudySentenceEvidence{
+		Source: located, Current: current.Occurrence, Sentence: item.Sentence, CurrentSentence: current.Text,
+	})
+}
+
+// relocateFluencyContextLocked names the occurrence a context's unchanged
+// sentence now comes from. A target occurrence the word already has a context
+// for keeps the earlier row. The caller holds s.mu.
+func (s *Store) relocateFluencyContextLocked(owner, id string, ref domain.StudyOccurrenceRef) {
+	index := -1
+	for i := range s.studyFluencyContexts {
+		if s.studyFluencyContexts[i].OwnerID == owner && s.studyFluencyContexts[i].ID == id {
+			index = i
+			break
+		}
+	}
+	if index < 0 {
+		return
+	}
+	target := &s.studyFluencyContexts[index]
+	for i := range s.studyFluencyContexts {
+		item := &s.studyFluencyContexts[i]
+		if i == index || item.OwnerID != owner || item.ProgressID != target.ProgressID {
+			continue
+		}
+		if item.AnalysisRunID == ref.AnalysisRunID && item.CorpusID == ref.CorpusID &&
+			item.SentenceOrdinal == ref.SentenceOrdinal && item.TokenOrdinal == ref.TokenOrdinal {
+			return
+		}
+	}
+	target.AnalysisRunID, target.CorpusID = ref.AnalysisRunID, ref.CorpusID
+	target.SentenceOrdinal, target.TokenOrdinal = ref.SentenceOrdinal, ref.TokenOrdinal
 }
 
 func (s *Store) openReportIndexLocked(owner, id string) int {
@@ -449,7 +524,7 @@ func (s *Store) UndoStudyReport(_ context.Context, owner, id string, now time.Ti
 		}
 	}
 	delete(s.studySuperseded, report.PreviousMaterialID)
-	progress.MaterialID, progress.LearnedMeaning, progress.CorrectedAt = report.PreviousMaterialID, report.PreviousLearnedMeaning, report.PreviousCorrectedAt
+	progress.MaterialID, progress.LearnedMeaning, progress.CorrectedAt, progress.MeaningRefreshedAt = report.PreviousMaterialID, report.PreviousLearnedMeaning, report.PreviousCorrectedAt, report.PreviousMeaningRefreshedAt
 	progress.LearnedCitations = report.PreviousLearnedCitations.Clone()
 	if progress.WithdrawnReason == domain.StudyWithdrawnNoSuitableContext {
 		progress.Withdrawn = false
