@@ -1,0 +1,151 @@
+package domain
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+func evidenceDay(day int) time.Time {
+	return time.Date(2026, 11, day, 9, 0, 0, 0, time.UTC)
+}
+
+func evidenceReview(at time.Time, days int64) StudyEvidenceReview {
+	return StudyEvidenceReview{At: at, After: StudyMemory{State: StudyStateReview, ScheduledDays: days}}
+}
+
+func TestStudyEvidenceStateAtTheMoment(t *testing.T) {
+	t.Parallel()
+	learning := evidenceReview(evidenceDay(20), 5)
+	crossed := evidenceReview(evidenceDay(21), FluencyMaturityDays)
+	lapsed := evidenceReview(evidenceDay(22), 2)
+	lapsed.After.State = StudyStateRelearning
+
+	cases := map[string]struct {
+		history StudyEvidenceHistory
+		at      time.Time
+		want    StudyEvidenceState
+	}{
+		"no history":                            {StudyEvidenceHistory{}, evidenceDay(25), StudyEvidenceNotInStudy},
+		"before the first review":               {StudyEvidenceHistory{Reviews: []StudyEvidenceReview{learning}}, evidenceDay(19), StudyEvidenceNotInStudy},
+		"on the first review":                   {StudyEvidenceHistory{Reviews: []StudyEvidenceReview{learning}}, evidenceDay(20), StudyEvidenceInStudy},
+		"during learning":                       {StudyEvidenceHistory{Reviews: []StudyEvidenceReview{learning}}, evidenceDay(20).Add(time.Hour), StudyEvidenceInStudy},
+		"crossing the mature interval":          {StudyEvidenceHistory{Reviews: []StudyEvidenceReview{learning, crossed}}, evidenceDay(21), StudyEvidenceMature},
+		"a review below 21 ends maturity":       {StudyEvidenceHistory{Reviews: []StudyEvidenceReview{crossed, evidenceReview(evidenceDay(21).Add(time.Hour), 20)}}, evidenceDay(22), StudyEvidenceInStudy},
+		"a lapse into relearning ends maturity": {StudyEvidenceHistory{Reviews: []StudyEvidenceReview{crossed, lapsed}}, evidenceDay(22), StudyEvidenceInStudy},
+		"Already known makes it mature at once": {StudyEvidenceHistory{AlreadyKnown: []StudyEvidenceAlreadyKnown{{At: evidenceDay(20)}}}, evidenceDay(20), StudyEvidenceMature},
+		"a later lapse ends Already-known maturity": {StudyEvidenceHistory{
+			AlreadyKnown: []StudyEvidenceAlreadyKnown{{At: evidenceDay(20)}},
+			Reviews:      []StudyEvidenceReview{lapsed},
+		}, evidenceDay(23), StudyEvidenceInStudy},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, tc.history.StateAt(tc.at))
+		})
+	}
+}
+
+func TestStudyEvidenceFormShownBeforeTheMoment(t *testing.T) {
+	t.Parallel()
+	haus := WordItem("de", "haus", "NOUN", "")
+	buch := WordItem("de", "buch", "NOUN", "")
+	forms := StudyEvidenceForms{}
+	forms.Add(haus, "Haus", evidenceDay(20))
+	forms.Add(haus, "Bücher", evidenceDay(22))
+	evidence := StudyEvidenceFacts{Forms: forms}
+
+	t.Run("a form shown before the moment matches case-folded", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, evidence.At(haus, evidenceDay(21), "haus").FormShown)
+		require.True(t, evidence.At(haus, evidenceDay(21), " HAUS ").FormShown)
+	})
+	t.Run("a form shown after the moment does not count", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, evidence.At(haus, evidenceDay(19), "haus").FormShown)
+	})
+	t.Run("a form shown at the moment counts", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, evidence.At(haus, evidenceDay(22), "Bücher").FormShown)
+		require.True(t, evidence.At(haus, evidenceDay(23), "Bücher").FormShown)
+	})
+	t.Run("another form of the same word does not count", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, evidence.At(haus, evidenceDay(21), "Hund").FormShown)
+	})
+	t.Run("an event without a written form is not a shown form", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, evidence.At(haus, evidenceDay(21), "").FormShown)
+	})
+	t.Run("a form shown for another word does not count", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, evidence.At(buch, evidenceDay(21), "Haus").FormShown,
+			"the shown forms belong to the word whose material displayed them")
+	})
+}
+
+func TestStudyEvidenceFormShownFoldsGreekFinalSigma(t *testing.T) {
+	t.Parallel()
+	logos := WordItem("el", "λόγος", "NOUN", "")
+	forms := StudyEvidenceForms{}
+	// Material written in capitals displays "ΛΌΓΟΣ", which lowercases to a
+	// medial sigma; the learner's reading event meets the final sigma.
+	forms.Add(logos, "ΛΌΓΟΣ", evidenceDay(20))
+	evidence := StudyEvidenceFacts{Forms: forms}
+
+	require.True(t, evidence.At(logos, evidenceDay(21), "λόγος").FormShown,
+		"a final sigma and a medial sigma are the same written form")
+	require.True(t, evidence.At(logos, evidenceDay(21), "ΛΌΓΟΣ").FormShown)
+	require.False(t, evidence.At(logos, evidenceDay(19), "λόγος").FormShown)
+}
+
+func TestStudyEvidenceTalliesEachEventInItsRowAtTheMoment(t *testing.T) {
+	t.Parallel()
+	haus := WordItem("de", "haus", "NOUN", "")
+	buch := WordItem("de", "buch", "NOUN", "")
+	evidence := StudyEvidenceFacts{
+		Events: []StudyEvidenceEvent{
+			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(19), Surface: "Haus"},
+			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(19), Surface: "Haus"},
+			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(22), Surface: "Haus"},
+			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(22), Surface: " Haus "},
+			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(22), Surface: "Hause"},
+			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(22)},
+			{Identity: buch, Kind: StudyEvidenceLookup, At: evidenceDay(20), Surface: "Buch"},
+		},
+		Histories: map[StudyItem]StudyEvidenceHistory{
+			haus: {AlreadyKnown: []StudyEvidenceAlreadyKnown{{At: evidenceDay(20)}}},
+			buch: {Reviews: []StudyEvidenceReview{evidenceReview(evidenceDay(20), 5)}},
+		},
+		Forms: StudyEvidenceForms{haus: {"haus": evidenceDay(20)}},
+	}
+
+	require.True(t, evidence.HasData())
+	got := evidence.Tallies()
+	require.Equal(t, map[StudyEvidenceRow]StudyEvidenceTally{
+		StudyEvidenceRowNotInStudy:     {Encounters: 1, Lookups: 1},
+		StudyEvidenceRowInStudy:        {Lookups: 1},
+		StudyEvidenceRowMatureShown:    {Encounters: 1, Lookups: 1},
+		StudyEvidenceRowMatureNotShown: {Encounters: 2},
+	}, got)
+	require.Equal(t, int64(3), got[StudyEvidenceRowMatureShown].Encounters+got[StudyEvidenceRowMatureNotShown].Encounters,
+		"the two Mature rows sum to the former Mature row")
+	require.Equal(t, int64(1), got[StudyEvidenceRowMatureShown].Lookups+got[StudyEvidenceRowMatureNotShown].Lookups)
+}
+
+func TestStudyEvidenceRowsListTheTableInItsOrder(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, []StudyEvidenceRow{
+		StudyEvidenceRowNotInStudy,
+		StudyEvidenceRowInStudy,
+		StudyEvidenceRowMatureShown,
+		StudyEvidenceRowMatureNotShown,
+	}, StudyEvidenceRows())
+}
+
+func TestStudyEvidenceWithoutEventsHasNoData(t *testing.T) {
+	t.Parallel()
+	require.False(t, StudyEvidenceFacts{}.HasData())
+}

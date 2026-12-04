@@ -68,7 +68,7 @@ func (h *postgresHarness) GetBookDetailWithChapter(owner, bookID string) (domain
 }
 
 func (h *postgresHarness) ResolvePositionAnchors(owner, bookID string) error {
-	return persistence.ResolveBookPositionAnchors(h.ctx, h.store.Pool(), owner, bookID, time.Now(), epub.PlacePosition)
+	return persistence.ResolveBookPositionAnchorsWithPlanning(h.ctx, h.store.Pool(), owner, bookID, time.Now(), epub.PlacePosition, nil)
 }
 
 func (h *postgresHarness) PositionAnchorCount(owner, bookID string) (int, error) {

@@ -180,6 +180,23 @@ func (s *PostgresStore) EndStudyBoost(ctx context.Context, owner, language, boos
 	return nil
 }
 
+// StudyBoostItems lists the items on the language's active Boosts, done ones
+// included, in Boost order. A card introduced from a Boost shows no New-word
+// reason even once the item is in study and no longer remaining.
+func (s *PostgresStore) StudyBoostItems(ctx context.Context, owner, language string) ([]domain.StudyItem, error) {
+	statuses, err := s.listStudyBoostStatuses(ctx, sqlcgen.ListStudyBoostItemStatusesParams{Owner: owner, Language: pgtype.Text{String: language, Valid: true}})
+	if err != nil {
+		return nil, err
+	}
+	var items []domain.StudyItem
+	for _, status := range statuses {
+		for _, item := range status.Items {
+			items = append(items, item.StudyItem)
+		}
+	}
+	return items, nil
+}
+
 // listActiveStudyBoosts returns the language's Boosts as the stream takes them,
 // the most recent first, each as its remaining items in rank order. A complete
 // Boost contributes nothing.

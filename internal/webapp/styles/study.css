@@ -1138,7 +1138,8 @@ button.study-overview__option[aria-pressed="true"] {
   gap: var(--space-3) var(--space-4);
 }
 
-.study-overview__reported {
+.study-overview__reported,
+.study-overview__evidence {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
@@ -1276,4 +1277,11 @@ button.study-overview__option[aria-pressed="true"] {
   .study-overview__order > * {
     flex: 1 1 0;
   }
+}
+
+/* Study evidence: Lookups per 100 Encounters by the word's state when met. The
+   table itself is the shared ResponsiveTable, so only its numbers align here. */
+.study-evidence__number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }

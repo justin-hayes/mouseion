@@ -6963,7 +6963,7 @@
     justify-content: space-between;
     gap: var(--space-3) var(--space-4);
   }
-  .study-overview__reported {
+  .study-overview__reported, .study-overview__evidence {
     display: inline-flex;
     min-height: 44px;
     align-items: center;
@@ -7069,6 +7069,10 @@
     .study-overview__order > * {
       flex: 1 1 0;
     }
+  }
+  .study-evidence__number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 }
 @layer components {

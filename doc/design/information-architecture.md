@@ -148,7 +148,9 @@ priority order, with its reviews due, New-word batches left, Study status
 (Acquiring, Maintaining, Paused), Continue, Reported words and Move up/down,
 and **Start all** for a Study run. **Today** (`/{language}/study`) holds the
 Study session, the New-word offer, Fluency, Boosts and the Study status lines.
-**Reported words** lists words held by Wrong-word reports.
+**Reported words** lists words held by Wrong-word reports. **Study evidence**
+(`/{language}/study/evidence`) shows Lookups per 100 Encounters by the word's
+Study state when the learner met it.
 
 ### Corpus
 
@@ -231,6 +233,7 @@ Study (/study)
     Today and the Study session (/{language}/study)
     Reported words (/{language}/study/reports)
         remediation (/study/reports/{id}/remediation)
+    Study evidence (/{language}/study/evidence)
 
 Corpus (/{language}/corpus)
     Concordance (/{language}/corpus/concordance)
@@ -255,13 +258,14 @@ picker submits to `/study-language`, which redirects to the chosen page.
 
 ### Per-language addresses
 
-Today, Study reports and the Corpus pages live under a language prefix
-(`/de/study`, `/de/corpus`). Their unprefixed forms redirect to the prefixed
-form in the query's valid `?language=`, else the Last study language. Reading is
-one page at `/reading`; its former per-language addresses are compatibility
-redirects whose prefix becomes the language filter. The unprefixed `/study` is
-the Study overview, not a redirect. Book detail, Activity, Devices & sync, the
-Catalog and Reading are not per-language pages and show no picker.
+Today, Study reports, Study evidence and the Corpus pages live under a
+language prefix (`/de/study`, `/de/study/evidence`, `/de/corpus`). Their
+unprefixed forms redirect to the prefixed form in the query's valid
+`?language=`, else the Last study language. Reading is one page at `/reading`;
+its former per-language addresses are compatibility redirects whose prefix
+becomes the language filter. The unprefixed `/study` is the Study overview, not
+a redirect. Book detail, Activity, Devices & sync, the Catalog and Reading are
+not per-language pages and show no picker.
 
 The picker is a native `select` in a GET form. It lists the study languages by
 English name, marks a language with Study progress but no Book "(no books)" and a

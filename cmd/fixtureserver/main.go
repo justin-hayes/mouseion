@@ -53,6 +53,7 @@ func main() {
 	seedBookReadSpans(store)
 	seedBookReadingShare(store)
 	seedBookEncounters(store)
+	seedStudyEvidence(store)
 	seedDeviceCompletion(store)
 	seedReadSpanDevices(store, deviceStore)
 	seedSeenDevices(deviceStore)

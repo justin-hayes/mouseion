@@ -94,6 +94,13 @@ func (s *PostgresStore) GetStudyStreamAmong(ctx context.Context, owner, language
 	// A Boosted word that is not ready keeps its turn in the order, so its
 	// candidate is read too; the batch passes over a word with no material.
 	stream := domain.StudyStream{Boosts: boosts}
+	// The reading signals stay language-wide even though only some candidates
+	// are read, so a tier's counts are the same as on the full stream.
+	signals, err := s.StudyReadingSignals(ctx, owner, language)
+	if err != nil {
+		return domain.StudyStream{}, err
+	}
+	stream.Signals = signals
 	candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, append(slices.Clone(identities), stream.BoostedItems()...))
 	if err != nil {
 		return domain.StudyStream{}, err
@@ -102,17 +109,22 @@ func (s *PostgresStore) GetStudyStreamAmong(ctx context.Context, owner, language
 	return stream, nil
 }
 
-// studyStream pairs the candidates just read with the active Boosts, the one
-// place a stream's ordering input is assembled.
+// studyStream pairs the candidates just read with the active Boosts and the
+// reading signals, the one place a stream's ordering input is assembled.
 func (s *PostgresStore) studyStream(ctx context.Context, owner, language string, candidates []domain.StudyCandidate, err error) (domain.StudyStream, error) {
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
-	boosts, err := s.listActiveStudyBoosts(ctx, owner, canonicalization.NormalizeLanguage(language))
+	language = canonicalization.NormalizeLanguage(language)
+	boosts, err := s.listActiveStudyBoosts(ctx, owner, language)
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
-	return domain.StudyStream{Candidates: candidates, Boosts: boosts}, nil
+	signals, err := s.StudyReadingSignals(ctx, owner, language)
+	if err != nil {
+		return domain.StudyStream{}, err
+	}
+	return domain.StudyStream{Candidates: candidates, Boosts: boosts, Signals: signals}, nil
 }
 
 // ListCurrentStudyMaterial returns every word's current Study material in the

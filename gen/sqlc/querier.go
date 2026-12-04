@@ -902,6 +902,50 @@ type Querier interface {
 	// or discriminator it did not ask for may come back with its lemma.
 	ListStudyCandidates(ctx context.Context, arg ListStudyCandidatesParams) ([]ListStudyCandidatesRow, error)
 	ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsParams) ([]StudyDiscard, error)
+	// Every Already-known answer of the learner's words in the study language, with
+	// the word's identity and the target surface of the material it answered.
+	ListStudyEvidenceAlreadyKnown(ctx context.Context, arg ListStudyEvidenceAlreadyKnownParams) ([]ListStudyEvidenceAlreadyKnownRow, error)
+	// The current analysis of each Book the evidence page reads. The page filters
+	// its big token read by these runs instead of joining the current-analysis
+	// view per token, which measured hundreds of milliseconds on months of
+	// reading.
+	ListStudyEvidenceAnalyses(ctx context.Context, arg ListStudyEvidenceAnalysesParams) ([]ListStudyEvidenceAnalysesRow, error)
+	// The learner's Lemma corrections and Occurrence exclusions in the current
+	// analyses of the Books the evidence page reads. The page applies them in Go,
+	// including the rule that a decision on a shared span applies to its first
+	// word only (ADR 0150).
+	ListStudyEvidenceCorrections(ctx context.Context, arg ListStudyEvidenceCorrectionsParams) ([]ListStudyEvidenceCorrectionsRow, error)
+	// Every form a responded Fluency context showed the learner, with the word whose
+	// context showed it and when the learner answered it. The context's written form
+	// is its Form surface, falling back to its target word when the form was not
+	// recorded. A form belongs to the word whose material displayed it.
+	ListStudyEvidenceFluencyForms(ctx context.Context, arg ListStudyEvidenceFluencyFormsParams) ([]ListStudyEvidenceFluencyFormsRow, error)
+	// The occurrences in the units whose placed Read spans the evidence page
+	// derives Encounters from, with the analyzer's facts. The page reads each such
+	// unit once and filters the exact placed pieces in Go: joining every token to
+	// the placement range multiplies the text by the number of spans read over it,
+	// which the scale fixture showed to be minutes. Lemma corrections and person
+	// entities are read as small sets (ListStudyEvidenceCorrections and
+	// ListStudyEvidencePersonEntities) and applied in Go: a correlated EXISTS per
+	// token also measured hundreds of milliseconds on months of reading.
+	ListStudyEvidenceOccurrences(ctx context.Context, arg ListStudyEvidenceOccurrencesParams) ([]ListStudyEvidenceOccurrencesRow, error)
+	// The person entities of the Books' current analyses, which are not vocabulary
+	// evidence unless the learner corrects them (ADR 0148). The page marks their
+	// tokens in Go.
+	ListStudyEvidencePersonEntities(ctx context.Context, arg ListStudyEvidencePersonEntitiesParams) ([]ListStudyEvidencePersonEntitiesRow, error)
+	// The Books that have a linked Read span in their current analysis, so the
+	// evidence page only reads Books the learner has actually read. The token read
+	// keeps the study language's tokens. The Encounter derivation still runs per
+	// Book.
+	ListStudyEvidenceReadBooks(ctx context.Context, owner string) ([]string, error)
+	// Study evidence (#3272, spec #3261): the language-wide facts the evidence page
+	// rebuilds on every read. Nothing here is stored; each query joins the append-
+	// only history to the material or context that was displayed.
+	// Every graded review of the learner's words in the study language, with the
+	// word's identity, the scheduling state it left and the target surface of the
+	// material that displayed it. Superseded material is included: it is kept for
+	// exactly this history.
+	ListStudyEvidenceReviews(ctx context.Context, arg ListStudyEvidenceReviewsParams) ([]ListStudyEvidenceReviewsRow, error)
 	// Every stored context of the owner's words in the study language (or of one
 	// word when progress is not empty), with the token it was stored from, the same
 	// token in the Book's current analysis found by its locator, the sentence
@@ -963,6 +1007,17 @@ type Querier interface {
 	// The languages the learner has Study progress in, whether or not a Book of the
 	// language is still in My Books.
 	ListStudyProgressLanguages(ctx context.Context, ownerID string) ([]ListStudyProgressLanguagesRow, error)
+	// Reading-driven new words (spec #3261): where a Started Book's Reading
+	// position is in reading order, and the word tokens after it.
+	// For each asked-for Book: where its upcoming text starts in reading order. The
+	// latest progress_sync report whose anchor is placed in the Book's current
+	// analysis decides: a sentence-precision anchor starts at the anchored sentence,
+	// a unit-precision one at the unit's start, and a Book with no placed anchor at
+	// all starts at its beginning. A newer report whose anchor is not placed yet is
+	// skipped, so it cannot make the whole Book look unread. Only a Book with a
+	// current completed analysis and ready Browse counts contributes. The unread
+	// part starts at the same offset (there is no horizon on it).
+	ListStudyReadingStarts(ctx context.Context, arg ListStudyReadingStartsParams) ([]ListStudyReadingStartsRow, error)
 	// The in-flight replacements of a word's Study material: pending or
 	// unpreparable records that point at the material they refresh. A ready one is
 	// waiting for completion; a completed one has cleared the reference and is the
@@ -984,6 +1039,23 @@ type Querier interface {
 	// the current snapshot. The effective lemma, Occurrence exclusion and part of
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
+	// One keyset page of a Book's current-analysis tokens at or after its
+	// reading-order start, in reading order, with the analyzer's facts and the
+	// learner's decision. The store reads pages per Book and stops once the
+	// horizon's word tokens are counted, so it never reads the unread rest of a
+	// Book (spec #3261, Further Notes). The keyset is the sentence and token
+	// ordinal; sentence ordinals are assigned in reading order, so this matches the
+	// Book-absolute offset order. The effective identity, corrections, exclusions,
+	// person entities and speaker labels are applied in Go, as the word list
+	// applies them. The correction applies to the first word of a shared span only
+	// (ADR 0150). The offset is Book-absolute: the unit's start plus the token's
+	// offset in the unit.
+	//
+	// A person entity is expanded once, from the Book's analysis, and joined
+	// set-based instead of a per-token subquery. The section of a unit before the
+	// reading start is skipped by sentence ordinal, so the page never begins in
+	// already-read text.
+	ListStudyUpcomingOccurrencePage(ctx context.Context, arg ListStudyUpcomingOccurrencePageParams) ([]ListStudyUpcomingOccurrencePageRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
 	// The stored backfill Finished reports for one owner's digest that the server
 	// has not applied yet, for applying when the digest links. A report applied at

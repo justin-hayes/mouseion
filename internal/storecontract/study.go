@@ -38,7 +38,7 @@ func studyScenarios() []Scenario {
 			}})
 			candidates, err := h.Study().ListStudyCandidates(owner, Language)
 			require.NoError(t, err)
-			ordered := domain.OrderStudyStream(candidates, nil)
+			ordered := domain.OrderStudyStream(candidates, nil, domain.StudyReadingSignals{}).Candidates
 			require.Len(t, ordered, 2)
 			assert.Equal(t, studyNoun("hund"), ordered[0].StudyItem, "frequency across the Books in Reading decides; the reading bucket orders nothing")
 			assert.EqualValues(t, 3, ordered[1].Occurrences, "occurrences count across analyzed Books")
@@ -496,7 +496,7 @@ func studyStreamScenario() Scenario {
 		stream, err := h.Study().GetStudyStream(owner, Language)
 		require.NoError(t, err)
 		require.ElementsMatch(t, all, stream.Candidates)
-		require.Equal(t, domain.OrderStudyStream(all, stream.Boosts), stream.Ordered(nil),
+		require.Equal(t, domain.OrderStudyStream(all, stream.Boosts, stream.Signals).Candidates, stream.Ordered(nil),
 			"the stream orders its candidates by its own Boosts")
 
 		wanted := []domain.StudyItem{studyNoun("haus"), studyNoun("katze"), studyNoun("nope")}
@@ -669,7 +669,7 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 	}
 	assert.Equal(t, map[string]int64{"haus": 7, "katze": 11}, amongCounts, "Among returns the same counts as the full list")
 
-	ordered := domain.OrderStudyStream(candidates, nil)
+	ordered := domain.OrderStudyStream(candidates, nil, domain.StudyReadingSignals{}).Candidates
 	require.Len(t, ordered, 3)
 	assert.Equal(t, []string{"katze", "haus", "hund"}, []string{ordered[0].CanonicalLemma, ordered[1].CanonicalLemma, ordered[2].CanonicalLemma},
 		"the frequency over every Book in Reading decides, including a Read Book's occurrences")

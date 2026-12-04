@@ -504,6 +504,7 @@ SELECT DISTINCT ON (m.id) m.id::text AS material_id,
        cs.unit_id AS current_unit_id,
        ct.start_offset::bigint AS current_start_offset,
        ct.end_offset::bigint AS current_end_offset,
+       (csu.start_offset + ct.start_offset)::bigint AS current_book_start_offset,
        cs.sentence_text AS current_sentence_text,
        COALESCE(d.canonical_lemma, ct.canonical_lemma) AS effective_lemma,
        ct.upos AS upos,
@@ -516,6 +517,9 @@ SELECT DISTINCT ON (m.id) m.id::text AS material_id,
   JOIN current_analysis_identity ca ON ca.owner_id = m.owner_id AND ca.book_id = m.book_id
   JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
    AND cs.corpus_id = ca.corpus_id AND cs.unit_id = ss.unit_id
+  JOIN source_material_units csu ON csu.owner_id = ca.owner_id
+   AND csu.source_material_id = ca.source_material_id AND csu.snapshot_id = ca.snapshot_id
+   AND csu.unit_id = cs.unit_id
   JOIN corpus_tokens ct ON ct.owner_id = cs.owner_id AND ct.analysis_run_id = cs.analysis_run_id
    AND ct.corpus_id = cs.corpus_id AND ct.sentence_ordinal = cs.sentence_ordinal
    AND ct.start_offset = st.start_offset AND ct.end_offset = st.end_offset
@@ -554,6 +558,7 @@ type ListStudyMaterialCurrentSentencesRow struct {
 	CurrentUnitID          string
 	CurrentStartOffset     int64
 	CurrentEndOffset       int64
+	CurrentBookStartOffset int64
 	CurrentSentenceText    string
 	EffectiveLemma         string
 	Upos                   string
@@ -594,6 +599,7 @@ func (q *Queries) ListStudyMaterialCurrentSentences(ctx context.Context, arg Lis
 			&i.CurrentUnitID,
 			&i.CurrentStartOffset,
 			&i.CurrentEndOffset,
+			&i.CurrentBookStartOffset,
 			&i.CurrentSentenceText,
 			&i.EffectiveLemma,
 			&i.Upos,

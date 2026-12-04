@@ -29,12 +29,15 @@ type lookupResolutionHit struct {
 // running it again changes nothing. When the Book's analysis changes while it
 // runs, it stores nothing: the new analysis queues its own run.
 func (s *PostgresStore) ResolveBookLookups(ctx context.Context, owner, bookID string) error {
-	return ResolveBookLookups(ctx, s.pool, owner, bookID)
+	return ResolveBookLookupsWithPlanning(ctx, s.pool, owner, bookID, nil)
 }
 
-// ResolveBookLookups is PostgresStore.ResolveBookLookups over a pool, for the
-// River worker that holds only the pool.
-func ResolveBookLookups(ctx context.Context, pool *pgxpool.Pool, owner, bookID string) error {
+// ResolveBookLookupsWithPlanning is ResolveBookLookups and, in the same
+// transaction after the resolutions are stored, queues Study planning for the
+// Book's language when enqueue is not nil. The plan is therefore always inserted
+// after the Lookups it must count, and a crash cannot leave the resolutions
+// stored with no plan.
+func ResolveBookLookupsWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		current, hasAnalysis, err := currentAnalysisForLookups(ctx, q, owner, bookID)
@@ -58,7 +61,7 @@ func ResolveBookLookups(ctx context.Context, pool *pgxpool.Pool, owner, bookID s
 				return fmt.Errorf("store a Lookup resolution: %w", err)
 			}
 		}
-		return nil
+		return queueBookStudyPlanningTx(ctx, tx, owner, bookID, enqueue)
 	})
 }
 

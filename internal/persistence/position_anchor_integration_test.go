@@ -202,7 +202,7 @@ func TestPluginRegistrationOfADigestNeverPushedQueuesNothing(t *testing.T) {
 func TestAConfirmedLinkThatFailsToQueueTheAnchoringIsNotStored(t *testing.T) {
 	t.Parallel()
 	f := pushedBeforeLinked(t)
-	f.h.store.SetPositionAnchorEnqueuer(func(context.Context, pgx.Tx, string, string) error { return errors.New("queue down") })
+	f.h.store.SetPositionAnchorEnqueuer(func(context.Context, pgx.Tx, string, string, bool) error { return errors.New("queue down") })
 
 	require.Error(t, f.h.store.LinkUnlinkedDocument(f.h.ctx, f.owner, anchorDigest, f.book))
 
@@ -253,7 +253,7 @@ func TestAnchoringIsIdempotentAndRetrySafe(t *testing.T) {
 func TestAPushThatFailsToQueueTheAnchoringIsNotStored(t *testing.T) {
 	t.Parallel()
 	f := newAnchorFixture(t)
-	f.h.store.SetPositionAnchorEnqueuer(func(context.Context, pgx.Tx, string, string) error { return errors.New("queue down") })
+	f.h.store.SetPositionAnchorEnqueuer(func(context.Context, pgx.Tx, string, string, bool) error { return errors.New("queue down") })
 
 	require.Error(t, f.h.store.RecordKosyncPush(f.h.ctx, f.owner, f.device, domain.KosyncPush{Document: anchorDigest, Progress: anchorStop, Percentage: 0.4, Device: "Palma", DeviceID: "palma-1"}, f.at))
 

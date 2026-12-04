@@ -18,9 +18,13 @@ import (
 func TestPageHeadingsNameACalibrePushedLanguageInEnglish(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	book := s.seedBookIn("fr", "maison", testutil.CorpusWord{Lemma: "maison", UPOS: "NOUN", Occurrences: 1})
+	book := s.seedBookIn("fr", "maison",
+		testutil.CorpusWord{Lemma: "maison", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "jardin", UPOS: "NOUN", Occurrences: 1})
 	// A started Book hides Reading's onboarding, which replaces its masthead.
-	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, book.ID)
+	// Its Reading position sits at the second sentence, so "maison" is prepared
+	// from text already read and "jardin" waits (spec #3261).
+	s.seedCurrentReadingPosition(t, book, 1)
 
 	languages, err := s.store.ListStudyLanguages(s.ctx, s.owner.ID)
 	require.NoError(t, err)

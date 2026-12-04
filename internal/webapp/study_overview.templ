@@ -129,6 +129,7 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 				</div>
 				<div class="study-overview__more-actions">
 					<a class="study-overview__reported" href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, row.Language)) } aria-label={ "Reported words in " + row.Label }>Reported words</a>
+					<a class="study-overview__evidence" href={ templ.SafeURL(studyLanguagePath(pageKindStudyEvidence, row.Language)) } aria-label={ "Study evidence for " + row.Label }>Study evidence</a>
 					if row.CanMoveUp || row.CanMoveDown {
 						<form class="study-overview__order" method="post" action="/study/priority" role="group" aria-label={ row.Label + " Study priority" }>
 							<input type="hidden" name="csrf_token" value={ csrf }/>

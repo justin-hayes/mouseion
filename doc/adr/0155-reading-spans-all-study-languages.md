@@ -1,6 +1,6 @@
 # ADR 0155: Reading spans all study languages
 
-Status: **Accepted; implemented (#3250)** · Date: 2026-12-04 ·
+Status: **Accepted; implemented (#3250); §2 amended by ADR 0156** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Amends [ADR 0131](0131-the-url-carries-the-study-language.md) for Reading only
@@ -95,3 +95,10 @@ Device.
 - [ADR 0141: Boosts order new words; the Current reading is a focus](0141-boosts-order-new-words-the-current-reading-is-a-focus.md)
 - [ADR 0151: A Reading position comes only from Devices](0151-a-reading-position-comes-only-from-devices.md)
 - [ADR 0153: Book reading state is a projection of learner assertions and Device signals](0153-book-reading-state-is-a-projection.md)
+
+## Amendment (2026-12-04)
+
+[ADR 0156](0156-reading-driven-new-words.md) narrows §2's "never affects Study":
+the Current reading orders new words in its own study language, and a Started
+Book contributes its Upcoming text to the order. It is still a projection of the
+same facts, and it never changes Study progress, scheduling or grading.

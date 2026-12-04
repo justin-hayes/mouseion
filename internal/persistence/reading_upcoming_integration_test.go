@@ -1,0 +1,555 @@
+//go:build integration
+
+package persistence
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// upcomingBook is one analyzed German Book a reading-upcoming test can give a
+// Reading status and a Position anchor.
+type upcomingBook struct {
+	t      *testing.T
+	ctx    context.Context
+	store  *PostgresStore
+	owner  string
+	book   domain.Book
+	source domain.SourceMaterial
+	runID  string
+	corpus string
+	device string
+	digest string
+	report int64
+}
+
+// newUpcomingBook seeds a Book with the units and sentences and makes it
+// Started (status "reading") unless status is empty. It builds the Browse-count
+// readiness the read requires.
+func newUpcomingBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, suffix, status string, units []domain.ExtractedUnit, sentences []concordanceSentence) *upcomingBook {
+	t.Helper()
+	book, source := createConcordanceBook(t, ctx, store, owner, "Upcoming "+suffix, suffix, units)
+	f := &upcomingBook{t: t, ctx: ctx, store: store, owner: owner, book: book, source: source}
+	if sentences != nil {
+		insertConcordanceAnalysis(t, ctx, store, source, true, sentences)
+		f.corpus = corpusIDForSource(t, ctx, store, owner, source.ID)
+		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text FROM corpora WHERE owner_id=$1 AND id=$2`, owner, f.corpus).Scan(&f.runID))
+		f.buildReadiness()
+	}
+	f.digest = fmt.Sprintf("upcoming%s%032x", suffix, time.Now().UnixNano())
+	device, err := store.CreateDevice(ctx, owner, "Palma", "upcoming-"+suffix+"-"+uuid.NewString(), "keyhash")
+	require.NoError(t, err)
+	f.device = device.ID
+	_, err = store.Pool().Exec(ctx, `INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1, $2, $3, 'confirmed')`, owner, f.digest, book.ID)
+	require.NoError(t, err)
+	if status != "" {
+		f.setStatus(status)
+	}
+	return f
+}
+
+func (f *upcomingBook) buildReadiness() {
+	f.t.Helper()
+	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO vocabulary_browse_count_readiness(owner_id,book_id,language,analysis_run_id,corpus_id,builder_version) VALUES($1,$2,'de',$3,$4,$5)
+ON CONFLICT (owner_id, book_id) DO UPDATE SET analysis_run_id=excluded.analysis_run_id, corpus_id=excluded.corpus_id, builder_version=excluded.builder_version, ready_at=now()`,
+		f.owner, f.book.ID, f.runID, f.corpus, vocabularyBrowseCountBuilderVersion)
+	require.NoError(f.t, err)
+}
+
+func (f *upcomingBook) setStatus(status string) {
+	f.t.Helper()
+	f.setStatusAt(status, time.Now().UTC().Add(-time.Hour))
+}
+
+func (f *upcomingBook) setStatusAt(status string, at time.Time) {
+	f.t.Helper()
+	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO book_status_reports(owner_id,device_id,document_digest,status,status_date,observed_at) VALUES($1,$2,$3,$4,$5,now())`,
+		f.owner, f.device, f.digest, status, at)
+	require.NoError(f.t, err)
+}
+
+// offsetAt is the Book-absolute start of a sentence, and of its unit.
+func (f *upcomingBook) offsetAt(sentence int64) (unitStart, sentenceStart int64, unitID string) {
+	f.t.Helper()
+	require.NoError(f.t, f.store.Pool().QueryRow(f.ctx, `
+SELECT u.start_offset, cs.start_offset, cs.unit_id
+  FROM corpus_sentences cs
+  JOIN source_material_units u ON u.owner_id=cs.owner_id AND u.source_material_id=$2
+   AND u.snapshot_id=(SELECT snapshot_id FROM analysis_runs WHERE owner_id=$1 AND id=$4)
+   AND u.unit_id=cs.unit_id
+ WHERE cs.owner_id=$1 AND cs.analysis_run_id=$4 AND cs.corpus_id=$3 AND cs.sentence_ordinal=$5`,
+		f.owner, f.source.ID, f.corpus, f.runID, sentence).Scan(&unitStart, &sentenceStart, &unitID))
+	return unitStart, sentenceStart, unitID
+}
+
+// anchorAt gives the Book a latest progress_sync report anchored at the
+// sentence (or its unit) in the current analysis, and returns the reading-order
+// offset the upcoming text starts at.
+func (f *upcomingBook) anchorAt(sentence int64, precision domain.PositionPrecision) int64 {
+	f.t.Helper()
+	unitStart, sentenceStart, unitID := f.offsetAt(sentence)
+	require.NoError(f.t, f.store.Pool().QueryRow(f.ctx, `
+INSERT INTO reading_position_reports(owner_id,book_id,source,fraction,recorded_at,device_id,document_digest,progress)
+VALUES($1,$2,'progress_sync',0.4,now(),$3,$4,'/body/DocFragment[2]/body/p[1]/text()[1].0')
+RETURNING id`, f.owner, f.book.ID, f.device, f.digest).Scan(&f.report))
+	var unitOffset, sentenceOrdinal any
+	if precision != domain.PositionPrecisionUnit {
+		unitOffset, sentenceOrdinal = sentenceStart, sentence
+	}
+	_, err := f.store.Pool().Exec(f.ctx, `
+INSERT INTO reading_position_anchors(report_id,owner_id,analysis_run_id,corpus_id,unit_id,unit_offset,sentence_ordinal,precision,resolved_at)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8,now())`, f.report, f.owner, f.runID, f.corpus, unitID, unitOffset, sentenceOrdinal, precision)
+	require.NoError(f.t, err)
+	if precision == domain.PositionPrecisionUnit {
+		return unitStart
+	}
+	return unitStart + sentenceStart
+}
+
+// replaceAnchor re-anchors the latest report in the current analysis, as the
+// anchoring job does after a re-analysis.
+func (f *upcomingBook) replaceAnchor(sentence int64) {
+	f.t.Helper()
+	_, sentenceStart, unitID := f.offsetAt(sentence)
+	_, err := f.store.Pool().Exec(f.ctx, `
+UPDATE reading_position_anchors
+   SET analysis_run_id=$2, corpus_id=$3, unit_id=$4, unit_offset=$5, sentence_ordinal=$6, precision='exact', resolved_at=now()
+ WHERE report_id=$1`, f.report, f.runID, f.corpus, unitID, sentenceStart, sentence)
+	require.NoError(f.t, err)
+}
+
+// reanalyse publishes another analysis over the same content, copying the
+// sentences and tokens, and makes it current.
+func (f *upcomingBook) reanalyse() {
+	f.t.Helper()
+	oldRun, oldCorpus := f.runID, f.corpus
+	newCorpus, newRun := uuid.NewString(), ""
+	identifier := "upcoming-reanalysis-" + uuid.NewString()
+	require.NoError(f.t, f.store.Pool().QueryRow(f.ctx, `
+INSERT INTO analysis_runs(owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,config_identity,state,completed_at)
+SELECT owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,$3,'completed',now()
+  FROM analysis_runs WHERE owner_id=$1 AND id=$2
+RETURNING id::text`, f.owner, oldRun, identifier).Scan(&newRun))
+	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO normalized_corpus_artifacts(content_hash,language,schema_version,normalization_profile,normalization_version,analyzer_name,analyzer_version) VALUES($1,'de','1','casefold','1','test','1')`, "sha256:"+identifier)
+	require.NoError(f.t, err)
+	_, err = f.store.Pool().Exec(f.ctx, `
+INSERT INTO corpora(id,owner_id,source_material_id,artifact_hash,analysis_run_id,status,analyzable_token_count,distinct_lemma_count,sentence_count,normalized_token_count,empty_sentence_count,median_sentence_token_count,p90_sentence_token_count,long_sentence_count)
+SELECT $1,owner_id,source_material_id,$3,$4,status,analyzable_token_count,distinct_lemma_count,sentence_count,normalized_token_count,empty_sentence_count,median_sentence_token_count,p90_sentence_token_count,long_sentence_count
+  FROM corpora WHERE owner_id=$2 AND id=$5`, newCorpus, f.owner, "sha256:"+identifier, newRun, oldCorpus)
+	require.NoError(f.t, err)
+	_, err = f.store.Pool().Exec(f.ctx, `UPDATE analysis_runs SET corpus_id=$3 WHERE owner_id=$1 AND id=$2`, f.owner, newRun, newCorpus)
+	require.NoError(f.t, err)
+	_, err = f.store.Pool().Exec(f.ctx, `UPDATE book_current_analyses SET analysis_run_id=$3, promoted_at=now() WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book.ID, newRun)
+	require.NoError(f.t, err)
+	_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset)
+SELECT owner_id,$3,$4,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, f.owner, oldRun, newRun, newCorpus)
+	require.NoError(f.t, err)
+	_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword)
+SELECT owner_id,language,$3,$4,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword FROM corpus_tokens WHERE owner_id=$1 AND analysis_run_id=$2`, f.owner, oldRun, newRun, newCorpus)
+	require.NoError(f.t, err)
+	f.runID, f.corpus = newRun, newCorpus
+	f.buildReadiness()
+}
+
+// visit records one qualifying Page visit, which also gives the Book a Last
+// read.
+func (f *upcomingBook) visit(start time.Time, duration int) {
+	f.t.Helper()
+	_, err := f.store.RecordPageVisits(f.ctx, f.owner, f.device, domain.PageVisitBatch{
+		Documents: []domain.PageVisitDocument{{Digest: f.digest, Title: "Upcoming " + f.book.ID, Authors: "Upcoming"}},
+		Visits:    []domain.PageVisit{{Digest: f.digest, Page: 1, TotalPages: 100, Start: start, Duration: duration}},
+	}, time.Now().UTC())
+	require.NoError(f.t, err)
+}
+
+func (f *upcomingBook) word(lemma string) domain.StudyItem {
+	return domain.WordItem("de", lemma, "NOUN", "")
+}
+
+// tokens are one sentence's tokens as the concordance seeder writes them.
+func upcomingSentence(unit string, ordinal, start int64, text string, tokens ...concordanceToken) concordanceSentence {
+	return concordanceSentence{UnitID: unit, Ordinal: ordinal, Text: text, Start: start, End: start + int64(len([]rune(text))), Tokens: tokens}
+}
+
+func noun(surface string, start, end int64) concordanceToken {
+	return concordanceToken{Surface: surface, Lemma: surface, Upos: "NOUN", Dependency: "root", Start: start, End: end}
+}
+
+func TestStudyReadingSignalsStartsUpcomingTextAtTheReadingPosition(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-anchors", false)
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	f := newUpcomingBook(t, ctx, store, owner.ID, "anchors", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "alt eins alt zwei neu drei neu vier neu fünf", 0, 44)},
+		[]concordanceSentence{
+			upcomingSentence(unit, 0, 0, "alt eins", noun("alt", 0, 3), noun("eins", 4, 8)),
+			upcomingSentence(unit, 1, 9, "alt zwei", noun("alt", 9, 12), noun("zwei", 13, 17)),
+			upcomingSentence(unit, 2, 18, "neu drei", noun("neu", 18, 21), noun("drei", 22, 26)),
+			upcomingSentence(unit, 3, 27, "neu vier", noun("neu", 27, 30), noun("vier", 31, 35)),
+			upcomingSentence(unit, 4, 36, "neu fünf", noun("neu", 36, 39), noun("fünf", 40, 44)),
+		})
+
+	t.Run("no anchor starts at the Book's beginning", func(t *testing.T) {
+		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		require.Len(t, signals.Unread, 1)
+		assert.Equal(t, domain.StudyUnreadPart{BookID: f.book.ID, StartBookOffset: 0}, signals.Unread[0])
+		assert.Equal(t, 2, signals.UpcomingCurrent[f.word("alt")], "the start of the Book is upcoming, with no horizon cut")
+		assert.Equal(t, 3, signals.UpcomingCurrent[f.word("neu")])
+	})
+
+	t.Run("a sentence anchor starts at the anchored sentence", func(t *testing.T) {
+		start := f.anchorAt(3, domain.PositionPrecisionExact)
+		assert.EqualValues(t, 27, start)
+		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		assert.Equal(t, domain.StudyUnreadPart{BookID: f.book.ID, StartBookOffset: 27}, signals.Unread[0])
+		assert.Zero(t, signals.UpcomingCurrent[f.word("alt")], "read text is not upcoming")
+		assert.Equal(t, 2, signals.UpcomingCurrent[f.word("neu")], "the anchored sentence and the text after it count")
+	})
+
+	t.Run("a unit anchor starts at the unit's start", func(t *testing.T) {
+		start := f.anchorAt(3, domain.PositionPrecisionUnit)
+		assert.EqualValues(t, 0, start)
+		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		assert.Equal(t, 2, signals.UpcomingCurrent[f.word("alt")], "a unit anchor keeps its whole unit")
+		assert.Equal(t, 3, signals.UpcomingCurrent[f.word("neu")])
+	})
+}
+
+func TestStudyReadingSignalsStartsAtUnitsAfterTheFirst(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-multiple-units", false)
+	require.NoError(t, err)
+	first, second := domain.EPUBUnitID(0, "first"), domain.EPUBUnitID(1, "second")
+	f := newUpcomingBook(t, ctx, store, owner.ID, "units", "reading",
+		[]domain.ExtractedUnit{
+			concordanceUnit(0, "first", "alt eins alt zwei", 0, 17),
+			concordanceUnit(1, "second", "neu drei neu vier", 19, 36),
+		},
+		[]concordanceSentence{
+			upcomingSentence(first, 0, 0, "alt eins", noun("alt", 0, 3), noun("eins", 4, 8)),
+			upcomingSentence(first, 1, 9, "alt zwei", noun("alt", 9, 12), noun("zwei", 13, 17)),
+			upcomingSentence(second, 2, 0, "neu drei", noun("neu", 0, 3), noun("drei", 4, 8)),
+			upcomingSentence(second, 3, 9, "neu vier", noun("neu", 9, 12), noun("vier", 13, 17)),
+		})
+
+	t.Run("a unit anchor starts at the later unit's start", func(t *testing.T) {
+		start := f.anchorAt(3, domain.PositionPrecisionUnit)
+		assert.EqualValues(t, 19, start, "the second unit starts after the first")
+		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		assert.EqualValues(t, 19, signals.Unread[0].StartBookOffset)
+		assert.Equal(t, 2, signals.UpcomingCurrent[f.word("neu")], "the whole unit is upcoming")
+		assert.Zero(t, signals.UpcomingCurrent[f.word("alt")])
+	})
+
+	t.Run("a sentence anchor starts at its sentence inside the later unit", func(t *testing.T) {
+		start := f.anchorAt(3, domain.PositionPrecisionExact)
+		assert.EqualValues(t, 28, start, "the unit's second sentence is after the first")
+		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		assert.EqualValues(t, 28, signals.Unread[0].StartBookOffset)
+		assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")], "only the anchored sentence and its following text count")
+	})
+}
+
+func TestStudyReadingSignalsSkipsANewerReportWhoseAnchorIsNotPlaced(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-unanchored", false)
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	f := newUpcomingBook(t, ctx, store, owner.ID, "unanchored", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "alt eins neu drei", 0, 17)},
+		[]concordanceSentence{
+			upcomingSentence(unit, 0, 0, "alt eins", noun("alt", 0, 3), noun("eins", 4, 8)),
+			upcomingSentence(unit, 1, 9, "neu drei", noun("neu", 9, 12), noun("drei", 13, 17)),
+		})
+
+	// A report whose anchor is not placed yet is newer than the anchored one;
+	// while it waits, the Book must keep the position its earlier report gives,
+	// not become unread in full.
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO reading_position_reports(owner_id,book_id,source,fraction,recorded_at,device_id,document_digest,progress)
+VALUES($1,$2,'progress_sync',0.9,now(),$3,$4,'/body/DocFragment[2]/body/p[1]/text()[1].0')`,
+		owner.ID, f.book.ID, f.device, f.digest)
+	require.NoError(t, err)
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, signals.Unread[0].StartBookOffset, "no placed anchor starts at the Book's beginning")
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("alt")])
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
+
+	f.anchorAt(1, domain.PositionPrecisionExact)
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO reading_position_reports(owner_id,book_id,source,fraction,recorded_at,device_id,document_digest,progress)
+VALUES($1,$2,'progress_sync',0.9,now() + interval '1 minute',$3,$4,'/body/DocFragment[2]/body/p[1]/text()[1].0')`,
+		owner.ID, f.book.ID, f.device, f.digest)
+	require.NoError(t, err)
+
+	signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.EqualValues(t, 9, signals.Unread[0].StartBookOffset, "the latest placed anchor still decides")
+	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")])
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
+}
+
+func TestStudyReadingSignalsIgnoresANewerStatisticsReport(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-statistics", false)
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	f := newUpcomingBook(t, ctx, store, owner.ID, "statistics", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "alt eins neu drei", 0, 17)},
+		[]concordanceSentence{
+			upcomingSentence(unit, 0, 0, "alt eins", noun("alt", 0, 3), noun("eins", 4, 8)),
+			upcomingSentence(unit, 1, 9, "neu drei", noun("neu", 9, 12), noun("drei", 13, 17)),
+		})
+	f.anchorAt(1, domain.PositionPrecisionExact)
+
+	// A statistics report is the Reading day's aggregate, not a Device reading
+	// position: it never starts Upcoming text, even when it is the newest report.
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO reading_position_reports(owner_id,book_id,source,fraction,recorded_at,device_id,document_digest,reading_day)
+VALUES($1,$2,'statistics',0.9,now(),$3,$4,current_date)`, owner.ID, f.book.ID, f.device, f.digest)
+	require.NoError(t, err)
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.EqualValues(t, 9, signals.Unread[0].StartBookOffset, "the progress_sync anchor still starts the upcoming text")
+	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")], "the position is not the Book's beginning")
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
+}
+
+func TestStudyReadingSignalsRespectsAnAnchorReplacedInANewCurrentAnalysis(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-reanalysis", false)
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	f := newUpcomingBook(t, ctx, store, owner.ID, "reanalysis", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "alt eins alt zwei neu drei neu vier", 0, 35)},
+		[]concordanceSentence{
+			upcomingSentence(unit, 0, 0, "alt eins", noun("alt", 0, 3), noun("eins", 4, 8)),
+			upcomingSentence(unit, 1, 9, "alt zwei", noun("alt", 9, 12), noun("zwei", 13, 17)),
+			upcomingSentence(unit, 2, 18, "neu drei", noun("neu", 18, 21), noun("drei", 22, 26)),
+			upcomingSentence(unit, 3, 27, "neu vier", noun("neu", 27, 30), noun("vier", 31, 35)),
+		})
+	f.anchorAt(2, domain.PositionPrecisionExact)
+
+	f.reanalyse()
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, signals.Unread[0].StartBookOffset, "the anchor belongs to the earlier analysis and is ignored")
+	assert.Equal(t, 2, signals.UpcomingCurrent[f.word("alt")])
+
+	f.replaceAnchor(3)
+	signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.EqualValues(t, 27, signals.Unread[0].StartBookOffset, "the re-placed anchor is respected")
+	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")])
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
+}
+
+func TestStudyReadingSignalsCutsTheUpcomingTextAtTheHorizon(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-horizon", false)
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	// One sentence with 15,000 "füll" tokens and a "spät" one after them. The
+	// horizon includes the 15,000th token and leaves the next one out.
+	f := newUpcomingBook(t, ctx, store, owner.ID, "horizon", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "füll", 0, 4)},
+		[]concordanceSentence{upcomingSentence(unit, 0, 0, "füll")})
+	// A one-word sentence is enough for the reader; its tokens carry the
+	// reading order.
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword)
+SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,g,'füll','füll','füll','NOUN','root',0,'{}'::jsonb,g*2,g*2+1,'','' FROM generate_series(0,$4) g
+UNION ALL
+SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,$4+1,'spät','spät','spät','NOUN','root',0,'{}'::jsonb,($4+1)*2,($4+1)*2+1,'',''`,
+		owner.ID, f.runID, f.corpus, domain.UpcomingHorizon-1)
+	require.NoError(t, err)
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+
+	assert.Equal(t, domain.UpcomingHorizon, signals.UpcomingCurrent[f.word("füll")], "the horizon includes its last token")
+	assert.NotContains(t, signals.UpcomingCurrent, f.word("spät"), "a token after the horizon does not count")
+}
+
+func TestStudyReadingSignalsReadsPastAFullPageToTheHorizon(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-pages", false)
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	// One sentence whose tokens carry the reading order. A full page of
+	// non-vocabulary "der" tokens (DET is no allowed part of speech) uses no
+	// horizon up, so the 15,000 "neu" tokens after it are counted on the second
+	// page: the count must cross the page boundary rather than stop at it.
+	f := newUpcomingBook(t, ctx, store, owner.ID, "pages", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "füll", 0, 4)},
+		[]concordanceSentence{upcomingSentence(unit, 0, 0, "füll")})
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword)
+SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,g,'der','der','der','DET','det',0,'{}'::jsonb,g*2,g*2+1,'','' FROM generate_series(0,19999) g
+UNION ALL
+SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,20000+g,'neu','neu','neu','NOUN','root',0,'{}'::jsonb,(20000+g)*2,(20000+g)*2+1,'','' FROM generate_series(0,14999) g`,
+		owner.ID, f.runID, f.corpus)
+	require.NoError(t, err)
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+
+	assert.Equal(t, domain.UpcomingHorizon, signals.UpcomingCurrent[f.word("neu")], "the horizon is counted across pages")
+	assert.NotContains(t, signals.UpcomingCurrent, f.word("der"), "a non-vocabulary token uses no horizon")
+}
+
+func TestStudyReadingSignalsAppliesCorrectionsExclusionsAndBuckets(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-decisions", false)
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	f := newUpcomingBook(t, ctx, store, owner.ID, "decisions", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "haus haus haus", 0, 14)},
+		[]concordanceSentence{
+			upcomingSentence(unit, 0, 0, "haus haus haus", noun("haus", 0, 4), noun("haus", 5, 9), noun("haus", 10, 14)),
+		})
+	// A correction moves one occurrence to another identity and an exclusion
+	// removes one, as the word list applies them.
+	_, err = store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version)
+VALUES($1,$2,$3,$4,$5,0,4,'wohnung','de','1')`, owner.ID, f.book.ID, f.corpus, f.runID, unit)
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,excluded)
+VALUES($1,$2,$3,$4,$5,5,9,true)`, owner.ID, f.book.ID, f.corpus, f.runID, unit)
+	require.NoError(t, err)
+
+	// A Book in another bucket with its own upcoming text.
+	onHold := newUpcomingBook(t, ctx, store, owner.ID, "onhold", "abandoned",
+		[]domain.ExtractedUnit{concordanceUnit(0, "onhold", "halt halt", 0, 9)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:onhold", 0, 0, "halt halt", noun("halt", 0, 4))})
+	read := newUpcomingBook(t, ctx, store, owner.ID, "read", "complete",
+		[]domain.ExtractedUnit{concordanceUnit(0, "read", "fertig fertig", 0, 13)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:read", 0, 0, "fertig fertig", noun("fertig", 0, 6))})
+	toRead := newUpcomingBook(t, ctx, store, owner.ID, "toread", "",
+		[]domain.ExtractedUnit{concordanceUnit(0, "toread", "spaeter spaeter", 0, 15)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:toread", 0, 0, "spaeter spaeter", noun("spaeter", 0, 7))})
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("haus")], "one exclusion leaves one occurrence")
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("wohnung")], "the correction moves one occurrence to its identity")
+	assert.NotContains(t, signals.UpcomingCurrent, f.word("halt"), "an On hold Book contributes no upcoming text")
+	assert.NotContains(t, signals.UpcomingCurrent, f.word("fertig"), "a Read Book contributes no upcoming text")
+	assert.NotContains(t, signals.UpcomingCurrent, f.word("spaeter"), "a To Read Book contributes no upcoming text")
+	assert.Empty(t, signals.UpcomingOther, "a Book in another bucket is no other Started Book")
+	require.Len(t, signals.Unread, 1)
+	assert.Equal(t, f.book.ID, signals.Unread[0].BookID)
+	for _, other := range []*upcomingBook{onHold, read, toRead} {
+		assert.NotEqual(t, other.book.ID, signals.Unread[0].BookID)
+	}
+}
+
+func TestStudyReadingSignalsGroupsEveryOtherStartedBooksUpcomingText(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-other-books", false)
+	require.NoError(t, err)
+	const currentUnit = "epub-unit-v1:0:current"
+	current := newUpcomingBook(t, ctx, store, owner.ID, "current", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "current", "alpha alpha", 0, 11)},
+		[]concordanceSentence{upcomingSentence(currentUnit, 0, 0, "alpha alpha", noun("alpha", 0, 5), noun("alpha", 6, 11))})
+	otherOne := newUpcomingBook(t, ctx, store, owner.ID, "otherone", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "other-one", "beta beta beta gamma", 0, 20)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:other-one", 0, 0, "beta beta beta gamma",
+			noun("beta", 0, 4), noun("beta", 5, 9), noun("beta", 10, 14), noun("gamma", 15, 20))})
+	otherTwo := newUpcomingBook(t, ctx, store, owner.ID, "othertwo", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "other-two", "beta beta delta delta", 0, 21)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:other-two", 0, 0, "beta beta delta delta",
+			noun("beta", 0, 4), noun("beta", 5, 9), noun("delta", 10, 15), noun("delta", 16, 21))})
+
+	// Two qualifying Page visits on the same day: the later one makes the
+	// current Book the Current reading and gives the other Book a Last read.
+	otherTwo.visit(time.Now().UTC().Add(-45*time.Minute), 600)
+	current.visit(time.Now().UTC().Add(-15*time.Minute), 600)
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+
+	require.Equal(t, current.book.ID, signals.CurrentBookID)
+	require.Len(t, signals.UpcomingOther, 2, "only the two other Started Books contribute")
+	byBook := make(map[string]domain.StudyBookUpcoming, len(signals.UpcomingOther))
+	for _, book := range signals.UpcomingOther {
+		byBook[book.BookID] = book
+	}
+	assert.NotContains(t, byBook, current.book.ID, "the Current reading is not another Started Book")
+	assert.Equal(t, 3, byBook[otherOne.book.ID].Counts[otherOne.word("beta")])
+	assert.Equal(t, 1, byBook[otherOne.book.ID].Counts[otherOne.word("gamma")])
+	assert.Equal(t, 2, byBook[otherTwo.book.ID].Counts[otherTwo.word("beta")],
+		"each Book keeps its own count; they are not summed")
+	assert.Equal(t, 2, byBook[otherTwo.book.ID].Counts[otherTwo.word("delta")])
+	assert.Nil(t, byBook[otherOne.book.ID].LastRead)
+	require.NotNil(t, byBook[otherTwo.book.ID].LastRead)
+}
+
+func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-eligibility", false)
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	started := newUpcomingBook(t, ctx, store, owner.ID, "started", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "haus", 0, 4)},
+		[]concordanceSentence{upcomingSentence(unit, 0, 0, "haus", noun("haus", 0, 4))})
+	unready := newUpcomingBook(t, ctx, store, owner.ID, "unready", "",
+		[]domain.ExtractedUnit{concordanceUnit(0, "unready", "buch", 0, 4)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:unready", 0, 0, "buch", noun("buch", 0, 4))})
+	unready.setStatusAt("reading", time.Now().UTC().Add(-26*time.Hour))
+	_, err = store.Pool().Exec(ctx, `DELETE FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, unready.book.ID)
+	require.NoError(t, err)
+	unanalysed, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Unanalysed", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	require.NoError(t, err)
+	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "upcoming-unanalysed-"+uuid.NewString(), "keyhash")
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1, $2, $3, 'confirmed')`, owner.ID, "unanalyseddigest", unanalysed.ID)
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO book_status_reports(owner_id,device_id,document_digest,status,status_date,observed_at) VALUES($1,$2,'unanalyseddigest','reading',$3,now())`, owner.ID, device.ID, time.Now().UTC().Add(-26*time.Hour))
+	require.NoError(t, err)
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+
+	require.Len(t, signals.Unread, 1, "only the analysed, ready Started Book contributes")
+	assert.Equal(t, started.book.ID, signals.Unread[0].BookID)
+	assert.Empty(t, signals.UpcomingOther, "a Started Book without a current analysis or ready counts contributes no other-Book counts")
+	assert.Equal(t, started.book.ID, signals.CurrentBookID)
+	assert.Equal(t, 1, signals.UpcomingCurrent[started.word("haus")])
+}

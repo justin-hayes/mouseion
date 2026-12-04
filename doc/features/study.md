@@ -13,7 +13,9 @@ Specified in
 The terms **Study**, **Study day**, **Today**, **New-word batch**, **In study**,
 **Study progress**, **Mature**, **Study material**, **Learned meaning**,
 **Fluency**, **Fluency context** and **Study report** are defined in
-[`CONTEXT.md`](../../CONTEXT.md).
+[`CONTEXT.md`](../../CONTEXT.md), together with **Upcoming text**, **New-word
+reason** and **Study evidence**. Reading-driven ordering and the evidence page
+are decided by [ADR 0156](../adr/0156-reading-driven-new-words.md).
 
 ## Motivation and goal
 
@@ -62,7 +64,8 @@ today, such as "2 batches left", or "None today" when the daily cap is reached
 or the backlog brake allows no more. Batches taken or declined count against
 it, and before the reviews are finished it is the figure on offer after them.
 A Maintaining or Paused language shows "No new words (Maintaining)" or "No new
-words (Paused)" instead.
+words (Paused)" instead. Every served row, Paused included, also links to that
+language's [Study evidence](#study-evidence) page.
 Each served row shows the language's Study status and a control to change it
 (see Study status below); the rows follow the learner's Study priority (see Study priority below), and Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
 stay and each says its count is unavailable.
@@ -209,12 +212,51 @@ finish line and are never part of it.
   Corpus (the analysed Books in Reading), that are not yet in study. Confirmed
   Lemma corrections and Occurrence exclusions apply, and nothing that is not
   vocabulary is included. Held words and Discarded items stay excluded.
-- Words of any active Boost come first (ADR 0141). The rest are ordered by
-  Personal analyzed-Book occurrences summed over the Books in Reading, most
-  frequent first, with a deterministic tie-break. The Current reading orders
-  nothing. Frequency comes only from the learner's own Books (ADR 0018).
-- The order is computed from current evidence, not a frozen snapshot. Study
-  works with no Current reading.
+- Words of any active Boost come first (ADR 0141); they lead the stream until
+  Spec B retires Boosts (ADR 0156). After them the stream has five tiers, and a
+  word takes the first tier it qualifies for (ADR 0156):
+  1. **Upcoming and looked up:** coming up in the Current reading and looked up
+     at least once.
+  2. **Upcoming in the Current reading:** coming up there at least
+     `UpcomingMinCount` (2) times.
+  3. **Upcoming in another Started Book:** coming up in one other Started Book
+     at least `UpcomingMinCount` times.
+  4. **Looked up repeatedly:** looked up at least `LookupMinCount` (2) times in
+     any Book of the language.
+  5. **Everything else:** ordered by Personal analyzed-Book occurrences summed
+     over the Books in Reading, most frequent first, with a deterministic
+     tie-break.
+- Within tiers 1 and 2 a word ranks by its upcoming count in the Current
+  reading; within tier 3 by the largest upcoming count in any one other Started
+  Book, whose Book is its **tier Book** and, on a tie, the one read most
+  recently; within tier 4 by its Lookup count. Remaining ties use tier 5's
+  order.
+- **Upcoming text** is the part of a Started Book's current analysis after its
+  Reading position, up to the next 15,000 word tokens in reading order. It
+  counts the occurrences that count towards Personal analyzed-Book occurrences,
+  so confirmed Lemma corrections and Occurrence exclusions apply; punctuation,
+  words that are not vocabulary and text the analysis leaves out are not
+  counted. A sentence-precision anchor starts it at that sentence and a
+  unit-precision anchor at the start of that unit; a Started Book with no anchor
+  in its current analysis starts at its beginning, and a Reading fraction or
+  page never starts it. On hold, Read and To Read Books have none, and neither
+  has a Started Book without a current completed analysis or one in another
+  language. The horizon and both thresholds are named constants, not settings.
+- A Lookup counts once it resolves to an occurrence of the word. Unresolved
+  Lookups count nothing, and every Lookup counts whatever its date.
+- The Current reading orders only in its own study language. While it is in
+  another language, tiers 1 and 2 are empty there and that language's Started
+  Books fall in tier 3.
+- Idioms take no part in tiers 1 to 4: they stay in tier 5 with the Corpus
+  frequency order, because Idiom counts are per Book, not per position.
+- The introduction card says why a reading-driven word was offered, before the
+  answer and in the card's header area: "Coming up N× in *Title*", "You looked
+  this up M×", or both. Boost items and frequency-ordered words show no reason,
+  and a review never shows one; the reason is worked out from current evidence
+  when the card is shown.
+- The order is computed from current evidence, not a frozen snapshot. With no
+  Started Book, tiers 1 to 3 are empty; with no Device data the order is tier 5.
+  Frequency comes only from the learner's own Books (ADR 0018).
 - Nothing else excludes a word: there is no Known or Reserved vocabulary. A
   word the learner already knows is answered **Already known** when it is
   introduced (see below), and one not worth learning is **Discarded** (see
@@ -280,17 +322,33 @@ word.
 - Mouseion prepares the material automatically, one word at a time, shortly
   before Today needs it. The learner never downloads or imports a deck. No page
   request calls a provider; durable background jobs do.
-- The sentence is chosen by the existing sentence-quality rules, from the Book
-  of the word's most recent active Boost when that Book has a passing sentence
-  for it, otherwise the best in the Corpus.
+- The sentence is chosen among those that pass the existing sentence-quality
+  rules, in this order (ADR 0156): a sentence the learner has already met, one
+  holding an Encounter of the word, the most recent Encounter first; then, for
+  an item on an active Boost, the boosted Book, unchanged from ADR 0141 until
+  Spec B, and otherwise the Book that earned the word its tier (the Current
+  reading for tiers 1 and 2, the tier Book for tier 3, and none for tiers 4 and
+  5); then the best in the Corpus.
+- **No spoiler.** A sentence from the unread part of a Started Book is never
+  chosen, for words or Idioms, at any step. The Book preference above therefore
+  draws only on the already-read part. A word whose only passing sentences lie
+  ahead is not marked unpreparable for that reason: it waits and is tried again
+  when the position moves or other evidence changes. A word not yet introduced
+  whose ready material now lies in the unread part is prepared again before it
+  is offered, and meanwhile the batch uses other ready words. Material for a
+  word already in study is never replaced by this rule, and a Study material
+  refresh keeps the same occurrence.
 - Preparation is demand-led and stays about one Study day's maximum offer (30
   words) ahead of the learner, so providers are not paid for words the learner
   may never reach. It is triggered when Today is opened, when a batch is taken,
-  at the Study day rollover and when a Book's analysis is published with its
-  Browse counts, in every language Study serves, whether or not the learner has
-  opened Study for it yet. The first open is then usually instant. The window
-  is the same, so a trigger costs at most about one day's maximum offer of
-  provider calls, and nothing is sent without configuration and consent.
+  at the Study day rollover, when a Book's analysis is published with its
+  Browse counts, and when a Device report moves a Started Book's Reading
+  position or records Lookups for a Book in a study language, in every language
+  Study serves, whether or not the learner has opened Study for it yet. Device
+  triggers are coalesced like the others. The first open is then usually
+  instant. The window is the same, so a trigger costs at most about one day's
+  maximum offer of provider calls, and nothing is sent without configuration
+  and consent.
 - Preparation follows the language's Study status. Under Maintaining or Paused
   no new-word material is prepared, Boosted words included; re-introduction and
   Fluency material still are. Every trigger still queues planning, and planning
@@ -510,6 +568,41 @@ evidence is read alongside Today's grades rather than on its own.
   up in a different meaning, and what that meaning is. The sample undercounts,
   because a word's search stops once it has enough agreeing contexts.
 
+## Study evidence
+
+Each study language has a read-only page at `/{language}/study/evidence`,
+linked from the language's row on the Study overview, Paused languages included
+(ADR 0156). It shows whether Study is reducing the learner's dictionary use. It
+is computed from current data every time it is read and stored nowhere, so it
+always agrees with the learner's Devices and analyses. It is not a Study report:
+that is a learner's Wrong-word or Unsuitable-context report (see
+[Study reports](#study-reports)).
+
+Its first table, **Lookups per 100 Encounters**, has one row per state of the
+word at the moment the learner met it:
+
+- not in study, where a Discarded word counts;
+- in study, not Mature;
+- Mature, in a form Study has shown;
+- Mature, in a form Study has not shown.
+
+The columns are Encounters, Lookups and Lookups per 100 Encounters. A rate with
+no Encounters shows a dash, and the raw counts are always shown, so a rate that
+rests on little evidence is visible as such.
+
+A word is in study from its first graded review or Already-known answer. It is
+Mature while the scheduling state after its latest review before the moment has
+an interval of at least 21 days, and an Already-known answer makes it Mature
+from that moment. The forms Study has shown before the moment are the target
+surfaces of every Study material a graded review or Already-known answer
+displayed before then, superseded material included, and of every Fluency
+context the learner responded to before then. An Encounter is classified at its
+Read span's time and a Lookup at its own time. Only Encounters and resolved
+Lookups of words in the language's analysed Books count; Idioms are not counted.
+
+A language with no Device data yet says that the page fills from Device reading
+and links to Devices.
+
 ## Study run
 
 **Start all** on the Study overview walks the learner's languages in turn, each
@@ -638,8 +731,10 @@ and introduced Idioms as items with their own Study progress
   the word is ordinary: a lapse ends its maturity.
 - New words come from the **Corpus**, the analysed Books in Reading. Study
   draws Study material and Fluency contexts from all of it, Read Books included.
-  The words of any active Boost come first; after them, frequency across the
-  Books in Reading decides, and the Current reading has no effect. Removing a Book never costs Study progress.
+  The words of any active Boost come first; after them, the reading tiers and
+  then frequency across the Books in Reading decide (ADR 0156), and a Book's
+  bucket does not take it out of the frequency count. Removing a Book never
+  costs Study progress.
 - A Book's coverage counts Mature words, with in-study coverage shown as a
   second figure. The same Mature coverage drives the comprehension bar,
   Analysis Insights and Reading.

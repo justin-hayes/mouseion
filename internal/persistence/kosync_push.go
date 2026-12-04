@@ -29,6 +29,12 @@ func (s *PostgresStore) RecordKosyncPush(ctx context.Context, ownerID, deviceID 
 	if err := lockLemmaReviewLearnerState(ctx, tx, ownerID); err != nil {
 		return err
 	}
+	// The previous push is gone after the upsert, so read it first: only a move
+	// re-plans Study.
+	moved, err := pushMovesPosition(ctx, q, ownerID, push)
+	if err != nil {
+		return err
+	}
 	if err := q.UpsertKosyncDocument(ctx, sqlcgen.UpsertKosyncDocumentParams{
 		Owner:      ownerID,
 		Document:   push.Document,
@@ -47,7 +53,7 @@ func (s *PostgresStore) RecordKosyncPush(ctx context.Context, ownerID, deviceID 
 	if err := linkPushedDocument(ctx, q, ownerID, deviceID, push.Document, at); err != nil {
 		return err
 	}
-	if err := s.queueDigestWork(ctx, tx, ownerID, push.Document); err != nil {
+	if err := s.queueDigestWork(ctx, tx, ownerID, push.Document, moved); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

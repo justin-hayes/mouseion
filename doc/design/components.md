@@ -180,6 +180,13 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
   discard's Undo) sit above the card, and the rest of Today (preparation,
   Boosts, Reported words, withdrawn words, source notices) at the foot of the
   session, below the card.
+- **New-word reason.** An introduction card whose word a reading tier placed
+  says why under the kind heading, in the quiet `study-card__note` style
+  (`data-study-reason`), before the answer: "Coming up 4× in *Der Process*" for
+  tiers 1–3, with "· you looked this up 3×" added in tiers 1–2, or "You looked
+  this up 3×" in tier 4. A Boost item, a frequency-order word and a review show
+  none, and the reason never changes ordering or scheduling. It is worked out
+  for the card's word when shown and stored nowhere ([ADR 0156](../adr/0156-reading-driven-new-words.md)).
 - A card note sits directly under the card's kind heading, as quiet pencil-tone
   text in the established `study-card__note` style. A correction's note says
   "Corrected: a new sentence for a word already in study." A refresh whose new
@@ -1327,8 +1334,10 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   "No new words, and left out of the counts across languages. Its reviews
   still fall due." On compact screens only the chosen status's meaning shows.
 - **Card footer.** The **Reported words** link (named "Reported words in
-  German") and the Move up / Move down buttons of Study priority, each in its
-  own form and hidden where no move applies. Paused cards stay in the
+  German"), the **Study evidence** link (named "Study evidence for German") on
+  every card of a language Study serves, Paused languages included, and the Move
+  up / Move down buttons of Study priority, each in its own form and hidden
+  where no move applies. Paused cards stay in the
   collapsed "N paused" group after the others; a language Study does not
   serve comes last. A dashed note links to the Catalog to study another
   language.

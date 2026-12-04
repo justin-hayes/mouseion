@@ -202,6 +202,23 @@ type studyCardView struct {
 	// material, which cannot be prepared while the language's idiom switch is
 	// off, so it is not offered then.
 	NoReport bool
+	// Reason is the New-word reason shown on an introduction for a reading
+	// tier (spec #3261); nil on a review, a Boost and a frequency-order word.
+	Reason *newWordReason
+}
+
+// newWordReason is why Study offered a new word before the answer: the word is
+// coming up repeatedly in a Book's upcoming text, was looked up repeatedly in
+// the language, or both in the Current reading.
+type newWordReason struct {
+	// Count is the upcoming count that placed the word in tier 1, tier 2 or
+	// tier 3; LookupCount is the resolved Lookup count that placed it in tier 1
+	// or tier 4. At least one is set, and a tier-1 reason sets both.
+	Count       int
+	LookupCount int
+	BookTitle   string
+	// Language is the Book's language, for pronunciation of the title.
+	Language string
 }
 
 // study serves /{language}/study. Opening it asks for Study material to be
@@ -490,7 +507,63 @@ func (h *Handler) loadStudyCard(r *http.Request, owner string, card domain.Study
 	view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
 	h.loadCardEncounters(ctx, owner, view.Language, card.Progress, &view.Card.cardFace)
 	attachSourceEvidence(ctx, h.services.Dictionary, view.Language, card, view.Card)
+	if view.Card.Introduction {
+		if err := h.loadNewWordReason(ctx, owner, view.Language, card.Progress, view.Card); err != nil {
+			return err
+		}
+	}
 	return h.markCardSentence(ctx, owner, card, view.Card)
+}
+
+// loadNewWordReason says why Study offered a new word, from current evidence and
+// stored nowhere (spec #3261). It is shown on an introduction for a reading tier
+// only: a Boost item and today's frequency-order word show none. Tier 1 combines
+// the Current reading's upcoming count with the language-wide Lookup count.
+func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string, progress domain.StudyProgress, card *studyCardView) error {
+	if progress.IsIdiom() {
+		return nil
+	}
+	signals, err := h.services.Store.Study.StudyReadingSignals(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	placement := domain.StudyPlacementOf(progress.StudyItem, signals)
+	switch placement.Tier {
+	case domain.StudyTierUpcomingLookedUp, domain.StudyTierUpcomingCurrent, domain.StudyTierUpcomingOther, domain.StudyTierLookedUp:
+	default:
+		return nil
+	}
+	boosted, err := h.services.Store.Study.StudyBoostItems(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(boosted, progress.StudyItem) {
+		return nil
+	}
+	if placement.Tier == domain.StudyTierLookedUp {
+		card.Reason = &newWordReason{LookupCount: placement.LookupCount}
+		return nil
+	}
+	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, placement.BookID)
+	if errors.Is(err, domain.ErrNotFound) {
+		// The Book has left the library, so its title cannot be named; the
+		// card still shows, without a reason.
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	bookLanguage := detail.Book.LanguageTag
+	if bookLanguage == "" {
+		bookLanguage = language
+	}
+	card.Reason = &newWordReason{
+		Count:       placement.UpcomingCount,
+		LookupCount: placement.LookupCount,
+		BookTitle:   myBookDisplayTitle(detail),
+		Language:    bookLanguage,
+	}
+	return nil
 }
 
 // loadFluencyView picks the Fluency card to show with the weighted rotation over
@@ -681,12 +754,56 @@ func (h *Handler) studyBatchOffer(r *http.Request, owner, language string, statu
 	return offer, err
 }
 
+// liveStudyMaterial drops current ready material whose introducing sentence now
+// lies in a Started Book's unread part. Material prepared while its Book was To
+// Read can be in text the learner has not reached since: it must not be offered,
+// and planning is asked to replace it from read text (spec #3261). It is one
+// set-based read, never one per word.
+func (h *Handler) liveStudyMaterial(ctx context.Context, owner, language string, material []domain.StudyMaterial) ([]domain.StudyMaterial, error) {
+	if len(material) == 0 {
+		return material, nil
+	}
+	store := h.services.Store.Study
+	unread, err := store.StudyUnreadParts(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	if len(unread) == 0 {
+		return material, nil
+	}
+	positions, err := store.ListStudyMaterialPositions(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	kept := make([]domain.StudyMaterial, 0, len(material))
+	stale := false
+	for _, item := range material {
+		position, ok := positions[item.ID]
+		if ok && domain.UnreadStudyOffset(unread, position.BookID, position.BookStartOffset) {
+			stale = true
+			continue
+		}
+		kept = append(kept, item)
+	}
+	if stale && h.services.Study != nil {
+		// The page never prepares material; the plan replaces the stale record.
+		if err := h.services.Study.EnqueueStudyPreparation(ctx, owner, language); err != nil {
+			log.Printf("mouseion: enqueue study preparation for unread material: %v", err)
+		}
+	}
+	return kept, nil
+}
+
 // nextStudyBatch is the batch Today would offer now: the words carried over
 // from earlier Study days, then the first ready words in stream order that are
 // not in study, not held by a Wrong-word report and not discarded.
 func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyBatchItem, error) {
 	store := h.services.Store.Study
 	material, err := store.ListCurrentStudyMaterial(r.Context(), owner, language)
+	if err != nil {
+		return nil, err
+	}
+	material, err = h.liveStudyMaterial(r.Context(), owner, language, material)
 	if err != nil {
 		return nil, err
 	}

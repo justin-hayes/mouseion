@@ -212,6 +212,23 @@ func (s *Store) EndStudyBoost(_ context.Context, owner, language, boostID string
 	return domain.ErrNotFound
 }
 
+// StudyBoostItems lists the items on the language's active Boosts, done ones
+// included, in Boost order. A card introduced from a Boost shows no New-word
+// reason even once the item is in study and no longer remaining.
+func (s *Store) StudyBoostItems(ctx context.Context, owner, language string) ([]domain.StudyItem, error) {
+	statuses, err := s.studyBoostStatuses(ctx, owner, func(boost domain.Boost) bool { return boost.Language == language })
+	if err != nil {
+		return nil, err
+	}
+	var items []domain.StudyItem
+	for _, status := range statuses {
+		for _, item := range status.Items {
+			items = append(items, item.StudyItem)
+		}
+	}
+	return items, nil
+}
+
 // activeStudyBoosts returns the language's Boosts as the stream takes them, the
 // most recent first, each as its remaining items in rank order. A complete Boost
 // contributes nothing.

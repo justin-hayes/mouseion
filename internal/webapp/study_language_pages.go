@@ -19,6 +19,7 @@ const (
 	pageKindSentenceStudy studyLanguagePageKind = "sentence-study"
 	pageKindStudy         studyLanguagePageKind = "study"
 	pageKindStudyReports  studyLanguagePageKind = "study-reports"
+	pageKindStudyEvidence studyLanguagePageKind = "study-evidence"
 )
 
 // studyLanguagePage describes one per-language surface. Path is the route
@@ -40,6 +41,7 @@ var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
 	pageKindSentenceStudy: {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
 	pageKindStudy:         {Path: "study", Landing: pageKindStudy},
 	pageKindStudyReports:  {Path: "study/reports", Landing: pageKindStudy},
+	pageKindStudyEvidence: {Path: "study/evidence", Landing: pageKindStudy},
 }
 
 // legacyLanguagePages are retired addresses and the page kind that replaced

@@ -113,28 +113,38 @@ func NewService(store *persistence.PostgresStore, client riverClient) *Service {
 type PlanPreparationArgs struct {
 	OwnerID  string `json:"owner_id" river:"unique"`
 	Language string `json:"language" river:"unique"`
-	// Trigger is empty for a page trigger, so waiting and running plans absorb
-	// it. A publication sets a value no other plan has: a running plan may
-	// already have read the stream before that analysis was published, so it
-	// must never absorb the publication's plan.
+	// Trigger is empty for a coalesced trigger, so a plan that has not started
+	// yet absorbs it. A publication sets a value no other plan has: a started
+	// plan may already have read the stream before that analysis was published,
+	// so it must never absorb the publication's plan.
 	Trigger string `json:"trigger,omitempty" river:"unique"`
 }
 
 // Kind names the job for River.
 func (PlanPreparationArgs) Kind() string { return "study_plan_preparation" }
 
-// planUniqueStates are River's default unique states without completed: a plan
-// that has finished must not stop the next trigger from queueing another.
-var planUniqueStates = []rivertype.JobState{
+// liveUniqueStates are River's default unique states without completed: a job
+// that has finished must not stop a later trigger from queueing the same work
+// again. A waiting or running job still coalesces a trigger that names itself.
+var liveUniqueStates = []rivertype.JobState{
 	rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning,
 	rivertype.JobStateRetryable, rivertype.JobStateScheduled,
 }
 
+// waitingPlanStates are the River states of a plan that has not started. Only
+// such a plan has not read the stream yet, so only it may absorb a coalesced
+// trigger.
+var waitingPlanStates = []string{
+	string(rivertype.JobStateAvailable), string(rivertype.JobStatePending),
+	string(rivertype.JobStateRetryable), string(rivertype.JobStateScheduled),
+}
+
 // EnqueueStudyPreparation asks for the learner's Study material to be brought
 // up to date with the stream. It inserts one planning job, which River does not
-// queue twice while one is waiting, and reads nothing else: the planning runs in
-// PlanWorker. It is safe to call whenever Today is opened or a batch is taken;
-// the Study-day rollover is seen by the next page load, as before.
+// queue twice while one is waiting or running, and reads nothing else: the
+// planning runs in PlanWorker. A page open carries no new signal, so a running
+// plan may absorb it. It is safe to call whenever Today is opened or a batch is
+// taken; the Study-day rollover is seen by the next page load, as before.
 func (s *Service) EnqueueStudyPreparation(ctx context.Context, owner, language string) error {
 	if _, err := s.client.Insert(ctx, PlanPreparationArgs{OwnerID: owner, Language: language}, planInsertOpts()); err != nil {
 		return fmt.Errorf("enqueue study preparation planning: %w", err)
@@ -142,10 +152,14 @@ func (s *Service) EnqueueStudyPreparation(ctx context.Context, owner, language s
 	return nil
 }
 
+// planInsertOpts makes a plan unique by its arguments. A plan is inserted with
+// a Trigger no other plan has, so a running plan never absorbs it; coalescing is
+// decided by insertCoalescedPlan, which can exclude a running plan because
+// River's uniqueness cannot.
 func planInsertOpts() *river.InsertOpts {
 	return &river.InsertOpts{
 		Queue: Queue, MaxAttempts: maxPreparationAttempts,
-		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: planUniqueStates},
+		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: liveUniqueStates},
 	}
 }
 
@@ -158,13 +172,57 @@ var planInserter = sync.OnceValues(func() (*river.Client[pgx.Tx], error) {
 
 // EnqueuePlanningTx queues Study preparation planning for the learner and
 // language in the caller's transaction, so planning is durable exactly when the
-// analysis it follows is published (ADR 0010). It queues nothing for a language
-// Study does not serve, and River does not queue a second plan while one waits.
+// analysis it follows is published (ADR 0010). It stamps a Trigger no other plan
+// has, so a running plan cannot absorb it. It queues nothing for a language
+// Study does not serve.
 func EnqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language string) error {
+	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger())
+}
+
+// EnqueueCoalescedPlanningTx queues Study preparation planning for the learner
+// and language in the caller's transaction as a Device signal does. One plan
+// that has not started yet absorbs it, so a burst of Device reports queues one
+// plan per language; a running plan never absorbs it, since it may already have
+// read the signal. It queues nothing for a language Study does not serve.
+func EnqueueCoalescedPlanningTx(ctx context.Context, tx pgx.Tx, owner, language string) error {
 	if language == "" || !Available(language) {
 		return nil
 	}
-	trigger := strconv.FormatInt(time.Now().UnixNano(), 10)
+	return insertCoalescedPlan(ctx, tx, owner, language)
+}
+
+// uniqueTrigger is a Trigger value no other plan has.
+func uniqueTrigger() string {
+	return strconv.FormatInt(time.Now().UnixNano(), 10)
+}
+
+// insertCoalescedPlan inserts one plan unless a plan that has not started exists
+// for the learner and language. River's uniqueness cannot leave a running plan
+// out of its key, so the check is explicit and serialized per learner and
+// language by a transaction-scoped advisory lock: a waiting plan absorbs the
+// trigger atomically with the signal it must read.
+func insertCoalescedPlan(ctx context.Context, tx pgx.Tx, owner, language string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, owner+":"+language); err != nil {
+		return fmt.Errorf("serialize study planning trigger: %w", err)
+	}
+	var waiting bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM river_job
+		 WHERE kind = $1 AND state::text = ANY($2::text[])
+		   AND args->>'owner_id' = $3 AND args->>'language' = $4)`,
+		(PlanPreparationArgs{}).Kind(), waitingPlanStates, owner, language).Scan(&waiting); err != nil {
+		return fmt.Errorf("check for a waiting study plan: %w", err)
+	}
+	if waiting {
+		return nil
+	}
+	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger())
+}
+
+func enqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language, trigger string) error {
+	if language == "" || !Available(language) {
+		return nil
+	}
 	client, err := planInserter()
 	if err != nil {
 		return fmt.Errorf("create study planning inserter: %w", err)
@@ -305,7 +363,11 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 	if err != nil {
 		return nil, err
 	}
-	if material, err = s.refreshNotIntroducedMaterial(ctx, owner, progress, material, sentences); err != nil {
+	unread, err := s.store.StudyUnreadParts(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	if material, err = s.refreshNotIntroducedMaterial(ctx, owner, progress, material, sentences, unread); err != nil {
 		return nil, err
 	}
 	if err := s.refreshStudyMaterial(ctx, owner, language, progress, material, sentences); err != nil {
@@ -315,14 +377,15 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 }
 
 // refreshNotIntroducedMaterial supersedes the current material of an item not
-// yet in study whose sentence an Analysis update changed, so it is prepared
-// again like a new item, and moves one whose sentence is unchanged onto the new
-// analysis. An item in study keeps its material here and is refreshed
-// separately (ADR 0154 §3); an Idiom is left as it is while its language's
-// switch is off (ADR 0154 §7). An occurrence the stored material cannot locate,
-// or one the current analysis no longer holds, is left to the correction check.
-// It returns the material that is still current.
-func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence) ([]domain.StudyMaterial, error) {
+// yet in study whose sentence an Analysis update changed or now lies in a
+// Started Book's unread part, so it is prepared again like a new item, and
+// moves one whose sentence is unchanged onto the new analysis. An item in study
+// keeps its material here and is refreshed separately (ADR 0154 §3); an Idiom is
+// left as it is while its language's switch is off (ADR 0154 §7). An occurrence
+// the stored material cannot locate, or one the current analysis no longer
+// holds, is left to the correction check. It returns the material that is still
+// current.
+func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence, unread []domain.StudyUnreadPart) ([]domain.StudyMaterial, error) {
 	inStudy := make(map[domain.StudyItem]struct{}, len(progress))
 	for _, item := range progress {
 		inStudy[item.StudyItem] = struct{}{}
@@ -333,7 +396,15 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 			kept = append(kept, item)
 			continue
 		}
-		keep, err := s.refreshNotIntroducedOne(ctx, owner, item, sentences[item.ID])
+		sentence := sentences[item.ID]
+		removed, err := s.supersedeIfUnread(ctx, owner, item, sentence, unread)
+		if err != nil {
+			return nil, err
+		}
+		if removed {
+			continue
+		}
+		keep, err := s.refreshNotIntroducedOne(ctx, owner, item, sentence)
 		if err != nil {
 			return nil, err
 		}
@@ -342,6 +413,24 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 		}
 	}
 	return kept, nil
+}
+
+// supersedeIfUnread replaces a not-yet-introduced material whose sentence now
+// lies in a Started Book's unread part, so it is prepared again from read text
+// (spec #3261). The Book may have been To Read when the material was prepared.
+// It reports whether the material is no longer current. A material another
+// request replaced meanwhile is removed without error.
+func (s *Service) supersedeIfUnread(ctx context.Context, owner string, item domain.StudyMaterial, sentence persistence.StudyMaterialSentence, unread []domain.StudyUnreadPart) (bool, error) {
+	if !domain.UnreadStudyOffset(unread, sentence.Current.BookID, sentence.CurrentBookStartOffset) {
+		return false, nil
+	}
+	if err := s.store.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return true, nil
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 // refreshNotIntroducedOne applies one not-yet-introduced material's change: an
@@ -607,8 +696,13 @@ func (s *Service) enqueueWord(ctx context.Context, owner string, identity domain
 		}
 		id = reserved
 	}
+	// A completed job must not stop a later plan from enqueueing a word again:
+	// a word whose only passing sentences were unread stays pending and is tried
+	// again when the Reading position moves (spec #3261). A live job still
+	// coalesces.
 	if _, err := s.client.InsertTx(ctx, tx, PrepareMaterialArgs{OwnerID: owner, MaterialID: id}, &river.InsertOpts{
-		Queue: Queue, MaxAttempts: maxPreparationAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true},
+		Queue: Queue, MaxAttempts: maxPreparationAttempts,
+		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: liveUniqueStates},
 	}); err != nil {
 		return fmt.Errorf("enqueue study material preparation: %w", err)
 	}

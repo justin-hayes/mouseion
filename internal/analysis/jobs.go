@@ -1837,8 +1837,9 @@ func publishEligibleAnalysis(ctx context.Context, tx pgx.Tx, a JobArgs, bookID s
 		return err
 	}
 	// Position reports that arrived before this analysis, or that an earlier one
-	// anchored, are anchored to its sentences by their own durable job.
-	if err := EnqueuePositionAnchorsTx(ctx, tx, a.OwnerID, bookID); err != nil {
+	// anchored, are anchored to its sentences by their own durable job. The job
+	// re-plans Study after anchoring, since the new analysis moves positions.
+	if err := EnqueuePositionAnchorsTx(ctx, tx, a.OwnerID, bookID, true); err != nil {
 		return err
 	}
 	// Read spans that arrived before this analysis, or that an earlier one

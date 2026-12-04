@@ -21,6 +21,17 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// GetStudyStreamAmong is the same fact for the given identities only,
 	// without reading the library's other candidates.
 	GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
+	// StudyReadingSignals is the reading facts that place new words in tiers: the
+	// language-wide resolved Lookup counts, the Current reading's upcoming counts
+	// and every Started Book's unread start.
+	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
+	// StudyUnreadParts is where every Started Book's unread part starts, so
+	// material prepared before a Book was Started is not offered from text the
+	// learner has not read (spec #3261).
+	StudyUnreadParts(ctx context.Context, owner, language string) ([]domain.StudyUnreadPart, error)
+	// StudyBoostItems lists the items on the language's active Boosts, done ones
+	// included, so a card introduced from a Boost shows no New-word reason.
+	StudyBoostItems(ctx context.Context, owner, language string) ([]domain.StudyItem, error)
 	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
 	// StartStudyBoost records a Boost of the Book: up to domain.BoostSize of its
 	// most frequent items not in study, held or on its other active Boosts. A
@@ -72,6 +83,23 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	StudyReportStore
 	StudyDiscardStore
 	StudyDiscardUndoStore
+	StudyEvidenceStore
+	StudyMaterialPlacementStore
+}
+
+// StudyMaterialPlacementStore is where each current ready material's
+// introducing occurrence sits in its Book's reading order, so the page can keep
+// material prepared before its Book was Started out of the unread part (spec
+// #3261).
+type StudyMaterialPlacementStore interface {
+	ListStudyMaterialPositions(ctx context.Context, owner, language string) (map[string]domain.StudyMaterialPosition, error)
+}
+
+// StudyEvidenceStore is the Study evidence page's language-wide read: every
+// Encounter and resolved Lookup with its moment and written form, and each
+// word's Study history, computed from current facts and stored nowhere (#3272).
+type StudyEvidenceStore interface {
+	StudyEvidence(ctx context.Context, owner, language string) (domain.StudyEvidenceFacts, error)
 }
 
 // StudyGradeStore is the Today card: the word that is due, and grading it.
