@@ -1172,11 +1172,25 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err == nil:
+		h.prepareAfterReviewContext(r, owner, language, current, contextKind)
 		redirect(w, r, studyAnswerBack(back, progress, progressID, now))
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:
 		fail(w, err)
+	}
+}
+
+// prepareAfterReviewContext queues the next preparation when a Mature review
+// used a Review context: the review has used up its one-ahead slot, so the next
+// one is prepared as taking a batch does (ADR 0157 §7). It is best effort; the
+// review is already stored.
+func (h *Handler) prepareAfterReviewContext(r *http.Request, owner, language string, current *domain.StudyProgress, kind domain.ReviewContextKind) {
+	if kind != domain.ReviewContextReview || !domain.IsStudyMature(*current) || h.services.Study == nil {
+		return
+	}
+	if err := h.services.Study.EnqueueStudyPreparation(r.Context(), owner, language); err != nil {
+		log.Printf("mouseion: enqueue study preparation after a Review context: %v", err)
 	}
 }
 

@@ -416,7 +416,7 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	if err != nil {
 		return nil, err
 	}
-	studyPlanWorker := registerStudyWorker(workers, store, translationProvider, codec, dictionaryIndex, studyIdioms)
+	studyPlanWorker, studyRolloverWorker := registerStudyWorker(workers, store, translationProvider, codec, dictionaryIndex, studyIdioms)
 	riverClient, err := newRiverClient(ctx, store, nlp, capabilities, workers, dictionaryIndex)
 	if err != nil {
 		return nil, err
@@ -440,6 +440,10 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	epubService.WithSourceStructureCheckEnqueuer(sourceStructureChecks)
 	studyService := study.NewService(store, riverClient).WithDictionaryPin(studyDictionaryPin(dictionaryIndex)).WithIdioms(studyIdioms)
 	studyPlanWorker.Planner = studyService
+	studyRolloverWorker.Planner = studyService
+	// The day rollover is the one trigger no request can supply: it queues the
+	// day's Review-context preparation even when Today is never opened.
+	riverClient.PeriodicJobs().Add(study.StudyDayRolloverPeriodicJob())
 	if err := sourceStructureChecks.EnqueueStartupChecks(ctx); err != nil {
 		return nil, fmt.Errorf("schedule source structure checks: %w", err)
 	}
@@ -518,6 +522,10 @@ func newStudyIdioms(ctx context.Context, dictionaryIndex *dictionary.Index, idio
 // learned meaning, so the worker sends nothing until its provider payload
 // assessment is recorded and matches the codec (ADR 0133).
 //
+// The day rollover worker queues planning for every learner and Study language,
+// so Review contexts are ready after the rollover without Today being opened
+// (ADR 0157 §7).
+//
 // With a language's idiom switch on, a word's material and Fluency contexts
 // prefer a sentence outside every Idiom candidate (ADR 0137 §3).
 //
@@ -527,7 +535,7 @@ func newStudyIdioms(ctx context.Context, dictionaryIndex *dictionary.Index, idio
 // that pass per occurrence and then the separate source-evidence agreement
 // variant, which is sent only while its own assessment is recorded. Without a dictionary
 // index such a word waits instead of being recorded as having no entry.
-func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStore, provider enrichment.TranslationProvider, codec *enrichment.TranslationCodec, dictionaryIndex *dictionary.Index, idioms *study.IdiomAvoidance) *study.PlanWorker {
+func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStore, provider enrichment.TranslationProvider, codec *enrichment.TranslationCodec, dictionaryIndex *dictionary.Index, idioms *study.IdiomAvoidance) (*study.PlanWorker, *study.DayRolloverWorker) {
 	enricher := enrichment.NewService(enrichment.Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 3}, nil, nil, nil, provider, nil)
 	assessments := enrichment.ProviderAssessments()
 	evidence := &study.SourceEvidence{
@@ -551,6 +559,7 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	}
 	study.AddMaterialWorker(workers, store, enricher, evidence, idioms)
 	planWorker := study.AddPlanWorker(workers)
+	rolloverWorker := study.AddDayRolloverWorker(workers)
 	study.AddFluencyWorker(workers, store, enricher, func(language string) error {
 		return assessments.MaySend(enrichment.FluencyAgreementPayload, language, codec)
 	}, evidence, func(language string) error {
@@ -566,7 +575,7 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	}, evidence, func(language string) error {
 		return assessments.MaySend(enrichment.FluencyAgreementSourceEvidencePayload, language, codec)
 	}, idioms)
-	return planWorker
+	return planWorker, rolloverWorker
 }
 
 // attachEPUBAcquisitionAnalysis supplies the analysis submission the worker
