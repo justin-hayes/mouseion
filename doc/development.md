@@ -278,10 +278,19 @@ The scan reads the Go profiles from `sonar.go.coverage.reportPaths` and the
 Python report from `sonar.python.coverage.reportPaths`, so coverage for both
 languages reaches SonarQube Cloud as part of the same analysis.
 
+The quality gate is a required check (see "Required checks"), reported by the
+SonarQube Cloud app as `SonarCloud Code Analysis`. The workflow's own
+`SonarQube Cloud analysis` job is not the gate: the scan action does not wait
+for the quality gate, so the job succeeds even when the gate fails.
+
 Fork pull requests cannot read repository secrets, so `SONAR_TOKEN` is
 unavailable there. The scan step is skipped for them, and the coverage steps
 still run, so the job succeeds without an analysis. Those pull requests get no
-SonarQube Cloud analysis and no decoration.
+SonarQube Cloud analysis, so the required quality gate never reports and they
+cannot merge as they are. Dependabot pull requests read Dependabot secrets
+instead of repository secrets, so `SONAR_TOKEN` is also stored as a Dependabot
+secret; when that token expires, Dependabot pull requests wait on the gate
+until it is renewed.
 
 ## Regenerating screenshots
 
@@ -435,6 +444,35 @@ A `changes` job classifies each pull request once and gates the other jobs on
 the result, so a job a change cannot affect is skipped before any runner,
 container, or browser is provisioned. Integration tests start PostgreSQL
 through Testcontainers on the runner's Docker daemon.
+
+### Required checks
+
+Two repository rulesets protect `main`:
+
+- **Default** requires a pull request, squash merges, and code-owner review
+  for the paths in `.github/CODEOWNERS`, and forbids deleting `main` and
+  force-pushing to it. Repository admins can bypass it, but only when merging a
+  pull request, never by pushing to `main` directly.
+- **Required checks** requires `Build and test`, `Browser smoke`,
+  `Integration tests`, `Go lint`, and the SonarQube Cloud quality gate
+  (`SonarCloud Code Analysis`). Nobody can bypass it. If CI itself is broken,
+  the ruleset has to be disabled for the merge that fixes it.
+
+A job that the change classifier skips counts as passing, which is why the
+gated jobs fail rather than skip when classification fails, and why
+`Browser smoke` runs `tools/ci-gate.sh` instead of mirroring its shards.
+
+Verification runs in three tiers:
+
+| Stage | What runs |
+|---|---|
+| Draft pull request | Every `ci.yml` job the changes call for, on every push; a newer push cancels the older run |
+| Pull request ready for review | The same, plus the SonarQube Cloud analysis and its quality gate |
+| Push to `main` | The SonarQube Cloud analysis only, which runs `make coverage` (Python, JavaScript, Go unit, and Go integration tests) and is never cancelled |
+
+The quality gate reports only once a pull request is ready for review, so a
+draft pull request cannot merge, and gate findings are fixed after marking it
+ready.
 
 ### CI change classes
 
