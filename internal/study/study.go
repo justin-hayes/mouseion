@@ -123,9 +123,10 @@ type PlanPreparationArgs struct {
 // Kind names the job for River.
 func (PlanPreparationArgs) Kind() string { return "study_plan_preparation" }
 
-// planUniqueStates are River's default unique states without completed: a plan
-// that has finished must not stop the next trigger from queueing another.
-var planUniqueStates = []rivertype.JobState{
+// liveUniqueStates are River's default unique states without completed: a job
+// that has finished must not stop a later trigger from queueing the same work
+// again. A waiting or running job still coalesces.
+var liveUniqueStates = []rivertype.JobState{
 	rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning,
 	rivertype.JobStateRetryable, rivertype.JobStateScheduled,
 }
@@ -145,7 +146,7 @@ func (s *Service) EnqueueStudyPreparation(ctx context.Context, owner, language s
 func planInsertOpts() *river.InsertOpts {
 	return &river.InsertOpts{
 		Queue: Queue, MaxAttempts: maxPreparationAttempts,
-		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: planUniqueStates},
+		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: liveUniqueStates},
 	}
 }
 
@@ -607,8 +608,13 @@ func (s *Service) enqueueWord(ctx context.Context, owner string, identity domain
 		}
 		id = reserved
 	}
+	// A completed job must not stop a later plan from enqueueing a word again:
+	// a word whose only passing sentences were unread stays pending and is tried
+	// again when the Reading position moves (spec #3261). A live job still
+	// coalesces.
 	if _, err := s.client.InsertTx(ctx, tx, PrepareMaterialArgs{OwnerID: owner, MaterialID: id}, &river.InsertOpts{
-		Queue: Queue, MaxAttempts: maxPreparationAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true},
+		Queue: Queue, MaxAttempts: maxPreparationAttempts,
+		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: liveUniqueStates},
 	}); err != nil {
 		return fmt.Errorf("enqueue study material preparation: %w", err)
 	}

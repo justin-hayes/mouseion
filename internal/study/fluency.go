@@ -417,7 +417,7 @@ func (w *FluencyWorker) otherOccurrences(ctx context.Context, owner string, word
 		if err != nil {
 			return nil, false, err
 		}
-		choices, err := scoreOccurrences(ctx, w.Store, owner, word.StudyItem, result.Occurrences, retired, reader)
+		choices, _, err := scoreOccurrences(ctx, w.Store, owner, word.StudyItem, result.Occurrences, retired, reader, nil)
 		if err != nil {
 			return nil, false, err
 		}
