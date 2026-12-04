@@ -319,7 +319,11 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 	if err != nil {
 		return nil, err
 	}
-	if material, err = s.refreshNotIntroducedMaterial(ctx, owner, progress, material, sentences); err != nil {
+	unread, err := s.store.StudyUnreadParts(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	if material, err = s.refreshNotIntroducedMaterial(ctx, owner, progress, material, sentences, unread); err != nil {
 		return nil, err
 	}
 	if err := s.refreshStudyMaterial(ctx, owner, language, progress, material, sentences); err != nil {
@@ -329,14 +333,15 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 }
 
 // refreshNotIntroducedMaterial supersedes the current material of an item not
-// yet in study whose sentence an Analysis update changed, so it is prepared
-// again like a new item, and moves one whose sentence is unchanged onto the new
-// analysis. An item in study keeps its material here and is refreshed
-// separately (ADR 0154 §3); an Idiom is left as it is while its language's
-// switch is off (ADR 0154 §7). An occurrence the stored material cannot locate,
-// or one the current analysis no longer holds, is left to the correction check.
-// It returns the material that is still current.
-func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence) ([]domain.StudyMaterial, error) {
+// yet in study whose sentence an Analysis update changed or now lies in a
+// Started Book's unread part, so it is prepared again like a new item, and
+// moves one whose sentence is unchanged onto the new analysis. An item in study
+// keeps its material here and is refreshed separately (ADR 0154 §3); an Idiom is
+// left as it is while its language's switch is off (ADR 0154 §7). An occurrence
+// the stored material cannot locate, or one the current analysis no longer
+// holds, is left to the correction check. It returns the material that is still
+// current.
+func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence, unread []domain.StudyUnreadPart) ([]domain.StudyMaterial, error) {
 	inStudy := make(map[domain.StudyItem]struct{}, len(progress))
 	for _, item := range progress {
 		inStudy[item.StudyItem] = struct{}{}
@@ -347,7 +352,15 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 			kept = append(kept, item)
 			continue
 		}
-		keep, err := s.refreshNotIntroducedOne(ctx, owner, item, sentences[item.ID])
+		sentence := sentences[item.ID]
+		removed, err := s.supersedeIfUnread(ctx, owner, item, sentence, unread)
+		if err != nil {
+			return nil, err
+		}
+		if removed {
+			continue
+		}
+		keep, err := s.refreshNotIntroducedOne(ctx, owner, item, sentence)
 		if err != nil {
 			return nil, err
 		}
@@ -356,6 +369,24 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 		}
 	}
 	return kept, nil
+}
+
+// supersedeIfUnread replaces a not-yet-introduced material whose sentence now
+// lies in a Started Book's unread part, so it is prepared again from read text
+// (spec #3261). The Book may have been To Read when the material was prepared.
+// It reports whether the material is no longer current. A material another
+// request replaced meanwhile is removed without error.
+func (s *Service) supersedeIfUnread(ctx context.Context, owner string, item domain.StudyMaterial, sentence persistence.StudyMaterialSentence, unread []domain.StudyUnreadPart) (bool, error) {
+	if !domain.UnreadStudyOffset(unread, sentence.Current.BookID, sentence.CurrentBookStartOffset) {
+		return false, nil
+	}
+	if err := s.store.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return true, nil
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 // refreshNotIntroducedOne applies one not-yet-introduced material's change: an

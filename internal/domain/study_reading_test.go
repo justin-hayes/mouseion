@@ -305,3 +305,15 @@ func TestOrderStudyStreamLeavesIdiomsOutOfTheOtherBookTier(t *testing.T) {
 	assert.Equal(t, StudyPlacement{Tier: StudyTierFrequency}, order.Placements[idiom],
 		"Idioms keep today's order whatever another Started Book's upcoming text holds")
 }
+
+func TestUnreadStudyOffsetIsBookAbsoluteAndInclusive(t *testing.T) {
+	unread := []StudyUnreadPart{
+		{BookID: "started", StartBookOffset: 100},
+		{BookID: "unstarted", StartBookOffset: 0},
+	}
+
+	assert.True(t, UnreadStudyOffset(unread, "started", 100), "the first unread token is unread")
+	assert.True(t, UnreadStudyOffset(unread, "started", 101), "later text is unread")
+	assert.False(t, UnreadStudyOffset(unread, "started", 99), "read text is allowed")
+	assert.False(t, UnreadStudyOffset(unread, "to-read", 0), "a Book with no unread part is unrestricted")
+}

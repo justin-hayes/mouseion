@@ -745,12 +745,56 @@ func (h *Handler) studyBatchOffer(r *http.Request, owner, language string, statu
 	return offer, err
 }
 
+// liveStudyMaterial drops current ready material whose introducing sentence now
+// lies in a Started Book's unread part. Material prepared while its Book was To
+// Read can be in text the learner has not reached since: it must not be offered,
+// and planning is asked to replace it from read text (spec #3261). It is one
+// set-based read, never one per word.
+func (h *Handler) liveStudyMaterial(ctx context.Context, owner, language string, material []domain.StudyMaterial) ([]domain.StudyMaterial, error) {
+	if len(material) == 0 {
+		return material, nil
+	}
+	store := h.services.Store.Study
+	unread, err := store.StudyUnreadParts(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	if len(unread) == 0 {
+		return material, nil
+	}
+	positions, err := store.ListStudyMaterialPositions(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	kept := make([]domain.StudyMaterial, 0, len(material))
+	stale := false
+	for _, item := range material {
+		position, ok := positions[item.ID]
+		if ok && domain.UnreadStudyOffset(unread, position.BookID, position.BookStartOffset) {
+			stale = true
+			continue
+		}
+		kept = append(kept, item)
+	}
+	if stale && h.services.Study != nil {
+		// The page never prepares material; the plan replaces the stale record.
+		if err := h.services.Study.EnqueueStudyPreparation(ctx, owner, language); err != nil {
+			log.Printf("mouseion: enqueue study preparation for unread material: %v", err)
+		}
+	}
+	return kept, nil
+}
+
 // nextStudyBatch is the batch Today would offer now: the words carried over
 // from earlier Study days, then the first ready words in stream order that are
 // not in study, not held by a Wrong-word report and not discarded.
 func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyBatchItem, error) {
 	store := h.services.Store.Study
 	material, err := store.ListCurrentStudyMaterial(r.Context(), owner, language)
+	if err != nil {
+		return nil, err
+	}
+	material, err = h.liveStudyMaterial(r.Context(), owner, language, material)
 	if err != nil {
 		return nil, err
 	}
