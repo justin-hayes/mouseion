@@ -94,16 +94,34 @@ func TestCurrentReadingHeroShowsWhenItWasLastRead(t *testing.T) {
 
 func TestReadingPageFeaturesAlsoReadingCardsFromTheStore(t *testing.T) {
 	t.Parallel()
-	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
 		services.AnalysisInsights = fixtures.Insights{}
 		services.Clock = func() time.Time { return readingCardsNow }
 	})
+	// Two more Started Books with visits inside the window give the page three
+	// cards beside the German hero, in Last read order.
+	store.SeedBookStatus(fixtures.OwnerID, "fixture-italian-route", "fixture-italian-route-document", "fixture-cards-device", "2026-01-02", domain.BookStatusReading, readingCardsNow.Add(-26*time.Hour))
+	store.SeedBookPageVisits(fixtures.OwnerID, "fixture-italian-route", "fixture-italian-route-document", "Fixture Boox", []domain.PageVisit{{
+		Page: 1, TotalPages: 100, Start: readingCardsNow.Add(-2 * time.Hour), Duration: 60,
+	}})
+	store.SeedBookPageVisits(fixtures.OwnerID, "fixture-route-match", "fixture-route-match-document", "Fixture Boox", []domain.PageVisit{{
+		Page: 1, TotalPages: 100, Start: readingCardsNow.Add(-24 * time.Hour), Duration: 60,
+	}})
 
 	page := performReadingRequest(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	require.Contains(t, body, `id="also-reading"`, "the cross-language page features the cards: %s", body)
 	assert.Contains(t, body, "Also reading")
+	assert.Equal(t, 3, strings.Count(body, "data-book-id="), "at most three cards render: %s", body)
+
+	// The Current reading keeps the hero; the cards follow Last read, newest
+	// first: the Italian route (2 hours ago), Route match (a day ago), then the
+	// Italian goal (a day and an hour ago).
+	newest := strings.Index(body, "Italian route baseline")
+	middle := strings.Index(body, "Route match: familiar German")
+	oldest := strings.Index(body, "Una meta italiana")
+	require.True(t, newest >= 0 && middle > newest && oldest > middle, "cards follow Last read order: %s", body)
 
 	card := alsoReadingCardHTML(t, body, fixtures.ItalianGoalBookID)
 	for _, want := range []string{
