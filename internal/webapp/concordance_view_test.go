@@ -17,6 +17,10 @@ func TestCorpusSubtitleNamesTheStudyLanguage(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "See every place a word appears in your German books.", corpusSubtitle("de"))
 	assert.Equal(t, "See every place a word appears in your Italian books.", corpusSubtitle("it"))
+	assert.Equal(t, "See every place a word appears in your French books.", corpusSubtitle("fr"))
+	assert.Equal(t, "See every place a word appears in your Greek books.", corpusSubtitle("el"))
+	assert.Equal(t, "See every place a word appears in your Latin books.", corpusSubtitle("la"))
+	assert.Equal(t, "See every place a word appears in your Ancient Greek books.", corpusSubtitle("grc"))
 	assert.Equal(t, "See every place a word appears in your xx-not-a-tag books.", corpusSubtitle("xx-not-a-tag"))
 	assert.Empty(t, corpusSubtitle(""))
 }

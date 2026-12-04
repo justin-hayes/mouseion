@@ -219,6 +219,9 @@ func TestBookLanguageNameIsTheEnglishName(t *testing.T) {
 	}
 	assert.Equal(t, "German", bookLanguageName(named("de")))
 	assert.Equal(t, "Italian", bookLanguageName(named("it")))
+	assert.Equal(t, "French", bookLanguageName(named("fr")))
+	assert.Equal(t, "Greek", bookLanguageName(named("el")))
+	assert.Equal(t, "Latin", bookLanguageName(named("la")))
 	assert.Equal(t, "Ancient Greek", bookLanguageName(named("grc")))
 	assert.Equal(t, "No Book language", bookLanguageName(domain.MyBook{}))
 	assert.Equal(t, "!!", bookLanguageName(named("!!")), "an unparseable tag is shown as it is")

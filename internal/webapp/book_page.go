@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"golang.org/x/text/language"
-	"golang.org/x/text/language/display"
 )
 
 // BookReadingFeedStore tells whether the Reading feed serves a Book: whether it
@@ -81,14 +79,7 @@ func bookLanguageName(book domain.MyBook) string {
 	if tagText == "not chosen" {
 		return "No Book language"
 	}
-	tag, err := language.Parse(tagText)
-	if err != nil {
-		return tagText
-	}
-	if name := display.English.Tags().Name(tag); name != "" {
-		return name
-	}
-	return tagText
+	return englishLanguageName(tagText)
 }
 
 // bookPositionSource says where a Reading position came from: "from <Device>"
