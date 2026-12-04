@@ -1,0 +1,45 @@
+package webapp
+
+import (
+	"strconv"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// StudyEvidencePage shows Lookups per 100 Encounters by a word's Study state
+// when the learner met it (spec #3261). It is read-only.
+templ StudyEvidencePage(user domain.User, csrf string, view studyEvidenceView) {
+	@ShellLayout("Study evidence", &user, csrf, NavigationStudy) {
+		@PageHeader("Study evidence", "How often you look a word up for every 100 times you meet it while reading, by its Study state at that moment.", nil)
+		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
+		if !view.HasData {
+			@EmptyStateWithIcon(EmptyIconDevice, "No Device reading yet", "This page fills from the Lookups and Encounters your Devices send while you read.") {
+				<a class="button" href="/devices">Devices</a>
+			}
+		} else {
+			<div class="study-evidence__table-region">
+				<table id="study-evidence" class="study-evidence">
+					<caption class="sr-only">Lookups per 100 Encounters by Study state at the moment the word was met</caption>
+					<thead>
+						<tr>
+							<th scope="col">Study state</th>
+							<th scope="col" class="study-evidence__number">Encounters</th>
+							<th scope="col" class="study-evidence__number">Lookups</th>
+							<th scope="col" class="study-evidence__number">Lookups per 100 Encounters</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range view.Rows {
+							<tr data-study-state={ row.Label }>
+								<th scope="row">{ row.Label }</th>
+								<td class="study-evidence__number">{ strconv.FormatInt(row.Encounters, 10) }</td>
+								<td class="study-evidence__number">{ strconv.FormatInt(row.Lookups, 10) }</td>
+								<td class="study-evidence__number">{ row.Rate }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	}
+}

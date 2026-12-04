@@ -1,0 +1,37 @@
+import { expect, signIn, test } from '../support/test';
+
+// The fixture server seeds one word in each Study state with deterministic
+// Encounters, Lookups and response times, so the table's counts and rates are
+// known here.
+test('the Study evidence page shows the three states with proper headers', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/study');
+  await page.getByRole('link', { name: 'Study evidence for German' }).click();
+  await expect(page).toHaveURL(/\/de\/study\/evidence$/);
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Study evidence' })).toBeVisible();
+  const table = page.getByRole('table', { name: /Lookups per 100 Encounters/ });
+  await expect(table).toBeVisible();
+  for (const header of ['Study state', 'Encounters', 'Lookups', 'Lookups per 100 Encounters']) {
+    await expect(table.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
+  }
+
+  const rows = page.locator('#study-evidence tbody tr');
+  await expect(rows).toHaveCount(3);
+  const notInStudy = page.locator('#study-evidence tr[data-study-state="Not in study"]');
+  await expect(notInStudy).toContainText('4');
+  await expect(notInStudy).toContainText('50.0');
+  await expect(page.locator('#study-evidence tr[data-study-state="In study, not Mature"]')).toContainText('33.3');
+  const mature = page.locator('#study-evidence tr[data-study-state="Mature"]');
+  await expect(mature).toContainText('5');
+  await expect(mature).toContainText('0.0');
+});
+
+test('the Study evidence table fits a phone viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.goto('/de/study/evidence');
+  await expect(page.getByRole('table', { name: /Lookups per 100 Encounters/ })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});

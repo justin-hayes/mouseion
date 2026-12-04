@@ -47,6 +47,7 @@ SELECT k.book_id::text AS book_id,
        cs.unit_id::text AS unit_id,
        t.start_offset::bigint AS token_start,
        t.end_offset::bigint AS token_end,
+       t.surface::text AS surface,
        t.language::text AS language,
        t.canonical_lemma::text AS canonical_lemma,
        t.upos::text AS upos,
@@ -108,6 +109,6 @@ SELECT k.book_id::text AS book_id,
             AND translate(lower(m.written_form), 'ς', 'σ') = sqlc.arg('form')::text))
      ))
    )
- GROUP BY k.book_id, cs.unit_id, t.start_offset, t.end_offset, t.language, t.canonical_lemma, t.upos,
+ GROUP BY k.book_id, cs.unit_id, t.start_offset, t.end_offset, t.surface, t.language, t.canonical_lemma, t.upos,
           t.dependency, t.lexical_discriminator, t.headword, c.canonical_lemma, c.excluded,
           t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal;

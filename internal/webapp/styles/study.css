@@ -1138,7 +1138,8 @@ button.study-overview__option[aria-pressed="true"] {
   gap: var(--space-3) var(--space-4);
 }
 
-.study-overview__reported {
+.study-overview__reported,
+.study-overview__evidence {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
@@ -1275,5 +1276,56 @@ button.study-overview__option[aria-pressed="true"] {
 
   .study-overview__order > * {
     flex: 1 1 0;
+  }
+}
+
+/* Study evidence: Lookups per 100 Encounters by the word's state when met. */
+.study-evidence__table-region {
+  overflow-x: auto;
+}
+
+.study-evidence {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.study-evidence thead tr {
+  background: var(--subtle);
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.study-evidence th,
+.study-evidence td {
+  padding: var(--space-2) var(--space-3);
+  vertical-align: middle;
+}
+
+.study-evidence thead th {
+  font-weight: 600;
+}
+
+.study-evidence tbody tr {
+  border-top: 1px solid var(--line);
+}
+
+.study-evidence tbody th {
+  font-weight: 600;
+  text-align: left;
+}
+
+.study-evidence__number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 47.99rem) {
+  .study-evidence th,
+  .study-evidence td {
+    padding-inline: var(--space-2);
   }
 }

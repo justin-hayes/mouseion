@@ -37,6 +37,8 @@ func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 	assert.Contains(t, page, "3 batches left")
 	assert.Contains(t, page, `aria-label="Continue German"`)
 	assert.Contains(t, page, `href="/de/study/reports"`, "the Reported words link stays")
+	assert.Contains(t, page, `href="/de/study/evidence"`, "the Study evidence link is offered")
+	assert.Contains(t, page, `aria-label="Study evidence for German"`)
 	assert.Contains(t, page, `id="study-run-start"`)
 	assert.Contains(t, page, `aria-describedby="study-language-de-acquiring"`)
 	assert.NotContains(t, page, `id="study-overview-done"`, "reviews are due")

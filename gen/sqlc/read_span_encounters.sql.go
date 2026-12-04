@@ -15,6 +15,7 @@ SELECT k.book_id::text AS book_id,
        cs.unit_id::text AS unit_id,
        t.start_offset::bigint AS token_start,
        t.end_offset::bigint AS token_end,
+       t.surface::text AS surface,
        t.language::text AS language,
        t.canonical_lemma::text AS canonical_lemma,
        t.upos::text AS upos,
@@ -76,7 +77,7 @@ SELECT k.book_id::text AS book_id,
             AND translate(lower(m.written_form), 'ς', 'σ') = $5::text))
      ))
    )
- GROUP BY k.book_id, cs.unit_id, t.start_offset, t.end_offset, t.language, t.canonical_lemma, t.upos,
+ GROUP BY k.book_id, cs.unit_id, t.start_offset, t.end_offset, t.surface, t.language, t.canonical_lemma, t.upos,
           t.dependency, t.lexical_discriminator, t.headword, c.canonical_lemma, c.excluded,
           t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal
 `
@@ -96,6 +97,7 @@ type ListReadSpanEncounterOccurrencesRow struct {
 	UnitID               string
 	TokenStart           int64
 	TokenEnd             int64
+	Surface              string
 	Language             string
 	CanonicalLemma       string
 	Upos                 string
@@ -139,6 +141,7 @@ func (q *Queries) ListReadSpanEncounterOccurrences(ctx context.Context, arg List
 			&i.UnitID,
 			&i.TokenStart,
 			&i.TokenEnd,
+			&i.Surface,
 			&i.Language,
 			&i.CanonicalLemma,
 			&i.Upos,
