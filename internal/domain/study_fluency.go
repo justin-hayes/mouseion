@@ -379,16 +379,6 @@ func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, sc
 	return needed
 }
 
-// ReviewContextRankingStep reports which preparation step chose a candidate:
-// step 4 when its form is the introducing form (only a different sentence), or
-// step 3 for any other form. Steps 1 and 2 are later tickets.
-func ReviewContextRankingStep(introduced, form FluencyForm) int {
-	if form.Key() != introduced.Key() || form.surfaceKey() != introduced.surfaceKey() {
-		return 3
-	}
-	return 4
-}
-
 func studyIdentityBefore(a, b StudyItem) bool {
 	if a.CanonicalLemma != b.CanonicalLemma {
 		return a.CanonicalLemma < b.CanonicalLemma
