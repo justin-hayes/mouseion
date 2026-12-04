@@ -318,21 +318,32 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 			states[item.StudyItem] = domain.StudyMaterialPending
 		}
 	}
-	// Only an Acquiring language takes new words (ADR 0145): under Maintaining
-	// or Paused no new-word target is planned, Boosted ones included, so no
-	// provider is paid for a word that will not be offered. Re-introductions
-	// below still run.
+	if err := s.planNewWords(ctx, owner, language, stream, idiomCandidates, progress, unoffered, states, current, pin); err != nil {
+		return err
+	}
+	if err := s.enqueueReintroductions(ctx, owner, progress, current, s.now()); err != nil {
+		return err
+	}
+	// Review contexts are planned with every plan, so opening Today, taking a
+	// batch, a Device signal, an analysis publication and the day rollover all
+	// keep one ahead in every Study status (ADR 0157 §7).
+	return s.EnqueueReviewContextPreparation(ctx, owner, language)
+}
+
+// planNewWords prepares the new-word targets when the language is Acquiring.
+// Only an Acquiring language takes new words (ADR 0145): under Maintaining or
+// Paused no new-word target is planned, Boosted ones included, so no provider
+// is paid for a word that will not be offered. Re-introductions still run.
+func (s *Service) planNewWords(ctx context.Context, owner, language string, stream domain.StudyStream, idiomCandidates []domain.StudyCandidate, progress []domain.StudyProgress, unoffered []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, current map[domain.StudyItem]domain.StudyMaterial, pin string) error {
 	statuses, err := s.store.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return err
 	}
-	if domain.StudyStatusOf(statuses, language) == domain.StudyStatusAcquiring {
-		targets := domain.StudyPreparationTargets(domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, unoffered), states)
-		if err := s.prepareTargets(ctx, owner, targets, current, func(item domain.StudyItem) string { return s.pinOf(item, pin) }); err != nil {
-			return err
-		}
+	if domain.StudyStatusOf(statuses, language) != domain.StudyStatusAcquiring {
+		return nil
 	}
-	return s.enqueueReintroductions(ctx, owner, progress, current, s.now())
+	targets := domain.StudyPreparationTargets(domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, unoffered), states)
+	return s.prepareTargets(ctx, owner, targets, current, func(item domain.StudyItem) string { return s.pinOf(item, pin) })
 }
 
 // reconcileBeforePlanning repairs a reported word's occurrence and applies any

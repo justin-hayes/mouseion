@@ -222,6 +222,7 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	enricher := enrichment.NewService(enrichment.Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, nil, nil, nil, provider, nil)
 	workers := river.NewWorkers()
 	planWorker := study.AddPlanWorker(workers)
+	rolloverWorker := study.AddDayRolloverWorker(workers)
 	var evidence *study.SourceEvidence
 	if options.evidence != nil {
 		evidence = options.evidence(store)
@@ -239,6 +240,7 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	clock := testutil.NewManualClock(time.Date(2026, 11, 25, 4, 0, 0, 0, time.UTC))
 	studyService := study.NewService(store, client).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithClock(clock.Func()).WithReviewContexts(options.reviewContexts)
 	planWorker.Planner = studyService
+	rolloverWorker.Planner = studyService
 	webAuth := auth.New(store, time.Hour)
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),

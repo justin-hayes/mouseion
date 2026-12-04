@@ -289,3 +289,11 @@ SELECT p.owner_id, p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical
 SELECT * FROM study_already_known_event
  WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language')
  ORDER BY answered_at, created_at, id;
+
+-- name: ListStudyPlanningTargets :many
+-- Every learner and Study language with progress, so the Study-day rollover
+-- plans each one. A language is included whatever its Study status.
+SELECT DISTINCT owner_id::text AS owner_id, language::text AS language
+  FROM study_progress
+ WHERE language <> ''
+ ORDER BY owner_id, language;

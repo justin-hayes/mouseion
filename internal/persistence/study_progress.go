@@ -36,6 +36,27 @@ func (s *PostgresStore) ListStudyProgress(ctx context.Context, owner, language s
 	return progress, nil
 }
 
+// StudyPlanningTarget is one learner and Study language with progress. The
+// Study-day rollover plans each one.
+type StudyPlanningTarget struct {
+	Owner, Language string
+}
+
+// ListStudyPlanningTargets returns every learner and Study language with
+// progress, whatever its Study status, so the Study-day rollover can plan each
+// one without Today being opened.
+func (s *PostgresStore) ListStudyPlanningTargets(ctx context.Context) ([]StudyPlanningTarget, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyPlanningTargets(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list study planning targets: %w", err)
+	}
+	targets := make([]StudyPlanningTarget, 0, len(rows))
+	for _, row := range rows {
+		targets = append(targets, StudyPlanningTarget{Owner: row.OwnerID, Language: row.Language})
+	}
+	return targets, nil
+}
+
 // CountStudyReviewsDue counts the reviews still due on the Study day containing
 // now, by the rule Today counts them (domain.StudyCountsToday).
 func (s *PostgresStore) CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error) {
