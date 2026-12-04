@@ -9,7 +9,7 @@ repository-code: "https://github.com/justin-hayes/mouseion"
 license: AGPL-3.0-only
 version: 2.0.0
 date-released: 2026-12-04
-doi: 10.5281/zenodo.23268984
+doi: 10.5281/zenodo.24823918
 abstract: >-
   Mouseion analyzes the ebooks in a learner's own library with Stanza and
   reads curated, treebank-annotated Ancient Greek and Latin texts, persists a
