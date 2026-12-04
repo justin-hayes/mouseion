@@ -10,7 +10,7 @@ import (
 // reading cards in one quiet row: up to three decorative mini covers, a bold
 // count, the first two titles with when they were last read, and a link to the
 // Started section with no filter. It renders nothing without remaining Books.
-templ StartedSummaryRow(remaining []domain.MyBook, now time.Time, language string) {
+templ StartedSummaryRow(remaining []domain.MyBook, now time.Time) {
 	if len(remaining) > 0 {
 		<section class="started-summary" aria-label="More started books" data-started-summary>
 			<div class="started-summary__covers" aria-hidden="true">
@@ -32,7 +32,7 @@ templ StartedSummaryRow(remaining []domain.MyBook, now time.Time, language strin
 					}
 				}
 			</p>
-			<a class="started-summary__link" href={ templ.SafeURL(readingPath(language) + "#reading-started") }>Show in Your books</a>
+			<a class="started-summary__link" href={ templ.SafeURL(readingPath() + "#reading-started") }>Show in Your books</a>
 		</section>
 	}
 }

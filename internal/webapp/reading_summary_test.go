@@ -27,7 +27,7 @@ func startedSummaryHTML(t *testing.T, body string) string {
 func renderStartedSummary(t *testing.T, remaining []domain.MyBook, now time.Time) string {
 	t.Helper()
 	var output bytes.Buffer
-	require.NoError(t, StartedSummaryRow(remaining, now, "").Render(context.Background(), &output))
+	require.NoError(t, StartedSummaryRow(remaining, now).Render(context.Background(), &output))
 	return output.String()
 }
 

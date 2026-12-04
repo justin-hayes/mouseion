@@ -6,11 +6,6 @@ async function signIn(page: Page) {
   await page.getByLabel('Password').fill('fixture-password');
   await page.getByRole('button', { name: /sign in|log in/i }).press('Enter');
   await expect(page).toHaveURL(/\/reading/);
-  const language = page.getByLabel('Study language');
-  if (await language.inputValue() !== 'de') {
-    await language.selectOption('de');
-    await expect(page).toHaveURL(/\/de\/reading$/);
-  }
 }
 
 async function expectNoPageOverflow(page: Page) {
@@ -29,7 +24,7 @@ test.describe('Reading pins the Current reading', () => {
     await expect(hero).toBeVisible();
     await expect(hero).toHaveAttribute('id', 'primary-goal-section');
     await expect(pinned.getByRole('heading', { level: 2, name: 'Der lange Weg nach Hause' })).toBeVisible();
-    await expect(pinned.getByText('Currently reading', { exact: true })).toBeVisible();
+    await expect(pinned.locator('.current-hero__label')).toContainText('Currently reading');
     await expect(pinned.locator('.current-hero__status')).toHaveCount(0);
 
     await expect(pinned.locator('[data-comprehension-mature]')).toHaveText('37.0%');
@@ -52,7 +47,7 @@ test.describe('Reading pins the Current reading', () => {
 
   test('the sections show Preparing, then Started, On hold, To Read and Read in order', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     for (const [id, label] of [
       ['reading-started', 'Started'],
       ['reading-on-hold', 'On hold'],
@@ -72,16 +67,17 @@ test.describe('Reading pins the Current reading', () => {
     await expect(navigation.locator('.site-header__navigation a')).toHaveText(['Reading', 'Study', 'Corpus', 'Catalog']);
 
     for (const [path, expected] of [
-      ['/de/reading', /\/de\/reading$/],
-      ['/de/reading/switch', /\/de\/reading$/],
-      ['/it/reading', /\/it\/reading$/],
-      ['/it/reading/switch', /\/it\/reading$/],
-      ['/de/reading?message=Saved', /\/de\/reading\?message=Saved$/],
+      ['/reading', /\/reading$/],
+      ['/reading/switch', /\/reading$/],
+      ['/reading?message=Saved', /\/reading\?message=Saved$/],
+      ['/de/reading', /\/reading\?language=de$/],
+      ['/it/reading', /\/reading\?language=it$/],
+      ['/de/reading/switch', /\/reading$/],
     ] as const) {
       await page.goto(path);
       await expect(page, path).toHaveURL(expected);
     }
-    await page.goto('/de/reading');
+    await page.goto('/reading');
   });
 
 });

@@ -272,7 +272,7 @@ func myBooksOutOfBandAttributes(outOfBand bool) templ.Attributes {
 // controls are spelled. The page shows every bucket as its own section, so a
 // section is addressed by its anchor, never by a filter parameter. The
 // language filter travels with every control that calls this builder.
-func myBooksFilteredURL(language, query string, filter myBooksFilter, mostReadable bool, languageFilter string) string {
+func myBooksFilteredURL(query string, filter myBooksFilter, mostReadable bool, languageFilter string) string {
 	values := url.Values{}
 	if filter != myBooksFilterAll {
 		values.Set(myBooksFilterParam, string(filter))
@@ -288,9 +288,9 @@ func myBooksFilteredURL(language, query string, filter myBooksFilter, mostReadab
 	}
 	encoded := values.Encode()
 	if encoded == "" {
-		return readingPath(language)
+		return readingPath()
 	}
-	return readingPath(language) + "?" + encoded
+	return readingPath() + "?" + encoded
 }
 
 // myBooksLanguageOption is one link of the "Your books" language filter: a
@@ -378,10 +378,10 @@ func myBooksLanguageFilterOptionClass(chips bool) string {
 	return "segmented__option"
 }
 
-// readingPath is the Reading address for a language, unprefixed only when the
-// learner has no study language.
-func readingPath(language string) string {
-	return studyLanguagePath(pageKindReading, language)
+// readingPath is the one Reading address. Its language filter and browse state
+// travel in the query, never in a language prefix.
+func readingPath() string {
+	return "/reading"
 }
 
 // myBookStudyLanguage is the language a Book belongs to, empty until chosen.
@@ -443,10 +443,10 @@ func parseMyBooksBrowseRequest(rURL *url.URL) (myBooksLibraryRequest, bool) {
 }
 
 // myBooksReturnURL validates a posted return location. Only a local Reading
-// address or Activity is honored, so an action can return to the exact browse state without
-// becoming an open redirect. The result is in language, the Book's own; a
-// return location in another language keeps none of its browse state.
-func myBooksReturnURL(raw, language string) string {
+// address or Activity is honored, so an action can return to the exact browse
+// state without becoming an open redirect. An old prefixed Reading address is
+// still accepted, and every Reading result is the one page.
+func myBooksReturnURL(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == activityPath {
 		// A removal from Activity returns there.
@@ -454,75 +454,72 @@ func myBooksReturnURL(raw, language string) string {
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Scheme != "" || parsed.Host != "" {
-		return readingPath(language)
+		return readingPath()
 	}
 	returnLanguage, ok := readingPathLanguage(parsed.Path)
 	if !ok {
-		return readingPath(language)
-	}
-	if language == "" {
-		language = returnLanguage
-	}
-	if returnLanguage != "" && returnLanguage != language {
-		return readingPath(language)
+		return readingPath()
 	}
 	values := parsed.Query()
 	values.Del("message")
 	values.Del("error")
 	request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: values.Encode()})
 	if !ok {
-		return readingPath(language)
+		return readingPath()
 	}
-	return myBooksFilteredURL(language, request.query, request.filter, request.mostReadable, request.languageFilter)
+	// An old prefixed Reading address keeps its language as the filter.
+	if request.languageFilter == "" {
+		request.languageFilter = returnLanguage
+	}
+	return myBooksFilteredURL(request.query, request.filter, request.mostReadable, request.languageFilter)
 }
 
 // myBookSearchURL searches the page for the Book's title.
 func myBookSearchURL(book domain.MyBook) string {
-	return myBooksFilteredURL(myBookStudyLanguage(book), book.Book.Title, myBooksFilterAll, false, "")
+	return myBooksFilteredURL(book.Book.Title, myBooksFilterAll, false, "")
 }
 
 // myBooksResultsURL is the page's current search and filter state.
 func myBooksResultsURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, browse.Filter, browse.MostReadable, browse.LanguageFilter)
+	return myBooksFilteredURL(browse.Query, browse.Filter, browse.MostReadable, browse.LanguageFilter)
 }
 
 // myBooksClearSearchURL keeps every control except the search text.
 func myBooksClearSearchURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, "", browse.Filter, browse.MostReadable, browse.LanguageFilter)
+	return myBooksFilteredURL("", browse.Filter, browse.MostReadable, browse.LanguageFilter)
 }
 
 // myBooksFilterURL picks one segment of the status filter and keeps every
 // other control.
 func myBooksFilterURL(browse MyBooksBrowseState, filter myBooksFilter) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, filter, browse.MostReadable, browse.LanguageFilter)
+	return myBooksFilteredURL(browse.Query, filter, browse.MostReadable, browse.LanguageFilter)
 }
 
 // myBooksLanguageFilterURL picks one language and keeps the search, status
 // filter and sort.
 func myBooksLanguageFilterURL(browse MyBooksBrowseState, language string) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, browse.Filter, browse.MostReadable, language)
+	return myBooksFilteredURL(browse.Query, browse.Filter, browse.MostReadable, language)
 }
 
 // myBooksSortToggleURL switches between the neutral title order and the
 // most-readable order and keeps every other control.
 func myBooksSortToggleURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, browse.Filter, !browse.MostReadable, browse.LanguageFilter)
+	return myBooksFilteredURL(browse.Query, browse.Filter, !browse.MostReadable, browse.LanguageFilter)
 }
 
 // myBookBucketURL names the section where a Book is listed.
 func myBookBucketURL(book domain.MyBook) string {
-	language := myBookStudyLanguage(book)
 	switch book.WorkflowBucket() {
 	case domain.MyBookBucketStarted:
-		return readingPath(language) + "#reading-started"
+		return readingPath() + "#reading-started"
 	case domain.MyBookBucketOnHold:
-		return readingPath(language) + "#reading-on-hold"
+		return readingPath() + "#reading-on-hold"
 	case domain.MyBookBucketToRead:
-		return readingPath(language) + "#reading-to-read"
+		return readingPath() + "#reading-to-read"
 	case domain.MyBookBucketRead:
-		return readingPath(language) + "#reading-read"
+		return readingPath() + "#reading-read"
 	default:
-		return readingPath(language)
+		return readingPath()
 	}
 }
 

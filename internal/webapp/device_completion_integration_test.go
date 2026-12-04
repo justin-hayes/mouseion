@@ -28,7 +28,7 @@ func TestDeviceCompletionShowsFinishedOnItsDevice(t *testing.T) {
 	response := kosyncRequest(t, s.h, http.MethodPost, "/koreader/v1/book-statuses", s.aliceUser, auth.DeviceKey(lookupsPassword), body)
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 
-	page := getAs(t, s.h, "/de/reading?history=read", s.aliceCookies)
+	page := getAs(t, s.h, "/reading?history=read", s.aliceCookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	html := page.Body.String()
 	t.Run("lists the Book on the Read tab with its Device", func(t *testing.T) {

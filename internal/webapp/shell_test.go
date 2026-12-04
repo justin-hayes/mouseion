@@ -38,11 +38,11 @@ func TestShellTabBarIsTheOnePrimaryNavigation(t *testing.T) {
 
 func TestShellSubPageLeadsWithABackLinkToItsParent(t *testing.T) {
 	t.Parallel()
-	html := renderShellLayout(t, context.Background(), &domain.User{Username: "learner"}, shellStyleActivity, shellParent{Href: "/de/reading", Label: "Reading"})
+	html := renderShellLayout(t, context.Background(), &domain.User{Username: "learner"}, shellStyleActivity, shellParent{Href: "/reading", Label: "Reading"})
 	assert.Contains(t, html, `class="page-container site-header site-header--subpage"`)
 	assert.Contains(t, html, `<body class="activity-shell">`, "the style still applies beside the parent")
 	navigation := renderedPrimaryNavigation(t, html)
-	back := strings.Index(navigation, `<a class="site-header__back" href="/de/reading" aria-label="Back to Reading">`)
+	back := strings.Index(navigation, `<a class="site-header__back" href="/reading" aria-label="Back to Reading">`)
 	brand := strings.Index(navigation, `class="site-header__brand"`)
 	require.GreaterOrEqual(t, back, 0, "back link missing: %s", navigation)
 	assert.Less(t, back, brand, "the back link comes first in document and keyboard order")
@@ -53,7 +53,7 @@ func TestShellSubPageLeadsWithABackLinkToItsParent(t *testing.T) {
 func TestShellParentReadingFollowsTheLastStudyLanguage(t *testing.T) {
 	t.Parallel()
 	ctx := context.WithValue(context.Background(), shellViewContextKey{}, germanShellView())
-	assert.Equal(t, shellParent{Href: "/de/reading", Label: "Reading"}, shellParentReading(ctx))
+	assert.Equal(t, shellParent{Href: "/reading", Label: "Reading"}, shellParentReading(ctx))
 	assert.Equal(t, shellParent{Href: "/reading", Label: "Reading"}, shellParentReading(context.Background()))
 }
 

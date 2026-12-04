@@ -122,12 +122,12 @@ func readingBucket(projection domain.ReadingProjection, bookID string) domain.Re
 	return ""
 }
 
-// readingCurrentBookIDs is the projection's Current reading in each language,
-// keyed by Book ID.
+// readingCurrentBookIDs is the projection's one Current reading, keyed by
+// Book ID.
 func readingCurrentBookIDs(projection domain.ReadingProjection) map[string]bool {
-	current := make(map[string]bool, len(projection.Current))
-	for _, candidate := range projection.Current {
-		current[candidate.BookID] = true
+	current := make(map[string]bool, 1)
+	if projection.CurrentAcrossLanguages != nil {
+		current[projection.CurrentAcrossLanguages.BookID] = true
 	}
 	return current
 }

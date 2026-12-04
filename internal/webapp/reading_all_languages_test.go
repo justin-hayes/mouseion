@@ -46,19 +46,25 @@ func TestReadingPageShowsEveryStudyLanguage(t *testing.T) {
 	assert.Equal(t, "it", stored, "Reading does not record the Last study language")
 }
 
-// TestReadingPageKeepsThePerLanguageAddress covers the other half of the
-// transition: /{language}/reading still renders its own language.
-func TestReadingPageKeepsThePerLanguageAddress(t *testing.T) {
+// TestRetiredPrefixedReadingAddressRedirectsToTheOnePage covers the cutover:
+// /{language}/reading is a permanent redirect whose prefix becomes the
+// language filter, and the page it lands on has no picker.
+func TestRetiredPrefixedReadingAddressRedirectsToTheOnePage(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	ctx := context.Background()
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, fixtures.OwnerID, "it"))
 
-	page := performReadingRequest(t, h, http.MethodGet, "/it/reading", nil, cookies)
+	moved := performReadingRequest(t, h, http.MethodGet, "/it/reading?filter=needs-action", nil, cookies)
+	require.Equal(t, http.StatusMovedPermanently, moved.Code)
+	require.Equal(t, "/reading?language=it&filter=needs-action", moved.Header().Get("Location"))
+
+	page := performReadingRequest(t, h, http.MethodGet, moved.Header().Get("Location"), nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
-	assert.Contains(t, body, `id="journey-book-`+fixtures.ItalianGoalBookID+`"`, "the Italian page keeps its hero")
-	assert.NotContains(t, body, `id="journey-book-`+fixtures.BookID+`"`, "the Italian page does not show the German hero")
-	assert.Contains(t, body, `id="active-study-language"`, "a per-language page keeps the picker")
-	assert.Contains(t, body, "Italian collection")
+	assert.Contains(t, body, `data-language-filter="it" aria-current="page"`, "the prefix becomes the language filter")
+	assert.NotContains(t, body, `id="active-study-language"`, "Reading has no study-language picker")
+	stored, err := store.GetStoredActiveStudyLanguage(ctx, fixtures.OwnerID)
+	require.NoError(t, err)
+	assert.Equal(t, "it", stored, "Reading does not record the Last study language")
 }

@@ -137,12 +137,12 @@ func TestReadingHeroFollowsTheProjection(t *testing.T) {
 	s := newReadingLifecycleHarness(t)
 	first := s.toReadBook("first")
 
-	page := perform(t, s.h, http.MethodGet, "/de/reading", nil, s.cookies)
+	page := perform(t, s.h, http.MethodGet, "/reading", nil, s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	assert.NotContains(t, page.Body.String(), `class="current-hero"`, "no Current reading, no hero")
 
 	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, first.ID)
-	page = perform(t, s.h, http.MethodGet, "/de/reading", nil, s.cookies)
+	page = perform(t, s.h, http.MethodGet, "/reading", nil, s.cookies)
 	body := page.Body.String()
 	assert.Contains(t, body, `class="current-hero__title" lang="de"><a href="`+bookDetailURL(first.ID)+`">Projection first</a>`)
 	assert.Contains(t, body, "Book details</a>")

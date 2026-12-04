@@ -86,7 +86,7 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 	assert.Contains(t, myBooksPage.Body.String(), `<strong class="library-book__mature">66.7%</strong> Mature · <strong class="library-book__in-study">16.7%</strong> in study`)
 
 	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
-	page, err := h.buildReadingView(ctx, owner.ID, "de")
+	page, err := h.buildReadingView(ctx, owner.ID)
 	require.NoError(t, err)
 	require.NotNil(t, page.CurrentReading)
 	require.NotNil(t, page.CurrentReading.Coverage)
@@ -96,7 +96,7 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 	assert.False(t, page.CurrentReading.CountsUpdating)
 
 	// The pinned Current reading on Reading shows the same figures.
-	pinned := perform(t, h, http.MethodGet, "/de/reading", nil, cookies)
+	pinned := perform(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, pinned.Code)
 	assert.Contains(t, pinned.Body.String(), `data-comprehension-mature>66.7%</span>`)
 	assert.Contains(t, pinned.Body.String(), `6 word occurrences`)

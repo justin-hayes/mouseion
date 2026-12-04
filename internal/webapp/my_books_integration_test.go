@@ -149,7 +149,7 @@ func TestChooserRendersTheSelectedToReadBookInline(t *testing.T) {
 	seedClassicalReadingEvidence(t, ctx, store, learner.ID, books["homer-iliad-2"], "homer-iliad-2", 92)
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 
-	chooser := perform(t, h, http.MethodGet, "/grc/reading?disposition=to_read", nil, cookies)
+	chooser := perform(t, h, http.MethodGet, "/reading?disposition=to_read", nil, cookies)
 	require.Equal(t, http.StatusOK, chooser.Code, chooser.Body.String())
 	body := chooser.Body.String()
 	entry := books["homer-iliad-1"]

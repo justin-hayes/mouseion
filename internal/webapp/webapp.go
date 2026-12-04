@@ -348,12 +348,11 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.HandleFunc("POST /onboarding", h.onboard)
 	h.mux.Handle("POST /logout-all", h.user(http.HandlerFunc(h.logoutAll)))
 	h.mux.Handle("GET /{$}", h.user(http.HandlerFunc(h.dashboard)))
-	// Reading keeps its per-language route and also serves /reading directly
-	// as the cross-language page (ADR 0155 §1).
-	h.perLanguagePrefixedOnly(pageKindReading, h.library)
+	// Reading is one page at /reading (ADR 0155 §1). Its retired prefixed
+	// addresses redirect there permanently, handled in matchLanguagePage.
 	h.mux.Handle("GET /reading", h.user(http.HandlerFunc(h.library)))
-	h.perLanguageRetired(pageKindLegacyLibrary)
-	h.perLanguage(pageKindReadingSwitch, h.switchReadingPage)
+	h.mux.Handle("GET /library", h.user(http.HandlerFunc(retiredLibraryRedirect)))
+	h.mux.Handle("GET /reading/switch", h.user(http.HandlerFunc(h.switchReadingPage)))
 	h.perLanguagePrefixedOnly(pageKindStudy, h.study)
 	h.mux.Handle("GET /study", h.user(http.HandlerFunc(h.studyOverview)))
 	h.perLanguage(pageKindStudyReports, h.studyReports)

@@ -35,8 +35,14 @@ func TestMyBooksLanguageFilterIsKeptInTheAddress(t *testing.T) {
 	assert.Equal(t, "/reading?filter=needs-action&language=de&q=faust&sort=readable", myBooksLanguageFilterURL(browse, "de"))
 	assert.Equal(t, "/reading?language=it&q=faust&sort=readable", myBooksFilterURL(browse, myBooksFilterAll), "All keeps the language filter")
 
-	returned := myBooksReturnURL("/reading?language=it&filter=needs-action", "it")
-	assert.Equal(t, "/it/reading?filter=needs-action&language=it", returned)
+	returned := myBooksReturnURL("/reading?language=it&filter=needs-action")
+	assert.Equal(t, "/reading?filter=needs-action&language=it", returned)
+
+	// An old prefixed return address keeps its language as the filter.
+	returned = myBooksReturnURL("/de/reading?q=faust")
+	assert.Equal(t, "/reading?language=de&q=faust", returned)
+	returned = myBooksReturnURL("/it/library?filter=needs-action")
+	assert.Equal(t, "/reading?filter=needs-action&language=it", returned)
 }
 
 func TestMyBooksLanguageOptionsCountEveryBookOfTheLanguage(t *testing.T) {

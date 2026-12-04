@@ -87,7 +87,7 @@ func TestPublishedAnalysisStaysInEffectDuringReanalysis(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, book.ID, current.BookID)
 
-	readingFailed := perform(t, h, http.MethodGet, "/de/reading", nil, cookies)
+	readingFailed := perform(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, readingFailed.Code)
 	assert.Contains(t, readingFailed.Body.String(), "Reanalysis evidence book")
 	assert.Contains(t, readingFailed.Body.String(), "Re-analysis failed")

@@ -50,9 +50,9 @@ test('the breadcrumb returns to Reading, as the header back arrow on compact scr
     await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText('Der lange Weg nach Hause');
   }
   await expect(back).toBeVisible();
-  await expect(back).toHaveAttribute('href', /^\/de\/reading/);
+  await expect(back).toHaveAttribute('href', /^\/reading/);
   await back.click();
-  await expect(page).toHaveURL(/\/de\/reading/);
+  await expect(page).toHaveURL(/\/reading/);
 });
 
 test('the key figures show only real figures, with In study as the share not yet Mature', async ({ page }) => {

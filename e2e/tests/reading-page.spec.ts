@@ -8,8 +8,8 @@ import { renderedTextContrast } from '../support/contrast';
 
 async function openGermanReading(page: Page) {
   await signIn(page);
-  await page.goto('/de/reading');
-  await expect(page.getByLabel('Study language')).toHaveValue('de');
+  await page.goto('/reading');
+  await expect(page.getByRole('link', { name: 'Reading', exact: true })).toHaveAttribute('aria-current', 'page');
 }
 
 const contrast = (element: Locator) => element.evaluate(renderedTextContrast);

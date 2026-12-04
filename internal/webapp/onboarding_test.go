@@ -172,7 +172,7 @@ func TestReadingHidesTheChecklistOnceThereIsABook(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 
-	for _, path := range []string{"/de/reading", "/it/reading"} {
+	for _, path := range []string{"/reading", "/reading"} {
 		page := getAs(t, h, path, cookies)
 		require.Equal(t, http.StatusOK, page.Code, page.Header().Get("Location"))
 		assert.NotContains(t, page.Body.String(), "onboarding-title", path)
@@ -248,7 +248,7 @@ func TestReadingKeepsTheChecklistBesideAToReadBook(t *testing.T) {
 	h, cookies, _, store := readingFixtureSession(t)
 	store.StartAsLearnerWithAToReadBook()
 
-	page := getAs(t, h, "/de/reading", cookies)
+	page := getAs(t, h, "/reading", cookies)
 	require.Equal(t, http.StatusOK, page.Code, page.Header().Get("Location"))
 	body := page.Body.String()
 	assert.Contains(t, body, `id="onboarding-title"`)
@@ -265,7 +265,7 @@ func TestReadingHidesTheChecklistWithAStartedBook(t *testing.T) {
 	store.StartAsLearnerWithAToReadBook()
 	store.SeedBookStatus(fixtures.OwnerID, "fixture-first-book", "digest-first", "device-1", "2026-01-02", domain.BookStatusReading, time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC))
 
-	page := getAs(t, h, "/de/reading", cookies)
+	page := getAs(t, h, "/reading", cookies)
 	require.Equal(t, http.StatusOK, page.Code, page.Header().Get("Location"))
 	assert.NotContains(t, page.Body.String(), "onboarding-title")
 }

@@ -27,10 +27,10 @@ func TestPageHeadingsNameACalibrePushedLanguageInEnglish(t *testing.T) {
 	require.Contains(t, languages, domain.StudyLanguage{Language: "fr", DisplayName: "fr"}, "the pushed language has no name beyond its code")
 
 	t.Run("Reading", func(t *testing.T) {
-		reading := getAs(t, s.h, "/fr/reading", s.cookies)
+		reading := getAs(t, s.h, "/reading", s.cookies)
 		require.Equal(t, http.StatusOK, reading.Code)
-		require.Contains(t, reading.Body.String(), "French collection")
-		require.NotContains(t, reading.Body.String(), "fr collection")
+		require.Contains(t, reading.Body.String(), "French · 1")
+		require.NotContains(t, reading.Body.String(), "fr · 1")
 	})
 	t.Run("Study", func(t *testing.T) {
 		require.Equal(t, http.StatusOK, getAs(t, s.h, "/fr/study", s.cookies).Code)

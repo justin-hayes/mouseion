@@ -27,7 +27,7 @@ func TestAuthenticatedShellLazilyDefaultsWithoutWritingStoredLanguage(t *testing
 	h.ServeHTTP(response, request)
 	assert.Equal(t, http.StatusOK, response.Code)
 	assert.NotContains(t, response.Body.String(), `id="active-study-language"`, "Activity has no page language and no picker")
-	assert.Contains(t, response.Body.String(), `href="/it/reading"`, "navigation uses the most recently activated language")
+	assert.Contains(t, response.Body.String(), `href="/reading"`, "navigation uses the most recently activated language")
 	stored, err := store.GetStoredActiveStudyLanguage(context.Background(), fixtures.OwnerID)
 	require.NoError(t, err)
 	assert.Empty(t, stored)
@@ -60,7 +60,7 @@ func TestRequestNamingTheActiveLanguageIsNotStale(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
 	require.NoError(t, store.SetActiveStudyLanguage(context.Background(), fixtures.OwnerID, "it"))
-	response := getAs(t, h, "/it/reading", cookies)
+	response := getAs(t, h, "/reading", cookies)
 	assert.Equal(t, http.StatusOK, response.Code)
 	assert.Contains(t, response.Body.String(), "fixture-italian-goal")
 }
@@ -68,7 +68,7 @@ func TestRequestNamingTheActiveLanguageIsNotStale(t *testing.T) {
 func TestRenderedFormsCarryTheBareCSRFToken(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSession(t)
-	body := getAs(t, h, "/de/reading", cookies).Body.String()
+	body := getAs(t, h, "/reading", cookies).Body.String()
 	assert.Contains(t, body, `name="csrf_token" value="`+csrf+`"`)
 }
 

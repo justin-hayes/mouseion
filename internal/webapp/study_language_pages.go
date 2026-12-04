@@ -3,19 +3,17 @@ package webapp
 import (
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 )
 
 // studyLanguagePageKind names a surface whose study language is carried by the
-// URL (ADR 0131), such as Reading at /de/reading.
+// URL (ADR 0131), such as Corpus at /de/corpus. Reading is not one of them.
 type studyLanguagePageKind string
 
 const (
-	pageKindReading       studyLanguagePageKind = "reading"
-	pageKindLegacyLibrary studyLanguagePageKind = "legacy-library"
-	pageKindReadingSwitch studyLanguagePageKind = "reading-switch"
 	pageKindCorpus        studyLanguagePageKind = "corpus"
 	pageKindConcordance   studyLanguagePageKind = "concordance"
 	pageKindSentenceStudy studyLanguagePageKind = "sentence-study"
@@ -26,22 +24,17 @@ const (
 // studyLanguagePage describes one per-language surface. Path is the route
 // beneath the language prefix. Landing is the kind a deep page falls back to
 // when the language changes (a lemma or sentence does not survive the change);
-// a surface's own landing page names itself. Successor is set on a retired
-// address (the former Reading page at /library): it redirects to the
-// successor page in one hop, keeping the query.
+// a surface's own landing page names itself.
 type studyLanguagePage struct {
-	Path      string
-	Landing   studyLanguagePageKind
-	Successor studyLanguagePageKind
+	Path    string
+	Landing studyLanguagePageKind
 }
 
 // studyLanguagePages is the page-kind registry every link builder, the
 // resolver and the picker target read. A surface registers its route with
-// Handler.perLanguage.
+// Handler.perLanguage. Reading is not in it: it is one page at /reading, and
+// its retired prefixed addresses redirect there.
 var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
-	pageKindReading:       {Path: "reading", Landing: pageKindReading},
-	pageKindLegacyLibrary: {Path: "library", Landing: pageKindLegacyLibrary, Successor: pageKindReading},
-	pageKindReadingSwitch: {Path: "reading/switch", Landing: pageKindReadingSwitch},
 	pageKindCorpus:        {Path: "corpus", Landing: pageKindConcordance},
 	pageKindConcordance:   {Path: "corpus/concordance", Landing: pageKindConcordance},
 	pageKindSentenceStudy: {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
@@ -62,7 +55,7 @@ var legacyLanguagePages = map[string]studyLanguagePageKind{
 // resolves the study language as an unprefixed page does and redirects to the
 // successor with the query intact.
 func (h *Handler) legacyLanguage(path string, successor studyLanguagePageKind) {
-	h.mux.Handle("GET /"+path, h.user(h.unprefixedLanguagePage(successor, nil)))
+	h.mux.Handle("GET /"+path, h.user(h.unprefixedLanguagePage(successor)))
 }
 
 // legacyPrefixedPage redirects /{language}/<retired path> to the successor. A
@@ -98,11 +91,11 @@ func studyLanguagePath(kind studyLanguagePageKind, language string) string {
 
 // studyLanguagePickerTarget is where the shell picker opens kind in language:
 // the kind's landing page, with every language-specific detail dropped. An
-// unknown kind falls back to Reading.
+// unknown kind falls back to the one Reading page.
 func studyLanguagePickerTarget(kind studyLanguagePageKind, language string) string {
 	landing, ok := studyLanguagePages[kind]
 	if !ok {
-		return studyLanguagePath(pageKindReading, language)
+		return readingPath()
 	}
 	return studyLanguagePath(landing.Landing, language)
 }
@@ -113,34 +106,45 @@ type languagePrefixed struct {
 	handler http.Handler
 }
 
-// perLanguageRetired registers a retired address that redirects to its
-// successor page in one hop, keeping the query. A prefixed request keeps its
-// language; an unprefixed one takes the Last study language, as the successor's
-// own unprefixed address does.
-func (h *Handler) perLanguageRetired(kind studyLanguagePageKind) {
-	successor := studyLanguagePages[kind].Successor
-	prefixed := func(w http.ResponseWriter, r *http.Request) {
-		language := canonicalization.NormalizeLanguage(r.PathValue("lang"))
-		redirectLocal(w, r, studyLanguagePath(successor, language), r.URL.RawQuery)
+// retiredReadingRedirect permanently sends a retired prefixed Reading address
+// to the one Reading page. The prefix becomes the language filter, merged into
+// the rest of the query. A browser caches the permanent redirect, so the target
+// must be the final address.
+func retiredReadingRedirect(w http.ResponseWriter, r *http.Request) {
+	values := r.URL.Query()
+	values.Del(myBooksLanguageFilterParam)
+	language := canonicalization.NormalizeLanguage(r.PathValue("lang"))
+	location := readingPath()
+	query := values.Encode()
+	if language != "" {
+		location += "?" + myBooksLanguageFilterParam + "=" + url.QueryEscape(language)
+		if query != "" {
+			location += "&" + query
+		}
+	} else if query != "" {
+		location += "?" + query
 	}
-	unprefixed := func(w http.ResponseWriter, r *http.Request) {
-		redirectLocal(w, r, studyLanguagePath(successor, ""), r.URL.RawQuery)
+	// #nosec G710 -- the destination is the local Reading path plus the request's query.
+	http.Redirect(w, r, location, http.StatusMovedPermanently)
+}
+
+// retiredLibraryRedirect permanently sends the retired unprefixed /library
+// address to the one Reading page, keeping its query.
+func retiredLibraryRedirect(w http.ResponseWriter, r *http.Request) {
+	location := readingPath()
+	if encoded := r.URL.Query().Encode(); encoded != "" {
+		location += "?" + encoded
 	}
-	h.perLanguageWith(kind, successor, prefixed, unprefixed)
+	// #nosec G710 -- the destination is the local Reading path plus the request's query.
+	http.Redirect(w, r, location, http.StatusMovedPermanently)
 }
 
 // perLanguage registers a GET surface. It is served under /{language}/<path>,
 // and its unprefixed route redirects to the prefixed form.
 func (h *Handler) perLanguage(kind studyLanguagePageKind, handler http.HandlerFunc) {
-	h.perLanguageWith(kind, kind, handler, handler)
-}
-
-// perLanguageWith serves the prefixed route with prefixed and the unprefixed
-// route as the page kind target, with unprefixed.
-func (h *Handler) perLanguageWith(kind, target studyLanguagePageKind, prefixed, unprefixed http.HandlerFunc) {
-	h.perLanguagePrefixedOnly(kind, prefixed)
+	h.perLanguagePrefixedOnly(kind, handler)
 	page := studyLanguagePages[kind]
-	h.mux.Handle("GET /"+page.Path, h.user(h.unprefixedLanguagePage(target, unprefixed)))
+	h.mux.Handle("GET /"+page.Path, h.user(h.unprefixedLanguagePage(kind)))
 }
 
 // perLanguagePrefixedOnly registers a GET surface served only under
@@ -182,6 +186,17 @@ func (h *Handler) matchLanguagePage(r *http.Request) (http.Handler, bool) {
 	prefix, rest, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	if !ok || !isLanguageSegment(prefix) {
 		return nil, false
+	}
+	// Reading's retired prefixed addresses keep working: the language becomes
+	// the language filter on the one Reading page. The retired Switch page also
+	// lands there.
+	switch rest {
+	case "reading", "library":
+		r.SetPathValue("lang", prefix)
+		return h.user(http.HandlerFunc(retiredReadingRedirect)), true
+	case "reading/switch":
+		r.SetPathValue("lang", prefix)
+		return h.user(http.HandlerFunc(h.switchReadingPage)), true
 	}
 	if successor, retired := legacyLanguagePages[rest]; retired {
 		r.SetPathValue("lang", prefix)
@@ -269,9 +284,6 @@ func languageFallback(view *shellView, kind studyLanguagePageKind, rest, rawQuer
 	if view == nil || view.LastLanguage == "" {
 		return rest, rawQuery
 	}
-	if successor := studyLanguagePages[kind].Successor; successor != "" {
-		return studyLanguagePath(successor, view.LastLanguage), rawQuery
-	}
 	if landing := studyLanguagePages[kind].Landing; landing != kind {
 		return studyLanguagePath(landing, view.LastLanguage), ""
 	}
@@ -279,9 +291,9 @@ func languageFallback(view *shellView, kind studyLanguagePageKind, rest, rawQuer
 }
 
 // unprefixedLanguagePage redirects an unprefixed address to the prefixed form.
-// The Last study language is used. A learner with no study language is served
-// the unprefixed Reading empty state; every other surface redirects there.
-func (h *Handler) unprefixedLanguagePage(kind studyLanguagePageKind, handler http.HandlerFunc) http.Handler {
+// The Last study language is used. A learner with no study language has no
+// surface to show, so every one redirects to Reading.
+func (h *Handler) unprefixedLanguagePage(kind studyLanguagePageKind) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		view := shellViewFromContext(r.Context())
 		language := view.lastLanguage()
@@ -292,17 +304,10 @@ func (h *Handler) unprefixedLanguagePage(kind studyLanguagePageKind, handler htt
 			language = queried
 		}
 		query.Del("language")
-		if language == "" && kind != pageKindReading {
-			// Without a study language every other surface has nothing to show;
-			// the unprefixed Reading empty state says how to begin.
-			redirectLocal(w, r, "/"+studyLanguagePages[pageKindReading].Path, "")
-			return
-		}
 		if language == "" {
-			if view != nil {
-				view.PageKind = kind
-			}
-			handler.ServeHTTP(w, r)
+			// Without a study language the surface has nothing to show; the one
+			// Reading page says how to begin.
+			redirectLocal(w, r, readingPath(), "")
 			return
 		}
 		redirectLocal(w, r, studyLanguagePath(kind, language), query.Encode())
@@ -324,7 +329,7 @@ func (h *Handler) studyLanguageSwitch(w http.ResponseWriter, r *http.Request) {
 	view := shellViewFromContext(r.Context())
 	language := canonicalization.NormalizeLanguage(strings.TrimSpace(r.URL.Query().Get("lang")))
 	if language == "" {
-		redirect(w, r, studyLanguagePath(pageKindReading, view.lastLanguage()))
+		redirect(w, r, readingPath())
 		return
 	}
 	if view == nil || !view.hasLanguage(language) {

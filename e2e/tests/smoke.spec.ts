@@ -8,15 +8,6 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/reading/);
 }
 
-async function setStudyLanguage(page: Page, language: string) {
-  await page.goto('/de/reading');
-  const switcher = page.getByLabel('Study language');
-  if (await switcher.inputValue() !== language) {
-    await switcher.selectOption(language);
-    await expect(page).toHaveURL(new RegExp(`/${language}/reading$`));
-  }
-}
-
 async function expectConcordanceScanSpace(page: Page, selector: string) {
   const scan = await page.locator(selector).evaluateAll(rows => {
     const boxes = rows.map(row => row.getBoundingClientRect());
@@ -37,7 +28,7 @@ test.describe('authenticated learner smoke', () => {
   test.beforeEach(async ({ page }) => signIn(page));
 
   test('expired enhanced action signs in and returns without exposing the raw failure', async ({ page }) => {
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     await page.getByLabel('Search Reading').fill('retry after sign in');
 
     await page.context().clearCookies();
@@ -49,18 +40,18 @@ test.describe('authenticated learner smoke', () => {
 
     await expect(page).toHaveURL(/\/login\?/);
     await expect.poll(() => new URL(page.url()).searchParams.get('next'))
-      .toBe('/de/reading?q=retry+after+sign+in');
+      .toBe('/reading?q=retry+after+sign+in');
     await expect(page.getByRole('heading', { name: /sign in|log in/i })).toBeVisible();
     await page.getByLabel('Username').fill('fixture-learner');
     await page.getByLabel('Password').fill('fixture-password');
     await page.getByRole('button', { name: /sign in|log in/i }).click();
 
-    await expect(page).toHaveURL(/\/de\/reading\?q=retry\+after\+sign\+in$/);
+    await expect(page).toHaveURL(/\/reading\?q=retry\+after\+sign\+in$/);
     await expect(page.getByText('authentication required')).toHaveCount(0);
   });
 
   test('expired enhanced Reading mutation explains that it was not completed', async ({ page }) => {
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const csrf = await page.locator('input[name="csrf_token"]').first().inputValue();
     await page.evaluate(token => {
       const form = document.createElement('form');
@@ -100,8 +91,7 @@ test.describe('authenticated learner smoke', () => {
     await expect(page.getByRole('heading', { name: /reading|welcome/i }).first()).toBeVisible();
     await page.getByRole('link', { name: /reading/i }).first().click();
     await expect(page).toHaveURL(/\/reading/);
-    const switcher = page.getByLabel('Study language');
-    if (await switcher.inputValue() !== 'de') await switcher.selectOption('de');
+    await expect(page.getByLabel('Study language')).toHaveCount(0, 'Reading has no study-language picker');
     await expect(page.locator('#library-page-title')).toHaveText('Reading');
     await expect(page.locator('section#library-results')).toBeVisible();
     await expect(page.locator('.library-books .library-book', { hasText: 'Der lange Weg nach Hause' })).toBeVisible();
@@ -111,34 +101,11 @@ test.describe('authenticated learner smoke', () => {
     await expect(page.locator('a[href="/jobs/43"]', { hasText: 'Review failed analysis' })).toHaveCount(0);
   });
 
-  test('active study language persists and marks new and no-book languages', async ({ page }) => {
-    await page.goto('/de/reading');
-    const switcher = page.getByLabel('Study language');
-    await expect(switcher).toHaveValue('de');
-    const initialNewLanguageOption = switcher.locator('option').filter({ hasText: '(new)' });
-    await expect(initialNewLanguageOption).toHaveCount(1);
-    const initialNewLanguage = await initialNewLanguageOption.getAttribute('value');
-    expect(initialNewLanguage).toBeTruthy();
-    expect(initialNewLanguage).not.toBe('de');
-    await expect(switcher.locator('option[value="fr"]')).not.toBeDisabled();
-    await expect(switcher.locator('option[value="fr"]')).toContainText('(no books)');
-
-    await expect(page.getByLabel('Study language')).toHaveValue('de');
-
-    await switcher.selectOption('it');
-    await expect(page).toHaveURL(/\/it\/reading$/);
-    await page.goto('/it/reading');
-    await expect(page).toHaveURL(/\/it\/reading$/);
-    await expect(page.getByLabel('Study language')).toHaveValue('it');
-    await expect(page.locator('main h1')).toHaveCount(1);
-    await expect(page.getByText('different study language', { exact: false })).toHaveCount(0);
-    await page.getByLabel('Study language').selectOption('fr');
-    await expect(page).toHaveURL(/\/fr\/reading$/);
-    await expect(page.locator('#primary-goal-section')).toHaveCount(0);
-    await page.getByLabel('Study language').selectOption('de');
-    await expect(page).toHaveURL(/\/de\/reading$/);
-    await expect(page.locator('main h1')).toHaveCount(1);
-
+  test('Reading shows the one Current reading without a study-language picker', async ({ page }) => {
+    await page.goto('/reading');
+    await expect(page.getByLabel('Study language')).toHaveCount(0);
+    await expect(page.locator('#primary-goal-section')).toContainText('Der lange Weg nach Hause');
+    await expect(page.locator('#primary-goal-section')).toHaveCount(1);
   });
 
   test('retired Journey endpoints are unavailable', async ({ page }) => {
@@ -156,9 +123,9 @@ test.describe('authenticated learner smoke', () => {
     });
     try {
       await signIn(noScript);
-      await noScript.goto('/de/reading');
+      await noScript.goto('/reading');
       const current = noScript.locator('#primary-goal-section');
-      await expect(current.locator('a[href="/de/reading/switch"]')).toHaveCount(0);
+      await expect(current.locator('a[href="/reading/switch"]')).toHaveCount(0);
       await expect(current.getByText('Mark reading finished')).toHaveCount(0);
       await expect(current.locator('form[action="/reading/finish"]')).toHaveCount(0);
 
@@ -793,27 +760,20 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
     await expect(page.locator('[data-book-language]')).toHaveText('German');
     await expect(page.locator('#book-detail-analysis')).toBeVisible();
 
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     await expect(page.getByText('Add a book')).toHaveCount(0);
     await expect(page.locator('article.library-book').filter({ has: page.getByRole('heading', { name: 'Metadata-only migration book', exact: true }) })).toHaveCount(0);
   });
 
   test('exact analysis result redirects to the Book row in Reading', async ({ page }) => {
-    await page.goto('/de/reading');
-    const switcher = page.getByLabel('Study language');
-    if (await switcher.inputValue() !== 'de') {
-      await switcher.selectOption('de');
-      await expect(page).toHaveURL(/\/de\/reading$/);
-    }
+    await page.goto('/reading');
     await page.goto('/books/fixture-route-tie-a/analyses/fixture-route-tie-a-run');
-    await expect(page).toHaveURL('/de/reading#book-row-fixture-route-tie-a');
+    await expect(page).toHaveURL('/reading#book-row-fixture-route-tie-a');
     await expect(page.locator('#book-row-fixture-route-tie-a')).toBeVisible();
   });
 
   test('the Prepared deck pages and downloads are gone', async ({ page }) => {
-    await page.getByLabel('Study language').selectOption('de');
-    await expect(page.getByLabel('Study language')).toHaveValue('de');
-    await expect(page).toHaveURL(/\/reading$/);
+    await page.goto('/reading');
     for (const path of ['/deck-preparations/fixture-preparation/status', '/deck-preparations/fixture-preparation/download', '/deck-preparations/fixture-journey-preparation/status', '/reading/books/fixture-book/deck/preparations/new']) {
       const response = await page.request.get(path);
       expect(response.status(), path).toBe(404);
@@ -823,15 +783,13 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
     await page.goto('/catalogs');
     await expect(page.getByRole('heading', { name: 'Catalog', exact: true })).toBeVisible();
     await expect(page.locator('[id^="source-status-"]')).toHaveCount(0);
-    await page.goto('/de/reading');
-    const libraryLanguage = page.getByLabel('Study language');
-    if (await libraryLanguage.inputValue() !== 'de') await libraryLanguage.selectOption('de');
+    await page.goto('/reading');
     await expect(page.locator('#library-page-title')).toHaveText('Reading');
     const missingBookResponse = await page.goto('/books/fixture-no-such-book');
     expect(missingBookResponse?.status()).toBe(404);
     const retiredCampaignResponse = await page.goto('/campaigns?message=legacy-bookmark');
     expect(retiredCampaignResponse?.status()).toBe(404);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     await expect(page.locator('.current-hero__title')).toBeVisible();
     await expect(page.locator('#primary-goal-section')).toHaveAttribute('aria-labelledby', 'current-reading-title');
     await expect(page.locator('#provisional-journey-heading')).toHaveCount(0);
@@ -844,7 +802,7 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
     await expect(page.getByText(/advisory order/i)).toHaveCount(0);
     await expect(page.getByText('Vocabulary investment', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Highest-impact unknown vocabulary', { exact: true })).toHaveCount(0);
-    await page.goto('/de/reading?disposition=to_read');
+    await page.goto('/reading?disposition=to_read');
     await expect(page.getByText('Route match: familiar German').first()).toBeVisible();
     await expect(page.getByText('Route evidence pending').first()).toBeVisible();
     await expect(page.getByRole('region', { name: 'Reading coverage forecast' })).toHaveCount(0);
@@ -855,16 +813,8 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
     await expect(page.locator('[data-book-language="de"]')).toHaveText('German');
     await expect(page.getByRole('heading', { name: 'Known vocabulary', exact: true })).toHaveCount(0);
     await expect(page.getByRole('table', { name: 'Words by Study state' }).getByRole('row')).toHaveCount(4);
-    await page.goto('/de/reading');
-    await page.getByLabel('Study language').selectOption('fr');
-    await expect(page).toHaveURL(/\/fr\/reading$/);
-    // French has no current Book, so there is no pinned reading and no Browse.
-    await expect(page.locator('#vocabulary-workflow')).toHaveCount(0);
-    await expect(page.locator('#primary-goal-section')).toHaveCount(0);
-    await expect(page.getByText('bonjour')).toHaveCount(0);
-    await page.getByLabel('Study language').selectOption('de');
-    await expect(page).toHaveURL(/\/de\/reading$/);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
+    await expect(page.locator('#primary-goal-section')).toContainText('Der lange Weg nach Hause');
     const primaryNavigation = page.locator('nav.site-header__nav');
     await expect(primaryNavigation.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0);
     await page.goto('/settings');

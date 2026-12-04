@@ -123,29 +123,25 @@ type CurrentReadingProjection struct {
 }
 
 // ReadingProjection is what the stored facts imply: every Book in Reading with
-// its bucket, the Current reading in each study language, and the one Current
-// reading across them all.
+// its bucket, and the one Current reading across every study language.
 type ReadingProjection struct {
-	Books   []BookReadingBucket
-	Current []CurrentReadingProjection
+	Books []BookReadingBucket
 	// CurrentAcrossLanguages is the one Current reading across every study
 	// language, nil when no Book is Started. Its Language is the winning Book's
 	// language.
 	CurrentAcrossLanguages *CurrentReadingProjection
 }
 
-// ProjectReadingState works out each Book's bucket, each study language's
-// Current reading, and the one Current reading across every language from the
-// stored facts (ADR 0153, ADR 0155 §2). The tiers apply in order: a qualifying
-// Reading day wins first, then the most recently read Started Book, then the
-// most recently reported Started Book; the cross-language result ranks the
-// same candidates without partitioning by language, so a lower tier never
-// wins across languages either. It reads no stored state itself, and the
-// order the facts arrive in does not change the result.
+// ProjectReadingState works out each Book's bucket and the one Current reading
+// across every language from the stored facts (ADR 0153, ADR 0155 §2). The
+// tiers apply in order: a qualifying Reading day wins first, then the most
+// recently read Started Book, then the most recently reported Started Book;
+// the result ranks the same candidates without partitioning by language, so a
+// lower tier never wins across languages either. It reads no stored state
+// itself, and the order the facts arrive in does not change the result.
 func ProjectReadingState(facts ReadingFacts) ReadingProjection {
 	projection := ReadingProjection{
-		Books:   make([]BookReadingBucket, 0, len(facts.Books)),
-		Current: []CurrentReadingProjection{},
+		Books: make([]BookReadingBucket, 0, len(facts.Books)),
 	}
 	candidates := map[string]currentReadingCandidate{}
 	for _, book := range facts.Books {
@@ -173,41 +169,28 @@ func ProjectReadingState(facts ReadingFacts) ReadingProjection {
 			candidates[book.Language] = candidate
 		}
 	}
-	languages := make([]string, 0, len(candidates))
-	for language := range candidates {
-		languages = append(languages, language)
-	}
-	slices.Sort(languages)
-	for _, language := range languages {
-		candidate := candidates[language]
-		projection.Current = append(projection.Current, CurrentReadingProjection{
-			Language:     language,
-			BookID:       candidate.bookID,
-			ReadingSince: candidate.since,
-		})
-	}
-	projection.CurrentAcrossLanguages = projectAcrossLanguages(languages, candidates)
+	projection.CurrentAcrossLanguages = projectCurrentReading(candidates)
 	return projection
 }
 
-// projectAcrossLanguages picks the best per-language candidate without
-// partitioning by language: the same tier order applies across languages.
-func projectAcrossLanguages(languages []string, candidates map[string]currentReadingCandidate) *CurrentReadingProjection {
-	var across *CurrentReadingProjection
+// projectCurrentReading picks the best Started Book without partitioning by
+// language: the same tier order applies across languages. A tie falls to the
+// Book identifier, so the map's order does not decide the result.
+func projectCurrentReading(candidates map[string]currentReadingCandidate) *CurrentReadingProjection {
+	var current *CurrentReadingProjection
 	var best currentReadingCandidate
-	for _, language := range languages {
-		candidate := candidates[language]
-		if across != nil && !candidate.leads(best) {
+	for language, candidate := range candidates {
+		if current != nil && !candidate.leads(best) {
 			continue
 		}
 		best = candidate
-		across = &CurrentReadingProjection{
+		current = &CurrentReadingProjection{
 			Language:     language,
 			BookID:       candidate.bookID,
 			ReadingSince: candidate.since,
 		}
 	}
-	return across
+	return current
 }
 
 // readingStateEvent is one reading event: a Book status report or a Reading
