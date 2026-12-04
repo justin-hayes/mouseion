@@ -60,6 +60,24 @@ func TestSeedDueReviewsIfRequested(t *testing.T) {
 	})
 }
 
+func TestSeedStudyEvidence(t *testing.T) {
+	store := fixtures.NewStore()
+	seedStudyEvidence(store)
+	facts, err := store.StudyEvidence(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.True(t, facts.HasData())
+
+	tallies := facts.Tallies()
+	t.Run("one word of each state keeps the four rows meaningful", func(t *testing.T) {
+		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 4, Lookups: 2}, tallies[domain.StudyEvidenceRowNotInStudy])
+		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 3, Lookups: 1}, tallies[domain.StudyEvidenceRowInStudy])
+	})
+	t.Run("the Mature word is split by whether its form was shown", func(t *testing.T) {
+		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 4}, tallies[domain.StudyEvidenceRowMatureShown])
+		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 1}, tallies[domain.StudyEvidenceRowMatureNotShown])
+	})
+}
+
 func TestSeedStudyCandidate(t *testing.T) {
 	store := fixtures.NewStore()
 	seedStudyCandidate(store, "it", "casa", 0)

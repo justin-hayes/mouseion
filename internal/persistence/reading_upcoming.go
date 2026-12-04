@@ -40,29 +40,68 @@ func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language
 	if len(started) == 0 {
 		return signals, nil
 	}
-	starts, err := s.appendStudyUnreadParts(ctx, owner, language, started, &signals)
-	if err != nil {
+	if err := s.appendUpcomingCounts(ctx, owner, language, started, current, &signals); err != nil {
 		return domain.StudyReadingSignals{}, err
 	}
+	return signals, nil
+}
+
+// appendUpcomingCounts adds every Started Book's unread part and upcoming word
+// counts to the signals, in one occurrence read for all the Books.
+func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, language string, started []studyStartedBook, current string, signals *domain.StudyReadingSignals) error {
+	starts, err := s.appendStudyUnreadParts(ctx, owner, language, started, signals)
+	if err != nil {
+		return err
+	}
+	byBook, err := s.readUpcomingOccurrences(ctx, owner, language, started, starts)
+	if err != nil {
+		return err
+	}
 	for _, book := range started {
-		from, ok := starts[book.BookID]
-		if !ok {
+		if _, ok := starts[book.BookID]; !ok {
 			// No current completed analysis with ready counts yet.
 			continue
 		}
-		if book.BookID == current {
-			if err := s.countUpcomingBook(ctx, owner, language, book.BookID, from, signals.UpcomingCurrent); err != nil {
-				return domain.StudyReadingSignals{}, err
-			}
-			continue
+		counts := signals.UpcomingCurrent
+		if book.BookID != current {
+			counts = map[domain.StudyItem]int{}
 		}
-		counts := map[domain.StudyItem]int{}
-		if err := s.countUpcomingBook(ctx, owner, language, book.BookID, from, counts); err != nil {
-			return domain.StudyReadingSignals{}, err
+		if err := s.countUpcomingBook(ctx, owner, book.BookID, byBook[book.BookID], language, counts); err != nil {
+			return err
 		}
-		signals.UpcomingOther = append(signals.UpcomingOther, domain.StudyBookUpcoming{BookID: book.BookID, LastRead: book.LastRead, Counts: counts})
+		if book.BookID != current {
+			signals.UpcomingOther = append(signals.UpcomingOther, domain.StudyBookUpcoming{BookID: book.BookID, LastRead: book.LastRead, Counts: counts})
+		}
 	}
-	return signals, nil
+	return nil
+}
+
+// readUpcomingOccurrences reads every Book's upcoming tokens in one query and
+// groups them by Book, so the number of queries does not grow with the number of
+// Started Books.
+func (s *PostgresStore) readUpcomingOccurrences(ctx context.Context, owner, language string, started []studyStartedBook, starts map[string]int64) (map[string][]sqlcgen.ListStudyUpcomingOccurrencesForBooksRow, error) {
+	books := make([]string, 0, len(started))
+	offsets := make([]int64, 0, len(started))
+	for _, book := range started {
+		if from, ok := starts[book.BookID]; ok {
+			books = append(books, book.BookID)
+			offsets = append(offsets, from)
+		}
+	}
+	byBook := map[string][]sqlcgen.ListStudyUpcomingOccurrencesForBooksRow{}
+	if len(books) == 0 {
+		return byBook, nil
+	}
+	rows, err := s.queries().ListStudyUpcomingOccurrencesForBooks(ctx, sqlcgen.ListStudyUpcomingOccurrencesForBooksParams{
+		Owner: owner, Language: language, Books: books, FromOffsets: offsets,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the Started Books' upcoming text: %w", err)
+	}
+	for _, row := range rows {
+		byBook[row.BookID] = append(byBook[row.BookID], row)
+	}
+	return byBook, nil
 }
 
 // StudyTierBook is the Book that earned an item's reading tier (spec #3261):
@@ -158,18 +197,16 @@ func (s *PostgresStore) studyUnreadStarts(ctx context.Context, owner, language s
 }
 
 // countUpcomingBook counts one Book's upcoming words from its reading start. It
-// reads nothing when the Book has no current completed analysis with ready
-// counts yet.
-func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, bookID string, from int64, counts map[domain.StudyItem]int) error {
-	upcoming, err := s.queries().ListStudyUpcomingOccurrences(ctx, sqlcgen.ListStudyUpcomingOccurrencesParams{Owner: owner, Book: bookID, Language: language, FromOffset: from})
-	if err != nil {
-		return fmt.Errorf("read the Book's upcoming text: %w", err)
+// reads nothing when the Book has no upcoming rows.
+func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, bookID string, occurrences []sqlcgen.ListStudyUpcomingOccurrencesForBooksRow, language string, counts map[domain.StudyItem]int) error {
+	if len(occurrences) == 0 {
+		return nil
 	}
 	structure, err := bookLookupStructure(ctx, s.pool, owner, bookID)
 	if err != nil {
 		return err
 	}
-	countUpcomingWords(counts, language, structure, upcoming)
+	countUpcomingWords(counts, language, structure, occurrences)
 	return nil
 }
 
@@ -177,7 +214,7 @@ func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, 
 // upcoming text, up to UpcomingHorizon word tokens. A token whose effective
 // identity does not count (an exclusion, a non-vocabulary token, a person entity
 // without a correction, a speaker label) does not use the horizon up.
-func countUpcomingWords(counts map[domain.StudyItem]int, language string, structure domain.SnapshotStructure, occurrences []sqlcgen.ListStudyUpcomingOccurrencesRow) {
+func countUpcomingWords(counts map[domain.StudyItem]int, language string, structure domain.SnapshotStructure, occurrences []sqlcgen.ListStudyUpcomingOccurrencesForBooksRow) {
 	tokens := 0
 	for _, occurrence := range occurrences {
 		if tokens >= domain.UpcomingHorizon {

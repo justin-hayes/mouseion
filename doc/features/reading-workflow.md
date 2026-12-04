@@ -2,7 +2,7 @@
 
 Status: **Implemented** · Date: 2026-09-26 · Updated: 2026-12-02. Set Aside retirement and independent Hidden visibility are code-complete under ADR 0086; ADR 0117 retired Inbox as a visible state; at the Study cutover [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) made Reading the one page of a learner's Books and finishing a Book record history only.
 
-The former Reading working desk, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/Read next/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading is a focus only and has no effect on [Study](study.md) (ADR 0141).
+The former Reading working desk, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/Read next/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading's upcoming text may order new words (ADR 0156) but never changes Study progress, scheduling or grading.
 
 ## Goal
 

@@ -15,8 +15,7 @@ The terms **Study**, **Study day**, **Today**, **New-word batch**, **In study**,
 **Fluency**, **Fluency context** and **Study report** are defined in
 [`CONTEXT.md`](../../CONTEXT.md), together with **Upcoming text**, **New-word
 reason** and **Study evidence**. Reading-driven ordering and the evidence page
-are decided by [ADR 0156](../adr/0156-reading-driven-new-words.md) and are not
-yet implemented.
+are decided by [ADR 0156](../adr/0156-reading-driven-new-words.md).
 
 ## Motivation and goal
 

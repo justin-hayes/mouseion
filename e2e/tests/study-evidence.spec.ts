@@ -17,21 +17,21 @@ test('the Study evidence page shows the four states with proper headers', async 
     await expect(table.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
   }
 
-  const rows = page.locator('#study-evidence tbody tr');
+  const rows = table.locator('tbody tr');
   await expect(rows).toHaveCount(4);
-  const notInStudy = page.locator('#study-evidence tr[data-study-state="Not in study"]');
+  const notInStudy = table.locator('tr[data-study-state="Not in study"]');
   await expect(notInStudy.locator('td').nth(0)).toHaveText('4');
   await expect(notInStudy.locator('td').nth(1)).toHaveText('2');
   await expect(notInStudy.locator('td').nth(2)).toHaveText('50.0');
-  const inStudy = page.locator('#study-evidence tr[data-study-state="In study, not Mature"]');
+  const inStudy = table.locator('tr[data-study-state="In study, not Mature"]');
   await expect(inStudy.locator('td').nth(0)).toHaveText('3');
   await expect(inStudy.locator('td').nth(1)).toHaveText('1');
   await expect(inStudy.locator('td').nth(2)).toHaveText('33.3');
-  const shown = page.locator('#study-evidence tr[data-study-state="Mature, in a form Study has shown"]');
+  const shown = table.locator('tr[data-study-state="Mature, in a form Study has shown"]');
   await expect(shown.locator('td').nth(0)).toHaveText('4');
   await expect(shown.locator('td').nth(1)).toHaveText('0');
   await expect(shown.locator('td').nth(2)).toHaveText('0.0');
-  const unshown = page.locator('#study-evidence tr[data-study-state="Mature, in a form Study has not shown"]');
+  const unshown = table.locator('tr[data-study-state="Mature, in a form Study has not shown"]');
   await expect(unshown.locator('td').nth(0)).toHaveText('1');
   await expect(unshown.locator('td').nth(1)).toHaveText('0');
   await expect(unshown.locator('td').nth(2)).toHaveText('0.0');

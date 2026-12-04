@@ -142,7 +142,9 @@ priority order, with its reviews due, New-word batches left, Study status
 (Acquiring, Maintaining, Paused), Continue, Reported words and Move up/down,
 and **Start all** for a Study run. **Today** (`/{language}/study`) holds the
 Study session, the New-word offer, Fluency, Boosts and the Study status lines.
-**Reported words** lists words held by Wrong-word reports.
+**Reported words** lists words held by Wrong-word reports. **Study evidence**
+(`/{language}/study/evidence`) shows Lookups per 100 Encounters by the word's
+Study state when the learner met it.
 
 ### Corpus
 
@@ -225,6 +227,7 @@ Study (/study)
     Today and the Study session (/{language}/study)
     Reported words (/{language}/study/reports)
         remediation (/study/reports/{id}/remediation)
+    Study evidence (/{language}/study/evidence)
 
 Corpus (/{language}/corpus)
     Concordance (/{language}/corpus/concordance)
@@ -249,8 +252,8 @@ picker submits to `/study-language`, which redirects to the chosen page.
 
 ### Per-language addresses
 
-Reading, Today, Study reports and the Corpus pages live under a language prefix
-(`/de/reading`, `/de/study`, `/de/corpus`). The unprefixed `/reading`,
+Reading, Today, Study reports, Study evidence and the Corpus pages live under a
+language prefix (`/de/reading`, `/de/study`, `/de/study/evidence`, `/de/corpus`). The unprefixed `/reading`,
 `/study/reports` and `/corpus` (and its deep pages) redirect to the prefixed
 form in the query's valid `?language=`, else the Last study language. The
 unprefixed `/study` is the Study overview, not a redirect. Book detail,

@@ -172,11 +172,13 @@ UPDATE study_material SET target_word='Winde'
 	facts, err := s.store.StudyEvidence(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
 	shownForms := map[string]bool{}
-	for _, form := range facts.Forms {
-		shownForms[form.Surface] = true
+	for _, forms := range facts.Forms {
+		for surface := range forms {
+			shownForms[surface] = true
+		}
 	}
 	assert.True(t, shownForms["haus"], "the superseded material's form is still in the shown set")
-	assert.True(t, shownForms["Winde"], "the material's displayed form is in the shown set")
+	assert.True(t, shownForms["winde"], "the material's displayed form is in the shown set")
 	assert.True(t, shownForms["wind"], "the responded Fluency context's form is in the shown set")
 
 	page := getAs(t, s.h, "/de/study/evidence", s.cookies)
@@ -235,5 +237,5 @@ func TestStudyEvidencePageShowsItsEmptyStateWithoutDeviceData(t *testing.T) {
 	require.Equal(t, http.StatusOK, page.Code)
 	assert.Contains(t, page.Body.String(), "No Device reading yet")
 	assert.Contains(t, page.Body.String(), `href="/devices"`)
-	assert.NotContains(t, page.Body.String(), `id="study-evidence"`)
+	assert.NotContains(t, page.Body.String(), "<table>")
 }

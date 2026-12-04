@@ -362,10 +362,10 @@ flowchart TD
 
 - **The Corpus** is the analysed Books in Reading in the study language. Study
   material and Fluency contexts draw on all of it, Read Books included. New
-  words come first from any active Boost, then by frequency across the Corpus
-  ([ADR 0141](doc/adr/0141-boosts-order-new-words-the-current-reading-is-a-focus.md));
-  the Current reading orders nothing unless the learner boosts it. The order is
-  computed from current evidence each time.
+  words come first from any active Boost, then by the reading-driven tiers, then
+  by frequency across the Corpus
+  ([ADR 0156](doc/adr/0156-reading-driven-new-words.md)). The order is computed
+  from current evidence each time.
 - **Study languages** each have a Study status and a Study priority; the Study
   overview at `/study` lists them, and a Study run works through the day's
   Study language by language

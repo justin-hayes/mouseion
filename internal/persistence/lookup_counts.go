@@ -22,39 +22,18 @@ func identityLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language 
 	if len(requested) == 0 {
 		return map[domain.LookupIdentity]int64{}, nil
 	}
-	rows, err := sqlcgen.New(db).ListResolvedLookupOccurrences(ctx, sqlcgen.ListResolvedLookupOccurrencesParams{
-		Owner: owner, Language: language,
+	counts := make(map[domain.LookupIdentity]int64)
+	err := forEachResolvedLookup(ctx, db, owner, language, func(_ sqlcgen.ListResolvedLookupOccurrencesRow, identity domain.LookupIdentity) error {
+		// Headword is not part of an identity, so it is ignored.
+		key := identity
+		key.Headword = ""
+		if original, ok := requested[key]; ok {
+			counts[original]++
+		}
+		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("read the learner's resolved Lookups: %w", err)
-	}
-	structures := make(map[string]domain.SnapshotStructure)
-	counts := make(map[domain.LookupIdentity]int64)
-	for _, row := range rows {
-		structure, loaded := structures[row.BookID]
-		if !loaded {
-			structure, err = bookLookupStructure(ctx, db, owner, row.BookID)
-			if err != nil {
-				return nil, err
-			}
-			structures[row.BookID] = structure
-		}
-		identity := lookupIdentity(structure, lookupOccurrence{
-			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
-			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
-			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma,
-			Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
-		})
-		if identity == nil || identity.Language != language {
-			continue
-		}
-		key := *identity
-		key.Headword = ""
-		original, ok := requested[key]
-		if !ok {
-			continue
-		}
-		counts[original]++
+		return nil, err
 	}
 	return counts, nil
 }
@@ -68,33 +47,13 @@ func identityLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language 
 // or another identity counts for nothing. Identities with no resolved Lookup are
 // absent.
 func languageLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language string) (map[domain.StudyItem]int, error) {
-	rows, err := sqlcgen.New(db).ListResolvedLookupOccurrences(ctx, sqlcgen.ListResolvedLookupOccurrencesParams{
-		Owner: owner, Language: language,
+	counts := make(map[domain.StudyItem]int)
+	err := forEachResolvedLookup(ctx, db, owner, language, func(_ sqlcgen.ListResolvedLookupOccurrencesRow, identity domain.LookupIdentity) error {
+		counts[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)]++
+		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("read the learner's resolved Lookups: %w", err)
-	}
-	structures := make(map[string]domain.SnapshotStructure)
-	counts := make(map[domain.StudyItem]int)
-	for _, row := range rows {
-		structure, loaded := structures[row.BookID]
-		if !loaded {
-			structure, err = bookLookupStructure(ctx, db, owner, row.BookID)
-			if err != nil {
-				return nil, err
-			}
-			structures[row.BookID] = structure
-		}
-		identity := lookupIdentity(structure, lookupOccurrence{
-			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
-			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
-			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma,
-			Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
-		})
-		if identity == nil || identity.Language != language {
-			continue
-		}
-		counts[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)]++
+		return nil, err
 	}
 	return counts, nil
 }

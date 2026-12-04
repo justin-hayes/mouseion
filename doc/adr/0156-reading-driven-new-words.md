@@ -1,6 +1,6 @@
 # ADR 0156: Reading-driven new words
 
-Status: **Accepted; not yet implemented** · Date: 2026-12-04 ·
+Status: **Accepted; implemented (#3261)** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Decided in [#3149](https://github.com/justin-hayes/mouseion/issues/3149),
@@ -124,7 +124,10 @@ how often they still look up words Study has made Mature.
    the word is offered, and meanwhile the batch uses other ready words. Material
    for a word already in study is never replaced by this rule, and a Study
    material refresh keeps pinning the same occurrence. Idioms keep their own
-   sentence rules apart from the no-spoiler rule.
+   sentence rules apart from the no-spoiler rule. **Fluency contexts are outside
+   the no-spoiler rule until Specs D1/D2**: Fluency still draws its contexts from
+   the whole Corpus (`scoreOccurrences` passes no unread bounds), and its own
+   no-spoiler rule follows with those specs.
 9. **The card says why the word was offered.** The **New-word reason** is shown
    on the introduction card before the answer, in the card's header area, not
    with the Gloss:

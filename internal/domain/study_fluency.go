@@ -2,7 +2,6 @@ package domain
 
 import (
 	"errors"
-	"strings"
 	"time"
 )
 
@@ -106,7 +105,7 @@ func (f FluencyForm) Key() string {
 	return f.Features
 }
 
-func (f FluencyForm) surfaceKey() string { return strings.ToLower(strings.TrimSpace(f.Surface)) }
+func (f FluencyForm) surfaceKey() string { return caseFoldVocabularySurface(f.Surface) }
 
 // FluencyCandidate is one occurrence of a mature word that could become a
 // Fluency context.

@@ -53,13 +53,8 @@ func (s *PostgresStore) RecordKosyncPush(ctx context.Context, ownerID, deviceID 
 	if err := linkPushedDocument(ctx, q, ownerID, deviceID, push.Document, at); err != nil {
 		return err
 	}
-	if err := s.queueDigestWork(ctx, tx, ownerID, push.Document); err != nil {
+	if err := s.queueDigestWork(ctx, tx, ownerID, push.Document, moved); err != nil {
 		return err
-	}
-	if moved {
-		if err := s.queuePushedBookStudyPlanning(ctx, tx, ownerID, push.Document); err != nil {
-			return err
-		}
 	}
 	return tx.Commit(ctx)
 }

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func evidenceDay(day int) time.Time {
@@ -43,7 +43,7 @@ func TestStudyEvidenceStateAtTheMoment(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, tc.history.StateAt(tc.at))
+			require.Equal(t, tc.want, tc.history.StateAt(tc.at))
 		})
 	}
 }
@@ -52,20 +52,53 @@ func TestStudyEvidenceFormShownBeforeTheMoment(t *testing.T) {
 	t.Parallel()
 	haus := WordItem("de", "haus", "NOUN", "")
 	buch := WordItem("de", "buch", "NOUN", "")
-	evidence := StudyEvidenceFacts{Forms: []StudyEvidenceForm{
-		{Surface: "Haus", ShownAt: evidenceDay(20)},
-		{Surface: "Bücher", ShownAt: evidenceDay(22)},
-	}}
+	forms := StudyEvidenceForms{}
+	forms.Add(haus, "Haus", evidenceDay(20))
+	forms.Add(haus, "Bücher", evidenceDay(22))
+	evidence := StudyEvidenceFacts{Forms: forms}
 
-	assert.True(t, evidence.At(haus, evidenceDay(21), "haus").FormShown, "forms compare case-folded")
-	assert.True(t, evidence.At(haus, evidenceDay(21), " HAUS ").FormShown)
-	assert.False(t, evidence.At(haus, evidenceDay(19), "haus").FormShown, "a form shown after the event does not count")
-	assert.True(t, evidence.At(haus, evidenceDay(22), "Bücher").FormShown, "a form shown at the moment counts")
-	assert.True(t, evidence.At(haus, evidenceDay(23), "Bücher").FormShown)
-	assert.False(t, evidence.At(haus, evidenceDay(21), "Hund").FormShown)
-	assert.False(t, evidence.At(haus, evidenceDay(21), "").FormShown, "an event without a written form is not a shown form")
-	assert.True(t, evidence.At(buch, evidenceDay(21), "Haus").FormShown,
-		"the shown set is the language's, whatever word displayed the form")
+	t.Run("a form shown before the moment matches case-folded", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, evidence.At(haus, evidenceDay(21), "haus").FormShown)
+		require.True(t, evidence.At(haus, evidenceDay(21), " HAUS ").FormShown)
+	})
+	t.Run("a form shown after the moment does not count", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, evidence.At(haus, evidenceDay(19), "haus").FormShown)
+	})
+	t.Run("a form shown at the moment counts", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, evidence.At(haus, evidenceDay(22), "Bücher").FormShown)
+		require.True(t, evidence.At(haus, evidenceDay(23), "Bücher").FormShown)
+	})
+	t.Run("another form of the same word does not count", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, evidence.At(haus, evidenceDay(21), "Hund").FormShown)
+	})
+	t.Run("an event without a written form is not a shown form", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, evidence.At(haus, evidenceDay(21), "").FormShown)
+	})
+	t.Run("a form shown for another word does not count", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, evidence.At(buch, evidenceDay(21), "Haus").FormShown,
+			"the shown forms belong to the word whose material displayed them")
+	})
+}
+
+func TestStudyEvidenceFormShownFoldsGreekFinalSigma(t *testing.T) {
+	t.Parallel()
+	logos := WordItem("el", "λόγος", "NOUN", "")
+	forms := StudyEvidenceForms{}
+	// Material written in capitals displays "ΛΌΓΟΣ", which lowercases to a
+	// medial sigma; the learner's reading event meets the final sigma.
+	forms.Add(logos, "ΛΌΓΟΣ", evidenceDay(20))
+	evidence := StudyEvidenceFacts{Forms: forms}
+
+	require.True(t, evidence.At(logos, evidenceDay(21), "λόγος").FormShown,
+		"a final sigma and a medial sigma are the same written form")
+	require.True(t, evidence.At(logos, evidenceDay(21), "ΛΌΓΟΣ").FormShown)
+	require.False(t, evidence.At(logos, evidenceDay(19), "λόγος").FormShown)
 }
 
 func TestStudyEvidenceTalliesEachEventInItsRowAtTheMoment(t *testing.T) {
@@ -86,25 +119,25 @@ func TestStudyEvidenceTalliesEachEventInItsRowAtTheMoment(t *testing.T) {
 			haus: {AlreadyKnown: []StudyEvidenceAlreadyKnown{{At: evidenceDay(20)}}},
 			buch: {Reviews: []StudyEvidenceReview{evidenceReview(evidenceDay(20), 5)}},
 		},
-		Forms: []StudyEvidenceForm{{Surface: "haus", ShownAt: evidenceDay(20)}},
+		Forms: StudyEvidenceForms{haus: {"haus": evidenceDay(20)}},
 	}
 
-	assert.True(t, evidence.HasData())
+	require.True(t, evidence.HasData())
 	got := evidence.Tallies()
-	assert.Equal(t, map[StudyEvidenceRow]StudyEvidenceTally{
+	require.Equal(t, map[StudyEvidenceRow]StudyEvidenceTally{
 		StudyEvidenceRowNotInStudy:     {Encounters: 1, Lookups: 1},
 		StudyEvidenceRowInStudy:        {Lookups: 1},
 		StudyEvidenceRowMatureShown:    {Encounters: 1, Lookups: 1},
 		StudyEvidenceRowMatureNotShown: {Encounters: 2},
 	}, got)
-	assert.Equal(t, int64(3), got[StudyEvidenceRowMatureShown].Encounters+got[StudyEvidenceRowMatureNotShown].Encounters,
+	require.Equal(t, int64(3), got[StudyEvidenceRowMatureShown].Encounters+got[StudyEvidenceRowMatureNotShown].Encounters,
 		"the two Mature rows sum to the former Mature row")
-	assert.Equal(t, int64(1), got[StudyEvidenceRowMatureShown].Lookups+got[StudyEvidenceRowMatureNotShown].Lookups)
+	require.Equal(t, int64(1), got[StudyEvidenceRowMatureShown].Lookups+got[StudyEvidenceRowMatureNotShown].Lookups)
 }
 
 func TestStudyEvidenceRowsListTheTableInItsOrder(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, []StudyEvidenceRow{
+	require.Equal(t, []StudyEvidenceRow{
 		StudyEvidenceRowNotInStudy,
 		StudyEvidenceRowInStudy,
 		StudyEvidenceRowMatureShown,
@@ -114,5 +147,5 @@ func TestStudyEvidenceRowsListTheTableInItsOrder(t *testing.T) {
 
 func TestStudyEvidenceWithoutEventsHasNoData(t *testing.T) {
 	t.Parallel()
-	assert.False(t, StudyEvidenceFacts{}.HasData())
+	require.False(t, StudyEvidenceFacts{}.HasData())
 }

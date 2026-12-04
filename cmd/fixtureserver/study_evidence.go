@@ -46,9 +46,9 @@ func seedStudyEvidence(store *fixtures.Store) {
 			haus: {AlreadyKnown: []domain.StudyEvidenceAlreadyKnown{{At: now.Add(-24 * time.Hour)}}},
 			buch: {Reviews: []domain.StudyEvidenceReview{{At: now.Add(-24 * time.Hour), After: domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: 5}}}},
 		},
-		Forms: []domain.StudyEvidenceForm{
-			{Surface: "Haus", ShownAt: now.Add(-24 * time.Hour)},
-			{Surface: "Buch", ShownAt: now.Add(-24 * time.Hour)},
+		Forms: domain.StudyEvidenceForms{
+			haus: {"haus": now.Add(-24 * time.Hour)},
+			buch: {"buch": now.Add(-24 * time.Hour)},
 		},
 	})
 }

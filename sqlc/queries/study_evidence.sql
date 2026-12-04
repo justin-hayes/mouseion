@@ -28,12 +28,17 @@ SELECT e.item_kind, e.language, e.canonical_lemma, e.upos, e.lexical_discriminat
  ORDER BY e.answered_at, e.created_at, e.id;
 
 -- name: ListStudyEvidenceFluencyForms :many
--- Every form a responded Fluency context showed the learner, with when the
--- learner answered it. The context's written form is its Form surface, falling
--- back to its target word when the form was not recorded. The set is the
--- language's, whatever word displayed the form.
+-- Every form a responded Fluency context showed the learner, with the word whose
+-- context showed it and when the learner answered it. The context's written form
+-- is its Form surface, falling back to its target word when the form was not
+-- recorded. A form belongs to the word whose material displayed it.
 SELECT COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface,
-       r.responded_at
+       r.responded_at,
+       p.item_kind::text AS item_kind,
+       p.language::text AS language,
+       p.canonical_lemma::text AS canonical_lemma,
+       p.upos::text AS upos,
+       COALESCE(p.lexical_discriminator, '')::text AS lexical_discriminator
   FROM study_fluency_response r
   JOIN study_fluency_context c ON c.owner_id = r.owner_id AND c.id = r.context_id
   JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id

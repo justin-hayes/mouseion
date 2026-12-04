@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"log"
 	"net/http"
 	"strconv"
 
@@ -28,7 +29,8 @@ type studyEvidenceRow struct {
 // studyEvidence serves /{language}/study/evidence: Lookups per 100 Encounters
 // by the word's Study state when it was met (spec #3261). It is a pure read
 // worked out from current analyses, Read spans and Lookups, and the append-only
-// Study history; it writes nothing.
+// Study history; it writes nothing. A failed read shows an understandable error
+// with the next step, never the internal error text.
 func (h *Handler) studyEvidence(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language, _ := activeStudyLanguageForContext(r.Context())
@@ -36,7 +38,8 @@ func (h *Handler) studyEvidence(w http.ResponseWriter, r *http.Request) {
 	if h.services.StudyAvailable(language) {
 		facts, err := h.services.Store.Study.StudyEvidence(r.Context(), owner, language)
 		if err != nil {
-			fail(w, err)
+			log.Printf("mouseion: read Study evidence: %v", err)
+			renderStatus(w, r, http.StatusInternalServerError, StudyEvidenceErrorPage(user(r), h.csrf(w, r), language))
 			return
 		}
 		view.HasData = facts.HasData()

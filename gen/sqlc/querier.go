@@ -905,10 +905,10 @@ type Querier interface {
 	// Every Already-known answer of the learner's words in the study language, with
 	// the word's identity and the target surface of the material it answered.
 	ListStudyEvidenceAlreadyKnown(ctx context.Context, arg ListStudyEvidenceAlreadyKnownParams) ([]ListStudyEvidenceAlreadyKnownRow, error)
-	// Every form a responded Fluency context showed the learner, with when the
-	// learner answered it. The context's written form is its Form surface, falling
-	// back to its target word when the form was not recorded. The set is the
-	// language's, whatever word displayed the form.
+	// Every form a responded Fluency context showed the learner, with the word whose
+	// context showed it and when the learner answered it. The context's written form
+	// is its Form surface, falling back to its target word when the form was not
+	// recorded. A form belongs to the word whose material displayed it.
 	ListStudyEvidenceFluencyForms(ctx context.Context, arg ListStudyEvidenceFluencyFormsParams) ([]ListStudyEvidenceFluencyFormsRow, error)
 	// Study evidence (#3272, spec #3261): the language-wide facts the evidence page
 	// rebuilds on every read. Nothing here is stored; each query joins the append-
@@ -982,12 +982,13 @@ type Querier interface {
 	// Reading-driven new words (spec #3261): where a Started Book's Reading
 	// position is in reading order, and the word tokens after it.
 	// For each asked-for Book: where its upcoming text starts in reading order. The
-	// latest progress_sync report's anchor in the Book's current analysis decides:
-	// a sentence-precision anchor starts at the anchored sentence, a unit-precision
-	// one at the unit's start, and no anchor in the current analysis at the Book's
-	// beginning. Only a Book with a current completed analysis and ready Browse
-	// counts contributes. The unread part starts at the same offset (there is no
-	// horizon on it).
+	// latest progress_sync report whose anchor is placed in the Book's current
+	// analysis decides: a sentence-precision anchor starts at the anchored sentence,
+	// a unit-precision one at the unit's start, and a Book with no placed anchor at
+	// all starts at its beginning. A newer report whose anchor is not placed yet is
+	// skipped, so it cannot make the whole Book look unread. Only a Book with a
+	// current completed analysis and ready Browse counts contributes. The unread
+	// part starts at the same offset (there is no horizon on it).
 	ListStudyReadingStarts(ctx context.Context, arg ListStudyReadingStartsParams) ([]ListStudyReadingStartsRow, error)
 	// The in-flight replacements of a word's Study material: pending or
 	// unpreparable records that point at the material they refresh. A ready one is
@@ -1010,13 +1011,14 @@ type Querier interface {
 	// the current snapshot. The effective lemma, Occurrence exclusion and part of
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
-	// The tokens of the Book's current analysis at or after a reading-order offset,
-	// in reading order, with the analyzer's facts and the learner's decision. The
-	// effective identity, corrections, exclusions, person entities and speaker
-	// labels are applied in Go, as the word list applies them. The correction
-	// applies to the first word of a shared span only (ADR 0150). The offset is
-	// Book-absolute: the unit's start plus the token's offset in the unit.
-	ListStudyUpcomingOccurrences(ctx context.Context, arg ListStudyUpcomingOccurrencesParams) ([]ListStudyUpcomingOccurrencesRow, error)
+	// The tokens of each Book's current analysis at or after its reading-order
+	// start, in reading order, with the analyzer's facts and the learner's decision.
+	// One read answers every Started Book, so the store does not run one query per
+	// Book. The effective identity, corrections, exclusions, person entities and
+	// speaker labels are applied in Go, as the word list applies them. The
+	// correction applies to the first word of a shared span only (ADR 0150). The
+	// offset is Book-absolute: the unit's start plus the token's offset in the unit.
+	ListStudyUpcomingOccurrencesForBooks(ctx context.Context, arg ListStudyUpcomingOccurrencesForBooksParams) ([]ListStudyUpcomingOccurrencesForBooksRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
 	// The stored backfill Finished reports for one owner's digest that the server
 	// has not applied yet, for applying when the digest links. A report applied at

@@ -3,12 +3,13 @@
 
 -- name: ListStudyReadingStarts :many
 -- For each asked-for Book: where its upcoming text starts in reading order. The
--- latest progress_sync report's anchor in the Book's current analysis decides:
--- a sentence-precision anchor starts at the anchored sentence, a unit-precision
--- one at the unit's start, and no anchor in the current analysis at the Book's
--- beginning. Only a Book with a current completed analysis and ready Browse
--- counts contributes. The unread part starts at the same offset (there is no
--- horizon on it).
+-- latest progress_sync report whose anchor is placed in the Book's current
+-- analysis decides: a sentence-precision anchor starts at the anchored sentence,
+-- a unit-precision one at the unit's start, and a Book with no placed anchor at
+-- all starts at its beginning. A newer report whose anchor is not placed yet is
+-- skipped, so it cannot make the whole Book look unread. Only a Book with a
+-- current completed analysis and ready Browse counts contributes. The unread
+-- part starts at the same offset (there is no horizon on it).
 WITH eligible AS MATERIALIZED (
   SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id, cai.source_material_id, cai.snapshot_id
     FROM current_analysis_identity cai
@@ -22,44 +23,47 @@ WITH eligible AS MATERIALIZED (
      AND cai.book_id = ANY(sqlc.arg('books')::uuid[])
 ),
 latest AS MATERIALIZED (
-  -- The Book's latest progress_sync report. A statistics report is no Device
-  -- reading position and never starts upcoming text.
-  SELECT DISTINCT ON (r.book_id) r.id, r.book_id
+  -- The Book's latest progress_sync report whose anchor is placed in the
+  -- Book's current analysis. A statistics report is no Device reading position
+  -- and never starts upcoming text.
+  SELECT DISTINCT ON (r.book_id) r.id, r.book_id, a.precision, a.unit_id, a.unit_offset, a.sentence_ordinal, a.report_id
     FROM reading_position_reports r
     JOIN eligible e ON e.owner_id = r.owner_id AND e.book_id = r.book_id
+    JOIN reading_position_anchors a ON a.report_id = r.id
+     AND a.owner_id = e.owner_id AND a.analysis_run_id = e.analysis_run_id AND a.corpus_id = e.corpus_id
    WHERE r.owner_id = sqlc.arg('owner')::uuid AND r.source = 'progress_sync'
    ORDER BY r.book_id, r.recorded_at DESC, r.id DESC
 )
 SELECT e.book_id::text AS book_id,
-       COALESCE(a.precision, '')::text AS precision,
-       COALESCE(a.unit_id, '')::text AS unit_id,
-       COALESCE(a.unit_offset, 0)::bigint AS unit_offset,
-       COALESCE(a.sentence_ordinal, 0)::bigint AS sentence_ordinal,
+       COALESCE(l.precision, '')::text AS precision,
+       COALESCE(l.unit_id, '')::text AS unit_id,
+       COALESCE(l.unit_offset, 0)::bigint AS unit_offset,
+       COALESCE(l.sentence_ordinal, 0)::bigint AS sentence_ordinal,
        CASE
-         WHEN a.report_id IS NULL THEN 0
-         WHEN a.precision = 'unit' THEN COALESCE(su.start_offset, 0)
+         WHEN l.report_id IS NULL THEN 0
+         WHEN l.precision = 'unit' THEN COALESCE(su.start_offset, 0)
          ELSE COALESCE(su.start_offset + cs.start_offset, su.start_offset, 0)
        END::bigint AS start_book_offset
   FROM eligible e
   LEFT JOIN latest l ON l.book_id = e.book_id
-  LEFT JOIN reading_position_anchors a ON a.report_id = l.id
-   AND a.analysis_run_id = e.analysis_run_id AND a.corpus_id = e.corpus_id
   LEFT JOIN source_material_units su ON su.owner_id = e.owner_id
    AND su.source_material_id = e.source_material_id AND su.snapshot_id = e.snapshot_id
-   AND su.unit_id = a.unit_id
+   AND su.unit_id = l.unit_id
   LEFT JOIN corpus_sentences cs ON cs.owner_id = e.owner_id
    AND cs.analysis_run_id = e.analysis_run_id AND cs.corpus_id = e.corpus_id
-   AND cs.unit_id = a.unit_id AND cs.sentence_ordinal = a.sentence_ordinal
+   AND cs.unit_id = l.unit_id AND cs.sentence_ordinal = l.sentence_ordinal
  ORDER BY e.book_id;
 
--- name: ListStudyUpcomingOccurrences :many
--- The tokens of the Book's current analysis at or after a reading-order offset,
--- in reading order, with the analyzer's facts and the learner's decision. The
--- effective identity, corrections, exclusions, person entities and speaker
--- labels are applied in Go, as the word list applies them. The correction
--- applies to the first word of a shared span only (ADR 0150). The offset is
--- Book-absolute: the unit's start plus the token's offset in the unit.
-SELECT t.sentence_ordinal,
+-- name: ListStudyUpcomingOccurrencesForBooks :many
+-- The tokens of each Book's current analysis at or after its reading-order
+-- start, in reading order, with the analyzer's facts and the learner's decision.
+-- One read answers every Started Book, so the store does not run one query per
+-- Book. The effective identity, corrections, exclusions, person entities and
+-- speaker labels are applied in Go, as the word list applies them. The
+-- correction applies to the first word of a shared span only (ADR 0150). The
+-- offset is Book-absolute: the unit's start plus the token's offset in the unit.
+SELECT ca.book_id::text AS book_id,
+       t.sentence_ordinal,
        t.token_ordinal,
        cs.unit_id::text AS unit_id,
        t.start_offset::bigint AS token_start,
@@ -95,7 +99,8 @@ SELECT t.sentence_ordinal,
        AND dw.corpus_id = t.corpus_id AND dw.sentence_ordinal = t.sentence_ordinal
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
- WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid
+ WHERE ca.owner_id = sqlc.arg('owner')::uuid
+   AND ca.book_id = ANY(sqlc.arg('books')::uuid[])
    AND t.language = sqlc.arg('language')::text
-   AND (u.start_offset + t.start_offset) >= sqlc.arg('from_offset')::bigint
- ORDER BY book_start_offset, t.sentence_ordinal, t.token_ordinal;
+   AND (u.start_offset + t.start_offset) >= (sqlc.arg('from_offsets')::bigint[])[array_position(sqlc.arg('books')::uuid[], ca.book_id)]
+ ORDER BY ca.book_id, book_start_offset, t.sentence_ordinal, t.token_ordinal;

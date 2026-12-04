@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
@@ -30,6 +31,10 @@ type PositionAnchorArgs struct {
 	// arrives while a job runs is a new key, so the running job, which may have
 	// listed its reports already, never absorbs it.
 	Revision string `json:"revision" river:"unique"`
+	// PlanStudy is set by a trigger that moved the Book's Reading position, so
+	// the plan runs after the anchor it must read. A push at the stored position
+	// leaves it false.
+	PlanStudy bool `json:"plan_study,omitempty"`
 }
 
 func (PositionAnchorArgs) Kind() string { return "resolve_position_anchors" }
@@ -50,7 +55,13 @@ type PositionAnchorWorker struct {
 }
 
 func (w *PositionAnchorWorker) Work(ctx context.Context, job *river.Job[PositionAnchorArgs]) error {
-	return persistence.ResolveBookPositionAnchors(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, time.Now(), epub.PlacePosition)
+	var enqueue persistence.StudyPlanningEnqueuer
+	if job.Args.PlanStudy {
+		// The plan is inserted after the anchors, in the same transaction, so it
+		// never runs before the position it must read (spec #3261).
+		enqueue = study.EnqueueCoalescedPlanningTx
+	}
+	return persistence.ResolveBookPositionAnchorsWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, time.Now(), epub.PlacePosition, enqueue)
 }
 
 // positionAnchorInserter is the insert-only River client that queues the
@@ -61,8 +72,9 @@ var positionAnchorInserter = sync.OnceValues(func() (*river.Client[pgx.Tx], erro
 
 // EnqueuePositionAnchorsTx queues the anchoring of the Book's Position reports
 // in the caller's transaction, when it has any without an anchor against its
-// current analysis. A push calls it after the report it adds.
-func EnqueuePositionAnchorsTx(ctx context.Context, tx pgx.Tx, owner, book string) error {
+// current analysis. A push calls it after the report it adds; planStudy tells
+// the anchoring job whether a placed anchor should queue Study planning.
+func EnqueuePositionAnchorsTx(ctx context.Context, tx pgx.Tx, owner, book string, planStudy bool) error {
 	target, pending, err := persistence.BookPositionAnchorTargetTx(ctx, tx, owner, book)
 	if err != nil || !pending {
 		return err
@@ -71,7 +83,7 @@ func EnqueuePositionAnchorsTx(ctx context.Context, tx pgx.Tx, owner, book string
 	if err != nil {
 		return fmt.Errorf("create position anchor inserter: %w", err)
 	}
-	if _, err := client.InsertTx(ctx, tx, PositionAnchorArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision}, nil); err != nil {
+	if _, err := client.InsertTx(ctx, tx, PositionAnchorArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision, PlanStudy: planStudy}, nil); err != nil {
 		return fmt.Errorf("enqueue position anchoring for Book %s: %w", book, err)
 	}
 	return nil
@@ -91,7 +103,7 @@ func (s *Service) EnqueueMissingPositionAnchors(ctx context.Context) error {
 	}
 	jobs := make([]catchUpJob, 0, len(targets))
 	for _, target := range targets {
-		jobs = append(jobs, catchUpJob{bookID: target.BookID, args: PositionAnchorArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision}})
+		jobs = append(jobs, catchUpJob{bookID: target.BookID, args: PositionAnchorArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision, PlanStudy: true}})
 	}
 	return s.enqueueCatchUp(ctx, "position anchoring", jobs)
 }

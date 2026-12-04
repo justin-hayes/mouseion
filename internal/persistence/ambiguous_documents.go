@@ -135,7 +135,7 @@ func (s *PostgresStore) ResolveAmbiguousDocument(ctx context.Context, owner, dig
 	if err := linkDocument(ctx, q, owner, digest, bookID, domain.LinkConfirmed); err != nil {
 		return err
 	}
-	if err := s.queueDigestWork(ctx, tx, owner, digest); err != nil {
+	if err := s.queueDigestWork(ctx, tx, owner, digest, true); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
