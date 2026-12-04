@@ -1,0 +1,10 @@
+package webapp
+
+import "time"
+
+// readTime is when a Book was last read: the relative phrase with its absolute
+// local date in the title and a machine-readable datetime. The hero, cards,
+// summary row and Book rows share it.
+templ readTime(at, now time.Time) {
+	<time datetime={ at.UTC().Format(time.RFC3339) } title={ localDateTime(at) }>{ positionAge(at, now) }</time>
+}

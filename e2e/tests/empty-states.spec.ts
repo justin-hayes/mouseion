@@ -23,7 +23,7 @@ async function expectEmptyState(page: Page, scope: Locator, sentence: string | R
 
 test('Reading with no Book needing action says so and shows all books', async ({ page }) => {
   await signIn(page);
-  await page.goto('/de/reading?filter=needs-action');
+  await page.goto('/reading?filter=needs-action');
   const results = page.locator('#library-results');
   const state = await expectEmptyState(page, results, 'Everything in Reading is up to date. Show all books to see your whole shelf.');
   await expect(state.getByRole('heading', { level: 2, name: 'No books need action' })).toBeVisible();
@@ -32,7 +32,7 @@ test('Reading with no Book needing action says so and shows all books', async ({
   expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await contrast(action)).toBeGreaterThanOrEqual(4.5);
   await action.click();
-  await expect(page).toHaveURL(/\/de\/reading$/);
+  await expect(page).toHaveURL(/\/reading$/);
   await expect(page.locator('.library-section').first()).toBeVisible();
   await expect(page.locator('#library-results .empty-state')).toHaveCount(0);
 });

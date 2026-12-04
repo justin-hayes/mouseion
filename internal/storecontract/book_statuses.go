@@ -130,7 +130,7 @@ func bookStatusScenarios() []Scenario {
 
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed.Add(2*time.Hour), false)), observed.Add(2*time.Hour))
 
-			current, err := h.Store().GetCurrentReading(owner, Language)
+			current, err := h.Store().GetCurrentReadingAcrossLanguages(owner)
 			require.NoError(t, err)
 			assert.Empty(t, current.BookID)
 			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)

@@ -50,12 +50,15 @@ it will be read.
    normalized sentence and token stream with dependency relations, Multiword
    tokens and Named entities. A classical Book keeps its source's own
    annotation instead. Any Book's analysis can be downloaded as CoNLL-U.
-3. **Reading.** One page per study language, at `/{language}/reading`: the
+3. **Reading.** One page at `/reading`, across every study language: the
    Current reading at the top, the Books that need attention, and every other
    Book under Preparing, Started, On hold, To Read or Read, each analysed Book
-   with its Mature coverage. The reading state is worked out from the learner's
-   Devices: a Reading Book status starts a Book, On hold puts it aside, and
-   Finished records it in the Reading history; the learner can also mark a Book
+   with its Mature coverage; `?language=` narrows the book sections and their
+   counts. The retired `/{language}/reading` and `/{language}/library`
+   addresses redirect there. Study and Corpus keep their per-language
+   addresses. The reading state is worked out from the learner's Devices: a
+   Reading Book status starts a Book, On hold puts it aside, and Finished
+   records it in the Reading history; the learner can also mark a Book
    previously read. It can order new words by what the learner is about to read
    ([ADR 0156](doc/adr/0156-reading-driven-new-words.md)) but never changes Study
    progress, scheduling or grading

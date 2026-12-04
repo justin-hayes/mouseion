@@ -66,6 +66,7 @@ func main() {
 	seedRunLanguagesIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
+	seedReadingSixBooksIfRequested(store)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
 	if err != nil {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
@@ -212,6 +213,16 @@ func seedFluencyWordIfRequested(store *fixtures.Store) {
 func seedReadingStandInIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_READING_STANDIN") == "1" {
 		store.SeedReadingStandIn(fixtures.OwnerID)
+	}
+}
+
+// seedReadingSixBooksIfRequested replaces the shelf with six Started Books in
+// four languages when the browser spec asks, so Reading shows one hero, three
+// Also reading cards and the two-Book summary row. Every other spec keeps its
+// usual shelf.
+func seedReadingSixBooksIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_READING_SIX_BOOKS") == "1" {
+		store.SeedReadingSixBooks(fixtures.OwnerID)
 	}
 }
 

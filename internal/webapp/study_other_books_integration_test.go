@@ -79,3 +79,56 @@ func TestAnotherStartedBooksUpcomingWordsFollowTheCurrentReading(t *testing.T) {
 	assert.Contains(t, page, `<em lang="de">Study other</em>`, "the title carries the Book's language")
 	assert.Contains(t, page, "Show answer", "the reason is on the question side")
 }
+
+// The Current reading is one across every study language (ADR 0155) but orders
+// only in its own (spec #3261): while it is in Italian, the German stream has no
+// tier 1 or 2, and the German Started Book's upcoming words fall in tier 3 with
+// its title on the introduction card.
+func TestACurrentReadingInAnotherLanguageLeavesTheStartedBooksInTierThree(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	italian := s.seedBookIn("it", "lettura", testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3})
+	started := s.seedBook("started", testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 2})
+	// The Started Book has no anchor, so its words have no sentence already
+	// read; the Library supplies one (spec #3261).
+	s.seedBook("library", append(libraryWords(),
+		testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 1})...)
+	s.markStarted(t, started)
+	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, italian.ID)
+	current, err := s.store.GetCurrentReadingAcrossLanguages(s.ctx, s.owner.ID)
+	require.NoError(t, err)
+	require.Equal(t, italian.ID, current.BookID, "the Italian Book with a qualifying Reading day is the one Current reading")
+
+	signals, err := s.store.StudyReadingSignals(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, signals.CurrentBookID, "a Current reading in another language gives German no tier 1 or 2")
+	assert.Empty(t, signals.UpcomingCurrent, "a Current reading in another language gives German no tier 1 or 2")
+	require.Len(t, signals.UpcomingOther, 1, "the German Started Book's upcoming text places its words in tier 3")
+	assert.Equal(t, started.ID, signals.UpcomingOther[0].BookID, "tier 3 holds the German Started Book")
+
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	require.NoError(t, s.client.Start(s.ctx))
+	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
+	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+
+	assert.Equal(t, []string{"zukunft", "lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07", "lib08"}, s.nextBatch(t),
+		"the Started Book's upcoming word leads, then frequency decides")
+
+	s.page()
+	s.take()
+	// Answer the earlier cards until the Started Book's word is the card shown.
+	for range 10 {
+		card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+		require.NoError(t, err)
+		if card.Progress.CanonicalLemma == "zukunft" {
+			break
+		}
+		s.grade(card.Progress, "got-it")
+	}
+	page := s.page()
+	assert.Contains(t, page, "zukunft", "the Started Book's word is the card shown")
+	assert.Contains(t, page, "Coming up 2× in", "the introduction says why the word was offered")
+	assert.Contains(t, page, `<em lang="de">Study started</em>`, "the reason names the German Started Book")
+	assert.NotContains(t, page, "Study lettura", "the reason never names the Current reading in another language")
+}

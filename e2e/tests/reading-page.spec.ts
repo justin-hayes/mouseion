@@ -8,8 +8,8 @@ import { renderedTextContrast } from '../support/contrast';
 
 async function openGermanReading(page: Page) {
   await signIn(page);
-  await page.goto('/de/reading');
-  await expect(page.getByLabel('Study language')).toHaveValue('de');
+  await page.goto('/reading');
+  await expect(page.getByRole('link', { name: 'Reading', exact: true })).toHaveAttribute('aria-current', 'page');
 }
 
 const contrast = (element: Locator) => element.evaluate(renderedTextContrast);
@@ -43,7 +43,7 @@ test.describe('the Reading page', () => {
   test('shows the hero Comprehension bar in the theme colours with readable figures', async ({ page }) => {
     await openGermanReading(page);
     const hero = page.getByRole('region', { name: 'Der lange Weg nach Hause' });
-    const bar = hero.getByRole('img', { name: '37.0% Mature, 5.1% in study, 57.9% not yet studied' });
+    const bar = hero.getByRole('img', { name: '97.4% Mature, 0.0% in study, 2.6% not yet studied' });
     await expect(bar).toBeVisible();
     const tokens = await page.evaluate(() => {
       const resolve = (token: string) => {

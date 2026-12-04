@@ -9,18 +9,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// pageLanguagePath is a page kind in the request's page language.
-func pageLanguagePath(ctx context.Context, kind studyLanguagePageKind) string {
-	view := shellViewFromContext(ctx)
-	if view == nil {
-		return studyLanguagePath(kind, "")
-	}
-	return studyLanguagePath(kind, view.pageLanguage())
-}
-
-// readingPagePath is Reading in the request's page language.
-func readingPagePath(ctx context.Context) string {
-	return pageLanguagePath(ctx, pageKindReading)
+// readingPagePath is the one Reading address. Reading is not a per-language
+// page, so the request's page language does not enter the address.
+func readingPagePath(context.Context) string {
+	return readingPath()
 }
 
 // adoptBookLanguage makes a Book's study language the page language of a

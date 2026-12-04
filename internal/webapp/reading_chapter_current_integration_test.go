@@ -19,7 +19,7 @@ func (s *chapterSetup) startReading(t *testing.T, owner domain.User, book domain
 
 func (s *chapterSetup) readingPage(t *testing.T, cookies []*http.Cookie) string {
 	t.Helper()
-	return getAs(t, s.h, "/de/reading", cookies).Body.String()
+	return getAs(t, s.h, "/reading", cookies).Body.String()
 }
 
 func TestCurrentReadingShowsTheChapterOfADevicePosition(t *testing.T) {

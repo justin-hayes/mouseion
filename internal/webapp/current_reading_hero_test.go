@@ -15,7 +15,7 @@ import (
 func renderHero(t *testing.T, item readingBookView) string {
 	t.Helper()
 	var output bytes.Buffer
-	require.NoError(t, CurrentReadingHero(item, "csrf-token").Render(context.Background(), &output))
+	require.NoError(t, CurrentReadingHero(item, "csrf-token", false).Render(context.Background(), &output))
 	return output.String()
 }
 
@@ -49,8 +49,8 @@ func TestCurrentReadingHeroShowsEveryElementInOrder(t *testing.T) {
 		`aria-labelledby="current-reading-title"`,
 		`class="book-cover-media__image"`,
 		`Currently reading`,
-		`<h2 id="current-reading-title" class="current-hero__title"><a href="/books/goal">Der lange Weg nach Hause</a></h2>`,
-		`<span class="current-hero__author">A. Reader</span>`,
+		`<h2 id="current-reading-title" class="current-hero__title" lang="de"><a href="/books/goal">Der lange Weg nach Hause</a></h2>`,
+		`<span class="current-hero__author" lang="de">A. Reader</span>`,
 		`· reading since <time datetime="2026-01-03">January 3, 2026</time>`,
 		`data-comprehension-mature`,
 		`Book details</a>`,
@@ -129,7 +129,7 @@ func TestCurrentReadingHeroStatusLineAppearsOnlyWhenTheBookNeedsAction(t *testin
 func TestCurrentReadingHeroLinksTheTitleToBookDetailEvenWithoutReadyAnalysis(t *testing.T) {
 	t.Parallel()
 	html := renderHero(t, testReadingBook("goal", "Not yet", testNoContent))
-	assert.Contains(t, html, `<h2 id="current-reading-title" class="current-hero__title"><a href="/books/goal">Not yet</a></h2>`)
+	assert.Contains(t, html, `<h2 id="current-reading-title" class="current-hero__title" lang="de"><a href="/books/goal">Not yet</a></h2>`)
 	assert.Contains(t, html, `Book details</a>`)
 	assert.NotContains(t, html, "Open Book", "there is no in-app reader to open")
 }
@@ -143,7 +143,7 @@ func TestCurrentReadingHeroShowsAClassicalWorkOnce(t *testing.T) {
 	item.ReadingUnit = &domain.BookReadingUnit{WorkTitle: "Iliad", OriginalTitle: "Ἰλιάς"}
 	html := renderHero(t, item)
 	assert.Equal(t, 1, strings.Count(html, "<article"), "one hero")
-	assert.Contains(t, html, `class="current-hero__title"><a href="/books/goal">Iliad</a>`, "the Work title, not the registered copy")
+	assert.Contains(t, html, `class="current-hero__title" lang="grc"><a href="/books/goal">Iliad</a>`, "the Work title, not the registered copy")
 	assert.NotContains(t, html, "registered copy")
 	assert.Contains(t, html, `<p class="current-hero__original" lang="grc">Ἰλιάς</p>`)
 	requireInOrder(t, html, "current-hero__title", "current-hero__original", "current-hero__author")

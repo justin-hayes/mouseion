@@ -158,6 +158,15 @@ body.reading-list-shell .library-search__controls :is(input, button) {
   overflow-wrap: anywhere;
 }
 
+/* The author, language and Last read share one wrapped meta line. */
+.library-book__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.3rem;
+  margin: 0;
+}
+
 .library-book__state {
   display: flex;
   flex: 1 1 8.75rem;
@@ -430,6 +439,13 @@ body.reading-list-shell .library-search__controls :is(input, button) {
   margin-bottom: var(--space-4);
 }
 
+/* The language filter sits beside the status filter and wraps with it. */
+.reading-books__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 /* Segmented control: one link per filter, the current one raised. The
  * artboard's 36 px segments grow to the 44 px touch target. */
 .segmented {
@@ -460,6 +476,39 @@ body.reading-list-shell .library-search__controls :is(input, button) {
 .segmented__option[aria-current="page"] {
   background: var(--surface);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent);
+  font-weight: 600;
+}
+
+/* From six languages on, the language filter is wrapping chips instead of one
+ * segmented strip. The target stays 44 px and the chosen chip is raised. */
+.language-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.language-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-pill);
+  padding: 0 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.language-chip:hover {
+  border-color: var(--ink);
+}
+
+.language-chip[aria-current="page"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
   font-weight: 600;
 }
 
@@ -697,5 +746,252 @@ body.reading-list-shell .library-search__controls :is(input, button) {
 
   .onboarding__how {
     padding: var(--space-6) var(--space-4);
+  }
+}
+
+/* Also reading: up to three Started Books beside the hero, each a card with a
+   decorative cover, its identity, when it was last read, its comprehension and
+   the two actions that keep the study language. Three columns wide, one
+   column on narrow screens. */
+.also-reading {
+  margin-bottom: var(--space-10);
+}
+
+.also-reading__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.also-reading__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.also-reading__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.also-reading__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18.75rem, 100%), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.also-reading-card {
+  display: flex;
+  gap: 18px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  background: var(--surface);
+}
+
+.also-reading-card__cover {
+  flex: 0 0 88px;
+  width: 88px;
+}
+
+.also-reading-card__cover a {
+  display: block;
+}
+
+.also-reading-card .book-cover-media {
+  border-radius: 4px 8px 8px 4px;
+  box-shadow: var(--shadow-cover);
+}
+
+.also-reading-card__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.also-reading-card__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.also-reading-card__title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.also-reading-card__title a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
+.also-reading-card__author {
+  margin: 0;
+  color: var(--text-2);
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.also-reading-card__last-read {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.also-reading-card__figures {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+
+.also-reading-card__mature {
+  color: var(--mature);
+}
+
+.also-reading-card__in-study {
+  color: var(--in-study-text);
+}
+
+.also-reading-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: 4px;
+}
+
+.also-reading-card__actions form {
+  margin: 0;
+}
+
+a.button.also-reading-card__details,
+a.button.also-reading-card__details:hover {
+  border-color: transparent;
+  color: var(--ink-blue);
+  background: var(--blue-tint);
+  text-decoration: none;
+}
+
+.also-reading-card__boost {
+  border-radius: var(--radius-md);
+  padding-inline: 16px;
+}
+
+/* Started summary: every other Started Book in one quiet row below the Also
+   reading cards: up to three decorative mini covers, the bold count, the first
+   two titles and a link to the unfiltered Started section. The link wraps under
+   the text on narrow screens. */
+.started-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-10);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3) 20px;
+  background: var(--subtle);
+  font-size: 0.875rem;
+}
+
+.started-summary__covers {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.started-summary__cover {
+  flex: 0 0 30px;
+  width: 30px;
+}
+
+.started-summary__cover .book-cover-media {
+  border-radius: 1px 3px 3px 1px;
+  box-shadow: var(--shadow-cover);
+}
+
+.started-summary__cover .book-cover-media__placeholder {
+  gap: 1px;
+  padding: 3px;
+}
+
+.started-summary__cover .book-cover-media__label,
+.started-summary__cover .title-plate__greek,
+.started-summary__cover .title-plate__author {
+  display: none;
+}
+
+.started-summary__cover .title-plate__title {
+  font-size: 0.5rem;
+  line-height: 1.1;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+.started-summary__text {
+  flex: 1 1 18.75rem;
+  margin: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.started-summary__text strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.started-summary__read {
+  color: var(--muted);
+}
+
+.started-summary__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+@media (max-width: 40rem) {
+  .also-reading {
+    margin-bottom: var(--space-8);
+  }
+
+  .also-reading__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Paired actions become equal-width buttons on compact content
+     (doc/design/design-system.md, Responsive behaviour). */
+  .also-reading-card__actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  }
+
+  .also-reading-card__actions form,
+  .also-reading-card__actions :is(a, button) {
+    width: 100%;
+  }
+
+  .started-summary {
+    margin-bottom: var(--space-8);
   }
 }

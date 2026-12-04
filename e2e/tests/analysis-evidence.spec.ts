@@ -64,7 +64,7 @@ test.describe('Analysis evidence situations', () => {
     test(`Reading presents ${situation.name}`, async ({ page }) => {
       await signIn(page);
 
-      await page.goto('/de/reading?disposition=to_read');
+      await page.goto('/reading?disposition=to_read');
       const row = page.locator(`#book-row-${situation.bookId}`);
       await expect(row).toHaveCount(1);
       // A Book that needs action explains itself in the attention block;
@@ -85,7 +85,7 @@ test.describe('Analysis evidence situations', () => {
   test('submitting the retry for a non-current re-analysis failure succeeds', async ({ page }) => {
     await signIn(page);
 
-    await page.goto('/de/reading?disposition=to_read');
+    await page.goto('/reading?disposition=to_read');
     const row = page.locator('#book-row-fixture-reanalysis-failed');
     await row.getByRole('button', { name: 'Retry analysis', exact: true }).click();
     await expect(page).toHaveURL(/\/reading\?message=Analysis/);

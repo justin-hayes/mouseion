@@ -29,7 +29,7 @@ func (s *studyHarness) introducedLemmas() []string {
 	return lemmas
 }
 
-// seedCurrentReadingPosition makes the Book the language's Current reading and
+// seedCurrentReadingPosition makes the Book the one Current reading and
 // gives it a progress_sync Reading position anchored at the sentence.
 func (s *studyHarness) seedCurrentReadingPosition(t *testing.T, book domain.Book, sentence int64) {
 	t.Helper()

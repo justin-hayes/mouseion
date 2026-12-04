@@ -373,16 +373,14 @@ func fixtureBookIDs(books []domain.MyBook) []string {
 	return ids
 }
 
-func TestStoreCurrentReadingIsIndependentByLanguage(t *testing.T) {
+func TestStoreHasOneCurrentReadingAcrossLanguages(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()
 
-	deGoal, err := store.GetCurrentReading(ctx, OwnerID, "de")
+	// The German Book wins the fixture's tie, so it is the one Current reading.
+	current, err := store.GetCurrentReadingAcrossLanguages(ctx, OwnerID)
 	require.NoError(t, err)
-	assert.Equal(t, BookID, deGoal.BookID)
-	itGoal, err := store.GetCurrentReading(ctx, OwnerID, "it")
-	require.NoError(t, err)
-	assert.Equal(t, ItalianGoalBookID, itGoal.BookID)
+	assert.Equal(t, BookID, current.BookID)
 }
 
 func TestFixtureToReadBooksExposeDeterministicCoverStates(t *testing.T) {

@@ -62,8 +62,8 @@ a justified `# noqa` rather than a raised limit.
 | `make build` | `go build ./...` plus Python `compileall` |
 | `make test` | Go unit tests and pytest |
 | `make test-js` | First-party JavaScript unit tests under `internal/webapp/static/test/` (Node's built-in runner); `make test` runs it too |
-| `make test-go RACE=1` | Go unit tests under the race detector; the same command CI runs. `RACE=1` is shared with `make test` and the integration targets |
-| `make coverage` | Python and Go coverage reports in `.tmp/coverage/` (the Go integration part needs the `make test-integration` database prerequisites) |
+| `make test-go RACE=1` | Go unit tests under the race detector; CI runs it with `GO_COVERAGE=1`, which also writes the coverage profile. `RACE=1` is shared with `make test` and the integration targets |
+| `make coverage` | Python, JavaScript, and Go coverage reports in `.tmp/coverage/` (the Go integration part needs the `make test-integration` database prerequisites); `make coverage-python` and `make coverage-js` write only their part |
 | `make coverage-new` | `make coverage`, then previews SonarQube Cloud's 80% new-code coverage gate for the lines changed since `origin/main` and lists the uncovered ones |
 | `make test-integration RACE=1` | PostgreSQL-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
 | `make lint` | golangci-lint (including `gofmt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml` |
@@ -153,7 +153,8 @@ build tag is not analysed.
   tests under `internal/webapp/static/test/` with Node's built-in runner (Node 20
   or newer, no npm packages), using a hand-rolled fake DOM. `make coverage` also
   writes `.tmp/coverage/js.lcov`, which SonarQube Cloud reads. CI's Build and
-  test job runs `make test-js` whenever a frontend file changes. List a new
+  test job runs the same suite through `make coverage-js` whenever a frontend
+  file changes, so the report reaches the pull-request analysis. List a new
   test file in `JS_TESTS` in the Makefile.
 - **Integration tests** — `make test-integration` runs every package with the
   `integration` build tag and `-count=1`, so results are never cached. They use
@@ -164,8 +165,9 @@ build tag is not analysed.
   reusable container and its data volume with `docker rm -fv mouseion-test-postgres`.
   `make test-integration-shared` runs the shared-database runner. CI's
   "Integration tests" job runs the suite under the race detector with
-  `make test-integration RACE=1`, the same switch a developer uses to reproduce
-  a race failure locally.
+  `make test-integration RACE=1 GO_COVERAGE=1`, the same switch a developer
+  uses to reproduce a race failure locally; `GO_COVERAGE=1` also writes the
+  coverage profile (see "Test coverage").
 - **Wall-clock budget tests** — `make test-budget` runs the tests that hold a
   page request or query to an elapsed-time budget. Their files carry both the
   `integration` and `budget` build tags, so `make test-integration`,
@@ -212,14 +214,23 @@ build tag is not analysed.
 report to `.tmp/coverage/python.xml`, measured over `nlp/src` and `nlp/scripts`
 with pytest-cov (pinned in the `dev` group of `nlp/pyproject.toml`). Its file
 paths are relative to the repository root, so SonarQube Cloud can match them to
-sources. It then runs the
-Go unit tests and the Go integration tests, each with a coverage profile, and
-writes the filtered profiles to `.tmp/coverage/go-unit.out` and
-`.tmp/coverage/go-integration.out`. `.tmp/` is gitignored, so the reports are
-never committed. The target fails before running any test when `.venv` or pytest
-is missing. `tools/go-coverage.sh`
-removes generated code (`gen/` and `*_templ.go`) from each Go profile with
-`tools/coverage-filter.sh`. `tools/coverage-filter_test.sh` checks that filter.
+sources. `make coverage-python` writes that report and the Calibre plugin's,
+and `make coverage-js` the JavaScript one; `make coverage` runs both, then
+`make test-go GO_COVERAGE=1` and `make test-integration GO_COVERAGE=1`.
+`GO_COVERAGE=1` makes those two targets write coverage profiles, remove
+generated code (`gen/` and `*_templ.go`) from them with
+`tools/coverage-filter.sh`, and write the results to `.tmp/coverage/go-unit.out`
+and `.tmp/coverage/go-integration.out`. `tools/coverage-filter_test.sh` checks
+that filter. `.tmp/` is gitignored, so the reports are never committed. The
+target fails before running any test when `.venv`, pytest, or node is missing.
+
+CI writes the same reports from the test runs it already makes: "Build and
+test" runs `make test-go RACE=1 GO_COVERAGE=1`, `make coverage-python`, and
+`make coverage-js`, and "Integration tests" runs
+`make test-integration RACE=1 GO_COVERAGE=1`. Each job uploads its reports as an
+artifact for the pull-request analysis (see "Static analysis"), so the suites
+run once per push. Coverage adds about a tenth to the race-detector
+integration run's time.
 
 The integration profile uses `-coverpkg=./...`, so coverage is credited to every
 module package the integration tests execute, such as the PostgreSQL store, not
@@ -254,17 +265,30 @@ unrelated, and a figure from one never describes the other.
 
 ### Static analysis (SonarQube Cloud)
 
-`.github/workflows/sonarqube.yml` analyses the repository in SonarQube Cloud
-(organisation `justin-hayes`, project `justin-hayes_mouseion`) on every push to
-`main` and on every pull request that is ready for review. Draft pull requests
-are skipped, because a pull-request analysis compares the head with `main` and
-only the commit about to merge decides the gate; marking a draft ready for
-review runs the analysis, and later pushes run it again. `make coverage-new`
-previews the coverage condition locally while a pull request is a draft. It runs on a GitHub-hosted runner, which
-provides Docker for the integration tests' Testcontainers PostgreSQL. It runs the
-filter behavior test, sets up the Python environment the same way `ci.yml` does,
-runs `make coverage` (Python, Go unit, and Go integration), and then runs the
-official scan action. The scan's settings live in
+SonarQube Cloud (organisation `justin-hayes`, project `justin-hayes_mouseion`)
+analyses every pull request that is ready for review and every push to `main`.
+
+- Pull requests: the `SonarQube Cloud analysis` job in `ci.yml` runs after
+  "Build and test", "Go lint", and "Integration tests", downloads the coverage
+  and lint reports they uploaded, and runs the official scan action. It runs
+  whatever the change classes are; a report from a check the change did not
+  run is absent, which the gate tolerates because it judges only new code. It
+  does not run when one of those jobs failed, so the gate never sees partial
+  coverage. Draft pull requests are skipped, because a pull-request analysis
+  compares the head with `main` and only the commit about to merge decides the
+  gate. `ci.yml` also runs on `ready_for_review`, so marking a draft ready runs
+  CI once more, analysis included, and later pushes run it again.
+  `make coverage-new` previews the coverage condition locally while a pull
+  request is a draft.
+- `main`: `.github/workflows/sonarqube.yml` runs on every push, with no change
+  classification and no cancellation, so the analysis history has no gaps. It
+  runs on a GitHub-hosted runner, which provides Docker for the integration
+  tests' Testcontainers PostgreSQL. It runs the filter behavior test, sets up
+  the Python environment the same way `ci.yml` does, runs `make coverage`
+  (Python, JavaScript, Go unit, and Go integration), writes the golangci-lint
+  and Ruff reports, and then runs the official scan action.
+
+The scan's settings live in
 `sonar-project.properties` at the repository root. Excluded paths are
 generated code, vendored static assets, the generated stylesheet, the
 immutable baseline migration, the deliberate EPUB and card-export test
@@ -278,10 +302,19 @@ The scan reads the Go profiles from `sonar.go.coverage.reportPaths` and the
 Python report from `sonar.python.coverage.reportPaths`, so coverage for both
 languages reaches SonarQube Cloud as part of the same analysis.
 
+The quality gate is a required check (see "Required checks"), reported by the
+SonarQube Cloud app as `SonarCloud Code Analysis`. The workflow's own
+`SonarQube Cloud analysis` job is not the gate: the scan action does not wait
+for the quality gate, so the job succeeds even when the gate fails.
+
 Fork pull requests cannot read repository secrets, so `SONAR_TOKEN` is
 unavailable there. The scan step is skipped for them, and the coverage steps
 still run, so the job succeeds without an analysis. Those pull requests get no
-SonarQube Cloud analysis and no decoration.
+SonarQube Cloud analysis, so the required quality gate never reports and they
+cannot merge as they are. Dependabot pull requests read Dependabot secrets
+instead of repository secrets, so `SONAR_TOKEN` is also stored as a Dependabot
+secret; when that token expires, Dependabot pull requests wait on the gate
+until it is renewed.
 
 ## Regenerating screenshots
 
@@ -435,6 +468,35 @@ A `changes` job classifies each pull request once and gates the other jobs on
 the result, so a job a change cannot affect is skipped before any runner,
 container, or browser is provisioned. Integration tests start PostgreSQL
 through Testcontainers on the runner's Docker daemon.
+
+### Required checks
+
+Two repository rulesets protect `main`:
+
+- **Default** requires a pull request, squash merges, and code-owner review
+  for the paths in `.github/CODEOWNERS`, and forbids deleting `main` and
+  force-pushing to it. Repository admins can bypass it, but only when merging a
+  pull request, never by pushing to `main` directly.
+- **Required checks** requires `Build and test`, `Browser smoke`,
+  `Integration tests`, `Go lint`, and the SonarQube Cloud quality gate
+  (`SonarCloud Code Analysis`). Nobody can bypass it. If CI itself is broken,
+  the ruleset has to be disabled for the merge that fixes it.
+
+A job that the change classifier skips counts as passing, which is why the
+gated jobs fail rather than skip when classification fails, and why
+`Browser smoke` runs `tools/ci-gate.sh` instead of mirroring its shards.
+
+Verification runs in three tiers:
+
+| Stage | What runs |
+|---|---|
+| Draft pull request | Every `ci.yml` job the changes call for, on every push; a newer push cancels the older run |
+| Pull request ready for review | The same, plus the SonarQube Cloud analysis and its quality gate |
+| Push to `main` | The SonarQube Cloud analysis only, which runs `make coverage` (Python, JavaScript, Go unit, and Go integration tests) and is never cancelled |
+
+The quality gate reports only once a pull request is ready for review, so a
+draft pull request cannot merge, and gate findings are fixed after marking it
+ready.
 
 ### CI change classes
 

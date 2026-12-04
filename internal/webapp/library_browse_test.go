@@ -34,7 +34,7 @@ func TestMyBooksPageShowsEverySectionInOrder(t *testing.T) {
 		browseBook("read", domain.ReadingBucketRead, "Read book"),
 	}
 	state := MyBooksBrowseState{
-		Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 4, ScopeTotal: 4, Total: 4,
+		Enabled: true, LanguageLabel: "German", AllCount: 4, ScopeTotal: 4, Total: 4,
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
@@ -81,7 +81,7 @@ func TestMyBooksStartedSectionOrdersByLastRead(t *testing.T) {
 	books[2].LastRead = readAt(2 * time.Minute)
 
 	state := MyBooksBrowseState{
-		Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 3, ScopeTotal: 3, Total: 3, Now: now,
+		Enabled: true, LanguageLabel: "German", AllCount: 3, ScopeTotal: 3, Total: 3, Now: now,
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
@@ -110,7 +110,7 @@ func TestMyBooksStartedSectionListsNotReadRecentlyApart(t *testing.T) {
 	never := browseBook("started-never", domain.ReadingBucketStarted, "Never read")
 	current := testReadingBook("started-old", "Old", testNoContent)
 	state := MyBooksBrowseState{
-		Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 4, ScopeTotal: 4, Total: 4,
+		Enabled: true, LanguageLabel: "German", AllCount: 4, ScopeTotal: 4, Total: 4,
 		Now: now, CurrentReading: &current,
 	}
 	var output bytes.Buffer
@@ -144,7 +144,7 @@ func TestMyBooksStartedSectionOmitsNotReadRecentlyWhenAllAreRecent(t *testing.T)
 	second := browseBook("started-second", domain.ReadingBucketStarted, "Second")
 	second.LastRead = lastRead(2 * time.Hour)
 	state := MyBooksBrowseState{
-		Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 2, ScopeTotal: 2, Total: 2, Now: now,
+		Enabled: true, LanguageLabel: "German", AllCount: 2, ScopeTotal: 2, Total: 2, Now: now,
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{second, first}, "", "", state).Render(context.Background(), &output))
@@ -158,7 +158,7 @@ func TestMyBooksStartedSectionOmitsNotReadRecentlyWhenAllAreRecent(t *testing.T)
 func TestMyBooksBrowseControlsRenderSearchWithoutPaging(t *testing.T) {
 	t.Parallel()
 	books := []domain.MyBook{browseBook("de-book", domain.ReadingBucketToRead, "De book")}
-	state := MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 4, Total: 2, Query: "book"}
+	state := MyBooksBrowseState{Enabled: true, LanguageLabel: "German", AllCount: 4, Total: 2, Query: "book"}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
 	html := output.String()
@@ -181,8 +181,8 @@ func TestMyBooksBrowseNoMatchStatesPreserveTheRightFilters(t *testing.T) {
 		state MyBooksBrowseState
 		wants []string
 	}{
-		{name: "text", state: MyBooksBrowseState{Enabled: true, Query: "missing title", Language: "de", LanguageLabel: "German", AllCount: 3, TextNoMatch: true}, wants: []string{"No Books in German match “missing title”", "Clear search", `href="/de/reading"`}},
-		{name: "collection", state: MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 3}, wants: []string{"No Books in Reading in German.", `href="/catalogs"`}},
+		{name: "text", state: MyBooksBrowseState{Enabled: true, Query: "missing title", LanguageLabel: "German", AllCount: 3, TextNoMatch: true}, wants: []string{"No Books in German match “missing title”", "Clear search", `href="/reading"`}},
+		{name: "collection", state: MyBooksBrowseState{Enabled: true, LanguageLabel: "German", AllCount: 3}, wants: []string{"No Books in Reading in German.", `href="/catalogs"`}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -202,15 +202,15 @@ func TestMyBooksBrowseNoMatchStatesPreserveTheRightFilters(t *testing.T) {
 // carries, so the segmented filter and sort travel as hidden fields.
 func TestMyBooksSearchFormCarriesFiltersWithoutJavaScript(t *testing.T) {
 	t.Parallel()
-	state := MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 2, Filter: myBooksFilterNeedsAction, MostReadable: true}
+	state := MyBooksBrowseState{Enabled: true, LanguageLabel: "German", AllCount: 2, Filter: myBooksFilterNeedsAction, MostReadable: true}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", state).Render(context.Background(), &output))
 	html := output.String()
 	start := strings.Index(html, `<form class="library-search"`)
 	require.GreaterOrEqual(t, start, 0, html)
 	form := html[start : start+strings.Index(html[start:], "</form>")]
-	assert.Contains(t, form, `action="/de/reading"`)
-	assert.Contains(t, form, `hx-get="/de/reading"`)
+	assert.Contains(t, form, `action="/reading"`)
+	assert.Contains(t, form, `hx-get="/reading"`)
 	assert.Contains(t, form, `<input type="hidden" name="filter" value="needs-action">`)
 	assert.Contains(t, form, `<input type="hidden" name="sort" value="readable">`)
 	assert.NotContains(t, form, `name="disposition"`)
@@ -240,16 +240,17 @@ func TestMyBooksBrowseRequestKeepsOnlySearchAndFilters(t *testing.T) {
 
 type browseRecordingStore struct {
 	*fixtures.Store
-	result persistence.MyBooksBrowseResult
-	err    error
-	owner  string
-	query  string
-	offset int
-	limit  int
+	result   persistence.MyBooksBrowseResult
+	err      error
+	owner    string
+	query    string
+	language string
+	offset   int
+	limit    int
 }
 
-func (s *browseRecordingStore) ListMyBooksBrowse(_ context.Context, owner, query, _, _ string, _ bool, offset, limit int) (persistence.MyBooksBrowseResult, error) {
-	s.owner, s.query, s.offset, s.limit = owner, query, offset, limit
+func (s *browseRecordingStore) ListMyBooksBrowse(_ context.Context, owner, query, language, _ string, _ bool, offset, limit int) (persistence.MyBooksBrowseResult, error) {
+	s.owner, s.query, s.language, s.offset, s.limit = owner, query, language, offset, limit
 	return s.result, s.err
 }
 
@@ -267,7 +268,7 @@ func TestLibraryHandlerUsesRequestAppropriateErrorRepresentationAndPreservesVary
 			handler := requireHandler(t, h)
 			store := &browseRecordingStore{Store: fixtureStore, err: errors.New("read failed")}
 			handler.services.Store = storeDependencies(store)
-			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/reading?q=Dampf", nil)
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading?q=Dampf", nil)
 			if tc.partial {
 				request.Header.Set("Hx-Request-Type", "partial")
 			}
@@ -290,7 +291,7 @@ func TestLibraryHandlerUsesRequestAppropriateErrorRepresentationAndPreservesVary
 			} else {
 				assert.Contains(t, response.Body.String(), "<!doctype html>")
 			}
-			assert.Contains(t, response.Body.String(), `href="/de/reading?q=Dampf"`)
+			assert.Contains(t, response.Body.String(), `href="/reading?q=Dampf"`)
 		})
 	}
 }
@@ -316,7 +317,7 @@ func TestLibraryHandlerParsesBrowseState(t *testing.T) {
 		return response
 	}
 
-	response := request("/de/reading?q=%20Dampf%20")
+	response := request("/reading?q=%20Dampf%20")
 	require.Equal(t, http.StatusOK, response.Code)
 	assert.Equal(t, "Dampf", store.query)
 	assert.Equal(t, fixtures.OwnerID, store.owner)
@@ -325,9 +326,26 @@ func TestLibraryHandlerParsesBrowseState(t *testing.T) {
 	assert.Contains(t, vary, "Accept-Encoding")
 	assert.Contains(t, response.Body.String(), `id="reading-to-read"`)
 
-	legacy := request("/reading?language=it&q=Dampf")
-	assert.Equal(t, http.StatusSeeOther, legacy.Code)
-	assert.Equal(t, "/it/reading?q=Dampf", legacy.Header().Get("Location"), "a valid legacy language query names the prefix and is stripped")
+	crossLanguage := request("/reading?language=it&q=Dampf")
+	assert.Equal(t, http.StatusOK, crossLanguage.Code, "the cross-language page serves the request directly")
+	assert.Equal(t, "Dampf", store.query)
+}
+
+func TestMyBooksMastheadMetaCountsStartedBooksAcrossLanguages(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name   string
+		states myBooksStates
+		want   string
+	}{
+		{"no Started Book", myBooksStates{}, ""},
+		{"one language leaves the languages out", myBooksStates{Started: 1, StartedLanguages: 1}, "1 started"},
+		{"several languages", myBooksStates{Started: 5, StartedLanguages: 3}, "3 languages · 5 started"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, myBooksMastheadMeta(MyBooksBrowseState{States: tt.states}))
+		})
+	}
 }
 
 func TestLibraryHandlerNeverOffersRetiredMetadataRefresh(t *testing.T) {
@@ -342,7 +360,7 @@ func TestLibraryHandlerNeverOffersRetiredMetadataRefresh(t *testing.T) {
 		Total: 2, ScopeTotal: 2, AllCount: 2,
 	}}
 	handler.services.Store = storeDependencies(store)
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/reading", nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading", nil)
 	for _, cookie := range cookies {
 		request.AddCookie(cookie)
 	}
@@ -381,18 +399,19 @@ func TestLibraryHandlerOmitsRetiredLanguageView(t *testing.T) {
 	}
 
 	handler.services.AnalysisInsights = fixtures.Insights{}
-	response := request("/de/reading")
+	response := request("/reading")
 	assert.Equal(t, http.StatusOK, response.Code)
 	for _, forbidden := range []string{`id="language-view-panel"`, "Coverage across", "Language view", "Highest-impact unknown vocabulary", "Per-book spread"} {
 		assert.NotContains(t, response.Body.String(), forbidden, "retired language view markup remains %q: %s", forbidden, response.Body.String())
 	}
 }
 
-func TestLibraryHandlerDropsAnExplicitLanguageParameter(t *testing.T) {
+func TestLibraryHandlerServesTheCrossLanguageReading(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, fixtureStore := readingFixtureSession(t)
 	handler := requireHandler(t, h)
-	handler.services.Store = storeDependencies(&browseRecordingStore{Store: fixtureStore})
+	store := &browseRecordingStore{Store: fixtureStore}
+	handler.services.Store = storeDependencies(store)
 
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading?language=de&q=Dampf", nil)
 	for _, cookie := range cookies {
@@ -401,6 +420,7 @@ func TestLibraryHandlerDropsAnExplicitLanguageParameter(t *testing.T) {
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 
-	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/reading?q=Dampf", response.Header().Get("Location"))
+	assert.Equal(t, http.StatusOK, response.Code, "the cross-language page serves instead of redirecting")
+	assert.Equal(t, "Dampf", store.query)
+	assert.Empty(t, store.language, "the cross-language page reads every study language")
 }

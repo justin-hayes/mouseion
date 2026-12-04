@@ -21,14 +21,14 @@ func TestMyBooksOffersPreviouslyReadOnlyOnToReadBooks(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	ctx := t.Context()
-	current, err := store.GetCurrentReading(ctx, fixtures.OwnerID, "de")
+	current, err := store.GetCurrentReadingAcrossLanguages(ctx, fixtures.OwnerID)
 	require.NoError(t, err)
 	currentRefusal := readingTestRequest(t, h, "/library/books/"+current.BookID+"/previously-read", url.Values{"csrf_token": {csrf}}, cookies)
 	assert.Equal(t, http.StatusSeeOther, currentRefusal.Code)
-	assert.Contains(t, currentRefusal.Header().Get("Location"), "/de/reading?error=")
+	assert.Contains(t, currentRefusal.Header().Get("Location"), "/reading?error=")
 	assert.Contains(t, currentRefusal.Header().Get("Location"), url.QueryEscape(previouslyReadIneligibleRefusal))
 
-	page := catalogPage(t, h, cookies, "/de/reading")
+	page := catalogPage(t, h, cookies, "/reading")
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	started := myBookRowHTML(t, body, "fixture-route-match")
@@ -74,7 +74,7 @@ func myBookRowHTML(t *testing.T, body, bookID string) string {
 func TestReadingRowsShowLastReadFromDeviceVisits(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
-	page := catalogPage(t, h, cookies, "/de/reading")
+	page := catalogPage(t, h, cookies, "/reading")
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 
@@ -394,7 +394,7 @@ func TestMyBooksListUsesNativeListAndStablePresentationStates(t *testing.T) {
 
 func TestMyBooksBrowseResultsOmitUnfilteredCountAndRedundantHeading(t *testing.T) {
 	t.Parallel()
-	state := MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 2, ScopeTotal: 2, Total: 2}
+	state := MyBooksBrowseState{Enabled: true, LanguageLabel: "German", AllCount: 2, ScopeTotal: 2, Total: 2}
 	books := []domain.MyBook{
 		{Book: domain.Book{ID: "book-one", OwnerID: "owner", Title: "One", LanguageTag: "de", LanguageState: domain.LanguageChosen}},
 		{Book: domain.Book{ID: "book-two", OwnerID: "owner", Title: "Two", LanguageTag: "de", LanguageState: domain.LanguageChosen}},
@@ -452,7 +452,7 @@ func TestMyBooksEmptyOnboardingGuidesConnectionLanguageAndSync(t *testing.T) {
 func TestMyBooksEmptyAncientGreekStateLinksToTheCatalog(t *testing.T) {
 	t.Parallel()
 	var output bytes.Buffer
-	browse := MyBooksBrowseState{Enabled: true, Language: "grc", LanguageLabel: "Ancient Greek", AllCount: 0}
+	browse := MyBooksBrowseState{Enabled: true, LanguageLabel: "Ancient Greek", AllCount: 0}
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", browse).Render(context.Background(), &output))
 	html := output.String()
 	for _, want := range []string{"Find your first Book", `href="/catalogs">Browse the Catalog</a>`} {
@@ -505,7 +505,7 @@ func TestCompletedAnalysisCompatibilityRouteRedirectsToReadingEntry(t *testing.T
 	response := httptest.NewRecorder()
 	h.ServeHTTP(response, request)
 	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/reading#book-row-fixture-route-tie-a", response.Header().Get("Location"))
+	assert.Equal(t, "/reading#book-row-fixture-route-tie-a", response.Header().Get("Location"))
 	request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/books/fixture-route-tie-a/analyses/old-run", nil)
 	for _, cookie := range cookies {
 		request.AddCookie(cookie)
@@ -549,7 +549,7 @@ func TestMyBookRowRendersRegisteredEditionAndPreparation(t *testing.T) {
 		ReadingUnit: &domain.BookReadingUnit{EditionLabel: "Marchant 1904"},
 	}
 	var output bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil).Render(context.Background(), &output))
+	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil, false).Render(context.Background(), &output))
 	html := output.String()
 	for _, want := range []string{"Anabasis", ">Xenophon</span>", "Marchant 1904", notPreparedYetNote} {
 		assert.Contains(t, html, want, "registered Reading row missing %q: %s", want, html)
@@ -568,7 +568,7 @@ func TestMyBooksTellsTwoEditionsOfOneWorkApartAsOrdinaryRows(t *testing.T) {
 		}
 	}
 	books := []domain.MyBook{edition("edition-a", "Perseus edition"), edition("edition-b", "Oxford edition")}
-	state := MyBooksBrowseState{Enabled: true, Language: "grc", AllCount: 2, ScopeTotal: 2, Total: 2}
+	state := MyBooksBrowseState{Enabled: true, AllCount: 2, ScopeTotal: 2, Total: 2}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
 	body := output.String()
@@ -601,7 +601,7 @@ func TestMyBookRowShowsReadyCoverageAsFigures(t *testing.T) {
 		CoverageTotalTokens:   1000,
 	}
 	var output bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil).Render(context.Background(), &output))
+	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil, false).Render(context.Background(), &output))
 	html := output.String()
 	requireInOrder(t, html,
 		`status-pill--blue`,
@@ -621,7 +621,7 @@ func TestMyBookRowWithoutCoverageShowsNoFigures(t *testing.T) {
 		ReadingBucket: domain.ReadingBucketToRead,
 	}
 	var output bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil).Render(context.Background(), &output))
+	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil, false).Render(context.Background(), &output))
 	html := output.String()
 	assert.Contains(t, html, `<p class="library-book__evidence">Coverage updating.</p>`)
 	assert.NotContains(t, html, "data-coverage")
@@ -637,7 +637,7 @@ func TestMyBookRowShowsHowFarItIsRead(t *testing.T) {
 		ReadingPosition: &domain.ReadingPosition{Fraction: 0.42},
 	}
 	var output bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil).Render(context.Background(), &output))
+	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil, false).Render(context.Background(), &output))
 	html := output.String()
 	requireInOrder(t, html,
 		`data-reading-position="42"><strong>42%</strong> read</p>`,
@@ -651,7 +651,7 @@ func TestMyBookRowShowsLastReadOnlyOnStartedRows(t *testing.T) {
 	lastRead := now.Add(-3 * time.Minute)
 	render := func(book domain.MyBook) string {
 		var output bytes.Buffer
-		require.NoError(t, MyBookRow("csrf", book, "", now, nil).Render(context.Background(), &output))
+		require.NoError(t, MyBookRow("csrf", book, "", now, nil, false).Render(context.Background(), &output))
 		return output.String()
 	}
 	started := func(lastRead *time.Time) domain.MyBook {
@@ -695,7 +695,7 @@ func TestMyBookRowMoreActionsIsANativeMenu(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{Book: domain.Book{ID: "menu-book", OwnerID: "owner", Title: "Menu book"}, ReadingBucket: domain.ReadingBucketToRead}
 	var output bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "/de/reading", time.Time{}, nil).Render(context.Background(), &output))
+	require.NoError(t, MyBookRow("csrf", book, "/reading", time.Time{}, nil, false).Render(context.Background(), &output))
 	html := output.String()
 	requireInOrder(t, html,
 		`<details class="more-actions row-menu"><summary class="row-menu__trigger">`,

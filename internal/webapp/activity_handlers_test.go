@@ -368,8 +368,8 @@ func TestBookActionsFromActivityReturnThere(t *testing.T) {
 		require.Equal(t, activityPath, bookActionPath(request, "b"))
 	})
 	t.Run("a removal returns to Activity itself only", func(t *testing.T) {
-		require.Equal(t, activityPath, myBooksReturnURL("/activity", "de"))
-		require.Equal(t, "/de/reading", myBooksReturnURL("/activity?x=1", "de"))
+		require.Equal(t, activityPath, myBooksReturnURL("/activity"))
+		require.Equal(t, "/reading", myBooksReturnURL("/activity?x=1"))
 	})
 }
 

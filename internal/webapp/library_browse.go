@@ -3,6 +3,7 @@ package webapp
 import (
 	"fmt"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -25,6 +26,10 @@ const (
 	// Every other address, including no sort parameter at all, keeps the
 	// neutral title order.
 	myBooksSortReadableValue = "readable"
+	// myBooksLanguageFilterParam is the query parameter that narrows the "Your
+	// books" sections to one language (ADR 0155 §1). It is not a study
+	// language: Reading itself stays cross-language.
+	myBooksLanguageFilterParam = "language"
 )
 
 // myBookEditionLabel is the edition a classical Book shows under its author.
@@ -202,18 +207,36 @@ func myBookEvidenceRecoveryURL(book domain.MyBook) string {
 type MyBooksBrowseState struct {
 	Enabled bool
 	Query   string
-	// Filter is the segmented filter's choice: All, Needs action or Preparing.
+	// Filter is the segmented status filter's choice: All, Needs action or
+	// Preparing.
 	Filter        myBooksFilter
 	MostReadable  bool
-	Language      string
 	LanguageLabel string
-	AllCount      int
-	ScopeTotal    int
-	Total         int
-	TextNoMatch   bool
+	// LanguageFilter is the active choice of the "Your books" language
+	// filter: empty for All. It narrows only the sections; the hero, Needs
+	// your attention and the Updates notice stay cross-language.
+	LanguageFilter string
+	// LanguageFilterLabel names LanguageFilter in English, empty for All.
+	LanguageFilterLabel string
+	// LanguageOptions are All and one option per language with Books, with
+	// counts over every Book of that language on Reading.
+	LanguageOptions []myBooksLanguageOption
+	AllCount        int
+	ScopeTotal      int
+	Total           int
+	TextNoMatch     bool
 	// CurrentReading is the language's Current reading, pinned above the
 	// Books. It is set only on a full-page render.
 	CurrentReading *readingBookView
+	// AlsoReading are the Started Books featured beside the hero, most recently
+	// read first. It is set only on a full-page render.
+	AlsoReading []readingBookView
+	// ShowLanguageLabels reports that the Started Books span two or more
+	// languages, so the rows name each Book's language (ADR 0155 §5).
+	ShowLanguageLabels bool
+	// Remaining are the other Started Books the summary row counts and names,
+	// most recently read first. It is set only on a full-page render.
+	Remaining []domain.MyBook
 	// Onboarding is the new-user checklist. It is set only on a full-page
 	// render, while the learner has not finished its steps or started a Book,
 	// and takes the place of the masthead and the empty state; the Book list
@@ -242,31 +265,149 @@ func myBooksOutOfBandAttributes(outOfBand bool) templ.Attributes {
 	return templ.Attributes{"hx-swap-oob": "true"}
 }
 
+// myBooksBrowseSettings are the address-carried controls of "Your books": the
+// search, status filter, sort and language filter.
+type myBooksBrowseSettings struct {
+	Query          string
+	Filter         myBooksFilter
+	MostReadable   bool
+	LanguageFilter string
+}
+
+// settings is the browse state's address-carried controls.
+func (browse MyBooksBrowseState) settings() myBooksBrowseSettings {
+	return myBooksBrowseSettings{
+		Query:          browse.Query,
+		Filter:         browse.Filter,
+		MostReadable:   browse.MostReadable,
+		LanguageFilter: browse.LanguageFilter,
+	}
+}
+
+// settings is the request's address-carried controls.
+func (request myBooksLibraryRequest) settings() myBooksBrowseSettings {
+	return myBooksBrowseSettings{
+		Query:          request.query,
+		Filter:         request.filter,
+		MostReadable:   request.mostReadable,
+		LanguageFilter: request.languageFilter,
+	}
+}
+
 // myBooksFilteredURL is the one place the Reading page's search and filter
 // controls are spelled. The page shows every bucket as its own section, so a
-// section is addressed by its anchor, never by a filter parameter.
-func myBooksFilteredURL(language, query string, filter myBooksFilter, mostReadable bool) string {
+// section is addressed by its anchor, never by a filter parameter. The
+// language filter travels with every control that calls this builder.
+func myBooksFilteredURL(settings myBooksBrowseSettings) string {
 	values := url.Values{}
-	if filter != myBooksFilterAll {
-		values.Set(myBooksFilterParam, string(filter))
+	if settings.Filter != myBooksFilterAll {
+		values.Set(myBooksFilterParam, string(settings.Filter))
 	}
-	if mostReadable {
+	if settings.LanguageFilter != "" {
+		values.Set(myBooksLanguageFilterParam, settings.LanguageFilter)
+	}
+	if settings.MostReadable {
 		values.Set("sort", myBooksSortReadableValue)
 	}
-	if query != "" {
-		values.Set("q", query)
+	if settings.Query != "" {
+		values.Set("q", settings.Query)
 	}
 	encoded := values.Encode()
 	if encoded == "" {
-		return readingPath(language)
+		return readingPath()
 	}
-	return readingPath(language) + "?" + encoded
+	return readingPath() + "?" + encoded
 }
 
-// readingPath is the Reading address for a language, unprefixed only when the
-// learner has no study language.
-func readingPath(language string) string {
-	return studyLanguagePath(pageKindReading, language)
+// myBooksLanguageOption is one link of the "Your books" language filter: a
+// language, or All when Language is empty, and how many Books it holds.
+type myBooksLanguageOption struct {
+	Language string
+	Label    string
+	Count    int
+}
+
+// myBooksLanguageOptions lists All and every language with Books in the
+// collection, named in English, with counts over every Book of that language
+// on Reading.
+func myBooksLanguageOptions(books []domain.MyBook) []myBooksLanguageOption {
+	counts := map[string]int{}
+	for _, book := range books {
+		if language := myBookStudyLanguage(book); language != "" {
+			counts[language]++
+		}
+	}
+	options := make([]myBooksLanguageOption, 0, len(counts)+1)
+	options = append(options, myBooksLanguageOption{Label: fmt.Sprintf("All · %d", len(books)), Count: len(books)})
+	languages := make([]string, 0, len(counts))
+	for language := range counts {
+		languages = append(languages, language)
+	}
+	sort.Slice(languages, func(i, j int) bool {
+		left, right := englishLanguageName(languages[i]), englishLanguageName(languages[j])
+		if left != right {
+			return left < right
+		}
+		return languages[i] < languages[j]
+	})
+	for _, language := range languages {
+		options = append(options, myBooksLanguageOption{
+			Language: language,
+			Label:    fmt.Sprintf("%s · %d", englishLanguageName(language), counts[language]),
+			Count:    counts[language],
+		})
+	}
+	return options
+}
+
+// myBooksActiveLanguageFilter resolves the address's language choice against
+// the offered options. An unknown or absent language shows All.
+func myBooksActiveLanguageFilter(filter string, options []myBooksLanguageOption) string {
+	for _, option := range options {
+		if option.Language != "" && option.Language == filter {
+			return filter
+		}
+	}
+	return ""
+}
+
+// myBooksLanguageFilterName names a language option for tests and styling; All
+// has no parameter value of its own.
+func myBooksLanguageFilterName(language string) string {
+	if language == "" {
+		return "all"
+	}
+	return language
+}
+
+// myBooksLanguageFilterChips reports whether the language filter switches from
+// one segmented strip to wrapping chips: six or more languages, plus All.
+func myBooksLanguageFilterChips(browse MyBooksBrowseState) bool {
+	return len(browse.LanguageOptions) > 6
+}
+
+// myBooksLanguageFilterClass is the language filter's wrapper class: one
+// segmented strip until six languages need wrapping chips.
+func myBooksLanguageFilterClass(chips bool) string {
+	if chips {
+		return "language-chips"
+	}
+	return "segmented"
+}
+
+// myBooksLanguageFilterOptionClass is one language option's class in its
+// segmented or chip presentation.
+func myBooksLanguageFilterOptionClass(chips bool) string {
+	if chips {
+		return "language-chip"
+	}
+	return "segmented__option"
+}
+
+// readingPath is the one Reading address. Its language filter and browse state
+// travel in the query, never in a language prefix.
+func readingPath() string {
+	return "/reading"
 }
 
 // myBookStudyLanguage is the language a Book belongs to, empty until chosen.
@@ -295,10 +436,15 @@ func readingPathLanguage(path string) (language string, ok bool) {
 // and read-history parameters are accepted and ignored, so an old bookmark
 // still opens the page instead of a not-found response. The retired
 // needs=action filter reads as the Needs action filter and is marked legacy,
-// so the page can redirect it to the current address.
+// so the page can redirect it to the current address. The language filter is
+// not validated here: an unknown or absent language shows All, so it is never
+// a not-found.
 func parseMyBooksBrowseRequest(rURL *url.URL) (myBooksLibraryRequest, bool) {
 	values := rURL.Query()
-	request := myBooksLibraryRequest{query: strings.TrimSpace(values.Get("q"))}
+	request := myBooksLibraryRequest{
+		query:          strings.TrimSpace(values.Get("q")),
+		languageFilter: canonicalization.NormalizeLanguage(values.Get(myBooksLanguageFilterParam)),
+	}
 	filter, ok := parseMyBooksFilter(values.Get(myBooksFilterParam))
 	if !ok {
 		return myBooksLibraryRequest{}, false
@@ -323,10 +469,10 @@ func parseMyBooksBrowseRequest(rURL *url.URL) (myBooksLibraryRequest, bool) {
 }
 
 // myBooksReturnURL validates a posted return location. Only a local Reading
-// address or Activity is honored, so an action can return to the exact browse state without
-// becoming an open redirect. The result is in language, the Book's own; a
-// return location in another language keeps none of its browse state.
-func myBooksReturnURL(raw, language string) string {
+// address or Activity is honored, so an action can return to the exact browse
+// state without becoming an open redirect. An old prefixed Reading address is
+// still accepted, and every Reading result is the one page.
+func myBooksReturnURL(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == activityPath {
 		// A removal from Activity returns there.
@@ -334,70 +480,90 @@ func myBooksReturnURL(raw, language string) string {
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Scheme != "" || parsed.Host != "" {
-		return readingPath(language)
+		return readingPath()
 	}
 	returnLanguage, ok := readingPathLanguage(parsed.Path)
 	if !ok {
-		return readingPath(language)
-	}
-	if language == "" {
-		language = returnLanguage
-	}
-	if returnLanguage != "" && returnLanguage != language {
-		return readingPath(language)
+		return readingPath()
 	}
 	values := parsed.Query()
 	values.Del("message")
 	values.Del("error")
 	request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: values.Encode()})
 	if !ok {
-		return readingPath(language)
+		return readingPath()
 	}
-	return myBooksFilteredURL(language, request.query, request.filter, request.mostReadable)
+	// An old prefixed Reading address keeps its language as the filter.
+	if request.languageFilter == "" {
+		request.languageFilter = returnLanguage
+	}
+	return myBooksFilteredURL(request.settings())
 }
 
 // myBookSearchURL searches the page for the Book's title.
 func myBookSearchURL(book domain.MyBook) string {
-	return myBooksFilteredURL(myBookStudyLanguage(book), book.Book.Title, myBooksFilterAll, false)
+	return myBooksFilteredURL(myBooksBrowseSettings{Query: book.Book.Title})
 }
 
 // myBooksResultsURL is the page's current search and filter state.
 func myBooksResultsURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, browse.Filter, browse.MostReadable)
+	return myBooksFilteredURL(browse.settings())
 }
 
 // myBooksClearSearchURL keeps every control except the search text.
 func myBooksClearSearchURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, "", browse.Filter, browse.MostReadable)
+	settings := browse.settings()
+	settings.Query = ""
+	return myBooksFilteredURL(settings)
 }
 
-// myBooksFilterURL picks one segment of the filter and keeps every other
-// control.
+// myBooksFilterURL picks one segment of the status filter and keeps every
+// other control.
 func myBooksFilterURL(browse MyBooksBrowseState, filter myBooksFilter) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, filter, browse.MostReadable)
+	settings := browse.settings()
+	settings.Filter = filter
+	return myBooksFilteredURL(settings)
+}
+
+// myBooksLanguageFilterURL picks one language and keeps the search, status
+// filter and sort.
+func myBooksLanguageFilterURL(browse MyBooksBrowseState, language string) string {
+	settings := browse.settings()
+	settings.LanguageFilter = language
+	return myBooksFilteredURL(settings)
 }
 
 // myBooksSortToggleURL switches between the neutral title order and the
 // most-readable order and keeps every other control.
 func myBooksSortToggleURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Language, browse.Query, browse.Filter, !browse.MostReadable)
+	settings := browse.settings()
+	settings.MostReadable = !settings.MostReadable
+	return myBooksFilteredURL(settings)
 }
 
 // myBookBucketURL names the section where a Book is listed.
 func myBookBucketURL(book domain.MyBook) string {
-	language := myBookStudyLanguage(book)
 	switch book.WorkflowBucket() {
 	case domain.MyBookBucketStarted:
-		return readingPath(language) + "#reading-started"
+		return readingPath() + "#reading-started"
 	case domain.MyBookBucketOnHold:
-		return readingPath(language) + "#reading-on-hold"
+		return readingPath() + "#reading-on-hold"
 	case domain.MyBookBucketToRead:
-		return readingPath(language) + "#reading-to-read"
+		return readingPath() + "#reading-to-read"
 	case domain.MyBookBucketRead:
-		return readingPath(language) + "#reading-read"
+		return readingPath() + "#reading-read"
 	default:
-		return readingPath(language)
+		return readingPath()
 	}
+}
+
+// myBookMetaReadSeparator puts the row's Last read on its meta line after the
+// author or the language label: the dot separates it from the identity.
+func myBookMetaReadSeparator(hasAuthor, showLanguage bool) string {
+	if hasAuthor || showLanguage {
+		return "· "
+	}
+	return ""
 }
 
 func myBooksReadCountLabel(count int) string {
@@ -564,7 +730,7 @@ func myBooksResultCount(total int) string {
 }
 
 func myBooksHasActiveResultFilter(browse MyBooksBrowseState) bool {
-	return browse.Query != "" || browse.Filter != myBooksFilterAll
+	return browse.Query != "" || browse.Filter != myBooksFilterAll || browse.LanguageFilter != ""
 }
 
 func myBooksResultAnnouncementAttributes() templ.Attributes {
@@ -572,22 +738,46 @@ func myBooksResultAnnouncementAttributes() templ.Attributes {
 }
 
 func myBooksLanguageName(browse MyBooksBrowseState) string {
-	if browse.LanguageLabel != "" {
-		return browse.LanguageLabel
+	return browse.LanguageLabel
+}
+
+// myBooksMastheadMeta is the cross-language Reading page's subtitle: how many
+// study languages the Started Books span and how many of them are Started.
+// The languages part is left out for one language, and the line is empty
+// without a Started Book (ADR 0155 §2).
+func myBooksMastheadMeta(browse MyBooksBrowseState) string {
+	if browse.States.Started == 0 {
+		return ""
 	}
-	return browse.Language
+	started := fmt.Sprintf("%d started", browse.States.Started)
+	if browse.States.StartedLanguages < 2 {
+		return started
+	}
+	return fmt.Sprintf("%d languages · %s", browse.States.StartedLanguages, started)
 }
 
 func myBooksBookInLanguage(browse MyBooksBrowseState, book domain.MyBook) bool {
-	if browse.Language == "" {
-		return true
+	language := myBookStudyLanguage(book)
+	if browse.LanguageFilter != "" && !strings.EqualFold(language, browse.LanguageFilter) {
+		return false
 	}
-	return book.Book.LanguageState == domain.LanguageChosen && strings.EqualFold(strings.TrimSpace(book.Book.LanguageTag), browse.Language)
+	return true
 }
 
-// myBooksBrowseBooks is the page's Books in the active language. Store-backed
+// myBooksScopeLanguageName names the language the sections are narrowed to in
+// English: the language filter when one is on, otherwise the page's study
+// language; empty for All.
+func myBooksScopeLanguageName(browse MyBooksBrowseState) string {
+	if browse.LanguageFilter != "" {
+		return browse.LanguageFilterLabel
+	}
+	return myBooksLanguageName(browse)
+}
+
+// myBooksBrowseBooks is the page's Books in the active languages. Store-backed
 // browsing already supplies exactly the page; lightweight callers such as the
-// in-memory fixture store pass an unfiltered slice.
+// in-memory fixture store pass an unfiltered slice. The language filter narrows
+// the sections in memory either way.
 func myBooksBrowseBooks(browse MyBooksBrowseState, books []domain.MyBook) []domain.MyBook {
 	visible := make([]domain.MyBook, 0, len(books))
 	for _, book := range books {

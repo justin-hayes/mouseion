@@ -12,7 +12,7 @@ async function signIn(page: Page) {
 // for the lemma-flag Book: a Device completion, dated 15 January 2026.
 test('a Device completion shows in Read history as finished on its Device', async ({ page }) => {
   await signIn(page);
-  await page.goto('/de/reading?history=read');
+  await page.goto('/reading?history=read');
 
   const row = page.locator('#book-row-fixture-lemma-flag-book');
   await expect(row).toBeVisible();
@@ -23,7 +23,7 @@ test('a Device completion shows in Read history as finished on its Device', asyn
 
 test('the Device completion leaves the Book out of To Read', async ({ page }) => {
   await signIn(page);
-  await page.goto('/de/reading');
+  await page.goto('/reading');
 
   await expect(page.locator('#reading-to-read #book-row-fixture-lemma-flag-book')).toHaveCount(0);
   await expect(page.locator('#reading-read #book-row-fixture-lemma-flag-book')).toHaveCount(1);
