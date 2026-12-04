@@ -1033,6 +1033,14 @@ type Querier interface {
 	// waiting for completion; a completed one has cleared the reference and is the
 	// word's current material.
 	ListStudyRefreshes(ctx context.Context, arg ListStudyRefreshesParams) ([]ListStudyRefreshesRow, error)
+	// Every stored context of the owner's words in the study language (or of one
+	// word when progress is not empty), with the token it was stored from, the same
+	// token in the Book's current analysis found by its locator, the sentence
+	// holding it there, and the word's two meaning-change times: when a material
+	// refresh changed the Gloss and when a correction re-introduced the word. A
+	// context whose token the current analysis does not hold has empty current
+	// fields. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+	ListStudyReviewContextCurrentSentences(ctx context.Context, arg ListStudyReviewContextCurrentSentencesParams) ([]ListStudyReviewContextCurrentSentencesRow, error)
 	// Review contexts (ADR 0157, spec #3281, ticket #3284). A Mature review rotates
 	// to another sentence where the word has its Learned meaning. Preparation
 	// stores assessed occurrences; the review log records the context a graded
@@ -1229,6 +1237,10 @@ type Querier interface {
 	// run: the material keeps its sentence, Gloss and translation and names the
 	// occurrence where it now is.
 	RelocateStudyMaterial(ctx context.Context, arg RelocateStudyMaterialParams) (int64, error)
+	// Names the occurrence a Review context's unchanged sentence now comes from in
+	// the Book's current analysis. The sentence, Gloss and translation are kept. A
+	// target occurrence the word already has a context for keeps the earlier row.
+	RelocateStudyReviewContext(ctx context.Context, arg RelocateStudyReviewContextParams) (int64, error)
 	RemoveBookMembership(ctx context.Context, arg RemoveBookMembershipParams) error
 	// Makes a no-dictionary-entry omission pending again when the dictionary's pin
 	// is not the one it was recorded against. An omission for any other reason, or

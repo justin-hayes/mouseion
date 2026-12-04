@@ -89,6 +89,137 @@ func (q *Queries) InsertStudyReviewContext(ctx context.Context, arg InsertStudyR
 	return id, err
 }
 
+const listStudyReviewContextCurrentSentences = `-- name: ListStudyReviewContextCurrentSentences :many
+SELECT c.id::text AS context_id,
+       c.progress_id::text AS progress_id,
+       c.agreement,
+       c.sentence AS sentence,
+       c.created_at,
+       COALESCE(p.meaning_refreshed_at, 'epoch'::timestamptz)::timestamptz AS meaning_refreshed_at,
+       COALESCE(p.corrected_at, 'epoch'::timestamptz)::timestamptz AS corrected_at,
+       c.book_id::text AS book_id,
+       c.analysis_run_id::text AS analysis_run_id,
+       c.corpus_id::text AS corpus_id,
+       c.sentence_ordinal,
+       c.token_ordinal,
+       COALESCE(ss.unit_id, '') AS source_unit_id,
+       COALESCE(st.start_offset, 0)::bigint AS source_start_offset,
+       COALESCE(st.end_offset, 0)::bigint AS source_end_offset,
+       COALESCE(cur.analysis_run_id::text, '')::text AS current_analysis_run_id,
+       COALESCE(cur.corpus_id::text, '')::text AS current_corpus_id,
+       COALESCE(cur.sentence_ordinal, -1)::bigint AS current_sentence_ordinal,
+       COALESCE(cur.token_ordinal, -1)::bigint AS current_token_ordinal,
+       COALESCE(cur.unit_id, '') AS current_unit_id,
+       COALESCE(cur.start_offset, 0)::bigint AS current_start_offset,
+       COALESCE(cur.end_offset, 0)::bigint AS current_end_offset,
+       COALESCE(cur.sentence_text, '') AS current_sentence_text
+  FROM study_review_context c
+  JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
+  LEFT JOIN corpus_tokens st ON st.owner_id = c.owner_id AND st.analysis_run_id = c.analysis_run_id
+   AND st.corpus_id = c.corpus_id AND st.sentence_ordinal = c.sentence_ordinal AND st.token_ordinal = c.token_ordinal
+  LEFT JOIN corpus_sentences ss ON ss.owner_id = st.owner_id AND ss.analysis_run_id = st.analysis_run_id
+   AND ss.corpus_id = st.corpus_id AND ss.sentence_ordinal = st.sentence_ordinal
+  LEFT JOIN LATERAL (
+    SELECT ca.analysis_run_id, ca.corpus_id, ct.sentence_ordinal, ct.token_ordinal,
+           cs.unit_id, ct.start_offset, ct.end_offset, cs.sentence_text
+      FROM current_analysis_identity ca
+      JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
+       AND cs.corpus_id = ca.corpus_id AND cs.unit_id = ss.unit_id
+      JOIN corpus_tokens ct ON ct.owner_id = cs.owner_id AND ct.analysis_run_id = cs.analysis_run_id
+       AND ct.corpus_id = cs.corpus_id AND ct.sentence_ordinal = cs.sentence_ordinal
+       AND ct.start_offset = st.start_offset AND ct.end_offset = st.end_offset
+     WHERE ca.owner_id = c.owner_id AND ca.book_id = c.book_id
+     ORDER BY ct.sentence_ordinal, ct.token_ordinal
+     LIMIT 1
+  ) cur ON true
+ WHERE c.owner_id = $1::uuid
+   AND ($2::text = '' OR p.language = $2::text)
+   AND ($3::text = '' OR c.progress_id::text = $3::text)
+`
+
+type ListStudyReviewContextCurrentSentencesParams struct {
+	Owner    string
+	Language string
+	Progress string
+}
+
+type ListStudyReviewContextCurrentSentencesRow struct {
+	ContextID              string
+	ProgressID             string
+	Agreement              string
+	Sentence               string
+	CreatedAt              time.Time
+	MeaningRefreshedAt     time.Time
+	CorrectedAt            time.Time
+	BookID                 string
+	AnalysisRunID          string
+	CorpusID               string
+	SentenceOrdinal        int64
+	TokenOrdinal           int64
+	SourceUnitID           string
+	SourceStartOffset      int64
+	SourceEndOffset        int64
+	CurrentAnalysisRunID   string
+	CurrentCorpusID        string
+	CurrentSentenceOrdinal int64
+	CurrentTokenOrdinal    int64
+	CurrentUnitID          string
+	CurrentStartOffset     int64
+	CurrentEndOffset       int64
+	CurrentSentenceText    string
+}
+
+// Every stored context of the owner's words in the study language (or of one
+// word when progress is not empty), with the token it was stored from, the same
+// token in the Book's current analysis found by its locator, the sentence
+// holding it there, and the word's two meaning-change times: when a material
+// refresh changed the Gloss and when a correction re-introduced the word. A
+// context whose token the current analysis does not hold has empty current
+// fields. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+func (q *Queries) ListStudyReviewContextCurrentSentences(ctx context.Context, arg ListStudyReviewContextCurrentSentencesParams) ([]ListStudyReviewContextCurrentSentencesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyReviewContextCurrentSentences, arg.Owner, arg.Language, arg.Progress)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyReviewContextCurrentSentencesRow{}
+	for rows.Next() {
+		var i ListStudyReviewContextCurrentSentencesRow
+		if err := rows.Scan(
+			&i.ContextID,
+			&i.ProgressID,
+			&i.Agreement,
+			&i.Sentence,
+			&i.CreatedAt,
+			&i.MeaningRefreshedAt,
+			&i.CorrectedAt,
+			&i.BookID,
+			&i.AnalysisRunID,
+			&i.CorpusID,
+			&i.SentenceOrdinal,
+			&i.TokenOrdinal,
+			&i.SourceUnitID,
+			&i.SourceStartOffset,
+			&i.SourceEndOffset,
+			&i.CurrentAnalysisRunID,
+			&i.CurrentCorpusID,
+			&i.CurrentSentenceOrdinal,
+			&i.CurrentTokenOrdinal,
+			&i.CurrentUnitID,
+			&i.CurrentStartOffset,
+			&i.CurrentEndOffset,
+			&i.CurrentSentenceText,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyReviewContexts = `-- name: ListStudyReviewContexts :many
 
 SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
@@ -194,4 +325,43 @@ func (q *Queries) ListStudyReviewContexts(ctx context.Context, arg ListStudyRevi
 		return nil, err
 	}
 	return items, nil
+}
+
+const relocateStudyReviewContext = `-- name: RelocateStudyReviewContext :execrows
+UPDATE study_review_context c
+   SET analysis_run_id = $1::uuid, corpus_id = $2::uuid,
+       sentence_ordinal = $3, token_ordinal = $4
+ WHERE c.owner_id = $5 AND c.id = $6::uuid
+   AND NOT EXISTS (SELECT 1 FROM study_review_context other
+                    WHERE other.owner_id = c.owner_id AND other.progress_id = c.progress_id
+                      AND other.analysis_run_id = $1::uuid AND other.corpus_id = $2::uuid
+                      AND other.sentence_ordinal = $3 AND other.token_ordinal = $4
+                      AND other.id <> c.id)
+`
+
+type RelocateStudyReviewContextParams struct {
+	AnalysisRun     string
+	Corpus          string
+	SentenceOrdinal int64
+	TokenOrdinal    int64
+	Owner           string
+	ID              string
+}
+
+// Names the occurrence a Review context's unchanged sentence now comes from in
+// the Book's current analysis. The sentence, Gloss and translation are kept. A
+// target occurrence the word already has a context for keeps the earlier row.
+func (q *Queries) RelocateStudyReviewContext(ctx context.Context, arg RelocateStudyReviewContextParams) (int64, error) {
+	result, err := q.db.Exec(ctx, relocateStudyReviewContext,
+		arg.AnalysisRun,
+		arg.Corpus,
+		arg.SentenceOrdinal,
+		arg.TokenOrdinal,
+		arg.Owner,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
