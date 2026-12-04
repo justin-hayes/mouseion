@@ -12,7 +12,8 @@ import (
 )
 
 // IdentityEncounters serves the Encounters the fake's occurrences declare with
-// a LastMet, as the store derives them from Read spans.
+// a LastMet, as the store derives them from Read spans, plus metExtra keys that
+// no current-analysis occurrence matches.
 func (s *fakeStore) IdentityEncounters(_ context.Context, _ string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error) {
 	wanted := make(map[domain.LookupIdentity]bool, len(identities))
 	for _, identity := range identities {
@@ -38,6 +39,16 @@ func (s *fakeStore) IdentityEncounters(_ context.Context, _ string, identities [
 			Start: occurrence.UnitStartOffset, End: occurrence.UnitEndOffset,
 		}] = occurrence.LastMet
 		stat.Count++
+		stats[identity] = stat
+	}
+	for _, identity := range identities {
+		stat := stats[identity]
+		for _, key := range s.metExtra {
+			if stat.OccurrenceLast == nil {
+				stat.OccurrenceLast = map[domain.EncounterOccurrenceKey]time.Time{}
+			}
+			stat.OccurrenceLast[key] = time.Date(2026, 11, 25, 3, 0, 0, 0, time.UTC)
+		}
 		stats[identity] = stat
 	}
 	return stats, nil
@@ -82,4 +93,22 @@ func TestLatestMetChoicePrefersTheLatestEncounter(t *testing.T) {
 	best, ok = latestMetChoice([]sentenceChoice{earlier, tied})
 	require.True(t, ok)
 	assert.Equal(t, earlier.sentence, best.sentence, "the quality ranking breaks a met-time tie")
+}
+
+// A met key with no match in the current concordance, such as after an analysis
+// change, does not fail preparation: the search reads to the end and falls back
+// to the normal preference (#3270).
+func TestUnmatchedMetKeyFallsBackToTheNormalPreference(t *testing.T) {
+	store := &fakeStore{
+		occurrences: []domain.ConcordanceResultOccurrence{
+			occurrence(readingBook, goodText, 1),
+			occurrence(otherBook, goodText, 2),
+		},
+		metExtra: []domain.EncounterOccurrenceKey{{BookID: "gone", UnitID: "unit", Start: 1, End: 2}},
+	}
+	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
+
+	require.NotNil(t, store.ready)
+	assert.Equal(t, readingBook, store.ready.BookID, "the early-stop choice stands")
+	assert.Equal(t, 2, store.pagesRead, "the search reads the evidence out without failing")
 }

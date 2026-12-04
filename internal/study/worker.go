@@ -479,13 +479,29 @@ func (s *search) add(occurrences []domain.ConcordanceResultOccurrence, choices [
 	// The existing search is the fallback when no sentence lies outside every
 	// Idiom candidate, and it stops reading where it always did. A page that
 	// shows a met occurrence is still read, since a met sentence can lie beyond
-	// that early stop (#3270).
-	if !s.existing.settled() || showsMetOccurrence(occurrences) {
+	// that early stop (#3270). Once it has settled, only the page's met
+	// sentences join it, so a met sentence the gate rejects leaves today's
+	// choice as it was.
+	switch {
+	case !s.existing.settled():
 		s.existing.add(occurrences, choices)
+	case showsMetOccurrence(occurrences):
+		s.existing.add(occurrences, metChoices(choices))
 	}
 	if s.preferred != nil {
 		s.preferred.add(occurrences, choices)
 	}
+}
+
+// metChoices keeps the choices whose occurrence the learner has met.
+func metChoices(choices []sentenceChoice) []sentenceChoice {
+	kept := make([]sentenceChoice, 0, len(choices))
+	for _, choice := range choices {
+		if !choice.metAt.IsZero() {
+			kept = append(kept, choice)
+		}
+	}
+	return kept
 }
 
 // showsMetOccurrence reports whether the page holds an occurrence the learner

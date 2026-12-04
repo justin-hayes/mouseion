@@ -108,14 +108,16 @@ func TestMetSentenceFailingTheGateIsNotChosen(t *testing.T) {
 func TestSeededEncountersDoNotReorderNewWords(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	book := s.seedBook("reading",
+	s.seedBook("reading",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
-		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2},
-		testutil.CorpusWord{Lemma: "hund", UPOS: "NOUN", Occurrences: 1})
+		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
+	// The rarest word is the only one met, so an Encounter-driven order would
+	// have to move it.
+	rare := s.seedBook("rare", testutil.CorpusWord{Lemma: "hund", UPOS: "NOUN", Occurrences: 1})
 	before := s.orderedStudyLemmas()
-	require.NotEmpty(t, before)
+	require.Equal(t, []string{"haus", "buch", "hund"}, before)
 
 	device := s.encounterDevice()
-	s.placeBookReadSpan(device, "studyencounterorder", book, s.clock.Now().Add(-time.Hour))
+	s.placeBookReadSpan(device, "studyencounterorder", rare, s.clock.Now().Add(-time.Hour))
 	assert.Equal(t, before, s.orderedStudyLemmas(), "Encounters never order new words")
 }
