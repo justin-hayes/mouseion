@@ -49,8 +49,10 @@ func TestReviewContextsNeededKeepsOneAheadWithinTheWindow(t *testing.T) {
 	now := reviewContextNow()
 	dueSoon := matureWord("due", StudyStateReview, 21)
 	dueSoon.Memory.Due = now.Add(6 * time.Hour)
-	dueLater := matureWord("later", StudyStateReview, 21)
-	dueLater.Memory.Due = NextStudyDayStart(now).Add(24 * time.Hour)
+	dueTomorrow := matureWord("tomorrow", StudyStateReview, 21)
+	dueTomorrow.Memory.Due = NextStudyDayStart(now).Add(14 * time.Hour)
+	dueAfter := matureWord("after", StudyStateReview, 21)
+	dueAfter.Memory.Due = ReviewContextPreparationWindowEnd(now)
 	held := matureWord("held", StudyStateReview, 21)
 	held.Held = true
 	learning := matureWord("learning", StudyStateLearning, 21)
@@ -59,7 +61,7 @@ func TestReviewContextsNeededKeepsOneAheadWithinTheWindow(t *testing.T) {
 	usedContext := matureWord("used", StudyStateReview, 21)
 	usedContext.Memory.Due = now.Add(2 * time.Hour)
 
-	progress := []StudyProgress{dueSoon, dueLater, held, learning, withContext, usedContext}
+	progress := []StudyProgress{dueSoon, dueTomorrow, dueAfter, held, learning, withContext, usedContext}
 	contexts := []ReviewContext{
 		reviewContextFor("ready", false),
 		reviewContextFor("used", true),
@@ -70,8 +72,11 @@ func TestReviewContextsNeededKeepsOneAheadWithinTheWindow(t *testing.T) {
 	for _, item := range got {
 		ids = append(ids, item.ID)
 	}
-	if len(ids) != 2 || ids[0] != "due" || ids[1] != "used" {
-		t.Fatalf("ReviewContextsNeeded = %v, want [due used]", ids)
+	if len(ids) != 3 || ids[0] != "due" || ids[1] != "tomorrow" || ids[2] != "used" {
+		t.Fatalf("ReviewContextsNeeded = %v, want [due tomorrow used]", ids)
+	}
+	if got := ReviewContextPreparationWindowEnd(now); !got.Equal(NextStudyDayStart(NextStudyDayStart(now))) {
+		t.Fatalf("ReviewContextPreparationWindowEnd = %v, want two Study-day starts", got)
 	}
 }
 

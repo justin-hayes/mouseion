@@ -317,6 +317,14 @@ type ReviewContextRecord struct {
 // the occurrence was already assessed for the word.
 var ErrReviewContextNotStored = errors.New("study: review context was not stored")
 
+// ReviewContextPreparationWindowEnd is the end of the next Study day: the
+// start of the Study day after the next one. A word whose review is due before
+// it gets its next Review context prepared. Computing it from two Study-day
+// starts keeps the window correct across daylight-saving changes.
+func ReviewContextPreparationWindowEnd(now time.Time) time.Time {
+	return NextStudyDayStart(NextStudyDayStart(now))
+}
+
 // ReviewContextsNeeded reports which words have no ready Review context and
 // need one prepared one ahead: a Mature word, not held, whose next review is
 // due by the end of the next Study day (ADR 0157 §7). A ready context is an
@@ -328,12 +336,13 @@ func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, no
 			ready[context.ProgressID] = true
 		}
 	}
+	windowEnd := ReviewContextPreparationWindowEnd(now)
 	var needed []StudyProgress
 	for _, item := range progress {
 		if !StudyReviewRotates(item) || item.Held || ready[item.ID] {
 			continue
 		}
-		if StudyReviewDue(item).Before(NextStudyDayStart(now)) {
+		if StudyReviewDue(item).Before(windowEnd) {
 			needed = append(needed, item)
 		}
 	}
