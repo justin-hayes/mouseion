@@ -54,6 +54,9 @@ func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain
 	if _, ok := domain.ParseStudyReportKind(string(record.Kind)); !ok {
 		return domain.StudyReport{}, fmt.Errorf("create study report: unknown kind %q", record.Kind)
 	}
+	if !record.ValidContext() {
+		return domain.StudyReport{}, fmt.Errorf("create study report: context kind %q does not match context %q", record.ContextKind, record.ReviewContextID)
+	}
 	note, ok := domain.CleanStudyReportNote(record.Note)
 	if !ok {
 		return domain.StudyReport{}, fmt.Errorf("create study report: note is longer than %d characters", domain.StudyReportNoteMax)
@@ -68,17 +71,31 @@ func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain
 	if !ok {
 		return domain.StudyReport{}, domain.ErrStudyStale
 	}
+	source := material.Source()
+	sentence, targetWord, gloss, translation := material.Sentence, material.TargetWord, material.Gloss, material.SentenceTranslation
+	if record.ReviewContextID != "" {
+		context, ok := s.reviewContextLocked(owner, progress.ID, record.ReviewContextID)
+		if !ok {
+			return domain.StudyReport{}, domain.ErrStudyStale
+		}
+		source = context.Source()
+		sentence, targetWord, gloss, translation = context.Sentence, context.TargetWord, context.Gloss, context.SentenceTranslation
+	}
 	report := domain.StudyReport{
 		ID: fmt.Sprintf("fixture-study-report-%d", len(s.studyReports)+1), OwnerID: owner, StudyItem: progress.StudyItem,
-		ProgressID: progress.ID, MaterialID: material.ID, Kind: record.Kind, Note: note, Source: material.Source(),
-		Sentence: material.Sentence, TargetWord: material.TargetWord, Gloss: material.Gloss, SentenceTranslation: material.SentenceTranslation,
+		ProgressID: progress.ID, MaterialID: material.ID, Kind: record.Kind, Note: note, Source: source,
+		Sentence: sentence, TargetWord: targetWord, Gloss: gloss, SentenceTranslation: translation,
 		CreatedAt: record.CreatedAt.UTC(),
 	}
-	if record.Kind == domain.StudyReportUnsuitableContext {
+	if record.Kind == domain.StudyReportUnsuitableContext && record.ReviewContextID == "" {
 		report.PreviousMaterialID, report.PreviousCorrectedAt, report.PreviousMeaningRefreshedAt, report.PreviousLearnedMeaning = progress.MaterialID, progress.CorrectedAt, progress.MeaningRefreshedAt, progress.LearnedMeaning
 		report.PreviousLearnedCitations = progress.LearnedCitations.Clone()
 	}
-	s.supersedeReportedLocked(record.Kind, material.ID)
+	// A Review-context report leaves the word's Study material alone: its
+	// sentence is retired for the word, and nothing is re-introduced.
+	if record.ReviewContextID == "" {
+		s.supersedeReportedLocked(record.Kind, material.ID)
+	}
 	s.noteStudyActionLocked(owner, progress.Language)
 	if s.studyReportSeq == nil {
 		s.studyReportSeq = map[string]int{}

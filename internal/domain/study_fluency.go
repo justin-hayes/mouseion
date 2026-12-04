@@ -325,6 +325,11 @@ type ReviewContext struct {
 	// Used is true once a graded review has shown the context. A used context is
 	// never shown again.
 	Used bool
+	// Retired is true when an Unsuitable-context report retired the context's
+	// sentence for the word (ADR 0157 §12). A retiring report never graded the
+	// context, so a retired context is unused and is never shown or counted as
+	// ready again. It is derived from the word's reports, never stored.
+	Retired bool
 	// Stale is true when the context must not be shown: its sentence is no
 	// longer the sentence holding its token in the Book's current analysis, or
 	// the word's Learned meaning changed after the context was created (ADR
@@ -332,6 +337,14 @@ type ReviewContext struct {
 	// never stale. It is kept as evidence but no longer ready.
 	Stale     bool
 	CreatedAt time.Time
+}
+
+// Source is the occurrence the context's sentence comes from.
+func (c ReviewContext) Source() StudyOccurrenceRef {
+	return StudyOccurrenceRef{
+		BookID: c.BookID, AnalysisRunID: c.AnalysisRunID, CorpusID: c.CorpusID,
+		SentenceOrdinal: c.SentenceOrdinal, TokenOrdinal: c.TokenOrdinal,
+	}
 }
 
 // ReviewContextRecord is a Review context ready to be stored.
@@ -382,13 +395,13 @@ func (s ReviewContextScan) Exhausts(corpusChangedAt time.Time) bool {
 // ReviewContextsNeeded reports which words have no ready Review context and
 // need one prepared one ahead: a Mature word, not held, whose next review is
 // due by the end of the next Study day (ADR 0157 §7). A ready context is an
-// agreeing one no graded review has used and that is not stale. A word whose
-// scan still exhausts its Corpus is left out until the Corpus changes or the
-// word lapses (ADR 0157 §9).
+// agreeing one no graded review has used, that is not stale, and that no report
+// has retired. A word whose scan still exhausts its Corpus is left out until
+// the Corpus changes or the word lapses (ADR 0157 §9).
 func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, scans []ReviewContextScan, corpusChangedAt, now time.Time) []StudyProgress {
 	ready := map[string]bool{}
 	for _, context := range contexts {
-		if context.Agreement == FluencyAgrees && !context.Used && !context.Stale {
+		if context.Agreement == FluencyAgrees && !context.Used && !context.Stale && !context.Retired {
 			ready[context.ProgressID] = true
 		}
 	}

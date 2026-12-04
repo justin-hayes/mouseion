@@ -242,7 +242,13 @@ templ StudyReportedCard(csrf string, view studyPageView) {
 	<section class="study-card study-card--reported" aria-labelledby="study-reported-heading">
 		@cardFaceView(view.Language, "study", view.Reported.cardFace) {
 			<h2 id="study-reported-heading" class="study-card__kind study-card__kind--reported">Reported</h2>
-			<p id="study-reported" class="study-status study-card__note">Reported as an unsuitable context. This sentence will not be used for this word again, and it comes back on the next Study day from another one.</p>
+			<p id="study-reported" class="study-status study-card__note">
+				if view.Reported.ReviewContext {
+					Reported as an unsuitable context. This sentence will not be used for this word again, and its next Mature review uses another one.
+				} else {
+					Reported as an unsuitable context. This sentence will not be used for this word again, and it comes back on the next Study day from another one.
+				}
+			</p>
 		}
 		<div class="study-session__actions">
 			<div class="study-grades">
@@ -454,6 +460,10 @@ templ studyReportForm(csrf string, view studyPageView) {
 			<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 			<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
 			<input type="hidden" name="material" value={ view.Card.MaterialID }/>
+			<input type="hidden" name="context_kind" value={ view.Card.ContextKind }/>
+			if view.Card.ContextID != "" {
+				<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
+			}
 			@studyRunFields(view)
 			<fieldset class="study-report__kinds">
 				<legend>What's wrong?</legend>
@@ -461,7 +471,11 @@ templ studyReportForm(csrf string, view studyPageView) {
 					@studyReportKind("unsuitable_context", true, "The sentence isn't good for learning this idiom", "Unsuitable context: the idiom is right, but this sentence does not teach its meaning. The sentence is never used for this idiom again, and the idiom comes back on the next Study day from another one.")
 				} else {
 					@studyReportKind("wrong_word", true, studyReportWordLabel(view.Card.Headword), "Wrong word: the highlighted word is a different word here, so the Gloss does not fit. The word is held and gets no reviews until you repair the occurrence.")
-					@studyReportKind("unsuitable_context", false, "The sentence isn't good for learning this word", "Unsuitable context: the word is right, but this sentence does not teach its own meaning, for example inside an Idiom. The sentence is never used for this word again, and the word comes back on the next Study day from another one.")
+					if view.Card.ContextID != "" {
+						@studyReportKind("unsuitable_context", false, "The sentence isn't good for learning this word", "Unsuitable context: the word is right, but this sentence does not teach its own meaning, for example inside an Idiom. The sentence is never used for this word again, and its next Mature review uses another one.")
+					} else {
+						@studyReportKind("unsuitable_context", false, "The sentence isn't good for learning this word", "Unsuitable context: the word is right, but this sentence does not teach its own meaning, for example inside an Idiom. The sentence is never used for this word again, and the word comes back on the next Study day from another one.")
+					}
 				}
 			</fieldset>
 			<label class="study-report__note">Note (optional)<textarea name="note" maxlength={ fmt.Sprint(domain.StudyReportNoteMax) } rows="2"></textarea></label>

@@ -73,9 +73,10 @@ func CleanStudyReportNote(note string) (string, bool) {
 	return note, utf8.RuneCountInString(note) <= StudyReportNoteMax
 }
 
-// StudyReport is a learner's report that a word's Study material is wrong
+// StudyReport is a learner's report that a sentence shown for a word is wrong
 // (ADR 0135). It names the word, the material and the occurrence reported,
-// copied from the material when the report was made. It is open until EndedAt.
+// copied from the sentence the card showed when the report was made. It is open
+// until EndedAt.
 type StudyReport struct {
 	ID, OwnerID string
 	StudyItem
@@ -120,17 +121,39 @@ func (r StudyReport) Held() bool { return r.Open() && r.Kind == StudyReportWrong
 // of grades the learner saw recorded when the card was shown, so a report of a
 // card that has since been answered is rejected like a repeated grade
 // (ErrStudyStale). The store copies the occurrence, sentence, Gloss and
-// translation from the word's current material. MaterialID is the material the
+// translation from the sentence the card showed. MaterialID is the material the
 // learner was shown: when it is set, the report of a card whose material was
 // replaced since is ErrStudyStale, and a repeat of a report open on that
 // material returns the report.
+//
+// ContextKind and ReviewContextID name the sentence the card showed: the
+// introducing material, or the Review context a Mature review rotated to
+// (ADR 0157 §12). A Review-context report copies its sentence from the context
+// and leaves the word's Study material alone; the material it names is still
+// the word's current one.
 type StudyReportRecord struct {
-	ProgressID   string
-	MaterialID   string
-	ExpectedReps int64
-	Kind         StudyReportKind
-	Note         string
-	CreatedAt    time.Time
+	ProgressID      string
+	MaterialID      string
+	ContextKind     ReviewContextKind
+	ReviewContextID string
+	ExpectedReps    int64
+	Kind            StudyReportKind
+	Note            string
+	CreatedAt       time.Time
+}
+
+// ValidContext reports whether the record names the sentence its ContextKind
+// says: no context for the introducing material (or a card from before Review
+// contexts), and a context exactly for a Review context.
+func (r StudyReportRecord) ValidContext() bool {
+	if r.ContextKind == "" {
+		return r.ReviewContextID == ""
+	}
+	kind, ok := ParseReviewContextKind(string(r.ContextKind))
+	if !ok {
+		return false
+	}
+	return (kind == ReviewContextReview) == (r.ReviewContextID != "")
 }
 
 // StudyHeldDue is the due time of a word after its Wrong-word report ended

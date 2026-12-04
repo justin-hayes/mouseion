@@ -82,12 +82,14 @@ func (h *Handler) studyReportBookTitles(ctx context.Context, owner string, repor
 // reportStudyCard records the learner's report of the card they were shown. A
 // reported review is not graded: no grade, review-log row or schedule change is
 // written. A Wrong-word report advances to the next card. An
-// Unsuitable-context report replaces the word's context and shows the reported
+// Unsuitable-context report retires the shown sentence and shows the reported
 // card once more, so the learner can see what was reported (decision on Undo,
-// ADR 0135 §3). Like a grade, a report of a card that is no longer the one due
-// is ignored, and a repeat of a report is the report, so a double tap changes
-// nothing more (the store compares the card's material and reps under the
-// word's lock).
+// ADR 0135 §3); on the introducing sentence it replaces the word's context,
+// while a Review-context report leaves the material and shows the next Review
+// context on the next review (ADR 0157 §12). Like a grade, a report of a card
+// that is no longer the one due is ignored, and a repeat of a report is the
+// report, so a double tap changes nothing more (the store compares the card's
+// material and reps under the word's lock).
 func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -97,7 +99,16 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	reps, repsErr := strconv.ParseInt(r.FormValue("reps"), 10, 64)
 	progressID := strings.TrimSpace(r.FormValue("progress"))
 	note, noteOK := domain.CleanStudyReportNote(r.FormValue("note"))
-	if !kindOK || repsErr != nil || reps < 0 || progressID == "" || !noteOK {
+	// A page that predates Review contexts sends no kind; it showed the
+	// introducing sentence.
+	rawContextKind := strings.TrimSpace(r.FormValue("context_kind"))
+	contextKind, contextKindOK := domain.ParseReviewContextKind(rawContextKind)
+	if rawContextKind == "" {
+		contextKind, contextKindOK = domain.ReviewContextIntroducing, true
+	}
+	contextID := strings.TrimSpace(r.FormValue("context_id"))
+	if !kindOK || !contextKindOK || repsErr != nil || reps < 0 || progressID == "" || !noteOK ||
+		(contextKind == domain.ReviewContextReview) != (contextID != "") {
 		renderStatus(w, r, http.StatusBadRequest, StudyReportInvalidPage(user(r), h.csrf(w, r), language))
 		return
 	}
@@ -121,7 +132,10 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, back)
 		return
 	}
-	report, err := store.CreateStudyReport(r.Context(), owner, domain.StudyReportRecord{ProgressID: progressID, MaterialID: material, ExpectedReps: reps, Kind: kind, Note: note, CreatedAt: now})
+	report, err := store.CreateStudyReport(r.Context(), owner, domain.StudyReportRecord{
+		ProgressID: progressID, MaterialID: material, ExpectedReps: reps, Kind: kind, Note: note, CreatedAt: now,
+		ContextKind: contextKind, ReviewContextID: contextID,
+	})
 	switch {
 	case err == nil:
 		redirectAfterReport(w, r, back, report)
@@ -184,6 +198,10 @@ const studyReportedParam = "reported"
 type studyReportedView struct {
 	cardFace
 	ReportID string
+	// ReviewContext is true when the reported sentence was a Review context
+	// rather than the word's Study material: nothing is re-introduced, and the
+	// next Mature review uses another context (ADR 0157 §12).
+	ReviewContext bool
 }
 
 // loadReportedCard reads the report the Study page was asked to show once more.
@@ -219,6 +237,44 @@ func (h *Handler) loadReportedCard(r *http.Request, owner string, view *studyPag
 	if report.IsIdiom() {
 		face.markIdiom(report.Sentence, idiomForms(report.TargetWord), report.SentenceTranslation, nil)
 	}
-	view.Reported = &studyReportedView{cardFace: face, ReportID: report.ID}
+	reviewContext, err := h.reportOnReviewContext(r.Context(), owner, report)
+	if err != nil {
+		return err
+	}
+	view.Reported = &studyReportedView{cardFace: face, ReportID: report.ID, ReviewContext: reviewContext}
 	return nil
+}
+
+// reportOnReviewContext reports whether the report's sentence was a Review
+// context rather than the word's Study material. The two occurrences are
+// compared in the Book's current analysis, so a relocated sentence is still the
+// same one.
+func (h *Handler) reportOnReviewContext(ctx context.Context, owner string, report domain.StudyReport) (bool, error) {
+	material, err := h.services.Store.Study.GetStudyMaterial(ctx, owner, report.MaterialID)
+	if err != nil {
+		return false, err
+	}
+	materialSource, err := h.locatedStudyOccurrence(ctx, owner, material.Source())
+	if err != nil {
+		return false, err
+	}
+	reportedSource, err := h.locatedStudyOccurrence(ctx, owner, report.Source)
+	if err != nil {
+		return false, err
+	}
+	return materialSource != reportedSource, nil
+}
+
+// locatedStudyOccurrence completes an occurrence with the locator that finds it
+// in the Book's current analysis, or returns it unchanged when the token is
+// gone.
+func (h *Handler) locatedStudyOccurrence(ctx context.Context, owner string, ref domain.StudyOccurrenceRef) (domain.StudyOccurrenceRef, error) {
+	located, err := h.services.Store.Study.StudyOccurrenceLocator(ctx, owner, ref)
+	if errors.Is(err, domain.ErrNotFound) {
+		return ref, nil
+	}
+	if err != nil {
+		return domain.StudyOccurrenceRef{}, err
+	}
+	return located, nil
 }
