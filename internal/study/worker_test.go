@@ -54,6 +54,8 @@ type fakeStore struct {
 	batches []int
 	// boostBook is the Book of the item's most recent active Boost; "" for none.
 	boostBook string
+	// tierBook is the Book that earned the item's reading tier; "" for none.
+	tierBook string
 	// pinned is the occurrence a refresh is prepared from.
 	pinned domain.ConcordanceResultOccurrence
 	// pinnedErr fails reading the pinned occurrence.
@@ -74,6 +76,10 @@ func (s *fakeStore) GetStudyPinnedOccurrence(context.Context, string, string, do
 
 func (s *fakeStore) GetStudyBoostBook(context.Context, string, domain.StudyItem) (string, error) {
 	return s.boostBook, nil
+}
+
+func (s *fakeStore) StudyTierBook(context.Context, string, domain.StudyItem) (string, error) {
+	return s.tierBook, nil
 }
 
 func (s *fakeStore) ListStudyIdiomSentenceRefs(context.Context, string, string, string, []string) ([]persistence.StudyIdiomSentenceRef, error) {
@@ -268,6 +274,34 @@ func TestWorkFallsBackToTheCorpusWhenTheBoostBookHasNoPassingSentence(t *testing
 	require.NotNil(t, store.ready)
 	assert.Equal(t, otherBook, store.ready.BookID, "the Corpus's best, when the Boost's Book has no sentence that passes")
 	assert.Equal(t, goodText, store.ready.Sentence)
+}
+
+// A word that earned a reading tier is introduced in its tier Book's sentence
+// when no met sentence is available (spec #3261, #3271).
+func TestWorkPrefersTheTierBooksSentence(t *testing.T) {
+	store := &fakeStore{
+		tierBook:    readingBook,
+		occurrences: []domain.ConcordanceResultOccurrence{occurrence(otherBook, goodText, 1), occurrence(readingBook, otherText, 2)},
+	}
+	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
+	require.NotNil(t, store.ready)
+	assert.Equal(t, readingBook, store.ready.BookID, "the tier Book introduces the word")
+	assert.Equal(t, otherText, store.ready.Sentence)
+	assert.Equal(t, []string{readingBook, readingBook}, store.priorities, "the concordance is read with the tier Book first")
+}
+
+// An item on an active Boost keeps its Boost Book ahead of the tier Book
+// (ADR 0141, spec #3271).
+func TestWorkKeepsTheBoostBookAheadOfTheTierBook(t *testing.T) {
+	store := &fakeStore{
+		boostBook:   readingBook,
+		tierBook:    otherBook,
+		occurrences: []domain.ConcordanceResultOccurrence{occurrence(otherBook, goodText, 1), occurrence(readingBook, otherText, 2)},
+	}
+	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
+	require.NotNil(t, store.ready)
+	assert.Equal(t, readingBook, store.ready.BookID, "the Boost Book wins over the tier Book")
+	assert.Equal(t, otherText, store.ready.Sentence)
 }
 
 func TestWorkRecordsASentenceQualityOmissionWithoutCallingTheProvider(t *testing.T) {

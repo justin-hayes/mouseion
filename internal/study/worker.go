@@ -28,6 +28,7 @@ type MaterialStore interface { //nolint:interfacebloat // one seam over the read
 	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
 	ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error)
 	boostBookReader
+	tierBookReader
 	sentenceReader
 	RecordStudyMaterialReady(ctx context.Context, owner, id string, content domain.StudyMaterialReadyContent) error
 	RecordStudyMaterialUnpreparable(ctx context.Context, owner, id, reason string) error
@@ -64,6 +65,15 @@ type boostBookReader interface {
 	// GetStudyBoostBook is the Book of the most recent active Boost that lists
 	// the item, or "" when no active Boost does.
 	GetStudyBoostBook(ctx context.Context, owner string, item domain.StudyItem) (string, error)
+}
+
+// tierBookReader names the Book that earned an item's reading tier (spec
+// #3261).
+type tierBookReader interface {
+	// StudyTierBook is the Current reading for tiers 1 and 2, the tier-3 Book
+	// whose upcoming text placed the item, or "" when its tier has no Book
+	// preference.
+	StudyTierBook(ctx context.Context, owner string, item domain.StudyItem) (string, error)
 }
 
 // seenEvidenceStore records what an attempt saw when a word is found
@@ -334,16 +344,18 @@ type sentenceChoice struct {
 // representativeSentence chooses the word's Representative sentence from
 // current evidence with the existing sentence-quality gate and ranking: a
 // sentence the learner has met while reading, the latest Encounter first, then
-// the Book of the item's most recent active Boost when one of its occurrences
-// passes, otherwise the whole Corpus's best (ADR 0141, spec #3261). The
-// concordance lists that Book's occurrences first and is read page by page
-// until the choice is settled or the evidence is exhausted. A met sentence can
-// appear later, so the search reads on until every met occurrence has been
-// seen. Sentences in the unread part of a Started Book are filtered out before
-// the search decides a page settled, so an eligible read sentence later in the
-// concordance is still found (spec #3261). sentenceUnavailable is reported only
-// when every occurrence fails the gate; sentenceAwaitingRead when every passing
-// sentence is unread.
+// the Book of the item's most recent active Boost, otherwise the Book that
+// earned its reading tier, and finally the whole Corpus's best (ADR 0141, spec
+// #3261). A book preference is only the Book's already-read part; an item in a
+// tier with no Book preference, such as tier 4 or 5, falls straight through to
+// the Corpus. The concordance lists the preferred Book's occurrences first and
+// is read page by page until the choice is settled or the evidence is
+// exhausted. A met sentence can appear later, so the search reads on until
+// every met occurrence has been seen. Sentences in the unread part of a Started
+// Book are filtered out before the search decides a page settled, so an
+// eligible read sentence later in the concordance is still found (spec #3261).
+// sentenceUnavailable is reported only when every occurrence fails the gate;
+// sentenceAwaitingRead when every passing sentence is unread.
 func (w *MaterialWorker) representativeSentence(ctx context.Context, owner string, identity domain.StudyItem) (sentenceChoice, sentenceOutcome, error) {
 	unread, err := readUnreadParts(ctx, w.Store, owner, identity.Language)
 	if err != nil {
@@ -352,6 +364,12 @@ func (w *MaterialWorker) representativeSentence(ctx context.Context, owner strin
 	priority, err := w.Store.GetStudyBoostBook(ctx, owner, identity)
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err
+	}
+	if priority == "" {
+		priority, err = w.Store.StudyTierBook(ctx, owner, identity)
+		if err != nil {
+			return sentenceChoice{}, sentenceUnavailable, err
+		}
 	}
 	retired, err := w.Store.ListRetiredStudyOccurrencesOfWord(ctx, owner, identity)
 	if err != nil {
@@ -529,8 +547,8 @@ func (s *search) best() (sentenceChoice, bool, error) {
 }
 
 // sentenceSearch collects accepted sentences page by page: a sentence the
-// learner has met while reading, the priority Book's (the item's Boost Book),
-// and the Corpus's.
+// learner has met while reading, the priority Book's (the item's Boost Book,
+// otherwise the Book that earned its reading tier), and the Corpus's.
 type sentenceSearch struct {
 	priority          string
 	met               []sentenceChoice

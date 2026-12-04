@@ -34,6 +34,13 @@ func (s *studyHarness) introducedLemmas() []string {
 func (s *studyHarness) seedCurrentReadingPosition(t *testing.T, book domain.Book, sentence int64) {
 	t.Helper()
 	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, book.ID)
+	s.anchorReadingPosition(t, book, sentence)
+}
+
+// anchorReadingPosition gives the Book a progress_sync Reading position
+// anchored at the sentence, without making it the Current reading.
+func (s *studyHarness) anchorReadingPosition(t *testing.T, book domain.Book, sentence int64) {
+	t.Helper()
 	var runID, corpusID, unitID string
 	var sentenceStart int64
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
