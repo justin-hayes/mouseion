@@ -60,6 +60,8 @@ type fakeStore struct {
 	pinnedErr error
 	// unread are the Started Books' unread-part starts.
 	unread []domain.StudyUnreadPart
+	// metExtra are met occurrence keys no current-analysis occurrence matches.
+	metExtra []domain.EncounterOccurrenceKey
 }
 
 func (s *fakeStore) StudyUnreadParts(context.Context, string, string) ([]domain.StudyUnreadPart, error) {
