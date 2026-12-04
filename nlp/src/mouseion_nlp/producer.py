@@ -484,7 +484,11 @@ def _default_pipeline_factory(language: str) -> Any:
 def _morphology(feats: str | None) -> dict[str, str]:
     if not feats:
         return {}
-    return dict(part.split("=", 1) for part in feats.split("|") if "=" in part)
+    return {
+        key: value
+        for key, separator, value in (part.partition("=") for part in feats.split("|"))
+        if separator
+    }
 
 
 def _clean_surface(surface: str) -> str:
