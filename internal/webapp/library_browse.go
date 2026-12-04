@@ -209,11 +209,8 @@ type MyBooksBrowseState struct {
 	Query   string
 	// Filter is the segmented status filter's choice: All, Needs action or
 	// Preparing.
-	Filter       myBooksFilter
-	MostReadable bool
-	// Language is the page's study language: empty on the cross-language
-	// Reading page, set on a per-language address.
-	Language      string
+	Filter        myBooksFilter
+	MostReadable  bool
 	LanguageLabel string
 	// LanguageFilter is the active choice of the "Your books" language
 	// filter: empty for All. It narrows only the sections; the hero, Needs
@@ -268,23 +265,52 @@ func myBooksOutOfBandAttributes(outOfBand bool) templ.Attributes {
 	return templ.Attributes{"hx-swap-oob": "true"}
 }
 
+// myBooksBrowseSettings are the address-carried controls of "Your books": the
+// search, status filter, sort and language filter.
+type myBooksBrowseSettings struct {
+	Query          string
+	Filter         myBooksFilter
+	MostReadable   bool
+	LanguageFilter string
+}
+
+// settings is the browse state's address-carried controls.
+func (browse MyBooksBrowseState) settings() myBooksBrowseSettings {
+	return myBooksBrowseSettings{
+		Query:          browse.Query,
+		Filter:         browse.Filter,
+		MostReadable:   browse.MostReadable,
+		LanguageFilter: browse.LanguageFilter,
+	}
+}
+
+// settings is the request's address-carried controls.
+func (request myBooksLibraryRequest) settings() myBooksBrowseSettings {
+	return myBooksBrowseSettings{
+		Query:          request.query,
+		Filter:         request.filter,
+		MostReadable:   request.mostReadable,
+		LanguageFilter: request.languageFilter,
+	}
+}
+
 // myBooksFilteredURL is the one place the Reading page's search and filter
 // controls are spelled. The page shows every bucket as its own section, so a
 // section is addressed by its anchor, never by a filter parameter. The
 // language filter travels with every control that calls this builder.
-func myBooksFilteredURL(query string, filter myBooksFilter, mostReadable bool, languageFilter string) string {
+func myBooksFilteredURL(settings myBooksBrowseSettings) string {
 	values := url.Values{}
-	if filter != myBooksFilterAll {
-		values.Set(myBooksFilterParam, string(filter))
+	if settings.Filter != myBooksFilterAll {
+		values.Set(myBooksFilterParam, string(settings.Filter))
 	}
-	if languageFilter != "" {
-		values.Set(myBooksLanguageFilterParam, languageFilter)
+	if settings.LanguageFilter != "" {
+		values.Set(myBooksLanguageFilterParam, settings.LanguageFilter)
 	}
-	if mostReadable {
+	if settings.MostReadable {
 		values.Set("sort", myBooksSortReadableValue)
 	}
-	if query != "" {
-		values.Set("q", query)
+	if settings.Query != "" {
+		values.Set("q", settings.Query)
 	}
 	encoded := values.Encode()
 	if encoded == "" {
@@ -471,40 +497,48 @@ func myBooksReturnURL(raw string) string {
 	if request.languageFilter == "" {
 		request.languageFilter = returnLanguage
 	}
-	return myBooksFilteredURL(request.query, request.filter, request.mostReadable, request.languageFilter)
+	return myBooksFilteredURL(request.settings())
 }
 
 // myBookSearchURL searches the page for the Book's title.
 func myBookSearchURL(book domain.MyBook) string {
-	return myBooksFilteredURL(book.Book.Title, myBooksFilterAll, false, "")
+	return myBooksFilteredURL(myBooksBrowseSettings{Query: book.Book.Title})
 }
 
 // myBooksResultsURL is the page's current search and filter state.
 func myBooksResultsURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Query, browse.Filter, browse.MostReadable, browse.LanguageFilter)
+	return myBooksFilteredURL(browse.settings())
 }
 
 // myBooksClearSearchURL keeps every control except the search text.
 func myBooksClearSearchURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL("", browse.Filter, browse.MostReadable, browse.LanguageFilter)
+	settings := browse.settings()
+	settings.Query = ""
+	return myBooksFilteredURL(settings)
 }
 
 // myBooksFilterURL picks one segment of the status filter and keeps every
 // other control.
 func myBooksFilterURL(browse MyBooksBrowseState, filter myBooksFilter) string {
-	return myBooksFilteredURL(browse.Query, filter, browse.MostReadable, browse.LanguageFilter)
+	settings := browse.settings()
+	settings.Filter = filter
+	return myBooksFilteredURL(settings)
 }
 
 // myBooksLanguageFilterURL picks one language and keeps the search, status
 // filter and sort.
 func myBooksLanguageFilterURL(browse MyBooksBrowseState, language string) string {
-	return myBooksFilteredURL(browse.Query, browse.Filter, browse.MostReadable, language)
+	settings := browse.settings()
+	settings.LanguageFilter = language
+	return myBooksFilteredURL(settings)
 }
 
 // myBooksSortToggleURL switches between the neutral title order and the
 // most-readable order and keeps every other control.
 func myBooksSortToggleURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.Query, browse.Filter, !browse.MostReadable, browse.LanguageFilter)
+	settings := browse.settings()
+	settings.MostReadable = !settings.MostReadable
+	return myBooksFilteredURL(settings)
 }
 
 // myBookBucketURL names the section where a Book is listed.
@@ -704,10 +738,7 @@ func myBooksResultAnnouncementAttributes() templ.Attributes {
 }
 
 func myBooksLanguageName(browse MyBooksBrowseState) string {
-	if browse.LanguageLabel != "" {
-		return browse.LanguageLabel
-	}
-	return browse.Language
+	return browse.LanguageLabel
 }
 
 // myBooksMastheadMeta is the cross-language Reading page's subtitle: how many
@@ -727,9 +758,6 @@ func myBooksMastheadMeta(browse MyBooksBrowseState) string {
 
 func myBooksBookInLanguage(browse MyBooksBrowseState, book domain.MyBook) bool {
 	language := myBookStudyLanguage(book)
-	if browse.Language != "" && !strings.EqualFold(language, browse.Language) {
-		return false
-	}
 	if browse.LanguageFilter != "" && !strings.EqualFold(language, browse.LanguageFilter) {
 		return false
 	}

@@ -50,25 +50,38 @@ func TestAlsoReadingCardsRenderInFeatureOrder(t *testing.T) {
 		card("d", "Also Delta", "fr", 3*time.Hour),
 	}})
 
-	assert.Contains(t, html, `id="also-reading"`)
-	assert.Contains(t, html, "Also reading")
-	assert.Contains(t, html, "Most recently read · up to 3")
-	beta, gamma, delta := strings.Index(html, "Also Beta"), strings.Index(html, "Also Gamma"), strings.Index(html, "Also Delta")
-	require.True(t, beta >= 0 && gamma > beta && delta > gamma, "cards follow the feature order: %s", html)
-	for _, want := range []string{
-		`lang="it"`,
-		"1 hour ago",
-		"2 hours ago",
-		`role="img"`,
-		"24.0% Mature",
-		"1.0% in study",
-		"Book details",
-		"Boost",
-		`action="` + bookBoostURL("b") + `"`,
-		bookDetailURL("b"),
-	} {
-		assert.Contains(t, html, want, "Also reading card missing %q: %s", want, html)
-	}
+	t.Run("the block is introduced", func(t *testing.T) {
+		require.Contains(t, html, `id="also-reading"`)
+		require.Contains(t, html, "Also reading")
+		require.Contains(t, html, "Most recently read · up to 3")
+	})
+
+	t.Run("cards follow the feature order", func(t *testing.T) {
+		beta, gamma, delta := strings.Index(html, "Also Beta"), strings.Index(html, "Also Gamma"), strings.Index(html, "Also Delta")
+		require.True(t, beta >= 0 && gamma > beta && delta > gamma, "cards follow the feature order: %s", html)
+	})
+
+	t.Run("a card carries its language", func(t *testing.T) {
+		require.Contains(t, html, `lang="it"`)
+	})
+
+	t.Run("a card carries its Last read", func(t *testing.T) {
+		require.Contains(t, html, "1 hour ago")
+		require.Contains(t, html, "2 hours ago")
+	})
+
+	t.Run("a card carries its coverage bar and figures", func(t *testing.T) {
+		require.Contains(t, html, `role="img"`)
+		require.Contains(t, html, "24.0% Mature")
+		require.Contains(t, html, "1.0% in study")
+	})
+
+	t.Run("a card carries its actions", func(t *testing.T) {
+		require.Contains(t, html, "Book details")
+		require.Contains(t, html, "Boost")
+		require.Contains(t, html, `action="`+bookBoostURL("b")+`"`)
+		require.Contains(t, html, bookDetailURL("b"))
+	})
 }
 
 func TestAlsoReadingRendersNoHeadingWithoutCards(t *testing.T) {
@@ -87,9 +100,13 @@ func TestCurrentReadingHeroShowsWhenItWasLastRead(t *testing.T) {
 	currentReading.Now = lastRead.Add(time.Hour)
 	html := renderReading(t, readingPageView{CurrentReading: &currentReading})
 
-	assert.Contains(t, html, `class="current-hero__last-read"`)
-	assert.Contains(t, html, `· read <time datetime="2026-12-04T11:00:00Z"`)
-	assert.Contains(t, html, "1 hour ago")
+	t.Run("the hero carries the Last read label", func(t *testing.T) {
+		require.Contains(t, html, `class="current-hero__last-read"`)
+	})
+	t.Run("the hero carries the read time", func(t *testing.T) {
+		require.Contains(t, html, `· read <time datetime="2026-12-04T11:00:00Z"`)
+		require.Contains(t, html, "1 hour ago")
+	})
 }
 
 func TestReadingPageFeaturesAlsoReadingCardsFromTheStore(t *testing.T) {
@@ -124,18 +141,22 @@ func TestReadingPageFeaturesAlsoReadingCardsFromTheStore(t *testing.T) {
 	require.True(t, newest >= 0 && middle > newest && oldest > middle, "cards follow Last read order: %s", body)
 
 	card := alsoReadingCardHTML(t, body, fixtures.ItalianGoalBookID)
-	for _, want := range []string{
-		"Una meta italiana",
-		`lang="it"`,
-		"read ",
-		`role="img"`,
-		"Book details",
-		"Boost",
-		bookDetailURL(fixtures.ItalianGoalBookID),
-		bookBoostURL(fixtures.ItalianGoalBookID),
-	} {
-		assert.Contains(t, card, want, "Also reading card missing %q: %s", want, card)
-	}
+	t.Run("the card carries its identity and language", func(t *testing.T) {
+		require.Contains(t, card, "Una meta italiana")
+		require.Contains(t, card, `lang="it"`)
+	})
+	t.Run("the card carries its Last read", func(t *testing.T) {
+		require.Contains(t, card, "read ")
+	})
+	t.Run("the card carries its coverage bar", func(t *testing.T) {
+		require.Contains(t, card, `role="img"`)
+	})
+	t.Run("the card's actions leave the study language", func(t *testing.T) {
+		require.Contains(t, card, "Book details")
+		require.Contains(t, card, "Boost")
+		require.Contains(t, card, bookDetailURL(fixtures.ItalianGoalBookID))
+		require.Contains(t, card, bookBoostURL(fixtures.ItalianGoalBookID))
+	})
 }
 
 func TestReadingPageHasNoAlsoReadingHeadingWithoutCards(t *testing.T) {

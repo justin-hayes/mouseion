@@ -140,8 +140,8 @@ func TestRootRedirectsToReading(t *testing.T) {
 	t.Parallel()
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	response := httptest.NewRecorder()
-	(&Handler{}).dashboard(response, request)
-	assert.Equal(t, http.StatusMovedPermanently, response.Code)
+	(&Handler{}).redirectRootToReading(response, request)
+	assert.Equal(t, http.StatusFound, response.Code)
 	location := response.Header().Get("Location")
 	assert.Equal(t, "/reading", location)
 }

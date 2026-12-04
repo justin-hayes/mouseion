@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
@@ -16,33 +17,53 @@ import (
 
 func TestMyBooksLanguageFilterIsKeptInTheAddress(t *testing.T) {
 	t.Parallel()
-	request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: "language=it"})
-	assert.True(t, ok)
-	assert.Equal(t, "it", request.languageFilter)
-
-	request, ok = parseMyBooksBrowseRequest(&url.URL{RawQuery: "language=bogus"})
-	assert.True(t, ok, "an unknown language is not a not-found")
-	assert.Equal(t, "bogus", request.languageFilter)
-
-	request, ok = parseMyBooksBrowseRequest(&url.URL{})
-	assert.True(t, ok)
-	assert.Empty(t, request.languageFilter)
-
 	browse := MyBooksBrowseState{LanguageFilter: "it", Filter: myBooksFilterNeedsAction, MostReadable: true, Query: "faust"}
-	assert.Equal(t, "/reading?filter=needs-action&language=it&q=faust&sort=readable", myBooksResultsURL(browse))
-	assert.Equal(t, "/reading?filter=needs-action&language=it&sort=readable", myBooksClearSearchURL(browse))
-	assert.Equal(t, "/reading?filter=needs-action&language=it&q=faust&sort=readable", myBooksLanguageFilterURL(browse, "it"))
-	assert.Equal(t, "/reading?filter=needs-action&language=de&q=faust&sort=readable", myBooksLanguageFilterURL(browse, "de"))
-	assert.Equal(t, "/reading?language=it&q=faust&sort=readable", myBooksFilterURL(browse, myBooksFilterAll), "All keeps the language filter")
 
-	returned := myBooksReturnURL("/reading?language=it&filter=needs-action")
-	assert.Equal(t, "/reading?filter=needs-action&language=it", returned)
+	t.Run("an explicit language is kept", func(t *testing.T) {
+		request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: "language=it"})
+		require.True(t, ok)
+		require.Equal(t, "it", request.languageFilter)
+	})
 
-	// An old prefixed return address keeps its language as the filter.
-	returned = myBooksReturnURL("/de/reading?q=faust")
-	assert.Equal(t, "/reading?language=de&q=faust", returned)
-	returned = myBooksReturnURL("/it/library?filter=needs-action")
-	assert.Equal(t, "/reading?filter=needs-action&language=it", returned)
+	t.Run("an unknown language is not a not-found", func(t *testing.T) {
+		request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: "language=bogus"})
+		require.True(t, ok)
+		require.Equal(t, "bogus", request.languageFilter)
+	})
+
+	t.Run("an absent language shows All", func(t *testing.T) {
+		request, ok := parseMyBooksBrowseRequest(&url.URL{})
+		require.True(t, ok)
+		require.Empty(t, request.languageFilter)
+	})
+
+	t.Run("the results address keeps every choice", func(t *testing.T) {
+		require.Equal(t, "/reading?filter=needs-action&language=it&q=faust&sort=readable", myBooksResultsURL(browse))
+	})
+
+	t.Run("clearing the search keeps the language, filter and sort", func(t *testing.T) {
+		require.Equal(t, "/reading?filter=needs-action&language=it&sort=readable", myBooksClearSearchURL(browse))
+	})
+
+	t.Run("changing the language keeps the other choices", func(t *testing.T) {
+		require.Equal(t, "/reading?filter=needs-action&language=de&q=faust&sort=readable", myBooksLanguageFilterURL(browse, "de"))
+	})
+
+	t.Run("All keeps the language filter", func(t *testing.T) {
+		require.Equal(t, "/reading?language=it&q=faust&sort=readable", myBooksFilterURL(browse, myBooksFilterAll))
+	})
+
+	t.Run("a Reading return address keeps its language", func(t *testing.T) {
+		require.Equal(t, "/reading?filter=needs-action&language=it", myBooksReturnURL("/reading?language=it&filter=needs-action"))
+	})
+
+	t.Run("an old prefixed return address keeps its language as the filter", func(t *testing.T) {
+		require.Equal(t, "/reading?language=de&q=faust", myBooksReturnURL("/de/reading?q=faust"))
+	})
+
+	t.Run("an old library return address keeps its filter and language", func(t *testing.T) {
+		require.Equal(t, "/reading?filter=needs-action&language=it", myBooksReturnURL("/it/library?filter=needs-action"))
+	})
 }
 
 func TestMyBooksLanguageOptionsCountEveryBookOfTheLanguage(t *testing.T) {
@@ -140,6 +161,28 @@ func TestReadingPageLanguageFilterNarrowsTheSectionsOnly(t *testing.T) {
 		assert.Contains(t, body, want, "language filter changed the page above the sections: %s", body)
 	}
 	assert.NotContains(t, body, `id="book-row-`+fixtures.BookID+`"`, "the German Started row is narrowed away: %s", body)
+}
+
+func TestReadingPageStatusFilterCountsFollowTheLanguageFilter(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.January, 3, 12, 0, 0, 0, time.UTC)
+	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
+		services.AnalysisInsights = fixtures.Insights{}
+		services.Clock = func() time.Time { return now }
+	})
+	ctx := context.Background()
+	all, err := store.ListMyBooksBrowse(ctx, fixtures.OwnerID, "", "", "", false, 0, 1000)
+	require.NoError(t, err)
+	italianCounts := domain.CountBookStates(myBooksBrowseBooks(MyBooksBrowseState{LanguageFilter: "it"}, all.Items), now)
+	allCounts := domain.CountBookStates(all.Items, now)
+	require.NotEqual(t, allCounts.NeedsAction, italianCounts.NeedsAction, "the fixture has attention Books in another language")
+
+	page := performReadingRequest(t, h, http.MethodGet, "/reading?language=it", nil, cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, fmt.Sprintf("Needs action · %d", italianCounts.NeedsAction), "the status count follows the language filter")
+	assert.Contains(t, body, fmt.Sprintf("Preparing · %d", italianCounts.Preparing), "the status count follows the language filter")
+	assert.Contains(t, body, `id="book-row-fixture-failed"`, "Needs your attention stays unfiltered above Your books")
 }
 
 func TestReadingPageLanguageFilterCombinesWithSearchAndSort(t *testing.T) {

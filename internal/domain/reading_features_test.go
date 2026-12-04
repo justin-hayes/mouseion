@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFeatureReading(t *testing.T) {
@@ -187,10 +187,18 @@ func TestFeatureReading(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			feature := FeatureReading(tt.started, tt.currentBookID, now)
-			assert.Equal(t, tt.wantHero, heroID(feature.Hero))
-			assert.Equal(t, tt.wantAlsoReading, ids(feature.AlsoReading))
-			assert.Equal(t, tt.wantRemaining, ids(feature.Remaining))
-			assert.Equal(t, tt.wantLabels, feature.ShowLanguageLabels)
+			t.Run("hero", func(t *testing.T) {
+				require.Equal(t, tt.wantHero, heroID(feature.Hero))
+			})
+			t.Run("also reading", func(t *testing.T) {
+				require.Equal(t, tt.wantAlsoReading, ids(feature.AlsoReading))
+			})
+			t.Run("remaining", func(t *testing.T) {
+				require.Equal(t, tt.wantRemaining, ids(feature.Remaining))
+			})
+			t.Run("language labels", func(t *testing.T) {
+				require.Equal(t, tt.wantLabels, feature.ShowLanguageLabels)
+			})
 		})
 	}
 }

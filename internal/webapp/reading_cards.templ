@@ -1,9 +1,6 @@
 package webapp
 
-import (
-	"fmt"
-	"time"
-)
+import "fmt"
 
 // AlsoReadingCards is the Also reading block below the hero: up to three other
 // Started Books read within the last 14 days, most recently read first. It
@@ -46,7 +43,7 @@ templ AlsoReadingCard(csrf string, item readingBookView, showLanguageLabels bool
 				<p class="also-reading-card__author" { bookLanguageAttributes(language)... }>{ author }</p>
 			}
 			if lastRead := item.LastRead; lastRead != nil {
-				<p class="also-reading-card__last-read">read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, item.Now) }</time></p>
+				<p class="also-reading-card__last-read">read @readTime(*lastRead, item.Now)</p>
 			}
 			if coverage.Bar.Ready {
 				@ComprehensionBarCompact(coverage.Bar)

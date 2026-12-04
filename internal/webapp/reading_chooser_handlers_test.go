@@ -87,7 +87,7 @@ func TestCurrentReadingPageRetiresLifecycleRoutes(t *testing.T) {
 func TestLegacyCurrentReadingMutationsAreRejectedWithoutChangingCurrentReading(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
-	currentBefore, err := store.GetCurrentReading(context.Background(), fixtures.OwnerID, "de")
+	currentBefore, err := store.GetCurrentReadingAcrossLanguages(context.Background(), fixtures.OwnerID)
 	require.NoError(t, err)
 
 	legacyRequests := []struct {
@@ -103,7 +103,7 @@ func TestLegacyCurrentReadingMutationsAreRejectedWithoutChangingCurrentReading(t
 		assert.Equalf(t, http.StatusNotFound, response.Code, "legacy mutation %s should be retired", test.path)
 	}
 
-	currentAfter, err := store.GetCurrentReading(context.Background(), fixtures.OwnerID, "de")
+	currentAfter, err := store.GetCurrentReadingAcrossLanguages(context.Background(), fixtures.OwnerID)
 	require.NoError(t, err)
 	assert.Equal(t, currentBefore, currentAfter)
 }

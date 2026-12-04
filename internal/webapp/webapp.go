@@ -55,7 +55,6 @@ type MyBooksStore interface {
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
 	// read in one transition.
 	MarkBookPreviouslyRead(context.Context, string, string) error
-	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
 	RemoveBookFromMyBooks(context.Context, string, string) error
 }
 
@@ -68,7 +67,6 @@ type ReadingStore interface {
 	ListSourceMaterials(context.Context, string) ([]domain.SourceMaterialSummary, error)
 	ResolveBookID(context.Context, string, string) (string, bool, error)
 	ListMyBooksWithEvidence(context.Context, string) ([]domain.MyBook, error)
-	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
 	// GetCurrentReadingAcrossLanguages is the one Current reading across every
 	// study language, for Reading at /reading.
 	GetCurrentReadingAcrossLanguages(context.Context, string) (domain.CurrentReading, error)
@@ -80,7 +78,6 @@ type ReadingStore interface {
 // sentence study reads.
 type VocabularyStore interface {
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
-	GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error)
 	// GetCurrentReadingAcrossLanguages is the one Current reading across every
 	// study language, which a fresh concordance lookup prefers when it is in the
 	// page's language.
@@ -347,7 +344,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.HandleFunc("POST /login", h.login)
 	h.mux.HandleFunc("POST /onboarding", h.onboard)
 	h.mux.Handle("POST /logout-all", h.user(http.HandlerFunc(h.logoutAll)))
-	h.mux.Handle("GET /{$}", h.user(http.HandlerFunc(h.dashboard)))
+	h.mux.Handle("GET /{$}", h.user(http.HandlerFunc(h.redirectRootToReading)))
 	// Reading is one page at /reading (ADR 0155 §1). Its retired prefixed
 	// addresses redirect there permanently, handled in matchLanguagePage.
 	h.mux.Handle("GET /reading", h.user(http.HandlerFunc(h.library)))

@@ -34,7 +34,7 @@ func TestMyBooksPageShowsEverySectionInOrder(t *testing.T) {
 		browseBook("read", domain.ReadingBucketRead, "Read book"),
 	}
 	state := MyBooksBrowseState{
-		Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 4, ScopeTotal: 4, Total: 4,
+		Enabled: true, LanguageLabel: "German", AllCount: 4, ScopeTotal: 4, Total: 4,
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
@@ -81,7 +81,7 @@ func TestMyBooksStartedSectionOrdersByLastRead(t *testing.T) {
 	books[2].LastRead = readAt(2 * time.Minute)
 
 	state := MyBooksBrowseState{
-		Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 3, ScopeTotal: 3, Total: 3, Now: now,
+		Enabled: true, LanguageLabel: "German", AllCount: 3, ScopeTotal: 3, Total: 3, Now: now,
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
@@ -110,7 +110,7 @@ func TestMyBooksStartedSectionListsNotReadRecentlyApart(t *testing.T) {
 	never := browseBook("started-never", domain.ReadingBucketStarted, "Never read")
 	current := testReadingBook("started-old", "Old", testNoContent)
 	state := MyBooksBrowseState{
-		Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 4, ScopeTotal: 4, Total: 4,
+		Enabled: true, LanguageLabel: "German", AllCount: 4, ScopeTotal: 4, Total: 4,
 		Now: now, CurrentReading: &current,
 	}
 	var output bytes.Buffer
@@ -144,7 +144,7 @@ func TestMyBooksStartedSectionOmitsNotReadRecentlyWhenAllAreRecent(t *testing.T)
 	second := browseBook("started-second", domain.ReadingBucketStarted, "Second")
 	second.LastRead = lastRead(2 * time.Hour)
 	state := MyBooksBrowseState{
-		Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 2, ScopeTotal: 2, Total: 2, Now: now,
+		Enabled: true, LanguageLabel: "German", AllCount: 2, ScopeTotal: 2, Total: 2, Now: now,
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{second, first}, "", "", state).Render(context.Background(), &output))
@@ -158,7 +158,7 @@ func TestMyBooksStartedSectionOmitsNotReadRecentlyWhenAllAreRecent(t *testing.T)
 func TestMyBooksBrowseControlsRenderSearchWithoutPaging(t *testing.T) {
 	t.Parallel()
 	books := []domain.MyBook{browseBook("de-book", domain.ReadingBucketToRead, "De book")}
-	state := MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 4, Total: 2, Query: "book"}
+	state := MyBooksBrowseState{Enabled: true, LanguageLabel: "German", AllCount: 4, Total: 2, Query: "book"}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
 	html := output.String()
@@ -181,8 +181,8 @@ func TestMyBooksBrowseNoMatchStatesPreserveTheRightFilters(t *testing.T) {
 		state MyBooksBrowseState
 		wants []string
 	}{
-		{name: "text", state: MyBooksBrowseState{Enabled: true, Query: "missing title", Language: "de", LanguageLabel: "German", AllCount: 3, TextNoMatch: true}, wants: []string{"No Books in German match “missing title”", "Clear search", `href="/reading"`}},
-		{name: "collection", state: MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 3}, wants: []string{"No Books in Reading in German.", `href="/catalogs"`}},
+		{name: "text", state: MyBooksBrowseState{Enabled: true, Query: "missing title", LanguageLabel: "German", AllCount: 3, TextNoMatch: true}, wants: []string{"No Books in German match “missing title”", "Clear search", `href="/reading"`}},
+		{name: "collection", state: MyBooksBrowseState{Enabled: true, LanguageLabel: "German", AllCount: 3}, wants: []string{"No Books in Reading in German.", `href="/catalogs"`}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -202,7 +202,7 @@ func TestMyBooksBrowseNoMatchStatesPreserveTheRightFilters(t *testing.T) {
 // carries, so the segmented filter and sort travel as hidden fields.
 func TestMyBooksSearchFormCarriesFiltersWithoutJavaScript(t *testing.T) {
 	t.Parallel()
-	state := MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 2, Filter: myBooksFilterNeedsAction, MostReadable: true}
+	state := MyBooksBrowseState{Enabled: true, LanguageLabel: "German", AllCount: 2, Filter: myBooksFilterNeedsAction, MostReadable: true}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", nil, "", "", state).Render(context.Background(), &output))
 	html := output.String()

@@ -37,7 +37,7 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time,
 							<span class="metadata library-book__language" data-book-language={ language }>· { englishLanguageName(language) }</span>
 						}
 						if showLastRead {
-							<span class="metadata library-book__last-read" data-last-read>{ myBookMetaReadSeparator(author != "", showLanguage) }read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, now) }</time></span>
+							<span class="metadata library-book__last-read" data-last-read>{ myBookMetaReadSeparator(author != "", showLanguage) }read @readTime(*lastRead, now)</span>
 						}
 					</p>
 				}
@@ -370,9 +370,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		if browse.Onboarding == nil {
 			<section class="library-masthead" aria-labelledby="library-page-title">
 				<h1 id="library-page-title">Reading</h1>
-				if browse.Language != "" {
-					<p class="library-language-context">{ myBooksLanguageName(browse) } collection</p>
-				} else if meta := myBooksMastheadMeta(browse); meta != "" {
+				if meta := myBooksMastheadMeta(browse); meta != "" {
 					<p class="library-language-context">{ meta }</p>
 				}
 			</section>

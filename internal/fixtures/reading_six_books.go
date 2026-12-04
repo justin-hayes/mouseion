@@ -45,17 +45,22 @@ var readingSixBooks = []readingSixBook{
 	{id: readingSixOvidBookID, language: "la", title: "Metamorphoses", author: "P. Ovidius Naso", lastRead: 21 * 24 * time.Hour, page: 27, totalPages: 300, duration: 300},
 }
 
-// readingSixCoverage is the coverage each six-Book shelf list row shows, as
-// token counts of a thousand. withInStudy includes the Mature tokens, as the
-// Comprehension view expects. The hero and the cards read their figures from
-// the analysis, as every Book does; a row reads the fixture's per-Book counts.
+// readingSixCoverage is the coverage each six-Book shelf's hero, cards and rows
+// show, as token counts. withInStudy includes the Mature tokens, as the
+// Comprehension view expects. Every fixture Book uses the canned 37.0% Mature
+// and 5.1% in study, so the hero, cards and rows agree.
 var readingSixCoverage = map[string]struct{ mature, withInStudy, total int64 }{
-	readingSixItalianBookID:  {mature: 242, withInStudy: 251, total: 1000},
-	readingSixGermanBookID:   {mature: 150, withInStudy: 150, total: 1000},
-	readingSixOdysseyBookID:  {mature: 284, withInStudy: 321, total: 1000},
-	readingSixCaesarBookID:   {mature: 397, withInStudy: 449, total: 1000},
-	readingSixAnabasisBookID: {mature: 163, withInStudy: 184, total: 1000},
-	readingSixOvidBookID:     {mature: 255, withInStudy: 269, total: 1000},
+	readingSixItalianBookID:  {mature: 45678, withInStudy: 52000, total: 123456},
+	readingSixGermanBookID:   {mature: 45678, withInStudy: 52000, total: 123456},
+	readingSixOdysseyBookID:  {mature: 45678, withInStudy: 52000, total: 123456},
+	readingSixCaesarBookID:   {mature: 45678, withInStudy: 52000, total: 123456},
+	readingSixAnabasisBookID: {mature: 45678, withInStudy: 52000, total: 123456},
+	readingSixOvidBookID:     {mature: 45678, withInStudy: 52000, total: 123456},
+	// The stand-in and reported heroes show coverage and Boost like any other
+	// started Book.
+	StandInBookID:     {mature: 45678, withInStudy: 52000, total: 123456},
+	ReportedBookID:    {mature: 45678, withInStudy: 52000, total: 123456},
+	ItalianGoalBookID: {mature: 45678, withInStudy: 52000, total: 123456},
 }
 
 // SeedReadingSixBooks replaces the default fixture shelf with six Started Books

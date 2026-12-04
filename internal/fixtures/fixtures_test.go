@@ -378,17 +378,9 @@ func TestStoreHasOneCurrentReadingAcrossLanguages(t *testing.T) {
 	store := NewStore()
 
 	// The German Book wins the fixture's tie, so it is the one Current reading.
-	deGoal, err := store.GetCurrentReading(ctx, OwnerID, "de")
+	current, err := store.GetCurrentReadingAcrossLanguages(ctx, OwnerID)
 	require.NoError(t, err)
-	assert.Equal(t, BookID, deGoal.BookID)
-
-	itGoal, err := store.GetCurrentReading(ctx, OwnerID, "it")
-	require.NoError(t, err)
-	assert.Empty(t, itGoal.BookID, "the single Current reading is not also the Italian one")
-
-	cross, err := store.GetCurrentReadingAcrossLanguages(ctx, OwnerID)
-	require.NoError(t, err)
-	assert.Equal(t, BookID, cross.BookID)
+	assert.Equal(t, BookID, current.BookID)
 }
 
 func TestFixtureToReadBooksExposeDeterministicCoverStates(t *testing.T) {

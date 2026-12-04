@@ -74,11 +74,12 @@ _Avoid_: configured language, preferred language, library language (as a stored
 selection defining the set).
 
 **Active study language**:
-The study language of the per-language page in view (Reading, Study,
-Corpus, Concordance, Sentence study), named by that page's address. It is
-context, not configuration: it never defines which languages are studied, and
-two pages open at once may each have their own. The Catalog, a Book's own pages
-and pages without a language have none.
+The study language of the per-language page in view (Study, Corpus,
+Concordance, Sentence study), named by that page's address. It is context, not
+configuration: it never defines which languages are studied, and two pages open
+at once may each have their own. Reading is one page across every study language
+and `?language=` only filters its book sections, so Reading has none; the
+Catalog, a Book's own pages and pages without a language have none either.
 _Avoid_: current language, mode, active profile, stored language.
 
 **Last study language**:

@@ -1,7 +1,5 @@
 package webapp
 
-import "time"
-
 // CurrentReadingHero is the Current reading at the top of Reading: a raised
 // card led by the cover, then the Book's identity, any action it needs, its
 // coverage and the lifecycle actions (#2843). showLanguageLabels names the
@@ -20,7 +18,7 @@ templ CurrentReadingHero(item readingBookView, csrf string, showLanguageLabels b
 					@BookLanguageLabel(language)
 				}
 				if lastRead := item.LastRead; lastRead != nil {
-					<span class="current-hero__last-read">· read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, item.Now) }</time></span>
+					<span class="current-hero__last-read">· read @readTime(*lastRead, item.Now)</span>
 				}
 			</p>
 			<h2 id={ currentReadingHeroTitleID() } class="current-hero__title" { bookLanguageAttributes(language)... }>

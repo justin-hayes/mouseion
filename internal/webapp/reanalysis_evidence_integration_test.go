@@ -83,7 +83,7 @@ func TestPublishedAnalysisStaysInEffectDuringReanalysis(t *testing.T) {
 	assert.NotContains(t, libraryFailed.Body.String(), "Analysis failed.")
 
 	seedProjectionCurrent(t, ctx, store, alice.ID, book.ID)
-	current, err := store.GetCurrentReading(ctx, alice.ID, "de")
+	current, err := store.GetCurrentReadingAcrossLanguages(ctx, alice.ID)
 	require.NoError(t, err)
 	assert.Equal(t, book.ID, current.BookID)
 

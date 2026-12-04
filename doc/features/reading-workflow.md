@@ -8,8 +8,8 @@ The former Reading working desk, the Current-reading vocabulary snapshot, Reserv
 
 Support an explicit, reversible path from catalog discovery to reading without
 turning a set of intended books into an ordered plan. Reading derives each
-Book's bucket from its reading events and pins the Current reading (at most one
-per study language), showing the others in neutral title order.
+Book's bucket from its reading events and pins one Current reading across every
+study language, showing the others in neutral title order.
 
 ## Shipped workflow
 

@@ -15,23 +15,26 @@ shows the number of reviews still due on the current Study day across every
 language Study serves that is not Paused (each language's Today stays at `/{language}/study`),
 **Corpus** at `/{language}/corpus` (which opens
 Concordance at `/{language}/corpus/concordance`) and **Catalog** at `/catalogs`.
-The old `/{language}/reading`, `/{language}/library` and `/vocabulary/...`
-addresses redirect to their Reading and Corpus counterparts with their query
-intact.
+The retired `/{language}/reading` and `/{language}/library` addresses redirect
+to `/reading` with their language as the filter, and the old `/vocabulary/...`
+addresses redirect to Corpus with their query intact.
 Catalog browses the Classical catalog through one search and language filter.
 The retired `/catalogs/sources` and `/connections` addresses redirect to Calibre
 library settings on `/devices`. Reading is the sole browse surface for Books,
 and a learner's own books arrive by Calibre push (ADR 0144, ADR 0147).
 The upstream catalog browser is retired. `/` redirects to Reading.
 
-Reading (formerly My Books) is one page per study language ([ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)):
-the Current reading at the top with its coverage, then **Needs your attention**
-(every Book that needs action, with its one main action), a notice of optional
-Updates, and the Preparing, Started, On hold, To Read and Read sections. A
-Book's bucket follows its latest reading event, and a completion records
-independent Read history and changes no vocabulary. A segmented filter (All,
-Needs action, Preparing) narrows the page, and To Read can optionally be sorted
-by Mature coverage.
+Reading (formerly My Books) is one page at `/reading` across every study
+language ([ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md),
+[ADR 0155](adr/0155-reading-spans-all-study-languages.md)): the one Current
+reading at the top with its coverage, then **Needs your attention** (every Book
+that needs action, with its one main action), a notice of optional Updates, and
+the Preparing, Started, On hold, To Read and Read sections for every language.
+A language filter and a segmented status filter (All, Needs action, Preparing)
+narrow the book sections and their counts, though Needs your attention stays
+cross-language. A Book's bucket follows its latest reading event, and a
+completion records independent Read history and changes no vocabulary. To Read
+can optionally be sorted by Mature coverage.
 Every Book has a detail page at `/books/{id}` that hosts its analysis actions
 and a read-only list of its words by Study state. The retired Reading page's
 addresses (`?reading={bookID}`, `reading/switch`) redirect to Reading or to the

@@ -116,12 +116,15 @@ copy does not mention five minutes. Then:
   Read, and the sections **Preparing**, **Started**, **On hold**, **To Read**
   and **Read**, each a card headed "<Section> · <count>".
 
-Each Book appears in exactly one place: a Book that needs action is listed
-only under Needs your attention, never in a section. A row shows the cover, title and
-author, a Status pill, how far the Book is read, coverage ("<Mature>% Mature ·
-<In study>% in study") or its evidence note, and a row actions menu (Mark as
-previously read, Remove from Reading). Coverage labels evidence; it never ranks
-Books or points to a next Book. A Book without a chosen language is not listed.
+Each Book appears in exactly one place within Your books: a Book that needs
+action is listed only under Needs your attention, never in a section. A Book
+featured in the hero, the Also reading cards or the started summary row still
+stays in Your books, so it can be opened there as well. A row shows the cover,
+title and author, a Status pill, how far the Book is read, coverage ("<Mature>%
+Mature · <In study>% in study") or its evidence note, and a row actions menu
+(Mark as previously read, Remove from Reading). Coverage labels evidence; it
+never ranks Books or points to a next Book. A Book without a chosen language is
+not listed.
 
 A learner who has not started a Book and has not finished the three setup
 steps sees the **onboarding checklist** (add a book, connect an e-reader, learn

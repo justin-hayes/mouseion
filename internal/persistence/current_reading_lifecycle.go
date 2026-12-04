@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
-	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -139,31 +138,10 @@ func importedReadingCompletion(owner, language, book string, completedAt time.Ti
 	}
 }
 
-// GetCurrentReading returns the owner's Current reading in one study language,
-// derived from the reading state projection. There is one Current reading
-// across every language, so the result is empty unless the winning Book is in
-// the requested language. Reading since is the projection's earliest qualifying
-// Reading day, carried in CreatedAt for the surfaces that still read it.
-func (s *PostgresStore) GetCurrentReading(ctx context.Context, owner, language string) (domain.CurrentReading, error) {
-	language = canonicalization.NormalizeLanguage(language)
-	if language == "" {
-		return domain.CurrentReading{}, nil
-	}
-	projection, err := s.ReadingProjection(ctx, owner)
-	if err != nil {
-		return domain.CurrentReading{}, err
-	}
-	current := currentReadingFromProjection(owner, projection.CurrentAcrossLanguages)
-	if current.Language != language {
-		return domain.CurrentReading{}, nil
-	}
-	return current, nil
-}
-
-// GetCurrentReadingAcrossLanguages returns the owner's Current reading across
-// every study language, derived from the reading state projection. No row is
-// the ordinary absent current-reading state. Reading since is carried in
-// CreatedAt as GetCurrentReading carries it.
+// GetCurrentReadingAcrossLanguages returns the owner's one Current reading
+// across every study language, derived from the reading state projection. No
+// row is the ordinary absent current-reading state. Reading since is the
+// projection's earliest qualifying Reading day, carried in CreatedAt.
 func (s *PostgresStore) GetCurrentReadingAcrossLanguages(ctx context.Context, owner string) (domain.CurrentReading, error) {
 	projection, err := s.ReadingProjection(ctx, owner)
 	if err != nil {

@@ -250,8 +250,8 @@ func TestUpdatesNoticeNamesEachUpdate(t *testing.T) {
 	}
 	assert.Equal(t, "3 updates available:", updatesNoticeLead(len(updates)))
 	assert.Equal(t, "a better analysis for Tyll, a new main-text choice for Tagebuch, Apology withdrawn from the Classical catalog. Your progress is kept.", updatesNoticeText(updates))
-	assert.Equal(t, "/reading#book-row-Tyll", updatesReviewURL(MyBooksBrowseState{Language: "de", States: myBooksStates{Updates: updates}}))
-	assert.Equal(t, "/reading", updatesReviewURL(MyBooksBrowseState{Language: "de"}))
+	assert.Equal(t, "/reading#book-row-Tyll", updatesReviewURL(MyBooksBrowseState{States: myBooksStates{Updates: updates}}))
+	assert.Equal(t, "/reading", updatesReviewURL(MyBooksBrowseState{}))
 }
 
 func TestBookStateMessageUsesTheEvidenceWhateverTheReadingStatus(t *testing.T) {
