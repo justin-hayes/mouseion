@@ -1,0 +1,156 @@
+package webapp
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// readingCardsNow is the instant the Also reading cards are tested at: the
+// fixture's Seeded Reading days are still within the 14-day window.
+var readingCardsNow = time.Date(2026, time.January, 3, 12, 0, 0, 0, time.UTC)
+
+func alsoReadingCardHTML(t *testing.T, body, bookID string) string {
+	t.Helper()
+	start := strings.Index(body, `data-book-id="`+bookID+`"`)
+	require.NotEqual(t, -1, start, "Also reading card for %s is missing", bookID)
+	card := body[start:]
+	end := strings.Index(card, "</li>")
+	require.NotEqual(t, -1, end, "Also reading card for %s is unterminated", bookID)
+	return card[:end]
+}
+
+func TestAlsoReadingCardsRenderInFeatureOrder(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 4, 12, 0, 0, 0, time.UTC)
+	card := func(id, title, language string, age time.Duration) readingBookView {
+		lastRead := now.Add(-age)
+		item := testReadingBook(id, title, testAnalyzed)
+		item.Book.Source.Language = language
+		item.Book.BookTitle = title
+		item.LastRead = &lastRead
+		item.Now = now
+		item.Coverage = &domain.AnalysisCoverage{
+			AnalyzableTokenCount: 1000, MatureTokenCount: 240, InStudyTokenCount: 250,
+		}
+		item.CanBoost = true
+		return item
+	}
+	html := renderReading(t, readingPageView{AlsoReading: []readingBookView{
+		card("b", "Also Beta", "it", time.Hour),
+		card("c", "Also Gamma", "de", 2*time.Hour),
+		card("d", "Also Delta", "fr", 3*time.Hour),
+	}})
+
+	assert.Contains(t, html, `id="also-reading"`)
+	assert.Contains(t, html, "Also reading")
+	assert.Contains(t, html, "Most recently read · up to 3")
+	beta, gamma, delta := strings.Index(html, "Also Beta"), strings.Index(html, "Also Gamma"), strings.Index(html, "Also Delta")
+	require.True(t, beta >= 0 && gamma > beta && delta > gamma, "cards follow the feature order: %s", html)
+	for _, want := range []string{
+		`lang="it"`,
+		"1 hour ago",
+		"2 hours ago",
+		`role="img"`,
+		"24.0% Mature",
+		"1.0% in study",
+		"Book details",
+		"Boost",
+		`action="` + bookBoostURL("b") + `"`,
+		bookDetailURL("b"),
+	} {
+		assert.Contains(t, html, want, "Also reading card missing %q: %s", want, html)
+	}
+}
+
+func TestAlsoReadingRendersNoHeadingWithoutCards(t *testing.T) {
+	t.Parallel()
+	html := renderReading(t, readingPageView{})
+	assert.NotContains(t, html, `id="also-reading"`)
+	assert.NotContains(t, html, "Also reading")
+	assert.NotContains(t, html, "Most recently read · up to 3")
+}
+
+func TestCurrentReadingHeroShowsWhenItWasLastRead(t *testing.T) {
+	t.Parallel()
+	currentReading := testReadingBook("current", "Der lange Weg nach Hause", testNoContent)
+	lastRead := time.Date(2026, time.December, 4, 11, 0, 0, 0, time.UTC)
+	currentReading.LastRead = &lastRead
+	currentReading.Now = lastRead.Add(time.Hour)
+	html := renderReading(t, readingPageView{CurrentReading: &currentReading})
+
+	assert.Contains(t, html, `class="current-hero__last-read"`)
+	assert.Contains(t, html, `· read <time datetime="2026-12-04T11:00:00Z"`)
+	assert.Contains(t, html, "1 hour ago")
+}
+
+func TestReadingPageFeaturesAlsoReadingCardsFromTheStore(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+		services.AnalysisInsights = fixtures.Insights{}
+		services.Clock = func() time.Time { return readingCardsNow }
+	})
+
+	page := performReadingRequest(t, h, http.MethodGet, "/reading", nil, cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	require.Contains(t, body, `id="also-reading"`, "the cross-language page features the cards: %s", body)
+	assert.Contains(t, body, "Also reading")
+
+	card := alsoReadingCardHTML(t, body, fixtures.ItalianGoalBookID)
+	for _, want := range []string{
+		"Una meta italiana",
+		`lang="it"`,
+		"read ",
+		`role="img"`,
+		"Book details",
+		"Boost",
+		bookDetailURL(fixtures.ItalianGoalBookID),
+		bookBoostURL(fixtures.ItalianGoalBookID),
+	} {
+		assert.Contains(t, card, want, "Also reading card missing %q: %s", want, card)
+	}
+}
+
+func TestReadingPageHasNoAlsoReadingHeadingWithoutCards(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSession(t)
+
+	page := performReadingRequest(t, h, http.MethodGet, "/reading", nil, cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.NotContains(t, body, `id="also-reading"`, "no Started Book was read within the window: %s", body)
+	assert.NotContains(t, body, "Also reading")
+}
+
+func TestAlsoReadingCardActionsKeepTheStudyLanguage(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
+		services.AnalysisInsights = fixtures.Insights{}
+		services.Clock = func() time.Time { return readingCardsNow }
+	})
+	ctx := context.Background()
+	stored := func() string {
+		t.Helper()
+		language, err := store.GetStoredActiveStudyLanguage(ctx, fixtures.OwnerID)
+		require.NoError(t, err)
+		return language
+	}
+	require.Equal(t, "de", stored())
+
+	detail := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.ItalianGoalBookID), nil, cookies)
+	require.Equal(t, http.StatusOK, detail.Code)
+	assert.Equal(t, "de", stored(), "Book details leaves the study language alone")
+
+	boosted := readingTestRequest(t, h, bookBoostURL(fixtures.ItalianGoalBookID), url.Values{"csrf_token": {csrf}}, cookies)
+	require.Equal(t, http.StatusSeeOther, boosted.Code, boosted.Body.String())
+	assert.Equal(t, "de", stored(), "a card's Boost does not adopt the Book's language")
+}

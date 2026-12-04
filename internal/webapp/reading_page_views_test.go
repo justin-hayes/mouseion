@@ -15,7 +15,7 @@ import (
 // readingPageForTest renders the Current reading where it lives now: pinned at
 // the top of the merged Reading page.
 func readingPageForTest(user domain.User, csrf string, view readingPageView) templ.Component {
-	return MyBooksPage(user, csrf, nil, "", "", MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", CurrentReading: view.CurrentReading})
+	return MyBooksPage(user, csrf, nil, "", "", MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", CurrentReading: view.CurrentReading, AlsoReading: view.AlsoReading})
 }
 
 func renderReading(t *testing.T, view readingPageView) string {

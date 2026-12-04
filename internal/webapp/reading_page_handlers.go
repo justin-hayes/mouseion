@@ -27,6 +27,9 @@ type readingBookView struct {
 	CountsUpdating          bool
 	// Position is the Book's Reading position, nil when it has none.
 	Position *domain.ReadingPosition
+	// LastRead is the Book's Last read for the hero and card time line, nil
+	// when it has none.
+	LastRead *time.Time
 	// Now is the time a device position's age and a job's running time count
 	// to.
 	Now time.Time
@@ -102,6 +105,9 @@ type readingPageView struct {
 	Language       string
 	LanguageLabel  string
 	CurrentReading *readingBookView
+	// AlsoReading are the Started Books Reading features beside the hero, most
+	// recently read first.
+	AlsoReading []readingBookView
 	// AllBooks is every Book in Reading in every language, with its evidence.
 	AllBooks []domain.MyBook
 }
@@ -174,6 +180,11 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 	}
 
 	view := readingPageView{AllBooks: myBooks}
+	heroLastRead, cards, featureErr := h.readingFeatures(ctx, owner, language, myBooks, currentReadingBookID(currentReading), bookByID)
+	if featureErr != nil {
+		return readingPageView{}, featureErr
+	}
+	view.AlsoReading = cards
 	if currentReading.IsActive() {
 		book, bookErr := h.readingBook(ctx, owner, currentReading.BookID, bookByID)
 		if bookErr != nil {
@@ -185,12 +196,75 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 		book.Cover = coverByBookID[currentReading.BookID]
 		book.LanguageMissing = languageMissingByID[currentReading.BookID]
 		book.ReadingSince = currentReading.CreatedAt
+		book.LastRead = heroLastRead
 		if err := h.addCurrentReadingDetails(ctx, owner, &book); err != nil {
 			return readingPageView{}, err
 		}
 		view.CurrentReading = &book
 	}
 	return view, nil
+}
+
+// readingFeatures picks the hero's Last read and, on the cross-language page,
+// builds the Also reading cards. A per-language page keeps showing one language
+// until the move to /reading is complete.
+func (h *Handler) readingFeatures(ctx context.Context, owner, language string, books []domain.MyBook, currentBookID string, bookByID map[string]domain.SourceMaterialSummary) (*time.Time, []readingBookView, error) {
+	features := domain.FeatureReading(startedMyBooks(books), currentBookID, h.now())
+	var heroLastRead *time.Time
+	if features.Hero != nil {
+		heroLastRead = features.Hero.LastRead
+	}
+	if language != "" {
+		return heroLastRead, nil, nil
+	}
+	cards, err := h.alsoReadingCards(ctx, owner, features.AlsoReading, bookByID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return heroLastRead, cards, nil
+}
+
+// startedMyBooks keeps the Started Books the featuring rules read.
+func startedMyBooks(books []domain.MyBook) []domain.MyBook {
+	started := make([]domain.MyBook, 0, len(books))
+	for i := range books {
+		if books[i].WorkflowBucket() == domain.MyBookBucketStarted {
+			started = append(started, books[i])
+		}
+	}
+	return started
+}
+
+func currentReadingBookID(currentReading domain.CurrentReading) string {
+	if !currentReading.IsActive() {
+		return ""
+	}
+	return currentReading.BookID
+}
+
+// alsoReadingCards builds the Also reading cards' views from the feature set,
+// in the order the feature set chose them. A card reads its own coverage, so a
+// card never shows another Book's figures.
+func (h *Handler) alsoReadingCards(ctx context.Context, owner string, books []domain.MyBook, bookByID map[string]domain.SourceMaterialSummary) ([]readingBookView, error) {
+	cards := make([]readingBookView, 0, len(books))
+	for _, book := range books {
+		card, err := h.readingBook(ctx, owner, book.Book.ID, bookByID)
+		if err != nil {
+			return nil, err
+		}
+		card.ReadingUnit = book.ReadingUnit
+		card.ClassicalPreparation = book.ClassicalPreparation
+		card.Cover = book.Cover
+		card.LastRead = book.LastRead
+		card.LanguageMissing = book.Book.LanguageState != domain.LanguageChosen
+		card.Now = h.now()
+		if err := h.addReadingEvidence(ctx, owner, &card); err != nil {
+			return nil, err
+		}
+		h.addReadingBoostOffer(&card)
+		cards = append(cards, card)
+	}
+	return cards, nil
 }
 
 // addCurrentReadingDetails loads what only the Current reading's hero shows:
@@ -275,14 +349,23 @@ func canBoostReading(book readingBookView) bool {
 // addReadingBoosts offers the Current reading's Boost where the server would
 // accept it and loads the Boosts' progress for the hero.
 func (h *Handler) addReadingBoosts(ctx context.Context, owner string, book *readingBookView) error {
+	h.addReadingBoostOffer(book)
 	if h.services.Store.Study == nil {
 		return nil
 	}
-	book.CanBoost = canBoostReading(*book)
 	boosts, err := h.services.Store.Study.ListStudyBoostsForBook(ctx, owner, readingBookID(*book), h.idiomsActive)
 	if err != nil {
 		return err
 	}
 	book.Boosts = boosts
 	return nil
+}
+
+// addReadingBoostOffer offers Boost where the server would accept it. A card
+// offers the control without the hero's progress list.
+func (h *Handler) addReadingBoostOffer(book *readingBookView) {
+	if h.services.Store.Study == nil {
+		return
+	}
+	book.CanBoost = canBoostReading(*book)
 }
