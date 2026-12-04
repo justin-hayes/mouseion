@@ -65,6 +65,22 @@ func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language
 	return signals, nil
 }
 
+// StudyTierBook is the Book that earned an item's reading tier (spec #3261):
+// the Current reading for tiers 1 and 2, the Book whose upcoming text placed a
+// tier-3 item, and "" when the item's tier has no Book preference. It reads the
+// same signals and placement the stream orders by, so the Book matches the
+// reason the card shows.
+func (s *PostgresStore) StudyTierBook(ctx context.Context, owner string, item domain.StudyItem) (string, error) {
+	if item.IsIdiom() {
+		return "", nil
+	}
+	signals, err := s.StudyReadingSignals(ctx, owner, item.Language)
+	if err != nil {
+		return "", err
+	}
+	return domain.StudyPlacementOf(item, signals).BookID, nil
+}
+
 // studyStartedBook is one Started Book in the Study language, with the Last read
 // that breaks a tier-3 tie.
 type studyStartedBook struct {
