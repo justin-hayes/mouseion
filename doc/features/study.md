@@ -212,9 +212,8 @@ finish line and are never part of it.
   Corpus (the analysed Books in Reading), that are not yet in study. Confirmed
   Lemma corrections and Occurrence exclusions apply, and nothing that is not
   vocabulary is included. Held words and Discarded items stay excluded.
-- Words of any active Boost come first (ADR 0141); they lead the stream until
-  Spec B retires Boosts (ADR 0156). After them the stream has five tiers, and a
-  word takes the first tier it qualifies for (ADR 0156):
+- The stream has five tiers, and a word takes the first tier it qualifies for
+  (ADR 0156):
   1. **Upcoming and looked up:** coming up in the Current reading and looked up
      at least once.
   2. **Upcoming in the Current reading:** coming up there at least

@@ -5,7 +5,7 @@ package webapp
 import (
 	"fmt"
 	"net/http"
-	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,10 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Active Boosts come first among new words, interleaved round-robin from the
-// most recent, each in rank order; the rest follows by frequency across the To
-// Read Books (ADR 0141 §3).
-func TestNewWordBatchesTakeBoostedWordsInTurnThenTheExistingOrder(t *testing.T) {
+// An active Boost gives its words no lead: new words are taken in tier order
+// alone, here today's frequency order across the library (spec #3274).
+func TestNewWordBatchesIgnoreAnActiveBoostsOrder(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	boostWords := func(prefix string) []testutil.CorpusWord {
@@ -47,60 +46,61 @@ func TestNewWordBatchesTakeBoostedWordsInTurnThenTheExistingOrder(t *testing.T) 
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
+	materialBefore, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.NotEmpty(t, materialBefore, "the Boosted words' material is ready")
+
+	// The first two batches are the most frequent library words: not one
+	// Boosted word, ranked first by its Boost, is taken before them.
+	assert.Equal(t, []string{"lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07", "lib08", "lib09"}, s.nextBatch(t))
 	s.page()
 	s.take()
-	// The batch is ten words: the five highest-ranked of each Boost, taken in
-	// turn, before any library word.
-	want := []string{"alpha1", "alpha2", "alpha3", "alpha4", "alpha5", "beta1", "beta2", "beta3", "beta4", "beta5"}
-	assert.Equal(t, want, s.introducedLemmas())
+	materialAfter, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, materialBefore, materialAfter, "taking a batch leaves ready Study material unchanged")
+	for _, item := range s.progress() {
+		assert.False(t, strings.HasPrefix(item.CanonicalLemma, "alpha") || strings.HasPrefix(item.CanonicalLemma, "beta"),
+			"a Boosted word gains no Study progress before its turn")
+	}
 	s.gradeAll()
 
-	// The Boosts' last words follow, then the existing order.
 	s.clock.Set(berlinTime(t, 26, 9, 0))
 	s.gradeAll()
+	assert.Equal(t, []string{"lib10", "lib11", "lib12", "lib13", "lib14", "lib15", "lib16", "lib17", "lib18", "lib19"}, s.nextBatch(t))
 	s.page()
 	s.take()
-	got := s.introducedLemmas()
-	assert.Subset(t, got, []string{"alpha6", "beta6"}, "the Boosts' remaining words come next")
-	var libraryTaken []string
-	for _, lemma := range got {
-		if len(lemma) == 5 && lemma[:3] == "lib" {
-			libraryTaken = append(libraryTaken, lemma)
-		}
-	}
-	slices.Sort(libraryTaken)
-	assert.Equal(t, []string{"lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07"}, libraryTaken, "then the library words by frequency and key")
+	s.gradeAll()
+
+	// Only when the library's words run out does the frequency order reach the
+	// Boosted ones, interleaved by frequency and key rather than by Boost.
+	s.clock.Set(berlinTime(t, 27, 9, 0))
+	s.gradeAll()
+	assert.Equal(t, []string{"lib20", "lib21", "alpha1", "beta1", "alpha2", "beta2", "alpha3", "beta3", "alpha4", "beta4"}, s.nextBatch(t))
 }
 
-// A Boosted word still being prepared is passed over: the batch takes the next
+// A tier word still being prepared is passed over: the batch takes the next
 // ready words, and Today counts it as being prepared like any other word.
-func TestNewWordBatchFallsBackWhileABoostedWordIsBeingPrepared(t *testing.T) {
+func TestNewWordBatchFallsBackWhileATierWordIsBeingPrepared(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	var boosted, library []testutil.CorpusWord
-	for i := 1; i <= 10; i++ {
-		boosted = append(boosted, testutil.CorpusWord{Lemma: fmt.Sprintf("alpha%02d", i), UPOS: "NOUN", Occurrences: 20 - i})
-	}
+	words := []testutil.CorpusWord{{Lemma: "alpha01", UPOS: "NOUN", Occurrences: 200}}
 	for i := range 12 {
-		library = append(library, testutil.CorpusWord{Lemma: fmt.Sprintf("lib%02d", i), UPOS: "NOUN", Occurrences: 100})
+		words = append(words, testutil.CorpusWord{Lemma: fmt.Sprintf("lib%02d", i), UPOS: "NOUN", Occurrences: 100})
 	}
-	book := s.seedBook("boosted", boosted...)
-	s.seedBook("library", library...)
+	s.seedBook("library", words...)
 	s.provider.failures["alpha01"] = 1 << 20 // its material never becomes ready
-	_, err := s.store.StartStudyBoost(s.ctx, s.owner.ID, book.ID, "", time.Now())
-	require.NoError(t, err)
 
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	require.NoError(t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
 	testutil.Eventually(t, 60*time.Second, "the other words to be ready", func() (bool, string) {
-		return s.counts().Ready >= 21, "material still preparing"
+		return s.counts().Ready >= 12, "material still preparing"
 	})
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
-	assert.Equal(t, 1, s.counts().Preparing, "the Boosted word counts as being prepared")
+	assert.Equal(t, 1, s.counts().Preparing, "the word still being prepared counts as being prepared")
 	assert.Contains(t, s.page(), `id="study-preparing"`)
 	s.take()
-	want := []string{"alpha02", "alpha03", "alpha04", "alpha05", "alpha06", "alpha07", "alpha08", "alpha09", "alpha10", "lib00"}
-	assert.Equal(t, want, s.introducedLemmas(), "the batch takes the ready Boosted words, then the existing order")
+	want := []string{"lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07", "lib08", "lib09"}
+	assert.Equal(t, want, s.introducedLemmas(), "the batch takes the ready words, skipping the one still being prepared")
 }

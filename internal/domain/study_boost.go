@@ -181,19 +181,6 @@ func (b BoostStatus) Complete() bool {
 	return true
 }
 
-// Remaining returns the items still to come, in rank order, leaving out those
-// the stream cannot offer: an item in study, dropped, unpreparable or discarded is done,
-// and one held by a report waits. A complete Boost has none.
-func (b BoostStatus) Remaining() []StudyItem {
-	var remaining []StudyItem
-	for _, item := range b.Items {
-		if !item.Done() && !item.Held {
-			remaining = append(remaining, item.StudyItem)
-		}
-	}
-	return remaining
-}
-
 // ActiveBoostProgress returns the progress of each Boost that is not complete,
 // in the order given.
 func ActiveBoostProgress(boosts []BoostStatus) []BoostProgress {
@@ -204,16 +191,4 @@ func ActiveBoostProgress(boosts []BoostStatus) []BoostProgress {
 		}
 	}
 	return active
-}
-
-// RemainingBoostItems returns each Boost's remaining items in the order given,
-// leaving out a Boost with none, as the stream takes them.
-func RemainingBoostItems(boosts []BoostStatus) [][]StudyItem {
-	var remaining [][]StudyItem
-	for _, boost := range boosts {
-		if items := boost.Remaining(); len(items) > 0 {
-			remaining = append(remaining, items)
-		}
-	}
-	return remaining
 }

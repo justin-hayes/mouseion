@@ -29,9 +29,6 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// material prepared before a Book was Started is not offered from text the
 	// learner has not read (spec #3261).
 	StudyUnreadParts(ctx context.Context, owner, language string) ([]domain.StudyUnreadPart, error)
-	// StudyBoostItems lists the items on the language's active Boosts, done ones
-	// included, so a card introduced from a Boost shows no New-word reason.
-	StudyBoostItems(ctx context.Context, owner, language string) ([]domain.StudyItem, error)
 	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
 	// StartStudyBoost records a Boost of the Book: up to domain.BoostSize of its
 	// most frequent items not in study, held or on its other active Boosts. A
