@@ -90,11 +90,13 @@ func (s *Store) myBooksForOwner(owner string) []domain.MyBook {
 	out := s.fixtureAssembledBooksLocked(owner)
 	projection := s.fixtureReadingProjectionLocked(owner)
 	buckets := make(map[string]domain.ReadingBucket, len(projection.Books))
+	lastReads := make(map[string]*time.Time, len(projection.Books))
 	for _, book := range projection.Books {
 		buckets[book.BookID] = book.Bucket
+		lastReads[book.BookID] = book.LastRead
 	}
 	current := readingCurrentBookIDs(projection)
-	s.applyFixtureBookEvidence(out, buckets, current)
+	s.applyFixtureBookEvidence(out, buckets, current, lastReads)
 	for i := range out {
 		out[i].ReadingPosition = s.readingPositionLocked(out[i].Book.OwnerID, out[i].Book.ID)
 		out[i].DocumentLinks = s.documentLinksLocked(out[i].Book.OwnerID, out[i].Book.ID)
@@ -178,15 +180,15 @@ func (s *Store) fixtureBooksFromMetadata(owner string) []domain.MyBook {
 // and Current reading, and reading completions from both the imported and
 // current-reading histories. The latest completion across both histories
 // supplies LatestCompletionAt and LatestCompletionSource.
-func (s *Store) applyFixtureBookEvidence(books []domain.MyBook, buckets map[string]domain.ReadingBucket, current map[string]bool) {
+func (s *Store) applyFixtureBookEvidence(books []domain.MyBook, buckets map[string]domain.ReadingBucket, current map[string]bool, lastReads map[string]*time.Time) {
 	for i := range books {
-		s.applyFixtureBookEvidenceLocked(&books[i], buckets, current)
+		s.applyFixtureBookEvidenceLocked(&books[i], buckets, current, lastReads)
 	}
 }
 
 // applyFixtureBookEvidenceLocked decorates one assembled Book with the evidence
 // the fixture models. Callers hold s.mu.
-func (s *Store) applyFixtureBookEvidenceLocked(book *domain.MyBook, buckets map[string]domain.ReadingBucket, current map[string]bool) {
+func (s *Store) applyFixtureBookEvidenceLocked(book *domain.MyBook, buckets map[string]domain.ReadingBucket, current map[string]bool, lastReads map[string]*time.Time) {
 	s.applyEPUBAcquisitionFailure(book)
 	if book.Book.ID == BookID {
 		book.CoverageMatureTokens = 974
@@ -200,6 +202,7 @@ func (s *Store) applyFixtureBookEvidenceLocked(book *domain.MyBook, buckets map[
 		book.Acquired = fixtureClassicalSource(book.Book.OwnerID, book.Book.ID, *book.ReadingUnit)
 	}
 	book.ReadingBucket = buckets[book.Book.ID]
+	book.LastRead = lastReads[book.Book.ID]
 	book.IsCurrentReading = current[book.Book.ID]
 	s.applyFixtureBookCompletions(book)
 }

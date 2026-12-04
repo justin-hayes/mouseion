@@ -491,3 +491,71 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectReadingStateLastRead(t *testing.T) {
+	at := func(date string, hour, minute int) time.Time {
+		day, err := time.ParseInLocation(time.DateOnly, date, studyLocation)
+		require.NoError(t, err)
+		return day.Add(time.Duration(hour)*time.Hour + time.Duration(minute)*time.Minute)
+	}
+	visit := func(date string, hour, minute int, duration time.Duration) PageVisit {
+		return PageVisit{Digest: "digest", Start: at(date, hour, minute), Duration: int(duration / time.Second)}
+	}
+	started := func(runDay string, visits ...PageVisit) BookReadingFacts {
+		return BookReadingFacts{
+			BookID:   "book",
+			Language: "de",
+			StatusReports: []BookStatusReport{{
+				Digest: "digest", DeviceID: "device", Status: BookStatusReading,
+				StatusDate: runDay, ObservedAt: at(runDay, 12, 0),
+			}},
+			Spans: SummarizeReadingDays(visits),
+		}
+	}
+	ptr := func(value time.Time) *time.Time { return &value }
+	tests := []struct {
+		name  string
+		facts BookReadingFacts
+		want  *time.Time
+	}{
+		{
+			"the latest visit end across all spans",
+			started("2026-01-10",
+				visit("2026-01-05", 12, 0, 10*time.Minute),
+				visit("2026-01-10", 12, 0, 3*time.Minute),
+				visit("2026-01-12", 9, 0, 2*time.Minute)),
+			ptr(at("2026-01-12", 9, 2)),
+		},
+		{
+			"a visit before the current run still counts",
+			started("2026-01-10", visit("2026-01-05", 12, 0, 10*time.Minute)),
+			ptr(at("2026-01-05", 12, 10)),
+		},
+		{
+			"no visit has no Last read",
+			started("2026-01-10"),
+			nil,
+		},
+		{
+			"a Book outside Started still carries its Last read",
+			BookReadingFacts{
+				BookID:   "book",
+				Language: "de",
+				Spans:    SummarizeReadingDays([]PageVisit{visit("2026-01-05", 12, 0, 10*time.Minute)}),
+			},
+			ptr(at("2026-01-05", 12, 10)),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			projection := ProjectReadingState(ReadingFacts{Books: []BookReadingFacts{tt.facts}})
+			require.Len(t, projection.Books, 1)
+			if tt.want == nil {
+				require.Nil(t, projection.Books[0].LastRead)
+				return
+			}
+			require.NotNil(t, projection.Books[0].LastRead)
+			require.True(t, tt.want.Equal(*projection.Books[0].LastRead), "got %s, want %s", projection.Books[0].LastRead, tt.want)
+		})
+	}
+}

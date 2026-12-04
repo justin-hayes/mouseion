@@ -131,3 +131,15 @@ func readingCurrentBookIDs(projection domain.ReadingProjection) map[string]bool 
 	}
 	return current
 }
+
+// readingLastReads is the projection's Last read for each Book that has one,
+// keyed by Book ID.
+func readingLastReads(projection domain.ReadingProjection) map[string]*time.Time {
+	lastReads := make(map[string]*time.Time, len(projection.Books))
+	for _, book := range projection.Books {
+		if book.LastRead != nil {
+			lastReads[book.BookID] = book.LastRead
+		}
+	}
+	return lastReads
+}
