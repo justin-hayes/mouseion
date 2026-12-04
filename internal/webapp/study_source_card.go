@@ -77,6 +77,13 @@ func attachSourceEvidence(ctx context.Context, lexical enrichment.LexicalProvide
 		return
 	}
 	cited := card.Progress.LearnedCitations
+	passage := card.Material.Passage
+	if card.Context != nil {
+		// A Review context records the senses its own Gloss cites but no
+		// passage; the introducing sentence's passage does not belong to it.
+		cited = card.Context.Cited
+		passage = domain.StudyPassage{}
+	}
 	source := sourceCardView{}
 	shownPin := ""
 	if resolution, ok := resolveCited(ctx, lexical, policy, card.Progress.CanonicalLemma, cited); ok {
@@ -84,7 +91,7 @@ func attachSourceEvidence(ctx context.Context, lexical enrichment.LexicalProvide
 		shownPin = resolution.Pin
 	}
 	passagePin := ""
-	if passage := card.Material.Passage; !passage.Empty() {
+	if !passage.Empty() {
 		if label, err := studycard.PassageContextLabel(passage.TranslationPin, passage.Citation); err == nil {
 			source.Passage = passageView{Label: label, Text: passage.Text}
 			passagePin = passage.TranslationPin
