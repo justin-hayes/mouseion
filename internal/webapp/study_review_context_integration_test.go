@@ -219,6 +219,203 @@ func TestStudyTodayPreparesOneReviewContextAhead(t *testing.T) {
 	assert.NotEqual(t, material.Sentence, s.reviewContexts()[0].Sentence, "the context is another sentence")
 }
 
+// reviewContextAt stores one ready Review context of a word at a real
+// occurrence, dated at the given time. The occurrence's sentence is another
+// sentence of the word, never its introducing one, so an Analysis update to the
+// material alone leaves it alone.
+func (s *studyHarness) reviewContextAt(progress domain.StudyProgress, createdAt time.Time) domain.ReviewContext {
+	s.t.Helper()
+	material, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, progress.MaterialID)
+	require.NoError(s.t, err)
+	var ordinal, token int64
+	var sentence, surface string
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `
+		SELECT t.sentence_ordinal, t.token_ordinal, t.surface, cs.sentence_text
+		  FROM corpus_tokens t
+		  JOIN corpus_sentences cs ON cs.owner_id = t.owner_id AND cs.analysis_run_id = t.analysis_run_id
+		   AND cs.corpus_id = t.corpus_id AND cs.sentence_ordinal = t.sentence_ordinal
+		 WHERE t.owner_id = $1 AND t.analysis_run_id = $2 AND t.corpus_id = $3
+		   AND t.canonical_lemma = $4 AND t.upos = $5 AND cs.sentence_text <> $6
+		 ORDER BY t.sentence_ordinal, t.token_ordinal LIMIT 1`,
+		s.owner.ID, material.AnalysisRunID, material.CorpusID,
+		progress.CanonicalLemma, progress.UPOS, material.Sentence).Scan(&ordinal, &token, &surface, &sentence))
+	require.NoError(s.t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
+		ProgressID: progress.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
+		SentenceOrdinal: ordinal, TokenOrdinal: token,
+		Sentence: sentence, TargetWord: surface, Gloss: "a house", SentenceTranslation: "A translation.",
+		Form: domain.FluencyForm{Surface: surface}, RankingStep: 3,
+	}))
+	_, err = s.store.Pool().Exec(s.ctx, `UPDATE study_review_context SET created_at = $2
+		 WHERE owner_id = $1 AND progress_id = $3 AND analysis_run_id = $4 AND sentence_ordinal = $5 AND token_ordinal = $6`,
+		s.owner.ID, createdAt, progress.ID, material.AnalysisRunID, ordinal, token)
+	require.NoError(s.t, err)
+	for _, context := range s.reviewContexts() {
+		if context.ProgressID == progress.ID && context.SentenceOrdinal == ordinal && context.TokenOrdinal == token {
+			return context
+		}
+	}
+	s.t.Fatalf("no review context at sentence %d token %d", ordinal, token)
+	return domain.ReviewContext{}
+}
+
+// reviewedContext returns the stored Review context with the given ID.
+func (s *studyHarness) reviewedContext(id string) domain.ReviewContext {
+	s.t.Helper()
+	for _, context := range s.reviewContexts() {
+		if context.ID == id {
+			return context
+		}
+	}
+	s.t.Fatalf("no review context %s", id)
+	return domain.ReviewContext{}
+}
+
+func TestStudyAnalysisUpdateThatChangesAReviewContextsSentenceRetiresIt(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
+	word := s.matureHaus()
+	context := s.reviewContextAt(word, s.clock.Now().Add(-time.Minute))
+	s.makeReviewDue(word.ID)
+	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	require.NotNil(t, card.Context)
+	require.Equal(t, context.ID, card.Context.ID, "the context is ready before the update")
+
+	// An Analysis update keeps every sentence where it is, then the sentence
+	// holding the context's token changes.
+	newRun := s.republish(s.material(word.MaterialID).BookID, "")
+	s.changeSentenceAt(newRun, context.SentenceOrdinal+10, wholeSentence)
+
+	retired := s.reviewedContext(context.ID)
+	assert.True(t, retired.Stale, "a changed sentence is no longer used")
+	assert.False(t, retired.Used, "an unused context is not marked used")
+	card, err = s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	assert.Nil(t, card.Context, "the next Mature review does not use the changed sentence")
+
+	// The freed slot is prepared: opening Today replaces it with another
+	// sentence, with no provider call on the page.
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	testutil.Eventually(t, 60*time.Second, "a replacement Review context", func() (bool, string) {
+		for _, item := range s.reviewContexts() {
+			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale {
+				return true, ""
+			}
+		}
+		return false, "the freed slot is still empty"
+	})
+}
+
+func TestStudyAnalysisUpdateThatKeepsAReviewContextsSentenceKeepsItUsable(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
+	word := s.matureHaus()
+	context := s.reviewContextAt(word, s.clock.Now().Add(-time.Minute))
+
+	// An Analysis update that keeps every sentence as it was.
+	newRun := s.republish(s.material(word.MaterialID).BookID, "")
+
+	relocated := s.reviewedContext(context.ID)
+	assert.False(t, relocated.Stale, "an unchanged sentence stays usable")
+	assert.Equal(t, newRun, relocated.AnalysisRunID, "the context names the new run")
+	assert.Equal(t, context.SentenceOrdinal+10, relocated.SentenceOrdinal, "the same token moved with the new run")
+	assert.Equal(t, context.Sentence, relocated.Sentence, "the sentence itself is unchanged")
+
+	s.makeReviewDue(word.ID)
+	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	require.NotNil(t, card.Context)
+	assert.Equal(t, context.ID, card.Context.ID, "the next Mature review uses the relocated context")
+}
+
+func TestStudyMeaningChangeRetiresUnusedReviewContexts(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
+	word := s.matureHaus()
+	context := s.reviewContextAt(word, s.clock.Now().Add(-time.Minute))
+
+	// A refresh changes the Learned meaning after the context was created.
+	original := s.material(word.MaterialID)
+	s.provider.answerGloss(wholeSentence, "a house (gloss)")
+	newRun := s.republish(original.BookID, "")
+	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
+	refreshed := s.waitForRefresh(word.MaterialID)
+	require.NotZero(t, refreshed.MeaningRefreshedAt)
+	require.NotEqual(t, original.Gloss, refreshed.LearnedMeaning)
+
+	retired := s.reviewedContext(context.ID)
+	assert.True(t, retired.Stale, "a context judged against the earlier meaning is not used")
+	assert.False(t, retired.Used)
+	s.makeReviewDue(word.ID)
+	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	assert.Nil(t, card.Context, "the next Mature review does not use the earlier meaning's context")
+
+	// A new candidate is checked against the meaning now in force.
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	testutil.Eventually(t, 60*time.Second, "a replacement Review context", func() (bool, string) {
+		for _, item := range s.reviewContexts() {
+			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale {
+				return true, ""
+			}
+		}
+		return false, "no replacement is ready"
+	})
+	requests := s.provider.fluencyRequests()
+	require.NotEmpty(t, requests)
+	assert.Equal(t, refreshed.LearnedMeaning, requests[len(requests)-1].LearnedMeaning, "the new candidate is checked against the new meaning")
+}
+
+func TestStudyCorrectedReintroductionRetiresUnusedReviewContexts(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
+	word := s.matureHaus()
+	context := s.reviewContextAt(word, s.clock.Now().Add(-time.Minute))
+
+	// A corrected re-introduction changes the Learned meaning and the
+	// correction time without setting a meaning-refresh time.
+	_, err := s.store.Pool().Exec(s.ctx, `UPDATE study_progress SET learned_meaning = $2, corrected_at = $3 WHERE owner_id = $1 AND id = $4`,
+		s.owner.ID, "a corrected house", s.clock.Now().Add(time.Minute), word.ID)
+	require.NoError(t, err)
+
+	retired := s.reviewedContext(context.ID)
+	assert.True(t, retired.Stale, "a corrected re-introduction retires a context judged against the earlier meaning")
+	assert.True(t, s.word("haus").Corrected())
+	s.makeReviewDue(word.ID)
+	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	assert.Nil(t, card.Context)
+}
+
+func TestStudyUsedReviewContextStaysAsHistoryAcrossAnAnalysisUpdate(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	word := s.matureHaus()
+	context := s.reviewContextAt(word, s.clock.Now().Add(-time.Minute))
+	s.makeReviewDue(word.ID)
+	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	require.NotNil(t, card.Context)
+	require.Equal(t, context.ID, card.Context.ID)
+	s.gradeShown(card, "got-it")
+
+	used := s.reviewedContext(context.ID)
+	require.True(t, used.Used)
+	before := s.reviewLog(word.ID)
+
+	// The Analysis update changes the used context's stored sentence, which
+	// would retire an unused context.
+	newRun := s.republish(s.material(word.MaterialID).BookID, "")
+	s.changeSentenceAt(newRun, context.SentenceOrdinal+10, wholeSentence)
+
+	after := s.reviewedContext(context.ID)
+	assert.True(t, after.Used, "a used context stays used")
+	assert.False(t, after.Stale, "a used context is history, never retired")
+	assert.Equal(t, used.Sentence, after.Sentence, "a used context's sentence is unchanged")
+	assert.Equal(t, before, s.reviewLog(word.ID), "the review-log rows are unchanged")
+}
+
 func TestStudyLearningReviewKeepsTheIntroducingSentence(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

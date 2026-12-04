@@ -298,12 +298,29 @@ func (s *PostgresStore) addStudyEvidenceReviews(ctx context.Context, facts *doma
 		if item.ItemKind != domain.StudyItemWord {
 			continue
 		}
-		var after domain.StudyMemory
+		var before, after domain.StudyMemory
+		if err := json.Unmarshal(row.StateBefore, &before); err != nil {
+			return fmt.Errorf("decode review state before: %w", err)
+		}
 		if err := json.Unmarshal(row.StateAfter, &after); err != nil {
-			return fmt.Errorf("decode review state: %w", err)
+			return fmt.Errorf("decode review state after: %w", err)
+		}
+		grade, ok := domain.ParseStudyGrade(row.Grade)
+		if !ok {
+			return fmt.Errorf("decode review grade: unknown grade %q", row.Grade)
+		}
+		var kind domain.ReviewContextKind
+		if row.ContextKind != "" {
+			kind, ok = domain.ParseReviewContextKind(row.ContextKind)
+			if !ok {
+				return fmt.Errorf("decode review context kind: unknown kind %q", row.ContextKind)
+			}
 		}
 		history := facts.Histories[item]
-		history.Reviews = append(history.Reviews, domain.StudyEvidenceReview{At: row.ReviewedAt, After: after})
+		history.Reviews = append(history.Reviews, domain.StudyEvidenceReview{
+			At: row.ReviewedAt, Grade: grade, Before: before, After: after,
+			ContextKind: kind, ReviewContextID: row.ReviewContextID,
+		})
 		facts.Histories[item] = history
 		facts.Forms.Add(item, row.TargetWord, row.ReviewedAt)
 	}

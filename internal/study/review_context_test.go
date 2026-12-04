@@ -2,9 +2,11 @@ package study
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -18,6 +20,9 @@ type reviewContextFakeStore struct {
 	*fluencyFakeStore
 	contexts []domain.ReviewContext
 	recorded []domain.ReviewContextRecord
+	// exhausted holds when each Review-context scan that found nothing left to
+	// ask began.
+	exhausted []time.Time
 }
 
 func (s *reviewContextFakeStore) ListStudyReviewContexts(_ context.Context, _, _, progressID string) ([]domain.ReviewContext, error) {
@@ -47,6 +52,11 @@ func (s *reviewContextFakeStore) RecordStudyReviewContext(_ context.Context, _ s
 		SentenceTranslation: record.SentenceTranslation, SentenceTranslationTargets: record.SentenceTranslationTargets,
 		Form: record.Form, RankingStep: record.RankingStep,
 	})
+	return nil
+}
+
+func (s *reviewContextFakeStore) RecordStudyReviewContextExhausted(_ context.Context, _, _ string, scannedAt time.Time) error {
+	s.exhausted = append(s.exhausted, scannedAt)
 	return nil
 }
 
@@ -95,6 +105,21 @@ func TestReviewContextWorkerPreparesOneAheadInRankOrder(t *testing.T) {
 	assert.Len(t, enricher.requests, 1)
 }
 
+func TestReviewContextWorkerPreparesWhenTheOnlyContextIsStale(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
+	store.contexts = append(store.contexts, domain.ReviewContext{
+		ID: "context-stale", ProgressID: "p1", Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		AnalysisRunID: "run-stale", CorpusID: "corpus-stale", SentenceOrdinal: 9,
+		Sentence: "Ein altes Haus.", Stale: true,
+	})
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, enricher.requests, 1, "a stale context is not ready, so preparation runs")
+	require.Len(t, store.recorded, 1, "a replacement is stored")
+	assert.Equal(t, domain.FluencyAgrees, store.recorded[0].Agreement)
+}
+
 func TestReviewContextWorkerKeepsDisagreeingCandidatesUnshown(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
@@ -139,6 +164,81 @@ func TestReviewContextWorkerRotatesOnlyMatureWords(t *testing.T) {
 			assert.Empty(t, store.recorded)
 		})
 	}
+}
+
+func TestReviewContextWorkerRecordsAWordWhoseCandidatesAreAllAssessedAsExhausted(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
+	item := store.occurrences[1]
+	store.contexts = []domain.ReviewContext{{ProgressID: "p1", Agreement: domain.FluencyDisagrees, Reason: domain.FluencyReasonUndefendable, AnalysisRunID: item.AnalysisRunID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal}}
+	before := time.Now()
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, enricher.requests)
+	require.Len(t, store.exhausted, 1)
+	assert.False(t, store.exhausted[0].Before(before), "the scan is dated by its start")
+}
+
+func TestReviewContextWorkerRecordsAWordWithNoOtherOccurrenceAsExhausted(t *testing.T) {
+	worker, store, _ := newReviewContextFixture()
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Len(t, store.exhausted, 1)
+}
+
+func TestReviewContextWorkerRecordsExhaustionWithoutARecordedAssessment(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	worker.MaySend = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, enricher.requests)
+	assert.Len(t, store.exhausted, 1, "that nothing is left to ask does not depend on the provider")
+}
+
+func TestReviewContextWorkerDoesNotRecordExhaustionWhileCandidatesRemain(t *testing.T) {
+	worker, store, _ := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
+	worker.MaySend = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, store.exhausted, "an unassessed candidate is left")
+}
+
+func TestReviewContextWorkerDoesNotRecordExhaustionWhenItStopsAtTheAskLimit(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.onePage = true
+	for i := range maxReviewContextAsks + 1 {
+		surface := "haus" + string(rune('a'+i))
+		store.addOccurrence(int64(i+2), surface, map[string]string{"Case": surface})
+		enricher.disagree[surface] = true
+	}
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, enricher.requests, maxReviewContextAsks)
+	assert.Empty(t, store.exhausted, "a candidate is left beyond the ask limit")
+}
+
+func TestReviewContextWorkerDoesNotRecordExhaustionWhenAProviderFailureStopsIt(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
+	enricher.err = errors.New("provider down")
+
+	require.Error(t, reviewContextWork(worker))
+	assert.Empty(t, store.exhausted)
+}
+
+func TestReviewContextWorkerDoesNotRecordExhaustionWhenThePageCapStopsTheRead(t *testing.T) {
+	worker, store, _ := newReviewContextFixture()
+	for i := range maxReviewContextPages + 1 {
+		store.addOccurrence(int64(i+2), "haus"+string(rune('a'+i)), map[string]string{"Case": "x"})
+	}
+	// Every occurrence the capped read can reach is already assessed.
+	for _, item := range store.occurrences[:maxReviewContextPages] {
+		store.contexts = append(store.contexts, domain.ReviewContext{ProgressID: "p1", Agreement: domain.FluencyDisagrees, Reason: domain.FluencyReasonUndefendable, AnalysisRunID: item.AnalysisRunID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal})
+	}
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, store.exhausted, "occurrences remain beyond the page cap")
 }
 
 func TestReviewContextWorkerRecordsAnotherSentenceInTheSameForm(t *testing.T) {
@@ -186,6 +286,7 @@ func TestReviewContextWorkerTreatsAStartedBookWithNoAnchorAsUnreadInFull(t *test
 	require.NoError(t, reviewContextWork(worker))
 	assert.Empty(t, enricher.requests, "the whole Book is unread")
 	assert.Empty(t, store.recorded, "the word is not marked exhausted")
+	assert.Empty(t, store.exhausted, "reading on frees the unread sentences")
 }
 
 // A word whose only passing candidates lie in an unread part gets no Review
@@ -199,6 +300,7 @@ func TestReviewContextWorkerLeavesAWordWithoutAContextWhenOnlyUnreadCandidatesPa
 	require.NoError(t, reviewContextWork(worker))
 	assert.Empty(t, enricher.requests, "no provider is asked about an unread sentence")
 	assert.Empty(t, store.recorded, "nothing is stored, so the word is not exhausted")
+	assert.Empty(t, store.exhausted, "reading on frees the unread sentence")
 }
 
 // Only a Started Book is restricted: a Book absent from the unread parts

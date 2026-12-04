@@ -11,14 +11,23 @@ import (
 // The fixture store binds no analysed reading, so the scenario states what its
 // Read spans and Lookups stand for. One word of each state keeps the four rows
 // and their rates meaningful; "Haus" is shown and "Hause" is not, so the two
-// Mature rows are both populated.
+// Mature rows are both populated. A word with reviews only seeds the second
+// table: four Mature reviews with a Review context (one Again), two with the
+// introducing sentence (one Again), and one each of a pre-D1 review and a
+// non-Mature review that do not count.
 func seedStudyEvidence(store *fixtures.Store) {
 	now := time.Now().UTC()
 	haus := domain.WordItem("de", "haus", "NOUN", "")
 	buch := domain.WordItem("de", "buch", "NOUN", "")
 	hund := domain.WordItem("de", "hund", "NOUN", "")
+	tuer := domain.WordItem("de", "tür", "NOUN", "")
 	event := func(identity domain.StudyItem, kind domain.StudyEvidenceEventKind, at time.Time, surface string) domain.StudyEvidenceEvent {
 		return domain.StudyEvidenceEvent{Identity: identity, Kind: kind, At: at, Surface: surface}
+	}
+	mature := domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: 30}
+	again := domain.StudyMemory{State: domain.StudyStateRelearning, ScheduledDays: 1}
+	review := func(at time.Time, grade domain.StudyGrade, kind domain.ReviewContextKind, before, after domain.StudyMemory) domain.StudyEvidenceReview {
+		return domain.StudyEvidenceReview{At: at, Grade: grade, Before: before, After: after, ContextKind: kind}
 	}
 	store.SeedStudyEvidence(fixtures.OwnerID, "de", domain.StudyEvidenceFacts{
 		Events: []domain.StudyEvidenceEvent{
@@ -44,7 +53,24 @@ func seedStudyEvidence(store *fixtures.Store) {
 		},
 		Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{
 			haus: {AlreadyKnown: []domain.StudyEvidenceAlreadyKnown{{At: now.Add(-24 * time.Hour)}}},
-			buch: {Reviews: []domain.StudyEvidenceReview{{At: now.Add(-24 * time.Hour), After: domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: 5}}}},
+			buch: {Reviews: []domain.StudyEvidenceReview{{
+				At: now.Add(-24 * time.Hour), Grade: domain.StudyGradeGotIt,
+				Before:      domain.StudyMemory{State: domain.StudyStateLearning},
+				After:       domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: 5},
+				ContextKind: domain.ReviewContextIntroducing,
+			}}},
+			tuer: {Reviews: []domain.StudyEvidenceReview{
+				review(now.Add(-7*time.Hour), domain.StudyGradeGotIt, domain.ReviewContextReview, mature, mature),
+				review(now.Add(-6*time.Hour), domain.StudyGradeGotIt, domain.ReviewContextReview, mature, mature),
+				review(now.Add(-5*time.Hour), domain.StudyGradeAgain, domain.ReviewContextReview, mature, again),
+				review(now.Add(-4*time.Hour), domain.StudyGradeGotIt, domain.ReviewContextReview, mature, mature),
+				review(now.Add(-3*time.Hour), domain.StudyGradeGotIt, domain.ReviewContextIntroducing, mature, mature),
+				review(now.Add(-2*time.Hour), domain.StudyGradeAgain, domain.ReviewContextIntroducing, mature, again),
+				// Before D1: the context kind is empty, so neither row counts it.
+				review(now.Add(-time.Hour), domain.StudyGradeAgain, "", mature, again),
+				// Not Mature before the review: excluded too.
+				review(now.Add(-30*time.Minute), domain.StudyGradeAgain, domain.ReviewContextIntroducing, domain.StudyMemory{State: domain.StudyStateLearning, ScheduledDays: 5}, again),
+			}},
 		},
 		Forms: domain.StudyEvidenceForms{
 			haus: {"haus": now.Add(-24 * time.Hour)},

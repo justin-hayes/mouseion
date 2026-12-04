@@ -1229,6 +1229,12 @@ type StudyReviewContext struct {
 	CreatedAt                  time.Time
 }
 
+type StudyReviewContextScan struct {
+	OwnerID     string
+	ProgressID  string
+	ExhaustedAt time.Time
+}
+
 type StudyReviewLog struct {
 	ID              string
 	OwnerID         string
