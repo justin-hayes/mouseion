@@ -42,24 +42,6 @@ func (q *Queries) EndStudyBoost(ctx context.Context, arg EndStudyBoostParams) (i
 	return result.RowsAffected(), nil
 }
 
-const endStudyBoostsOfBook = `-- name: EndStudyBoostsOfBook :exec
-UPDATE study_boost
-   SET ended_at = now(), end_reason = 'book_removed'
- WHERE owner_id = $1 AND book_id = $2 AND ended_at IS NULL
-`
-
-type EndStudyBoostsOfBookParams struct {
-	Owner string
-	Book  string
-}
-
-// Ends every active Boost of a Book that left Reading. A later Add leaves them
-// ended. Study progress is not touched.
-func (q *Queries) EndStudyBoostsOfBook(ctx context.Context, arg EndStudyBoostsOfBookParams) error {
-	_, err := q.db.Exec(ctx, endStudyBoostsOfBook, arg.Owner, arg.Book)
-	return err
-}
-
 const getStudyBoostBook = `-- name: GetStudyBoostBook :one
 SELECT b.book_id::text AS book_id
   FROM study_boost b
