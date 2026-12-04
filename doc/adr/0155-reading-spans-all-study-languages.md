@@ -1,6 +1,6 @@
 # ADR 0155: Reading spans all study languages
 
-Status: **Accepted; partially implemented (spec #3245: the Current reading tiers ship on the per-language pages)** · Date: 2026-12-04 ·
+Status: **Accepted; implemented (#3250)** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Amends [ADR 0131](0131-the-url-carries-the-study-language.md) for Reading only
