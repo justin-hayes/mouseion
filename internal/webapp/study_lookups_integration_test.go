@@ -90,9 +90,7 @@ func TestStudyLeadsWithWordsLookedUpRepeatedlyAndExplainsWhy(t *testing.T) {
 	assert.Equal(t, domain.StudyTierLookedUp, domain.StudyPlacementOf(domain.WordItem("de", "buch", "NOUN", ""), placement).Tier)
 
 	s.take()
-	for s.currentCard().CanonicalLemma != "buch" {
-		s.grade(s.currentCard(), "got-it")
-	}
+	require.Equal(t, "buch", s.currentCard().CanonicalLemma, "the first card offered is the repeatedly looked-up word")
 	page := s.page()
 	assert.Contains(t, page, "You looked this up 2×", "the question card says why before the answer")
 	assert.Contains(t, page, `data-study-reason`)

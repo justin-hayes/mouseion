@@ -172,7 +172,7 @@ func TestOrderStudyStreamKeepsEarlierReadingTiersOverLookups(t *testing.T) {
 
 func TestOrderStudyStreamLeavesIdiomsOutOfTheLookupTier(t *testing.T) {
 	idiom := IdiomItem("de", "ins gras beissen")
-	signals := lookupSignals(map[string]int{"ins gras beissen": 5})
+	signals := StudyReadingSignals{LookupCounts: map[StudyItem]int{idiom: 5}}
 
 	order := OrderStudyStream([]StudyCandidate{{StudyItem: idiom, Occurrences: 100}}, nil, signals)
 
