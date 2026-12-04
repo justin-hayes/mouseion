@@ -25,6 +25,8 @@ const (
 
 type fakeStore struct {
 	material domain.StudyMaterial
+	// materials are other material records by ID: a refresh's replaced material.
+	materials map[string]domain.StudyMaterial
 	// priorities are the concordance priorities the search asked for.
 	priorities   []string
 	occurrences  []domain.ConcordanceResultOccurrence
@@ -95,7 +97,10 @@ func (s *fakeStore) ListRetiredStudyOccurrences(context.Context, string, string)
 	return s.retired, nil
 }
 
-func (s *fakeStore) GetStudyMaterial(context.Context, string, string) (domain.StudyMaterial, error) {
+func (s *fakeStore) GetStudyMaterial(_ context.Context, _, id string) (domain.StudyMaterial, error) {
+	if item, ok := s.materials[id]; ok {
+		return item, nil
+	}
 	return s.material, nil
 }
 
@@ -197,7 +202,7 @@ func (e *fakeEnricher) EnrichExternalContextual(_ context.Context, candidate enr
 
 func occurrence(book, text string, ordinal int64) domain.ConcordanceResultOccurrence {
 	return domain.ConcordanceResultOccurrence{
-		Surface: "Haus", CanonicalLemma: "haus", UPOS: "NOUN", SentenceText: text,
+		Surface: "Haus", CanonicalLemma: "haus", EffectiveLemma: "haus", UPOS: "NOUN", SentenceText: text,
 		BookID: book, AnalysisRunID: "run-" + book, CorpusID: "corpus-" + book, SentenceOrdinal: ordinal, BookStartOffset: ordinal * 100}
 }
 
@@ -207,7 +212,11 @@ func newWorker(store *fakeStore, enricher *fakeEnricher) *MaterialWorker {
 }
 
 func work(w *MaterialWorker) error {
-	return w.Work(context.Background(), &river.Job[PrepareMaterialArgs]{Args: PrepareMaterialArgs{OwnerID: "owner", MaterialID: "m1"}})
+	id := "m1"
+	if store, ok := w.Store.(*fakeStore); ok {
+		id = store.material.ID
+	}
+	return w.Work(context.Background(), &river.Job[PrepareMaterialArgs]{Args: PrepareMaterialArgs{OwnerID: "owner", MaterialID: id}})
 }
 
 func resolved() enrichment.ContextualMeaning {

@@ -186,7 +186,8 @@ func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, mater
 	if err != nil {
 		return sentenceChoice{}, domain.ConcordanceResultOccurrence{}, false, err
 	}
-	if occurrence.Excluded || occurrence.StudyUnavailable || occurrence.SpeakerLabel {
+	if occurrence.Excluded || occurrence.StudyUnavailable || occurrence.SpeakerLabel ||
+		!domain.StudyOccurrenceIdentifies(material.StudyItem, occurrence.Excluded, occurrence.EffectiveLemma, occurrence.UPOS) {
 		return sentenceChoice{}, occurrence, false, nil
 	}
 	retired, err := w.Store.ListRetiredStudyOccurrencesOfWord(ctx, owner, material.StudyItem)

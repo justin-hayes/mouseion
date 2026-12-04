@@ -47,6 +47,31 @@ func TestFluencyContextNeedsRefresh(t *testing.T) {
 	}
 }
 
+func TestStudyOccurrenceIdentifies(t *testing.T) {
+	word := StudyItem{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}
+	idiom := IdiomItem("de", "mit dem haus")
+	tests := []struct {
+		name                 string
+		item                 StudyItem
+		excluded             bool
+		effectiveLemma, upos string
+		want                 bool
+	}{
+		{"the token still resolves to the word", word, false, "haus", "NOUN", true},
+		{"an excluded token no longer resolves", word, true, "haus", "NOUN", false},
+		{"a corrected lemma no longer resolves", word, false, "hof", "NOUN", false},
+		{"another part of speech no longer resolves", word, false, "haus", "VERB", false},
+		{"an item without a part of speech accepts any", StudyItem{CanonicalLemma: "haus"}, false, "haus", "VERB", true},
+		{"an excluded Idiom token no longer resolves", idiom, true, "mit", "APPR", false},
+		{"an Idiom's token is a word of its headword", idiom, false, "mit", "APPR", true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, StudyOccurrenceIdentifies(test.item, test.excluded, test.effectiveLemma, test.upos))
+		})
+	}
+}
+
 func TestReviewStudySentence(t *testing.T) {
 	source := located(StudyOccurrenceRef{BookID: "b", AnalysisRunID: "run-1", CorpusID: "c1", SentenceOrdinal: 4, TokenOrdinal: 2})
 	moved := located(StudyOccurrenceRef{BookID: "b", AnalysisRunID: "run-2", CorpusID: "c2", SentenceOrdinal: 7, TokenOrdinal: 1})

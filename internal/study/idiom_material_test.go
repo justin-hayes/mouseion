@@ -277,6 +277,11 @@ func idiomRefreshWorker(store *fakeStore, enricher *fakeEnricher) *MaterialWorke
 		RefreshOfID: "m1", BookID: otherBook, AnalysisRunID: "run-" + otherBook, CorpusID: "corpus-" + otherBook,
 		SentenceOrdinal: 1, TokenOrdinal: 3,
 	}
+	store.materials = map[string]domain.StudyMaterial{"m1": {
+		ID: "m1", StudyItem: domain.IdiomItem("de", "mit dem haus"), State: domain.StudyMaterialReady,
+		BookID: otherBook, AnalysisRunID: "run-" + otherBook, CorpusID: "corpus-" + otherBook,
+		SentenceOrdinal: 1, TokenOrdinal: 3, MatchedTokenOrdinals: []int{3, 4, 5},
+	}}
 	return worker
 }
 
@@ -311,6 +316,26 @@ func TestWorkIdiomRefreshPreparesFromThePinnedSentenceAndKeepsTheSameWords(t *te
 	require.Len(t, enricher.idiomCards, 1)
 	assert.Equal(t, seeded.Sentence.Text, enricher.idiomCards[0].Sentence, "the provider sees the whole sentence")
 	assert.Empty(t, store.batches, "no candidate sentence is searched")
+}
+
+func TestWorkIdiomRefreshRequiresTheSameMatchedTokensByLocator(t *testing.T) {
+	seeded := idiomSentence(otherBook, 1, "mit")
+	pinned := pinnedIdiomOccurrence(seeded)
+	store := &fakeStore{
+		pinned:      pinned,
+		occurrences: []domain.ConcordanceResultOccurrence{pinned},
+		tokens:      map[int64][]analyzer.Token{1: seeded.Sentence.Tokens},
+	}
+	enricher := &fakeEnricher{idiom: confirmedIdiom()}
+	worker := idiomRefreshWorker(store, enricher)
+	original := store.materials["m1"]
+	original.MatchedTokenOrdinals = []int{0, 1, 2}
+	store.materials["m1"] = original
+
+	require.NoError(t, work(worker))
+	assert.Equal(t, domain.StudyOmissionSentenceQuality, store.unpreparable, "another use of the Idiom in the sentence is not the occurrence met")
+	assert.Nil(t, store.ready)
+	assert.Empty(t, enricher.idiomCards)
 }
 
 func TestWorkIdiomRefreshRecordsAFailedAttemptWithItsPinnedEvidence(t *testing.T) {

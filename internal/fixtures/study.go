@@ -550,12 +550,19 @@ func (s Study) refreshMaterialIfSentenceChanged(ctx context.Context, owner strin
 	if err != nil {
 		return false, err
 	}
-	_, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
+	ref, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
 		Source: located, Current: current.Occurrence,
 		Sentence: item.Sentence, CurrentSentence: current.Text,
 	})
-	if action != domain.StudyRefreshRefresh {
+	switch action {
+	case domain.StudyRefreshNone:
 		return false, nil
+	case domain.StudyRefreshRelocate:
+		if err := s.Store.RelocateStudyMaterial(ctx, owner, item.ID, ref); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return false, err
+		}
+		return false, nil
+	case domain.StudyRefreshRefresh:
 	}
 	if err := s.Store.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return false, err
@@ -614,7 +621,9 @@ func (s Study) refreshOneWord(ctx context.Context, owner, language string, word 
 }
 
 // fixtureRefreshTarget reports the changed sentence a word's material needs a
-// refresh from, unless its sentence is unchanged or the learner retired it.
+// refresh from, unless its sentence is unchanged, the learner retired it, or
+// the occurrence no longer resolves to the word's identity. An unchanged
+// sentence moves the material onto the new analysis (ADR 0154).
 func (s Study) fixtureRefreshTarget(ctx context.Context, owner string, identity domain.StudyItem, existing domain.StudyMaterial) (domain.StudySentence, bool, error) {
 	located, err := s.Store.StudyOccurrenceLocator(ctx, owner, existing.Source())
 	if errors.Is(err, domain.ErrNotFound) {
@@ -630,10 +639,22 @@ func (s Study) fixtureRefreshTarget(ctx context.Context, owner string, identity 
 	if err != nil {
 		return domain.StudySentence{}, false, err
 	}
-	_, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
+	ref, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
 		Source: located, Current: changed.Occurrence, Sentence: existing.Sentence, CurrentSentence: changed.Text,
 	})
-	if action != domain.StudyRefreshRefresh {
+	switch action {
+	case domain.StudyRefreshNone:
+		return domain.StudySentence{}, false, nil
+	case domain.StudyRefreshRelocate:
+		if err := s.Store.RelocateStudyMaterial(ctx, owner, existing.ID, ref); err != nil {
+			return domain.StudySentence{}, false, err
+		}
+		return domain.StudySentence{}, false, nil
+	case domain.StudyRefreshRefresh:
+	}
+	// The correction check owns an occurrence that no longer resolves to the
+	// word: no refresh is started from it.
+	if !s.Store.fixtureOccurrenceIdentifies(owner, identity, changed.Occurrence) {
 		return domain.StudySentence{}, false, nil
 	}
 	retired, err := s.Store.ListRetiredStudyOccurrencesOfWord(ctx, owner, identity)
@@ -644,6 +665,28 @@ func (s Study) fixtureRefreshTarget(ctx context.Context, owner string, identity 
 		return domain.StudySentence{}, false, nil
 	}
 	return changed, true, nil
+}
+
+// fixtureOccurrenceIdentifies reports whether the occurrence still
+// resolves to the identity under the learner's decisions. The caller holds no
+// lock; the helper takes it.
+func (s *Store) fixtureOccurrenceIdentifies(owner string, identity domain.StudyItem, ref domain.StudyOccurrenceRef) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, occurrences := range s.lemmaOccurrences {
+		if !strings.HasPrefix(key, owner+"\x00") {
+			continue
+		}
+		for _, occurrence := range occurrences {
+			if occurrence.BookID != ref.BookID || occurrence.AnalysisRunID != ref.AnalysisRunID || occurrence.CorpusID != ref.CorpusID ||
+				occurrence.SentenceOrdinal != ref.SentenceOrdinal || occurrence.TokenOrdinal != ref.TokenOrdinal {
+				continue
+			}
+			effective, counts := s.effectiveStudyIdentityLocked(owner, ref.BookID, identity.Language, occurrence)
+			return counts && effective == identity
+		}
+	}
+	return false
 }
 
 // applyFixtureRefresh reserves, prepares at once and completes one refresh.

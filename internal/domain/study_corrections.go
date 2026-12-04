@@ -68,6 +68,21 @@ type StudySentenceEvidence struct {
 	Sentence, CurrentSentence string
 }
 
+// StudyOccurrenceIdentifies reports whether an occurrence still resolves to the
+// item's identity under current decisions: it is not excluded, its effective
+// lemma is the item's, and its part of speech matches. An Idiom's occurrence is
+// one of the words in its headword, never the headword itself, so only the
+// exclusion applies to it.
+func StudyOccurrenceIdentifies(item StudyItem, excluded bool, effectiveLemma, upos string) bool {
+	if excluded {
+		return false
+	}
+	if item.IsIdiom() {
+		return true
+	}
+	return effectiveLemma == item.CanonicalLemma && (item.UPOS == "" || upos == item.UPOS)
+}
+
 // ReviewStudySentence decides what an Analysis update leaves a stored sentence
 // needing. An occurrence still in its own run with the sentence it stores needs
 // nothing. The same token keeps its material, which then names the current

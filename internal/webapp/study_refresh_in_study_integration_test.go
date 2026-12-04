@@ -137,6 +137,111 @@ func TestStudyRefreshThatKeepsTheLearnedMeaningShowsNoNote(t *testing.T) {
 	assert.NotContains(t, page, `id="study-corrected"`)
 }
 
+func TestStudyRetiredPinnedSentenceStartsNoRefresh(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
+	s.clock.Set(berlinTime(t, 25, 22, 0))
+	s.introduceAllGotIt()
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+	haus := s.word("haus")
+	original := s.material(haus.MaterialID)
+
+	// An Analysis update makes the fragment whole, then the learner retires
+	// that very sentence before planning sees it.
+	const retiredWhole = "Die Zeitgenossen des Hauses sind heute da."
+	newRun := s.republish(bookID, "")
+	s.changeSentenceAt(newRun, original.SentenceOrdinal+10, retiredWhole)
+	require.Equal(t, http.StatusSeeOther, s.report(haus, "unsuitable_context", "").Code)
+	s.page()
+	testutil.Eventually(t, 60*time.Second, "planning to settle", func() (bool, string) {
+		return s.planJobs() == 0, "planning jobs remain"
+	})
+
+	refreshes, err := s.store.ListStudyRefreshes(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, refreshes, "a pinned sentence the learner retired starts no refresh")
+
+	// The report re-introduces the word from another sentence instead.
+	replaced := s.waitForNewMaterial("haus", haus.MaterialID)
+	replacement := s.material(replaced.MaterialID)
+	assert.NotEqual(t, original.SentenceOrdinal, replacement.SentenceOrdinal, "the replacement is another sentence")
+	assert.NotEqual(t, retiredWhole, replacement.Sentence, "the retired sentence is never shown again")
+}
+
+func TestStudyExcludedOccurrenceStartsNoRefresh(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
+	s.clock.Set(berlinTime(t, 25, 22, 0))
+	s.introduceAllGotIt()
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+	haus := s.word("haus")
+	original := s.material(haus.MaterialID)
+
+	// An Analysis update would change the sentence, but the learner then
+	// excludes that occurrence: the correction flow owns it, never a refresh.
+	newRun := s.republish(bookID, "")
+	s.changeSentenceAt(newRun, original.SentenceOrdinal+10, wholeSentence)
+	s.decide(bookID, "haus", original.SentenceOrdinal+10, "exclude", "")
+	sentences, err := s.store.ListStudyMaterialSentences(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.True(t, sentences[original.ID].Excluded, "planning sees the occurrence excluded")
+	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+	refreshes, err := s.store.ListStudyRefreshes(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, refreshes, "an excluded occurrence starts no refresh")
+}
+
+func TestStudyRefreshStaleAfterAFurtherAnalysisUpdateIsRefreshedAgain(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
+	s.clock.Set(berlinTime(t, 25, 22, 0))
+	s.introduceAllGotIt()
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+	haus := s.word("haus")
+	original := s.material(haus.MaterialID)
+
+	// One Analysis update changes the sentence; the refresh planning would
+	// start is prepared before planning itself runs.
+	firstRun := s.republish(bookID, "")
+	s.changeSentenceAt(firstRun, original.SentenceOrdinal+10, wholeSentence)
+	located, err := s.store.StudyOccurrenceLocator(s.ctx, s.owner.ID, original.Source())
+	require.NoError(t, err)
+	moved, err := s.store.StudyOccurrenceSentence(s.ctx, s.owner.ID, located)
+	require.NoError(t, err)
+	refresh, created, err := s.store.ReserveStudyRefresh(s.ctx, s.owner.ID, haus.StudyItem, haus.MaterialID, moved.Occurrence)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, s.store.RecordStudyMaterialReady(s.ctx, s.owner.ID, refresh, domain.StudyMaterialReadyContent{
+		BookID: moved.Occurrence.BookID, AnalysisRunID: moved.Occurrence.AnalysisRunID, CorpusID: moved.Occurrence.CorpusID,
+		SentenceOrdinal: moved.Occurrence.SentenceOrdinal, TokenOrdinal: moved.Occurrence.TokenOrdinal,
+		Sentence: wholeSentence, TargetWord: "Haus", Gloss: original.Gloss, SentenceTranslation: wholeSentence,
+		SentenceTranslationTargets: []string{"Haus"},
+	}))
+
+	// A further Analysis update changes the sentence again before completion.
+	const wholeAgain = wholeSentence + " Und dann ging es weiter."
+	secondRun := s.republish(bookID, "")
+	s.changeSentenceText(secondRun, wholeSentence, wholeAgain)
+
+	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+
+	// The next planning completes the now-stale refresh and refreshes the word
+	// again from the sentence it left current.
+	testutil.Eventually(t, 60*time.Second, "the stale refresh to be refreshed again", func() (bool, string) {
+		s.page()
+		word := s.word("haus")
+		current := s.material(word.MaterialID)
+		return word.MaterialID != haus.MaterialID && current.Sentence == wholeAgain,
+			"the word still shows " + current.Sentence + " (material " + current.ID + ")"
+	})
+	refreshed := s.word("haus")
+	assert.Equal(t, original.Gloss, refreshed.LearnedMeaning, "the meanings agree")
+	assert.False(t, refreshed.Corrected())
+}
+
 func TestStudyFailedRefreshLeavesTheEarlierCardAndIsNotRetriedOnTheSameEvidence(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

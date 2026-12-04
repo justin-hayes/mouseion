@@ -297,7 +297,8 @@ word.
 - When an Analysis update changes the sentence holding a word's token, material
   prepared for a word not yet introduced is prepared again from current
   evidence, so the word is never introduced from a sentence the update fixed.
-  Material whose sentence is unchanged is left as it is.
+  Material whose sentence is unchanged is kept, its source naming the new
+  analysis.
 - A word already in study is **refreshed** instead: the replacement is prepared
   from the same occurrence in its new sentence, with a new Gloss and
   translation, while the earlier card stays in use. Its Study progress, FSRS

@@ -487,6 +487,125 @@ func (q *Queries) ListStudyCandidates(ctx context.Context, arg ListStudyCandidat
 	return items, nil
 }
 
+const listStudyMaterialCurrentSentences = `-- name: ListStudyMaterialCurrentSentences :many
+SELECT m.id::text AS material_id,
+       m.book_id::text AS book_id,
+       st.analysis_run_id::text AS source_analysis_run_id,
+       st.corpus_id::text AS source_corpus_id,
+       st.sentence_ordinal AS source_sentence_ordinal,
+       st.token_ordinal AS source_token_ordinal,
+       ss.unit_id AS source_unit_id,
+       st.start_offset::bigint AS source_start_offset,
+       st.end_offset::bigint AS source_end_offset,
+       ca.analysis_run_id::text AS current_analysis_run_id,
+       ca.corpus_id::text AS current_corpus_id,
+       ct.sentence_ordinal AS current_sentence_ordinal,
+       ct.token_ordinal AS current_token_ordinal,
+       cs.unit_id AS current_unit_id,
+       ct.start_offset::bigint AS current_start_offset,
+       ct.end_offset::bigint AS current_end_offset,
+       cs.sentence_text AS current_sentence_text,
+       COALESCE(d.canonical_lemma, ct.canonical_lemma) AS effective_lemma,
+       ct.upos AS upos,
+       COALESCE(d.excluded, false)::boolean AS excluded
+  FROM study_material m
+  JOIN corpus_tokens st ON st.owner_id = m.owner_id AND st.analysis_run_id = m.analysis_run_id
+   AND st.corpus_id = m.corpus_id AND st.sentence_ordinal = m.sentence_ordinal AND st.token_ordinal = m.token_ordinal
+  JOIN corpus_sentences ss ON ss.owner_id = st.owner_id AND ss.analysis_run_id = st.analysis_run_id
+   AND ss.corpus_id = st.corpus_id AND ss.sentence_ordinal = st.sentence_ordinal
+  JOIN current_analysis_identity ca ON ca.owner_id = m.owner_id AND ca.book_id = m.book_id
+  JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
+   AND cs.corpus_id = ca.corpus_id AND cs.unit_id = ss.unit_id
+  JOIN corpus_tokens ct ON ct.owner_id = cs.owner_id AND ct.analysis_run_id = cs.analysis_run_id
+   AND ct.corpus_id = cs.corpus_id AND ct.sentence_ordinal = cs.sentence_ordinal
+   AND ct.start_offset = st.start_offset AND ct.end_offset = st.end_offset
+  LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = m.owner_id
+   AND d.book_id = m.book_id AND d.analysis_run_id = ca.analysis_run_id AND d.corpus_id = ca.corpus_id
+   AND d.source_document_id = cs.unit_id AND d.start_offset = ct.start_offset AND d.end_offset = ct.end_offset
+   -- A decision on a shared span applies to its first word only (ADR 0150).
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.owner_id = ct.owner_id AND dw.analysis_run_id = ct.analysis_run_id AND dw.corpus_id = ct.corpus_id
+       AND dw.sentence_ordinal = ct.sentence_ordinal AND dw.start_offset = ct.start_offset AND dw.end_offset = ct.end_offset
+       AND dw.token_ordinal < ct.token_ordinal)
+ WHERE m.owner_id = $1 AND m.language = $2::text
+   AND m.superseded_at IS NULL AND m.state = 'ready' AND m.refresh_of_id IS NULL AND m.book_id IS NOT NULL
+`
+
+type ListStudyMaterialCurrentSentencesParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyMaterialCurrentSentencesRow struct {
+	MaterialID             string
+	BookID                 string
+	SourceAnalysisRunID    string
+	SourceCorpusID         string
+	SourceSentenceOrdinal  int64
+	SourceTokenOrdinal     int64
+	SourceUnitID           string
+	SourceStartOffset      int64
+	SourceEndOffset        int64
+	CurrentAnalysisRunID   string
+	CurrentCorpusID        string
+	CurrentSentenceOrdinal int64
+	CurrentTokenOrdinal    int64
+	CurrentUnitID          string
+	CurrentStartOffset     int64
+	CurrentEndOffset       int64
+	CurrentSentenceText    string
+	EffectiveLemma         string
+	Upos                   string
+	Excluded               bool
+}
+
+// For each of the owner's current ready Study material records in the study
+// language, the token it was taken from in its own run, the same token in the
+// Book's current analysis (found by the locator an Analysis update carries
+// decisions by), the sentence holding it there, and that token's effective
+// lemma, part of speech and exclusion. A token the current analysis does not
+// hold has no row. Planning reads it once to decide every refresh (ADR 0154).
+func (q *Queries) ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyMaterialCurrentSentences, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyMaterialCurrentSentencesRow{}
+	for rows.Next() {
+		var i ListStudyMaterialCurrentSentencesRow
+		if err := rows.Scan(
+			&i.MaterialID,
+			&i.BookID,
+			&i.SourceAnalysisRunID,
+			&i.SourceCorpusID,
+			&i.SourceSentenceOrdinal,
+			&i.SourceTokenOrdinal,
+			&i.SourceUnitID,
+			&i.SourceStartOffset,
+			&i.SourceEndOffset,
+			&i.CurrentAnalysisRunID,
+			&i.CurrentCorpusID,
+			&i.CurrentSentenceOrdinal,
+			&i.CurrentTokenOrdinal,
+			&i.CurrentUnitID,
+			&i.CurrentStartOffset,
+			&i.CurrentEndOffset,
+			&i.CurrentSentenceText,
+			&i.EffectiveLemma,
+			&i.Upos,
+			&i.Excluded,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyRefreshes = `-- name: ListStudyRefreshes :many
 SELECT id::text AS id, refresh_of_id::text AS refresh_of_id, state, evidence_fingerprint,
        omission_reason, omission_dictionary_pin

@@ -293,16 +293,22 @@ func (s *Service) unofferedIdentities(ctx context.Context, owner, language strin
 
 // currentStudyMaterial reads the learner's current material, replacing that of a
 // word not yet introduced whose sentence an Analysis update changed, and starts
-// a refresh for a word in study whose sentence changed (ADR 0154).
+// a refresh for a word in study whose sentence changed (ADR 0154). It reads
+// every material's place in the current analysis once, so planning costs one
+// set-based read rather than two per word.
 func (s *Service) currentStudyMaterial(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyMaterial, error) {
 	material, err := s.store.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
 		return nil, err
 	}
-	if material, err = s.refreshNotIntroducedMaterial(ctx, owner, progress, material); err != nil {
+	sentences, err := s.store.ListStudyMaterialSentences(ctx, owner, language)
+	if err != nil {
 		return nil, err
 	}
-	if err := s.refreshStudyMaterial(ctx, owner, language, progress, material); err != nil {
+	if material, err = s.refreshNotIntroducedMaterial(ctx, owner, progress, material, sentences); err != nil {
+		return nil, err
+	}
+	if err := s.refreshStudyMaterial(ctx, owner, language, progress, material, sentences); err != nil {
 		return nil, err
 	}
 	return material, nil
@@ -310,13 +316,13 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 
 // refreshNotIntroducedMaterial supersedes the current material of an item not
 // yet in study whose sentence an Analysis update changed, so it is prepared
-// again like a new item. An item in study keeps its material here and is
-// refreshed separately (ADR 0154 §3); an Idiom is left as it is while its
-// language's switch is off (ADR 0154 §7). An occurrence the stored material
-// cannot locate, or one the current analysis no longer holds, is left to the
-// correction check. It returns the material that is still current. Its two
-// reads per ready material are bounded by the preparation window.
-func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial) ([]domain.StudyMaterial, error) {
+// again like a new item, and moves one whose sentence is unchanged onto the new
+// analysis. An item in study keeps its material here and is refreshed
+// separately (ADR 0154 §3); an Idiom is left as it is while its language's
+// switch is off (ADR 0154 §7). An occurrence the stored material cannot locate,
+// or one the current analysis no longer holds, is left to the correction check.
+// It returns the material that is still current.
+func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence) ([]domain.StudyMaterial, error) {
 	inStudy := make(map[domain.StudyItem]struct{}, len(progress))
 	for _, item := range progress {
 		inStudy[item.StudyItem] = struct{}{}
@@ -327,57 +333,54 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 			kept = append(kept, item)
 			continue
 		}
-		changed, err := s.sentenceChanged(ctx, owner, item)
+		keep, err := s.refreshNotIntroducedOne(ctx, owner, item, sentences[item.ID])
 		if err != nil {
 			return nil, err
 		}
-		if !changed {
+		if keep {
 			kept = append(kept, item)
-			continue
-		}
-		if err := s.store.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				continue // another request replaced it meanwhile
-			}
-			return nil, err
 		}
 	}
 	return kept, nil
 }
 
-// sentenceChanged reports whether the material's sentence differs from the
-// sentence holding the same token in the Book's current analysis.
-func (s *Service) sentenceChanged(ctx context.Context, owner string, material domain.StudyMaterial) (bool, error) {
-	_, action, err := s.studySentenceChange(ctx, owner, material)
-	return action == domain.StudyRefreshRefresh, err
+// refreshNotIntroducedOne applies one not-yet-introduced material's change: an
+// unchanged sentence moves it to the new analysis, a changed one is superseded
+// for preparation, and anything else is kept.
+func (s *Service) refreshNotIntroducedOne(ctx context.Context, owner string, item domain.StudyMaterial, sentence persistence.StudyMaterialSentence) (bool, error) {
+	ref, action, holds := studySentenceChange(item, sentence, sentence.Current.AnalysisRunID != "")
+	if !holds || action == domain.StudyRefreshNone {
+		return true, nil
+	}
+	if action == domain.StudyRefreshRelocate {
+		err := s.store.RelocateStudyMaterial(ctx, owner, item.ID, ref)
+		if errors.Is(err, domain.ErrNotFound) {
+			return true, nil // another request replaced it meanwhile
+		}
+		return true, err
+	}
+	if err := s.store.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return false, nil // another request replaced it meanwhile
+		}
+		return false, err
+	}
+	return false, nil
 }
 
 // studySentenceChange compares the material's stored sentence with the one that
 // holds the same token in the Book's current analysis, returning that occurrence
-// and what it needs (ADR 0154).
-func (s *Service) studySentenceChange(ctx context.Context, owner string, material domain.StudyMaterial) (domain.StudyOccurrenceRef, domain.StudyRefreshAction, error) {
-	if material.State != domain.StudyMaterialReady || material.BookID == "" {
-		return domain.StudyOccurrenceRef{}, domain.StudyRefreshNone, nil
-	}
-	located, err := s.store.StudyOccurrenceLocator(ctx, owner, material.Source())
-	if errors.Is(err, domain.ErrNotFound) {
-		return domain.StudyOccurrenceRef{}, domain.StudyRefreshNone, nil
-	}
-	if err != nil {
-		return domain.StudyOccurrenceRef{}, domain.StudyRefreshNone, err
-	}
-	current, err := s.store.StudyOccurrenceSentence(ctx, owner, located)
-	if errors.Is(err, domain.ErrNotFound) {
-		return domain.StudyOccurrenceRef{}, domain.StudyRefreshNone, nil
-	}
-	if err != nil {
-		return domain.StudyOccurrenceRef{}, domain.StudyRefreshNone, err
+// and what it needs (ADR 0154). found is false when the current analysis does
+// not hold the token and the correction check owns it.
+func studySentenceChange(material domain.StudyMaterial, sentence persistence.StudyMaterialSentence, found bool) (domain.StudyOccurrenceRef, domain.StudyRefreshAction, bool) {
+	if material.State != domain.StudyMaterialReady || material.BookID == "" || !found {
+		return domain.StudyOccurrenceRef{}, domain.StudyRefreshNone, false
 	}
 	ref, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
-		Source: located, Current: current.Occurrence,
-		Sentence: material.Sentence, CurrentSentence: current.Text,
+		Source: sentence.Source, Current: sentence.Current,
+		Sentence: material.Sentence, CurrentSentence: sentence.CurrentSentence,
 	})
-	return ref, action, nil
+	return ref, action, true
 }
 
 // refreshActive reports whether an item may be refreshed after an Analysis
@@ -393,7 +396,7 @@ func (s *Service) refreshActive(item domain.StudyItem) bool {
 // replacement is ready (ADR 0154 §3–4). A sentence the learner retired as an
 // unsuitable context starts no refresh and discards one already in flight. A
 // failed refresh is only tried again when its evidence or dictionary changes.
-func (s *Service) refreshStudyMaterial(ctx context.Context, owner, language string, progress []domain.StudyProgress, material []domain.StudyMaterial) error {
+func (s *Service) refreshStudyMaterial(ctx context.Context, owner, language string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence) error {
 	if len(progress) == 0 {
 		return nil
 	}
@@ -411,7 +414,7 @@ func (s *Service) refreshStudyMaterial(ctx context.Context, owner, language stri
 	}
 	pin := s.currentDictionaryPin(language)
 	for _, word := range progress {
-		if err := s.refreshWordMaterial(ctx, owner, word, current, inFlight, pin); err != nil {
+		if err := s.refreshWordMaterial(ctx, owner, word, current, inFlight, sentences, pin); err != nil {
 			return err
 		}
 	}
@@ -420,8 +423,10 @@ func (s *Service) refreshStudyMaterial(ctx context.Context, owner, language stri
 
 // refreshWordMaterial starts, re-enqueues or discards one word's refresh. An
 // Idiom is refreshed from the same matched tokens in its new sentence, while
-// its language's switch is on (ADR 0154 §7).
-func (s *Service) refreshWordMaterial(ctx context.Context, owner string, word domain.StudyProgress, current map[domain.StudyItem]domain.StudyMaterial, inFlight map[string]domain.StudyRefresh, pin string) error {
+// its language's switch is on (ADR 0154 §7). An occurrence the current evidence
+// no longer resolves to the item starts no refresh: the correction check owns
+// it, and any replacement already preparing that occurrence is discarded.
+func (s *Service) refreshWordMaterial(ctx context.Context, owner string, word domain.StudyProgress, current map[domain.StudyItem]domain.StudyMaterial, inFlight map[string]domain.StudyRefresh, sentences map[string]persistence.StudyMaterialSentence, pin string) error {
 	if word.Withdrawn || word.Held || !s.refreshActive(word.StudyItem) {
 		return nil
 	}
@@ -429,24 +434,41 @@ func (s *Service) refreshWordMaterial(ctx context.Context, owner string, word do
 	if !ok || existing.State != domain.StudyMaterialReady {
 		return nil // the correction check decides a word with no usable material
 	}
-	ref, action, err := s.studySentenceChange(ctx, owner, existing)
-	if err != nil || action != domain.StudyRefreshRefresh {
-		return err
+	sentence, found := sentences[existing.ID]
+	refresh, refreshing := inFlight[existing.ID]
+	if !found || !domain.StudyOccurrenceIdentifies(existing.StudyItem, sentence.Excluded, sentence.EffectiveLemma, sentence.UPOS) {
+		return s.discardRefresh(ctx, owner, refresh, refreshing)
+	}
+	ref, action, _ := studySentenceChange(existing, sentence, found)
+	if action == domain.StudyRefreshRelocate {
+		if err := s.store.RelocateStudyMaterial(ctx, owner, existing.ID, ref); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		return nil
+	}
+	if action != domain.StudyRefreshRefresh {
+		return nil
 	}
 	retired, err := s.store.ListRetiredStudyOccurrencesOfWord(ctx, owner, word.StudyItem)
 	if err != nil {
 		return err
 	}
-	refresh, refreshing := inFlight[existing.ID]
 	if !refreshAllowed(retired, ref) {
-		if refreshing {
-			if err := s.store.DeleteStudyRefresh(ctx, owner, refresh.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
-				return err
-			}
-		}
-		return nil
+		return s.discardRefresh(ctx, owner, refresh, refreshing)
 	}
 	return s.startRefresh(ctx, owner, word.StudyItem, existing.ID, ref, refresh, refreshing, s.pinOf(word.StudyItem, pin))
+}
+
+// discardRefresh drops a replacement that the current evidence can never use,
+// keeping the earlier material.
+func (s *Service) discardRefresh(ctx context.Context, owner string, refresh domain.StudyRefresh, refreshing bool) error {
+	if !refreshing {
+		return nil
+	}
+	if err := s.store.DeleteStudyRefresh(ctx, owner, refresh.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	return nil
 }
 
 // startRefresh reserves the word's refresh and its job, or re-enqueues a pending

@@ -547,9 +547,6 @@ type Querier interface {
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
 	LibraryFileSHA256Referenced(ctx context.Context, sha256 string) (bool, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
-	// The occurrences of one word's agreeing contexts with their stored sentence,
-	// to count those a retired or changed sentence hides.
-	ListAgreeingStudyFluencyContextSourcesOfWord(ctx context.Context, arg ListAgreeingStudyFluencyContextSourcesOfWordParams) ([]ListAgreeingStudyFluencyContextSourcesOfWordRow, error)
 	// Ambiguous documents (ADR 0143, spec #2873, spec #2908): a pushed Document
 	// digest that two or more of the owner's Books carry in a content revision,
 	// current or superseded, or that statistics report under several titles. The
@@ -905,6 +902,13 @@ type Querier interface {
 	// or discriminator it did not ask for may come back with its lemma.
 	ListStudyCandidates(ctx context.Context, arg ListStudyCandidatesParams) ([]ListStudyCandidatesRow, error)
 	ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsParams) ([]StudyDiscard, error)
+	// Every stored context of the owner's words in the study language (or of one
+	// word when progress is not empty), with the token it was stored from, the same
+	// token in the Book's current analysis found by its locator, the sentence
+	// holding it there, and the word's meaning-refresh time. A context whose token
+	// the current analysis does not hold has empty current fields. One read decides
+	// every context (ADR 0154 §6).
+	ListStudyFluencyContextCurrentSentences(ctx context.Context, arg ListStudyFluencyContextCurrentSentencesParams) ([]ListStudyFluencyContextCurrentSentencesRow, error)
 	// Every answer to the owner's contexts in the study language, oldest first:
 	// the evidence the weighted rotation reads.
 	ListStudyFluencyContextResponses(ctx context.Context, arg ListStudyFluencyContextResponsesParams) ([]ListStudyFluencyContextResponsesRow, error)
@@ -934,6 +938,13 @@ type Querier interface {
 	// Book, membership, and alias identity queries. Domain-level conflict and
 	// ownership decisions remain in the persistence methods.
 	ListStudyLanguages(ctx context.Context, ownerID string) ([]ListStudyLanguagesRow, error)
+	// For each of the owner's current ready Study material records in the study
+	// language, the token it was taken from in its own run, the same token in the
+	// Book's current analysis (found by the locator an Analysis update carries
+	// decisions by), the sentence holding it there, and that token's effective
+	// lemma, part of speech and exclusion. A token the current analysis does not
+	// hold has no row. Planning reads it once to decide every refresh (ADR 0154).
+	ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error)
 	// Study progress, the review log and the per-day batch ledger (ADR 0134, spec
 	// #2691).
 	// reintroducing is true while the word's own Study material has been
@@ -1118,6 +1129,10 @@ type Querier interface {
 	// (pushed or not) keeps everything and takes the plugin's title or authors only
 	// where kosync sent none.
 	RegisterKosyncDocument(ctx context.Context, arg RegisterKosyncDocumentParams) error
+	// Names the occurrence a Fluency context's unchanged sentence now comes from in
+	// the Book's current analysis. The sentence, Gloss and translation are kept. A
+	// target occurrence the word already has a context for keeps the earlier row.
+	RelocateStudyFluencyContext(ctx context.Context, arg RelocateStudyFluencyContextParams) (int64, error)
 	// An Analysis update re-published the word's introducing occurrence in a new
 	// run: the material keeps its sentence, Gloss and translation and names the
 	// occurrence where it now is.
