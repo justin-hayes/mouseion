@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A Boost completes on its own: once every item is in study it leaves Today and
-// its Book's detail, with no stored completion and no learner action.
-func TestStudyBoostCompletesThroughStudyAndLeavesToday(t *testing.T) {
+// A Boost completes on its own: once every item is in study it leaves the
+// Book's active Boosts, with no stored completion and no learner action.
+func TestStudyBoostCompletesThroughStudy(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
@@ -26,9 +26,9 @@ func TestStudyBoostCompletesThroughStudyAndLeavesToday(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 
 	s.boostBook(book)
-	page := s.page()
-	assert.Contains(t, page, `id="study-boosts"`)
-	assert.Contains(t, page, "0 of 2")
+	boosts := s.boosts(book)
+	require.Len(t, boosts, 1)
+	assert.Equal(t, domain.BoostProgress{ID: boosts[0].ID, Language: "de", BookID: book.ID, CreatedAt: boosts[0].CreatedAt, Done: 0, Total: 2}, boosts[0])
 
 	s.take()
 	var lemmas []string
@@ -37,8 +37,7 @@ func TestStudyBoostCompletesThroughStudyAndLeavesToday(t *testing.T) {
 	}
 	require.ElementsMatch(t, []string{"haus", "buch"}, lemmas, "the Boost's words are in study")
 
-	assert.NotContains(t, s.page(), `id="study-boosts"`, "a complete Boost leaves Today")
-	assert.Empty(t, s.boosts(book))
+	assert.Empty(t, s.boosts(book), "a complete Boost leaves the Book")
 }
 
 // An Idiom the stream can no longer offer because the language's Idiom switch
@@ -49,8 +48,14 @@ func TestStudyBoostCompletesWhileItsIdiomIsSwitchedOffAndReturnsWhenSwitchedOn(t
 	s, on := idiomTodayHarness(t)
 	var book domain.Book
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT id::text, owner_id::text, title FROM books WHERE owner_id=$1 AND title='Study reading'`, s.owner.ID).Scan(&book.ID, &book.OwnerID, &book.Title))
+	boostsOf := func() []domain.BoostProgress {
+		t.Helper()
+		boosts, err := s.store.ListStudyBoostsForBook(s.ctx, s.owner.ID, book.ID, func(string) bool { return on.Load() })
+		require.NoError(t, err)
+		return boosts
+	}
 	s.boostBook(book)
-	require.Equal(t, 3, s.boosts(book)[0].Total, "two words and the Idiom")
+	require.Equal(t, 3, boostsOf()[0].Total, "two words and the Idiom")
 
 	on.Store(false)
 	s.startStudy()
@@ -58,12 +63,13 @@ func TestStudyBoostCompletesWhileItsIdiomIsSwitchedOffAndReturnsWhenSwitchedOn(t
 	s.take()
 	require.Len(t, s.progress(), 2, "the words are in study; the Idiom is not offered")
 
-	assert.NotContains(t, s.page(), `id="study-boosts"`, "the Idiom cannot be offered, so the Boost is complete")
+	assert.Empty(t, boostsOf(), "the Idiom cannot be offered, so the Boost is complete")
 
 	on.Store(true)
-	page := s.page()
-	assert.Contains(t, page, `id="study-boosts"`, "switched on again, the Idiom is remaining")
-	assert.Contains(t, page, "2 of 3")
+	boosts := boostsOf()
+	require.Len(t, boosts, 1, "switched on again, the Idiom is remaining")
+	assert.Equal(t, 2, boosts[0].Done)
+	assert.Equal(t, 3, boosts[0].Total)
 }
 
 // An Idiom whose Book's confirmed decisions leave it no candidate is dropped,
