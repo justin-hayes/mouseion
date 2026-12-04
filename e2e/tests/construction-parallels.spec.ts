@@ -3,7 +3,7 @@ import { acceptanceViewport, expectNoHorizontalOverflow, underlined, weight } fr
 
 // This spec has its own fixture server. The Greek fixture Book comes from adding
 // the fixture classical Work, which also makes Ancient Greek a study language.
-async function signInToGreek(page: Page) {
+async function signInWithClassicalWork(page: Page) {
   await page.goto('/login');
   await page.getByLabel('Username').fill('fixture-learner');
   await page.getByLabel('Password').fill('fixture-password');
@@ -128,7 +128,7 @@ async function walkParallels(page: Page) {
 }
 
 test('Parallels lists the tiers, expands a row and returns to the focused entry', async ({ page }) => {
-  await signInToGreek(page);
+  await signInWithClassicalWork(page);
   await acceptanceViewport(page);
   await walkParallels(page);
 });
@@ -141,7 +141,7 @@ test('Parallels works without JavaScript', async ({ browser, baseURL }, testInfo
   const page = await context.newPage();
   try {
     await acceptanceViewport(page);
-    await signInToGreek(page);
+    await signInWithClassicalWork(page);
     await walkParallels(page);
   } finally {
     await context.close();
@@ -149,7 +149,7 @@ test('Parallels works without JavaScript', async ({ browser, baseURL }, testInfo
 });
 
 test('a labelled subtype opens filtered and All widens to the whole construction', async ({ page }) => {
-  await signInToGreek(page);
+  await signInWithClassicalWork(page);
   await acceptanceViewport(page);
   await openSyntaxSentence(page);
   await activate(page, page.getByRole('link', { name: 'Parallels for Indirect statement, infinitive', exact: true }));
@@ -165,14 +165,14 @@ test('a labelled subtype opens filtered and All widens to the whole construction
 });
 
 test('a parallels link without its origin gets the safe restart notice', async ({ page }) => {
-  await signInToGreek(page);
+  await signInWithClassicalWork(page);
   await page.goto('/grc/corpus/concordance?as=construction&term=genitive_absolute');
   await expect(page.getByRole('alert')).toContainText('This Concordance link is not valid.');
   await expect(page.locator('h3.concordance-tier')).toHaveCount(0);
 });
 
 test('a lemma with no parallels is a corpus result and still names the unsearched Books', async ({ page }) => {
-  await signInToGreek(page);
+  await signInWithClassicalWork(page);
   await acceptanceViewport(page);
   await openSyntaxSentence(page);
   await activate(page, page.getByRole('link', { name: 'Parallels for Genitive absolute', exact: true }));

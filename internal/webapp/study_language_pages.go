@@ -3,6 +3,7 @@ package webapp
 import (
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -111,12 +112,17 @@ type languagePrefixed struct {
 // must be the final address.
 func retiredReadingRedirect(w http.ResponseWriter, r *http.Request) {
 	values := r.URL.Query()
-	if language := canonicalization.NormalizeLanguage(r.PathValue("lang")); language != "" {
-		values.Set(myBooksLanguageFilterParam, language)
-	}
+	values.Del(myBooksLanguageFilterParam)
+	language := canonicalization.NormalizeLanguage(r.PathValue("lang"))
 	location := readingPath()
-	if encoded := values.Encode(); encoded != "" {
-		location += "?" + encoded
+	query := values.Encode()
+	if language != "" {
+		location += "?" + myBooksLanguageFilterParam + "=" + url.QueryEscape(language)
+		if query != "" {
+			location += "&" + query
+		}
+	} else if query != "" {
+		location += "?" + query
 	}
 	// #nosec G710 -- the destination is the local Reading path plus the request's query.
 	http.Redirect(w, r, location, http.StatusMovedPermanently)

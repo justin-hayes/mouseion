@@ -122,7 +122,7 @@ func TestRetiredReadingSwitchAndLibraryAddressesRedirectToReadingKeepingTheStudy
 
 	for path, want := range map[string]string{
 		"/de/library":                     "/reading?language=de",
-		"/it/library?error=Nothing+moved": "/reading?error=Nothing+moved&language=it",
+		"/it/library?error=Nothing+moved": "/reading?language=it&error=Nothing+moved",
 		"/de/library?message=Read+it":     "/reading?language=de&message=Read+it",
 		"/de/reading":                     "/reading?language=de",
 	} {

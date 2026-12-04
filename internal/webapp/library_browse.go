@@ -456,7 +456,8 @@ func myBooksReturnURL(raw string) string {
 	if err != nil || parsed.Scheme != "" || parsed.Host != "" {
 		return readingPath()
 	}
-	if _, ok := readingPathLanguage(parsed.Path); !ok {
+	returnLanguage, ok := readingPathLanguage(parsed.Path)
+	if !ok {
 		return readingPath()
 	}
 	values := parsed.Query()
@@ -465,6 +466,10 @@ func myBooksReturnURL(raw string) string {
 	request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: values.Encode()})
 	if !ok {
 		return readingPath()
+	}
+	// An old prefixed Reading address keeps its language as the filter.
+	if request.languageFilter == "" {
+		request.languageFilter = returnLanguage
 	}
 	return myBooksFilteredURL(request.query, request.filter, request.mostReadable, request.languageFilter)
 }

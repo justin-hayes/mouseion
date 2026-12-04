@@ -57,7 +57,7 @@ func TestRetiredPrefixedReadingAddressRedirectsToTheOnePage(t *testing.T) {
 
 	moved := performReadingRequest(t, h, http.MethodGet, "/it/reading?filter=needs-action", nil, cookies)
 	require.Equal(t, http.StatusMovedPermanently, moved.Code)
-	require.Equal(t, "/reading?filter=needs-action&language=it", moved.Header().Get("Location"))
+	require.Equal(t, "/reading?language=it&filter=needs-action", moved.Header().Get("Location"))
 
 	page := performReadingRequest(t, h, http.MethodGet, moved.Header().Get("Location"), nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)

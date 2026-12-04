@@ -348,24 +348,6 @@ func TestMyBooksMastheadMetaCountsStartedBooksAcrossLanguages(t *testing.T) {
 	}
 }
 
-func TestReadingPageLanguageReadsOnlyThePagePrefix(t *testing.T) {
-	t.Parallel()
-	view := &shellView{LastLanguage: "de", PageLanguage: "it"}
-	ctx := context.WithValue(context.Background(), shellViewContextKey{}, view)
-	language, label := readingPageLanguage(ctx)
-	assert.Equal(t, "it", language)
-	assert.Equal(t, "Italian", label)
-
-	view.PageLanguage = ""
-	language, label = readingPageLanguage(ctx)
-	assert.Empty(t, language, "the cross-language page has no language")
-	assert.Empty(t, label)
-
-	language, label = readingPageLanguage(context.Background())
-	assert.Empty(t, language)
-	assert.Empty(t, label)
-}
-
 func TestLibraryHandlerNeverOffersRetiredMetadataRefresh(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, fixtureStore := readingFixtureSession(t)

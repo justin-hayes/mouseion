@@ -86,7 +86,7 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 	assert.Contains(t, myBooksPage.Body.String(), `<strong class="library-book__mature">66.7%</strong> Mature · <strong class="library-book__in-study">16.7%</strong> in study`)
 
 	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
-	page, err := h.buildReadingView(ctx, owner.ID, "de")
+	page, err := h.buildReadingView(ctx, owner.ID)
 	require.NoError(t, err)
 	require.NotNil(t, page.CurrentReading)
 	require.NotNil(t, page.CurrentReading.Coverage)

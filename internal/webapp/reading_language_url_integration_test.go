@@ -32,7 +32,7 @@ func TestRetiredReadingAddressesRedirectPermanentlyToTheOnePage(t *testing.T) {
 	// The language prefix becomes the language filter, merged into the query.
 	redirects := []struct{ name, path, want string }{
 		{"upper-case prefix", "/DE/reading", "/reading?language=de"},
-		{"German reading with a query", "/de/reading?filter=needs-action", "/reading?filter=needs-action&language=de"},
+		{"German reading with a query", "/de/reading?filter=needs-action", "/reading?language=de&filter=needs-action"},
 		{"library", "/library", "/reading"},
 		{"library with a query", "/library?q=haus&language=de", "/reading?language=de&q=haus"},
 		{"German library", "/de/library", "/reading?language=de"},

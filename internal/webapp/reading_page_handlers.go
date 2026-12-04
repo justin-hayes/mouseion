@@ -101,8 +101,6 @@ func (item readingBookView) classification() domain.BookEvidenceClassification {
 }
 
 type readingPageView struct {
-	Language       string
-	LanguageLabel  string
 	CurrentReading *readingBookView
 	// AlsoReading are the Started Books Reading features beside the hero, most
 	// recently read first.
@@ -133,17 +131,8 @@ func (h *Handler) annotateBookToReadLanguage(_ context.Context, _, _ string, boo
 	}
 }
 
-// readingCurrentReading is the page's Current reading: the language's own on a
-// per-language page, and the one across all study languages on /reading.
-func (h *Handler) readingCurrentReading(ctx context.Context, owner, language string) (domain.CurrentReading, error) {
-	if language == "" {
-		return h.services.Store.Reading.GetCurrentReadingAcrossLanguages(ctx, owner)
-	}
-	return h.services.Store.Reading.GetCurrentReading(ctx, owner, language)
-}
-
-func (h *Handler) buildReadingView(ctx context.Context, owner, language string) (readingPageView, error) {
-	currentReading, err := h.readingCurrentReading(ctx, owner, language)
+func (h *Handler) buildReadingView(ctx context.Context, owner string) (readingPageView, error) {
+	currentReading, err := h.services.Store.Reading.GetCurrentReadingAcrossLanguages(ctx, owner)
 	if err != nil {
 		return readingPageView{}, err
 	}
@@ -186,7 +175,7 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 	}
 
 	view := readingPageView{AllBooks: myBooks}
-	features, featureErr := h.readingFeatures(ctx, owner, language, myBooks, currentReadingBookID(currentReading), bookByID)
+	features, featureErr := h.readingFeatures(ctx, owner, myBooks, currentReadingBookID(currentReading), bookByID)
 	if featureErr != nil {
 		return readingPageView{}, featureErr
 	}
@@ -214,9 +203,8 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 }
 
 // readingFeatureView is what Reading features from the Started Books: the
-// hero's Last read, whether Reading names each Book's language, and, on the
-// cross-language page, the Also reading cards and the Started Books left for
-// the summary row.
+// hero's Last read, whether Reading names each Book's language, and the Also
+// reading cards and the Started Books left for the summary row.
 type readingFeatureView struct {
 	HeroLastRead *time.Time
 	AlsoReading  []readingBookView
@@ -228,18 +216,13 @@ type readingFeatureView struct {
 }
 
 // readingFeatures picks the hero's Last read and whether Reading names each
-// Book's language, and on the cross-language page builds the Also reading
-// cards and the summary row's Books. A per-language page keeps showing one
-// language until the move to /reading is complete, so it features only its own
-// Books and never labels them.
-func (h *Handler) readingFeatures(ctx context.Context, owner, language string, books []domain.MyBook, currentBookID string, bookByID map[string]domain.SourceMaterialSummary) (readingFeatureView, error) {
-	features := domain.FeatureReading(startedBooksInLanguage(startedMyBooks(books), language), currentBookID, h.now())
+// Book's language, and builds the Also reading cards and the summary row's
+// Books.
+func (h *Handler) readingFeatures(ctx context.Context, owner string, books []domain.MyBook, currentBookID string, bookByID map[string]domain.SourceMaterialSummary) (readingFeatureView, error) {
+	features := domain.FeatureReading(startedMyBooks(books), currentBookID, h.now())
 	view := readingFeatureView{ShowLanguageLabels: features.ShowLanguageLabels}
 	if features.Hero != nil {
 		view.HeroLastRead = features.Hero.LastRead
-	}
-	if language != "" {
-		return view, nil
 	}
 	cards, err := h.alsoReadingCards(ctx, owner, features.AlsoReading, bookByID)
 	if err != nil {
@@ -248,21 +231,6 @@ func (h *Handler) readingFeatures(ctx context.Context, owner, language string, b
 	view.AlsoReading = cards
 	view.Remaining = features.Remaining
 	return view, nil
-}
-
-// startedBooksInLanguage keeps the Started Books of one language, or every
-// Started Book when language is empty.
-func startedBooksInLanguage(started []domain.MyBook, language string) []domain.MyBook {
-	if language == "" {
-		return started
-	}
-	kept := make([]domain.MyBook, 0, len(started))
-	for i := range started {
-		if myBookStudyLanguage(started[i]) == language {
-			kept = append(kept, started[i])
-		}
-	}
-	return kept
 }
 
 // startedMyBooks keeps the Started Books the featuring rules read.
