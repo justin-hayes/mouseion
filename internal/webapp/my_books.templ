@@ -13,19 +13,33 @@ import (
 // as a Status pill (or, while it is being prepared, its preparation state), how
 // far it is read, its coverage or evidence, and a menu of the less common
 // actions. Now is the time a queued or running job's elapsed time counts to.
-templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, jobs []domain.BookPreparationJob) {
+// showLanguageLabels names the Book's language in the meta line when the
+// Started Books span two or more languages.
+templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, jobs []domain.BookPreparationJob, showLanguageLabels bool) {
 	{{ state := domain.ClassifyBookState(book, now) }}
 	{{ margin := myBookRowMargin(book, state, now) }}
+	{{ language := myBookStudyLanguage(book) }}
 	<li id={ myBookRowID(book.Book.ID) } class="library-book" aria-labelledby={ "book-title-" + book.Book.ID }>
 		<div class="library-book__identity-link">
 			@BookCoverMedia(book.Book.ID, myBookTitlePlate(book), book.Cover)
 			<div class="library-book__text">
-				<h2 id={ "book-title-" + book.Book.ID } class="bibliographic-title"><a class="library-book__details" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) }>{ myBookDisplayTitle(book) }</a></h2>
-				if author := strings.TrimSpace(book.Book.Author); author != "" {
-					<span class="library-book__author">{ author }</span>
-				}
-				if lastRead := book.LastRead; lastRead != nil && book.ReadingBucket == domain.ReadingBucketStarted && !state.Group.Preparing() {
-					<span class="metadata library-book__last-read" data-last-read>read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, now) }</time></span>
+				<h2 id={ "book-title-" + book.Book.ID } class="bibliographic-title" { bookLanguageAttributes(language)... }><a class="library-book__details" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) }>{ myBookDisplayTitle(book) }</a></h2>
+				{{ author := strings.TrimSpace(book.Book.Author) }}
+				{{ showLanguage := showLanguageLabels && language != "" }}
+				{{ lastRead := book.LastRead }}
+				{{ showLastRead := lastRead != nil && book.ReadingBucket == domain.ReadingBucketStarted && !state.Group.Preparing() }}
+				if author != "" || showLanguage || showLastRead {
+					<p class="library-book__meta">
+						if author != "" {
+							<span class="library-book__author" { bookLanguageAttributes(language)... }>{ author }</span>
+						}
+						if showLanguage {
+							<span class="metadata library-book__language" data-book-language={ language }>· { englishLanguageName(language) }</span>
+						}
+						if showLastRead {
+							<span class="metadata library-book__last-read" data-last-read>{ myBookMetaReadSeparator(author != "", showLanguage) }read @readTime(*lastRead, now)</span>
+						}
+					</p>
 				}
 				@MyBookIdentityDetails(book)
 			</div>
@@ -220,6 +234,19 @@ templ MyBooksFilter(browse MyBooksBrowseState, outOfBand bool) {
 	</nav>
 }
 
+// MyBooksLanguageFilter is the language filter: All and every language with
+// Books, with their counts, as links that keep the search and status filter.
+// It is one segmented strip until six languages need wrapping chips. An
+// enhanced search swaps it out of band, so its links carry the new search.
+templ MyBooksLanguageFilter(browse MyBooksBrowseState, outOfBand bool) {
+	{{ chips := myBooksLanguageFilterChips(browse) }}
+	<nav id="reading-language-filter" class={ myBooksLanguageFilterClass(chips) } aria-label="Filter books by language" data-reading-language-filter { myBooksOutOfBandAttributes(outOfBand)... }>
+		for _, option := range browse.LanguageOptions {
+			<a class={ myBooksLanguageFilterOptionClass(chips) } href={ templ.SafeURL(myBooksLanguageFilterURL(browse, option.Language)) } data-language-filter={ myBooksLanguageFilterName(option.Language) } { myBooksSelectedAttributes(browse.LanguageFilter == option.Language)... }>{ option.Label }</a>
+		}
+	</nav>
+}
+
 templ MyBookIdentityDetails(book domain.MyBook) {
 	if edition := myBookEditionLabel(book); edition != "" {
 		<span class="library-book__edition">{ edition }</span>
@@ -267,6 +294,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 	{{ visible := myBooksBrowseBooks(browse, books) }}
 	{{ sections := myBooksSections(visible, browse) }}
 	if browse.OutOfBandFilter {
+		@MyBooksLanguageFilter(browse, true)
 		@MyBooksFilter(browse, true)
 	}
 	<section id="library-results" tabindex="-1" aria-label="Reading results" data-focus-id="library-results">
@@ -285,15 +313,25 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 		} else if browse.Total == 0 {
 			<p { myBooksResultAnnouncementAttributes()... }>
 				if browse.TextNoMatch {
-					No Books in { myBooksLanguageName(browse) } match “{ browse.Query }”.
+					if name := myBooksScopeLanguageName(browse); name != "" {
+						No Books in { name } match “{ browse.Query }”.
+					} else {
+						No Books match “{ browse.Query }”.
+					}
 					<a data-reading-enhanced data-focus-results="true" href={ templ.SafeURL(myBooksClearSearchURL(browse)) } hx-get={ myBooksClearSearchURL(browse) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false">Clear search</a>
-				} else if browse.Language != "" {
-					No Books in Reading in { myBooksLanguageName(browse) }. <a href="/catalogs">Find a Book in the Catalog</a>.
+				} else if name := myBooksScopeLanguageName(browse); name != "" {
+					No Books in Reading in { name }. <a href="/catalogs">Find a Book in the Catalog</a>.
+				} else {
+					No Books in Reading. <a href="/catalogs">Find a Book in the Catalog</a>.
 				}
 			</p>
 		} else if browse.Filter == myBooksFilterPreparing && myBooksListedCount(sections) == 0 {
 			<p { myBooksResultAnnouncementAttributes()... }>
-				No Books in { myBooksLanguageName(browse) } are being prepared.
+				if name := myBooksScopeLanguageName(browse); name != "" {
+					No Books in { name } are being prepared.
+				} else {
+					No Books in Reading are being prepared.
+				}
 				if browse.Query != "" {
 					<a data-reading-enhanced data-focus-results="true" href={ templ.SafeURL(myBooksClearSearchURL(browse)) }>Clear search</a>
 				}
@@ -309,7 +347,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 					if len(section.Books) > 0 {
 						<ul class="library-books" role="list">
 							for _, book := range section.Books {
-								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID])
+								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels)
 							}
 						</ul>
 					}
@@ -317,7 +355,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 						<h3 id={ section.ID + "-not-read-recently-heading" } class="library-section__subheading">Not read recently <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(section.NotReadRecently)) }</span></h3>
 						<ul class="library-books" role="list" aria-labelledby={ section.ID + "-not-read-recently-heading" }>
 							for _, book := range section.NotReadRecently {
-								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID])
+								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels)
 							}
 						</ul>
 					}
@@ -332,8 +370,8 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		if browse.Onboarding == nil {
 			<section class="library-masthead" aria-labelledby="library-page-title">
 				<h1 id="library-page-title">Reading</h1>
-				if browse.Language != "" {
-					<p class="library-language-context">{ myBooksLanguageName(browse) } collection</p>
+				if meta := myBooksMastheadMeta(browse); meta != "" {
+					<p class="library-language-context">{ meta }</p>
 				}
 			</section>
 		}
@@ -346,43 +384,42 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		if browse.Onboarding != nil {
 			@OnboardingChecklist(*browse.Onboarding)
 		}
-		// The empty Current reading state appears only when the language has
-		// Books but none is Started; a language with no Books keeps its own
-		// empty state, and the onboarding checklist takes the empty state's
-		// place.
-		if browse.Onboarding == nil && (browse.CurrentReading != nil || (browse.Language != "" && browse.ScopeTotal > 0)) {
-			@CurrentReadingSection(browse.CurrentReading, csrf, "", "", "")
+		// The empty Current reading state appears when the page has Books but
+		// none is Started; a page with no Books keeps its own empty state, and
+		// the onboarding checklist takes the empty state's place.
+		if browse.Onboarding == nil && (browse.CurrentReading != nil || browse.ScopeTotal > 0) {
+			@CurrentReadingSection(browse.CurrentReading, csrf, "", "", "", browse.ShowLanguageLabels)
 		}
-		if browse.Onboarding == nil && len(books) == 0 && (!browse.Enabled || (browse.AllCount == 0 && browse.Language != "")) {
+		if browse.Onboarding == nil {
+			@AlsoReadingCards(csrf, browse.AlsoReading, browse.ShowLanguageLabels)
+			@StartedSummaryRow(browse.Remaining, browse.Now)
+		}
+		if browse.Onboarding == nil && len(books) == 0 && (!browse.Enabled || browse.AllCount == 0) {
 			@EmptyStateWithIcon(EmptyIconBook, "Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
 				<a class="button" href="/catalogs">Browse the Catalog</a>
 			}
 		}
-		if browse.Enabled && browse.Language == "" {
-			if browse.AllCount == 0 {
-				if browse.Onboarding == nil {
-					@EmptyStateWithIcon(EmptyIconBook, "Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
-						<a class="button" href="/catalogs">Browse the Catalog</a>
-					}
-				}
-			} else {
-				@EmptyState("Choose a study language", "Choose a language in the shell before browsing its Books.") {}
-			}
-		} else if browse.Enabled && browse.AllCount > 0 {
+		if browse.Enabled && browse.AllCount > 0 {
 			@MyBooksAttention(csrf, browse)
 			@MyBooksUpdatesNotice(browse)
 			<div class="reading-books__head">
 				<h2 id="reading-books-heading" class="reading-books__heading">Your books</h2>
-				@MyBooksFilter(browse, false)
+				<div class="reading-books__filters">
+					@MyBooksLanguageFilter(browse, false)
+					@MyBooksFilter(browse, false)
+				</div>
 			</div>
 			<section class="library-finder" aria-label="Find books">
-				<form class="library-search" role="search" method="get" action={ templ.SafeURL(readingPath(browse.Language)) } hx-get={ readingPath(browse.Language) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false" data-reading-enhanced>
+				<form class="library-search" role="search" method="get" action={ templ.SafeURL(readingPath()) } hx-get={ readingPath() } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false" data-reading-enhanced>
 					// A GET submit replaces the action's query string with the form fields, so the active controls travel as hidden fields.
 					if browse.Filter != myBooksFilterAll {
 						<input type="hidden" name="filter" value={ string(browse.Filter) }/>
 					}
 					if browse.MostReadable {
 						<input type="hidden" name="sort" value="readable"/>
+					}
+					if browse.LanguageFilter != "" {
+						<input type="hidden" name="language" value={ browse.LanguageFilter }/>
 					}
 					<label class="sr-only" for="library-search-query">Search Reading</label>
 					<div class="library-search__controls">
@@ -399,7 +436,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 				<h2 id="acquired-books-heading">Books</h2>
 				<ul class="library-books" role="list">
 					for _, book := range books {
-						@MyBookRow(csrf, book, readingPath(browse.Language), browse.Now, browse.Jobs[book.Book.ID])
+						@MyBookRow(csrf, book, readingPath(), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels)
 					}
 				</ul>
 			</section>

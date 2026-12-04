@@ -41,25 +41,25 @@ func startGreekReading(t *testing.T, h Harness, vocabulary []domain.SnapshotIden
 	at := bookStatusObservedAt(t)
 	recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
 	recordReadingVisits(t, h, owner, device, kosyncDigest, at.Add(time.Hour))
-	current, err := h.Store().GetCurrentReading(owner, GreekLanguage)
+	current, err := h.Store().GetCurrentReadingAcrossLanguages(owner)
 	require.NoError(t, err)
 	return bookID, current
 }
 
 // greekScenarios are the Ancient Greek variants of the Current reading
-// lifecycle. Readings are scoped to their study language: Greek never shares
-// state with the modern-language scenarios or with Modern Greek.
+// lifecycle. The one Current reading spans every study language.
 func greekScenarios() []Scenario {
 	return []Scenario{{
-		Name: "a grc Device reading makes a Greek Book the grc reading only",
+		Name: "a grc Device reading becomes the one Current reading",
 		Run: func(t *testing.T, h Harness) {
 			bookID, reading := startGreekReading(t, h, greekVocabulary)
 			assert.Equal(t, bookID, reading.BookID)
 
-			// A Greek reading never appears in the modern-language study language.
-			modern, err := h.Store().GetCurrentReading(h.Seeds().Owner(), Language)
+			// Reading is cross-language, so the Greek reading is also the reading
+			// the modern-language scenarios see.
+			reading, err := h.Store().GetCurrentReadingAcrossLanguages(h.Seeds().Owner())
 			require.NoError(t, err)
-			assert.Empty(t, modern.BookID, "a grc reading does not become the de reading")
+			assert.Equal(t, bookID, reading.BookID)
 		},
 	}, {
 		Name: "a grc Finished Book is Read and loses the hero",
@@ -72,12 +72,12 @@ func greekScenarios() []Scenario {
 			recordBookStatuses(t, h, owner, device, bookStatusBatchOf(otherKosyncDigest, completeBookStatus("2026-01-16", finished, false)), finished)
 
 			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, bookID).WorkflowBucket())
-			current, err := h.Store().GetCurrentReading(owner, GreekLanguage)
+			current, err := h.Store().GetCurrentReadingAcrossLanguages(owner)
 			require.NoError(t, err)
 			assert.Empty(t, current.BookID)
 		},
 	}, {
-		Name: "grc and el readings are independent",
+		Name: "a later reading in another language becomes the one Current reading",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			greekBook, _ := startGreekReading(t, h, greekVocabulary)
@@ -88,12 +88,10 @@ func greekScenarios() []Scenario {
 			recordBookStatuses(t, h, owner, elDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, "2026-01-17", at, false)), at)
 			recordReadingVisits(t, h, owner, elDevice, otherKosyncDigest, at.Add(time.Hour))
 
-			greekReading, err := h.Store().GetCurrentReading(owner, GreekLanguage)
+			current, err := h.Store().GetCurrentReadingAcrossLanguages(owner)
 			require.NoError(t, err)
-			assert.Equal(t, greekBook, greekReading.BookID)
-			elReading, err := h.Store().GetCurrentReading(owner, "el")
-			require.NoError(t, err)
-			assert.Equal(t, elBook, elReading.BookID, "each language keeps its own Current reading")
+			assert.Equal(t, elBook, current.BookID, "the later reading is the one Current reading")
+			assert.NotEmpty(t, greekBook)
 		},
 	}}
 }

@@ -79,7 +79,7 @@ func TestReadingListEntriesShowTheWholePercentWhenThereIsADevicePosition(t *test
 
 	// A Read entry shows it too.
 	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID))
-	read := getAs(t, s.h, "/de/reading?history=read", s.aliceCookies).Body.String()
+	read := getAs(t, s.h, "/reading?history=read", s.aliceCookies).Body.String()
 	assert.Contains(t, read, `data-reading-position="43"`)
 }
 

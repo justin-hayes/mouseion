@@ -26,18 +26,21 @@ The product behavior is defined primarily by:
 
 ## Where a language shows
 
-Reading, Study, Corpus, Concordance and Sentence study are per-language pages at
-`/{language}/reading`, `/{language}/study`, `/{language}/corpus` and below (for
-example `/de/reading`). The unprefixed address redirects to the same page under
-the learner's last study language; a learner with no study language sees the
-Reading empty state, which says how to begin, and every other unprefixed
-per-language page redirects to it. `/study` (without a language) is the Study
-overview of every language. The header's language switcher
-(`GET /study-language?lang=…`) goes to the same kind of page in the chosen
-language. The Catalog, a Book's own pages, Activity and Devices have no active
-study language. The retired `/known-vocab`, `/vocabulary/import` and import
-status routes no longer exist; the `/{language}/vocabulary` addresses redirect
-to Corpus.
+Reading is one page at `/reading` across every study language, with `?language=`
+narrowing its book sections and their counts; its retired `/{language}/reading`
+and `/{language}/library` addresses redirect there permanently. Study, Corpus,
+Concordance and Sentence study stay per-language pages at `/{language}/study`,
+`/{language}/corpus` and below (for example `/de/study`); their unprefixed
+address redirects to the same page under the learner's last study language, and
+`/study` (without a language) is the Study overview of every language. A learner
+with no study language sees the Reading empty state, which says how to begin,
+and every other unprefixed per-language page redirects to it. The header's
+language switcher (`GET /study-language?lang=…`) goes to the same kind of page
+in the chosen language. Reading has no active study language, so the switcher is
+not shown there; the Catalog, a Book's own pages, Activity and Devices have none
+either. The retired `/known-vocab`, `/vocabulary/import` and import status
+routes no longer exist; the `/{language}/vocabulary` addresses redirect to
+Corpus.
 
 ## Study-language model
 

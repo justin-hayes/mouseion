@@ -1,6 +1,6 @@
 package webapp
 
-templ CurrentReadingSection(currentReading *readingBookView, csrf string, message, sectionError, focusBookID string) {
+templ CurrentReadingSection(currentReading *readingBookView, csrf string, message, sectionError, focusBookID string, showLanguageLabels bool) {
 	<section id="primary-goal-section" tabindex="-1" class="journey-goal" data-focus-id={ currentReadingSectionFocusID(focusBookID) } { currentReadingSectionLabel(currentReading)... }>
 		if message != "" {
 			<p id="goal-section-status" class="journey-status" role="status" aria-live="polite" aria-atomic="true">{ message }</p>
@@ -11,7 +11,7 @@ templ CurrentReadingSection(currentReading *readingBookView, csrf string, messag
 		if currentReading == nil {
 			@EmptyStateWithIcon(EmptyIconBook, "No current Book yet", "Read a Book in Reading on your Device to make it the Current reading.")
 		} else {
-			@CurrentReadingHero(*currentReading, csrf)
+			@CurrentReadingHero(*currentReading, csrf, showLanguageLabels)
 		}
 	</section>
 }

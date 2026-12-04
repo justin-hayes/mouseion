@@ -122,7 +122,7 @@ func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.MyBookBucketRead, finishedDetail.WorkflowBucket(), "the completion makes the Book Read")
 
-	assert.Empty(t, projectionCurrentBook(t, ctx, store, owner.ID, "de"), "the retired role seeds no projected reading")
+	assert.Empty(t, projectionCurrentBook(t, ctx, store, owner.ID), "the retired role seeds no projected reading")
 	var historyRows int
 	var historyBookID string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*), max(book_id::text) FROM reading_history WHERE owner_id=$1 AND language='it'`, owner.ID).Scan(&historyRows, &historyBookID))

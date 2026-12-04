@@ -16,7 +16,7 @@ func TestStudyReadingBooksTakesOnlyItsLanguage(t *testing.T) {
 			{BookID: "it-started", Language: "it", Bucket: domain.ReadingBucketStarted},
 			{BookID: "de-read", Language: "de", Bucket: domain.ReadingBucketRead},
 		},
-		Current: []domain.CurrentReadingProjection{{Language: "it", BookID: "it-started"}},
+		CurrentAcrossLanguages: &domain.CurrentReadingProjection{Language: "it", BookID: "it-started"},
 	}
 
 	started, current := studyReadingBooks(projection, "de")
@@ -24,4 +24,18 @@ func TestStudyReadingBooksTakesOnlyItsLanguage(t *testing.T) {
 	assert.Equal(t, []studyStartedBook{{BookID: "de-started", LastRead: &lastRead}}, started,
 		"only the language's Started Books contribute, with the Last read that breaks a tier-3 tie")
 	assert.Empty(t, current, "a Current reading in another language leaves this language's order unchanged")
+}
+
+func TestStudyReadingBooksTakesTheCurrentReadingInItsLanguage(t *testing.T) {
+	projection := domain.ReadingProjection{
+		Books: []domain.BookReadingBucket{
+			{BookID: "de-current", Language: "de", Bucket: domain.ReadingBucketStarted},
+			{BookID: "de-other", Language: "de", Bucket: domain.ReadingBucketStarted},
+		},
+		CurrentAcrossLanguages: &domain.CurrentReadingProjection{Language: "de", BookID: "de-current"},
+	}
+
+	_, current := studyReadingBooks(projection, "de")
+
+	assert.Equal(t, "de-current", current, "the one Current reading orders its own language")
 }

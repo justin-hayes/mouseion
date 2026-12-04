@@ -62,7 +62,7 @@ func TestClassicalCatalogFixtureJourney(t *testing.T) {
 		"Iliad, Book 1",
 		"Iliad, Book 2",
 		"Iliad, Book 3",
-		`<span class="library-book__author">Homer</span>`,
+		`<span class="library-book__author" lang="grc">Homer</span>`,
 	} {
 		assert.Contains(t, library.Body.String(), want)
 	}
@@ -70,7 +70,7 @@ func TestClassicalCatalogFixtureJourney(t *testing.T) {
 
 	// Add already put the Books in To Read, so Reading lists them without
 	// another move.
-	toRead := catalogPage(t, h, cookies, "/grc/reading?disposition=to_read")
+	toRead := catalogPage(t, h, cookies, "/reading?disposition=to_read&language=grc")
 	require.Equal(t, http.StatusOK, toRead.Code)
 	for _, want := range []string{
 		"Iliad, Book 1",

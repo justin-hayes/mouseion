@@ -15,7 +15,7 @@ async function signIn(page: Page) {
 test.describe('Re-analysis failure on a To Read Book', () => {
   test('Reading shows the re-analysis failure with Retry analysis', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
 
     // A failed re-analysis is a Retry, listed under Needs your attention.
     const row = page.locator('#reading-attention #book-row-fixture-reanalysis-failed');

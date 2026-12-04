@@ -44,10 +44,10 @@ type shellParent struct {
 
 func (shellParent) isShellOption() {}
 
-// shellParentReading is the parent of a sub-page whose logical parent is
-// Reading in the learner's last study language.
-func shellParentReading(ctx context.Context) shellParent {
-	return shellParent{Href: shellNavigationPath(ctx, pageKindReading), Label: "Reading"}
+// shellParentReading is the parent of a sub-page whose logical parent is the
+// one Reading page.
+func shellParentReading(context.Context) shellParent {
+	return shellParent{Href: readingPath(), Label: "Reading"}
 }
 
 // selectedShellStyle is the first shellStyle among the options.

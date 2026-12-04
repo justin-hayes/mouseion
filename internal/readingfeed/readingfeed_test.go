@@ -37,10 +37,19 @@ func TestReadingFeedLabelsNameEachBucket(t *testing.T) {
 }
 
 func TestReadingFeedLabelsNameTheCurrentReading(t *testing.T) {
-	projection := projectionWith(domain.ReadingBucketStarted)
-	projection.Current = []domain.CurrentReadingProjection{{Language: "de", BookID: "book"}}
+	// One Current reading across languages is named "Currently reading"; every
+	// other Started Book keeps its bucket label.
+	projection := domain.ReadingProjection{
+		Books: []domain.BookReadingBucket{
+			{BookID: "german", Bucket: domain.ReadingBucketStarted},
+			{BookID: "italian", Bucket: domain.ReadingBucketStarted},
+		},
+		CurrentAcrossLanguages: &domain.CurrentReadingProjection{Language: "it", BookID: "italian"},
+	}
 
-	require.Equal(t, "Currently reading", readingFeedLabels(projection)["book"])
+	labels := readingFeedLabels(projection)
+	require.Equal(t, "Currently reading", labels["italian"])
+	require.Equal(t, "Started", labels["german"])
 }
 
 func TestLabelledFeedBooksSkipBooksAbsentFromTheProjection(t *testing.T) {

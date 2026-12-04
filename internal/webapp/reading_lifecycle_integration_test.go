@@ -68,7 +68,7 @@ func (s *readingLifecycleHarness) post(path string) *httptest.ResponseRecorder {
 // current reads the projection's Current reading, which the hero presents.
 func (s *readingLifecycleHarness) current() domain.CurrentReading {
 	s.t.Helper()
-	current, err := s.store.GetCurrentReading(s.ctx, s.owner.ID, "de")
+	current, err := s.store.GetCurrentReadingAcrossLanguages(s.ctx, s.owner.ID)
 	require.NoError(s.t, err)
 	return current
 }
@@ -137,14 +137,14 @@ func TestReadingHeroFollowsTheProjection(t *testing.T) {
 	s := newReadingLifecycleHarness(t)
 	first := s.toReadBook("first")
 
-	page := perform(t, s.h, http.MethodGet, "/de/reading", nil, s.cookies)
+	page := perform(t, s.h, http.MethodGet, "/reading", nil, s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	assert.NotContains(t, page.Body.String(), `class="current-hero"`, "no Current reading, no hero")
 
 	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, first.ID)
-	page = perform(t, s.h, http.MethodGet, "/de/reading", nil, s.cookies)
+	page = perform(t, s.h, http.MethodGet, "/reading", nil, s.cookies)
 	body := page.Body.String()
-	assert.Contains(t, body, `class="current-hero__title"><a href="`+bookDetailURL(first.ID)+`">Projection first</a>`)
+	assert.Contains(t, body, `class="current-hero__title" lang="de"><a href="`+bookDetailURL(first.ID)+`">Projection first</a>`)
 	assert.Contains(t, body, "Book details</a>")
 	assert.NotContains(t, body, "current-hero__status", "an analysed Book needs no action")
 }

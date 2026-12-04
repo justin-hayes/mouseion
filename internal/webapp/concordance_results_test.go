@@ -402,11 +402,11 @@ type concordanceFailStore struct {
 	concordanceErr    error
 }
 
-func (s concordanceFailStore) GetCurrentReading(ctx context.Context, owner, language string) (domain.CurrentReading, error) {
+func (s concordanceFailStore) GetCurrentReadingAcrossLanguages(ctx context.Context, owner string) (domain.CurrentReading, error) {
 	if s.currentReadingErr != nil {
 		return domain.CurrentReading{}, s.currentReadingErr
 	}
-	return s.Store.GetCurrentReading(ctx, owner, language)
+	return s.Store.GetCurrentReadingAcrossLanguages(ctx, owner)
 }
 
 func (s concordanceFailStore) ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error) {
@@ -604,6 +604,46 @@ func TestConcordanceHandlerReportsReadFailures(t *testing.T) {
 			assert.Equal(t, tc.wantCode, response.Code)
 		})
 	}
+}
+
+// TestConcordancePriorityUsesTheOneCurrentReadingInItsOwnLanguage holds ADR
+// 0155 §2 and §5: a fresh lookup prefers the cross-language Current reading only
+// when it is in the Corpus page's language; another language captures the
+// explicit absence.
+func TestConcordancePriorityUsesTheOneCurrentReadingInItsOwnLanguage(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, store := readingFixtureSession(t)
+	current, err := store.GetCurrentReadingAcrossLanguages(t.Context(), fixtures.OwnerID)
+	require.NoError(t, err)
+	require.True(t, current.IsActive(), "the fixture learner has a cross-language Current reading")
+	require.Equal(t, "de", current.Language)
+
+	get := func(t *testing.T, path string) *httptest.ResponseRecorder {
+		t.Helper()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		for _, cookie := range cookies {
+			request.AddCookie(cookie)
+		}
+		response := httptest.NewRecorder()
+		h.ServeHTTP(response, request)
+		return response
+	}
+
+	t.Run("in the Current reading's language it is preferred", func(t *testing.T) {
+		response := get(t, "/de/corpus/concordance?"+url.Values{"term": {"haus"}}.Encode())
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Results begin with Der lange Weg nach Hause, the Book you were reading when you looked this up.")
+		assert.Contains(t, body, "priority="+current.BookID)
+	})
+
+	t.Run("in another language the lookup prefers none", func(t *testing.T) {
+		response := get(t, "/it/corpus/concordance?"+url.Values{"term": {"haus"}}.Encode())
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "No Book was being read when you looked this up, so Books are ordered by title.")
+		assert.Contains(t, body, "priority="+domain.ConcordancePriorityNone)
+	})
 }
 
 // TestConcordanceWithholdsStudyForSpeakerLabelSentences holds ADR 0103's Study

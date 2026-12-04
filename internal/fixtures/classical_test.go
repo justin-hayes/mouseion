@@ -120,9 +120,9 @@ func TestFixtureRemoveCurrentReadingAndUnknownBook(t *testing.T) {
 	require.NoError(t, store.RemoveBookFromMyBooks(ctx, OwnerID, BookID))
 	_, err := store.GetBookDetail(ctx, OwnerID, BookID)
 	require.ErrorIs(t, err, domain.ErrNotFound, "the Current reading leaves My Books")
-	current, err := store.GetCurrentReading(ctx, OwnerID, "de")
+	current, err := store.GetCurrentReadingAcrossLanguages(ctx, OwnerID)
 	require.NoError(t, err)
-	require.Equal(t, routeMatchBookID, current.BookID, "the most recently reported Started Book stands in")
+	require.Equal(t, ItalianGoalBookID, current.BookID, "the Italian qualifying reading stands in")
 
 	err = store.RemoveBookFromMyBooks(ctx, OwnerID, "not-a-book")
 	require.ErrorIs(t, err, domain.ErrNotFound)

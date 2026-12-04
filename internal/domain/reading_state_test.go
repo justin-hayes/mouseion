@@ -216,7 +216,7 @@ func TestProjectReadingStateBuckets(t *testing.T) {
 			projection := ProjectReadingState(tt.facts)
 			require.Len(t, projection.Books, 1)
 			require.Equal(t, tt.want, projection.Books[0].Bucket)
-			require.Empty(t, projection.Current)
+			require.Nil(t, projection.CurrentAcrossLanguages)
 		})
 	}
 }
@@ -244,28 +244,28 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 	tests := []struct {
 		name  string
 		books []BookReadingFacts
-		want  []CurrentReadingProjection
+		want  *CurrentReadingProjection
 	}{
 		{
 			"five minutes exactly makes a Book current",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10", visit("2026-01-10", 12, 0, 5*time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-10"},
 		},
 		{
 			"just under five minutes stands in as the Current reading",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10", visit("2026-01-10", 12, 0, 5*time.Minute-time.Second)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-10"},
 		},
 		{
 			"a Started Book with no Page visit is current from its report when nothing is read",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10"),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-10"},
 		},
 		{
 			"a later qualifying day wins in one language",
@@ -276,7 +276,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				startedBook("b", "de", "2026-01-01",
 					visit("2026-01-06", 12, 0, 10*time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-06"}},
+			&CurrentReadingProjection{Language: "de", BookID: "b", ReadingSince: "2026-01-06"},
 		},
 		{
 			"a qualifying Book beats a more recently read stand-in",
@@ -284,7 +284,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, 5*time.Minute)),
 				startedBook("b", "de", "2026-01-01", visit("2026-01-06", 12, 0, time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 		},
 		{
 			"the most recently read stand-in is current",
@@ -292,7 +292,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
 				startedBook("b", "de", "2026-01-01", visit("2026-01-06", 12, 0, time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-06"}},
+			&CurrentReadingProjection{Language: "de", BookID: "b", ReadingSince: "2026-01-06"},
 		},
 		{
 			"a stand-in gives way once another Book qualifies",
@@ -300,7 +300,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				startedBook("a", "de", "2026-01-01", visit("2026-01-06", 12, 0, time.Minute)),
 				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 12, 0, 5*time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-05"}},
+			&CurrentReadingProjection{Language: "de", BookID: "b", ReadingSince: "2026-01-05"},
 		},
 		{
 			"Reading since of a stand-in is the run's first Reading day",
@@ -309,7 +309,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					visit("2026-01-11", 12, 0, time.Minute),
 					visit("2026-01-12", 12, 0, time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-11"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-11"},
 		},
 		{
 			"a stand-in does not count visits before the run",
@@ -328,14 +328,14 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					visit("2026-01-11", 12, 0, time.Minute),
 				}),
 			}},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-11"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-11"},
 		},
 		{
 			"a visit before the run leaves the report to set Reading since",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10", visit("2026-01-09", 12, 0, time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-10"},
 		},
 		{
 			"the latest Page visit end wins among stand-ins",
@@ -343,7 +343,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
 				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 13, 0, time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-05"}},
+			&CurrentReadingProjection{Language: "de", BookID: "b", ReadingSince: "2026-01-05"},
 		},
 		{
 			"a stand-in tie falls to the Book identifier whatever the fact order",
@@ -351,7 +351,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
 				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 		},
 		{
 			"a briefly read Book beats a more recently reported unread one",
@@ -359,7 +359,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				startedBook("a", "de", "2026-01-05", visit("2026-01-05", 12, 0, time.Minute)),
 				startedBook("b", "de", "2026-01-06"),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 		},
 		{
 			"among unread Books the latest report wins",
@@ -367,7 +367,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				startedBook("a", "de", "2026-01-05"),
 				startedBook("b", "de", "2026-01-06"),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-06"}},
+			&CurrentReadingProjection{Language: "de", BookID: "b", ReadingSince: "2026-01-06"},
 		},
 		{
 			"an unread Book's Reading since is its run-starting report's status date",
@@ -378,7 +378,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading, StatusDate: "2026-01-08", ObservedAt: at("2026-01-08", 12, 0)},
 				},
 			}},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 		},
 		{
 			"an unread Book ranks by its run-starting report, not a later one",
@@ -392,7 +392,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				},
 				startedBook("b", "de", "2026-01-06"),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-06"}},
+			&CurrentReadingProjection{Language: "de", BookID: "b", ReadingSince: "2026-01-06"},
 		},
 		{
 			"an unread Book tie falls to the Book identifier whatever the fact order",
@@ -400,7 +400,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				startedBook("b", "de", "2026-01-05"),
 				startedBook("a", "de", "2026-01-05"),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 		},
 		{
 			"a skipped opening does not start an unread Book's run",
@@ -412,7 +412,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					{Digest: "digest-a", DeviceID: "device-b", Status: BookStatusReading, StatusDate: "2026-01-03", ObservedAt: at("2026-01-03", 12, 0)},
 				},
 			}},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-03"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-03"},
 		},
 		{
 			"a day that does not qualify does not beat an earlier one",
@@ -421,7 +421,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					visit("2026-01-05", 12, 0, 10*time.Minute),
 					visit("2026-01-10", 12, 0, 5*time.Minute-time.Second)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 		},
 		{
 			"a tie on the same day goes to the larger Reading time",
@@ -429,7 +429,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, 10*time.Minute)),
 				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 9, 0, 20*time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-05"}},
+			&CurrentReadingProjection{Language: "de", BookID: "b", ReadingSince: "2026-01-05"},
 		},
 		{
 			"a tie on day and time goes to the latest visit end",
@@ -439,29 +439,23 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					visit("2026-01-05", 11, 0, 5*time.Minute)),
 				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 9, 0, 10*time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 		},
 		{
-			"each language has its own Current reading",
+			"the later qualifying day is the one Current reading across languages",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, 10*time.Minute)),
 				startedBook("b", "it", "2026-01-01", visit("2026-01-06", 12, 0, 10*time.Minute)),
 			},
-			[]CurrentReadingProjection{
-				{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
-				{Language: "it", BookID: "b", ReadingSince: "2026-01-06"},
-			},
+			&CurrentReadingProjection{Language: "it", BookID: "b", ReadingSince: "2026-01-06"},
 		},
 		{
-			"a reported unread Book is current in its own language only",
+			"a qualifying Book beats a reported unread Book in another language",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-05"),
 				startedBook("b", "it", "2026-01-06", visit("2026-01-07", 12, 0, 10*time.Minute)),
 			},
-			[]CurrentReadingProjection{
-				{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
-				{Language: "it", BookID: "b", ReadingSince: "2026-01-07"},
-			},
+			&CurrentReadingProjection{Language: "it", BookID: "b", ReadingSince: "2026-01-07"},
 		},
 		{
 			"Reading since counts only the current run",
@@ -481,7 +475,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					visit("2026-01-12", 12, 0, 10*time.Minute),
 				}),
 			}},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-10"},
 		},
 		{
 			"a skipped opening does not start the run",
@@ -497,7 +491,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					visit("2026-01-03", 12, 0, 10*time.Minute),
 				}),
 			}},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-03"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-03"},
 		},
 		{
 			"visits from two digests count on one Reading day",
@@ -506,7 +500,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					PageVisit{Digest: "digest-1", Start: at("2026-01-05", 12, 0), Duration: 3 * 60},
 					PageVisit{Digest: "digest-2", Start: at("2026-01-05", 13, 0), Duration: 2 * 60}),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 		},
 		{
 			"Reading since resets after a Finished status",
@@ -522,21 +516,21 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 					visit("2026-01-12", 12, 0, 10*time.Minute),
 				}),
 			}},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-10"},
 		},
 		{
 			"a visit after midnight on the status date counts",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10", visit("2026-01-10", 1, 0, 10*time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-09"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-09"},
 		},
 		{
 			"a visit before midnight the day before does not make a stand-in",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10", visit("2026-01-09", 23, 50, 10*time.Minute)),
 			},
-			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-10"},
 		},
 		{
 			"a Classical Book is never current",
@@ -548,20 +542,106 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				}},
 				Spans: SummarizeReadingDays([]PageVisit{visit("2026-01-05", 12, 0, 30*time.Minute)}),
 			}},
-			[]CurrentReadingProjection{},
+			nil,
 		},
 		{
 			"a Started Book without a language is never current",
 			[]BookReadingFacts{
 				startedBook("a", "", "2026-01-01", visit("2026-01-05", 12, 0, 10*time.Minute)),
 			},
-			[]CurrentReadingProjection{},
+			nil,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			projection := ProjectReadingState(ReadingFacts{Books: tt.books})
-			require.Equal(t, tt.want, projection.Current)
+			require.Equal(t, tt.want, projection.CurrentAcrossLanguages)
+		})
+	}
+}
+
+func TestProjectReadingStateCurrentAcrossLanguages(t *testing.T) {
+	at := func(date string, hour, minute int) time.Time {
+		day, err := time.ParseInLocation(time.DateOnly, date, studyLocation)
+		require.NoError(t, err)
+		return day.Add(time.Duration(hour)*time.Hour + time.Duration(minute)*time.Minute)
+	}
+	visit := func(date string, hour, minute int, duration time.Duration) PageVisit {
+		return PageVisit{Digest: "digest", Start: at(date, hour, minute), Duration: int(duration / time.Second)}
+	}
+	startedBook := func(id, language, runDay string, visits ...PageVisit) BookReadingFacts {
+		return BookReadingFacts{
+			BookID:   id,
+			Language: language,
+			StatusReports: []BookStatusReport{{
+				Digest: "digest-" + id, DeviceID: "device-" + id, Status: BookStatusReading,
+				StatusDate: runDay, ObservedAt: at(runDay, 12, 0),
+			}},
+			Spans: SummarizeReadingDays(visits),
+		}
+	}
+	tests := []struct {
+		name  string
+		books []BookReadingFacts
+		want  *CurrentReadingProjection
+	}{
+		{
+			"no Started Book has no cross-language Current reading",
+			nil,
+			nil,
+		},
+		{
+			"a tier-1 Book in one language beats a later tier-2 Book in another",
+			[]BookReadingFacts{
+				startedBook("de", "de", "2026-01-01", visit("2026-01-05", 12, 0, 5*time.Minute)),
+				startedBook("it", "it", "2026-01-01", visit("2026-01-06", 12, 0, time.Minute)),
+			},
+			&CurrentReadingProjection{Language: "de", BookID: "de", ReadingSince: "2026-01-05"},
+		},
+		{
+			"the later tier-1 day wins across languages",
+			[]BookReadingFacts{
+				startedBook("de", "de", "2026-01-01", visit("2026-01-05", 12, 0, 5*time.Minute)),
+				startedBook("it", "it", "2026-01-01", visit("2026-01-06", 12, 0, 5*time.Minute)),
+			},
+			&CurrentReadingProjection{Language: "it", BookID: "it", ReadingSince: "2026-01-06"},
+		},
+		{
+			"the latest stand-in wins across languages",
+			[]BookReadingFacts{
+				startedBook("de", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
+				startedBook("it", "it", "2026-01-01", visit("2026-01-06", 12, 0, time.Minute)),
+			},
+			&CurrentReadingProjection{Language: "it", BookID: "it", ReadingSince: "2026-01-06"},
+		},
+		{
+			"the latest report wins across languages",
+			[]BookReadingFacts{
+				startedBook("de", "de", "2026-01-05"),
+				startedBook("it", "it", "2026-01-06"),
+			},
+			&CurrentReadingProjection{Language: "it", BookID: "it", ReadingSince: "2026-01-06"},
+		},
+		{
+			"a cross-language tie falls to the Book identifier",
+			[]BookReadingFacts{
+				startedBook("it", "it", "2026-01-05"),
+				startedBook("de", "de", "2026-01-05"),
+			},
+			&CurrentReadingProjection{Language: "de", BookID: "de", ReadingSince: "2026-01-05"},
+		},
+		{
+			"a Started Book without a language is never current",
+			[]BookReadingFacts{
+				startedBook("a", "", "2026-01-01", visit("2026-01-05", 12, 0, 10*time.Minute)),
+			},
+			nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			projection := ProjectReadingState(ReadingFacts{Books: tt.books})
+			require.Equal(t, tt.want, projection.CurrentAcrossLanguages)
 		})
 	}
 }

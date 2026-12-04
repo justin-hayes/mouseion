@@ -19,12 +19,13 @@ naming its study language — aligns the surfaces with the artifacts.
 ## Goal
 
 Make the study language part of the address of every per-language page
-(`/de/reading`, `/grc/study`): a shell-level switcher that navigates between
-languages; per-language Reading browse and search; per-language current reading
-and Corpus. Remove the "All languages" default and
-per-screen language pickers. Books without a chosen language are not listed in
-Reading; their Catalog entries remain available for a later Add after the
-language is fixed.
+(`/de/study`, `/grc/corpus`): a shell-level switcher that navigates between
+languages, and per-language Study and Corpus. Reading is the one exception: it
+has one page at `/reading` across every study language, with `?language=`
+narrowing its book sections and their counts, and the retired per-language
+Reading addresses redirect there (ADR 0155). Books without a chosen language
+are not listed in Reading; their Catalog entries remain available for a later
+Add after the language is fixed.
 
 ## Scope
 
@@ -54,8 +55,10 @@ Learner-facing labels use **Language** and the language's English name, never
   filters, lemma, sentence, return state) dropped.
 - Viewing a per-language page records its language as the **Last study
   language**, which only chooses where an address without a language leads
-  (`/reading` redirects to `/de/reading`, and the navigation links use it). It
-  is recorded only once the page renders: a refused request does not change it.
+  (`/study` opens the Study overview; the per-language Study and Corpus
+  addresses, and the navigation links, use it). Reading has no language and
+  neither sets nor follows it; `/` leads to Reading. It is recorded only once
+  the page renders: a refused request does not change it.
   It defaults deterministically: the sole study language when unambiguous;
   otherwise the language of the most recently activated chosen-language Book.
   It resets lazily when it leaves the derived set.
@@ -65,15 +68,17 @@ Learner-facing labels use **Language** and the language's English name, never
   non-canonical prefix (`DE`, `de-DE`, `de_DE`) redirects to the canonical code,
   keeping path and query.
 
-### Reading (`/{language}/reading`)
+### Reading (`/reading`)
 
-- Browse, paging, and search are scoped to the active language. The "All
-  languages" pill and per-row language tags are removed; a section heading names
-  the language.
-- Reading is the Current reading hero, a "Needs your attention" block and the
+- Reading is one page across every study language (ADR 0155). The retired
+  `/{language}/reading` and `/{language}/library` addresses redirect to it
+  permanently, the language becoming the `?language=` filter; `/reading/switch`
+  redirects to Reading.
+- Reading is the Current reading hero, a "Needs your attention" block and every
   language's Books grouped by state; each entry shows its status, its Reading
-  position and its coverage or evidence. The retired Language view panel does
-  not render.
+  position and its coverage or evidence. The "All languages" default is gone
+  as an address scheme; the language filter (All plus one option per language
+  with a Book) narrows the book sections and their counts only.
 - A Book without a chosen language is not listed in Reading, but one with
   reading history keeps its membership and is reported by the backfill (see
   [Collection Browsing](collection-browsing.md#upgrading-existing-accounts)).
@@ -85,8 +90,8 @@ Learner-facing labels use **Language** and the language's English name, never
 
 - Shows the active language's Today, New-word batches and Fluency. The address
   without a language, `/study`, is the Study overview of every study language.
-- Current reading is independent per language and is pinned on that language's Reading; completion in one language does
-  not affect current reading or history in another.
+- Current reading is one across every study language and is pinned on Reading;
+  completion in one language does not create another Current reading.
 
 ### Corpus (`/{language}/corpus`)
 
@@ -109,10 +114,9 @@ Learner-facing labels use **Language** and the language's English name, never
 - Language wins over stale commitment, evidence, or return restoration. References
   stay owner/language validated and grant no authorization.
 - A Book's Reading state is a projection (ADR 0153), so a Book whose language
-  changes appears under its new language's Reading and no completion is
-  recorded; the old language's Current reading is its Started Book with the most
-  recent qualifying Reading day, or none. Missing or stale analysis alone never
-  changes a Book's state.
+  changes appears under its new language in Reading and no completion is
+  recorded; the one cross-language Current reading follows the Book when it
+  still leads. Missing or stale analysis alone never changes a Book's state.
 - Native cached Back may show stale content without a request; safety is enforced
   on every subsequent request. No polling or Back interception is required.
 
@@ -133,17 +137,17 @@ Learner-facing labels use **Language** and the language's English name, never
 - Cross-language browse, search, or a global "All languages" default.
 - A remediation flow for no-language Books (fixing happens in Calibre).
 - Auto-switching the mode on navigation or sync.
-- Persisted per-language inventory beyond the active selection and current
-  reading state.
+- Persisted per-language inventory beyond the active selection.
 
 ## Acceptance criteria
 
 - The Last study language persists across requests and restores after sign-in.
-- Every language-scoped surface reflects the active language without a per-page
-  picker.
-- Browse and search never return Books outside the active language.
-- Current reading and Reading scope follow the active language; switching
-  languages does not change another language's current Book or Read history.
+- Every per-language surface (Study, Corpus, Concordance, Sentence study)
+  reflects its address's language without a per-page picker; Reading has none.
+- Reading's language filter and search narrow the book sections and their
+  counts only, while Needs your attention and Updates stay cross-language.
+- The one Current reading spans every language; switching a per-language page
+  never changes Reading's Current reading or Read history.
 - A Book without a chosen language is never listed in Reading; it becomes a
   study-language Book only after the learner adds it with a language.
 - The switcher is keyboard-accessible and server-rendered before progressive

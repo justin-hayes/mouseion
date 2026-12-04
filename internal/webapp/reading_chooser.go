@@ -11,8 +11,8 @@ import (
 
 // vocabularyCountsUpdatingDescription explains why a Book shows no coverage
 // while its effective vocabulary counts are rebuilt.
-// redirectMyBooksFeedback sends a retired Reading address to Reading in the
-// request's study language, keeping the message or error it carried.
+// redirectMyBooksFeedback sends a retired Reading address to the one Reading
+// page, keeping the message or error it carried.
 func redirectMyBooksFeedback(w http.ResponseWriter, r *http.Request, query url.Values) {
 	feedback := url.Values{}
 	for _, key := range []string{"message", "error"} {

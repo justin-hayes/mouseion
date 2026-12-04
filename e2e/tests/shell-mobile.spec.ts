@@ -9,7 +9,7 @@ test.describe.configure({ mode: 'serial' });
 const isCompact = () => test.info().project.name.includes('compact');
 
 const mainPages = [
-  '/de/reading',
+  '/reading',
   '/books/fixture-book',
   // /study and /de/study are the Study focus layout (the New-word offer), which
   // has no tab bar.
@@ -23,9 +23,9 @@ const mainPages = [
 ];
 
 const subPages = [
-  { path: '/books/fixture-book', parent: /^\/de\/reading/ },
-  { path: '/activity', parent: /^\/de\/reading$/ },
-  { path: '/devices', parent: /^\/de\/reading$/ },
+  { path: '/books/fixture-book', parent: /^\/reading/ },
+  { path: '/activity', parent: /^\/reading$/ },
+  { path: '/devices', parent: /^\/reading$/ },
 ];
 
 async function expectNoPageOverflow(page: Page, label: string) {
@@ -91,7 +91,7 @@ test('the current tab follows the page, and sub-pages keep Reading or none curre
   test.skip(!isCompact(), 'The tab bar is a compact layout.');
   await signIn(page);
   for (const [path, current] of [
-    ['/de/reading', 'Reading'],
+    ['/reading', 'Reading'],
     ['/books/fixture-book', 'Reading'],
     ['/study', 'Study'],
     ['/de/study/reports', 'Study'],
@@ -117,7 +117,7 @@ test('the current tab follows the page, and sub-pages keep Reading or none curre
 test('the keyboard reaches the header, then the tabs, then the tools, then the page', async ({ page }) => {
   test.skip(!isCompact(), 'The tab bar is a compact layout.');
   await signIn(page);
-  await page.goto('/de/reading');
+  await page.goto('/reading');
   await page.locator('body').focus();
   const order: string[] = [];
   for (let step = 0; step < 9; step += 1) {
@@ -130,9 +130,8 @@ test('the keyboard reaches the header, then the tabs, then the tools, then the p
   expect(order[0]).toBe('Skip to main content');
   expect(order[1]).toMatch(/^Mouseion/);
   expect(order.slice(2, 6)).toEqual(['Reading', 'Study', 'Corpus', 'Catalog']);
-  expect(order[6]).toMatch(/German/);
-  expect(order[7]).toMatch(/^Background activity:/);
-  expect(order[8]).toBe('Account: fixture-learner');
+  expect(order[6]).toMatch(/^Background activity:/);
+  expect(order[7]).toBe('Account: fixture-learner');
 
   // A focused tab is visible above the page.
   await tabBar(page).getByRole('link', { name: 'Corpus' }).focus();
@@ -143,7 +142,7 @@ test('the keyboard reaches the header, then the tabs, then the tools, then the p
 test('a control scrolled into view by keyboard focus stays clear of the tab bar', async ({ page }) => {
   test.skip(!isCompact(), 'The tab bar is a compact layout.');
   await signIn(page);
-  await page.goto('/de/reading');
+  await page.goto('/reading');
   const bar = (await tabBar(page).boundingBox())!;
   // Tab forward until focus has moved below the first screen, then check each
   // focused control is fully above the tab bar.
@@ -205,7 +204,7 @@ test('Book, Activity and Devices lead with a back link to Reading on compact scr
     }
   }
   // A top-level section has no back link.
-  for (const path of ['/de/reading', '/study', '/de/corpus', '/catalogs']) {
+  for (const path of ['/reading', '/study', '/de/corpus', '/catalogs']) {
     await page.goto(path);
     await expect(page.getByRole('link', { name: /^Back to / }), path).toHaveCount(0);
   }
@@ -213,7 +212,7 @@ test('Book, Activity and Devices lead with a back link to Reading on compact scr
   test.skip(!isCompact(), 'The back link shows on compact screens only.');
   await page.goto('/activity');
   await page.getByRole('link', { name: 'Back to Reading' }).click();
-  await expect(page).toHaveURL(/\/de\/reading$/);
+  await expect(page).toHaveURL(/\/reading$/);
 });
 
 test('no main page scrolls sideways at 360 and 390 px, nor at 200% text', async ({ page }) => {

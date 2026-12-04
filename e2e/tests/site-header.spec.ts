@@ -3,8 +3,8 @@ import { renderedTextContrast } from '../support/contrast';
 
 async function openGermanReading(page: Page) {
   await signIn(page);
-  await page.goto('/de/reading');
-  await expect(page.getByLabel('Study language')).toHaveValue('de');
+  await page.goto('/reading');
+  await expect(page.getByRole('link', { name: 'Reading', exact: true })).toHaveAttribute('aria-current', 'page');
 }
 
 const contrast = (element: Locator) => element.evaluate(renderedTextContrast);
@@ -56,7 +56,7 @@ test.describe('site header', () => {
 
   test('every authenticated page carries the same header', async ({ page }) => {
     await signIn(page);
-    for (const path of ['/de/reading', '/study', '/de/study/reports', '/de/corpus', '/catalogs', '/activity', '/jobs/42', '/devices', '/books/fixture-book']) {
+    for (const path of ['/reading', '/study', '/de/study/reports', '/de/corpus', '/catalogs', '/activity', '/jobs/42', '/devices', '/books/fixture-book']) {
       await page.goto(path);
       const header = page.getByRole('banner');
       await expect(header.locator('.site-header__navigation a'), path).toHaveCount(4);
@@ -136,6 +136,7 @@ test.describe('site header', () => {
     for (const name of ['Reading', 'Study', 'Corpus', 'Catalog']) {
       expect(await contrast(navigation.getByRole('link', { name, exact: true })), name).toBeGreaterThanOrEqual(4.5);
     }
+    await page.goto('/de/corpus');
     expect(await contrast(page.getByLabel('Study language'))).toBeGreaterThanOrEqual(4.5);
     const pill = page.getByRole('link', { name: /^Background activity:/ });
     expect(await contrast(pill.locator(isCompact() ? '.activity-pill__count' : '.activity-pill__text'))).toBeGreaterThanOrEqual(4.5);

@@ -77,18 +77,19 @@ _Avoid_: configured language, preferred language, library language (as a stored
 selection defining the set).
 
 **Active study language**:
-The study language of the per-language page in view (Reading, Study,
-Corpus, Concordance, Sentence study), named by that page's address. It is
-context, not configuration: it never defines which languages are studied, and
-two pages open at once may each have their own. The Catalog, a Book's own pages
-and pages without a language have none.
+The study language of the per-language page in view (Study, Corpus,
+Concordance, Sentence study), named by that page's address. It is context, not
+configuration: it never defines which languages are studied, and two pages open
+at once may each have their own. Reading is one page across every study language
+and `?language=` only filters its book sections, so Reading has none; the
+Catalog, a Book's own pages and pages without a language have none either.
 _Avoid_: current language, mode, active profile, stored language.
 
 **Last study language**:
 The study language of the per-language page the learner most recently viewed,
-remembered only to choose where an address without a language leads. Under ADR
-0155 (not yet implemented) Reading has no language, so it neither sets nor
-follows it, and `/` leads to Reading. It points
+remembered only to choose where an address without a language leads. Reading
+has no language, so it neither sets nor follows it, and `/` leads to Reading.
+It points
 into the derived study-language set: when the set is unambiguous it defaults
 deterministically, and if it leaves the set it resets. Its absence is never a
 learner selection.
@@ -770,8 +771,8 @@ _Avoid_: Book disposition, shelf.
 **Started**:
 The bucket of a Book in Reading whose latest Reading event is a Reading Book
 status. It is a Book the learner has begun, not necessarily the Current
-reading: a qualifying Reading day makes it current (ADR 0153), and under ADR
-0155 (not yet implemented) a Started Book stands in while none has one.
+reading: a qualifying Reading day makes it current (ADR 0153), and a Started
+Book stands in while none has one.
 _Avoid_: in progress, reading (the page's name), current.
 
 **On hold**:
@@ -797,18 +798,17 @@ Different from a Reading unit's Opening, the text's first sentence.
 _Avoid_: start, first read, new reading, text opening.
 
 **Reading**:
-The learner's chosen Books, on one page per study language at
-`/{language}/reading`. ADR 0155 (not yet implemented) makes it one page for all
-study languages at `/reading`, with Also reading below the hero, Not read
-recently apart within Started, and a language filter. Today it shows
-the Current reading hero at the top with its coverage,
-then "Needs your attention" listing every Book that needs action with its one
-main action, a calm notice of Updates, and the other Books in sections:
-Preparing (the Wait group), then Started, On hold, To Read and Read by Reading
-status. It
-owns Mark as previously read and Remove from Reading, but not finding texts
-(Catalog). A segmented filter (All, Needs action, Preparing) shows the counts and
-keeps its choice in the address. Needs action counts Retry, Dead end, Stopped
+The learner's chosen Books, on one page at `/reading` for all study languages
+(ADR 0155). Its retired per-language addresses redirect there permanently, the
+language prefix becoming the language filter. It shows the one Current reading
+hero at the top with its coverage, Also reading below the hero, then "Needs your
+attention" listing every Book that needs action with its one main action, a calm
+notice of Updates, and the other Books in sections: Preparing (the Wait group),
+then Started, On hold, To Read and Read by Reading status. It owns Mark as
+previously read and Remove from Reading, but not finding texts (Catalog). A
+language filter (All, then every language with a Book) and a segmented status
+filter (All, Needs action, Preparing) show their counts and keep their choices in
+the address. Needs action counts Retry, Dead end, Stopped
 and Maybe stuck (see Book state group). To Read is in title
 order unless the learner chooses the optional **most readable** sort by Mature
 coverage, which the address keeps. It was called My Books until the rename. A
@@ -882,19 +882,19 @@ while none has been read on a Device, the most recently reported Started Book
 ("Reading since" that report). A Book with a qualifying day is never displaced
 by one without, so a brief look into another Book never changes it, and Reading
 has a Current reading whenever a Book is Started. The Current reading needs no
-analysis: an unanalysed Book shows coverage as unavailable. It orders new words
+analysis: an unanalysed Book shows coverage as unavailable. There is one
+across all languages, with the stand-ins ADR 0155 adds. It orders new words only
 in its own study language, after any Boost: words coming up in its Upcoming text
 come first, and a word it earns is introduced in its already-read part (ADR
-0156). It never changes Study progress, scheduling or grading. ADR 0155 makes it
-one across all languages instead of one per language and adds the stand-ins;
-that change is not yet implemented.
+0156). While it is in another language, that language's Started Books still
+order by their Upcoming text. It never changes Study progress, scheduling or
+grading.
 _Avoid_: Primary Goal, reading status, current project.
 
 **Also reading**:
 Up to three Started Books besides the Current reading whose Last read falls
 within the last 14 days, most recent first, shown on Reading below the hero
-(ADR 0155, not yet implemented). Unlike the Current reading they need no
-qualifying Reading day.
+(ADR 0155). Unlike the Current reading they need no qualifying Reading day.
 _Avoid_: in progress, secondary reading, recent books.
 
 **Not read recently**:

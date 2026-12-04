@@ -21,10 +21,6 @@ func (s *fakeStore) GetBookDetail(context.Context, string, string) (domain.MyBoo
 	return s.book, nil
 }
 
-func (s *fakeStore) GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error) {
-	return domain.CurrentReading{}, nil
-}
-
 func (s *fakeStore) ListLemmaReviewOccurrences(context.Context, string, string, string) ([]domain.LemmaReviewOccurrence, error) {
 	return s.occurrences, nil
 }

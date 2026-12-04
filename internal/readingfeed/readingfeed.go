@@ -139,14 +139,14 @@ func (h *Handler) root(w http.ResponseWriter, r *http.Request) {
 }
 
 // readingFeedLabels names each Book in Reading by its bucket, except that the
-// Current reading in a language keeps the name learners know it by. A Book the
-// projection does not know gets no label.
+// one Current reading across all study languages keeps the name learners know
+// it by. A Book the projection does not know gets no label.
 func readingFeedLabels(projection domain.ReadingProjection) map[string]string {
 	labels := make(map[string]string, len(projection.Books))
 	for _, book := range projection.Books {
 		labels[book.BookID] = book.Bucket.Label()
 	}
-	for _, current := range projection.Current {
+	if current := projection.CurrentAcrossLanguages; current != nil {
 		labels[current.BookID] = "Currently reading"
 	}
 	return labels
