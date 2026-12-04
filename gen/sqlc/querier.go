@@ -905,11 +905,39 @@ type Querier interface {
 	// Every Already-known answer of the learner's words in the study language, with
 	// the word's identity and the target surface of the material it answered.
 	ListStudyEvidenceAlreadyKnown(ctx context.Context, arg ListStudyEvidenceAlreadyKnownParams) ([]ListStudyEvidenceAlreadyKnownRow, error)
+	// The current analysis of each Book the evidence page reads. The page filters
+	// its big token read by these runs instead of joining the current-analysis
+	// view per token, which measured hundreds of milliseconds on months of
+	// reading.
+	ListStudyEvidenceAnalyses(ctx context.Context, arg ListStudyEvidenceAnalysesParams) ([]ListStudyEvidenceAnalysesRow, error)
+	// The learner's Lemma corrections and Occurrence exclusions in the current
+	// analyses of the Books the evidence page reads. The page applies them in Go,
+	// including the rule that a decision on a shared span applies to its first
+	// word only (ADR 0150).
+	ListStudyEvidenceCorrections(ctx context.Context, arg ListStudyEvidenceCorrectionsParams) ([]ListStudyEvidenceCorrectionsRow, error)
 	// Every form a responded Fluency context showed the learner, with the word whose
 	// context showed it and when the learner answered it. The context's written form
 	// is its Form surface, falling back to its target word when the form was not
 	// recorded. A form belongs to the word whose material displayed it.
 	ListStudyEvidenceFluencyForms(ctx context.Context, arg ListStudyEvidenceFluencyFormsParams) ([]ListStudyEvidenceFluencyFormsRow, error)
+	// The occurrences in the units whose placed Read spans the evidence page
+	// derives Encounters from, with the analyzer's facts. The page reads each such
+	// unit once and filters the exact placed pieces in Go: joining every token to
+	// the placement range multiplies the text by the number of spans read over it,
+	// which the scale fixture showed to be minutes. Lemma corrections and person
+	// entities are read as small sets (ListStudyEvidenceCorrections and
+	// ListStudyEvidencePersonEntities) and applied in Go: a correlated EXISTS per
+	// token also measured hundreds of milliseconds on months of reading.
+	ListStudyEvidenceOccurrences(ctx context.Context, arg ListStudyEvidenceOccurrencesParams) ([]ListStudyEvidenceOccurrencesRow, error)
+	// The person entities of the Books' current analyses, which are not vocabulary
+	// evidence unless the learner corrects them (ADR 0148). The page marks their
+	// tokens in Go.
+	ListStudyEvidencePersonEntities(ctx context.Context, arg ListStudyEvidencePersonEntitiesParams) ([]ListStudyEvidencePersonEntitiesRow, error)
+	// The Books that have a linked Read span in their current analysis, so the
+	// evidence page only reads Books the learner has actually read. The token read
+	// keeps the study language's tokens. The Encounter derivation still runs per
+	// Book.
+	ListStudyEvidenceReadBooks(ctx context.Context, owner string) ([]string, error)
 	// Study evidence (#3272, spec #3261): the language-wide facts the evidence page
 	// rebuilds on every read. Nothing here is stored; each query joins the append-
 	// only history to the material or context that was displayed.

@@ -36,32 +36,64 @@ func (s *PostgresStore) StudyEvidence(ctx context.Context, owner, language strin
 // addStudyEvidenceEncounters derives every Encounter of the language from the
 // placed pieces of the Books' Read spans and the occurrences in them. It runs
 // the same Encounter rules as the Book and cross-Book readers, one Book at a
-// time because "newly shows" works per Document digest.
+// time because "newly shows" works per Document digest. It reads each unit
+// with a placed piece once and filters the pieces in Go; joining every token
+// to the placed range in SQL multiplies the text by the spans read over it,
+// which months of reading turn from seconds into minutes.
 func (s *PostgresStore) addStudyEvidenceEncounters(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
 	q := sqlcgen.New(s.pool)
-	rows, err := q.ListReadSpanEncounterOccurrences(ctx, sqlcgen.ListReadSpanEncounterOccurrencesParams{
-		Owner: owner, Languages: []string{language}, AnyTerm: true,
-	})
+	books, err := q.ListStudyEvidenceReadBooks(ctx, owner)
 	if err != nil {
-		return fmt.Errorf("read the occurrences inside the learner's Read spans: %w", err)
+		return fmt.Errorf("read the Books the learner has read: %w", err)
 	}
-	if len(rows) == 0 {
+	if len(books) == 0 {
 		return nil
 	}
-	rowsByBook, bookIDs := groupEncounterRows(rows)
-	pieces, err := q.ListReadSpanEncounterPiecesForBooks(ctx, sqlcgen.ListReadSpanEncounterPiecesForBooksParams{Owner: owner, Books: bookIDs})
+	analyses, err := q.ListStudyEvidenceAnalyses(ctx, sqlcgen.ListStudyEvidenceAnalysesParams{Owner: owner, Books: books})
+	if err != nil {
+		return fmt.Errorf("read the current analyses of the learner's Books: %w", err)
+	}
+	bookByRun := make(map[string]string, len(analyses))
+	runs := make([]string, 0, len(analyses))
+	for _, analysis := range analyses {
+		bookByRun[analysis.AnalysisRunID] = analysis.BookID
+		runs = append(runs, analysis.AnalysisRunID)
+	}
+	if len(runs) == 0 {
+		return nil
+	}
+	pieces, err := q.ListReadSpanEncounterPiecesForBooks(ctx, sqlcgen.ListReadSpanEncounterPiecesForBooksParams{Owner: owner, Books: books})
 	if err != nil {
 		return fmt.Errorf("read the placed Read spans of the learner's Books: %w", err)
 	}
 	spans := encounterSpansByBook(pieces)
-	for _, bookID := range bookIDs {
-		occurrences, err := encounterOccurrencesForBook(ctx, s.pool, owner, bookID, rowsByBook[bookID], func(identity domain.LookupIdentity) (domain.LookupIdentity, bool) {
-			return identity, true
-		})
-		if err != nil {
-			return err
-		}
-		for _, encounter := range domain.DeriveEncounters(spans[bookID], occurrences) {
+	units := placedEncounterUnits(pieces)
+	if len(units) == 0 {
+		return nil
+	}
+	rows, err := q.ListStudyEvidenceOccurrences(ctx, sqlcgen.ListStudyEvidenceOccurrencesParams{
+		Owner: owner, Languages: []string{language}, Runs: runs, Units: units,
+	})
+	if err != nil {
+		return fmt.Errorf("read the occurrences inside the learner's Read spans: %w", err)
+	}
+	corrections, err := q.ListStudyEvidenceCorrections(ctx, sqlcgen.ListStudyEvidenceCorrectionsParams{Owner: owner, Runs: runs})
+	if err != nil {
+		return fmt.Errorf("read the learner's corrections in their Books: %w", err)
+	}
+	persons, err := q.ListStudyEvidencePersonEntities(ctx, sqlcgen.ListStudyEvidencePersonEntitiesParams{Owner: owner, Runs: runs})
+	if err != nil {
+		return fmt.Errorf("read the person entities of the learner's Books: %w", err)
+	}
+	decisions := newStudyEvidenceDecisions(rows, corrections, persons)
+	occurrences, err := studyEvidenceOccurrences(rows, bookByRun, decisions, func(bookID string) (domain.SnapshotStructure, error) {
+		return bookLookupStructure(ctx, s.pool, owner, bookID)
+	}, language)
+	if err != nil {
+		return err
+	}
+	for _, bookID := range books {
+		for _, encounter := range domain.DeriveEncounters(spans[bookID], occurrences[bookID]) {
 			identity := encounter.Identity
 			facts.Events = append(facts.Events, domain.StudyEvidenceEvent{
 				Identity: domain.WordItem(identity.Language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator),
@@ -72,6 +104,170 @@ func (s *PostgresStore) addStudyEvidenceEncounters(ctx context.Context, facts *d
 		}
 	}
 	return nil
+}
+
+// studyEvidenceOccurrences maps the token rows to their effective vocabulary
+// occurrences. A word's effective identity depends on its analyzer facts and
+// the learner's decision, not on where it occurs; months of reading repeat the
+// same few thousand words, so resolve each combination once.
+func studyEvidenceOccurrences(rows []sqlcgen.ListStudyEvidenceOccurrencesRow, bookByRun map[string]string, decisions *studyEvidenceDecisions, load func(string) (domain.SnapshotStructure, error), language string) (map[string][]domain.EncounterOccurrence, error) {
+	occurrences := make(map[string][]domain.EncounterOccurrence)
+	structures := make(map[string]domain.SnapshotStructure)
+	identities := make(map[studyEvidenceIdentityKey]*domain.LookupIdentity)
+	for _, row := range rows {
+		bookID := bookByRun[row.AnalysisRunID]
+		structure, loaded := structures[bookID]
+		if !loaded {
+			var err error
+			structure, err = load(bookID)
+			if err != nil {
+				return nil, err
+			}
+			structures[bookID] = structure
+		}
+		correctedLemma, excluded := decisions.correction(row)
+		key := studyEvidenceIdentityKey{
+			language: language, lemma: row.CanonicalLemma, upos: row.Upos, dependency: row.Dependency,
+			discriminator: row.LexicalDiscriminator, correctedLemma: correctedLemma, excluded: excluded,
+			person: decisions.inPersonEntity(row),
+		}
+		identity, cached := identities[key]
+		if !cached {
+			identity = lookupIdentity(domain.SnapshotStructure{}, lookupOccurrence{
+				Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
+				Language: language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
+				LexicalDiscriminator: row.LexicalDiscriminator, CorrectedLemma: correctedLemma,
+				Excluded: excluded, InPersonEntity: key.person,
+			})
+			identities[key] = identity
+		}
+		if identity == nil || structure.OverlapsSpeakerLabel(row.UnitID, uint64Offset(row.TokenStart), uint64Offset(row.TokenEnd)) {
+			continue
+		}
+		occurrences[bookID] = append(occurrences[bookID], domain.EncounterOccurrence{
+			Unit: row.UnitID, Start: row.TokenStart, Surface: row.Surface, Identity: identity,
+			Key: domain.EncounterOccurrenceKey{BookID: bookID, UnitID: row.UnitID, Start: row.TokenStart, End: row.TokenEnd},
+		})
+	}
+	return occurrences, nil
+}
+
+// placedEncounterUnits lists the units with a placed Read span, in first-seen
+// order, so the page reads their text once.
+func placedEncounterUnits(rows []sqlcgen.ListReadSpanEncounterPiecesForBooksRow) []string {
+	seen := make(map[string]struct{})
+	units := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if !row.Placed {
+			continue
+		}
+		if _, ok := seen[row.UnitID]; ok {
+			continue
+		}
+		seen[row.UnitID] = struct{}{}
+		units = append(units, row.UnitID)
+	}
+	return units
+}
+
+// studyEvidenceIdentityKey is the input an effective vocabulary identity
+// depends on, so repeated occurrences resolve once.
+type studyEvidenceIdentityKey struct {
+	language, lemma, upos, dependency, discriminator, correctedLemma string
+	excluded, person                                                 bool
+}
+
+// studyEvidenceCorrectionKey names a token in its Book's unit by its code-point
+// span, the way a stored correction does.
+type studyEvidenceCorrectionKey struct {
+	run, unit  string
+	start, end int64
+}
+
+// studyEvidenceCorrection is a stored Lemma correction or Occurrence exclusion.
+type studyEvidenceCorrection struct {
+	lemma    string
+	excluded bool
+}
+
+// studyEvidencePersonKey names a sentence in a Book's current analysis.
+type studyEvidencePersonKey struct {
+	run      string
+	sentence int64
+}
+
+// studyEvidencePersonRange is the token range of one person entity.
+type studyEvidencePersonRange struct {
+	first, last int64
+}
+
+// studyEvidenceDecisions applies the learner's Lemma corrections and the
+// person entities of the Books' current analyses to the occurrence rows in Go,
+// from small sets read once, instead of a correlated SQL lookup per token. A
+// correction applies to the first word of a shared span only (ADR 0150); a
+// person entity is not vocabulary evidence unless corrected (ADR 0148).
+type studyEvidenceDecisions struct {
+	corrections map[studyEvidenceCorrectionKey]studyEvidenceCorrection
+	firstToken  map[studyEvidenceCorrectionKey]int64
+	persons     map[studyEvidencePersonKey][]studyEvidencePersonRange
+}
+
+// newStudyEvidenceDecisions indexes the corrections and person entities, and
+// finds each corrected shared span's first word among the rows.
+func newStudyEvidenceDecisions(rows []sqlcgen.ListStudyEvidenceOccurrencesRow, corrections []sqlcgen.ListStudyEvidenceCorrectionsRow, persons []sqlcgen.ListStudyEvidencePersonEntitiesRow) *studyEvidenceDecisions {
+	decisions := &studyEvidenceDecisions{
+		corrections: make(map[studyEvidenceCorrectionKey]studyEvidenceCorrection, len(corrections)),
+		firstToken:  make(map[studyEvidenceCorrectionKey]int64, len(corrections)),
+		persons:     make(map[studyEvidencePersonKey][]studyEvidencePersonRange),
+	}
+	for _, correction := range corrections {
+		decisions.corrections[studyEvidenceCorrectionKey{
+			run: correction.AnalysisRunID, unit: correction.UnitID, start: correction.StartOffset, end: correction.EndOffset,
+		}] = studyEvidenceCorrection{lemma: correction.CanonicalLemma, excluded: correction.Excluded}
+	}
+	if len(decisions.corrections) > 0 {
+		for _, row := range rows {
+			key := studyEvidenceCorrectionKey{run: row.AnalysisRunID, unit: row.UnitID, start: row.TokenStart, end: row.TokenEnd}
+			if _, ok := decisions.corrections[key]; !ok {
+				continue
+			}
+			if first, seen := decisions.firstToken[key]; !seen || row.TokenOrdinal < first {
+				decisions.firstToken[key] = row.TokenOrdinal
+			}
+		}
+	}
+	for _, person := range persons {
+		key := studyEvidencePersonKey{run: person.AnalysisRunID, sentence: person.SentenceOrdinal}
+		decisions.persons[key] = append(decisions.persons[key], studyEvidencePersonRange{first: person.FirstWordOrdinal, last: person.LastWordOrdinal})
+	}
+	return decisions
+}
+
+// correction is the decision that applies to one occurrence row, if any.
+func (d *studyEvidenceDecisions) correction(row sqlcgen.ListStudyEvidenceOccurrencesRow) (string, bool) {
+	if len(d.corrections) == 0 {
+		return "", false
+	}
+	key := studyEvidenceCorrectionKey{run: row.AnalysisRunID, unit: row.UnitID, start: row.TokenStart, end: row.TokenEnd}
+	correction, ok := d.corrections[key]
+	if !ok || d.firstToken[key] != row.TokenOrdinal {
+		return "", false
+	}
+	return correction.lemma, correction.excluded
+}
+
+// inPersonEntity reports whether the occurrence is inside a person entity's
+// token range.
+func (d *studyEvidenceDecisions) inPersonEntity(row sqlcgen.ListStudyEvidenceOccurrencesRow) bool {
+	if len(d.persons) == 0 {
+		return false
+	}
+	for _, person := range d.persons[studyEvidencePersonKey{run: row.AnalysisRunID, sentence: row.SentenceOrdinal}] {
+		if row.TokenOrdinal >= person.first && row.TokenOrdinal <= person.last {
+			return true
+		}
+	}
+	return false
 }
 
 // addStudyEvidenceLookups adds every Lookup that resolved against its Book's
