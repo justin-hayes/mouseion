@@ -32,10 +32,13 @@ reasoning models reject; other requests continue to send `temperature: 0`.
 The prompt requests one concise, strict JSON object and does not use a universal
 verbosity field.
 
-The provider boundary accepts only language, canonical lemma, UPOS, tested
-surface form, and the optional complete example sentence. A response may
-include a complete sentence translation and the plain-text
-`sentence_translation_target` phrase corresponding to the target. Results use
+The provider request carries the language pair, canonical lemma, UPOS, and any
+dictionary candidate senses. Under `SentenceContext` it also carries the tested
+surface form and the complete example sentence; `LemmaOnly` omits both. Passage
+context and idiom-card fields are sent only by the contracts that need them. A
+response may include a complete sentence translation and
+`sentence_translation_targets`, an ordered array of plain-text excerpts that
+identify the target within that translation. Results use
 the immutable external cache; cache keys include the complete source sentence
 hash, language, provider, and model/prompt version, and result provenance
 records that version and the cache timestamp. Provider HTML is never trusted.

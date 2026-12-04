@@ -4,7 +4,8 @@ Status: **Lemma review flags, Lemma suggestions, the lemma-risk assessment and t
 
 **Resolved:** at the Study cutover in [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md), Lemma review flags, Lemma suggestions, the lemma-risk assessment and the Book-scoped review queue are retired; a correction starts only from a Wrong-word Study report, still confirmed per occurrence, with matching occurrences offered to correct too. The sections below that describe the review page, risk flags and suggestions record the retired design.
 
-The implementation lets the learner review exact observed forms in Reading,
+The paragraphs and sections below record the retired design. It let the
+learner review exact observed forms in Reading,
 correct or exclude one occurrence, and use effective vocabulary in direct
 prepared-deck projection, Book vocabulary insights, and current-reading
 snapshots. Automatic review flags come from two sources: conservative German

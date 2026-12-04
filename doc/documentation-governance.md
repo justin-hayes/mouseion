@@ -20,6 +20,10 @@ of document has one home:
 | Feature specifications | [`features/`](features/) | Behavior, motivation, and scope of individual features. |
 | Design | [`design/`](design/) | Principles, design system, and information architecture. |
 | Research and evidence | [`research/`](research/), [`evidence/`](evidence/), [`reviews/`](reviews/) | Source surveys and reproducible measurements that informed decisions. |
+| Operations and development | [`operations.md`](operations.md), [`development.md`](development.md) | Running and maintaining an installation; toolchain, tests, generated code, and conventions. |
+| Change policy | [`autonomous-change-policy.md`](autonomous-change-policy.md) | Which paths need human review and what coding agents may do. |
+| Agent conventions | [`agents/`](agents/) | Conventions for the coding agents that implement changes: assertions, cleanup, the domain glossary, and the issue tracker. |
+| Images | [`images/`](images/) | Screenshots referenced by the README. |
 | Archive | [`archive/`](archive/) | Retired decisions, features and dated operational records, kept for provenance. |
 
 Exploration, brainstorming, and session notes are kept outside the

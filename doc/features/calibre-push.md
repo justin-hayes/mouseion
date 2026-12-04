@@ -160,7 +160,7 @@ the kept file. A missing file on the volume is recorded as
   join first, of every Book in Reading with a current Library file, each labelled
   **Currently reading**, **Started**, **On hold**, **To Read** or **Read** from
   the worked-out reading state, and serves that file unchanged.
-- The **Book detail** page shows "Pushed from <Calibre library>, <date>" for a
+- The **Book detail** page shows "Pushed from <Calibre library> on <date>" for a
   pushed Book.
 
 ## The shared contract fixtures

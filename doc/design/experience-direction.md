@@ -24,13 +24,13 @@ should feel:
 Bibliographic identity and learner intention lead the hierarchy. Analysis is
 preparation evidence around a book, not the visual subject of the product.
 
-**My Books** should feel like a contemporary personal scholarly catalog,
+**Reading** should feel like a contemporary personal scholarly catalog,
 capable of holding desired, distant, unassessed, stale, and currently active
 works without making each one look like a task.
 
 Historically, the design direction explored an ordered Reading Journey and
-Primary Goal. The shipped Reading experience instead presents one current Book
-or an unordered To Read chooser; it uses this document's calm, book-centered
+Primary Goal. The shipped Reading experience instead presents one Current
+reading hero above unordered Book sections; it uses this document's calm, book-centered
 visual principles without adopting that retired model.
 
 Current and projected vocabulary effects may use restrained alignment,
@@ -45,12 +45,13 @@ navigation. Serif typography may distinguish book titles, quotations, or source
 text where it strengthens textual identity. Serif is not a generic scholarly
 decoration.
 
-On wide viewports, the single primary navigation occupies a quiet scholarly
-margin beside the working leaf. Annotation blue identifies current context,
-links, and focus; it is not a decorative wash. Catalog entries, Journey books,
-evidence, and operations should read as distinct kinds of ruled records rather
-than interchangeable cards. On compact viewports the margin folds into a top
-index without changing document order.
+The single primary navigation (Reading, Study, Corpus, Catalog) sits in the
+shared header, with the account menu and an activity pill that appears only
+while work runs or fails; on phones it moves into a bottom tab bar. Every colour
+comes from a design token, in a light and a dark theme. Ink blue identifies
+current context, links, and focus; it is not a decorative wash. Catalog entries,
+Books, evidence, and operations should read as distinct kinds of records rather
+than interchangeable cards.
 
 Avoid defaulting to generic SaaS aesthetics such as:
 

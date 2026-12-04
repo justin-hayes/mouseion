@@ -1,10 +1,10 @@
 # Concordance Foundation
 
-Status: Implemented · Date: 2026-09-12 · Updated: 2026-09-15
+Status: Implemented · Date: 2026-09-12 · Updated: 2026-12-04
 
 ## Motivation
 
-A future KWIC (key-word-in-context) concordancer — at the scope of a Book or of
+A KWIC (key-word-in-context) concordancer — at the scope of a Book or of
 a study language's analyzed library — needs per-occurrence context. The analysis
 pipeline now persists the full normalized corpus (sentences plus tokens, each
 with surface, lemma, POS, morphology, and character offsets), alongside the
@@ -15,8 +15,9 @@ growth path; this foundation preserves the data required to build it without
 re-running NLP on demand.
 
 This feature builds the foundation only: persist the normalized corpus so a
-concordancer is possible later. No learner-facing concordance surface is built
-here.
+concordancer is possible. No learner-facing concordance surface is built here;
+the Corpus surface that reads it is specified in
+[`vocabulary-browse-and-concordance.md`](vocabulary-browse-and-concordance.md).
 
 ## Goal
 

@@ -1,32 +1,18 @@
 # Screen inventory
 
-> **Study cutover.** [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) merged the earlier Reading page into Reading (formerly My Books), moved Book-scoped vocabulary Browse to the Book detail page (`/books/{id}`), retired the Prepared deck and Known vocabulary, and made [Study](../features/study.md) the only vocabulary workflow. Reading opens with the Current reading hero and shows a status line on Books that need action. Where this document names a working desk, a prepared deck or Known vocabulary, read it as the retired design; the current contract is in the [Reading workflow](../features/reading-workflow.md).
-
-Status: **Canonical shipped learner-facing screen contract, including the
-Reading workflow and Book cover behavior.** ADR 0074's Journey terminology and
-ADR 0072's Goal snapshot/forecast behavior are historical; active screens use
-current reading, To Read, and independent Read history.
-It includes the
-one-current-analysis contract in
-[ADR 0040](../adr/0040-one-current-analysis-per-book.md) and the
-reading-intent analysis trigger in
-[ADR 0049](../adr/0049-reading-intent-triggers-analysis.md), with the
-standalone learner action retired by [ADR 0054](../adr/0054-retire-standalone-analysis-action.md).
-Language is the
-app's organizing context per
-[ADR 0131](../adr/0131-the-url-carries-the-study-language.md) and
-[ADR 0051](../adr/0051-reading-journeys-and-goals-per-language.md): the address
-carries the study language of Reading, Study, and Corpus; current reading
-is scoped by language. Catalog maintenance is a fourth principal
-destination per
-[ADR 0058](../adr/0058-catalog-maintenance-principal-destination.md).
-Catalog-sync and collection-browsing surfaces
-follow [ADR 0041](../adr/0041-catalog-sync-metadata-first.md) and the related feature
-contracts below. The proposed language-lens panel is retired by
-[ADR 0057](../adr/0057-retire-language-view-panel.md) and has no current screen
-contract. It is not a wireframe,
-implementation plan, or persistence contract. Feature documents and ADRs
-continue to own product behavior and historical decision details.
+Status: **Canonical shipped learner-facing screen contract.** It follows the
+Lesepult redesign as implemented (the dated handoff is in
+[`redesign/`](redesign/README.md)), and the route and navigation contract in
+[`information-architecture.md`](information-architecture.md). Study is the only
+vocabulary workflow ([ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)),
+the address carries the study language of Reading, Study and Corpus
+([ADR 0131](../adr/0131-the-url-carries-the-study-language.md)), a Book has one
+current analysis ([ADR 0040](../adr/0040-one-current-analysis-per-book.md))
+ensured once by reading intent ([ADR 0049](../adr/0049-reading-intent-triggers-analysis.md)),
+and the reading state follows learner assertions and Device facts
+([ADR 0153](../adr/0153-book-reading-state-is-a-projection.md)). This
+document is not a wireframe, implementation plan or persistence contract;
+feature documents and ADRs own product behavior.
 
 Every screen accounts for applicable loading, empty, error, disabled, success,
 historical, degraded, stale-evidence, and narrow-viewport states. Mutation and
@@ -35,114 +21,94 @@ rather than as independent destinations.
 
 ## Global shell
 
-Authenticated screens use one shared shell with **Mouseion**, **Reading**,
-**Study**, **Corpus**, **Catalog**, account identity, and **Log
-out**. Reading, Study, Corpus, and Catalog are the destinations. The Study tab
-always opens the Study overview at `/study`, and is current on it, on each
-`/{language}/study` Today and on Study reports and remediation pages.
-Catalog shows only the built-in, read-only Classical catalog at `/catalogs` as an
-ordinary card section. The Catalog's one search and its Language filter (the
-Catalog's only language control) cover it; its entries appear as a paged card
-grid with a Title plate as the image. A learner's own books come from their
-Calibre libraries, so an empty Catalog points to Calibre library settings on
-`/devices`. Reading is
-the sole bibliographic Book browse surface for synced metadata; its items own
-acquisition and analysis intent. The accepted Corpus target adds identity
-Browse, not a second Book catalog.
+Every signed-in page except the Study session uses one shared header
+(`siteHeader`): the **Mouseion** wordmark, the destinations **Reading**,
+**Study**, **Corpus** and **Catalog**, the study-language picker on
+per-language pages, the activity pill while Books are in preparation or need
+attention, and the account menu (**Devices & sync**, **Activity**, **Reported
+words**, **Log out**). Below 768px the destinations form a bottom tab bar, and
+Book detail, Activity and Devices & sync lead with a "Back to Reading" link.
+The Study tab always opens the Study overview at `/study` and is current on it,
+on each `/{language}/study` Today and on Study reports and remediation pages.
+Component contracts are in [`components.md`](components.md#application-shell).
 
-The shell identifies the current destination, supports skip navigation and
-keyboard use, and preserves a clear path back to the parent Book or Reading.
-There is no Dashboard, Explore, Reading Horizon, or Learning destination in the
-canonical learner-facing architecture.
+The shell identifies the current destination with `aria-current="page"`,
+starts with a skip link to `main`, and keeps a clear path back to the parent
+Book or Reading. There is no Dashboard, Explore, Settings or Learning
+destination.
 
-The shell also carries a native **study language** control on every
-per-language page (not on job status, Catalog, or Book-addressed pages). It follows the four destinations in document and keyboard
-order; wide screens place it at the trailing end, while compact screens show it
-beside the wordmark above the destinations. It lists the learner's study
-languages plus any known-vocabulary-only language marked "no books", marks a
-newly arrived study language "new", and is keyboard-accessible and
-server-rendered before enhancement. Changing it navigates to the same screen in
-the new language on language-scoped screens and updates the stored mode
-elsewhere; it never auto-switches on navigation or sync.
+The study-language picker appears on per-language pages only (Reading, Today,
+Study reports and the Corpus pages), not on Book detail, Activity, Devices &
+sync or the Catalog. It lists the learner's study languages by endonym, marks a
+language with Study progress but no Book "(no books)" and a newly arrived one
+"(new)", is server-rendered with a no-JavaScript submit button, and opens the
+same kind of page in the chosen language; it never switches by itself.
 
-The shipped application routes `/` to `/reading` and serves Reading at `/{language}/reading`; the former `/library` address redirects to it.
-Legacy `/journey` URLs redirect to Reading; former Journey anchors do not expose
-a separate Book or analysis view. Focused deck preparation and operational
-history remain supporting surfaces. No learner-facing ordered queue, campaign,
-or plan is exposed.
+`/` redirects to Reading in the Last study language, which is served at
+`/{language}/reading`; the former `/library` address redirects to it. The
+compatibility redirects are listed in
+[`information-architecture.md`](information-architecture.md#compatibility-redirects).
 
-The between-Books chooser is shipped at `GET /reading`: when there is no current
-Book, it presents the active language's To Read candidates in neutral title
-order, lists one ordinary entry per To Read Book, and
-separates candidates with incomplete evidence. It does not recommend or rank
-the next Book.
-
-## Authentication
+## Authentication and account
 
 | Screen | Current/target route | Learner goal | Primary exit | Required states |
 |---|---|---|---|---|
 | First-account onboarding | Current `GET /login`, `POST /onboarding` | Create the first local learner account. | Reading | Fresh installation, validation error, password requirements, submission failure. Lesepult split layout with the brand panel, shared with Sign in |
 | Sign in | Current `GET /login`, `POST /login` | Access an existing learner account. | Requested protected page or Reading | Invalid credentials, expired-session redirect, service error. Lesepult split layout: brand panel (wordmark, tagline) beside the form, stacked on compact widths, no site header |
-| Devices | Current `GET /devices`, `POST /devices`, `POST /devices/{id}/revoke`, `POST /devices/documents/{digest}/link`, `POST /devices/documents/{digest}/resolve`, `POST /devices/documents/{digest}/dismiss`, `POST /library/books/{id}/links/{digest}/unlink`, `GET /devices/koreader-plugin.zip`, `POST /devices/calibre-libraries`, `POST /devices/calibre-libraries/{id}/revoke`; linked as Devices & sync from the account menu | Add a reading device such as a KOReader e-reader and copy its username and password once, from a dialog with Copy buttons (an inline card without JavaScript); revoke a Device behind a confirmation; link an Unlinked document to a Book or dismiss it, choose the Book an ambiguous document belongs to (or dismiss it); unlink a confirmed Document link. A **Reading feed** section shows the OPDS address (`http://<host>/opds`) and the KOReader steps: add it as one catalog with a Device credential, tick Sync catalog and choose a sync folder, raise "max files" above the number of Books in Reading or run Force sync once, then choose Sync; each entry says Currently reading, To Read or Read. A **KOReader plugin** section offers the Mouseion KOReader plugin download (a zip holding the `mouseion.koplugin` folder, with its version) and the setup steps (copy the folder into `koreader/plugins/`; restart KOReader; open Tools, Mouseion and enter the address, username and password of a Device; Test connection). A **Calibre libraries** section below offers the Mouseion Calibre plugin download (with its version) and the setup steps (install the zip through Preferences, Plugins, Load plugin from file; restart Calibre; enter the address, username and password; Test connection), adds a Calibre library the same way (name, then username, password and the Mouseion address shown once), and revokes one behind a confirmation. The Lesepult layout (components.md, Devices & sync) shows Devices and Calibre libraries as cards with local times, the documents as a worklist with link tabs (Not linked, Several matches, Linked; counts, first 10 rows) whose rows expand on compact screens, and the three setup guides as numbered cards. | The page that opened the account menu | No Devices, Devices listed with name, username, added time and last seen (Never until it syncs), status badge per Device (Active or Revoked), a Device that sent Page visits in the last seven days but no Read span shows "Update the Mouseion plugin on this Device to record what you read." (absent once it sends a Read span and on a Device with no Page visit in the window), credential shown once after adding in a dialog (never on a later load), revoked Device (no Revoke button), revoked notice after revoking, name validation error keeping the input, CSRF refusal, Not linked tab (an empty note when none; each row with title and authors or "Untitled document" and a shortened digest, last pushed percentage, Device and age (or "No position yet" for a document only the KOReader plugin has sent Lookups or Page visits for), Book picker over Books in Reading a Link button and a Dismiss button behind a confirmation that says it cannot be undone; Several matches tab (an empty note when none; each row with the notice that the document matches several Books, or, for a document whose KOReader statistics hold it under several titles, the notice "KOReader recorded it under these titles" with the titles listed; "No position yet" when only the plugin has sent Lookups or Page visits; the matching Books for a document several Books carry, and the KOReader remedy; a picker over those Books with a Link button, which for a title-only document is a picker over any Book in Reading; and the same confirmed Dismiss); linked and dismissed notices, already-linked and no-Book refusals), Linked tab (an empty note when no confirmed links; each row with the Book, shortened digest, last push Device and age, and an Unlink button behind a confirmation of what changes, what remains and that linking again undoes it, returning to Devices with an unlinked notice) |; Reading feed: the address and the sync steps; KOReader plugin: download link, version and setup steps; Calibre libraries: plugin download link and setup steps, none yet, listed with name, username, added time, last push (Never until it pushes) and status badge, credential shown once in a dialog, revoked library (no Revoke button), revoked notice after revoking, name validation error keeping the input |
+| Devices & sync | Current `GET /devices`, `POST /devices`, `POST /devices/{id}/revoke`, `POST /devices/documents/{digest}/link`, `POST /devices/documents/{digest}/resolve`, `POST /devices/documents/{digest}/dismiss`, `POST /library/books/{id}/links/{digest}/unlink`, `GET /devices/koreader-plugin.zip`, `GET /devices/calibre-plugin.zip`, `POST /devices/calibre-libraries`, `POST /devices/calibre-libraries/{id}/revoke`; linked as Devices & sync from the account menu | Add a reading device such as a KOReader e-reader and copy its username and password once, from a dialog with Copy buttons (an inline card without JavaScript); revoke a Device behind a confirmation; link an Unlinked document to a Book or dismiss it, choose the Book an ambiguous document belongs to (or dismiss it); unlink a confirmed Document link. A **Reading feed** section shows the OPDS address (`http://<host>/opds`) and the KOReader steps: add it as one catalog with a Device credential, tick Sync catalog and choose a sync folder, raise "max files" above the number of Books in Reading or run Force sync once, then choose Sync; each entry says Currently reading, To Read or Read. A **KOReader plugin** section offers the Mouseion KOReader plugin download (a zip holding the `mouseion.koplugin` folder, with its version) and the setup steps (copy the folder into `koreader/plugins/`; restart KOReader; open Tools, Mouseion and enter the address, username and password of a Device; Test connection). A **Calibre libraries** section below offers the Mouseion Calibre plugin download (with its version) and the setup steps (install the zip through Preferences, Plugins, Load plugin from file; restart Calibre; enter the address, username and password; Test connection), adds a Calibre library the same way (name, then username, password and the Mouseion address shown once), and revokes one behind a confirmation. The Lesepult layout (components.md, Devices & sync) shows Devices and Calibre libraries as cards with local times, the documents as a worklist with link tabs (Not linked, Several matches, Linked; counts, first 10 rows) whose rows expand on compact screens, and the three setup guides as numbered cards. | The page that opened the account menu | No Devices, Devices listed with name, username, added time and last seen (Never until it syncs), status badge per Device (Active or Revoked), a Device that sent Page visits in the last seven days but no Read span shows "Update the Mouseion plugin on this Device to record what you read." (absent once it sends a Read span and on a Device with no Page visit in the window), credential shown once after adding in a dialog (never on a later load), revoked Device (no Revoke button), revoked notice after revoking, name validation error keeping the input, CSRF refusal, Not linked tab (an empty note when none; each row with title and authors or "Untitled document" and a shortened digest, last pushed percentage, Device and age (or "No position yet" for a document only the KOReader plugin has sent Lookups or Page visits for), Book picker over Books in Reading a Link button and a Dismiss button behind a confirmation that says it cannot be undone; Several matches tab (an empty note when none; each row with the notice that the document matches several Books, or, for a document whose KOReader statistics hold it under several titles, the notice "KOReader recorded it under these titles" with the titles listed; "No position yet" when only the plugin has sent Lookups or Page visits; the matching Books for a document several Books carry, and the KOReader remedy; a picker over those Books with a Link button, which for a title-only document is a picker over any Book in Reading; and the same confirmed Dismiss); linked and dismissed notices, already-linked and no-Book refusals), Linked tab (an empty note when no confirmed links; each row with the Book, shortened digest, last push Device and age, and an Unlink button behind a confirmation of what changes, what remains and that linking again undoes it, returning to Devices with an unlinked notice) |; Reading feed: the address and the sync steps; KOReader plugin: download link, version and setup steps; Calibre libraries: plugin download link and setup steps, none yet, listed with name, username, added time, last push (Never until it pushes) and status badge, credential shown once in a dialog, revoked library (no Revoke button), revoked notice after revoking, name validation error keeping the input |
 
 ## Reading and book analysis
 
 | Screen | Current/target route | Learner goal | Primary exit | Required states |
 |---|---|---|---|---|
-| Reading | Shipped `GET /{language}/reading` (`/reading` redirects to the Last study language; `/library` is a retired redirect; `/{language}/reading/switch` is a retired page that redirects to Reading); catalogue browsing is reached through Catalog | Recognize and find a Book in the active language's cover-led collection, understand its one visible workflow bucket, and inspect completion history. | Remove from Reading (the Current reading included), record a prior completion, View in Reading, or Catalog | Started, On hold, To Read and Read sections follow the reading state projection, each Book in exactly one, each section a card headed "<Section> · <count>"; every row shows its Reading status as a Status pill, how far it is read, ready coverage as "<Mature>% Mature · <In study>% in study" with the gap to the next band (otherwise its evidence note), and a row actions menu ("More actions for <title>") holding Mark as previously read and Remove from Reading; the Current reading can be removed, after which the next Started Book with a qualifying Reading day takes the hero; every Book, classical or not, is one ordinary row with its own actions, a classical Book showing its Work title, Edition label, position ("Book 2 of 24" for a leftover per-book Book, none for a whole Work), Greek title and Classical catalog provenance, and two Editions of one Work are two rows told apart by their Edition labels; a leftover Book on a withdrawn per-book definition stays an ordinary row that can be removed; each Book, the Current reading included, carries the ordinary per-Book Analysis update notice; latest completion and total count; the Reading position as a whole percentage on every entry ("35% read", floored, nothing when the Book has no position); imported history distinct from Mouseion completion; empty sections (a learner who has not started a Book (none Started, On hold or Read) and has not finished all three steps sees the new-user checklist instead of the masthead and empty state, above the Book list once there is a Book: three steps for a Book, an e-reader and first words, each done or not by real state; with Books but none in this language, or a Needs action filter with nothing in it, the shared Empty state); metadata-only Book, cover states, scoped search by title, author, English or Greek title, accent-insensitive and with no trailing Book number, long content, enhancement unavailable; a recorded EPUB acquisition failure names its reason on the To Read row and offers **Retry** only for entry, fetch and import stages, and the reason stays until an acquisition succeeds |
-| Reading Book anchor | Embedded in `GET /{language}/reading`; legacy `/journey/{bookID}` is a compatibility redirect | Understand a Book's identity, current evidence, preparation state, and recovery actions without opening a competing detail page. | Focused deck preparation, Activity, Reading, or Reading actions | Current/stale/unavailable evidence, queued/running/failed analysis, focused preparation state, current-reading state |
+| Reading | Shipped `GET /{language}/reading` (`/reading` redirects to the Last study language; `/library` is a retired redirect; `/{language}/reading/switch` is a retired page that redirects to Reading); catalogue browsing is reached through Catalog | See the Current reading, act on the Books that need it, and find a Book in the active language's collection with its one visible workflow bucket and completion history. | Book detail, Remove from Reading (the Current reading included), Mark as previously read, a Book's recovery action, or Catalog | The Current reading hero at the top; "Needs your attention" listing every Book that needs action with its one main action (`MyBooksAttention`), an Updates notice, and a segmented filter (All, Needs action, Preparing) that keeps its choice in the address; a Preparing section for the Wait group, then Started, On hold, To Read and Read sections that follow the reading state projection, each Book in exactly one, each section a card headed "<Section> · <count>"; every row shows its Reading status as a Status pill, how far it is read, ready coverage as "<Mature>% Mature · <In study>% in study" with the gap to the next band (otherwise its evidence note), and a row actions menu ("More actions for <title>") holding Mark as previously read and Remove from Reading; the Current reading can be removed, after which the next Started Book with a qualifying Reading day takes the hero; every Book, classical or not, is one ordinary row with its own actions, a classical Book showing its Work title, Edition label, position ("Book 2 of 24" for a leftover per-book Book, none for a whole Work), Greek title and Classical catalog provenance, and two Editions of one Work are two rows told apart by their Edition labels; a leftover Book on a withdrawn per-book definition stays an ordinary row that can be removed; each Book, the Current reading included, carries the ordinary per-Book Analysis update notice; latest completion and total count; the Reading position as a whole percentage on every entry ("35% read", floored, nothing when the Book has no position); imported history distinct from Mouseion completion; empty sections (a learner who has not started a Book (none Started, On hold or Read) and has not finished all three steps sees the new-user checklist instead of the masthead and empty state, above the Book list once there is a Book: three steps for a Book, an e-reader and first words, each done or not by real state; with Books but none in this language, or a Needs action filter with nothing in it, the shared Empty state); metadata-only Book, cover states, scoped search by title, author, English or Greek title, accent-insensitive and with no trailing Book number, long content, enhancement unavailable; a recorded EPUB acquisition failure names its reason on the To Read row and offers **Retry** only for entry, fetch and import stages, and the reason stays until an acquisition succeeds |
+| Reading Book anchor | An `id` on each Book's row and on the hero of `GET /{language}/reading` | Return to the Book a recovery action, an Analysis update or a former analysis-result address concerns. | The Book's row, Book detail | Current/stale/unavailable evidence, queued/running/failed analysis, current-reading state |
 | Activity | Shipped `GET /activity` (`?done=all` widens Done); `GET /jobs` redirects to it, `GET /jobs/{id}` and the former polling fragment `GET /jobs/{id}/status` to the job's Book card (an htmx poll gets `HX-Redirect`); `POST /jobs/{id}/cancel` and `/retry` return to it | See what Mouseion is doing in the background for each Book, act on what needs the learner with Reading's actions, and inspect the operational record behind a disclosure. | The Book page, Reading's recovery routes (returning to Activity), How to push again, or Remove | Needs your attention (every Book whose state needs action, the header pill's count; state pill and phrase, Reading's sentence, "Found <local time>", main actions), In progress (every Wait Book and every readable Book with a live job; Step progress with real percent where an analysis reports one and time elapsed, "Usually takes …", timeline, Start now, Cancel analysis), Done (last 7 days by default or All, newest first; Ready to read with "ready since", a Book that left Reading without a link, "Show N older Books"), a blocked Classical catalog, empty history, the timeline's five latest jobs with older ones left to Technical details, Technical details (kind, status, stage, code, attempt, created and finished in UTC) closed by default, compact single column with paired actions |
 | Ready notice | Every signed-in page with the site header, filled by the activity pill's poll `GET /shell/activity?preparing=…` | Learn that a Book finished preparing while a page is open, and open it. | The Book page, or Dismiss | No notice on page load or without JavaScript; one polite notice per Book that left preparation and is ready to read; none for a Book that failed, is preparing again or left Reading; dismissible; bottom left, inverted in both themes |
 | Exact-analysis compatibility route | Shipped `GET /books/{book-id}/analyses/{analysis-run-id}` redirect | Preserve deep links and references while opening the canonical Book anchor. | Reading anchor for current To Read Books; 404 otherwise | Valid owned current result redirect, non-member or incomplete result, missing or unauthorized reference |
-| Deck preparation | Focused `GET /reading/books/{bookID}/deck/preparations/new`; current preparation mutation/status/download routes remain | Prepare an APKG from the Current reading's frozen snapshot (accepted target; shipped pre-reading path still exists), recover failure, and download the ready artifact. | Download deck or return to the Reading anchor | Queued, preparing by phase, long-running Batch, ready, failed/actionable, cancelled, retrying, completeness summary, and item-level contextual-meaning omissions with reasons |
 
-Reading is the canonical home and a moderately dense bibliographic catalog.
-The shipped [Book Covers](../features/book-covers.md) surface uses a responsive
-grid led by the cover while title and author remain visible beneath it. Reading
-communicates workflow placement and Read history; current reading and analysis
-evidence remain concerns of Reading. Generic large cards and
-metric-first sorting are not the default.
+Reading is the learner's collection per study language, not a readiness
+ranking. Each Book is one row in one section, led by its cover, title and
+author; a Book that needs action also appears in Needs your attention with its
+state's sentence and main action. Generic large cards and metric-first sorting
+are not the default; the optional **most readable** sort applies to To Read
+only.
 
-The Reading model includes metadata-only and currently unassessable works.
+The Reading model includes metadata-only and currently unassessable Books.
 Each Book occupies exactly one visible workflow bucket, derived from its latest
-reading event: a Book status report or a Reading completion. The bucket, the
-Current reading and Read history remain distinct facts. Catalog Add
-creates a To Read Book and enqueues the durable EPUB acquisition when needed,
-and the Book carries its preparation state until its analysis takes over.
-Metadata-only rows remain operable without opening a detail page.
+Reading event: a Book status report or a Reading completion. The bucket, the
+Current reading and Read history remain distinct facts. Catalog Add and a
+Calibre push create a To Read Book and enqueue its preparation when needed; the
+Book shows in Preparing until its analysis is published.
 
 ### Analysis continuity
 
 | Surface | Canonical responsibility | Primary exit |
 |---|---|---|
-| Reading Book anchor | Show Book identity, current-reading state, current evidence, and recovery. It does not render a generic Book detail, analysis-result, vocabulary-investment, or top-unknown page. | Activity, focused deck preparation, or Reading decision |
-| Activity | Show each Book's background work: queued/running progress, cancellation, retry, attempts, and actionable failure, grouped by Book. | The Book page; the ready notice links there when work completes |
-| Exact-analysis compatibility route | Redirect a valid current result URL to the Reading anchor; do not render a distinct insight, identity, provenance, or history surface. | Reading |
-| Deck preparation | Provide a coherent focused task and server-rendered status baseline before enhancement. | Download deck or return to the Reading anchor |
-
-Legacy/full-text jobs remain listed on Activity but do not unlock current
-deck preparation. The older `POST /jobs/{id}/deck/preparations` path is shipped
-for compatibility but will cease new submissions under [ADR 0085](../adr/0085-reading-owned-book-vocabulary.md).
-Historical classifier and
-recommendation metadata is not a current learner-facing surface.
+| Book detail Analysis card | Show the Book's analysis state in one sentence with its recovery, updates and CoNLL-U download; codes only behind Technical details. | The same Book detail page |
+| Reading | Show each Book's state group, its sentence and its one main action. | Book detail, Activity |
+| Activity | Show each Book's background work: queued/running progress, cancellation, retry, attempts, and actionable failure, grouped by Book. | Book detail; the ready notice links there when work completes |
+| Exact-analysis compatibility route | Redirect a valid current result URL to the Reading anchor; render no separate result page. | Reading |
 
 ## Book acquisition
 
 | Screen | Current/target route | Learner goal | Primary exit | Required states |
 |---|---|---|---|---|
-| Catalog | Current `GET /catalogs`; retired `GET /catalogs/classical` and `GET /catalogs/classical/authors/{author}` permanently redirect to `GET /catalogs?language=grc`; a Classical Work page at `GET /catalogs/classical/works/{work-key}`; an owned entry opens its Book through `GET /catalogs/books/{book-id}/in-my-books`; `GET /catalogs/sources` and legacy `GET /connections` permanently redirect to Calibre library settings (`/devices#calibre-plugin`). | Find a text in the Classical catalog with one search and one language filter, open an owned Book in Reading, and find Calibre library settings when nothing is listed. | An owned Book in Reading, the Classical work page, the next result page, or Calibre library settings | One search and one language filter (defaulting to the Last study language, or all languages when there is none) carried in real links and forms; the Classical section shown only for Ancient Greek or all languages; one card kind (Title plate, title, author, one detail line, ownership, **Add**, **I've read this**) with one card per Reading unit; the Classical work page shows one **Add** and one **I've read this** per Edition with a read-only contents list of the constituent books and their word counts; the section is paged 12 at a time in title-then-author order; entry ownership is **In Reading** linked to the Book, an unowned entry offers **Add** with copy saying it prepares the text for reading and a focused confirmation naming the Book and linking to Reading, plus the secondary **I've read this** that records the Book as Read and prepares it, and entries never show disposition, analysis or preparation state; search ignores accents and case through the Go search key, and a Classical Work matches by author, title and Greek title only; distinct no-match and nothing-in-this-language empty states, each beside one Calibre pointer to Calibre library settings (`/devices#calibre-plugin`); one result-summary live region; withdrawn rows hidden and legacy-rows unavailability with its stable code; works without JavaScript, keyboard order and narrow layouts |
-| Book acquisition through reading intent | Classical Add, Catalog I've read this, and Retry | Add a Book or entry, prepare it when needed, and ensure current analysis once; or record an entry as already read and prepare it too. | Reading or analysis status | Adding/analyzing, success, duplicate/idempotent existing run, unsupported/non-EPUB file, import/validation failure; a failed preparation keeps the Book To Read, records the reason on its Reading row and offers Retry for fetch (a missing Library file) and import stages but not for a refused source or for a never-pushed Book, which asks to be pushed from Calibre; a successful Retry clears the reason and starts analysis; I've read this creates or restores the Book as Read with a Previously read record, prepares it, and changes no Known vocabulary |
+| Catalog | Current `GET /catalogs`; retired `GET /catalogs/classical` and `GET /catalogs/classical/authors/{author}` permanently redirect to `GET /catalogs?language=grc`; a Classical Work page at `GET /catalogs/classical/works/{work-key}`; an owned entry opens its Book through `GET /catalogs/books/{book-id}/in-my-books`; `GET /catalogs/sources` and legacy `GET /connections` redirect (303) to Calibre library settings (`/devices#calibre-plugin`). | Find a text in the Classical catalog with one search and one language filter, open an owned Book in Reading, and find Calibre library settings when nothing is listed. | An owned Book in Reading, the Classical work page, the next result page, or Calibre library settings | One search and one language filter (defaulting to the Last study language, or all languages when there is none) carried in real links and forms; the Classical section shown only for Ancient Greek or all languages; one card kind (Title plate, title, author, one detail line, ownership, **Add**, **I've read this**) with one card per Reading unit; the Classical work page shows one **Add** and one **I've read this** per Edition with a read-only contents list of the constituent books and their word counts; the section is paged 12 at a time in title-then-author order; entry ownership is **In Reading** linked to the Book, an unowned entry offers **Add** with copy saying it prepares the text for reading and a focused confirmation naming the Book and linking to Reading, plus the secondary **I've read this** that records the Book as Read and prepares it, and entries never show disposition, analysis or preparation state; search ignores accents and case through the Go search key, and a Classical Work matches by author, title and Greek title only; distinct no-match and nothing-in-this-language empty states, each beside one Calibre pointer to Calibre library settings (`/devices#calibre-plugin`); one result-summary live region; withdrawn rows hidden and legacy-rows unavailability with its stable code; works without JavaScript, keyboard order and narrow layouts |
+| Book acquisition through reading intent | Calibre push, Classical Add, Catalog I've read this, and Retry | Add a Book or entry, prepare it when needed, and ensure current analysis once; or record an entry as already read and prepare it too. | Reading or analysis status | Adding/analyzing, success, duplicate/idempotent existing run, unsupported/non-EPUB file, import/validation failure; a failed preparation keeps the Book To Read, records the reason on its Reading row and offers Retry for fetch (a missing Library file) and import stages but not for a refused source or for a never-pushed Book, which asks to be pushed from Calibre; a successful Retry clears the reason and starts analysis; I've read this creates or restores the Book as Read with a Previously read record, prepares it, and changes no Known vocabulary |
 
-Adding a Book is the learner-facing acquisition and analysis trigger. It
-acquires content when needed and ensures analysis without starting a reading. A push from Calibre updates a pushed Book's metadata, and a new file is prepared and re-analyzed.
+Adding a Book (Catalog Add, or a push from Calibre) is the learner-facing
+acquisition and analysis trigger. It acquires content when needed and ensures
+analysis without starting a reading. A later push updates a pushed Book's
+metadata, and a new file is prepared and re-analyzed.
 
-## Reading
+## Current reading and Book detail
 
 | Screen | Current/target route | Learner goal | Primary exit | Required states |
 |---|---|---|---|---|
 | Current reading hero | The top of `GET /{language}/reading`: not a separate screen (ADR 0136) | Open the Current reading's Book, see its coverage, Boost it and see its active Boosts' progress ("N of M"). The hero is a card (Lesepult): cover, "Currently reading" label, title, original title (Classical), author with "· reading since <date>", a status line only when the Book needs action, "How much of this book you can read" with the Comprehension bar and its Mature, In study and "To reach <band>%" figures (no bar while counts are updating or unavailable), a list of its active Boosts with progress ("Boost: N of M"), then **Book details** and Boost with its one-line explanation, then its Reading position (the full position or No position yet; a position KOReader pushed for the analysed file adds "in <chapter>" (or "section N of M") between the percentage and the source, derived on every read for this Book only and absent when it cannot be told; the hero never quotes the sentence, only Book detail does). It records no position. | Reading or the Book's detail page | No Current reading, No position yet, coverage unavailable or stale, queued/running/failed analysis, stale form |
 | Book detail (Lesepult) | `GET /books/{id}` (`doc/design/redesign/designs/Book.dc.html`, `BookMobile.dc.html`) | See one Book whole: where the learner is, how much is read and understood, where reading was hard, its words, and its analysis, and Boost it. | Reading (breadcrumb, a back arrow on compact screens), Concordance, Sentence study, Devices & sync (reading feed) | Title page: cover, Reading status as a Status pill, Book language by name ("German"), Literata title and author, "Pushed from <library> on <local date>" and the KOReader hint ("Read it in KOReader; it arrives through the reading feed" only for a Book the Reading feed lists, "Not available for e-readers yet" while its pushed file is acquired, nothing otherwise; no Open book action), the needs-action line, and **Boost this Book** with its explanation and active Boosts. A key-figure strip (Reading position, Reading time, Mature, In study; a figure the Book lacks is left out, never 0; two by two on compact screens). Main column: What you've read, Lookups, Words in this book, Highlights. Side column (below on compact screens): Reading time days, Linked documents, Analysis. Local (Europe/Berlin) dates and times everywhere outside Technical details. Light and dark, no page-level horizontal scrolling at 320px |
-| Current Book vocabulary Browse | The Words section of the Book detail page; `GET /{language}/reading` has no working desk | Find a Book's effective lemma + POS identities, most frequent first, narrow them by Study state, and open one in Concordance. A table (Lemma, Part of speech, In this book, All books, Study state with a coloured dot) under "Words in this book" with "N lemmas · Mature words count as known"; a Lemma starts with field, a Study state select (All states, Not yet introduced, In study, Mature, Discarded) and Search, which applies both, with or without JavaScript; htmx swaps only the results, pushes the address (`q`, `state`, `page`, `rev`) and focuses the results heading ("N words in this Book · <state> · starting with “<prefix>”"). On compact screens each row is one line (lemma, count ×, state dot) that expands on tap, or with its own disclosure without JavaScript, to show the state, part of speech, all-books count and Restore. A word the learner looked up while reading this Book shows "looked up N×" (`data-looked-up`) beside the lemma: N counts the Book's Lookups resolved to the word's effective vocabulary identity, so confirmed corrections apply, and excluded occurrences and occurrences with no word count for nothing. It is read with the page and follows its paging and prefix filter; a word without Lookups, or a withheld list, shows nothing. It is display only: Study state, order and Boost are unchanged. A word the learner met while reading this Book shows "met N×" (`data-met`) beside it: N counts the Book's Encounters for the word's effective vocabulary identity, from the placed pieces of the Book's linked Read spans in its current analysis, so confirmed Lemma corrections and Occurrence exclusions apply, a span shorter than 5 seconds or one that does not newly show the word gives nothing, and a placement from an earlier analysis run counts for nothing. It follows the same paging and prefix filter, is absent when N is 0 (and on a withheld list), and is display only: it never changes Study, order or Boost. | Concordance for the identity, or the Book detail page | Prefix search, Study state filter (a filtered empty list says which filter to clear, "Show all states"; an unknown `state` is 400 with Show all states), a looked-up word marked with its count, a met word marked with its count, 25-result pages, include-all, no current analysis, empty inventory, prefix zero, counts unavailable, malformed or out-of-range `?page` with an explanation and First page link (400/404) |
+| Book word list (Browse) | The Words section of the Book detail page | Find a Book's effective lemma + POS identities, most frequent first, narrow them by Study state, and open one in Concordance. A table (Lemma, Part of speech, In this book, All books, Study state with a coloured dot) under "Words in this book" with "N lemmas · Mature words count as known"; a Lemma starts with field, a Study state select (All states, Not yet introduced, In study, Mature, Discarded) and Search, which applies both, with or without JavaScript; htmx swaps only the results, pushes the address (`q`, `state`, `page`, `rev`) and focuses the results heading ("N words in this Book · <state> · starting with “<prefix>”"). On compact screens each row is one line (lemma, count ×, state dot) that expands on tap, or with its own disclosure without JavaScript, to show the state, part of speech, all-books count and Restore. A word the learner looked up while reading this Book shows "looked up N×" (`data-looked-up`) beside the lemma: N counts the Book's Lookups resolved to the word's effective vocabulary identity, so confirmed corrections apply, and excluded occurrences and occurrences with no word count for nothing. It is read with the page and follows its paging and prefix filter; a word without Lookups, or a withheld list, shows nothing. It is display only: Study state, order and Boost are unchanged. A word the learner met while reading this Book shows "met N×" (`data-met`) beside it: N counts the Book's Encounters for the word's effective vocabulary identity, from the placed pieces of the Book's linked Read spans in its current analysis, so confirmed Lemma corrections and Occurrence exclusions apply, a span shorter than 5 seconds or one that does not newly show the word gives nothing, and a placement from an earlier analysis run counts for nothing. It follows the same paging and prefix filter, is absent when N is 0 (and on a withheld list), and is display only: it never changes Study, order or Boost. | Concordance for the identity, or the Book detail page | Prefix search, Study state filter (a filtered empty list says which filter to clear, "Show all states"; an unknown `state` is 400 with Show all states), a looked-up word marked with its count, a met word marked with its count, 25-result pages, include-all, no current analysis, empty inventory, prefix zero, counts unavailable, malformed or out-of-range `?page` with an explanation and First page link (400/404) |
 | Book detail: Pushed from | The title page of `GET /books/{id}`, below the author | Tell the learner which Calibre library pushed the Book and when: "Pushed from <Calibre library name> on <local date>", the Europe/Berlin date in a `<time>`, followed by the KOReader hint when the Reading feed lists the Book. Shown only for a Book with push provenance; a pushed Book's title and author stay as pushed. | The same Book detail page | Book never pushed (no line), library name of the library that last pushed the Book |
 | Book detail: Reading position | The first key figure of `GET /books/{id}`; the anchored sentence sits in What you've read and the Document links in the side column's Linked documents card | See how far through a Book in Reading the learner is: the latest Position report, with its chapter, source and anchor. | The same Book detail page | No position yet (not 0%), position as a whole percentage rounded down, and "from <Device>, <age>" with the age in a `<time>` for a position KOReader pushed, or "from <Device> statistics, <age>" for one the Page visits of a Reading day gave, and "in <chapter>" (or "section N of M" for a unit titled only by its manifest ID) between the percentage and the source when the pushed file is the analysed one and the position falls in a unit of its text (derived on every read, never stored, nothing when it cannot be told; a Book without text shows its ordinary analysis status in the Book summary instead of a special hint), the sentence the latest device report is anchored to quoted under the chapter line (`data-reading-sentence`, a `reading-position__sentence` blockquote, cut at a word with an ellipsis when long, wrapping long words) when the xpointer was placed in it (matched to a character, or to the start of the deepest element of its path below the body), and only the chapter line otherwise (an xpointer that matches nothing below the body, an earlier analysis, a unit left out of Study, a report not yet anchored), a Linked documents card in the side column (digest shortened to its first and last eight characters, Device that last pushed, linked automatically or by you, last push; an **Unlink** button (`POST /library/books/{id}/links/{digest}/unlink`) on links made by you only, which removes the link and its device positions; absent when the Book has none), Book not in Reading (404). It fits compact layouts without horizontal scrolling. |
 | Book detail: Reading days | The Reading time card in the side column of `GET /books/{id}` (`?reading_days=` pages them): each day's short local date, a bar against the longest day on the page, and its time; "Last read on <date>" in the card's note and "on N days" under the Reading time figure | See on how many days the Book was read, the last day and each day's time. A Reading day starts at 05:00 Europe/Berlin, the Study day's boundary, and a Page visit counts for the day it started. Signal only: nothing here changes Study. | The same Book detail page, at the Reading time section | The count of days and the last day as a `<time>`, ten days a page newest first with Previous and Next links, a page past the last saying so and linking back, a failed read saying so with the Reading time while the rest of the page serves, fits compact layouts without horizontal scrolling |
@@ -153,24 +119,17 @@ acquires content when needed and ensures analysis without starting a reading. A 
 | Book detail: Highlights | The Highlights quote cards of `GET /books/{id}`, after Words in this book, with local dates; further pages are `GET /books/{id}?highlights={n}` | Review what was marked while reading: the passages the KOReader plugin sent for the Book's linked documents, 20 to a page: those found in the Book's analysed text first, in the Book's order (spine item, then place in it), then the rest by creation time. Each shows the text as a quotation (`<blockquote>`), the note, the chapter, the Device and the date in a `<time>`. A Highlight that is not found in the Book's text shows its reason (`data-highlight-unresolved`): "Waiting to be matched to the Book's text" (not tried yet), "Needs the Book's text: add it to To Read" (a Previously read Book), "Waiting for the Book's analysis", "Runs across chapters", "Outside the analysed text", "Text edited on the device", "Matches more than once in the Book's text" or "Not found in the Book's text". A found Highlight offers **Study this sentence** (`data-highlight-study`), which opens its first covered sentence in Sentence study with the span's first word as the target and the highlighted words emphasised, and returns to this section; there is no link when the Book's language is not an active study language or the sentence overlaps a speaker label (ADR 0103). A Highlight is a signal only: nothing here changes Study, a Book's bucket or the Current reading. | The same Book detail page, at the Highlights section | No section when the Book has none (also for Highlights of a document not yet linked, which appear once it is linked and leave when a confirmed link is unlinked), a Highlight with no note or chapter listing neither, a revoked Device's Highlights kept under its name, Previous and Next links only when another page exists, a long unbroken text wrapping in compact layouts without horizontal scrolling, learner text escaped |
 | Book detail: Analysis | The Analysis card in the side column of `GET /books/{id}` | See the state of the Book's analysis in one sentence and act on it: retry or restart, Analysis update, Source structure update, and Download analysis (CoNLL-U). | The same Book detail page with a message, or the download | A coloured dot (red when the Book needs action, blue while a job runs, green once analysed with coverage) beside the evidence sentence (job time and "Taking longer than usual" copy included) or "Analysed.", or "No analysis evidence for this Book yet."; the recovery button, update confirmations and download link; stable codes (evidence, phase, run, failure code, acquisition and preparation states, job kind and state, job start in UTC, analysis run) only behind a closed **Technical details** disclosure |
 | Read | The Read section of `GET /{language}/reading` | Inspect prior completion for Books whose visible bucket is Read. | Reading | Imported vs Mouseion completion, multiple completions, empty history, language scope |
-| Historical artifact context | Supporting operational status and history surfaces | Inspect prepared-deck and legacy provenance without creating a separate learner workflow. | Reading anchor or focused preparation task | Empty history, preparing, ready, failed artifact, historical provenance |
 
-Reading presents the Current reading hero, then the Started, On hold, To Read
-and Read sections, each in neutral title order. A Book is one ordinary entry,
-and Reading shows no "Book N of M" line; nothing points to a next Book.
-Candidate order is not a recommendation. Coverage bands label current evidence
-only. The shipped Book Covers experience keeps title and author authoritative
-and does not change this hierarchy.
+Reading presents the Current reading hero, Needs your attention, the Updates
+notice, then the Preparing, Started, On hold, To Read and Read sections, each
+in neutral title order unless To Read is sorted by **most readable**. A Book is
+one ordinary entry; nothing points to a next Book. Coverage bands label current
+evidence only, and title and author stay authoritative over the cover.
 
 Reading state follows Device facts, so the app offers no Start, Switch, End or
-Finish confirmation. Keyboard order follows Book identity,
-status, and actions; mutation feedback is announced. On narrow screens, identity
-and primary actions remain visible without horizontal page scrolling.
-Occurrence review is a focused Reading task rather than a competing Book detail
-surface. Corrected identities participate in Book vocabulary insights and are
-frozen into a new current-reading snapshot; the accepted deck path uses that
-snapshot rather than independently reselecting. Changes remain unavailable once a reading snapshot is
-active, preserving its historical vocabulary.
+Finish action. Keyboard order follows Book identity, status, and actions;
+mutation feedback is announced. On narrow screens, identity and primary actions
+remain visible without horizontal page scrolling.
 
 ### Reading completion semantics
 
@@ -180,51 +139,23 @@ next Book; Read history shows it with the Device and date. No surface
 acknowledges a completion or offers a next-Book choice. Removing and adding the
 Book again preserves earlier completions.
 
-## Active study language, derived study languages, and known vocabulary
+## Corpus
 
-| Screen | Current/target route | Learner goal | Primary exit | Required states |
-|---|---|---|---|---|
-| Vocabulary Browse (shipped, working desk) | Embedded in `GET /reading` for the current Book | Discover effective lemma + POS identities in the Current reading Book, most frequent first. | Canonical-lemma prefix search; server-rendered 25-result pages | No study language, no Current reading, no current analysis, empty eligible inventory, prefix zero, recoverable query error, truthful Known/Reserved state |
-| Retired known-vocabulary pages | `GET /known-vocab`, `GET`/`POST /vocabulary/import`, and `/vocabulary/imports/{id}/status` | None; the routes return 404 without a redirect (ADR 0092). | Corpus (`/corpus`) | 404 only; not a learner-facing screen |
-
-Corpus is the canonical destination for Concordance,
-scoped to the active study language; Browse is the working desk on Reading for the
-current Book; its per-page language picker is removed in
-favour of the shell-level switcher. Known-vocabulary-only languages (no current
-chosen-language Book) remain selectable there as read-only "no books" entries.
-Browse does not display
-Known-only identities without current evidence. Changing a Book's language state does
-not remove books, analyses, prepared artifacts, or historical vocabulary
-provenance,
-known vocabulary. The `/settings` compatibility route redirects to Reading; it is not a
-learner-facing screen.
-
-### Accepted Corpus target — partially shipped
-
-Browse is hosted on Reading as the working desk for the Current reading Book and
-ranks by descending effective occurrences in that Book, then across the learner's
-current analyses. It retains canonical-lemma prefix search and a single include-all
-control for Known, Reserved, and already-in-this-Book-deck identities. No Current
-reading or stale analysis leads to a Reading recovery state; opening an identity
-starts Concordance in that Book. Concordance is the Corpus landing at
-`/corpus`, with no peer views.
-Concordance supports cross-Book lookup, grammar exploration, KWIC, and focused
-sentence study. The accepted, not-yet-implemented retirement removes Browse
-selection and all saved Custom deck UI and HTTP access. See the [current Browse
-and Concordance contract](../features/vocabulary-browse-and-concordance.md) and
-[Reading-owned deck contract](../archive/features/reading-owned-book-vocabulary.md).
+Owned by the [Vocabulary browse and Concordance specification](../features/vocabulary-browse-and-concordance.md).
+The Corpus page (`GET /{language}/corpus`) holds Concordance and the language's
+**Discarded** items; Concordance results and Sentence study live at
+`/{language}/corpus/concordance` and `/{language}/corpus/concordance/sentence`.
+The unprefixed and retired `/vocabulary` addresses redirect there. A Book's word
+list (Browse) is on Book detail (see above), not in Corpus.
 
 | Screen | Learner goal and primary exit | Required states |
 |---|---|---|
-| Browse extensions | Open an identity in Concordance and inspect accounted-for words. | Identity handoff and include-all are shipped; Select/Remove and review are shipped but slated for removal |
 | Concordance | Search exact surface, effective lemma + POS, or analyzer lemma + POS evidence; scan Books and open a focused study page for occurrence evidence. | Lesepult Corpus (`Corpus.dc.html`, `CorpusMobile.dc.html`): a search card, a lemma card with its reading history and **Forms found** chips (a `form` filter), table-of-contents matches left out and counted (“N matches in the table of contents are hidden”), key words as `<mark>` in their own column on wide screens and as sentence snippets on compact ones, “read” on met occurrences, a Study icon link named “Study this sentence”; the rest as below. Exact modes, applied multi-Book/grammar summary, 25-result KWIC paging, one uninterrupted occurrence list with quiet static page-local source labels (single-line visually ellipsized title, complete accessible text, no dividers or per-row repeats) and an always-visible trailing Study link, one quiet reading-history line per matched identity the learner has met (Encounters across Books, first and last meeting as an age, and the Lookups resolved to it, named by term and part of speech, absent for a form or construction lookup and for an identity never met) with "last met <age>" on every occurrence met (absent otherwise), a **Read by you** filter beside the term field that keeps only occurrences with an Encounter (an effective identity the reading showed) and is applied before paging (carried by its paging, restart, refresh and Study-return links, its empty state saying no sentences you've read match, and its applied state shown in the checkbox), native click/Enter/Space sentence disclosure, a classical occurrence's sentence Citation (for example `3.2.1` or `3.2.1–2`) as its location on the visible result line, beside the Study link, and on Sentence study (modern sentences show none), exclusive named disclosures where supported, no custom row-key shortcuts, and narrow reflow are shipped |
 | Focused sentence study | Study a complete sentence with Book/location and analyzer-attributed word evidence; return to the originating applied result: a Concordance result or, when opened from a Highlight (**Study this sentence** on Book detail), that Book's Highlights section ("Return to Highlights"). Any other return falls back to the Concordance landing. | The complete sentence, identified target, a source-aligned interlinear morphology line with a notation key, and a named complete text alternative (per-word surface, UPOS with the raw Native tag and tagset name when the run records a scheme, analyzer/effective lemma, stored morphology features, relation/head, and correction/exclusion state, with unattributable occurrence decisions listed separately) are shipped, including local and whole-line fallback; explained missing parse and return to the originating result are shipped; the optional dependency diagram and per-word source-token evidence remain in later increments |
 
-The accepted [Concordance rendering decision](../adr/0083-concordance-server-rendering-and-htmx-4.md)
-ships one Templ-rendered result list, native grouped disclosures, no custom
-row-key shortcuts, and pinned app-wide HTMX 4.0.0 for existing enhanced flows.
-The handwritten Concordance lookup/history enhancement remains temporarily in
-this intermediate slice; a follow-up moves it to HTMX.
+Concordance follows the [Concordance rendering decision](../adr/0083-concordance-server-rendering-and-htmx-4.md):
+one Templ-rendered result list, native grouped disclosures, no custom row-key
+shortcuts, and HTMX 4.0.0 enhancing the lookup form, paging and history.
 
 ## Study overview
 
@@ -260,16 +191,14 @@ of [`study.md`](../features/study.md).
 | Study card with Discard | Shipped `GET /{language}/study` after Show answer; `POST /study/discards`; `POST /study/discards/{id}/undo`; `POST /study/discards/{id}/restore` | Remove a word or Idiom from Study everywhere, from its introduction or review card, without grading it ([`study.md` § Discarding](../features/study.md#discarding)). | The next card with an Undo status line; **Restore** from the Corpus page's **Discarded** list or Book detail | An outline **Discard** button beside Report naming the item and its part of speech; the next card carries "Discarded X everywhere" with **Undo**, which any other Study action ends; the Corpus page lists Discarded items with **Restore**, says they could not be loaded when the read failed (never an empty list), and shows "Nothing is discarded" only when none are; Book detail shows a Discarded word as **Discarded** with **Restore**, returning to the Book |
 | Reported words | Shipped `GET /{language}/study/reports` (`/study/reports` redirects to the Last study language); `POST /study/reports/{id}/dismiss` | See the words held because a Wrong-word report is open, and release one without a repair. | Repair this word on the remediation screen, **Dismiss**, or Back to Study | One entry per open report: word, the reported sentence with its target marked, Book (or "A Book no longer in your library"), date and note; empty state "No words are held"; Dismiss changes only the report and the word's due time; works without JavaScript and at phone width without horizontal overflow |
 
-## Inactive and supporting implementation
+## Supporting implementation
 
-- `Dashboard` is an inactive template and not a canonical destination.
-- Shipped navigation is **Reading** / **Study** / **Corpus** /
-  **Catalog**; historical **My Library**, **Learning**, queue, and learner-facing
-  Campaign labels remain only as compatibility fallbacks/redirects and are not
-  part of the canonical IA.
-- Enrichment, deck-preparation, import, and recalculation status endpoints are
-  supporting asynchronous resources, not global destinations.
-- HTMX fragments and JSON responses must have a coherent parent screen and must
-  not be treated as complete pages.
+- Shipped navigation is **Reading** / **Study** / **Corpus** / **Catalog**;
+  former addresses (My Books at `/library`, Vocabulary, Jobs, Settings) only
+  redirect.
+- Activity polling (`/shell/activity`), Study run redirects and the CoNLL-U
+  download are supporting resources, not destinations.
+- HTMX fragments must have a coherent parent screen and must not be treated as
+  complete pages.
 - Historical discovery documents are evidence, not additional screen
   contracts.

@@ -13,8 +13,8 @@ can still be recovered, not according to whether the call is deferred.
   the process boundary when the process cannot return an error.
 - Treat rollback after a successful commit as expected. A deferred rollback
   must explicitly ignore only the driver's closed-transaction result and must
-  retain any other rollback error. `internal/persistence.withTx` is the shared
-  example.
+  retain any other rollback error. `internal/txcleanup.Rollback` implements
+  this, and `internal/persistence.withTx` is the shared example.
 - Keep best-effort cleanup explicit when no recovery action exists. Use a
   narrow source suppression with a reason only after checking that the cleanup
   cannot affect an artifact, durable state, or resource isolation. Do not add

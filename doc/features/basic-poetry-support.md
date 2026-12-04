@@ -1,21 +1,19 @@
 # Basic poetry support: Faust I acceptance case
 
-Status: **Accepted specification — implementation pending** · Date: 2026-10-17
+Status: **Accepted; implemented** · Date: 2026-10-17 · Updated: 2026-12-04
 
 Accepted live by Justin in [Decision: accept the Faust I poetry specification and
 handoff](https://github.com/justin-hayes/mouseion/issues/2151), completing the
 [Poetry support in Mouseion: Faust I decision map](https://github.com/justin-hayes/mouseion/issues/2143).
-Acceptance of this specification is not acceptance of an implemented feature.
 The architecture and consequential persistence choices are recorded in
-[ADR 0103](../adr/0103-source-structure-and-poetry-evidence.md).
-Implementation is separately tracked in
-[Implement basic poetry support from the accepted Faust I specification](https://github.com/justin-hayes/mouseion/issues/2186).
-It is not another decision-map child and has not been executed.
+[ADR 0103](../adr/0103-source-structure-and-poetry-evidence.md). The automated
+release evidence is in
+[Faust I poetry support: automated release evidence and cutover](../evidence/faust-release-readiness.md).
 
 ## Purpose and scope
 
 Support basic poetry in the existing vocabulary, Concordance, sentence-study
-and Anki workflows without treating a source line as a linguistic sentence.
+and Study workflows without treating a source line as a linguistic sentence.
 German *Faust I* is the acceptance case: verse, prose, dialogue and stage
 directions coexist. The learner reads the complete work in their ebook reader;
 Mouseion gains neither a full-work reader nor a new acquisition format.
@@ -23,7 +21,7 @@ Mouseion gains neither a full-work reader nor a new acquisition format.
 Preserve meaningful source lines, line groups, declared speakers and directions,
 not a printed-page facsimile. Apply the same rules to any EPUB with matching
 markup; do not classify a Book or passage as poetry. Existing prose without
-authorial breaks keeps its extraction, vocabulary and card outcomes.
+authorial breaks keeps its extraction, vocabulary and Study material outcomes.
 
 ## Decision ownership
 
@@ -47,11 +45,11 @@ owners or merge their exploratory branches.
 - Fetch `https://www.gutenberg.org/ebooks/21000.epub.noimages`; require SHA-256
   `93d5a2bd657dc0ffdb39dbff0ab0979cb1229be05e1efbf69ca08691b1430b01`
   (179,103 bytes). A changed digest is a different input, not a passing rerun.
-- Exercise the existing Calibre push route: push the unchanged EPUB from a
+- Exercise the Calibre push route (see [Calibre push](calibre-push.md)): push the unchanged EPUB from a
   Calibre library with its language declared as German, with the German NLP
   capability ready. A Gutenberg download link is not an equivalent supported
   acquisition.
-- Neither a new importer nor a public Gutenberg catalog connection is required.
+- Neither a new importer nor a public Gutenberg catalog is required.
   This edition is a test input, not the learner's recommended reading edition.
 - Keep the stored original byte-for-byte unchanged. Never commit or ship the
   complete EPUB. Committed fixtures contain only short excerpts of Goethe's
@@ -61,8 +59,7 @@ owners or merge their exploratory branches.
   Evaluate literary examples separately; do not invent a main-text filter or
   disguise header/licence excerpts as source-attribution UI.
 - No poetry-specific source notice or licence UI is added. Ordinary Book title
-  and available chapter attribution remain; Anki keeps its Book title/deck/tag
-  attribution. None enters the provider payload. This records the human's
+  and available chapter attribution remain. None enters the provider payload. This records the human's
   accepted use boundary, not a legal certification. Crossing the full-EPUB
   redistribution/serving boundary requires a fresh licence review.
 
@@ -98,7 +95,7 @@ owners or merge their exploratory branches.
    Headings are their own groups (a two-part heading remains two groups);
    `<hr>` creates a group boundary without adding text.
 
-## Vocabulary, study context and cards
+## Vocabulary, study context and Study material
 
 - Speaker-overlapping tokens, including directions nested in a speaker label,
   contribute no vocabulary identity, effective vocabulary count or
@@ -106,42 +103,39 @@ owners or merge their exploratory branches.
   not a learner Occurrence exclusion; an ordinary exclusion still does not
   remove a token from that denominator. Keep all analyzer evidence.
 - Other stage directions are ordinary eligible source text, subject to existing
-  POS/particle/lemma rules. `PROPN` remains ineligible. Counts and Reading
-  candidate thresholds remain independent of card suitability.
+  POS/particle/lemma rules. `PROPN` remains ineligible. Counts and coverage thresholds remain independent of Study material suitability.
 - Keep eligibility in Go `selection` and pass exact-snapshot structural facts to
   it; do not reproduce the rule in SQL. Projection versioning, durable rebuilds
   and truthful **Updating** states follow ADRs 0084/0087. Rebuilding a projection
-  is not changing a Book's published analysis or frozen Reading vocabulary.
+  is not changing a Book's published analysis.
 - Study context remains exactly one complete analyzer sentence, including its
   authorial breaks. Never truncate, modernize, pad, paraphrase or borrow adjacent
   lines. A line, group or larger passage is not the study context.
-- A sentence overlapping any speaker label is unavailable as study/card context,
+- A sentence overlapping any speaker label is unavailable as Study context,
   even when it also contains eligible direction words. Do not remove the label
   from the sentence or force a new boundary. Those other words still count and
-  may obtain a card from another acceptable occurrence.
+  may obtain Study material from another acceptable occurrence.
 - Concordance keeps speaker-label occurrences as searchable raw evidence,
   subject to its existing ownership, query and occurrence-decision rules. Label
   them as speaker-label evidence. No sentence overlapping a label offers a Study
   action; a direct request cannot bypass that restriction. This is not deleting
   corpus rows or adding a vocabulary identity to a label.
-- Card bounds remain 6–50 words and at most 400 code points. Retain complete
+- Study context bounds remain 6–50 words and at most 400 code points. Retain complete
   boundary, finite-verb/subject, other noise and ranking rules, including current
   language-appropriate missing-syntax fallback. Source-order tie-breaks and
   first-encounter ordering remain unchanged.
 - Only the newline quality policy changes: a newline alone is not structural
   noise. Apply the existing list/page-marker content checks to source lines;
   retain actual bullet, numbering and page-fragment rejection. Do not introduce
-  a poetry-specific profile. New preparation uses this policy; a presentation-only
-  rebuild never regrades a frozen decision.
+  a poetry-specific profile. New preparation uses this policy.
 - Short exclamations, fragments, interrupted/dash/ellipsis endings and over-limit
-  contexts deliberately yield sentence-quality omissions, not invented cards.
+  contexts deliberately yield sentence-quality omissions, not invented Study material.
   A target with no acceptable candidate is omitted. An indefensible contextual
   meaning remains a meaning omission; unusable provider responses remain provider
   omissions under the existing preparation contract.
 - Historical-language mistakes use the existing learner correction/exclusion
-  workflow before a new freeze. No model tuning, automatic modernization or
-  new blocking-risk detector is part of this feature. Curated acceptance cards
-  must have reviewed correct identities and target emphasis; measured incorrect
+  workflow before new preparation. No model tuning, automatic modernization or
+  new blocking-risk detector is part of this feature. Curated acceptance examples must have reviewed correct identities and target emphasis; measured incorrect
   assignments are limitations, never gold labels.
 
 ## Provider and presentation contracts
@@ -161,7 +155,7 @@ The human-reviewed rules are also recorded in
 - One-line Concordance summaries replace each authorial break with a muted
   ` / ` mark. A literal source slash is an accepted ambiguity; expansion resolves
   it. Existing boundary-space handling remains.
-- Expanded context, sentence-study text and the Anki front render actual source
+- Expanded context and sentence-study text render actual source
   lines. Soft wraps hang indented, distinct from authorial breaks. No-break prose
   retains its current layout. Do not show containing-group orientation or line
   numbers.
@@ -175,31 +169,21 @@ The human-reviewed rules are also recorded in
   directions, optionally trim the terminal period, and escape it as text. A
   direction sentence instead shows **Stage direction**. Neither marker is part
   of the source sentence or a target.
-- Freeze optional typed attribution in the deck specification. Append the Anki
-  `Attribution` field after the existing fields and show it separately on the
-  front. Emit explicit per-source-line HTML after escaping each source segment;
-  raw LF is insufficient in Anki HTML. Target/particle emphasis stays inside the
-  correct lines. No provider-supplied HTML is trusted.
-- Bump manifest, render-input and presentation versions independently of source
-  analysis identity. Old manifests remain readable and render without attribution;
-  do not backfill them from newer source evidence. Preserve the existing required
-  frozen-input checks, historical codecs and digests. Same-specification re-import
-  keeps note/model identity; a new v2 specification can change card identity and
-  leave old Anki notes requiring manual cleanup.
 
-## Existing Books and frozen evidence
+## Existing Books and earlier evidence
 
 New acquisition writes v2. Existing EPUB sources receive extraction-only River
 checks via a bounded startup scan and relevant source-evidence changes. Reuse
 successful exact-key checks; no continuous rescanning or separate scheduler.
 Imported analyses are excluded. A check does not publish or select a snapshot,
-run NLP, change current evidence or rewrite any frozen artifact.
+run NLP, change current evidence or rewrite any earlier artifact.
 
 For unchanged v1 text with no roles, record **unchanged** and retain the current
 snapshot and analysis. For changed extraction, offer **Source structure update**
-at Book level, using the existing consequential-confirmation pattern. State the
-old Reading/deck boundary and the number of confirmed corrections/exclusions
-that will not apply to the new analysis. No per-card missing-structure banners.
+at Book level, using the existing consequential-confirmation pattern (its
+confirmation is **Update source structure**). State that there is no way back to
+the old structure and the number of confirmed corrections/exclusions that will
+not apply to the new analysis. No per-item missing-structure banners.
 
 Confirmation re-extracts retained bytes, verifies the checked result and expected
 source, then atomically creates/selects the immutable v2 snapshot and queues a
@@ -215,18 +199,12 @@ role-only changes; do not reuse a corpus across snapshots.
 Checks distinguish **unchanged**, **update available** and **original
 unavailable**. A failed check is a retryable failed job, never a successful
 unchanged result; after bounded automatic attempts, use explicit retry. Legacy
-records without original bytes cannot adopt in this MVP. Leave their analyses,
-readings and decks usable; do not promise ordinary reacquisition repairs the
+records without original bytes cannot adopt in this MVP. Leave their analyses usable; do not promise ordinary reacquisition repairs the
 record, because acquisition can reuse it. No special repair workflow is added.
 
-An active Reading may coexist with adoption but keeps its exact v1 evidence,
-Reserved vocabulary and decks. Preparing from that Reading still uses v1.
-Line-aware evidence requires explicit End, restart on completed v2 analysis and
-re-preparation. Corrections never carry to another analysis automatically.
-Completed Reading/Known facts, old corpora and manifests stay untouched. v1
-means **structure not recorded**, not prose or absence of speakers; never infer
-source lines from its old `\n\n` encoding. A presentation-only deck rebuild may
-update styling, not selection, source text, translations or omissions.
+Corrections never carry to another analysis
+automatically. v1 means **structure not recorded**, not prose or absence of
+speakers; never infer source lines from its old `\n\n` encoding.
 
 ## Acceptance matrix — implementation/release obligations, not passed tests
 
@@ -237,28 +215,26 @@ from edition evidence. All stored/queried artifacts remain owner-scoped.
 
 | Check | Required end-to-end result |
 | --- | --- |
-| Acquisition | Sync/acquire through the catalog route; assert retained original digest and unchanged bytes, v2 snapshot identity and main-text fallback. A digest mismatch fails the acceptance setup. |
-| Cross-line sentence (`0.htm.html:90–93`, Director) | First complete sentence spans four source lines, retains exact `\n` and offsets through NLP, corpus, study, provider request and Anki. Reviewed targets pass the unchanged remaining quality gate. The full speech is one 26-line group, not 26 sentences. |
+| Acquisition | Push the EPUB from a Calibre library; assert retained original digest and unchanged bytes, v2 snapshot identity and main-text fallback. A digest mismatch fails the acceptance setup. |
+| Cross-line sentence (`0.htm.html:90–93`, Director) | First complete sentence spans four source lines, retains exact `\n` and offsets through NLP, corpus, study and the provider request. Reviewed targets pass the unchanged remaining quality gate. The full speech is one 26-line group, not 26 sentences. |
 | Analyzer-owned boundaries (`0:195`) | Do not require a split between `Was fällt euch an?` and `Entzückung oder Schmerzen?`; the measured pinned model joins them. Use a supplied-analyzer fixture to test the general case of two sentences sharing one source line. |
-| Group boundaries (`3:141` onward, Thule) | Six groups of four source lines survive extraction. No sentence crosses a group; no group-orientation UI or forced one-card-per-stanza behavior appears. |
+| Group boundaries (`3:141` onward, Thule) | Six groups of four source lines survive extraction. No sentence crosses a group; no group-orientation UI or forced one-item-per-stanza behavior appears. |
 | Visible text and Unicode (`5:46–47`, correction markup) | Keep visible reading only; no `title` alternative enters text/payload. Code-point slices, entities, zero-width page markers and literal source slashes remain exact and safely escaped. |
-| Role precedence (`4:579`, Valentin) | Raw markup is a speaker block containing a nested direction. Both words are excluded from vocabulary/denominator, still searchable as raw evidence, and supply no Study/card context. The earlier eligible-direction prediction is not an acceptance oracle. |
+| Role precedence (`4:579`, Valentin) | Raw markup is a speaker block containing a nested direction. Both words are excluded from vocabulary/denominator, still searchable as raw evidence, and supply no Study context. The earlier eligible-direction prediction is not an acceptance oracle. |
 | Standalone direction (`0`, `Er schlägt das Buch auf …`) | Eligible content words count normally; accepted context displays Stage direction, not the preceding speaker. Count policy is independent of whether a particular candidate passes the gate. |
-| Mixed-role paragraph (`2:346`) | Inline `Mephistopheles` is excluded; other eligible direction words still count. Any sentence overlapping that label supplies no study/card context and offers no Study action. No altered source sentence is sent to a provider. |
-| Attribution | Derive nearest preceding label within the exact unit, reset at headings; directions do not clear it. Remove nested directions only from displayed/frozen speaker name. Unknown convention yields no attribution and no warning. |
-| Deliberate omissions (`4:368`, `4:580`, `0:599–602`) | Short exclamations and the interrupted Geist speech fail honestly. No padding/truncation, no change to the frozen vocabulary snapshot, no generated provenance for omitted cards. |
-| List/page noise | Positive multiline sentence plus bullet/number/page fragments on first and later lines; LF alone passes, actual noise still fails. v1/no-break card outcomes remain unchanged. |
-| Vocabulary and corrections | Speaker exclusions agree across analysis aggregates, projection, Browse, coverage and Reading freeze; directions/names/particles follow ordinary rules. Correct/exclude measured bad historical forms using existing review, keeping source and analyzer assignments immutable. No duplicate SQL eligibility. |
+| Mixed-role paragraph (`2:346`) | Inline `Mephistopheles` is excluded; other eligible direction words still count. Any sentence overlapping that label supplies no Study context and offers no Study action. No altered source sentence is sent to a provider. |
+| Attribution | Derive nearest preceding label within the exact unit, reset at headings; directions do not clear it. Remove nested directions only from displayed speaker name. Unknown convention yields no attribution and no warning. |
+| Deliberate omissions (`4:368`, `4:580`, `0:599–602`) | Short exclamations and the interrupted Geist speech fail honestly. No padding/truncation, no generated Study material for omitted examples. |
+| List/page noise | Positive multiline sentence plus bullet/number/page fragments on first and later lines; LF alone passes, actual noise still fails. v1/no-break Study material outcomes remain unchanged. |
+| Vocabulary and corrections | Speaker exclusions agree across analysis aggregates, projection, Browse, and coverage; directions/names/particles follow ordinary rules. Correct/exclude measured bad historical forms using existing review, keeping source and analyzer assignments immutable. No duplicate SQL eligibility. |
 | Web surfaces | At 375px and 1200px, both themes and enlarged text: `/` only in the summary, source lines elsewhere, distinguishable soft wraps, per-line morphology, target/particle emphasis, safe fallback, no horizontal page overflow. Preserve native disclosure, keyboard/return focus, no-JavaScript operation and the named text alternative; role/name browser assertions are not manual screen-reader verification. |
 | Provider/translation | Fixed response fixtures prove exact newline-bearing context and absence of attribution/title/orientation; full English prose, validated contiguous/discontinuous alignment and unhighlighted fallback. Review representative actual provider meanings/alignment before release; no new prompt or line-translation scheme. |
-| Anki | Inspect APKG fields/HTML and perform real import/re-import in a recorded client version. Same-spec notes update without duplicates or field shifts; source-line layout, front attribution and target/particle emphasis work in narrow/wide and dark presentation. Legacy manifests still render with empty attribution. |
 | Compatibility | Checked unchanged prose retains snapshot/run; changed v1 offers confirmation only. Test double submit, crash, retry, source-change race, role-only convention change, absent bytes and imported-analysis exclusion against real persistence and the UI. No partial snapshot/switch. |
-| Frozen artifacts | Adopt during v1 Reading: its vocabulary, corrections, reservations, completion/Known behavior and deck remain pinned. End/restart/re-prepare yields v2; old digests/cache identities stay readable. Presentation-only rebuild never fetches new attribution, regrades or calls a provider. |
 | Prose regressions | Existing extraction/entity/offset, chunk reconstruction, corpus/parse, eligibility/count, correction, study fallback, complete-sentence, alignment/cache, APKG and historical-manifest suites remain green; unchanged prose comparison retains source text and verdicts. Authorial breaks in prose use the same new line-aware rule. |
 
 Run existing project lint/unit/integration/browser gates for implementation,
 including new-code coverage; a fake analyzer/provider or fixture server must not
-be reported as a real NLP, catalog, provider or Anki acceptance run.
+be reported as a real NLP, provider or Calibre push acceptance run.
 
 ## Measured evidence and deliberately unsupported cases
 
@@ -266,8 +242,8 @@ be reported as a real NLP, catalog, provider or Anki acceptance run.
 the real production Producer and bounded gate-ablation results, identities and
 reproduction asset. Exact source alignment and paragraph boundaries were
 observed; the measured historical lemma/dependency errors are accepted limits.
-It neither implements v2 nor proves the matrix above passed. No accuracy target,
-minimum card yield or whole-Book omission rate is claimed. Revalidate the curated
+It does not prove the matrix above passed. No accuracy target,
+minimum Study material yield or whole-Book omission rate is claimed. Revalidate the curated
 cases when the pinned producer/model/configuration changes.
 
 Unsupported: recovering lost structure from v1 text; paragraph-per-line verse
@@ -277,5 +253,4 @@ missing-byte legacy records; joining shared metrical lines; canonical verse
 citations; exact indentation/fonts/pages; metre/rhyme/scansion/commentary; PDF,
 OCR, TEI or a full-work reader; general validation of other editions/languages.
 
-Implementation rollout follows ADR 0103's additive, single-version cutover. This
-document authorizes no SQL, backfill, application change or production operation.
+The rollout followed ADR 0103's additive, single-version cutover.

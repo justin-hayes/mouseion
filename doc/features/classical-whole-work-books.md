@@ -11,27 +11,25 @@ which amends [ADR 0116](../adr/0116-classical-catalog.md) and
 ## Problem
 
 The Classical catalog ships *Anabasis* as seven Reading units and *Republic* as
-ten, so a learner who adds either Work owns seven or ten Books. Reading and the
-Reading chooser group them, but every other surface treats each constituent
-book as a separate Book:
+ten, so a learner who adds either Work owns seven or ten Books. Reading groups
+them, but every other surface treats each constituent book as a separate Book:
 
-- Reading has one current Book, so the learner reads, finishes and prepares a
-  deck for *Anabasis* Book 3, not *Anabasis*;
-- each constituent book has its own prepared deck, Browse inventory, coverage
-  and analysis insights;
+- Reading has one Current reading per language, so the learner reads and
+  finishes *Anabasis* Book 3, not *Anabasis*;
+- each constituent book has its own Corpus inventory, coverage and analysis
+  insights;
 - Concordance lists *Anabasis* up to seven times for one lemma, each run with
   its own "N occurrences on this page";
 - the Catalog's Work page asks the learner to choose books, with an Add and an
   I've read this per book.
 
 The learner thinks of the Work as the unit: all of *Anabasis* is under study,
-and they want one deck, one vocabulary inventory and one coverage figure for it.
+and they want one vocabulary inventory and one coverage figure for it.
 
 ## Learner outcome
 
-A learner adds *Anabasis* once and from then on sees one Book everywhere: one
-Reading row, one chooser entry, one current reading, one completion, one deck,
-one Browse inventory and one Concordance group. The constituent books show up
+A learner adds *Anabasis* once and from then on sees one Book everywhere: one Reading row, one Current reading, one completion, one Corpus inventory, one
+coverage figure and one Concordance group. The constituent books show up
 only as locations: citations such as `3.2.1` on occurrences, and a contents
 list on the Catalog's Work page.
 
@@ -53,8 +51,8 @@ Out of scope:
 - converting existing per-book Books into whole-work Books (ADR 0128);
 - a reading position, a table of contents on Reading, or any "where am I"
   tracking;
-- filtering Browse, Concordance or a deck by constituent book;
-- OPDS series or multi-volume EPUBs.
+- filtering the Corpus, Concordance or Study by constituent book;
+- series or multi-volume EPUBs.
 
 ## Terms
 
@@ -75,10 +73,9 @@ a location in the text, never as something the learner owns or acts on.
   `plato-republic-1`…`10`) become withdrawn definitions. They are hidden from
   the Catalog and cannot be added or prepared.
 - A learner's existing Books on withdrawn definitions are left as they are.
-  They stay readable with their analysis, decks, decisions and history, and
+  They stay readable with their analysis, decisions and history, and
   appear in Reading as ordinary rows, one per Book, with no grouping. The
-  learner can remove them. A current reading on one of them stays current until
-  the learner finishes or ends it.
+  learner can remove them.
 - Adding the whole Work creates a new Book. Nothing from the per-book Books
   carries over, including Lemma corrections and Occurrence exclusions.
 
@@ -106,14 +103,8 @@ a location in the text, never as something the learner owns or acts on.
 - Two Editions of one Work are two ordinary rows, told apart by their Edition
   labels.
 - Search no longer matches a trailing Book number.
-
-### Reading
-
-- The chooser lists one entry per Book. The grouped Work entry and its band
-  table are removed; a whole-work Book has an ordinary margin band.
 - Reading shows no "Book N of M" line for a whole-work Book.
-- Start, Switch, finish, the completion receipt and the prepared deck apply to
-  the whole Work.
+- The Current reading, finishing a Book and Study apply to the whole Work.
 
 ### Concordance
 
@@ -121,7 +112,7 @@ a location in the text, never as something the learner owns or acts on.
 - Each classical occurrence shows its Citation as its location, in place of a
   chapter title or "sentence N".
 
-### Sentence study and Vocabulary Browse
+### Sentence study and Corpus
 
 - Both are Book-scoped already and need no structural change.
 - Wherever they show a classical occurrence's location, they show its Citation.
@@ -130,16 +121,6 @@ a location in the text, never as something the learner owns or acts on.
 
 - A whole-work Book gets the ordinary per-Book notice. The grouped Work
   notice, bulk action and confirmation are removed.
-
-## Documentation
-
-When the change ships, update the shipped-behavior documents to match:
-`doc/design/screen-inventory.md` (Reading, Between-Books chooser),
-`doc/design/components.md` (`AnnotatedBookRow`, `ReadingChooser`, grouped
-Analysis update), `doc/design/terminology.md` (Move to To Read, Coverage band,
-I've read this), `doc/design/information-architecture.md` and
-`doc/features/collection-browsing.md`. Then mark ADR 0128 and this spec
-implemented in `doc/product.md`.
 
 ## Acceptance matrix
 
@@ -152,8 +133,8 @@ implemented in `doc/product.md`.
 | W5 | The Work page shows one Add and one I've read this per Edition, and a contents list with no actions | handler/template test + browser smoke |
 | W6 | Adding a whole Work creates one Book and queues one Classical preparation, which publishes one analysis for the whole Work | integration (complete classical loop) |
 | W7 | Reading shows a whole-work Book, and each leftover per-book Book, as an ordinary row with no grouping or Work actions | handler/template test |
-| W8 | The chooser shows one ordinary entry per Book; Reading shows no "Book N of M" | handler/template test |
+| W8 | Reading shows no "Book N of M" line for a whole-work Book | handler/template test |
 | W9 | Concordance shows one group and one count for a whole-work Book, and a Citation location on each classical occurrence | handler/template test + browser smoke |
-| W10 | Sentence study and Browse show a Citation wherever they show a classical occurrence's location | handler/template test |
+| W10 | Sentence study and the Corpus show a Citation wherever they show a classical occurrence's location | handler/template test |
 | W11 | A whole-work Book's Analysis update offer is the ordinary per-Book notice | handler test |
-| W12 | The grouped Work code paths (grouped row, Work handlers and routes, chooser Work entry, Work Analysis update) are removed, not left unreachable | review |
+| W12 | The grouped Work code paths (grouped row, Work handlers and routes, Work Analysis update) are removed, not left unreachable | review |

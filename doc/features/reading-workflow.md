@@ -1,8 +1,8 @@
 # Reading workflow
 
-Status: **Implemented** · Date: 2026-09-26 · Updated: 2026-12-02. Set Aside retirement and independent Hidden visibility are code-complete under ADR 0086; ADR 0117 retired Inbox as a visible state; at the Study cutover [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) merged the Reading page into My Books and made finishing a Book record history only.
+Status: **Implemented** · Date: 2026-09-26 · Updated: 2026-12-02. Set Aside retirement and independent Hidden visibility are code-complete under ADR 0086; ADR 0117 retired Inbox as a visible state; at the Study cutover [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) made Reading the one page of a learner's Books and finishing a Book record history only.
 
-The Reading page, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/Read next/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading is a focus only and has no effect on [Study](study.md) (ADR 0141).
+The former Reading working desk, the Current-reading vocabulary snapshot, Reserved vocabulary and the Start/Switch/Read next/End/Finish confirmations are retired. There is no Known vocabulary: finishing a Book changes no vocabulary, and the Current reading is a focus only and has no effect on [Study](study.md) (ADR 0141).
 
 ## Goal
 
@@ -80,8 +80,8 @@ per study language), showing the others in neutral title order.
    search narrows only the list. The Book detail page keeps its status line.
 8. Every Book in Reading has a **Book detail page** at `/books/{id}`. It hosts
    the Book's analysis actions (retry, Analysis update and Source structure
-   update), shows its Book language and its bucket, holds its **Reading
-   position** section (below), shows its **Reading time** when the KOReader
+   update), shows its Book language and its bucket, shows its **Reading
+   position** among its key figures (below), shows its **Reading time** when the KOReader
    plugin has sent Page visits for its linked documents (the sum of their
    durations as hours and minutes, also for a Previously read Book, nothing when
    there are none; see [Devices](devices.md)) with the Book's **Reading days**
@@ -429,7 +429,7 @@ later features ask whether a sentence is highlighted.
 
 ## Acceptance coverage
 
-Playwright browser smoke covers the catalog-to-My-Books path, bucket
+Playwright browser smoke covers the catalog-to-Reading path, bucket
 controls, Read history, the Book detail
 page, language-change recovery, recovery states, keyboard/focus semantics, and
 compact/desktop layouts. PostgreSQL integration tests cover bucket and

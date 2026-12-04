@@ -26,12 +26,12 @@ language.
 A learner reading Plato or Xenophon in Mouseion sees each word's lemma and
 morphology, but not the syntax that makes a Greek sentence hard. A genitive
 absolute, an articular infinitive or an infinitive of indirect statement is
-where reading breaks down. Today Mouseion shows nothing about them for Greek:
+where reading breaks down. Before this feature Mouseion showed nothing about them for Greek:
 
 - The pinned OGA files carry AGDT dependency syntax, but the import discards it
   and records `syntax_state = 'absent'` ([ADR 0099](../adr/0099-ancient-greek-imported-analyses.md)).
-- Sentence study shows "Syntax unavailable" for every Greek sentence.
-- Concordance has no way to find other examples of a construction.
+- Sentence study showed "Syntax unavailable" for every Greek sentence.
+- Concordance had no way to find other examples of a construction.
 
 ## Learner outcome
 
@@ -68,8 +68,7 @@ then in other authors.
   reference), and every Greek-specific choice below is marked as such. Nothing
   Latin is built.
 - Modern-language constructions (*Konjunktiv I*, *passé simple*).
-- Anki card fields carrying constructions or syntax. Prepared decks are
-  unchanged and the deck notice is unchanged.
+- Anki card fields or Study cards carrying constructions or syntax.
 - Cross-language parallels.
 - Learner corrections of syntax or constructions (plausibly next, not never).
 - Construction-based deck selection or difficulty scoring.
@@ -296,16 +295,15 @@ recorded in [ADR 0123](../adr/0123-constructions-are-a-derived-reading.md).
 - **The parse is frozen evidence; constructions are a derived reading.** A
   run's tokens, lemmas, morphology, relations, heads and unprinted nodes are
   never rewritten. Construction occurrences are a reading of that parse, like
-  Browse counts and concept notes. No card, Known fact, count or completion
+  Browse counts and concept notes. No Study card, count or completion
   depends on them.
 - **Construction detector version.** One integer per syntax scheme (AGDT now;
   UD for Latin later) covers the adapter's normalisation, the six detectors,
   the authored verb lists and the shipping gate. It is bumped by hand and
   enforced by a golden-output test.
 - **Rebuild without confirmation.** A detector-version change rebuilds every
-  `native_agdt` run's occurrences, including runs that active Readings pin. Only
-  the current version's rows are kept. A frozen Reading's parse never changes;
-  what Mouseion identifies in it may improve.
+  `native_agdt` run's occurrences. Only the current version's rows are kept. A
+  run's parse never changes; what Mouseion identifies in it may improve.
 - **Show nothing while rebuilding.** Until a run's readiness marker reaches the
   current version, Sentence study and Concordance show no constructions for
   it, with no stale fallback and no "updating" notice. Each run is swapped in
@@ -515,14 +513,13 @@ Classical Analysis update. No new mechanism.
 - **Per-Book confirmation:** change note (if any); "The published analysis stays
   in effect until the update publishes."; "Your N confirmed lemma corrections
   and M occurrence exclusions carry over wherever the word is unchanged in the
-  new analysis."; "Prepared decks and earlier Readings keep the evidence they
-  froze." Singular and zero forms follow the existing ones.
+  new analysis." Singular and zero forms follow the existing ones.
 - **Work level:** "Together, the Books to be updated have X confirmed lemma
   corrections and Y occurrence exclusions, which carry over wherever the word is
   unchanged in their new analyses."
 - **Carry-over** at publish, by exact token identity (same source document,
   offset span, surface and source lemma). See ADR 0126.
-- **Activity** (`/activity`, formerly `/jobs`) reports "N of M decisions
+- **Activity** (`/activity`) reports "N of M decisions
   carried over" on the update job's timeline line. No notice on the Book.
 
 ## Grammar reference and concept notes
@@ -567,8 +564,7 @@ recorded in [ADR 0124](../adr/0124-grammar-references-and-concept-notes.md).
 - The grammar link needs no row. A row would become necessary if Mouseion showed
   any Smyth or A&G wording (headings included), or shipped a § → URL map derived
   from a host's files.
-- The deck notice and the deck's "Output only (`Lemma`, `POS`)" column are
-  unchanged: cards carry no constructions.
+- Study cards carry no constructions.
 - The research branches commit only IDs, verdicts and judgments. The release
   check's reviewed judgment file follows the same rule.
 
@@ -609,7 +605,7 @@ Part of the construction detector version
 | A7 | Emitted occurrences change only with a detector-version bump | golden test (CI) |
 | A8 | Every emittable construction id has a reviewed concept note with a citation | unit |
 | A9 | Construction rows are built in the preparation transaction before publish; `absent` runs get none | integration |
-| A10 | A version bump rebuilds every `native_agdt` run, including pinned runs, swapping each run in one transaction; nothing shows while the marker is behind | integration |
+| A10 | A version bump rebuilds every `native_agdt` run, swapping each run in one transaction; nothing shows while the marker is behind | integration |
 | A11 | Lemma corrections and exclusions never change construction rows | integration |
 | A12 | Sentence study order, extract marking, anchor/target text, citation link attributes, Parallels names, focus state and silent absence | templ unit + browser smoke (fixture server) |
 | A13 | Word relations: plain names, root, unprinted-head wording and note, no punctuation rows | templ unit |
@@ -621,7 +617,7 @@ Part of the construction detector version
 | A19 | Analysis update confirmation and Work-level copy, change note present and absent | templ unit |
 | A20 | Carry-over: matched decisions copied at publish, absorbed corrections counted, unmatched ones not copied, old run unchanged, Activity "N of M" line; applies to NLP updates too, not to Source structure updates | integration |
 | A21 | Release check: every shipped unit meets the bar on the reviewed file; conditional confirmed without the "whether" exclusion before it ships | `make` target output in the PR |
-| A22 | Prepared decks, deck notices and frozen Readings' parses are unchanged | existing characterization tests |
+| A22 | A run's stored parse is unchanged by a detector rebuild | existing characterization tests |
 
 ## Evidence
 

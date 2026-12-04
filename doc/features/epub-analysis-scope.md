@@ -47,7 +47,7 @@ The extracted book should retain the ordered unit list while continuing to provi
   [ADR 0066](../adr/0066-main-text-selection-from-epub-structure.md));
 - learner-facing scope-review controls (the former workflow is archived);
 - changing the NLP request payload or analysis scope;
-- changing coverage, deck selection, or sentence scoring;
+- changing coverage, Study's choice of new words, or sentence scoring;
 - adding an ML classifier;
 - rewriting existing analyzed corpora;
 - discarding existing source text or locations.

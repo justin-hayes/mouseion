@@ -30,7 +30,7 @@ The decision and its rationale are recorded in
 - Persisting a selection as part of the extracted-unit snapshot; the snapshot
   stays complete and immutable.
 - EPUB 2 `guide` support in this version.
-- Rewriting existing analyses or prepared decks (see Rollout).
+- Rewriting existing analyses (see Rollout).
 
 ## Structure inputs
 

@@ -135,7 +135,7 @@ contract.
 | Representative sentences | Dialogue sentences are eligible representative sentences: a dialogue dash followed by an ordinary space, U+00A0 or U+202F and a capitalised, numeric or quoted start passes the sentence-quality boundary rule. A card shows such a sentence verbatim, including its leading dash, with the target anchored. Sentences ending in `…`, or in terminal punctuation followed by `»`, `”`, `"` or `’`, are also eligible. |
 | Eligibility | ADV `ne`/`n'` (lemma *ne*) and ADV `pas` are excluded from French vocabulary and coverage and added to the French context stopwords. NOUN *pas*, `près`, `là` and `où` stay eligible. |
 | Canonical identity | A dedicated French profile: NFC + casefold, accents preserved (`où`≠`ou`, `sûr`≠`sur`), U+2019 → U+0027 in the canonical lemma only, so `aujourd'hui` and `aujourd’hui` are one identity. It is applied identically in the producer, the dictionary derivation, Go lookup and the canonicalization registry. Source text is never rewritten. |
-| Pronominal identity | Pronominal and plain uses share the base verb: `je me lave` counts as *laver*, and Known *aller* covers `s'en aller`. Contraction components never become content-word identities. |
+| Pronominal identity | Pronominal and plain uses share the base verb: `je me lave` counts as *laver*, and a word in study as *aller* covers `s'en aller`. Contraction components never become content-word identities. |
 | Articles and gender | Conflicting or missing gender always gives a bare headword with no gender; the rules below need one supported gender. Consonant-initial nouns get `le`/`la`. Vowel-initial nouns get `l'` plus a gender label. An h-initial noun gets `le`/`la` only with the aspirated-h category; otherwise it shows the bare headword with gender, so *héros* is shown bare. Gender appears only on NOUN rows. |
 | IPA and plurals | `(ə)` is preserved verbatim. Untagged transcriptions and those tagged France, Europe or Paris are accepted; IPA is omitted when only other regional transcriptions exist. "invariable" is shown when the head says so. A missing plural, conjugation summary or IPA is omitted, never invented. |
 | Contextual Gloss and translation | Requests are labelled "French". A card succeeds only with a defensible contextual Gloss and sentence translation; otherwise the [ADR 0100](../adr/0100-retryable-provider-omissions-preparation.md) retryable omission applies. `Il s'en va…` gets a "go away/leave" contextual Gloss. |
@@ -213,7 +213,7 @@ ADV, so the part-of-speech filter lets them through.
 closed lists, as [ADR 0102](../adr/0102-french-language-support.md) did for
 French `ne` and `pas`. Ancient Greek `δέ`, `καί`, `μέν`, `οὐ`, `μή` and the rest
 of the list, and Latin `et`, `non`, `ne`, `tamen` and the rest, are excluded
-from Study new words, coverage and Prepared deck vocabulary, and added to the
+from Study new words and coverage, and added to the
 language's context stopwords. The match is canonical lemma plus part of speech
 ADV, so a content-word homograph (Latin VERB `uero`) stays eligible, and real
 adverbs (`ὡς`, `νῦν`, `nunc`, `ita`) and pronouns do too. Modern languages are
