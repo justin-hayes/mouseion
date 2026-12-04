@@ -74,6 +74,25 @@ func TestRankReviewContextCandidatesPutsTheLatestMetFormFirst(t *testing.T) {
 	}
 }
 
+func TestRankReviewContextCandidatesPrefersTheSentenceOfTheLatestEncounter(t *testing.T) {
+	introduced := reviewContextForm("haus", "Case=Nom|Number=Sing")
+	earlier := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	later := earlier.Add(time.Hour)
+	met := reviewContextFormTimes(map[string]time.Time{"haeuser": later})
+	// Both candidates show the same met form, so the form's latest Encounter
+	// cannot tell them apart; the sentence the learner met most recently must.
+	candidates := []ReviewContextCandidate{
+		{Key: "earlier-sentence", Form: reviewContextForm("haeuser", "Case=Nom|Number=Plur"), MetAt: earlier, Quality: 100},
+		{Key: "latest-sentence", Form: reviewContextForm("haeuser", "Case=Nom|Number=Plur"), MetAt: later, Quality: 1},
+	}
+
+	ranked := RankReviewContextCandidates(introduced, candidates, met, ReviewContextFormTimes{})
+
+	if got, want := reviewContextCandidateKeys(ranked), []string{"latest-sentence", "earlier-sentence"}; !equalStrings(got, want) {
+		t.Fatalf("ranked keys = %v, want the sentence of the latest Encounter first %v", got, want)
+	}
+}
+
 func TestRankReviewContextCandidatesExcludesFormsStudyHasShownFromStepOne(t *testing.T) {
 	introduced := reviewContextForm("haus", "Case=Nom|Number=Sing")
 	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)

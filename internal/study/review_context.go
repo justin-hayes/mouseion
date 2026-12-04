@@ -301,6 +301,7 @@ func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string
 		byKey[key] = choice
 		candidates = append(candidates, domain.ReviewContextCandidate{
 			Key: key, Form: choice.form, InIdiom: choice.inIdiom, Quality: choice.quality.GDEXScore + float64(choice.quality.Score),
+			MetAt: choice.metAt,
 		})
 	}
 	ranked := domain.RankReviewContextCandidates(introduced, candidates, met[lookup], shown)

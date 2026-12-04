@@ -207,6 +207,25 @@ func TestReviewContextWorkerPrefersAFormMetInReading(t *testing.T) {
 	assert.Equal(t, 1, store.recorded[0].RankingStep, "a met, unshown form is step 1")
 }
 
+func TestReviewContextWorkerAsksTheLatestEncounterSentenceFirst(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
+	latestSentence := store.addOccurrence(3, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
+	store.occurrences[2].SentenceText = strings.Replace(latestSentence, "Anna", "Emma", 1)
+	earlier := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	later := earlier.Add(time.Hour)
+	store.occurrences[1].LastMet = earlier
+	store.occurrences[2].LastMet = later
+	store.metForms = map[domain.LookupIdentity]domain.ReviewContextFormTimes{
+		encounterIdentityOf(store.progress.StudyItem): {"haeuser": later},
+	}
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, enricher.requests, 1)
+	assert.Equal(t, store.occurrences[2].SentenceText, enricher.requests[0].ExampleSentence,
+		"two sentences of the same met form ask the sentence of the latest Encounter first")
+}
+
 func TestReviewContextWorkerTreatsAShownMetFormAsAnyOtherForm(t *testing.T) {
 	worker, store, _ := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
