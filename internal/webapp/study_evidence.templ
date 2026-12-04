@@ -62,7 +62,7 @@ templ StudyEvidencePage(user domain.User, csrf string, view studyEvidenceView) {
 			<p class="study-evidence__readiness" data-study-evidence-readiness>
 				Readiness:
 				if view.Readiness.Qualifying == 0 {
-					— no Mature reviews yet
+					{ view.Readiness.Share } no Mature reviews yet
 				} else {
 					{ view.Readiness.Share }% ({ strconv.FormatInt(view.Readiness.Used, 10) } of { strconv.FormatInt(view.Readiness.Qualifying, 10) } Mature reviews used a Review context)
 				}
