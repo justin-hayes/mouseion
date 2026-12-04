@@ -54,15 +54,3 @@ func TestBoostProgressTextIsDoneOfTotal(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "14 of 50", boostProgressText(domain.BoostProgress{Done: 14, Total: 50}))
 }
-
-func TestBoostRemoveLabelTellsTwoBoostsOfOneBookApart(t *testing.T) {
-	t.Parallel()
-	boosts := []domain.BoostProgress{ // newest first
-		{ID: "c", BookID: "b1", BookTitle: "Faust"},
-		{ID: "b", BookID: "b2", BookTitle: "Effi Briest"},
-		{ID: "a", BookID: "b1", BookTitle: "Faust"},
-	}
-	assert.Equal(t, "the Boost of Faust (Boost 2 of 2 for this Book)", boostRemoveLabel(boosts, 0))
-	assert.Equal(t, "the Boost of Effi Briest", boostRemoveLabel(boosts, 1))
-	assert.Equal(t, "the Boost of Faust (Boost 1 of 2 for this Book)", boostRemoveLabel(boosts, 2))
-}

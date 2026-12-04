@@ -40,13 +40,6 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// language's Idiom switch is on: while it is off, the Boost's Idioms cannot
 	// be offered and count as done. A nil idiomsActive leaves every item as is.
 	ListStudyBoostsForBook(ctx context.Context, owner, bookID string, idiomsActive func(language string) bool) ([]domain.BoostProgress, error)
-	// ListStudyBoosts is the language's active Boosts, most recent first, with
-	// their Book's title and how many of each one's items are done, as for
-	// ListStudyBoostsForBook.
-	ListStudyBoosts(ctx context.Context, owner, language string, idiomsActive func(language string) bool) ([]domain.BoostProgress, error)
-	// EndStudyBoost ends the language's active Boost as removed and leaves Study
-	// progress alone. A Boost that is not active is domain.ErrNotFound.
-	EndStudyBoost(ctx context.Context, owner, language, boostID string, now time.Time) error
 	// StudyLanguageStatuses is the Study status the learner chose per language;
 	// a language with none is absent and is Acquiring. SetStudyLanguageStatus
 	// records one and changes nothing else (ADR 0145).

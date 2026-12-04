@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -161,22 +161,11 @@ func TestStudyRunIsKeptThroughReportsUndoAndNext(t *testing.T) {
 	assert.Equal(t, "/de/study?run=1", s.runPost("/study/reports", wrong))
 }
 
-func TestStudyRunIsKeptByARefusedTakeAndBoostRemove(t *testing.T) {
+func TestStudyRunIsKeptByARefusedTake(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	book := s.seedBook("boosted", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	_, status := s.boostBook(book)
-	require.Equal(t, http.StatusSeeOther, status)
-	boosts := s.boosts(book)
-	require.Len(t, boosts, 1)
-	t.Run("boost remove", func(t *testing.T) {
-		require.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), runField, "Remove carries the run")
-		require.Equal(t, "/de/study?run=1&boost=removed", s.runPost("/study/boosts/"+boosts[0].ID+"/remove", url.Values{"language": {"de"}}))
-	})
-	t.Run("refused take", func(t *testing.T) {
-		s.post("/study/status", url.Values{"language": {"de"}, "status": {"maintaining"}})
-		require.Equal(t, "/de/study?run=1&take=refused", s.runPost("/study/batches/take", url.Values{"language": {"de"}}))
-	})
+	s.setStatus(domain.StudyStatusMaintaining)
+	require.Equal(t, "/de/study?run=1&take=refused", s.runPost("/study/batches/take", url.Values{"language": {"de"}}))
 }
 
 func TestStudyRunDropsInvalidParameters(t *testing.T) {
