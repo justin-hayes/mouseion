@@ -219,7 +219,9 @@ excluded occurrence. A Lookup that could not be tied keeps its raw strings and
 says why, with "Needs the Book's text: add it to To Read" for a Book that has
 no text. How a Lookup resolves is in
 [`reading-workflow.md`](reading-workflow.md#lookups-resolve-to-a-word-in-the-books-text). A Lookup is a signal only: it
-never adds a word to Study or changes any order.
+never adds a word to Study and is never evidence a word is known, but it may
+order new words and help choose the sentence that introduces one (ADR 0156). It
+never changes Study progress, scheduling or grading.
 
 ### Earlier Vocabulary Builder words
 
@@ -230,7 +232,8 @@ itself) and its stored time as the time of the Lookup. A word is matched to its
 book by the book's title (or file name) in KOReader's reading history, and only
 EPUBs count; a word whose book is not on the device is not sent, and the plugin
 says how many it left out. The backfill never reads Vocabulary Builder's review
-fields, never changes Study, and is skipped when the database is missing or its
+fields, never changes Study progress, scheduling or grading, and is skipped when
+the database is missing or its
 schema is newer than the plugin knows (it tries again on a later connection). It runs when Test connection succeeds or
 the daily version check does, so it may wait up to a day after an upgrade. A
 word also sent live with the same time is stored once.
@@ -302,7 +305,7 @@ waiting in the queue as an upsert, that the document no longer has. A delete
 already waiting is not queued again, and a Highlight that returns before its
 delete is sent is queued as an upsert again. A reader that reports no annotations
 list queues no deletes. The snapshot forgets the key only once the server accepts
-the delete. A deletion never changes Study.
+the delete. A deletion never changes Study progress, scheduling or grading.
 
 A Book's Highlights are those of its linked digests, so linking or unlinking
 moves no data. **Book detail** shows them in a **Highlights** section below
@@ -415,8 +418,10 @@ Reading. Book detail shows the Book's **Reading time**: the
 sum of its Page visits' durations over all its linked digests, as hours and
 minutes, for Previously read Books too, and nothing when it has none. It is not
 KOReader's per-book total, which caps each distinct page at 120 seconds.
-Statistics are a signal only: they never change Study, a Book's bucket, the Current
-reading or Reading history. They do place the learner in a linked Book: each
+Statistics are a signal only: they never change a Book's bucket, the Current
+reading or Reading history, nor Study progress, scheduling or grading. They do
+place the learner in a linked Book, so a statistics Position report also orders
+new words through the Book's Upcoming text and unread part (ADR 0156): each
 Reading day a batch touches replaces that digest's statistics Position report
 for the day with the position of the day's last visit, from the Device that sent
 it, and linking a digest records them for the visits already stored (see
@@ -478,7 +483,9 @@ are those of its linked digests, so linking brings them onto the Book and
 unlinking takes them off without moving data, and linking again brings them
 back. They are kept indefinitely: unlinking, removing a Book from Reading and
 revoking a Device keep them. Read spans are a signal only: they never change
-Study, Boosts, coverage, the Current reading, Reading position or Reading time.
+Boosts, coverage, the Current reading, Reading position, Reading time, Study
+progress, scheduling or grading. Their Encounters may choose the sentence that
+introduces a new word, because the learner has already met it (ADR 0156).
 
 A Read span is placed in the linked Book's current analysis: the unit, the
 half-open start and end offsets in the unit's stored text (code points), and how
@@ -543,9 +550,10 @@ identity must be in the Book's study language.
 Encounters follow the Document link, because the Read spans stay under the
 digest: unlinking a Document removes its Encounters from the Book and linking it
 again brings them back. Only pieces placed against the Book's current analysis
-run count, so the counts follow an analysis update. Encounters are signal only:
-they never change Study, Boosts, coverage, ordering, scheduling or grading, and
-they are never evidence that a word is known. The Book detail word list shows
+run count, so the counts follow an analysis update. Encounters may choose the
+sentence that introduces a new word, the most recent Encounter first, and they
+never change the order, Boosts, coverage, Study progress, scheduling or grading,
+and they are never evidence that a word is known (ADR 0156). The Book detail word list shows
 "met N×" beside "looked up N×" for a word the learner met in that Book; the mark
 is Book-scoped, absent when the count is 0, and display only. Once a Study card's
 answer is shown, a word card says "Met N× in your reading · last <age>" for the
@@ -742,7 +750,9 @@ KOReader computes from the file.
 - The push records which Device sent it. That reference stays when the Device is
   revoked, and a revoked Device's last push still answers a pull.
 - A push is a signal only (ADR 0143): it changes no Book's workflow bucket,
-  Current reading or reading history.
+  Current reading or reading history. It sets the Book's Reading position, whose
+  Upcoming text and unread part order new words and bound the sentences Study
+  may quote (ADR 0156); it never changes Study progress, scheduling or grading.
 
 ### Chapters and the DOM version
 

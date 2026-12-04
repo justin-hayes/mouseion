@@ -1,7 +1,7 @@
 # ADR 0143: Device credentials and the KOReader integration
 
-Status: **Accepted; implemented (#2971, #2976, #2982)** · Date: 2026-11-28 ·
-Author: Justin + OpenCode
+Status: **Accepted; implemented (#2971, #2976, #2982); amended by ADR 0153 and
+ADR 0156** · Date: 2026-11-28 · Author: Justin + OpenCode
 
 Tracked by [#2868](https://github.com/justin-hayes/mouseion/issues/2868)
 (Devices and device credentials; first ticket
@@ -13,7 +13,10 @@ accept the credential this ADR defines.
 Amended by [ADR 0153](0153-book-reading-state-is-a-projection.md): §9's "signal
 only" is narrowed for one signal, because a Device's Finished Book status records
 a Reading completion and can withdraw its own. Everything else a Device reports
-stays signal only.
+stays signal only. Amended by [ADR 0156](0156-reading-driven-new-words.md):
+§9 is narrowed again, because Device data may order new words and choose the
+context a word is studied in; it still never changes Study progress, scheduling
+or grading.
 
 ## Context
 
@@ -92,3 +95,11 @@ that a device protocol cannot use.
 
 - [ADR 0009](0009-home-lab-auth-corpus-isolation.md)
 - [ADR 0144](0144-push-from-calibre-and-serve-a-reading-feed.md)
+
+## Amendment (2026-12-04)
+
+[ADR 0156](0156-reading-driven-new-words.md) narrows §9 once more: Reading
+position, Upcoming text, Lookups and Encounters may order new words and choose
+the context a word is studied in. They are never evidence a word is known and
+never change Study progress, scheduling or grading. Every other part of §9
+stands.
