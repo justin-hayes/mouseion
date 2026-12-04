@@ -132,11 +132,13 @@ func (s StudyStream) Ordered(idioms []StudyCandidate) []StudyCandidate {
 // The reading signals then place the rest in tiers (spec #3261): tier 2 words,
 // upcoming at least UpcomingMinCount times in the Current reading, follow the
 // Boosts; tier 3 words, upcoming as often in another Started Book, follow tier 2.
-// Tier 3 ranks by the count in its best Book, then that Book's Last read. Every
-// other candidate follows in today's frequency order across the Books in
-// Reading (an Idiom's count is its candidate count in the Corpus), then by kind
-// (words before Idioms) and key, so the order is deterministic. Idioms take no
-// part in the reading tiers. The input is not modified.
+// Tier 3 ranks by the count in its best Book, then that Book's Last read; tier 4
+// words, looked up at least LookupMinCount times in the language, follow tier 3
+// and rank by their count. Every other candidate follows in today's frequency
+// order across the Books in Reading (an Idiom's count is its candidate count in
+// the Corpus), then by kind (words before Idioms) and key, so the order is
+// deterministic. Idioms take no part in the reading tiers. The input is not
+// modified.
 func OrderStudyStream(candidates []StudyCandidate, boosts [][]StudyItem, signals StudyReadingSignals) StudyOrder {
 	rest := append([]StudyCandidate{}, candidates...)
 	sort.SliceStable(rest, func(i, j int) bool { return studyStreamBefore(rest[i], rest[j], signals) })
@@ -192,8 +194,8 @@ func studyStreamBefore(a, b StudyCandidate, signals StudyReadingSignals) bool {
 	if placementA.Tier != placementB.Tier {
 		return placementA.Tier < placementB.Tier
 	}
-	if placementA.Tier == StudyTierUpcomingCurrent && placementA.UpcomingCount != placementB.UpcomingCount {
-		return placementA.UpcomingCount > placementB.UpcomingCount
+	if before, decided := studyTierEvidenceBefore(placementA, placementB); decided {
+		return before
 	}
 	if placementA.Tier == StudyTierUpcomingOther {
 		if placementA.UpcomingCount != placementB.UpcomingCount {
@@ -220,6 +222,27 @@ func lastReadAfter(a, b *time.Time) bool {
 	default:
 		return a.After(*b)
 	}
+}
+
+// studyTierEvidenceBefore ranks two items of the same tier by the evidence that
+// placed them, reporting whether it decided the order. Tiers that rank by
+// frequency alone leave it undecided.
+func studyTierEvidenceBefore(a, b StudyPlacement) (before, decided bool) {
+	switch a.Tier {
+	case StudyTierUpcomingCurrent:
+		if a.UpcomingCount != b.UpcomingCount {
+			return a.UpcomingCount > b.UpcomingCount, true
+		}
+	case StudyTierUpcomingOther:
+		// Tier 3 ranks by count and Last read in the caller.
+	case StudyTierLookedUp:
+		if a.LookupCount != b.LookupCount {
+			return a.LookupCount > b.LookupCount, true
+		}
+	case StudyTierBoost, StudyTierFrequency:
+		// These tiers rank by frequency alone.
+	}
+	return false, false
 }
 
 // studyFrequencyBefore is today's order: occurrences, then the key.

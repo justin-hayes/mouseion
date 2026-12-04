@@ -208,10 +208,14 @@ type studyCardView struct {
 }
 
 // newWordReason is why Study offered a new word before the answer: the word is
-// coming up repeatedly in a Book's upcoming text.
+// coming up repeatedly in a Book's upcoming text, or was looked up repeatedly
+// in the language.
 type newWordReason struct {
-	Count     int
-	BookTitle string
+	// Count is the upcoming count that placed the word in tier 2; LookupCount
+	// is the resolved Lookup count that placed it in tier 4. Exactly one is set.
+	Count       int
+	LookupCount int
+	BookTitle   string
 	// Language is the Book's language, for pronunciation of the title.
 	Language string
 }
@@ -522,7 +526,7 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 		return err
 	}
 	placement := domain.StudyPlacementOf(progress.StudyItem, signals)
-	if placement.Tier != domain.StudyTierUpcomingCurrent && placement.Tier != domain.StudyTierUpcomingOther {
+	if placement.Tier != domain.StudyTierUpcomingCurrent && placement.Tier != domain.StudyTierUpcomingOther && placement.Tier != domain.StudyTierLookedUp {
 		return nil
 	}
 	boosted, err := h.services.Store.Study.StudyBoostItems(ctx, owner, language)
@@ -530,6 +534,10 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 		return err
 	}
 	if slices.Contains(boosted, progress.StudyItem) {
+		return nil
+	}
+	if placement.Tier == domain.StudyTierLookedUp {
+		card.Reason = &newWordReason{LookupCount: placement.LookupCount}
 		return nil
 	}
 	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, placement.BookID)
