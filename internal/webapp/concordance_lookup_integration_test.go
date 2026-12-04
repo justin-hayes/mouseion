@@ -479,7 +479,7 @@ SELECT min(start_offset), max(end_offset)+1 FROM corpus_sentences
 	t.Run("nothing read says no sentences you've read match without a lookup failure", func(t *testing.T) {
 		body := requireOK(url.Values{"term": {"neu"}, "read": {"you"}})
 		assert.Zero(t, lookupRowCount(body))
-		assert.Contains(t, body, "No sentences you've read match this lemma in your de Books.")
+		assert.Contains(t, body, "No sentences you've read match this lemma in your German Books.")
 		assert.Contains(t, body, "not a lookup failure")
 		assert.NotContains(t, body, "No analyzed occurrences of this")
 		_, main, found := strings.Cut(body, "<main")

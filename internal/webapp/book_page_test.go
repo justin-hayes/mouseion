@@ -217,11 +217,36 @@ func TestBookLanguageNameIsTheEnglishName(t *testing.T) {
 	named := func(tag string) domain.MyBook {
 		return domain.MyBook{Book: domain.Book{LanguageState: domain.LanguageChosen, LanguageTag: tag}}
 	}
-	assert.Equal(t, "German", bookLanguageName(named("de")))
-	assert.Equal(t, "Italian", bookLanguageName(named("it")))
-	assert.Equal(t, "Ancient Greek", bookLanguageName(named("grc")))
-	assert.Equal(t, "No Book language", bookLanguageName(domain.MyBook{}))
-	assert.Equal(t, "!!", bookLanguageName(named("!!")), "an unparseable tag is shown as it is")
+	for _, test := range []struct {
+		name string
+		tag  string
+		want string
+	}{
+		{"German", "de", "German"},
+		{"Italian", "it", "Italian"},
+		{"French", "fr", "French"},
+		{"Greek", "el", "Greek"},
+		{"Latin", "la", "Latin"},
+		{"Ancient Greek", "grc", "Ancient Greek"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			require.Equal(t, test.want, bookLanguageName(named(test.tag)))
+		})
+	}
+	t.Run("no Book language", func(t *testing.T) {
+		require.Equal(t, "No Book language", bookLanguageName(domain.MyBook{}))
+	})
+	t.Run("an unparseable tag is shown as it is", func(t *testing.T) {
+		require.Equal(t, "!!", bookLanguageName(named("!!")))
+	})
+}
+
+func TestBookWordsRecoveryNamesTheStudyLanguageInEnglish(t *testing.T) {
+	t.Parallel()
+	var output bytes.Buffer
+	require.NoError(t, BookWords(bookWordsView{BookID: "book", Language: "fr", Problem: bookWordsFailed}).Render(t.Context(), &output))
+	require.Contains(t, output.String(), "Study language: French.")
+	require.NotContains(t, output.String(), "Study language: fr")
 }
 
 func TestBookAnalysisCardSaysTheStateAndKeepsCodesBehindTechnicalDetails(t *testing.T) {

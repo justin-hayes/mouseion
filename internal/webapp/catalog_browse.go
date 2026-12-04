@@ -218,11 +218,7 @@ func catalogLanguageOptions(requested string, classicalLanguages []string) []cat
 	options := make([]catalogLanguageOption, 0, len(languages)+1)
 	options = append(options, catalogLanguageOption{Value: "", Label: "All languages", Selected: requested == ""})
 	for _, language := range languages {
-		label := language
-		if slices.Contains(classicalLanguages, language) {
-			label = generatedCoverLanguageLabel(language)
-		}
-		options = append(options, catalogLanguageOption{Value: language, Label: label, Selected: language == requested})
+		options = append(options, catalogLanguageOption{Value: language, Label: englishLanguageName(language), Selected: language == requested})
 	}
 	return options
 }

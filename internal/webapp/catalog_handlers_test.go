@@ -153,7 +153,7 @@ func TestCatalogShowsSearchFilterAndOnlyTheClassicalCatalog(t *testing.T) {
 		`placeholder="Title, author, Greek title, or Book number"`,
 		`role="group" aria-label="Language"`,
 		`name="language" value="" aria-pressed="true">All languages</button>`,
-		`name="language" value="grc" aria-pressed="false">Greek</button>`,
+		`name="language" value="grc" aria-pressed="false">Ancient Greek</button>`,
 		`<button class="button" type="submit" name="language" value="">Search</button>`,
 		`id="catalog-result-summary"`,
 		`role="status" aria-live="polite" aria-atomic="true"`,
@@ -203,7 +203,7 @@ func TestCatalogLanguageFilterListsOnlyClassicalLanguages(t *testing.T) {
 	})
 
 	body := catalogPage(t, h, cookies, "/catalogs?language=").Body.String()
-	assert.Contains(t, body, `name="language" value="grc" aria-pressed="false">Greek</button>`)
+	assert.Contains(t, body, `name="language" value="grc" aria-pressed="false">Ancient Greek</button>`)
 	assert.NotContains(t, body, `name="language" value="nl"`)
 }
 
@@ -221,8 +221,8 @@ func TestCatalogEmptyStatesAreDistinct(t *testing.T) {
 
 	nothingInLanguage := catalogPage(t, h, cookies, "/catalogs?language=fr")
 	require.Equal(t, http.StatusOK, nothingInLanguage.Code)
-	assert.Contains(t, nothingInLanguage.Body.String(), "Nothing in fr")
-	assert.Contains(t, nothingInLanguage.Body.String(), "No Catalog entry is in fr.")
+	assert.Contains(t, nothingInLanguage.Body.String(), "Nothing in French")
+	assert.Contains(t, nothingInLanguage.Body.String(), "No Catalog entry is in French.")
 	assert.Contains(t, nothingInLanguage.Body.String(), `href="/catalogs?language=">Show all languages</a>`)
 	assert.Contains(t, nothingInLanguage.Body.String(), `href="/devices#calibre-plugin">Calibre library settings</a>`, "an empty Catalog points to Calibre")
 }
@@ -835,12 +835,12 @@ func TestCatalogLanguageFilterAlwaysOffersAncientGreekAndGatesTheClassicalSectio
 	require.NoError(t, err)
 
 	german := catalogPage(t, h, cookies, "/catalogs?language=de").Body.String()
-	assert.Contains(t, german, `name="language" value="grc"`, "Greek is offered whatever the learner reads")
+	assert.Contains(t, german, `name="language" value="grc"`, "Ancient Greek is offered whatever the learner reads")
 	assert.NotContains(t, german, `id="catalog-source-classical"`, "the Classical section is hidden for another language")
 
 	greek := catalogPage(t, h, cookies, "/catalogs?language=grc").Body.String()
 	assert.Contains(t, greek, `id="catalog-source-classical"`)
-	assert.Contains(t, greek, `name="language" value="grc" aria-pressed="true">Greek</button>`)
+	assert.Contains(t, greek, `name="language" value="grc" aria-pressed="true">Ancient Greek</button>`)
 
 	all := catalogPage(t, h, cookies, "/catalogs?language=").Body.String()
 	assert.Contains(t, all, `id="catalog-source-classical"`)
@@ -903,7 +903,7 @@ func TestCatalogFilterBarKeepsTheLanguageOnEverySubmit(t *testing.T) {
 		// The first submit button is what Enter in the search field presses.
 		`<form class="catalog-filter" role="search" method="get" action="/catalogs"><button class="sr-only" type="submit" name="language" value="la"`,
 		`name="language" value="" aria-pressed="false">All languages</button>`,
-		`name="language" value="grc" aria-pressed="false">Greek</button>`,
+		`name="language" value="grc" aria-pressed="false">Ancient Greek</button>`,
 		`name="language" value="la" aria-pressed="true">Latin</button>`,
 		`<button class="button" type="submit" name="language" value="la">Search</button>`,
 		`name="q" value="aen"`,

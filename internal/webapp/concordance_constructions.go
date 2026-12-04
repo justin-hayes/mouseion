@@ -178,5 +178,5 @@ func concordanceConstructionEntry(occurrence domain.ConcordanceResultOccurrence)
 // concordanceNoParallelsText says a parallels lookup found nothing, as a corpus
 // result and not a failure.
 func concordanceNoParallelsText(lookup domain.ConcordanceLookup, language string) string {
-	return "No other analyzed occurrences of " + concordanceConstructionHeading(lookup) + " in your " + language + " Books. This is a corpus result, not a lookup failure."
+	return "No other analyzed occurrences of " + concordanceConstructionHeading(lookup) + " in your " + englishLanguageName(language) + " Books. This is a corpus result, not a lookup failure."
 }

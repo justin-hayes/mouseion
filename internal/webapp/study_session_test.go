@@ -81,7 +81,7 @@ func renderStudyPage(t *testing.T, view studyPageView) string {
 
 func studySessionCardView() studyPageView {
 	return studyPageView{
-		Language: "de", LanguageLabel: "Deutsch", Available: true,
+		Language: "de", LanguageLabel: "German", Available: true,
 		Card: &studyCardView{
 			Before: "Die Männer fielen im ", Target: "Krieg", After: ".", Marked: true,
 			ShowAnswer: true, Headword: "Krieg", Gloss: "war", Translation: "The men fell in the war.", PartOfSpeech: "Noun",
@@ -139,7 +139,7 @@ func TestStudySessionShowsTheRemainingReviewsOnAReview(t *testing.T) {
 func TestStudySessionSummaryCountsTheBatchsFirstAnswers(t *testing.T) {
 	t.Parallel()
 	view := studyPageView{
-		Language: "de", LanguageLabel: "Deutsch", Available: true,
+		Language: "de", LanguageLabel: "German", Available: true,
 		Summary: &studyBatchSummaryView{Words: 3, Again: 1, GotIt: 1, AlreadyKnown: 1},
 		Offer:   2, Repeating: 1,
 	}
@@ -161,7 +161,7 @@ func TestStudySessionSummaryCountsTheBatchsFirstAnswers(t *testing.T) {
 func TestStudyFluencyIsInTheFocusLayoutWithItsShortcuts(t *testing.T) {
 	t.Parallel()
 	view := studyPageView{
-		Language: "de", LanguageLabel: "Deutsch", Available: true, Finished: true, FluencyUnlocked: true,
+		Language: "de", LanguageLabel: "German", Available: true, Finished: true, FluencyUnlocked: true,
 		Fluency: &fluencyCardView{ContextID: "ctx-1", Before: "Ein ", Target: "Haus", After: ".", Marked: true, ShowAnswer: true, Headword: "Haus", Gloss: "house"},
 	}
 	page := renderStudyPage(t, view)
@@ -180,7 +180,7 @@ func TestStudyFluencyIsInTheFocusLayoutWithItsShortcuts(t *testing.T) {
 func TestStudyFluencyKeepsTheOfferAndStatusInTheFocusLayout(t *testing.T) {
 	t.Parallel()
 	view := studyPageView{
-		Language: "de", LanguageLabel: "Deutsch", Available: true, Finished: true, FluencyUnlocked: true,
+		Language: "de", LanguageLabel: "German", Available: true, Finished: true, FluencyUnlocked: true,
 		Status: domain.StudyStatusMaintaining, Offer: 3, Repeating: 1,
 		Fluency: &fluencyCardView{ContextID: "ctx-1", Before: "Ein ", Target: "Haus", After: "."},
 	}

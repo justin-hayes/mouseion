@@ -48,7 +48,7 @@ func TestStudyRunOfReadsOnlyARun(t *testing.T) {
 func TestStudyRunSkippedOfFallsBackToTheCode(t *testing.T) {
 	t.Parallel()
 	shell := &shellView{Options: []activeStudyLanguageOption{{Language: "it", HasBooks: true}}}
-	assert.Equal(t, []studyRunSkipped{{Language: "it", Label: "Italiano"}, {Language: "zz", Label: "zz"}}, studyRunSkippedOf(shell, []string{"it", "zz"}))
+	assert.Equal(t, []studyRunSkipped{{Language: "it", Label: "Italian"}, {Language: "zz", Label: "zz"}}, studyRunSkippedOf(shell, []string{"it", "zz"}))
 	assert.Equal(t, []studyRunSkipped{{Language: "it", Label: "it"}}, studyRunSkippedOf(nil, []string{"it"}))
 	assert.Empty(t, studyRunSkippedOf(shell, nil))
 }
@@ -77,7 +77,7 @@ func TestStudyRunIsDegradedWhenTheDueCountCannotBeRead(t *testing.T) {
 
 func TestStudyRunHandoffExplainsADegradedCount(t *testing.T) {
 	t.Parallel()
-	view := studyPageView{Available: true, Language: "de", Run: studyRun{On: true}, RunDegraded: true, RunLabel: "Deutsch"}
+	view := studyPageView{Available: true, Language: "de", Run: studyRun{On: true}, RunDegraded: true, RunLabel: "German"}
 	page := renderPattern(t, StudyRunHandoff(view), "")
 	assert.Contains(t, page, `id="study-run-degraded"`)
 	assert.Contains(t, page, "cannot be chosen")

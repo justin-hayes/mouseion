@@ -294,7 +294,7 @@ func TestConcordanceConstructionParallelsOverHTTP(t *testing.T) {
 	t.Run("a construction no Book holds is a corpus result, not a failure", func(t *testing.T) {
 		response := get(query(map[string]string{"term": "result"}))
 		require.Equal(t, http.StatusOK, response.code)
-		assert.Contains(t, response.body, "No other analyzed occurrences of Result clause in your grc Books. This is a corpus result, not a lookup failure.")
+		assert.Contains(t, response.body, "No other analyzed occurrences of Result clause in your Ancient Greek Books. This is a corpus result, not a lookup failure.")
 	})
 
 	t.Run("Study opens Sentence study with the construction focused, and the way back keeps the page", func(t *testing.T) {

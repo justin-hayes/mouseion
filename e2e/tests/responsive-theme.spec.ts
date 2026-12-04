@@ -66,7 +66,7 @@ async function boundaryContrast(element: Locator) {
 }
 
 test.describe('responsive and theme regression coverage', () => {
-  test('compact shell retains an accessible language name, endonyms, and usable navigation at 200% text', async ({ page }) => {
+  test('compact shell retains an accessible language name and usable navigation at 200% text', async ({ page }) => {
     await page.route(/\.woff2(?:\?|$)/, (route) => route.abort());
     await signIn(page);
     await page.setViewportSize({ width: 375, height: 667 });
@@ -75,8 +75,8 @@ test.describe('responsive and theme regression coverage', () => {
     const header = page.locator('.site-header');
     const language = page.getByLabel('Study language');
     await expect(language).toBeVisible();
-    await expect(language.locator('option').filter({ hasText: 'Deutsch' })).toHaveCount(1);
-    await expect(language.locator('option').filter({ hasText: 'Italiano' })).toHaveCount(1);
+    await expect(language.locator('option').filter({ hasText: 'German' })).toHaveCount(1);
+    await expect(language.locator('option').filter({ hasText: 'Italian' })).toHaveCount(1);
     const languageOptions = await language.locator('option').allTextContents();
     expect(languageOptions.join(' ')).not.toMatch(/German \(de\)|Italian \(it\)|Greek \(el\)/);
     const labelStyle = await page.locator('.site-header__language-label').evaluate((node) => {

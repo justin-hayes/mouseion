@@ -193,25 +193,8 @@ func (v *shellView) pageLanguageOrEmpty() string {
 
 type shellViewContextKey struct{}
 
-// studyLanguageName is a study language's name as the shell shows it: the
-// endonym for a deployment language, otherwise the display name and code.
-func studyLanguageName(option activeStudyLanguageOption) string {
-	switch option.Language {
-	case "de":
-		return "Deutsch"
-	case "it":
-		return "Italiano"
-	case "el":
-		return "Ελληνικά"
-	case "grc", "la":
-		// The catalog records the curated display name; never append a code.
-		return option.DisplayName
-	}
-	return option.DisplayName + " (" + option.Language + ")"
-}
-
 func activeStudyLanguageLabel(option activeStudyLanguageOption) string {
-	label := studyLanguageName(option)
+	label := englishLanguageName(option.Language)
 	if !option.HasBooks {
 		label += " (no books)"
 	}
@@ -235,12 +218,7 @@ func activeStudyLanguageForContext(ctx context.Context) (language, label string)
 		return "", ""
 	}
 	language = view.pageLanguage()
-	for _, option := range view.Options {
-		if option.Language == language {
-			return language, option.DisplayName
-		}
-	}
-	return language, language
+	return language, englishLanguageName(language)
 }
 
 // showStudyLanguagePicker reports whether the shell shows the picker: only on a

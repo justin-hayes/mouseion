@@ -91,7 +91,7 @@ templ ClassicalWorkPage(user domain.User, csrf string, work classical.CatalogWor
 templ ClassicalAddFeedback(confirmation classicalAddConfirmation) {
 	@Feedback(FeedbackSuccess, "", confirmation.Message) {
 		if confirmation.InMyBooksURL() != "" {
-			<p><a href={ templ.SafeURL(confirmation.InMyBooksURL()) }>Open Ancient Greek in Reading</a></p>
+			<p><a href={ templ.SafeURL(confirmation.InMyBooksURL()) }>Open { englishLanguageName(confirmation.Language) } in Reading</a></p>
 		}
 	}
 }

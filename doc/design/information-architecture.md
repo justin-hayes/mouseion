@@ -148,7 +148,7 @@ returns to the result or Highlight it came from.
 ### Catalog
 
 **Catalog** (`/catalogs`) shows the Classical catalog: one filter bar (search,
-language as All languages / Greek / Latin, Search), a paged card grid (12 a
+language as All languages / Ancient Greek / Latin, Search), a paged card grid (12 a
 page, title then author) with generated covers, and a Work page per Work. Each
 card offers **Add** and **I've read this**, or **In Reading** once owned. The
 Language filter is the Catalog's only language control; the shell picker is not
@@ -251,7 +251,7 @@ Activity, Devices & sync and the Catalog are not per-language pages and show no
 picker.
 
 The picker is a native `select` in a GET form. It lists the study languages by
-endonym, marks a language with Study progress but no Book "(no books)" and a
+English name, marks a language with Study progress but no Book "(no books)" and a
 newly arrived one "(new)", and opens the same kind of page in the chosen
 language (a deep page falls back to its section's landing page). It never
 switches language by itself.

@@ -56,16 +56,16 @@ func TestStudyRunGoesThroughTheLanguagesInPriorityOrder(t *testing.T) {
 	assert.Equal(t, "/de/study?run=1", s.startAll(), "German is first in the order and has its batch on offer")
 
 	page := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
-	assert.Contains(t, page, "Start all: Deutsch, then Italiano")
+	assert.Contains(t, page, "Start all: German, then Italian")
 	assert.Contains(t, page, "Learn these words")
 
 	location := s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	assert.Equal(t, "/de/study?run=1", location)
 	handoff := getAs(t, s.h, location, s.cookies).Body.String()
-	assert.Contains(t, handoff, "Deutsch done")
-	assert.Contains(t, handoff, "Next: Italiano, 1 due")
+	assert.Contains(t, handoff, "German done")
+	assert.Contains(t, handoff, "Next: Italian, 1 due")
 	assert.Contains(t, handoff, `href="/study/run/continue?from=de"`, "Continue goes through the run's entry point")
-	assert.Contains(t, handoff, ">Continue to Italiano</a>", "Continue names the language it goes to")
+	assert.Contains(t, handoff, ">Continue to Italian</a>", "Continue names the language it goes to")
 	assert.Contains(t, handoff, `id="study-run-handoff-heading" tabindex="-1" autofocus aria-describedby="study-run-next"`, "the handoff takes focus and is described by the next language")
 	assert.Contains(t, handoff, `id="study-run-stop"`)
 	assert.Contains(t, handoff, `id="study-run-stay" href="/de/study"`, "Stay for Fluency leaves the run")
@@ -219,7 +219,7 @@ func TestStudyRunStatusChangeAppliesAtTheNextStep(t *testing.T) {
 	t.Parallel()
 	s := withItalianReview(t)
 	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
-	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "Next: Italiano")
+	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "Next: Italian")
 	s.post("/study/status", url.Values{"language": {"it"}, "status": {"paused"}})
 	assert.Contains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "All done for today")
 }
@@ -246,7 +246,7 @@ func TestStudyRunTurnEndsAfterReviewsWhenMaintainingAndAfterTheBatchWhenAcquirin
 	assert.Contains(t, page, "study-run-handoff", "Acquiring ends once its batches are taken")
 }
 
-// withThreeLanguages is German with its batch on offer, and Italian and Greek
+// withThreeLanguages is German with its batch on offer, and Greek and Italian
 // with one review due each: three languages with work left, in that order.
 func withThreeLanguages(t *testing.T) *studyHarness {
 	t.Helper()
@@ -274,23 +274,23 @@ func TestStudyRunSkipPassesOverTheNextLanguageAndSkipsBuildUp(t *testing.T) {
 	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 
 	handoff := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
-	assert.Contains(t, handoff, "Next: Italiano")
-	assert.Contains(t, handoff, `>Skip Italiano</button>`, "the Skip button names the language")
+	assert.Contains(t, handoff, "Next: Greek")
+	assert.Contains(t, handoff, `>Skip Greek</button>`, "the Skip button names the language")
 	skip := skipHandoff(t, handoff)
-	assert.Equal(t, "/de/study?run=1&skip=it", skip)
+	assert.Equal(t, "/de/study?run=1&skip=el", skip)
 
 	handoff = getAs(t, s.h, skip, s.cookies).Body.String()
 	assert.Contains(t, handoff, "Next: ", "the run offers the language after the skipped one")
-	assert.NotContains(t, handoff, "Next: Italiano")
-	assert.Contains(t, handoff, "Next: Ελληνικά")
-	assert.Contains(t, handoff, ">Skip Ελληνικά</button>")
-	assert.Contains(t, handoff, `name="skip" value="it"`)
+	assert.NotContains(t, handoff, "Next: Greek")
+	assert.Contains(t, handoff, "Next: Italian")
+	assert.Contains(t, handoff, ">Skip Italian</button>")
+	assert.Contains(t, handoff, `name="skip" value="el"`)
 	continueTo := regexp.MustCompile(`id="study-run-continue" class="button" href="([^"]+)"`).FindStringSubmatch(handoff)
 	require.NotNil(t, continueTo)
-	assert.Equal(t, "/study/run/continue?from=de&amp;skip=it", continueTo[1], "Continue keeps the skips")
+	assert.Equal(t, "/study/run/continue?from=de&amp;skip=el", continueTo[1], "Continue keeps the skips")
 
 	skip = skipHandoff(t, handoff)
-	assert.Equal(t, "/de/study?run=1&skip=it&skip=el", skip, "skips build up across handoffs")
+	assert.Equal(t, "/de/study?run=1&skip=el&skip=it", skip, "skips build up across handoffs")
 	done := getAs(t, s.h, skip, s.cookies).Body.String()
 	assert.Contains(t, done, "All done for today")
 	assert.NotContains(t, done, "Next:")
@@ -302,13 +302,13 @@ func TestStudyRunAllDoneListsSkippedLanguagesLinkedOutsideTheRun(t *testing.T) {
 	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	done := getAs(t, s.h, "/de/study?run=1&skip=it&skip=el", s.cookies).Body.String()
 	require.Contains(t, done, `id="study-run-skipped"`)
-	assert.Contains(t, done, `<a href="/it/study">Italiano</a>`, "each skipped language links to its Today, outside the run")
+	assert.Contains(t, done, `<a href="/it/study">Italian</a>`, "each skipped language links to its Today, outside the run")
 	assert.Contains(t, done, `<a href="/el/study">`)
 
 	t.Run("the done page lists them", func(t *testing.T) {
 		page := getAs(t, s.h, "/study/run/done?skip=it&skip=el", s.cookies)
 		require.Equal(t, http.StatusOK, page.Code)
-		require.Contains(t, page.Body.String(), `<a href="/it/study">Italiano</a>`)
+		require.Contains(t, page.Body.String(), `<a href="/it/study">Italian</a>`)
 	})
 	t.Run("nothing skipped lists nothing", func(t *testing.T) {
 		require.NotContains(t, getAs(t, s.h, "/study/run/done", s.cookies).Body.String(), "study-run-skipped")
@@ -344,7 +344,7 @@ func TestStudyRunDropsInvalidSkips(t *testing.T) {
 	for _, bad := range []string{"zz", "fr", "la"} {
 		assert.NotContains(t, page, `name="skip" value="`+bad+`"`)
 	}
-	assert.Contains(t, page, "Next: Ελληνικά", "the valid skip still passes over Italian")
+	assert.Contains(t, page, "Next: Greek", "the valid skip is kept and the next language is Greek")
 
 	location := s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}, "skip": {"zz", "it", "fr"}})
 	assert.Equal(t, "/de/study?run=1&skip=it", location)
@@ -355,17 +355,18 @@ func TestStudyRunContinueReevaluatesFromTheCurrentState(t *testing.T) {
 	s := withThreeLanguages(t)
 	s.runPost("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	handoff := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
-	require.Contains(t, handoff, "Next: Italiano")
+	require.Contains(t, handoff, "Next: Greek")
 
 	t.Run("a status changed after the handoff", func(t *testing.T) {
-		s.post("/study/status", url.Values{"language": {"it"}, "status": {"paused"}})
+		s.post("/study/status", url.Values{"language": {"el"}, "status": {"paused"}})
 		response := getAs(t, s.h, "/study/run/continue?from=de", s.cookies)
 		require.Equal(t, http.StatusSeeOther, response.Code)
-		require.Equal(t, "/el/study?run=1", response.Header().Get("Location"), "Italian is Paused now, so Continue goes to Greek")
+		require.Equal(t, "/it/study?run=1", response.Header().Get("Location"), "Greek is Paused now, so Continue goes to Italian")
 	})
 	t.Run("skips are kept and a skip naming the language left is dropped", func(t *testing.T) {
-		response := getAs(t, s.h, "/study/run/continue?from=de&skip=el&skip=de", s.cookies)
-		require.Equal(t, "/study/run/done?skip=el", response.Header().Get("Location"))
+		s.post("/study/status", url.Values{"language": {"el"}, "status": {"paused"}})
+		response := getAs(t, s.h, "/study/run/continue?from=de&skip=it&skip=de", s.cookies)
+		require.Equal(t, "/study/run/done?skip=it", response.Header().Get("Location"))
 	})
 	t.Run("an unknown language", func(t *testing.T) {
 		require.Equal(t, http.StatusNotFound, getAs(t, s.h, "/study/run/continue?from=zz", s.cookies).Code)
@@ -389,5 +390,5 @@ func TestStudyRunSkippingEverythingLeavesStartAllToRestartWithNoSkips(t *testing
 	done := getAs(t, s.h, "/de/study?run=1&skip=it&skip=el", s.cookies).Body.String()
 	require.Contains(t, done, "All done for today")
 	assert.Contains(t, s.overview(), `id="study-run-start"`, "skipped languages still have work left")
-	assert.Equal(t, "/it/study?run=1", s.startAll(), "Start all restarts with no skips")
+	assert.Equal(t, "/el/study?run=1", s.startAll(), "Start all restarts with no skips")
 }

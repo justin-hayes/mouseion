@@ -51,11 +51,21 @@ func TestCatalogCardsOrderByTitleThenAuthor(t *testing.T) {
 
 func TestCatalogLanguageOptionsKeepARequestedLanguageVisible(t *testing.T) {
 	t.Parallel()
-	options := catalogLanguageOptions("xx", nil)
+	options := catalogLanguageOptions("xx", []string{"grc", "la"})
 	labels := map[string]string{}
 	for _, option := range options {
 		labels[option.Value] = option.Label
 	}
-	require.Equal(t, "All languages", labels[""])
-	require.Equal(t, "xx", labels["xx"])
+	t.Run("All languages", func(t *testing.T) {
+		require.Equal(t, "All languages", labels[""])
+	})
+	t.Run("Ancient Greek", func(t *testing.T) {
+		require.Equal(t, "Ancient Greek", labels["grc"])
+	})
+	t.Run("Latin", func(t *testing.T) {
+		require.Equal(t, "Latin", labels["la"])
+	})
+	t.Run("the requested language", func(t *testing.T) {
+		require.Equal(t, "xx", labels["xx"])
+	})
 }
