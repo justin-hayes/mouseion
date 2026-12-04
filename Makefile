@@ -19,6 +19,14 @@ MOUSEION_TEST_PACKAGES ?= ./cmd/... ./internal/...
 # same switch.
 RACE ?= 0
 RACE_FLAG := $(if $(filter 1 true yes,$(RACE)),-race,)
+# Coverage reports go to .tmp/coverage (gitignored), where SonarQube Cloud reads
+# them (sonar-project.properties). GO_COVERAGE=1 makes `test-go` and
+# `test-integration` also write the filtered Go profiles go-unit.out and
+# go-integration.out there, so CI's pull-request analysis reuses the race-detector
+# runs instead of running the suites again. `make coverage` sets it.
+COVERAGE_DIR := .tmp/coverage
+GO_COVERAGE ?= 0
+GO_COVERAGE_ON := $(filter 1 true yes,$(GO_COVERAGE))
 DICTIONARY_HOST_DIR ?= dictionary
 DICTIONARY_OUTPUT ?= $(DICTIONARY_HOST_DIR)/dictionary-index.sqlite
 DICTIONARY_DUMP_DATE ?=
@@ -38,10 +46,12 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-integration-shared test-budget coverage coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-integration-shared test-budget coverage coverage-python coverage-js coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
+# Extra flags for `make lint-go`; CI adds a checkstyle report for SonarQube Cloud.
+GOLANGCI_LINT_ARGS ?=
 
 # Every target that compiles Go refreshes the committed templ output first when
 # the pinned templ is installed, and otherwise builds the committed files as-is.
@@ -104,7 +114,9 @@ french-golden: python-test-preflight
 # Targeted Go tests get a per-invocation build temp directory under .tmp, so
 # interrupted runs cannot leave build files in a RAM-backed system temp dir.
 test-go: templ-if-installed
-	tools/go-test.sh unit $(RACE_FLAG) $(if $(strip $(PACKAGES)),$(PACKAGES),./...)
+	$(if $(GO_COVERAGE_ON),mkdir -p $(COVERAGE_DIR))
+	tools/go-test.sh unit $(RACE_FLAG) $(if $(GO_COVERAGE_ON),-coverprofile=$(COVERAGE_DIR)/go-unit.raw) $(if $(strip $(PACKAGES)),$(PACKAGES),./...)
+	$(if $(GO_COVERAGE_ON),tools/coverage-filter.sh <$(COVERAGE_DIR)/go-unit.raw >$(COVERAGE_DIR)/go-unit.out && rm -f $(COVERAGE_DIR)/go-unit.raw)
 
 test-go-integration: templ-if-installed
 	tools/go-test.sh integration $(RACE_FLAG) $(if $(strip $(PACKAGES)),$(PACKAGES),./cmd/... ./internal/...)
@@ -117,8 +129,12 @@ go-test-clean:
 # set a longer one.
 INTEGRATION_TIMEOUT := 20m
 
+# -coverpkg=./... credits integration coverage to every module package the tests
+# execute (for example the PostgreSQL store), not only to the package under test.
 test-integration: go-tmp
-	go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) ./cmd/... ./internal/...
+	$(if $(GO_COVERAGE_ON),mkdir -p $(COVERAGE_DIR))
+	go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) $(if $(GO_COVERAGE_ON),-coverpkg=./... -coverprofile=$(COVERAGE_DIR)/go-integration.raw) ./cmd/... ./internal/...
+	$(if $(GO_COVERAGE_ON),tools/coverage-filter.sh <$(COVERAGE_DIR)/go-integration.raw >$(COVERAGE_DIR)/go-integration.out && rm -f $(COVERAGE_DIR)/go-integration.raw)
 
 test-integration-shared: go-tmp
 	@set -eu; \
@@ -154,18 +170,26 @@ test-integration-shared: go-tmp
 test-budget: go-tmp
 	tools/test-budget.sh $(INTEGRATION_TIMEOUT)
 
-# Python and Go coverage reports in .tmp/coverage (gitignored). The Calibre
+# Python, JavaScript, and Go coverage reports in .tmp/coverage. The Calibre
 # plugin's tests need only the standard library and their stubs, so they run
-# here under the NLP environment's pytest-cov. The Python reports run first so it is written before the Go integration run, which needs
-# a database. Fails before any test runs when the Python environment is missing.
-COVERAGE_DIR := .tmp/coverage
-
-coverage: python-test-preflight js-preflight go-tmp
+# under the NLP environment's pytest-cov. The Python and JavaScript reports are
+# written first, before the Go integration run, which needs a database. Fails
+# before any test runs when the Python environment or node is missing. CI's
+# "Build and test" job runs coverage-python and coverage-js as its Python and
+# JavaScript tests, so their reports reach the pull-request analysis.
+coverage-python: python-test-preflight
 	mkdir -p $(COVERAGE_DIR)
 	PYTHONPATH=nlp/src:gen/python COVERAGE_FILE=$(COVERAGE_DIR)/python.coverage $(VENV_BIN)/pytest -q nlp/tests --cov --cov-config=nlp/pyproject.toml --cov-report=xml:$(COVERAGE_DIR)/python.xml
 	COVERAGE_FILE=$(COVERAGE_DIR)/calibre-plugin.coverage $(VENV_BIN)/pytest -q -c calibre-plugin/pyproject.toml calibre-plugin/tests --cov --cov-config=calibre-plugin/pyproject.toml --cov-report=xml:$(COVERAGE_DIR)/calibre-plugin.xml
+
+coverage-js: js-preflight
+	mkdir -p $(COVERAGE_DIR)
 	node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=$(COVERAGE_DIR)/js.lcov --test-reporter=spec --test-reporter-destination=stdout $(JS_TESTS)
-	tools/go-coverage.sh
+
+coverage: python-test-preflight js-preflight
+	$(MAKE) coverage-python coverage-js
+	$(MAKE) test-go GO_COVERAGE=1
+	$(MAKE) test-integration GO_COVERAGE=1
 
 # Previews SonarQube Cloud's 80% new-code coverage gate for the lines changed
 # since the merge base with origin/main (COVERAGE_BASE overrides) and lists the
@@ -187,7 +211,7 @@ lint-go: go-tmp
 			exit 1; \
 		;; \
 	esac
-	"$(GOLANGCI_LINT)" run ./...
+	"$(GOLANGCI_LINT)" run $(GOLANGCI_LINT_ARGS) ./...
 
 # The Calibre plugin runs in Calibre's own interpreter, so it has its own pinned
 # ruff and pytest, run by uv without touching the NLP environment. CI runs the

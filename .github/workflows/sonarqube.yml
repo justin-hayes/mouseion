@@ -1,21 +1,17 @@
 name: SonarQube Cloud
 
-# Analyses every push to main and every pull request that is ready for review.
+# Analyses every push to main, with coverage from a full `make coverage` run.
 # It does not use the change classifier in ci.yml: the analysis history on main
-# must not have gaps. Draft pull requests are skipped: a pull-request analysis
-# compares the head with main, so only the commit about to merge decides the
-# gate, and ci.yml already checks every push. Marking a draft ready for review
-# (ready_for_review) runs the analysis.
+# must not have gaps. Pull requests are analysed by the sonarqube job in ci.yml,
+# which reuses that workflow's test runs instead of running the suites again.
 on:
   push:
     branches: [main]
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: sonarqube-${{ github.workflow }}-${{ github.ref }}
-  # Only pull requests supersede older runs; main keeps every analysis.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # main keeps every analysis.
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -23,21 +19,13 @@ permissions:
 jobs:
   sonarqube:
     name: SonarQube Cloud analysis
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
-      # Read-only: lets the scanner read pull-request details for decoration.
-      pull-requests: read
-    env:
-      # Fork pull requests get no repository secrets, so the scan is skipped
-      # there. The coverage steps still run, so the job still succeeds.
-      HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
 
     steps:
-      # SonarQube Cloud needs full history to resolve pull-request base and
-      # new-code periods.
+      # SonarQube Cloud needs full history to resolve the new-code period.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,7 +91,6 @@ jobs:
           test -s .tmp/lint/golangci-lint-report.xml
 
       - name: SonarQube Cloud scan
-        if: env.HAS_SONAR_TOKEN == 'true'
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
