@@ -15,7 +15,7 @@ async function expectNoPageOverflow(page: Page, label: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), label).toBe(true);
 }
 
-test('the title page offers Boost and the KOReader hint only for a Book the Reading feed lists', async ({ page }) => {
+test('the title page offers the KOReader hint only for a Book the Reading feed lists', async ({ page }) => {
   await signIn(page);
   await page.goto(detail);
   const summary = page.locator('#book-detail-summary');
@@ -25,7 +25,7 @@ test('the title page offers Boost and the KOReader hint only for a Book the Read
   const hint = summary.locator('[data-feed-hint="available"]');
   await expect(hint).toHaveText('Read it in KOReader; it arrives through the reading feed.');
   await expect(hint.getByRole('link', { name: 'reading feed' })).toHaveAttribute('href', '/devices#reading-feed');
-  await expect(summary.getByRole('button', { name: 'Boost this Book' })).toBeVisible();
+  await expect(summary.getByRole('button', { name: 'Boost this Book' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /open book/i })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /open book/i })).toHaveCount(0);
 
@@ -223,7 +223,6 @@ test('the Book page keeps readable contrast in this colour scheme', async ({ pag
     page.locator('.book-words__lede').last(),
     page.locator('.book-day__date').first(),
     page.locator('.book-document__meta').first(),
-    page.getByRole('button', { name: 'Boost this Book' }),
   ];
   for (const sample of samples) {
     await sample.scrollIntoViewIfNeeded();

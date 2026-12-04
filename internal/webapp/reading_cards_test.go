@@ -3,7 +3,6 @@ package webapp
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +40,6 @@ func TestAlsoReadingCardsRenderInFeatureOrder(t *testing.T) {
 		item.Coverage = &domain.AnalysisCoverage{
 			AnalyzableTokenCount: 1000, MatureTokenCount: 240, InStudyTokenCount: 250,
 		}
-		item.CanBoost = true
 		return item
 	}
 	html := renderReading(t, readingPageView{AlsoReading: []readingBookView{
@@ -78,8 +76,8 @@ func TestAlsoReadingCardsRenderInFeatureOrder(t *testing.T) {
 
 	t.Run("a card carries its actions", func(t *testing.T) {
 		require.Contains(t, html, "Book details")
-		require.Contains(t, html, "Boost")
-		require.Contains(t, html, `action="`+bookBoostURL("b")+`"`)
+		require.NotContains(t, html, "Boost")
+		require.NotContains(t, html, "data-boost-book")
 		require.Contains(t, html, bookDetailURL("b"))
 	})
 }
@@ -153,9 +151,9 @@ func TestReadingPageFeaturesAlsoReadingCardsFromTheStore(t *testing.T) {
 	})
 	t.Run("the card's actions leave the study language", func(t *testing.T) {
 		require.Contains(t, card, "Book details")
-		require.Contains(t, card, "Boost")
+		require.NotContains(t, card, "Boost")
+		require.NotContains(t, card, "data-boost-book")
 		require.Contains(t, card, bookDetailURL(fixtures.ItalianGoalBookID))
-		require.Contains(t, card, bookBoostURL(fixtures.ItalianGoalBookID))
 	})
 }
 
@@ -170,9 +168,9 @@ func TestReadingPageHasNoAlsoReadingHeadingWithoutCards(t *testing.T) {
 	assert.NotContains(t, body, "Also reading")
 }
 
-func TestAlsoReadingCardActionsKeepTheStudyLanguage(t *testing.T) {
+func TestAlsoReadingCardDetailsLeaveTheStudyLanguage(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
+	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
 		services.AnalysisInsights = fixtures.Insights{}
 		services.Clock = func() time.Time { return readingCardsNow }
 	})
@@ -188,8 +186,4 @@ func TestAlsoReadingCardActionsKeepTheStudyLanguage(t *testing.T) {
 	detail := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.ItalianGoalBookID), nil, cookies)
 	require.Equal(t, http.StatusOK, detail.Code)
 	assert.Equal(t, "de", stored(), "Book details leaves the study language alone")
-
-	boosted := readingTestRequest(t, h, bookBoostURL(fixtures.ItalianGoalBookID), url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, boosted.Code, boosted.Body.String())
-	assert.Equal(t, "de", stored(), "a card's Boost does not adopt the Book's language")
 }

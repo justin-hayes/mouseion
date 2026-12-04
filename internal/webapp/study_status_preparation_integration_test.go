@@ -61,8 +61,7 @@ func TestWaitingBoostWordsAreNotPreparedUntilAcquiring(t *testing.T) {
 			s := newStudyHarness(t)
 			book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 			s.setStatus(status)
-			_, code := s.boostBook(book)
-			require.Equal(t, http.StatusSeeOther, code, "boosting is allowed in any status")
+			s.boostBook(book)
 
 			require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
 			assert.Zero(t, s.materialRows(), "a waiting Boost's words are not reserved")

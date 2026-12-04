@@ -25,8 +25,7 @@ func TestStudyBoostCompletesThroughStudy(t *testing.T) {
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 
-	_, status := s.boostBook(book)
-	require.Equal(t, http.StatusSeeOther, status)
+	s.boostBook(book)
 	boosts := s.boosts(book)
 	require.Len(t, boosts, 1)
 	assert.Equal(t, domain.BoostProgress{ID: boosts[0].ID, Language: "de", BookID: book.ID, CreatedAt: boosts[0].CreatedAt, Done: 0, Total: 2}, boosts[0])
@@ -55,8 +54,7 @@ func TestStudyBoostCompletesWhileItsIdiomIsSwitchedOffAndReturnsWhenSwitchedOn(t
 		require.NoError(t, err)
 		return boosts
 	}
-	_, status := s.boostBook(book)
-	require.Equal(t, http.StatusSeeOther, status)
+	s.boostBook(book)
 	require.Equal(t, 3, boostsOf()[0].Total, "two words and the Idiom")
 
 	on.Store(false)
@@ -82,8 +80,7 @@ func TestStudyBoostDropsAnIdiomTheBooksDecisionsLeaveNoCandidateOf(t *testing.T)
 	s, _ := idiomTodayHarness(t)
 	var book domain.Book
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT id::text, owner_id::text, title FROM books WHERE owner_id=$1 AND title='Study reading'`, s.owner.ID).Scan(&book.ID, &book.OwnerID, &book.Title))
-	_, status := s.boostBook(book)
-	require.Equal(t, http.StatusSeeOther, status)
+	s.boostBook(book)
 	require.Equal(t, 3, s.boosts(book)[0].Total, "two words and the Idiom")
 
 	// Every occurrence of "haus" is excluded: the word is dropped at once; the
@@ -109,8 +106,7 @@ func TestStudyBoostCountsADiscardedWordAsDoneUntilItIsRestored(t *testing.T) {
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 
-	_, status := s.boostBook(book)
-	require.Equal(t, http.StatusSeeOther, status)
+	s.boostBook(book)
 	s.take()
 	require.Len(t, s.progress(), 2)
 	card := s.currentCard()
