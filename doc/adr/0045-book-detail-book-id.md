@@ -1,6 +1,6 @@
 # ADR 0045: Book detail is addressed by owner-scoped Book ID, with source IDs resolving in place
 
-Status: **Accepted** · Date: 2026-09-05 · Author: Justin + opencode
+Status: **Accepted; amended by ADR 0055 (Book-detail route portions superseded)** · Date: 2026-09-05 · Author: Justin + opencode
 
 ## Context
 

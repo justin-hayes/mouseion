@@ -1,6 +1,6 @@
 # ADR 0090: Select rarer Book vocabulary by library total
 
-Status: **Accepted (implemented)** · Date: 2026-10-11 · Author: Justin + OpenCode
+Status: **Accepted; implemented; retired by ADR 0136 (Book vocabulary candidate rule)** · Date: 2026-10-11 · Author: Justin + OpenCode
 
 Tracked by [issue #1803](https://github.com/justin-hayes/mouseion/issues/1803). Amends the candidate rule of [ADR 0085](0085-reading-owned-book-vocabulary.md).
 

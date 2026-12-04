@@ -1,6 +1,6 @@
 # ADR 0148: Named entities from the analysis
 
-Status: **Accepted** · Date: 2026-11-30 ·
+Status: **Accepted; implemented (#3084, #3134)** · Date: 2026-11-30 ·
 Author: Justin + OpenCode
 
 Tracked by [#3041](https://github.com/justin-hayes/mouseion/issues/3041).

@@ -1,6 +1,6 @@
 # ADR 0025: Analysis coverage and threshold metric contract
 
-Status: **Accepted; generated-vocabulary eligibility and Journey forecast semantics amended by ADR 0072; deck-selection clause amended by ADR 0048** · Date: 2026-08-24 · Author: Justin + Codex
+Status: **Accepted; amended by ADR 0048 (deck-selection clause), ADR 0072 (generated-vocabulary eligibility and Journey forecast semantics), ADR 0136 (deck-selection clause retired with the Prepared deck)** · Date: 2026-08-24 · Author: Justin + Codex
 
 Clarifies **ADR 0017** (Replace frequency-based ranking with coverage-based
 selection) and **ADR 0019** (Explicit generated-vocabulary exclusion policy).

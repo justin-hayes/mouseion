@@ -1,6 +1,6 @@
 # ADR 0088: Fixture adapter transitions are held to store contracts
 
-Status: **Accepted** · Date: 2026-10-11 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#1727, #1728, #1729)** · Date: 2026-10-11 · Author: Justin + OpenCode
 
 Tracked by [issue #1720](https://github.com/justin-hayes/mouseion/issues/1720). Amends [ADR 0033](0033-browser-acceptance-harness.md).
 

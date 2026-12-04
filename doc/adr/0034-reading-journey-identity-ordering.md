@@ -1,6 +1,6 @@
 # ADR 0034: One implicit Reading Journey with learner-canonical ordering and campaign-queue migration
 
-Status: **Accepted** · Date: 2026-08-31 · Author: Justin + Hermes
+Status: **Accepted; retired by ADR 0078 (Reading Journey replaced by Book dispositions)** · Date: 2026-08-31 · Author: Justin + Hermes
 
 Supersedes the learner-facing queue semantics of [ADR 0027](0027-learning-campaigns.md)
 while retaining ADR 0027's Campaign object and vocabulary reservation/graduation

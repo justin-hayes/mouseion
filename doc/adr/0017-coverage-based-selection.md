@@ -1,6 +1,6 @@
 # ADR 0017: Replace frequency-based ranking with coverage-based selection
 
-Status: **Accepted; deck-selection algorithm amended by ADR 0048** · Date: 2026-08-23 · Author: Justin + Hermes
+Status: **Accepted; amended by ADR 0048 (deck-selection algorithm), ADR 0136 (deck selection retired with the Prepared deck)** · Date: 2026-08-23 · Author: Justin + Hermes
 
 Amends **ADR 0005** (Vocabulary identity, normalization, and initial ranking defaults).
 

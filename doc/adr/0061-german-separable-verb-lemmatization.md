@@ -1,6 +1,6 @@
 # ADR 0061: German separable-verb lemmatization from dependency data
 
-Status: **Accepted** · Date: 2026-09-12 · Author: Justin + opencode
+Status: **Accepted; amended by ADR 0113 (advmod particle recovery)** · Date: 2026-09-12 · Author: Justin + opencode
 
 Amends **ADR 0005** (normalization and identity interpretation). Builds on
 **ADR 0060**.

@@ -1,6 +1,6 @@
 # ADR 0035: Separate My Books membership from acquired source provenance
 
-Status: **Accepted** · Date: 2026-08-31 · Author: Justin + Codex
+Status: **Accepted; amended by ADR 0109 (acquisition steps), ADR 0117 (membership model), ADR 0147 (OPDS catalog provenance retired)** · Date: 2026-08-31 · Author: Justin + Codex
 
 ## Context
 

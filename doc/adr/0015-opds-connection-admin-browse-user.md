@@ -1,6 +1,6 @@
 # ADR 0015: OPDS connections are admin-configured; browsing and import are user-level
 
-Status: **Accepted** · Date: 2026-08-22 · Author: Justin + Hermes
+Status: **Superseded by ADR 0024** · Date: 2026-08-22 · Author: Justin + Hermes
 
 ## Context
 

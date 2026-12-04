@@ -1,6 +1,6 @@
 # ADR 0121: One status vocabulary for Book preparation, and durable EPUB acquisition
 
-Status: **Accepted** · Date: 2026-11-22 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2569); amended by ADR 0147 (Catalog sync clauses retired)** · Date: 2026-11-22 · Author: Justin + OpenCode
 
 Amends [ADR 0047](0047-acquisition-folded-into-analysis.md) ("runs inline in
 the request" and its rejection of downloading in the River worker) and

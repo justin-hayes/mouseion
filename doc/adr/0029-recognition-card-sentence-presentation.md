@@ -1,6 +1,6 @@
 # ADR 0029: Recognition-card sentence presentation
 
-Status: **Accepted** · Date: 2026-08-27 · Author: Justin + Hermes
+Status: **Accepted; amended by ADRs 0062, 0064, 0067, 0068, 0069 and 0080; retired by ADR 0136 (recognition cards removed with the Prepared deck)** · Date: 2026-08-27 · Author: Justin + Hermes
 
 ## Context
 

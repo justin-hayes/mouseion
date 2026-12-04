@@ -1,6 +1,6 @@
 # ADR 0064: Built-in dictionary enrichment provider
 
-Status: **Accepted** · Date: 2026-09-13 · Author: Justin + opencode
+Status: **Accepted; amended by ADRs 0067, 0068 and 0069 (card contract), ADR 0073 and ADR 0102 (index language set), ADR 0079 (gloss default)** · Date: 2026-09-13 · Author: Justin + opencode
 
 Amends **ADR 0007** (gloss classification) and the card contract of **ADR 0029**.
 

@@ -1,6 +1,6 @@
 # ADR 0078: Book dispositions and current reading
 
-Status: **Accepted** · Date: 2026-09-26 · Author: Justin + OpenCode
+Status: **Accepted; amended by ADR 0086 (§9), ADR 0136 (Known vocabulary, graduation and the current-reading snapshot), ADR 0141 (Study ordering), ADR 0153 (manual lifecycle retired)** · Date: 2026-09-26 · Author: Justin + OpenCode
 
 Amended by [ADR 0086](0086-reading-working-desk-hidden-visibility-and-concordance.md) §9: the three-value disposition, Set Aside, bucket precedence, stop/set-aside wording, and cutover/route clauses are superseded; its retained clauses stand. Code is complete in the repository; the single production Set Aside row was mapped to Inbox by hand before migration 000033 was re-run.
 

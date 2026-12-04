@@ -1,6 +1,6 @@
 # ADR 0006: Anki export and known-vocabulary import contracts
 
-Status: **Accepted; §3 superseded by ADR 0092** · Date: 2026-08-21 · Author: Justin + Hermes
+Status: **Accepted; retired by ADR 0136 (no Anki export); §3 superseded by ADR 0092** · Date: 2026-08-21 · Author: Justin + Hermes
 
 > **Import retirement (2026-10-13):** [ADR 0092](0092-retire-known-vocabulary-import.md)
 > retires known-vocabulary import and deletes imported Known vocabulary. §3 is

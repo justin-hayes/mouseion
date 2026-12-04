@@ -1,6 +1,6 @@
 # ADR 0133: Each language has one card policy
 
-Status: **Accepted** · Date: 2026-11-25 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2688); amended by ADR 0139 (Greek lookup)** · Date: 2026-11-25 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Decided by Justin in the grillings
 [Grilling: card policy for Latin (source evidence and the IsAncientGreek gate)](https://github.com/justin-hayes/mouseion/issues/2672#issuecomment-7164047240),

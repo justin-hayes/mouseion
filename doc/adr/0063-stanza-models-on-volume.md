@@ -1,6 +1,6 @@
 # ADR 0063: Stanza model provisioning on a Docker volume instead of the image
 
-Status: **Accepted** · Date: 2026-09-13 · Author: Justin + opencode
+Status: **Accepted; amended by ADR 0073 (provisioned package), ADR 0102 (provisioning integrity)** · Date: 2026-09-13 · Author: Justin + opencode
 
 Builds on **ADR 0023** (the NLP service owns language capabilities).
 

@@ -1,6 +1,6 @@
 # ADR 0055: Retire the standalone Book detail route
 
-Status: Accepted · Date: 2026-09-10 · Supersedes: the Book-detail route portions of ADR 0045 and ADR 0054
+Status: **Accepted; amended by ADR 0074 (Journey-entry and deck-surface wording superseded)** · Date: 2026-09-10 · Supersedes: the Book-detail route portions of ADR 0045 and ADR 0054
 
 ## Context
 

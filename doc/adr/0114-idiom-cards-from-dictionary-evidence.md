@@ -1,6 +1,6 @@
 # ADR 0114: Idiom cards from dictionary evidence, confirmed by the provider
 
-Status: **Accepted — implementation in progress; rollout gate amended by [ADR 0115](0115-idiom-review-gate-tolerates-near-misses.md)** · Date: 2026-11-07 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2362); amended by [ADR 0115](0115-idiom-review-gate-tolerates-near-misses.md) (rollout gate), ADR 0136 and ADR 0137 (Prepared-deck idiom cards replaced by Study items)** · Date: 2026-11-07 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Decided in
 [#2351](https://github.com/justin-hayes/mouseion/issues/2351). Builds on
