@@ -566,6 +566,30 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 	}
 }
 
+func TestIsNotReadRecently(t *testing.T) {
+	now := time.Date(2026, time.February, 10, 18, 0, 0, 0, time.UTC)
+	at := func(age time.Duration) *time.Time {
+		value := now.Add(-age)
+		return &value
+	}
+	tests := []struct {
+		name     string
+		lastRead *time.Time
+		want     bool
+	}{
+		{name: "read now is recent", lastRead: at(0)},
+		{name: "read just inside the window is recent", lastRead: at(NotReadRecentlyWindow - time.Minute)},
+		{name: "exactly the window ago is recent", lastRead: at(NotReadRecentlyWindow)},
+		{name: "just over the window is not recent", lastRead: at(NotReadRecentlyWindow + time.Minute), want: true},
+		{name: "no Last read is not recent", lastRead: nil, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, IsNotReadRecently(tt.lastRead, now))
+		})
+	}
+}
+
 func TestProjectReadingStateLastRead(t *testing.T) {
 	at := func(date string, hour, minute int) time.Time {
 		day, err := time.ParseInLocation(time.DateOnly, date, studyLocation)

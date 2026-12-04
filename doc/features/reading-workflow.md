@@ -29,11 +29,15 @@ per study language), showing the others in neutral title order.
    unavailable; evidence status does not create a recommendation or order.
 3. Reading, one page per study language, opens with the **Current reading** hero
    at the top with its coverage, then **Started**, **On hold**, **To Read**, then
-   **Read**. A Book appears in exactly one section. The hero shows the Book's
-   Reading since date, position, coverage (or "coverage unavailable"), and
-   Boosts. To Read is in title order; the optional **most readable** sort orders
-   it by Mature coverage, the choice is kept in the address (`?sort=readable`),
-   and no other section takes it.
+   **Read**. A Book appears in exactly one section. Within Started, Books read
+   within the last 14 days come first, and the rest follow under a **Not read
+   recently · N** subheading, absent when every Started Book is recent; a
+   Started Book with no Last read is Not read recently. The Current reading's
+   row joins them when it is old, while its hero stays at the top. The hero
+   shows the Book's Reading since date, position, coverage (or "coverage
+   unavailable"), and Boosts. To Read is in title order; the optional **most
+   readable** sort orders it by Mature coverage, the choice is kept in the
+   address (`?sort=readable`), and no other section takes it.
 4. A Book's bucket follows its latest **Reading event**, ordered by the report's
    status date or the completion's UTC date, then by time. Its Reading events are
    the Book status reports of its linked Document digests, from every Device and

@@ -302,14 +302,25 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 			<p { myBooksResultAnnouncementAttributes()... }>{ myBooksResultCount(myBooksListedCount(sections)) }</p>
 		}
 		for _, section := range sections {
-			if len(section.Books) > 0 {
+			{{ bookCount := len(section.Books) + len(section.NotReadRecently) }}
+			if bookCount > 0 {
 				<section id={ section.ID } class="library-section" aria-labelledby={ section.ID + "-heading" }>
-					<h2 id={ section.ID + "-heading" } class="library-section__heading">{ section.Label } <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(section.Books)) }</span></h2>
-					<ul class="library-books" role="list">
-						for _, book := range section.Books {
-							@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID])
-						}
-					</ul>
+					<h2 id={ section.ID + "-heading" } class="library-section__heading">{ section.Label } <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(bookCount) }</span></h2>
+					if len(section.Books) > 0 {
+						<ul class="library-books" role="list">
+							for _, book := range section.Books {
+								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID])
+							}
+						</ul>
+					}
+					if len(section.NotReadRecently) > 0 {
+						<h3 id={ section.ID + "-not-read-recently-heading" } class="library-section__subheading">Not read recently <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(section.NotReadRecently)) }</span></h3>
+						<ul class="library-books" role="list" aria-labelledby={ section.ID + "-not-read-recently-heading" }>
+							for _, book := range section.NotReadRecently {
+								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID])
+							}
+						</ul>
+					}
 				</section>
 			}
 		}

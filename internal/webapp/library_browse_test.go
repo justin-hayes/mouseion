@@ -94,6 +94,67 @@ func TestMyBooksStartedSectionOrdersByLastRead(t *testing.T) {
 	)
 }
 
+func TestMyBooksStartedSectionListsNotReadRecentlyApart(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.February, 10, 18, 0, 0, 0, time.UTC)
+	lastRead := func(age time.Duration) *time.Time {
+		value := now.Add(-age)
+		return &value
+	}
+	recent := browseBook("started-recent", domain.ReadingBucketStarted, "Recent")
+	recent.LastRead = lastRead(2 * time.Hour)
+	edge := browseBook("started-edge", domain.ReadingBucketStarted, "Edge")
+	edge.LastRead = lastRead(domain.NotReadRecentlyWindow)
+	old := browseBook("started-old", domain.ReadingBucketStarted, "Old")
+	old.LastRead = lastRead(domain.NotReadRecentlyWindow + time.Hour)
+	never := browseBook("started-never", domain.ReadingBucketStarted, "Never read")
+	current := testReadingBook("started-old", "Old", testNoContent)
+	state := MyBooksBrowseState{
+		Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 4, ScopeTotal: 4, Total: 4,
+		Now: now, CurrentReading: &current,
+	}
+	var output bytes.Buffer
+	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{old, never, recent, edge}, "", "", state).Render(context.Background(), &output))
+	html := output.String()
+
+	subheading := `<h3 id="reading-started-not-read-recently-heading" class="library-section__subheading">Not read recently <span aria-hidden="true">·</span> <span class="numeric">2</span></h3>`
+	assert.Contains(t, html, `>Started <span aria-hidden="true">·</span> <span class="numeric">4</span></h2>`, "the Started heading counts every Started Book")
+	assert.Contains(t, html, subheading)
+	requireInOrder(t, html,
+		`id="primary-goal-section"`,
+		`id="book-row-started-recent"`,
+		`id="book-row-started-edge"`,
+		subheading,
+		`id="book-row-started-old"`,
+		`id="book-row-started-never"`,
+	)
+	assert.Less(t, strings.Index(html, `id="primary-goal-section"`), strings.Index(html, subheading),
+		"the old Current reading still has its hero above the books")
+}
+
+func TestMyBooksStartedSectionOmitsNotReadRecentlyWhenAllAreRecent(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.February, 10, 18, 0, 0, 0, time.UTC)
+	lastRead := func(age time.Duration) *time.Time {
+		value := now.Add(-age)
+		return &value
+	}
+	first := browseBook("started-first", domain.ReadingBucketStarted, "First")
+	first.LastRead = lastRead(time.Hour)
+	second := browseBook("started-second", domain.ReadingBucketStarted, "Second")
+	second.LastRead = lastRead(2 * time.Hour)
+	state := MyBooksBrowseState{
+		Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 2, ScopeTotal: 2, Total: 2, Now: now,
+	}
+	var output bytes.Buffer
+	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{second, first}, "", "", state).Render(context.Background(), &output))
+	html := output.String()
+
+	assert.NotContains(t, html, "reading-started-not-read-recently-heading")
+	assert.NotContains(t, html, "Not read recently")
+	requireInOrder(t, html, `id="book-row-started-first"`, `id="book-row-started-second"`)
+}
+
 func TestMyBooksBrowseControlsRenderSearchWithoutPaging(t *testing.T) {
 	t.Parallel()
 	books := []domain.MyBook{browseBook("de-book", domain.ReadingBucketToRead, "De book")}
