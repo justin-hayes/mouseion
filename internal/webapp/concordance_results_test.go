@@ -787,7 +787,7 @@ func TestConcordanceReadByYouEmptyStateSaysNoSentencesYouReadMatch(t *testing.T)
 	}
 
 	filtered := render(lookup)
-	require.Contains(t, filtered, "No sentences you've read match this lemma in your de Books.")
+	require.Contains(t, filtered, "No sentences you've read match this lemma in your German Books.")
 	require.Contains(t, filtered, "not a lookup failure")
 	require.NotContains(t, filtered, "No analyzed occurrences of this")
 	require.Contains(t, filtered, `name="read" value="you" checked`, "the applied filter is checked")

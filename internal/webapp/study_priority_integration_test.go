@@ -89,20 +89,20 @@ func TestStudyMoveControlsAreHiddenWhereNoMoveApplies(t *testing.T) {
 	s := threeLanguages(t)
 	_, rows := s.overviewRows()
 	t.Run("the first row cannot move up", func(t *testing.T) {
-		assert.NotContains(t, rows["fr"], `aria-label="Move French up"`)
-		assert.Contains(t, rows["fr"], `aria-label="Move French down"`)
+		require.NotContains(t, rows["fr"], `aria-label="Move French up"`)
+		require.Contains(t, rows["fr"], `aria-label="Move French down"`)
 	})
 	t.Run("a middle row moves either way", func(t *testing.T) {
-		assert.Contains(t, rows["de"], `aria-label="Move German up"`)
-		assert.Contains(t, rows["de"], `aria-label="Move German down"`)
+		require.Contains(t, rows["de"], `aria-label="Move German up"`)
+		require.Contains(t, rows["de"], `aria-label="Move German down"`)
 	})
 	t.Run("the last row cannot move down", func(t *testing.T) {
-		assert.Contains(t, rows["it"], `aria-label="Move Italian up"`)
-		assert.NotContains(t, rows["it"], `aria-label="Move Italian down"`)
+		require.Contains(t, rows["it"], `aria-label="Move Italian up"`)
+		require.NotContains(t, rows["it"], `aria-label="Move Italian down"`)
 	})
 	t.Run("the buttons read Move up and Move down", func(t *testing.T) {
-		assert.Contains(t, rows["de"], ">Move up</button>")
-		assert.Contains(t, rows["de"], ">Move down</button>")
+		require.Contains(t, rows["de"], ">Move up</button>")
+		require.Contains(t, rows["de"], ">Move down</button>")
 	})
 }
 

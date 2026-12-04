@@ -425,7 +425,7 @@ templ bookWordsFilterForm(view bookWordsView) {
 
 templ bookWordsRecovery(view bookWordsView) {
 	<div id="vocabulary-recovery" aria-live="polite">
-		<p>Study language: <code>{ view.Language }</code>.</p>
+		<p>Study language: { englishLanguageName(view.Language) }.</p>
 		{ children... }
 	</div>
 }

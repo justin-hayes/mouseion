@@ -364,6 +364,7 @@ func TestStudyRunContinueReevaluatesFromTheCurrentState(t *testing.T) {
 		require.Equal(t, "/it/study?run=1", response.Header().Get("Location"), "Greek is Paused now, so Continue goes to Italian")
 	})
 	t.Run("skips are kept and a skip naming the language left is dropped", func(t *testing.T) {
+		s.post("/study/status", url.Values{"language": {"el"}, "status": {"paused"}})
 		response := getAs(t, s.h, "/study/run/continue?from=de&skip=it&skip=de", s.cookies)
 		require.Equal(t, "/study/run/done?skip=it", response.Header().Get("Location"))
 	})

@@ -345,6 +345,9 @@ const (
 type classicalAddConfirmation struct {
 	Message string
 	BookID  string
+	// Language is the added Book's language, named by the link back to
+	// Reading.
+	Language string
 }
 
 // InMyBooksURL returns the path to the added or recorded Book.
@@ -369,7 +372,7 @@ func classicalAddConfirmationIn(report classical.AddReport, preparation classica
 	// Every membership message is one sentence ending with a period, so the
 	// language joins that sentence instead of starting a second one.
 	confirmation := classicalAddConfirmation{
-		Message: strings.TrimSuffix(message, ".") + " in " + classical.DisplayName(language) + ". Your study language is unchanged." + classicalAddPreparationMessage(preparation),
+		Message: strings.TrimSuffix(message, ".") + " in " + englishLanguageName(language) + ". Your study language is unchanged." + classicalAddPreparationMessage(preparation),
 	}
 	if len(report.Books) == 1 {
 		confirmation.BookID = report.Books[0].BookID
@@ -428,7 +431,7 @@ func (h *Handler) loadClassicalAddConfirmation(r *http.Request, language string)
 	if message == "" {
 		return classicalAddConfirmation{}
 	}
-	confirmation := classicalAddConfirmation{Message: message}
+	confirmation := classicalAddConfirmation{Message: message, Language: language}
 	bookID := r.URL.Query().Get("read_book")
 	if bookID == "" && classicalAddNamesOtherLanguageThan(activeLanguageOf(r), language) {
 		bookID = r.URL.Query().Get("added_book")

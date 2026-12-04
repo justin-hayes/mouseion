@@ -67,7 +67,7 @@ func (h *Handler) boostedRedirect(w http.ResponseWriter, r *http.Request, owner,
 		if err != nil {
 			log.Printf("mouseion: read study status for the Boost confirmation: %v", err)
 		} else if status != domain.StudyStatusAcquiring {
-			message = boostedWaitingMessage(len(boost.Items), boostWaitingText(englishLanguageName(boost.Language), status))
+			message = boostedWaitingMessage(len(boost.Items), boostWaitingText(boost.Language, status))
 		}
 	}
 	bookActionRedirect(w, r, bookID, "message", message)
@@ -75,8 +75,8 @@ func (h *Handler) boostedRedirect(w http.ResponseWriter, r *http.Request, owner,
 
 // boostWaitingText says a Boost waits because its language is not Acquiring,
 // for example "Waiting: German is Maintaining".
-func boostWaitingText(languageLabel string, status domain.StudyStatus) string {
-	return fmt.Sprintf("Waiting: %s is %s", languageLabel, status.Label())
+func boostWaitingText(language string, status domain.StudyStatus) string {
+	return fmt.Sprintf("Waiting: %s is %s", englishLanguageName(language), status.Label())
 }
 
 // boostedWaitingMessage is boostedMessage for a Boost that waits.
