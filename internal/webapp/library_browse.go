@@ -234,6 +234,9 @@ type MyBooksBrowseState struct {
 	// AlsoReading are the Started Books featured beside the hero, most recently
 	// read first. It is set only on a full-page render.
 	AlsoReading []readingBookView
+	// Remaining are the other Started Books the summary row counts and names,
+	// most recently read first. It is set only on a full-page render.
+	Remaining []domain.MyBook
 	// Onboarding is the new-user checklist. It is set only on a full-page
 	// render, while the learner has not finished its steps or started a Book,
 	// and takes the place of the masthead and the empty state; the Book list

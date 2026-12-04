@@ -380,6 +380,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		}
 		if browse.Onboarding == nil {
 			@AlsoReadingCards(csrf, browse.AlsoReading)
+			@StartedSummaryRow(browse.Remaining, browse.Now, browse.Language)
 		}
 		if browse.Onboarding == nil && len(books) == 0 && (!browse.Enabled || browse.AllCount == 0) {
 			@EmptyStateWithIcon(EmptyIconBook, "Find your first Book", "Reading holds the Books you choose. Browse the Catalog to add a text to read.") {
