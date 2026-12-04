@@ -71,6 +71,20 @@ func myBookRowHTML(t *testing.T, body, bookID string) string {
 	return row[:end]
 }
 
+func TestReadingRowsShowLastReadFromDeviceVisits(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSession(t)
+	page := catalogPage(t, h, cookies, "/de/reading")
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+
+	withVisits := myBookRowHTML(t, body, fixtures.BookID)
+	assert.Contains(t, withVisits, "data-last-read", "a Started Book read on a Device shows when it was read")
+
+	withoutVisits := myBookRowHTML(t, body, "fixture-route-match")
+	assert.NotContains(t, withoutVisits, "data-last-read", "a Started Book never read on a Device shows no time")
+}
+
 func TestMyBooksMetadataOnlyGridItemExposesOnlySupportedActions(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{Book: domain.Book{ID: "metadata-book", OwnerID: "owner", Title: "A book without an EPUB", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead}
@@ -629,6 +643,42 @@ func TestMyBookRowShowsHowFarItIsRead(t *testing.T) {
 		`data-reading-position="42"><strong>42%</strong> read</p>`,
 		`<span class="simple-progress" aria-hidden="true"><span class="simple-progress__fill" style="width:42.000%;"></span></span>`,
 	)
+}
+
+func TestMyBookRowShowsLastReadOnlyOnStartedRows(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.February, 10, 18, 0, 0, 0, time.UTC)
+	lastRead := now.Add(-3 * time.Minute)
+	render := func(book domain.MyBook) string {
+		var output bytes.Buffer
+		require.NoError(t, MyBookRow("csrf", book, "", now, nil).Render(context.Background(), &output))
+		return output.String()
+	}
+	started := func(lastRead *time.Time) domain.MyBook {
+		return domain.MyBook{
+			Book:          domain.Book{ID: "started", OwnerID: "owner", Title: "Started"},
+			ReadingBucket: domain.ReadingBucketStarted,
+			LastRead:      lastRead,
+		}
+	}
+	t.Run("a Started row with a Last read says when it was read", func(t *testing.T) {
+		html := render(started(&lastRead))
+		require.Contains(t, html, "data-last-read")
+		require.Contains(t, html, `read <time datetime="2026-02-10T17:57:00Z"`)
+		require.Contains(t, html, ">3 minutes ago</time>")
+	})
+	t.Run("a Started row without one shows no time", func(t *testing.T) {
+		html := render(started(nil))
+		require.NotContains(t, html, "data-last-read")
+		require.NotContains(t, html, "minutes ago")
+	})
+	t.Run("a row outside Started is unchanged", func(t *testing.T) {
+		book := started(&lastRead)
+		book.ReadingBucket = domain.ReadingBucketOnHold
+		html := render(book)
+		require.NotContains(t, html, "data-last-read")
+		require.NotContains(t, html, "minutes ago")
+	})
 }
 
 func TestMyBookRowMoreActionsIsANativeMenu(t *testing.T) {

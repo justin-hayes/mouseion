@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
@@ -62,6 +63,35 @@ func TestMyBooksPageShowsEverySectionInOrder(t *testing.T) {
 	for _, forbidden := range []string{`class="library-filters"`, `aria-label="Reading tabs"`, `library-paging`} {
 		assert.NotContains(t, html, forbidden, "retired browse control remains: %s", html)
 	}
+}
+
+func TestMyBooksStartedSectionOrdersByLastRead(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.February, 10, 18, 0, 0, 0, time.UTC)
+	readAt := func(age time.Duration) *time.Time {
+		value := now.Add(-age)
+		return &value
+	}
+	books := []domain.MyBook{
+		browseBook("started-old", domain.ReadingBucketStarted, "Old"),
+		browseBook("started-never", domain.ReadingBucketStarted, "Never read"),
+		browseBook("started-recent", domain.ReadingBucketStarted, "Recent"),
+	}
+	books[0].LastRead = readAt(3 * time.Hour)
+	books[2].LastRead = readAt(2 * time.Minute)
+
+	state := MyBooksBrowseState{
+		Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 3, ScopeTotal: 3, Total: 3, Now: now,
+	}
+	var output bytes.Buffer
+	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
+	html := output.String()
+
+	requireInOrder(t, html,
+		`id="book-row-started-recent"`,
+		`id="book-row-started-old"`,
+		`id="book-row-started-never"`,
+	)
 }
 
 func TestMyBooksBrowseControlsRenderSearchWithoutPaging(t *testing.T) {

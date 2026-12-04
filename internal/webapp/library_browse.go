@@ -482,7 +482,8 @@ const myBooksPreparingSectionID = "reading-preparing"
 // Preparing (the Wait group), then Started, On hold, To Read and Read for
 // every Book with nothing to wait for. Books that need action are listed in
 // the attention block instead, never here. The Preparing filter keeps only
-// Preparing, and the Needs action filter keeps none. To Read keeps the
+// Preparing, and the Needs action filter keeps none. Started is ordered by
+// Last read, most recent first, with Books without one last. To Read keeps the
 // optional most-readable sort; every other section keeps the store's title
 // order.
 func myBooksSections(books []domain.MyBook, browse MyBooksBrowseState) []myBooksSection {
@@ -507,6 +508,7 @@ func myBooksSections(books []domain.MyBook, browse MyBooksBrowseState) []myBooks
 			}
 		}
 	}
+	domain.SortMyBooksLastReadFirst(sections[0].Books)
 	if browse.MostReadable {
 		domain.SortMyBooksMostReadableFirst(sections[2].Books)
 	}
