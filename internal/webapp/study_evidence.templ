@@ -38,6 +38,35 @@ templ StudyEvidencePage(user domain.User, csrf string, view studyEvidenceView) {
 					}
 				</tbody>
 			}
+			@ResponsiveTable("Again rate on Mature reviews") {
+				<caption class="sr-only">Again rate on Mature reviews with a Review context against with the introducing sentence</caption>
+				<thead>
+					<tr>
+						<th scope="col">Context</th>
+						<th scope="col" class="study-evidence__number">Reviews</th>
+						<th scope="col" class="study-evidence__number">Again</th>
+						<th scope="col" class="study-evidence__number">Again rate</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, row := range view.AgainRows {
+						<tr data-study-context={ row.Label }>
+							<th scope="row">{ row.Label }</th>
+							<td class="study-evidence__number">{ strconv.FormatInt(row.Reviews, 10) }</td>
+							<td class="study-evidence__number">{ strconv.FormatInt(row.Again, 10) }</td>
+							<td class="study-evidence__number">{ row.Rate }</td>
+						</tr>
+					}
+				</tbody>
+			}
+			<p class="study-evidence__readiness" data-study-evidence-readiness>
+				Readiness:
+				if view.Readiness.Qualifying == 0 {
+					— no Mature reviews yet
+				} else {
+					{ view.Readiness.Share }% ({ strconv.FormatInt(view.Readiness.Used, 10) } of { strconv.FormatInt(view.Readiness.Qualifying, 10) } Mature reviews used a Review context)
+				}
+			</p>
 		}
 	}
 }

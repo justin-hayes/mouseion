@@ -949,9 +949,9 @@ type Querier interface {
 	// rebuilds on every read. Nothing here is stored; each query joins the append-
 	// only history to the material or context that was displayed.
 	// Every graded review of the learner's words in the study language, with the
-	// word's identity, the scheduling state it left and the target surface of the
-	// material that displayed it. Superseded material is included: it is kept for
-	// exactly this history.
+	// word's identity, the grade, the scheduling state either side and the context
+	// the card showed, and the target surface of the material that displayed it.
+	// Superseded material is included: it is kept for exactly this history.
 	ListStudyEvidenceReviews(ctx context.Context, arg ListStudyEvidenceReviewsParams) ([]ListStudyEvidenceReviewsRow, error)
 	// Every stored context of the owner's words in the study language (or of one
 	// word when progress is not empty), with the token it was stored from, the same
