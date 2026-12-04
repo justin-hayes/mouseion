@@ -355,6 +355,10 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string) (*persistence.
 	// A Read span batch or a Document link queues the Book's placement the same
 	// way; the job re-reads the EPUB on River, never in the request.
 	store.SetReadSpanPlacementEnqueuer(analysis.EnqueueReadSpanPlacementsTx)
+	// A Device report that moves a Started Book's reading position or records
+	// its Lookups queues Study planning the same way; the coalesced insert lets
+	// a burst of reports wait on one plan per language.
+	store.SetStudyPlanningEnqueuer(study.EnqueueCoalescedPlanningTx)
 	return store, nil
 }
 

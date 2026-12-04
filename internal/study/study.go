@@ -158,13 +158,26 @@ var planInserter = sync.OnceValues(func() (*river.Client[pgx.Tx], error) {
 
 // EnqueuePlanningTx queues Study preparation planning for the learner and
 // language in the caller's transaction, so planning is durable exactly when the
-// analysis it follows is published (ADR 0010). It queues nothing for a language
+// analysis it follows is published (ADR 0010). It stamps a Trigger no other plan
+// has, so a running plan cannot absorb it. It queues nothing for a language
 // Study does not serve, and River does not queue a second plan while one waits.
 func EnqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language string) error {
+	return enqueuePlanningTx(ctx, tx, owner, language, strconv.FormatInt(time.Now().UnixNano(), 10))
+}
+
+// EnqueueCoalescedPlanningTx queues Study preparation planning for the learner
+// and language in the caller's transaction as a Device signal does. The empty
+// Trigger lets a waiting or running plan absorb it, so a burst of Device reports
+// queues one plan per language. It queues nothing for a language Study does not
+// serve.
+func EnqueueCoalescedPlanningTx(ctx context.Context, tx pgx.Tx, owner, language string) error {
+	return enqueuePlanningTx(ctx, tx, owner, language, "")
+}
+
+func enqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language, trigger string) error {
 	if language == "" || !Available(language) {
 		return nil
 	}
-	trigger := strconv.FormatInt(time.Now().UnixNano(), 10)
 	client, err := planInserter()
 	if err != nil {
 		return fmt.Errorf("create study planning inserter: %w", err)
