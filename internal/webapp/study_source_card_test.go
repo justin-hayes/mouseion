@@ -91,6 +91,26 @@ func renderCard(t *testing.T, language string, view *studyCardView, notices []st
 	return body.String()
 }
 
+func TestSourceCardOutlineUsesTheReviewContextsCitedSenses(t *testing.T) {
+	t.Parallel()
+	passage := domain.StudyPassage{Text: "He halted his chariot.", Citation: "1.2.17", TranslationPin: brownsonPin}
+	card := greekCard(cardLSJPinOne, passage)
+	card.Context = &domain.ReviewContext{
+		ID: "context-1", ProgressID: "p1", Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		Sentence: "ἄρχεται ὁ λόγος πάλιν.", TargetWord: "λόγος", Gloss: "an account",
+		Cited: domain.StudyCitations{SenseIDs: []string{"lsj-logos.1"}, EntryIDs: []string{"lsj-logos"}, DictionaryPin: cardLSJPinOne},
+	}
+	view := newStudyCardView("grc", card, true)
+	attachSourceEvidence(t.Context(), lsjCardLexicon{pin: cardLSJPinOne}, "grc", card, view)
+	body := renderCard(t, "grc", view, view.Source.Notices())
+
+	assert.Equal(t, "an account", view.Gloss, "the card shows the context's Gloss, not the Learned meaning")
+	marked := strings.Index(body, `class="study-sense study-sense--cited"`)
+	require.NotEqual(t, -1, marked, "the context's cited sense is marked")
+	assert.Contains(t, body[marked:min(len(body), marked+400)], "account", "the outline marks the context's sense, not the Learned meaning's")
+	assert.NotContains(t, body, `class="study-passage"`, "a Review context stores no passage, so the introducing passage is not credited")
+}
+
 func TestSourceCardMarksCitedSensesWhenThePinMatches(t *testing.T) {
 	t.Parallel()
 	passage := domain.StudyPassage{Text: "He halted his chariot.", Citation: "1.2.17", TranslationPin: brownsonPin}
