@@ -109,8 +109,12 @@ type readingPageView struct {
 	// recently read first.
 	AlsoReading []readingBookView
 	// ShowLanguageLabels reports that the Started Books span two or more
-	// languages, so the hero and cards name each Book's language (ADR 0155 §5).
+	// languages, so the hero, cards and rows name each Book's language
+	// (ADR 0155 §5).
 	ShowLanguageLabels bool
+	// Remaining are the Started Books the summary row names and counts, most
+	// recently read first. It is set only on the cross-language page.
+	Remaining []domain.MyBook
 	// AllBooks is every Book in Reading in every language, with its evidence.
 	AllBooks []domain.MyBook
 }
@@ -183,12 +187,13 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 	}
 
 	view := readingPageView{AllBooks: myBooks}
-	heroLastRead, cards, showLanguageLabels, featureErr := h.readingFeatures(ctx, owner, language, myBooks, currentReadingBookID(currentReading), bookByID)
+	features, featureErr := h.readingFeatures(ctx, owner, language, myBooks, currentReadingBookID(currentReading), bookByID)
 	if featureErr != nil {
 		return readingPageView{}, featureErr
 	}
-	view.ShowLanguageLabels = showLanguageLabels
-	view.AlsoReading = cards
+	view.AlsoReading = features.AlsoReading
+	view.Remaining = features.Remaining
+	view.ShowLanguageLabels = features.ShowLanguageLabels
 	if currentReading.IsActive() {
 		book, bookErr := h.readingBook(ctx, owner, currentReading.BookID, bookByID)
 		if bookErr != nil {
@@ -200,7 +205,7 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 		book.Cover = coverByBookID[currentReading.BookID]
 		book.LanguageMissing = languageMissingByID[currentReading.BookID]
 		book.ReadingSince = currentReading.CreatedAt
-		book.LastRead = heroLastRead
+		book.LastRead = features.HeroLastRead
 		if err := h.addCurrentReadingDetails(ctx, owner, &book); err != nil {
 			return readingPageView{}, err
 		}
@@ -209,25 +214,41 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 	return view, nil
 }
 
+// readingFeatureView is what Reading features from the Started Books: the
+// hero's Last read, whether Reading names each Book's language, and, on the
+// cross-language page, the Also reading cards and the Started Books left for
+// the summary row.
+type readingFeatureView struct {
+	HeroLastRead *time.Time
+	AlsoReading  []readingBookView
+	Remaining    []domain.MyBook
+	// ShowLanguageLabels reports that the Started Books span two or more
+	// languages, so the hero, cards and rows name each Book's language
+	// (ADR 0155 §5).
+	ShowLanguageLabels bool
+}
+
 // readingFeatures picks the hero's Last read and whether Reading names each
 // Book's language, and on the cross-language page builds the Also reading
-// cards. A per-language page keeps showing one language until the move to
-// /reading is complete, so it features only its own Books and never labels
-// them.
-func (h *Handler) readingFeatures(ctx context.Context, owner, language string, books []domain.MyBook, currentBookID string, bookByID map[string]domain.SourceMaterialSummary) (*time.Time, []readingBookView, bool, error) {
+// cards and the summary row's Books. A per-language page keeps showing one
+// language until the move to /reading is complete, so it features only its own
+// Books and never labels them.
+func (h *Handler) readingFeatures(ctx context.Context, owner, language string, books []domain.MyBook, currentBookID string, bookByID map[string]domain.SourceMaterialSummary) (readingFeatureView, error) {
 	features := domain.FeatureReading(startedBooksInLanguage(startedMyBooks(books), language), currentBookID, h.now())
-	var heroLastRead *time.Time
+	view := readingFeatureView{ShowLanguageLabels: features.ShowLanguageLabels}
 	if features.Hero != nil {
-		heroLastRead = features.Hero.LastRead
+		view.HeroLastRead = features.Hero.LastRead
 	}
 	if language != "" {
-		return heroLastRead, nil, features.ShowLanguageLabels, nil
+		return view, nil
 	}
 	cards, err := h.alsoReadingCards(ctx, owner, features.AlsoReading, bookByID)
 	if err != nil {
-		return nil, nil, false, err
+		return readingFeatureView{}, err
 	}
-	return heroLastRead, cards, features.ShowLanguageLabels, nil
+	view.AlsoReading = cards
+	view.Remaining = features.Remaining
+	return view, nil
 }
 
 // startedBooksInLanguage keeps the Started Books of one language, or every

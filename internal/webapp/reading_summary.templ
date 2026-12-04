@@ -1,0 +1,38 @@
+package webapp
+
+import (
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// StartedSummaryRow sums up the Started Books beyond the hero and the Also
+// reading cards in one quiet row: up to three decorative mini covers, a bold
+// count, the first two titles with when they were last read, and a link to the
+// Started section with no filter. It renders nothing without remaining Books.
+templ StartedSummaryRow(remaining []domain.MyBook, now time.Time, language string) {
+	if len(remaining) > 0 {
+		<section class="started-summary" aria-label="More started books" data-started-summary>
+			<div class="started-summary__covers" aria-hidden="true">
+				for i, book := range remaining {
+					if i < 3 {
+						<div class="started-summary__cover">@BookCoverMedia(book.Book.ID, myBookTitlePlate(book), book.Cover)</div>
+					}
+				}
+			</div>
+			<p class="started-summary__text">
+				<strong>{ startedSummaryLead(len(remaining)) }</strong> <span aria-hidden="true">·</span>
+				for i, book := range startedSummaryBooks(remaining) {
+					if i > 0 {
+						<span aria-hidden="true">, </span>
+					}
+					<span { bookLanguageAttributes(book.Book.LanguageTag)... }>{ myBookDisplayTitle(book) }</span>
+					if lastRead := book.LastRead; lastRead != nil {
+						<span class="started-summary__read">read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, now) }</time></span>
+					}
+				}
+			</p>
+			<a class="started-summary__link" href={ templ.SafeURL(readingPath(language) + "#reading-started") }>Show in Your books</a>
+		</section>
+	}
+}
