@@ -88,23 +88,57 @@ func studyReadingBooks(projection domain.ReadingProjection, language string) (st
 	return started, current
 }
 
+// StudyUnreadParts reads every Started Book's unread-part start in the
+// language, with no horizon: the part after the Book's Reading position, which
+// Study material must not quote (spec #3261). A Started Book with no placed
+// anchor in its current analysis is unread in full. Only a Started Book
+// contributes: an On hold, Read or To Read Book is unrestricted.
+func (s *PostgresStore) StudyUnreadParts(ctx context.Context, owner, language string) ([]domain.StudyUnreadPart, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	if language == "" {
+		return nil, nil
+	}
+	projection, err := s.ReadingProjection(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	started, _ := studyReadingBooks(projection, language)
+	if len(started) == 0 {
+		return nil, nil
+	}
+	parts, _, err := s.studyUnreadStarts(ctx, owner, language, started)
+	return parts, err
+}
+
 // appendStudyUnreadParts reads every Started Book's upcoming start and adds its
 // unread part to the signals. It returns each Book's start, by Book ID.
 func (s *PostgresStore) appendStudyUnreadParts(ctx context.Context, owner, language string, started []studyStartedBook, signals *domain.StudyReadingSignals) (map[string]int64, error) {
+	parts, startByBook, err := s.studyUnreadStarts(ctx, owner, language, started)
+	if err != nil {
+		return nil, err
+	}
+	signals.Unread = append(signals.Unread, parts...)
+	return startByBook, nil
+}
+
+// studyUnreadStarts reads the reading-order start of each Started Book's
+// upcoming and unread text, and the same starts by Book.
+func (s *PostgresStore) studyUnreadStarts(ctx context.Context, owner, language string, started []studyStartedBook) ([]domain.StudyUnreadPart, map[string]int64, error) {
 	books := make([]string, len(started))
 	for i, book := range started {
 		books[i] = book.BookID
 	}
 	starts, err := s.queries().ListStudyReadingStarts(ctx, sqlcgen.ListStudyReadingStartsParams{Owner: owner, Language: language, Books: books})
 	if err != nil {
-		return nil, fmt.Errorf("read the Started Books' reading positions: %w", err)
+		return nil, nil, fmt.Errorf("read the Started Books' reading positions: %w", err)
 	}
+	parts := make([]domain.StudyUnreadPart, 0, len(starts))
 	startByBook := make(map[string]int64, len(starts))
 	for _, start := range starts {
 		startByBook[start.BookID] = start.StartBookOffset
-		signals.Unread = append(signals.Unread, domain.StudyUnreadPart{BookID: start.BookID, StartBookOffset: start.StartBookOffset})
+		parts = append(parts, domain.StudyUnreadPart{BookID: start.BookID, StartBookOffset: start.StartBookOffset})
 	}
-	return startByBook, nil
+	return parts, startByBook, nil
 }
 
 // countUpcomingBook counts one Book's upcoming words from its reading start. It

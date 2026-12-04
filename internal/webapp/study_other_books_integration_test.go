@@ -43,7 +43,12 @@ func TestAnotherStartedBooksUpcomingWordsFollowTheCurrentReading(t *testing.T) {
 	s := newStudyHarness(t)
 	current := s.seedBook("reading", testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3})
 	other := s.seedBook("other", testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 2})
-	s.seedBook("library", libraryWords()...)
+	// Neither Started Book can supply an introducing sentence (the reading is at
+	// its start, the other has no anchor), so the Library supplies one already
+	// read (spec #3261).
+	s.seedBook("library", append(libraryWords(),
+		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 1})...)
 	s.markStarted(t, other)
 	s.seedCurrentReadingPosition(t, current, 0)
 

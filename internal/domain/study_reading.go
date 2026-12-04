@@ -56,8 +56,8 @@ type StudyPlacement struct {
 }
 
 // StudyUnreadPart is where one Started Book's unread part starts, in reading
-// order. Later tickets use it to keep Study material out of text the learner has
-// not reached yet (spec #3261).
+// order. Study material is never prepared from it: a new word or Idiom waits
+// until its Reading position moves past a passing sentence (spec #3261).
 type StudyUnreadPart struct {
 	BookID string
 	// StartBookOffset is the Book-absolute offset of the first unread token.
