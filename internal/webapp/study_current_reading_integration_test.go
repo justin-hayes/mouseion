@@ -146,6 +146,7 @@ func TestABoostIntroductionShowsNoReadingReason(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
+	assert.Equal(t, "anfang", s.nextBatch(t)[0], "the Boost's word leads although it is also upcoming")
 	s.page()
 	s.take()
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
