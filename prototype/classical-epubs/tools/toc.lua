@@ -1,0 +1,20 @@
+io.stdout:setvbuf("line")
+require("setupkoenv")
+G_defaults = require("luadefaults"):open()
+local DataStorage = require("datastorage")
+G_reader_settings = require("luasettings"):open(DataStorage:getDataDir().."/settings.reader.lua")
+local Device = require("device")
+require("document/canvascontext"):init(Device)
+local DocumentRegistry = require("document/documentregistry")
+for _, f in ipairs({"/out/plato-crito.epub", "/out/xenophon-anabasis.epub", "/out/caesar-gallic-war.epub"}) do
+  local doc = DocumentRegistry:openDocument(f)
+  doc:loadDocument(); doc:render()
+  local toc = doc:getToc()
+  print("TOC", f, #toc, "entries; pages", doc:getPageCount())
+  for i = 1, math.min(#toc, 9) do print("TOC  ", string.rep("  ", toc[i].depth - 1) .. toc[i].title, toc[i].page) end
+  print("TOC   ...", toc[#toc].title)
+  local props = doc:getProps()
+  print("TOC props", props.title, "|", props.authors, "|", props.language)
+  doc:close()
+end
+os.exit(0)
