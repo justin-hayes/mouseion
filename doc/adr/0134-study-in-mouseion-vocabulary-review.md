@@ -1,6 +1,6 @@
 # ADR 0134: Study is in-Mouseion vocabulary review, separate from Known
 
-Status: **Accepted; implemented (#2704, #2803); amended by ADR 0135 (§5, §6), ADR 0136 (Known separation, card policies, new-word order), ADR 0137 (Idioms), ADR 0138 (§1, §6), ADR 0154 (§6)** · Date: 2026-11-25 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2704, #2803); amended by ADR 0135 (§5, §6), ADR 0136 (Known separation, card policies, new-word order), ADR 0137 (Idioms), ADR 0138 (§1, §6), ADR 0154 (§6), ADR 0157 (§6, §7)** · Date: 2026-11-25 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Justin decided it in a grilling
 session that shaped the pilot, and in the prototype that followed it

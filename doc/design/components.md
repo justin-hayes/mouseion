@@ -146,7 +146,9 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
   sentence large in Literata (`--font-serif`) with the studied word marked in
   the In-study tint and underline, and, once revealed, the answer panel: the
   headword in Literata with its part of speech, the Meaning, the sentence
-  translation in italic Literata, the encounter line and any source sections.
+  translation in italic Literata, the encounter line, on a Mature review with a
+  Review context a "From *Book*" line beside it (D1, ADR 0157), and any source
+  sections.
 - **Grades:** equal buttons in one row, `role="group"` named "How did it go?":
   the two grades **Again** (danger outline) and **Got it** (primary) and, on an
   introduction, the **Already known** answer (mature outline; an answer, never
