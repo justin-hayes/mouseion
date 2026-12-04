@@ -92,6 +92,10 @@ type ReviewContextStore interface {
 	ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error)
 	sentenceReader
 	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
+	// ListStudyFluencyContexts returns the still-valid Fluency contexts of the
+	// language. An agreeing one may seed a Review context without a provider
+	// call (ADR 0157 §8).
+	ListStudyFluencyContexts(ctx context.Context, owner, language string) ([]domain.FluencyContext, error)
 	RecordStudyReviewContext(ctx context.Context, owner string, record domain.ReviewContextRecord) error
 	// StudyBookInCorpus reports whether the Book is still an active member of
 	// My Books, so a removed Book never supplies a Review context.
@@ -130,11 +134,13 @@ func AddReviewContextWorker(workers *river.Workers, store ReviewContextStore, en
 }
 
 // Work prepares the word's next Review context: it ranks the word's other
-// occurrences to prefer a different form, asks the provider about each in turn
-// whether it uses the learned meaning, and stores the answers until one agrees.
-// A disagreeing occurrence is kept too, so it is not asked about again and as
-// evidence of the word's other uses. A missing provider sends nothing and waits;
-// a provider failure is returned and River retries it.
+// occurrences to prefer a different form and copies a still-valid agreeing
+// Fluency context ranked ahead of them without a provider call. It asks the
+// provider about each remaining occurrence in turn whether it uses the learned
+// meaning, and stores the answers until one agrees. A disagreeing occurrence is
+// kept too, so it is not asked about again and as evidence of the word's other
+// uses. A missing provider sends nothing and waits; a provider failure is
+// returned and River retries it.
 func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareReviewContextArgs]) error {
 	if job == nil || w.Store == nil || w.Enricher == nil || w.MaySend == nil {
 		return errors.New("study: review context worker is not configured")
@@ -166,16 +172,34 @@ func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareRe
 		// One context ahead is enough.
 		return nil
 	}
-	if err := w.MaySend(word.Language); err != nil {
-		// Nothing is sent. The job ends instead of waiting: opening Today
-		// enqueues it again once the assessment is recorded.
-		return nil //nolint:nilerr // an unrecorded assessment is not a failure: nothing is sent
-	}
-	ranked, err := w.rankedCandidates(ctx, owner, word, assessed)
+	seeds, err := w.seedCandidates(ctx, owner, word, contexts, assessed)
 	if err != nil {
 		return err
 	}
-	return w.askAbout(ctx, owner, word, ranked)
+	gateErr := w.MaySend(word.Language)
+	if len(seeds) == 0 && gateErr != nil {
+		// Nothing is sent and no Fluency context can be copied. The job ends
+		// instead of waiting: opening Today enqueues it again once the
+		// assessment is recorded.
+		return nil //nolint:nilerr // an unrecorded assessment is not a failure: nothing is sent
+	}
+	ranked, err := w.rankedCandidates(ctx, owner, word, assessed, seeds)
+	if err != nil {
+		return err
+	}
+	return w.prepare(ctx, owner, word, ranked, gateErr)
+}
+
+// reviewContextCandidate is one occurrence the prepared context may come from:
+// a Corpus occurrence still to ask about, or a still-valid agreeing Fluency
+// context copied without a provider call (ADR 0157 §8).
+type reviewContextCandidate struct {
+	choice sentenceChoice
+	// seed is set when the candidate is an agreeing Fluency context. Its
+	// occurrence and assessment come from that context, not from choice.
+	seed *domain.FluencyContext
+	// step is the preparation step that chose the candidate (1-4).
+	step int
 }
 
 // reviewContextState returns the occurrences already assessed for a word and
@@ -195,37 +219,121 @@ func reviewContextState(contexts []domain.ReviewContext, progressID string) (map
 	return assessed, ready
 }
 
-// askAbout asks the provider about each ranked occurrence in turn until one
-// agrees or maxReviewContextAsks questions are spent, storing each answer.
-func (w *ReviewContextWorker) askAbout(ctx context.Context, owner string, word domain.StudyProgress, ranked []sentenceChoice) error {
-	for asked, choice := range ranked {
-		if asked >= maxReviewContextAsks {
-			break
+// prepare takes the ranked candidates in turn: an agreeing Fluency context
+// ranked first is copied without a provider call, and a Corpus occurrence is
+// asked about until one agrees or maxReviewContextAsks questions are spent.
+// When the provider may not be sent anything, only seeds ranked ahead of every
+// unassessed occurrence are copied.
+func (w *ReviewContextWorker) prepare(ctx context.Context, owner string, word domain.StudyProgress, ranked []reviewContextCandidate, gateErr error) error {
+	asked := 0
+	for _, candidate := range ranked {
+		if candidate.seed == nil {
+			if gateErr != nil {
+				return nil //nolint:nilerr // nothing may be sent, and no further seed outranks this occurrence
+			}
+			if asked >= maxReviewContextAsks {
+				break
+			}
+			asked++
 		}
-		agreement, err := w.Enricher.EnrichFluencyAgreement(ctx, enrichment.Candidate{
-			Language: word.Language, CanonicalLemma: word.CanonicalLemma, UPOS: word.UPOS,
-			TargetWord: choice.target, ExampleSentence: choice.sentence,
-		}, word.LearnedMeaning)
-		if errors.Is(err, enrichment.ErrExternalNotConfigured) {
-			return river.JobSnooze(notConfiguredDelay)
-		}
+		done, err := w.prepareOne(ctx, owner, word, candidate)
 		if err != nil {
 			return err
 		}
-		stored, err := w.record(ctx, owner, word, choice, agreement)
-		if err != nil {
-			return err
-		}
-		if stored && agreement.Agrees() {
+		if done {
 			return nil
 		}
 	}
 	return nil
 }
 
+// prepareOne copies a seed or asks the provider about one occurrence, and
+// reports whether an agreeing context was stored: one ahead is then enough.
+func (w *ReviewContextWorker) prepareOne(ctx context.Context, owner string, word domain.StudyProgress, candidate reviewContextCandidate) (bool, error) {
+	if candidate.seed != nil {
+		return w.recordSeed(ctx, owner, word, candidate)
+	}
+	return w.askAbout(ctx, owner, word, candidate)
+}
+
+// askAbout asks the provider about one corpus occurrence and reports whether
+// its answer agreed and was stored.
+func (w *ReviewContextWorker) askAbout(ctx context.Context, owner string, word domain.StudyProgress, candidate reviewContextCandidate) (bool, error) {
+	agreement, err := w.Enricher.EnrichFluencyAgreement(ctx, enrichment.Candidate{
+		Language: word.Language, CanonicalLemma: word.CanonicalLemma, UPOS: word.UPOS,
+		TargetWord: candidate.choice.target, ExampleSentence: candidate.choice.sentence,
+	}, word.LearnedMeaning)
+	if errors.Is(err, enrichment.ErrExternalNotConfigured) {
+		return false, river.JobSnooze(notConfiguredDelay)
+	}
+	if err != nil {
+		return false, err
+	}
+	stored, err := w.record(ctx, owner, word, candidate.choice, candidate.step, agreement)
+	return stored && agreement.Agrees(), err
+}
+
+// seedCandidates returns the word's still-valid agreeing Fluency contexts that
+// have not seeded a Review context yet and whose occurrence has not been
+// assessed. The store's visible read already leaves out a retired occurrence, a
+// sentence an Analysis update changed and an agreement judged against an earlier
+// Learned meaning.
+func (w *ReviewContextWorker) seedCandidates(ctx context.Context, owner string, word domain.StudyProgress, contexts []domain.ReviewContext, assessed map[occurrenceKey]bool) ([]domain.FluencyContext, error) {
+	existing, err := w.Store.ListStudyFluencyContexts(ctx, owner, word.Language)
+	if err != nil {
+		return nil, err
+	}
+	seeded := map[string]bool{}
+	for _, item := range contexts {
+		if item.ProgressID == word.ID && item.SeededFromFluencyContextID != "" {
+			seeded[item.SeededFromFluencyContextID] = true
+		}
+	}
+	var seeds []domain.FluencyContext
+	for _, item := range existing {
+		if item.ProgressID != word.ID || item.Agreement != domain.FluencyAgrees || seeded[item.ID] {
+			continue
+		}
+		if assessed[occurrenceKey{item.AnalysisRunID, item.SentenceOrdinal, item.TokenOrdinal}] {
+			continue
+		}
+		seeds = append(seeds, item)
+	}
+	return seeds, nil
+}
+
+// recordSeed copies one still-valid agreeing Fluency context as the word's
+// Review context, recording where it came from. It stores nothing when the
+// source Book has left My Books or the occurrence was already assessed.
+func (w *ReviewContextWorker) recordSeed(ctx context.Context, owner string, word domain.StudyProgress, candidate reviewContextCandidate) (bool, error) {
+	seed := candidate.seed
+	inCorpus, err := w.Store.StudyBookInCorpus(ctx, owner, seed.BookID)
+	if err != nil || !inCorpus {
+		return false, err
+	}
+	record := domain.ReviewContextRecord{
+		ProgressID: word.ID,
+		Agreement:  seed.Agreement, Reason: seed.Reason,
+		BookID: seed.BookID, AnalysisRunID: seed.AnalysisRunID, CorpusID: seed.CorpusID,
+		SentenceOrdinal: seed.SentenceOrdinal, TokenOrdinal: seed.TokenOrdinal,
+		Sentence: seed.Sentence, TargetWord: seed.TargetWord,
+		Gloss: seed.Gloss, SentenceTranslation: seed.SentenceTranslation,
+		SentenceTranslationTargets: seed.SentenceTranslationTargets,
+		Form:                       seed.Form,
+		RankingStep:                candidate.step,
+		SeededFromFluencyContextID: seed.ID,
+		Cited:                      seed.Cited,
+	}
+	err = w.Store.RecordStudyReviewContext(ctx, owner, record)
+	if errors.Is(err, domain.ErrReviewContextNotStored) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // record stores one assessed occurrence and reports whether it was stored: an
 // occurrence already assessed stores nothing.
-func (w *ReviewContextWorker) record(ctx context.Context, owner string, word domain.StudyProgress, choice sentenceChoice, agreement enrichment.FluencyAgreement) (bool, error) {
+func (w *ReviewContextWorker) record(ctx context.Context, owner string, word domain.StudyProgress, choice sentenceChoice, step int, agreement enrichment.FluencyAgreement) (bool, error) {
 	reason, ok := domain.ParseFluencyReason(agreement.Reason)
 	if !ok {
 		return false, fmt.Errorf("record review context: unknown reason %q", agreement.Reason)
@@ -240,7 +348,7 @@ func (w *ReviewContextWorker) record(ctx context.Context, owner string, word dom
 		BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
 		SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
 		Sentence: choice.sentence, TargetWord: choice.target, Form: choice.form,
-		RankingStep: domain.ReviewContextRankingStep(w.introducedForm(ctx, owner, word), choice.form),
+		RankingStep: step,
 		Gloss:       agreement.Gloss, SentenceTranslation: agreement.SentenceTranslation,
 		SentenceTranslationTargets: agreement.SentenceTranslationTargets,
 	}
@@ -252,10 +360,11 @@ func (w *ReviewContextWorker) record(ctx context.Context, owner string, word dom
 }
 
 // rankedCandidates reads the word's other occurrences across the library, keeps
-// those the sentence-quality gate accepts and that were not assessed, and orders
-// them by the same steps as Fluency's form ranking: a different form first, then
-// another sentence of a form already chosen.
-func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool) ([]sentenceChoice, error) {
+// those the sentence-quality gate accepts and that were not assessed, adds the
+// still-valid agreeing Fluency contexts eligible to seed, and orders them by the
+// same steps as Fluency's form ranking: a different form first, then another
+// sentence of a form already chosen.
+func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool, seeds []domain.FluencyContext) ([]reviewContextCandidate, error) {
 	material, err := w.Store.GetStudyMaterial(ctx, owner, word.MaterialID)
 	if err != nil {
 		return nil, err
@@ -269,18 +378,38 @@ func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string
 	if err != nil {
 		return nil, err
 	}
-	byKey := make(map[string]sentenceChoice, len(choices))
-	candidates := make([]domain.FluencyCandidate, 0, len(choices))
+	byKey := make(map[string]reviewContextCandidate, len(choices)+len(seeds))
 	for _, choice := range choices {
 		occurrence := choice.occurrence
 		key := fmt.Sprintf("%s/%d/%d", occurrence.AnalysisRunID, occurrence.SentenceOrdinal, occurrence.TokenOrdinal)
-		byKey[key] = choice
+		byKey[key] = reviewContextCandidate{
+			choice: choice, step: domain.ReviewContextRankingStep(introduced, choice.form),
+		}
+	}
+	for i := range seeds {
+		seed := seeds[i]
+		key := fmt.Sprintf("%s/%d/%d", seed.AnalysisRunID, seed.SentenceOrdinal, seed.TokenOrdinal)
+		candidate := reviewContextCandidate{
+			choice: sentenceChoice{sentence: seed.Sentence, target: seed.TargetWord, form: seed.Form},
+			seed:   &seed, step: domain.ReviewContextRankingStep(introduced, seed.Form),
+		}
+		if existing, ok := byKey[key]; ok {
+			// The same occurrence is already a Corpus candidate. Copying it is
+			// free, so the seed replaces it and keeps its tie-break data.
+			candidate.choice.inIdiom = existing.choice.inIdiom
+			candidate.choice.quality = existing.choice.quality
+		}
+		byKey[key] = candidate
+	}
+	candidates := make([]domain.FluencyCandidate, 0, len(byKey))
+	for key, candidate := range byKey {
 		candidates = append(candidates, domain.FluencyCandidate{
-			Key: key, Form: choice.form, InIdiom: choice.inIdiom, Quality: choice.quality.GDEXScore + float64(choice.quality.Score),
+			Key: key, Form: candidate.choice.form, InIdiom: candidate.choice.inIdiom,
+			Quality: candidate.choice.quality.GDEXScore + float64(candidate.choice.quality.Score),
 		})
 	}
 	ranked := domain.RankFluencyCandidates(introduced, candidates)
-	ordered := make([]sentenceChoice, 0, len(ranked))
+	ordered := make([]reviewContextCandidate, 0, len(ranked))
 	for _, candidate := range ranked {
 		ordered = append(ordered, byKey[candidate.Key])
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -30,10 +31,45 @@ func (s *reviewContextFakeStore) ListStudyReviewContexts(_ context.Context, _, _
 	return contexts, nil
 }
 
+// ListStudyFluencyContexts returns what the store's visible read would: a
+// retired occurrence, a sentence an Analysis update changed and an agreement
+// older than the Learned meaning are left out.
+func (s *reviewContextFakeStore) ListStudyFluencyContexts(_ context.Context, _, _ string) ([]domain.FluencyContext, error) {
+	visible := make([]domain.FluencyContext, 0, len(s.existing))
+	for _, item := range s.existing {
+		if s.fluencyVisible(item) {
+			visible = append(visible, item)
+		}
+	}
+	return visible, nil
+}
+
+func (s *reviewContextFakeStore) fluencyVisible(item domain.FluencyContext) bool {
+	ref := domain.StudyOccurrenceRef{
+		BookID: item.BookID, AnalysisRunID: item.AnalysisRunID, CorpusID: item.CorpusID,
+		SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal,
+	}
+	if domain.RetiredStudyOccurrence(s.retired, ref) {
+		return false
+	}
+	if item.Agreement == domain.FluencyAgrees && !s.progress.MeaningRefreshedAt.IsZero() && item.CreatedAt.Before(s.progress.MeaningRefreshedAt) {
+		return false
+	}
+	for _, occurrence := range s.occurrences {
+		if occurrence.AnalysisRunID == item.AnalysisRunID && occurrence.SentenceOrdinal == item.SentenceOrdinal && occurrence.SentenceText != "" {
+			return strings.TrimSpace(occurrence.SentenceText) == strings.TrimSpace(item.Sentence)
+		}
+	}
+	return true
+}
+
 func (s *reviewContextFakeStore) RecordStudyReviewContext(_ context.Context, _ string, record domain.ReviewContextRecord) error {
 	for _, item := range s.contexts {
 		if item.ProgressID == record.ProgressID && item.AnalysisRunID == record.AnalysisRunID &&
 			item.SentenceOrdinal == record.SentenceOrdinal && item.TokenOrdinal == record.TokenOrdinal {
+			return domain.ErrReviewContextNotStored
+		}
+		if record.SeededFromFluencyContextID != "" && item.SeededFromFluencyContextID == record.SeededFromFluencyContextID {
 			return domain.ErrReviewContextNotStored
 		}
 	}
@@ -46,6 +82,7 @@ func (s *reviewContextFakeStore) RecordStudyReviewContext(_ context.Context, _ s
 		Sentence: record.Sentence, TargetWord: record.TargetWord, Gloss: record.Gloss,
 		SentenceTranslation: record.SentenceTranslation, SentenceTranslationTargets: record.SentenceTranslationTargets,
 		Form: record.Form, RankingStep: record.RankingStep,
+		SeededFromFluencyContextID: record.SeededFromFluencyContextID,
 	})
 	return nil
 }
@@ -70,6 +107,117 @@ func newReviewContextFixture() (*ReviewContextWorker, *reviewContextFakeStore, *
 
 func reviewContextWork(w *ReviewContextWorker) error {
 	return w.Work(context.Background(), &river.Job[PrepareReviewContextArgs]{Args: PrepareReviewContextArgs{OwnerID: "owner", ProgressID: "p1"}})
+}
+
+// fluencyContextForSeed is a still-valid agreeing Fluency context of the
+// fixture's word in the given form.
+func fluencyContextForSeed(ordinal int64, surface, features string) domain.FluencyContext {
+	return domain.FluencyContext{
+		ID: "fluency-1", OwnerID: "owner", ProgressID: "p1",
+		Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		BookID: otherBook, AnalysisRunID: "run-" + otherBook, CorpusID: "corpus-" + otherBook,
+		SentenceOrdinal: ordinal, TokenOrdinal: 0,
+		Sentence: "Ein " + surface + " steht am See.", TargetWord: surface,
+		Gloss: "a building", SentenceTranslation: "A house stands by the lake.",
+		SentenceTranslationTargets: []string{"house"},
+		Form:                       domain.FluencyForm{Surface: surface, Features: features},
+		CreatedAt:                  time.Now(),
+	}
+}
+
+func TestReviewContextWorkerSeedsAnAgreeingFluencyContext(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	seed := fluencyContextForSeed(2, "haeuser", "Case=Nom|Number=Plur")
+	store.existing = []domain.FluencyContext{seed}
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, enricher.requests, "seeding makes no provider call")
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, seed.ID, store.recorded[0].SeededFromFluencyContextID, "the row records that it was seeded")
+	assert.Equal(t, domain.FluencyAgrees, store.recorded[0].Agreement)
+	assert.Equal(t, 3, store.recorded[0].RankingStep)
+	assert.Equal(t, seed.Sentence, store.recorded[0].Sentence)
+	assert.Equal(t, seed.Form, store.recorded[0].Form)
+}
+
+func TestReviewContextWorkerSeedsAFluencyContextAtMostOnce(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.existing = []domain.FluencyContext{fluencyContextForSeed(2, "haeuser", "Case=Nom|Number=Plur")}
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, store.recorded, 1)
+	// With the seeded context used, the word needs another; the same Fluency
+	// context is never copied twice.
+	store.contexts[0].Used = true
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Len(t, store.recorded, 1)
+	assert.Empty(t, enricher.requests)
+}
+
+func TestReviewContextWorkerDoesNotSeedAnInvalidFluencyContext(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		mutate func(*reviewContextFakeStore, *domain.FluencyContext)
+	}{
+		{"disagreeing", func(_ *reviewContextFakeStore, seed *domain.FluencyContext) {
+			seed.Agreement, seed.Reason = domain.FluencyDisagrees, domain.FluencyReasonDifferentMeaning
+		}},
+		{"retired", func(store *reviewContextFakeStore, seed *domain.FluencyContext) {
+			store.retired = []domain.StudyOccurrenceRef{{
+				BookID: seed.BookID, AnalysisRunID: seed.AnalysisRunID, CorpusID: seed.CorpusID,
+				SentenceOrdinal: seed.SentenceOrdinal, TokenOrdinal: seed.TokenOrdinal,
+			}}
+		}},
+		{"sentence changed", func(_ *reviewContextFakeStore, seed *domain.FluencyContext) {
+			// The introducing occurrence holds a different sentence now.
+			seed.SentenceOrdinal = 1
+			seed.Sentence = "An earlier sentence."
+		}},
+		{"meaning stale", func(store *reviewContextFakeStore, seed *domain.FluencyContext) {
+			seed.CreatedAt = time.Now().Add(-time.Hour)
+			store.progress.MeaningRefreshedAt = time.Now()
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			worker, store, enricher := newReviewContextFixture()
+			seed := fluencyContextForSeed(2, "haeuser", "Case=Nom|Number=Plur")
+			test.mutate(store, &seed)
+			store.existing = []domain.FluencyContext{seed}
+
+			require.NoError(t, reviewContextWork(worker))
+			assert.Empty(t, store.recorded)
+			assert.Empty(t, enricher.requests)
+		})
+	}
+}
+
+func TestReviewContextWorkerPrefersAHigherStepUnseededCandidate(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	// The seed is only another sentence in the introduced form (step 4).
+	store.existing = []domain.FluencyContext{fluencyContextForSeed(3, "haus", "Case=Nom|Number=Sing")}
+	store.addOccurrence(2, "haeuser", map[string]string{"Case": "Nom", "Number": "Plur"})
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, enricher.requests, 1)
+	assert.Equal(t, "haeuser", enricher.requests[0].TargetWord, "the higher-step unseeded candidate is assessed first")
+	require.Len(t, store.recorded, 1)
+	assert.Empty(t, store.recorded[0].SeededFromFluencyContextID, "the seed ranked behind it is not copied")
+}
+
+func TestReviewContextWorkerSeedsAHigherStepCandidateWithoutACall(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	seed := fluencyContextForSeed(3, "haeuser", "Case=Nom|Number=Plur")
+	store.existing = []domain.FluencyContext{seed}
+	// Only another sentence in the introduced form (step 4) is unassessed.
+	sentence := store.addOccurrence(2, "haus", nominative())
+	store.occurrences[1].SentenceText = strings.Replace(sentence, "Anna", "Emma", 1)
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, enricher.requests, "the higher-step seed is copied without a call")
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, seed.ID, store.recorded[0].SeededFromFluencyContextID)
+	assert.Equal(t, 3, store.recorded[0].RankingStep)
 }
 
 func TestReviewContextWorkerPreparesOneAheadInRankOrder(t *testing.T) {
