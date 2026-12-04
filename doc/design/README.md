@@ -43,8 +43,9 @@ and surface a material conflict rather than silently choosing one.
 - [`reading-all-languages/`](reading-all-languages/README.md) — the dated
   design handoff (December 2026) for one Reading page across every study
   language: the handoff plan ([`HANDOFF.md`](reading-all-languages/HANDOFF.md))
-  and its mockups. It is a proposal not yet implemented; its README lists the
-  conflicts with recorded decisions that must be settled first.
+  and its mockups, kept as handed over. ADR 0155 records the decision, not
+  yet implemented; the folder's README lists where it departs from the
+  handoff.
 
 ### Product structure
 

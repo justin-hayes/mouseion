@@ -4,41 +4,43 @@ The dated design handoff (December 4, 2026) for one Reading page that shows
 the learner's Books in every study language. Start with
 [`HANDOFF.md`](HANDOFF.md); the mockups are in [`mockups/`](mockups/).
 
-This folder is kept as it was handed over and is not updated. It is a proposal,
-not a decision: it does not change the documents in `doc/design/`, the ADRs or
-`CONTEXT.md` until a decision is recorded there. Where it disagrees with them,
-the repository documents win.
+This folder is kept as it was handed over and is not updated. The decision it
+led to is [ADR 0155](../../adr/0155-reading-spans-all-study-languages.md), with
+the terms in [`CONTEXT.md`](../../../CONTEXT.md). Where the handoff disagrees
+with them or with the notes below, they win.
 
 ## Repository notes
 
-The handoff was written from the screens, not from the domain model. Before it
-can be implemented, these conflicts with recorded decisions need to be settled:
+The handoff was written from the screens, not from the domain model. These
+points of it were settled differently:
 
-- **Current reading is per study language.** `CONTEXT.md` and
-  [ADR 0153](../../adr/0153-book-reading-state-is-a-projection.md) define at
-  most one Current reading per study language, chosen by the latest qualifying
-  Reading day (5 minutes or more of Reading time). A Started Book with no
-  qualifying day is never current. The handoff's hero is one Book across all
-  languages, shown whenever any Book is Started.
-- **`last_read_at` is not a Palma sync timestamp.** Palma is a Device. A
-  Reading position comes only from Devices
-  ([ADR 0151](../../adr/0151-a-reading-position-comes-only-from-devices.md)),
-  and Reading time and Reading days already derive from Device page visits.
-  The ranking should be expressed in those terms, which may answer the
-  handoff's first open question without a migration.
-- **The URL carries the study language.**
-  [ADR 0131](../../adr/0131-the-url-carries-the-study-language.md) and
-  [`information-architecture.md`](../information-architecture.md) place Reading
-  at `/{language}/reading`, with the study-language picker on per-language
-  pages. The **Last study language** is remembered from the per-language page
-  most recently viewed and decides where `/` leads; a page without a language
-  changes how it is set.
-- **New terms.** "Also reading", "Not opened recently" and the 14-day window
-  are not in `CONTEXT.md`; "in progress" is listed there as a term to avoid
-  for Started.
+- **Hero.** The hero is the Current reading, one across all languages and chosen
+  in tiers: the latest qualifying Reading day first, so a brief look never takes
+  the hero; a Started Book stands in only while none qualifies (ADR 0155 §2).
+  It is not ranked by the latest Palma synchronisation.
+- **`last_read_at`.** It is **Last read**, the end of a Book's latest Page visit,
+  derived from Device reading statistics and not stored. No migration is needed
+  (ADR 0155 §3).
+- **Wording.** "in progress" is an avoided term for Started, and the domain
+  has no "opening": the meta line and summary row drop "in progress", "opened …
+  ago" becomes "read … ago", and "Not opened recently" is **Not read
+  recently**.
+- **Language filter.** The parameter is `?language=`, not `?lang=`. It filters
+  only the "Your books" sections, and its counts count every Book of the
+  language on Reading.
+- **Your books.** Needs your attention, the Updates notice and the sections
+  Preparing, Started, On hold, To Read and Read all stay, across every
+  language; Not read recently is a group within Started.
+- **Language names.** Languages are named in English everywhere in the app
+  (German, Italian, French, Greek, Latin, Ancient Greek), not by endonym; this
+  replaces the endonym rule in `components.md` and ships on its own. The pill
+  therefore carries no `lang`; titles and authors keep theirs.
+- **Open questions of the handoff.** The header has no empty slot: Reading has
+  no picker, like Devices and Activity. Book details and Boost do not change the
+  study language. 14 days is one named constant. Pinning is deferred.
 - **Mobile navigation.** The phone mockups keep the destinations in the header;
-  below 768px the shipped design moves them into a bottom tab bar
-  ([`information-architecture.md`](../information-architecture.md)).
+  below 768px the shipped bottom tab bar stays. The phone mockups apply to the
+  page content only.
 
 ## About the mockups
 

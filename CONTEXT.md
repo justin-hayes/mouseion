@@ -83,7 +83,9 @@ _Avoid_: current language, mode, active profile, stored language.
 
 **Last study language**:
 The study language of the per-language page the learner most recently viewed,
-remembered only to choose where an address without a language leads. It points
+remembered only to choose where an address without a language leads. Under ADR
+0155 (not yet implemented) Reading has no language, so it neither sets nor
+follows it, and `/` leads to Reading. It points
 into the derived study-language set: when the set is unambiguous it defaults
 deterministically, and if it leaves the set it resets. Its absence is never a
 learner selection.
@@ -765,7 +767,8 @@ _Avoid_: Book disposition, shelf.
 **Started**:
 The bucket of a Book in Reading whose latest Reading event is a Reading Book
 status. It is a Book the learner has begun, not necessarily the Current
-reading: only a qualifying Reading day makes it current (ADR 0153).
+reading: a qualifying Reading day makes it current (ADR 0153), and under ADR
+0155 (not yet implemented) a Started Book stands in while none has one.
 _Avoid_: in progress, reading (the page's name), current.
 
 **On hold**:
@@ -792,7 +795,10 @@ _Avoid_: start, first read, new reading, text opening.
 
 **Reading**:
 The learner's chosen Books, on one page per study language at
-`/{language}/reading`: the Current reading hero at the top with its coverage,
+`/{language}/reading`. ADR 0155 (not yet implemented) makes it one page for all
+study languages at `/reading`, with Also reading below the hero, Not read
+recently apart within Started, and a language filter. Today it shows
+the Current reading hero at the top with its coverage,
 then "Needs your attention" listing every Book that needs action with its one
 main action, a calm notice of Updates, and the other Books in sections:
 Preparing (the Wait group), then Started, On hold, To Read and Read by Reading
@@ -863,15 +869,34 @@ Hidden or End. The one production legacy row was mapped to Inbox by hand.
 _Avoid_: current disposition, archived, rejected, abandoned.
 
 **Current reading**:
-The Started Book in each study language with the latest qualifying Reading day
-in its current run, at most one per language: the Book shown as the hero of
-Reading. A Reading day qualifies at 5 minutes or more of Reading time, and a tie
-goes to the larger Reading time that day. "Reading since" is the first
-qualifying day of the run. A Started Book with no qualifying day is never
-current, and the Current reading needs no analysis: an unanalysed Book shows
-coverage as unavailable. It has no effect on Study; its words come first only if
-the learner boosts it (ADR 0153).
+The Started Book with the latest qualifying Reading day in its current run, at
+most one across all study languages: the Book shown as the hero of Reading. A
+Reading day qualifies at 5 minutes or more of Reading time, and a tie goes to
+the larger Reading time that day. "Reading since" is the first qualifying day of
+the run. Only while no Started Book has a qualifying day does the Started Book
+with the latest Last read stand in ("Reading since" its first Reading day), and
+while none has been read on a Device, the most recently reported Started Book
+("Reading since" that report). A Book with a qualifying day is never displaced
+by one without, so a brief look into another Book never changes it, and Reading
+has a Current reading whenever a Book is Started. The Current reading needs no
+analysis: an unanalysed Book shows coverage as unavailable. It has no effect on
+Study; its words come first only if the learner boosts it (ADR 0153). ADR 0155
+makes it one across all languages instead of one per language and adds the
+stand-ins; that change is not yet implemented.
 _Avoid_: Primary Goal, reading status, current project.
+
+**Also reading**:
+Up to three Started Books besides the Current reading whose Last read falls
+within the last 14 days, most recent first, shown on Reading below the hero
+(ADR 0155, not yet implemented). Unlike the Current reading they need no
+qualifying Reading day.
+_Avoid_: in progress, secondary reading, recent books.
+
+**Not read recently**:
+A Started Book with no Last read in the last 14 days, including one never read
+on a Device. It is still Started; Reading lists it apart from the other Started
+Books (ADR 0155, not yet implemented).
+_Avoid_: not opened recently, stale, dormant, abandoned.
 
 **End current reading** (retired):
 Retired by ADR 0153 §3: the reading state is a projection of Device facts, so a
@@ -964,6 +989,12 @@ The time the learner spent reading a Book: the sum of the durations of the Page
 visits of its linked Document digests, in total and per Reading day. It counts
 only time a Device recorded.
 _Avoid_: read time, time spent, session length.
+
+**Last read**:
+When the learner last read a Book: the end of its latest Page visit. A Book with
+no Page visit has none. It orders the Started Books on Reading after the Current
+reading (ADR 0155).
+_Avoid_: last opened, last synced, last_read_at.
 
 **Reading day**:
 The day a Page visit counts towards. Like the Study day, it begins at a fixed
