@@ -22,8 +22,6 @@ func studyBoostScenarios() []Scenario {
 		{Name: "a Book's Boosts list most recent first with how many items are in study", Run: boostProgressScenario},
 		{Name: "a language lists its active Boosts with their Book's title, and removing one ends it and leaves Study progress alone", Run: boostRemoveScenario},
 
-		{Name: "removing a Book from Reading ends its Boosts and leaves Study progress alone", Run: boostRemovedWithBookScenario},
-		{Name: "removing the Current reading ends its Boosts", Run: boostRemovedCurrentEndsScenario},
 		{Name: "a Boost counts items in study and unpreparable items as done, and a Boost with nothing remaining leaves the lists and the stream", Run: boostCompletesScenario},
 		{Name: "a discarded item is never listed by a new Boost, counts as done on an active one, and is remaining again once restored", Run: boostDiscardedScenario},
 		{Name: "a correction or exclusion that leaves an item with no occurrence in the Book drops it from the Boost", Run: boostDropsItemsScenario},
@@ -273,54 +271,6 @@ func boostStreamScenario(t *testing.T, h Harness) {
 	among, err := h.Study().GetStudyStreamAmong(owner, Language, []domain.StudyItem{studyNoun("w02")})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"w02"}, boostStreamLemmas(among.Ordered(nil)))
-}
-
-func boostRemovedWithBookScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner := h.Seeds().Owner()
-	book := h.Seeds().SeedBook(t, owner, BookSeed{SourceIdentifier: "boost-removal-source", Occurrences: []OccurrenceSeed{
-		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
-		{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
-		{Surface: "w01", Lemma: "w01", UPOS: "NOUN"}, {Surface: "w02", Lemma: "w02", UPOS: "NOUN"}, {Surface: "w03", Lemma: "w03", UPOS: "NOUN"},
-	}})
-	other := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Zug", Lemma: "zug", UPOS: "NOUN"}}})
-	_, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay)
-	require.NoError(t, err)
-	_, err = h.StudyBoosts().StartStudyBoost(owner, other, "", studyBoostDay)
-	require.NoError(t, err)
-	introducedStudyWord(t, h, owner, studyNoun("haus"))
-	before, err := h.StudyProgress().ListStudyProgress(owner, Language)
-	require.NoError(t, err)
-
-	require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, book))
-	requireNoBoosts(t, h, book)
-	elsewhere, err := h.StudyBoosts().ListStudyBoostsForBook(owner, other)
-	require.NoError(t, err)
-	assert.Len(t, elsewhere, 1, "another Book's Boosts stay")
-	after, err := h.StudyProgress().ListStudyProgress(owner, Language)
-	require.NoError(t, err)
-	assert.Equal(t, before, after, "Study progress is unchanged")
-
-	_, err = h.BookState().ResolveOrCreateBookForAcquisition(owner, "boost-removal-source", Language, "Contract Book")
-	require.NoError(t, err)
-	requireNoBoosts(t, h, book) // adding it back does not revive them
-}
-
-func boostRemovedCurrentEndsScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner := h.Seeds().Owner()
-	book := boostBook(t, h, 3)
-	device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-	confirmDocumentLink(t, h, owner, device, book, kosyncDigest, 0.5, positionEpoch)
-	at := bookStatusObservedAt(t)
-	recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
-	recordReadingVisits(t, h, owner, device, kosyncDigest, at.Add(time.Hour))
-	requireCurrent(t, h, book)
-	_, err := h.StudyBoosts().StartStudyBoost(owner, book, "", studyBoostDay)
-	require.NoError(t, err)
-
-	require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, book))
-	requireNoBoosts(t, h, book)
 }
 
 // requireBoostDone checks the Book's single listed Boost has done of total items

@@ -30,9 +30,6 @@ type BoostEnd string
 const (
 	// BoostEndRemoved is a Boost the learner removed.
 	BoostEndRemoved BoostEnd = "removed"
-	// BoostEndBookRemoved is a Boost ended because its Book was removed from
-	// Reading.
-	BoostEndBookRemoved BoostEnd = "book_removed"
 )
 
 // Boost is a fixed, ranked list of Study items taken from one Book when the
