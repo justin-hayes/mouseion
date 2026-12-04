@@ -737,9 +737,6 @@ func (s Study) EnqueueFluencyPreparation(context.Context, string, string) error 
 // IdiomsActive is false: the fixture server has no idiom switch.
 func (s Study) IdiomsActive(string) bool { return false }
 
-// IdiomIndexVersion is empty: the fixture server has no idiom switch.
-func (s Study) IdiomIndexVersion(string) string { return "" }
-
 // IdiomCandidates offers no Idiom: the fixture server has no idiom switch.
 func (s Study) IdiomCandidates(context.Context, string, string) ([]domain.StudyCandidate, error) {
 	return nil, nil

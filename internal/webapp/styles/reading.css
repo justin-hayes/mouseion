@@ -942,23 +942,12 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   color: var(--muted);
 }
 
-.current-hero__boosts {
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  list-style: none;
-  color: var(--muted);
-}
-
 .current-hero__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   margin-top: 14px;
-}
-
-.current-hero__actions form {
-  margin: 0;
 }
 
 body:is(.reading-shell, .reading-list-shell) .current-hero__actions :is(a.button, button.button--outline) {
@@ -972,12 +961,6 @@ body:is(.reading-shell, .reading-list-shell) .current-hero__actions :is(a.button
 
 body:is(.reading-shell, .reading-list-shell) .current-hero__actions button.button--outline {
   padding-inline: 20px;
-}
-
-.current-hero__boost-hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.8125rem;
 }
 
 .current-hero__position {
@@ -1038,30 +1021,20 @@ body:is(.reading-shell, .reading-list-shell) .current-hero__actions button.butto
     font-size: 0.8125rem;
   }
 
-  /* Book details and Boost share the row at full width, two to one
-     (ReadingMobile); the hint spans it. Book details alone fills it. */
+  /* Book details alone fills the row at full width (ReadingMobile). */
   .current-hero__actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2) 10px;
   }
 
-  .current-hero__actions:has(> form) {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-
-  .current-hero__actions > a.button,
-  .current-hero__actions > form > button {
+  .current-hero__actions > a.button {
     width: 100%;
   }
 
-  body:is(.reading-shell, .reading-list-shell) .current-hero__actions :is(a.button, button.button--outline) {
+  body:is(.reading-shell, .reading-list-shell) .current-hero__actions a.button {
     min-height: 48px;
     padding-inline: var(--space-2);
-  }
-
-  .current-hero__boost-hint {
-    grid-column: 1 / -1;
   }
 }
 

@@ -54,15 +54,6 @@ templ AlsoReadingCard(csrf string, item readingBookView, showLanguageLabels bool
 					@iconBook()
 					Book details
 				</a>
-				if item.CanBoost {
-					<form method="post" action={ templ.SafeURL(bookBoostURL(readingBookID(item))) }>
-						<input type="hidden" name="csrf_token" value={ csrf }/>
-						<button class="button button--outline also-reading-card__boost" type="submit" data-boost-book>
-							@iconBolt()
-							Boost
-						</button>
-					</form>
-				}
 			</div>
 		</div>
 	</li>

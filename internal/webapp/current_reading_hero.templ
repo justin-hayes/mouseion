@@ -47,28 +47,11 @@ templ CurrentReadingHero(item readingBookView, csrf string, showLanguageLabels b
 				<p class="current-hero__status" data-needs-action><strong>{ status.Label }</strong> { status.Description }</p>
 			}
 			@CurrentReadingCoverage(item)
-			if len(item.Boosts) > 0 {
-				<ul class="current-hero__boosts" role="list" aria-label="Boosts of this Book">
-					for _, boost := range item.Boosts {
-						<li data-current-reading-boost>Boost: { boostProgressText(boost) }</li>
-					}
-				</ul>
-			}
 			<div class="current-hero__actions">
 				<a class="button current-hero__open" href={ templ.SafeURL(bookDetailURL(readingBookID(item))) }>
 					@iconBook()
 					Book details
 				</a>
-				if item.CanBoost {
-					<form method="post" action={ templ.SafeURL(bookBoostURL(readingBookID(item))) }>
-						<input type="hidden" name="csrf_token" value={ csrf }/>
-						<button class="button button--outline current-hero__boost" type="submit" data-boost-book aria-describedby="current-reading-boost-hint">
-							@iconBolt()
-							Boost
-						</button>
-					</form>
-					<p id="current-reading-boost-hint" class="current-hero__boost-hint">Boost studies this book's most frequent new words first.</p>
-				}
 			</div>
 			@CurrentReadingPosition(item, item.Now)
 		</div>
@@ -77,8 +60,4 @@ templ CurrentReadingHero(item readingBookView, csrf string, showLanguageLabels b
 
 templ iconBook() {
 	<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"></path><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"></path></svg>
-}
-
-templ iconBolt() {
-	<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13 2 4 14h7l-1 8 9-12h-7z"></path></svg>
 }

@@ -276,12 +276,6 @@ Read, the Current reading or Read.
   "Waiting: German is Maintaining" beside its progress and Remove, and the
   Boost's confirmation message says it is waiting. Switching the language to
   Acquiring prepares its words and offers them in Boost order.
-- **Taking a Boost.** Boosting takes no confirmation. It records a fixed list of
-  up to 50 of the Book's most frequent words and Idioms that are not yet in
-  study, ranked by occurrences in that Book with the usual deterministic
-  tie-break, and returns with a message saying how many words were boosted.
-  The list is fixed at that moment: it does not change when the Book is
-  re-analysed, so its progress ("14 of 50") stays meaningful.
 - **What it lists.** The candidates are the Book's effective items, with
   confirmed Lemma corrections and Occurrence exclusions applied. Held words,
   Discarded items, words already in study and words already on one of this Book's other active
@@ -305,9 +299,6 @@ Read, the Current reading or Read.
   and is not done. Completion is derived, never stored: a reopened omission is
   remaining again. A complete Boost leaves Today and Book detail. Progress reads
   "14 of 50": how many items are done of how many it lists.
-- **Today** lists the language's active Boosts, each with its Book's title as a
-  link, its progress and a Remove control.
-- **Book detail** lists the Book's active Boosts with their progress.
 
 ## Study material
 

@@ -21,10 +21,8 @@ func TestRemovingABookFromReadingEndsItsBoosts(t *testing.T) {
 	s.take() // words are in study before the Remove
 	book := s.seedBook("boosted", testutil.CorpusWord{Lemma: "kuh", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "pferd", UPOS: "NOUN", Occurrences: 2})
 	other := s.seedBook("other", testutil.CorpusWord{Lemma: "zug", UPOS: "NOUN", Occurrences: 1})
-	_, status := s.boostBook(book)
-	require.Equal(t, http.StatusSeeOther, status)
-	_, status = s.boostBook(other)
-	require.Equal(t, http.StatusSeeOther, status)
+	s.boostBook(book)
+	s.boostBook(other)
 	require.Len(t, s.boosts(book), 1)
 	before := s.progress()
 	require.NotEmpty(t, before)
