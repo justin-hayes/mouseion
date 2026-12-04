@@ -2,6 +2,7 @@ package domain
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -111,4 +112,119 @@ func TestStudyPlacementOfUsesTheSameRuleAsTheOrder(t *testing.T) {
 func TestUpcomingHorizonAndThresholdAreNamedConstants(t *testing.T) {
 	assert.Equal(t, 2, UpcomingMinCount)
 	assert.Equal(t, 15000, UpcomingHorizon)
+}
+
+// otherSignals is one other Started Book's upcoming counts by lemma, and its
+// Last read when one is given.
+func otherSignals(bookID string, lastRead *time.Time, counts map[string]int) StudyBookUpcoming {
+	upcoming := make(map[StudyItem]int, len(counts))
+	for lemma, count := range counts {
+		upcoming[studyID(lemma)] = count
+	}
+	return StudyBookUpcoming{BookID: bookID, LastRead: lastRead, Counts: upcoming}
+}
+
+func TestOrderStudyStreamPutsOtherStartedBooksUpcomingWordsAfterTheCurrentReading(t *testing.T) {
+	candidates := []StudyCandidate{
+		{StudyItem: studyID("alpha"), Occurrences: 100},
+		{StudyItem: studyID("beta"), Occurrences: 1},
+		{StudyItem: studyID("gamma"), Occurrences: 100},
+		{StudyItem: studyID("delta"), Occurrences: 50},
+	}
+	signals := upcomingSignals(map[string]int{"alpha": 3})
+	signals.UpcomingOther = []StudyBookUpcoming{otherSignals("book-other", nil, map[string]int{"beta": 4, "gamma": 1})}
+
+	order := OrderStudyStream(candidates, nil, signals)
+
+	assert.Equal(t, []string{"alpha", "beta", "gamma", "delta"}, orderedLemmas(order.Candidates),
+		"a tier-2 word leads, then tier 3 despite few occurrences, then frequency order; one upcoming occurrence is no tier")
+	assert.Equal(t, StudyPlacement{Tier: StudyTierUpcomingOther, UpcomingCount: 4, BookID: "book-other"}, order.Placements[studyID("beta")])
+}
+
+func TestOrderStudyStreamRanksOtherBooksByTheLargestCountInOneBook(t *testing.T) {
+	candidates := []StudyCandidate{
+		{StudyItem: studyID("alpha"), Occurrences: 100},
+		{StudyItem: studyID("beta"), Occurrences: 100},
+	}
+	signals := StudyReadingSignals{UpcomingOther: []StudyBookUpcoming{
+		otherSignals("book-one", nil, map[string]int{"alpha": 2}),
+		otherSignals("book-two", nil, map[string]int{"alpha": 2, "beta": 3}),
+	}}
+
+	order := OrderStudyStream(candidates, nil, signals)
+
+	assert.Equal(t, []string{"beta", "alpha"}, orderedLemmas(order.Candidates),
+		"beta's three in one Book beat alpha's two plus two across two Books")
+	assert.Equal(t, "book-two", order.Placements[studyID("beta")].BookID)
+}
+
+func TestOrderStudyStreamBreaksAnOtherBookTieByTheLaterLastRead(t *testing.T) {
+	earlier := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	later := earlier.Add(48 * time.Hour)
+	candidates := []StudyCandidate{
+		{StudyItem: studyID("alpha"), Occurrences: 100},
+		{StudyItem: studyID("beta"), Occurrences: 100},
+	}
+	signals := StudyReadingSignals{UpcomingOther: []StudyBookUpcoming{
+		otherSignals("book-earlier", &earlier, map[string]int{"alpha": 3}),
+		otherSignals("book-later", &later, map[string]int{"beta": 3}),
+	}}
+
+	order := OrderStudyStream(candidates, nil, signals)
+
+	assert.Equal(t, []string{"beta", "alpha"}, orderedLemmas(order.Candidates),
+		"equal counts go to the Book read more recently")
+	assert.Equal(t, StudyPlacement{Tier: StudyTierUpcomingOther, UpcomingCount: 3, BookID: "book-later", BookLastRead: &later},
+		order.Placements[studyID("beta")], "the card names the Book that won the tie")
+}
+
+func TestOrderStudyStreamKeepsATierTwoWordInTierTwo(t *testing.T) {
+	candidates := []StudyCandidate{{StudyItem: studyID("alpha"), Occurrences: 1}}
+	signals := upcomingSignals(map[string]int{"alpha": 2})
+	signals.UpcomingOther = []StudyBookUpcoming{otherSignals("book-other", nil, map[string]int{"alpha": 9})}
+
+	order := OrderStudyStream(candidates, nil, signals)
+
+	assert.Equal(t, StudyPlacement{Tier: StudyTierUpcomingCurrent, UpcomingCount: 2, BookID: "book-current"},
+		order.Placements[studyID("alpha")], "tier 2 wins over a larger count in another Book")
+}
+
+func TestOrderStudyStreamNeverUsesTheCurrentReadingAsAnotherBook(t *testing.T) {
+	candidates := []StudyCandidate{{StudyItem: studyID("alpha"), Occurrences: 1}}
+	signals := upcomingSignals(nil)
+	signals.UpcomingOther = []StudyBookUpcoming{otherSignals("book-current", nil, map[string]int{"alpha": 5})}
+
+	order := OrderStudyStream(candidates, nil, signals)
+
+	assert.Equal(t, StudyPlacement{Tier: StudyTierFrequency}, order.Placements[studyID("alpha")],
+		"the Current reading is tier-2 territory, never another Started Book")
+}
+
+func TestOrderStudyStreamTiersEveryStartedBookWhenTheCurrentReadingIsInAnotherLanguage(t *testing.T) {
+	candidates := []StudyCandidate{
+		{StudyItem: studyID("alpha"), Occurrences: 100},
+		{StudyItem: studyID("beta"), Occurrences: 1},
+	}
+	signals := StudyReadingSignals{UpcomingOther: []StudyBookUpcoming{
+		otherSignals("book-started", nil, map[string]int{"beta": 2}),
+	}}
+
+	order := OrderStudyStream(candidates, nil, signals)
+
+	assert.Equal(t, []string{"beta", "alpha"}, orderedLemmas(order.Candidates),
+		"with no Current reading in this language every Started Book is a tier-3 candidate")
+	assert.Equal(t, StudyTierUpcomingOther, order.Placements[studyID("beta")].Tier)
+}
+
+func TestOrderStudyStreamLeavesIdiomsOutOfTheOtherBookTier(t *testing.T) {
+	idiom := IdiomItem("de", "ins gras beissen")
+	signals := StudyReadingSignals{UpcomingOther: []StudyBookUpcoming{{
+		BookID: "book-other",
+		Counts: map[StudyItem]int{idiom: 5},
+	}}}
+
+	order := OrderStudyStream([]StudyCandidate{{StudyItem: idiom, Occurrences: 100}}, nil, signals)
+
+	assert.Equal(t, StudyPlacement{Tier: StudyTierFrequency}, order.Placements[idiom],
+		"Idioms keep today's order whatever another Started Book's upcoming text holds")
 }

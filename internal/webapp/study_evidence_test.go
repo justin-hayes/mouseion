@@ -25,7 +25,8 @@ func TestStudyEvidencePageRendersARealTableWithHeaders(t *testing.T) {
 		Rows: []studyEvidenceRow{
 			{Label: "Not in study", Encounters: 4, Lookups: 2, Rate: "50.0"},
 			{Label: "In study, not Mature", Encounters: 3, Lookups: 1, Rate: "33.3"},
-			{Label: "Mature", Encounters: 5, Lookups: 0, Rate: "0.0"},
+			{Label: "Mature, in a form Study has shown", Encounters: 4, Lookups: 0, Rate: "0.0"},
+			{Label: "Mature, in a form Study has not shown", Encounters: 1, Lookups: 0, Rate: "0.0"},
 		},
 	})
 
@@ -37,7 +38,8 @@ func TestStudyEvidencePageRendersARealTableWithHeaders(t *testing.T) {
 	assert.Contains(t, page, `<th scope="col" class="study-evidence__number">Lookups per 100 Encounters</th>`)
 	assert.Contains(t, page, `<th scope="row">Not in study</th>`)
 	assert.Contains(t, page, `<th scope="row">In study, not Mature</th>`)
-	assert.Contains(t, page, `<th scope="row">Mature</th>`)
+	assert.Contains(t, page, `<th scope="row">Mature, in a form Study has shown</th>`)
+	assert.Contains(t, page, `<th scope="row">Mature, in a form Study has not shown</th>`)
 	assert.Contains(t, page, "50.0")
 	assert.Contains(t, page, "33.3")
 	assert.Contains(t, page, `href="/de/study"`, "the page returns to Study")

@@ -66,8 +66,7 @@ func (q *Queries) ListStudyEvidenceAlreadyKnown(ctx context.Context, arg ListStu
 }
 
 const listStudyEvidenceFluencyForms = `-- name: ListStudyEvidenceFluencyForms :many
-SELECT p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator,
-       COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface,
+SELECT COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface,
        r.responded_at
   FROM study_fluency_response r
   JOIN study_fluency_context c ON c.owner_id = r.owner_id AND c.id = r.context_id
@@ -82,18 +81,14 @@ type ListStudyEvidenceFluencyFormsParams struct {
 }
 
 type ListStudyEvidenceFluencyFormsRow struct {
-	ItemKind             string
-	Language             string
-	CanonicalLemma       string
-	Upos                 string
-	LexicalDiscriminator string
-	Surface              string
-	RespondedAt          time.Time
+	Surface     string
+	RespondedAt time.Time
 }
 
 // Every form a responded Fluency context showed the learner, with when the
 // learner answered it. The context's written form is its Form surface, falling
-// back to its target word when the form was not recorded.
+// back to its target word when the form was not recorded. The set is the
+// language's, whatever word displayed the form.
 func (q *Queries) ListStudyEvidenceFluencyForms(ctx context.Context, arg ListStudyEvidenceFluencyFormsParams) ([]ListStudyEvidenceFluencyFormsRow, error) {
 	rows, err := q.db.Query(ctx, listStudyEvidenceFluencyForms, arg.Owner, arg.Language)
 	if err != nil {
@@ -103,15 +98,7 @@ func (q *Queries) ListStudyEvidenceFluencyForms(ctx context.Context, arg ListStu
 	items := []ListStudyEvidenceFluencyFormsRow{}
 	for rows.Next() {
 		var i ListStudyEvidenceFluencyFormsRow
-		if err := rows.Scan(
-			&i.ItemKind,
-			&i.Language,
-			&i.CanonicalLemma,
-			&i.Upos,
-			&i.LexicalDiscriminator,
-			&i.Surface,
-			&i.RespondedAt,
-		); err != nil {
+		if err := rows.Scan(&i.Surface, &i.RespondedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

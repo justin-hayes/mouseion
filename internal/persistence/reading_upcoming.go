@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"fmt"
+	"time"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -11,10 +12,11 @@ import (
 
 // StudyReadingSignals reads the reading facts that place a language's new words
 // in tiers (spec #3261): the Current reading's upcoming word-token counts by
-// effective vocabulary identity, and where every Started Book's unread part
-// starts. It reuses the reading-state projection for the buckets and the Current
-// reading, and the resolved Position anchors for the reading position, all in
-// one call. No Device data changes Study progress or scheduling.
+// effective vocabulary identity, every other Started Book's counts, and where
+// every Started Book's unread part starts. It reuses the reading-state projection
+// for the buckets, the Last reads and the Current reading, and the resolved
+// Position anchors for the reading position. No Device data changes Study
+// progress or scheduling.
 func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	signals := domain.StudyReadingSignals{UpcomingCurrent: map[domain.StudyItem]int{}}
@@ -30,22 +32,44 @@ func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language
 	if len(started) == 0 {
 		return signals, nil
 	}
-	from, ok, err := s.appendStudyUnreadParts(ctx, owner, language, started, &signals)
-	if err != nil || !ok {
-		return signals, err
-	}
-	if err := s.countCurrentUpcoming(ctx, owner, language, current, from, signals.UpcomingCurrent); err != nil {
+	starts, err := s.appendStudyUnreadParts(ctx, owner, language, started, &signals)
+	if err != nil {
 		return domain.StudyReadingSignals{}, err
+	}
+	for _, book := range started {
+		from, ok := starts[book.BookID]
+		if !ok {
+			// No current completed analysis with ready counts yet.
+			continue
+		}
+		if book.BookID == current {
+			if err := s.countUpcomingBook(ctx, owner, language, book.BookID, from, signals.UpcomingCurrent); err != nil {
+				return domain.StudyReadingSignals{}, err
+			}
+			continue
+		}
+		counts := map[domain.StudyItem]int{}
+		if err := s.countUpcomingBook(ctx, owner, language, book.BookID, from, counts); err != nil {
+			return domain.StudyReadingSignals{}, err
+		}
+		signals.UpcomingOther = append(signals.UpcomingOther, domain.StudyBookUpcoming{BookID: book.BookID, LastRead: book.LastRead, Counts: counts})
 	}
 	return signals, nil
 }
 
+// studyStartedBook is one Started Book in the Study language, with the Last read
+// that breaks a tier-3 tie.
+type studyStartedBook struct {
+	BookID   string
+	LastRead *time.Time
+}
+
 // studyReadingBooks are the Started Books in the language and its Current
 // reading, from the reading-state projection.
-func studyReadingBooks(projection domain.ReadingProjection, language string) (started []string, current string) {
+func studyReadingBooks(projection domain.ReadingProjection, language string) (started []studyStartedBook, current string) {
 	for _, book := range projection.Books {
 		if book.Language == language && book.Bucket == domain.ReadingBucketStarted {
-			started = append(started, book.BookID)
+			started = append(started, studyStartedBook{BookID: book.BookID, LastRead: book.LastRead})
 		}
 	}
 	for _, candidate := range projection.Current {
@@ -79,25 +103,24 @@ func (s *PostgresStore) StudyUnreadParts(ctx context.Context, owner, language st
 }
 
 // appendStudyUnreadParts reads every Started Book's upcoming start and adds its
-// unread part to the signals. It returns the Current reading's start and whether
-// it has one.
-func (s *PostgresStore) appendStudyUnreadParts(ctx context.Context, owner, language string, started []string, signals *domain.StudyReadingSignals) (from int64, ok bool, err error) {
+// unread part to the signals. It returns each Book's start, by Book ID.
+func (s *PostgresStore) appendStudyUnreadParts(ctx context.Context, owner, language string, started []studyStartedBook, signals *domain.StudyReadingSignals) (map[string]int64, error) {
 	parts, startByBook, err := s.studyUnreadStarts(ctx, owner, language, started)
 	if err != nil {
-		return 0, false, err
+		return nil, err
 	}
 	signals.Unread = append(signals.Unread, parts...)
-	if signals.CurrentBookID == "" {
-		return 0, false, nil
-	}
-	from, ok = startByBook[signals.CurrentBookID]
-	return from, ok, nil
+	return startByBook, nil
 }
 
 // studyUnreadStarts reads the reading-order start of each Started Book's
 // upcoming and unread text, and the same starts by Book.
-func (s *PostgresStore) studyUnreadStarts(ctx context.Context, owner, language string, started []string) ([]domain.StudyUnreadPart, map[string]int64, error) {
-	starts, err := s.queries().ListStudyReadingStarts(ctx, sqlcgen.ListStudyReadingStartsParams{Owner: owner, Language: language, Books: started})
+func (s *PostgresStore) studyUnreadStarts(ctx context.Context, owner, language string, started []studyStartedBook) ([]domain.StudyUnreadPart, map[string]int64, error) {
+	books := make([]string, len(started))
+	for i, book := range started {
+		books[i] = book.BookID
+	}
+	starts, err := s.queries().ListStudyReadingStarts(ctx, sqlcgen.ListStudyReadingStartsParams{Owner: owner, Language: language, Books: books})
 	if err != nil {
 		return nil, nil, fmt.Errorf("read the Started Books' reading positions: %w", err)
 	}
@@ -110,13 +133,13 @@ func (s *PostgresStore) studyUnreadStarts(ctx context.Context, owner, language s
 	return parts, startByBook, nil
 }
 
-// countCurrentUpcoming counts the Current reading's upcoming words. It reads
-// nothing when the Current reading has no current completed analysis with ready
+// countUpcomingBook counts one Book's upcoming words from its reading start. It
+// reads nothing when the Book has no current completed analysis with ready
 // counts yet.
-func (s *PostgresStore) countCurrentUpcoming(ctx context.Context, owner, language, bookID string, from int64, counts map[domain.StudyItem]int) error {
+func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, bookID string, from int64, counts map[domain.StudyItem]int) error {
 	upcoming, err := s.queries().ListStudyUpcomingOccurrences(ctx, sqlcgen.ListStudyUpcomingOccurrencesParams{Owner: owner, Book: bookID, Language: language, FromOffset: from})
 	if err != nil {
-		return fmt.Errorf("read the Current reading's upcoming text: %w", err)
+		return fmt.Errorf("read the Book's upcoming text: %w", err)
 	}
 	structure, err := bookLookupStructure(ctx, s.pool, owner, bookID)
 	if err != nil {

@@ -22,9 +22,47 @@ const (
 	StudyEvidenceMature
 )
 
-// StudyEvidenceStates lists the states the evidence page shows, in its order.
-func StudyEvidenceStates() []StudyEvidenceState {
-	return []StudyEvidenceState{StudyEvidenceNotInStudy, StudyEvidenceInStudy, StudyEvidenceMature}
+// StudyEvidenceRows lists the evidence table's rows, in its order.
+func StudyEvidenceRows() []StudyEvidenceRow {
+	return []StudyEvidenceRow{
+		StudyEvidenceRowNotInStudy,
+		StudyEvidenceRowInStudy,
+		StudyEvidenceRowMatureShown,
+		StudyEvidenceRowMatureNotShown,
+	}
+}
+
+// StudyEvidenceRow is one row of the evidence table: a word's Study state at the
+// moment it was met, with Mature split by whether Study had shown the event's
+// written form before that moment.
+type StudyEvidenceRow int
+
+const (
+	// StudyEvidenceRowNotInStudy and StudyEvidenceRowInStudy are the states
+	// unchanged by the form split.
+	StudyEvidenceRowNotInStudy StudyEvidenceRow = iota
+	StudyEvidenceRowInStudy
+	// StudyEvidenceRowMatureShown is a Mature word met in a form Study had
+	// already shown the learner.
+	StudyEvidenceRowMatureShown
+	// StudyEvidenceRowMatureNotShown is a Mature word met in a form Study had
+	// not shown, or whose written form is empty.
+	StudyEvidenceRowMatureNotShown
+)
+
+// Row is the table row the classification belongs to.
+func (a StudyEvidenceAt) Row() StudyEvidenceRow {
+	switch a.State {
+	case StudyEvidenceInStudy:
+		return StudyEvidenceRowInStudy
+	case StudyEvidenceMature:
+		if a.FormShown {
+			return StudyEvidenceRowMatureShown
+		}
+		return StudyEvidenceRowMatureNotShown
+	default:
+		return StudyEvidenceRowNotInStudy
+	}
 }
 
 // StudyEvidenceReview is one graded review in a word's history: when it was
@@ -47,12 +85,11 @@ type StudyEvidenceForm struct {
 }
 
 // StudyEvidenceHistory is everything the stored facts say about one word's
-// Study state and the forms it showed over time. It is keyed by the word's
-// Study item and rebuilt on read.
+// Study state over time. It is keyed by the word's Study item and rebuilt on
+// read.
 type StudyEvidenceHistory struct {
 	Reviews      []StudyEvidenceReview
 	AlreadyKnown []StudyEvidenceAlreadyKnown
-	Forms        []StudyEvidenceForm
 }
 
 // StudyEvidenceAt is a word's classification at one moment.
@@ -64,9 +101,9 @@ type StudyEvidenceAt struct {
 }
 
 // At classifies the word at the moment of an event with the given written
-// surface. It is pure: it reads the history only.
-func (h StudyEvidenceHistory) At(moment time.Time, surface string) StudyEvidenceAt {
-	return StudyEvidenceAt{State: h.StateAt(moment), FormShown: h.formShown(surface, moment)}
+// surface. It is pure: it reads the facts' history and shown forms only.
+func (e StudyEvidenceFacts) At(identity StudyItem, moment time.Time, surface string) StudyEvidenceAt {
+	return StudyEvidenceAt{State: e.Histories[identity].StateAt(moment), FormShown: e.formShown(surface, moment)}
 }
 
 // StateAt is the word's Study state at the moment, without the form lookup. An
@@ -95,12 +132,12 @@ func (h StudyEvidenceHistory) StateAt(moment time.Time) StudyEvidenceState {
 
 // formShown reports whether the surface is one of the forms Study showed before
 // the moment. Forms and surfaces compare case-folded, as Fluency compares them.
-func (h StudyEvidenceHistory) formShown(surface string, moment time.Time) bool {
+func (e StudyEvidenceFacts) formShown(surface string, moment time.Time) bool {
 	key := studyEvidenceSurfaceKey(surface)
 	if key == "" {
 		return false
 	}
-	for _, form := range h.Forms {
+	for _, form := range e.Forms {
 		if form.ShownAt.After(moment) {
 			continue
 		}
@@ -137,38 +174,39 @@ type StudyEvidenceEvent struct {
 }
 
 // StudyEvidenceFacts is the language-wide evidence the page reads: every Encounter
-// and Lookup, and each word's Study history. It is computed on read and stored
-// nowhere.
+// and Lookup, each word's Study history, and every form Study showed the learner
+// in the language. It is computed on read and stored nowhere.
 type StudyEvidenceFacts struct {
 	Events    []StudyEvidenceEvent
 	Histories map[StudyItem]StudyEvidenceHistory
+	Forms     []StudyEvidenceForm
 }
 
 // HasData reports whether any Device reading signal exists. A page with Study
 // progress but no Encounter and no Lookup has no evidence to show yet.
 func (e StudyEvidenceFacts) HasData() bool { return len(e.Events) > 0 }
 
-// StudyEvidenceTally is the Encounters and Lookups one state row counts.
+// StudyEvidenceTally is the Encounters and Lookups one row counts.
 type StudyEvidenceTally struct {
 	Encounters, Lookups int64
 }
 
-// Tallies counts every event in the state its word had at the event's moment.
-func (e StudyEvidenceFacts) Tallies() map[StudyEvidenceState]StudyEvidenceTally {
-	tallies := make(map[StudyEvidenceState]StudyEvidenceTally, len(StudyEvidenceStates()))
-	for _, state := range StudyEvidenceStates() {
-		tallies[state] = StudyEvidenceTally{}
+// Tallies counts every event in the row its word had at the event's moment.
+func (e StudyEvidenceFacts) Tallies() map[StudyEvidenceRow]StudyEvidenceTally {
+	tallies := make(map[StudyEvidenceRow]StudyEvidenceTally, len(StudyEvidenceRows()))
+	for _, row := range StudyEvidenceRows() {
+		tallies[row] = StudyEvidenceTally{}
 	}
 	for _, event := range e.Events {
-		state := e.Histories[event.Identity].StateAt(event.At)
-		tally := tallies[state]
+		row := e.At(event.Identity, event.At, event.Surface).Row()
+		tally := tallies[row]
 		switch event.Kind {
 		case StudyEvidenceEncounter:
 			tally.Encounters++
 		case StudyEvidenceLookup:
 			tally.Lookups++
 		}
-		tallies[state] = tally
+		tallies[row] = tally
 	}
 	return tallies
 }
