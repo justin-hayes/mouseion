@@ -59,6 +59,25 @@ func TestReviewContextSourceEvidencePassStoresTheCitedSenses(t *testing.T) {
 	assert.Equal(t, []string{"account"}, enricher.variant[0].occurred)
 }
 
+func TestReviewContextSourceEvidenceSeedsItsFluencyContextWithCitedSenses(t *testing.T) {
+	worker, store, enricher := newReviewContextSourceEvidenceFixture(t)
+	seed := fluencyContextForSeed(99)
+	seed.Cited = domain.StudyCitations{SenseIDs: []string{"n100.1"}, EntryIDs: []string{"n100"}, DictionaryPin: "lsj-pin-1"}
+	store.existing = []domain.FluencyContext{seed}
+
+	require.NoError(t, reviewContextWork(worker))
+
+	assert.Empty(t, enricher.passes, "seeding makes no evidence-assisted pass")
+	assert.Empty(t, enricher.variant, "seeding makes no agreement call")
+	assert.Empty(t, enricher.requests, "seeding sends nothing to a provider")
+	require.Len(t, store.recorded, 1)
+	record := store.recorded[0]
+	assert.Equal(t, seed.ID, record.SeededFromFluencyContextID)
+	assert.Equal(t, seed.Cited, record.Cited, "the seed keeps its cited senses")
+	assert.Equal(t, domain.FluencyAgrees, record.Agreement)
+	assert.Empty(t, store.exhausted, "a seed means the word is not exhausted")
+}
+
 func TestReviewContextSourceEvidenceAnUncitedCandidateIsKeptDisagreeing(t *testing.T) {
 	cases := map[string]enrichment.EvidenceAssistedMeaning{
 		"context only":     {Gloss: "an account", SentenceTranslation: "An account.", ContextOnly: true},
