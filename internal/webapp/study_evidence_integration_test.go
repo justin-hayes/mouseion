@@ -5,6 +5,7 @@ package webapp
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -79,11 +80,30 @@ func evidenceRow(t *testing.T, body, label string) string {
 	start := `data-study-state="` + label + `"`
 	index := strings.Index(body, start)
 	require.GreaterOrEqual(t, index, 0, "the page lists %q", label)
-	rest := body[index:]
-	if next := strings.Index(rest, `data-study-state="`); next > 0 {
+	rest := body[index+len(start):]
+	if next := strings.Index(rest, `data-study-state="`); next >= 0 {
 		rest = rest[:next]
 	}
 	return rest
+}
+
+// evidenceNumbers returns a rendered evidence row's number cells, in column
+// order.
+func evidenceNumbers(t *testing.T, row string) []string {
+	t.Helper()
+	const cell = `<td class="study-evidence__number">`
+	var numbers []string
+	for {
+		start := strings.Index(row, cell)
+		if start < 0 {
+			return numbers
+		}
+		row = row[start+len(cell):]
+		end := strings.Index(row, "</td>")
+		require.GreaterOrEqual(t, end, 0, "a number cell is closed")
+		numbers = append(numbers, row[:end])
+		row = row[end:]
+	}
 }
 
 func TestStudyEvidencePageClassifiesEventsByTheirMomentAcrossTheLanguage(t *testing.T) {
@@ -167,27 +187,31 @@ UPDATE study_material SET target_word='Winde'
 
 	notInStudy := evidenceRow(t, body, "Not in study")
 	assert.Contains(t, notInStudy, `<th scope="row">Not in study</th>`)
-	assert.Contains(t, notInStudy, `<td class="study-evidence__number">3</td>`, "the two Encounters before study and the outside word's one")
-	assert.Contains(t, notInStudy, `<td class="study-evidence__number">2</td>`, "the before-study Lookup and the outside word's one")
-	assert.Contains(t, notInStudy, `<td class="study-evidence__number">66.7</td>`)
+	assert.Equal(t, []string{"3", "2", "66.7"}, evidenceNumbers(t, notInStudy),
+		"the two Encounters before study and the outside word's one; the two Lookups")
 
 	inStudy := evidenceRow(t, body, "In study, not Mature")
 	assert.Contains(t, inStudy, `<th scope="row">In study, not Mature</th>`)
-	assert.Contains(t, inStudy, `<td class="study-evidence__number">2</td>`, "the two Encounters after the review")
-	assert.Contains(t, inStudy, `<td class="study-evidence__number">1</td>`, "the one Lookup after the review")
-	assert.Contains(t, inStudy, `<td class="study-evidence__number">50.0</td>`)
+	assert.Equal(t, []string{"2", "1", "50.0"}, evidenceNumbers(t, inStudy),
+		"the two Encounters and the one Lookup after the review")
 
 	shown := evidenceRow(t, body, "Mature, in a form Study has shown")
 	assert.Contains(t, shown, `<th scope="row">Mature, in a form Study has shown</th>`)
-	assert.Contains(t, shown, `<td class="study-evidence__number">2</td>`, "the two Encounters after Already known")
-	assert.Contains(t, shown, `<td class="study-evidence__number">1</td>`, "the one Lookup after Already known")
-	assert.Contains(t, shown, `<td class="study-evidence__number">50.0</td>`)
+	shownNumbers := evidenceNumbers(t, shown)
+	assert.Equal(t, []string{"2", "1", "50.0"}, shownNumbers,
+		"the two haus Events and the wind Event after the Fluency response")
 
 	unshown := evidenceRow(t, body, "Mature, in a form Study has not shown")
 	assert.Contains(t, unshown, `<th scope="row">Mature, in a form Study has not shown</th>`)
-	assert.Contains(t, unshown, `<td class="study-evidence__number">1</td>`, "the Encounter before the Fluency response")
-	assert.Contains(t, unshown, `<td class="study-evidence__number">0</td>`)
-	assert.Contains(t, unshown, `<td class="study-evidence__number">0.0</td>`)
+	unshownNumbers := evidenceNumbers(t, unshown)
+	assert.Equal(t, []string{"1", "0", "0.0"}, unshownNumbers, "the wind Event before the Fluency response")
+
+	shownEncounters, err := strconv.ParseInt(shownNumbers[0], 10, 64)
+	require.NoError(t, err)
+	unshownEncounters, err := strconv.ParseInt(unshownNumbers[0], 10, 64)
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), shownEncounters+unshownEncounters,
+		"the two Mature rows sum to the former Mature row")
 
 	unprefixed := getAs(t, s.h, "/study/evidence", s.cookies)
 	assert.Equal(t, http.StatusSeeOther, unprefixed.Code, "the unprefixed route redirects to the language's page")

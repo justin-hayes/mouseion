@@ -51,6 +51,7 @@ func TestStudyEvidenceStateAtTheMoment(t *testing.T) {
 func TestStudyEvidenceFormShownBeforeTheMoment(t *testing.T) {
 	t.Parallel()
 	haus := WordItem("de", "haus", "NOUN", "")
+	buch := WordItem("de", "buch", "NOUN", "")
 	evidence := StudyEvidenceFacts{Forms: []StudyEvidenceForm{
 		{Surface: "Haus", ShownAt: evidenceDay(20)},
 		{Surface: "Bücher", ShownAt: evidenceDay(22)},
@@ -63,6 +64,8 @@ func TestStudyEvidenceFormShownBeforeTheMoment(t *testing.T) {
 	assert.True(t, evidence.At(haus, evidenceDay(23), "Bücher").FormShown)
 	assert.False(t, evidence.At(haus, evidenceDay(21), "Hund").FormShown)
 	assert.False(t, evidence.At(haus, evidenceDay(21), "").FormShown, "an event without a written form is not a shown form")
+	assert.True(t, evidence.At(buch, evidenceDay(21), "Haus").FormShown,
+		"the shown set is the language's, whatever word displayed the form")
 }
 
 func TestStudyEvidenceTalliesEachEventInItsRowAtTheMoment(t *testing.T) {
