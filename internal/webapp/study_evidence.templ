@@ -12,61 +12,74 @@ templ StudyEvidencePage(user domain.User, csrf string, view studyEvidenceView) {
 	@ShellLayout("Study evidence", &user, csrf, NavigationStudy) {
 		@PageHeader("Study evidence", "How often you look a word up for every 100 times you meet it while reading, by its Study state at that moment.", nil)
 		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
-		if !view.HasData {
+		if !view.HasEvents && !view.HasReviews {
 			@EmptyStateWithIcon(EmptyIconDevice, "No Device reading yet", "This page fills from the Lookups and Encounters your Devices send while you read.") {
 				<a class="button" href="/devices">Devices &amp; sync</a>
 			}
 		} else {
-			@ResponsiveTable("Lookups per 100 Encounters by Study state") {
-				<caption class="sr-only">Lookups per 100 Encounters by Study state at the moment the word was met</caption>
-				<thead>
-					<tr>
-						<th scope="col">Study state</th>
-						<th scope="col" class="study-evidence__number">Encounters</th>
-						<th scope="col" class="study-evidence__number">Lookups</th>
-						<th scope="col" class="study-evidence__number">Lookups per 100 Encounters</th>
-					</tr>
-				</thead>
-				<tbody>
-					for _, row := range view.Rows {
-						<tr data-study-state={ row.Label }>
-							<th scope="row">{ row.Label }</th>
-							<td class="study-evidence__number">{ strconv.FormatInt(row.Encounters, 10) }</td>
-							<td class="study-evidence__number">{ strconv.FormatInt(row.Lookups, 10) }</td>
-							<td class="study-evidence__number">{ row.Rate }</td>
+			if view.HasEvents {
+				@ResponsiveTable("Lookups per 100 Encounters by Study state") {
+					<caption class="sr-only">Lookups per 100 Encounters by Study state at the moment the word was met</caption>
+					<thead>
+						<tr>
+							<th scope="col">Study state</th>
+							<th scope="col" class="study-evidence__number">Encounters</th>
+							<th scope="col" class="study-evidence__number">Lookups</th>
+							<th scope="col" class="study-evidence__number">Lookups per 100 Encounters</th>
 						</tr>
-					}
-				</tbody>
-			}
-			@ResponsiveTable("Again rate on Mature reviews") {
-				<caption class="sr-only">Again rate on Mature reviews with a Review context against with the introducing sentence</caption>
-				<thead>
-					<tr>
-						<th scope="col">Context</th>
-						<th scope="col" class="study-evidence__number">Reviews</th>
-						<th scope="col" class="study-evidence__number">Again</th>
-						<th scope="col" class="study-evidence__number">Again rate</th>
-					</tr>
-				</thead>
-				<tbody>
-					for _, row := range view.AgainRows {
-						<tr data-study-context={ row.Label }>
-							<th scope="row">{ row.Label }</th>
-							<td class="study-evidence__number">{ strconv.FormatInt(row.Reviews, 10) }</td>
-							<td class="study-evidence__number">{ strconv.FormatInt(row.Again, 10) }</td>
-							<td class="study-evidence__number">{ row.Rate }</td>
-						</tr>
-					}
-				</tbody>
-			}
-			<p class="study-evidence__readiness" data-study-evidence-readiness>
-				Readiness:
-				if view.Readiness.Qualifying == 0 {
-					{ view.Readiness.Share } no Mature reviews yet
-				} else {
-					{ view.Readiness.Share }% ({ strconv.FormatInt(view.Readiness.Used, 10) } of { strconv.FormatInt(view.Readiness.Qualifying, 10) } Mature reviews used a Review context)
+					</thead>
+					<tbody>
+						for _, row := range view.Rows {
+							<tr data-study-state={ row.Label }>
+								<th scope="row">{ row.Label }</th>
+								<td class="study-evidence__number">{ strconv.FormatInt(row.Encounters, 10) }</td>
+								<td class="study-evidence__number">{ strconv.FormatInt(row.Lookups, 10) }</td>
+								<td class="study-evidence__number">{ row.Rate }</td>
+							</tr>
+						}
+					</tbody>
 				}
-			</p>
+			} else {
+				<p class="study-evidence__empty" data-study-evidence-events>
+					No Device reading yet. This table fills from the Lookups and Encounters your Devices send while you read.
+					<a href="/devices">Devices &amp; sync</a>
+				</p>
+			}
+			if view.HasReviews {
+				@ResponsiveTable("Again rate on Mature reviews") {
+					<caption class="sr-only">Again rate on Mature reviews with a Review context against with the introducing sentence</caption>
+					<thead>
+						<tr>
+							<th scope="col">Context</th>
+							<th scope="col" class="study-evidence__number">Reviews</th>
+							<th scope="col" class="study-evidence__number">Again</th>
+							<th scope="col" class="study-evidence__number">Again rate</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range view.AgainRows {
+							<tr data-study-context={ row.Label }>
+								<th scope="row">{ row.Label }</th>
+								<td class="study-evidence__number">{ strconv.FormatInt(row.Reviews, 10) }</td>
+								<td class="study-evidence__number">{ strconv.FormatInt(row.Again, 10) }</td>
+								<td class="study-evidence__number">{ row.Rate }</td>
+							</tr>
+						}
+					</tbody>
+				}
+				<p class="study-evidence__readiness" data-study-evidence-readiness>
+					Readiness:
+					if view.Readiness.Qualifying == 0 {
+						{ view.Readiness.Share } no Mature reviews yet
+					} else {
+						{ view.Readiness.Share }% ({ strconv.FormatInt(view.Readiness.Used, 10) } of { strconv.FormatInt(view.Readiness.Qualifying, 10) } Mature reviews used a Review context)
+					}
+				</p>
+			} else {
+				<p class="study-evidence__empty" data-study-evidence-reviews>
+					No Study reviews yet. This table fills from Mature reviews in Study.
+				</p>
+			}
 		}
 	}
 }

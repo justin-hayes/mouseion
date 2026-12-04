@@ -192,6 +192,10 @@ type Querier interface {
 	// from, so any refresh already preparing it is discarded: the learner judged
 	// that context and it must not come back (ADR 0154 §8, ADR 0135 §3).
 	DeleteStudyRefreshesOfMaterial(ctx context.Context, arg DeleteStudyRefreshesOfMaterialParams) error
+	// Removes one unused Review context whose sentence no longer holds its token or
+	// whose Learned meaning changed, so the occurrence can be assessed again
+	// (ADR 0157 §10). A used context is history and is never removed.
+	DeleteStudyReviewContext(ctx context.Context, arg DeleteStudyReviewContextParams) (int64, error)
 	// A Wrong-word report of a word with no graded review leaves it unintroduced
 	// (ADR 0135 §2): its Study progress goes, and the report keeps naming the word
 	// (study_report.progress_id is set to null). A word with a graded review is

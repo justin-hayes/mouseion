@@ -29,10 +29,28 @@ type reviewContextFakeStore struct {
 	// exhausted holds when each Review-context scan that found nothing left to
 	// ask began.
 	exhausted []time.Time
+	// The failure flags make the store return an error from one read, so the
+	// worker's failure paths are tested without a database.
+	missingProgress  bool
+	failListContexts bool
+	failSignals      bool
+	failFluency      bool
 }
 
+var errReviewContextStore = errors.New("review context store failed")
+
 func (s *reviewContextFakeStore) StudyReadingSignals(context.Context, string, string) (domain.StudyReadingSignals, error) {
+	if s.failSignals {
+		return domain.StudyReadingSignals{}, errReviewContextStore
+	}
 	return domain.StudyReadingSignals{UpcomingForms: s.upcomingForms, Unread: s.unread}, nil
+}
+
+func (s *reviewContextFakeStore) GetStudyProgress(context.Context, string, string) (domain.StudyProgress, error) {
+	if s.missingProgress {
+		return domain.StudyProgress{}, domain.ErrNotFound
+	}
+	return s.fluencyFakeStore.GetStudyProgress(context.Background(), "", "")
 }
 
 func (s *reviewContextFakeStore) IdentityEncounterForms(_ context.Context, _ string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.ReviewContextFormTimes, error) {
@@ -53,6 +71,9 @@ func (s *reviewContextFakeStore) StudyEvidenceForms(context.Context, string, str
 }
 
 func (s *reviewContextFakeStore) ListStudyReviewContexts(_ context.Context, _, _, progressID string) ([]domain.ReviewContext, error) {
+	if s.failListContexts {
+		return nil, errReviewContextStore
+	}
 	var contexts []domain.ReviewContext
 	for _, item := range s.contexts {
 		if progressID == "" || item.ProgressID == progressID {
@@ -66,6 +87,9 @@ func (s *reviewContextFakeStore) ListStudyReviewContexts(_ context.Context, _, _
 // retired occurrence, a sentence an Analysis update changed and an agreement
 // older than the Learned meaning are left out.
 func (s *reviewContextFakeStore) ListStudyFluencyContexts(_ context.Context, _, _ string) ([]domain.FluencyContext, error) {
+	if s.failFluency {
+		return nil, errReviewContextStore
+	}
 	visible := make([]domain.FluencyContext, 0, len(s.existing))
 	for _, item := range s.existing {
 		if s.fluencyVisible(item) {
@@ -671,4 +695,32 @@ func TestReviewContextWorkerTreatsAShownMetFormAsAnyOtherForm(t *testing.T) {
 	require.NoError(t, reviewContextWork(worker))
 	require.Len(t, store.recorded, 1)
 	assert.Equal(t, 3, store.recorded[0].RankingStep, "a met form Study has shown is no longer step 1")
+}
+
+func TestReviewContextWorkerRequiresItsDependencies(t *testing.T) {
+	require.Error(t, reviewContextWork(&ReviewContextWorker{}), "an unconfigured worker has nothing to do")
+}
+
+func TestReviewContextWorkerStopsWhenItsWordIsGone(t *testing.T) {
+	worker, store, _ := newReviewContextFixture()
+	store.missingProgress = true
+	require.NoError(t, reviewContextWork(worker), "a word no longer in study is not an error")
+}
+
+func TestReviewContextWorkerReturnsItsReadFailures(t *testing.T) {
+	t.Run("the word's contexts", func(t *testing.T) {
+		worker, store, _ := newReviewContextFixture()
+		store.failListContexts = true
+		require.ErrorIs(t, reviewContextWork(worker), errReviewContextStore)
+	})
+	t.Run("the upcoming forms", func(t *testing.T) {
+		worker, store, _ := newReviewContextFixture()
+		store.failSignals = true
+		require.ErrorIs(t, reviewContextWork(worker), errReviewContextStore)
+	})
+	t.Run("the Fluency seeds", func(t *testing.T) {
+		worker, store, _ := newReviewContextFixture()
+		store.failFluency = true
+		require.ErrorIs(t, reviewContextWork(worker), errReviewContextStore)
+	})
 }

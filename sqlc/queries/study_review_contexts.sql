@@ -18,7 +18,9 @@ SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
        c.form_surface, c.form_features, c.form_split,
        c.ranking_step, COALESCE(c.seeded_from_fluency_context_id::text, '')::text AS seeded_from_fluency_context_id, c.created_at,
        EXISTS (SELECT 1 FROM study_review_log l
-                WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id)::boolean AS used
+                WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id)::boolean AS used,
+       EXISTS (SELECT 1 FROM book_membership m
+                WHERE m.owner_id = c.owner_id AND m.book_id = c.book_id AND m.state = 'active')::boolean AS book_in_reading
   FROM study_review_context c
   JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
  WHERE c.owner_id = sqlc.arg('owner')::uuid
@@ -50,6 +52,7 @@ SELECT c.id::text AS context_id,
        COALESCE(st.start_offset, 0)::bigint AS source_start_offset,
        COALESCE(st.end_offset, 0)::bigint AS source_end_offset,
        COALESCE(cur.analysis_run_id::text, '')::text AS current_analysis_run_id,
+       COALESCE(cur.book_start_offset, 0)::bigint AS current_book_start_offset,
        COALESCE(cur.corpus_id::text, '')::text AS current_corpus_id,
        COALESCE(cur.sentence_ordinal, -1)::bigint AS current_sentence_ordinal,
        COALESCE(cur.token_ordinal, -1)::bigint AS current_token_ordinal,
@@ -65,10 +68,13 @@ SELECT c.id::text AS context_id,
    AND ss.corpus_id = st.corpus_id AND ss.sentence_ordinal = st.sentence_ordinal
   LEFT JOIN LATERAL (
     SELECT ca.analysis_run_id, ca.corpus_id, ct.sentence_ordinal, ct.token_ordinal,
-           cs.unit_id, ct.start_offset, ct.end_offset, cs.sentence_text
+           cs.unit_id, ct.start_offset, ct.end_offset, cs.sentence_text,
+           (csu.start_offset + ct.start_offset)::bigint AS book_start_offset
       FROM current_analysis_identity ca
       JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
        AND cs.corpus_id = ca.corpus_id AND cs.unit_id = ss.unit_id
+      JOIN source_material_units csu ON csu.owner_id = ca.owner_id AND csu.source_material_id = ca.source_material_id
+       AND csu.snapshot_id = ca.snapshot_id AND csu.unit_id = cs.unit_id
       JOIN corpus_tokens ct ON ct.owner_id = cs.owner_id AND ct.analysis_run_id = cs.analysis_run_id
        AND ct.corpus_id = cs.corpus_id AND ct.sentence_ordinal = cs.sentence_ordinal
        AND ct.start_offset = st.start_offset AND ct.end_offset = st.end_offset
@@ -114,6 +120,15 @@ SELECT s.progress_id::text AS progress_id, s.exhausted_at,
   FROM study_review_context_scan s
   JOIN study_progress p ON p.owner_id = s.owner_id AND p.id = s.progress_id
  WHERE s.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language');
+
+-- name: DeleteStudyReviewContext :execrows
+-- Removes one unused Review context whose sentence no longer holds its token or
+-- whose Learned meaning changed, so the occurrence can be assessed again
+-- (ADR 0157 §10). A used context is history and is never removed.
+DELETE FROM study_review_context c
+ WHERE c.owner_id = sqlc.arg('owner') AND c.id = sqlc.arg('id')::uuid
+   AND NOT EXISTS (SELECT 1 FROM study_review_log l
+                    WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id);
 
 -- name: InsertStudyReviewContext :one
 -- Stores one assessed occurrence of a word. An occurrence already assessed for

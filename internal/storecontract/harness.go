@@ -294,7 +294,7 @@ type StudyLanguageSettingStore interface {
 
 // StudyProgressStore is the Study progress, batch and review-log surface under
 // test (ADR 0134): taking and declining a New-word batch and grading a card.
-type StudyProgressStore interface {
+type StudyProgressStore interface { //nolint:interfacebloat // one seam over Study progress, its review log and its Review contexts
 	// ListStudyProgress returns the words in study. StudyBatchLedger reports the
 	// batches taken and declined on a Study day.
 	ListStudyProgress(owner, language string) ([]domain.StudyProgress, error)
@@ -320,6 +320,12 @@ type StudyProgressStore interface {
 	// introduction, is domain.ErrStudyStale.
 	RecordStudyAlreadyKnown(owner string, record domain.StudyAlreadyKnownRecord) error
 	ListStudyAlreadyKnownEvents(owner, language string) ([]domain.StudyAlreadyKnownEvent, error)
+	// ListStudyReviewContexts returns the word's Review contexts, oldest first,
+	// after the store has applied its usability rules. RecordStudyReviewContext
+	// stores one assessed occurrence; a second row for the same occurrence is
+	// domain.ErrReviewContextNotStored.
+	ListStudyReviewContexts(owner, language, progressID string) ([]domain.ReviewContext, error)
+	RecordStudyReviewContext(owner string, record domain.ReviewContextRecord) error
 }
 
 // StudyFluencyStore is the Fluency context and response surface under test
@@ -421,6 +427,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyDiscardScenarios()...)
 	scenarios = append(scenarios, studyFluencyScenarios()...)
+	scenarios = append(scenarios, studyReviewContextScenarios()...)
 	scenarios = append(scenarios, chosenBookScenarios()...)
 	scenarios = append(scenarios, readingPositionScenarios()...)
 	scenarios = append(scenarios, positionThinningScenarios()...)

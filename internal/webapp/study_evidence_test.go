@@ -18,8 +18,9 @@ func renderStudyEvidence(t *testing.T, view studyEvidenceView) string {
 
 func populatedStudyEvidenceView() studyEvidenceView {
 	return studyEvidenceView{
-		Language: "de",
-		HasData:  true,
+		Language:   "de",
+		HasEvents:  true,
+		HasReviews: true,
 		Rows: []studyEvidenceRow{
 			{Label: "Not in study", Encounters: 4, Lookups: 2, Rate: "50.0"},
 			{Label: "In study, not Mature", Encounters: 3, Lookups: 1, Rate: "33.3"},
@@ -124,8 +125,8 @@ func TestStudyEvidencePageRendersTheAgainRateTable(t *testing.T) {
 func TestStudyEvidenceRateIsADashWithoutReviews(t *testing.T) {
 	t.Parallel()
 	page := renderStudyEvidence(t, studyEvidenceView{
-		Language: "de",
-		HasData:  true,
+		Language:   "de",
+		HasReviews: true,
 		AgainRows: []studyEvidenceAgainRow{
 			{Label: "With a Review context", Rate: studyEvidenceAgainRate(domain.StudyEvidenceContextTally{})},
 			{Label: "With the introducing sentence", Rate: studyEvidenceAgainRate(domain.StudyEvidenceContextTally{})},
@@ -154,7 +155,7 @@ func TestStudyEvidenceErrorPageExplainsWhatToDo(t *testing.T) {
 
 func TestStudyEvidencePageWithoutDeviceDataIsTheEmptyState(t *testing.T) {
 	t.Parallel()
-	page := renderStudyEvidence(t, studyEvidenceView{Language: "de", HasData: false})
+	page := renderStudyEvidence(t, studyEvidenceView{Language: "de"})
 
 	t.Run("it explains the empty state", func(t *testing.T) {
 		t.Parallel()
@@ -168,6 +169,38 @@ func TestStudyEvidencePageWithoutDeviceDataIsTheEmptyState(t *testing.T) {
 	t.Run("it shows no table", func(t *testing.T) {
 		t.Parallel()
 		require.NotContains(t, page, "<table>")
+	})
+}
+
+func TestStudyEvidencePageNamesEachTablesMissingEvidence(t *testing.T) {
+	t.Parallel()
+	t.Run("with reviews but no Device events the Again table still renders", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyEvidence(t, studyEvidenceView{
+			Language:   "de",
+			HasReviews: true,
+			AgainRows: []studyEvidenceAgainRow{
+				{Label: "With a Review context", Reviews: 2, Again: 1, Rate: "50.0"},
+				{Label: "With the introducing sentence", Rate: "—"},
+			},
+			Readiness: studyEvidenceReadiness{Used: 2, Qualifying: 2, Share: "100.0"},
+		})
+		require.Contains(t, page, `data-study-evidence-events`)
+		require.NotContains(t, page, `data-study-state="`)
+		require.Contains(t, page, `data-study-context="With a Review context"`)
+		require.NotContains(t, page, `data-study-evidence-reviews`)
+	})
+	t.Run("with Device events but no reviews the Lookups table still renders", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyEvidence(t, studyEvidenceView{
+			Language:  "de",
+			HasEvents: true,
+			Rows:      []studyEvidenceRow{{Label: "Not in study", Encounters: 1, Rate: "0.0"}},
+		})
+		require.NotContains(t, page, `data-study-evidence-events`)
+		require.Contains(t, page, `data-study-state="Not in study"`)
+		require.Contains(t, page, `data-study-evidence-reviews`)
+		require.NotContains(t, page, `data-study-context="`)
 	})
 }
 

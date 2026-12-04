@@ -253,28 +253,6 @@ UPDATE study_material SET target_word='Winde'
 	assert.NotContains(t, otherPage.Body.String(), "In study, not Mature")
 }
 
-// seedEvidenceReviewContext stores a ready Review context of a word whose form
-// is surface, so a graded review can use it.
-func (s *studyHarness) seedEvidenceReviewContext(word domain.StudyProgress, surface string) domain.ReviewContext {
-	s.t.Helper()
-	material, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, word.MaterialID)
-	require.NoError(s.t, err)
-	require.NoError(s.t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
-		ProgressID: word.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
-		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
-		SentenceOrdinal: 50, TokenOrdinal: 0,
-		Sentence: "Ein Haus steht am See.", TargetWord: surface, Gloss: "a house", SentenceTranslation: "A translation.",
-		Form: domain.FluencyForm{Surface: surface}, RankingStep: 3,
-	}))
-	for _, context := range s.reviewContexts() {
-		if context.ProgressID == word.ID {
-			return context
-		}
-	}
-	s.t.Fatalf("no recorded Review context for %q", surface)
-	return domain.ReviewContext{}
-}
-
 func TestStudyEvidencePageCountsUsedReviewContextFormsAsShown(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -306,10 +284,11 @@ UPDATE corpus_tokens SET surface='Häuser'
 	// ...then a Mature review uses a context whose form is that surface...
 	s.makeReviewDue(word.ID)
 	s.clock.Set(start.Add(2 * time.Hour))
-	s.seedEvidenceReviewContext(word, "Häuser")
+	context := s.reviewContextAt(word, s.clock.Now())
 	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
 	require.NotNil(t, card.Context)
+	require.Equal(t, context.ID, card.Context.ID)
 	s.gradeShown(card, "got-it")
 	// ...and it is read again after.
 	s.clock.Set(start.Add(3 * time.Hour))
@@ -330,7 +309,7 @@ func TestStudyEvidencePageShowsAgainRateOnMatureReviews(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("evidence-again",
-		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
 		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
 	s.prepareStudyBooks()
 	s.take()
@@ -346,8 +325,8 @@ func TestStudyEvidencePageShowsAgainRateOnMatureReviews(t *testing.T) {
 	s.placeBookReadSpan(device, "evid_again", book, start.Add(-2*time.Hour))
 
 	// The contexts belong to the word, and the review log points at each.
-	firstContext := s.seedReviewContext(progress["haus"], "Ein Haus steht am See.", 50)
-	secondContext := s.seedReviewContext(progress["haus"], "Das schoene Haus ist alt.", 51)
+	contexts := s.seedReviewContexts(progress["haus"], 2)
+	firstContext, secondContext := contexts[0], contexts[1]
 	mature := domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: domain.FluencyMaturityDays}
 	relearned := domain.StudyMemory{State: domain.StudyStateRelearning, ScheduledDays: 1}
 	reviewedAt := start.Add(-24 * time.Hour)
@@ -377,6 +356,35 @@ func TestStudyEvidencePageShowsAgainRateOnMatureReviews(t *testing.T) {
 	assert.Equal(t, []string{"3", "1", "33.3"}, evidenceNumbers(t, introducing))
 
 	assert.Contains(t, body, "Readiness: 40.0% (2 of 5 Mature reviews used a Review context)")
+}
+
+func TestStudyEvidencePageShowsAgainRateWithoutDeviceData(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedBook("evidence-reviews", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	s.prepareStudyBooks()
+	s.take()
+	var word domain.StudyProgress
+	for _, item := range s.progress() {
+		if item.CanonicalLemma == "haus" {
+			word = item
+		}
+	}
+	require.NotEmpty(t, word.ID)
+	// The review log is the Again-rate table's own evidence; no Read span or
+	// Lookup exists.
+	mature := domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: domain.FluencyMaturityDays}
+	s.seedEvidenceReview(word, s.clock.Now().Add(-24*time.Hour), domain.StudyGradeGotIt,
+		mature, mature, domain.ReviewContextIntroducing, "")
+
+	page := getAs(t, s.h, "/de/study/evidence", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, "data-study-evidence-events", "the Lookups table names its missing evidence")
+	assert.NotContains(t, body, `data-study-state="`, "the Lookups table has no rows without Device reading")
+	assert.Contains(t, body, `data-study-context="With the introducing sentence"`, "the Again table renders from the review log")
+	assert.NotContains(t, body, "data-study-evidence-reviews", "the review evidence is available")
+	assert.Contains(t, body, "Readiness: 0.0% (0 of 1 Mature reviews used a Review context)")
 }
 
 func TestStudyEvidencePageShowsItsEmptyStateWithoutDeviceData(t *testing.T) {

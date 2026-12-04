@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,25 +25,60 @@ func (s *studyHarness) reviewContexts() []domain.ReviewContext {
 	return contexts
 }
 
-// seedReviewContext stores one ready Review context of a word directly, so the
-// card tests do not depend on preparation.
-func (s *studyHarness) seedReviewContext(progress domain.StudyProgress, sentence string, ordinal int64) domain.ReviewContext {
+// seedReviewContexts stores count ready Review contexts at the word's first
+// other real occurrences, so the card tests do not depend on preparation and
+// the contexts stay usable.
+func (s *studyHarness) seedReviewContexts(progress domain.StudyProgress, count int) []domain.ReviewContext {
 	s.t.Helper()
 	material, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, progress.MaterialID)
 	require.NoError(s.t, err)
-	require.NoError(s.t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
-		ProgressID: progress.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
-		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
-		SentenceOrdinal: ordinal, TokenOrdinal: 0,
-		Sentence: sentence, TargetWord: "Haus", Gloss: "a house", SentenceTranslation: "A translation.",
-		Form: domain.FluencyForm{Surface: "Haus", Features: "Case=Nom"}, RankingStep: 3,
-	}))
+	rows, err := s.store.Pool().Query(s.ctx, `
+		SELECT t.sentence_ordinal, t.token_ordinal, t.surface, cs.sentence_text
+		  FROM corpus_tokens t
+		  JOIN corpus_sentences cs ON cs.owner_id = t.owner_id AND cs.analysis_run_id = t.analysis_run_id
+		   AND cs.corpus_id = t.corpus_id AND cs.sentence_ordinal = t.sentence_ordinal
+		 WHERE t.owner_id = $1 AND t.analysis_run_id = $2 AND t.corpus_id = $3
+		   AND t.canonical_lemma = $4 AND t.upos = $5
+		   AND NOT (t.sentence_ordinal = $6 AND t.token_ordinal = $7)
+		 ORDER BY t.sentence_ordinal, t.token_ordinal LIMIT $8`,
+		s.owner.ID, material.AnalysisRunID, material.CorpusID, progress.CanonicalLemma, progress.UPOS, material.SentenceOrdinal, material.TokenOrdinal, count)
+	require.NoError(s.t, err)
+	defer rows.Close()
+	var contexts []domain.ReviewContext
+	for rows.Next() {
+		var ordinal, token int64
+		var surface, sentence string
+		require.NoError(s.t, rows.Scan(&ordinal, &token, &surface, &sentence))
+		require.NoError(s.t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
+			ProgressID: progress.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+			BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
+			SentenceOrdinal: ordinal, TokenOrdinal: token,
+			Sentence: sentence, TargetWord: surface, Gloss: "a house", SentenceTranslation: "A translation.",
+			Form: domain.FluencyForm{Surface: surface}, RankingStep: 3,
+		}))
+		contexts = append(contexts, s.reviewContextAtOrdinal(progress, ordinal, token))
+	}
+	require.NoError(s.t, rows.Err())
+	require.Len(s.t, contexts, count)
+	return contexts
+}
+
+// seedReviewContext stores one ready Review context at the word's first other
+// real occurrence.
+func (s *studyHarness) seedReviewContext(progress domain.StudyProgress) domain.ReviewContext {
+	s.t.Helper()
+	return s.seedReviewContexts(progress, 1)[0]
+}
+
+// reviewContextAtOrdinal returns one stored Review context of the word.
+func (s *studyHarness) reviewContextAtOrdinal(progress domain.StudyProgress, ordinal, token int64) domain.ReviewContext {
+	s.t.Helper()
 	for _, context := range s.reviewContexts() {
-		if context.ProgressID == progress.ID && context.SentenceOrdinal == ordinal {
+		if context.ProgressID == progress.ID && context.SentenceOrdinal == ordinal && context.TokenOrdinal == token {
 			return context
 		}
 	}
-	s.t.Fatalf("no review context at ordinal %d", ordinal)
+	s.t.Fatalf("no review context at sentence %d token %d", ordinal, token)
 	return domain.ReviewContext{}
 }
 
@@ -107,8 +143,8 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	word := s.matureHaus()
-	first := s.seedReviewContext(word, "Ein Haus steht am See.", 50)
-	second := s.seedReviewContext(word, "Das schoene Haus ist alt.", 51)
+	contexts := s.seedReviewContexts(word, 2)
+	first, second := contexts[0], contexts[1]
 
 	// The first Mature review uses the oldest ready context.
 	s.makeReviewDue(word.ID)
@@ -117,8 +153,11 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	require.NotNil(t, card.Context)
 	assert.Equal(t, first.ID, card.Context.ID)
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	assert.Contains(t, page, "steht am See.", "the card shows the context's sentence")
-	assert.Contains(t, page, `mark class="study-card__target">Haus`, "the context's target is marked")
+	marked := first.Sentence
+	if index := strings.Index(marked, first.TargetWord); index >= 0 {
+		marked = marked[:index] + `<mark class="study-card__target">` + first.TargetWord + `</mark>` + marked[index+len(first.TargetWord):]
+	}
+	assert.Contains(t, page, marked, "the card shows the context's sentence with its target marked")
 	assert.Contains(t, page, first.Gloss, "the card shows the context's own Gloss")
 	assert.Contains(t, page, "From <em lang=\"de\">Study reading</em>", "the answer names the source Book")
 
@@ -151,8 +190,8 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, card.Context, "with none ready the review uses the introducing sentence")
 	introduction := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	assert.NotContains(t, introduction, "steht am See.", "with none ready no seeded context is shown")
-	assert.NotContains(t, introduction, "Das schoene Haus", "with none ready no seeded context is shown")
+	assert.NotContains(t, introduction, first.Sentence, "with none ready no seeded context is shown")
+	assert.NotContains(t, introduction, second.Sentence, "with none ready no seeded context is shown")
 	assert.NotContains(t, introduction, "data-study-context-source", "an introducing card has no From line")
 
 	// The log records the kind and the context for the new reviews; the
@@ -173,7 +212,7 @@ func TestStudyMatureReviewGradingKeepsTheSchedule(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	word := s.matureHaus()
-	context := s.seedReviewContext(word, "Ein Haus steht am See.", 60)
+	context := s.seedReviewContext(word)
 	s.makeReviewDue(word.ID)
 	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
@@ -270,10 +309,11 @@ func (s *studyHarness) reviewContextAt(progress domain.StudyProgress, createdAt 
 		  JOIN corpus_sentences cs ON cs.owner_id = t.owner_id AND cs.analysis_run_id = t.analysis_run_id
 		   AND cs.corpus_id = t.corpus_id AND cs.sentence_ordinal = t.sentence_ordinal
 		 WHERE t.owner_id = $1 AND t.analysis_run_id = $2 AND t.corpus_id = $3
-		   AND t.canonical_lemma = $4 AND t.upos = $5 AND cs.sentence_text <> $6
+		   AND t.canonical_lemma = $4 AND t.upos = $5
+		   AND NOT (t.sentence_ordinal = $6 AND t.token_ordinal = $7)
 		 ORDER BY t.sentence_ordinal, t.token_ordinal LIMIT 1`,
 		s.owner.ID, material.AnalysisRunID, material.CorpusID,
-		progress.CanonicalLemma, progress.UPOS, material.Sentence).Scan(&ordinal, &token, &surface, &sentence))
+		progress.CanonicalLemma, progress.UPOS, material.SentenceOrdinal, material.TokenOrdinal).Scan(&ordinal, &token, &surface, &sentence))
 	require.NoError(s.t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
 		ProgressID: progress.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
 		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
@@ -297,16 +337,23 @@ func (s *studyHarness) reviewContextAt(progress domain.StudyProgress, createdAt 
 // reviewedContext returns the stored Review context with the given ID.
 func (s *studyHarness) reviewedContext(id string) domain.ReviewContext {
 	s.t.Helper()
-	for _, context := range s.reviewContexts() {
-		if context.ID == id {
-			return context
-		}
-	}
-	s.t.Fatalf("no review context %s", id)
-	return domain.ReviewContext{}
+	context, ok := s.contextByID(id)
+	require.True(s.t, ok, "no review context %s", id)
+	return context
 }
 
-func TestStudyAnalysisUpdateThatChangesAReviewContextsSentenceRetiresIt(t *testing.T) {
+// contextByID reports whether a Review context with the ID is still stored.
+func (s *studyHarness) contextByID(id string) (domain.ReviewContext, bool) {
+	s.t.Helper()
+	for _, context := range s.reviewContexts() {
+		if context.ID == id {
+			return context, true
+		}
+	}
+	return domain.ReviewContext{}, false
+}
+
+func TestStudyAnalysisUpdateThatChangesAReviewContextsSentenceRemovesIt(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
 	word := s.matureHaus()
@@ -322,12 +369,21 @@ func TestStudyAnalysisUpdateThatChangesAReviewContextsSentenceRetiresIt(t *testi
 	newRun := s.republish(s.material(word.MaterialID).BookID, "")
 	s.changeSentenceAt(newRun, context.SentenceOrdinal+10, wholeSentence)
 
-	retired := s.reviewedContext(context.ID)
-	assert.True(t, retired.Stale, "a changed sentence is no longer used")
-	assert.False(t, retired.Used, "an unused context is not marked used")
+	_, stored := s.contextByID(context.ID)
+	assert.False(t, stored, "a changed sentence is removed, freeing its occurrence")
 	card, err = s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
 	assert.Nil(t, card.Context, "the next Mature review does not use the changed sentence")
+
+	// The freed occurrence can be assessed again: the unique occurrence index
+	// no longer has a row for it.
+	require.NoError(t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
+		ProgressID: word.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		BookID: context.BookID, AnalysisRunID: context.AnalysisRunID, CorpusID: context.CorpusID,
+		SentenceOrdinal: context.SentenceOrdinal, TokenOrdinal: context.TokenOrdinal,
+		Sentence: context.Sentence, TargetWord: context.TargetWord, Gloss: "a house", SentenceTranslation: "A translation.",
+		Form: context.Form, RankingStep: 3,
+	}), "the removed occurrence is assessable again")
 
 	// The freed slot is prepared: opening Today replaces it with another
 	// sentence, with no provider call on the page.
@@ -379,14 +435,10 @@ func TestStudyMeaningChangeRetiresUnusedReviewContexts(t *testing.T) {
 	require.NotZero(t, refreshed.MeaningRefreshedAt)
 	require.NotEqual(t, original.Gloss, refreshed.LearnedMeaning)
 
-	retired := s.reviewedContext(context.ID)
-	assert.True(t, retired.Stale, "a context judged against the earlier meaning is not used")
-	assert.False(t, retired.Used)
-	s.makeReviewDue(word.ID)
-	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
-	require.NoError(t, err)
-	assert.Nil(t, card.Context, "the next Mature review does not use the earlier meaning's context")
+	_, stored := s.contextByID(context.ID)
+	assert.False(t, stored, "a context judged against the earlier meaning is removed, freeing its occurrence")
 
+	s.makeReviewDue(word.ID)
 	// A new candidate is checked against the meaning now in force. It may be
 	// copied from a Fluency context (which Fluency judged against that meaning),
 	// so no provider call is then needed.
@@ -421,13 +473,79 @@ func TestStudyCorrectedReintroductionRetiresUnusedReviewContexts(t *testing.T) {
 		s.owner.ID, "a corrected house", s.clock.Now().Add(time.Minute), word.ID)
 	require.NoError(t, err)
 
-	retired := s.reviewedContext(context.ID)
-	assert.True(t, retired.Stale, "a corrected re-introduction retires a context judged against the earlier meaning")
+	_, stored := s.contextByID(context.ID)
+	assert.False(t, stored, "a corrected re-introduction removes a context judged against the earlier meaning")
 	assert.True(t, s.word("haus").Corrected())
+	require.NoError(t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
+		ProgressID: word.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		BookID: context.BookID, AnalysisRunID: context.AnalysisRunID, CorpusID: context.CorpusID,
+		SentenceOrdinal: context.SentenceOrdinal, TokenOrdinal: context.TokenOrdinal,
+		Sentence: context.Sentence, TargetWord: context.TargetWord, Gloss: "a corrected house", SentenceTranslation: "A translation.",
+		Form: context.Form, RankingStep: 3,
+	}), "the occurrence is assessable again after the correction")
+}
+
+func TestStudyReviewContextOfABookThatLeftReadingIsNotShown(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	word := s.matureHaus()
+	context := s.reviewContextAt(word, s.clock.Now().Add(-time.Minute))
+	require.NoError(t, s.store.RemoveBookFromMyBooks(s.ctx, s.owner.ID, context.BookID))
+
+	stored := s.reviewedContext(context.ID)
+	assert.True(t, stored.Stale, "the context is kept but stale while its Book is out of Reading")
+	assert.False(t, stored.Used)
+	s.makeReviewDue(word.ID)
+	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	assert.Nil(t, card.Context, "a Book that left Reading supplies no Review context")
+}
+
+func TestStudyReviewContextWhoseTokenTheCurrentAnalysisNoLongerHoldsIsRemoved(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	word := s.matureHaus()
+	context := s.reviewContextAt(word, s.clock.Now().Add(-time.Minute))
+	_, err := s.store.Pool().Exec(s.ctx, `DELETE FROM corpus_tokens
+		 WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 AND sentence_ordinal=$4 AND token_ordinal=$5`,
+		s.owner.ID, context.AnalysisRunID, context.CorpusID, context.SentenceOrdinal, context.TokenOrdinal)
+	require.NoError(t, err)
+
+	_, stored := s.contextByID(context.ID)
+	assert.False(t, stored, "a token the current analysis does not hold makes the context stale, so it is removed")
 	s.makeReviewDue(word.ID)
 	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
 	assert.Nil(t, card.Context)
+}
+
+func TestStudyMatureReviewSkipsAContextInAStartedBooksUnreadPart(t *testing.T) {
+	t.Parallel()
+	s := newReviewContextHarness(t)
+	word := s.matureHaus()
+	material := s.material(word.MaterialID)
+	detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, material.BookID)
+	require.NoError(t, err)
+	book := detail.Book
+	s.makeReviewDue(word.ID)
+
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	s.waitForReviewContextPreparation()
+	contexts := s.reviewContexts()
+	require.NotEmpty(t, contexts)
+	context := contexts[0]
+	require.Equal(t, book.ID, context.BookID, "the unstarted Book supplied the context")
+
+	// The Book was To Read at preparation; the learner now starts it with the
+	// context's sentence still ahead.
+	s.markStarted(t, book)
+	s.anchorReadingPosition(t, book, context.SentenceOrdinal)
+
+	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	assert.Nil(t, card.Context, "a context from the unread part is not shown at review time")
+	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	assert.NotContains(t, page, context.Sentence, "the unread sentence never reaches the card")
 }
 
 func TestStudyUsedReviewContextStaysAsHistoryAcrossAnAnalysisUpdate(t *testing.T) {
@@ -465,13 +583,13 @@ func TestStudyLearningReviewKeepsTheIntroducingSentence(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
 	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
-	s.seedReviewContext(card.Progress, "Ein Haus steht am See.", 70)
+	context := s.seedReviewContext(card.Progress)
 
 	card, err = s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
 	assert.Nil(t, card.Context, "a learning review keeps the introducing sentence")
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	assert.NotContains(t, page, "steht am See.", "a learning review keeps the introducing sentence")
+	assert.NotContains(t, page, context.Sentence, "a learning review keeps the introducing sentence")
 	assert.NotContains(t, page, "data-study-context-source")
 }
 
