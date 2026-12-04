@@ -1,6 +1,6 @@
 # ADR 0141: Boosts order new words; the Current reading is a focus
 
-Status: **Accepted; implemented (#2969); amended by ADR 0146 (Boost completion), ADR 0153 (Current reading can be removed)** · Date: 2026-11-28 · Author: Justin + OpenCode
+Status: **Superseded by [ADR 0156](0156-reading-driven-new-words.md) for new-word ordering and sentence choice; implemented (#2969); amended by ADR 0146 (Boost completion), ADR 0153 (Current reading can be removed)** · Date: 2026-11-28 · Author: Justin + OpenCode
 
 Decided in [#2842](https://github.com/justin-hayes/mouseion/issues/2842).
 Amends [ADR 0078](0078-book-dispositions-and-current-reading.md),
@@ -69,3 +69,13 @@ now rather than on a choice the learner made about the words.
 [ADR 0153](0153-book-reading-state-is-a-projection.md) retires decision 7's rule
 that the Current reading cannot be removed. Remove applies to it too; the next
 most recently read Started Book becomes the language's Current reading, if any.
+
+## Superseded by ADR 0156 (2026-12-04)
+
+[ADR 0156](0156-reading-driven-new-words.md) supersedes decisions 1 and 2: the
+Current reading orders new words again, and a Boost is no longer the only way a
+Book's words come first. Reading position, Upcoming text, Lookups and Encounters
+order new words in tiers, with Boost items still leading until Spec B retires
+Boosts. Decision 3's sentence preference is narrowed by ADR 0156's no-spoiler
+rule: a sentence from the unread part of a Started Book is never chosen. The
+rest of this record stands.
