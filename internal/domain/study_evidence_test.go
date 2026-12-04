@@ -43,28 +43,32 @@ func TestStudyEvidenceStateAtTheMoment(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, tc.history.At(tc.at, "Haus").State)
+			assert.Equal(t, tc.want, tc.history.StateAt(tc.at))
 		})
 	}
 }
 
 func TestStudyEvidenceFormShownBeforeTheMoment(t *testing.T) {
 	t.Parallel()
-	history := StudyEvidenceHistory{Forms: []StudyEvidenceForm{
+	haus := WordItem("de", "haus", "NOUN", "")
+	buch := WordItem("de", "buch", "NOUN", "")
+	evidence := StudyEvidenceFacts{Forms: []StudyEvidenceForm{
 		{Surface: "Haus", ShownAt: evidenceDay(20)},
 		{Surface: "Bücher", ShownAt: evidenceDay(22)},
 	}}
 
-	assert.True(t, history.At(evidenceDay(21), "haus").FormShown, "forms compare case-folded")
-	assert.True(t, history.At(evidenceDay(21), " HAUS ").FormShown)
-	assert.False(t, history.At(evidenceDay(19), "haus").FormShown, "a form shown after the event does not count")
-	assert.True(t, history.At(evidenceDay(22), "Bücher").FormShown, "a form shown at the moment counts")
-	assert.True(t, history.At(evidenceDay(23), "Bücher").FormShown)
-	assert.False(t, history.At(evidenceDay(21), "Hund").FormShown)
-	assert.False(t, history.At(evidenceDay(21), "").FormShown, "an event without a written form is not a shown form")
+	assert.True(t, evidence.At(haus, evidenceDay(21), "haus").FormShown, "forms compare case-folded")
+	assert.True(t, evidence.At(haus, evidenceDay(21), " HAUS ").FormShown)
+	assert.False(t, evidence.At(haus, evidenceDay(19), "haus").FormShown, "a form shown after the event does not count")
+	assert.True(t, evidence.At(haus, evidenceDay(22), "Bücher").FormShown, "a form shown at the moment counts")
+	assert.True(t, evidence.At(haus, evidenceDay(23), "Bücher").FormShown)
+	assert.False(t, evidence.At(haus, evidenceDay(21), "Hund").FormShown)
+	assert.False(t, evidence.At(haus, evidenceDay(21), "").FormShown, "an event without a written form is not a shown form")
+	assert.True(t, evidence.At(buch, evidenceDay(21), "Haus").FormShown,
+		"the shown set is the language's, whatever word displayed the form")
 }
 
-func TestStudyEvidenceTalliesEachEventInItsStateAtTheMoment(t *testing.T) {
+func TestStudyEvidenceTalliesEachEventInItsRowAtTheMoment(t *testing.T) {
 	t.Parallel()
 	haus := WordItem("de", "haus", "NOUN", "")
 	buch := WordItem("de", "buch", "NOUN", "")
@@ -73,20 +77,39 @@ func TestStudyEvidenceTalliesEachEventInItsStateAtTheMoment(t *testing.T) {
 			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(19), Surface: "Haus"},
 			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(19), Surface: "Haus"},
 			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(22), Surface: "Haus"},
+			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(22), Surface: " Haus "},
+			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(22), Surface: "Hause"},
+			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(22)},
 			{Identity: buch, Kind: StudyEvidenceLookup, At: evidenceDay(20), Surface: "Buch"},
 		},
 		Histories: map[StudyItem]StudyEvidenceHistory{
 			haus: {AlreadyKnown: []StudyEvidenceAlreadyKnown{{At: evidenceDay(20)}}},
 			buch: {Reviews: []StudyEvidenceReview{evidenceReview(evidenceDay(20), 5)}},
 		},
+		Forms: []StudyEvidenceForm{{Surface: "haus", ShownAt: evidenceDay(20)}},
 	}
 
 	assert.True(t, evidence.HasData())
-	assert.Equal(t, map[StudyEvidenceState]StudyEvidenceTally{
-		StudyEvidenceNotInStudy: {Encounters: 1, Lookups: 1},
-		StudyEvidenceInStudy:    {Lookups: 1},
-		StudyEvidenceMature:     {Encounters: 1},
-	}, evidence.Tallies())
+	got := evidence.Tallies()
+	assert.Equal(t, map[StudyEvidenceRow]StudyEvidenceTally{
+		StudyEvidenceRowNotInStudy:     {Encounters: 1, Lookups: 1},
+		StudyEvidenceRowInStudy:        {Lookups: 1},
+		StudyEvidenceRowMatureShown:    {Encounters: 1, Lookups: 1},
+		StudyEvidenceRowMatureNotShown: {Encounters: 2},
+	}, got)
+	assert.Equal(t, int64(3), got[StudyEvidenceRowMatureShown].Encounters+got[StudyEvidenceRowMatureNotShown].Encounters,
+		"the two Mature rows sum to the former Mature row")
+	assert.Equal(t, int64(1), got[StudyEvidenceRowMatureShown].Lookups+got[StudyEvidenceRowMatureNotShown].Lookups)
+}
+
+func TestStudyEvidenceRowsListTheTableInItsOrder(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, []StudyEvidenceRow{
+		StudyEvidenceRowNotInStudy,
+		StudyEvidenceRowInStudy,
+		StudyEvidenceRowMatureShown,
+		StudyEvidenceRowMatureNotShown,
+	}, StudyEvidenceRows())
 }
 
 func TestStudyEvidenceWithoutEventsHasNoData(t *testing.T) {
