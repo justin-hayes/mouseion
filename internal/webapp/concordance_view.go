@@ -8,8 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/a-h/templ"
-	"golang.org/x/text/language"
-	"golang.org/x/text/language/display"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -20,13 +18,7 @@ func corpusSubtitle(studyLanguage string) string {
 	if studyLanguage == "" {
 		return ""
 	}
-	name := studyLanguage
-	if tag, err := language.Parse(studyLanguage); err == nil {
-		if english := display.English.Tags().Name(tag); english != "" {
-			name = english
-		}
-	}
-	return "See every place a word appears in your " + name + " books."
+	return "See every place a word appears in your " + englishLanguageName(studyLanguage) + " books."
 }
 
 // concordanceHeading is the applied lookup named in parts: the words that

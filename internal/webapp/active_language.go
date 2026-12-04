@@ -224,12 +224,7 @@ func activeStudyLanguageForContext(ctx context.Context) (language, label string)
 		return "", ""
 	}
 	language = view.pageLanguage()
-	for _, option := range view.Options {
-		if option.Language == language {
-			return language, option.DisplayName
-		}
-	}
-	return language, language
+	return language, englishLanguageName(language)
 }
 
 // showStudyLanguagePicker reports whether the shell shows the picker: only on a
