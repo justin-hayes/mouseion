@@ -4,11 +4,13 @@
 
 -- name: ListStudyEvidenceReviews :many
 -- Every graded review of the learner's words in the study language, with the
--- word's identity, the scheduling state it left and the target surface of the
--- material that displayed it. Superseded material is included: it is kept for
--- exactly this history.
+-- word's identity, the grade, the scheduling state either side and the context
+-- the card showed, and the target surface of the material that displayed it.
+-- Superseded material is included: it is kept for exactly this history.
 SELECT p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator,
-       l.reviewed_at, l.state_after,
+       l.reviewed_at, l.grade, l.state_before, l.state_after,
+       COALESCE(l.context_kind, '')::text AS context_kind,
+       COALESCE(l.review_context_id::text, '')::text AS review_context_id,
        COALESCE(m.target_word, '')::text AS target_word
   FROM study_review_log l
   JOIN study_progress p ON p.owner_id = l.owner_id AND p.id = l.progress_id

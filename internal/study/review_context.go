@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -62,7 +63,15 @@ func (s *Service) EnqueueReviewContextPreparation(ctx context.Context, owner, la
 	if err != nil {
 		return err
 	}
-	for _, word := range domain.ReviewContextsNeeded(progress, contexts, s.now()) {
+	scans, err := s.store.ListStudyReviewContextScans(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	corpusChangedAt, err := s.store.StudyCorpusChangedAt(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	for _, word := range domain.ReviewContextsNeeded(progress, contexts, scans, corpusChangedAt, s.now()) {
 		if err := s.enqueueReviewContextWord(ctx, owner, word.ID); err != nil {
 			return err
 		}
@@ -85,20 +94,29 @@ func (s *Service) enqueueReviewContextWord(ctx context.Context, owner, progressI
 	return tx.Commit(ctx)
 }
 
-// ReviewContextStore is what the Review-context worker needs from the store.
-type ReviewContextStore interface {
-	GetStudyProgress(ctx context.Context, owner, id string) (domain.StudyProgress, error)
-	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
-	ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error)
-	sentenceReader
-	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
-	RecordStudyReviewContext(ctx context.Context, owner string, record domain.ReviewContextRecord) error
+// reviewContextFormStore is the form read the Review-context ranking needs: the
+// forms met in reading and the forms Study has shown.
+type reviewContextFormStore interface {
 	// IdentityEncounterForms names the forms the learner met in reading and when
 	// each was last met, so the ranking prefers one Study has not shown.
 	IdentityEncounterForms(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.ReviewContextFormTimes, error)
 	// StudyEvidenceForms is every form Study has shown the learner in the
 	// language, so Review-context preparation and the evidence page agree.
 	StudyEvidenceForms(ctx context.Context, owner, language string) (domain.StudyEvidenceForms, error)
+}
+
+// ReviewContextStore is what the Review-context worker needs from the store.
+type ReviewContextStore interface {
+	GetStudyProgress(ctx context.Context, owner, id string) (domain.StudyProgress, error)
+	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
+	ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error)
+	sentenceReader
+	reviewContextFormStore
+	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
+	RecordStudyReviewContext(ctx context.Context, owner string, record domain.ReviewContextRecord) error
+	// RecordStudyReviewContextExhausted records that a scan begun at scannedAt
+	// found no unassessed candidate for the word (#3289).
+	RecordStudyReviewContextExhausted(ctx context.Context, owner, progressID string, scannedAt time.Time) error
 	// StudyBookInCorpus reports whether the Book is still an active member of
 	// My Books, so a removed Book never supplies a Review context.
 	StudyBookInCorpus(ctx context.Context, owner, book string) (bool, error)
@@ -145,6 +163,9 @@ func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareRe
 	if job == nil || w.Store == nil || w.Enricher == nil || w.MaySend == nil {
 		return errors.New("study: review context worker is not configured")
 	}
+	// The scan is dated by its start: a Corpus change made while it ran is
+	// later than the record, so the word is scanned again.
+	scannedAt := time.Now()
 	owner := job.Args.OwnerID
 	word, err := w.Store.GetStudyProgress(ctx, owner, job.Args.ProgressID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -172,14 +193,20 @@ func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareRe
 		// One context ahead is enough.
 		return nil
 	}
+	ranked, complete, err := w.rankedCandidates(ctx, owner, word, assessed)
+	if err != nil {
+		return err
+	}
+	// A read the page cap stopped may have left occurrences unread, so it is
+	// not exhausted. That nothing is left to ask does not depend on a provider
+	// assessment, so it is recorded either way.
+	if len(ranked) == 0 && complete {
+		return w.Store.RecordStudyReviewContextExhausted(ctx, owner, word.ID, scannedAt)
+	}
 	if err := w.MaySend(word.Language); err != nil {
 		// Nothing is sent. The job ends instead of waiting: opening Today
 		// enqueues it again once the assessment is recorded.
 		return nil //nolint:nilerr // an unrecorded assessment is not a failure: nothing is sent
-	}
-	ranked, err := w.rankedCandidates(ctx, owner, word, assessed)
-	if err != nil {
-		return err
 	}
 	return w.askAbout(ctx, owner, word, ranked)
 }
@@ -267,30 +294,31 @@ func (w *ReviewContextWorker) record(ctx context.Context, owner string, word dom
 // rankedCandidates reads the word's other occurrences across the library, keeps
 // those the sentence-quality gate accepts and that were not assessed, and orders
 // them by the Review-context steps: a form met in reading that Study has not
-// shown, latest Encounter first, then any other form, then another sentence of
-// the introducing form.
-func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool) ([]reviewContextChoice, error) {
+// shown, the sentence of its latest Encounter first, then any other form, then
+// another sentence of the introducing form. complete reports whether the read
+// reached the end of the concordance.
+func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool) ([]reviewContextChoice, bool, error) {
 	material, err := w.Store.GetStudyMaterial(ctx, owner, word.MaterialID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	introduced := w.introducedForm(ctx, owner, word)
 	retired, err := w.Store.ListRetiredStudyOccurrences(ctx, owner, word.ID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	choices, err := w.otherOccurrences(ctx, owner, word, material, assessed, retired, w.Idioms.reader(word.Language))
+	choices, complete, err := w.otherOccurrences(ctx, owner, word, material, assessed, retired, w.Idioms.reader(word.Language))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	lookup := encounterIdentityOf(word.StudyItem)
 	met, err := w.Store.IdentityEncounterForms(ctx, owner, []domain.LookupIdentity{lookup})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	shownForms, err := w.Store.StudyEvidenceForms(ctx, owner, word.Language)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	shown := domain.ReviewContextFormTimes(shownForms[word.StudyItem])
 	byKey := make(map[string]sentenceChoice, len(choices))
@@ -312,27 +340,26 @@ func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string
 			step:           domain.ReviewContextRankingStep(introduced, candidate.Form, met[lookup], shown),
 		})
 	}
-	return ordered, nil
+	return ordered, complete, nil
 }
 
 // otherOccurrences reads the word's concordance page by page and keeps the
 // occurrences the sentence-quality gate accepts, leaving out the occurrences
 // already assessed and the word's own introducing sentence, wherever else the
 // library repeats that text.
-func (w *ReviewContextWorker) otherOccurrences(ctx context.Context, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader) ([]sentenceChoice, error) {
+func (w *ReviewContextWorker) otherOccurrences(ctx context.Context, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader) (kept []sentenceChoice, complete bool, err error) {
 	introducing := strings.TrimSpace(material.Sentence)
-	var kept []sentenceChoice
 	for page := 1; page <= maxReviewContextPages; page++ {
 		result, err := w.Store.ListVocabularyConcordance(ctx, owner, word.Language, domain.ConcordanceLookup{
 			Language: word.Language, Term: word.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
 			UPOS: word.UPOS, Priority: domain.ConcordancePriorityNone, Page: page,
 		})
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		choices, _, err := scoreOccurrences(ctx, w.Store, owner, word.StudyItem, result.Occurrences, retired, reader, unreadParts{})
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		for _, choice := range choices {
 			occurrence := choice.occurrence
@@ -341,10 +368,11 @@ func (w *ReviewContextWorker) otherOccurrences(ctx context.Context, owner string
 			}
 		}
 		if !result.HasNext {
-			return kept, nil
+			return kept, true, nil
 		}
 	}
-	return kept, nil
+	// The page cap stopped the read: occurrences may remain beyond it.
+	return kept, false, nil
 }
 
 // introducedForm is the form the word took in its introducing sentence. It is

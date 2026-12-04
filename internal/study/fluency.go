@@ -385,6 +385,13 @@ func (w *FluencyWorker) rankedCandidates(ctx context.Context, owner string, word
 	if err != nil {
 		return nil, false, err
 	}
+	return rankSentenceChoices(introduced, choices), complete, nil
+}
+
+// rankSentenceChoices orders a word's candidate occurrences by the same steps
+// Fluency's form ranking uses: a different form first, then another sentence of
+// a form already chosen.
+func rankSentenceChoices(introduced domain.FluencyForm, choices []sentenceChoice) []sentenceChoice {
 	byKey := make(map[string]sentenceChoice, len(choices))
 	candidates := make([]domain.FluencyCandidate, 0, len(choices))
 	for _, choice := range choices {
@@ -396,11 +403,11 @@ func (w *FluencyWorker) rankedCandidates(ctx context.Context, owner string, word
 		})
 	}
 	ranked := domain.RankFluencyCandidates(introduced, candidates)
-	ordered = make([]sentenceChoice, 0, len(ranked))
+	ordered := make([]sentenceChoice, 0, len(ranked))
 	for _, candidate := range ranked {
 		ordered = append(ordered, byKey[candidate.Key])
 	}
-	return ordered, complete, nil
+	return ordered
 }
 
 // otherOccurrences reads the word's concordance page by page and keeps the
