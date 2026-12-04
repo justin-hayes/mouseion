@@ -208,11 +208,12 @@ type studyCardView struct {
 }
 
 // newWordReason is why Study offered a new word before the answer: the word is
-// coming up repeatedly in a Book's upcoming text, or was looked up repeatedly
-// in the language.
+// coming up repeatedly in a Book's upcoming text, was looked up repeatedly in
+// the language, or both in the Current reading.
 type newWordReason struct {
-	// Count is the upcoming count that placed the word in tier 2; LookupCount
-	// is the resolved Lookup count that placed it in tier 4. Exactly one is set.
+	// Count is the upcoming count that placed the word in tier 1, tier 2 or
+	// tier 3; LookupCount is the resolved Lookup count that placed it in tier 1
+	// or tier 4. At least one is set, and a tier-1 reason sets both.
 	Count       int
 	LookupCount int
 	BookTitle   string
@@ -516,7 +517,8 @@ func (h *Handler) loadStudyCard(r *http.Request, owner string, card domain.Study
 
 // loadNewWordReason says why Study offered a new word, from current evidence and
 // stored nowhere (spec #3261). It is shown on an introduction for a reading tier
-// only: a Boost item and today's frequency-order word show none.
+// only: a Boost item and today's frequency-order word show none. Tier 1 combines
+// the Current reading's upcoming count with the language-wide Lookup count.
 func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string, progress domain.StudyProgress, card *studyCardView) error {
 	if progress.IsIdiom() {
 		return nil
@@ -526,7 +528,9 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 		return err
 	}
 	placement := domain.StudyPlacementOf(progress.StudyItem, signals)
-	if placement.Tier != domain.StudyTierUpcomingCurrent && placement.Tier != domain.StudyTierUpcomingOther && placement.Tier != domain.StudyTierLookedUp {
+	switch placement.Tier {
+	case domain.StudyTierUpcomingLookedUp, domain.StudyTierUpcomingCurrent, domain.StudyTierUpcomingOther, domain.StudyTierLookedUp:
+	default:
 		return nil
 	}
 	boosted, err := h.services.Store.Study.StudyBoostItems(ctx, owner, language)
@@ -553,7 +557,12 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 	if bookLanguage == "" {
 		bookLanguage = language
 	}
-	card.Reason = &newWordReason{Count: placement.UpcomingCount, BookTitle: myBookDisplayTitle(detail), Language: bookLanguage}
+	card.Reason = &newWordReason{
+		Count:       placement.UpcomingCount,
+		LookupCount: placement.LookupCount,
+		BookTitle:   myBookDisplayTitle(detail),
+		Language:    bookLanguage,
+	}
 	return nil
 }
 

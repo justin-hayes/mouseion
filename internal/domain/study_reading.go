@@ -19,13 +19,15 @@ const LookupMinCount = 2
 
 // StudyTier is where the New-word stream placed an item (spec #3261). Boosts
 // lead until Spec B retires them; the reading tiers follow in order, and tier 5
-// is today's frequency order. A later ticket fills the gap: tier 1 is an
-// upcoming word looked up in the Current reading.
+// is today's frequency order.
 type StudyTier int
 
 const (
 	// StudyTierBoost is an item an active Boost placed.
 	StudyTierBoost StudyTier = 0
+	// StudyTierUpcomingLookedUp is tier 1: upcoming in the Current reading and
+	// looked up at least once in any Book of the language.
+	StudyTierUpcomingLookedUp StudyTier = 1
 	// StudyTierUpcomingCurrent is tier 2: upcoming at least UpcomingMinCount
 	// times in the Current reading.
 	StudyTierUpcomingCurrent StudyTier = 2
@@ -45,7 +47,8 @@ type StudyPlacement struct {
 	Tier StudyTier
 	// UpcomingCount is the item's count in the upcoming text that placed it.
 	UpcomingCount int
-	// LookupCount is the item's resolved Lookup count that placed it in tier 4.
+	// LookupCount is the item's resolved Lookup count that placed it in tier 1
+	// or tier 4.
 	LookupCount int
 	// BookID is the Book whose upcoming text placed it; empty for a Boost, a
 	// Lookup or a frequency placement.
@@ -97,8 +100,7 @@ type StudyBookUpcoming struct {
 
 // StudyReadingSignals are the reading facts that place new words in tiers. They
 // are read from the store and order the stream without reading any stored state
-// here. A later ticket adds tier 1, an upcoming word looked up in the Current
-// reading.
+// here.
 type StudyReadingSignals struct {
 	// CurrentBookID is the Current reading in the Study language, empty when
 	// there is none or it is in another language.
@@ -119,20 +121,31 @@ type StudyReadingSignals struct {
 	Unread []StudyUnreadPart
 }
 
-// StudyPlacementOf is where the signals place one item: tier 2 when a word comes
-// up at least UpcomingMinCount times in the Current reading, tier 3 when it does
-// in another Started Book of the language, then tier 4 when it was looked up at
-// least LookupMinCount times in the language, otherwise today's frequency tier.
-// A word in an earlier tier stays there. A Boost and tier 5 placement both show
-// no New-word reason; the caller tells a Boost's place from the stream's Boost
-// list.
+// StudyPlacementOf is where the signals place one item: tier 1 when a word comes
+// up in the Current reading and was looked up at least once in the language,
+// tier 2 when it comes up at least UpcomingMinCount times there, tier 3 when it
+// does in another Started Book of the language, then tier 4 when it was looked up
+// at least LookupMinCount times in the language, otherwise today's frequency
+// tier. A word in an earlier tier stays there. A Boost and tier 5 placement both
+// show no New-word reason; the caller tells a Boost's place from the stream's
+// Boost list.
 func StudyPlacementOf(item StudyItem, signals StudyReadingSignals) StudyPlacement {
 	if item.IsIdiom() {
 		return StudyPlacement{Tier: StudyTierFrequency}
 	}
 	if signals.CurrentBookID != "" {
-		if count := signals.UpcomingCurrent[item]; count >= UpcomingMinCount {
-			return StudyPlacement{Tier: StudyTierUpcomingCurrent, UpcomingCount: count, BookID: signals.CurrentBookID}
+		upcoming := signals.UpcomingCurrent[item]
+		lookups := signals.LookupCounts[item]
+		if upcoming > 0 && lookups > 0 {
+			return StudyPlacement{
+				Tier:          StudyTierUpcomingLookedUp,
+				UpcomingCount: upcoming,
+				LookupCount:   lookups,
+				BookID:        signals.CurrentBookID,
+			}
+		}
+		if upcoming >= UpcomingMinCount {
+			return StudyPlacement{Tier: StudyTierUpcomingCurrent, UpcomingCount: upcoming, BookID: signals.CurrentBookID}
 		}
 	}
 	if placement, ok := upcomingOtherPlacement(item, signals.CurrentBookID, signals.UpcomingOther); ok {
