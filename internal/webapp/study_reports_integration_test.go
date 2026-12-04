@@ -285,7 +285,7 @@ func TestStudyWrongWordOnAReviewContextHoldsTheWordAndPreviewsItsOccurrence(t *t
 	s.introduceAllGotIt()
 	word := s.makeMature("haus", 30)
 	material := s.material(word.MaterialID)
-	context := s.seedReviewContextAt(word, otherOccurrences(material.SentenceOrdinal, 3)[0])
+	context := s.seedReviewContextAt(word, otherOccurrences(material.SentenceOrdinal)[0])
 	s.makeReviewDue(word.ID)
 	word = s.progressByID(word.ID)
 	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
@@ -316,7 +316,9 @@ func TestStudyWrongWordOnAReviewContextHoldsTheWordAndPreviewsItsOccurrence(t *t
 	assert.Contains(t, opened, context.Sentence)
 	assert.Contains(t, opened, "<strong>Observed form:</strong> "+context.TargetWord)
 
-	// Repairing that occurrence releases the held word as on any card.
+	// Repairing that occurrence releases the held word as on any card, which
+	// re-introduces it from new material (ADR 0135 §2, ADR 0157 §12).
 	s.remediate(report.ID, "correct", "hof")
 	s.requireReleased(report.ID, word, domain.StudyReportEndCorrected)
+	assert.True(t, s.progressByID(word.ID).Reintroducing, "the repaired word is re-introduced as on any card")
 }

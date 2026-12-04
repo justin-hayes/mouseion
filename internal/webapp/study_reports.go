@@ -200,9 +200,7 @@ type studyReportedView struct {
 	ReportID string
 	// ReviewContext is true when the reported sentence was a Review context
 	// rather than the word's Study material: nothing is re-introduced, and the
-	// next Mature review uses another context (ADR 0157 §12). An Unsuitable-
-	// context report of the material records what Undo restores; a Review-
-	// context report records nothing, which tells the two apart.
+	// next Mature review uses another context (ADR 0157 §12).
 	ReviewContext bool
 }
 
@@ -239,6 +237,44 @@ func (h *Handler) loadReportedCard(r *http.Request, owner string, view *studyPag
 	if report.IsIdiom() {
 		face.markIdiom(report.Sentence, idiomForms(report.TargetWord), report.SentenceTranslation, nil)
 	}
-	view.Reported = &studyReportedView{cardFace: face, ReportID: report.ID, ReviewContext: report.PreviousMaterialID == ""}
+	reviewContext, err := h.reportOnReviewContext(r.Context(), owner, report)
+	if err != nil {
+		return err
+	}
+	view.Reported = &studyReportedView{cardFace: face, ReportID: report.ID, ReviewContext: reviewContext}
 	return nil
+}
+
+// reportOnReviewContext reports whether the report's sentence was a Review
+// context rather than the word's Study material. The two occurrences are
+// compared in the Book's current analysis, so a relocated sentence is still the
+// same one.
+func (h *Handler) reportOnReviewContext(ctx context.Context, owner string, report domain.StudyReport) (bool, error) {
+	material, err := h.services.Store.Study.GetStudyMaterial(ctx, owner, report.MaterialID)
+	if err != nil {
+		return false, err
+	}
+	materialSource, err := h.locatedStudyOccurrence(ctx, owner, material.Source())
+	if err != nil {
+		return false, err
+	}
+	reportedSource, err := h.locatedStudyOccurrence(ctx, owner, report.Source)
+	if err != nil {
+		return false, err
+	}
+	return materialSource != reportedSource, nil
+}
+
+// locatedStudyOccurrence completes an occurrence with the locator that finds it
+// in the Book's current analysis, or returns it unchanged when the token is
+// gone.
+func (h *Handler) locatedStudyOccurrence(ctx context.Context, owner string, ref domain.StudyOccurrenceRef) (domain.StudyOccurrenceRef, error) {
+	located, err := h.services.Store.Study.StudyOccurrenceLocator(ctx, owner, ref)
+	if errors.Is(err, domain.ErrNotFound) {
+		return ref, nil
+	}
+	if err != nil {
+		return domain.StudyOccurrenceRef{}, err
+	}
+	return located, nil
 }

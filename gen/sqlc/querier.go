@@ -1054,9 +1054,9 @@ type Querier interface {
 	// review used, and a context is used exactly when the log references it.
 	// The owner's contexts in the study language (or of one word when progress is
 	// not empty), oldest first. used is true once a graded review has shown the
-	// context; such a context is never shown again. retired is true when an
-	// Unsuitable-context report retired the context's sentence for the word; such a
-	// context is never shown or counted as ready again.
+	// context; such a context is never shown again. Retirement by an
+	// Unsuitable-context report is read with the word's reports, in every run the
+	// sentence is known in.
 	ListStudyReviewContexts(ctx context.Context, arg ListStudyReviewContextsParams) ([]ListStudyReviewContextsRow, error)
 	ListStudyReviewLog(ctx context.Context, arg ListStudyReviewLogParams) ([]StudyReviewLog, error)
 	// The Lemma corrections and Occurrence exclusions on the tokens of the given

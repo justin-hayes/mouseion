@@ -120,7 +120,7 @@ func TestStudyDiscardingAWordOnAReviewContextCardHoldsItAsUsual(t *testing.T) {
 	s.introduceAllGotIt()
 	word := s.makeMature("haus", 30)
 	material := s.material(word.MaterialID)
-	context := s.seedReviewContextAt(word, otherOccurrences(material.SentenceOrdinal, 3)[0])
+	context := s.seedReviewContextAt(word, otherOccurrences(material.SentenceOrdinal)[0])
 	s.makeReviewDue(word.ID)
 	word = s.progressByID(word.ID)
 	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
