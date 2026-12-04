@@ -389,6 +389,197 @@ under the source's dual CC BY-SA 4.0 / GFDL terms. Preserve the generated
 metadata and attribution when shipping or sharing it; derived dictionary data
 remains subject to the share-alike requirements.
 
+## Upgrading from v1
+
+A v1.0.0 Docker Compose deployment upgrades to v2 in one pass, but not by
+pulling and restarting. Two things need the operator: PostgreSQL moves from
+major version 17 to 19, which needs a dump and restore, and the release's
+migrations delete and drop data that v1 kept, so there is no way back except
+the backup taken first. Read the whole section before starting.
+
+### What changes
+
+- **PostgreSQL 19 and a new volume layout.** `db` runs `postgres:19` and mounts
+  the `db-data` volume at `/var/lib/postgresql`, where PostgreSQL 18 and later
+  keep each cluster in a major-version subdirectory. The v1 cluster lies at the
+  root of that volume, so `postgres:19` refuses to start on it ("there appears
+  to be PostgreSQL data in: /var/lib/postgresql"). Nothing is lost, but the
+  database must be dumped from v1 and restored into a fresh volume.
+- **`MOUSEION_DB_PASSWORD` is required.** v1 fell back to the password
+  `mouseion` when it was unset; v2 Compose refuses to start without it. The
+  restored cluster is new, so the value in `.env` becomes its password.
+- **Retired settings.** The seven `MOUSEION_PREPARED_DECK_*` variables and
+  `MOUSEION_ANKI_PYTHON` are read by nothing; delete them from `.env`.
+- **New settings.** `MOUSEION_LIBRARY_FILE_DIR` is required, and Compose sets it
+  to the new `library-files` named volume, which Compose creates. Back that
+  volume up with the database from now on (see "Library file directory").
+  `MOUSEION_ACQUISITION_TEMP_DIR`, `MOUSEION_IDIOM_CARD_LANGUAGES` and
+  `MOUSEION_LLM_IDIOM_REASONING_EFFORT` are optional; see "Configuration".
+  `MOUSEION_SECRET` is still validated at startup although nothing is encrypted
+  with it any more, so keep it.
+- **French.** The default warm set is `de,it,el,fr`, so `nlp-init` downloads
+  the French models on its first run. A `.env` that sets
+  `MOUSEION_NLP_WARM_LANGUAGES` keeps its own list; add `fr` to it to offer
+  French.
+- **Model volumes.** The NLP image now runs as user 10001. `nlp-init` hands the
+  existing `stanza-data` and `huggingface-data` volumes to that user before it
+  provisions, so they need nothing from the operator.
+
+### What the migrations do to v1 data
+
+The web server applies migrations `000034` to `000130` at startup, in one
+pass, before it serves anything. The following change learner data and are
+forward-only: their down migrations restore nothing.
+
+- **Known vocabulary becomes Study progress, and Known vocabulary is gone.**
+  `000034` deletes imported Known vocabulary, the rows no Reading completion
+  accepted, and discards pending imports. `000081` then turns every remaining
+  Known word into Already-known Study progress: it counts as Mature at once and
+  its first reviews are spread over 42 days. A word that no analysed Book in
+  Reading evidences is withdrawn until the Corpus gains a sentence for it.
+  `000122` drops Known vocabulary, the Prepared deck tables and the
+  Current-reading vocabulary snapshots
+  ([ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)).
+  There is no Anki export any more; decks already in Anki are untouched.
+- **OPDS catalog connections are deleted.** `000110` and `000111` discard the
+  sync jobs and delete every connection with its stored credential, Catalog
+  index and catalog-entry aliases; `000128` drops the tables
+  ([ADR 0147](adr/0147-retire-opds-catalog-connections.md)). Books, their text,
+  analyses and Study progress stay. A Book added from a Calibre-Web entry whose
+  identifier is `urn:uuid:<uuid>` keeps a Calibre book identity (`000105`), so a
+  later push from Calibre reaches the same Book; any other catalog Book loses
+  its catalog identity, and a push of it creates a new Book. A preparation
+  failure that named a connection now asks the learner to push the Book from
+  Calibre.
+- **Stored reading state is dropped.** `000123` drops Book dispositions and the
+  Current reading role: a Book's reading state is now worked out from its
+  Reading completions and the Book status its Devices report
+  ([ADR 0153](adr/0153-book-reading-state-is-a-projection.md)). Books stay in
+  Reading and keep their completions, so a Read Book stays Read, but a v1
+  Current reading shows as To Read until KOReader reports reading it.
+  `000118` deletes typed (manual) reading positions
+  ([ADR 0151](adr/0151-a-reading-position-comes-only-from-devices.md)).
+
+After the migrations, the server queues its own background work: rebuilds of
+the per-Book derived counts, source structure checks, and one preparation
+catch-up that prepares every Book in Reading without an analysis in effect. A
+Book whose text v1 never acquired cannot be prepared and asks for a push from
+Calibre. Existing Books keep their analysis; a Book page may offer a **Source
+structure update** or an **Analysis update**, which the learner confirms.
+
+### Procedure
+
+The commands assume the repository checkout that holds `compose.yaml` and
+`.env`, and the Compose project name `mouseion`, so the database volume is
+`mouseion_db-data`; check it with `docker volume ls`.
+
+1. **Stop the web server and dump the database**, still on v1:
+
+   ```sh
+   docker compose stop web
+   docker compose exec -T db \
+     pg_dump -U mouseion -d mouseion --format=custom > mouseion-v1.dump
+   cp .env env-v1.backup
+   ```
+
+   Keep the dump outside the repository and check it is not empty
+   (`ls -l mouseion-v1.dump`). It is the only copy of the data the migrations
+   delete.
+
+2. **Stop the stack and keep the v1 cluster.** Copy the volume aside, then
+   remove the original so PostgreSQL 19 starts on an empty one:
+
+   ```sh
+   docker compose down
+   docker volume create mouseion_db-data-pg17
+   docker run --rm -v mouseion_db-data:/from:ro \
+     -v mouseion_db-data-pg17:/to postgres:17 cp -a /from/. /to/
+   docker volume rm mouseion_db-data
+   ```
+
+   `docker compose down` keeps volumes; never add `-v`, which would also delete
+   the model volumes.
+
+3. **Check out v2 and update `.env`.**
+
+   ```sh
+   git fetch --tags
+   git checkout v2.0.0
+   ```
+
+   Set `MOUSEION_DB_PASSWORD` (letters and digits, or URL-encoded), delete the
+   retired variables listed above, and compare with
+   [`.env.example`](../.env.example).
+
+4. **Start PostgreSQL 19 alone and restore the dump.**
+
+   ```sh
+   docker compose up -d --wait db
+   docker compose exec -T db \
+     pg_restore -U mouseion -d mouseion --exit-on-error < mouseion-v1.dump
+   ```
+
+   Restore before the web server ever starts: a web server started on the
+   empty database creates a fresh schema, and the restore then fails.
+
+5. **Start the rest of the stack.**
+
+   ```sh
+   docker compose up -d --build
+   docker compose logs -f nlp-init web
+   ```
+
+   `nlp-init` downloads any newly configured models first, and the web server
+   starts once the NLP service is up. A failing migration rolls back its own
+   changes and stops startup, and golang-migrate marks the version dirty, so
+   the server refuses to start until it is cleared. Read the error; the header
+   comment of each data migration names its failure modes and the
+   `migrate force` version that lets it run again once the cause is fixed.
+
+6. **Verify.** The web container reports healthy, sign-in works, and the
+   migration version is 130 and clean:
+
+   ```sh
+   docker compose exec db psql -U mouseion -d mouseion \
+     -c 'SELECT version, dirty FROM schema_migrations'
+   ```
+
+   Each learner's Books are in Reading.
+
+7. **Rebuild the dictionary index** with the current `make dictionary-index`
+   (see "Dictionary index"). A v1 index still loads, but it has none of the
+   French, Ancient Greek, Latin, LSJ or idiom data v2 reads.
+
+Keep `mouseion-v1.dump` and the `mouseion_db-data-pg17` volume until the
+upgrade has been in use for a while; then remove the volume with
+`docker volume rm mouseion_db-data-pg17`.
+
+### After the upgrade: set up Calibre and KOReader
+
+v2 no longer pulls Books from OPDS catalogs; Books arrive from Calibre by push,
+and KOReader reports reading through a Device. Each learner, on **Devices &
+sync**:
+
+1. Adds a Calibre library, installs the Calibre plugin and pushes the Books
+   they read (see "Calibre"). A pushed Book gets a Library file and appears in
+   the Reading feed; a Book added from a catalog in v1 has no Library file and
+   stays out of the feed until it is pushed once.
+2. Adds an e-reader Device and installs the KOReader plugin, and optionally sets
+   up Progress sync and the Reading feed (see "KOReader"). Reading positions,
+   reading time, the Current reading and finishing a Book all come from the
+   plugin.
+
+### Downgrade
+
+Downgrade is not supported. The migrations delete Known vocabulary, OPDS
+connections, Book dispositions and manual positions, and their down migrations
+restore none of it, and the v1 server does not know the v2 schema. To go
+back, stop the stack, check out `v1.0.0` and run it on the v1 cluster: remove
+`mouseion_db-data`, recreate it, and copy `mouseion_db-data-pg17` into it with
+the `cp -a` command of step 2 (source and target swapped), or restore
+`mouseion-v1.dump` into a fresh `postgres:17` volume. Anything learners did
+after the upgrade is lost either way.
+
 ## Schema migrations
 
 The web server applies the embedded golang-migrate migrations at startup.

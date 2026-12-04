@@ -7,18 +7,20 @@ authors:
     given-names: Justin
 repository-code: "https://github.com/justin-hayes/mouseion"
 license: AGPL-3.0-only
-version: 1.0.0
-date-released: 2026-10-09
-doi: 10.5281/zenodo.23268985
+version: 2.0.0
+date-released: 2026-12-04
+doi: 10.5281/zenodo.23268984
 abstract: >-
-  Mouseion analyzes the ebooks in a learner's own library with Stanza, persists
-  a normalized, dependency-parsed corpus, measures the learner's vocabulary
-  coverage of each book, and teaches the recurring unknown lemmas in a
-  scheduled Study workflow, using example sentences from the learner's books. It supports
-  German, Italian, and Modern Greek, with language-specific lemmatization
-  (German separable verbs, pre-1996 orthography, Greek contractions), EPUB
-  main-text selection, GDEX-informed example-sentence scoring, and a
-  Wiktionary-derived dictionary index with recorded provenance.
+  Mouseion analyzes the ebooks in a learner's own library with Stanza and
+  reads curated, treebank-annotated Ancient Greek and Latin texts, persists a
+  normalized, dependency-parsed corpus, measures how much of each book the
+  learner can read, and teaches the recurring unknown lemmas in a scheduled
+  Study workflow, using example sentences from the learner's books. It analyzes
+  German, Italian, French and Modern Greek, with language-specific
+  lemmatization (German separable verbs, pre-1996 orthography, Greek
+  contractions), EPUB main-text selection, GDEX-informed example-sentence
+  scoring, and a dictionary index with recorded provenance. Reading progress
+  comes from KOReader on the learner's e-reader.
 keywords:
   - digital humanities
   - natural language processing
@@ -30,3 +32,6 @@ keywords:
   - German
   - Italian
   - Modern Greek
+  - French
+  - Ancient Greek
+  - Latin
