@@ -111,6 +111,7 @@ SELECT c.id::text AS context_id,
        AND ct.corpus_id = cs.corpus_id AND ct.sentence_ordinal = cs.sentence_ordinal
        AND ct.start_offset = st.start_offset AND ct.end_offset = st.end_offset
      WHERE ca.owner_id = c.owner_id AND ca.book_id = c.book_id
+     ORDER BY ct.sentence_ordinal, ct.token_ordinal
      LIMIT 1
   ) cur ON true
  WHERE c.owner_id = sqlc.arg('owner')::uuid

@@ -943,7 +943,9 @@ type Querier interface {
 	// Book's current analysis (found by the locator an Analysis update carries
 	// decisions by), the sentence holding it there, and that token's effective
 	// lemma, part of speech and exclusion. A token the current analysis does not
-	// hold has no row. Planning reads it once to decide every refresh (ADR 0154).
+	// hold has no row. A shared span (a Multiword token's words, ADR 0150) resolves
+	// to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
+	// to decide every refresh (ADR 0154).
 	ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error)
 	// Study progress, the review log and the per-day batch ledger (ADR 0134, spec
 	// #2691).

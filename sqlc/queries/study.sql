@@ -308,8 +308,10 @@ SELECT l.analysis_run_id::text AS analysis_run_id,
 -- Book's current analysis (found by the locator an Analysis update carries
 -- decisions by), the sentence holding it there, and that token's effective
 -- lemma, part of speech and exclusion. A token the current analysis does not
--- hold has no row. Planning reads it once to decide every refresh (ADR 0154).
-SELECT m.id::text AS material_id,
+-- hold has no row. A shared span (a Multiword token's words, ADR 0150) resolves
+-- to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
+-- to decide every refresh (ADR 0154).
+SELECT DISTINCT ON (m.id) m.id::text AS material_id,
        m.book_id::text AS book_id,
        st.analysis_run_id::text AS source_analysis_run_id,
        st.corpus_id::text AS source_corpus_id,
@@ -349,7 +351,8 @@ SELECT m.id::text AS material_id,
        AND dw.sentence_ordinal = ct.sentence_ordinal AND dw.start_offset = ct.start_offset AND dw.end_offset = ct.end_offset
        AND dw.token_ordinal < ct.token_ordinal)
  WHERE m.owner_id = sqlc.arg('owner') AND m.language = sqlc.arg('language')::text
-   AND m.superseded_at IS NULL AND m.state = 'ready' AND m.refresh_of_id IS NULL AND m.book_id IS NOT NULL;
+   AND m.superseded_at IS NULL AND m.state = 'ready' AND m.refresh_of_id IS NULL AND m.book_id IS NOT NULL
+ ORDER BY m.id, ct.sentence_ordinal, ct.token_ordinal;
 
 -- name: StudyBookInLibrary :one
 -- Whether the Book is still an active member of the learner's library.

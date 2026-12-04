@@ -488,7 +488,7 @@ func (q *Queries) ListStudyCandidates(ctx context.Context, arg ListStudyCandidat
 }
 
 const listStudyMaterialCurrentSentences = `-- name: ListStudyMaterialCurrentSentences :many
-SELECT m.id::text AS material_id,
+SELECT DISTINCT ON (m.id) m.id::text AS material_id,
        m.book_id::text AS book_id,
        st.analysis_run_id::text AS source_analysis_run_id,
        st.corpus_id::text AS source_corpus_id,
@@ -529,6 +529,7 @@ SELECT m.id::text AS material_id,
        AND dw.token_ordinal < ct.token_ordinal)
  WHERE m.owner_id = $1 AND m.language = $2::text
    AND m.superseded_at IS NULL AND m.state = 'ready' AND m.refresh_of_id IS NULL AND m.book_id IS NOT NULL
+ ORDER BY m.id, ct.sentence_ordinal, ct.token_ordinal
 `
 
 type ListStudyMaterialCurrentSentencesParams struct {
@@ -564,7 +565,9 @@ type ListStudyMaterialCurrentSentencesRow struct {
 // Book's current analysis (found by the locator an Analysis update carries
 // decisions by), the sentence holding it there, and that token's effective
 // lemma, part of speech and exclusion. A token the current analysis does not
-// hold has no row. Planning reads it once to decide every refresh (ADR 0154).
+// hold has no row. A shared span (a Multiword token's words, ADR 0150) resolves
+// to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
+// to decide every refresh (ADR 0154).
 func (q *Queries) ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error) {
 	rows, err := q.db.Query(ctx, listStudyMaterialCurrentSentences, arg.Owner, arg.Language)
 	if err != nil {
