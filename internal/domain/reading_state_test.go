@@ -21,7 +21,9 @@ func TestProjectReadingStateBuckets(t *testing.T) {
 	completion := func(source ReadingCompletionSource, at time.Time) ReadingCompletion {
 		return ReadingCompletion{CompletedAt: at, Source: source}
 	}
-	book := func() BookReadingFacts { return BookReadingFacts{BookID: "book", Language: "de"} }
+	// The bucket tests leave the language empty so a Started Book does not also
+	// become a Current reading; the tier selection is tested separately.
+	book := func() BookReadingFacts { return BookReadingFacts{BookID: "book"} }
 	withBook := func(change func(*BookReadingFacts)) ReadingFacts {
 		facts := book()
 		change(&facts)
@@ -259,11 +261,11 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
 		},
 		{
-			"a Started Book with no Page visit is never current",
+			"a Started Book with no Page visit is current from its report when nothing is read",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10"),
 			},
-			[]CurrentReadingProjection{},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
 		},
 		{
 			"a later qualifying day wins in one language",
@@ -329,11 +331,11 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-11"}},
 		},
 		{
-			"a visit before the run does not make a stand-in",
+			"a visit before the run leaves the report to set Reading since",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10", visit("2026-01-09", 12, 0, time.Minute)),
 			},
-			[]CurrentReadingProjection{},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
 		},
 		{
 			"the latest Page visit end wins among stand-ins",
@@ -350,6 +352,67 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, time.Minute)),
 			},
 			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"a briefly read Book beats a more recently reported unread one",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-05", visit("2026-01-05", 12, 0, time.Minute)),
+				startedBook("b", "de", "2026-01-06"),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"among unread Books the latest report wins",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-05"),
+				startedBook("b", "de", "2026-01-06"),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-06"}},
+		},
+		{
+			"an unread Book's Reading since is its run-starting report's status date",
+			[]BookReadingFacts{{
+				BookID: "a", Language: "de",
+				StatusReports: []BookStatusReport{
+					{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading, StatusDate: "2026-01-05", ObservedAt: at("2026-01-05", 12, 0)},
+					{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading, StatusDate: "2026-01-08", ObservedAt: at("2026-01-08", 12, 0)},
+				},
+			}},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"an unread Book ranks by its run-starting report, not a later one",
+			[]BookReadingFacts{
+				{
+					BookID: "a", Language: "de",
+					StatusReports: []BookStatusReport{
+						{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading, StatusDate: "2026-01-05", ObservedAt: at("2026-01-05", 12, 0)},
+						{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusReading, StatusDate: "2026-01-20", ObservedAt: at("2026-01-20", 12, 0)},
+					},
+				},
+				startedBook("b", "de", "2026-01-06"),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "b", ReadingSince: "2026-01-06"}},
+		},
+		{
+			"an unread Book tie falls to the Book identifier whatever the fact order",
+			[]BookReadingFacts{
+				startedBook("b", "de", "2026-01-05"),
+				startedBook("a", "de", "2026-01-05"),
+			},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-05"}},
+		},
+		{
+			"a skipped opening does not start an unread Book's run",
+			[]BookReadingFacts{{
+				BookID: "a", Language: "de",
+				StatusReports: []BookStatusReport{
+					{Digest: "digest-a", DeviceID: "device-a", Status: BookStatusComplete, StatusDate: "2026-01-01", ObservedAt: at("2026-01-01", 12, 0)},
+					{Digest: "digest-a", DeviceID: "device-b", Status: BookStatusReading, StatusDate: "2026-01-02", ObservedAt: at("2026-01-02", 12, 0)},
+					{Digest: "digest-a", DeviceID: "device-b", Status: BookStatusReading, StatusDate: "2026-01-03", ObservedAt: at("2026-01-03", 12, 0)},
+				},
+			}},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-03"}},
 		},
 		{
 			"a day that does not qualify does not beat an earlier one",
@@ -387,6 +450,17 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 			[]CurrentReadingProjection{
 				{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 				{Language: "it", BookID: "b", ReadingSince: "2026-01-06"},
+			},
+		},
+		{
+			"a reported unread Book is current in its own language only",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-05"),
+				startedBook("b", "it", "2026-01-06", visit("2026-01-07", 12, 0, 10*time.Minute)),
+			},
+			[]CurrentReadingProjection{
+				{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
+				{Language: "it", BookID: "b", ReadingSince: "2026-01-07"},
 			},
 		},
 		{
@@ -458,11 +532,11 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-09"}},
 		},
 		{
-			"a visit before midnight the day before does not count",
+			"a visit before midnight the day before does not make a stand-in",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-10", visit("2026-01-09", 23, 50, 10*time.Minute)),
 			},
-			[]CurrentReadingProjection{},
+			[]CurrentReadingProjection{{Language: "de", BookID: "a", ReadingSince: "2026-01-10"}},
 		},
 		{
 			"a Classical Book is never current",

@@ -54,14 +54,18 @@ per study language), showing the others in neutral title order.
    qualifying Reading day in its current run wins first; a day qualifies at 5
    minutes or more, and a tie goes to the larger Reading time that day. While no
    Started Book of the language qualifies, the Started Book whose current run has
-   the latest Page visit stands in, and a tie goes to the Book identifier. A run
-   begins on the date of the reading event that made the Book Started; "Reading
-   since" is the first qualifying Reading day of a tier-1 Book, or the run's
-   first Reading day for a stand-in, and Page visits before the run do not count.
-   A Book with a qualifying day always beats a stand-in, so a brief look still
-   never moves an established Current reading. The Current reading needs no
-   analysis: an unanalysed Book shows coverage as unavailable. Device reading
-   never adds a Book to Reading or restores a removed one.
+   the latest Page visit stands in. While none has a Page visit there either, the
+   Started Book whose run-starting Reading status report is latest stands in, and
+   a tie goes to the Book identifier. A run begins on the date of the reading
+   event that made the Book Started; "Reading since" is the first qualifying
+   Reading day of a tier-1 Book, the run's first Reading day for a Page-visit
+   stand-in, or the run-starting report's status date for a reported one, and
+   Page visits before the run do not count. A Book from a lower tier always beats
+   one from a higher, so a brief look still never moves an established Current
+   reading. Without a Started Book the hero gives way to the empty state, whose
+   copy does not mention five minutes. The Current reading needs no analysis: an
+   unanalysed Book shows coverage as unavailable. Device reading never adds a
+   Book to Reading or restores a removed one.
 6. **Mark as previously read** is offered and accepted only on a To Read Book;
    it records one completion and moves the Book to Read. From the Catalog,
    **I've read this** creates or restores a Classical Book as Read. A Read Book

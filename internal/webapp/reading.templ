@@ -9,7 +9,7 @@ templ CurrentReadingSection(currentReading *readingBookView, csrf string, messag
 			<article role="alert" class="feedback feedback--error"><strong>Action needed</strong><p>{ sectionError }</p></article>
 		}
 		if currentReading == nil {
-			@EmptyStateWithIcon(EmptyIconBook, "No current Book yet", "Read a Book in Reading on your Device for five minutes to make it the Current reading.")
+			@EmptyStateWithIcon(EmptyIconBook, "No current Book yet", "Read a Book in Reading on your Device to make it the Current reading.")
 		} else {
 			@CurrentReadingHero(*currentReading, csrf)
 		}

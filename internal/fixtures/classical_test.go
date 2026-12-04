@@ -122,7 +122,7 @@ func TestFixtureRemoveCurrentReadingAndUnknownBook(t *testing.T) {
 	require.ErrorIs(t, err, domain.ErrNotFound, "the Current reading leaves My Books")
 	current, err := store.GetCurrentReading(ctx, OwnerID, "de")
 	require.NoError(t, err)
-	require.Empty(t, current.BookID, "no other Started Book is current")
+	require.Equal(t, routeMatchBookID, current.BookID, "the most recently reported Started Book stands in")
 
 	err = store.RemoveBookFromMyBooks(ctx, OwnerID, "not-a-book")
 	require.ErrorIs(t, err, domain.ErrNotFound)
