@@ -106,7 +106,7 @@ type reviewContextFormStore interface {
 }
 
 // ReviewContextStore is what the Review-context worker needs from the store.
-type ReviewContextStore interface {
+type ReviewContextStore interface { //nolint:interfacebloat // one seam over the reads and settles Review-context preparation needs
 	GetStudyProgress(ctx context.Context, owner, id string) (domain.StudyProgress, error)
 	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
 	ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error)
@@ -117,6 +117,9 @@ type ReviewContextStore interface {
 	// RecordStudyReviewContextExhausted records that a scan begun at scannedAt
 	// found no unassessed candidate for the word (#3289).
 	RecordStudyReviewContextExhausted(ctx context.Context, owner, progressID string, scannedAt time.Time) error
+	// unreadPartStore reads the Started Books' unread-part starts, so a Review
+	// context never comes from text the learner has not read (spec #3261).
+	unreadPartStore
 	// StudyBookInCorpus reports whether the Book is still an active member of
 	// My Books, so a removed Book never supplies a Review context.
 	StudyBookInCorpus(ctx context.Context, owner, book string) (bool, error)
@@ -203,14 +206,16 @@ func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareRe
 		// One context ahead is enough.
 		return nil
 	}
-	ranked, complete, err := w.rankedCandidates(ctx, owner, word, assessed)
+	ranked, complete, skippedUnread, err := w.rankedCandidates(ctx, owner, word, assessed)
 	if err != nil {
 		return err
 	}
 	// A read the page cap stopped may have left occurrences unread, so it is
-	// not exhausted. That nothing is left to ask does not depend on a provider
-	// assessment, so it is recorded either way.
-	if len(ranked) == 0 && complete {
+	// not exhausted. Neither is a word whose passing sentences all lie in a
+	// Started Book's unread part: reading on frees them (spec #3261). That
+	// nothing is left to ask does not depend on a provider assessment, so it is
+	// recorded either way.
+	if len(ranked) == 0 && complete && skippedUnread == 0 {
 		return w.Store.RecordStudyReviewContextExhausted(ctx, owner, word.ID, scannedAt)
 	}
 	evidence, proceed, err := w.wordGate(ctx, word)
@@ -351,29 +356,30 @@ func (w *ReviewContextWorker) record(ctx context.Context, owner string, word dom
 // them by the Review-context steps: a form met in reading that Study has not
 // shown, the sentence of its latest Encounter first, then any other form, then
 // another sentence of the introducing form. complete reports whether the read
-// reached the end of the concordance.
-func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool) ([]reviewContextChoice, bool, error) {
+// reached the end of the concordance; skippedUnread counts the passing
+// occurrences left in a Started Book's unread part.
+func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool) ([]reviewContextChoice, bool, int, error) {
 	material, err := w.Store.GetStudyMaterial(ctx, owner, word.MaterialID)
 	if err != nil {
-		return nil, false, err
+		return nil, false, 0, err
 	}
 	introduced := w.introducedForm(ctx, owner, word)
 	retired, err := w.Store.ListRetiredStudyOccurrences(ctx, owner, word.ID)
 	if err != nil {
-		return nil, false, err
+		return nil, false, 0, err
 	}
-	choices, complete, err := w.otherOccurrences(ctx, owner, word, material, assessed, retired, w.Idioms.reader(word.Language))
+	choices, complete, skippedUnread, err := w.otherOccurrences(ctx, owner, word, material, assessed, retired, w.Idioms.reader(word.Language))
 	if err != nil {
-		return nil, false, err
+		return nil, false, 0, err
 	}
 	lookup := encounterIdentityOf(word.StudyItem)
 	met, err := w.Store.IdentityEncounterForms(ctx, owner, []domain.LookupIdentity{lookup})
 	if err != nil {
-		return nil, false, err
+		return nil, false, 0, err
 	}
 	shownForms, err := w.Store.StudyEvidenceForms(ctx, owner, word.Language)
 	if err != nil {
-		return nil, false, err
+		return nil, false, 0, err
 	}
 	shown := domain.ReviewContextFormTimes(shownForms[word.StudyItem])
 	byKey := make(map[string]sentenceChoice, len(choices))
@@ -395,27 +401,33 @@ func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string
 			step:           domain.ReviewContextRankingStep(introduced, candidate.Form, met[lookup], shown),
 		})
 	}
-	return ordered, complete, nil
+	return ordered, complete, skippedUnread, nil
 }
 
 // otherOccurrences reads the word's concordance page by page and keeps the
 // occurrences the sentence-quality gate accepts, leaving out the occurrences
 // already assessed and the word's own introducing sentence, wherever else the
-// library repeats that text.
-func (w *ReviewContextWorker) otherOccurrences(ctx context.Context, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader) (kept []sentenceChoice, complete bool, err error) {
+// library repeats that text. It also counts the passing occurrences it skipped
+// because they lie in a Started Book's unread part.
+func (w *ReviewContextWorker) otherOccurrences(ctx context.Context, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader) (kept []sentenceChoice, complete bool, skippedUnread int, err error) {
 	introducing := strings.TrimSpace(material.Sentence)
+	unread, err := readUnreadParts(ctx, w.Store, owner, word.Language)
+	if err != nil {
+		return nil, false, 0, err
+	}
 	for page := 1; page <= maxReviewContextPages; page++ {
 		result, err := w.Store.ListVocabularyConcordance(ctx, owner, word.Language, domain.ConcordanceLookup{
 			Language: word.Language, Term: word.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
 			UPOS: word.UPOS, Priority: domain.ConcordancePriorityNone, Page: page,
 		})
 		if err != nil {
-			return nil, false, err
+			return nil, false, 0, err
 		}
-		choices, _, err := scoreOccurrences(ctx, w.Store, owner, word.StudyItem, result.Occurrences, retired, reader, unreadParts{})
+		choices, skipped, err := scoreOccurrences(ctx, w.Store, owner, word.StudyItem, result.Occurrences, retired, reader, unread)
 		if err != nil {
-			return nil, false, err
+			return nil, false, 0, err
 		}
+		skippedUnread += skipped
 		for _, choice := range choices {
 			occurrence := choice.occurrence
 			if !assessed[occurrenceKey{occurrence.AnalysisRunID, occurrence.SentenceOrdinal, occurrence.TokenOrdinal}] && choice.sentence != introducing {
@@ -423,11 +435,11 @@ func (w *ReviewContextWorker) otherOccurrences(ctx context.Context, owner string
 			}
 		}
 		if !result.HasNext {
-			return kept, true, nil
+			return kept, true, skippedUnread, nil
 		}
 	}
 	// The page cap stopped the read: occurrences may remain beyond it.
-	return kept, false, nil
+	return kept, false, skippedUnread, nil
 }
 
 // introducedForm is the form the word took in its introducing sentence. It is
