@@ -324,11 +324,9 @@ word.
   request calls a provider; durable background jobs do.
 - The sentence is chosen among those that pass the existing sentence-quality
   rules, in this order (ADR 0156): a sentence the learner has already met, one
-  holding an Encounter of the word, the most recent Encounter first; then, for
-  an item on an active Boost, the boosted Book, unchanged from ADR 0141 until
-  Spec B, and otherwise the Book that earned the word its tier (the Current
-  reading for tiers 1 and 2, the tier Book for tier 3, and none for tiers 4 and
-  5); then the best in the Corpus.
+  holding an Encounter of the word, the most recent Encounter first; then the
+  Book that earned the word its tier (the Current reading for tiers 1 and 2, the
+  tier Book for tier 3, and none for tiers 4 and 5); then the best in the Corpus.
 - **No spoiler.** A sentence from the unread part of a Started Book is never
   chosen, for words or Idioms, at any step. The Book preference above therefore
   draws only on the already-read part. A word whose only passing sentences lie

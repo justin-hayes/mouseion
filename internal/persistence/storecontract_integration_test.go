@@ -419,10 +419,6 @@ func (h *postgresHarness) ListStudyBoostsForBook(owner, bookID string) ([]domain
 	return h.store.ListStudyBoostsForBook(h.ctx, owner, bookID, nil)
 }
 
-func (h *postgresHarness) GetStudyBoostBook(owner string, item domain.StudyItem) (string, error) {
-	return h.store.GetStudyBoostBook(h.ctx, owner, item)
-}
-
 func (h *postgresHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {
 	return h.store.ListCurrentStudyMaterial(h.ctx, owner, language)
 }

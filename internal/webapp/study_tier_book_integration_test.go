@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -124,9 +125,9 @@ func TestTierBookUnreadSentenceIsNotUsed(t *testing.T) {
 	assert.Equal(t, library.ID, material.BookID, "the unread tier Book is never quoted")
 }
 
-// An item on an active Boost keeps its Boost Book's read part ahead of the tier
-// Book (ADR 0141, spec #3271).
-func TestBoostBookWinsOverTheTierBook(t *testing.T) {
+// An item on an active Boost is introduced from the tier Book, not the Boost's
+// Book (spec #3271, #3276).
+func TestTierBookWinsOverTheBoostBook(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	current := s.seedBook("reading", testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 5})
@@ -142,8 +143,8 @@ func TestBoostBookWinsOverTheTierBook(t *testing.T) {
 
 	material := s.materialByLemma()["anfang"]
 	require.Equal(t, domain.StudyMaterialReady, material.State)
-	assert.Equal(t, boosted.ID, material.BookID, "the Boost Book wins over the Current reading's tier Book")
-	assert.Equal(t, int64(0), material.SentenceOrdinal, "the sentence comes from the Boost Book's read part")
+	assert.Equal(t, current.ID, material.BookID, "the tier Book's sentence is chosen, not the Boost Book's")
+	assert.Equal(t, int64(0), material.SentenceOrdinal, "the sentence comes from the tier Book's read part")
 }
 
 // A sentence the learner has met still wins over the tier Book (spec #3261,
@@ -168,4 +169,48 @@ func TestMetSentenceStillWinsOverTheTierBook(t *testing.T) {
 	require.Equal(t, domain.StudyMaterialReady, material.State)
 	assert.Equal(t, strings.TrimSpace(met.Text), material.Sentence, "the met sentence is chosen")
 	assert.Equal(t, metBook.ID, material.BookID, "the met sentence wins over the Current reading's tier Book")
+}
+
+// hausMaterial is the ready material of "haus".
+func (s *studyHarness) hausMaterial() domain.StudyMaterial {
+	s.t.Helper()
+	material, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
+	require.NoError(s.t, err)
+	for _, item := range material {
+		if item.CanonicalLemma == "haus" && item.State == domain.StudyMaterialReady {
+			return item
+		}
+	}
+	require.FailNow(s.t, "no ready material for haus")
+	return domain.StudyMaterial{}
+}
+
+// hausMaterialBook is the Book the ready material of "haus" introduces it in.
+func (s *studyHarness) hausMaterialBook() string {
+	s.t.Helper()
+	return s.hausMaterial().BookID
+}
+
+// Material prepared before a Boost is taken keeps its sentence and record:
+// taking a Boost never re-prepares ready material (spec #3276).
+func TestTakingABoostDoesNotPrepareReadyMaterialAgain(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	first := s.seedBook("first", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
+	second := s.seedBook("second", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
+	s.startStudy()
+	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
+	before := s.hausMaterial()
+
+	other := first
+	if before.BookID == first.ID {
+		other = second
+	}
+	_, err := s.store.StartStudyBoost(s.ctx, s.owner.ID, other.ID, "", s.clock.Now())
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	testutil.Eventually(t, 60*time.Second, "planning to settle", s.settled)
+	after := s.hausMaterial()
+	assert.Equal(t, before.ID, after.ID, "the material is not prepared again for the new Boost")
+	assert.Equal(t, before.BookID, after.BookID, "its sentence is not chosen again for the new Boost")
 }

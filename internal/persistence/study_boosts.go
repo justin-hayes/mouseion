@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -132,23 +131,6 @@ func (s *PostgresStore) ListStudyBoostsForBook(ctx context.Context, owner, bookI
 		boosts[i].BookTitle = ""
 	}
 	return boosts, nil
-}
-
-// GetStudyBoostBook is the Book of the most recent active Boost that lists the
-// item, the Book its material is introduced in; "" when no active Boost lists
-// it.
-func (s *PostgresStore) GetStudyBoostBook(ctx context.Context, owner string, item domain.StudyItem) (string, error) {
-	bookID, err := sqlcgen.New(s.pool).GetStudyBoostBook(ctx, sqlcgen.GetStudyBoostBookParams{
-		Owner: owner, Language: item.Language, ItemKind: item.ItemKind.String(),
-		CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS, LexicalDiscriminator: item.LexicalDiscriminator,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("get Boost Book: %w", err)
-	}
-	return bookID, nil
 }
 
 // ListStudyBoosts returns the language's active Boosts, most recent first, each
