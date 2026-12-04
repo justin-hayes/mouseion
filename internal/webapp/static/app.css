@@ -3031,6 +3031,13 @@
     font-size: 0.875rem;
     overflow-wrap: anywhere;
   }
+  .library-book__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.3rem;
+    margin: 0;
+  }
   .library-book__state {
     display: flex;
     flex: 1 1 8.75rem;

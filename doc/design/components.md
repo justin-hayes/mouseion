@@ -1201,8 +1201,11 @@ beside it keep the Book's own.
   one language no label renders anywhere.
 - The hero and cards show the pill; a row adds "· {language}" to its meta line
   before "read {relative time}". A Book without a chosen language has no label.
-- Styles in `internal/webapp/styles/building-blocks.css`; in forced-colors mode
-  it gets the `StatusPill` border.
+  Each label carries `data-book-language` with the code, never a `lang`.
+- Styles in `internal/webapp/styles/building-blocks.css`; the hero's spacing
+  for the pill is in `internal/webapp/styles/reading.css`, and the row's meta
+  line is `.library-book__meta` in `internal/webapp/styles/my-books.css`. In
+  forced-colors mode the pill gets the `StatusPill` border.
 
 ### Needs your attention, Updates notice and segmented filter
 
