@@ -532,9 +532,35 @@ The commands assume the repository checkout that holds `compose.yaml` and
    `nlp-init` downloads any newly configured models first, and the web server
    starts once the NLP service is up. A failing migration rolls back its own
    changes and stops startup, and golang-migrate marks the version dirty, so
-   the server refuses to start until it is cleared. Read the error; the header
-   comment of each data migration names its failure modes and the
-   `migrate force` version that lets it run again once the cause is fixed.
+   the server refuses to start until it is cleared. The release ships no
+   `migrate` command; clear the mark by hand:
+
+   1. Read the error in `docker compose logs web` and the header comment of
+      the failing migration, which names its failure modes and, for data
+      migrations, the version to return to (the migration headers call this
+      `migrate force <version>`).
+   2. Stop the web server (`docker compose stop web`) and fix the cause.
+   3. Check the recorded state; the failing migration's number shows as dirty:
+
+      ```sh
+      docker compose exec db psql -U mouseion -d mouseion \
+        -c 'SELECT version, dirty FROM schema_migrations'
+      ```
+
+   4. Set the version back to the migration before the failing one and clear
+      the mark. For a failure in `000111`, that is `110`:
+
+      ```sh
+      docker compose exec db psql -U mouseion -d mouseion \
+        -c 'UPDATE schema_migrations SET version = 110, dirty = false'
+      ```
+
+   5. Start the web server again (`docker compose up -d web`); it reruns the
+      failed migration and continues.
+
+   This is what `migrate force` does. Only do it when the failed migration
+   left no partial changes: each migration file runs in one transaction, so a
+   failure rolls it back, unless its header says otherwise.
 
 6. **Verify.** The web container reports healthy, sign-in works, and the
    migration version is 130 and clean:
