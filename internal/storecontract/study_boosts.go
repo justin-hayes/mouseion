@@ -18,7 +18,6 @@ func studyBoostScenarios() []Scenario {
 		{Name: "a Boost skips words in study, held words and words on the Book's other Boosts, but not another Book's", Run: boostExclusionScenario},
 		{Name: "a Boost ranks the effective words, applying confirmed corrections", Run: boostEffectiveWordsScenario},
 		{Name: "a refused Boost says why and records nothing", Run: boostRefusalScenario},
-		{Name: "an item's Boost Book is its most recent active Boost's", Run: boostBookOfItemScenario},
 		{Name: "the study stream puts active Boosts first, round-robin from the most recent, and drops items in study", Run: boostStreamScenario},
 		{Name: "a Book's Boosts list most recent first with how many items are in study", Run: boostProgressScenario},
 		{Name: "a language lists its active Boosts with their Book's title, and removing one ends it and leaves Study progress alone", Run: boostRemoveScenario},
@@ -189,48 +188,6 @@ func boostProgressScenario(t *testing.T, h Harness) {
 	none, err := h.StudyBoosts().ListStudyBoostsForBook(h.Seeds().OtherOwner(), book)
 	require.NoError(t, err)
 	assert.Empty(t, none, "another learner sees none")
-}
-
-func boostBookOfItemScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner := h.Seeds().Owner()
-	older := boostBook(t, h, 1) // haus, hund, w01
-	newer := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}}})
-	_, err := h.StudyBoosts().StartStudyBoost(owner, older, "", studyBoostDay)
-	require.NoError(t, err)
-
-	book, err := h.StudyBoosts().GetStudyBoostBook(owner, studyNoun("haus"))
-	require.NoError(t, err)
-	assert.Equal(t, older, book, "a boosted item's Book is its Boost's")
-
-	_, err = h.StudyBoosts().StartStudyBoost(owner, newer, "", studyBoostDay.Add(time.Hour))
-	require.NoError(t, err)
-	book, err = h.StudyBoosts().GetStudyBoostBook(owner, studyNoun("haus"))
-	require.NoError(t, err)
-	assert.Equal(t, newer, book, "an item on two Boosts uses the most recently boosted Book")
-	book, err = h.StudyBoosts().GetStudyBoostBook(owner, studyNoun("hund"))
-	require.NoError(t, err)
-	assert.Equal(t, older, book, "an item on one Boost keeps its Book")
-
-	for name, item := range map[string]domain.StudyItem{"an unboosted word": studyNoun("zug"), "an Idiom": domain.IdiomItem(Language, "auf dem Zug")} {
-		book, err = h.StudyBoosts().GetStudyBoostBook(owner, item)
-		require.NoError(t, err)
-		assert.Empty(t, book, name+" has no Boost Book")
-	}
-	book, err = h.StudyBoosts().GetStudyBoostBook(h.Seeds().OtherOwner(), studyNoun("haus"))
-	require.NoError(t, err)
-	assert.Empty(t, book, "another learner's Boosts do not count")
-
-	// Removing the Book from Reading ends its Boosts: the item falls back to the
-	// Book of its other Boost, then to none.
-	require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, newer))
-	book, err = h.StudyBoosts().GetStudyBoostBook(owner, studyNoun("haus"))
-	require.NoError(t, err)
-	assert.Equal(t, older, book, "an ended Boost does not count")
-	require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, older))
-	book, err = h.StudyBoosts().GetStudyBoostBook(owner, studyNoun("haus"))
-	require.NoError(t, err)
-	assert.Empty(t, book, "no active Boost, no Boost Book")
 }
 
 func boostRemoveScenario(t *testing.T, h Harness) {

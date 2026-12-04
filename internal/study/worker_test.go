@@ -52,8 +52,6 @@ type fakeStore struct {
 	idiomSentences []persistence.StudyIdiomSentence
 	// batches are the sizes of the sentence batches an Idiom's search loaded.
 	batches []int
-	// boostBook is the Book of the item's most recent active Boost; "" for none.
-	boostBook string
 	// tierBook is the Book that earned the item's reading tier; "" for none.
 	tierBook string
 	// pinned is the occurrence a refresh is prepared from.
@@ -72,10 +70,6 @@ func (s *fakeStore) StudyUnreadParts(context.Context, string, string) ([]domain.
 
 func (s *fakeStore) GetStudyPinnedOccurrence(context.Context, string, string, domain.StudyOccurrenceRef) (domain.ConcordanceResultOccurrence, error) {
 	return s.pinned, s.pinnedErr
-}
-
-func (s *fakeStore) GetStudyBoostBook(context.Context, string, domain.StudyItem) (string, error) {
-	return s.boostBook, nil
 }
 
 func (s *fakeStore) StudyTierBook(context.Context, string, domain.StudyItem) (string, error) {
@@ -253,26 +247,14 @@ func TestWorkChoosesFromTheWholeCorpusWithNoBookPreferred(t *testing.T) {
 	assert.Equal(t, "Haus", enricher.requests[0].TargetWord)
 }
 
-func TestWorkPrefersTheBoostBooksSentence(t *testing.T) {
+func TestWorkFallsBackToTheCorpusWhenTheTierBookHasNoPassingSentence(t *testing.T) {
 	store := &fakeStore{
-		boostBook:   readingBook,
-		occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, otherText, 1), occurrence(otherBook, goodText, 2)},
-	}
-	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
-	require.NotNil(t, store.ready)
-	assert.Equal(t, readingBook, store.ready.BookID, "the boosted word is introduced in its Boost's Book")
-	assert.Equal(t, otherText, store.ready.Sentence)
-	assert.Equal(t, []string{readingBook, readingBook}, store.priorities, "the concordance is read with the Boost's Book first")
-}
-
-func TestWorkFallsBackToTheCorpusWhenTheBoostBookHasNoPassingSentence(t *testing.T) {
-	store := &fakeStore{
-		boostBook:   readingBook,
+		tierBook:    readingBook,
 		occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, "Haus.", 1), occurrence(otherBook, goodText, 2)},
 	}
 	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
 	require.NotNil(t, store.ready)
-	assert.Equal(t, otherBook, store.ready.BookID, "the Corpus's best, when the Boost's Book has no sentence that passes")
+	assert.Equal(t, otherBook, store.ready.BookID, "the Corpus's best, when the tier Book has no sentence that passes")
 	assert.Equal(t, goodText, store.ready.Sentence)
 }
 
@@ -288,20 +270,6 @@ func TestWorkPrefersTheTierBooksSentence(t *testing.T) {
 	assert.Equal(t, readingBook, store.ready.BookID, "the tier Book introduces the word")
 	assert.Equal(t, otherText, store.ready.Sentence)
 	assert.Equal(t, []string{readingBook, readingBook}, store.priorities, "the concordance is read with the tier Book first")
-}
-
-// An item on an active Boost keeps its Boost Book ahead of the tier Book
-// (ADR 0141, spec #3271).
-func TestWorkKeepsTheBoostBookAheadOfTheTierBook(t *testing.T) {
-	store := &fakeStore{
-		boostBook:   readingBook,
-		tierBook:    otherBook,
-		occurrences: []domain.ConcordanceResultOccurrence{occurrence(otherBook, goodText, 1), occurrence(readingBook, otherText, 2)},
-	}
-	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
-	require.NotNil(t, store.ready)
-	assert.Equal(t, readingBook, store.ready.BookID, "the Boost Book wins over the tier Book")
-	assert.Equal(t, otherText, store.ready.Sentence)
 }
 
 func TestWorkRecordsASentenceQualityOmissionWithoutCallingTheProvider(t *testing.T) {
@@ -362,11 +330,11 @@ func TestWorkLeavesAWordWaitingWhenOnlyUnreadSentencesPass(t *testing.T) {
 	assert.Empty(t, enricher.requests, "no provider is asked")
 }
 
-// The Boost Book's preference holds only over its already-read part.
-func TestWorkPrefersTheBoostBookOnlyFromItsReadPart(t *testing.T) {
+// The tier Book's preference holds only over its already-read part.
+func TestWorkPrefersTheTierBookOnlyFromItsReadPart(t *testing.T) {
 	store := &fakeStore{
-		boostBook: readingBook,
-		unread:    []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 100}},
+		tierBook: readingBook,
+		unread:   []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 100}},
 		occurrences: []domain.ConcordanceResultOccurrence{
 			occurrence(readingBook, goodText, 2), // offset 200: unread
 			occurrence(otherBook, otherText, 3),  // read
@@ -374,7 +342,7 @@ func TestWorkPrefersTheBoostBookOnlyFromItsReadPart(t *testing.T) {
 	}
 	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
 	require.NotNil(t, store.ready)
-	assert.Equal(t, otherBook, store.ready.BookID, "the Boost Book's unread sentence is not used")
+	assert.Equal(t, otherBook, store.ready.BookID, "the tier Book's unread sentence is not used")
 }
 
 func TestWorkRecordsAMeaningOmission(t *testing.T) {
@@ -410,12 +378,12 @@ func TestWorkIgnoresSettledMaterial(t *testing.T) {
 	assert.Empty(t, store.unpreparable)
 }
 
-func TestWorkLeavesPreparedMaterialUnchangedWhenABoostIsTaken(t *testing.T) {
-	store := &fakeStore{boostBook: readingBook, occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, otherText, 1)}}
+func TestWorkLeavesPreparedMaterialUnchanged(t *testing.T) {
+	store := &fakeStore{occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, otherText, 1)}}
 	worker := newWorker(store, &fakeEnricher{meaning: resolved()})
 	store.material.State = domain.StudyMaterialReady
 	require.NoError(t, work(worker))
-	assert.Nil(t, store.ready, "ready material is not prepared again because a Boost was taken")
+	assert.Nil(t, store.ready, "ready material is not prepared again")
 	assert.Empty(t, store.priorities)
 }
 
