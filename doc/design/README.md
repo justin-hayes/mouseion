@@ -40,6 +40,11 @@ and surface a material conflict rather than silently choosing one.
   (`designs/*.dc.html`, desktop, mobile and dark). It is kept as it was handed
   over and is not updated; the documents below describe the implemented
   design and take precedence where the code differs from the artboards.
+- [`reading-all-languages/`](reading-all-languages/README.md) — the dated
+  design handoff (December 2026) for one Reading page across every study
+  language: the handoff plan ([`HANDOFF.md`](reading-all-languages/HANDOFF.md))
+  and its mockups. It is a proposal not yet implemented; its README lists the
+  conflicts with recorded decisions that must be settled first.
 
 ### Product structure
 
