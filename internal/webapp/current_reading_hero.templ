@@ -4,21 +4,26 @@ import "time"
 
 // CurrentReadingHero is the Current reading at the top of Reading: a raised
 // card led by the cover, then the Book's identity, any action it needs, its
-// coverage and the lifecycle actions (#2843).
-templ CurrentReadingHero(item readingBookView, csrf string) {
+// coverage and the lifecycle actions (#2843). showLanguageLabels names the
+// Book's language beside the eyebrow when Reading spans two or more languages.
+templ CurrentReadingHero(item readingBookView, csrf string, showLanguageLabels bool) {
 	{{ plate := newTitlePlate(currentReadingHeroTitle(item), readingUnitOriginalTitle(item.ReadingUnit), item.Book.Source.Language, canonicalBookAuthor(item.Book)) }}
 	{{ status, needsAction := currentReadingHeroStatusFor(item) }}
+	{{ language := readingBookLanguage(item) }}
 	<article id={ readingBookAnchorID(readingBookID(item)) } tabindex="-1" data-focus-anchor class="current-hero">
 		<div class="current-hero__cover">
 			<a href={ templ.SafeURL(bookDetailURL(readingBookID(item))) } tabindex="-1" aria-hidden="true">@BookCoverMedia(readingBookID(item), plate, item.Cover)</a>
 		</div>
 		<div class="current-hero__body">
 			<p class="current-hero__label">Currently reading
+				if showLanguageLabels && language != "" {
+					@BookLanguageLabel(language)
+				}
 				if lastRead := item.LastRead; lastRead != nil {
 					<span class="current-hero__last-read">· read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, item.Now) }</time></span>
 				}
 			</p>
-			<h2 id={ currentReadingHeroTitleID() } class="current-hero__title">
+			<h2 id={ currentReadingHeroTitleID() } class="current-hero__title" { bookLanguageAttributes(language)... }>
 				<a href={ templ.SafeURL(bookDetailURL(readingBookID(item))) }>{ currentReadingHeroTitle(item) }</a>
 			</h2>
 			if plate.OriginalTitle != "" {
@@ -27,7 +32,7 @@ templ CurrentReadingHero(item readingBookView, csrf string) {
 			if plate.Author != "" || !item.ReadingSince.IsZero() {
 				<p class="current-hero__byline">
 					if plate.Author != "" {
-						<span class="current-hero__author">{ plate.Author }</span>
+						<span class="current-hero__author" { bookLanguageAttributes(language)... }>{ plate.Author }</span>
 					}
 					if !item.ReadingSince.IsZero() {
 						<span class="current-hero__since">

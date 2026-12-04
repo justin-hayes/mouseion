@@ -1163,6 +1163,24 @@ group's short pill: "Failed" (red, amber for a failed re-analysis), "Taking
 long" (amber), "New file" or "Blocked" (neutral), "Stopped" (neutral).
 Degraded states (cover or coverage unavailable) get no pill.
 
+### `BookLanguageLabel` (Reading)
+
+**Answers:** Which language is this Book in, when I am reading in several?
+
+Partial: `BookLanguageLabel(language)` in `internal/webapp/language_label.templ`.
+The `StatusPill` box without its dot: `--fill` on `--text-2`, 13px semibold,
+`--radius-pill`, 3px 10px padding. The language is named in English
+(`englishLanguageName`), so the label carries no `lang`; the title and author
+beside it keep the Book's own.
+
+- Reading labels the hero, each Also reading card and each "Your books" row
+  only when the Started Books span two or more languages (ADR 0155 §5); with
+  one language no label renders anywhere.
+- The hero and cards show the pill; a row adds "· {language}" to its meta line
+  before "read {relative time}". A Book without a chosen language has no label.
+- Styles in `internal/webapp/styles/building-blocks.css`; in forced-colors mode
+  it gets the `StatusPill` border.
+
 ### Needs your attention, Updates notice and segmented filter
 
 **Answers:** Which Books must I act on, and what can I filter to?

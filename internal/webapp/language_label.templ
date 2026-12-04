@@ -1,0 +1,9 @@
+package webapp
+
+// BookLanguageLabel names a Book's study language in English in the language
+// pill's box treatment: Reading labels every Book when its Started Books span
+// two or more languages (ADR 0155 §5). It carries no lang: the name is English
+// even where the title and author beside it keep the Book's own.
+templ BookLanguageLabel(language string) {
+	<span class="book-language-label" data-book-language={ language }>{ englishLanguageName(language) }</span>
+}
