@@ -1,6 +1,6 @@
 # ADR 0107: Analysis pipeline identity and learner-confirmed Analysis updates
 
-Status: **Accepted — implementation pending; imported-analysis exclusion amended by [ADR 0116](0116-classical-catalog.md); frozen boundaries and confirmation copy amended by [ADR 0126](0126-analysis-updates-carry-decisions-onto-identical-tokens.md)** · Date: 2026-10-19 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2248); imported-analysis exclusion amended by [ADR 0116](0116-classical-catalog.md); frozen boundaries and confirmation copy amended by [ADR 0126](0126-analysis-updates-carry-decisions-onto-identical-tokens.md)** · Date: 2026-10-19 · Author: Justin + OpenCode
 
 Decided in triage of [#2240](https://github.com/justin-hayes/mouseion/issues/2240).
 Extends the reanalysis rules of [ADR 0028](0028-explicit-scoped-analysis-lifecycle.md)

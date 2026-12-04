@@ -1,6 +1,6 @@
 # ADR 0137: Idioms are Study items
 
-Status: **Accepted; implementation pending** · Date: 2026-11-26 ·
+Status: **Accepted; implemented (#2802, #3147)** · Date: 2026-11-26 ·
 Author: Justin + OpenCode
 
 §4 amended by [ADR 0141](0141-boosts-order-new-words-the-current-reading-is-a-focus.md): the Current reading's Idioms no longer come first; a Boost orders them.

@@ -1,6 +1,6 @@
 # ADR 0150: A target inside a Multiword token anchors to its written form
 
-Status: **Proposed; needs human review (#3039)** · Date: 2026-12-01 ·
+Status: **Accepted; implemented (#3080)** · Date: 2026-12-01 ·
 Author: Justin + OpenCode
 
 Amends the token-anchor decision of

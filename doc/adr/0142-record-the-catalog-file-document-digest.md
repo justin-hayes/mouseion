@@ -1,6 +1,6 @@
 # ADR 0142: Record the Catalog file's Document digest
 
-Status: **Proposed; needs human review** · Date: 2026-11-28 ·
+Status: **Accepted; implemented (#2970)** · Date: 2026-11-28 ·
 Author: Justin + OpenCode
 
 Specified in [#2865](https://github.com/justin-hayes/mouseion/issues/2865);

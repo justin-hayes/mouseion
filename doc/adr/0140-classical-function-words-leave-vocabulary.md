@@ -1,6 +1,6 @@
 # ADR 0140: Ancient Greek and Latin function words leave vocabulary
 
-Status: **Proposed; needs human review** · Date: 2026-11-27 ·
+Status: **Accepted; implemented (#2785)** · Date: 2026-11-27 ·
 Author: Justin + OpenCode
 
 Specified in [#2780](https://github.com/justin-hayes/mouseion/issues/2780) under

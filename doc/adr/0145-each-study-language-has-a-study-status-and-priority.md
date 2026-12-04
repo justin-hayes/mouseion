@@ -1,6 +1,6 @@
 # ADR 0145: Each study language has a Study status and priority
 
-Status: **Proposed; needs human review** · Date: 2026-11-29 ·
+Status: **Accepted; implemented (#2981, #2984)** · Date: 2026-11-29 ·
 Author: Justin + OpenCode
 
 Tracked by [#2958](https://github.com/justin-hayes/mouseion/issues/2958)
