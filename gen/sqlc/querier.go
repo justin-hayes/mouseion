@@ -1001,6 +1001,9 @@ type Querier interface {
 	// to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
 	// to decide every refresh (ADR 0154).
 	ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error)
+	// Every learner and Study language with progress, so the Study-day rollover
+	// plans each one. A language is included whatever its Study status.
+	ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error)
 	// Study progress, the review log and the per-day batch ledger (ADR 0134, spec
 	// #2691).
 	// reintroducing is true while the word's own Study material has been

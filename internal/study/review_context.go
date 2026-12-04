@@ -233,8 +233,9 @@ func (w *ReviewContextWorker) wordGate(ctx context.Context, word domain.StudyPro
 		return evidence, true, nil
 	}
 	if err := w.MaySend(word.Language); err != nil {
-		// Nothing is sent. The job ends instead of waiting: opening Today
-		// enqueues it again once the assessment is recorded.
+		// Nothing is sent. The job ends instead of waiting: a later plan
+		// enqueues it again once the assessment is recorded and this finished
+		// job has fallen out of River's retention.
 		return nil, false, nil //nolint:nilerr // an unrecorded assessment is not a failure: nothing is sent
 	}
 	return nil, true, nil
