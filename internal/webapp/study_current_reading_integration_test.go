@@ -115,6 +115,38 @@ func TestTheCurrentReadingOrdersNewWordsAndExplainsTheIntroduction(t *testing.T)
 	assert.Contains(t, revealed, "Coming up 3× in", "the reason stays in the card header when the answer is shown")
 }
 
+func TestTheCurrentReadingLeadsWithALookedUpUpcomingWordAndExplainsWhy(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	reading := s.seedBook("reading",
+		// Read past: their frequency would lead today's order.
+		testutil.CorpusWord{Lemma: "alt", UPOS: "NOUN", Occurrences: 10},
+		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3},
+		testutil.CorpusWord{Lemma: "affe", UPOS: "NOUN", Occurrences: 1},
+	)
+	s.seedBook("library", libraryWords()...)
+	s.seedCurrentReadingPosition(t, reading, 10) // after the ten read "alt" sentences
+	s.seedWordLookups(t, reading, "affe", 1)
+
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	require.NoError(t, s.client.Start(s.ctx))
+	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
+	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+
+	assert.Equal(t, []string{"affe", "anfang", "lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07"}, s.nextBatch(t),
+		"one upcoming occurrence plus one Lookup leads a word upcoming three times")
+
+	s.page()
+	s.take()
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Contains(t, page, "Coming up 1× in", "the reason gives the Current reading count")
+	assert.Contains(t, page, "Study reading", "the reason names the Current reading's Book")
+	assert.Contains(t, page, `<em lang="de">Study reading</em>`, "the title carries the Book's language")
+	assert.Contains(t, page, "· you looked this up 1×", "the reason gives the language-wide Lookup count")
+	assert.Contains(t, page, "Show answer", "the reason is on the question side")
+}
+
 func TestAFrequencyOrderIntroductionShowsNoReason(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
