@@ -841,6 +841,21 @@ body:is(.reading-shell, .reading-list-shell) .current-hero a:not(.button) {
   text-transform: uppercase;
 }
 
+/* When the Book was last read sits beside the eyebrow in sentence case. */
+.current-hero__last-read {
+  margin-inline-start: 0.5em;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* The Book's language pill sits between the eyebrow and the Last read. */
+.current-hero__label .book-language-label {
+  margin-inline-start: 0.5em;
+}
+
 .current-hero__title {
   margin: 0;
   font-family: var(--font-serif);

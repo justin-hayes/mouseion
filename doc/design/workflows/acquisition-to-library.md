@@ -59,12 +59,13 @@ imported again and re-analyzed.
 
 **Learner question:** Which of my books should I read next?
 
-Reading owns the per-language browse, search and filter. Each study language has
-its own page at `/{language}/reading`; there is no "All languages" default
-([ADR 0050](../../adr/0050-active-study-language.md)). A Book appears in exactly
-one section (Started, On hold, To Read or Read), and reading completion is
-retained as independent history. A learner can remove a Book from Reading while
-retaining its content, analysis, provenance, and history.
+Reading owns the browse, search and filter across every study language at
+`/reading`; `?language=` narrows its book sections and their counts, its retired
+per-language addresses redirect there, and there is no per-language page left
+(ADR 0155). A Book appears in exactly one section (Started, On hold, To Read or
+Read), and reading completion is retained as independent history. A learner can
+remove a Book from Reading while retaining its content, analysis, provenance,
+and history.
 
 ### 3. Express reading intent
 

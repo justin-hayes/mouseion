@@ -2,6 +2,9 @@ name: CI
 
 on:
   pull_request:
+    # ready_for_review runs CI again when a draft is marked ready, because the
+    # SonarQube Cloud job below skips drafts and its quality gate is required.
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:
@@ -88,9 +91,11 @@ jobs:
         with:
           node-version: 20
 
+      # make coverage-js runs the same suite as make test-js and also writes the
+      # LCOV report the SonarQube Cloud job reads.
       - name: JavaScript unit tests
         if: needs.changes.outputs.frontend == 'true'
-        run: make test-js
+        run: make coverage-js
 
       # ------------------------------------------------------------------
       # Go
@@ -115,11 +120,16 @@ jobs:
         if: needs.changes.outputs.go == 'true'
         run: make check-dockerfile-go
 
+      - name: Test coverage filter behavior
+        if: needs.changes.outputs.go == 'true'
+        run: tools/coverage-filter_test.sh
+
       # The unit suite runs under the race detector through the same Makefile
-      # switch developers use locally (doc/development.md).
+      # switch developers use locally (doc/development.md). GO_COVERAGE=1 also
+      # writes the coverage profile the SonarQube Cloud job reads.
       - name: Go test
         if: needs.changes.outputs.go == 'true'
-        run: make test-go RACE=1
+        run: make test-go RACE=1 GO_COVERAGE=1
 
       # The Classical catalog manifest is generated from reviewed overrides
       # and pinned layers; CI reproduces the committed bytes. The real upstream
@@ -170,11 +180,12 @@ jobs:
           PYTHONPATH=nlp/src:gen/python
           .venv/bin/python -m compileall -q nlp/src gen/python
 
+      # Runs the NLP tests and, under the NLP environment's pytest-cov, the
+      # Calibre plugin tests, writing the Cobertura reports the SonarQube Cloud
+      # job reads. The plugin's pinned check below runs its tests again.
       - name: Python test
         if: needs.changes.outputs.python == 'true'
-        run: >
-          PYTHONPATH=nlp/src:gen/python
-          .venv/bin/pytest -q nlp/tests
+        run: make coverage-python
 
       # The Calibre plugin has its own pinned ruff and pytest (make
       # calibre-plugin-check), run by the uv set up above.
@@ -188,6 +199,16 @@ jobs:
           .venv/bin/ruff check nlp/src nlp/tests nlp/scripts
           .venv/bin/ruff format --check nlp/src nlp/tests nlp/scripts
           .venv/bin/mypy --config-file nlp/pyproject.toml nlp/src
+
+      # Ruff findings in the JSON format SonarQube Cloud imports. Enforcement
+      # stays with the step above, so findings do not fail this one; a missing
+      # or empty report does.
+      - name: Ruff report for SonarQube Cloud
+        if: ${{ !cancelled() && needs.changes.outputs.python == 'true' }}
+        run: |
+          mkdir -p .tmp/lint
+          .venv/bin/ruff check --output-format json nlp/src nlp/tests nlp/scripts > .tmp/lint/ruff-report.json || true
+          test -s .tmp/lint/ruff-report.json
 
       # ------------------------------------------------------------------
       # Generated templ, protobuf, and sqlc code
@@ -232,6 +253,32 @@ jobs:
         if: needs.changes.outputs.generated == 'true'
         run: git diff --exit-code
 
+      # Inputs for the SonarQube Cloud job: whichever reports the steps above
+      # wrote. overwrite lets a re-run attempt replace them.
+      - name: Upload coverage for SonarQube Cloud
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sonar-coverage-build
+          path: |
+            .tmp/coverage/go-unit.out
+            .tmp/coverage/python.xml
+            .tmp/coverage/calibre-plugin.xml
+            .tmp/coverage/js.lcov
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 1
+
+      - name: Upload lint report for SonarQube Cloud
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sonar-lint-python
+          path: .tmp/lint/ruff-report.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 1
+
   golangci:
     name: Go lint
     needs: changes
@@ -272,7 +319,8 @@ jobs:
 
       # GitHub's release-download redirect has intermittently returned 504 on
       # shared runners. Resolve the pinned upstream archive through the API
-      # instead; the Makefile still enforces the exact version.
+      # instead; the Makefile still enforces the exact version. The same run
+      # writes the checkstyle report the SonarQube Cloud job imports.
       - name: golangci-lint
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -281,7 +329,18 @@ jobs:
             --pattern golangci-lint-2.14.0-linux-amd64.tar.gz --dir "$RUNNER_TEMP"
           tar -xzf "$RUNNER_TEMP/golangci-lint-2.14.0-linux-amd64.tar.gz" -C "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP/golangci-lint-2.14.0-linux-amd64:$PATH"
-          make lint-go
+          mkdir -p .tmp/lint
+          make lint-go GOLANGCI_LINT_ARGS="--output.text.path=stdout --output.checkstyle.path=.tmp/lint/golangci-lint-report.xml"
+
+      - name: Upload lint report for SonarQube Cloud
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sonar-lint-go
+          path: .tmp/lint/golangci-lint-report.xml
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
 
   # The KOReader plugin is plain Lua, so its linter and tests need only a
   # LuaJIT 2.1 and the pinned rocks, which uv builds: no Go or database.
@@ -336,9 +395,19 @@ jobs:
       # Every package with integration tests runs under the race detector,
       # through the same Makefile switch developers use locally
       # (doc/development.md); each test gets its own database cloned from a
-      # migrated template, so packages run in parallel.
+      # migrated template, so packages run in parallel. GO_COVERAGE=1 also
+      # writes the coverage profile the SonarQube Cloud job reads.
       - name: Go integration test
-        run: make test-integration RACE=1
+        run: make test-integration RACE=1 GO_COVERAGE=1
+
+      - name: Upload coverage for SonarQube Cloud
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sonar-coverage-integration
+          path: .tmp/coverage/go-integration.out
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
 
       # The wall-clock budget tests are excluded from the race-detector run
       # above: concurrency and instrumentation distort elapsed time. They run
@@ -534,3 +603,72 @@ jobs:
           BROWSER_REQUIRED: ${{ needs.changes.outputs.browser }}
           SHARDS_RESULT: ${{ needs.browser-smoke-shard.result }}
         run: tools/ci-gate.sh "$CHANGES_RESULT" "$BROWSER_REQUIRED" "$SHARDS_RESULT"
+
+  # Pull-request analysis for SonarQube Cloud. It reuses the coverage and lint
+  # reports the jobs above wrote, so the suites run once per push; pushes to
+  # main are analysed by sonarqube.yml instead. The quality gate is reported by
+  # the SonarQube Cloud app as "SonarCloud Code Analysis", a required check;
+  # this job is not the gate, because the scan does not wait for it.
+  #
+  # Drafts are skipped: the analysis compares the head with main, so only the
+  # commit about to merge decides the gate, and ready_for_review runs it. It
+  # runs for every pull request that is ready, whatever the change classes, and
+  # a report from a class the change did not run is simply absent: the gate
+  # judges only new code. It does not run when a job it reads failed, so a
+  # failed test can never leave a gate computed from partial coverage; the gate
+  # then stays pending, and the pull request cannot merge.
+  sonarqube:
+    name: SonarQube Cloud analysis
+    needs: [changes, ci, golangci, integration]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request'
+      && !github.event.pull_request.draft
+      && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Read-only: lets the scanner read pull-request details for decoration.
+      pull-requests: read
+    env:
+      # Fork pull requests get no repository secrets, so the scan is skipped
+      # there; the quality gate then never reports (doc/development.md).
+      HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
+
+    steps:
+      # SonarQube Cloud needs full history to resolve the pull-request base and
+      # the new-code period.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # The Go analyzer reads the module, as it does in sonarqube.yml.
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Download coverage reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sonar-coverage-*
+          path: .tmp/coverage
+          merge-multiple: true
+
+      - name: Download lint reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sonar-lint-*
+          path: .tmp/lint
+          merge-multiple: true
+
+      - name: List analysis inputs
+        run: ls -l .tmp/coverage .tmp/lint 2>/dev/null || true
+
+      - name: SonarQube Cloud scan
+        if: env.HAS_SONAR_TOKEN == 'true'
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -108,7 +108,7 @@ func chooserWorkBody(t *testing.T, books []domain.MyBook, insights chooserWorkIn
 		handler.services.AnalysisUpdates = &fakeAnalysisUpdates{offers: offers}
 	}
 
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/it/reading?disposition=to_read", nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading?disposition=to_read", nil)
 	for _, cookie := range cookies {
 		request.AddCookie(cookie)
 	}

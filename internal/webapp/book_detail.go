@@ -107,7 +107,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 var bookDetailWordKeys = []string{"q", "rev", "row", "page"}
 
 // redirectReadingToBookDetail moves the retired working-desk address
-// (/reading?reading={id}) to the named Book's detail page, keeping the prefix,
+// (/reading?reading={id}) to the named Book's detail page, keeping the
 // revision, row and page the word list still understands. It reports whether
 // the request named a Book; a request that does not belongs to Reading.
 func redirectReadingToBookDetail(w http.ResponseWriter, r *http.Request) bool {

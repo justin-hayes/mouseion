@@ -345,7 +345,7 @@ type StudyFluencyStore interface {
 
 // Store is the Current reading surface under test.
 type Store interface {
-	GetCurrentReading(owner, language string) (domain.CurrentReading, error)
+	GetCurrentReadingAcrossLanguages(owner string) (domain.CurrentReading, error)
 }
 
 // LemmaReviewStore is the lemma review surface under test: occurrences and

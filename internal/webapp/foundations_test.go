@@ -58,7 +58,7 @@ func TestShellLayoutUsesSingleBundledFrontendFoundation(t *testing.T) {
 func TestLoginStylesAreRouteScopedAndDoNotResetUnmigratedPages(t *testing.T) {
 	t.Parallel()
 	var login, library bytes.Buffer
-	require.NoError(t, LoginPage("csrf", "", "/de/reading", false).Render(context.Background(), &login))
+	require.NoError(t, LoginPage("csrf", "", "/reading", false).Render(context.Background(), &login))
 	require.NoError(t, ShellLayout("Reading", &domain.User{Username: "learner"}, "csrf", NavigationReading).Render(context.Background(), &library))
 
 	assert.Contains(t, login.String(), `href="/static/app.css"`)
@@ -191,7 +191,7 @@ func TestLoginOnboardingAndRecoveryKeepNativeFormsAndAccessibleFeedback(t *testi
 		{
 			name:    "invalid credentials",
 			message: "Invalid credentials",
-			want:    []string{`role="alert"`, `class="alert alert-error login-screen__error"`, "Invalid credentials", `action="/login"`, `autocomplete="current-password"`, `name="next" value="/de/reading"`, `name="csrf_token" value="csrf"`, "Learn a language one book at a time.", "Μουσεῖον", `<main id="main-content"`, `class="login-shell"`, "<h1>Sign in</h1>"},
+			want:    []string{`role="alert"`, `class="alert alert-error login-screen__error"`, "Invalid credentials", `action="/login"`, `autocomplete="current-password"`, `name="next" value="/reading"`, `name="csrf_token" value="csrf"`, "Learn a language one book at a time.", "Μουσεῖον", `<main id="main-content"`, `class="login-shell"`, "<h1>Sign in</h1>"},
 			avoid:   []string{`class="site-header`, "Create your account", `action="/onboarding"`},
 		},
 		{
@@ -203,7 +203,7 @@ func TestLoginOnboardingAndRecoveryKeepNativeFormsAndAccessibleFeedback(t *testi
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var output bytes.Buffer
-			require.NoError(t, LoginPage("csrf", test.message, "/de/reading", test.onboarding).Render(context.Background(), &output))
+			require.NoError(t, LoginPage("csrf", test.message, "/reading", test.onboarding).Render(context.Background(), &output))
 			for _, want := range test.want {
 				assert.Contains(t, output.String(), want)
 			}
@@ -304,7 +304,7 @@ func TestLibraryAppliesBibliographicAndMetadataRoles(t *testing.T) {
 	for _, pattern := range []string{`class="library-masthead"`, `class="library-books"`, `class="library-book__identity-link"`} {
 		assert.Contains(t, html, pattern, "library missing shared pattern %q", pattern)
 	}
-	assert.Contains(t, html, `class="bibliographic-title">`, "book title must use the bibliographic typography role")
+	assert.Contains(t, html, `class="bibliographic-title"`, "book title must use the bibliographic typography role")
 	assert.NotContains(t, html, `role="grid"`, "library must use native list semantics")
 }
 
@@ -355,7 +355,7 @@ func (studyProgressContextStore) ListStudyProgressLanguages(context.Context, str
 func (studyProgressContextStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
 	return nil, nil
 }
-func (studyProgressContextStore) GetCurrentReading(context.Context, string, string) (domain.CurrentReading, error) {
+func (studyProgressContextStore) GetCurrentReadingAcrossLanguages(context.Context, string) (domain.CurrentReading, error) {
 	return domain.CurrentReading{BookID: "book-1"}, nil
 }
 func (studyProgressContextStore) ListVocabularyBrowsePage(_ context.Context, _, _ string, query domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {

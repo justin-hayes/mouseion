@@ -192,21 +192,22 @@ func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
 	// added work's row.
 	workInMyBooks := perform(t, h, "GET", addedBooksLink, nil, cookies)
 	require.Equal(t, http.StatusSeeOther, workInMyBooks.Code)
-	assert.Contains(t, workInMyBooks.Header().Get("Location"), "/grc/reading")
+	assert.Contains(t, workInMyBooks.Header().Get("Location"), "/reading")
 	assert.Contains(t, workInMyBooks.Header().Get("Location"), "#"+myBookRowID(ids[0]))
 
 	// Following "In Reading" makes Ancient Greek active and lands on the row.
 	inMyBooks := perform(t, h, "GET", "/catalogs/classical/books/"+ids[0]+"/in-my-books", nil, cookies)
 	require.Equal(t, http.StatusSeeOther, inMyBooks.Code)
 	location := inMyBooks.Header().Get("Location")
-	assert.Contains(t, location, "/grc/reading")
+	assert.Contains(t, location, "/reading")
 	assert.Contains(t, location, "#"+myBookRowID(ids[0]))
-	// The redirect alone changes nothing; the prefixed page records the language.
+	// Reading has no language, so the redirect does not change the Last study
+	// language; the added Book is on the one page.
 	landing, _, _ := strings.Cut(location, "#")
 	require.Equal(t, http.StatusOK, perform(t, h, "GET", landing, nil, cookies).Code)
 	active, err = store.GetStoredActiveStudyLanguage(ctx, learner.ID)
 	require.NoError(t, err)
-	assert.Equal(t, classical.Language, active)
+	assert.Equal(t, "de", active)
 
 	library := perform(t, h, "GET", "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, library.Code)
@@ -290,13 +291,13 @@ func TestClassicalCatalogAddNamesAncientGreekForOneBook(t *testing.T) {
 	t.Run("following the link opens the added Book in Ancient Greek", func(t *testing.T) {
 		follow := perform(t, h, "GET", classicalBookInMyBooksURL(ids[0]), nil, cookies)
 		require.Equal(t, http.StatusSeeOther, follow.Code)
-		require.Contains(t, follow.Header().Get("Location"), "/grc/reading")
+		require.Contains(t, follow.Header().Get("Location"), "/reading")
 		require.Contains(t, follow.Header().Get("Location"), "#"+myBookRowID(ids[0]))
 		landing, _, _ := strings.Cut(follow.Header().Get("Location"), "#")
 		require.Equal(t, http.StatusOK, perform(t, h, "GET", landing, nil, cookies).Code)
 		active, err := store.GetStoredActiveStudyLanguage(ctx, learner.ID)
 		require.NoError(t, err)
-		require.Equal(t, classical.Language, active)
+		require.Equal(t, "de", active, "Reading does not record the Last study language")
 		library := perform(t, h, "GET", "/reading", nil, cookies)
 		require.Equal(t, http.StatusOK, library.Code)
 		require.Contains(t, library.Body.String(), "Iliad")

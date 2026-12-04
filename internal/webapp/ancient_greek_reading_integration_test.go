@@ -41,13 +41,9 @@ func TestAncientGreekReadingKeepsDeviceStatePerLanguage(t *testing.T) {
 	firstDetail, err := store.GetBookDetail(ctx, learner.ID, first.BookID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.MyBookBucketToRead, firstDetail.WorkflowBucket(), "a Classical Book has no Reading event")
-	reading, err := store.GetCurrentReading(ctx, learner.ID, "grc")
+	reading, err := store.GetCurrentReadingAcrossLanguages(ctx, learner.ID)
 	require.NoError(t, err)
 	assert.Empty(t, reading.BookID, "a Classical Book never becomes the Current reading")
-
-	modern, err := store.GetCurrentReading(ctx, learner.ID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, modern.BookID)
 }
 
 // importGreekFixtureWithDefinition imports one synthetic oga_src fixture under

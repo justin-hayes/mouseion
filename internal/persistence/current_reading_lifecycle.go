@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
-	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -139,33 +138,32 @@ func importedReadingCompletion(owner, language, book string, completedAt time.Ti
 	}
 }
 
-// GetCurrentReading returns the owner's current reading in one study language,
-// derived from the reading state projection. No row is the ordinary absent
-// current-reading state. Reading since is the projection's earliest qualifying
-// Reading day, carried in CreatedAt for the surfaces that still read it.
-func (s *PostgresStore) GetCurrentReading(ctx context.Context, owner, language string) (domain.CurrentReading, error) {
-	language = canonicalization.NormalizeLanguage(language)
-	if language == "" {
-		return domain.CurrentReading{}, nil
-	}
+// GetCurrentReadingAcrossLanguages returns the owner's one Current reading
+// across every study language, derived from the reading state projection. No
+// row is the ordinary absent current-reading state. Reading since is the
+// projection's earliest qualifying Reading day, carried in CreatedAt.
+func (s *PostgresStore) GetCurrentReadingAcrossLanguages(ctx context.Context, owner string) (domain.CurrentReading, error) {
 	projection, err := s.ReadingProjection(ctx, owner)
 	if err != nil {
 		return domain.CurrentReading{}, err
 	}
-	for _, current := range projection.Current {
-		if current.Language != language {
-			continue
-		}
-		since, err := time.Parse(time.DateOnly, current.ReadingSince)
-		if err != nil {
-			since = time.Time{}
-		}
-		return domain.CurrentReading{
-			OwnerID: owner, Language: language, BookID: current.BookID,
-			CreatedAt: since, UpdatedAt: since,
-		}, nil
+	return currentReadingFromProjection(owner, projection.CurrentAcrossLanguages), nil
+}
+
+// currentReadingFromProjection projects a projection's Current reading as a
+// CurrentReading; a nil projection is the absent reading.
+func currentReadingFromProjection(owner string, current *domain.CurrentReadingProjection) domain.CurrentReading {
+	if current == nil {
+		return domain.CurrentReading{}
 	}
-	return domain.CurrentReading{}, nil
+	since, err := time.Parse(time.DateOnly, current.ReadingSince)
+	if err != nil {
+		since = time.Time{}
+	}
+	return domain.CurrentReading{
+		OwnerID: owner, Language: current.Language, BookID: current.BookID,
+		CreatedAt: since, UpdatedAt: since,
+	}
 }
 
 // lockBookForUpdate locks the owner's Book row for update and reports a missing

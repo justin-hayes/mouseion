@@ -8,11 +8,6 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/reading/);
 }
 
-async function showStudyLanguage(page: Page, language: string) {
-  const switcher = page.getByLabel('Study language');
-  if (await switcher.inputValue() !== language) await switcher.selectOption(language);
-}
-
 test.describe('Remove from Reading', () => {
   // This spec has its own fixture server, so the Add/Remove state it creates
   // never leaks into another spec file.
@@ -25,7 +20,7 @@ test.describe('Remove from Reading', () => {
     await expect(page.locator('#catalog-add-confirmation')).toBeVisible();
     await expect(entry.getByRole('link', { name: 'In Reading', exact: true })).toBeVisible();
 
-    await page.goto('/grc/reading');
+    await page.goto('/reading');
     const row = page.locator('.library-book', { hasText: 'Odyssey' }).first();
     await expect(row).toBeVisible();
     await row.locator('summary', { hasText: 'More actions' }).click();
@@ -40,13 +35,13 @@ test.describe('Remove from Reading', () => {
     await expect(addedAgain.getByRole('button', { name: 'Add to Reading', exact: true })).toBeVisible();
     await addedAgain.getByRole('button', { name: 'Add to Reading', exact: true }).click();
     await expect(addedAgain.getByRole('link', { name: 'In Reading', exact: true })).toBeVisible();
-    await page.goto('/grc/reading');
+    await page.goto('/reading');
     await expect(page.locator('.library-book', { hasText: 'Odyssey' }).first()).toBeVisible();
   });
 
   test('removes the current reading without a refusal', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
 
     const current = page.locator('#book-row-fixture-book');
     await expect(current.locator('.library-book__membership')).toContainText('Started');
@@ -59,15 +54,13 @@ test.describe('Remove from Reading', () => {
     await expect(page).toHaveURL(/\/reading\?.*message=/);
     await expect(page.getByText(/Removed from Reading\. Its analysis and history are unchanged/)).toBeVisible();
     await expect(page.locator('#book-row-fixture-book')).toHaveCount(0);
-    // The only other Started Book has no qualifying Reading day, so no Book
-    // takes the hero.
-    await expect(hero).toHaveCount(0);
+    // The other qualifying Started Book becomes the one Current reading.
+    await expect(page.getByRole('region', { name: 'Una meta italiana' })).toBeVisible();
   });
 
   test('removes a withdrawn Book without offering to restore it', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
-    await showStudyLanguage(page, 'grc');
+    await page.goto('/reading');
     const first = page.locator('#book-row-fixture-classical-fixture-iliad-1-fixture-learner');
     const second = page.locator('#book-row-fixture-classical-fixture-iliad-2-fixture-learner');
     await expect(first).toBeVisible();
@@ -92,8 +85,7 @@ test.describe('Remove from Reading', () => {
     await expect(page.getByRole('button', { name: "I've read this", exact: true })).toHaveCount(1);
     await add.click();
     await expect(page).toHaveURL(/\/catalogs\/classical\/works\/fixture-iliad\?/);
-    await page.goto('/de/reading');
-    await showStudyLanguage(page, 'grc');
+    await page.goto('/reading');
     await expect(first).toHaveCount(0);
     await expect(second).toBeVisible();
     await expect(page.locator('#book-row-fixture-classical-fixture-iliad-fixture-learner')).toBeVisible();

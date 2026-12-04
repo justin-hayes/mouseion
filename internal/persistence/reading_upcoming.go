@@ -110,18 +110,19 @@ type studyStartedBook struct {
 	LastRead *time.Time
 }
 
-// studyReadingBooks are the Started Books in the language and its Current
-// reading, from the reading-state projection.
+// studyReadingBooks are the Started Books in the language and the Current
+// reading when it is in that language, from the reading-state projection. The
+// Current reading is one across every study language (ADR 0155), and it orders
+// only in its own (ADR 0156): while it is in another language, current is ""
+// and every Started Book in this language falls in tier 3.
 func studyReadingBooks(projection domain.ReadingProjection, language string) (started []studyStartedBook, current string) {
 	for _, book := range projection.Books {
 		if book.Language == language && book.Bucket == domain.ReadingBucketStarted {
 			started = append(started, studyStartedBook{BookID: book.BookID, LastRead: book.LastRead})
 		}
 	}
-	for _, candidate := range projection.Current {
-		if candidate.Language == language {
-			current = candidate.BookID
-		}
+	if reading := projection.CurrentAcrossLanguages; reading != nil && reading.Language == language {
+		current = reading.BookID
 	}
 	return started, current
 }

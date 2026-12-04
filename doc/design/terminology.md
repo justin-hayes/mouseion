@@ -20,18 +20,21 @@ language without a product reason.
 
 | Canonical term | Meaning and usage | Avoid |
 |---|---|---|
-| **Reading** | Every Book the learner has chosen, on one page per study language: the Current reading hero at the top, then **Needs your attention**, the Updates notice, and the sections Preparing, Started, On hold, To Read and Read. It is a collection, not a task list or readiness ranking. | My Books, My Library, Dashboard |
+| **Reading** | Every Book the learner has chosen, on one page at `/reading` across every study language: the Current reading hero, the **Also reading** cards and the **More started books** row, then **Needs your attention**, the Updates notice, the sections Preparing, Started, On hold, To Read and Read, and a language filter on Your books. It is a collection, not a task list or readiness ranking. | My Books, My Library, Dashboard |
 | **To Read** | The visible bucket for a chosen Book with no Reading event, ensuring acquisition and analysis when needed. Started, On hold and Read are the other buckets; each Book appears in exactly one, and the Current reading is a Started Book, not a bucket. To Read is in title order unless the learner chooses the optional **most readable** sort by Mature coverage. | Inbox (retired), Reading status, Journey position, Set Aside (retired), Hidden (retired) |
 | **Reading** (earlier page) | A separate Reading page that held the Current reading was retired by ADR 0136; Reading (formerly My Books) holds what it held, and `/reading?reading={bookID}` opens that Book's detail page. "Current reading" remains the role a Book has. | Reading Journey, learning queue, plan, roadmap |
-| **Current reading** | The one Book currently being read in a study language, when one exists; the Book the learner is focused on, shown as the hero of Reading. Its upcoming text orders new words (ADR 0156) but never changes Study progress, scheduling or grading. Finishing records history and changes no vocabulary. | Primary Goal, current project |
+| **Current reading** | The one Book currently being read across every study language, chosen in tiers (the latest qualifying Reading day, else the latest Last read, else the latest Reading status report) and shown as the hero of Reading. Its upcoming text orders new words in its own study language (ADR 0156) but never changes Study progress, scheduling or grading. Finishing records history and changes no vocabulary. | Primary Goal, current project |
 | **Read next** (retired) | Retired by ADR 0153: a Book becomes Started from its Device's Reading Book status and Read from a completion, so no action makes a Book current; it becomes the Current reading by its Device's qualifying Reading days. | Start, Start reading, Switch, Switch current reading, Choose what to read next, Choose as Primary Goal, Where next? |
 | **Read / Read again** | Read is the visible bucket for a Book with a completion, not a stored disposition. Read again is retired by ADR 0153; a Device's Reading status starts a Read Book again without deleting prior completions. | Read as a disposition; reread replaces history |
 
 Reading intent is expressed by adding a Book (a Calibre push or Catalog
 **Add**). Reading derives one visible bucket per Book from its latest Reading
-event: To Read, Started, On hold or Read. The Current reading is the Started
-Book with the latest qualifying Reading day in each study language and opens
-Reading as the hero; it is not a separate bucket. A learner may have no current
+event: To Read, Started, On hold or Read. The Current reading is the one Started
+Book across every study language with the latest qualifying Reading day and
+opens Reading as the hero; up to three other Started Books read in the last 14
+days follow as **Also reading**, every other Started Book folds into the **More
+started books** row, and one not read in the last 14 days is **Not read
+recently**. None of these is a separate bucket. A learner may have no current
 Book and no To Read Books; neither state implies failure or urgency.
 
 **Reading Horizon** may remain an internal design metaphor for changing
@@ -195,7 +198,7 @@ artifacts, not that collection.
 |---|---|---|
 | **Book details** | The link from the Current reading hero to a Book's detail page (`/books/{id}`); the ready notice's link to the same page says **View**. | Open book (there is no in-app reader) |
 | **Needs your attention** | The heading on Reading and Activity for the Books whose Book state group needs action: Retry, Dead end, Stopped and Maybe stuck. The activity pill says "N books need attention". | Errors, failed jobs |
-| **Needs action** / **Preparing** | The segmented filter's choices beside **All** on Reading; Preparing is also the section for the Wait group. | Problems, processing |
+| **Needs action** / **Preparing** | The status filter's choices beside **All** on Reading, next to the language filter; Preparing is also the section for the Wait group. | Problems, processing |
 | **Updates** | Analysis updates, main-text updates and withdrawn texts, counted on their own and never needing action; reviewed with **Review updates**. | Warnings |
 | **Taking longer than usual** | A running job past its kind's threshold; it is a hint with no action of its own. | Stuck, hung |
 | **Ready to read** | A Book whose preparation finished; the ready notice says "<Title> is ready to read · View". | Done, complete |

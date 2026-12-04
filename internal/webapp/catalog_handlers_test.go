@@ -650,7 +650,7 @@ func TestCatalogLanguageFilterIgnoresAStudyLanguageTheClassicalCatalogLacks(t *t
 	require.NotNil(t, fixtureStore)
 
 	for _, language := range []string{"it", "de"} {
-		require.Equal(t, http.StatusOK, catalogPage(t, h, cookies, "/"+language+"/reading").Code)
+		require.NoError(t, fixtureStore.SetActiveStudyLanguage(t.Context(), fixtures.OwnerID, language))
 		body := catalogPage(t, h, cookies, "/catalogs").Body.String()
 		assert.Contains(t, body, `name="language" value="" aria-pressed="true">All languages</button>`, "a study language the Classical catalog lacks never becomes the default filter")
 		assert.Contains(t, body, `id="catalog-source-classical"`, "the Catalog is not empty because of a study language")
@@ -795,7 +795,7 @@ func TestCatalogOwnedEntryOpensTheBookInMyBooks(t *testing.T) {
 	opened := catalogPage(t, h, cookies, "/catalogs/books/"+fixtures.BookID+"/in-my-books")
 	require.Equal(t, http.StatusSeeOther, opened.Code)
 	location := opened.Header().Get("Location")
-	assert.Contains(t, location, "/de/reading")
+	assert.Contains(t, location, "/reading")
 	assert.Contains(t, location, "#book-row-"+fixtures.BookID)
 
 	unknown := catalogPage(t, h, cookies, "/catalogs/books/no-such-book/in-my-books")
@@ -817,8 +817,8 @@ func TestCatalogOmitsTheShellStudyLanguagePicker(t *testing.T) {
 	catalog := catalogPage(t, h, cookies, "/catalogs").Body.String()
 	assert.Contains(t, catalog, `role="group" aria-label="Language"`, "the Language filter is the Catalog's language control")
 
-	reading := catalogPage(t, h, cookies, "/de/reading").Body.String()
-	assert.Contains(t, reading, `id="active-study-language"`, "per-language pages keep the picker")
+	reading := catalogPage(t, h, cookies, "/reading").Body.String()
+	assert.NotContains(t, reading, `id="active-study-language"`, "the one Reading page has no study-language picker")
 }
 
 func TestCatalogLanguageFilterAlwaysOffersAncientGreekAndGatesTheClassicalSection(t *testing.T) {

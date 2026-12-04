@@ -20,9 +20,7 @@ test.describe('migration and epistemic regression coverage', () => {
   test.beforeEach(async ({ page }) => signIn(page));
 
   test('shows migrated Reading states and server-rendered controls', async ({ page }) => {
-    await page.goto('/de/reading');
-    const switcher = page.getByLabel('Study language');
-    if (await switcher.inputValue() !== 'de') await switcher.selectOption('de');
+    await page.goto('/reading');
     await expect(page.locator('#library-page-title')).toHaveText('Reading');
     await expect(page.locator('#library-results .bibliographic-title', { hasText: 'Metadata-only migration book' })).toHaveCount(1);
     await expect(page.getByText('Analysis result ready')).toHaveCount(0);
@@ -31,7 +29,7 @@ test.describe('migration and epistemic regression coverage', () => {
   });
 
   test('loads one compiled foundation on every route and retires split stylesheets', async ({ page }) => {
-    for (const path of ['/de/reading', '/books/fixture-book', '/catalogs', '/de/corpus', '/de/corpus/concordance', '/activity']) {
+    for (const path of ['/reading', '/books/fixture-book', '/catalogs', '/de/corpus', '/de/corpus/concordance', '/activity']) {
       const response = await page.goto(path);
       expect(response?.ok(), `${path} should render`).toBeTruthy();
       await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
@@ -51,7 +49,7 @@ test.describe('migration and epistemic regression coverage', () => {
   });
 
   test('shows the current reading on Reading and its words on the Book detail page without forecasts', async ({ page }) => {
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     await expect(page.locator('.current-hero__title')).toBeVisible();
     await expect(page.locator('#primary-goal-section')).toHaveAttribute('aria-labelledby', 'current-reading-title');
     await expect(page.locator('#provisional-journey-heading')).toHaveCount(0);
@@ -72,7 +70,7 @@ test.describe('migration and epistemic regression coverage', () => {
   });
 
   test('retires the Finish control and preserves provenance labels', async ({ page }) => {
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const goal = page.locator('#primary-goal-section');
     await expect(goal.getByText('Mark reading finished')).toHaveCount(0);
     await expect(goal.locator('form[action="/reading/finish"]')).toHaveCount(0);

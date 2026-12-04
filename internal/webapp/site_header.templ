@@ -25,7 +25,7 @@ templ siteHeader(user *domain.User, csrf string, context NavigationContext, opti
 			if user != nil {
 				<ul class="site-header__navigation">
 					<li>
-						<a href={ templ.SafeURL(shellNavigationPath(ctx, pageKindReading)) } { destinationAttributes(context, NavigationReading)... }>
+						<a href="/reading" { destinationAttributes(context, NavigationReading)... }>
 							@tabIcon(NavigationReading)
 							<span class="site-nav__label">Reading</span>
 						</a>

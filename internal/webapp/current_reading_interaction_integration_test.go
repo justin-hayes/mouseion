@@ -61,7 +61,7 @@ func TestCurrentReadingInteractionIntegrationKeepsReadingOnlyBooksAndOwnerBounda
 	foreign := perform(t, h, http.MethodPost, "/goal/books/"+readingOnly.ID, url.Values{"csrf_token": {bobCSRF}}, bobCookies)
 	assert.Equal(t, http.StatusNotFound, foreign.Code)
 	for _, account := range []domain.User{alice, bob} {
-		current, currentErr := store.GetCurrentReading(ctx, account.ID, "de")
+		current, currentErr := store.GetCurrentReadingAcrossLanguages(ctx, account.ID)
 		require.NoError(t, currentErr)
 		assert.Empty(t, current.BookID)
 	}
