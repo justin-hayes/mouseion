@@ -522,7 +522,7 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 		return err
 	}
 	placement := domain.StudyPlacementOf(progress.StudyItem, signals)
-	if placement.Tier != domain.StudyTierUpcomingCurrent {
+	if placement.Tier != domain.StudyTierUpcomingCurrent && placement.Tier != domain.StudyTierUpcomingOther {
 		return nil
 	}
 	boosted, err := h.services.Store.Study.StudyBoostItems(ctx, owner, language)
@@ -541,7 +541,11 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 	if err != nil {
 		return err
 	}
-	card.Reason = &newWordReason{Count: placement.UpcomingCount, BookTitle: myBookDisplayTitle(detail), Language: language}
+	bookLanguage := detail.Book.LanguageTag
+	if bookLanguage == "" {
+		bookLanguage = language
+	}
+	card.Reason = &newWordReason{Count: placement.UpcomingCount, BookTitle: myBookDisplayTitle(detail), Language: bookLanguage}
 	return nil
 }
 

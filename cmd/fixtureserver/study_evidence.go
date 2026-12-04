@@ -9,9 +9,9 @@ import (
 
 // seedStudyEvidence gives the German Study evidence page deterministic counts.
 // The fixture store binds no analysed reading, so the scenario states what its
-// Read spans and Lookups stand for. One word of each state keeps the three rows
-// and their rates meaningful; two forms are recorded as Study showed them, so a
-// later split of the Mature row can be proved too.
+// Read spans and Lookups stand for. One word of each state keeps the four rows
+// and their rates meaningful; "Haus" is shown and "Hause" is not, so the two
+// Mature rows are both populated.
 func seedStudyEvidence(store *fixtures.Store) {
 	now := time.Now().UTC()
 	haus := domain.WordItem("de", "haus", "NOUN", "")
@@ -43,14 +43,12 @@ func seedStudyEvidence(store *fixtures.Store) {
 			event(hund, domain.StudyEvidenceEncounter, now.Add(-time.Hour), "Hund"),
 		},
 		Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{
-			haus: {
-				AlreadyKnown: []domain.StudyEvidenceAlreadyKnown{{At: now.Add(-24 * time.Hour)}},
-				Forms:        []domain.StudyEvidenceForm{{Surface: "Haus", ShownAt: now.Add(-24 * time.Hour)}},
-			},
-			buch: {
-				Reviews: []domain.StudyEvidenceReview{{At: now.Add(-24 * time.Hour), After: domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: 5}}},
-				Forms:   []domain.StudyEvidenceForm{{Surface: "Buch", ShownAt: now.Add(-24 * time.Hour)}},
-			},
+			haus: {AlreadyKnown: []domain.StudyEvidenceAlreadyKnown{{At: now.Add(-24 * time.Hour)}}},
+			buch: {Reviews: []domain.StudyEvidenceReview{{At: now.Add(-24 * time.Hour), After: domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: 5}}}},
+		},
+		Forms: []domain.StudyEvidenceForm{
+			{Surface: "Haus", ShownAt: now.Add(-24 * time.Hour)},
+			{Surface: "Buch", ShownAt: now.Add(-24 * time.Hour)},
 		},
 	})
 }
