@@ -245,7 +245,7 @@ func (w *FluencyWorker) wordGate(ctx context.Context, word domain.StudyProgress)
 	policy := cardpolicy.For(word.Language)
 	if policy.SourceEvidence {
 		var ready, wait bool
-		if evidence, ready, wait = w.sourceEvidence(ctx, word, policy); !ready {
+		if evidence, ready, wait = sourceEvidence(ctx, w.Evidence, w.MaySendAgreement, word, policy); !ready {
 			if wait {
 				// A missing dictionary, or one without the source, waits like a
 				// missing provider; it is never an answer.
@@ -306,7 +306,7 @@ func (w *FluencyWorker) assess(ctx context.Context, word domain.StudyProgress, c
 		agreement, err := w.Enricher.EnrichFluencyAgreement(ctx, candidate, word.LearnedMeaning)
 		return fluencyAnswer{FluencyAgreement: agreement}, err
 	}
-	return w.assessSourceEvidence(ctx, word, choice, candidate, evidence)
+	return assessSourceEvidence(ctx, w.Enricher, word, choice, candidate, evidence)
 }
 
 func (w *FluencyWorker) record(ctx context.Context, owner, progressID string, choice sentenceChoice, agreement fluencyAnswer) (bool, error) {
