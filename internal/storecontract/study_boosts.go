@@ -18,7 +18,7 @@ func studyBoostScenarios() []Scenario {
 		{Name: "a Boost skips words in study, held words and words on the Book's other Boosts, but not another Book's", Run: boostExclusionScenario},
 		{Name: "a Boost ranks the effective words, applying confirmed corrections", Run: boostEffectiveWordsScenario},
 		{Name: "a refused Boost says why and records nothing", Run: boostRefusalScenario},
-		{Name: "the study stream puts active Boosts first, round-robin from the most recent, and drops items in study", Run: boostStreamScenario},
+		{Name: "a Boost gives its words no lead in the study stream", Run: boostStreamScenario},
 		{Name: "a Book's Boosts list most recent first with how many items are in study", Run: boostProgressScenario},
 		{Name: "a language lists its active Boosts with their Book's title, and removing one ends it and leaves Study progress alone", Run: boostRemoveScenario},
 
@@ -28,7 +28,7 @@ func studyBoostScenarios() []Scenario {
 		{Name: "a discarded item is never listed by a new Boost, counts as done on an active one, and is remaining again once restored", Run: boostDiscardedScenario},
 		{Name: "a correction or exclusion that leaves an item with no occurrence in the Book drops it from the Boost", Run: boostDropsItemsScenario},
 		{Name: "an item in two Boosts counts as done in both", Run: boostDoneInBothScenario},
-		{Name: "a reopened no-dictionary-entry omission is remaining again, with its place in the stream", Run: boostReopenedOmissionScenario},
+		{Name: "a reopened no-dictionary-entry omission is remaining again", Run: boostReopenedOmissionScenario},
 	}
 }
 
@@ -216,18 +216,12 @@ func boostRemoveScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	assert.Empty(t, none, "another learner lists none")
 
-	stream, err := h.Study().GetStudyStream(owner, Language)
-	require.NoError(t, err)
-	require.Len(t, stream.Boosts, 2)
 	progressBefore, err := h.StudyProgress().ListStudyProgress(owner, Language)
 	require.NoError(t, err)
 	require.ErrorIs(t, h.StudyBoosts().EndStudyBoost(owner, "it", older.ID, studyBoostDay.Add(2*time.Hour)), domain.ErrNotFound, "another language's Remove is not found")
 	require.ErrorIs(t, h.StudyBoosts().EndStudyBoost(h.Seeds().OtherOwner(), Language, older.ID, studyBoostDay.Add(2*time.Hour)), domain.ErrNotFound, "another learner's Remove is not found")
 	require.NoError(t, h.StudyBoosts().EndStudyBoost(owner, Language, older.ID, studyBoostDay.Add(2*time.Hour)))
 
-	stream, err = h.Study().GetStudyStream(owner, Language)
-	require.NoError(t, err)
-	assert.Len(t, stream.Boosts, 1, "a removed Boost's words return to the usual order")
 	boosts, err = h.StudyBoosts().ListStudyBoosts(owner, Language)
 	require.NoError(t, err)
 	require.Len(t, boosts, 1)
@@ -261,35 +255,24 @@ func boostStreamScenario(t *testing.T, h Harness) {
 		{Surface: "Zeta", Lemma: "zeta", UPOS: "NOUN"}, {Surface: "Zeta", Lemma: "zeta", UPOS: "NOUN"}, {Surface: "Zeta", Lemma: "zeta", UPOS: "NOUN"},
 		{Surface: "Yak", Lemma: "yak", UPOS: "NOUN"}, {Surface: "Yak", Lemma: "yak", UPOS: "NOUN"},
 	}})
-	stream, err := h.Study().GetStudyStream(owner, Language)
-	require.NoError(t, err)
-	assert.Empty(t, stream.Boosts, "no Boost, no Boosted items")
-
-	_, err = h.StudyBoosts().StartStudyBoost(owner, older, "", studyBoostDay)
+	_, err := h.StudyBoosts().StartStudyBoost(owner, older, "", studyBoostDay)
 	require.NoError(t, err)
 	_, err = h.StudyBoosts().StartStudyBoost(owner, newer, "", studyBoostDay.Add(time.Minute))
 	require.NoError(t, err)
-	stream, err = h.Study().GetStudyStream(owner, Language)
+
+	stream, err := h.Study().GetStudyStream(owner, Language)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"zeta", "haus", "yak", "hund", "w01", "w02"}, boostStreamLemmas(stream.Ordered(nil)),
-		"the most recent Boost leads, and the Boosts take turns in rank order")
+	assert.Equal(t, []string{"haus", "zeta", "hund", "yak", "w01", "w02"}, boostStreamLemmas(stream.Ordered(nil)),
+		"an active Boost gives its words no lead: the stream stays in frequency order")
+
 	targets := domain.StudyPreparationTargets(stream.Ordered(nil), map[domain.StudyItem]domain.StudyMaterialState{studyNoun("yak"): domain.StudyMaterialUnpreparable})
-	assert.Equal(t, []string{"zeta", "haus", "hund", "w01", "w02"}, boostStreamLemmas(targets),
-		"Study preparation targets follow the Boost order, skipping an unpreparable word")
+	assert.Equal(t, []string{"haus", "zeta", "hund", "w01", "w02"}, boostStreamLemmas(targets),
+		"Study preparation targets follow the same order, skipping an unpreparable word")
 
-	// A word in study leaves its Boost, and takes no turn.
-	introducedStudyWord(t, h, owner, studyNoun("haus"))
-	stream, err = h.Study().GetStudyStream(owner, Language)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"zeta", "hund", "yak", "w01", "w02"}, boostStreamLemmas(stream.Ordered(nil))[:5])
-
-	// The bounded read keeps the Boosted words in the stream, asked for or not.
+	// The bounded read returns only the identities asked for, Boosted or not.
 	among, err := h.Study().GetStudyStreamAmong(owner, Language, []domain.StudyItem{studyNoun("w02")})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"zeta", "hund", "yak", "w01", "w02"}, boostStreamLemmas(among.Ordered(nil)))
-	other, err := h.Study().GetStudyStream(h.Seeds().OtherOwner(), Language)
-	require.NoError(t, err)
-	assert.Empty(t, other.Boosts, "another learner's Boosts are not read")
+	assert.Equal(t, []string{"w02"}, boostStreamLemmas(among.Ordered(nil)))
 }
 
 func boostRemovedWithBookScenario(t *testing.T, h Harness) {
@@ -358,7 +341,7 @@ func requireBoostDone(t *testing.T, h Harness, book string, done, total int) {
 }
 
 // requireNoActiveBoosts checks that no Boost is listed on the Book or the
-// language and that the stream takes no Boosted item.
+// language.
 func requireNoActiveBoosts(t *testing.T, h Harness, book string) {
 	t.Helper()
 	owner := h.Seeds().Owner()
@@ -368,9 +351,6 @@ func requireNoActiveBoosts(t *testing.T, h Harness, book string) {
 	forLanguage, err := h.StudyBoosts().ListStudyBoosts(owner, Language)
 	require.NoError(t, err)
 	assert.Empty(t, forLanguage, "a complete Boost leaves the language's list")
-	stream, err := h.Study().GetStudyStream(owner, Language)
-	require.NoError(t, err)
-	assert.Empty(t, stream.Boosts, "a complete Boost contributes nothing to the stream")
 }
 
 func boostCompletesScenario(t *testing.T, h Harness) {
@@ -388,9 +368,6 @@ func boostCompletesScenario(t *testing.T, h Harness) {
 	require.True(t, created)
 	require.NoError(t, h.Study().RecordStudyMaterialUnpreparable(owner, id, domain.StudyOmissionSentenceQuality))
 	requireBoostDone(t, h, book, 1, 4)
-	stream, err := h.Study().GetStudyStream(owner, Language)
-	require.NoError(t, err)
-	assert.Equal(t, [][]domain.StudyItem{{studyNoun("haus"), studyNoun("w01"), studyNoun("w02")}}, stream.Boosts)
 
 	// A word in study is done.
 	introducedStudyWord(t, h, owner, studyNoun("haus"))
@@ -398,9 +375,6 @@ func boostCompletesScenario(t *testing.T, h Harness) {
 
 	introducedStudyWord(t, h, owner, studyNoun("w01"))
 	requireBoostDone(t, h, book, 3, 4)
-	stream, err = h.Study().GetStudyStream(owner, Language)
-	require.NoError(t, err)
-	assert.Equal(t, [][]domain.StudyItem{{studyNoun("w02")}}, stream.Boosts)
 
 	introducedStudyWord(t, h, owner, studyNoun("w02"))
 	requireNoActiveBoosts(t, h, book)
@@ -428,21 +402,15 @@ func boostDiscardedScenario(t *testing.T, h Harness) {
 	discard, err := h.StudyDiscards().DiscardStudyItem(owner, discardRecord(introducedStudyWord(t, h, owner, studyNoun("w01"))))
 	require.NoError(t, err)
 	requireBoostDone(t, h, book, 1, 2)
-	stream, err := h.Study().GetStudyStream(owner, Language)
-	require.NoError(t, err)
-	assert.Equal(t, [][]domain.StudyItem{{studyNoun("hund")}}, stream.Boosts)
 
 	// Discarding the rest completes the Boost, which leaves the lists.
 	_, err = h.StudyDiscards().DiscardStudyItem(owner, discardRecord(introducedStudyWord(t, h, owner, studyNoun("hund"))))
 	require.NoError(t, err)
 	requireNoActiveBoosts(t, h, book)
 
-	// Restoring one reopens it, with that item remaining in its place.
+	// Restoring one reopens it.
 	require.NoError(t, h.StudyDiscards().RestoreStudyDiscard(owner, discard.ID, studyBoostDay.Add(time.Hour)))
 	requireBoostDone(t, h, book, 1, 2)
-	stream, err = h.Study().GetStudyStream(owner, Language)
-	require.NoError(t, err)
-	assert.Equal(t, [][]domain.StudyItem{{studyNoun("w01")}}, stream.Boosts)
 }
 
 func boostDropsItemsScenario(t *testing.T, h Harness) {
@@ -505,7 +473,4 @@ func boostReopenedOmissionScenario(t *testing.T, h Harness) {
 	// Reopened against another dictionary it is pending again: remaining.
 	require.NoError(t, corrections.ReopenStudyMaterialNoDictionaryEntry(owner, id, "pin-2"))
 	requireBoostDone(t, h, book, 0, 3)
-	stream, err := h.Study().GetStudyStream(owner, Language)
-	require.NoError(t, err)
-	assert.Equal(t, [][]domain.StudyItem{{studyNoun("haus"), studyNoun("hund"), studyNoun("w01")}}, stream.Boosts)
 }

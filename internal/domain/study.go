@@ -91,29 +91,15 @@ type StudyCandidate struct {
 	Occurrences int64
 }
 
-// StudyStream is what orders the Study stream: the candidates a store read, the
-// active Boosts, and the reading signals that place new words in tiers. Every
-// reader of the stream (preparation targets, New-word batches, the fixture
-// server) orders it through Ordered, so the ordering input changes in one place.
+// StudyStream is what orders the Study stream: the candidates a store read and
+// the reading signals that place new words in tiers. Every reader of the stream
+// (preparation targets, New-word batches, the fixture server) orders it through
+// Ordered, so the ordering input changes in one place.
 type StudyStream struct {
 	Candidates []StudyCandidate
-	// Boosts is each active Boost's remaining items in rank order, the most
-	// recent Boost first. An item in study or held by a report is already left
-	// out, so it takes no Boost's turn.
-	Boosts [][]StudyItem
 	// Signals are the reading facts that place the language's new words in
 	// tiers. The zero value places every item in today's frequency order.
 	Signals StudyReadingSignals
-}
-
-// BoostedItems returns every item on the stream's Boosts, so a reader that
-// reads only some candidates can include them.
-func (s StudyStream) BoostedItems() []StudyItem {
-	var items []StudyItem
-	for _, boost := range s.Boosts {
-		items = append(items, boost...)
-	}
-	return items
 }
 
 // Ordered returns the stream's candidates, with the given Idiom candidates
@@ -121,18 +107,14 @@ func (s StudyStream) BoostedItems() []StudyItem {
 func (s StudyStream) Ordered(idioms []StudyCandidate) []StudyCandidate {
 	all := make([]StudyCandidate, 0, len(s.Candidates)+len(idioms))
 	all = append(append(all, s.Candidates...), idioms...)
-	return OrderStudyStream(all, s.Boosts, s.Signals).Candidates
+	return OrderStudyStream(all, s.Signals).Candidates
 }
 
 // OrderStudyStream returns the candidates in stream order, with where each was
-// placed. The active boosts come first (ADR 0141): each is a ranked item list,
-// the most recent first, and they interleave round-robin, each taking its next
-// remaining item in rank order in turn. An item on several boosts appears once,
-// at its earliest position, and an item that is not a candidate is passed over.
-// The reading signals then place the rest in tiers (spec #3261): tier 1 words,
-// upcoming in the Current reading and looked up at least once in the language,
-// follow the Boosts; tier 2 words, upcoming at least UpcomingMinCount times in
-// the Current reading, follow tier 1; tier 3 words, upcoming as often in another
+// placed. The reading signals place the candidates in tiers (spec #3261): tier 1
+// words, upcoming in the Current reading and looked up at least once in the
+// language, lead; tier 2 words, upcoming at least UpcomingMinCount times in the
+// Current reading, follow tier 1; tier 3 words, upcoming as often in another
 // Started Book, follow tier 2. Tier 1 and 2 rank by the count in the Current
 // reading. Tier 3 ranks by the count in its best Book; the Book read most
 // recently only chooses which Book names the placement, never the order between
@@ -142,7 +124,7 @@ func (s StudyStream) Ordered(idioms []StudyCandidate) []StudyCandidate {
 // candidate count in the Corpus), then by kind (words before Idioms) and key, so
 // the order is deterministic. Idioms take no part in the reading tiers. The
 // input is not modified.
-func OrderStudyStream(candidates []StudyCandidate, boosts [][]StudyItem, signals StudyReadingSignals) StudyOrder {
+func OrderStudyStream(candidates []StudyCandidate, signals StudyReadingSignals) StudyOrder {
 	rest := append([]StudyCandidate{}, candidates...)
 	placements := make(map[StudyItem]StudyPlacement, len(candidates))
 	for _, candidate := range candidates {
@@ -151,46 +133,7 @@ func OrderStudyStream(candidates []StudyCandidate, boosts [][]StudyItem, signals
 	// The placement is read once per candidate, so the sort never recomputes it
 	// per comparison.
 	sort.SliceStable(rest, func(i, j int) bool { return studyStreamBefore(rest[i], rest[j], placements) })
-	if len(boosts) == 0 {
-		return StudyOrder{Candidates: rest, Placements: placements}
-	}
-	ordered, placed := boostedFirst(rest, boosts)
-	for _, candidate := range rest {
-		if !placed[candidate.StudyItem] {
-			ordered = append(ordered, candidate)
-		}
-	}
-	for item := range placed {
-		placements[item] = StudyPlacement{Tier: StudyTierBoost}
-	}
-	return StudyOrder{Candidates: ordered, Placements: placements}
-}
-
-// boostedFirst returns the candidates the boosts place, interleaved round-robin:
-// each boost in turn takes its next item that is a candidate and not yet placed.
-// It also returns the set of items placed.
-func boostedFirst(candidates []StudyCandidate, boosts [][]StudyItem) ([]StudyCandidate, map[StudyItem]bool) {
-	byItem := make(map[StudyItem]StudyCandidate, len(candidates))
-	for _, candidate := range candidates {
-		byItem[candidate.StudyItem] = candidate
-	}
-	var ordered []StudyCandidate
-	placed := make(map[StudyItem]bool)
-	next := make([]int, len(boosts))
-	for took := true; took; {
-		took = false
-		for i, items := range boosts {
-			for next[i] < len(items) {
-				item := items[next[i]]
-				next[i]++
-				if candidate, ok := byItem[item]; ok && !placed[item] {
-					ordered, placed[item], took = append(ordered, candidate), true, true
-					break
-				}
-			}
-		}
-	}
-	return ordered, placed
+	return StudyOrder{Candidates: rest, Placements: placements}
 }
 
 // studyStreamBefore reports whether a comes before b in stream order, reading
@@ -225,8 +168,8 @@ func studyTierEvidenceBefore(a, b StudyPlacement) (before, decided bool) {
 		if a.LookupCount != b.LookupCount {
 			return a.LookupCount > b.LookupCount, true
 		}
-	case StudyTierBoost, StudyTierFrequency:
-		// These tiers rank by frequency alone.
+	case StudyTierFrequency:
+		// Tier 5 ranks by frequency alone.
 	}
 	return false, false
 }

@@ -176,14 +176,14 @@ func TestAFrequencyOrderIntroductionShowsNoReason(t *testing.T) {
 	assert.NotContains(t, page, "data-study-reason", "a frequency-order word has no reading reason")
 }
 
-func TestABoostIntroductionShowsNoReadingReason(t *testing.T) {
+func TestABoostIntroductionShowsTheReadingReason(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	reading := s.seedBook("reading",
 		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3},
 		testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 2},
 	)
-	// The reading itself is unread in full; the Library gives the Boosted words
+	// The reading itself is unread in full; the Library gives the upcoming words
 	// a sentence already read (spec #3261).
 	s.seedBook("library", append(libraryWords(),
 		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 1},
@@ -198,11 +198,12 @@ func TestABoostIntroductionShowsNoReadingReason(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
-	assert.Equal(t, "anfang", s.nextBatch(t)[0], "the Boost's word leads although it is also upcoming")
+	assert.Equal(t, "anfang", s.nextBatch(t)[0], "the word uppermost in its reading tier leads")
 	s.page()
 	s.take()
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, page, "anfang", "the Boosted upcoming word leads")
+	assert.Contains(t, page, "anfang", "the upcoming word leads")
 	assert.Contains(t, page, "New word")
-	assert.NotContains(t, page, "data-study-reason", "a Boost item shows no reading reason even when it is also upcoming")
+	assert.Contains(t, page, "data-study-reason", "a formerly Boosted word shows its normal reading reason")
+	assert.Contains(t, page, "Coming up 3× in", "the reason gives the Current reading count")
 }

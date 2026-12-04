@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -56,7 +55,7 @@ func (s *Store) tallyStudyBookLocked(tallies map[domain.StudyItem]*domain.StudyC
 }
 
 // GetStudyStream is what orders the Study stream for the language: every
-// candidate and the active Boosts.
+// candidate.
 func (s *Store) GetStudyStream(ctx context.Context, owner, language string) (domain.StudyStream, error) {
 	candidates, err := s.ListStudyCandidates(ctx, owner, language)
 	return s.studyStream(ctx, owner, language, candidates, err)
@@ -64,30 +63,20 @@ func (s *Store) GetStudyStream(ctx context.Context, owner, language string) (dom
 
 // GetStudyStreamAmong is GetStudyStream for the given identities only.
 func (s *Store) GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error) {
-	boosts, err := s.activeStudyBoosts(ctx, owner, language)
+	candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, identities)
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
-	// A Boosted word that is not ready keeps its turn in the order, so its
-	// candidate is read too, as the Postgres store does.
-	candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, append(slices.Clone(identities), domain.StudyStream{Boosts: boosts}.BoostedItems()...))
-	if err != nil {
-		return domain.StudyStream{}, err
-	}
-	return domain.StudyStream{Candidates: candidates, Boosts: boosts}, nil
+	return domain.StudyStream{Candidates: candidates}, nil
 }
 
-// studyStream pairs the candidates just read with the active Boosts, the one
-// place a stream's ordering input is assembled.
-func (s *Store) studyStream(ctx context.Context, owner, language string, candidates []domain.StudyCandidate, err error) (domain.StudyStream, error) {
+// studyStream pairs the candidates just read, the one place a stream's ordering
+// input is assembled.
+func (s *Store) studyStream(_ context.Context, _ string, _ string, candidates []domain.StudyCandidate, err error) (domain.StudyStream, error) {
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
-	boosts, err := s.activeStudyBoosts(ctx, owner, language)
-	if err != nil {
-		return domain.StudyStream{}, err
-	}
-	return domain.StudyStream{Candidates: candidates, Boosts: boosts}, nil
+	return domain.StudyStream{Candidates: candidates}, nil
 }
 
 // StudyReadingSignals is empty in the fixture store: its canned Reading state

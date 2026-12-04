@@ -33,11 +33,9 @@ func TestBoostCountsADiscardedItemAsDoneUntilItIsRestored(t *testing.T) {
 		statusOf("b", nil),
 	)
 	assert.Equal(t, 1, boost.Progress().Done)
-	assert.Equal(t, []StudyItem{WordItem("de", "b", "NOUN", "")}, boost.Remaining())
 
 	boost.Items[0].Discarded = false
 	assert.Equal(t, 0, boost.Progress().Done)
-	assert.Equal(t, []StudyItem{WordItem("de", "a", "NOUN", ""), WordItem("de", "b", "NOUN", "")}, boost.Remaining())
 
 	boost.Items[0].Discarded, boost.Items[1].Discarded = true, true
 	assert.True(t, boost.Complete())
@@ -58,16 +56,6 @@ func TestBoostProgressCountsDoneItems(t *testing.T) {
 	assert.False(t, boost.Complete())
 }
 
-func TestBoostRemainingKeepsRankOrderAndLeavesOutDoneAndHeldItems(t *testing.T) {
-	boost := boostStatusOf(
-		statusOf("a", nil),
-		statusOf("b", func(s *BoostItemStatus) { s.InStudy = true }),
-		statusOf("c", func(s *BoostItemStatus) { s.Held = true }),
-		statusOf("d", nil),
-	)
-	assert.Equal(t, []StudyItem{WordItem("de", "a", "NOUN", ""), WordItem("de", "d", "NOUN", "")}, boost.Remaining())
-}
-
 func TestBoostCompletesWhenEveryItemIsDone(t *testing.T) {
 	boost := boostStatusOf(
 		statusOf("a", func(s *BoostItemStatus) { s.InStudy = true }),
@@ -75,14 +63,12 @@ func TestBoostCompletesWhenEveryItemIsDone(t *testing.T) {
 		statusOf("c", func(s *BoostItemStatus) { s.Unpreparable = true }),
 	)
 	assert.True(t, boost.Complete())
-	assert.Empty(t, boost.Remaining())
 	assert.Equal(t, BoostProgress{ID: "boost", Done: 3, Total: 3}, boost.Progress())
 }
 
-func TestBoostOfHeldItemsIsNotCompleteButContributesNothingToTheStream(t *testing.T) {
+func TestBoostOfHeldItemsIsNotComplete(t *testing.T) {
 	boost := boostStatusOf(statusOf("a", func(s *BoostItemStatus) { s.Held = true }))
 	assert.False(t, boost.Complete())
-	assert.Empty(t, RemainingBoostItems([]BoostStatus{boost}))
 	assert.Len(t, ActiveBoostProgress([]BoostStatus{boost}), 1, "it stays listed while its items are held")
 }
 
@@ -94,7 +80,6 @@ func TestActiveBoostsLeaveCompleteOnesOut(t *testing.T) {
 	active := ActiveBoostProgress(boosts)
 	assert.Len(t, active, 1)
 	assert.Equal(t, "open", active[0].ID)
-	assert.Equal(t, [][]StudyItem{{WordItem("de", "b", "NOUN", "")}}, RemainingBoostItems(boosts))
 }
 
 func TestAnItemOnTwoBoostsCountsInBoth(t *testing.T) {
