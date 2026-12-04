@@ -499,13 +499,20 @@ func (f *fixture) report(owner, id, status, day string) {
 // Library file's Document digest.
 func (f *fixture) readingDay(owner, id, day string) {
 	f.t.Helper()
+	f.readingVisit(owner, id, day, 600)
+}
+
+// readingVisit records a Page visit of seconds on day for the Book's current
+// Library file's Document digest.
+func (f *fixture) readingVisit(owner, id, day string, seconds int) {
+	f.t.Helper()
 	digest := f.currentDigest(owner, id)
 	parsed, err := time.Parse(time.DateOnly, day)
 	require.NoError(f.t, err)
 	_, err = f.store.Pool().Exec(f.ctx,
 		`INSERT INTO page_visits(owner_id, document_digest, device_id, page, total_pages, started_at, duration_seconds)
-		 VALUES ($1, $2, $3, 1, 300, $4, 600)`,
-		owner, digest, f.device.Device.ID, parsed.Add(12*time.Hour))
+		 VALUES ($1, $2, $3, 1, 300, $4, $5)`,
+		owner, digest, f.device.Device.ID, parsed.Add(12*time.Hour), seconds)
 	require.NoError(f.t, err)
 }
 
@@ -657,4 +664,18 @@ func TestEntriesSayCurrentlyReadingStartedOnHoldToReadOrRead(t *testing.T) {
 		"On hold EL": "On hold", "Queued": "To Read",
 		"Done": "Read", "Again": "Read",
 	}, labels)
+}
+
+func TestAStandInBookIsLabelledCurrentlyReading(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	standIn, _ := f.seed(f.owner, bookSpec{title: "Stand-in EL", language: "el", file: "current"})
+	f.report(f.owner, standIn, string(domain.BookStatusReading), "2026-05-01")
+	f.readingVisit(f.owner, standIn, "2026-05-01", 60)
+
+	labels := map[string]string{}
+	for _, e := range f.feed("/opds").Entries {
+		labels[e.Title] = e.Content
+	}
+	assert.Equal(t, "Currently reading", labels["Stand-in EL"])
 }

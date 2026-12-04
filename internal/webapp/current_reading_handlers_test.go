@@ -202,6 +202,32 @@ func TestReadingPageScopesCurrentReadingToActiveLanguage(t *testing.T) {
 	assert.NotContains(t, body, "set aside from vocabulary selection", "a reading reserves nothing")
 }
 
+func TestReadingPageShowsAStandInCurrentReading(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
+		services.AnalysisInsights = fixtures.Insights{}
+	})
+	store.SeedReadingStandIn(fixtures.OwnerID)
+
+	page := performReadingRequest(t, h, http.MethodGet, "/el/reading", nil, cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, `id="journey-book-`+fixtures.StandInBookID+`"`, "the stand-in is the hero: %s", body)
+	for _, want := range []string{
+		"Currently reading",
+		"Ένα ξεκινημένο βιβλίο",
+		"January 2, 2026",
+		"How much of this book you can read",
+		"data-comprehension-mature",
+		`class="book-cover-media__image"`,
+		"Book details",
+		"Boost",
+		"Reading position",
+	} {
+		assert.Contains(t, body, want, "stand-in hero missing %q: %s", want, body)
+	}
+}
+
 func TestReadingPageReservesNothingAndOffersNoDeck(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)

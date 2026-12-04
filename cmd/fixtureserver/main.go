@@ -59,6 +59,7 @@ func main() {
 	seedChapterPosition(store)
 	seedReadingPositionBook(store)
 	seedNeedsTextPosition(store)
+	seedReadingStandInIfRequested(store)
 	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
 	seedRunLanguagesIfRequested(store)
@@ -201,6 +202,15 @@ func (s fixtureBooksStore) ListMyBooksBrowse(ctx context.Context, owner, query, 
 func seedFluencyWordIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_FLUENCY") == "1" {
 		seedFluencyWord(store)
+	}
+}
+
+// seedReadingStandInIfRequested gives the browser spec a Started Book whose only
+// Page visit is under five minutes when it asks, so Reading can show a stand-in
+// Current reading. Every other spec keeps its usual Current readings.
+func seedReadingStandInIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_READING_STANDIN") == "1" {
+		store.SeedReadingStandIn(fixtures.OwnerID)
 	}
 }
 
