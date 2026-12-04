@@ -907,7 +907,8 @@ type Querier interface {
 	ListStudyEvidenceAlreadyKnown(ctx context.Context, arg ListStudyEvidenceAlreadyKnownParams) ([]ListStudyEvidenceAlreadyKnownRow, error)
 	// Every form a responded Fluency context showed the learner, with when the
 	// learner answered it. The context's written form is its Form surface, falling
-	// back to its target word when the form was not recorded.
+	// back to its target word when the form was not recorded. The set is the
+	// language's, whatever word displayed the form.
 	ListStudyEvidenceFluencyForms(ctx context.Context, arg ListStudyEvidenceFluencyFormsParams) ([]ListStudyEvidenceFluencyFormsRow, error)
 	// Study evidence (#3272, spec #3261): the language-wide facts the evidence page
 	// rebuilds on every read. Nothing here is stored; each query joins the append-

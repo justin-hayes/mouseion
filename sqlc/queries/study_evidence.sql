@@ -30,9 +30,9 @@ SELECT e.item_kind, e.language, e.canonical_lemma, e.upos, e.lexical_discriminat
 -- name: ListStudyEvidenceFluencyForms :many
 -- Every form a responded Fluency context showed the learner, with when the
 -- learner answered it. The context's written form is its Form surface, falling
--- back to its target word when the form was not recorded.
-SELECT p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator,
-       COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface,
+-- back to its target word when the form was not recorded. The set is the
+-- language's, whatever word displayed the form.
+SELECT COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface,
        r.responded_at
   FROM study_fluency_response r
   JOIN study_fluency_context c ON c.owner_id = r.owner_id AND c.id = r.context_id

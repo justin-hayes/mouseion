@@ -43,6 +43,37 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)`, lookupID, runID, unitID, start, end, sente
 	require.NoError(s.t, err)
 }
 
+// recordEvidenceFluency stores a responded Fluency context for one word: the
+// material's occurrence, shown in the given form, answered at the given time.
+func (s *studyHarness) recordEvidenceFluency(word domain.StudyProgress, surface string, respondedAt time.Time) {
+	s.t.Helper()
+	var record domain.FluencyContextRecord
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `
+SELECT book_id::text, analysis_run_id::text, corpus_id::text, sentence_ordinal, token_ordinal, sentence
+  FROM study_material WHERE owner_id=$1 AND id=$2`, s.owner.ID, word.MaterialID).Scan(
+		&record.BookID, &record.AnalysisRunID, &record.CorpusID, &record.SentenceOrdinal, &record.TokenOrdinal, &record.Sentence))
+	record.ProgressID = word.ID
+	record.Agreement = domain.FluencyAgrees
+	record.Reason = domain.FluencyReasonSameMeaning
+	record.TargetWord = surface
+	record.Gloss = word.LearnedMeaning
+	record.SentenceTranslation = "The " + surface + " stands."
+	record.Form = domain.FluencyForm{Surface: surface}
+	require.NoError(s.t, s.store.RecordStudyFluencyContext(s.ctx, s.owner.ID, record))
+	contexts, err := s.store.ListStudyFluencyContexts(s.ctx, s.owner.ID, word.Language)
+	require.NoError(s.t, err)
+	for _, context := range contexts {
+		if context.ProgressID != word.ID || context.Form.Surface != surface {
+			continue
+		}
+		require.NoError(s.t, s.store.RecordStudyFluencyResponse(s.ctx, s.owner.ID, domain.FluencyResponseRecord{
+			ContextID: context.ID, Response: domain.FluencyRecognised, RespondedAt: respondedAt,
+		}))
+		return
+	}
+	s.t.Fatalf("no recorded Fluency context for %q", surface)
+}
+
 func evidenceRow(t *testing.T, body, label string) string {
 	t.Helper()
 	start := `data-study-state="` + label + `"`
@@ -60,6 +91,7 @@ func TestStudyEvidencePageClassifiesEventsByTheirMomentAcrossTheLanguage(t *test
 	s := newStudyHarness(t)
 	matureBook := s.seedBook("evidence-mature", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
 	learningBook := s.seedBook("evidence-learning", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
+	formBook := s.seedBook("evidence-form", testutil.CorpusWord{Lemma: "wind", UPOS: "NOUN", Occurrences: 1})
 	s.prepareStudyBooks()
 	device := s.encounterDevice()
 	start := s.clock.Now()
@@ -76,11 +108,32 @@ func TestStudyEvidencePageClassifiesEventsByTheirMomentAcrossTheLanguage(t *test
 	}
 	require.Contains(t, progress, "haus")
 	require.Contains(t, progress, "buch")
-	// One word becomes Mature at once, the other stays in study below 21 days.
+	require.Contains(t, progress, "wind")
+
+	// Study has shown wind's form "Winde", which no reading event meets. The
+	// same word is met as "wind" before and after a responded Fluency context
+	// shows that form, so the split is proved by the Fluency response alone.
+	_, err := s.store.Pool().Exec(s.ctx, `
+UPDATE study_material SET target_word='Winde'
+ WHERE owner_id=$1 AND canonical_lemma='wind' AND superseded_at IS NULL`, s.owner.ID)
+	require.NoError(t, err)
+
+	// One word becomes Mature at once, the other stays in study below 21 days,
+	// and the third is Mature with no matching material form.
 	require.Equal(t, http.StatusSeeOther, s.post("/study/already-known", url.Values{
 		"language": {"de"}, "progress": {progress["haus"].ID}, "reps": {"0"},
 	}).Code)
-	s.grade(progress["buch"], "again")
+	require.Equal(t, http.StatusSeeOther, s.post("/study/already-known", url.Values{
+		"language": {"de"}, "progress": {progress["wind"].ID}, "reps": {"0"},
+	}).Code)
+	s.grade(progress["buch"], "got-it")
+
+	// The Already-known answer's material is superseded; its form still counts
+	// because the review history keeps what was displayed.
+	require.NoError(t, s.store.SupersedeStudyMaterial(s.ctx, s.owner.ID, progress["haus"].MaterialID))
+
+	responseAt := start.Add(time.Minute)
+	s.recordEvidenceFluency(progress["wind"], "wind", responseAt)
 
 	// A word outside Study has its own Book, analysed but never introduced.
 	outside := s.seedBook("evidence-outside", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
@@ -92,11 +145,19 @@ func TestStudyEvidencePageClassifiesEventsByTheirMomentAcrossTheLanguage(t *test
 	s.seedEvidenceLookup(device, "evid_haus_after", matureBook, "haus", "Haus", after.Add(time.Minute))
 	s.seedEvidenceLookup(device, "evid_buch_after", learningBook, "buch", "Buch", after.Add(time.Hour+time.Minute))
 	s.seedEvidenceLookup(device, "evid_tisch_after", outside, "tisch", "Tisch", after.Add(3*time.Hour+time.Minute))
+	// wind is met before the Fluency response and after it.
+	s.placeBookReadSpan(device, "evid_wind_before", formBook, start.Add(30*time.Second))
+	s.placeBookReadSpan(device, "evid_wind_after", formBook, start.Add(2*time.Minute))
 
 	facts, err := s.store.StudyEvidence(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	require.NotEmpty(t, facts.Histories[domain.WordItem("de", "haus", "NOUN", "")].Forms, "the Already-known answer's material form is in the history")
-	require.NotEmpty(t, facts.Histories[domain.WordItem("de", "buch", "NOUN", "")].Forms, "the graded review's material form is in the history")
+	shownForms := map[string]bool{}
+	for _, form := range facts.Forms {
+		shownForms[form.Surface] = true
+	}
+	assert.True(t, shownForms["haus"], "the superseded material's form is still in the shown set")
+	assert.True(t, shownForms["Winde"], "the material's displayed form is in the shown set")
+	assert.True(t, shownForms["wind"], "the responded Fluency context's form is in the shown set")
 
 	page := getAs(t, s.h, "/de/study/evidence", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
@@ -116,11 +177,17 @@ func TestStudyEvidencePageClassifiesEventsByTheirMomentAcrossTheLanguage(t *test
 	assert.Contains(t, inStudy, `<td class="study-evidence__number">1</td>`, "the one Lookup after the review")
 	assert.Contains(t, inStudy, `<td class="study-evidence__number">50.0</td>`)
 
-	mature := evidenceRow(t, body, "Mature")
-	assert.Contains(t, mature, `<th scope="row">Mature</th>`)
-	assert.Contains(t, mature, `<td class="study-evidence__number">1</td>`, "the one Encounter after Already known")
-	assert.Contains(t, mature, `<td class="study-evidence__number">1</td>`, "the one Lookup after Already known")
-	assert.Contains(t, mature, `<td class="study-evidence__number">100.0</td>`)
+	shown := evidenceRow(t, body, "Mature, in a form Study has shown")
+	assert.Contains(t, shown, `<th scope="row">Mature, in a form Study has shown</th>`)
+	assert.Contains(t, shown, `<td class="study-evidence__number">2</td>`, "the two Encounters after Already known")
+	assert.Contains(t, shown, `<td class="study-evidence__number">1</td>`, "the one Lookup after Already known")
+	assert.Contains(t, shown, `<td class="study-evidence__number">50.0</td>`)
+
+	unshown := evidenceRow(t, body, "Mature, in a form Study has not shown")
+	assert.Contains(t, unshown, `<th scope="row">Mature, in a form Study has not shown</th>`)
+	assert.Contains(t, unshown, `<td class="study-evidence__number">1</td>`, "the Encounter before the Fluency response")
+	assert.Contains(t, unshown, `<td class="study-evidence__number">0</td>`)
+	assert.Contains(t, unshown, `<td class="study-evidence__number">0.0</td>`)
 
 	unprefixed := getAs(t, s.h, "/study/evidence", s.cookies)
 	assert.Equal(t, http.StatusSeeOther, unprefixed.Code, "the unprefixed route redirects to the language's page")

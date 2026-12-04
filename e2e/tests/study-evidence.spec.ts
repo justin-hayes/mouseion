@@ -2,8 +2,9 @@ import { expect, signIn, test } from '../support/test';
 
 // The fixture server seeds one word in each Study state with deterministic
 // Encounters, Lookups and Study history, so the table's counts and rates are
-// known here.
-test('the Study evidence page shows the three states with proper headers', async ({ page }) => {
+// known here. The Mature word is met four times in the form Study showed and
+// once in another, so both Mature rows are populated.
+test('the Study evidence page shows the four states with proper headers', async ({ page }) => {
   await signIn(page);
   await page.goto('/study');
   await page.getByRole('link', { name: 'Study evidence for German' }).click();
@@ -17,7 +18,7 @@ test('the Study evidence page shows the three states with proper headers', async
   }
 
   const rows = page.locator('#study-evidence tbody tr');
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
   const notInStudy = page.locator('#study-evidence tr[data-study-state="Not in study"]');
   await expect(notInStudy.locator('td').nth(0)).toHaveText('4');
   await expect(notInStudy.locator('td').nth(1)).toHaveText('2');
@@ -26,10 +27,14 @@ test('the Study evidence page shows the three states with proper headers', async
   await expect(inStudy.locator('td').nth(0)).toHaveText('3');
   await expect(inStudy.locator('td').nth(1)).toHaveText('1');
   await expect(inStudy.locator('td').nth(2)).toHaveText('33.3');
-  const mature = page.locator('#study-evidence tr[data-study-state="Mature"]');
-  await expect(mature.locator('td').nth(0)).toHaveText('5');
-  await expect(mature.locator('td').nth(1)).toHaveText('0');
-  await expect(mature.locator('td').nth(2)).toHaveText('0.0');
+  const shown = page.locator('#study-evidence tr[data-study-state="Mature, in a form Study has shown"]');
+  await expect(shown.locator('td').nth(0)).toHaveText('4');
+  await expect(shown.locator('td').nth(1)).toHaveText('0');
+  await expect(shown.locator('td').nth(2)).toHaveText('0.0');
+  const unshown = page.locator('#study-evidence tr[data-study-state="Mature, in a form Study has not shown"]');
+  await expect(unshown.locator('td').nth(0)).toHaveText('1');
+  await expect(unshown.locator('td').nth(1)).toHaveText('0');
+  await expect(unshown.locator('td').nth(2)).toHaveText('0.0');
 });
 
 test('the Study evidence table fits a phone viewport', async ({ page }) => {

@@ -16,7 +16,7 @@ type studyEvidenceView struct {
 	Rows    []studyEvidenceRow
 }
 
-// studyEvidenceRow is one Study state's slice of the evidence: how often the
+// studyEvidenceRow is one table row's slice of the evidence: how often the
 // learner met words in it and how often they looked them up.
 type studyEvidenceRow struct {
 	Label      string
@@ -41,10 +41,10 @@ func (h *Handler) studyEvidence(w http.ResponseWriter, r *http.Request) {
 		}
 		view.HasData = facts.HasData()
 		tallies := facts.Tallies()
-		for _, state := range domain.StudyEvidenceStates() {
-			tally := tallies[state]
+		for _, row := range domain.StudyEvidenceRows() {
+			tally := tallies[row]
 			view.Rows = append(view.Rows, studyEvidenceRow{
-				Label: studyEvidenceLabel(state), Encounters: tally.Encounters, Lookups: tally.Lookups,
+				Label: studyEvidenceLabel(row), Encounters: tally.Encounters, Lookups: tally.Lookups,
 				Rate: studyEvidenceRate(tally),
 			})
 		}
@@ -52,13 +52,15 @@ func (h *Handler) studyEvidence(w http.ResponseWriter, r *http.Request) {
 	render(w, r, StudyEvidencePage(user(r), h.csrf(w, r), view))
 }
 
-// studyEvidenceLabel names one state in the page's terms.
-func studyEvidenceLabel(state domain.StudyEvidenceState) string {
-	switch state {
-	case domain.StudyEvidenceInStudy:
+// studyEvidenceLabel names one row in the page's terms.
+func studyEvidenceLabel(row domain.StudyEvidenceRow) string {
+	switch row {
+	case domain.StudyEvidenceRowInStudy:
 		return "In study, not Mature"
-	case domain.StudyEvidenceMature:
-		return "Mature"
+	case domain.StudyEvidenceRowMatureShown:
+		return "Mature, in a form Study has shown"
+	case domain.StudyEvidenceRowMatureNotShown:
+		return "Mature, in a form Study has not shown"
 	default:
 		return "Not in study"
 	}
