@@ -205,14 +205,14 @@ func constructionTermValid(term, subtype string) bool {
 }
 
 // concordanceCurrentPriority names the Book a fresh lookup should prefer: the
-// language's Current reading from the reading state projection, or the explicit
-// absence when Device reading has not made one.
+// one Current reading across all study languages, when it is in the Corpus
+// page's language, or the explicit absence otherwise.
 func (h *Handler) concordanceCurrentPriority(ctx context.Context, owner, language string) (string, error) {
-	current, err := h.services.Store.Vocabulary.GetCurrentReading(ctx, owner, language)
+	current, err := h.services.Store.Vocabulary.GetCurrentReadingAcrossLanguages(ctx, owner)
 	if err != nil {
 		return "", err
 	}
-	if !current.IsActive() {
+	if !current.IsActive() || canonicalization.NormalizeLanguage(current.Language) != canonicalization.NormalizeLanguage(language) {
 		return domain.ConcordancePriorityNone, nil
 	}
 	return current.BookID, nil
