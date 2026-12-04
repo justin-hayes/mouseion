@@ -80,8 +80,8 @@ func TestMovingANeverPlacedLanguageRecordsTheGroupThenSwaps(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, s.move("it", "up").Code)
 	assert.Equal(t, []string{"it", "fr", "de"}, s.order(), "the order persists and the others keep their relative order")
 	require.Equal(t, http.StatusSeeOther, s.move("it", "down").Code)
-	require.Equal(t, http.StatusSeeOther, s.move("de", "down").Code)
-	assert.Equal(t, []string{"fr", "it", "de"}, s.order())
+	require.Equal(t, http.StatusSeeOther, s.move("fr", "down").Code)
+	assert.Equal(t, []string{"it", "fr", "de"}, s.order())
 }
 
 func TestStudyMoveControlsAreHiddenWhereNoMoveApplies(t *testing.T) {
