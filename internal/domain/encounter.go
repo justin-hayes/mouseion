@@ -2,6 +2,7 @@ package domain
 
 import (
 	"slices"
+	"sort"
 	"time"
 )
 
@@ -97,22 +98,27 @@ func DeriveEncounters(spans []EncounterSpan, occurrences []EncounterOccurrence) 
 			return piece.Unit == occurrence.Unit && occurrence.Start >= piece.Start && occurrence.Start < piece.End
 		})
 	}
-	// An occurrence with no identity gives no Encounter, whatever a span shows.
-	identified := slices.DeleteFunc(slices.Clone(occurrences), func(occurrence EncounterOccurrence) bool {
-		return occurrence.Identity == nil
-	})
+	// A span finds its occurrences by binary search in a unit's occurrences
+	// ordered by start, rather than scanning every occurrence once per span:
+	// that scan is quadratic in the text read, which months of reading make
+	// minutes long (spec #3261, Further Notes: Performance).
+	byUnit := indexEncountersByUnit(occurrences)
 	var encounters []Encounter
 	previous := make(map[string]EncounterSpan, len(spans))
 	previousEnds := make(map[string]time.Time, len(spans))
+	var matched []int
 	for _, span := range spans {
 		if time.Duration(span.Duration)*time.Second < MinEncounterSpanDuration {
 			continue
 		}
 		previousEndsInTime := !previousEnds[span.Digest].Before(span.Start.Add(-EncounterNewlyShowsWindow))
-		for _, occurrence := range identified {
-			if !shows(span, occurrence) {
+		matched = byUnit.matching(span.Pieces, matched[:0])
+		sort.Ints(matched)
+		for i, index := range matched {
+			if i > 0 && index == matched[i-1] {
 				continue
 			}
+			occurrence := occurrences[index]
 			if previousEndsInTime && shows(previous[span.Digest], occurrence) {
 				continue
 			}
@@ -122,4 +128,50 @@ func DeriveEncounters(spans []EncounterSpan, occurrences []EncounterOccurrence) 
 		previousEnds[span.Digest] = span.Start.Add(time.Duration(span.Duration) * time.Second)
 	}
 	return encounters
+}
+
+// indexedEncounterOccurrence is one identified occurrence's start and its
+// position in the input, so the derived Encounters keep the input order.
+type indexedEncounterOccurrence struct {
+	start int64
+	index int
+}
+
+// encounterIndex holds each unit's identified occurrences ordered by start.
+type encounterIndex map[string][]indexedEncounterOccurrence
+
+// indexEncountersByUnit orders the identified occurrences of every unit by
+// start. An occurrence with no identity gives no Encounter, whatever a span
+// shows, so it needs no index.
+func indexEncountersByUnit(occurrences []EncounterOccurrence) encounterIndex {
+	byUnit := make(encounterIndex)
+	for index, occurrence := range occurrences {
+		if occurrence.Identity == nil {
+			continue
+		}
+		byUnit[occurrence.Unit] = append(byUnit[occurrence.Unit], indexedEncounterOccurrence{start: occurrence.Start, index: index})
+	}
+	for unit := range byUnit {
+		list := byUnit[unit]
+		sort.Slice(list, func(i, j int) bool {
+			if list[i].start != list[j].start {
+				return list[i].start < list[j].start
+			}
+			return list[i].index < list[j].index
+		})
+	}
+	return byUnit
+}
+
+// matching appends the input positions of the occurrences that start inside one
+// of the pieces, in unit order, to matched.
+func (index encounterIndex) matching(pieces []EncounterPiece, matched []int) []int {
+	for _, piece := range pieces {
+		list := index[piece.Unit]
+		first := sort.Search(len(list), func(i int) bool { return list[i].start >= piece.Start })
+		for i := first; i < len(list) && list[i].start < piece.End; i++ {
+			matched = append(matched, list[i].index)
+		}
+	}
+	return matched
 }

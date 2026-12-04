@@ -65,6 +65,102 @@ func (q *Queries) ListStudyEvidenceAlreadyKnown(ctx context.Context, arg ListStu
 	return items, nil
 }
 
+const listStudyEvidenceAnalyses = `-- name: ListStudyEvidenceAnalyses :many
+SELECT book_id::text AS book_id, analysis_run_id::text AS analysis_run_id
+  FROM current_analysis_identity
+ WHERE owner_id = $1::uuid AND book_id = ANY($2::uuid[])
+`
+
+type ListStudyEvidenceAnalysesParams struct {
+	Owner string
+	Books []string
+}
+
+type ListStudyEvidenceAnalysesRow struct {
+	BookID        string
+	AnalysisRunID string
+}
+
+// The current analysis of each Book the evidence page reads. The page filters
+// its big token read by these runs instead of joining the current-analysis
+// view per token, which measured hundreds of milliseconds on months of
+// reading.
+func (q *Queries) ListStudyEvidenceAnalyses(ctx context.Context, arg ListStudyEvidenceAnalysesParams) ([]ListStudyEvidenceAnalysesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyEvidenceAnalyses, arg.Owner, arg.Books)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyEvidenceAnalysesRow{}
+	for rows.Next() {
+		var i ListStudyEvidenceAnalysesRow
+		if err := rows.Scan(&i.BookID, &i.AnalysisRunID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyEvidenceCorrections = `-- name: ListStudyEvidenceCorrections :many
+SELECT c.analysis_run_id::text AS analysis_run_id,
+       c.source_document_id::text AS unit_id,
+       c.start_offset::bigint AS start_offset,
+       c.end_offset::bigint AS end_offset,
+       COALESCE(c.canonical_lemma, '')::text AS canonical_lemma,
+       COALESCE(c.excluded, false)::boolean AS excluded
+  FROM occurrence_lemma_corrections c
+ WHERE c.owner_id = $1::uuid AND c.analysis_run_id = ANY($2::uuid[])
+`
+
+type ListStudyEvidenceCorrectionsParams struct {
+	Owner string
+	Runs  []string
+}
+
+type ListStudyEvidenceCorrectionsRow struct {
+	AnalysisRunID  string
+	UnitID         string
+	StartOffset    int64
+	EndOffset      int64
+	CanonicalLemma string
+	Excluded       bool
+}
+
+// The learner's Lemma corrections and Occurrence exclusions in the current
+// analyses of the Books the evidence page reads. The page applies them in Go,
+// including the rule that a decision on a shared span applies to its first
+// word only (ADR 0150).
+func (q *Queries) ListStudyEvidenceCorrections(ctx context.Context, arg ListStudyEvidenceCorrectionsParams) ([]ListStudyEvidenceCorrectionsRow, error) {
+	rows, err := q.db.Query(ctx, listStudyEvidenceCorrections, arg.Owner, arg.Runs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyEvidenceCorrectionsRow{}
+	for rows.Next() {
+		var i ListStudyEvidenceCorrectionsRow
+		if err := rows.Scan(
+			&i.AnalysisRunID,
+			&i.UnitID,
+			&i.StartOffset,
+			&i.EndOffset,
+			&i.CanonicalLemma,
+			&i.Excluded,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyEvidenceFluencyForms = `-- name: ListStudyEvidenceFluencyForms :many
 SELECT COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface,
        r.responded_at,
@@ -120,6 +216,175 @@ func (q *Queries) ListStudyEvidenceFluencyForms(ctx context.Context, arg ListStu
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyEvidenceOccurrences = `-- name: ListStudyEvidenceOccurrences :many
+SELECT t.analysis_run_id::text AS analysis_run_id,
+       cs.unit_id::text AS unit_id,
+       t.sentence_ordinal::bigint AS sentence_ordinal,
+       t.token_ordinal::bigint AS token_ordinal,
+       t.start_offset::bigint AS token_start,
+       t.end_offset::bigint AS token_end,
+       t.surface::text AS surface,
+       t.canonical_lemma::text AS canonical_lemma,
+       t.upos::text AS upos,
+       t.dependency::text AS dependency,
+       t.lexical_discriminator::text AS lexical_discriminator
+  FROM corpus_tokens t
+  JOIN corpus_sentences cs ON cs.owner_id = t.owner_id AND cs.analysis_run_id = t.analysis_run_id
+   AND cs.corpus_id = t.corpus_id AND cs.sentence_ordinal = t.sentence_ordinal
+ WHERE t.owner_id = $1::uuid
+   AND t.language = ANY($2::text[])
+   AND t.analysis_run_id = ANY($3::uuid[])
+   AND cs.unit_id = ANY($4::text[])
+`
+
+type ListStudyEvidenceOccurrencesParams struct {
+	Owner     string
+	Languages []string
+	Runs      []string
+	Units     []string
+}
+
+type ListStudyEvidenceOccurrencesRow struct {
+	AnalysisRunID        string
+	UnitID               string
+	SentenceOrdinal      int64
+	TokenOrdinal         int64
+	TokenStart           int64
+	TokenEnd             int64
+	Surface              string
+	CanonicalLemma       string
+	Upos                 string
+	Dependency           string
+	LexicalDiscriminator string
+}
+
+// The occurrences in the units whose placed Read spans the evidence page
+// derives Encounters from, with the analyzer's facts. The page reads each such
+// unit once and filters the exact placed pieces in Go: joining every token to
+// the placement range multiplies the text by the number of spans read over it,
+// which the scale fixture showed to be minutes. Lemma corrections and person
+// entities are read as small sets (ListStudyEvidenceCorrections and
+// ListStudyEvidencePersonEntities) and applied in Go: a correlated EXISTS per
+// token also measured hundreds of milliseconds on months of reading.
+func (q *Queries) ListStudyEvidenceOccurrences(ctx context.Context, arg ListStudyEvidenceOccurrencesParams) ([]ListStudyEvidenceOccurrencesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyEvidenceOccurrences,
+		arg.Owner,
+		arg.Languages,
+		arg.Runs,
+		arg.Units,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyEvidenceOccurrencesRow{}
+	for rows.Next() {
+		var i ListStudyEvidenceOccurrencesRow
+		if err := rows.Scan(
+			&i.AnalysisRunID,
+			&i.UnitID,
+			&i.SentenceOrdinal,
+			&i.TokenOrdinal,
+			&i.TokenStart,
+			&i.TokenEnd,
+			&i.Surface,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.Dependency,
+			&i.LexicalDiscriminator,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyEvidencePersonEntities = `-- name: ListStudyEvidencePersonEntities :many
+SELECT e.analysis_run_id::text AS analysis_run_id,
+       e.sentence_ordinal::bigint AS sentence_ordinal,
+       e.first_word_ordinal::bigint AS first_word_ordinal,
+       e.last_word_ordinal::bigint AS last_word_ordinal
+  FROM corpus_named_entities e
+ WHERE e.owner_id = $1::uuid AND e.type = 'person'
+   AND e.analysis_run_id = ANY($2::uuid[])
+`
+
+type ListStudyEvidencePersonEntitiesParams struct {
+	Owner string
+	Runs  []string
+}
+
+type ListStudyEvidencePersonEntitiesRow struct {
+	AnalysisRunID    string
+	SentenceOrdinal  int64
+	FirstWordOrdinal int64
+	LastWordOrdinal  int64
+}
+
+// The person entities of the Books' current analyses, which are not vocabulary
+// evidence unless the learner corrects them (ADR 0148). The page marks their
+// tokens in Go.
+func (q *Queries) ListStudyEvidencePersonEntities(ctx context.Context, arg ListStudyEvidencePersonEntitiesParams) ([]ListStudyEvidencePersonEntitiesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyEvidencePersonEntities, arg.Owner, arg.Runs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyEvidencePersonEntitiesRow{}
+	for rows.Next() {
+		var i ListStudyEvidencePersonEntitiesRow
+		if err := rows.Scan(
+			&i.AnalysisRunID,
+			&i.SentenceOrdinal,
+			&i.FirstWordOrdinal,
+			&i.LastWordOrdinal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyEvidenceReadBooks = `-- name: ListStudyEvidenceReadBooks :many
+SELECT DISTINCT k.book_id::text AS book_id
+  FROM read_spans s
+  JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
+  JOIN current_analysis_identity cai ON cai.owner_id = k.owner_id AND cai.book_id = k.book_id
+ WHERE s.owner_id = $1::uuid
+`
+
+// The Books that have a linked Read span in their current analysis, so the
+// evidence page only reads Books the learner has actually read. The token read
+// keeps the study language's tokens. The Encounter derivation still runs per
+// Book.
+func (q *Queries) ListStudyEvidenceReadBooks(ctx context.Context, owner string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listStudyEvidenceReadBooks, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var book_id string
+		if err := rows.Scan(&book_id); err != nil {
+			return nil, err
+		}
+		items = append(items, book_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
