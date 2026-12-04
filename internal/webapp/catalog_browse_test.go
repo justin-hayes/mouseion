@@ -46,6 +46,7 @@ func TestCatalogEmptyStateChoosesOneDistinctReason(t *testing.T) {
 	}{
 		{name: "no match", view: catalogBrowseView{Query: "missing", ClearSearchURL: "/catalogs?language=", HasClassical: true}, wantTitle: "No matches", wantAction: "Clear search"},
 		{name: "nothing in this language", view: catalogBrowseView{Language: "fr", LanguageLabel: "French", ShowAllURL: "/catalogs?language=", HasClassical: true}, wantTitle: "Nothing in French", wantAction: "Show all languages"},
+		{name: "nothing in Ancient Greek", view: catalogBrowseView{Language: "grc", LanguageLabel: "Ancient Greek", ShowAllURL: "/catalogs?language=", HasClassical: true}, wantTitle: "Nothing in Ancient Greek", wantAction: "Show all languages"},
 		{name: "nothing to browse", view: catalogBrowseView{HasClassical: true}, wantTitle: ""},
 		{name: "results stay quiet", view: catalogBrowseView{TotalResults: 2, HasClassical: true}, wantTitle: ""},
 		{name: "no Classical catalog", view: catalogBrowseView{}, wantTitle: ""},

@@ -27,12 +27,12 @@ async function expectFilterJourney(page: Page) {
   await languages.getByRole('button', { name: 'Latin', exact: true }).click();
   await expect(page).toHaveURL(/\/catalogs\?.*language=la/);
   await expect(languageGroup(page).getByRole('button', { name: 'Latin', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(languageGroup(page).getByRole('button', { name: 'Greek', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(languageGroup(page).getByRole('button', { name: 'Ancient Greek', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await expect(entry(page, 'Against Catiline')).toBeVisible();
   await expect(entry(page, 'Odyssey')).toHaveCount(0);
   await expect(page.locator('#catalog-result-summary')).toHaveText('1 text from 1 source');
 
-  await languageGroup(page).getByRole('button', { name: 'Greek', exact: true }).click();
+  await languageGroup(page).getByRole('button', { name: 'Ancient Greek', exact: true }).click();
   await expect(page).toHaveURL(/language=grc/);
   await expect(entry(page, 'Against Catiline')).toHaveCount(0);
   await expect(entry(page, 'Odyssey')).toBeVisible();
