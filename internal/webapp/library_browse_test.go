@@ -181,7 +181,7 @@ func TestMyBooksBrowseNoMatchStatesPreserveTheRightFilters(t *testing.T) {
 		state MyBooksBrowseState
 		wants []string
 	}{
-		{name: "text", state: MyBooksBrowseState{Enabled: true, Query: "missing title", Language: "de", LanguageLabel: "German", AllCount: 3, TextNoMatch: true}, wants: []string{"No Books in German match “missing title”", "Clear search", `href="/de/reading"`}},
+		{name: "text", state: MyBooksBrowseState{Enabled: true, Query: "missing title", Language: "de", LanguageLabel: "German", AllCount: 3, TextNoMatch: true}, wants: []string{"No Books in German match “missing title”", "Clear search", `href="/reading"`}},
 		{name: "collection", state: MyBooksBrowseState{Enabled: true, Language: "de", LanguageLabel: "German", AllCount: 3}, wants: []string{"No Books in Reading in German.", `href="/catalogs"`}},
 	}
 	for _, tc := range cases {
@@ -209,8 +209,8 @@ func TestMyBooksSearchFormCarriesFiltersWithoutJavaScript(t *testing.T) {
 	start := strings.Index(html, `<form class="library-search"`)
 	require.GreaterOrEqual(t, start, 0, html)
 	form := html[start : start+strings.Index(html[start:], "</form>")]
-	assert.Contains(t, form, `action="/de/reading"`)
-	assert.Contains(t, form, `hx-get="/de/reading"`)
+	assert.Contains(t, form, `action="/reading"`)
+	assert.Contains(t, form, `hx-get="/reading"`)
 	assert.Contains(t, form, `<input type="hidden" name="filter" value="needs-action">`)
 	assert.Contains(t, form, `<input type="hidden" name="sort" value="readable">`)
 	assert.NotContains(t, form, `name="disposition"`)
@@ -268,7 +268,7 @@ func TestLibraryHandlerUsesRequestAppropriateErrorRepresentationAndPreservesVary
 			handler := requireHandler(t, h)
 			store := &browseRecordingStore{Store: fixtureStore, err: errors.New("read failed")}
 			handler.services.Store = storeDependencies(store)
-			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/reading?q=Dampf", nil)
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading?q=Dampf", nil)
 			if tc.partial {
 				request.Header.Set("Hx-Request-Type", "partial")
 			}
@@ -291,7 +291,7 @@ func TestLibraryHandlerUsesRequestAppropriateErrorRepresentationAndPreservesVary
 			} else {
 				assert.Contains(t, response.Body.String(), "<!doctype html>")
 			}
-			assert.Contains(t, response.Body.String(), `href="/de/reading?q=Dampf"`)
+			assert.Contains(t, response.Body.String(), `href="/reading?q=Dampf"`)
 		})
 	}
 }
@@ -317,7 +317,7 @@ func TestLibraryHandlerParsesBrowseState(t *testing.T) {
 		return response
 	}
 
-	response := request("/de/reading?q=%20Dampf%20")
+	response := request("/reading?q=%20Dampf%20")
 	require.Equal(t, http.StatusOK, response.Code)
 	assert.Equal(t, "Dampf", store.query)
 	assert.Equal(t, fixtures.OwnerID, store.owner)
@@ -378,7 +378,7 @@ func TestLibraryHandlerNeverOffersRetiredMetadataRefresh(t *testing.T) {
 		Total: 2, ScopeTotal: 2, AllCount: 2,
 	}}
 	handler.services.Store = storeDependencies(store)
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/reading", nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading", nil)
 	for _, cookie := range cookies {
 		request.AddCookie(cookie)
 	}
@@ -417,7 +417,7 @@ func TestLibraryHandlerOmitsRetiredLanguageView(t *testing.T) {
 	}
 
 	handler.services.AnalysisInsights = fixtures.Insights{}
-	response := request("/de/reading")
+	response := request("/reading")
 	assert.Equal(t, http.StatusOK, response.Code)
 	for _, forbidden := range []string{`id="language-view-panel"`, "Coverage across", "Language view", "Highest-impact unknown vocabulary", "Per-book spread"} {
 		assert.NotContains(t, response.Body.String(), forbidden, "retired language view markup remains %q: %s", forbidden, response.Body.String())

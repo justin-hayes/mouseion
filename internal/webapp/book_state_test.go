@@ -36,7 +36,7 @@ func attentionRowIDs(body string) []string {
 func TestReadingAttentionBlockListsEveryBookThatNeedsAction(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
-	response := catalogPage(t, h, cookies, "/de/reading")
+	response := catalogPage(t, h, cookies, "/reading")
 	require.Equal(t, http.StatusOK, response.Code)
 	body := response.Body.String()
 
@@ -44,11 +44,11 @@ func TestReadingAttentionBlockListsEveryBookThatNeedsAction(t *testing.T) {
 	assert.ElementsMatch(t, []string{
 		"fixture-cancelled", "fixture-failed", "fixture-publication-failed", "fixture-reanalysis-failed",
 		"fixture-reanalysis-running", "fixture-acquisition-failed", "fixture-route-unavailable",
-		"fixture-orphaned", "fixture-unusable-file",
+		"fixture-orphaned", "fixture-unusable-file", "fixture-edge-content",
 	}, attention)
 	assert.Contains(t, body, `<h2 id="reading-attention-heading">Needs your attention</h2>`)
-	assert.Contains(t, body, `<p class="reading-attention__summary">4 to retry · 3 may be stuck · 1 needs a new file · 1 stopped</p>`)
-	assert.Contains(t, body, `href="/de/reading?filter=needs-action">Show only these</a>`)
+	assert.Contains(t, body, `<p class="reading-attention__summary">5 to retry · 3 may be stuck · 1 needs a new file · 1 stopped</p>`)
+	assert.Contains(t, body, `href="/reading?filter=needs-action">Show only these</a>`)
 	for _, id := range attention {
 		assert.NotContains(t, listedRowIDs(body), id, "a Book that needs action is listed only above")
 	}
@@ -85,13 +85,13 @@ func TestReadingAttentionBlockListsEveryBookThatNeedsAction(t *testing.T) {
 func TestReadingListGroupsTheRemainingBooksByState(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
-	body := catalogPage(t, h, cookies, "/de/reading").Body.String()
+	body := catalogPage(t, h, cookies, "/reading").Body.String()
 
 	_, preparing, found := strings.Cut(body, `id="reading-preparing"`)
 	require.True(t, found, "the Preparing section is missing")
 	preparing, _, _ = strings.Cut(preparing, "</section>")
-	assert.Contains(t, preparing, `Preparing <span aria-hidden="true">·</span> <span class="numeric">3</span>`)
-	for _, id := range []string{"fixture-running", "fixture-not-analyzed", "fixture-publication-pending"} {
+	assert.Contains(t, preparing, `Preparing <span aria-hidden="true">·</span> <span class="numeric">4</span>`)
+	for _, id := range []string{"fixture-running", "fixture-empty", "fixture-not-analyzed", "fixture-publication-pending"} {
 		assert.Contains(t, preparing, `id="book-row-`+id+`"`)
 	}
 	running := myBookRowHTML(t, body, "fixture-running")
@@ -111,50 +111,50 @@ func TestReadingListGroupsTheRemainingBooksByState(t *testing.T) {
 func TestReadingSegmentedFilterKeepsItsChoiceInTheAddress(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
-	all := catalogPage(t, h, cookies, "/de/reading").Body.String()
+	all := catalogPage(t, h, cookies, "/reading").Body.String()
 	assert.Contains(t, all, `<nav id="reading-filter" class="segmented" aria-label="Filter books" data-reading-filter>`)
-	assert.Contains(t, all, `href="/de/reading" data-filter="all" aria-current="page">All</a>`)
-	assert.Contains(t, all, `href="/de/reading?filter=needs-action" data-filter="needs-action">Needs action · 9</a>`)
-	assert.Contains(t, all, `href="/de/reading?filter=preparing" data-filter="preparing">Preparing · 3</a>`)
+	assert.Contains(t, all, `href="/reading" data-filter="all" aria-current="page">All</a>`)
+	assert.Contains(t, all, `href="/reading?filter=needs-action" data-filter="needs-action">Needs action · 10</a>`)
+	assert.Contains(t, all, `href="/reading?filter=preparing" data-filter="preparing">Preparing · 4</a>`)
 
-	needs := catalogPage(t, h, cookies, "/de/reading?filter=needs-action").Body.String()
+	needs := catalogPage(t, h, cookies, "/reading?filter=needs-action").Body.String()
 	assert.Contains(t, needs, `data-filter="needs-action" aria-current="page"`)
-	assert.Contains(t, needs, `Needs action · 9 (listed above)`)
+	assert.Contains(t, needs, `Needs action · 10 (listed above)`)
 	assert.Empty(t, listedRowIDs(needs))
-	assert.Len(t, attentionRowIDs(needs), 9)
+	assert.Len(t, attentionRowIDs(needs), 10)
 	assert.NotContains(t, needs, "Show only these")
 	assert.Contains(t, needs, `<input type="hidden" name="filter" value="needs-action">`, "search keeps the filter")
 
-	preparing := catalogPage(t, h, cookies, "/de/reading?filter=preparing").Body.String()
-	assert.ElementsMatch(t, []string{"fixture-running", "fixture-not-analyzed", "fixture-publication-pending"}, listedRowIDs(preparing))
-	assert.Len(t, attentionRowIDs(preparing), 9, "the attention block stays")
-	assert.Contains(t, preparing, `3 books found`)
+	preparing := catalogPage(t, h, cookies, "/reading?filter=preparing").Body.String()
+	assert.ElementsMatch(t, []string{"fixture-running", "fixture-empty", "fixture-not-analyzed", "fixture-publication-pending"}, listedRowIDs(preparing))
+	assert.Len(t, attentionRowIDs(preparing), 10, "the attention block stays")
+	assert.Contains(t, preparing, `4 books found`)
 
-	search := catalogPage(t, h, cookies, "/de/reading?filter=preparing&q=noch").Body.String()
+	search := catalogPage(t, h, cookies, "/reading?filter=preparing&q=noch").Body.String()
 	assert.Equal(t, []string{"fixture-not-analyzed"}, listedRowIDs(search))
-	assert.Contains(t, search, `Preparing · 3</a>`, "the counts do not follow the search")
+	assert.Contains(t, search, `Preparing · 4</a>`, "the counts do not follow the search")
 
-	legacy := catalogPage(t, h, cookies, "/de/reading?needs=action&q=faust&sort=readable")
+	legacy := catalogPage(t, h, cookies, "/reading?needs=action&q=faust&sort=readable")
 	require.Equal(t, http.StatusSeeOther, legacy.Code)
-	assert.Equal(t, "/de/reading?filter=needs-action&q=faust&sort=readable", legacy.Header().Get("Location"))
+	assert.Equal(t, "/reading?filter=needs-action&q=faust&sort=readable", legacy.Header().Get("Location"))
 
-	assert.Equal(t, http.StatusNotFound, catalogPage(t, h, cookies, "/de/reading?filter=other").Code)
-	assert.Equal(t, http.StatusNotFound, catalogPage(t, h, cookies, "/de/reading?needs=other").Code)
+	assert.Equal(t, http.StatusNotFound, catalogPage(t, h, cookies, "/reading?filter=other").Code)
+	assert.Equal(t, http.StatusNotFound, catalogPage(t, h, cookies, "/reading?needs=other").Code)
 }
 
 func TestReadingUpdatesNoticeCountsUpdatesApart(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
-	body := catalogPage(t, h, cookies, "/de/reading").Body.String()
+	body := catalogPage(t, h, cookies, "/reading").Body.String()
 	assert.Contains(t, body, `<p class="reading-notice__text"><strong>1 update available:</strong> a new analysis for Veraltete Analyse. Your progress is kept.</p>`)
-	assert.Contains(t, body, `href="/de/reading#book-row-fixture-stale">Review updates</a>`)
+	assert.Contains(t, body, `href="/reading#book-row-fixture-stale">Review updates</a>`)
 	assert.NotContains(t, attentionRowIDs(body), "fixture-stale", "an update never needs action")
 }
 
 func TestEnhancedSearchSwapsTheFilterSoItsLinksCarryTheSearch(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/reading?q=noch", nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading?q=noch", nil)
 	request.Header.Set("Hx-Request", "true")
 	request.Header.Set("Hx-Request-Type", "partial")
 	for _, cookie := range cookies {
@@ -166,7 +166,7 @@ func TestEnhancedSearchSwapsTheFilterSoItsLinksCarryTheSearch(t *testing.T) {
 	body := response.Body.String()
 	assert.Contains(t, body, `id="reading-filter"`)
 	assert.Contains(t, body, `hx-swap-oob="true"`)
-	assert.Contains(t, body, `href="/de/reading?filter=preparing&amp;q=noch"`)
+	assert.Contains(t, body, `href="/reading?filter=preparing&amp;q=noch"`)
 	assert.NotContains(t, body, "<html", "the partial stays a fragment")
 }
 
@@ -250,8 +250,8 @@ func TestUpdatesNoticeNamesEachUpdate(t *testing.T) {
 	}
 	assert.Equal(t, "3 updates available:", updatesNoticeLead(len(updates)))
 	assert.Equal(t, "a better analysis for Tyll, a new main-text choice for Tagebuch, Apology withdrawn from the Classical catalog. Your progress is kept.", updatesNoticeText(updates))
-	assert.Equal(t, "/de/reading#book-row-Tyll", updatesReviewURL(MyBooksBrowseState{Language: "de", States: myBooksStates{Updates: updates}}))
-	assert.Equal(t, "/de/reading", updatesReviewURL(MyBooksBrowseState{Language: "de"}))
+	assert.Equal(t, "/reading#book-row-Tyll", updatesReviewURL(MyBooksBrowseState{Language: "de", States: myBooksStates{Updates: updates}}))
+	assert.Equal(t, "/reading", updatesReviewURL(MyBooksBrowseState{Language: "de"}))
 }
 
 func TestBookStateMessageUsesTheEvidenceWhateverTheReadingStatus(t *testing.T) {
@@ -278,7 +278,7 @@ func TestCancelledReanalysisOfAReadableBookOffersStartAgainNotRemove(t *testing.
 
 	render := func(state domain.BookState, book domain.MyBook) string {
 		var out bytes.Buffer
-		require.NoError(t, BookStateActions("csrf", myBooksStatedBook{Book: book, State: state}, "/de/reading", "").Render(context.Background(), &out))
+		require.NoError(t, BookStateActions("csrf", myBooksStatedBook{Book: book, State: state}, "/reading", "").Render(context.Background(), &out))
 		return out.String()
 	}
 	got := render(reanalysis, publicationBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}))

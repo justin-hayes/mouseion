@@ -12,10 +12,10 @@ async function signIn(page: Page, disableEnhancement = false) {
 }
 
 async function openGermanReading(page: Page) {
-  await page.goto('/de/reading');
+  await page.goto('/reading');
   const language = page.getByLabel('Study language');
   if (await language.inputValue() !== 'de') await language.selectOption('de');
-  await page.goto('/de/reading');
+  await page.goto('/reading');
 }
 
 // The projection decides the hero, so the same page is checked whether or not
@@ -84,7 +84,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     expect(focusStyle.outline !== 'none' || focusStyle.width !== '0px' || focusStyle.boxShadow !== 'none').toBeTruthy();
 
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     await page.keyboard.press('Tab');
     await expect(page.locator('.skip-link')).toBeFocused();
     await page.keyboard.press('Tab');
@@ -102,7 +102,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
 
   test('Reading exposes keyboard-reachable identity links and failed-analysis recovery', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const switcher = page.getByLabel('Study language');
     if (await switcher.inputValue() !== 'de') await switcher.selectOption('de');
     await expect(page.locator('#library-page-title')).toHaveText('Reading');
@@ -117,7 +117,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
 
   test('Reading keeps the pinned Current reading first and announces feedback', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading?message=Journey%20updated');
+    await page.goto('/reading?message=Journey%20updated');
     const goalHeading = page.locator('.current-hero__title');
     await expect(goalHeading).toBeVisible();
     await expect(page.getByRole('status').first()).toContainText('Journey updated');
@@ -164,7 +164,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
 
   test('Reading and table region are keyboard-scrollable', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const switcher = page.getByLabel('Study language');
     if (await switcher.inputValue() !== 'de') await switcher.selectOption('de');
     await expect(page.locator('#library-page-title')).toHaveText('Reading');

@@ -22,7 +22,7 @@ test.describe('the Current reading hero', () => {
     test(`shows the Comprehension bar and its figures compact and wide, ${colorScheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
       await signIn(page);
-      await page.goto('/de/reading');
+      await page.goto('/reading');
       const hero = page.getByRole('region', { name: 'Der lange Weg nach Hause' });
       const mature = hero.locator('[data-comprehension-mature]');
       const inStudy = hero.locator('[data-comprehension-in-study]');
@@ -53,7 +53,7 @@ test.describe('the Current reading hero', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
-      await page.goto('/de/reading');
+      await page.goto('/reading');
       const hero = page.getByRole('region', { name: 'Der lange Weg nach Hause' });
       const parts = {
         cover: hero.locator('.current-hero__cover'),
@@ -80,7 +80,7 @@ test.describe('the Current reading hero', () => {
 
   test('boosts the Current reading, returns to Reading and shows its progress compact and wide', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const hero = page.getByRole('region', { name: 'Der lange Weg nach Hause' });
     await expect(hero.locator('[data-current-reading-boost]')).toHaveCount(0);
 
@@ -105,7 +105,7 @@ test.describe('the Current reading hero', () => {
 
   test('shows no position yet and no position form, compact and wide', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const position = () => page.getByRole('region', { name: 'Der lange Weg nach Hause' }).getByRole('region', { name: 'Reading position' });
     await expect(position()).toContainText('No position yet');
 
@@ -119,7 +119,7 @@ test.describe('the Current reading hero', () => {
 
   test('keeps its shape with the title plate when a section row has no cover', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const row = page.locator('.library-books .library-book').filter({ hasText: 'Route tie A' });
     await expect(row.locator('.book-cover-media__placeholder')).toBeVisible();
     await expect(row.locator('.book-cover-media__image')).toHaveCount(0);
@@ -128,7 +128,7 @@ test.describe('the Current reading hero', () => {
 
   test('reads Unavailable, not zero, when a Book has no statistics', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const row = page.locator('.library-books .library-book').filter({ hasText: 'Route differs: new German' });
     await expect(row).toContainText('Coverage updating.');
     await expect(row).not.toContainText('0.0%');
@@ -137,7 +137,7 @@ test.describe('the Current reading hero', () => {
 
   test('shows a Classical Work once, as To Read, with its Work title and original title', async ({ page }) => {
     await signIn(page);
-    await page.goto('/grc/reading');
+    await page.goto('/reading');
     const row = page.locator('.library-books .library-book').filter({ hasText: 'Iliad' }).first();
     await expect(row).toBeVisible();
     await expect(page.locator('.current-hero')).toHaveCount(0);
@@ -148,7 +148,7 @@ test.describe('the Current reading hero', () => {
 
   test('shows a recently read Started Book as a stand-in hero', async ({ page }) => {
     await signIn(page);
-    await page.goto('/el/reading');
+    await page.goto('/reading');
     const hero = page.getByRole('region', { name: 'Ένα ξεκινημένο βιβλίο' });
     await expect(hero.getByText('Currently reading', { exact: true })).toBeVisible();
     await expect(hero.getByRole('heading', { level: 2 })).toHaveText('Ένα ξεκινημένο βιβλίο');
@@ -162,7 +162,7 @@ test.describe('the Current reading hero', () => {
 
   test('has no hero in a language with no Current reading', async ({ page }) => {
     await signIn(page);
-    await page.goto('/fr/reading');
+    await page.goto('/reading');
     await expect(page.locator('.current-hero')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Current reading' })).toHaveCount(0);
   });

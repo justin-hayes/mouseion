@@ -167,39 +167,34 @@ func readingTestRequest(t *testing.T, h http.Handler, path string, form url.Valu
 	return response
 }
 
-func TestReadingPageScopesCurrentReadingToActiveLanguage(t *testing.T) {
+func TestReadingPageShowsTheSameCurrentReadingWhateverTheActiveLanguage(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSession(t)
-	require.NoError(t, store.SetActiveStudyLanguage(context.Background(), fixtures.OwnerID, "it"))
+	ctx := context.Background()
 
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/it/reading", nil)
-	for _, cookie := range cookies {
-		request.AddCookie(cookie)
+	read := func() string {
+		t.Helper()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading", nil)
+		for _, cookie := range cookies {
+			request.AddCookie(cookie)
+		}
+		response := httptest.NewRecorder()
+		h.ServeHTTP(response, request)
+		require.Equal(t, http.StatusOK, response.Code)
+		return response.Body.String()
 	}
-	response := httptest.NewRecorder()
-	h.ServeHTTP(response, request)
 
-	assert.Equal(t, http.StatusOK, response.Code)
-	body := response.Body.String()
+	require.NoError(t, store.SetActiveStudyLanguage(ctx, fixtures.OwnerID, "it"))
+	body := read()
+	assert.Contains(t, body, `id="journey-book-`+fixtures.BookID+`"`, "the one Current reading does not follow the Last study language")
+	assert.Contains(t, body, "Una meta italiana", "the Italian Books are still in Reading")
 	assert.NotContains(t, body, "Reading Journey")
 	assert.NotContains(t, body, "Primary Goal")
-	for _, want := range []string{
-		"Italian",
-	} {
-		assert.Contains(t, body, want, "Italian Journey page missing %q: %s", want, body)
-	}
-	assert.True(t, strings.Contains(body, `id="journey-book-fixture-italian-goal"`) && !strings.Contains(body, `id="journey-book-fixture-book"`), "Italian Journey page exposed the German Goal: %s", body)
-	require.NoError(t, store.SetActiveStudyLanguage(context.Background(), fixtures.OwnerID, "de"))
-	request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/reading", nil)
-	for _, cookie := range cookies {
-		request.AddCookie(cookie)
-	}
-	response = httptest.NewRecorder()
-	h.ServeHTTP(response, request)
-	assert.Equal(t, http.StatusOK, response.Code)
-	body = response.Body.String()
-	assert.True(t, strings.Contains(body, "German") && strings.Contains(body, `id="journey-book-fixture-book"`) && !strings.Contains(body, `id="journey-book-fixture-empty"`), "German Reading did not remain isolated after Italian move: %s", body)
-	assert.NotContains(t, body, "set aside from vocabulary selection", "a reading reserves nothing")
+
+	require.NoError(t, store.SetActiveStudyLanguage(ctx, fixtures.OwnerID, "de"))
+	again := read()
+	assert.Contains(t, again, `id="journey-book-`+fixtures.BookID+`"`, "the Current reading is the same in every language")
+	assert.NotContains(t, again, "set aside from vocabulary selection", "a reading reserves nothing")
 }
 
 func TestReadingPageShowsAStandInCurrentReading(t *testing.T) {
@@ -207,9 +202,14 @@ func TestReadingPageShowsAStandInCurrentReading(t *testing.T) {
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
 		services.AnalysisInsights = fixtures.Insights{}
 	})
+	// With the fixture's qualifying readings gone, the Greek stand-in is the one
+	// Current reading across languages.
+	for _, id := range []string{fixtures.BookID, fixtures.ItalianGoalBookID} {
+		require.NoError(t, store.RemoveBookFromMyBooks(context.Background(), fixtures.OwnerID, id))
+	}
 	store.SeedReadingStandIn(fixtures.OwnerID)
 
-	page := performReadingRequest(t, h, http.MethodGet, "/el/reading", nil, cookies)
+	page := performReadingRequest(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	assert.Contains(t, body, `id="journey-book-`+fixtures.StandInBookID+`"`, "the stand-in is the hero: %s", body)
@@ -246,9 +246,14 @@ func TestReadingPageShowsAReportedCurrentReading(t *testing.T) {
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
 		services.AnalysisInsights = fixtures.Insights{}
 	})
+	// With no qualifying or stand-in reading left, the reported Greek Book is
+	// the one Current reading across languages.
+	for _, id := range []string{fixtures.BookID, fixtures.ItalianGoalBookID, "fixture-route-match"} {
+		require.NoError(t, store.RemoveBookFromMyBooks(context.Background(), fixtures.OwnerID, id))
+	}
 	store.SeedReadingReported(fixtures.OwnerID)
 
-	page := performReadingRequest(t, h, http.MethodGet, "/el/reading", nil, cookies)
+	page := performReadingRequest(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	assert.Contains(t, body, `id="journey-book-`+fixtures.ReportedBookID+`"`, "the reported Book is the hero: %s", body)
@@ -274,29 +279,25 @@ func TestReadingPageShowsTheEmptyStateOnlyWithoutAStartedBook(t *testing.T) {
 	books, err := store.ListMyBooksWithEvidence(ctx, fixtures.OwnerID)
 	require.NoError(t, err)
 	for _, book := range books {
-		if book.Book.LanguageTag == "de" && book.WorkflowBucket() == domain.MyBookBucketStarted {
+		if book.WorkflowBucket() == domain.MyBookBucketStarted {
 			require.NoError(t, store.RemoveBookFromMyBooks(ctx, fixtures.OwnerID, book.Book.ID))
 		}
 	}
 
-	page := performReadingRequest(t, h, http.MethodGet, "/de/reading", nil, cookies)
+	page := performReadingRequest(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
-	assert.Contains(t, body, "No current Book yet", "a language with Books but no Started Book shows the empty Current reading state: %s", body)
+	assert.Contains(t, body, "No current Book yet", "Books but no Started Book shows the empty Current reading state: %s", body)
 	assert.Contains(t, body, "Read a Book in Reading on your Device to make it the Current reading.")
 	assert.NotContains(t, body, "five minutes")
 	assert.NotContains(t, body, `class="current-hero"`)
-
-	empty := performReadingRequest(t, h, http.MethodGet, "/fr/reading", nil, cookies)
-	require.Equal(t, http.StatusOK, empty.Code)
-	assert.NotContains(t, empty.Body.String(), "No current Book yet", "a language with no Book keeps its own empty state")
 }
 
 func TestReadingPageReservesNothingAndOffersNoDeck(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 
-	page := performReadingRequest(t, h, http.MethodGet, "/de/reading", nil, cookies)
+	page := performReadingRequest(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	assert.NotContains(t, body, "set aside from vocabulary selection")
@@ -321,7 +322,7 @@ func TestReadingPageShowsEmptyActiveLanguageReading(t *testing.T) {
 
 	// The working desk is gone: an address that names a Book moves to that Book's
 	// detail page, which serves the word list.
-	moved := performReadingRequest(t, h, http.MethodGet, "/de/reading?reading="+fixtures.BookID, nil, cookies)
+	moved := performReadingRequest(t, h, http.MethodGet, "/reading?reading="+fixtures.BookID, nil, cookies)
 	require.Equal(t, http.StatusSeeOther, moved.Code)
 	require.Equal(t, bookDetailURL(fixtures.BookID), moved.Header().Get("Location"))
 	response := performReadingRequest(t, h, http.MethodGet, moved.Header().Get("Location"), nil, cookies)

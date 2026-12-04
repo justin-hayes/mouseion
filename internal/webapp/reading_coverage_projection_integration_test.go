@@ -96,7 +96,7 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 	assert.False(t, page.CurrentReading.CountsUpdating)
 
 	// The pinned Current reading on Reading shows the same figures.
-	pinned := perform(t, h, http.MethodGet, "/de/reading", nil, cookies)
+	pinned := perform(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, pinned.Code)
 	assert.Contains(t, pinned.Body.String(), `data-comprehension-mature>66.7%</span>`)
 	assert.Contains(t, pinned.Body.String(), `6 word occurrences`)

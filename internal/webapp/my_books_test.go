@@ -25,10 +25,10 @@ func TestMyBooksOffersPreviouslyReadOnlyOnToReadBooks(t *testing.T) {
 	require.NoError(t, err)
 	currentRefusal := readingTestRequest(t, h, "/library/books/"+current.BookID+"/previously-read", url.Values{"csrf_token": {csrf}}, cookies)
 	assert.Equal(t, http.StatusSeeOther, currentRefusal.Code)
-	assert.Contains(t, currentRefusal.Header().Get("Location"), "/de/reading?error=")
+	assert.Contains(t, currentRefusal.Header().Get("Location"), "/reading?error=")
 	assert.Contains(t, currentRefusal.Header().Get("Location"), url.QueryEscape(previouslyReadIneligibleRefusal))
 
-	page := catalogPage(t, h, cookies, "/de/reading")
+	page := catalogPage(t, h, cookies, "/reading")
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	started := myBookRowHTML(t, body, "fixture-route-match")
@@ -74,7 +74,7 @@ func myBookRowHTML(t *testing.T, body, bookID string) string {
 func TestReadingRowsShowLastReadFromDeviceVisits(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
-	page := catalogPage(t, h, cookies, "/de/reading")
+	page := catalogPage(t, h, cookies, "/reading")
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 
@@ -505,7 +505,7 @@ func TestCompletedAnalysisCompatibilityRouteRedirectsToReadingEntry(t *testing.T
 	response := httptest.NewRecorder()
 	h.ServeHTTP(response, request)
 	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/reading#book-row-fixture-route-tie-a", response.Header().Get("Location"))
+	assert.Equal(t, "/reading#book-row-fixture-route-tie-a", response.Header().Get("Location"))
 	request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/books/fixture-route-tie-a/analyses/old-run", nil)
 	for _, cookie := range cookies {
 		request.AddCookie(cookie)
@@ -695,7 +695,7 @@ func TestMyBookRowMoreActionsIsANativeMenu(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{Book: domain.Book{ID: "menu-book", OwnerID: "owner", Title: "Menu book"}, ReadingBucket: domain.ReadingBucketToRead}
 	var output bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "/de/reading", time.Time{}, nil).Render(context.Background(), &output))
+	require.NoError(t, MyBookRow("csrf", book, "/reading", time.Time{}, nil).Render(context.Background(), &output))
 	html := output.String()
 	requireInOrder(t, html,
 		`<details class="more-actions row-menu"><summary class="row-menu__trigger">`,

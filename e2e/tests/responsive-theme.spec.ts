@@ -15,12 +15,12 @@ async function signIn(page: Page) {
 }
 
 const representativePages: Array<[string, RegExp]> = [
-  ['/de/reading', /Reading/],
+  ['/reading', /Reading/],
   ['/books/fixture-book', /Der lange Weg nach Hause/],
   ['/books/fixture-route-tie-a/analyses/fixture-route-tie-a-run', /Route tie A/],
   ['/activity', /^Activity$/],
   ['/catalogs', /Catalog/],
-  ['/de/reading', /Reading/],
+  ['/reading', /Reading/],
   ['/de/corpus', /Corpus/],
 ];
 
@@ -70,7 +70,7 @@ test.describe('responsive and theme regression coverage', () => {
     await page.route(/\.woff2(?:\?|$)/, (route) => route.abort());
     await signIn(page);
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/de/reading');
+    await page.goto('/reading');
 
     const header = page.locator('.site-header');
     const language = page.getByLabel('Study language');
@@ -238,7 +238,7 @@ test.describe('responsive and theme regression coverage', () => {
       await noScriptPage.getByLabel('Password').fill('fixture-password');
       await noScriptPage.getByRole('button', { name: 'Sign in' }).click();
       await expect(noScriptPage).toHaveURL(/\/reading/);
-      await noScriptPage.goto('/de/reading');
+      await noScriptPage.goto('/reading');
       await expect(noScriptPage.getByLabel('Study language')).toBeVisible();
       await expect(noScriptPage.getByRole('button', { name: 'Switch language' })).toBeVisible();
       await noScriptPage.getByLabel('Study language').selectOption('it');
@@ -257,7 +257,7 @@ test.describe('responsive and theme regression coverage', () => {
     await page.getByLabel('Study language').selectOption('de');
     await expect(page).toHaveURL(/\/de\/reading$/);
 
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     await expect(page.locator('#primary-goal-section')).toBeVisible();
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
     const currentBook = page.locator('#primary-goal-section article.current-hero');
@@ -279,7 +279,7 @@ test.describe('responsive and theme regression coverage', () => {
 
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await expectNoPageOverflow(page);
-    await page.goto('/de/reading?disposition=to_read');
+    await page.goto('/reading?disposition=to_read');
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
     await expect(page.locator('ul.library-books').first()).toBeVisible();
     await expect(page.locator('ol.library-books')).toHaveCount(0);
@@ -294,11 +294,11 @@ test.describe('responsive and theme regression coverage', () => {
       expect(summary.height).toBeGreaterThanOrEqual(44);
     }
 
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     await page.getByLabel('Study language').selectOption('it');
     await expect(page).toHaveURL(/\/it\/reading$/);
     // Italian has no current Book, so its unassessed To Read titles are plain rows.
-    await page.goto('/it/reading?disposition=to_read');
+    await page.goto('/reading?disposition=to_read');
     // The Book needs action, so its title links from the attention block.
     await expect(page.locator('main').getByRole('link', { name: /Donaudampfschifffahrtsgesellschaftskapitänsmütze/ }).first()).toBeVisible();
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
@@ -424,7 +424,7 @@ test.describe('responsive and theme regression coverage', () => {
     expect(skipTop).toBeGreaterThanOrEqual(0);
 
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
     await page.keyboard.press('Tab');
     await expect(page.locator('.skip-link')).toBeFocused();
@@ -469,7 +469,7 @@ test.describe('responsive and theme regression coverage', () => {
     await secondaryAction.hover();
     expect(await textContrast(secondaryAction)).toBeGreaterThanOrEqual(4.5);
 
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const activeNavigation = page.getByRole('navigation', { name: 'Primary navigation' });
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await expectNoPageOverflow(page);
@@ -494,7 +494,7 @@ test.describe('responsive and theme regression coverage', () => {
     await page.setViewportSize({ width: 375, height: 812 });
 
     for (const [path, current] of [
-      ['/de/reading', 'Reading'],
+      ['/reading', 'Reading'],
       ['/de/corpus', 'Corpus'],
       ['/catalogs', 'Catalog'],
     ] as const) {
@@ -533,7 +533,7 @@ test.describe('responsive and theme regression coverage', () => {
       }
     }
 
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const account = page.locator('.site-header__account');
     await page.evaluate(() => {
       const language = document.querySelector<HTMLSelectElement>('#active-study-language')!;
@@ -571,7 +571,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expectNoPageOverflow(page);
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     await expect(page.locator('.site-header__avatar')).toBeVisible();
     const languageSelect = page.getByLabel('Study language');
     const labelGeometry = await languageSelect.evaluate(select => {
@@ -711,7 +711,7 @@ test.describe('responsive and theme regression coverage', () => {
       await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
       if (test.info().project.name.startsWith('compact')) await expectNoPageOverflow(page);
     }
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const switcher = page.getByLabel('Study language');
     if (await switcher.inputValue() !== 'de') {
       await switcher.selectOption('de');
@@ -735,11 +735,11 @@ test.describe('responsive and theme regression coverage', () => {
     if (test.info().project.name.startsWith('compact')) {
       // The Italian Journey retains the long-title content for narrow-layout
       // coverage without relying on the retired unassessed Book page.
-      await page.goto('/de/reading');
+      await page.goto('/reading');
       await page.getByLabel('Study language').selectOption('it');
       await expect(page).toHaveURL(/\/it\/reading$/);
       // Italian has no current Book; its long title links from its row or the attention block.
-      await page.goto('/it/reading?disposition=to_read');
+      await page.goto('/reading?disposition=to_read');
       await expect(page.locator('main').getByRole('link', { name: /Donaudampfschifffahrtsgesellschaftskapitänsmütze/ }).first()).toBeVisible();
       await expectNoPageOverflow(page);
     }
@@ -772,7 +772,7 @@ test.describe('responsive and theme regression coverage', () => {
 
   test('action order and compact touch targets preserve reachability', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const current = page.locator('#primary-goal-section');
     if (await current.locator('.current-hero').count()) {
       await expect(current.getByRole('link', { name: 'Switch current reading' })).toHaveCount(0);
@@ -811,7 +811,7 @@ test.describe('responsive and theme regression coverage', () => {
   test('the Current reading hero leads with a cover beside the Book on wide screens', async ({ page }) => {
     test.skip(!test.info().project.name.startsWith('desktop'), 'This contract applies to the standard desktop layout.');
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const hero = page.locator('#primary-goal-section .current-hero');
     await expect(hero).toBeVisible();
     const boxes = await hero.evaluate((node) => {
@@ -880,7 +880,7 @@ test.describe('responsive and theme regression coverage', () => {
     await signIn(page);
     // Reading shows each Book's state as a Status pill; its word meets text
     // contrast on its tinted fill.
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const pills = page.locator('.status-pill');
     expect(await pills.count()).toBeGreaterThan(0);
     for (const pill of await pills.all()) {

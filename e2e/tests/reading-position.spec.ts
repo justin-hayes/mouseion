@@ -41,7 +41,7 @@ test('Book detail shows the stored Device position and no position form', async 
 
   // Reading shows the position on the Book's entry as a whole percentage, and
   // nothing on an entry with no position, in every layout.
-  await page.goto('/de/reading');
+  await page.goto('/reading');
   const entry = page.locator('#book-row-fixture-route-tie-a');
   await expect(entry.locator('[data-reading-position]')).toHaveText('35% read');
   await expect(entry.locator('[data-reading-position]')).toBeVisible();

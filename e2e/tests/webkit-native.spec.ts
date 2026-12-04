@@ -57,7 +57,7 @@ async function expectConcordanceListSemantics(page: Page) {
 test.describe('native WebKit smoke journey', () => {
   test('markerless Book collections retain native list semantics after Preflight', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const books = page.locator('.library-books').first();
     await expect(books).toHaveAttribute('role', 'list');
     await expect(books.getByRole('listitem').first()).toBeVisible();
@@ -98,7 +98,7 @@ test.describe('native WebKit smoke journey', () => {
       await page.keyboard.press('Space');
       await expect(account).not.toHaveAttribute('open', '');
 
-      await page.goto('/de/reading');
+      await page.goto('/reading');
       await chooseStudyLanguage(page, 'de', true);
       await page.goto('/books/fixture-book');
       const prefix = page.getByRole('searchbox', { name: 'Lemma starts with' });
@@ -165,7 +165,7 @@ test.describe('native WebKit smoke journey', () => {
     expect(compactShell.destinations.top).toBeGreaterThanOrEqual(Math.max(compactShell.brand.bottom, compactShell.tools.bottom));
 
     const destinations = [
-      { name: 'Reading', href: '/de/reading', active: '/reading' },
+      { name: 'Reading', href: '/reading', active: '/reading' },
       { name: 'Corpus', href: '/de/corpus', active: '/corpus' },
       { name: 'Catalog', href: '/catalogs', active: '/catalogs' },
     ];
@@ -177,7 +177,7 @@ test.describe('native WebKit smoke journey', () => {
       await expect(navigation.getByRole('link', { name: destination.name, exact: true })).toHaveAttribute('aria-current', 'page');
     }
 
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     await chooseStudyLanguage(page, 'it');
     await expect(page).toHaveURL(/\/it\/reading$/);
     await expect(page.locator('.library-language-context')).toContainText(/italian/i);
@@ -202,7 +202,7 @@ test.describe('native WebKit smoke journey', () => {
     await expectNoHorizontalOverflow(page);
     await expectMainWithinViewport(page);
 
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     await chooseStudyLanguage(page, 'de');
   });
 
@@ -238,9 +238,9 @@ test.describe('native WebKit smoke journey', () => {
     });
     try {
       await signIn(page);
-      await page.goto('/de/reading');
+      await page.goto('/reading');
       const current = page.locator('#primary-goal-section');
-      await expect(current.locator('a[href="/de/reading/switch"]')).toHaveCount(0);
+      await expect(current.locator('a[href="/reading/switch"]')).toHaveCount(0);
       await expect(current.getByText('Mark reading finished')).toHaveCount(0);
       await expect(current.locator('form[action="/reading/finish"]')).toHaveCount(0);
 
@@ -254,7 +254,7 @@ test.describe('native WebKit smoke journey', () => {
     await signIn(page);
     const measurements = [] as Array<{ destination: string; labelDirection: string; selectFont: string; selectHeight: number; selectRadius: string; currentBackground: string; currentMarker: string }>;
     for (const destination of [
-      { name: 'Reading', path: '/de/reading' },
+      { name: 'Reading', path: '/reading' },
       { name: 'Corpus', path: '/de/corpus' },
       { name: 'Catalog', path: '/catalogs' },
     ]) {
@@ -465,12 +465,12 @@ test.describe('native WebKit smoke journey', () => {
       await expect(vocabularyLink).toHaveAttribute('href', '/de/corpus');
       await vocabularyLink.click();
       await expect(page).toHaveURL(/\/corpus$/);
-      await page.goto('/de/reading');
+      await page.goto('/reading');
       await chooseStudyLanguage(page, 'it', true);
       await expect(page).toHaveURL(/\/it\/reading$/);
       await expect(page.locator('.library-language-context')).toContainText(/italian/i);
 
-      await page.goto('/de/reading');
+      await page.goto('/reading');
       await chooseStudyLanguage(page, 'de', true);
       await expect(page.getByLabel('Study language')).toHaveValue('de');
     } finally {

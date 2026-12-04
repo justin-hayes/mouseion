@@ -145,7 +145,7 @@ func TestShellActivityPillOnReadingReusesTheReadingEvidence(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Store.Reading = countingReadingStore{ReadingStore: services.Store.Reading, reads: &evidenceReads}
 	})
-	response := catalogPage(t, h, cookies, "/de/reading")
+	response := catalogPage(t, h, cookies, "/reading")
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	assert.Contains(t, response.Body.String(), `data-activity="attention"`)
 	assert.Equal(t, int32(1), evidenceReads.Load(), "the header counts the Books Reading already read")

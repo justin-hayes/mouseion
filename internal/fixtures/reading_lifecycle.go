@@ -31,20 +31,11 @@ func (s *Store) GetCurrentReading(_ context.Context, owner, language string) (do
 	if language == "" {
 		return domain.CurrentReading{}, nil
 	}
-	for _, current := range s.fixtureReadingProjectionLocked(owner).Current {
-		if current.Language != language {
-			continue
-		}
-		since, err := time.Parse(time.DateOnly, current.ReadingSince)
-		if err != nil {
-			since = time.Time{}
-		}
-		return domain.CurrentReading{
-			OwnerID: owner, Language: language, BookID: current.BookID,
-			CreatedAt: since, UpdatedAt: since,
-		}, nil
+	current := fixtureCurrentReading(owner, s.fixtureReadingProjectionLocked(owner))
+	if current.Language != language {
+		return domain.CurrentReading{}, nil
 	}
-	return domain.CurrentReading{}, nil
+	return current, nil
 }
 
 // GetCurrentReadingAcrossLanguages is the fixture's cross-language Current
@@ -52,9 +43,14 @@ func (s *Store) GetCurrentReading(_ context.Context, owner, language string) (do
 func (s *Store) GetCurrentReadingAcrossLanguages(_ context.Context, owner string) (domain.CurrentReading, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	current := s.fixtureReadingProjectionLocked(owner).CurrentAcrossLanguages
+	return fixtureCurrentReading(owner, s.fixtureReadingProjectionLocked(owner)), nil
+}
+
+// fixtureCurrentReading projects the one Current reading as a CurrentReading.
+func fixtureCurrentReading(owner string, projection domain.ReadingProjection) domain.CurrentReading {
+	current := projection.CurrentAcrossLanguages
 	if current == nil {
-		return domain.CurrentReading{}, nil
+		return domain.CurrentReading{}
 	}
 	since, err := time.Parse(time.DateOnly, current.ReadingSince)
 	if err != nil {
@@ -63,5 +59,5 @@ func (s *Store) GetCurrentReadingAcrossLanguages(_ context.Context, owner string
 	return domain.CurrentReading{
 		OwnerID: owner, Language: current.Language, BookID: current.BookID,
 		CreatedAt: since, UpdatedAt: since,
-	}, nil
+	}
 }

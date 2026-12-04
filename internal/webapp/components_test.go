@@ -32,7 +32,7 @@ func TestActiveStudyLanguageSwitcherMarksReadOnlyAndNewOptions(t *testing.T) {
 	view := &shellView{
 		LastLanguage: "de",
 		PageLanguage: "de",
-		PageKind:     pageKindReading,
+		PageKind:     pageKindStudy,
 		Options: []activeStudyLanguageOption{
 			{Language: "de", DisplayName: "German", HasBooks: true},
 			{Language: "it", DisplayName: "Italian", HasBooks: true, NewArrival: true},

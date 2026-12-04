@@ -7,7 +7,7 @@ import { expect, signIn, test } from '../support/test';
 test.describe('Study tab due chip', () => {
   test('shows the due count on every page with the destination and count as its name', async ({ page }) => {
     await signIn(page);
-    for (const path of ['/de/reading', '/de/corpus', '/activity', '/catalogs']) {
+    for (const path of ['/reading', '/de/corpus', '/activity', '/catalogs']) {
       await page.goto(path);
       const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
       const study = navigation.getByRole('link', { name: 'Study, 17 reviews due', exact: true });
@@ -19,7 +19,7 @@ test.describe('Study tab due chip', () => {
 
   test('fits the header without wrapping the destinations', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/reading');
+    await page.goto('/reading');
     const links = page.locator('.site-header__navigation a');
     await expect(links).toHaveCount(4);
     const boxes = await links.evaluateAll(items => items.map(item => {

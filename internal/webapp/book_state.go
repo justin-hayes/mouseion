@@ -348,9 +348,9 @@ func updatesNoticeText(updates []myBooksStatedBook) string {
 // updatesReviewURL is the first updated Book's row on the unfiltered page.
 func updatesReviewURL(browse MyBooksBrowseState) string {
 	if len(browse.States.Updates) == 0 {
-		return readingPath(browse.Language)
+		return readingPath()
 	}
-	return readingPath(browse.Language) + "#" + myBookRowID(browse.States.Updates[0].Book.Book.ID)
+	return readingPath() + "#" + myBookRowID(browse.States.Updates[0].Book.Book.ID)
 }
 
 // myBooksFilterSegment is one link of the segmented filter.

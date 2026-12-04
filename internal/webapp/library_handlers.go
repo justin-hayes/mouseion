@@ -16,8 +16,9 @@ import (
 
 const myBooksLoadFailureMessage = "Reading could not be loaded. Try refreshing the page."
 
+// dashboard permanently sends the root address to the one Reading page.
 func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
-	redirect(w, r, studyLanguagePath(pageKindReading, shellViewFromContext(r.Context()).lastLanguage()))
+	http.Redirect(w, r, readingPath(), http.StatusMovedPermanently)
 }
 func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	if redirectReadingToBookDetail(w, r) {
@@ -33,7 +34,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	}
 	if request.legacyNeeds {
 		// The retired needs=action filter is now the Needs action segment.
-		redirectMyBooksBrowse(w, r, myBooksFilteredURL(language, request.query, request.filter, request.mostReadable, request.languageFilter))
+		redirectMyBooksBrowse(w, r, myBooksFilteredURL(request.query, request.filter, request.mostReadable, request.languageFilter))
 		return
 	}
 	now := h.now()
@@ -184,8 +185,7 @@ func redirectMyBooksBrowse(w http.ResponseWriter, r *http.Request, path string) 
 }
 
 func (h *Handler) renderMyBooksFailure(w http.ResponseWriter, r *http.Request, u domain.User) {
-	language, _ := readingPageLanguage(r.Context())
-	retryURL := readingPath(language)
+	retryURL := readingPath()
 	if r.URL != nil {
 		retryURL = (&url.URL{Path: retryURL, RawQuery: r.URL.RawQuery}).String()
 	}
@@ -203,14 +203,13 @@ func (h *Handler) markBookPreviouslyRead(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	owner, bookID := user(r).ID, r.PathValue("id")
-	language := h.bookStudyLanguage(r.Context(), owner, bookID)
 	if err := h.services.Store.MyBooks.MarkBookPreviouslyRead(r.Context(), owner, bookID); err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			http.NotFound(w, r)
 			return
 		}
 		if errors.Is(err, domain.ErrPreviouslyReadIneligible) {
-			redirectMyBooksBrowse(w, r, readingPath(language)+"?error="+url.QueryEscape(previouslyReadIneligibleRefusal))
+			redirectMyBooksBrowse(w, r, readingPath()+"?error="+url.QueryEscape(previouslyReadIneligibleRefusal))
 			return
 		}
 		fail(w, err)
@@ -236,28 +235,6 @@ func (h *Handler) markBookPreviouslyRead(w http.ResponseWriter, r *http.Request)
 	}
 	location += separator + "message=" + url.QueryEscape("Previously read history recorded. Vocabulary was not changed.") + anchor
 	redirect(w, r, location)
-}
-
-// bookStudyLanguage is the language a Book-addressed action returns to: the
-// Book's own chosen language (ADR 0131), else the page's or the Last study
-// language when the Book has none or cannot be read.
-func (h *Handler) bookStudyLanguage(ctx context.Context, owner, bookID string) string {
-	if book, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, bookID); err == nil {
-		if language := myBookStudyLanguage(book); language != "" {
-			return language
-		}
-	}
-	return fallbackBookLanguage(ctx)
-}
-
-// fallbackBookLanguage is the language for a Book-addressed action whose Book
-// has no chosen language: the page's, else the Last study language.
-func fallbackBookLanguage(ctx context.Context) string {
-	view := shellViewFromContext(ctx)
-	if language := view.pageLanguageOrEmpty(); language != "" {
-		return language
-	}
-	return view.lastLanguage()
 }
 
 func myBooksBrowseState(query string, language, languageLabel string, result domain.MyBooksBrowseResult) MyBooksBrowseState {
@@ -286,7 +263,7 @@ func (h *Handler) removeBookFromMyBooks(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	hasDetail := err == nil
-	returnTo := myBooksReturnURL(r.FormValue("return_to"), removedBookLanguage(r.Context(), book, hasDetail))
+	returnTo := myBooksReturnURL(r.FormValue("return_to"))
 	err = h.services.Store.MyBooks.RemoveBookFromMyBooks(r.Context(), owner, bookID)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
@@ -370,17 +347,6 @@ func myBooksRedirectWithNotice(w http.ResponseWriter, r *http.Request, returnTo,
 		separator = "&"
 	}
 	redirect(w, r, returnTo+separator+"message="+url.QueryEscape(text))
-}
-
-// removedBookLanguage is the language a removal returns to, taken from the Book
-// the handler already loaded.
-func removedBookLanguage(ctx context.Context, book domain.MyBook, hasDetail bool) string {
-	if hasDetail {
-		if language := myBookStudyLanguage(book); language != "" {
-			return language
-		}
-	}
-	return fallbackBookLanguage(ctx)
 }
 
 // preparingJobs reads the preparation job rows of the listed Books that are

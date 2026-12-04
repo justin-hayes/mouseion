@@ -139,9 +139,10 @@ func importedReadingCompletion(owner, language, book string, completedAt time.Ti
 	}
 }
 
-// GetCurrentReading returns the owner's current reading in one study language,
-// derived from the reading state projection. No row is the ordinary absent
-// current-reading state. Reading since is the projection's earliest qualifying
+// GetCurrentReading returns the owner's Current reading in one study language,
+// derived from the reading state projection. There is one Current reading
+// across every language, so the result is empty unless the winning Book is in
+// the requested language. Reading since is the projection's earliest qualifying
 // Reading day, carried in CreatedAt for the surfaces that still read it.
 func (s *PostgresStore) GetCurrentReading(ctx context.Context, owner, language string) (domain.CurrentReading, error) {
 	language = canonicalization.NormalizeLanguage(language)
@@ -152,20 +153,11 @@ func (s *PostgresStore) GetCurrentReading(ctx context.Context, owner, language s
 	if err != nil {
 		return domain.CurrentReading{}, err
 	}
-	for _, current := range projection.Current {
-		if current.Language != language {
-			continue
-		}
-		since, err := time.Parse(time.DateOnly, current.ReadingSince)
-		if err != nil {
-			since = time.Time{}
-		}
-		return domain.CurrentReading{
-			OwnerID: owner, Language: language, BookID: current.BookID,
-			CreatedAt: since, UpdatedAt: since,
-		}, nil
+	current := currentReadingFromProjection(owner, projection.CurrentAcrossLanguages)
+	if current.Language != language {
+		return domain.CurrentReading{}, nil
 	}
-	return domain.CurrentReading{}, nil
+	return current, nil
 }
 
 // GetCurrentReadingAcrossLanguages returns the owner's Current reading across

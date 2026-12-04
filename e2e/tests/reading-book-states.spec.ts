@@ -6,7 +6,7 @@ const isCompact = () => test.info().project.name.includes('compact');
 
 async function openGermanReading(page: Page, query = '') {
   await signIn(page);
-  await page.goto(`/de/reading${query}`);
+  await page.goto(`/reading${query}`);
 }
 
 // segmentCount reads the number a filter segment shows, such as 9 in
@@ -105,7 +105,7 @@ test.describe('Book states on Reading', () => {
     await page.getByLabel('Search Reading').fill('Noch');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page).toHaveURL(/q=Noch/);
-    await expect(filter.getByRole('link', { name: /^Preparing/ })).toHaveAttribute('href', '/de/reading?filter=preparing&q=Noch');
+    await expect(filter.getByRole('link', { name: /^Preparing/ })).toHaveAttribute('href', '/reading?filter=preparing&q=Noch');
 
     for (const segment of await filter.getByRole('link').all()) {
       const box = (await segment.boundingBox())!;

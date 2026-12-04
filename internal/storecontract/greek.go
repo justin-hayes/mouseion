@@ -77,7 +77,7 @@ func greekScenarios() []Scenario {
 			assert.Empty(t, current.BookID)
 		},
 	}, {
-		Name: "grc and el readings are independent",
+		Name: "a later reading in another language becomes the one Current reading",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			greekBook, _ := startGreekReading(t, h, greekVocabulary)
@@ -90,10 +90,11 @@ func greekScenarios() []Scenario {
 
 			greekReading, err := h.Store().GetCurrentReading(owner, GreekLanguage)
 			require.NoError(t, err)
-			assert.Equal(t, greekBook, greekReading.BookID)
+			assert.Empty(t, greekReading.BookID, "the one Current reading has moved to the later language")
 			elReading, err := h.Store().GetCurrentReading(owner, "el")
 			require.NoError(t, err)
-			assert.Equal(t, elBook, elReading.BookID, "each language keeps its own Current reading")
+			assert.Equal(t, elBook, elReading.BookID, "the later reading is the one Current reading")
+			assert.NotEmpty(t, greekBook)
 		},
 	}}
 }

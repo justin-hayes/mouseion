@@ -18,5 +18,5 @@ func bookStudyLanguage(detail domain.MyBook) string {
 // own study language (ADR 0131): a Book-addressed link returns to its Book's
 // language, never the Last study language.
 func readingBookURLForBook(detail domain.MyBook) string {
-	return readingBookURL(bookStudyLanguage(detail), detail.Book.ID)
+	return readingBookURL(detail.Book.ID)
 }

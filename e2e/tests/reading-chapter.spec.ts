@@ -57,9 +57,9 @@ test('a Device position with no anchored sentence shows only the chapter', async
   await expect(page.locator('[data-reading-sentence]')).toHaveCount(0);
 });
 
-test('a long unbroken chapter heading wraps on Book detail and the Current reading', async ({ page }) => {
-  // The fixture server gives the Italian Current reading, which no other spec
-  // reads, a Device position in a chapter with a long unbroken heading.
+test('a long unbroken chapter heading wraps on Book detail', async ({ page }) => {
+  // The fixture server gives the Italian Book a Device position in a chapter
+  // with a long unbroken heading.
   await signIn(page);
   await page.goto('/books/fixture-italian-goal');
   const heading = 'Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfabrikationsvorschriftenzusammenfassung';
@@ -68,13 +68,6 @@ test('a long unbroken chapter heading wraps on Book detail and the Current readi
   for (const viewport of [{ width: 320, height: 640 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(viewport);
     await expect(page.locator('#reading-position [data-reading-position]')).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  }
-
-  await page.goto('/it/reading');
-  await expect(page.locator('[data-reading-chapter]')).toHaveText(heading);
-  for (const viewport of [{ width: 320, height: 640 }, { width: 1280, height: 800 }]) {
-    await page.setViewportSize(viewport);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
 });
@@ -86,30 +79,9 @@ test('a Book with no Device position shows no chapter', async ({ page }) => {
   await expect(page.locator('[data-reading-chapter]')).toHaveCount(0);
 });
 
-test('the Current reading hero shows the chapter beside the fraction, compact and wide', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/it/reading');
-
-  const hero = page.getByRole('region', { name: 'Una meta italiana' });
-  const summary = hero.locator('[data-reading-position]');
-  const heading = 'Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfabrikationsvorschriftenzusammenfassung';
-  await expect(summary.locator('[data-reading-chapter]')).toHaveText(heading);
-  await expect(summary).toHaveText(/^21% · in Donaudampfschifffahrtsgesellschaftskapitaensmuetzenfabrikationsvorschriftenzusammenfassung · from Palma, /);
-  // Only the Current reading's hero carries a chapter, not the Reading list rows.
-  await expect(page.locator('[data-reading-chapter]')).toHaveCount(1);
-  // Book detail quotes the Device position's sentence; the Current reading does not.
-  await expect(page.locator('[data-reading-sentence]')).toHaveCount(0);
-
-  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
-    await page.setViewportSize(viewport);
-    await expect(summary).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  }
-});
-
 test('a Current reading with no Device position shows no chapter', async ({ page }) => {
   await signIn(page);
-  await page.goto('/de/reading');
+  await page.goto('/reading');
   await expect(page.getByRole('region', { name: 'Der lange Weg nach Hause' }).getByText('No position yet')).toBeVisible();
   await expect(page.locator('[data-reading-chapter]')).toHaveCount(0);
 });

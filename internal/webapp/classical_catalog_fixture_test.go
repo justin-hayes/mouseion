@@ -70,7 +70,7 @@ func TestClassicalCatalogFixtureJourney(t *testing.T) {
 
 	// Add already put the Books in To Read, so Reading lists them without
 	// another move.
-	toRead := catalogPage(t, h, cookies, "/grc/reading?disposition=to_read")
+	toRead := catalogPage(t, h, cookies, "/reading?disposition=to_read&language=grc")
 	require.Equal(t, http.StatusOK, toRead.Code)
 	for _, want := range []string{
 		"Iliad, Book 1",

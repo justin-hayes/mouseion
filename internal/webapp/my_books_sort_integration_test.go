@@ -78,17 +78,17 @@ func TestMyBooksToReadSortsByMatureCoverageOverHTTP(t *testing.T) {
 	}
 
 	t.Run("the default is title order", func(t *testing.T) {
-		page := perform(t, h, http.MethodGet, "/de/reading?disposition=to_read", nil, cookies)
+		page := perform(t, h, http.MethodGet, "/reading?disposition=to_read", nil, cookies)
 		require.Equal(t, http.StatusOK, page.Code, page.Body.String())
 		body := page.Body.String()
 		assert.True(t, titleOrder(body), "the default tab is not in title order: %s", body)
 		assert.False(t, readableOrder(body), "the default tab must not be coverage-ordered")
 		assert.Contains(t, body, "Most readable first")
-		assert.Contains(t, body, "/de/reading?sort=readable", "the sort control is an address")
+		assert.Contains(t, body, "/reading?sort=readable", "the sort control is an address")
 	})
 
 	t.Run("the most-readable sort orders by Mature coverage then title", func(t *testing.T) {
-		page := perform(t, h, http.MethodGet, "/de/reading?disposition=to_read&sort=readable", nil, cookies)
+		page := perform(t, h, http.MethodGet, "/reading?disposition=to_read&sort=readable", nil, cookies)
 		require.Equal(t, http.StatusOK, page.Code, page.Body.String())
 		body := page.Body.String()
 		assert.True(t, readableOrder(body), "the sorted tab is not in Mature coverage order: %s", body)
@@ -98,7 +98,7 @@ func TestMyBooksToReadSortsByMatureCoverageOverHTTP(t *testing.T) {
 	})
 
 	t.Run("an unknown sort value is unsupported", func(t *testing.T) {
-		refused := perform(t, h, http.MethodGet, "/de/reading?disposition=to_read&sort=bogus", nil, cookies)
+		refused := perform(t, h, http.MethodGet, "/reading?disposition=to_read&sort=bogus", nil, cookies)
 		assert.Equal(t, http.StatusNotFound, refused.Code)
 	})
 }

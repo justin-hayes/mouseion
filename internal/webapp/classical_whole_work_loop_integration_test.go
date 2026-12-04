@@ -97,7 +97,7 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 	assert.NotEmpty(t, h.waitForPreparedDefinition(t, learner.ID, book))
 
 	// Reading lists the Work as one ordinary entry.
-	chooser := perform(t, h.handler, http.MethodGet, "/grc/reading?disposition=to_read", nil, cookies)
+	chooser := perform(t, h.handler, http.MethodGet, "/reading?disposition=to_read", nil, cookies)
 	require.Equal(t, http.StatusOK, chooser.Code, chooser.Body.String())
 	assert.Equal(t, 1, strings.Count(chooser.Body.String(), `id="book-row-`+book+`"`))
 	assert.NotContains(t, chooser.Body.String(), "/start", "Read next is retired from every row")
@@ -138,7 +138,7 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 		_, err := h.store.GetBookDetail(h.ctx, legacy.ID, id)
 		require.NoError(t, err, "the Book stays openable")
 	}
-	chooserPage := perform(t, h.handler, http.MethodGet, "/grc/reading?disposition=to_read", nil, legacyCookies)
+	chooserPage := perform(t, h.handler, http.MethodGet, "/reading?disposition=to_read", nil, legacyCookies)
 	require.Equal(t, http.StatusOK, chooserPage.Code, chooserPage.Body.String())
 	for _, id := range legacyBooks {
 		analysisPage := perform(t, h.handler, http.MethodGet, "/books/"+id+"/analyses/"+legacyRuns[id], nil, legacyCookies)

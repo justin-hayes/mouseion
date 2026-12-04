@@ -397,7 +397,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 				</div>
 			</div>
 			<section class="library-finder" aria-label="Find books">
-				<form class="library-search" role="search" method="get" action={ templ.SafeURL(readingPath(browse.Language)) } hx-get={ readingPath(browse.Language) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false" data-reading-enhanced>
+				<form class="library-search" role="search" method="get" action={ templ.SafeURL(readingPath()) } hx-get={ readingPath() } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false" data-reading-enhanced>
 					// A GET submit replaces the action's query string with the form fields, so the active controls travel as hidden fields.
 					if browse.Filter != myBooksFilterAll {
 						<input type="hidden" name="filter" value={ string(browse.Filter) }/>
@@ -423,7 +423,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 				<h2 id="acquired-books-heading">Books</h2>
 				<ul class="library-books" role="list">
 					for _, book := range books {
-						@MyBookRow(csrf, book, readingPath(browse.Language), browse.Now, browse.Jobs[book.Book.ID])
+						@MyBookRow(csrf, book, readingPath(), browse.Now, browse.Jobs[book.Book.ID])
 					}
 				</ul>
 			</section>

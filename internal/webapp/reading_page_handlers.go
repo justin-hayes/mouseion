@@ -61,10 +61,9 @@ func readingReanalyzeURL(bookID string) string {
 	return "/reading/books/" + url.PathEscape(bookID) + "/reanalyze"
 }
 
-// readingBookURL is a Book's place in Reading in its study language. Reading
-// is no longer a page, so every "open this Book" link lands on its row.
-func readingBookURL(language, bookID string) string {
-	return studyLanguagePath(pageKindReading, language) + "#" + url.PathEscape(myBookRowID(bookID))
+// readingBookURL is a Book's row on the one Reading page.
+func readingBookURL(bookID string) string {
+	return readingPath() + "#" + url.PathEscape(myBookRowID(bookID))
 }
 
 func canonicalBookTitle(book domain.SourceMaterialSummary) string {

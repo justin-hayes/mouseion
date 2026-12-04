@@ -13,7 +13,7 @@ test.describe('EPUB acquisition failure evidence', () => {
     await signIn(page);
 
     // The failed Book needs action, so it is listed under Needs your attention.
-    await page.goto('/de/reading?disposition=to_read');
+    await page.goto('/reading?disposition=to_read');
     const row = page.locator('#reading-attention #book-row-fixture-acquisition-failed');
     await expect(row).toHaveCount(1);
     await expect(row.locator('.attention-row__state')).toHaveText('· download failed');

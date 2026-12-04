@@ -62,12 +62,12 @@ func TestReconciliation_DeadTemplatesRemoved(t *testing.T) {
 	}
 }
 
-func TestReconciliation_HomeRedirectsToLibrary(t *testing.T) {
+func TestReconciliation_HomeRedirectsToReading(t *testing.T) {
 	t.Parallel()
 	h := &Handler{}
 	rec := httptest.NewRecorder()
 	h.dashboard(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
-	assert.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Equal(t, http.StatusMovedPermanently, rec.Code)
 	assert.Equal(t, "/reading", rec.Header().Get("Location"))
 }
 
