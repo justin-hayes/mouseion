@@ -213,33 +213,42 @@ type StudyAlreadyKnownRecord struct {
 	After        StudyMemory
 }
 
-// StudyCard is a due word with the Study material it is shown in.
+// StudyCard is a due word with the Study material it is shown in, and the
+// Review context a Mature review rotates to when one is ready.
 type StudyCard struct {
 	Progress StudyProgress
 	Material StudyMaterial
+	Context  *ReviewContext
 }
 
 // StudyReviewLog is one append-only row per graded review: the grade, time,
-// Study day and the scheduling state before and after.
+// Study day and the scheduling state before and after. ContextKind names the
+// kind of sentence shown and ReviewContextID the Review context when one was;
+// both are empty for a review logged before D1.
 type StudyReviewLog struct {
 	ID, OwnerID, ProgressID, MaterialID string
 	Grade                               StudyGrade
 	ReviewedAt                          time.Time
 	StudyDay                            string
 	Before, After                       StudyMemory
+	ContextKind                         ReviewContextKind
+	ReviewContextID                     string
 }
 
 // StudyGradeRecord is a grade ready to be stored: the state the scheduler
 // computed for it. ExpectedReps is the number of grades the learner saw
 // recorded when the card was shown, so a repeated tap of the same card is
-// rejected rather than graded twice.
+// rejected rather than graded twice. ContextKind and ReviewContextID say which
+// sentence the card showed.
 type StudyGradeRecord struct {
-	ProgressID   string
-	ExpectedReps int64
-	Grade        StudyGrade
-	ReviewedAt   time.Time
-	StudyDay     string
-	After        StudyMemory
+	ProgressID      string
+	ExpectedReps    int64
+	Grade           StudyGrade
+	ReviewedAt      time.Time
+	StudyDay        string
+	After           StudyMemory
+	ContextKind     ReviewContextKind
+	ReviewContextID string
 }
 
 // StudyScheduler computes a word's next scheduling state from a grade. The

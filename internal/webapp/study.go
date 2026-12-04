@@ -144,6 +144,10 @@ type cardFace struct {
 	// EncounterLine is the answer-side "Met N× in your reading · last <age>"
 	// line, empty when the word was never met or the card is an Idiom.
 	EncounterLine string
+	// FromTitle and FromLanguage name the Book a Review context's sentence
+	// comes from, shown answer-side beside the encounter line. They are empty
+	// for an introducing card.
+	FromTitle, FromLanguage string
 	// Source is a source-evidence word's dictionary outline and passage; it is
 	// zero for every other card.
 	Source sourceCardView
@@ -205,6 +209,10 @@ type studyCardView struct {
 	// Reason is the New-word reason shown on an introduction for a reading
 	// tier (spec #3261); nil on a review, a Boost and a frequency-order word.
 	Reason *newWordReason
+	// ContextKind and ContextID say which sentence the card showed: the
+	// introducing material, or a prepared Review context.
+	ContextKind string
+	ContextID   string
 }
 
 // newWordReason is why Study offered a new word before the answer: the word is
@@ -297,6 +305,11 @@ func (h *Handler) prepareStudyView(r *http.Request, owner string, view *studyPag
 		// too, never by this request.
 		if err := h.services.Study.EnqueueFluencyPreparation(r.Context(), owner, language); err != nil {
 			log.Printf("mouseion: enqueue fluency preparation: %v", err)
+		}
+		// Review contexts are prepared one ahead for mature reviews, in every
+		// Study status, by a durable job too (ADR 0157 §7).
+		if err := h.services.Study.EnqueueReviewContextPreparation(r.Context(), owner, language); err != nil {
+			log.Printf("mouseion: enqueue review context preparation: %v", err)
 		}
 	}
 	// The Undo offer of a report the learner has acted past is over: the report
@@ -506,6 +519,11 @@ func (h *Handler) loadStudyCard(r *http.Request, owner string, card domain.Study
 	view.Batch = studyBatchProgressOf(progress, card.Progress.ID, now)
 	view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
 	h.loadCardEncounters(ctx, owner, view.Language, card.Progress, &view.Card.cardFace)
+	if card.Context != nil {
+		if err := h.loadReviewContextSource(ctx, owner, view.Language, card.Context, view.Card); err != nil {
+			return err
+		}
+	}
 	attachSourceEvidence(ctx, h.services.Dictionary, view.Language, card, view.Card)
 	if view.Card.Introduction {
 		if err := h.loadNewWordReason(ctx, owner, view.Language, card.Progress, view.Card); err != nil {
@@ -513,6 +531,29 @@ func (h *Handler) loadStudyCard(r *http.Request, owner string, card domain.Study
 		}
 	}
 	return h.markCardSentence(ctx, owner, card, view.Card)
+}
+
+// loadReviewContextSource names the Book a Review context's sentence comes from,
+// so the answer can say "From Title" in the Book's language. A Book that has
+// left the library leaves the line off; the card still shows.
+func (h *Handler) loadReviewContextSource(ctx context.Context, owner, language string, context *domain.ReviewContext, card *studyCardView) error {
+	if h.services.Store.MyBooks == nil {
+		return nil
+	}
+	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, context.BookID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	bookLanguage := detail.Book.LanguageTag
+	if bookLanguage == "" {
+		bookLanguage = language
+	}
+	card.FromTitle = myBookDisplayTitle(detail)
+	card.FromLanguage = bookLanguage
+	return nil
 }
 
 // loadNewWordReason says why Study offered a new word, from current evidence and
@@ -622,8 +663,11 @@ func (h *Handler) fluencyRecall(progress []domain.StudyProgress, now time.Time) 
 
 // markCardSentence marks a card's sentence from the positions its material
 // stored: an Idiom's matched words, or the written form of the Multiword token
-// holding a word's target.
+// holding a word's target. A Review-context card marks its own sentence instead.
 func (h *Handler) markCardSentence(ctx context.Context, owner string, card domain.StudyCard, view *studyCardView) error {
+	if card.Context != nil && !card.Progress.IsIdiom() {
+		return h.markMultiwordCard(ctx, owner, card.Progress, card.Context.CorpusID, card.Context.SentenceOrdinal, card.Context.TokenOrdinal, &view.cardFace)
+	}
 	if err := h.markIdiomCard(ctx, owner, card, view); err != nil {
 		return err
 	}
@@ -907,7 +951,15 @@ func (h *Handler) readyIdiomCandidates(r *http.Request, owner, language string, 
 func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *studyCardView {
 	memory := card.Progress.Memory
 	discardName, discardPartOfSpeech := studyDiscardParts(language, card.Progress)
-	face := newCardFace(language, card.Progress, card.Material.Sentence, card.Material.TargetWord, card.Material.SentenceTranslation, showAnswer)
+	sentence, target, translation := card.Material.Sentence, card.Material.TargetWord, card.Material.SentenceTranslation
+	face := newCardFace(language, card.Progress, sentence, target, translation, showAnswer)
+	contextKind, contextID := domain.ReviewContextIntroducing, ""
+	if card.Context != nil {
+		context := card.Context
+		face = newCardFace(language, card.Progress, context.Sentence, context.TargetWord, context.SentenceTranslation, showAnswer)
+		face.Gloss = context.Gloss
+		contextKind, contextID = domain.ReviewContextReview, context.ID
+	}
 	if card.Progress.IsIdiom() {
 		face.markIdiom(card.Material.Sentence, idiomForms(card.Material.TargetWord), card.Material.SentenceTranslation, card.Material.SentenceTranslationTargets)
 	}
@@ -925,6 +977,7 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 		Idiom:          card.Progress.IsIdiom(),
 		DiscardLabel:   studyDiscardLabel(language, card.Progress),
 		DiscardName:    discardName, DiscardPartOfSpeech: discardPartOfSpeech,
+		ContextKind: string(contextKind), ContextID: contextID,
 	}
 }
 
@@ -1078,6 +1131,17 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid grade", http.StatusBadRequest)
 		return
 	}
+	// A page that predates Review contexts sends no kind; it showed the
+	// introducing sentence.
+	contextKind, kindOK := domain.ParseReviewContextKind(strings.TrimSpace(r.FormValue("context_kind")))
+	if !kindOK {
+		contextKind = domain.ReviewContextIntroducing
+	}
+	contextID := strings.TrimSpace(r.FormValue("context_id"))
+	if (contextKind == domain.ReviewContextReview) != (contextID != "") {
+		http.Error(w, "invalid context", http.StatusBadRequest)
+		return
+	}
 	if h.services.StudyScheduler == nil {
 		fail(w, errors.New("study scheduler is not configured"))
 		return
@@ -1104,6 +1168,7 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 	}
 	err = store.RecordStudyGrade(r.Context(), owner, domain.StudyGradeRecord{
 		ProgressID: progressID, ExpectedReps: reps, Grade: grade, ReviewedAt: now, StudyDay: domain.StudyDay(now), After: after,
+		ContextKind: contextKind, ReviewContextID: contextID,
 	})
 	switch {
 	case err == nil:

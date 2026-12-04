@@ -59,6 +59,10 @@ type Service struct {
 	idioms *IdiomAvoidance
 	// now is the clock planning reconciles reports by; see WithClock.
 	now func() time.Time
+	// reviewContexts enables Review-context preparation. It is on by default;
+	// a harness that does not exercise rotation turns it off so its jobs and
+	// provider calls stay out of the way.
+	reviewContexts bool
 }
 
 // WithDictionaryPin sets how planning learns the loaded dictionary's pin for a
@@ -85,6 +89,13 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 	return s
 }
 
+// WithReviewContexts turns Review-context preparation on or off. It is on by
+// default; a harness that does not exercise rotation turns it off.
+func (s *Service) WithReviewContexts(enabled bool) *Service {
+	s.reviewContexts = enabled
+	return s
+}
+
 // pinOf is the pin a no-dictionary-entry omission of the item is compared with:
 // an Idiom's is the idiom index version, a word's the language's dictionary pin.
 func (s *Service) pinOf(item domain.StudyItem, languagePin string) string {
@@ -105,7 +116,7 @@ func (s *Service) currentDictionaryPin(language string) string {
 
 // NewService returns the preparation enqueuer over the store and River client.
 func NewService(store *persistence.PostgresStore, client riverClient) *Service {
-	return &Service{store: store, client: client, now: time.Now}
+	return &Service{store: store, client: client, now: time.Now, reviewContexts: true}
 }
 
 // PlanPreparationArgs identifies the learner and Study language whose

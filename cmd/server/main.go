@@ -556,6 +556,12 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	}, evidence, func(language string) error {
 		return assessments.MaySend(enrichment.FluencyAgreementSourceEvidencePayload, language, codec)
 	}, idioms)
+	// Review contexts use the same agreement payload as Fluency; a Mature
+	// review rotates to another sentence where the word has its Learned
+	// meaning (ADR 0157 §3).
+	study.AddReviewContextWorker(workers, store, enricher, func(language string) error {
+		return assessments.MaySend(enrichment.FluencyAgreementPayload, language, codec)
+	}, idioms)
 	return planWorker
 }
 

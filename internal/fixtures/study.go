@@ -745,6 +745,10 @@ func (s *Store) fixtureRefreshContent(owner string, identity domain.StudyItem, c
 // word with its Fluency contexts up front, since it binds no provider or River.
 func (s Study) EnqueueFluencyPreparation(context.Context, string, string) error { return nil }
 
+// EnqueueReviewContextPreparation prepares nothing: the fixture server seeds a
+// mature word's Review contexts up front, since it binds no provider or River.
+func (s Study) EnqueueReviewContextPreparation(context.Context, string, string) error { return nil }
+
 // IdiomsActive is false: the fixture server has no idiom switch.
 func (s Study) IdiomsActive(string) bool { return false }
 

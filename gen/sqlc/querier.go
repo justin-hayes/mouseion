@@ -16,7 +16,11 @@ type Querier interface {
 	// Appends the learner's answer to a context of theirs that agrees with the
 	// learned meaning. A missing, foreign or disagreeing context returns no row.
 	AppendStudyFluencyResponse(ctx context.Context, arg AppendStudyFluencyResponseParams) (string, error)
-	AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) error
+	// The review log records the kind of card shown and, for a Review-context card,
+	// the context itself. A context is written only when it belongs to the word,
+	// agrees with its Learned meaning and is unused: marking it used is the same
+	// append. No row means the context was already used or was not the word's.
+	AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) (int64, error)
 	// Book identity and My Books evidence queries. The read models select from
 	// the my_books_evidence view (migration 000066, rebuilt over the shared
 	// source_material_evidence view in 000068) so the composed projection and its
@@ -529,6 +533,9 @@ type Querier interface {
 	// Stores one assessed occurrence of a word. An agreeing context beyond the
 	// word's limit, and an occurrence already assessed, return no row.
 	InsertStudyFluencyContext(ctx context.Context, arg InsertStudyFluencyContextParams) (string, error)
+	// Stores one assessed occurrence of a word. An occurrence already assessed for
+	// the word returns no row.
+	InsertStudyReviewContext(ctx context.Context, arg InsertStudyReviewContextParams) (string, error)
 	// Introduces a word from its ready, current Study material: the word enters
 	// study new and due now, with the material's Gloss, citations and dictionary
 	// pin as its learned meaning. A word already in study, held by an open
@@ -1023,6 +1030,14 @@ type Querier interface {
 	// waiting for completion; a completed one has cleared the reference and is the
 	// word's current material.
 	ListStudyRefreshes(ctx context.Context, arg ListStudyRefreshesParams) ([]ListStudyRefreshesRow, error)
+	// Review contexts (ADR 0157, spec #3281, ticket #3284). A Mature review rotates
+	// to another sentence where the word has its Learned meaning. Preparation
+	// stores assessed occurrences; the review log records the context a graded
+	// review used, and a context is used exactly when the log references it.
+	// The owner's contexts in the study language (or of one word when progress is
+	// not empty), oldest first. used is true once a graded review has shown the
+	// context; such a context is never shown again.
+	ListStudyReviewContexts(ctx context.Context, arg ListStudyReviewContextsParams) ([]ListStudyReviewContextsRow, error)
 	ListStudyReviewLog(ctx context.Context, arg ListStudyReviewLogParams) ([]StudyReviewLog, error)
 	// The Lemma corrections and Occurrence exclusions on the tokens of the given
 	// sentences of one Book's analysis: the decisions that make a lemma effective.

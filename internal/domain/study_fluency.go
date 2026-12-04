@@ -228,6 +228,137 @@ type FluencyCard struct {
 	Progress StudyProgress
 }
 
+// StudyReviewRotates reports whether a graded review uses a prepared Review
+// context rather than the word's introducing sentence (ADR 0157 §2). Only a
+// Mature word rotates: learning, relearning and same-day repeats keep the
+// introducing sentence, and an Idiom is learned from its one fixed wording.
+func StudyReviewRotates(p StudyProgress) bool {
+	return !p.IsIdiom() && IsStudyMature(p)
+}
+
+// ReviewContextKind is the kind of sentence a graded review showed: the word's
+// introducing Study material, or a prepared Review context. It is stored on
+// the review log; a review before D1 has neither.
+type ReviewContextKind string
+
+const (
+	// ReviewContextIntroducing is the word's introducing Study material.
+	ReviewContextIntroducing ReviewContextKind = "introducing"
+	// ReviewContextReview is a prepared Review context.
+	ReviewContextReview ReviewContextKind = "review-context"
+)
+
+// ParseReviewContextKind reads a context kind from its stored or submitted
+// name. An empty name is not a kind; callers that preserve old reviews default
+// it to introducing.
+func ParseReviewContextKind(name string) (ReviewContextKind, bool) {
+	switch kind := ReviewContextKind(name); kind {
+	case ReviewContextIntroducing, ReviewContextReview:
+		return kind, true
+	}
+	return "", false
+}
+
+// ReviewContext is one stored sentence a Mature word can be reviewed in: another
+// occurrence of the word that agrees with its Learned meaning (ADR 0157 §13).
+// It is words only; preparation never selects an Idiom.
+type ReviewContext struct {
+	ID, OwnerID, ProgressID string
+	// ItemKind is the kind of the word the context belongs to. It is derived
+	// from the progress row, never stored on the context.
+	ItemKind  StudyItemKind
+	Agreement FluencyAgreement
+	// Reason is why the context does or does not use the learned meaning.
+	Reason FluencyReason
+	// Source occurrence of the sentence.
+	BookID, AnalysisRunID, CorpusID string
+	SentenceOrdinal, TokenOrdinal   int64
+	Sentence, TargetWord            string
+	// Gloss is the contextual Gloss the provider gave this occurrence, and
+	// SentenceTranslation its translation. A disagreeing context keeps both as
+	// evidence of the word's other meanings.
+	Gloss                      string
+	SentenceTranslation        string
+	SentenceTranslationTargets []string
+	// Form is the form the context was chosen for, and RankingStep the
+	// preparation step that chose it (1–4).
+	Form        FluencyForm
+	RankingStep int
+	// SeededFromFluencyContextID names the agreeing Fluency context this one was
+	// copied from; empty when it was assessed by a provider.
+	SeededFromFluencyContextID string
+	// Cited are the dictionary senses the context's Gloss cites, for a
+	// source-evidence language; they are empty for a modern language.
+	Cited StudyCitations
+	// Used is true once a graded review has shown the context. A used context is
+	// never shown again.
+	Used      bool
+	CreatedAt time.Time
+}
+
+// ReviewContextRecord is a Review context ready to be stored.
+type ReviewContextRecord struct {
+	ProgressID                      string
+	Agreement                       FluencyAgreement
+	Reason                          FluencyReason
+	BookID, AnalysisRunID, CorpusID string
+	SentenceOrdinal, TokenOrdinal   int64
+	Sentence, TargetWord            string
+	Gloss, SentenceTranslation      string
+	SentenceTranslationTargets      []string
+	Form                            FluencyForm
+	RankingStep                     int
+	SeededFromFluencyContextID      string
+	// Cited are empty for a modern language.
+	Cited StudyCitations
+}
+
+// ErrReviewContextNotStored is returned when a context was not stored because
+// the occurrence was already assessed for the word.
+var ErrReviewContextNotStored = errors.New("study: review context was not stored")
+
+// ReviewContextPreparationWindowEnd is the end of the next Study day: the
+// start of the Study day after the next one. A word whose review is due before
+// it gets its next Review context prepared. Computing it from two Study-day
+// starts keeps the window correct across daylight-saving changes.
+func ReviewContextPreparationWindowEnd(now time.Time) time.Time {
+	return NextStudyDayStart(NextStudyDayStart(now))
+}
+
+// ReviewContextsNeeded reports which words have no ready Review context and
+// need one prepared one ahead: a Mature word, not held, whose next review is
+// due by the end of the next Study day (ADR 0157 §7). A ready context is an
+// agreeing one no graded review has used.
+func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, now time.Time) []StudyProgress {
+	ready := map[string]bool{}
+	for _, context := range contexts {
+		if context.Agreement == FluencyAgrees && !context.Used {
+			ready[context.ProgressID] = true
+		}
+	}
+	windowEnd := ReviewContextPreparationWindowEnd(now)
+	var needed []StudyProgress
+	for _, item := range progress {
+		if !StudyReviewRotates(item) || item.Held || ready[item.ID] {
+			continue
+		}
+		if StudyReviewDue(item).Before(windowEnd) {
+			needed = append(needed, item)
+		}
+	}
+	return needed
+}
+
+// ReviewContextRankingStep reports which preparation step chose a candidate:
+// step 4 when its form is the introducing form (only a different sentence), or
+// step 3 for any other form. Steps 1 and 2 are later tickets.
+func ReviewContextRankingStep(introduced, form FluencyForm) int {
+	if form.Key() != introduced.Key() || form.surfaceKey() != introduced.surfaceKey() {
+		return 3
+	}
+	return 4
+}
+
 func studyIdentityBefore(a, b StudyItem) bool {
 	if a.CanonicalLemma != b.CanonicalLemma {
 		return a.CanonicalLemma < b.CanonicalLemma
