@@ -251,7 +251,7 @@ Activity, Devices & sync and the Catalog are not per-language pages and show no
 picker.
 
 The picker is a native `select` in a GET form. It lists the study languages by
-endonym, marks a language with Study progress but no Book "(no books)" and a
+English name, marks a language with Study progress but no Book "(no books)" and a
 newly arrived one "(new)", and opens the same kind of page in the chosen
 language (a deep page falls back to its section's landing page). It never
 switches language by itself.

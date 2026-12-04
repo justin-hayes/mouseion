@@ -80,7 +80,7 @@ test.describe('site header', () => {
     await expect(account).toHaveAttribute('open', '');
     const panel = account.locator('.site-header__account-panel');
     await expect(panel.locator('.account-menu__name')).toHaveText('fixture-learner');
-    await expect(panel.locator('.account-menu__context')).toHaveText('Studying Deutsch');
+    await expect(panel.locator('.account-menu__context')).toHaveText('Studying German');
     await expect(panel.locator('.account-menu__item')).toHaveText(['Devices & sync', 'Activity', 'Reported words', 'Log out']);
     await expect(panel.getByRole('link', { name: 'Devices & sync' })).toHaveAttribute('href', '/devices');
     await expect(panel.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/activity');

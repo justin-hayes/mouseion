@@ -130,7 +130,7 @@ test('the keyboard reaches the header, then the tabs, then the tools, then the p
   expect(order[0]).toBe('Skip to main content');
   expect(order[1]).toMatch(/^Mouseion/);
   expect(order.slice(2, 6)).toEqual(['Reading', 'Study', 'Corpus', 'Catalog']);
-  expect(order[6]).toMatch(/Deutsch/);
+  expect(order[6]).toMatch(/German/);
   expect(order[7]).toMatch(/^Background activity:/);
   expect(order[8]).toBe('Account: fixture-learner');
 

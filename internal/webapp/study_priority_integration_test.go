@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// threeLanguages is a harness listing Deutsch, fr (fr) and Italiano.
+// threeLanguages is a harness listing French, German and Italian.
 func threeLanguages(t *testing.T) *studyHarness {
 	t.Helper()
 	return seedThreeStudyLanguages(t, newStudyHarness(t))
@@ -60,7 +60,7 @@ func (s *studyHarness) priorities() map[string]int {
 func TestStudyOverviewKeepsNameOrderUntilALanguageIsMoved(t *testing.T) {
 	t.Parallel()
 	s := threeLanguages(t)
-	assert.Equal(t, []string{"de", "fr", "it"}, s.order())
+	assert.Equal(t, []string{"fr", "de", "it"}, s.order())
 	assert.Empty(t, s.priorities(), "showing the order writes nothing")
 }
 
@@ -70,18 +70,18 @@ func TestMovingANeverPlacedLanguageRecordsTheGroupThenSwaps(t *testing.T) {
 	response := s.move("it", "up")
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "/study?priority=moved&priority_language=it#study-language-it", response.Header().Get("Location"))
-	assert.Equal(t, []string{"de", "it", "fr"}, s.order())
-	assert.Equal(t, map[string]int{"de": 1, "it": 2, "fr": 3}, s.priorities(), "the group's displayed order was recorded, then swapped")
+	assert.Equal(t, []string{"fr", "it", "de"}, s.order())
+	assert.Equal(t, map[string]int{"fr": 1, "it": 2, "de": 3}, s.priorities(), "the group's displayed order was recorded, then swapped")
 
 	page := s.follow(response).Body.String()
-	assert.Contains(t, page, "Italiano is now number 2 of 3 of your study languages.")
+	assert.Contains(t, page, "Italian is now number 2 of 3 of your study languages.")
 	assert.Contains(t, page, `id="study-language-it"`)
 
 	require.Equal(t, http.StatusSeeOther, s.move("it", "up").Code)
-	assert.Equal(t, []string{"it", "de", "fr"}, s.order(), "the order persists and the others keep their relative order")
+	assert.Equal(t, []string{"it", "fr", "de"}, s.order(), "the order persists and the others keep their relative order")
 	require.Equal(t, http.StatusSeeOther, s.move("it", "down").Code)
-	require.Equal(t, http.StatusSeeOther, s.move("de", "down").Code)
-	assert.Equal(t, []string{"it", "de", "fr"}, s.order())
+	require.Equal(t, http.StatusSeeOther, s.move("fr", "down").Code)
+	assert.Equal(t, []string{"it", "fr", "de"}, s.order())
 }
 
 func TestStudyMoveControlsAreHiddenWhereNoMoveApplies(t *testing.T) {
@@ -89,20 +89,20 @@ func TestStudyMoveControlsAreHiddenWhereNoMoveApplies(t *testing.T) {
 	s := threeLanguages(t)
 	_, rows := s.overviewRows()
 	t.Run("the first row cannot move up", func(t *testing.T) {
-		assert.NotContains(t, rows["de"], `aria-label="Move Deutsch up"`)
-		assert.Contains(t, rows["de"], `aria-label="Move Deutsch down"`)
+		assert.NotContains(t, rows["fr"], `aria-label="Move French up"`)
+		assert.Contains(t, rows["fr"], `aria-label="Move French down"`)
 	})
 	t.Run("a middle row moves either way", func(t *testing.T) {
-		assert.Contains(t, rows["fr"], `aria-label="Move fr (fr) up"`)
-		assert.Contains(t, rows["fr"], `aria-label="Move fr (fr) down"`)
+		assert.Contains(t, rows["de"], `aria-label="Move German up"`)
+		assert.Contains(t, rows["de"], `aria-label="Move German down"`)
 	})
 	t.Run("the last row cannot move down", func(t *testing.T) {
-		assert.Contains(t, rows["it"], `aria-label="Move Italiano up"`)
-		assert.NotContains(t, rows["it"], `aria-label="Move Italiano down"`)
+		assert.Contains(t, rows["it"], `aria-label="Move Italian up"`)
+		assert.NotContains(t, rows["it"], `aria-label="Move Italian down"`)
 	})
 	t.Run("the buttons read Move up and Move down", func(t *testing.T) {
-		assert.Contains(t, rows["fr"], ">Move up</button>")
-		assert.Contains(t, rows["fr"], ">Move down</button>")
+		assert.Contains(t, rows["de"], ">Move up</button>")
+		assert.Contains(t, rows["de"], ">Move down</button>")
 	})
 }
 
@@ -110,16 +110,16 @@ func TestStudyMoveRefusesPastTheEndsWithAMessageAndNoChange(t *testing.T) {
 	t.Parallel()
 	s := threeLanguages(t)
 	t.Run("first", func(t *testing.T) {
-		response := s.move("de", "up")
+		response := s.move("fr", "up")
 		require.Equal(t, http.StatusSeeOther, response.Code)
 		assert.Empty(t, s.priorities())
-		assert.Contains(t, s.follow(response).Body.String(), "Deutsch is already first.")
+		assert.Contains(t, s.follow(response).Body.String(), "French is already first.")
 	})
 	t.Run("last", func(t *testing.T) {
 		response := s.move("it", "down")
 		require.Equal(t, http.StatusSeeOther, response.Code)
 		assert.Empty(t, s.priorities())
-		assert.Contains(t, s.follow(response).Body.String(), "Italiano is already last.")
+		assert.Contains(t, s.follow(response).Body.String(), "Italian is already last.")
 	})
 }
 
@@ -163,7 +163,7 @@ func TestStudyMovesWorkInsideThePausedGroupAndPausingKeepsThePlace(t *testing.T)
 	s := threeLanguages(t)
 	require.Equal(t, http.StatusSeeOther, s.move("it", "up").Code)
 	require.Equal(t, http.StatusSeeOther, s.move("it", "up").Code)
-	require.Equal(t, []string{"it", "de", "fr"}, s.order())
+	require.Equal(t, []string{"it", "fr", "de"}, s.order())
 	before := s.priorities()
 
 	s.post("/study/status", url.Values{"language": {"it"}, "status": {"paused"}})
@@ -176,24 +176,24 @@ func TestStudyMovesWorkInsideThePausedGroupAndPausingKeepsThePlace(t *testing.T)
 	assert.Equal(t, []string{"de", "fr", "it"}, s.order())
 	page := s.follow(response).Body.String()
 	assert.Contains(t, page, "<details open>", "the Paused group is open when the moved row is in it")
-	assert.Contains(t, page, "fr (fr) is now number 1 of 2 of your paused languages.")
+	assert.Contains(t, page, "French is now number 1 of 2 of your paused languages.")
 	assert.Equal(t, http.StatusSeeOther, s.move("fr", "up").Code)
 	assert.Equal(t, []string{"de", "fr", "it"}, s.order(), "a move past the group's end changes nothing")
 
 	s.post("/study/status", url.Values{"language": {"it"}, "status": {"acquiring"}})
 	s.post("/study/status", url.Values{"language": {"fr"}, "status": {"acquiring"}})
-	assert.Equal(t, []string{"fr", "de", "it"}, s.order(), "un-pausing returns each language to the place its position gives")
+	assert.Equal(t, []string{"fr", "it", "de"}, s.order(), "un-pausing returns each language to the place its position gives")
 }
 
 func TestStudyPriorityIsKeptWhenTheLastBookLeavesAndComesBack(t *testing.T) {
 	t.Parallel()
 	s := threeLanguages(t)
 	book := s.seedBookIn("el", "haus", testutil.CorpusWord{Lemma: "σπίτι", UPOS: "NOUN", Occurrences: 2})
-	require.Equal(t, []string{"de", "fr", "it", "el"}, s.order())
+	require.Equal(t, []string{"fr", "de", "el", "it"}, s.order())
 	for range 3 {
 		require.Equal(t, http.StatusSeeOther, s.move("el", "up").Code)
 	}
-	require.Equal(t, []string{"el", "de", "fr", "it"}, s.order())
+	require.Equal(t, []string{"el", "fr", "de", "it"}, s.order())
 	require.Equal(t, 1, s.priorities()["el"])
 
 	removed := s.post("/library/books/"+book.ID+"/remove", url.Values{})
@@ -202,7 +202,7 @@ func TestStudyPriorityIsKeptWhenTheLastBookLeavesAndComesBack(t *testing.T) {
 	assert.Equal(t, 1, s.priorities()["el"], "its position stayed")
 
 	s.exec(`UPDATE book_membership SET state = 'active', removed_at = NULL WHERE owner_id = $1 AND book_id = $2`, s.owner.ID, book.ID)
-	assert.Equal(t, []string{"el", "de", "fr", "it"}, s.order(), "it returns to its place")
+	assert.Equal(t, []string{"el", "fr", "de", "it"}, s.order(), "it returns to its place")
 }
 
 func TestStudyPriorityNoticeFollowsTheSavedOrderAndNeverAddsALanguage(t *testing.T) {
@@ -210,7 +210,7 @@ func TestStudyPriorityNoticeFollowsTheSavedOrderAndNeverAddsALanguage(t *testing
 	s := threeLanguages(t)
 	t.Run("the notice follows the saved order", func(t *testing.T) {
 		page := getAs(t, s.h, "/study?priority_language=it&priority=moved", s.cookies).Body.String()
-		assert.Contains(t, page, "Italiano is now number 3 of 3 of your study languages.")
+		assert.Contains(t, page, "Italian is now number 3 of 3 of your study languages.")
 	})
 	t.Run("a language that is not listed gets no notice", func(t *testing.T) {
 		assert.NotContains(t, getAs(t, s.h, "/study?priority_language=zz&priority=moved", s.cookies).Body.String(), "is now number")
@@ -223,7 +223,7 @@ func TestStudyPriorityNoticeFollowsTheSavedOrderAndNeverAddsALanguage(t *testing
 	})
 
 	require.NoError(t, s.store.SetStudyLanguagePriorities(s.ctx, s.owner.ID, map[string]int{"zz": 1}, s.clock.Now()))
-	assert.Equal(t, []string{"de", "fr", "it"}, s.order(), "a position row never adds a language")
+	assert.Equal(t, []string{"fr", "de", "it"}, s.order(), "a position row never adds a language")
 }
 
 func TestStudyPriorityLeavesTheDueChipAndStatusesAlone(t *testing.T) {

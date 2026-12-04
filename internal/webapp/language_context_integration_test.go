@@ -54,7 +54,7 @@ func TestMyBooksResolvesItsLanguageFromTheURL(t *testing.T) {
 
 	german := getAs(t, h, "/de/reading", cookies)
 	require.Equal(t, http.StatusOK, german.Code)
-	assert.Contains(t, german.Body.String(), "Deutsch")
+	assert.Contains(t, german.Body.String(), "German")
 	assert.Contains(t, german.Body.String(), `<option value="de" selected>`)
 	assert.Contains(t, german.Body.String(), "Language context")
 	assert.Equal(t, "de", stored())

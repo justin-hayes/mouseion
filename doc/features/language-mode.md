@@ -34,7 +34,7 @@ bookmarks. It implements
 [ADR 0131](../adr/0131-the-url-carries-the-study-language.md), which supersedes
 the stored mode of [ADR 0050](../adr/0050-active-study-language.md), and
 [ADR 0051](../adr/0051-reading-journeys-and-goals-per-language.md).
-Learner-facing labels use **Language** and the language's own name, never
+Learner-facing labels use **Language** and the language's English name, never
 **Mode** or **Active study language**.
 
 ## Requirements

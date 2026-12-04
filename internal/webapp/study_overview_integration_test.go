@@ -43,8 +43,8 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
 
 	languages, rows := s.overviewRows()
-	// Deutsch, Français, Italiano by language name; the unserved language last.
-	assert.Equal(t, []string{"de", "fr", "it", "xx"}, languages)
+	// French, German, Italian by language name; the unserved language last.
+	assert.Equal(t, []string{"fr", "de", "it", "xx"}, languages)
 	assert.Contains(t, rows["de"], "3 reviews due")
 	assert.Contains(t, rows["de"], `href="/de/study"`)
 	assert.Contains(t, rows["it"], "1 review due")

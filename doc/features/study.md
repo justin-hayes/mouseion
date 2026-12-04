@@ -534,12 +534,12 @@ by hand (spec #2966).
   the first language that still has work left. A status change takes effect at
   the next step. Any other `run` value is ignored, and the run ends on a
   language Study does not serve.
-- **Run indicator.** In run mode Today says "Start all: Deutsch, then Italiano",
+- **Run indicator.** In run mode Today says "Start all: German, then Italian",
   naming the language the run goes to next, or only the current language when
   none is left.
-- **The handoff.** Where Fluency would open, a run shows instead "Deutsch done.
-  Next: Italiano, 3 due", with **Continue to Italiano** (still in the run),
-  **Stop** (to the overview) and a link **Stay for Fluency in Deutsch**
+- **The handoff.** Where Fluency would open, a run shows instead "German done.
+  Next: Italian, 3 due", with **Continue to Italian** (still in the run),
+  **Stop** (to the overview) and a link **Stay for Fluency in German**
   to that language's ordinary Today, which leaves the run. The next language's
   due count is its reviews due; its new words are on offer there. The heading
   takes focus on arrival and is described by the next language, so a screen

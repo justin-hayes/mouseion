@@ -25,7 +25,7 @@ func TestStudyOverviewShowsAcquiringUntilAStatusIsChosen(t *testing.T) {
 	s := newStudyHarness(t)
 	s.prepared()
 	_, rows := s.overviewRows()
-	assert.Contains(t, rows["de"], `aria-label="Deutsch Study status: Acquiring"`)
+	assert.Contains(t, rows["de"], `aria-label="German Study status: Acquiring"`)
 	assert.Contains(t, rows["de"], `action="/study/status"`)
 	assert.Contains(t, rows["de"], `name="csrf_token"`)
 	assert.Empty(t, s.studyStatuses(), "showing the default writes nothing")
@@ -45,9 +45,9 @@ func TestChoosingAStudyStatusPersistsItAndChangesNothingElse(t *testing.T) {
 	assert.Equal(t, domain.StudyStatusPaused, s.studyStatuses()["de"])
 
 	page := getAs(t, s.h, location, s.cookies).Body.String()
-	assert.Contains(t, page, "Deutsch is now Paused.")
+	assert.Contains(t, page, "German is now Paused.")
 	_, rows := s.overviewRows()
-	assert.Contains(t, rows["de"], `aria-label="Deutsch Study status: Paused"`)
+	assert.Contains(t, rows["de"], `aria-label="German Study status: Paused"`)
 	assert.Equal(t, before, s.progress(), "Study progress is unchanged")
 	assert.Equal(t, countsBefore, s.counts(), "Study material is unchanged")
 
@@ -86,7 +86,7 @@ func TestStudyStatusNoticeNamesTheSavedStatusAndOnlyForServedLanguages(t *testin
 	s.setStatus(domain.StudyStatusPaused)
 
 	page := getAs(t, s.h, "/study?status_language=de&status=acquiring", s.cookies).Body.String()
-	assert.Contains(t, page, "Deutsch is now Paused.", "the notice follows the saved status, not the query")
+	assert.Contains(t, page, "German is now Paused.", "the notice follows the saved status, not the query")
 	assert.NotContains(t, page, "is now Acquiring")
 
 	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
@@ -121,5 +121,5 @@ func TestStudyStatusSurvivesTheLastBookLeavingAndComingBack(t *testing.T) {
 	// The Book comes back (Add itself is covered elsewhere): membership is active again.
 	s.exec(`UPDATE book_membership SET state = 'active', removed_at = NULL WHERE owner_id = $1 AND book_id = $2`, s.owner.ID, book.ID)
 	_, rows := s.overviewRows()
-	assert.Contains(t, rows["it"], `aria-label="Italiano Study status: Paused"`)
+	assert.Contains(t, rows["it"], `aria-label="Italian Study status: Paused"`)
 }

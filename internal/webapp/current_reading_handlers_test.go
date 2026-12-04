@@ -184,7 +184,7 @@ func TestReadingPageScopesCurrentReadingToActiveLanguage(t *testing.T) {
 	assert.NotContains(t, body, "Reading Journey")
 	assert.NotContains(t, body, "Primary Goal")
 	for _, want := range []string{
-		"Italiano",
+		"Italian",
 	} {
 		assert.Contains(t, body, want, "Italian Journey page missing %q: %s", want, body)
 	}
@@ -198,7 +198,7 @@ func TestReadingPageScopesCurrentReadingToActiveLanguage(t *testing.T) {
 	h.ServeHTTP(response, request)
 	assert.Equal(t, http.StatusOK, response.Code)
 	body = response.Body.String()
-	assert.True(t, strings.Contains(body, "Deutsch") && strings.Contains(body, `id="journey-book-fixture-book"`) && !strings.Contains(body, `id="journey-book-fixture-empty"`), "German Reading did not remain isolated after Italian move: %s", body)
+	assert.True(t, strings.Contains(body, "German") && strings.Contains(body, `id="journey-book-fixture-book"`) && !strings.Contains(body, `id="journey-book-fixture-empty"`), "German Reading did not remain isolated after Italian move: %s", body)
 	assert.NotContains(t, body, "set aside from vocabulary selection", "a reading reserves nothing")
 }
 
