@@ -82,7 +82,7 @@ func bookEncounterCounts(ctx context.Context, db sqlcgen.DBTX, owner, language, 
 	}
 	occurrences := make([]domain.EncounterOccurrence, 0, len(rows))
 	for _, row := range rows {
-		occurrences = appendIdentityEncounterOccurrence(occurrences, bookID, row.UnitID, row.TokenStart, row.TokenEnd, lookupOccurrence{
+		occurrences = appendIdentityEncounterOccurrence(occurrences, bookID, row.UnitID, row.TokenStart, row.TokenEnd, row.Surface, lookupOccurrence{
 			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
 			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
 			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma,
@@ -226,7 +226,7 @@ func encounterOccurrencesForBook(ctx context.Context, db sqlcgen.DBTX, owner, bo
 	}
 	occurrences := make([]domain.EncounterOccurrence, 0, len(rows))
 	for _, row := range rows {
-		occurrences = appendIdentityEncounterOccurrence(occurrences, row.BookID, row.UnitID, row.TokenStart, row.TokenEnd, lookupOccurrence{
+		occurrences = appendIdentityEncounterOccurrence(occurrences, row.BookID, row.UnitID, row.TokenStart, row.TokenEnd, row.Surface, lookupOccurrence{
 			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
 			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
 			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma,
@@ -357,7 +357,7 @@ func requestedEncounterIdentities(identities []domain.LookupIdentity) (map[domai
 // appendIdentityEncounterOccurrence adds the row's occurrence when its effective
 // identity counts and keep accepts it. The occurrence's key uses the Book and
 // the token's half-open unit span, matching what the Concordance renders.
-func appendIdentityEncounterOccurrence(occurrences []domain.EncounterOccurrence, bookID, unitID string, start, end int64, occurrence lookupOccurrence, structure domain.SnapshotStructure, keep func(domain.LookupIdentity) bool) []domain.EncounterOccurrence {
+func appendIdentityEncounterOccurrence(occurrences []domain.EncounterOccurrence, bookID, unitID string, start, end int64, surface string, occurrence lookupOccurrence, structure domain.SnapshotStructure, keep func(domain.LookupIdentity) bool) []domain.EncounterOccurrence {
 	identity := lookupIdentity(structure, occurrence)
 	if identity == nil {
 		return occurrences
@@ -368,7 +368,7 @@ func appendIdentityEncounterOccurrence(occurrences []domain.EncounterOccurrence,
 		return occurrences
 	}
 	return append(occurrences, domain.EncounterOccurrence{
-		Unit: unitID, Start: start, Identity: identity,
+		Unit: unitID, Start: start, Surface: surface, Identity: identity,
 		Key: domain.EncounterOccurrenceKey{BookID: bookID, UnitID: unitID, Start: start, End: end},
 	})
 }

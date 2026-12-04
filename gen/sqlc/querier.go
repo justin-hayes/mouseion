@@ -902,6 +902,21 @@ type Querier interface {
 	// or discriminator it did not ask for may come back with its lemma.
 	ListStudyCandidates(ctx context.Context, arg ListStudyCandidatesParams) ([]ListStudyCandidatesRow, error)
 	ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsParams) ([]StudyDiscard, error)
+	// Every Already-known answer of the learner's words in the study language, with
+	// the word's identity and the target surface of the material it answered.
+	ListStudyEvidenceAlreadyKnown(ctx context.Context, arg ListStudyEvidenceAlreadyKnownParams) ([]ListStudyEvidenceAlreadyKnownRow, error)
+	// Every form a responded Fluency context showed the learner, with when the
+	// learner answered it. The context's written form is its Form surface, falling
+	// back to its target word when the form was not recorded.
+	ListStudyEvidenceFluencyForms(ctx context.Context, arg ListStudyEvidenceFluencyFormsParams) ([]ListStudyEvidenceFluencyFormsRow, error)
+	// Study evidence (#3272, spec #3261): the language-wide facts the evidence page
+	// rebuilds on every read. Nothing here is stored; each query joins the append-
+	// only history to the material or context that was displayed.
+	// Every graded review of the learner's words in the study language, with the
+	// word's identity, the scheduling state it left and the target surface of the
+	// material that displayed it. Superseded material is included: it is kept for
+	// exactly this history.
+	ListStudyEvidenceReviews(ctx context.Context, arg ListStudyEvidenceReviewsParams) ([]ListStudyEvidenceReviewsRow, error)
 	// Every stored context of the owner's words in the study language (or of one
 	// word when progress is not empty), with the token it was stored from, the same
 	// token in the Book's current analysis found by its locator, the sentence

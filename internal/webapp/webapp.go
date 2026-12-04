@@ -347,6 +347,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.perLanguagePrefixedOnly(pageKindStudy, h.study)
 	h.mux.Handle("GET /study", h.user(http.HandlerFunc(h.studyOverview)))
 	h.perLanguage(pageKindStudyReports, h.studyReports)
+	h.perLanguage(pageKindStudyEvidence, h.studyEvidence)
 	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(h.setStudyStatus)))
 	h.mux.Handle("POST "+studyRunStartPath, h.user(http.HandlerFunc(h.startStudyRun)))
 	h.mux.Handle("GET "+studyRunContinuePath, h.user(http.HandlerFunc(h.continueStudyRun)))

@@ -581,6 +581,8 @@ SELECT k.book_id::text AS book_id,
        COALESCE(r.unit_id, '')::text AS unit_id,
        t.start_offset::bigint AS token_start,
        t.end_offset::bigint AS token_end,
+       t.surface::text AS surface,
+       l.looked_up_at,
        t.language::text AS language,
        t.canonical_lemma::text AS canonical_lemma,
        t.upos::text AS upos,
@@ -627,6 +629,8 @@ type ListResolvedLookupOccurrencesRow struct {
 	UnitID               string
 	TokenStart           int64
 	TokenEnd             int64
+	Surface              string
+	LookedUpAt           time.Time
 	Language             string
 	CanonicalLemma       string
 	Upos                 string
@@ -658,6 +662,8 @@ func (q *Queries) ListResolvedLookupOccurrences(ctx context.Context, arg ListRes
 			&i.UnitID,
 			&i.TokenStart,
 			&i.TokenEnd,
+			&i.Surface,
+			&i.LookedUpAt,
 			&i.Language,
 			&i.CanonicalLemma,
 			&i.Upos,

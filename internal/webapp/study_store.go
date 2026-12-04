@@ -78,6 +78,14 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	StudyReportStore
 	StudyDiscardStore
 	StudyDiscardUndoStore
+	StudyEvidenceStore
+}
+
+// StudyEvidenceStore is the Study evidence page's language-wide read: every
+// Encounter and resolved Lookup with its moment and written form, and each
+// word's Study history, computed from current facts and stored nowhere (#3272).
+type StudyEvidenceStore interface {
+	StudyEvidence(ctx context.Context, owner, language string) (domain.StudyEvidenceFacts, error)
 }
 
 // StudyGradeStore is the Today card: the word that is due, and grading it.

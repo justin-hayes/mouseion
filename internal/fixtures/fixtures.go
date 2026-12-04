@@ -176,6 +176,10 @@ type Store struct {
 	// studyFluencyResponses the append-only answers to them.
 	studyFluencyContexts  []domain.FluencyContext
 	studyFluencyResponses []StudyFluencyResponse
+	// studyEvidence is the canned Study evidence a browser scenario seeds: the
+	// fixture store has no analysed reading to derive Encounters or Lookups
+	// from.
+	studyEvidence []fixtureStudyEvidence
 	// classicalDefinitions is the release the fixture's Add resolves Reading
 	// units from. Tests may install the shared contract's release.
 	classicalDefinitions map[string]classical.Definition
