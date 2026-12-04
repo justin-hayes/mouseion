@@ -56,12 +56,16 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 	})
 	cookies, _ := loginCookies(t, h, owner.Username, "learner-password")
 
+	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
 	// Without a ready projection the Reading view says Updating and never a
 	// figure computed from raw counts.
-	unreadyBook := readingBookView{Book: bookSummary(t, ctx, store, owner.ID, book.ID), BookID: book.ID}
-	require.NoError(t, h.addReadingEvidence(ctx, owner.ID, &unreadyBook))
-	assert.True(t, unreadyBook.CountsUpdating)
-	assert.Nil(t, unreadyBook.Coverage)
+	unreadyBooks, err := h.listMyBooksMatching(ctx, owner.ID, "")
+	require.NoError(t, err)
+	unreadyPage, err := h.buildReadingView(ctx, owner.ID, unreadyBooks.Items)
+	require.NoError(t, err)
+	require.NotNil(t, unreadyPage.CurrentReading)
+	assert.True(t, unreadyPage.CurrentReading.CountsUpdating)
+	assert.Nil(t, unreadyPage.CurrentReading.Coverage)
 
 	buildBrowseProjection(t, ctx, store, book.ID)
 
@@ -85,8 +89,7 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 	require.Equal(t, http.StatusOK, myBooksPage.Code)
 	assert.Contains(t, myBooksPage.Body.String(), `<strong class="library-book__mature">66.7%</strong> Mature · <strong class="library-book__in-study">16.7%</strong> in study`)
 
-	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
-	page, err := h.buildReadingView(ctx, owner.ID, "de")
+	page, err := h.buildReadingView(ctx, owner.ID, myBooks.Items)
 	require.NoError(t, err)
 	require.NotNil(t, page.CurrentReading)
 	require.NotNil(t, page.CurrentReading.Coverage)
@@ -96,20 +99,12 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 	assert.False(t, page.CurrentReading.CountsUpdating)
 
 	// The pinned Current reading on Reading shows the same figures.
-	pinned := perform(t, h, http.MethodGet, "/de/reading", nil, cookies)
+	pinned := perform(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, pinned.Code)
 	assert.Contains(t, pinned.Body.String(), `data-comprehension-mature>66.7%</span>`)
 	assert.Contains(t, pinned.Body.String(), `6 word occurrences`)
 	assert.Contains(t, pinned.Body.String(), `data-comprehension-in-study>16.7%</span>`)
 	assert.Contains(t, pinned.Body.String(), `aria-label="66.7% Mature, 16.7% in study, 16.7% not yet studied"`)
-}
-
-func bookSummary(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, bookID string) domain.SourceMaterialSummary {
-	t.Helper()
-	book, err := store.GetBookDetail(ctx, owner, bookID)
-	require.NoError(t, err)
-	require.NotNil(t, book.Acquired)
-	return *book.Acquired
 }
 
 // seedStudyWord puts a German noun in the learner's German study, Mature (in review

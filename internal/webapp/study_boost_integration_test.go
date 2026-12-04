@@ -145,7 +145,7 @@ func TestReadingHeroBoostsTheCurrentReadingAndReturnsToReading(t *testing.T) {
 		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, book.ID)
 
-	page := getAs(t, s.h, "/de/reading", s.cookies).Body.String()
+	page := getAs(t, s.h, "/reading", s.cookies).Body.String()
 	assert.Contains(t, page, `action="/books/`+book.ID+`/boost"`, "the hero offers Boost")
 	assert.NotContains(t, page, "data-current-reading-boost", "no active Boost, no progress line")
 
@@ -153,7 +153,7 @@ func TestReadingHeroBoostsTheCurrentReadingAndReturnsToReading(t *testing.T) {
 	boosted := s.post("/books/"+book.ID+"/boost", url.Values{})
 	require.Equal(t, http.StatusSeeOther, boosted.Code)
 	location := boosted.Header().Get("Location")
-	assert.Equal(t, "/de/reading?message=Boosted+2+words.", location)
+	assert.Equal(t, "/reading?message=Boosted+2+words.", location)
 	page = getAs(t, s.h, location, s.cookies).Body.String()
 	assert.Contains(t, page, "Boosted 2 words.")
 	assert.Contains(t, page, "Boost: 0 of 2")
@@ -161,7 +161,7 @@ func TestReadingHeroBoostsTheCurrentReadingAndReturnsToReading(t *testing.T) {
 	refused := s.post("/books/"+book.ID+"/boost", url.Values{})
 	require.Equal(t, http.StatusSeeOther, refused.Code)
 	location = refused.Header().Get("Location")
-	assert.Equal(t, "/de/reading?error=Every+word+of+this+Book+is+already+in+study.", location)
+	assert.Equal(t, "/reading?error=Every+word+of+this+Book+is+already+in+study.", location)
 	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "Every word of this Book is already in study.")
 	assert.Len(t, s.boosts(book), 1, "a refusal records nothing")
 }
@@ -262,6 +262,6 @@ func TestReadingHeroBoostMessageSaysWaitingWhenTheLanguageIsNotAcquiring(t *test
 	boosted := s.post("/books/"+book.ID+"/boost", url.Values{})
 	require.Equal(t, http.StatusSeeOther, boosted.Code)
 	location := boosted.Header().Get("Location")
-	assert.Equal(t, "/de/reading?message=Boosted+1+word.+Waiting%3A+German+is+Paused.", location)
+	assert.Equal(t, "/reading?message=Boosted+1+word.+Waiting%3A+German+is+Paused.", location)
 	assert.Contains(t, getAs(t, s.h, location, s.cookies).Body.String(), "Waiting: German is Paused.")
 }

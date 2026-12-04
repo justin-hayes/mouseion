@@ -26,14 +26,14 @@ func TestShellShowsTheDueCount(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) { services.Clock = func() time.Time { return time.Now() } })
 	store.SeedDueStudyReviews(fixtures.OwnerID, 2, time.Now())
-	page := getAs(t, h, "/de/reading", cookies).Body.String()
+	page := getAs(t, h, "/reading", cookies).Body.String()
 	assert.Contains(t, page, `aria-label="Study, 2 reviews due"`)
 }
 
 func TestShellOmitsTheDueChipWithoutAStudyStore(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) { services.Store.Study = nil })
-	response := getAs(t, h, "/de/reading", cookies)
+	response := getAs(t, h, "/reading", cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	assert.NotContains(t, response.Body.String(), "site-nav__count")
 }
@@ -43,7 +43,7 @@ func TestPagesKeepServingWhenTheDueCountCannotBeRead(t *testing.T) {
 	failing := func(services *Services) {
 		services.Store.Study = dueCountFailure{StudyStore: services.Store.Study}
 	}
-	for _, path := range []string{"/de/reading", "/de/study"} {
+	for _, path := range []string{"/reading", "/de/study"} {
 		t.Run(path, func(t *testing.T) {
 			h, cookies, _, _ := readingFixtureSessionWith(t, failing)
 			response := getAs(t, h, path, cookies)
@@ -90,7 +90,7 @@ func TestShellReadsTheGroupedDueCountOncePerRender(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped, languages: &languages}
 	})
-	require.Equal(t, http.StatusOK, getAs(t, h, "/de/reading", cookies).Code)
+	require.Equal(t, http.StatusOK, getAs(t, h, "/reading", cookies).Code)
 	assert.Equal(t, 1, grouped)
 	assert.Empty(t, languages, "no per-language count on a page that is not Today")
 }
@@ -206,15 +206,15 @@ func TestStudyLanguagePickerWithoutALanguageReturnsToReading(t *testing.T) {
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(*Services) {})
 	response := getAs(t, h, "/study-language", cookies)
 	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/reading", response.Header().Get("Location"))
+	assert.Equal(t, "/reading", response.Header().Get("Location"))
 }
 
-func TestLanguageFallbackFollowsASuccessorToItsPage(t *testing.T) {
+func TestLanguageFallbackKeepsTheQueryForTheSamePage(t *testing.T) {
 	t.Parallel()
 	view := &shellView{LastLanguage: "de"}
-	path, query := languageFallback(view, pageKindLegacyLibrary, "/library", "x=1")
-	assert.Equal(t, "/de/reading", path)
-	assert.Equal(t, "x=1", query, "a successor keeps the query")
+	path, query := languageFallback(view, pageKindStudy, "/study", "x=1")
+	assert.Equal(t, "/de/study", path)
+	assert.Equal(t, "x=1", query, "the same page keeps the query")
 	path, query = languageFallback(view, pageKindSentenceStudy, "/corpus/concordance/sentence", "x=1")
 	assert.Equal(t, "/de/corpus/concordance", path)
 	assert.Empty(t, query, "a deep page lands on its landing page with no query")

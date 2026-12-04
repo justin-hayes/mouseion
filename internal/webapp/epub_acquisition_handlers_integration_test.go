@@ -320,7 +320,7 @@ func TestReadingBookStatesAgainstPostgres(t *testing.T) {
 	}))
 	require.NoError(t, fixture.store.SetActiveStudyLanguage(ctx, fixture.owner.ID, "de"))
 
-	all := perform(t, fixture.handler, http.MethodGet, "/de/reading?disposition=to_read", nil, fixture.cookies)
+	all := perform(t, fixture.handler, http.MethodGet, "/reading?disposition=to_read", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, all.Code, all.Body.String())
 	body := all.Body.String()
 	assert.ElementsMatch(t, []string{failing.ID, unusable.ID}, attentionRowIDs(body))
@@ -335,16 +335,16 @@ func TestReadingBookStatesAgainstPostgres(t *testing.T) {
 	require.Equal(t, http.StatusOK, jobs.Code)
 	assert.Contains(t, jobs.Body.String(), `aria-label="Background activity: 2 books need attention"`, "every page counts the Books that need action")
 
-	filtered := perform(t, fixture.handler, http.MethodGet, "/de/reading?filter=needs-action", nil, fixture.cookies)
+	filtered := perform(t, fixture.handler, http.MethodGet, "/reading?filter=needs-action", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, filtered.Code, filtered.Body.String())
 	assert.Contains(t, filtered.Body.String(), "Needs action · 2 (listed above)")
 	assert.Empty(t, listedRowIDs(filtered.Body.String()))
 
-	legacy := perform(t, fixture.handler, http.MethodGet, "/de/reading?needs=action&q=quiet", nil, fixture.cookies)
+	legacy := perform(t, fixture.handler, http.MethodGet, "/reading?needs=action&q=quiet", nil, fixture.cookies)
 	require.Equal(t, http.StatusSeeOther, legacy.Code)
-	assert.Equal(t, "/de/reading?filter=needs-action&q=quiet", legacy.Header().Get("Location"))
+	assert.Equal(t, "/reading?filter=needs-action&q=quiet", legacy.Header().Get("Location"))
 
-	searched := perform(t, fixture.handler, http.MethodGet, "/de/reading?q=quiet", nil, fixture.cookies)
+	searched := perform(t, fixture.handler, http.MethodGet, "/reading?q=quiet", nil, fixture.cookies)
 	require.Equal(t, http.StatusOK, searched.Code)
 	assert.Equal(t, []string{healthy.ID}, listedRowIDs(searched.Body.String()))
 	assert.Len(t, attentionRowIDs(searched.Body.String()), 2, "the attention block does not follow the search")

@@ -716,12 +716,13 @@ and 1200px, both themes and enlarged text.
   resource actions belong beside the resource they affect.
 - On Book-led surfaces, title, author and relevant edition identity precede
   status, evidence and action. Figures never become a surrogate title.
-- The Current reading hero leads with the cover, "Currently reading", the
-  title (Literata, an `h2` linking to Book detail) and "author · reading since
-  <date>", then a status line only when the Book needs action, then the
-  Comprehension bar, Boosts, **Book details** and **Boost**, and the Reading
-  position. It offers no lifecycle action: the Device starts and finishes
-  Books.
+- The Current reading hero leads with the cover, "Currently reading" with the
+  Book's language label when the Started Books span two or more languages and
+  "· read {relative time}" when it has a Last read, the title (Literata, an
+  `h2` linking to Book detail) and "author · reading since <date>", then a
+  status line only when the Book needs action, then the Comprehension bar,
+  Boosts, **Book details** and **Boost**, and the Reading position. It offers
+  no lifecycle action: the Device starts and finishes Books.
 - Every Book collection on Reading is unordered: sections list Books in
   neutral title order (To Read optionally by **most readable**), one ordinary
   entry per Book. Bands describe evidence, not intent, difficulty or a
@@ -1038,14 +1039,13 @@ them is logged and leaves that step undone.
 done, or until the learner has started a Book, whichever comes first. A Book
 counts as started when its Reading state is Started, On hold or Read (ADR 0153);
 a To Read Book, prepared or not, does not. While it shows, it takes the place of
-the page's masthead and empty state, on `/{language}/reading` and on the
-language-less `/reading`, and sits above the Book list, which appears with the
-first Book: step 1 is then done, the Book's own progress is in its row, and
-step 3 links to Study. The artboard's Preparing and Ready variants are covered
-by this, without a separate progress bar in step 1. "Skip for now" is not
-built, as skipping would need stored state; because the e-reader step is
-optional, a learner who never connects one still loses the checklist once they
-start a Book.
+the page's masthead and empty state on `/reading`, and sits above the Book
+list, which appears with the first Book: step 1 is then done, the Book's own
+progress is in its row, and step 3 links to Study. The artboard's Preparing and
+Ready variants are covered by this, without a separate progress bar in step 1.
+"Skip for now" is not built, as skipping would need stored state; because the
+e-reader step is optional, a learner who never connects one still loses the
+checklist once they start a Book.
 
 ### `ActionGroup`
 
@@ -1111,6 +1111,55 @@ Design: `doc/design/redesign/designs/Main.dc.html` and `Components.dc.html`.
 - Replaces the retired `CoverageBar` and the hero's large serif coverage
   figures.
 
+### `AlsoReadingCard` (Reading page)
+
+**Answers:** Which other Books am I reading, and when did I last read each one?
+
+Partial: `AlsoReadingCards` and `AlsoReadingCard` in
+`internal/webapp/reading_cards.templ`, fed by `domain.FeatureReading`
+(`internal/domain/reading_features.go`). Styles in
+`internal/webapp/styles/my-books.css`; the 8px bar is the
+`ComprehensionBarCompact` variant in `internal/webapp/comprehension_bar.templ`.
+Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
+
+- The block renders only when there are cards: no heading without cards. Its
+  eyebrow is an h2 "Also reading · {n}" with the note "Most recently read · up
+  to 3" opposite; cards are a 3-column grid that becomes one column on narrow
+  screens. Card titles are h3.
+- Each card carries a decorative cover (`alt=""`, link `aria-hidden`), the
+  title and author with the Book's own `lang`, "read {relative time}" as a
+  `<time datetime title>`, an 8px Comprehension bar (`role="img"`, the full
+  "x% Mature, y% in study, z% not yet studied" name) with "x% Mature · y% in
+  study", **Book details** on `--blue-tint` and **Boost** outlined beside it.
+  All actions are at least 44px tall.
+- States: no coverage draws no bar and no figures, never 0%; a Book without an
+  author has no author line; a Book without a Last read in the last 14 days is
+  never a card; Boost appears only where the server would accept it. Book
+  details and Boost leave the study language unchanged.
+
+### `StartedSummaryRow` (Reading page)
+
+**Answers:** What else am I reading beyond the hero and the three cards?
+
+Partial: `StartedSummaryRow` in `internal/webapp/reading_summary.templ`, fed by
+`domain.FeatureReading`'s `Remaining` (`internal/domain/reading_features.go`).
+Styles in `internal/webapp/styles/my-books.css`.
+Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
+
+- Renders only when a Started Book remains: no row when every Started Book is
+  the hero or a card.
+- One quiet row on `--subtle`, a 1px `--line` border and `--radius-lg`: up to
+  three decorative 30 × 46 mini covers (`aria-hidden`; the titles carry the
+  identity), then a bold lead "N more started books" (singular "1 more started
+  book"), then the first two remaining titles in Last read order, each with the
+  Book's own `lang` and "read {relative time}" as a `<time datetime title>`.
+- **Show in Your books** is a 44px link to the Started section with no filter,
+  built from `readingPath()` and `#reading-started`, so it follows the one
+  Reading address. It wraps under the text on narrow screens.
+- States: a Book read more than 14 days ago is in the row, never a card; "N"
+  counts every remaining Started Book, including those the list splits under
+  Not read recently.
+
 ### `StatusPill`
 
 **Answers:** What state is this Book in, at a glance?
@@ -1137,7 +1186,28 @@ group's short pill: "Failed" (red, amber for a failed re-analysis), "Taking
 long" (amber), "New file" or "Blocked" (neutral), "Stopped" (neutral).
 Degraded states (cover or coverage unavailable) get no pill.
 
-### Needs your attention, Updates notice and segmented filter
+### `BookLanguageLabel` (Reading)
+
+**Answers:** Which language is this Book in, when I am reading in several?
+
+Partial: `BookLanguageLabel(language)` in `internal/webapp/language_label.templ`.
+The `StatusPill` box without its dot: `--fill` on `--text-2`, 13px semibold,
+`--radius-pill`, 3px 10px padding. The language is named in English
+(`englishLanguageName`), so the label carries no `lang`; the title and author
+beside it keep the Book's own.
+
+- Reading labels the hero, each Also reading card and each "Your books" row
+  only when the Started Books span two or more languages (ADR 0155 §5); with
+  one language no label renders anywhere.
+- The hero and cards show the pill; a row adds "· {language}" to its meta line
+  before "read {relative time}". A Book without a chosen language has no label.
+  Each label carries `data-book-language` with the code, never a `lang`.
+- Styles in `internal/webapp/styles/building-blocks.css`; the hero's spacing
+  for the pill is in `internal/webapp/styles/reading.css`, and the row's meta
+  line is `.library-book__meta` in `internal/webapp/styles/my-books.css`. In
+  forced-colors mode the pill gets the `StatusPill` border.
+
+### Needs your attention, Updates notice and the reading filters
 
 **Answers:** Which Books must I act on, and what can I filter to?
 
@@ -1147,10 +1217,14 @@ and actions (the primary filled for a failure, outlined for Stopped and a
 failed update; Details or Remove as a quiet text button), with a summary such
 as “1 to retry · 1 needs a new file · 1 stopped” and “Show only these”.
 `MyBooksUpdatesNotice` is one calm line on `--blue-tint` naming each update
-and “Review updates”. `MyBooksFilter` is a segmented control of links with
-`aria-current="page"` on the chosen one, 44px tall (the artboard's 36px grows
-to the touch target), on `--fill` with the chosen segment raised on
-`--surface`. Reference: `designs/ReadingAttention.dc.html`.
+and “Review updates”. `MyBooksLanguageFilter` and `MyBooksFilter` are two
+segmented controls, the language filter (All and every language with a Book,
+with counts over every Book of that language on Reading) beside the status
+filter (All, Needs action and Preparing): links with `aria-current="page"` on
+the chosen one, 44px tall (the artboard's 36px grows to the touch target), on
+`--fill` with the chosen segment raised on `--surface`. The language filter is
+one strip until six languages make it wrapping chips. Reference:
+`designs/ReadingAttention.dc.html`.
 
 ### Book detail (Lesepult)
 

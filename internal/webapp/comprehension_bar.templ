@@ -6,8 +6,21 @@ import "fmt"
 // empty. A native meter shows one value, so the bar is an image whose name
 // carries all three shares. A Book without coverage renders no bar at all.
 templ ComprehensionBar(view comprehensionView) {
+	@comprehensionBarSized(view, false)
+}
+
+// ComprehensionBarCompact is the card's 8px bar: the same shares and spoken
+// label as the hero, sized for an Also reading card. A Book without coverage
+// renders no bar at all.
+templ ComprehensionBarCompact(view comprehensionView) {
+	@comprehensionBarSized(view, true)
+}
+
+// comprehensionBarSized renders the bar the hero and the cards share, varying
+// only the compact size class.
+templ comprehensionBarSized(view comprehensionView, compact bool) {
 	if view.Ready {
-		<div class="comprehension-bar" role="img" aria-label={ view.Label }>
+		<div class={ "comprehension-bar", templ.KV("comprehension-bar--compact", compact) } role="img" aria-label={ view.Label }>
 			<span class="comprehension-bar__mature" aria-hidden="true" style={ percentWidth(view.MaturePct) }></span>
 			<span class="comprehension-bar__study" aria-hidden="true" style={ percentWidth(view.InStudyPct) }></span>
 		</div>

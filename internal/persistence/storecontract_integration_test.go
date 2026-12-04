@@ -367,8 +367,8 @@ func (h *postgresHarness) seedLemmaOccurrences(t *testing.T, owner, bookID, sour
 	require.NoError(t, tx.Commit(h.ctx))
 }
 
-func (h *postgresHarness) GetCurrentReading(owner, language string) (domain.CurrentReading, error) {
-	return h.store.GetCurrentReading(h.ctx, owner, language)
+func (h *postgresHarness) GetCurrentReadingAcrossLanguages(owner string) (domain.CurrentReading, error) {
+	return h.store.GetCurrentReadingAcrossLanguages(h.ctx, owner)
 }
 
 func (h *postgresHarness) ListLemmaReviewOccurrences(owner, bookID, surface string) ([]domain.LemmaReviewOccurrence, error) {

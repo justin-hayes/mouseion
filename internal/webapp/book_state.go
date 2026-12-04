@@ -39,16 +39,22 @@ type myBooksStatedBook struct {
 	State domain.BookState
 }
 
-// myBooksStates groups the language's Books by state: the counts behind the
-// filter and the attention summary, the Books that need action, and the
-// optional updates.
+// myBooksStates groups the page's Books by state: the counts behind the
+// filter and the attention summary, the Books that need action, the optional
+// updates, and the Started Books the masthead summarises.
 type myBooksStates struct {
 	Counts    domain.BookStateCounts
 	Attention []myBooksStatedBook
 	Updates   []myBooksStatedBook
+	// Started is how many Books in Reading are Started, and
+	// StartedLanguages is how many study languages they span.
+	Started          int
+	StartedLanguages int
 }
 
 // newMyBooksStates classifies every Book at now, keeping the store's order.
+// StartedLanguages is left for the caller to read once from the domain feature
+// set, so language diversity is derived in one place.
 func newMyBooksStates(books []domain.MyBook, now time.Time) myBooksStates {
 	states := myBooksStates{Counts: domain.CountBookStates(books, now)}
 	for _, book := range books {
@@ -58,6 +64,9 @@ func newMyBooksStates(books []domain.MyBook, now time.Time) myBooksStates {
 			states.Attention = append(states.Attention, myBooksStatedBook{Book: book, State: state})
 		case state.Group == domain.BookStateUpdates:
 			states.Updates = append(states.Updates, myBooksStatedBook{Book: book, State: state})
+		}
+		if book.WorkflowBucket() == domain.MyBookBucketStarted {
+			states.Started++
 		}
 	}
 	return states
@@ -335,9 +344,9 @@ func updatesNoticeText(updates []myBooksStatedBook) string {
 // updatesReviewURL is the first updated Book's row on the unfiltered page.
 func updatesReviewURL(browse MyBooksBrowseState) string {
 	if len(browse.States.Updates) == 0 {
-		return readingPath(browse.Language)
+		return readingPath()
 	}
-	return readingPath(browse.Language) + "#" + myBookRowID(browse.States.Updates[0].Book.Book.ID)
+	return readingPath() + "#" + myBookRowID(browse.States.Updates[0].Book.Book.ID)
 }
 
 // myBooksFilterSegment is one link of the segmented filter.

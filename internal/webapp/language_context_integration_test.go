@@ -41,7 +41,7 @@ func languageContextHandler(t *testing.T) (*Handler, []*http.Cookie, string, *pe
 	return h, cookies, csrf, store, owner, book
 }
 
-func TestMyBooksResolvesItsLanguageFromTheURL(t *testing.T) {
+func TestReadingAddressesUseTheOnePage(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store, owner, _ := languageContextHandler(t)
 	ctx := context.Background()
@@ -52,65 +52,54 @@ func TestMyBooksResolvesItsLanguageFromTheURL(t *testing.T) {
 		return language
 	}
 
-	german := getAs(t, h, "/de/reading", cookies)
+	german := getAs(t, h, "/reading", cookies)
 	require.Equal(t, http.StatusOK, german.Code)
-	assert.Contains(t, german.Body.String(), "German")
-	assert.Contains(t, german.Body.String(), `<option value="de" selected>`)
 	assert.Contains(t, german.Body.String(), "Language context")
-	assert.Equal(t, "de", stored())
+	assert.NotContains(t, german.Body.String(), `id="active-study-language"`, "Reading has no study-language picker")
+	assert.NotContains(t, german.Body.String(), `href="/de/reading`, "no learner-visible address uses a language prefix")
+	assert.NotContains(t, german.Body.String(), `href="/it/reading`, "no learner-visible address uses a language prefix")
+	assert.Equal(t, "de", stored(), "Reading does not record the Last study language")
 
-	// A second prefix works beside the first and becomes the Last study language.
-	italian := getAs(t, h, "/it/reading", cookies)
+	// The language filter narrows the one page; the old prefix becomes it.
+	italian := getAs(t, h, "/reading?language=it", cookies)
 	require.Equal(t, http.StatusOK, italian.Code)
-	assert.Contains(t, italian.Body.String(), `<option value="it" selected>`)
+	assert.Contains(t, italian.Body.String(), "Un libro")
 	assert.NotContains(t, italian.Body.String(), "Language context")
-	assert.Equal(t, "it", stored())
-	assert.Contains(t, italian.Body.String(), `href="/it/reading"`, "navigation links use the Last study language")
 
-	// Back in German: the earlier prefix renders German whatever is stored.
-	again := getAs(t, h, "/de/reading", cookies)
-	assert.Contains(t, again.Body.String(), "Language context")
-	assert.Equal(t, "de", stored())
-
-	// An unprefixed address redirects to the prefixed form; the one-request
-	// ?language= override no longer exists.
+	// A retired prefixed address is a permanent redirect that keeps its prefix
+	// as the language filter, canonicalized and merged into the query.
 	redirects := []struct{ name, path, want string }{
-		{"unprefixed", "/reading?q=haus", "/de/reading?q=haus"},
-		{"a valid old language link keeps its language", "/reading?language=it", "/it/reading"},
-		{"an invalid old language link uses the Last study language", "/reading?language=fr&q=haus", "/de/reading?q=haus"},
-		{"an unknown prefix recovers under the Last study language", "/fr/reading?q=haus", "/de/reading?q=haus"},
-		{"a different case is canonical", "/DE/reading", "/de/reading"},
-		{"a locale suffix de-DE", "/de-DE/reading?q=haus", "/de/reading?q=haus"},
-		{"a locale suffix de_DE", "/de_DE/reading?q=haus", "/de/reading?q=haus"},
-		{"a locale suffix DE-de", "/DE-de/reading?q=haus", "/de/reading?q=haus"},
+		{"a different case is canonical", "/DE/reading", "/reading?language=de"},
+		{"a locale suffix de-DE", "/de-DE/reading?q=haus", "/reading?language=de&q=haus"},
+		{"a locale suffix de_DE", "/de_DE/reading?q=haus", "/reading?language=de&q=haus"},
+		{"a locale suffix DE-de", "/DE-de/reading?q=haus", "/reading?language=de&q=haus"},
 	}
 	for _, tc := range redirects {
 		t.Run(tc.name, func(t *testing.T) {
 			response := getAs(t, h, tc.path, cookies)
-			require.Equal(t, http.StatusSeeOther, response.Code)
+			require.Equal(t, http.StatusMovedPermanently, response.Code)
 			require.Equal(t, tc.want, response.Header().Get("Location"))
 		})
 	}
 	assert.Equal(t, "de", stored(), "a redirect alone never switches the language")
 
-	// The picker is a plain GET navigation that opens Reading in the chosen
-	// language and drops search and paging.
+	// The picker still resolves a retired kind, and it lands on the one page.
 	switched := getAs(t, h, "/study-language?to=my-books&lang=it&q=haus&page=2", cookies)
 	assert.Equal(t, http.StatusSeeOther, switched.Code)
-	assert.Equal(t, "/it/reading", switched.Header().Get("Location"))
+	assert.Equal(t, "/reading", switched.Header().Get("Location"))
 	invalid := getAs(t, h, "/study-language?to=my-books&lang=fr", cookies)
 	assert.Equal(t, http.StatusBadRequest, invalid.Code)
 }
 
-func TestBookActionsReturnToTheBooksLanguage(t *testing.T) {
+func TestBookActionsReturnToTheOneReadingPage(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, owner, book := languageContextHandler(t)
 	ctx := context.Background()
-	// The learner is last in Italian, but the German Book's action returns to German.
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "it"))
 	response := readingTestRequest(t, h, "/library/books/"+book.ID+"/previously-read", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Contains(t, response.Header().Get("Location"), "/de/reading")
+	assert.Contains(t, response.Header().Get("Location"), "/reading")
+	assert.NotContains(t, response.Header().Get("Location"), "/de/reading")
 }
 
 func TestMyBooksWithoutAStudyLanguageIsTheUnprefixedEmptyState(t *testing.T) {
@@ -127,8 +116,8 @@ func TestMyBooksWithoutAStudyLanguageIsTheUnprefixedEmptyState(t *testing.T) {
 	assert.NotContains(t, page.Body.String(), `id="active-study-language"`)
 
 	prefixed := getAs(t, h, "/de/reading", cookies)
-	assert.Equal(t, http.StatusSeeOther, prefixed.Code)
-	assert.Equal(t, "/reading", prefixed.Header().Get("Location"))
+	assert.Equal(t, http.StatusMovedPermanently, prefixed.Code)
+	assert.Equal(t, "/reading?language=de", prefixed.Header().Get("Location"))
 }
 
 func TestPerLanguageSurfacesWithoutAStudyLanguageRedirectToReading(t *testing.T) {
@@ -138,10 +127,17 @@ func TestPerLanguageSurfacesWithoutAStudyLanguageRedirectToReading(t *testing.T)
 	empty := createAccount(t, ctx, store, "no-language-surfaces", "empty-learner-password")
 	cookies, _ := loginCookies(t, h, empty.Username, "empty-learner-password")
 
-	for _, path := range []string{"/library", "/reading/switch", "/corpus", "/corpus/concordance?term=haus", "/vocabulary", "/vocabulary/concordance?term=haus"} {
+	for path, wantStatus := range map[string]int{
+		"/library":                          http.StatusMovedPermanently,
+		"/reading/switch":                   http.StatusSeeOther,
+		"/corpus":                           http.StatusSeeOther,
+		"/corpus/concordance?term=haus":     http.StatusSeeOther,
+		"/vocabulary":                       http.StatusSeeOther,
+		"/vocabulary/concordance?term=haus": http.StatusSeeOther,
+	} {
 		t.Run(path, func(t *testing.T) {
 			response := getAs(t, h, path, cookies)
-			require.Equal(t, http.StatusSeeOther, response.Code)
+			require.Equal(t, wantStatus, response.Code)
 			require.Equal(t, "/reading", response.Header().Get("Location"))
 		})
 	}

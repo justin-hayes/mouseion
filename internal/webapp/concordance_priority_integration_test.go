@@ -111,7 +111,7 @@ func TestConcordanceCapturesPriorityAndKeepsStableOccurrencePagesOverHTTP(t *tes
 	// Device reading alone makes Zeta the Current reading: no role row records
 	// it, since the reading state projection works it out from these facts.
 	seedProjectionCurrent(t, ctx, store, alice.ID, zeta.ID)
-	current, err := store.GetCurrentReading(ctx, alice.ID, "de")
+	current, err := store.GetCurrentReadingAcrossLanguages(ctx, alice.ID)
 	require.NoError(t, err)
 	require.Equal(t, zeta.ID, current.BookID)
 
@@ -244,7 +244,7 @@ func TestConcordanceCapturesPriorityAndKeepsStableOccurrencePagesOverHTTP(t *tes
 
 		// Device reading, not a role row, moves the Current reading to Alpha.
 		seedProjectionCurrent(t, ctx, store, alice.ID, alpha.ID)
-		moved, err := store.GetCurrentReading(ctx, alice.ID, "de")
+		moved, err := store.GetCurrentReadingAcrossLanguages(ctx, alice.ID)
 		require.NoError(t, err)
 		require.Equal(t, alpha.ID, moved.BookID)
 
@@ -272,7 +272,7 @@ func TestConcordanceCapturesPriorityAndKeepsStableOccurrencePagesOverHTTP(t *tes
 	})
 
 	t.Run("with no Current reading a fresh lookup captures its explicit absence", func(t *testing.T) {
-		none, err := store.GetCurrentReading(ctx, bob.ID, "de")
+		none, err := store.GetCurrentReadingAcrossLanguages(ctx, bob.ID)
 		require.NoError(t, err)
 		require.False(t, none.IsActive(), "Bob has no Device reading, so he has no Current reading")
 		bobCookies, _ := loginCookies(t, h, "priority-bob", "bob-password")

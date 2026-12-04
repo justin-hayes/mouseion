@@ -88,7 +88,7 @@ func (s *studyHarness) assertChipMatchesToday(want int, why string) {
 	s.t.Helper()
 	remaining := s.today().Remaining
 	require.Equal(s.t, want, remaining, why+": the domain rule's count")
-	count, ok := dueChip(s.t, getAs(s.t, s.h, "/de/reading", s.cookies).Body.String())
+	count, ok := dueChip(s.t, getAs(s.t, s.h, "/reading", s.cookies).Body.String())
 	if want == 0 {
 		assert.False(s.t, ok, why+": no chip at zero")
 		return
@@ -105,7 +105,7 @@ func (s *studyHarness) assertChipIsTodaysCount(why string) int {
 	s.t.Helper()
 	today := getAs(s.t, s.h, "/de/study", s.cookies).Body.String()
 	want := todayRemaining(s.t, today)
-	pages := map[string]string{"Reading": getAs(s.t, s.h, "/de/reading", s.cookies).Body.String()}
+	pages := map[string]string{"Reading": getAs(s.t, s.h, "/reading", s.cookies).Body.String()}
 	if strings.Contains(today, `aria-label="Primary navigation"`) {
 		pages["Today"] = today
 	}
@@ -174,11 +174,11 @@ func TestStudyDueChipSingularAndAbsentAtZero(t *testing.T) {
 	s.prepared()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
 	s.seedWord("de", "only", "review", berlinTime(t, 26, 8, 0), nil)
-	page := getAs(t, s.h, "/de/reading", s.cookies).Body.String()
+	page := getAs(t, s.h, "/reading", s.cookies).Body.String()
 	assert.Contains(t, page, `aria-label="Study, 1 review due"`)
 
 	s.exec(`UPDATE study_progress SET last_review = $1`, berlinTime(t, 26, 7, 0))
-	_, ok := dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
+	_, ok := dueChip(t, getAs(t, s.h, "/reading", s.cookies).Body.String())
 	assert.False(t, ok, "the chip is absent once nothing is due")
 }
 
@@ -192,7 +192,7 @@ func TestStudyDueChipCountsEveryStudyLanguage(t *testing.T) {
 	}
 	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
 
-	for _, path := range []string{"/de/reading", "/it/reading", "/study"} {
+	for _, path := range []string{"/reading", "/reading", "/study"} {
 		t.Run(path, func(t *testing.T) {
 			count, ok := dueChip(t, getAs(t, s.h, path, s.cookies).Body.String())
 			require.True(t, ok)
@@ -207,7 +207,7 @@ func TestStudyDueChipCountsEveryStudyLanguage(t *testing.T) {
 	today := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	_, ok := dueChip(t, today)
 	assert.False(t, ok, "the New-word offer's focus layout has no main navigation")
-	count, ok := dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
+	count, ok := dueChip(t, getAs(t, s.h, "/reading", s.cookies).Body.String())
 	require.True(t, ok)
 	assert.Equal(t, todayRemaining(t, today)+1, count, "Today's own count plus the other language's")
 }
@@ -225,16 +225,16 @@ func TestStudyDueChipLeavesOutPausedLanguages(t *testing.T) {
 	}
 
 	pause("it", domain.StudyStatusPaused)
-	for _, path := range []string{"/de/reading", "/study"} {
+	for _, path := range []string{"/reading", "/study"} {
 		count, ok := dueChip(t, getAs(t, s.h, path, s.cookies).Body.String())
 		require.True(t, ok, path)
 		assert.Equal(t, 1, count, path+": only the Acquiring language counts")
 	}
 
 	pause("it", domain.StudyStatusMaintaining)
-	count, _ := dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
+	count, _ := dueChip(t, getAs(t, s.h, "/reading", s.cookies).Body.String())
 	assert.Equal(t, 3, count, "Maintaining counts")
-	_, ok := dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
+	_, ok := dueChip(t, getAs(t, s.h, "/reading", s.cookies).Body.String())
 	assert.True(t, ok)
 }
 
@@ -245,7 +245,7 @@ func TestPausedLanguageTodayStillServesReviewsAndLeavesTheChip(t *testing.T) {
 	s.twoReviewsDue()
 	// Today with a card is the Study session, without the main navigation, so
 	// the chip is read on Reading.
-	count, ok := dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
+	count, ok := dueChip(t, getAs(t, s.h, "/reading", s.cookies).Body.String())
 	require.True(t, ok)
 	require.Equal(t, 2, count)
 
@@ -254,7 +254,7 @@ func TestPausedLanguageTodayStillServesReviewsAndLeavesTheChip(t *testing.T) {
 	assert.Equal(t, 2, todayRemaining(t, today), "a Paused language's Today still serves its due reviews")
 	_, ok = dueChip(t, today)
 	assert.False(t, ok, "its own chip is absent while only Paused languages have reviews due")
-	_, ok = dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
+	_, ok = dueChip(t, getAs(t, s.h, "/reading", s.cookies).Body.String())
 	assert.False(t, ok)
 	assert.Contains(t, getAs(t, s.h, "/study", s.cookies).Body.String(), "2 reviews due", "the overview row keeps its count")
 }
@@ -296,7 +296,7 @@ func TestStudyDueChipAfterAnAnswerIsTodaysCountPlusTheOtherLanguages(t *testing.
 	require.Equal(t, 1, remaining, "one of the two German reviews is left")
 	_, ok := dueChip(t, today)
 	assert.False(t, ok, "the Study session's focus layout has no main navigation")
-	count, ok := dueChip(t, getAs(t, s.h, "/de/reading", s.cookies).Body.String())
+	count, ok := dueChip(t, getAs(t, s.h, "/reading", s.cookies).Body.String())
 	require.True(t, ok)
 	assert.Equal(t, remaining+2, count, "Today's remaining count plus Italian's grouped count")
 }

@@ -51,7 +51,7 @@ func TestReanalyzeReportsAnUnclassifiedFailureAsAnError(t *testing.T) {
 	response := readingTestRequest(t, h, "/reading/books/fixture-route-match/reanalyze", url.Values{"csrf_token": {csrf}}, cookies)
 
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Contains(t, response.Header().Get("Location"), "/de/reading?error="+url.QueryEscape(analysisCouldNotStartMessage))
+	assert.Contains(t, response.Header().Get("Location"), "/reading?error="+url.QueryEscape(analysisCouldNotStartMessage))
 }
 
 func TestCurrentReadingPageRetiresLifecycleRoutes(t *testing.T) {
@@ -60,7 +60,7 @@ func TestCurrentReadingPageRetiresLifecycleRoutes(t *testing.T) {
 	handler, ok := h.(*Handler)
 	require.True(t, ok)
 	handler.services.AnalysisInsights = fixtures.Insights{}
-	readingRequest := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/reading", nil)
+	readingRequest := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading", nil)
 	for _, cookie := range cookies {
 		readingRequest.AddCookie(cookie)
 	}
@@ -77,7 +77,7 @@ func TestCurrentReadingPageRetiresLifecycleRoutes(t *testing.T) {
 
 	switchPage := getAs(t, h, "/de/reading/switch", cookies)
 	require.Equal(t, http.StatusSeeOther, switchPage.Code, "Switch is no longer a page")
-	assert.Equal(t, "/de/reading", switchPage.Header().Get("Location"))
+	assert.Equal(t, "/reading", switchPage.Header().Get("Location"))
 
 	for _, path := range []string{"/reading/finish", "/reading/end", "/reading/set-aside", "/reading/stop"} {
 		retired := readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}}, cookies)
@@ -87,7 +87,7 @@ func TestCurrentReadingPageRetiresLifecycleRoutes(t *testing.T) {
 func TestLegacyCurrentReadingMutationsAreRejectedWithoutChangingCurrentReading(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
-	currentBefore, err := store.GetCurrentReading(context.Background(), fixtures.OwnerID, "de")
+	currentBefore, err := store.GetCurrentReadingAcrossLanguages(context.Background(), fixtures.OwnerID)
 	require.NoError(t, err)
 
 	legacyRequests := []struct {
@@ -103,7 +103,7 @@ func TestLegacyCurrentReadingMutationsAreRejectedWithoutChangingCurrentReading(t
 		assert.Equalf(t, http.StatusNotFound, response.Code, "legacy mutation %s should be retired", test.path)
 	}
 
-	currentAfter, err := store.GetCurrentReading(context.Background(), fixtures.OwnerID, "de")
+	currentAfter, err := store.GetCurrentReadingAcrossLanguages(context.Background(), fixtures.OwnerID)
 	require.NoError(t, err)
 	assert.Equal(t, currentBefore, currentAfter)
 }
@@ -113,26 +113,28 @@ func TestRetiredReadingSwitchAndLibraryAddressesRedirectToReadingKeepingTheStudy
 	h, cookies, _, _ := readingFixtureSession(t)
 
 	unauthenticated := httptest.NewRecorder()
-	h.ServeHTTP(unauthenticated, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/reading", nil))
+	h.ServeHTTP(unauthenticated, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading", nil))
 	assert.Equal(t, http.StatusUnauthorized, unauthenticated.Code)
 
+	switchPage := getAs(t, h, "/de/reading/switch", cookies)
+	assert.Equal(t, http.StatusSeeOther, switchPage.Code)
+	assert.Equal(t, "/reading", switchPage.Header().Get("Location"))
+
 	for path, want := range map[string]string{
-		"/de/reading/switch":              "/de/reading",
-		"/de/library":                     "/de/reading",
-		"/it/library?error=Nothing+moved": "/it/reading?error=Nothing+moved",
-		"/de/library?message=Read+it":     "/de/reading?message=Read+it",
+		"/de/library":                     "/reading?language=de",
+		"/it/library?error=Nothing+moved": "/reading?language=it&error=Nothing+moved",
+		"/de/library?message=Read+it":     "/reading?language=de&message=Read+it",
+		"/de/reading":                     "/reading?language=de",
 	} {
 		response := getAs(t, h, path, cookies)
-		assert.Equal(t, http.StatusSeeOther, response.Code, path)
+		assert.Equal(t, http.StatusMovedPermanently, response.Code, path)
 		assert.Equal(t, want, response.Header().Get("Location"), path)
 	}
-	assert.Equal(t, http.StatusOK, getAs(t, h, "/de/reading", cookies).Code)
+	assert.Equal(t, http.StatusOK, getAs(t, h, "/reading", cookies).Code, "the one Reading page serves directly")
 
-	for _, path := range []string{"/reading", "/library"} {
-		unprefixed := getAs(t, h, path, cookies)
-		require.Equal(t, http.StatusSeeOther, unprefixed.Code, path)
-		assert.Equal(t, "/de/reading", unprefixed.Header().Get("Location"), "the unprefixed address takes the language in one hop")
-	}
+	unprefixed := getAs(t, h, "/library", cookies)
+	require.Equal(t, http.StatusMovedPermanently, unprefixed.Code)
+	assert.Equal(t, "/reading", unprefixed.Header().Get("Location"), "the retired unprefixed address drops to the one page")
 }
 
 // chooserEvidenceBooks supplies the chooser's candidates and a read failure that

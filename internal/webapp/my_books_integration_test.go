@@ -65,7 +65,7 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 		require.Contains(t, toReadBody, `id="book-row-`+byPosition[1].Book.ID+`"`)
 		require.Contains(t, toReadBody, "Iliad, Book 1")
 		require.Contains(t, toReadBody, "Book 1 of 24")
-		require.Contains(t, toReadBody, `<span class="library-book__author">Homer</span>`)
+		require.Contains(t, toReadBody, `<span class="library-book__author" lang="grc">Homer</span>`)
 		require.Contains(t, toReadBody, "Classical catalog")
 		require.Contains(t, toReadBody, "/library/books/"+byPosition[1].Book.ID+"/remove")
 		require.Contains(t, readBody, `id="book-row-`+byPosition[2].Book.ID+`"`)
@@ -149,7 +149,7 @@ func TestChooserRendersTheSelectedToReadBookInline(t *testing.T) {
 	seedClassicalReadingEvidence(t, ctx, store, learner.ID, books["homer-iliad-2"], "homer-iliad-2", 92)
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 
-	chooser := perform(t, h, http.MethodGet, "/grc/reading?disposition=to_read", nil, cookies)
+	chooser := perform(t, h, http.MethodGet, "/reading?disposition=to_read", nil, cookies)
 	require.Equal(t, http.StatusOK, chooser.Code, chooser.Body.String())
 	body := chooser.Body.String()
 	entry := books["homer-iliad-1"]
@@ -220,7 +220,7 @@ func TestMyBooksSearchMatchesAuthorEnglishAndOriginalTitlesButNotATrailingBookNu
 	t.Run("a trailing number is not a Book number", func(t *testing.T) {
 		missing := perform(t, h, http.MethodGet, "/reading?q="+url.QueryEscape("iliad 2"), nil, cookies)
 		require.Equal(t, http.StatusOK, missing.Code)
-		assert.Contains(t, missing.Body.String(), "No Books in Ancient Greek match “iliad 2”.")
+		assert.Contains(t, missing.Body.String(), "No Books match “iliad 2”.")
 	})
 }
 

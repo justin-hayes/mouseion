@@ -36,12 +36,11 @@ persistence and source boundary were governed by
 ## Scope
 
 The feature applies to the cover thumbnail of each Book row in Reading at
-`/{language}/reading` and of each Needs-your-attention row in Activity, to the
-Current reading hero, and to the cover on the Book detail page at
-`/books/{bookID}`. Search, title ordering, language scope and Book identity are
-unchanged.
+`/reading` and of each Needs-your-attention row in Activity, to the Current
+reading hero, and to the cover on the Book detail page at `/books/{bookID}`.
+Search, title ordering, the language filter and Book identity are unchanged.
 
-Reading shows the active language's chosen Books in sections by Reading status
+Reading shows every study language's chosen Books in sections by Reading status
 ([Reading Collection Browsing](collection-browsing.md)). A Book without a chosen
 language is not listed in Reading.
 

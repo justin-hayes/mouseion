@@ -24,25 +24,26 @@ func (s *Store) ImportPreviouslyRead(_ context.Context, owner, bookID string) (d
 	return s.importedHistory[key], nil
 }
 
-func (s *Store) GetCurrentReading(_ context.Context, owner, language string) (domain.CurrentReading, error) {
+// GetCurrentReadingAcrossLanguages is the fixture's one Current reading across
+// every study language.
+func (s *Store) GetCurrentReadingAcrossLanguages(_ context.Context, owner string) (domain.CurrentReading, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	language = normalizeFixtureLanguage(language)
-	if language == "" {
-		return domain.CurrentReading{}, nil
+	return fixtureCurrentReading(owner, s.fixtureReadingProjectionLocked(owner)), nil
+}
+
+// fixtureCurrentReading projects the one Current reading as a CurrentReading.
+func fixtureCurrentReading(owner string, projection domain.ReadingProjection) domain.CurrentReading {
+	current := projection.CurrentAcrossLanguages
+	if current == nil {
+		return domain.CurrentReading{}
 	}
-	for _, current := range s.fixtureReadingProjectionLocked(owner).Current {
-		if current.Language != language {
-			continue
-		}
-		since, err := time.Parse(time.DateOnly, current.ReadingSince)
-		if err != nil {
-			since = time.Time{}
-		}
-		return domain.CurrentReading{
-			OwnerID: owner, Language: language, BookID: current.BookID,
-			CreatedAt: since, UpdatedAt: since,
-		}, nil
+	since, err := time.Parse(time.DateOnly, current.ReadingSince)
+	if err != nil {
+		since = time.Time{}
 	}
-	return domain.CurrentReading{}, nil
+	return domain.CurrentReading{
+		OwnerID: owner, Language: current.Language, BookID: current.BookID,
+		CreatedAt: since, UpdatedAt: since,
+	}
 }

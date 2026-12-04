@@ -76,7 +76,7 @@ func TestMyBooksRemoveBookEndsMembershipAndRemovesTheCurrentReading(t *testing.T
 	assert.Contains(t, removedCurrent.Header().Get("Location"), url.QueryEscape("Removed from Reading."))
 	_, err = store.GetBookDetail(ctx, learner.ID, current.ID)
 	require.ErrorIs(t, err, domain.ErrNotFound, "the Current reading leaves My Books")
-	next, err := store.GetCurrentReading(ctx, learner.ID, "de")
+	next, err := store.GetCurrentReadingAcrossLanguages(ctx, learner.ID)
 	require.NoError(t, err)
 	assert.Equal(t, earlier.ID, next.BookID, "the next Started Book becomes current")
 	stillInReading, err := store.GetBookDetail(ctx, learner.ID, unreadID)

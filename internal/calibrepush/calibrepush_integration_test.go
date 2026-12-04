@@ -871,7 +871,7 @@ func TestARepeatPushLeavesABookInReadingWhereItIs(t *testing.T) {
 		second := f.pushOK(t, f.aliceShelf, changed)
 
 		assert.Equal(t, "updated", second.Result)
-		goal, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
+		goal, err := f.store.GetCurrentReadingAcrossLanguages(ctx, f.alice.ID)
 		require.NoError(t, err)
 		assert.Equal(t, first.BookID, goal.BookID)
 	})
@@ -1080,7 +1080,7 @@ func TestAPushForAnAliasedBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *te
 	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 
 	assert.Equal(t, "new_file", answer.Result)
-	goal, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
+	goal, err := f.store.GetCurrentReadingAcrossLanguages(ctx, f.alice.ID)
 	require.NoError(t, err)
 	assert.Equal(t, bookID, goal.BookID)
 	assert.Len(t, f.jobs.submitted, 1)
@@ -1129,7 +1129,7 @@ func TestAPushThatChangesTheLanguageOfTheCurrentReadingIsAcceptedAndTheProjectio
 	bookID := first.BookID
 	f.prepare(t, bookID)
 	seedProjectionCurrent(t, ctx, f.store, f.alice.ID, bookID)
-	current, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
+	current, err := f.store.GetCurrentReadingAcrossLanguages(ctx, f.alice.ID)
 	require.NoError(t, err)
 	require.Equal(t, bookID, current.BookID)
 	changed := goodMetadata(uuidOne)
@@ -1145,10 +1145,7 @@ func TestAPushThatChangesTheLanguageOfTheCurrentReadingIsAcceptedAndTheProjectio
 	assert.Equal(t, "Faust, tradotto", book.Book.Title)
 	assert.Equal(t, "it", book.Book.LanguageTag)
 	assert.True(t, book.HasPendingLibraryFile, "the changed file is kept as pending")
-	old, err := f.store.GetCurrentReading(ctx, f.alice.ID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, old.BookID, "the Book has left the German Current reading")
-	moved, err := f.store.GetCurrentReading(ctx, f.alice.ID, "it")
+	moved, err := f.store.GetCurrentReadingAcrossLanguages(ctx, f.alice.ID)
 	require.NoError(t, err)
 	assert.Equal(t, bookID, moved.BookID, "the Current reading follows the Book's new language")
 }

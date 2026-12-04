@@ -17,7 +17,7 @@ func TestReadNextRoutesAreNotFound(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	ctx := context.Background()
-	before, err := store.GetCurrentReading(ctx, fixtures.OwnerID, "de")
+	before, err := store.GetCurrentReadingAcrossLanguages(ctx, fixtures.OwnerID)
 	require.NoError(t, err)
 	beforeDetail, err := store.GetBookDetail(ctx, fixtures.OwnerID, fixtures.BookID)
 	require.NoError(t, err)
@@ -32,7 +32,7 @@ func TestReadNextRoutesAreNotFound(t *testing.T) {
 		})
 	}
 
-	after, err := store.GetCurrentReading(ctx, fixtures.OwnerID, "de")
+	after, err := store.GetCurrentReadingAcrossLanguages(ctx, fixtures.OwnerID)
 	require.NoError(t, err)
 	assert.Equal(t, before, after, "a removed Read next records no Current reading")
 	afterDetail, err := store.GetBookDetail(ctx, fixtures.OwnerID, fixtures.BookID)

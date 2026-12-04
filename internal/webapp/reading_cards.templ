@@ -1,0 +1,69 @@
+package webapp
+
+import "fmt"
+
+// AlsoReadingCards is the Also reading block below the hero: up to three other
+// Started Books read within the last 14 days, most recently read first. It
+// renders nothing without cards, so the page never carries an empty heading.
+templ AlsoReadingCards(csrf string, cards []readingBookView, showLanguageLabels bool) {
+	if len(cards) > 0 {
+		<section id="also-reading" class="also-reading" aria-labelledby="also-reading-heading">
+			<div class="also-reading__head">
+				<h2 id="also-reading-heading" class="also-reading__heading">Also reading <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(cards)) }</span></h2>
+				<p class="also-reading__note">Most recently read · up to 3</p>
+			</div>
+			<ul class="also-reading__grid" role="list">
+				for _, card := range cards {
+					@AlsoReadingCard(csrf, card, showLanguageLabels)
+				}
+			</ul>
+		</section>
+	}
+}
+
+// AlsoReadingCard is one Started Book beside the hero: a decorative cover and
+// the Book's identity, when it was last read, its comprehension, and the two
+// actions that do not change the study language.
+templ AlsoReadingCard(csrf string, item readingBookView, showLanguageLabels bool) {
+	{{ language := readingBookLanguage(item) }}
+	{{ plate := newTitlePlate(currentReadingHeroTitle(item), readingUnitOriginalTitle(item.ReadingUnit), item.Book.Source.Language, canonicalBookAuthor(item.Book)) }}
+	{{ coverage := currentReadingCoverageFor(item) }}
+	<li class="also-reading-card" data-book-id={ readingBookID(item) }>
+		<div class="also-reading-card__cover">
+			<a href={ templ.SafeURL(bookDetailURL(readingBookID(item))) } tabindex="-1" aria-hidden="true">@BookCoverMedia(readingBookID(item), plate, item.Cover)</a>
+		</div>
+		<div class="also-reading-card__body">
+			if showLanguageLabels && language != "" {
+				@BookLanguageLabel(language)
+			}
+			<h3 class="also-reading-card__title" { bookLanguageAttributes(language)... }>
+				<a href={ templ.SafeURL(bookDetailURL(readingBookID(item))) }>{ currentReadingHeroTitle(item) }</a>
+			</h3>
+			if author := canonicalBookAuthor(item.Book); author != "" {
+				<p class="also-reading-card__author" { bookLanguageAttributes(language)... }>{ author }</p>
+			}
+			if lastRead := item.LastRead; lastRead != nil {
+				<p class="also-reading-card__last-read">read @readTime(*lastRead, item.Now)</p>
+			}
+			if coverage.Bar.Ready {
+				@ComprehensionBarCompact(coverage.Bar)
+				<p class="also-reading-card__figures"><strong class="also-reading-card__mature">{ coverage.Bar.MatureText }</strong> Mature <span aria-hidden="true">·</span> <strong class="also-reading-card__in-study">{ coverage.Bar.InStudyText }</strong> in study</p>
+			}
+			<div class="also-reading-card__actions">
+				<a class="button also-reading-card__details" href={ templ.SafeURL(bookDetailURL(readingBookID(item))) }>
+					@iconBook()
+					Book details
+				</a>
+				if item.CanBoost {
+					<form method="post" action={ templ.SafeURL(bookBoostURL(readingBookID(item))) }>
+						<input type="hidden" name="csrf_token" value={ csrf }/>
+						<button class="button button--outline also-reading-card__boost" type="submit" data-boost-book>
+							@iconBolt()
+							Boost
+						</button>
+					</form>
+				}
+			</div>
+		</div>
+	</li>
+}

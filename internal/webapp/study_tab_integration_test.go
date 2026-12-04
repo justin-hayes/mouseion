@@ -14,7 +14,7 @@ func TestStudyTabOpensTheOverviewAndIsCurrentOnStudyPages(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _, _, _ := languageContextHandler(t)
 
-	books := getAs(t, h, "/de/reading", cookies)
+	books := getAs(t, h, "/reading", cookies)
 	require.Equal(t, http.StatusOK, books.Code)
 	assert.Contains(t, books.Body.String(), `href="/study"`, "the Study tab opens the overview")
 	assert.NotContains(t, books.Body.String(), `href="/study" aria-current="page"`)
@@ -26,7 +26,7 @@ func TestStudyTabOpensTheOverviewAndIsCurrentOnStudyPages(t *testing.T) {
 			body := response.Body.String()
 			assert.Contains(t, body, `data-navigation-context="study"`)
 			assert.Contains(t, body, `href="/study" aria-current="page"`)
-			assert.NotContains(t, body, `href="/de/reading" aria-current="page"`, "Reading is not current on Study pages")
+			assert.NotContains(t, body, `href="/reading" aria-current="page"`, "Reading is not current on Study pages")
 		})
 	}
 

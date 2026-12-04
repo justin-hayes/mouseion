@@ -32,7 +32,7 @@ func TestActiveStudyLanguageSwitcherMarksReadOnlyAndNewOptions(t *testing.T) {
 	view := &shellView{
 		LastLanguage: "de",
 		PageLanguage: "de",
-		PageKind:     pageKindReading,
+		PageKind:     pageKindStudy,
 		Options: []activeStudyLanguageOption{
 			{Language: "de", DisplayName: "German", HasBooks: true},
 			{Language: "it", DisplayName: "Italian", HasBooks: true, NewArrival: true},
@@ -328,7 +328,7 @@ func TestTitlePlateAppearsOnCatalogMyBooksAndReading(t *testing.T) {
 		},
 		{
 			name: "Reading row",
-			html: renderPattern(t, MyBookRow("csrf", book, "", time.Time{}, nil), ""),
+			html: renderPattern(t, MyBookRow("csrf", book, "", time.Time{}, nil, false), ""),
 			want: []string{`class="title-plate__title">Iliad</span>`, `class="title-plate__greek" lang="grc">Ἰλιάς</span>`, `class="title-plate__author">Homer</span>`},
 		},
 		{
@@ -337,7 +337,7 @@ func TestTitlePlateAppearsOnCatalogMyBooksAndReading(t *testing.T) {
 				Book:        domain.SourceMaterialSummary{BookTitle: "Iliad", BookAuthor: "Homer", Source: domain.SourceMaterial{Language: "grc"}},
 				BookID:      "book-1",
 				ReadingUnit: unit,
-			}, "csrf"), ""),
+			}, "csrf", false), ""),
 			want: []string{`class="title-plate__title">Iliad</span>`, `class="title-plate__greek" lang="grc">Ἰλιάς</span>`, `class="title-plate__author">Homer</span>`},
 		},
 	}

@@ -106,12 +106,12 @@ func TestMyBooksFilterIsKeptInTheAddress(t *testing.T) {
 	_, ok = parseMyBooksBrowseRequest(&url.URL{RawQuery: "filter=bogus"})
 	assert.False(t, ok, "an unknown filter is not Reading")
 
-	browse := MyBooksBrowseState{Language: "de", Filter: myBooksFilterNeedsAction, Query: "faust"}
-	assert.Equal(t, "/de/reading?filter=needs-action&q=faust", myBooksResultsURL(browse))
-	assert.Equal(t, "/de/reading?filter=needs-action", myBooksClearSearchURL(browse))
-	assert.Equal(t, "/de/reading?filter=preparing&q=faust", myBooksFilterURL(browse, myBooksFilterPreparing))
-	assert.Equal(t, "/de/reading?q=faust", myBooksFilterURL(browse, myBooksFilterAll))
+	browse := MyBooksBrowseState{Filter: myBooksFilterNeedsAction, Query: "faust"}
+	assert.Equal(t, "/reading?filter=needs-action&q=faust", myBooksResultsURL(browse))
+	assert.Equal(t, "/reading?filter=needs-action", myBooksClearSearchURL(browse))
+	assert.Equal(t, "/reading?filter=preparing&q=faust", myBooksFilterURL(browse, myBooksFilterPreparing))
+	assert.Equal(t, "/reading?q=faust", myBooksFilterURL(browse, myBooksFilterAll))
 
-	returned := myBooksReturnURL("/de/reading?needs=action&disposition=to_read", "de")
-	assert.Equal(t, "/de/reading?filter=needs-action", returned, "a retired needs return location keeps the current filter")
+	returned := myBooksReturnURL("/reading?needs=action&disposition=to_read")
+	assert.Equal(t, "/reading?filter=needs-action", returned, "a retired needs return location keeps the current filter")
 }

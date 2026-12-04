@@ -9,28 +9,32 @@ It receives a learner's Books in Reading from their Calibre library or from the 
 ## Current learner-facing organization
 
 The authenticated shell has four primary destinations, in this order:
-**Reading** at `/{language}/reading`, **Study** at `/study`, whose
+**Reading** at `/reading`, **Study** at `/study`, whose
 tab opens the [Study overview](features/study.md) of every study language and
 shows the number of reviews still due on the current Study day across every
 language Study serves that is not Paused (each language's Today stays at `/{language}/study`),
 **Corpus** at `/{language}/corpus` (which opens
 Concordance at `/{language}/corpus/concordance`) and **Catalog** at `/catalogs`.
-The old `/{language}/library` and `/vocabulary/...` addresses redirect to their
-Reading and Corpus counterparts with their query intact.
+The retired `/{language}/reading` and `/{language}/library` addresses redirect
+to `/reading` with their language as the filter, and the old `/vocabulary/...`
+addresses redirect to Corpus with their query intact.
 Catalog browses the Classical catalog through one search and language filter.
 The retired `/catalogs/sources` and `/connections` addresses redirect to Calibre
 library settings on `/devices`. Reading is the sole browse surface for Books,
 and a learner's own books arrive by Calibre push (ADR 0144, ADR 0147).
 The upstream catalog browser is retired. `/` redirects to Reading.
 
-Reading (formerly My Books) is one page per study language ([ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)):
-the Current reading at the top with its coverage, then **Needs your attention**
-(every Book that needs action, with its one main action), a notice of optional
-Updates, and the Preparing, Started, On hold, To Read and Read sections. A
-Book's bucket follows its latest reading event, and a completion records
-independent Read history and changes no vocabulary. A segmented filter (All,
-Needs action, Preparing) narrows the page, and To Read can optionally be sorted
-by Mature coverage.
+Reading (formerly My Books) is one page at `/reading` across every study
+language ([ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md),
+[ADR 0155](adr/0155-reading-spans-all-study-languages.md)): the one Current
+reading at the top with its coverage, then **Needs your attention** (every Book
+that needs action, with its one main action), a notice of optional Updates, and
+the Preparing, Started, On hold, To Read and Read sections for every language.
+A language filter and a segmented status filter (All, Needs action, Preparing)
+narrow the book sections and their counts, though Needs your attention stays
+cross-language. A Book's bucket follows its latest reading event, and a
+completion records independent Read history and changes no vocabulary. To Read
+can optionally be sorted by Mature coverage.
 Every Book has a detail page at `/books/{id}` that hosts its analysis actions
 and a read-only list of its words by Study state. The retired Reading page's
 addresses (`?reading={bookID}`, `reading/switch`) redirect to Reading or to the
@@ -278,7 +282,7 @@ amendments.
 152. [ADR 0152: Read spans come only from what a screen showed](adr/0152-read-spans-come-only-from-what-a-screen-showed.md) — **accepted; implemented (#3108)**: the KOReader plugin records a Read span from what the screen shows, separately from KOReader statistics, which keep no positions; a text range is never estimated from a Page visit's page fraction, and there is no backfill; Encounters are derived from placed spans each time they are read, never stored, and the "newly shows" rule decides which words a span counts; Read spans and Encounters are signal only, never evidence a word is known and never a change to Study. Extends ADR 0143.
 153. [ADR 0153: Book reading state is a projection of learner assertions and Device signals](adr/0153-book-reading-state-is-a-projection.md) — **accepted; implemented (#3135, #3146); decision 2 amended by ADR 0155**: a Book's reading state is worked out from stored facts — Reading membership, Previously read, append-only Reading completions that only the Device that recorded one can withdraw, and Device signals — rather than written by hand: a Book's bucket follows its latest reading event, so no event is To Read, a Reading status is Started, an On hold status is On hold, and a Finished status or a completion is Read; a Device's first Reading report is an opening and is skipped when an earlier Finished or On hold report from another Device exists. The Current reading is, per language, the Started Book with the latest qualifying Reading day (at least 5 minutes) in its current run and needs no analysis; Read next, End, Finish, Read again, the To Read disposition and the analysis freeze retire, finishing happens only through KOReader's Book status with Mark as reading or On hold withdrawing that Device's completion when it is a same-day mistaken tap and leaving it standing on a later reread, Device reading never adds a Book to Reading, Classical Books stay To Read or Read until Classical EPUBs are served, and ADR 0141 stands so reading state never affects Study. Amends ADRs 0078, 0086 §9, 0107 and 0143 §9.
 154. [ADR 0154: Study material follows its occurrence across Analysis updates](adr/0154-study-material-follows-its-occurrence-across-analysis-updates.md) — **accepted; implemented (#3224)**: after an Analysis update, Study material or a Fluency context whose stored sentence differs from the sentence holding the same token in the current analysis gets a Study material refresh; a word not yet introduced is prepared again as usual, a word in study is refreshed from the same occurrence with its progress and schedule kept and its earlier card in use until the replacement is ready, the new Gloss becomes the Learned meaning with a note only when it changed and never the Corrected mark, a changed Fluency context is dropped and replaced, Idioms follow the same rule, a retired sentence stays retired, and refreshes are found when preparation is planned with no backfill. Amends ADRs 0107 and 0134 §6.
-155. [ADR 0155: Reading spans all study languages](adr/0155-reading-spans-all-study-languages.md) — **accepted; not yet implemented**: Reading becomes one page for all study languages at `/reading`, with `?language=` filtering its book sections and `/{language}/reading` redirecting there; Reading neither sets nor follows the Last study language and `/` leads to it. The Current reading is one across all languages, chosen in tiers (latest qualifying Reading day, else latest Last read, else latest Reading status report) so a Started Book always gives a hero and a brief look never displaces an established one; Last read is the end of the latest Page visit, derived rather than stored; up to three other Started Books read within 14 days show as Also reading, and Started Books without a Last read in 14 days are Not read recently. Amends ADR 0131 for Reading and ADR 0153 §2.
+155. [ADR 0155: Reading spans all study languages](adr/0155-reading-spans-all-study-languages.md) — **accepted; implemented (#3250)**: Reading becomes one page for all study languages at `/reading`, with `?language=` filtering its book sections and `/{language}/reading` redirecting there; Reading neither sets nor follows the Last study language and `/` leads to it. The Current reading is one across all languages, chosen in tiers (latest qualifying Reading day, else latest Last read, else latest Reading status report) so a Started Book always gives a hero and a brief look never displaces an established one; Last read is the end of the latest Page visit, derived rather than stored; up to three other Started Books read within 14 days show as Also reading, and Started Books without a Last read in 14 days are Not read recently. Amends ADR 0131 for Reading and ADR 0153 §2.
 
 ### Superseded or historical decisions
 
