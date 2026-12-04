@@ -430,6 +430,13 @@ body.reading-list-shell .library-search__controls :is(input, button) {
   margin-bottom: var(--space-4);
 }
 
+/* The language filter sits beside the status filter and wraps with it. */
+.reading-books__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 /* Segmented control: one link per filter, the current one raised. The
  * artboard's 36 px segments grow to the 44 px touch target. */
 .segmented {

@@ -220,6 +220,18 @@ templ MyBooksFilter(browse MyBooksBrowseState, outOfBand bool) {
 	</nav>
 }
 
+// MyBooksLanguageFilter is the segmented language filter: All and every
+// language with Books, with their counts, as links that keep the search and
+// status filter. An enhanced search swaps it out of band, so its links carry
+// the new search.
+templ MyBooksLanguageFilter(browse MyBooksBrowseState, outOfBand bool) {
+	<nav id="reading-language-filter" class="segmented" aria-label="Filter books by language" data-reading-language-filter { myBooksOutOfBandAttributes(outOfBand)... }>
+		for _, option := range browse.LanguageOptions {
+			<a class="segmented__option" href={ templ.SafeURL(myBooksLanguageFilterURL(browse, option.Language)) } data-language-filter={ myBooksLanguageFilterName(option.Language) } { myBooksSelectedAttributes(browse.LanguageFilter == option.Language)... }>{ option.Label }</a>
+		}
+	</nav>
+}
+
 templ MyBookIdentityDetails(book domain.MyBook) {
 	if edition := myBookEditionLabel(book); edition != "" {
 		<span class="library-book__edition">{ edition }</span>
@@ -267,6 +279,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 	{{ visible := myBooksBrowseBooks(browse, books) }}
 	{{ sections := myBooksSections(visible, browse) }}
 	if browse.OutOfBandFilter {
+		@MyBooksLanguageFilter(browse, true)
 		@MyBooksFilter(browse, true)
 	}
 	<section id="library-results" tabindex="-1" aria-label="Reading results" data-focus-id="library-results">
@@ -285,22 +298,22 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 		} else if browse.Total == 0 {
 			<p { myBooksResultAnnouncementAttributes()... }>
 				if browse.TextNoMatch {
-					if browse.Language != "" {
-						No Books in { myBooksLanguageName(browse) } match “{ browse.Query }”.
+					if name := myBooksScopeLanguageName(browse); name != "" {
+						No Books in { name } match “{ browse.Query }”.
 					} else {
 						No Books match “{ browse.Query }”.
 					}
 					<a data-reading-enhanced data-focus-results="true" href={ templ.SafeURL(myBooksClearSearchURL(browse)) } hx-get={ myBooksClearSearchURL(browse) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false">Clear search</a>
-				} else if browse.Language != "" {
-					No Books in Reading in { myBooksLanguageName(browse) }. <a href="/catalogs">Find a Book in the Catalog</a>.
+				} else if name := myBooksScopeLanguageName(browse); name != "" {
+					No Books in Reading in { name }. <a href="/catalogs">Find a Book in the Catalog</a>.
 				} else {
 					No Books in Reading. <a href="/catalogs">Find a Book in the Catalog</a>.
 				}
 			</p>
 		} else if browse.Filter == myBooksFilterPreparing && myBooksListedCount(sections) == 0 {
 			<p { myBooksResultAnnouncementAttributes()... }>
-				if browse.Language != "" {
-					No Books in { myBooksLanguageName(browse) } are being prepared.
+				if name := myBooksScopeLanguageName(browse); name != "" {
+					No Books in { name } are being prepared.
 				} else {
 					No Books in Reading are being prepared.
 				}
@@ -374,7 +387,10 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 			@MyBooksUpdatesNotice(browse)
 			<div class="reading-books__head">
 				<h2 id="reading-books-heading" class="reading-books__heading">Your books</h2>
-				@MyBooksFilter(browse, false)
+				<div class="reading-books__filters">
+					@MyBooksLanguageFilter(browse, false)
+					@MyBooksFilter(browse, false)
+				</div>
 			</div>
 			<section class="library-finder" aria-label="Find books">
 				<form class="library-search" role="search" method="get" action={ templ.SafeURL(readingPath(browse.Language)) } hx-get={ readingPath(browse.Language) } hx-target="#library-results" hx-swap="outerHTML" hx-push-url="true" hx-status:5xx="target:#library-results select:#library-results swap:outerHTML push:false" data-reading-enhanced>
@@ -384,6 +400,9 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 					}
 					if browse.MostReadable {
 						<input type="hidden" name="sort" value="readable"/>
+					}
+					if browse.LanguageFilter != "" {
+						<input type="hidden" name="language" value={ browse.LanguageFilter }/>
 					}
 					<label class="sr-only" for="library-search-query">Search Reading</label>
 					<div class="library-search__controls">
