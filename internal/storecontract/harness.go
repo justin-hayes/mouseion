@@ -158,7 +158,6 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	Classical() ClassicalStore
 	Study() StudyStore
 	StudyProgress() StudyProgressStore
-	StudyBoosts() StudyBoostStore
 	StudyLanguageSettings() StudyLanguageSettingStore
 	StudyCorrections() StudyCorrectionsStore
 	StudyReports() StudyReportStore
@@ -254,26 +253,6 @@ type StudyStore interface {
 	// domain.ErrNotFound.
 	RecordStudyMaterialReady(owner, id string, content domain.StudyMaterialReadyContent) error
 	RecordStudyMaterialUnpreparable(owner, id, reason string) error
-}
-
-// StudyBoostStore is the Boost surface under test: starting a Book's Boost
-// listing its active ones and removing one.
-type StudyBoostStore interface {
-	// StartStudyBoost records a Boost of up to domain.BoostSize of the Book's
-	// most frequent items that are not in study, held or on the Book's other
-	// active Boosts, and returns it. A refusal is a domain.ErrBoost* error and
-	// records nothing. idiomIndexVersion is empty when the Boost lists words only.
-	StartStudyBoost(owner, bookID, idiomIndexVersion string, now time.Time) (domain.Boost, error)
-	// ListStudyBoostsForBook returns the Book's active Boosts, most recent
-	// first, with how many of their items are in study.
-	ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error)
-	// ListStudyBoosts returns the language's active Boosts, most recent first,
-	// each with its Book's title and how many of its items are in study.
-	ListStudyBoosts(owner, language string) ([]domain.BoostProgress, error)
-	// EndStudyBoost ends the language's active Boost as removed. Study progress
-	// is untouched. A Boost that is not active, of another language or of
-	// another learner is domain.ErrNotFound.
-	EndStudyBoost(owner, language, boostID string, now time.Time) error
 }
 
 // StudyLanguageSettingStore is the Study status surface under test (ADR 0145).
@@ -412,7 +391,6 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, classicalScenarios()...)
 	scenarios = append(scenarios, classicalPreparationFailureScenarios()...)
 	scenarios = append(scenarios, studyScenarios()...)
-	scenarios = append(scenarios, studyBoostScenarios()...)
 	scenarios = append(scenarios, studyLanguageSettingScenarios()...)
 	scenarios = append(scenarios, studyCorrectionsScenarios()...)
 	scenarios = append(scenarios, studyReportScenarios()...)

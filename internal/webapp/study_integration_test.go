@@ -164,9 +164,6 @@ type studyHarness struct {
 	provider *studyProvider
 	client   *river.Client[pgx.Tx]
 	clock    *testutil.ManualClock
-	// idiomIndexVersion stamps the Boosts a test seeds, so an Idiom's counts
-	// are read at the version the harness built them against.
-	idiomIndexVersion string
 	// planner is the Study service the planning job runs, so a test can run a
 	// plan at a chosen point instead of waiting on River.
 	planner *study.Service
@@ -247,11 +244,7 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	})
 	owner := createAccount(t, ctx, store, "study-learner", "study-password")
 	cookies, _ := loginCookies(t, h, owner.Username, "study-password")
-	idiomIndexVersion := ""
-	if options.idioms != nil {
-		idiomIndexVersion = options.idioms.IndexVersion
-	}
-	return &studyHarness{t: t, ctx: ctx, store: store, h: h, cookies: cookies, owner: owner, provider: provider, client: client, clock: clock, planner: studyService, idiomIndexVersion: idiomIndexVersion}
+	return &studyHarness{t: t, ctx: ctx, store: store, h: h, cookies: cookies, owner: owner, provider: provider, client: client, clock: clock, planner: studyService}
 }
 
 // seedBook gives the learner an analyzed German Book whose analysis holds each
@@ -289,23 +282,6 @@ func (s *studyHarness) seedBookIn(language, key string, words ...testutil.Corpus
 	require.NoError(s.t, persistence.BuildVocabularyBrowseCountsTx(s.ctx, tx, s.owner.ID, book.ID, source.ID, runID, corpus.ID, language))
 	require.NoError(s.t, tx.Commit(s.ctx))
 	return book
-}
-
-// boostBook seeds a Boost of the Book directly: the route that recorded one is
-// retired, but Boosts themselves outlive the reading surfaces until the tables
-// are dropped.
-func (s *studyHarness) boostBook(book domain.Book) {
-	s.t.Helper()
-	_, err := s.store.StartStudyBoost(s.ctx, s.owner.ID, book.ID, s.idiomIndexVersion, s.clock.Now())
-	require.NoError(s.t, err)
-}
-
-// boosts reads the Book's active Boosts, most recent first.
-func (s *studyHarness) boosts(book domain.Book) []domain.BoostProgress {
-	s.t.Helper()
-	boosts, err := s.store.ListStudyBoostsForBook(s.ctx, s.owner.ID, book.ID, nil)
-	require.NoError(s.t, err)
-	return boosts
 }
 
 func (s *studyHarness) lemmasByReservation() []string {

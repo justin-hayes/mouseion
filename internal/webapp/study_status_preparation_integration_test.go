@@ -54,27 +54,6 @@ func TestPlanningPreparesNoNewWordsUnderMaintainingOrPaused(t *testing.T) {
 	}
 }
 
-func TestWaitingBoostWordsAreNotPreparedUntilAcquiring(t *testing.T) {
-	t.Parallel()
-	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
-		t.Run(string(status), func(t *testing.T) {
-			s := newStudyHarness(t)
-			book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-			s.setStatus(status)
-			s.boostBook(book)
-
-			require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
-			assert.Zero(t, s.materialRows(), "a waiting Boost's words are not reserved")
-			assert.Zero(t, s.materialJobs())
-
-			require.Equal(t, http.StatusSeeOther, s.post("/study/status", url.Values{"language": {"de"}, "status": {"acquiring"}}).Code)
-			require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
-			assert.Equal(t, 2, s.materialRows(), "switching to Acquiring prepares the Boost's words")
-			assert.Equal(t, 2, s.materialJobs())
-		})
-	}
-}
-
 func TestPlanningStillPreparesReintroductionsUnderMaintainingAndPaused(t *testing.T) {
 	t.Parallel()
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {

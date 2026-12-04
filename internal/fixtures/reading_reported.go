@@ -18,7 +18,7 @@ const ReportedBookID = "fixture-reported"
 // current run holds no Page visit, so a spec can show the tier-3 Current
 // reading: the Book its Device reported as Started, standing in because its
 // language has not been read. The Book has an analysis, so its hero shows
-// coverage, Boosts and a cover like any other Current reading.
+// coverage and a cover like any other Current reading.
 func (s *Store) SeedReadingReported(owner string) {
 	const digest = "fixture-reported-document"
 	start := time.Date(2026, time.January, 5, 10, 0, 0, 0, time.UTC)
