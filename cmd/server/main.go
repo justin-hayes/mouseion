@@ -558,9 +558,13 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	}, idioms)
 	// Review contexts use the same agreement payload as Fluency; a Mature
 	// review rotates to another sentence where the word has its Learned
-	// meaning (ADR 0157 §3).
+	// meaning (ADR 0157 §3). A source-evidence language's context runs the pass
+	// per occurrence and then the separate source-evidence agreement variant,
+	// as its Fluency contexts do.
 	study.AddReviewContextWorker(workers, store, enricher, func(language string) error {
 		return assessments.MaySend(enrichment.FluencyAgreementPayload, language, codec)
+	}, evidence, func(language string) error {
+		return assessments.MaySend(enrichment.FluencyAgreementSourceEvidencePayload, language, codec)
 	}, idioms)
 	return planWorker
 }

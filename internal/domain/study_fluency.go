@@ -297,7 +297,13 @@ type ReviewContext struct {
 	// sentence for the word (ADR 0157 §12). A retiring report never graded the
 	// context, so a retired context is unused and is never shown or counted as
 	// ready again. It is derived from the word's reports, never stored.
-	Retired   bool
+	Retired bool
+	// Stale is true when the context must not be shown: its sentence is no
+	// longer the sentence holding its token in the Book's current analysis, or
+	// the word's Learned meaning changed after the context was created (ADR
+	// 0157 §10). The store sets it when it reads the context; a used context is
+	// never stale. It is kept as evidence but no longer ready.
+	Stale     bool
 	CreatedAt time.Time
 }
 
@@ -338,21 +344,45 @@ func ReviewContextPreparationWindowEnd(now time.Time) time.Time {
 	return NextStudyDayStart(NextStudyDayStart(now))
 }
 
+// ReviewContextScan is a recorded scan that found a word's Corpus exhausted
+// (ADR 0157 §9). ProgressID is the word, ExhaustedAt when the scan began, and
+// LastLapseAt the word's newest "again" review, the zero time when it never
+// lapsed.
+type ReviewContextScan struct {
+	ProgressID               string
+	ExhaustedAt, LastLapseAt time.Time
+}
+
+// Exhausts reports whether the scan still stands for a word: it is later than
+// both the newest change to the language's Corpus and the word's last lapse.
+// Nothing clears a scan; it stops applying once either time moves past it.
+func (s ReviewContextScan) Exhausts(corpusChangedAt time.Time) bool {
+	return s.ExhaustedAt.After(corpusChangedAt) && s.ExhaustedAt.After(s.LastLapseAt)
+}
+
 // ReviewContextsNeeded reports which words have no ready Review context and
 // need one prepared one ahead: a Mature word, not held, whose next review is
 // due by the end of the next Study day (ADR 0157 §7). A ready context is an
-// agreeing one no graded review has used and no report has retired.
-func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, now time.Time) []StudyProgress {
+// agreeing one no graded review has used, that is not stale, and that no report
+// has retired. A word whose scan still exhausts its Corpus is left out until
+// the Corpus changes or the word lapses (ADR 0157 §9).
+func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, scans []ReviewContextScan, corpusChangedAt, now time.Time) []StudyProgress {
 	ready := map[string]bool{}
 	for _, context := range contexts {
-		if context.Agreement == FluencyAgrees && !context.Used && !context.Retired {
+		if context.Agreement == FluencyAgrees && !context.Used && !context.Stale && !context.Retired {
 			ready[context.ProgressID] = true
+		}
+	}
+	exhausted := map[string]bool{}
+	for _, scan := range scans {
+		if scan.Exhausts(corpusChangedAt) {
+			exhausted[scan.ProgressID] = true
 		}
 	}
 	windowEnd := ReviewContextPreparationWindowEnd(now)
 	var needed []StudyProgress
 	for _, item := range progress {
-		if !StudyReviewRotates(item) || item.Held || ready[item.ID] {
+		if !StudyReviewRotates(item) || item.Held || ready[item.ID] || exhausted[item.ID] {
 			continue
 		}
 		if StudyReviewDue(item).Before(windowEnd) {

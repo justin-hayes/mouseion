@@ -952,9 +952,9 @@ type Querier interface {
 	// rebuilds on every read. Nothing here is stored; each query joins the append-
 	// only history to the material or context that was displayed.
 	// Every graded review of the learner's words in the study language, with the
-	// word's identity, the scheduling state it left and the target surface of the
-	// material that displayed it. Superseded material is included: it is kept for
-	// exactly this history.
+	// word's identity, the grade, the scheduling state either side and the context
+	// the card showed, and the target surface of the material that displayed it.
+	// Superseded material is included: it is kept for exactly this history.
 	ListStudyEvidenceReviews(ctx context.Context, arg ListStudyEvidenceReviewsParams) ([]ListStudyEvidenceReviewsRow, error)
 	// Every stored context of the owner's words in the study language (or of one
 	// word when progress is not empty), with the token it was stored from, the same
@@ -1033,6 +1033,18 @@ type Querier interface {
 	// waiting for completion; a completed one has cleared the reference and is the
 	// word's current material.
 	ListStudyRefreshes(ctx context.Context, arg ListStudyRefreshesParams) ([]ListStudyRefreshesRow, error)
+	// Every stored context of the owner's words in the study language (or of one
+	// word when progress is not empty), with the token it was stored from, the same
+	// token in the Book's current analysis found by its locator, the sentence
+	// holding it there, and the word's two meaning-change times: when a material
+	// refresh changed the Gloss and when a correction re-introduced the word. A
+	// context whose token the current analysis does not hold has empty current
+	// fields. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+	ListStudyReviewContextCurrentSentences(ctx context.Context, arg ListStudyReviewContextCurrentSentencesParams) ([]ListStudyReviewContextCurrentSentencesRow, error)
+	// The Review-context scans of the owner's words in the study language, each
+	// with the word's last lapse: its newest "again" review; the Unix epoch means
+	// it never lapsed.
+	ListStudyReviewContextScans(ctx context.Context, arg ListStudyReviewContextScansParams) ([]ListStudyReviewContextScansRow, error)
 	// Review contexts (ADR 0157, spec #3281, ticket #3284). A Mature review rotates
 	// to another sentence where the word has its Learned meaning. Preparation
 	// stores assessed occurrences; the review log records the context a graded
@@ -1231,6 +1243,10 @@ type Querier interface {
 	// run: the material keeps its sentence, Gloss and translation and names the
 	// occurrence where it now is.
 	RelocateStudyMaterial(ctx context.Context, arg RelocateStudyMaterialParams) (int64, error)
+	// Names the occurrence a Review context's unchanged sentence now comes from in
+	// the Book's current analysis. The sentence, Gloss and translation are kept. A
+	// target occurrence the word already has a context for keeps the earlier row.
+	RelocateStudyReviewContext(ctx context.Context, arg RelocateStudyReviewContextParams) (int64, error)
 	RemoveBookMembership(ctx context.Context, arg RemoveBookMembershipParams) error
 	// Makes a no-dictionary-entry omission pending again when the dictionary's pin
 	// is not the one it was recorded against. An omission for any other reason, or
@@ -1351,6 +1367,10 @@ type Querier interface {
 	// status; an existing row keeps its status.
 	UpsertStudyLanguagePriority(ctx context.Context, arg UpsertStudyLanguagePriorityParams) error
 	UpsertStudyLanguageStatus(ctx context.Context, arg UpsertStudyLanguageStatusParams) error
+	// Records that a scan of the word found no unassessed Review-context
+	// candidate. A later scan replaces the time; a word that is not the owner's
+	// records nothing.
+	UpsertStudyReviewContextScan(ctx context.Context, arg UpsertStudyReviewContextScanParams) error
 	// Classical reading units and their Book association. Definitions are shared
 	// reference data upserted from reviewed application values; the association is
 	// insert-only. Domain-level identity and refusal decisions remain in

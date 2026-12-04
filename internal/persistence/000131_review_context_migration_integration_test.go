@@ -24,8 +24,8 @@ func TestReviewContextMigrationKeepsOldReviewRowsAndRecordsNewOnes(t *testing.T)
 	})
 
 	owner := insertMigrationUser(t, ctx, pool, "review-context-owner")
-	material := insertMigrationMaterial(t, ctx, pool, owner, "haus")
-	progress := insertMigrationProgress(t, ctx, pool, owner, material, "haus")
+	material := insertMigrationMaterial(t, ctx, pool, owner)
+	progress := insertMigrationProgress(t, ctx, pool, owner, material)
 	oldReview := insertOldReviewLog(t, ctx, pool, owner, progress, material)
 
 	moveApplicationMigrationsTo(t, databaseURL, reviewContextsMigration)
@@ -90,21 +90,21 @@ func insertMigrationUser(t *testing.T, ctx context.Context, pool *pgxpool.Pool, 
 	return id
 }
 
-func insertMigrationMaterial(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner, lemma string) string {
+func insertMigrationMaterial(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner string) string {
 	t.Helper()
 	var id string
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state)
-VALUES ($1, 'de', $2, 'NOUN', 'pending') RETURNING id::text`, owner, lemma).Scan(&id))
+VALUES ($1, 'de', 'haus', 'NOUN', 'pending') RETURNING id::text`, owner).Scan(&id))
 	return id
 }
 
-func insertMigrationProgress(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner, material, lemma string) string {
+func insertMigrationProgress(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner, material string) string {
 	t.Helper()
 	var id string
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning, state, due, scheduled_days)
-VALUES ($1, 'de', $2, 'NOUN', $3, now(), 'a building', 'review', now(), 30) RETURNING id::text`, owner, lemma, material).Scan(&id))
+VALUES ($1, 'de', 'haus', 'NOUN', $2, now(), 'a building', 'review', now(), 30) RETURNING id::text`, owner, material).Scan(&id))
 	return id
 }
 
