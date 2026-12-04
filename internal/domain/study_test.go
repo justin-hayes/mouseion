@@ -42,7 +42,7 @@ func TestOrderStudyStream(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			input := append([]StudyCandidate(nil), test.input...)
-			ordered := OrderStudyStream(input, nil)
+			ordered := OrderStudyStream(input, nil, StudyReadingSignals{}).Candidates
 			got := make([]string, 0, len(ordered))
 			for _, candidate := range ordered {
 				got = append(got, candidate.CanonicalLemma+"/"+candidate.UPOS+"/"+candidate.LexicalDiscriminator)
@@ -147,7 +147,7 @@ func TestOrderStudyStreamRanksWordsAndIdiomsTogether(t *testing.T) {
 		word("high", 50),
 		idiom("many", 80),
 	}
-	ordered := OrderStudyStream(candidates, nil)
+	ordered := OrderStudyStream(candidates, nil, StudyReadingSignals{}).Candidates
 	got := make([]string, 0, len(ordered))
 	for _, candidate := range ordered {
 		got = append(got, candidate.ItemKind.String()+":"+candidate.CanonicalLemma)

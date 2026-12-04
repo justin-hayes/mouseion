@@ -3,12 +3,16 @@
 package webapp
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,69 +29,127 @@ func (s *studyHarness) introducedLemmas() []string {
 	return lemmas
 }
 
-// The Current reading orders nothing (ADR 0141): with one set, New-word
-// batches follow frequency across the To Read Books, and switching it to
-// another Book changes nothing.
-func TestTheCurrentReadingOrdersNoNewWords(t *testing.T) {
+// seedCurrentReadingPosition makes the Book the language's Current reading and
+// gives it a progress_sync Reading position anchored at the sentence.
+func (s *studyHarness) seedCurrentReadingPosition(t *testing.T, book domain.Book, sentence int64) {
+	t.Helper()
+	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, book.ID)
+	var runID, corpusID, unitID string
+	var sentenceStart int64
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+SELECT cai.analysis_run_id::text, cai.corpus_id::text, cs.unit_id, cs.start_offset
+  FROM current_analysis_identity cai
+  JOIN corpus_sentences cs ON cs.owner_id=cai.owner_id AND cs.analysis_run_id=cai.analysis_run_id
+   AND cs.corpus_id=cai.corpus_id
+ WHERE cai.owner_id=$1 AND cai.book_id=$2 AND cs.sentence_ordinal=$3`,
+		s.owner.ID, book.ID, sentence).Scan(&runID, &corpusID, &unitID, &sentenceStart))
+	device, err := s.store.CreateDevice(s.ctx, s.owner.ID, "Palma", "reading-position-"+uuid.NewString(), "keyhash")
+	require.NoError(t, err)
+	digest := fmt.Sprintf("readingposition%032x", time.Now().UnixNano())
+	var report int64
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+INSERT INTO reading_position_reports(owner_id,book_id,source,fraction,recorded_at,device_id,document_digest,progress)
+VALUES($1,$2,'progress_sync',0.4,now(),$3,$4,'/body/DocFragment[2]/body/p[1]/text()[1].0')
+RETURNING id`, s.owner.ID, book.ID, device.ID, digest).Scan(&report))
+	_, err = s.store.Pool().Exec(s.ctx, `
+INSERT INTO reading_position_anchors(report_id,owner_id,analysis_run_id,corpus_id,unit_id,unit_offset,sentence_ordinal,precision,resolved_at)
+VALUES($1,$2,$3,$4,$5,$6,$7,'exact',now())`, report, s.owner.ID, runID, corpusID, unitID, sentenceStart, sentence)
+	require.NoError(t, err)
+}
+
+// nextBatch is the New-word batch Today would offer now, in stream order.
+func (s *studyHarness) nextBatch(t *testing.T) []string {
+	t.Helper()
+	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/de/study", nil)
+	batch, err := s.h.nextStudyBatch(request, s.owner.ID, "de", s.progress(), s.clock.Now())
+	require.NoError(t, err)
+	lemmas := make([]string, len(batch))
+	for i, item := range batch {
+		lemmas[i] = item.CanonicalLemma
+	}
+	return lemmas
+}
+
+func libraryWords() []testutil.CorpusWord {
+	words := make([]testutil.CorpusWord, 0, 10)
+	for i := range 10 {
+		words = append(words, testutil.CorpusWord{Lemma: fmt.Sprintf("lib%02d", i), UPOS: "NOUN", Occurrences: 100})
+	}
+	return words
+}
+
+// The Current reading's upcoming words lead the batch before the library's far
+// more frequent words, and the introduction card says why (spec #3261).
+func TestTheCurrentReadingOrdersNewWordsAndExplainsTheIntroduction(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	// The Current reading's words are rare and almost none are in study; the
-	// library's are frequent. Frequency decides, so the library leads.
-	var readingWords, libraryWords []string
-	reading := make([]testutil.CorpusWord, 0, 12)
-	for i := range 12 {
-		lemma := fmt.Sprintf("rd%02d", i)
-		readingWords = append(readingWords, lemma)
-		reading = append(reading, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 1})
-	}
-	library := make([]testutil.CorpusWord, 0, 22)
-	for i := range 22 {
-		lemma := fmt.Sprintf("lib%02d", i)
-		libraryWords = append(libraryWords, lemma)
-		library = append(library, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 5})
-	}
-	s.seedBook("reading", reading...)
-	s.seedBook("library", library...)
-	// The Book the learner later switches to: rare words, none in study.
-	var switchWords []string
-	switchTo := make([]testutil.CorpusWord, 0, 12)
-	for i := range 12 {
-		lemma := fmt.Sprintf("zz%02d", i)
-		switchWords = append(switchWords, lemma)
-		switchTo = append(switchTo, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 1})
-	}
-	s.seedBook("second", switchTo...)
-	// Every Book in Reading counts, whatever its bucket, so the Read Book leads.
-	readBook := s.seedBook("finished", testutil.CorpusWord{Lemma: "mauer", UPOS: "NOUN", Occurrences: 500})
-	require.NoError(t, s.store.MarkBookPreviouslyRead(s.ctx, s.owner.ID, readBook.ID))
+	reading := s.seedBook("reading",
+		// Read past: their frequency would lead today's order.
+		testutil.CorpusWord{Lemma: "alt", UPOS: "NOUN", Occurrences: 10},
+		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3},
+		testutil.CorpusWord{Lemma: "beginn", UPOS: "NOUN", Occurrences: 2},
+		testutil.CorpusWord{Lemma: "einmal", UPOS: "NOUN", Occurrences: 1},
+	)
+	s.seedBook("library", libraryWords()...)
+	s.seedCurrentReadingPosition(t, reading, 10) // after the ten read "alt" sentences
+
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	require.NoError(t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
-	require.GreaterOrEqual(t, s.counts().Ready, 25, "the preparation window is ready")
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+
+	assert.Equal(t, []string{"anfang", "beginn", "lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07"}, s.nextBatch(t),
+		"the upcoming words lead by count, then frequency decides; one upcoming once does not")
+
+	s.page()
+	s.take()
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Contains(t, page, "Coming up 3× in", "the introduction card says why the word was offered")
+	assert.Contains(t, page, "Study reading", "the reason names the Current reading's Book")
+	assert.Contains(t, page, `<em lang="de">Study reading</em>`, "the title carries the Book's language")
+	assert.Contains(t, page, "Show answer", "the reason is on the question side")
+	assert.NotContains(t, page, "(gloss)", "the reason is before the answer")
+
+	revealed := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	assert.Contains(t, revealed, "Coming up 3× in", "the reason stays in the card header when the answer is shown")
+}
+
+func TestAFrequencyOrderIntroductionShowsNoReason(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
 	s.page()
 	s.take()
-	first := append(slices.Clone(libraryWords[:9]), "mauer")
-	slices.Sort(first)
-	assert.Equal(t, first, s.introducedLemmas(), "the Read Book's 500 occurrences join the library's frequent words")
-	s.gradeAll()
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Contains(t, page, "New word")
+	assert.NotContains(t, page, "data-study-reason", "a frequency-order word has no reading reason")
+}
 
-	// The next batch is the next ten by frequency, whatever the reading slate.
-	s.clock.Set(berlinTime(t, 26, 9, 0))
-	s.gradeAll()
-	s.page()
+func TestABoostIntroductionShowsNoReadingReason(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	reading := s.seedBook("reading",
+		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3},
+		testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 2},
+	)
+	s.seedBook("library", libraryWords()...)
+	s.seedCurrentReadingPosition(t, reading, 0)
+	_, err := s.store.StartStudyBoost(s.ctx, s.owner.ID, reading.ID, "", time.Now())
+	require.NoError(t, err)
+
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	require.NoError(t, s.client.Start(s.ctx))
+	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+
+	s.page()
 	s.take()
-	got := s.introducedLemmas()
-	assert.Len(t, got, 20)
-	for _, lemma := range readingWords {
-		assert.NotContains(t, got, lemma)
-	}
-	for _, lemma := range switchWords {
-		assert.NotContains(t, got, lemma, "the new Current reading's words do not lead")
-	}
-	assert.Contains(t, got, "mauer", "the Read Book's words count")
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Contains(t, page, "anfang", "the Boosted upcoming word leads")
+	assert.Contains(t, page, "New word")
+	assert.NotContains(t, page, "data-study-reason", "a Boost item shows no reading reason even when it is also upcoming")
 }

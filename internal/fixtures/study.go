@@ -90,6 +90,12 @@ func (s *Store) studyStream(ctx context.Context, owner, language string, candida
 	return domain.StudyStream{Candidates: candidates, Boosts: boosts}, nil
 }
 
+// StudyReadingSignals is empty in the fixture store: its canned Reading state
+// carries no Device position or anchors, so new words keep today's order.
+func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.StudyReadingSignals, error) {
+	return domain.StudyReadingSignals{}, nil
+}
+
 // ListStudyCandidatesAmong is ListStudyCandidates for the given identities only.
 func (s *Store) ListStudyCandidatesAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error) {
 	all, err := s.ListStudyCandidates(ctx, owner, language)
