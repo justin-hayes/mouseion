@@ -65,7 +65,8 @@ today, such as "2 batches left", or "None today" when the daily cap is reached
 or the backlog brake allows no more. Batches taken or declined count against
 it, and before the reviews are finished it is the figure on offer after them.
 A Maintaining or Paused language shows "No new words (Maintaining)" or "No new
-words (Paused)" instead.
+words (Paused)" instead. Every served row, Paused included, also links to that
+language's [Study evidence](#study-evidence) page.
 Each served row shows the language's Study status and a control to change it
 (see Study status below); the rows follow the learner's Study priority (see Study priority below), and Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
 stay and each says its count is unavailable.
@@ -249,6 +250,11 @@ finish line and are never part of it.
   Books fall in tier 3.
 - Idioms take no part in tiers 1 to 4: they stay in tier 5 with the Corpus
   frequency order, because Idiom counts are per Book, not per position.
+- The introduction card says why a reading-driven word was offered, before the
+  answer and in the card's header area: "Coming up N× in *Title*", "You looked
+  this up M×", or both. Boost items and frequency-ordered words show no reason,
+  and a review never shows one; the reason is worked out from current evidence
+  when the card is shown.
 - The order is computed from current evidence, not a frozen snapshot. With no
   Started Book, tiers 1 to 3 are empty; with no Device data the order is tier 5.
   Frequency comes only from the learner's own Books (ADR 0018).

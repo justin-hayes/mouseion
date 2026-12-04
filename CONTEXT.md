@@ -1117,7 +1117,7 @@ _Avoid_: focus, priority, pre-read list, Current reading boost.
 [ADR 0141](doc/adr/0141-boosts-order-new-words-the-current-reading-is-a-focus.md)):
 The fixed 98% coverage up to which the Current reading's words used to come
 first among new words. It no longer orders anything and no screen shows it;
-Boosts order new words instead.
+new words now follow the reading tiers (ADR 0156).
 _Avoid_: readiness, goal, threshold (alone).
 
 **Already known**:

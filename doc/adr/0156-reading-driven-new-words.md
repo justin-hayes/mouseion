@@ -5,7 +5,8 @@ Author: Justin + OpenCode
 
 Decided in [#3149](https://github.com/justin-hayes/mouseion/issues/3149),
 specified in [#3261](https://github.com/justin-hayes/mouseion/issues/3261).
-Supersedes [ADR 0141](0141-boosts-order-new-words-the-current-reading-is-a-focus.md).
+Supersedes [ADR 0141](0141-boosts-order-new-words-the-current-reading-is-a-focus.md)
+for new-word ordering and sentence choice.
 Amends [ADR 0143](0143-device-credentials-and-the-koreader-integration.md) §9,
 [ADR 0152](0152-read-spans-come-only-from-what-a-screen-showed.md) §5,
 [ADR 0153](0153-book-reading-state-is-a-projection.md) §7 and
@@ -37,9 +38,12 @@ how often they still look up words Study has made Mature.
    (Reading position, Upcoming text, Lookups and Encounters) may order new
    words and choose the context a word is studied in. It is never evidence that
    a word is known, and never changes Study progress, Study scheduling or
-   grading. Mature stays the only claim of knowledge. This is the line every
-   part below respects; everything else ADR 0143 §9, ADR 0152 §5, ADR 0153 §7
-   and ADR 0155 say about Device data stands. No new setting steers it, and
+   grading. Mature stays the only claim of knowledge. In this change Reading
+   position, Upcoming text and Lookups order new words; Encounters choose the
+   introducing sentence only (decision 7), until there are enough of them to
+   order by. This is the line every part below respects; everything else ADR
+   0143 §9, ADR 0152 §5, ADR 0153 §7 and ADR 0155 say about Device data stands.
+   No new setting steers it, and
    eligibility is unchanged: words in study, Discarded and held items stay out,
    non-vocabulary stays out, a Maintaining or Paused language takes no new
    words, and the batch cap and backlog brake are unchanged.
@@ -80,9 +84,9 @@ how often they still look up words Study has made Mature.
    count, and tier 3 by the largest upcoming count in any one other Started
    Book; that Book is the word's **tier Book**, and a tie goes to the Book read
    most recently. Every tier breaks remaining ties by today's frequency order.
-   The Current reading
-   orders only in its own study language: while it is in another language, tiers
-   1 and 2 are empty and that language's Started Books fall in tier 3. Idioms
+   The Current reading orders only in its own study language: while it is in
+   another language, tiers 1 and 2 are empty and that language's Started Books
+   fall in tier 3. Idioms
    take no part in tiers 1 to 4 and stay in tier 5 with today's Corpus-frequency
    ranking, because Idiom counts are per Book, not per position. The horizon and
    the two thresholds are named constants in the domain package, not
