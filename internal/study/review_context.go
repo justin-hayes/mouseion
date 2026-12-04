@@ -126,10 +126,16 @@ type ReviewContextStore interface {
 }
 
 // ReviewContextEnricher asks the provider whether an occurrence uses the
-// learned meaning. It is the same agreement check Fluency uses; source-evidence
-// languages use their own pass in a later ticket.
+// learned meaning. It is the same agreement check Fluency uses; a
+// source-evidence language gets its own pass and agreement variant first.
 type ReviewContextEnricher interface {
 	EnrichFluencyAgreement(ctx context.Context, candidate enrichment.Candidate, learnedMeaning string) (enrichment.FluencyAgreement, error)
+	// EnrichEvidenceAssistedPass is the per-occurrence pass a source-evidence
+	// context gets first, exactly as Fluency's does (ADR 0138 §4).
+	EnrichEvidenceAssistedPass(ctx context.Context, candidate enrichment.Candidate, passageContext string) (enrichment.EvidenceAssistedMeaning, error)
+	// EnrichSourceEvidenceFluencyAgreement is the source-evidence agreement
+	// check: its payload adds both sides' cited senses.
+	EnrichSourceEvidenceFluencyAgreement(ctx context.Context, candidate enrichment.Candidate, learnedMeaning string, learned, occurrence []string) (enrichment.FluencyAgreement, error)
 }
 
 // ReviewContextWorker prepares one Mature word's next Review context per River
@@ -143,14 +149,23 @@ type ReviewContextWorker struct {
 	// its provider payload assessment is recorded and matches (ADR 0133). While
 	// it fails, nothing is transmitted.
 	MaySend func(language string) error
+	// Evidence is what a source-evidence language's contexts need besides the
+	// provider: its dictionary, its passage translations and the pass payload
+	// gate. Without it, or without MaySendAgreement, such a word sends nothing.
+	Evidence *SourceEvidence
+	// MaySendAgreement reports whether the source-evidence variant of the
+	// agreement payload may be sent for a language (ADR 0133, ADR 0138 §4). The
+	// pass's own gate is Evidence.MaySend; both must pass before any send.
+	MaySendAgreement func(language string) error
 	// Idioms makes the ranking prefer an occurrence where the word is not part
 	// of an Idiom candidate; nil leaves the ranking unchanged (ADR 0137 §3).
 	Idioms *IdiomAvoidance
 }
 
-// AddReviewContextWorker registers the worker with its dependencies.
-func AddReviewContextWorker(workers *river.Workers, store ReviewContextStore, enricher ReviewContextEnricher, maySend func(language string) error, idioms *IdiomAvoidance) {
-	river.AddWorker(workers, &ReviewContextWorker{Store: store, Enricher: enricher, MaySend: maySend, Idioms: idioms})
+// AddReviewContextWorker registers the worker with its dependencies. evidence
+// and maySendAgreement are nil when no source-evidence language can be prepared.
+func AddReviewContextWorker(workers *river.Workers, store ReviewContextStore, enricher ReviewContextEnricher, maySend func(language string) error, evidence *SourceEvidence, maySendAgreement func(language string) error, idioms *IdiomAvoidance) {
+	river.AddWorker(workers, &ReviewContextWorker{Store: store, Enricher: enricher, MaySend: maySend, Evidence: evidence, MaySendAgreement: maySendAgreement, Idioms: idioms})
 }
 
 // Work prepares the word's next Review context: it ranks the word's other
@@ -179,11 +194,6 @@ func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareRe
 		// review keeps its introducing sentence.
 		return nil
 	}
-	if cardpolicy.For(word.Language).SourceEvidence {
-		// A source-evidence language's contexts are prepared in a later ticket,
-		// whose Evidence-assisted pass records the cited senses.
-		return nil
-	}
 	contexts, err := w.Store.ListStudyReviewContexts(ctx, owner, word.Language, "")
 	if err != nil {
 		return err
@@ -203,12 +213,43 @@ func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareRe
 	if len(ranked) == 0 && complete {
 		return w.Store.RecordStudyReviewContextExhausted(ctx, owner, word.ID, scannedAt)
 	}
+	evidence, proceed, err := w.wordGate(ctx, word)
+	if err != nil {
+		return err
+	}
+	if !proceed {
+		return nil
+	}
+	return w.askAbout(ctx, owner, word, ranked, evidence)
+}
+
+// wordGate decides whether a word's contexts can be asked about now: a modern
+// language needs its agreement assessment recorded, a source-evidence language
+// its dictionary and both payload gates. It returns the evidence a
+// source-evidence language's pass needs; proceed is false when nothing is sent,
+// and the error is a snooze when the job waits.
+func (w *ReviewContextWorker) wordGate(ctx context.Context, word domain.StudyProgress) (evidence *fluencyEvidence, proceed bool, err error) {
+	policy := cardpolicy.For(word.Language)
+	if policy.SourceEvidence {
+		var ready, wait bool
+		if evidence, ready, wait = sourceEvidence(ctx, w.Evidence, w.MaySendAgreement, word, policy); !ready {
+			if wait {
+				// A missing dictionary, or one without the source, waits like a
+				// missing provider; it is never an answer.
+				return nil, false, river.JobSnooze(notConfiguredDelay)
+			}
+			// Nothing is sent: a gate is not recorded, or the Learned meaning
+			// cites nothing to compare.
+			return nil, false, nil
+		}
+		return evidence, true, nil
+	}
 	if err := w.MaySend(word.Language); err != nil {
 		// Nothing is sent. The job ends instead of waiting: opening Today
 		// enqueues it again once the assessment is recorded.
-		return nil //nolint:nilerr // an unrecorded assessment is not a failure: nothing is sent
+		return nil, false, nil //nolint:nilerr // an unrecorded assessment is not a failure: nothing is sent
 	}
-	return w.askAbout(ctx, owner, word, ranked)
+	return nil, true, nil
 }
 
 // reviewContextState returns the occurrences already assessed for a word and
@@ -230,26 +271,23 @@ func reviewContextState(contexts []domain.ReviewContext, progressID string) (map
 
 // askAbout asks the provider about each ranked occurrence in turn until one
 // agrees or maxReviewContextAsks questions are spent, storing each answer.
-func (w *ReviewContextWorker) askAbout(ctx context.Context, owner string, word domain.StudyProgress, ranked []reviewContextChoice) error {
+func (w *ReviewContextWorker) askAbout(ctx context.Context, owner string, word domain.StudyProgress, ranked []reviewContextChoice, evidence *fluencyEvidence) error {
 	for asked, choice := range ranked {
 		if asked >= maxReviewContextAsks {
 			break
 		}
-		agreement, err := w.Enricher.EnrichFluencyAgreement(ctx, enrichment.Candidate{
-			Language: word.Language, CanonicalLemma: word.CanonicalLemma, UPOS: word.UPOS,
-			TargetWord: choice.target, ExampleSentence: choice.sentence,
-		}, word.LearnedMeaning)
+		answer, err := w.assess(ctx, word, choice.sentenceChoice, evidence)
 		if errors.Is(err, enrichment.ErrExternalNotConfigured) {
 			return river.JobSnooze(notConfiguredDelay)
 		}
 		if err != nil {
 			return err
 		}
-		stored, err := w.record(ctx, owner, word, choice, agreement)
+		stored, err := w.record(ctx, owner, word, choice, answer)
 		if err != nil {
 			return err
 		}
-		if stored && agreement.Agrees() {
+		if stored && answer.Agrees() {
 			return nil
 		}
 	}
@@ -263,12 +301,27 @@ type reviewContextChoice struct {
 	step int
 }
 
+// assess asks the provider about one occurrence: a modern language's agreement
+// check, or a source-evidence language's pass and then, when the pass cites a
+// sense, its agreement variant. Both calls are one ask.
+func (w *ReviewContextWorker) assess(ctx context.Context, word domain.StudyProgress, choice sentenceChoice, evidence *fluencyEvidence) (fluencyAnswer, error) {
+	candidate := enrichment.Candidate{
+		Language: word.Language, CanonicalLemma: word.CanonicalLemma, UPOS: word.UPOS,
+		TargetWord: choice.target, ExampleSentence: choice.sentence,
+	}
+	if evidence == nil {
+		agreement, err := w.Enricher.EnrichFluencyAgreement(ctx, candidate, word.LearnedMeaning)
+		return fluencyAnswer{FluencyAgreement: agreement}, err
+	}
+	return assessSourceEvidence(ctx, w.Enricher, word, choice, candidate, evidence)
+}
+
 // record stores one assessed occurrence and reports whether it was stored: an
 // occurrence already assessed stores nothing.
-func (w *ReviewContextWorker) record(ctx context.Context, owner string, word domain.StudyProgress, choice reviewContextChoice, agreement enrichment.FluencyAgreement) (bool, error) {
-	reason, ok := domain.ParseFluencyReason(agreement.Reason)
+func (w *ReviewContextWorker) record(ctx context.Context, owner string, word domain.StudyProgress, choice reviewContextChoice, answer fluencyAnswer) (bool, error) {
+	reason, ok := domain.ParseFluencyReason(answer.Reason)
 	if !ok {
-		return false, fmt.Errorf("record review context: unknown reason %q", agreement.Reason)
+		return false, fmt.Errorf("record review context: unknown reason %q", answer.Reason)
 	}
 	occurrence := choice.occurrence
 	inCorpus, err := w.Store.StudyBookInCorpus(ctx, owner, occurrence.BookID)
@@ -281,8 +334,9 @@ func (w *ReviewContextWorker) record(ctx context.Context, owner string, word dom
 		SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
 		Sentence: choice.sentence, TargetWord: choice.target, Form: choice.form,
 		RankingStep: choice.step,
-		Gloss:       agreement.Gloss, SentenceTranslation: agreement.SentenceTranslation,
-		SentenceTranslationTargets: agreement.SentenceTranslationTargets,
+		Gloss:       answer.Gloss, SentenceTranslation: answer.SentenceTranslation,
+		SentenceTranslationTargets: answer.SentenceTranslationTargets,
+		Cited:                      answer.Cited,
 	}
 	err = w.Store.RecordStudyReviewContext(ctx, owner, record)
 	if errors.Is(err, domain.ErrReviewContextNotStored) {

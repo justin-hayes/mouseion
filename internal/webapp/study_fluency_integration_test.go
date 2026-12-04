@@ -78,13 +78,22 @@ func (s *studyHarness) matureHaus() domain.StudyProgress {
 	return s.makeMature("haus", 30)
 }
 
-// makeMature puts a word on a day-scale schedule of the given interval.
+// makeMature puts a German word on a day-scale schedule of the given interval.
 func (s *studyHarness) makeMature(lemma string, days int) domain.StudyProgress {
 	s.t.Helper()
-	_, err := s.store.Pool().Exec(s.ctx, `UPDATE study_progress SET state='review', scheduled_days=$3, stability=$5, due=$4 WHERE owner_id=$1 AND canonical_lemma=$2`,
-		s.owner.ID, lemma, days, s.clock.Now().AddDate(0, 0, days), float64(days))
+	return s.makeMatureIn("de", lemma, days)
+}
+
+// makeMatureIn puts a word of any Study language on a day-scale schedule of the
+// given interval.
+func (s *studyHarness) makeMatureIn(language, lemma string, days int) domain.StudyProgress {
+	s.t.Helper()
+	_, err := s.store.Pool().Exec(s.ctx, `UPDATE study_progress SET state='review', scheduled_days=$3, stability=$5, due=$4 WHERE owner_id=$1 AND language=$6 AND canonical_lemma=$2`,
+		s.owner.ID, lemma, days, s.clock.Now().AddDate(0, 0, days), float64(days), language)
 	require.NoError(s.t, err)
-	for _, item := range s.progress() {
+	progress, err := s.store.ListStudyProgress(s.ctx, s.owner.ID, language)
+	require.NoError(s.t, err)
+	for _, item := range progress {
 		if item.CanonicalLemma == lemma {
 			return item
 		}
