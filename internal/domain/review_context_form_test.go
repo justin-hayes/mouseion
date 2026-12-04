@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -40,14 +41,14 @@ func TestRankReviewContextCandidatesPrefersMetFormsBeforeOtherSteps(t *testing.T
 		{Key: "latest-met", Form: reviewContextForm("haeuser", "Case=Nom|Number=Plur"), Quality: 1},
 	}
 
-	ranked := RankReviewContextCandidates(introduced, candidates, met, ReviewContextFormTimes{})
+	ranked := RankReviewContextCandidates(introduced, candidates, met, ReviewContextFormTimes{}, nil)
 
 	if got, want := reviewContextCandidateKeys(ranked), []string{"latest-met", "older-met", "other", "same-form"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want %v", got, want)
 	}
 	steps := make([]int, 0, len(ranked))
 	for _, candidate := range ranked {
-		steps = append(steps, ReviewContextRankingStep(introduced, candidate.Form, met, ReviewContextFormTimes{}))
+		steps = append(steps, ReviewContextRankingStep(introduced, candidate.Form, met, ReviewContextFormTimes{}, nil))
 	}
 	if got, want := steps, []int{1, 1, 3, 4}; !equalInts(got, want) {
 		t.Fatalf("ranked steps = %v, want %v", got, want)
@@ -67,7 +68,7 @@ func TestRankReviewContextCandidatesPutsTheLatestMetFormFirst(t *testing.T) {
 		{Key: "latest", Form: reviewContextForm("haeuser", "Case=Nom|Number=Plur"), Quality: 1},
 	}
 
-	ranked := RankReviewContextCandidates(introduced, candidates, met, ReviewContextFormTimes{})
+	ranked := RankReviewContextCandidates(introduced, candidates, met, ReviewContextFormTimes{}, nil)
 
 	if got, want := reviewContextCandidateKeys(ranked), []string{"latest", "older"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want the latest Encounter first %v", got, want)
@@ -86,7 +87,7 @@ func TestRankReviewContextCandidatesPrefersTheSentenceOfTheLatestEncounter(t *te
 		{Key: "latest-sentence", Form: reviewContextForm("haeuser", "Case=Nom|Number=Plur"), MetAt: later, Quality: 1},
 	}
 
-	ranked := RankReviewContextCandidates(introduced, candidates, met, ReviewContextFormTimes{})
+	ranked := RankReviewContextCandidates(introduced, candidates, met, ReviewContextFormTimes{}, nil)
 
 	if got, want := reviewContextCandidateKeys(ranked), []string{"latest-sentence", "earlier-sentence"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want the sentence of the latest Encounter first %v", got, want)
@@ -103,12 +104,12 @@ func TestRankReviewContextCandidatesExcludesFormsStudyHasShownFromStepOne(t *tes
 		{Key: "unshown-met", Form: reviewContextForm("hauses", "Case=Gen|Number=Sing")},
 	}
 
-	ranked := RankReviewContextCandidates(introduced, candidates, met, shown)
+	ranked := RankReviewContextCandidates(introduced, candidates, met, shown, nil)
 
 	if got, want := reviewContextCandidateKeys(ranked), []string{"unshown-met", "shown-met"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want only the unshown met form in step 1, got %v", got, want)
 	}
-	if step := ReviewContextRankingStep(introduced, reviewContextForm("haeuser", "Case=Nom|Number=Plur"), met, shown); step != 3 {
+	if step := ReviewContextRankingStep(introduced, reviewContextForm("haeuser", "Case=Nom|Number=Plur"), met, shown, nil); step != 3 {
 		t.Fatalf("a shown met form is step %d, want 3", step)
 	}
 }
@@ -132,7 +133,7 @@ func TestReviewContextRankingStep(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := ReviewContextRankingStep(introduced, test.form, met, shown); got != test.want {
+			if got := ReviewContextRankingStep(introduced, test.form, met, shown, nil); got != test.want {
 				t.Fatalf("ReviewContextRankingStep = %d, want %d", got, test.want)
 			}
 		})
@@ -147,38 +148,97 @@ func TestRankReviewContextCandidatesReachesStepFourForAnInvariableWord(t *testin
 		{Key: "b", Form: introduced, Quality: 9},
 	}
 
-	ranked := RankReviewContextCandidates(introduced, candidates, ReviewContextFormTimes{}, ReviewContextFormTimes{})
+	ranked := RankReviewContextCandidates(introduced, candidates, ReviewContextFormTimes{}, ReviewContextFormTimes{}, nil)
 
 	if got, want := reviewContextCandidateKeys(ranked), []string{"b", "a", "c"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want the higher quality then the key, got %v", got, want)
 	}
 	for _, candidate := range ranked {
-		if step := ReviewContextRankingStep(introduced, candidate.Form, ReviewContextFormTimes{}, ReviewContextFormTimes{}); step != 4 {
+		if step := ReviewContextRankingStep(introduced, candidate.Form, ReviewContextFormTimes{}, ReviewContextFormTimes{}, nil); step != 4 {
 			t.Fatalf("an invariable word's candidate is step %d, want 4", step)
 		}
 	}
 }
 
-func equalStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
+func reviewContextUpcomingForms(forms ...FluencyForm) ReviewContextUpcomingForms {
+	upcoming := ReviewContextUpcomingForms{}
+	for _, form := range forms {
+		upcoming.Add(form)
 	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
+	return upcoming
 }
 
-func equalInts(a, b []int) bool {
-	if len(a) != len(b) {
-		return false
+func TestRankReviewContextCandidatesPrefersUpcomingFormsAfterMetForms(t *testing.T) {
+	introduced := reviewContextForm("haus", "Case=Nom|Number=Sing")
+	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	met := reviewContextFormTimes(map[string]time.Time{"hauses": at})
+	upcoming := reviewContextUpcomingForms(reviewContextForm("haeuser", "Case=Nom|Number=Plur"))
+	candidates := []ReviewContextCandidate{
+		{Key: "same-form", Form: introduced, Quality: 100},
+		{Key: "other", Form: reviewContextForm("hausen", "Case=Dat|Number=Plur"), Quality: 90},
+		{Key: "upcoming", Form: reviewContextForm("haeuser", "Case=Nom|Number=Plur"), Quality: 1},
+		{Key: "met", Form: reviewContextForm("hauses", "Case=Gen|Number=Sing"), Quality: 1},
 	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
+
+	ranked := RankReviewContextCandidates(introduced, candidates, met, ReviewContextFormTimes{}, upcoming)
+
+	if got, want := reviewContextCandidateKeys(ranked), []string{"met", "upcoming", "other", "same-form"}; !equalStrings(got, want) {
+		t.Fatalf("ranked keys = %v, want a met form, then an upcoming form, then the other forms %v", got, want)
 	}
-	return true
+	steps := make([]int, 0, len(ranked))
+	for _, candidate := range ranked {
+		steps = append(steps, ReviewContextRankingStep(introduced, candidate.Form, met, ReviewContextFormTimes{}, upcoming))
+	}
+	if got, want := steps, []int{1, 2, 3, 4}; !equalInts(got, want) {
+		t.Fatalf("ranked steps = %v, want %v", got, want)
+	}
 }
+
+func TestRankReviewContextCandidatesPutsAShownUpcomingFormInStepThree(t *testing.T) {
+	introduced := reviewContextForm("haus", "Case=Nom|Number=Sing")
+	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	shown := reviewContextFormTimes(map[string]time.Time{"haeuser": at})
+	upcoming := reviewContextUpcomingForms(reviewContextForm("haeuser", "Case=Nom|Number=Plur"))
+	candidates := []ReviewContextCandidate{
+		{Key: "shown-upcoming", Form: reviewContextForm("haeuser", "Case=Nom|Number=Plur")},
+	}
+
+	if step := ReviewContextRankingStep(introduced, candidates[0].Form, ReviewContextFormTimes{}, shown, upcoming); step != 3 {
+		t.Fatalf("a shown upcoming form is step %d, want 3", step)
+	}
+	ranked := RankReviewContextCandidates(introduced, candidates, ReviewContextFormTimes{}, shown, upcoming)
+	if got, want := reviewContextCandidateKeys(ranked), []string{"shown-upcoming"}; !equalStrings(got, want) {
+		t.Fatalf("ranked keys = %v, want %v", got, want)
+	}
+}
+
+func TestReviewContextRankingStepMatchesTheWholeUpcomingForm(t *testing.T) {
+	introduced := reviewContextForm("haus", "Case=Nom|Number=Sing")
+	upcoming := reviewContextUpcomingForms(reviewContextForm("haeuser", "Case=Nom|Number=Plur"))
+	shown := reviewContextFormTimes(map[string]time.Time{"hauses": time.Now()})
+	met := reviewContextFormTimes(map[string]time.Time{"haeuser": time.Now()})
+	tests := []struct {
+		name string
+		form FluencyForm
+		want int
+	}{
+		{"a form in upcoming text", reviewContextForm("haeuser", "Case=Nom|Number=Plur"), 2},
+		{"the same surface with other features", reviewContextForm("haeuser", "Case=Acc|Number=Sing"), 3},
+		{"a met and upcoming form is step 1", reviewContextForm("haeuser", "Case=Nom|Number=Plur"), 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			gotMet := met
+			if test.name != "a met and upcoming form is step 1" {
+				gotMet = ReviewContextFormTimes{}
+			}
+			if got := ReviewContextRankingStep(introduced, test.form, gotMet, shown, upcoming); got != test.want {
+				t.Fatalf("ReviewContextRankingStep = %d, want %d", got, test.want)
+			}
+		})
+	}
+}
+
+func equalStrings(a, b []string) bool { return slices.Equal(a, b) }
+
+func equalInts(a, b []int) bool { return slices.Equal(a, b) }

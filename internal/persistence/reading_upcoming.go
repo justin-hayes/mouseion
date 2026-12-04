@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -20,7 +21,11 @@ import (
 // changes Study progress or scheduling.
 func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	signals := domain.StudyReadingSignals{UpcomingCurrent: map[domain.StudyItem]int{}, LookupCounts: map[domain.StudyItem]int{}}
+	signals := domain.StudyReadingSignals{
+		UpcomingCurrent: map[domain.StudyItem]int{},
+		UpcomingForms:   map[domain.StudyItem]domain.StudyUpcomingFormSet{},
+		LookupCounts:    map[domain.StudyItem]int{},
+	}
 	if language == "" {
 		return signals, nil
 	}
@@ -77,7 +82,7 @@ func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, languag
 		if book.BookID != current {
 			counts = map[domain.StudyItem]int{}
 		}
-		if err := s.countUpcomingBook(ctx, owner, language, book.BookID, start, counts); err != nil {
+		if err := s.countUpcomingBook(ctx, owner, language, book.BookID, start, counts, signals.UpcomingForms); err != nil {
 			return err
 		}
 		if book.BookID != current {
@@ -183,11 +188,12 @@ func (s *PostgresStore) studyUnreadStarts(ctx context.Context, owner, language s
 // countUpcomingBook counts one Book's upcoming words from its reading start. It
 // reads the Book in keyset pages and stops as soon as the horizon's word tokens
 // are counted, so it never reads the unread rest of the Book.
-func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, bookID string, start studyUpcomingStart, counts map[domain.StudyItem]int) error {
+func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, bookID string, start studyUpcomingStart, counts map[domain.StudyItem]int, forms map[domain.StudyItem]domain.StudyUpcomingFormSet) error {
 	var structure domain.SnapshotStructure
 	loaded := false
 	afterSentence, afterToken := int64(-1), int64(-1)
 	tokens := 0
+	prefixes := map[upcomingPrefix]struct{}{}
 	for tokens < domain.UpcomingHorizon {
 		rows, err := s.upcomingPage(ctx, owner, language, bookID, start, afterSentence, afterToken)
 		if err != nil {
@@ -202,7 +208,7 @@ func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, 
 			}
 			loaded = true
 		}
-		tokens = countUpcomingRows(counts, language, structure, rows, tokens)
+		tokens = countUpcomingRows(counts, forms, language, structure, rows, tokens, prefixes)
 		last := rows[len(rows)-1]
 		afterSentence, afterToken = last.SentenceOrdinal, last.TokenOrdinal
 		if len(rows) < upcomingPageSize {
@@ -225,14 +231,28 @@ func (s *PostgresStore) upcomingPage(ctx context.Context, owner, language, bookI
 	return rows, nil
 }
 
+// upcomingPrefix is the sentence and head of a separable verb's prefix token.
+// A verb whose prefix is this token's head is split from it in the form
+// (fluencyFormOf reads the same relation from a sentence).
+type upcomingPrefix struct {
+	sentence, head int64
+}
+
 // countUpcomingRows counts a page's effective word tokens, starting from the
 // tokens already counted, and returns the new count. It stops at the horizon.
-func countUpcomingRows(counts map[domain.StudyItem]int, language string, structure domain.SnapshotStructure, rows []sqlcgen.ListStudyUpcomingOccurrencePageRow, tokens int) int {
+// prefixes accumulates every separable prefix seen so far in the Book, since a
+// page may begin inside a sentence.
+func countUpcomingRows(counts map[domain.StudyItem]int, forms map[domain.StudyItem]domain.StudyUpcomingFormSet, language string, structure domain.SnapshotStructure, rows []sqlcgen.ListStudyUpcomingOccurrencePageRow, tokens int, prefixes map[upcomingPrefix]struct{}) int {
+	for _, occurrence := range rows {
+		if occurrence.Dependency == domain.SeparablePrefixDependency {
+			prefixes[upcomingPrefix{sentence: occurrence.SentenceOrdinal, head: occurrence.Head}] = struct{}{}
+		}
+	}
 	for _, occurrence := range rows {
 		if tokens >= domain.UpcomingHorizon {
 			break
 		}
-		if countUpcomingOccurrence(counts, language, structure, occurrence) {
+		if countUpcomingOccurrence(counts, forms, language, structure, occurrence, prefixes) {
 			tokens++
 		}
 	}
@@ -240,10 +260,11 @@ func countUpcomingRows(counts map[domain.StudyItem]int, language string, structu
 }
 
 // countUpcomingOccurrence counts one upcoming token's effective vocabulary
-// identity. A token that does not count (an exclusion, a non-vocabulary token, a
-// person entity without a correction, a speaker label) does not use the horizon
-// up; the returned bool says whether it did.
-func countUpcomingOccurrence(counts map[domain.StudyItem]int, language string, structure domain.SnapshotStructure, occurrence sqlcgen.ListStudyUpcomingOccurrencePageRow) bool {
+// identity and records the form it takes there. A token that does not count (an
+// exclusion, a non-vocabulary token, a person entity without a correction, a
+// speaker label) does not use the horizon up and gives no form; the returned
+// bool says whether it counted.
+func countUpcomingOccurrence(counts map[domain.StudyItem]int, forms map[domain.StudyItem]domain.StudyUpcomingFormSet, language string, structure domain.SnapshotStructure, occurrence sqlcgen.ListStudyUpcomingOccurrencePageRow, prefixes map[upcomingPrefix]struct{}) bool {
 	identity := lookupIdentity(structure, lookupOccurrence{
 		Unit: occurrence.UnitID, TokenStart: occurrence.TokenStart, TokenEnd: occurrence.TokenEnd,
 		Language: occurrence.Language, CanonicalLemma: occurrence.CanonicalLemma, UPOS: occurrence.Upos,
@@ -254,6 +275,41 @@ func countUpcomingOccurrence(counts map[domain.StudyItem]int, language string, s
 	if identity == nil || identity.Language != language {
 		return false
 	}
-	counts[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)]++
+	item := domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)
+	counts[item]++
+	addUpcomingForm(forms, item, occurrence, prefixes)
 	return true
+}
+
+// addUpcomingForm records the form one counted upcoming occurrence takes, so a
+// Review context can prefer a form in the upcoming text.
+func addUpcomingForm(forms map[domain.StudyItem]domain.StudyUpcomingFormSet, item domain.StudyItem, occurrence sqlcgen.ListStudyUpcomingOccurrencePageRow, prefixes map[upcomingPrefix]struct{}) {
+	if forms == nil {
+		return
+	}
+	byForm := forms[item]
+	if byForm == nil {
+		byForm = domain.StudyUpcomingFormSet{}
+		forms[item] = byForm
+	}
+	_, split := prefixes[upcomingPrefix{sentence: occurrence.SentenceOrdinal, head: occurrence.TokenOrdinal}]
+	byForm.Add(domain.NewFluencyForm(occurrence.Surface, upcomingMorphology(occurrence.Morphology), split))
+}
+
+// upcomingMorphology decodes a token's stored features. A value the analyzer's
+// string map cannot represent contributes no features rather than failing the
+// whole upcoming read.
+func upcomingMorphology(stored string) map[string]string {
+	// The overwhelmingly common case is a token with no features; skip the
+	// decoder for the stored empty object so the language-wide read stays fast.
+	if len(stored) == 2 && stored[0] == '{' && stored[1] == '}' {
+		return nil
+	}
+	morphology := map[string]string{}
+	if len(stored) > 0 {
+		if err := json.Unmarshal([]byte(stored), &morphology); err != nil {
+			return map[string]string{}
+		}
+	}
+	return morphology
 }

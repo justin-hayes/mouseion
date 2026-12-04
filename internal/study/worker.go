@@ -658,6 +658,47 @@ type sentenceReader interface {
 	ListStudyEffectiveTokens(ctx context.Context, owner, book, run, corpus string, ordinals []int64) (map[int64][]analyzer.Token, error)
 }
 
+// occurrenceScanStore is what scanning a word's other occurrences needs: the
+// concordance pages and the sentences the quality gate reads.
+type occurrenceScanStore interface {
+	ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error)
+	sentenceReader
+}
+
+// otherScoredOccurrences reads the word's concordance page by page and keeps
+// the occurrences the sentence-quality gate accepts, leaving out the
+// occurrences already assessed, the word's own introducing sentence, wherever
+// else the library repeats that text, and every sentence in a Started Book's
+// unread part. complete reports whether the read reached the end of the
+// concordance.
+func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader, unread unreadParts, maxPages int) (kept []sentenceChoice, complete bool, err error) {
+	introducing := strings.TrimSpace(material.Sentence)
+	for page := 1; page <= maxPages; page++ {
+		result, err := store.ListVocabularyConcordance(ctx, owner, word.Language, domain.ConcordanceLookup{
+			Language: word.Language, Term: word.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
+			UPOS: word.UPOS, Priority: domain.ConcordancePriorityNone, Page: page,
+		})
+		if err != nil {
+			return nil, false, err
+		}
+		choices, _, err := scoreOccurrences(ctx, store, owner, word.StudyItem, result.Occurrences, retired, reader, unread)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, choice := range choices {
+			occurrence := choice.occurrence
+			if !assessed[occurrenceKey{occurrence.AnalysisRunID, occurrence.SentenceOrdinal, occurrence.TokenOrdinal}] && choice.sentence != introducing {
+				kept = append(kept, choice)
+			}
+		}
+		if !result.HasNext {
+			return kept, true, nil
+		}
+	}
+	// The page cap stopped the read: occurrences may remain beyond it.
+	return kept, false, nil
+}
+
 func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, unread unreadParts) ([]sentenceChoice, int, error) {
 	usable := make([]domain.ConcordanceResultOccurrence, 0, len(occurrences))
 	ordinals := map[string][]int64{}

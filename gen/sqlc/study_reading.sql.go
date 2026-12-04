@@ -140,6 +140,9 @@ SELECT t.sentence_ordinal,
        t.unit_id::text AS unit_id,
        t.start_offset::bigint AS token_start,
        t.end_offset::bigint AS token_end,
+       t.surface::text AS surface,
+       COALESCE(t.morphology, '{}'::jsonb)::text AS morphology,
+       t.head::bigint AS head,
        t.language::text AS language,
        t.canonical_lemma::text AS canonical_lemma,
        t.upos::text AS upos,
@@ -201,6 +204,9 @@ type ListStudyUpcomingOccurrencePageRow struct {
 	UnitID               string
 	TokenStart           int64
 	TokenEnd             int64
+	Surface              string
+	Morphology           string
+	Head                 int64
 	Language             string
 	CanonicalLemma       string
 	Upos                 string
@@ -252,6 +258,9 @@ func (q *Queries) ListStudyUpcomingOccurrencePage(ctx context.Context, arg ListS
 			&i.UnitID,
 			&i.TokenStart,
 			&i.TokenEnd,
+			&i.Surface,
+			&i.Morphology,
+			&i.Head,
 			&i.Language,
 			&i.CanonicalLemma,
 			&i.Upos,

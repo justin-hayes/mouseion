@@ -24,9 +24,15 @@ type reviewContextFakeStore struct {
 	metForms map[domain.LookupIdentity]domain.ReviewContextFormTimes
 	// shownForms are the forms Study has shown, by word.
 	shownForms domain.StudyEvidenceForms
+	// upcomingForms are the forms each word takes in upcoming text.
+	upcomingForms map[domain.StudyItem]domain.StudyUpcomingFormSet
 	// exhausted holds when each Review-context scan that found nothing left to
 	// ask began.
 	exhausted []time.Time
+}
+
+func (s *reviewContextFakeStore) StudyReadingSignals(context.Context, string, string) (domain.StudyReadingSignals, error) {
+	return domain.StudyReadingSignals{UpcomingForms: s.upcomingForms, Unread: s.unread}, nil
 }
 
 func (s *reviewContextFakeStore) IdentityEncounterForms(_ context.Context, _ string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.ReviewContextFormTimes, error) {
@@ -101,6 +107,14 @@ func newReviewContextFixture() (*ReviewContextWorker, *reviewContextFakeStore, *
 
 func reviewContextWork(w *ReviewContextWorker) error {
 	return w.Work(context.Background(), &river.Job[PrepareReviewContextArgs]{Args: PrepareReviewContextArgs{OwnerID: "owner", ProgressID: "p1"}})
+}
+
+func reviewContextUpcomingForms(item domain.StudyItem, forms ...domain.FluencyForm) map[domain.StudyItem]domain.StudyUpcomingFormSet {
+	upcoming := domain.StudyUpcomingFormSet{}
+	for _, form := range forms {
+		upcoming.Add(form)
+	}
+	return map[domain.StudyItem]domain.StudyUpcomingFormSet{item: upcoming}
 }
 
 func TestReviewContextWorkerPreparesOneAheadInRankOrder(t *testing.T) {
@@ -308,6 +322,68 @@ func TestReviewContextWorkerAsksTheLatestEncounterSentenceFirst(t *testing.T) {
 	require.Len(t, enricher.requests, 1)
 	assert.Equal(t, store.occurrences[2].SentenceText, enricher.requests[0].ExampleSentence,
 		"two sentences of the same met form ask the sentence of the latest Encounter first")
+}
+
+func TestReviewContextWorkerPrefersAnUpcomingFormAfterAMetOne(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
+	store.addOccurrence(3, "hauses", map[string]string{"Number": "Sing", "Case": "Gen"})
+	store.metForms = map[domain.LookupIdentity]domain.ReviewContextFormTimes{
+		encounterIdentityOf(store.progress.StudyItem): {"hauses": time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)},
+	}
+	store.upcomingForms = reviewContextUpcomingForms(store.progress.StudyItem,
+		domain.NewFluencyForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, enricher.requests, 1)
+	assert.Equal(t, "hauses", enricher.requests[0].TargetWord, "a met form still comes before an upcoming one")
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, 1, store.recorded[0].RankingStep)
+}
+
+func TestReviewContextWorkerPrefersAnUpcomingFormOverOtherForms(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
+	store.addOccurrence(3, "hauses", map[string]string{"Number": "Sing", "Case": "Gen"})
+	store.upcomingForms = reviewContextUpcomingForms(store.progress.StudyItem,
+		domain.NewFluencyForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, enricher.requests, 1)
+	assert.Equal(t, "haeuser", enricher.requests[0].TargetWord, "a form in upcoming text is asked about before any other form")
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, 2, store.recorded[0].RankingStep, "an upcoming, unshown form is step 2")
+}
+
+func TestReviewContextWorkerTreatsAShownUpcomingFormAsAnyOtherForm(t *testing.T) {
+	worker, store, _ := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
+	store.upcomingForms = reviewContextUpcomingForms(store.progress.StudyItem,
+		domain.NewFluencyForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
+	store.shownForms = domain.StudyEvidenceForms{store.progress.StudyItem: {"haeuser": time.Now()}}
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, 3, store.recorded[0].RankingStep, "a form Study has shown is no longer step 2")
+}
+
+func TestReviewContextWorkerNeverShowsTheUnreadPartForAnUpcomingForm(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	// The upcoming form's only occurrence is ahead of the Reading position; a
+	// different form's sentence is already read.
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
+	store.addOccurrence(3, "hauses", map[string]string{"Number": "Sing", "Case": "Gen"})
+	store.occurrences[2].BookID = readingBook
+	store.upcomingForms = reviewContextUpcomingForms(store.progress.StudyItem,
+		domain.NewFluencyForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
+	store.unread = []domain.StudyUnreadPart{{BookID: otherBook, StartBookOffset: 100}}
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, enricher.requests, 1)
+	assert.Equal(t, "hauses", enricher.requests[0].TargetWord, "the unread sentence of the upcoming form is passed over")
+	assert.NotEqual(t, store.occurrences[1].SentenceText, enricher.requests[0].ExampleSentence, "the provider never sees the unread sentence")
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, 3, store.recorded[0].RankingStep, "the read sentence falls through to step 3")
 }
 
 func TestReviewContextWorkerTreatsAShownMetFormAsAnyOtherForm(t *testing.T) {
