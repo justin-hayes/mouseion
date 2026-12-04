@@ -37,14 +37,14 @@ a new, distinguishable analysis rather than silently altering an old one
 Text is annotated by [Stanza](https://stanfordnlp.github.io/stanza/) 1.15 into
 [Universal Dependencies](https://universaldependencies.org/) categories:
 tokenization, multi-word-token expansion where the language needs it, universal
-part-of-speech (UPOS) tags, morphological features, lemmas, and basic
-dependency relations.
+part-of-speech (UPOS) tags, morphological features, lemmas, basic dependency
+relations, and, for German, Italian and French, named entities.
 
 | Language | Pipeline | Native tag scheme |
 | --- | --- | --- |
-| German (`de`) | Stanza default package: tokenize, multi-word-token expansion, POS, lemma, dependency parse | STTS (`stts`) |
-| Italian (`it`) | Stanza default package: tokenize, multi-word-token expansion, POS, lemma, dependency parse | ISDT (`isdt`) |
-| French (`fr`) | Stanza combined package: tokenize, multi-word-token expansion, POS, lemma, dependency parse ([ADR 0102](adr/0102-french-language-support.md)) | none |
+| German (`de`) | Stanza default package: tokenize, multi-word-token expansion, POS, lemma, dependency parse, NER (`germeval2014`) | STTS (`stts`) |
+| Italian (`it`) | Stanza default package: tokenize, multi-word-token expansion, POS, lemma, dependency parse, NER (`fbk`) | ISDT (`isdt`) |
+| French (`fr`) | Stanza combined package: tokenize, multi-word-token expansion, POS, lemma, dependency parse, NER (`wikinergold_charlm`) ([ADR 0102](adr/0102-french-language-support.md)) | none |
 | Modern Greek (`el`) | Greek Dependency Treebank (GDT) models with multi-word-token expansion, and the [Greek-BERT](https://huggingface.co/nlpaueb/bert-base-greek-uncased-v1) dependency parser | GDT (`gdt`) |
 
 The Greek choice followed a survey of available Modern Greek tools
@@ -54,7 +54,10 @@ expansion matters for Greek because contractions such as *στο* and *στην*
 combine a preposition with an article (*σε* + *το*); the expanded words are
 counted separately, so neither inflates the other's frequency. German (*zum*,
 *im*), Italian (*della*, *dirglielo*) and French (*du*, *au*) Multiword tokens
-are expanded the same way.
+are expanded the same way. The analysis keeps the written token and its words,
+and when a study target is a word inside one, its sentence is anchored to the
+whole written form (*dirglielo*) while the word (*dire*) stays the target
+([ADR 0150](adr/0150-a-target-inside-a-multiword-token-anchors-to-its-written-form.md)).
 
 **Sentence boundaries and German ordinals.** German writes an ordinal as
 digits or a Roman numeral plus a period (*des 14. Jahrhunderts*, *am 3. Mai*,
@@ -92,16 +95,21 @@ and Modern Greek write ordinals without a trailing period (*XIV secolo*,
 German normalization version, so Books analysed earlier are offered an Analysis update
 ([ADR 0107](adr/0107-analysis-pipeline-identity-and-analysis-updates.md)).
 
-Named entity recognition, constituency parsing, coreference, sentiment and
-language identification are not run; [ADR 0148](adr/0148-named-entities-from-the-analysis.md)
-proposes named entities and records why the others are deferred.
+**Named entities.** Each entity is a typed span of one or more words: person,
+place, organisation or other. Modern Greek has no pinned NER package, and
+imported Ancient Greek and Latin analyses carry no entities, so for them the
+`PROPN` part of speech is the only signal. A hand-checked sample of literary
+text measured precision at 88.5% for German, 84.3% for Italian and 81.6% for
+French ([evidence](evidence/ner-probe.md),
+[ADR 0148](adr/0148-named-entities-from-the-analysis.md)). Constituency
+parsing, coreference, sentiment and language identification are not run.
 
 The full annotation is persisted: surface form, the analyzer's raw lemma, the
 canonical lemma, UPOS, the language-specific Native tag when the analysis
-records a scheme, morphological features, dependency relation and head, and
-source offsets. Everything downstream (coverage, selection, the
-concordance, sentence scoring, and learner review) reads this stored corpus
-instead of re-running the models
+records a scheme, morphological features, dependency relation and head, source
+offsets, Multiword tokens and Named entities. Everything downstream (coverage,
+Study, the concordance and sentence scoring) reads this stored corpus instead
+of re-running the models
 ([ADR 0059](adr/0059-persisted-normalized-corpus-for-concordance.md),
 [ADR 0060](adr/0060-persist-dependency-parses.md)).
 
@@ -166,32 +174,36 @@ case folding.
 immutable, so corrections are stored as an owner-scoped layer of decisions
 about individual occurrences (identified by their source span). A learner can
 assign a different lemma or exclude an occurrence; the *effective* vocabulary
-is the analysis plus these decisions. A conservative detector flags only
-occurrences whose lemma is missing from the local dictionary *and* for which
-sentence-level evidence supports a competing lemma that would affect recurring
-vocabulary. A missing dictionary entry alone never triggers a flag
-([spec](features/lemma-review-and-correction.md),
-[ADR 0081](adr/0081-learner-owned-occurrence-lemma-corrections.md)).
+is the analysis plus these decisions. Nothing flags occurrences in advance: a
+learner who meets a wrong word in Study reports it, previews and confirms the
+correction on that occurrence, and is offered the other occurrences in the
+Corpus with the same surface and source lemma. When a Book is reanalysed, a
+decision carries over to the same word (same source span, surface and source
+lemma) in the new analysis
+([spec](features/study.md),
+[ADR 0081](adr/0081-learner-owned-occurrence-lemma-corrections.md),
+[ADR 0126](adr/0126-analysis-updates-carry-decisions-onto-identical-tokens.md)).
 
 ## 4. Measuring coverage
 
 Reading research commonly places comfortable unassisted reading at roughly
 95–98% coverage of a text's running words. Mouseion reports coverage against
 the learner's own vocabulary, using an explicit and reproducible definition
-([ADR 0025](adr/0025-analysis-coverage-threshold-metrics.md)):
+([ADR 0025](adr/0025-analysis-coverage-threshold-metrics.md),
+[ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)):
 
 - An **analyzable token** is an occurrence kept by the analysis and selection
-  filters; punctuation, proper names, and stop words are excluded. The
-  denominator is the total number of analyzable tokens.
-- **Known-token coverage** is the share of analyzable tokens whose identity the
-  learner knows. Words that only appeared in generated decks are never counted
-  as known.
-- **Threshold investment** answers "how many new words to reach 95%, 97%, or
-  99%?" It orders eligible unknown identities by descending frequency in the
-  book (ties broken lexically) and takes the shortest prefix whose occurrences
-  reach the target. The comparison uses integer arithmetic, so rounding never
-  changes the answer. If a target cannot be reached, it is reported as
-  unreachable rather than approximated.
+  filters; punctuation, proper names, and stop words are excluded. Excluded
+  occurrences stay in the total, and words the learner has Discarded leave it.
+  The denominator is the total number of analyzable tokens.
+- **Mature coverage** is the share of analyzable tokens whose effective
+  vocabulary identity is Mature in Study, so confirmed Lemma corrections apply.
+  It is the only claim of knowledge: a word that merely appeared in a Study
+  batch is not counted. A lighter second figure also counts words in study.
+- A Book is placed in a **coverage band** by exact integer comparison, at least
+  99%, 97% to 99%, 95% to 97%, or below 95%, so rounding never changes the band.
+  The Book shows how many more Mature occurrences reach the next band. A Book
+  with no analyzable tokens has no comparison rather than zero coverage.
 
 A structural profile of the text (sentence count, median and 90th-percentile
 sentence length, long sentences) is reported alongside, without being combined
@@ -200,29 +212,36 @@ into a single "difficulty" score that the data can't support
 
 ## 5. Choosing vocabulary
 
-Deck candidates are **content words** (NOUN, VERB, ADJ, ADV) that recur:
+Study draws its words from the **Corpus**, the analyzed Books the learner
+has in Reading in one language, Read Books included. A word is a candidate when
+its occurrence is a **content word** (NOUN, VERB, ADJ or ADV) with a valid
+lemma, and is none of these:
 
-- at least **three** occurrences in the book, or
-- exactly **two** in the book and at least **ten** across the learner's other
-  analyzed books in the same language, so a word that is rare here but common
-  in the learner's reading still qualifies.
+- a separable-verb particle, which belongs to its verb's full lemma;
+- a function word of its language, such as French *ne* and *pas*, or an Ancient
+  Greek or Latin adverb that only structures a sentence;
+- a word inside a person entity, where the analysis records entities.
 
-Known vocabulary and the vocabulary reserved by the current reading are
-excluded. Cards are ordered by each word's first appearance in the book, so
-studying the deck follows reading order
-([ADR 0048](adr/0048-frequency-floor-deck-selection.md),
-[ADR 0085](adr/0085-reading-owned-book-vocabulary.md)). Starting a book
-freezes its eligible vocabulary as a snapshot; finishing it marks that snapshot
-as known. Generating cards never does: having been shown a card is not
-evidence of knowing the word ([ADR 0036](adr/0036-primary-goal-justified-graduation.md),
-[ADR 0078](adr/0078-book-dispositions-and-current-reading.md)).
+There is no frequency floor: a word that occurs once is a candidate. New words
+come first from the Books the learner has boosted, then by frequency across
+the whole Corpus. A Book's reading state does not order them, and starting or
+finishing a Book changes nothing in Study. Idioms found from dictionary
+evidence are Study items alongside words and do not change coverage
+([ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md),
+[ADR 0137](adr/0137-idioms-are-study-items.md),
+[ADR 0141](adr/0141-boosts-order-new-words-the-current-reading-is-a-focus.md)).
+Knowing a word means it is Mature: its review interval has reached 21 days. A
+learner can also answer Already known when Study introduces a word, which
+enters it as Mature; nothing else, finishing a Book included, marks a word as
+known, and having been shown a word is not evidence of knowing it.
 
 ## 6. Choosing example sentences
 
-Each card shows one complete sentence from the book with the target word in
-bold ([ADR 0029](adr/0029-recognition-card-sentence-presentation.md)). Choosing
-that sentence is the lexicographic problem of selecting good dictionary
-examples. Mouseion adapts the rule-based
+Each Study card shows one complete sentence from the book with the target word
+in bold ([ADR 0029](adr/0029-recognition-card-sentence-presentation.md)); a
+target inside a Multiword token bolds the whole written form, and a word inside
+a Named entity is never the target. Choosing that sentence is the
+lexicographic problem of selecting good dictionary examples. Mouseion adapts the rule-based
 [GDEX](https://github.com/zentrum-lexikographie/gdex) approach
 (Good Dictionary Examples, as implemented for German at the Zentrum für
 digitale Lexikographie der deutschen Sprache), computed over the persisted
@@ -235,22 +254,28 @@ parses ([spec](features/sentence-quality-scoring.md),
 - **Gradual criteria** rank the remainder. A sentence is penalized when the
   target sits only in a subordinate clause, when it relies on deictic words
   that need outside context (German space, time, and sentence-initial deixis),
-  or when it is dense with named entities. It is rewarded for falling in an
-  optimal length window.
+  or when it is dense with named entities, each entity span counting once. It
+  is rewarded for falling in an optimal length window.
 - The knock-out and gradual halves have equal weight, as in GDEX. Source order
-  breaks ties, so the choice is deterministic. The score and reasons are
-  recorded on the deck manifest for each card.
+  breaks ties, so the choice is deterministic.
 
 German has the language-specific resources; Italian and Greek use the generic
-rubric until their own deixis lists exist. Because scoring is derived at
-export time from stored parses, a rubric change applies to existing analyses
-without re-running NLP.
+rubric until their own deixis lists exist. Because scoring is derived from
+stored parses when Study prepares a word's material, a rubric change applies
+to existing analyses without re-running NLP. When an Analysis update changes a
+word's sentence, for example one that is now whole where it was cut, Study
+replaces the material from the same occurrence in the new analysis and keeps
+the word's progress
+([ADR 0154](adr/0154-study-material-follows-its-occurrence-across-analysis-updates.md)).
 
 ## 7. Dictionary and model evidence
 
 **Dictionary.** Glosses and morphology come from an index derived from
 [Kaikki.org](https://kaikki.org/)'s Wiktextract dumps of Wiktionary, filtered
-to German, Italian, Modern Greek, and Ancient Greek. Each entry carries senses,
+to German, Italian, French, Modern Greek, and Ancient Greek, with the
+Liddell-Scott-Jones lexicon for Ancient Greek and Lewis & Short for Latin
+compiled into the same index from operator-supplied files. Each entry carries
+senses,
 gender, article, plural, and IPA; German verbs also get principal parts
 (*geht · ging · gegangen*). Ancient Greek entries keep one row per source
 entry, and the server derives their `ancient-greek/1` key when it opens the
@@ -268,8 +293,10 @@ That makes any card's dictionary evidence traceable to a dated source
 the one example sentence, and a bounded, frozen set of Wiktionary senses with
 stable IDs. It returns a short English gloss for that use and cites the senses
 supporting it, or states that the gloss is inferred from context. Cited IDs are
-validated. If no defensible gloss is possible, the card is omitted and
-reported rather than guessed
+validated. If no defensible gloss is possible, the word gets no Study material
+rather than a guess. For Ancient Greek and Latin, the call also receives the
+passage context and must cite at least one dictionary sense
+([ADR 0138](adr/0138-study-for-source-evidence-languages.md))
 ([spec](features/contextual-gloss-preparation.md),
 [ADR 0079](adr/0079-contextual-glosses-require-llm.md)).
 
@@ -292,8 +319,8 @@ installation; book titles, full texts, and reading history do not
 
 The concordance is a keyword-in-context (KWIC) view over the persisted corpus:
 every occurrence of a lemma across the learner's current analyses in one
-language. The current reading comes first, then the other books in title
-order, and each line can be expanded to the full sentence or opened for study
+language, the Corpus. The Current reading comes first, then the other books in
+title order, and each line can be expanded to the full sentence or opened for study
 with its token and dependency evidence. It
 queries canonical lemmas and UPOS directly, so a German separable verb is
 found under *anfangen* whether it appears as *anfangen* or *fängt … an*
@@ -322,12 +349,16 @@ the configured model's output is pending ([review](reviews/english-target-alignm
   exhaustively. For example, the Greek pipeline lemmatizes *είδα* ("I saw")
   as *έδαι* rather than *βλέπω*; suppletive forms like this are hard for a
   lemmatizer to recover from the surface form.
-- Proper names are excluded by UPOS tag only. Names tagged as common nouns can
-  reach a deck.
+- Names are excluded by UPOS tag, and by Named entity where NER runs (German,
+  Italian, French; precision of 82–89% on the sample above). A name the tagger
+  calls a common noun and the model misses can reach Study, and Modern Greek
+  and the imported classical texts have no entities at all. Words inside
+  place, organisation and other entities stay vocabulary on purpose.
 - Main-text selection reads EPUB 3 landmarks only; EPUB 2 `guide` references
   are not used, so such books are analyzed whole.
 - The separable-verb evaluation is small and covers one late-18th-century
   text; precision on other registers and periods is not yet measured.
-- "Known" vocabulary is modeled, not verified: finishing a book marks its
-  snapshot as known without testing recall.
+- Knowledge is inferred from review grades. A word is Mature when its review
+  interval reaches 21 days, so coverage rests on the learner's answers in Study
+  and on any Already known answers, not on a separate test of recall.
 - GDEX resources exist for German only.

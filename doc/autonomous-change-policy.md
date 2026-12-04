@@ -27,8 +27,10 @@ The required CI checks currently are:
 
 `.github/CODEOWNERS` assigns Justin as the owner for changes that can alter
 security, data integrity, build trust, or deployment behavior. These include
-workflows, migrations, auth/security code, dependency manifests, container and
-infrastructure files, environment templates, and the ownership policy itself.
+workflows, migrations, architecture decisions and the product summary
+(`doc/adr/`, `doc/product.md`), auth/security code, dependency manifests,
+container and infrastructure files, environment templates, the agent
+instructions (`AGENTS.md`), and the ownership policy itself.
 
 A pull request touching one of those paths must remain blocked until the
 CODEOWNER review is complete. Stale approvals should be dismissed when new

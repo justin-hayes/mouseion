@@ -23,7 +23,7 @@ those counts; its accepted default exclusions and include-all control are now
 shipped. Other accepted Browse behavior remains subject to the
 shipped/target distinctions below. The
 cross-Book Concordance workbench is shipped. Occurrence
-review and correction have a separate [contract](../../features/lemma-review-and-correction.md).
+review and correction have a separate [contract](lemma-review-and-correction.md).
 Concordance results are one server-rendered native list with grouped sentence
 disclosures. The accepted [server-rendering decision](../../adr/0083-concordance-server-rendering-and-htmx-4.md)
 still governs the later replacement of the temporary handwritten request and
@@ -496,7 +496,7 @@ durable and asynchronous, with bounded submission acknowledgement.
 
 - [Information architecture](../../design/information-architecture.md) and
   [screen inventory](../../design/screen-inventory.md) (target versus shipped views).
-- [Reading workflow](../../features/reading-workflow.md), [lemma review](../../features/lemma-review-and-correction.md),
+- [Reading workflow](../../features/reading-workflow.md), [lemma review](lemma-review-and-correction.md),
   [Concordance foundation](../../features/concordance-foundation.md),
   [dependency foundation](../../features/dependency-parse-foundation.md), and
   [sentence-quality scoring](../../features/sentence-quality-scoring.md).

@@ -1,12 +1,12 @@
 # Dependency Parse Foundation
 
-Status: Implemented · Date: 2026-09-12 · Updated: 2026-09-15
+Status: Implemented · Date: 2026-09-12 · Updated: 2026-12-04
 
 ## Motivation
 
 The concordance foundation ([ADR 0059](../adr/0059-persisted-normalized-corpus-for-concordance.md),
 [concordance-foundation.md](concordance-foundation.md)) persists the normalized
-sentence/token stream at analysis time so a future concordancer can query
+sentence/token stream at analysis time so a concordancer can query
 occurrences without re-running NLP. That foundation stores no syntax: a token's
 sentence is captured, but not the role the token plays in it.
 
@@ -34,7 +34,8 @@ the separate sentence-quality (GDEX) scorer.
 - NLP pipeline: add the `depparse` processor (always on, core like `pos`/`lemma`),
   advertise it in `supported_features`, and emit `dependency` + `head` per token.
 - Boundary contract: extend proto `Token` with `dependency` and `head`;
-  `schema_version` becomes `1.1.0` (additive minor).
+  `schema_version` becomes `1.1.0` (additive minor; later additive fields
+  have taken the contract to `1.2.0`).
 - Schema: `corpus_tokens` gains `dependency text NOT NULL` and `head bigint NOT
   NULL`, plus an index on `(owner_id, language, dependency)`; this is part of the
   current-state baseline.
@@ -65,15 +66,17 @@ the separate sentence-quality (GDEX) scorer.
 - `head` is the head token's **0-based ordinal within the sentence**, matching
   the existing `token_ordinal` convention. The root token of a sentence is its
   own head (`head == its own ordinal`) with `dependency == "root"`.
-- `schema_version` bumps to `1.1.0`; field numbers remain frozen per the
+- `schema_version` bumps to `1.1.0` with these fields; field numbers remain frozen per the
   contract comment on `NormalizedCorpus`.
 
 ### NLP pipeline
 
 - The baseline processors are `tokenize,pos,lemma,depparse`, unchanged in order;
-  `depparse` requires `pos`, which is already core. Greek adds the language-
-  specific `mwt` processor as `tokenize,mwt,pos,lemma,depparse` so contracted
-  preposition/article forms can be expanded before persistence.
+  `depparse` requires `pos`, which is already core. The German, French, Italian and
+  Greek models add the `mwt` processor as
+  `tokenize,mwt,pos,lemma,depparse` so contracted preposition/article forms can
+  be expanded before persistence. German, French and Italian also run `ner`
+  (ADR 0148); Greek has no pinned NER package.
 - The producer maps Stanza's 1-based `word.head` (`0` = root) to the 0-based
   convention above. Because tokens are already flattened from
   `sentence.tokens[i].words`, head references must be mapped through a Stanza

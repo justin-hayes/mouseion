@@ -1,10 +1,11 @@
 # Learner review of analyzer lemmas
 
-Status: **Lemma review flags, Lemma suggestions, the lemma-risk assessment and the Book-scoped review page are retired (#2744); corrections start from the Wrong-word remediation screen.** · Date: 2026-11-07
+Status: **Retired at the Study cutover (ADR 0136)** · Date: 2026-11-07
 
-**Resolved:** at the Study cutover in [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md), Lemma review flags, Lemma suggestions, the lemma-risk assessment and the Book-scoped review queue are retired; a correction starts only from a Wrong-word Study report, still confirmed per occurrence, with matching occurrences offered to correct too. The sections below that describe the review page, risk flags and suggestions record the retired design.
+> **Historical archive. Retired design.** [ADR 0136](../../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) retired Lemma review flags, Lemma suggestions, the lemma-risk assessment and the Book-scoped review queue. A correction now starts only from a Wrong-word Study report, still confirmed per occurrence, with matching occurrences offered to correct too; see [Study](../../features/study.md#study-reports). This document records the retired design and is kept for provenance.
 
-The implementation lets the learner review exact observed forms in Reading,
+The paragraphs and sections below record the retired design. It let the
+learner review exact observed forms in Reading,
 correct or exclude one occurrence, and use effective vocabulary in direct
 prepared-deck projection, Book vocabulary insights, and current-reading
 snapshots. Automatic review flags come from two sources: conservative German
@@ -270,5 +271,5 @@ may need to remove it manually in Anki. Mouseion does not delete Anki notes.
 - Automatically transferring occurrence corrections to a new analysis or
   treating dictionary presence or a suggestion as proof of correctness.
 
-See [ADR 0081](../adr/0081-learner-owned-occurrence-lemma-corrections.md) for
+See [ADR 0081](../../adr/0081-learner-owned-occurrence-lemma-corrections.md) for
 the ownership and freeze-boundary decision.

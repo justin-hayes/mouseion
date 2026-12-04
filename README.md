@@ -3,25 +3,23 @@
 **A self-hosted reading environment for the languages of classical philology:
 Ancient Greek and Latin, and German, French, Italian and Modern Greek.**
 
-Mouseion connects to a personal ebook library, analyzes each book
-linguistically, tells a learner how much of its vocabulary they have retained,
-and teaches the words worth learning in Study, each in an example sentence from
-the learner's own books. It supports German, Italian, French, and Modern
-Greek, plus Ancient Greek through a curated Classical catalog; Latin is
-planned. Each language's literature is worth reading for its own sake, and
-Mouseion is not a tool for constructing scholarly editions
+Mouseion takes in a learner's own books and curated classical texts, analyzes
+each book linguistically, tells the learner how much of its vocabulary they have
+retained, and teaches the words worth learning in Study, each in an example
+sentence from the learner's own books. German, Italian, French and Modern Greek
+are analyzed by the NLP service; Ancient Greek and Latin come from the curated
+Classical catalog with their source annotation. Each language's literature is
+worth reading for its own sake, and Mouseion is not a tool for constructing
+scholarly editions
 ([ADR 0110](doc/adr/0110-philological-reading-competence-boundary.md)).
 
 The name recalls the Mouseion of Alexandria, the scholarly community that housed
 the Library.
 
-![Reading with the Current reading hero above the Started and To Read sections, listing ten German public-domain novels with their covers and each Book's coverage and reading history.](doc/images/my-books.png)
+![Reading for German, with the Current reading hero at the top and the Books grouped into Started and To Read below it, each with its cover; every To Read Book shows its Mature coverage.](doc/images/my-books.png)
 
-*Reading: the Current reading hero and the Started and To Read sections, with each Book's coverage.*
-
-![Reading on its Read section, listing two Books finished on a Device, each with its completion history.](doc/images/my-books-read.png)
-
-*Reading, Read section: Books completed on a Device or recorded as previously read.*
+*Reading: the Current reading hero, then the learner's Books by reading state,
+with each To Read Book's Mature coverage.*
 
 ## Why
 
@@ -34,60 +32,80 @@ being read.
 
 Mouseion treats each book as a small corpus. It lemmatizes and parses the text,
 measures coverage against the words the learner has retained (the Mature words
-in Study), and orders new words so that the book being read becomes readable
-first. Study then reviews each word in the book's own sentences, so studying a
-word means meeting it in the context where it will be read.
+in Study), and lets the learner Boost a book so that its most frequent new
+words come first. Study then reviews each word in the sentences of the
+learner's own books, so studying a word means meeting it in the context where
+it will be read.
 
 ## What it does
 
-1. **Calibre push.** A Calibre plugin pushes books, with their EPUB and cover,
-   from a learner's Calibre library into *Reading*. Each Calibre library has its
-   own credential.
-2. **Reading intent.** Moving a book to *To Read* acquires its EPUB and queues
-   one durable analysis.
-3. **Analysis.** Selects the book's main text, lemmatizes, tags, and parses it
+1. **Books in.** A Calibre plugin pushes books, with their EPUB and cover, from
+   a learner's Calibre library into *Reading*; each Calibre library has its own
+   revocable credential from the Devices page. The Classical catalog offers
+   Ancient Greek and Latin Works from pinned, annotated sources. A new Book
+   joins Reading as To Read and is prepared in durable background jobs, which
+   the *Activity* page shows Book by Book.
+2. **Analysis.** Selects the book's main text, lemmatizes, tags, and parses it
    with [Stanza](https://stanfordnlp.github.io/stanza/), and persists the
-   normalized sentence and token stream with dependency relations.
-4. **Evidence.** Reports coverage of running words by Mature words, and a
-   lighter figure that also counts words in study. A learner who meets a wrong
-   lemma while studying reports it and corrects it on the report's remediation
-   screen.
-5. **Concordance.** A keyword-in-context view of every occurrence of a lemma
-   across the learner's analyzed books, with full-sentence study.
-6. **Study.** Reviews vocabulary in context on a phone-first page, scheduled
+   normalized sentence and token stream with dependency relations, Multiword
+   tokens and Named entities. A classical Book keeps its source's own
+   annotation instead. Any Book's analysis can be downloaded as CoNLL-U.
+3. **Reading.** One page per study language, at `/{language}/reading`: the
+   Current reading at the top, the Books that need attention, and every other
+   Book under Preparing, Started, On hold, To Read or Read, each analysed Book
+   with its Mature coverage. The reading state is worked out from the learner's
+   Devices: a Reading Book status starts a Book, On hold puts it aside, and
+   Finished records it in the Reading history; the learner can also mark a Book
+   previously read. It never changes Study
+   ([ADR 0153](doc/adr/0153-book-reading-state-is-a-projection.md)).
+4. **Devices.** KOReader, signed in with a Device credential, sends its
+   progress sync, and the Mouseion KOReader plugin reports Book statuses, page
+   visits (Reading time), Highlights, dictionary Lookups, and the stretches of
+   text the screen showed. Mouseion places them in the Book's sentences and
+   counts the words met as Encounters. The Reading feed lets the Device sync
+   the Books in Reading.
+5. **Book detail.** Each Book's words by Study state with their Encounters, what
+   was read, Reading time, Highlights and Lookups, its analysis actions, and a
+   Boost that puts its most frequent new words first in Study.
+6. **Corpus and Concordance.** A keyword-in-context view of every occurrence of
+   a lemma across the learner's analyzed Books, with the learner's own reading
+   history for the word, and Sentence study of each occurrence's morphology,
+   dependency relations and Constructions.
+7. **Study.** Reviews vocabulary in context on a phone-first page, scheduled
    with FSRS: Today's graded reviews, optional batches of new words (each can be
-   answered *Already known*) and ungraded Fluency. New words come first from the
-   Books the learner boosts, then by frequency across the books to read. The learner's analysed books are the Corpus Study draws on.
-7. **Reading progress.** Reading state follows the learner's Device: a Reading
-   Book status starts a book, On hold moves it aside, and a Finished status
-   records it in the reading history and changes no vocabulary. The Current
-   reading is the most recently read Started book; knowledge comes only from
-   Study
+   answered *Already known*) and ungraded Fluency, in every study language.
+   New words come first from the Books the learner boosts, then by frequency
+   across the Corpus. Study is the only measure of what the learner knows
    ([ADR 0136](doc/adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)).
+   A learner who meets a wrong lemma while studying reports it and corrects it
+   on the report's remediation screen.
 
 ## Screenshots
 
 The screenshots below come from a real run of Mouseion's analysis on public-domain
 German novels, not from mock data. The novels are pinned Project Gutenberg
-editions, and every author died before 1956. The run is reproducible with
-`make screenshot-my-books`
+editions, and every author died before 1956. The run pushes them the way the
+Calibre plugin does and reports Book statuses the way the KOReader plugin does.
+It is reproducible with `make screenshot-my-books`
 ([how to regenerate](doc/development.md#regenerating-screenshots)).
 
-![Concordance of the forms of the German verb aufstehen across two analyzed books, each occurrence shown in its sentence with a link to study it.](doc/images/concordance.png)
+![The Book detail page of the Current reading, with its title, figures and a table of the Book's words by Study state.](doc/images/reading.png)
 
-*Concordance: every analyzed occurrence of a lemma's forms across the learner's books, in context.*
+*Book detail: the Current reading's figures and its words by Study state.*
 
-![Sentence study of "Vorläufig allerdings muß ich aufstehen, denn mein Zug fährt um fünf.", with a source-aligned interlinear morphology line above the sentence and the complete text alternative open, listing each analyzed word's part of speech, analyzer and effective lemma, stored morphology, and dependency relation.](doc/images/sentence-study.png)
+![Concordance of the forms of the German verb aufstehen across several analyzed Books, each occurrence shown in its sentence with a link to study it.](doc/images/concordance.png)
 
-*Sentence study: an interlinear morphology line for each word, with the complete analyzer evidence in a named disclosure.*
+*Concordance: every analyzed occurrence of a lemma's forms across the learner's
+Books, in context.*
 
-![Reading in the dark color scheme, showing the same Books, statuses and sections as the light view.](doc/images/my-books-dark.png)
+![Sentence study of a sentence containing a form of aufstehen, with the complete text alternative open, listing each analyzed word's part of speech, analyzer and effective lemma, stored morphology, and dependency relation.](doc/images/sentence-study.png)
+
+*Sentence study: each word's analysis, with the complete analyzer evidence in a
+named disclosure.*
+
+![Reading in the dark color scheme, showing the same Books and sections as the light view.](doc/images/my-books-dark.png)
 
 *Reading in the dark color scheme, from the same run.*
-
-![Reading's Read section in the dark color scheme, showing the same two Books as the light view.](doc/images/my-books-read-dark.png)
-
-*Reading's Read section in the dark color scheme, from the same run.*
 
 ## Language and text processing
 
@@ -120,6 +138,13 @@ evaluation and known limitations:
   *στο*/*στην*, and noun gender
   ([research](doc/research/modern-greek-nlp.md),
   [ADR 0073](doc/adr/0073-modern-greek-language-support.md)).
+- **Ancient Greek and Latin.** Classical Books are imported from pinned,
+  treebank-annotated sources rather than analyzed by Stanza, keeping the
+  source's native AGDT syntax, from which Sentence study names Constructions
+  such as the genitive absolute
+  ([ADR 0116](doc/adr/0116-classical-catalog.md),
+  [ADR 0122](doc/adr/0122-ancient-greek-native-agdt-syntax.md),
+  [ADR 0132](doc/adr/0132-classical-latin-from-opera-latina-adnotata.md)).
 - **Example-sentence quality.** A deterministic rubric informed by
   [GDEX](https://github.com/zentrum-lexikographie/gdex) runs over the persisted
   parses. It rejects fragments without a finite verb and subject, then ranks
@@ -132,15 +157,15 @@ evaluation and known limitations:
   [ADR 0059](doc/adr/0059-persisted-normalized-corpus-for-concordance.md),
   [ADR 0060](doc/adr/0060-persist-dependency-parses.md)).
 - **Dictionary evidence with provenance.** Glosses, gender, plurals, IPA, and
-  principal parts come from a Wiktionary-derived
-  [Kaikki](https://kaikki.org/) index. The index records its dump date,
-  extractor commit, and license. LLM glosses are grounded in that evidence and
-  the source sentence
+  principal parts come from a local dictionary index derived from
+  [Kaikki](https://kaikki.org/) Wiktionary data, with LSJ for Ancient Greek and
+  Lewis & Short for Latin. The index records its sources, pins, and licenses.
+  LLM glosses are grounded in that evidence and the source sentence
   ([spec](doc/features/dictionary-gloss-enrichment.md),
   [ADR 0079](doc/adr/0079-contextual-glosses-require-llm.md)).
 - **Learner corrections.** Corrections to analyzer lemmas are stored as an
   owner-scoped layer over the immutable analysis rather than edits to it
-  ([spec](doc/features/lemma-review-and-correction.md),
+  ([spec](doc/features/study.md),
   [ADR 0081](doc/adr/0081-learner-owned-occurrence-lemma-corrections.md)).
 
 ## Architecture
@@ -155,43 +180,56 @@ flowchart LR
     core <-->|SQL| pg[(PostgreSQL<br/>learner state, corpus, jobs)]
     river -->|gRPC / Protobuf| nlp[Python NLP service<br/>Stanza]
     calibre[Calibre plugin] -->|push EPUB| web
-    core --> dict[(Kaikki dictionary<br/>SQLite index)]
+    koreader[KOReader plugin<br/>on a Device] -->|progress, statuses,<br/>reading signals| web
+    web -->|Reading feed| koreader
+    core --> dict[(Dictionary index<br/>SQLite)]
     river -.->|optional| llm[OpenAI-compatible LLM]
 ```
 
-- **Go core** owns the product logic: domain model, persistence, vocabulary
-  selection, sentence scoring, and Study scheduling. Python is used only where the
-  NLP libraries require it
+- **Go core** owns the product logic: domain model, persistence, the reading
+  state, vocabulary selection, sentence scoring, and Study scheduling. Python
+  is used only where the NLP libraries require it
   ([ADR 0001](doc/adr/0001-go-core-python-nlp-service.md)).
 - **Python NLP service** is a long-lived Stanza producer behind a versioned
   Protobuf contract ([`proto/`](proto/),
   [ADR 0011](doc/adr/0011-grpc-go-python-transport.md)). It also decides which
   languages are available ([ADR 0023](doc/adr/0023-nlp-capabilities.md)).
 - **PostgreSQL** stores per-learner state, the normalized corpus, and the
-  [River](https://riverqueue.com/) job queue, which runs analysis, enrichment,
-  and Study material preparation without a separate broker
+  [River](https://riverqueue.com/) job queue, which runs acquisition,
+  analysis, enrichment, Study material and Fluency preparation, and the
+  placing of Device reports in the text, without a separate broker
   ([ADR 0010](doc/adr/0010-river-job-queue.md)).
 - **Web interface** is server-rendered with [templ](https://templ.guide/) and
   enhanced with [htmx](https://htmx.org/). Core workflows also work without
   JavaScript.
+- **Device protocols** take a revocable Device or Calibre library credential,
+  never the learner's password: KOReader's progress sync, the KOReader
+  plugin's own endpoints, the Calibre push, and the Reading feed, an OPDS
+  catalog the Device syncs
+  ([ADR 0143](doc/adr/0143-device-credentials-and-the-koreader-integration.md),
+  [ADR 0144](doc/adr/0144-push-from-calibre-and-serve-a-reading-feed.md)).
 
 [ARCHITECTURE.md](ARCHITECTURE.md) covers the analysis and Study pipelines,
 background jobs, the data model, and a map of the code.
 
 ## Engineering practices
 
-- **86 architecture decision records**, indexed with their current status in
+- **148 architecture decision records**, indexed with their current status in
   [`doc/product.md`](doc/product.md#architecture-decision-records). Superseded
   decisions are kept and linked to the decisions that replaced them.
 - **A domain glossary** ([`CONTEXT.md`](CONTEXT.md)) used consistently in code,
   interface, and documentation.
-- **Tests at every boundary.** Go unit tests; PostgreSQL integration tests on
-  per-test cloned databases with Testcontainers; pytest for the NLP producer;
-  and a Playwright suite over a deterministic in-memory server, run in Chromium
-  and WebKit across desktop and compact viewports in light and dark schemes.
-- **Generated code checked in CI.** Protobuf and [sqlc](https://sqlc.dev/)
-  output and the compiled stylesheet are regenerated in CI and must match the
-  committed files. Toolchains and dependencies are pinned.
+- **Tests at every boundary.** Go unit tests, run in parallel; PostgreSQL
+  integration tests on per-test cloned databases with Testcontainers; pytest
+  for the NLP producer and the Calibre plugin; busted for the KOReader plugin;
+  JavaScript unit tests; and a Playwright suite over a deterministic in-memory
+  server, run in Chromium and WebKit across desktop and compact viewports in
+  light and dark schemes.
+- **Generated code checked in CI.** templ views, Protobuf and
+  [sqlc](https://sqlc.dev/) output, and the compiled stylesheet are regenerated
+  in CI and must match the committed files. CI also fails on code no `main`
+  package reaches and runs `govulncheck`. Toolchains and dependencies are
+  pinned.
 - **Schema governance.** An immutable baseline migration, with explicit review
   for consequential schema changes
   ([ADR 0038](doc/adr/0038-schema-change-governance.md),
@@ -230,7 +268,8 @@ docker compose up -d --build
 
 Then open `http://localhost:8080`. A fresh installation creates the first
 account at sign-in. The first start downloads the Stanza models for German,
-Italian, and Greek into a Docker volume.
+Italian, Modern Greek, and French, and the Greek BERT model the Modern Greek
+parser uses, into Docker volumes.
 
 - [Operations guide](doc/operations.md): configuration, language models, the
   dictionary index, and maintenance.
@@ -244,7 +283,8 @@ Mouseion is a personal project in active use. It is built for a small,
 trusted, self-hosted deployment reachable only over a private network such as
 a Tailscale tailnet ([ADR 0009](doc/adr/0009-home-lab-auth-corpus-isolation.md)).
 It is not hardened for public internet exposure; see [SECURITY.md](SECURITY.md).
-German, Italian, French, and Modern Greek are the supported analysis languages.
+German, Italian, French, and Modern Greek are the supported analysis languages;
+Ancient Greek and Latin are read from the Classical catalog.
 This is a personal project and is not seeking outside contributions.
 
 ## Citation
@@ -265,10 +305,12 @@ terms of the [GNU Affero General Public License, version 3](LICENSE)
 requires you to offer its users the corresponding source.
 
 Bundled third-party assets keep their own licenses, recorded beside them in
-[`internal/webapp/static/vendor/`](internal/webapp/static/vendor/) (htmx under
-0BSD; Tailwind CSS and daisyUI under MIT; Literata and Commissioner under the SIL
-Open Font License). The optional dictionary index is not distributed with the
-source; when built, it is Wiktionary-derived data under CC BY-SA 4.0 / GFDL, as
+[`internal/webapp/static/vendor/`](internal/webapp/static/vendor/): htmx under
+0BSD, and Literata and Commissioner under the SIL Open Font License. The
+compiled stylesheet includes output of Tailwind CSS and daisyUI, both under MIT,
+which are used only at build time. The optional dictionary index is not
+distributed with the source; when built, it holds Wiktionary-derived data under
+CC BY-SA 4.0 / GFDL and LSJ and Lewis & Short data under CC BY-SA 4.0, as
 described in the [operations guide](doc/operations.md#dictionary-index).
 
 The language models, treebanks, dictionaries and texts a deployment provisions

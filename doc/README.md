@@ -3,7 +3,7 @@
 ## Start here
 
 1. [README](../README.md) — what Mouseion is and why it exists.
-2. [Architecture](../ARCHITECTURE.md) — processes, the analysis and deck
+2. [Architecture](../ARCHITECTURE.md) — processes, the analysis and Study
    pipelines, background jobs, the data model, and a code map, with diagrams.
 3. [Linguistic design notes](linguistics.md) — how the text is selected and
    annotated, what counts as a word, how coverage, vocabulary, and example
@@ -11,8 +11,8 @@
 4. [Product summary](product.md) — the current pipeline, stack, and the index of
    every architecture decision.
 5. [Domain glossary](../CONTEXT.md) — the vocabulary used consistently in code,
-   interface, and documentation (Book, Analysis, Lemma, Known, Reserved,
-   Concordance, and so on).
+   interface, and documentation (Book, Reading, Current reading, Device,
+   Study, Mature, Corpus, Concordance, and so on).
 
 ## Decisions worth reading first
 
@@ -39,10 +39,35 @@ ones rather than rewriting them. A short path through the most representative:
   example-sentence scoring over the persisted corpus.
 - [ADR 0081](adr/0081-learner-owned-occurrence-lemma-corrections.md) — learner
   corrections layered over immutable analyzer output.
+- [ADR 0116](adr/0116-classical-catalog.md),
+  [ADR 0122](adr/0122-ancient-greek-native-agdt-syntax.md) and
+  [ADR 0132](adr/0132-classical-latin-from-opera-latina-adnotata.md) — a
+  curated Classical catalog of Ancient Greek and Latin texts, imported with
+  their source annotation and native AGDT syntax.
 - [Basic poetry support](features/basic-poetry-support.md) and
   [ADR 0103](adr/0103-source-structure-and-poetry-evidence.md) — accepted,
-  implementation-pending source-line/role evidence, Faust I acceptance and
-  explicit adoption without rewriting frozen Reading/deck evidence.
+  implementation-pending source-line and structural-role evidence, adopted
+  explicitly without rewriting existing analysis evidence.
+
+**Study and reading**
+
+- [ADR 0136](adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) —
+  Study replaces Known vocabulary and the Prepared deck: knowing a word means it
+  is Mature in Study.
+- [ADR 0141](adr/0141-boosts-order-new-words-the-current-reading-is-a-focus.md)
+  — Boosts order new words; the Current reading no longer affects Study.
+- [ADR 0143](adr/0143-device-credentials-and-the-koreader-integration.md) and
+  [ADR 0144](adr/0144-push-from-calibre-and-serve-a-reading-feed.md) — Device
+  and Calibre library credentials, the KOReader integration, Calibre push, and
+  the Reading feed.
+- [ADR 0151](adr/0151-a-reading-position-comes-only-from-devices.md) and
+  [ADR 0152](adr/0152-read-spans-come-only-from-what-a-screen-showed.md) — a
+  Reading position comes only from Devices, and a Read span only from what a
+  screen showed.
+- [ADR 0153](adr/0153-book-reading-state-is-a-projection.md) — a Book's
+  reading state is a projection of learner assertions and Device signals.
+- [ADR 0147](adr/0147-retire-opds-catalog-connections.md) — OPDS catalog
+  connections are retired; a learner's own books arrive by Calibre push.
 
 **System architecture**
 
@@ -53,15 +78,14 @@ ones rather than rewriting them. A short path through the most representative:
   PostgreSQL with River instead of a separate broker.
 - [ADR 0023](adr/0023-nlp-capabilities.md) — the NLP service is authoritative
   for which languages and features exist.
-- [ADR 0071](adr/0071-decouple-deck-data-from-presentation.md) — a frozen deck
-  manifest that can be re-rendered without re-analysis.
 - [ADR 0070](adr/0070-migration-and-documentation-reboot.md) — consolidating
   migration history and documentation into a present-state baseline.
 
 ## Guides
 
 - [Operations guide](operations.md) — running, configuring, and maintaining an
-  installation.
+  installation, including connecting [KOReader](operations.md#koreader) and
+  [Calibre](operations.md#calibre).
 - [Development guide](development.md) — toolchain, tests, generated code, and
   conventions.
 - [Browser acceptance suite](../e2e/README.md) — the Playwright harness.
@@ -72,11 +96,11 @@ ones rather than rewriting them. A short path through the most representative:
 | --- | --- |
 | [`adr/`](adr/) | Architecture decision records, indexed in [`product.md`](product.md#architecture-decision-records). |
 | [`features/`](features/) | Feature specifications: behavior, motivation, and scope. |
-| [`design/`](design/README.md) | Design principles, design system, information architecture, and workflows. |
+| [`design/`](design/README.md) | Design principles, design system, information architecture, and workflows; [`design/redesign/`](design/redesign/README.md) holds the dated "Lesepult" redesign handoff the current interface implements. |
 | [`research/`](research/) | Source surveys, for example [Modern Greek NLP options](research/modern-greek-nlp.md). |
 | [`evidence/`](evidence/) | Reproducible measurements, for example [German separable-verb precision](evidence/german-separable-verb-precision.md). |
 | [`reviews/`](reviews/) | Quality reviews of model-assisted features. |
-| [`agents/`](agents/) | Conventions for the coding agents that implement changes; see the [autonomous change policy](autonomous-change-policy.md). |
+| [`agents/`](agents/) | Conventions for the coding agents that implement changes: the issue tracker, triage labels, domain docs, and assertion and cleanup conventions; see the [autonomous change policy](autonomous-change-policy.md). |
 | [`archive/`](archive/) | Retired feature documents and dated operational records. |
 
 [Documentation governance](documentation-governance.md) explains where each kind

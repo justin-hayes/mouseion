@@ -1,22 +1,20 @@
 # Book Covers
 
 Status: **Implemented; Catalog-entry cover retrieval retired (ADR 0147).** · Date:
-2026-09-23 · Updated: 2026-12-01
+2026-09-23 · Updated: 2026-12-04
 
-A Book's cover now comes from the Calibre push. OPDS catalog connections, the
-sync that retrieved entry covers, and the Catalog entry cover jobs are retired
-([ADR 0147](../adr/0147-retire-opds-catalog-connections.md)); the sections below
-that describe retrieving covers from a Catalog entry record the earlier design.
-A cover a Book had already selected from an entry stays in place, served as
-before, until a push replaces it (ADR 0147 decision 5).
+A Book's cover comes from the Calibre push. OPDS catalog connections, the sync
+that retrieved entry covers, and the Catalog entry cover jobs are retired
+([ADR 0147](../adr/0147-retire-opds-catalog-connections.md)). A cover a Book had
+already selected from an entry stays in place, served as before, until a push
+replaces it (ADR 0147 decision 5).
 
 ## Motivation
 
 Reading is a local bibliographic collection, but its repeated text rows make a
 large collection slower to recognize visually than the covers on a physical
-bookshelf. Catalog-supplied cover images can make browsing more immediate while
-title and author preserve trustworthy Book identity. Reading can reuse
-the same images at lower prominence without becoming a second cover browser.
+bookshelf. The cover the learner's Calibre library already holds makes browsing
+more immediate while title and author preserve trustworthy Book identity.
 
 This feature extends [Reading Collection Browsing](collection-browsing.md). Its
 persistence and source boundary were governed by
@@ -25,28 +23,27 @@ persistence and source boundary were governed by
 
 ## Goals
 
-- Make the Book cover the leading visual element in the Reading collection
-  when one is available.
-- Replace the Reading result rows with one responsive cover grid rather than a
-  learner-selectable grid/list preference.
+- Show the Book cover as the leading visual element of every Book row in
+  Reading, and on the Current reading hero and the Book detail page, when one
+  is available.
 - Keep title and author visible for every Book; a cover is never the sole
   learner-facing identifier.
-- Communicate the workflow bucket without duplicating Reading evidence or
-  current-reading state.
-- Add modest cover thumbnails to Reading while preserving semantic list order,
-  evidence, recovery, and current-reading actions.
-- Retain catalog-supplied covers locally so browsing does not depend on the
-  catalog being online.
+- Keep a cover from competing with the Book's Reading status pill, evidence or
+  actions.
+- Retain covers locally so browsing does not depend on anything outside
+  Mouseion.
 
 ## Scope
 
-The feature applies to active-language Reading results at `/{language}/reading`, current
-and the Current reading hero and To Read Book rows. Search, alphabetical
-ordering, paging, language scope, and Book identity remain unchanged.
+The feature applies to the cover thumbnail of each Book row in Reading at
+`/{language}/reading` and of each Needs-your-attention row in Activity, to the
+Current reading hero, and to the cover on the Book detail page at
+`/books/{bookID}`. Search, title ordering, language scope and Book identity are
+unchanged.
 
-Reading shows the active language's chosen Books in two tabs, **To Read** and
-**Read**. The retired needs-language strip has no replacement: a Book without a
-chosen language is not listed in Reading.
+Reading shows the active language's chosen Books in sections by Reading status
+([Reading Collection Browsing](collection-browsing.md)). A Book without a chosen
+language is not listed in Reading.
 
 ## Book cover metadata
 
@@ -104,95 +101,69 @@ before any SQL.
   add a per-Book error banner, a new primary destination, or a learner-facing
   retry action.
 
-## Reading cover grid
+## Reading rows
 
-The result collection is a native unordered list laid out with CSS Grid. It is
-not an application-style ARIA grid and does not introduce managed arrow-key
-navigation. Search and paging continue to update the same result region with a
-complete server-rendered fallback.
+Each Book in Reading is a row of a native unordered list, not a grid. A row
+presents, in order:
 
-Each Book item presents, in order:
-
-1. A consistent portrait cover frame, approximately 2:3. The complete image is
-   preserved with `object-fit: contain`; Mouseion does not crop catalog artwork
-   to fill the frame.
-2. The full title in the bibliographic reading face and the author when supplied,
-   always visible beneath the cover. Long identity text wraps rather than being
-   truncated into ambiguity.
-3. One status badge for the Book's visible bucket: **Started**, **On hold**,
-   **To Read**, or **Read**. Beneath it, a concise margin note states current
-   evidence when there is any: the latest completion on a Read Book, preparation
-   or acquisition in progress or failed (with its recovery action), or the
-   current analysis and deck state. A Book with reading history also shows its
-   completion count and latest completion. The item never ranks Books or
-   recommends a next action.
-4. One visible, labeled Reading action, **View in Reading**, on the current
-   Book and on every To Read Book. A Read Book has no visible Reading action.
+1. The cover in a consistent portrait frame (a thumbnail). The complete image is
+   preserved with `object-fit: contain`; Mouseion does not crop artwork to fill
+   the frame.
+2. The full title, linked to the Book detail page, and the author when
+   supplied, always visible beside the cover. Long identity text wraps rather
+   than being truncated into ambiguity.
+3. The Book's Status pill: its Reading status (**Started**, **On hold**, **To
+   Read** or **Read**), or its preparation state while the text is being
+   prepared. Beside it, how far the Book is read when a Device has reported a
+   Reading position.
+4. A concise margin note of current evidence when there is any: Mature and In
+   study coverage, preparation or acquisition in progress or failed (with its
+   recovery action), an Analysis update notice, and the completion count and
+   latest completion of a Book with reading history. The row never ranks Books
+   or recommends a next action.
 5. A labeled native **More actions** disclosure containing **Mark as previously
-   read** for an unstarted To Read Book and **Remove from Reading** on every
-   Book, the Current reading included. Remove ends membership without
-   changing the Book's evidence, history, or artifacts. There is no per-Book
-   metadata refresh: a catalog-linked Book follows its entry's title, author,
-   and cover at the next sync.
+   read** for a Book that can be marked and **Remove from Reading** on every
+   Book, the Current reading included. Remove ends membership without changing
+   the Book's evidence, history or artifacts.
 
-When a Reading anchor exists, the cover and title form one link to that
-anchor. Otherwise neither performs an implicit action; the explicit Reading
-control remains the only way to add membership. There is no Book detail page and
-the cover never triggers a context-dependent mutation.
-
-The grid uses a medium-density auto-fitting layout with items approximately
-10-12rem wide where space permits and two columns at ordinary compact widths.
-It reduces columns rather than introducing horizontal page scrolling. The
-25-Book page size remains unchanged until measured image and layout performance
-provides evidence for another value.
-
-## Reading thumbnails
-
-The current Book and each To Read candidate reserve one modest,
-consistently sized thumbnail column before the existing Book identity. A real
-cover uses the same complete-image fitting rule as Reading; a missing or
-unavailable image uses a subdued placeholder so titles and controls remain
-aligned across the ordered list.
-
-The thumbnail is supporting identity. Reading retains its semantic list, title,
-author, current-reading state, evidence, recovery,
-preparation, and consequential-action behavior. This feature does not simplify
-or reorder those contracts.
+The Current reading hero and the Book detail page show the same cover in a
+larger frame, with the same fitting rule. The cover is supporting identity: it
+never triggers a mutation, and the title link is the one way into the Book
+detail page.
 
 ## Cover presentation states
 
-| State | Reading presentation | Reading presentation |
-|---|---|---|
-| Valid retained cover | Complete image in the fixed-ratio frame | Complete image in the thumbnail frame |
-| No cover advertised | Title plate with **No cover available** | Subdued aligned Title plate |
-| Retrieval pending | Title plate with **Cover pending** | Subdued aligned Title plate |
-| Advertised cover unavailable with no prior valid image | Title plate with **Cover unavailable** | Subdued aligned Title plate |
-| Replacement pending | Existing validated image | Existing validated image |
-| Replacement invalid or retrieval failed | Existing validated image | Existing validated image |
+| State | Presentation (row, hero and Book detail) |
+|---|---|
+| Valid retained cover | Complete image in the fixed-ratio frame |
+| No cover | Title plate with **No cover available** |
+| Retrieval pending | Title plate with **Cover pending** |
+| Cover unavailable with no prior valid image | Title plate with **Cover unavailable** |
+| Replacement pending, invalid or failed | Existing validated image |
 
 The Title plate (ADR 0130) composes the text's own title, Greek title when it has
-one, and author on a tinted surface. It replaces the former title initial in the
-Catalog, Reading and Reading, and is the image of every Classical Reading unit,
-which has no catalog cover. It is presentation, not metadata: never stored or
-called a cover. The Catalog card shows the retained entry cover, or the Title plate while none
-is retained.
+one, and author on a tinted surface. It is the image of every Book without a
+cover, including every Classical Reading unit, which has no catalog cover. It is
+presentation, not metadata: never stored or called a cover. The Catalog's cards
+and Activity's rows for a Book without a cover draw a composed cover of the same
+kind (language, original title and author) instead.
 
-These are quiet visual metadata states, not Book status badges. Cover failures do
-not displace title, author, bucket, or the learner's current task.
+These are quiet visual metadata states, not Status pills. Cover failures do not
+displace title, author, Reading status, or the learner's current task.
 
 ## Accessibility and progressive enhancement
 
 - Real cover images use empty alternative text because the adjacent visible
   title supplies Book identity. Title plates are hidden from the accessibility
   tree; their state is not required to identify or operate the Book.
-- A linked cover and title create one focus stop whose accessible name comes
-  from the visible title. Do not create duplicate image and title links.
+- The title is the one link to the Book detail page, so a cover never adds a
+  second, duplicate link for the same Book.
 - Reading and disclosure controls retain visible text in every layout, and every
   action has an accessible name. Controls are never available only on hover,
   focus, or pointer gesture.
 - Native list, link, button, `details`, `summary`, and form behavior remains
   usable without JavaScript. Keyboard order follows document order from Book
-  identity to Reading action to secondary actions.
+  identity to status to secondary actions.
 - Focus indicators, control targets, contrast, and live-region behavior follow
   the existing WCAG 2.2 AA design-system contract.
 - Images reserve intrinsic space and load lazily when below the viewport. The
@@ -207,31 +178,21 @@ not displace title, author, bucket, or the learner's current task.
 - A saved or temporary list/grid preference.
 - Generated imitation covers presented as a cover. The Title plate is the one
   composed image; it is labelled as no cover and never retained.
-- A new Book detail page or making the cover an implicit mutation control.
-- Changing search, alphabetical ordering, active-language scope, or paging.
-- Moving Reading evidence, recovery, or current-reading controls
-  into Reading.
+- Making the cover an implicit mutation control.
+- Changing search, title ordering or active-language scope.
 - Making Catalog sync wait for optional image retrieval or treating a cover
   failure as a sync failure.
 
 ## Acceptance criteria
 
-- Catalog image links are discovered without exposing owner credentials or
-  allowing cross-origin/redirect escape, and validated images remain available
-  when the Catalog is offline or its connection is deleted.
-- Multiple Catalog aliases do not make a displayed cover change according to
-  ordinary sync order; concurrent initial success, replacement, explicit
-  absence, invalid-image, and failed-refresh cases follow the selected source
-  contract.
-- Retrieval accepts only decoded JPEG/PNG input within the 8 MiB and 40-megapixel
-  limits and stores one aspect-preserving display raster no larger than 600 by
-  900 pixels; rejected input leaves Book and sync state usable.
-- Reading renders an active-language, searchable, paged native list as a
-  responsive cover grid while retaining complete title and author identity.
-- Reading communicates the workflow bucket, not analysis evidence or current
-  reading, and offers labeled Reading, refresh, and removal paths.
-- Reading shows aligned modest thumbnails without changing its semantic list,
-  evidence, recovery, or current-reading behavior.
+- A pushed cover accepts only decoded JPEG/PNG input within the 8 MiB and
+  40-megapixel limits and is stored as one aspect-preserving display raster no
+  larger than 600 by 900 pixels; rejected input leaves the Book and the push
+  usable.
+- A validated cover stays available with no external service involved.
+- Each Reading row shows an aligned thumbnail beside its complete title and
+  author, without changing its semantic list, evidence, recovery or
+  current-reading behavior.
 - Missing, pending, unavailable, and replacement cover states remain stable,
   truthful, and usable without JavaScript.
 - Cover and placeholder semantics do not duplicate Book names for assistive

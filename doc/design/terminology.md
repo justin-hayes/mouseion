@@ -1,14 +1,15 @@
 # Terminology
 
-Status: **Canonical learner-facing design language.** Analysis terms follow the
-shipped one-current-analysis contract in
-[ADR 0040](../adr/0040-one-current-analysis-per-book.md) and the
-reading-intent trigger in
-[ADR 0049](../adr/0049-reading-intent-triggers-analysis.md). Current-reading,
-bucket, and history language follows the shipped
-[Reading workflow](../features/reading-workflow.md). Journey and Primary Goal
-terms in older ADRs are historical; they must not become active learner-facing
-navigation or plan labels.
+Status: **Canonical learner-facing design language.** It uses the glossary in
+[`CONTEXT.md`](../../CONTEXT.md) and the copy of the shipped templates; when
+they disagree, the glossary wins and the copy is a bug. Analysis terms follow
+[ADR 0040](../adr/0040-one-current-analysis-per-book.md) and
+[ADR 0049](../adr/0049-reading-intent-triggers-analysis.md); Current reading,
+bucket and history language follows the
+[Reading workflow](../features/reading-workflow.md) and
+[ADR 0153](../adr/0153-book-reading-state-is-a-projection.md). Journey and
+Primary Goal terms in older ADRs are historical; they must not become active
+learner-facing navigation or plan labels.
 
 Use these terms consistently in navigation, headings, actions, status messages,
 future feature documents, and tests. Backend names may remain in code, APIs,
@@ -19,11 +20,11 @@ language without a product reason.
 
 | Canonical term | Meaning and usage | Avoid |
 |---|---|---|
-| **Reading** | Every Book the learner has chosen, on one page per study language: the Current reading hero at the top, then Started, On hold, To Read and Read. It is a collection, not a task list or readiness ranking. A Book that needs action shows a status line. | My Books, My Library, Dashboard |
-| **To Read** | The visible bucket for a chosen Book with no Reading event, ensuring acquisition and analysis when needed. Current reading, Started, On hold and Read are derived visible buckets; each Book appears in exactly one bucket. It is in title order unless the learner chooses the optional **most readable** sort by Mature coverage. | Inbox (retired), Reading status, Journey position, Set Aside (retired), Hidden (retired) |
+| **Reading** | Every Book the learner has chosen, on one page per study language: the Current reading hero at the top, then **Needs your attention**, the Updates notice, and the sections Preparing, Started, On hold, To Read and Read. It is a collection, not a task list or readiness ranking. | My Books, My Library, Dashboard |
+| **To Read** | The visible bucket for a chosen Book with no Reading event, ensuring acquisition and analysis when needed. Started, On hold and Read are the other buckets; each Book appears in exactly one, and the Current reading is a Started Book, not a bucket. To Read is in title order unless the learner chooses the optional **most readable** sort by Mature coverage. | Inbox (retired), Reading status, Journey position, Set Aside (retired), Hidden (retired) |
 | **Reading** (earlier page) | A separate Reading page that held the Current reading was retired by ADR 0136; Reading (formerly My Books) holds what it held, and `/reading?reading={bookID}` opens that Book's detail page. "Current reading" remains the role a Book has. | Reading Journey, learning queue, plan, roadmap |
 | **Current reading** | The one Book currently being read in a study language, when one exists; the Book the learner is focused on, shown as the hero of Reading. It has no effect on Study. Finishing records history and changes no vocabulary. | Primary Goal, current project |
-| **Read next** (retired) | Retired by ADR 0153: a Book becomes Started from its Device's Reading Book status and Read from a completion, so no action makes a Book current. | Start, Switch, Choose what to read next, Where next? |
+| **Read next** (retired) | Retired by ADR 0153: a Book becomes Started from its Device's Reading Book status and Read from a completion, so no action makes a Book current; it becomes the Current reading by its Device's qualifying Reading days. | Start, Start reading, Switch, Switch current reading, Choose what to read next, Choose as Primary Goal, Where next? |
 | **Read / Read again** | Read is the visible bucket for a Book with a completion, not a stored disposition. Read again is retired by ADR 0153; a Device's Reading status starts a Read Book again without deleting prior completions. | Read as a disposition; reread replaces history |
 
 Reading intent is expressed by adding a Book (a Calibre push or Catalog
@@ -86,11 +87,11 @@ My Books** or **Add to library**.
 |---|---|---|
 | **Current analysis input** | The analyzed portion of the current extracted EPUB snapshot: its identified main text when declared EPUB structure provides one, otherwise the complete snapshot. Source revision and extracted-unit provenance remain durable internal facts. | Unscoped text, inferred content |
 | **Stale analysis** | Existing evidence belongs to an older EPUB content revision. | Current evidence, failed Journey membership |
-| **Analysis trigger** | Moving a Book to To Read submits asynchronous analysis or re-analysis as needed. | Start analysis, continue, process book |
+| **Analysis trigger** | Adding a Book (Calibre push or Catalog **Add**) submits asynchronous preparation and analysis as needed. | Start analysis, continue, process book |
 | **Analysis run** | One durable queued/running/completed/failed/cancelled analysis run. | Job in primary learner-facing copy |
 | **Current analysis evidence** | The Book's current completed evidence, owned by the Book and presented from Reading and the Book detail page. Immutable runs and exact source/revision provenance remain backend and operational audit facts. | Completed analysis #N, latest result, analysis history on the learner surface |
 | **Analysis evidence** | Current coverage and warning-only quality information used by Reading; internal thresholds and top-unknown data remain available to analysis services without a learner-facing detail page. | Dashboard metrics, difficulty score, text profile on the learner surface |
-| **View in Reading** | Leave operational status and open the Book in Reading, directly or through the run-specific compatibility redirect. | View job, view exact result |
+| **View in Reading** | The Catalog confirmation's link to the Book just added or recorded as read. Elsewhere a Book links to its **Book details**. | View job, view exact result |
 | **Not analysed yet** | Current acquired content has no completed analysis; a recovery action may accompany the note when available. | Not assessed as 0%, analysis failure |
 | **Analysis failed** / **Content unavailable** | A factual current-evidence state. Keep its adjacent recovery action when one is available, and do not expose an action whose route or preconditions are invalid. | Dead retry link, failure framing for absent evidence |
 | **Re-analysis queued** / **Re-analysis running** / **Re-analysis failed** / **Re-analysis cancelled** | A newer analysis run of the Book's unchanged revision, shown as secondary information. The **Current analysis evidence** stays in effect while its content still matches; keep **Retry analysis** adjacent to a failed or cancelled run. | Analysis failed or Analysis running for a Book whose published evidence is still current |
@@ -107,10 +108,9 @@ remain only as compatibility redirects to Reading.
 
 | Canonical term | Meaning and usage | Avoid |
 |---|---|---|
-| **Coverage band** | Classification of a To Read Book's Mature coverage. Each To Read Book shows its band in its own margin; a band provides no recommendation or predicted outcome. | Difficulty, readiness, best next book |
+| **Coverage band** | Classification of a Book's Mature coverage. A Reading row shows its coverage and the words missing to the next band ("16 more words to reach 99%"); a band provides no recommendation or predicted outcome. | Difficulty, readiness, best next book |
 | **Work position** | A constituent Book's plain bibliographic place, such as "Book 2 of 24", from the reviewed definition rather than the learner's added Books. A whole-work unit has none, and it never becomes a pointer to the next Book. | Next Book, recommended order |
 | **Move to To Read** (retired) | Retired by ADR 0153. A Book is To Read when it has no Reading event; Add restores a removed Book with the events it kept. | Add to Journey, queue, schedule |
-| **Read next** (retired) | Retired by ADR 0153: a Book becomes the Current reading by its Device's qualifying Reading days, never by a Reading action. | Start reading, Switch current reading, Choose as Primary Goal |
 | **Finish** / **End** (retired) | Retired by ADR 0153: the reading state is a projection of Device facts, so a Device's Finished Book status records the Reading completion, and a Book leaves Reading only by Remove. The former Finish action recorded a Reading completion, cleared the current role and To Read, and changed no vocabulary; End cleared the role without a completion. Neither action chooses the next Book. | Mark reading finished, Complete Goal, finish Journey, End current reading |
 | **Read again** (retired) | Retired by ADR 0153. A Device's Reading status starts a Read Book again while later completions keep their history. | Clear history, erase prior completion |
 | **Finished on &lt;Device&gt;** | The latest-completion label on a Read Book whose completion came from that Device's Finished Book status; it names the Device, or says **Finished on a Device** when the name is unavailable. It is a completion, shown with its date, and carries no claim about vocabulary. | Finished in KOReader, synced completion |
@@ -122,8 +122,8 @@ Never use coverage as a warning, readiness judgment, or literary evaluation.
 
 | Canonical term | Meaning and usage | Avoid |
 |---|---|---|
-| **Reading in progress** | The learner has recorded that they are reading the book. | Learning in progress when only reading is meant |
-| **Reading finished** | The learner has recorded finishing the book. This does not imply vocabulary knowledge. | Completed when the completed fact is unclear |
+| **Started** | A Device reported the Book as being read. It is not necessarily the Current reading. | In progress, current |
+| **Read** | A Device reported the Book finished, or the learner marked it previously read. This does not imply vocabulary knowledge. | Completed when the completed fact is unclear |
 | **Vocabulary work in progress** | Study has words in study that are not yet Mature. | Nearly mastered |
 | **Mature** | A word in study whose review interval is at least 21 days. The one claim of knowledge; coverage counts Mature words. | Known, mastered |
 | **In study** | A word Study has introduced and that is not yet Mature. | Learning, enrolled |
@@ -145,7 +145,7 @@ knowledge remain independent facts.
 
 | Term | Meaning | Avoid |
 |---|---|---|
-| **Browse** | The read-only **Words** list on a Book's detail page: owner-specific effective lemma + POS identities with current analyzed evidence in that Book, including singletons, frequency-ranked, each with its Study state (**Mature**, **In study** or **Not yet introduced**). | Book prepared-deck candidates, Known-vocabulary list, cross-Book inventory |
+| **Browse** | The **Words in this book** table on a Book's detail page: owner-specific effective lemma + POS identities with current analyzed evidence in that Book, including singletons, frequency-ranked, each with its Study state (**Mature**, **In study**, **Not yet introduced** or **Discarded**). Restoring a Discarded word is its only action. | Book prepared-deck candidates, Known-vocabulary list, cross-Book inventory |
 | **Concordance** | Occurrence exploration with both sentence/KWIC context and a focused, morphology-first sentence study view backed by analyzer-attributed evidence; effective lookup remains distinct from observed surface and analyzer-evidence lookup. | KWIC as the whole feature, global correction |
 | **Sentence study** | The focused **Study this sentence** view reached from a Concordance occurrence: the complete sentence, a source-word-aligned morphology line with a notation key, and a named complete text alternative. | Analyzer-attributed token list, dependency chart, Gloss |
 | **Multiword token** | One written token that the analysis expands into several words, such as German *zum* (*zu* + *dem*). Learners meet it as the written form with its words beneath it; it is never a word to study or count. | Contraction, fused token |
@@ -154,8 +154,9 @@ These terms follow the [current Vocabulary specification](../features/vocabulary
 Browse selection and Custom decks are retired; do not use them for new
 learner-facing copy. Exact surface/effective/analyzer lookup, scoped grammar
 exploration, KWIC context, and focused, morphology-first sentence study are
-available in Concordance. Browse never shows Known, Reserved or Unknown, and it
-edits nothing: a fix starts only from a Wrong-word Study report.
+available in Concordance. Browse never shows Known, Reserved or Unknown, and
+apart from Restore it edits nothing: a fix starts only from a Wrong-word Study
+report.
 
 Finishing a Book records durable history and nothing else. It never changes
 vocabulary, and the interface must not imply verified mastery. Earlier
@@ -166,7 +167,7 @@ Goal-specific behavior in ADR 0072 is historical.
 | Canonical term | Meaning and usage | Avoid |
 |---|---|---|
 | **Current coverage** | The share of a Book's analyzable tokens whose word is Mature, with in-study coverage as a lighter second figure, under the accepted metric contract. | Reading level |
-| **Coverage band** | A margin label on one To Read candidate, based on current token-weighted lexical coverage. It compares evidence only and does not rank or recommend candidates. | Difficulty score, readiness rank |
+| **Comprehension bar** | The one bar per Book (Current reading hero): Mature, then In study, the rest empty, with the two shares as figures and "To reach <band>%" beneath. | Progress bar, knowledge meter |
 | **Projected coverage** | Historical term for a hypothetical result after a named vocabulary transition; not presented in Reading. | Predicted outcome, recommended route |
 | **Evidence needs review** | Existing evidence is stale, questionable, or no longer safely comparable. | Low confidence as an unexplained score |
 | **Not assessed** | Mouseion has no completed comparable analysis for this book. | 0% ready |
@@ -188,15 +189,36 @@ names a current learner-facing surface. **Corpus** now also names the learner's 
 language; the internal `CorpusID` and `normalized_corpus_artifacts` are analysis
 artifacts, not that collection.
 
+## Interface and Book states
+
+| Canonical term | Meaning and usage | Avoid |
+|---|---|---|
+| **Book details** | The link from the Current reading hero to a Book's detail page (`/books/{id}`); the ready notice's link to the same page says **View**. | Open book (there is no in-app reader) |
+| **Needs your attention** | The heading on Reading and Activity for the Books whose Book state group needs action: Retry, Dead end, Stopped and Maybe stuck. The activity pill says "N books need attention". | Errors, failed jobs |
+| **Needs action** / **Preparing** | The segmented filter's choices beside **All** on Reading; Preparing is also the section for the Wait group. | Problems, processing |
+| **Updates** | Analysis updates, main-text updates and withdrawn texts, counted on their own and never needing action; reviewed with **Review updates**. | Warnings |
+| **Taking longer than usual** | A running job past its kind's threshold; it is a hint with no action of its own. | Stuck, hung |
+| **Ready to read** | A Book whose preparation finished; the ready notice says "<Title> is ready to read · View". | Done, complete |
+| **Activity** | The page of background work per Book, reached from the account menu and the activity pill. | Jobs, job queue, background tasks |
+| **Devices & sync** | The page for Devices, Calibre libraries, reported documents and setup guides, reached from the account menu. | Settings, connections |
+| **Technical details** | The disclosure that holds codes, stages and UTC times; nowhere else shows them. | Debug, advanced |
+| **End session** | The Study session's link back to the Study overview. | Quit, close |
+
+Status pill labels are one or two words. A Reading status pill names the
+bucket: **Started**, **On hold** (never "Paused"), **To Read** or **Read**. A
+Preparing Book's pill names its Wait state: **Queued**, **Analysing text** or
+**Waiting to start**. A Book that needs action leads with its group's short
+pill: **Failed**, **Taking long**, **New file**, **Blocked** or **Stopped**,
+followed by its sentence. Degraded Books (no cover, no coverage counts) get no
+pill.
+
 ## Status and feedback
 
 Use complete, factual labels where space permits:
 
 - current reading;
-- To Read and Read as mutually exclusive visible buckets;
+- Started, On hold, To Read and Read as mutually exclusive visible buckets;
 - reading history, including prior completions on current or To Read Books;
-- reading in progress;
-- reading finished;
 - vocabulary work in progress;
 - analysis stale or unavailable;
 - ready to analyze;
@@ -207,9 +229,10 @@ Use complete, factual labels where space permits:
 - not assessed;
 - cannot currently assess.
 
-Avoid ambiguous pills such as **Reading**, **Completed**, **Ready**, or **Active**
-without naming the resource or fact. Current reading and a Book's bucket are
-separate facts.
+Outside the Status pill vocabulary above, avoid ambiguous labels such as
+**Reading**, **Completed** or **Ready** without naming the resource or fact.
+Current reading and a Book's bucket are separate facts. Show local
+(Europe/Berlin) dates and times; UTC belongs only in Technical details.
 
 Use **error** for a failed request or operation, **warning** for risk or degraded
 quality that does not block all progress, **notice** for neutral contextual

@@ -9,10 +9,14 @@ From the repository root, run `make browser-smoke`. The command installs the
 pinned Node dependency from `package-lock.json` when needed, installs Chromium
 and WebKit, and starts the fixture server through Playwright. Chromium continues
 to run the complete existing suite on desktop and compact viewports in light
-and dark colour schemes. WebKit runs only `tests/webkit-native.spec.ts` in the
-same four viewport/appearance combinations, so the complete workflow suite is
-not multiplied by a second engine. Run only that focused matrix with
-`make browser-smoke-webkit` (or `cd e2e && npm run smoke:webkit`).
+and dark colour schemes. WebKit runs only the specs named in `webkitSpecs` in
+`playwright.config.ts` (`webkit-native`, `analysis-evidence`,
+`analysis-evidence-current-reading`, `reading-book-states` and `shell-mobile`)
+in the same four viewport/appearance combinations, so the complete workflow
+suite is not multiplied by a second engine. Its projects request reduced motion,
+because the fixture always has a Book in preparation and the header's running
+pill would otherwise repaint every frame into the traces. Run only that focused
+matrix with `make browser-smoke-webkit` (or `cd e2e && npm run smoke:webkit`).
 
 The Playwright projects own the desktop/compact × light/dark matrix. An
 ordinary test reads its project's viewport (`page.viewportSize()`) and colour
@@ -111,17 +115,19 @@ Screenshots, video, traces, and the HTML report are retained for failures only.
 `@playwright/test` is updated through ordinary dependency changes with the
 lockfile committed. This suite complements, and does not replace, Go tests.
 
-Reading acceptance includes My Books catalog arrivals and bucket state,
-current-reading confirmation and stale-write fields, coverage-band selection,
-focus restoration, reduced-motion preference, completion history, and the
-retired-route refusals. The Classical catalog fixture journey adds a whole Work from the
-built-in catalog, checks its grouped My Books row and numbered Book strip, moves
-the Work to To Read, and opens a prepared constituent Book from Reading's
-grouped band rows. Read-only assertions run
-across desktop/compact and light/dark projects, as do the stateful
-finish/history/reread flows, which each receive a fresh file-scoped fixture.
-Migration tests separately assert retained active snapshot contents,
-completion provenance, and prepared-deck provenance.
+Reading acceptance includes the Reading page's Current reading hero and its
+sections (Preparing, Started, On hold, To Read, Read), Book states and their
+recovery actions, the Device-supplied position on the Book detail page (there is
+no position form), Device completion and Previously read history, focus
+restoration, reduced-motion preference, and the retired-route refusals.
+Activity, Devices & sync, and Study each have their own specs. The Classical
+catalog fixture journey adds a whole Work from the built-in catalog, checks its
+grouped Reading row and numbered Book strip, moves the Work to To Read, and
+opens a prepared constituent Book from Reading's grouped rows. Read-only
+assertions run across desktop/compact and light/dark projects, as do the
+stateful finish/history/reread flows, which each receive a fresh file-scoped
+fixture. Migration tests separately assert retained active snapshot contents
+and completion provenance.
 
 ## Browser rendering and contrast checks
 
@@ -164,13 +170,15 @@ Committed baselines belong under `e2e/tests/**/__snapshots__/`. Failed runs
 retain reviewable output in `playwright-report/` and `test-results/`; traces,
 screenshots, and videos are retained there according to the Playwright config.
 
-## Documentation screenshots of My Books, Reading, Concordance, and Study
+## Documentation screenshots of Reading, Concordance, and Study
 
 `make screenshot-my-books` builds the documentation screenshots
-`doc/images/my-books.png`, `doc/images/my-books-dark.png` (the To Read tab),
-`doc/images/my-books-read.png`, `doc/images/my-books-read-dark.png` (the Read
-tab), `doc/images/reading.png`, `doc/images/concordance.png`, and
-`doc/images/sentence-study.png` on an isolated Compose stack. It is separate from
+`doc/images/my-books.png`, `doc/images/my-books-dark.png` (the Reading page
+from the top), `doc/images/my-books-read.png`,
+`doc/images/my-books-read-dark.png` (its Read section),
+`doc/images/reading.png` (the Current reading's Book detail page),
+`doc/images/concordance.png`, and `doc/images/sentence-study.png` on an isolated
+Compose stack. It is separate from
 `make browser-smoke` and CI. Nothing is written unless every assertion passes.
 The procedure, durations, and clean-up are in the
 [development guide](../doc/development.md#regenerating-screenshots).
@@ -178,29 +186,26 @@ The procedure, durations, and clean-up are in the
 - The learner workflow adds a Calibre library and a KOReader Device on Devices,
   then pushes every scenario Book from the library, as the Calibre plugin does
   (`POST /calibre/v1/books` with the EPUB and cover). It waits for each
-  analyzed Book through Reading, reads each Book's linked Document digest from
-  its detail page, and seeds the reading facts as the Device plugin does: a
+  analyzed Book through Reading, computes each Book's Document digest from its
+  EPUB as the KOReader plugin does (the first Device report links it), and seeds the reading facts as the Device plugin does: a
   Finished Book status for every Book the manifest leaves Read, then a Reading
   Book status and a ten-minute Page visit for the `current` Book so it becomes
-  the Current reading. It then asserts the `current` Book's title and a non-empty
-  Book vocabulary table before capturing Reading. My Books is then captured in
-  the light and dark color schemes, once for the To Read section (with the
-  Current reading) and once for Read, and each capture asserts every Book's
-  bucket first.
+  the Current reading. It then asserts the `current` Book's title, a non-empty
+  Book vocabulary table, and the linked Document digest on its Book detail page
+  before capturing it. Reading is then captured in the light and dark color
+  schemes, once from the top (with the Current reading) and once for the Read
+  section, which must list exactly the Books the manifest leaves Read, and each
+  capture asserts every Book's bucket first.
 - The Concordance lookup types the lemma configured in the `concordance` block of
   `screenshot/manifest.json` into the Concordance form. The capture fails unless
   the analyzed corpus yields at least `minimumOccurrences` lines from at least
   `minimumBooks` Books. The sentence Study opens the first result, within the
   first page, whose identified token has the configured part of speech, and
   checks its lemma and dependency evidence.
-- The run fails unless the `current` Book's measured Known coverage is within
-  82–88%. Finishing every baseline Book covers about 84.5% of its running content
-  words (the books and the Stanza analysis are pinned, so this is deterministic):
-  Known identities from Reading completion are exact (canonical lemma plus
-  analyzed part of speech), unlike the retired lemma-wide import, so the band was
-  retuned from the import's 94–98%. The finished readings and the measured
-  coverage are printed. No lemma file is uploaded and no Known-vocabulary row is
-  written directly: finishing a reading is the only source of Known vocabulary.
+- The run fails unless the `current` Book's Mature coverage, shown on its To
+  Read row before it is started, is exactly 0%: finishing Books changes no
+  vocabulary (ADR 0136) and the scenario studies nothing. The finished readings
+  and the measured coverage are printed.
 - Each wait is bounded and names the Book or step that stalled. Analysis of the
   full set is bounded at 30 minutes; the Playwright test budget is 75 minutes.
 - Source books are pinned Project Gutenberg editions in

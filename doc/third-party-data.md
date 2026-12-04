@@ -23,14 +23,16 @@ This is a product record, not legal advice.
   self-hosted, non-commercial purposes. Mouseion offers no configuration free of
   NC resources. A commercial deployer must replace them, starting from this
   register.
-- **Exported decks** carry Analysis-resource output (the `Lemma` and `POS`
-  fields) and Source content under the attribution notices named below. A deck
-  analysed by the NLP service also carries a generic notice that its annotations
-  come from deployer-provisioned models with their own terms. An imported
-  Ancient Greek deck carries `AncientGreekSourceNotice` instead.
+- **Study and the CoNLL-U download carry the layers.** A Study card shows
+  Analysis-resource output (lemma, part of speech) and Source content, with the
+  source notices of a source-evidence language (`cardpolicy.LatinSourceNotice`,
+  the dictionary and passage notices named below) on the Study page. A Book's
+  CoNLL-U export carries an imported source's notice in its header. The
+  Wiktionary notice `dictionary.AttributionNotice` is defined, but no surface
+  shows it today.
 - **Adding a third-party layer adds a row here in the same change.** Classify it
   first. Source content must permit redistribution and be no more restrictive
-  than share-alike. When it reaches decks, it also needs a deck notice.
+  than share-alike. When it reaches the learner, it also needs a notice.
   Reviewers check this register; no CI check enforces it.
 
 ## Columns
@@ -42,8 +44,9 @@ This is a product record, not legal advice.
   When a layer's only terms are research or academic use, it counts as unclear.
 - **Delivery**: image, deploy time (`nlp-init` running
   `python -m mouseion_nlp.provision`), operator-built, or operator-supplied.
-- **Reaches a deck**: whether the layer's expression, or only output derived
-  from it, is copied into an exported deck.
+- **Reaches the learner**: whether the layer's expression, or only output
+  derived from it, is shown on a Study card, in Sentence study or in a
+  download.
 - **Flag**: **NC** when an NC term applies to the layer. **Unverified** when its
   terms or lineage could not be confirmed from a primary source.
 
@@ -59,9 +62,9 @@ models are those of the 1.15.0 deployment.
 
 ## Analysis resources
 
-| Layer | Kind | Terms | Restriction | Delivery | Reaches a deck | Flag |
+| Layer | Kind | Terms | Restriction | Delivery | Reaches the learner | Flag |
 |---|---|---|---|---|---|---|
-| Stanza trained models for `de`, `it`, `el` and `fr` (HF `stanfordnlp/stanza-{de,it,el,fr}` at the commits in `STANZA_MODEL_REVISIONS`; `fr` at `caeb7742`) | Analysis resource | Each model card declares `apache-2.0`. Stanza's performance page (unpinned) says "License information for models built from the UD data is unclear" and offers the packs under the Open Data Commons Attribution License v1.0 to the extent Stanford holds rights. The training data rows below apply too. | unclear | Deploy time (`stanza-data` volume) | Output only (`Lemma`, `POS`), with the generic annotations notice | **NC** (through conll17 and the treebanks below) |
+| Stanza trained models for `de`, `it`, `el` and `fr` (HF `stanfordnlp/stanza-{de,it,el,fr}` at the commits in `STANZA_MODEL_REVISIONS`; `fr` at `caeb7742`) | Analysis resource | Each model card declares `apache-2.0`. Stanza's performance page (unpinned) says "License information for models built from the UD data is unclear" and offers the packs under the Open Data Commons Attribution License v1.0 to the extent Stanford holds rights. The training data rows below apply too. | unclear | Deploy time (`stanza-data` volume) | Output only (lemma, part of speech) | **NC** (through conll17 and the treebanks below) |
 | conll17 word embeddings (`pretrain/conll17.pt` for `de`, `it`, `el`, `fr`) | Analysis resource | LINDAT `11234/1-1989`: "the CC BY-SA-NC 4.0 license applies to the automatically generated annotations and word embeddings, not to the underlying data, which may have different license and impose additional restrictions." The record's file is CC BY-NC-SA 4.0. | NC | Deploy time, inside the Stanza download | Output only | **NC**; underlying text **unverified** |
 | Stanza `newswiki` character models (`de` `pos`, `depparse` and `ner`; `fr`) | Analysis resource | No licence statement found; training corpus unidentified (`stanza@v1.15.0`, `default_packages.py`). | unclear | Deploy time | Output only | **Unverified** |
 | fastText Wiki word vectors (`de/pretrain/fasttextwiki.pt`, used by the German NER package) | Analysis resource | fastText's Wiki word vectors page: "The word vectors are distributed under the Creative Commons Attribution-Share-Alike License 3.0." The underlying Wikipedia text is CC BY-SA 4.0 or GFDL under the Wikimedia Terms of Use §7. | share-alike | Deploy time, inside the Stanza download | Output only | — |
@@ -76,13 +79,13 @@ models are those of the 1.15.0 deployment.
 | GermEval 2014 NER data, trains the German `germeval2014` NER package | Analysis resource | The GermEval 2014 shared-task data page: "This data set is distributed under the CC-BY license https://creativecommons.org/licenses/by/4.0/" (read 2026-12-01). | attribution | Inside the `de` NER weights | Output only | — |
 | KIND (Kessler Italian Named-entities Dataset), trains the Italian `fbk` NER package | Analysis resource | Stanza's NER Models page: "The Italian FBK dataset was licensed to us from FBK." The public KIND release (Paccosi and Palmero Aprosio, LREC 2022) adds: "The NER annotations in (i), (ii), and (iii) are released under the Attribution-NonCommercial 4.0 International (CC BY-NC 4.0) license. Annotation from Alcide De Gasperi's writings are released under the Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) license." Stanza trained on a combined `.tsv` sent by FBK before the public release. | NC | Inside the `it` NER weights | Output only | **NC** |
 | WikiNER-fr-gold, trains the French `wikinergold` NER package | Analysis resource | The `danrun/WikiNER-fr-gold` dataset card: `license: cc-by-4.0`. It is a manual revision of 20% of the French WikiNER, whose Figshare record `10.6084/m9.figshare.5462500.v1` also states CC BY 4.0. The underlying Wikipedia text is CC BY-SA 4.0 or GFDL under the Wikimedia Terms of Use §7. | attribution | Inside the `fr` NER weights | Output only | — |
-| GreekBERT (`nlpaueb/bert-base-greek-uncased-v1` at `ec2b8f88`), used by the `el` dependency parser | Analysis resource | The HF card has no licence field. `nlpaueb/greek-bert` `LICENSE.md` is MIT, "Copyright (c) 2020 NLP AUEB Group" (read on `master` at `2f0d84b6`, not a tag). | attribution | Deploy time (`huggingface-data` volume) | No: it shapes dependency parses, not card fields | Training corpora **unverified** |
-| OGA `oga_src` v0.2.0 annotations (Zenodo `10.5281/zenodo.15199546`): lemmas, parts of speech, morphology and syntax | Analysis resource | Zenodo record: `cc-by-sa-4.0`. The GitHub repository has no `LICENSE` file. The annotations are output of a parser trained on the AGDT (version unstated), the Gorman Trees and the Pedalion Trees (MIT). The AGDT repository states CC BY-SA 3.0 US but CC BY-NC-SA 2.5 for the AGDT 1.7 texts it includes; the Gorman README states CC BY-NC-SA 4.0 but its licence file is CC BY-SA 4.0. Neither conflict is resolved ([#2306](https://github.com/justin-hayes/mouseion/issues/2306), [lineage research](research/oga-src-agdt-lineage.md)). | unclear | Layer pinned in `internal/classical/layers.json`; the release ships no annotations, and the bytes are fetched lazily when a learner prepares a Book | Output only (`Lemma`, `POS`, AGDT postag), with `AncientGreekSourceNotice`. Relations and heads are shown in Sentence study. The AGDT postag is shown as the Native tag in Sentence study. Constructions derived from them are shown in Sentence study and Concordance. | AGDT lineage **unverified** |
-| Opera Latina Adnotata (OLA) v0.2.0 annotations (Zenodo `10.5281/zenodo.15183688`, `opera_latina_adnotata_v0.2.0.zip`, 3,857,914,226 bytes): LatinPipe lemmas, parts of speech, morphology and AGDT syntax | Analysis resource | Zenodo record: `cc-by-sa-4.0`. The annotations come from LatinPipe, and the model's training lineage through LDT is unverified, as with OGA ([ADR 0132](adr/0132-classical-latin-from-opera-latina-adnotata.md)). | unclear | Layer `ola-v0.2.0` pinned in `internal/classical/layers.json` (archive-range: `layers.json` records the archive's URL, size and Zenodo record, and each Work's CoNLL-U and PAULA member size and SHA-256; a Work's manifest entry adds each member's offset, compressed size and CRC-32 once the Work is admitted). The release ships no annotations; the members are fetched with HTTP Range requests when a learner prepares a Book | Output only (`Lemma`, `POS`, rebuilt AGDT postag), with `cardpolicy.LatinSourceNotice`. The rebuilt postag is shown as the Native tag in Sentence study. | LDT lineage **unverified** |
+| GreekBERT (`nlpaueb/bert-base-greek-uncased-v1` at `ec2b8f88`), used by the `el` dependency parser | Analysis resource | The HF card has no licence field. `nlpaueb/greek-bert` `LICENSE.md` is MIT, "Copyright (c) 2020 NLP AUEB Group" (read on `master` at `2f0d84b6`, not a tag). | attribution | Deploy time (`huggingface-data` volume) | No: it shapes dependency parses, not the lemma or part of speech | Training corpora **unverified** |
+| OGA `oga_src` v0.2.0 annotations (Zenodo `10.5281/zenodo.15199546`): lemmas, parts of speech, morphology and syntax | Analysis resource | Zenodo record: `cc-by-sa-4.0`. The GitHub repository has no `LICENSE` file. The annotations are output of a parser trained on the AGDT (version unstated), the Gorman Trees and the Pedalion Trees (MIT). The AGDT repository states CC BY-SA 3.0 US but CC BY-NC-SA 2.5 for the AGDT 1.7 texts it includes; the Gorman README states CC BY-NC-SA 4.0 but its licence file is CC BY-SA 4.0. Neither conflict is resolved ([#2306](https://github.com/justin-hayes/mouseion/issues/2306), [lineage research](research/oga-src-agdt-lineage.md)). | unclear | Layer pinned in `internal/classical/layers.json`; the release ships no annotations, and the bytes are fetched lazily when a learner prepares a Book | Output only (lemma, part of speech, AGDT postag), with `AncientGreekSourceNotice`. Relations and heads are shown in Sentence study. The AGDT postag is shown as the Native tag in Sentence study. Constructions derived from them are shown in Sentence study and Concordance. | AGDT lineage **unverified** |
+| Opera Latina Adnotata (OLA) v0.2.0 annotations (Zenodo `10.5281/zenodo.15183688`, `opera_latina_adnotata_v0.2.0.zip`, 3,857,914,226 bytes): LatinPipe lemmas, parts of speech, morphology and AGDT syntax | Analysis resource | Zenodo record: `cc-by-sa-4.0`. The annotations come from LatinPipe, and the model's training lineage through LDT is unverified, as with OGA ([ADR 0132](adr/0132-classical-latin-from-opera-latina-adnotata.md)). | unclear | Layer `ola-v0.2.0` pinned in `internal/classical/layers.json` (archive-range: `layers.json` records the archive's URL, size and Zenodo record, and each Work's CoNLL-U and PAULA member size and SHA-256; a Work's manifest entry adds each member's offset, compressed size and CRC-32 once the Work is admitted). The release ships no annotations; the members are fetched with HTTP Range requests when a learner prepares a Book | Output only (lemma, part of speech, rebuilt AGDT postag), with `cardpolicy.LatinSourceNotice`. The rebuilt postag is shown as the Native tag in Sentence study. | LDT lineage **unverified** |
 
 ## Source content
 
-| Layer | Kind | Terms | Restriction | Delivery | Reaches a deck | Flag |
+| Layer | Kind | Terms | Restriction | Delivery | Reaches the learner | Flag |
 |---|---|---|---|---|---|---|
 | Wiktionary entries, extracted by Wiktextract and published by Kaikki.org, for `de`, `it`, `el`, `fr` and `grc`: definitions, glosses and morphology (article, gender, plural, IPA, principal parts) | Source content | Wiktionary text: CC BY-SA 4.0 or GFDL under the Wikimedia Terms of Use §7. Wiktextract code: MIT (`05f0d933`). Kaikki publishes no resource-specific statement for the raw dump. The index metadata records the dump date, Wiktextract commit and source digest. | share-alike | Operator-built (`make dictionary-index`), mounted read-only | **Yes**, with `dictionary.AttributionNotice` | — |
 | LSJ, Liddell-Scott-Jones *A Greek-English Lexicon* (`PerseusDL/lexica@56061ca1`) | Source content | README: "licensed under a Creative Commons Attribution-ShareAlike 4.0 International License". | share-alike | Operator-supplied directory (`DICTIONARY_LSJ_DIR`), compiled into the dictionary index | **Yes**, with `dictionary.AncientGreekLSJNotice` and the pin | — |
@@ -123,7 +126,7 @@ No Source content layer in use is NC, research-only, unlicensed or unclear.
   include Go modules, Python packages (Stanza's code is Apache-2.0), and the
   htmx, Tailwind CSS, daisyUI, Literata and Commissioner assets recorded under
   [`internal/webapp/static/vendor/`](../internal/webapp/static/vendor/). None of
-  them reaches a deck.
+  them is an Analysis resource or Source content.
 - **Mouseion's own data**, such as the German spelling table
   `internal/canonicalization/german_post1996.json`
   ([ADR 0065](adr/0065-german-pre-1996-sharp-s-canonicalization.md)), is part

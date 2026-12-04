@@ -1,6 +1,6 @@
 # Language Mode
 
-Status: Implemented · Date: 2026-09-07 · Updated: 2026-11-25
+Status: Implemented · Date: 2026-09-07 · Updated: 2026-12-04
 
 Current Reading behavior is defined by the shipped
 [Reading workflow](reading-workflow.md). Earlier Journey and Primary Goal
@@ -21,7 +21,7 @@ naming its study language — aligns the surfaces with the artifacts.
 Make the study language part of the address of every per-language page
 (`/de/reading`, `/grc/study`): a shell-level switcher that navigates between
 languages; per-language Reading browse and search; per-language current reading
-and Vocabulary. Remove the "All languages" default and
+and Corpus. Remove the "All languages" default and
 per-screen language pickers. Books without a chosen language are not listed in
 Reading; their Catalog entries remain available for a later Add after the
 language is fixed.
@@ -29,7 +29,7 @@ language is fixed.
 ## Scope
 
 This feature defines the learner-facing behaviour of the URL-carried study
-language across the shell, Reading, Study, Vocabulary, and compatibility
+language across the shell, Reading, Study, Corpus, and compatibility
 bookmarks. It implements
 [ADR 0131](../adr/0131-the-url-carries-the-study-language.md), which supersedes
 the stored mode of [ADR 0050](../adr/0050-active-study-language.md), and
@@ -43,10 +43,11 @@ Learner-facing labels use **Language** and the language's own name, never
 
 - On every per-language page the authenticated shell carries a native
   `<select>` for the page's language, labelled for accessibility, adjacent to the
-  four destinations. Job status, the Catalog, and Book-addressed pages have no
-  language and no switcher.
-- Options are the learner's study languages, plus any known-vocabulary-only
-  language marked "no books". A newly arrived study language is marked "new".
+  four destinations (Reading, Study, Corpus and Catalog). Activity, Devices, the
+  Catalog, and Book-addressed pages have no language and no switcher.
+- Options are the learner's study languages, plus any language with Study
+  progress but no Books, marked "no books". A newly arrived study language is
+  marked "new".
 - The switcher is hidden until at least one such language exists.
 - Changing the selection is a plain GET navigation to the landing page of the
   same kind of page in the new language, with language-specific state (query,
@@ -69,26 +70,23 @@ Learner-facing labels use **Language** and the language's own name, never
 - Browse, paging, and search are scoped to the active language. The "All
   languages" pill and per-row language tags are removed; a section heading names
   the language.
-- The shipped Reading cover grid communicates the bucket but not per-Book
-  evidence or current-reading state. Book evidence is on the Book detail page
-  and in each entry's status line. The retired Language view panel does not render.
+- Reading is the Current reading hero, a "Needs your attention" block and the
+  language's Books grouped by state; each entry shows its status, its Reading
+  position and its coverage or evidence. The retired Language view panel does
+  not render.
 - A Book without a chosen language is not listed in Reading, but one with
   reading history keeps its membership and is reported by the backfill (see
   [Collection Browsing](collection-browsing.md#upgrading-existing-accounts)).
   Its Catalog entry stays browsable, so fixing the language and adding it later
-  gives it a study language. The retired needs-language strip and
-  `/library?needs-language` are gone: the route returns 404.
-- Moving a Book to To Read targets that Book's language —
-  which equals the active language by construction.
+  gives it a study language. The retired needs-language strip is gone; an old
+  `?needs-language` address opens Reading and the parameter is ignored.
 
 ### Study (`/{language}/study`)
 
-- Shows the active language's Today, New-word batches and Fluency.
+- Shows the active language's Today, New-word batches and Fluency. The address
+  without a language, `/study`, is the Study overview of every study language.
 - Current reading is independent per language and is pinned on that language's Reading; completion in one language does
   not affect current reading or history in another.
-- The retired working-desk addresses (`/reading?reading={bookID}` and the like)
-  redirect to a Book's detail page when they name a Book, and to Reading
-  otherwise; the former `/library` addresses redirect to Reading.
 
 ### Corpus (`/{language}/corpus`)
 
@@ -110,10 +108,11 @@ Learner-facing labels use **Language** and the language's own name, never
   restored; a stale origin is refused with an explanation and mutates nothing.
 - Language wins over stale commitment, evidence, or return restoration. References
   stay owner/language validated and grant no authorization.
-- A catalog correction that makes a Current reading's Book language incompatible
-  ends that reading with an explanation: no completion is recorded and history is
-  preserved; the old language promotes another qualifying Started Book when it
-  has one. Missing or stale analysis alone never ends a commitment.
+- A Book's Reading state is a projection (ADR 0153), so a Book whose language
+  changes appears under its new language's Reading and no completion is
+  recorded; the old language's Current reading is its Started Book with the most
+  recent qualifying Reading day, or none. Missing or stale analysis alone never
+  changes a Book's state.
 - Native cached Back may show stale content without a request; safety is enforced
   on every subsequent request. No polling or Back interception is required.
 
@@ -139,7 +138,7 @@ Learner-facing labels use **Language** and the language's own name, never
 
 ## Acceptance criteria
 
-- The active language persists across requests and restores after sign-in.
+- The Last study language persists across requests and restores after sign-in.
 - Every language-scoped surface reflects the active language without a per-page
   picker.
 - Browse and search never return Books outside the active language.

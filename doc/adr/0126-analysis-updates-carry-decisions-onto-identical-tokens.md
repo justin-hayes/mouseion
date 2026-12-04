@@ -109,5 +109,5 @@ confirmation copy would overstate what is kept.
 - [ADR 0116](0116-classical-catalog.md): Classical Analysis updates.
 - [ADR 0122](0122-ancient-greek-native-agdt-syntax.md): the interpretation
   version that motivated the change, and its span constraint.
-- [Learner review of analyzer lemmas](../features/lemma-review-and-correction.md):
+- [Learner review of analyzer lemmas](../archive/features/lemma-review-and-correction.md):
   how decisions are made.

@@ -1,6 +1,6 @@
 # Study
 
-Status: **Accepted; implemented, and the only vocabulary workflow since the Study cutover (ADR 0136)** · Date: 2026-11-25 · Decisions:
+Status: **Accepted; implemented, and the only vocabulary workflow since the Study cutover (ADR 0136)** · Date: 2026-11-25 · Updated: 2026-12-04 · Decisions:
 [ADR 0134](../adr/0134-study-in-mouseion-vocabulary-review.md),
 [ADR 0135](../adr/0135-study-reports.md), [ADR 0133](../adr/0133-per-language-card-policy.md),
 [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)
@@ -34,8 +34,10 @@ vocabulary from their reading, on their phone, as material becomes ready.
 
 Study is a phone-first page for each study language, at `/{language}/study`
 (`/study` is the overview of every language, below), laid out
-for a compact screen with large tap targets so it can be used one-handed. It
-is used online only, over the tailnet like the rest of Mouseion. It is one
+for a compact screen with large tap targets so it can be used one-handed. Today's
+cards open in a focus layout: the main navigation gives way to a header with
+**End session** (back to the overview) and the batch's progress, so one card is
+on screen at a time. It is used online only, over the tailnet like the rest of Mouseion. It is one
 continuous stream of words from the learner's analysed library, on one card
 surface, in three phases each Study day:
 
@@ -50,8 +52,8 @@ introduced. The pilot runs for about eight weeks on German.
 
 ## The Study overview
 
-`/study` lists every study language the learner has, in language-name order for
-now, each a card with a **Continue** link to that language's Today at `/{language}/study`. A card shows the
+`/study` lists every study language the learner has, in the learner's Study
+priority order, each a card with a **Continue** link to that language's Today at `/{language}/study`. A card shows the
 reviews still due today in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows, leaving out Paused languages), or **Done** when none are. A language Study does
 not serve yet comes last, after the Paused group, with no count and no link, marked "Study not
@@ -157,7 +159,9 @@ them. The hour is a pilot constant, not a learner setting.
   It is display only and changes nothing in scheduling, ordering or grading; the
   counting rules are the [Encounters](devices.md#encounters) rules.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
-  back later the same day.
+  back later the same day. When Study introduces a word, a third answer,
+  **Already known**, sits beside them (see the cutover below); it is not a
+  grade.
 - Intervals come from FSRS, aiming at 90% recall, slightly randomised so that
   words introduced together do not stay bunched. Again maps to FSRS Again and
   Got it to Good. There is no Hard or Easy grade.
@@ -314,6 +318,34 @@ word.
   and cited senses become its Learned meaning. With the switch off it keeps its
   material as it is, and an Idiom not yet introduced is prepared again like a
   new word only while the switch is on.
+
+### Idiom detection
+
+Idiom candidates are matched deterministically in a sentence, by the matcher of
+[ADR 0114](../adr/0114-idiom-cards-from-dictionary-evidence.md) as carried into
+Study by [ADR 0137](../adr/0137-idioms-are-study-items.md):
+
+- An **idiom** is a multi-word lexeme with its own entry in the dictionary
+  index or in Mouseion's reviewed idiom list for the language. Figurative
+  idioms and fixed compounds (*macchina da scrivere*, "typewriter") both
+  count, and transparent compounds such as *sistema solare* stay idioms.
+- A candidate entry has two to four words. Entries whose senses are all
+  inflected-form or alternative-form references, Wiktionary proper-name
+  entries, and entries whose only sense is Wiktionary's literal-use marker are
+  excluded; beside a real sense, the marker stays as evidence of literal use.
+- The **reviewed idiom list** is Mouseion-owned data per language, kept like
+  the reviewed separable-verb pairs. Each row gives a headword and its words.
+  It supplements Wiktionary, mainly for Modern Greek, and starts empty for
+  Italian and German.
+- A candidate is a match of an entry in one sentence: every word of the
+  headword matches a sentence token, by case-folded surface form or by
+  analyzer lemma after the language's canonicalization profile, in headword
+  order, with at most a bounded number of other tokens between consecutive
+  words. The bound is a named, versioned matching parameter, initially 2.
+- When candidates overlap, the longest headword wins and ties go to the
+  earlier position.
+- The provider confirms each candidate in its own request. It sees only what
+  the matcher found and never adds an Idiom.
 
 ### Learned meaning
 
@@ -568,9 +600,7 @@ Study will serve them, with parity to the modern languages:
 
 - Study progress belongs to the word, per learner and study language. It never
   belongs to a Book, a deck or a sentence.
-- During the pilot, Study never made a word Known and Known never ended,
-  excluded or demoted a word in study. After the cutover there is no Known
-  vocabulary: the one claim of knowledge is **Mature**.
+- There is no Known vocabulary: the one claim of knowledge is **Mature**.
 - Starting, switching, ending or finishing a Book changes only which new words
   come first.
 - Reading completion records history only, and there is no Anki export. Existing
@@ -592,8 +622,7 @@ Study will serve them, with parity to the modern languages:
 ### After the pilot: the cutover
 
 [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)
-made Study the only vocabulary workflow, at one cutover. The separation from
-Known vocabulary described above held during the pilot and no longer does. The
+made Study the only vocabulary workflow, at one cutover. The
 cutover waited until Study supported the source-evidence card policy (Ancient
 Greek and Latin, [ADR 0138](../adr/0138-study-for-source-evidence-languages.md))
 and introduced Idioms as items with their own Study progress
@@ -609,10 +638,10 @@ and introduced Idioms as items with their own Study progress
   the word is ordinary: a lapse ends its maturity.
 - New words come from the **Corpus**, the analysed Books in Reading. Study
   draws Study material and Fluency contexts from all of it, Read Books included.
-  The words of any active Boost come first; after them, frequency across the To
-  Read Books decides, and the Current reading has no effect. Removing a Book never costs Study progress.
+  The words of any active Boost come first; after them, frequency across the
+  Books in Reading decides, and the Current reading has no effect. Removing a Book never costs Study progress.
 - A Book's coverage counts Mature words, with in-study coverage shown as a
-  second figure. The same Mature coverage drives the Vocabulary coverage band,
+  second figure. The same Mature coverage drives the comprehension bar,
   Analysis Insights and Reading.
 - A Wrong-word report opens a remediation screen
   (`/study/reports/{id}/remediation`, linked from the open reports list) instead
@@ -621,7 +650,7 @@ and introduced Idioms as items with their own Study progress
   other occurrences in the Corpus with the same surface and source lemma, none
   ticked, for the learner to correct too. Each ticked occurrence gets its own
   per-occurrence correction; no language-wide rule is ever created.
-- Reading holds what the Reading page held, and finishing a Book records
+- Reading is the one page of a learner's Books, and finishing a Book records
   history only ([Reading workflow](reading-workflow.md)).
 
 Still out of scope after the cutover:

@@ -1,12 +1,14 @@
 # Design roadmap
 
 Status: **Historical rollout record.** The phases and issue references below
-record the completed first design-system rollout against the then-current My
-Library / Learning / Campaign experience. They are preserved rather than
-rewritten. This file does not plan implementation of the frozen My Books /
-Reading Journey / Primary Goal architecture; that work requires the explicit
-planner/ADR reconciliation listed in
-[`information-architecture.md`](information-architecture.md#architecture-decisions-and-target-reconciliation).
+record the completed first design-system rollout against the experience that
+existed then (My Library / Learning / Campaign, with OPDS acquisition, Known
+vocabulary and Prepared decks). They are preserved rather than rewritten, so
+the screens, routes and terms they name are not current. That experience has
+since been replaced: the accepted "Lesepult" redesign
+([`redesign/`](redesign/README.md), PR #3169) shipped the present frontend, and
+Reading, Study, Corpus and Catalog are its destinations. There is no open design
+roadmap in this file; planned work is tracked as GitHub issues.
 
 This document was the implementation plan for the first Mouseion design-system
 rollout. It is now retained to explain delivered scope and sequencing.
@@ -21,12 +23,11 @@ Phases 0 through 3 are merged. Their durable decisions live in:
 - [Information architecture](information-architecture.md)
 - [Design system](design-system.md)
 - [Components](components.md)
-- [Workflows](workflows/book-analysis-and-deck.md) (and the sibling workflow
-  documents for acquisition, Learning, and Settings)
+- [Workflows](workflows/book-analysis.md) (and the sibling workflow
+  documents for acquisition and study languages)
 
-The GitHub issues behind each remaining phase are tracked under the matching
-Milestone. Issue numbers below are the implementation issue that opens each
-phase; the rest are linked from it and from the Milestone.
+The GitHub issues behind each phase were tracked under the matching Milestone.
+Issue numbers below are the implementation issue that opened each phase.
 
 ## Status
 
@@ -42,7 +43,7 @@ phase; the rest are linked from it and from the Milestone.
 
 ## Sequencing and concurrency
 
-Remaining phases depend on the canonical learner lifecycle and on the Phase 3
+Phases 4 to 6 depended on the canonical learner lifecycle and on the Phase 3
 component layer. Workers must start from current `origin/main`, keep PRs to
 their issue's vertical slice, and not absorb adjacent work.
 
@@ -123,17 +124,6 @@ Before an implementation issue is complete its PR must:
 - preserve native server-rendered forms/links with HTMX only as enhancement;
 - keep the diff limited to the issue's vertical slice;
 - reference the GitHub issue and be opened for review, not left as a draft.
-
-## Product decisions without a follow-up issue
-
-Phase 1 defined several boundaries that remain out of scope and are not
-represented as implementation issues yet. Do not introduce these as superficial
-UI controls without a separate product contract:
-
-- reopening or undoing a completed campaign;
-- removing individual known-vocabulary entries;
-- direct EPUB upload without a shipped feature contract;
-- a catalog-management/administrator role.
 
 ## Verification environment
 

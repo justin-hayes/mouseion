@@ -31,47 +31,52 @@ and surface a material conflict rather than silently choosing one.
 - [`experience-direction.md`](experience-direction.md) — desired product
   character: a digital scholarly reading desk.
 
-### Redesign
+### Source artifact
 
-- [`redesign/`](redesign/README.md) — the accepted "Lesepult" visual and UX redesign: handoff plan, design tokens, and per-screen design artboards.
+- [`redesign/`](redesign/README.md) — the dated "Lesepult" design handoff
+  (December 2026) that the current frontend implements: the handoff plan
+  ([`HANDOFF.md`](redesign/HANDOFF.md)), the token values
+  ([`tokens.json`](redesign/tokens.json)) and the per-screen artboards
+  (`designs/*.dc.html`, desktop, mobile and dark). It is kept as it was handed
+  over and is not updated; the documents below describe the implemented
+  design and take precedence where the code differs from the artboards.
 
 ### Product structure
 
-- [`information-architecture.md`](information-architecture.md) — shipped
-  **My Books / Reading** architecture and navigation, plus the explicitly
-  marked accepted Vocabulary target and its peer views.
+- [`information-architecture.md`](information-architecture.md) — the shipped
+  destinations (Reading, Study, Corpus, Catalog), the account menu and
+  supporting pages, routes and per-language addresses.
 - [`terminology.md`](terminology.md) — canonical learner-facing language.
 - [`screen-inventory.md`](screen-inventory.md) — canonical screen goals,
-  transitions, states, and current-route compatibility notes.
-- [`roadmap.md`](roadmap.md) — historical record of the completed first design
-  rollout; it is not the plan for implementing the frozen architecture.
+  routes, transitions and states.
+- [`roadmap.md`](roadmap.md) — historical record of the first design-system
+  rollout, superseded by the Lesepult redesign; not a plan.
 
 ### Workflows
 
 - [`workflows/acquisition-to-library.md`](workflows/acquisition-to-library.md) —
-  catalog setup, local My Books browsing, and intent-driven acquisition and
-  analysis.
-- [`workflows/book-analysis-and-deck.md`](workflows/book-analysis-and-deck.md) —
-  the current-analysis lifecycle, including explicit refresh and To Read's
-  ensure-once analysis trigger (its deck steps are retired).
+  Acquisition to Reading: Calibre push and Classical Add, preparation into
+  Reading, Book detail and the KOReader Reading feed.
+- [`workflows/book-analysis.md`](workflows/book-analysis.md) —
+  the Book analysis lifecycle: the ensure-once analysis trigger, updates and
+  recovery.
 - [`../features/reading-workflow.md`](../features/reading-workflow.md) — shipped
-  To Read, current-reading, completion-history, and rereading workflow.
+  To Read, Current reading, Device-driven reading state and Read history.
 - [`../features/vocabulary-browse-and-concordance.md`](../features/vocabulary-browse-and-concordance.md)
-  — Book Browse on the Book detail page and Concordance.
+  — the Book word list on Book detail, Concordance and Sentence study.
 - [`../features/study.md`](../features/study.md) — Study, the only vocabulary
-  workflow. [Reading-owned Book vocabulary](../archive/features/reading-owned-book-vocabulary.md)
-  and [the former combined spec](../archive/features/vocabulary-browse-concordance-and-custom-decks.md)
-  are historical.
+  workflow.
+- [`../features/devices.md`](../features/devices.md) — Devices & sync,
+  KOReader and the Reading feed.
 - [`../features/basic-poetry-support.md`](../features/basic-poetry-support.md)
   — accepted, implementation-pending source-line, attribution and explicit
   source-update contract; reusable presentation target in
   [`components.md`](components.md#accepted-source-line-presentation-target).
-- [`workflows/learning-campaign.md`](workflows/learning-campaign.md) — historical
-  record of the retired Reading Journey / Primary Goal model; not current product
-  behavior.
-- [`workflows/study-languages-and-known-vocabulary.md`](workflows/study-languages-and-known-vocabulary.md)
-  — study-language ownership and capability degradation (its Known vocabulary
-  provenance is retired).
+- [`workflows/study-languages.md`](workflows/study-languages.md)
+  — how study languages are derived and how per-language addresses select one.
+- [`workflows/learning-campaign.md`](workflows/learning-campaign.md) and
+  [`workflows/catalog-sync.md`](workflows/catalog-sync.md) — retired stubs
+  kept so links resolve; they describe no current behavior.
 
 Additional workflow documents should be added only when a cross-screen journey
 has durable rules that cannot be understood from the screen inventory and its
@@ -89,12 +94,13 @@ superseded.
 
 ### System
 
-- [`design-system.md`](design-system.md) — pinned frontend dependencies,
-  semantic tokens, typography, spacing, responsive behavior, and accessibility
-  foundations.
-- [`components.md`](components.md) — reusable Templ component purposes, content
-  rules, variants, states, focus, keyboard, announcement, and responsive
-  contracts.
+- [`design-system.md`](design-system.md) — the CSS build and the role of
+  Tailwind and daisyUI, design tokens and dark mode, typography, sizes,
+  responsive behavior, and accessibility foundations.
+- [`components.md`](components.md) — the shared building blocks (header,
+  account menu, activity pill, Status pill, Comprehension bar, step progress,
+  empty state, ready notice) and the page patterns, with their content rules,
+  variants, states, focus, keyboard, announcement and responsive contracts.
 
 ## Required workflow questions
 

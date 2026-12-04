@@ -13,9 +13,11 @@ concept and is used with that meaning in code, interface text, and
 documentation. Each entry gives the definition and, under _Avoid_, the
 synonyms that are deliberately not used.
 
-**Status notes.** The current disposition and current-reading contract is recorded in
-[ADR 0078](doc/adr/0078-book-dispositions-and-current-reading.md), as amended
-by ADR 0136 below.
+**Status notes.** [ADR 0078](doc/adr/0078-book-dispositions-and-current-reading.md)
+recorded the disposition and current-reading contract, as amended by ADR 0136
+below; [ADR 0153](doc/adr/0153-book-reading-state-is-a-projection.md) replaced
+it: a Book's bucket and the Current reading are projections of Reading events
+and Device facts.
 [ADR 0072](doc/adr/0072-goal-owned-vocabulary-and-journey-forecast.md)
 records the historical Goal and ordered-Journey model.
 [ADR 0079](doc/adr/0079-contextual-glosses-require-llm.md) records the
@@ -24,11 +26,12 @@ implemented contextual Gloss vocabulary below;
 citation-form Gloss definition, whose implementation is pending.
 [ADR 0117](doc/adr/0117-one-catalog-my-books-holds-chosen-books.md) (accepted)
 defines **Catalog**, **Catalog index**, **Catalog entry**, **Book**, **Book
-disposition**, **Book workflow bucket**, **My Books** and **Previously read**
-below, and retires **Inbox** and **Hidden**. My Books now holds only chosen
-Books. (Catalog sync and the Catalog index it maintained are retired, ADR 0147.)
+disposition**, **Book workflow bucket**, **Reading** and **Previously read**
+below, and retires **Inbox** and **Hidden**. Reading, which that ADR called My
+Books, holds only chosen Books. (Catalog sync and the Catalog index it
+maintained are retired, ADR 0147.)
 ADRs [0122](doc/adr/0122-ancient-greek-native-agdt-syntax.md)–[0126](doc/adr/0126-analysis-updates-carry-decisions-onto-identical-tokens.md)
-(accepted, implementation pending) define the Construction terms, **Unprinted
+(accepted, implemented) define the Construction terms, **Unprinted
 syntax node**, **Grammar reference** and **Concept note** below, the
 `native_agdt` reading of **Imported analysis**, and the carry-over of decisions
 in an **Analysis update**.
@@ -446,7 +449,7 @@ content).
 **Catalog**:
 The one surface where a learner finds and adds texts: the Classical catalog
 (OPDS catalog connections are retired, ADR 0147). It shows whether an entry is
-in Reading, never its disposition, analysis or preparation. Sources are shown
+in Reading, never its bucket, analysis or preparation. Sources are shown
 side by side, each presented alike, and never merged. It is not a per-language
 surface: its language filter may offer languages the learner does not study.
 The learner's own books come from a Calibre library by push, and are found in
@@ -464,7 +467,7 @@ _Avoid_: My Books, cache, feed.
 An offering from a learner-owned catalog, identified by the catalog
 connection plus that connection's stable entry identifier. It is not a Book:
 adding it creates the learner's Book, or restores the one it had. A Book may
-carry one catalog-entry alias per connection in the current OPDS flow; two
+carried one catalog-entry alias per connection in the OPDS flow; two
 connections may each offer the same entry identifier without identifying the
 same offering. Retired by ADR 0147: a Book whose entry identifier was
 `urn:uuid:<uuid>` keeps that identity as its Calibre book identity, so a later
@@ -499,16 +502,15 @@ _Avoid_: Calibre-Web (an OPDS server), catalog connection, client.
 **Push**:
 Sending a book from a Calibre library to Mouseion. A push is the learner's Add:
 it creates the Book, or restores the one the learner had, as To Read, and
-prepares it; a push as read creates or restores it as Read with a Previously
-read record, and prepares it too. A Book already in Reading keeps its place,
-and only its metadata and Library file change. The book is identified by the
+prepares it. A Book already in Reading keeps its place, and only its metadata
+and Library file change. The book is identified by the
 learner and Calibre's own book identity, whichever Calibre library sends it, so
 pushing it again reaches the same Book, as does a Book added from a Catalog
 entry that carries the same identity. A push without one ready, non-English
 Book language, or without an EPUB, is refused and creates no Book. A push whose
 file is an Unchanged Library file starts no analysis (ADR 0149). Removing a
 book from Calibre changes nothing in Mouseion. Once a Book has been pushed,
-pushes alone change its title, author and cover; catalog sync no longer does.
+pushes alone change its title, author and cover.
 _Avoid_: upload, import, sync.
 
 **Library file**:
@@ -643,9 +645,9 @@ _Avoid_: analysis in progress (for a publication nothing will finish),
 analysis failed (the analysis itself succeeded).
 
 **EPUB preparation**:
-The Book preparation of a Book added from a Catalog entry: it acquires the
-entry's Catalog file, then analyzes it. EPUB acquisition is its first stage, not
-a separate operation.
+The Book preparation of an EPUB Book, one pushed from a Calibre library or added
+earlier from a Catalog entry: it acquires the Book's EPUB, then analyzes it.
+EPUB acquisition is its first stage, not a separate operation.
 _Avoid_: EPUB analysis (only its second half), acquisition (when the whole
 preparation is meant).
 
@@ -673,10 +675,9 @@ Book's failure does not fail its siblings.
 _Avoid_: pin failure, download cache failure.
 
 **EPUB acquisition failure**:
-The Book preparation failure of a Book added from a Catalog entry: the per-Book
-evidence of the latest failed attempt to fetch and import its Catalog file,
-classified by the stage that failed: the entry, fetch, a refused source, or
-import. It is recorded per Book and cleared when an
+The Book preparation failure of an EPUB Book: the per-Book evidence of the
+latest failed attempt to fetch and import its EPUB, classified by the stage that
+failed: the entry, fetch, a refused source, or import. It is recorded per Book and cleared when an
 acquisition succeeds. A Book pushed from Calibre is prepared from its Library
 file rather than a Catalog entry, so its fetch stage can fail with
 `library_file_missing`, a file the server no longer holds on its volume;
@@ -793,8 +794,9 @@ _Avoid_: start, first read, new reading, text opening.
 The learner's chosen Books, on one page per study language at
 `/{language}/reading`: the Current reading hero at the top with its coverage,
 then "Needs your attention" listing every Book that needs action with its one
-main action, a calm notice of Updates, and the Books grouped by Book state
-group: Preparing (the Wait group), then Started, On hold, To Read and Read. It
+main action, a calm notice of Updates, and the other Books in sections:
+Preparing (the Wait group), then Started, On hold, To Read and Read by Reading
+status. It
 owns Mark as previously read and Remove from Reading, but not finding texts
 (Catalog). A segmented filter (All, Needs action, Preparing) shows the counts and
 keeps its choice in the address. Needs action counts Retry, Dead end, Stopped
@@ -835,7 +837,8 @@ Book state group needs action), **In progress** (the Wait group and any Book
 with a live job) and **Done**. Its **Step progress** is a preparing Book's
 three steps: get the book file, analyse the text, finish up. The header's
 activity pill links it, and its **ready notice** says a Book became ready to
-read while a page was open. It replaced the Jobs page (`/jobs`).
+read while a page was open. It replaced the Jobs page; `/jobs` and
+`/jobs/{id}` redirect to it.
 _Avoid_: Jobs, job queue, background tasks.
 
 **Inbox** (retired):
@@ -915,8 +918,8 @@ The learner's latest known place in a Book: its latest Position report. A Book
 has at most one. Positions come only from the Book's Devices: KOReader's
 progress sync and its reading statistics. The fraction is approximate because
 pages and percentages depend on edition and layout; only the anchor is exact.
-It never changes the Book disposition, the Current reading or Reading history,
-and they never change it.
+It never changes the Book workflow bucket, the Current reading or Reading
+history, and they never change it.
 _Avoid_: progress (Study progress is a different fact), bookmark, percentage
 read.
 
@@ -1004,7 +1007,7 @@ _Avoid_: client, token, app password.
 
 **Reading feed**:
 The OPDS catalog Mouseion offers the learner's Devices: one list of every Book
-in Reading that has a Library file, whatever its disposition, which a Device
+in Reading that has a Library file, whatever its bucket, which a Device
 can sync. A Book removed from Reading leaves it; the copy on the Device stays.
 _Avoid_: Catalog (where the learner finds texts), OPDS connection, library.
 
@@ -1152,8 +1155,8 @@ _Avoid_: learning item, card, entry, word (for an Idiom).
 
 **In study**:
 A word Today has introduced, which therefore has Study progress. A word stays
-in study whichever Book is the Current reading, and whichever Books are in My
-Books: removing a Book never costs Study progress.
+in study whichever Book is the Current reading, and whichever Books are in
+Reading: removing a Book never costs Study progress.
 _Avoid_: learning, active card, enrolled, learning item.
 
 **Study progress**:
@@ -1496,8 +1499,8 @@ _Avoid_: example sentence (ambiguous with the historical
 
 **Sentence quality**:
 The deterministic, explainable score a candidate sentence receives as a
-potential representative, computed at export time from its tokens and dependency
-structure (GDEX-informed). It has two parts: the knock-out gate (accept or
+potential representative, computed when Study prepares material from its tokens
+and dependency structure (GDEX-informed). It has two parts: the knock-out gate (accept or
 reject) and the gradual score (ranking among accepted candidates).
 _Avoid_: sentence score (fine in prose), readability.
 

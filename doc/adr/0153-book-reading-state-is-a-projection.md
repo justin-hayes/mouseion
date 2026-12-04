@@ -1,6 +1,6 @@
 # ADR 0153: Book reading state is a projection of learner assertions and Device signals
 
-Status: **Proposed; needs human review** · Date: 2026-12-01 ·
+Status: **Accepted; implemented (#3135, #3146)** · Date: 2026-12-01 ·
 Author: Justin + OpenCode
 
 Tracked by [#3110](https://github.com/justin-hayes/mouseion/issues/3110) (spec

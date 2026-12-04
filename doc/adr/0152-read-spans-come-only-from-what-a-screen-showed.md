@@ -1,6 +1,6 @@
 # ADR 0152: Read spans come only from what a screen showed
 
-Status: **Proposed; needs human review** · Date: 2026-12-01 ·
+Status: **Accepted; implemented (#3108)** · Date: 2026-12-01 ·
 Author: Justin + OpenCode
 
 Tracked by [#3092](https://github.com/justin-hayes/mouseion/issues/3092)

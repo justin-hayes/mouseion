@@ -1,6 +1,6 @@
 # ADR 0112: The Gloss is the lemma's sense in citation form
 
-Status: **Accepted — implementation pending** · Date: 2026-10-29 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2336, #2359, #2784)** · Date: 2026-10-29 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Decided in
 [#2325](https://github.com/justin-hayes/mouseion/issues/2325) and recorded by

@@ -30,6 +30,8 @@
 /Dockerfile*                     @justin-hayes
 /docker-compose*.yml             @justin-hayes
 /docker-compose*.yaml            @justin-hayes
+compose*.yml                     @justin-hayes
+compose*.yaml                    @justin-hayes
 /infra/                           @justin-hayes
 /deploy/                          @justin-hayes
 

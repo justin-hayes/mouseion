@@ -1,74 +1,89 @@
 # Interface components
 
-> **Study cutover.** [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md) merged the Reading page into My Books, moved Book-scoped vocabulary Browse to the Book detail page (`/books/{id}`), retired the Prepared deck and Known vocabulary, and made [Study](../features/study.md) the only vocabulary workflow. The Reading title-page and chooser patterns, and any deck pattern, are retired with their pages. Where this document names a Reading page or destination, a working desk, a prepared deck or Known vocabulary, read it as the retired design; the current contract is in the [Reading workflow](../features/reading-workflow.md).
-
-Status: **Established implementation components plus shipped learner-facing
-patterns.** My Books compact-list and Reading title-page/chooser patterns are shipped. The
-JourneyOrder, JourneyForecast, and PrimaryGoalSummary sections below are
-historical contracts, not current Reading UI. Current behavior is defined by the
-[Reading workflow](../features/reading-workflow.md). The explicitly marked
+Status: **Shipped.** These are the reusable server-rendered patterns of the
+Lesepult design as implemented; the dated handoff they came from is in
+[`redesign/`](redesign/README.md) (`designs/Components.dc.html` holds the
+shared blocks). The explicitly marked
 [source-line target](#accepted-source-line-presentation-target) is accepted but
 not implemented.
 
-This document defines Mouseion's reusable server-rendered interface patterns.
-Established patterns are the durable contract between product design, Templ
-markup, shared CSS, and accessibility tests. The shipped My Books and Reading
-surfaces use these patterns even where exact component boundaries remain
-workflow-specific. This document complements the semantic
-tokens and responsive rules in [`design-system.md`](design-system.md); it does
-not define product lifecycle or storage behavior.
+This document is the contract between product design, Templ markup, shared CSS
+and accessibility tests. It complements the tokens and responsive rules in
+[`design-system.md`](design-system.md); it does not define product lifecycle or
+storage behavior.
 
 ## Implementation boundary
 
 The reusable layer is deliberately small:
 
-- `internal/webapp/components.templ` owns semantic component markup;
-- `internal/webapp/components.go` owns closed variants, view adapters, and safe
-  state-to-presentation mappings;
-- `internal/webapp/static/app.css` owns component layout and appearance through
-  Mouseion semantic tokens; Tailwind Preflight is confined to its base layer,
-  with Mouseion document typography, prose lists, and native-control behavior
-  restored by the shared foundation;
-- `internal/webapp/components_test.go` owns rendered structure, semantics,
-  states, and keyboard-relevant contracts;
-- `internal/webapp/foundations_test.go` verifies adoption on representative
-  product surfaces and the accessible application shell.
+- `internal/webapp/components.templ` owns the generic partials (`PageHeader`,
+  `Breadcrumb`, `StatusBadge`, `Feedback`, `EmptyState`,
+  `EmptyStateWithIcon`, `ActionGroup`, `Confirmation`, `ResponsiveTable`,
+  `BookCoverMedia`, `GeneratedCover`, `CoverImage`, the study-language picker
+  and the Study tab's label);
+- `site_header.templ` owns the header, activity pill, ready notice and account
+  menu; `status_pill.templ`, `comprehension_bar.templ` and `onboarding.templ`
+  own their building blocks; `layout.templ` owns the page frame (`ShellLayout`)
+  and sign-in;
+- `internal/webapp/components.go`, `status_pill.go` and `site_header.go` own
+  closed variants, view adapters and safe state-to-presentation mappings;
+- `internal/webapp/styles/*.css` own appearance through the tokens
+  (`building-blocks.css` for the Status pill, Comprehension bar, simple
+  progress, row actions menu and step bars; `shell.css` for the compact shell);
+- `internal/webapp/components_test.go`, `status_pill_test.go` and
+  `foundations_test.go` own rendered structure, semantics, states, contrast and
+  adoption on representative pages.
 
 Use a component when its purpose and behavior are the same across workflows.
-Keep workflow-specific copy, eligibility rules, routes, and state transitions in
+Keep workflow-specific copy, eligibility rules, routes and state transitions in
 the owning view or handler. A shared CSS class is acceptable when a specialized
 view needs the same visual and responsive contract but different semantic
 markup.
 
+## Shared building blocks
+
+The handoff's shared blocks, as built:
+
+| Block | Partial | Where it is specified |
+| --- | --- | --- |
+| Header | `siteHeader` in `site_header.templ`, on every page through `ShellLayout` | [Application shell](#application-shell) |
+| Account menu | `accountMenu` | [Application shell](#application-shell) |
+| Activity pill | `ActivityIndicator`, polled through `ActivityIndicatorPoll` | [Application shell](#application-shell) |
+| Ready notice | `bookReadyNotices` and `bookReadyNotice` | [Application shell](#application-shell) |
+| Status pill | `StatusPill` in `status_pill.templ` | [`StatusPill`](#statuspill) |
+| Comprehension bar | `ComprehensionBar` and `ComprehensionFigures` in `comprehension_bar.templ` | [`ComprehensionBar`](#comprehensionbar-current-reading-hero) |
+| Step progress | `activityStepProgress` in `activity.templ` | [Activity](#activity) |
+| Empty state | `EmptyState` and `EmptyStateWithIcon` in `components.templ` | [`EmptyState`](#emptystate) |
+
 ## Established component index
 
-| Pattern           | Purpose                                                                    | Variants or states                                | Adopted surfaces                                           |
-| ----------------- | -------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------- |
-| Application shell | Consistent landmarks, primary navigation, and skip navigation              | Authenticated and anonymous                       | Every full page                                            |
-| `PageHeader`      | Establish the page goal, context, and highest-priority action              | Optional description, status, and actions         | My Books, Catalog, Activity, Study, Vocabulary |
-| `Breadcrumb`      | Return from a nested resource to its parent context                        | One parent link in the focused-task/Job workflow | Catalog source management and Classical catalog work |
-| `StatusBadge`     | Compactly identify a resource state                                        | Neutral, information, success, warning, danger    | Book detail, Catalog, and Activity              |
-| `StatusPill` | Name a Book's state in one or two words with a dot in its state group's colour (Lesepult) | Blue, green, neutral, amber, red, grey | Reading rows and the Book page title (the Reading status) |
-| `Feedback`        | Explain a result, degraded state, or blocking error                        | Information, success, warning, error              | Book detail, My Books, Catalog, Activity, Vocabulary     |
-| `EmptyState`      | Explain why a collection is empty and the next useful action (Lesepult: dashed outline, line icon, one sentence, one action) | With or without a title or an action              | Reading, Study, Activity, Devices & sync (and its documents tabs), Catalog, the Book word list |
-| `OnboardingChecklist` | Walk a new learner through three steps, each derived from real state (Lesepult) | Step to do, done, locked; the step to take next is marked | Reading until all three steps are done or a Book is started |
-| `ResourceCard`    | Group one resource's identity, metadata, status, and action                | Content-defined; not a generic marketing card     | My Books' current Book (page markup using the `resource-card` class) |
-| `ActionGroup`     | Keep peer actions together while preserving reading order                  | Primary, secondary, and consequential children    | Activity, Catalog, and Classical catalog                 |
-| `ResponsiveTable` | Contain tabular overflow without creating page-level horizontal scrolling  | Labeled focusable region                          | Classical catalog, Vocabulary, and Activity (the Book page's word table follows the same rules in its own markup) |
-| `AsyncStatus`     | Present one live asynchronous operation with progress and recovery actions | Busy or settled; optional progress                | Analysis status on Activity              |
-| `Confirmation`    | Reveal consequences before submitting a consequential server action        | Neutral or danger; copy remains workflow-specific | My Books and analysis or source-structure updates |
-| `ComprehensionBar` | Show how much of one Book the learner can read: Mature, then In study, the rest empty, with its figures | Ready only; updating and unavailable counts show no bar | Current reading hero on Reading; the Book page's key figures reuse its Mature and In study shares |
-| Key-figure strip | A Book's few real figures side by side in one bordered strip (Lesepult) | Present figures only; 2 × 2 on compact screens | Book page |
-| Quote card | One passage from a Book with what it is about beside it (Lesepult) | Lookup (word beside the passage, marked text) or Highlight (passage, note, chapter) | Book page Lookups and Highlights |
-| Word table | A Book's words by Study state with a state filter; one-line rows that expand on compact screens (Lesepult) | All states or one state; collapsed or expanded row | Book page |
-| Row actions menu | Hold a row's less common actions behind one 44px icon button (Lesepult) | Closed or open; destructive items as red text | Reading rows |
-| Device card | One KOReader Device or Calibre library with its status, last contact in local time and Revoke (Lesepult) | Active or Revoked; update notice; Revoke confirmation open or closed | Devices & sync |
-| Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens (Lesepult) | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
-| Credentials dialog | Show a new login once, with Copy buttons (Lesepult) | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
-| Study overview card | One language's review and New-word figures with its Study status switch (Lesepult) | Acquiring, Maintaining or Paused; done and empty states | Study overview |
-| Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books/read-only | Per-language pages only: My Books, Study, Vocabulary |
+| Pattern | Purpose | Variants or states | Adopted surfaces |
+| --- | --- | --- | --- |
+| Application shell | Landmarks, the header, primary navigation, skip link, tab bar and back link | Authenticated, sign-in, focus layout; sub-page | Every full page |
+| `PageHeader` | Establish the page goal, context and highest-priority action | Optional description, status and actions | Catalog, Classical Work page, Corpus, Study overview, Today, Reading's failure page |
+| `Breadcrumb` | Return from a nested resource to its parent context | One parent link | Book detail (wide screens), Classical Work page |
+| `StatusBadge` | Compactly identify a resource state that is not a Book state | Neutral, information, success, warning, danger | Devices & sync (Active, Revoked) |
+| `StatusPill` | Name a Book's state in one or two words with a dot in its state group's colour | Blue, green, neutral, amber, red, grey | Reading rows, Needs your attention, Book detail, Activity |
+| `Feedback` | Explain a result, degraded state or blocking error | Information, success, warning, error | Reading, Book detail, Catalog, Classical Work page, Corpus, Activity, Devices & sync |
+| `EmptyState` | Explain why a collection is empty and the next useful action | With or without a title or an action; one of six icons | Reading, Study overview, Activity, Devices & sync (and its documents tabs), Catalog, the Book word list, Corpus |
+| `OnboardingChecklist` | Walk a new learner through three steps, each derived from real state | Step to do, done, locked; the next step is marked | Reading until all three steps are done or a Book is started |
+| `ActionGroup` | Keep peer actions together while preserving reading order | Primary, secondary and consequential children | Today (Study run handoff) |
+| `ResponsiveTable` | Contain tabular overflow without page-level horizontal scrolling | Labelled focusable region | Classical Work page, Corpus (the Book word list and Activity's Technical details follow the same rules in their own markup) |
+| `Confirmation` | Reveal consequences before submitting a consequential server action | Neutral or danger; copy stays workflow-specific | Reading rows, Analysis and Source structure updates, Devices & sync |
+| `ComprehensionBar` | Show how much of one Book the learner can read: Mature, then In study, the rest empty, with its figures | Ready only; updating and unavailable counts show no bar | Current reading hero; Book detail's key figures reuse its shares |
+| Simple progress | How far a Book is read, as one 6px bar beside "N% read" | With a position only | Reading rows |
+| Step progress | A preparing Book's three steps with percent and time elapsed | Waiting, running, done | Activity |
+| Key-figure strip | A Book's few real figures side by side in one bordered strip | Present figures only; 2 × 2 on compact screens | Book detail |
+| Quote card | One passage from a Book with what it is about beside it | Lookup or Highlight | Book detail |
+| Word table | A Book's words by Study state with a state filter; one-line rows that expand on compact screens | All states or one state; collapsed or expanded row | Book detail |
+| Row actions menu | Hold a row's less common actions behind one 44px icon button | Closed or open; destructive items as red text | Reading rows |
+| Device card | One KOReader Device or Calibre library with its status, last contact in local time and Revoke | Active or Revoked; update notice; Revoke confirmation open or closed | Devices & sync |
+| Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
+| Credentials dialog | Show a new login once, with Copy buttons | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
+| Study overview card | One language's review and New-word figures with its Study status switch | Acquiring, Maintaining or Paused; done and empty states | Study overview |
+| Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books | Per-language pages: Reading, Today, Study reports, Corpus |
 
-### Vocabulary Browse controls
+## Corpus page
 
 Corpus has one view, Concordance (Lesepult, `doc/design/redesign/designs/Corpus.dc.html`
 and `CorpusMobile.dc.html`). Its heading is the Literata page title “Corpus”
@@ -103,34 +118,9 @@ loses its column: the hit is a wrapped sentence snippet with the key word
 marked, and its Study link (“Study this sentence”, a 44px button) appears when
 the row is opened.
 
-Browse is the Book page's word table (see Book page below): a Lemma starts
+Browse is the Book detail page's word table (see Book detail below): a Lemma starts
 with field and a native Study state `select`, with a Search button that applies
 both without JavaScript, and Previous and Next paging links.
-
-The application shell is one top bar at every width, one shared partial
-(`siteHeader` in `internal/webapp/site_header.templ`) on every page. Its
-document and keyboard order is wordmark, four destinations, study language,
-activity pill (only while Books are in preparation or need attention), then account. Wide screens
-show that same order on one horizontal bar when space permits, with the study
-language, activity pill and account at the trailing end. Below 768px the
-header is one row (wordmark, active study language, activity pill as icon and
-count, account menu) and the four destinations become the bottom tab bar (see
-Application shell); the document and keyboard order stays the same, so it
-remains one navigation landmark. Long labels and enlarged text reflow without
-clipping: the study language yields first, and at enlarged text the header's
-tools wrap under the wordmark. The wordmark is
-“Mouseion” in Literata with the italic Greek sub-mark “Μουσεῖον”, hidden from
-assistive technology (it repeats the name) and dropped on compact screens. Do
-not add icon-only destinations, counters, or a second navigation system. The
-one exception is the Study due chip (see Application shell). All four
-authenticated destinations share the same native-link treatment in `--muted`
-text. The current destination is identified by `aria-current="page"` and a
-quiet filled tab (`--fill` background, `--ink` text, weight 600), never the
-primary-button blue or a button role. The study-language picker keeps its
-label, native GET navigation, and no-JavaScript submit button. The account
-menu (see Application shell) is a native `details` disclosure whose summary is
-the learner's initial; keep its open state visible and all shell controls
-keyboard-operable without JavaScript.
 
 ## Study session
 
@@ -158,8 +148,9 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
   headword in Literata with its part of speech, the Meaning, the sentence
   translation in italic Literata, the encounter line and any source sections.
 - **Grades:** equal buttons in one row, `role="group"` named "How did it go?":
-  **Again** (danger outline), **Got it** (primary) and, on an introduction,
-  **Already known** (mature outline), each with a short hint. Fluency uses the
+  the two grades **Again** (danger outline) and **Got it** (primary) and, on an
+  introduction, the **Already known** answer (mature outline; an answer, never
+  a grade), each with a short hint. Fluency uses the
   same buttons for its two responses (**Didn't recognise it** 1, **Recognised** 2),
   and Fluency is in the focus layout like any card: its header says "Fluency"
   where the batch progress would be, the answer bar sits at the foot on compact
@@ -167,7 +158,8 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
   card. Every control is a
   CSRF form that works without JavaScript.
 - **Keyboard shortcuts** are progressive enhancement (`static/study.js`): Space
-  is Show answer and 1–3 are the grades, from each button's `data-study-key`.
+  is Show answer, 1 and 2 are Again and Got it (or the two Fluency responses)
+  and 3 is Already known, from each button's `data-study-key`.
   The script sets `aria-keyshortcuts` and reveals the `kbd` key hints, which
   then join the buttons' accessible names; without it neither shows. A shortcut
   never fires while focus is in a text field or with a modifier held, and Space
@@ -295,20 +287,12 @@ one-pattern/one-Templ-component implementation.
 
 | Pattern | Purpose | Required states | Canonical surfaces |
 |---|---|---|---|
-| `AnnotatedBookRow` | Keep title and author in a text column beside a cover, with status in a visibly edged margin and actions under the identity. | Started, On hold, To Read, Read; a classical Book as an ordinary row with its Work title, Edition label and position (none for a whole Work), two Editions of one Work as two rows; the ordinary per-Book Analysis update notice with current-Book status wording; per-Book preparation notes with their own recovery; long title/author; compact reflow | My Books; reusable by Reading |
-| `ReadingChooser` (retired) | Retired by ADR 0153: Reading lists the Started, On hold, To Read and Read sections, and no chooser starts or switches a Book. | Retired with the chooser | Historical Reading |
-| `CurrentReadingTitlePage` (retired) | Retired with the Reading title page; the Current reading is the hero of Reading. | Retired with the title page | Historical Reading |
-| `ToReadCandidates` (retired) | Retired with the chooser by ADR 0153: To Read Books appear in the To Read section. | Retired with the chooser | Historical Reading |
-| `PrimaryGoalSummary` | Present the one current commitment and independent reading, preparation, and vocabulary facts without dashboard-card dominance. The Goal leads with Book identity, shows current and after-completion coverage only, and keeps deck actions snapshot-bound. | No evidence, analysis active/failed/complete, reading active, vocabulary work active/complete, deck missing/active/ready/failed/empty | Reading Journey |
-| `JourneyOrder` | Present one semantic ordered list with explicit provisional membership and accessible reordering. | Empty, no Goal, recalculating, recalculation failed, unavailable evidence, compact viewport | Reading Journey |
-| `JourneyForecast` | Show current, after-Goal, and on-arrival coverage in the learner's one stored order, including lower-bound labeling. | No Goal, active Goal, unavailable predecessor, recalculating | Reading Journey |
-| `EvidenceDelta` | State a current, prior, conditional, or lower-bound value and its exact unit/basis without relying on sign, color, or position alone. | Actual change, unchanged current value, future conditional effect, lower bound, stale/unavailable evidence | Journey books |
-| `OutcomeSummary` | Identify the completed Book, report exact newly-Known and already-Known counts, and return to the neutral chooser without implying mastery or selecting another Book. | Non-empty snapshot, empty snapshot, zero counts, retry/idempotent completion | Reading completion receipt |
-| `ClassicalWorkPage` | Show one Work's Editions, each with its Opening, length, one Add and one I've read this, above a read-only contents list. | Owned or not owned; Work with or without constituent books; compact reflow | Classical work page |
-| `CatalogSourceSection` | Group Catalog results under the Classical catalog, with one search and the Language filter above it; it uses the one `CatalogEntryCard`. | Classical section; paged; no match, nothing in this language, each beside the Calibre pointer; owned or unowned entry; unowned entry offering Add and I've read this; generated cover; compact reflow | Catalog |
+| `AnnotatedBookRow` | Keep a Book's cover, title and author together with its Status pill, reading progress, coverage or evidence, and its row actions. | Preparing, Started, On hold, To Read, Read; a classical Book as an ordinary row with its Work title, Edition label and position (none for a whole Work); the per-Book Analysis update notice; per-Book preparation notes with their own recovery; long title/author; compact reflow | Reading |
+| `ClassicalWorkPage` | Show one Work's Editions, each with its Opening, length, one Add and one I've read this, above a read-only contents list. | Owned or not owned; Work with or without constituent books; compact reflow | Classical Work page |
+| `CatalogSourceSection` | Group Catalog results under the Classical catalog, with one filter bar above it; it uses the one `CatalogEntryCard`. | Classical section; paged; no match, nothing in this language, each beside the Calibre pointer; owned or unowned entry; generated cover; compact reflow | Catalog |
 
-The patterns above should compose mostly through typography, ordered lists,
-definition lists, actions, disclosures, and fine rules. They are not permission
+The patterns above compose mostly through typography, lists, definition lists,
+actions, disclosures and cards with fine borders. They are not permission
 to wrap every region in a card.
 
 ### `ClassicalWorkPage`
@@ -327,7 +311,7 @@ label), the Opening set whole in the reading typeface, marked as Ancient Greek
 and preceded by its starting citation and a visually hidden "Begins at", a
 caption stating the word count and how many constituent books divide the Work,
 and the passage range. A Work is one Book (ADR 0128), so each Edition offers one
-**Add** and one **I've read this**, or an **In My Books**
+**Add** and one **I've read this**, or an **In Reading**
 link once owned, above a read-only contents list in a responsive table of
 constituent book, passage and word count. The contents list has no actions and no
 preparation state. A page-level attribution line credits the Greek text to its
@@ -340,7 +324,7 @@ the confirmation through the shared `Feedback` live region. No interaction
 requires a pointer. On compact screens the table reflows without sideways
 scrolling.
 
-Canonical surface: Classical work page.
+Canonical surface: Classical Work page.
 
 ### `CatalogSourceSection`
 
@@ -398,34 +382,24 @@ Canonical surface: Catalog.
 
 ## Book cover patterns
 
-[Book Covers](../features/book-covers.md) owns the complete cover experience. The
-My Books one-column list pattern below and its Reading thumbnail variant are
-shipped.
+[Book Covers](../features/book-covers.md) owns the cover behavior.
 
 ### `BookCoverMedia`
 
-**Answers:** Is catalog-supplied visual identity available for this Book without
-replacing its bibliographic identity?
+**Answers:** Is visual identity available for this Book without replacing its
+bibliographic identity?
 
-Use one fixed portrait frame that preserves the complete image. The My Books
-variant leads visually at approximately 2:3; the Reading Journey variant is a
-modest aligned thumbnail. Both variants support valid image, no image advertised,
-retrieval pending, and advertised image unavailable. A replacement in progress
-continues showing the prior validated image.
-
-Real images use empty alternative text when title text is adjacent. Where no image
-is retained, the frame shows the **Title plate** (ADR 0130): the text's own title,
-its Greek title when it has one, and its author, composed on a tinted surface. It
-is presentation only, never stored or called a cover, and My Books and Reading
-use it alike, including for every Classical Reading unit; the Catalog draws a
-`GeneratedCover` instead. Plates are
-hidden from the accessibility tree because the adjacent visible title and author
-identify the text. Keep the visible pending, unavailable, or no-cover state label
-where the surface shows one. A cover and title that navigate
-to the same Reading Journey anchor form one link and one focus stop; when no
-anchor exists, cover media does not become an implicit control. Reserve intrinsic
-space, lazy-load below-viewport images, preserve visible focus on the containing
-link, and never make cover content or actions hover-only.
+Use one fixed portrait frame that preserves the complete image: a 52px
+thumbnail in Reading rows (36px on compact Activity cards), larger in the
+Current reading hero and on Book detail, where it carries `--shadow-cover`.
+Real images (`CoverImage`) use empty alternative text because the title is
+adjacent, reserve their intrinsic size, and lazy-load. Where no image is
+retained, the frame shows the **Title plate** (ADR 0130): the text's own title,
+its Greek title when it has one, and its author, composed on a tinted surface,
+with the pending, unavailable or no-cover state label. It is presentation only,
+never stored or called a cover, and is hidden from the accessibility tree. A
+cover beside a title link is `aria-hidden` and out of the tab order, so the
+title is the one focus stop; cover content and actions are never hover-only.
 
 ### `GeneratedCover`
 
@@ -438,8 +412,8 @@ Literata 600 with its `lang`, a short rule and the author in Literata italic, on
 `--cover-greek` or `--cover-latin` with `--on-cover` text and `--shadow-cover`,
 with a 3px/8px asymmetric radius for the spine. The English title is used when
 the text has no distinct original title (ADR 0132). `newGeneratedCover` builds
-it; the Catalog and the Classical Work page use it, and Activity and others may
-adopt it.
+it; the Catalog, the Classical Work page and Activity's cover thumbnails use
+it.
 
 The cover is its own size container: the title scales with the width it is drawn
 at (`cqw`), a longer title (over 22 and over 44 characters) is set smaller, and
@@ -467,64 +441,42 @@ separated by a light rule inside the card, with no coloured side border. On
 compact screens the cover stays beside title and author, and the status,
 coverage and menu follow below in reading order.
 
-The row's less common actions sit in the row actions menu, not a labelled
-**More actions** disclosure (see Row actions menu).
-**View in Reading** is primary for the current Book and To Read Books. Do not
-add standalone analysis/acquisition controls or next-action recommendations. Its
-margin note may state concise current evidence: analysis running, failed,
-unavailable, not yet analysed, or ready coverage as figures, "<Mature>%
-Mature · <In study>% in study" with the Mature and In study shares in
-`--mature` and `--in-study-text`, and its gap to the next coverage band
-("16 more words to reach 99%").
-In study there is the share in study but not yet Mature, so the two figures
-never overlap. Coverage annotates evidence; it is never
-readiness, recommendation, or failure framing. When there is no evidence, show
-no note rather than `0%`. A Read Book may show its latest completion date. Deck
-state is shown only for the current-reading Book. Failed-analysis and
-unavailable-content notes retain an adjacent, valid recovery action whenever
-recovery is available; do not show a dead route or offer refresh for the current
-Book.
+The row's less common actions (**Mark as previously read**, **Remove from
+Reading**) sit in the row actions menu (see Row actions menu). Do not add
+standalone analysis or acquisition controls or next-action recommendations;
+a Book that needs action shows its one recovery action, and the same Book also
+appears in Needs your attention. The coverage cell states concise current
+evidence: analysis running, failed, unavailable or not yet analysed, or ready
+coverage as "<Mature>% Mature · <In study>% in study" with the shares in
+`--mature` and `--in-study-text`, and the gap to the next coverage band ("16
+more words to reach 99%"). In study is the share in study but not yet Mature,
+so the two figures never overlap. Coverage annotates evidence; it is never
+readiness, recommendation or failure framing. When there is no evidence, show
+no figure rather than `0%`. A Read Book may show its latest completion.
+Failed-analysis and unavailable-content notes keep an adjacent, valid recovery
+action whenever recovery is available.
 
 A classical Book is an ordinary row. The identity carries the Work title, the
-Edition label that tells two Editions of one Work apart, the Work position such as
-"Histories, Book 1" and "Book 1 of 9" for a leftover per-book Book (a whole Work
-has none), the Greek title, and Classical catalog provenance. A leftover Book on a
-withdrawn definition stays an ordinary row with its own Remove. My Books shows two
-tabs, **To Read** and **Read**. On compact screens the cover stays beside title and
-author, while the margin moves below the text column.
+Edition label that tells two Editions of one Work apart, the Work position
+("Book 1 of 9" for a leftover per-book Book; a whole Work has none), the Greek
+title and Classical catalog provenance. A leftover Book on a withdrawn
+definition stays an ordinary row with its own Remove. There is no Work-level
+Analysis update offer: each Book carries the ordinary per-Book notice.
 
-The retired between-Books chooser is replaced by the bucket sections: each Book
-is one ordinary row, and no action starts or switches the Current reading. Rows
-do not repeat a section badge. The margin carries current Mature coverage as a
-rounded percentage, or an analysis/content problem with its recovery action; it
-never ranks Books or frames coverage as readiness. Keep the list unordered.
+Rows form one native unordered list per section at every width, not an ARIA
+grid. Keep cover, title, author, status, evidence and actions in document and
+keyboard order, with long bibliographic text wrapping without truncation.
 
-Neither Reading nor My Books has a Work-level Analysis update offer: each
-Book carries the ordinary per-Book notice.
+Reading's search is a native GET form (`role="search"`, "Search Reading",
+placeholder "Title, author, or Greek title") whose field fills and can shrink
+within its track; the submit button stays adjacent at wide widths. HTMX
+replaces only `#library-results`, pushes the address and focuses the results
+region; a failed request swaps in server-rendered recovery. The filter and the
+**most readable** sort are links that keep their choice in the address.
+Navigation stays links, mutations stay submit buttons, and consequential
+actions keep their native `Confirmation`.
 
-Repeated items form one native unordered list at every width, not an ARIA grid.
-Keep cover, title, author, action, and note content in document and keyboard
-order, with long bibliographic text wrapping without truncation. Search-result
-replacement uses one scoped live region and does not announce every cover or
-item.
-
-My Books search remains a native GET search form. Its shared input contract fills
-and can shrink within the available search track; the submit button stays
-adjacent at wide widths and the group stacks in compact layouts. HTMX may enhance
-submission, history, recovery, and focus without replacing the server-rendered
-form or result states. My Books actions use shared button/input states while
-keeping navigation as links, mutations as submit buttons, and native
-confirmation disclosures for consequential actions.
-
-Reading and focused deck-preparation actions follow the same shared control
-contract: routes and downloads remain links; state changes remain submit buttons;
-secondary and destructive consequences use the shared outline and danger
-variants. Native confirmations retain a visible disclosure marker and their
-consequential copy without requiring JavaScript. Scope checkboxes and radios
-remain native small controls inside generously clickable labels rather than
-being enlarged into distorted glyphs.
-
-### Activity (operational jobs)
+### Activity
 
 `/activity` (`doc/design/redesign/designs/Activity.dc.html`,
 `ActivityMobile.dc.html`) replaces the former Jobs table and analysis detail
@@ -580,17 +532,14 @@ shows as its own attention card with its code behind the same disclosure.
 
 Compact screens (≤ 40rem) keep one column with 36 px covers, the timeline
 under the title, and the card's actions as equal-width buttons side by side.
-Focused Book deck preparation uses the same compact page heading and an
-intentionally spaced bounded form; Book and analysis identity, eligibility,
-external-translation consent, artifact state, download, cancellation/retry,
-and re-prepare consequences remain explicit.
 
 ## Shared rules
 
 ### Server-rendered baseline
 
 Every pattern must be complete and usable in the initial HTML response. HTMX may
-refresh `AsyncStatus`, but retry and cancellation remain ordinary forms. The
+refresh the activity pill and swap result regions, but retry and cancellation
+remain ordinary forms. The
 `Confirmation` pattern uses native `details` and `summary`; revealing and
 submitting it does not require JavaScript.
 
@@ -687,10 +636,10 @@ established by prototype HTML.
 
 **Source structure update** is a Book-level notice and existing native
 `Confirmation`, not a per-occurrence/card banner or a new destination. Before
-submission, explain the source switch/reanalysis, the number of confirmed
-corrections/exclusions that will not apply, and that active Reading/decks remain
-pinned until explicit End/restart/re-preparation. Reuse existing asynchronous
-status and retry patterns. No-change checks are quiet; original-unavailable and
+submission, explain the source switch and re-analysis, that the current
+analysis becomes stale until the new one publishes, the number of confirmed
+corrections and exclusions that will not apply, and that there is no way back.
+Reuse the existing Activity status and retry patterns. No-change checks are quiet; original-unavailable and
 failed-check states must not masquerade as unchanged or promise an automatic
 repair. Source lifecycle belongs to the feature/ADR, not this component guide.
 
@@ -757,96 +706,80 @@ and 1200px, both themes and enlarged text.
 
 ### Content hierarchy
 
-- A full page has one `h1`, normally supplied by `PageHeader`.
+- A full page has one `h1`, normally supplied by `PageHeader` or the page's own
+  header (Reading's masthead, Book detail's title, the onboarding checklist).
 - Breadcrumbs precede the page header and name the parent resource, not the
   current page.
-- The page description explains the task or decision. It is not a second title,
-  status message, or implementation note.
+- The page description explains the task or decision. It is not a second
+  title, status message or implementation note.
 - Page-header actions are limited to the highest-value next action. Secondary
   resource actions belong beside the resource they affect.
-- On book-led surfaces, title, author, and relevant edition identity precede
-  intent, evidence, status, and action. Metrics never become a surrogate title.
-- When a Book is current Reading, its full title is the page's single `h1` in
-  Literata, preceded by the real “Reading since” date; cover, author, and
-  lifecycle confirmations remain with that identity. The linked title uses ink
-  rather than the accent-link treatment and gains a visible hover/focus cue.
-  Finish, switch, and end controls stay together beneath the author.
-  Separate “Book deck”, “Reserved vocabulary”, and “Analysis” notes keep
-  preparation, learner vocabulary, and analysis evidence distinct; their actions
-  stay beside the relevant note. The cover is prominent beside the identity.
-  Margin notes move below the Book on compact screens, after its identity and
-  lifecycle actions.
-- Every To Read candidate collection is unordered. The between-Books chooser
-  lists candidates in neutral title order, one ordinary entry per Book,
-  including every Book of a Work. Each entry reuses the annotated Book row: cover
-  beside full title, author, start/switch confirmation and word review beneath
-  the author, and the band name plus rounded coverage and next-band
-  distinct-word counts in a visibly edged margin. A Book's Analysis update offer
-  is the ordinary per-Book notice. Bands describe evidence, not learner intent,
-  difficulty, or a recommended order. Analysis
-  progress and unavailable coverage occupy that margin while their review/retry
-  action stays under the identity. Retry is an outline action. On compact
-  screens the margin follows the identity and actions, and native disclosure,
-  route, and stale-write safeguards remain unchanged.
-- Reading Journey exposes one learner order. Forecast stages explain that order
-  and never become a second route or recommendation.
-- A status badge never replaces a heading, explanatory sentence, progress
-  summary, or error message.
+- On Book-led surfaces, title, author and relevant edition identity precede
+  status, evidence and action. Figures never become a surrogate title.
+- The Current reading hero leads with the cover, "Currently reading", the
+  title (Literata, an `h2` linking to Book detail) and "author · reading since
+  <date>", then a status line only when the Book needs action, then the
+  Comprehension bar, Boosts, **Book details** and **Boost**, and the Reading
+  position. It offers no lifecycle action: the Device starts and finishes
+  Books.
+- Every Book collection on Reading is unordered: sections list Books in
+  neutral title order (To Read optionally by **most readable**), one ordinary
+  entry per Book. Bands describe evidence, not intent, difficulty or a
+  recommended order.
+- A status pill or badge never replaces a heading, explanatory sentence,
+  progress summary or error message.
 
 ### State and tone mapping
 
 Tone communicates meaning consistently:
 
-- **neutral** — known state, learner preference, or conditional evidence without
-  urgency or positive/negative judgment;
-- **information** — queued, running, preparing, recalculating, or other active
-  work;
-- **success** — a completed learner action or ready artifact, not the Primary
-  Goal role or a high readiness value;
-- **warning** — degraded capability, stale/questionable evidence, or a state
+- **neutral** — known state, learner preference or conditional evidence without
+  urgency or judgment;
+- **information** — queued, running, preparing or other active work;
+- **success** — a completed learner action, a ready Book or a done step, not a
+  high coverage value;
+- **warning** — degraded capability, taking longer than usual, or a state
   requiring review;
-- **danger** — failed, cancelled, discarded, or destructive consequence.
+- **danger** — failed, discarded or destructive consequence.
 
-State text is always visible; color is supplemental. Workflow code maps domain
+Book states map to Status pill tones by Book state group (see `StatusPill`).
+State text is always visible; colour is supplemental. Workflow code maps domain
 states to these closed variants instead of constructing arbitrary class names.
 
 ### Focus and announcements
 
 - The application shell begins with a visually hidden skip link targeting the
   focusable `main` landmark.
-- `Feedback` errors use `role="alert"`, assertive announcement, and
+- `Feedback` errors use `role="alert"`, assertive announcement and
   `tabindex="-1"` so a workflow can move focus to the message when appropriate.
 - Success and informational feedback use `role="status"` with polite
-  announcement. Warnings use `role="note"` with polite live behavior; warnings
-  must not be used for blocking errors.
-- `AsyncStatus` is atomic, polite, and exposes `aria-busy`; its progress element
-  has an accessible label.
-- A responsive table's scroll container is keyboard-focusable, visibly focused,
-  and labeled by purpose.
-- Journey reordering exposes visible Move earlier / Move later controls. After a
-  move, focus stays with the moved book and a scoped polite live region announces
-  its position and evidence-recalculation outcome.
-- Drag-and-drop, animation, connectors, and spatial alignment never provide the
-  only way to understand or operate a sequence.
-- Components do not automatically steal focus after a full-page response.
+  announcement. Warnings use `role="note"`; warnings are not used for blocking
+  errors.
+- The ready notices region is one polite `role="status"` region; the activity
+  pill and the Study due chip are not live regions.
+- A responsive table's scroll container is keyboard-focusable, visibly
+  focused and labelled by purpose.
+- After an HTMX swap the enhanced result regions (Reading results, the Book
+  word list, Concordance results) move focus to their results heading or
+  summary; components never steal focus after a full-page response.
+- Animation, colour and spatial alignment never provide the only way to
+  understand or operate a control.
 
 ### Responsive behavior
 
-At the compact breakpoint:
+At the compact breakpoints:
 
 - page-header content and actions stack in reading order;
-- bibliographic items preserve title, author, relationship, evidence, then action;
-- resource-list layouts and action groups stack without reordering document
-  order;
-- Journey order remains a semantic list and its per-book move controls stay
-  adjacent to the affected book;
-- labeled forecast values stack in document order rather than compressing into
-  unreadable columns;
-- buttons remain native controls and may occupy the available width where the
-  surrounding workflow requires it.
+- Book rows keep title and author beside the cover, then status, evidence and
+  action;
+- action groups stack, and paired actions become equal-width buttons, without
+  reordering document order;
+- tables either become one-line expandable rows (the Book word list, the
+  Devices documents) or keep a labelled region that owns its overflow;
+- buttons remain native controls and may take the full width where the
+  workflow requires it.
 
-Tables retain semantic table markup. Their labeled region owns horizontal
-overflow; the page must not scroll horizontally.
+The page never scrolls horizontally.
 
 ## Pattern contracts
 
@@ -855,13 +788,35 @@ overflow; the page must not scroll horizontally.
 **Answers:** Where am I in the product, what are the primary destinations, and
 how can I reach the main task quickly?
 
-Use native `header`, `nav`, and `main` landmarks. The navigation label is
-`Primary navigation`. The canonical authenticated destinations are exactly Reading,
-Study, Corpus, and Catalog. Catalog owns the Classical catalog section at `/catalogs`.
-Reading is the page of the learner's chosen Books, opening with the Current
-reading hero; the Catalog owns per-book acquisition. The shipped shell
-marks the current context while compatibility routes redirect without exposing
-Learning as a peer destination.
+Partials: `ShellLayout` in `layout.templ` and `siteHeader` in
+`site_header.templ`; design `Header.dc.html` and `HeaderDark.dc.html`. Use
+native `header`, `nav` and `main` landmarks. The navigation label is `Primary
+navigation`. The authenticated destinations are exactly Reading, Study, Corpus
+and Catalog. Every page starts with a visually hidden skip link to the
+focusable `main#main-content`. `ShellLayout` has three styles: the ordinary
+page (site header, `main`, ready notices), the sign-in page (its own brand
+panel and `main`, no site header) and the focus layout of the Study session
+(its own header and `main`, no site header or tab bar).
+
+The header is one top bar at every width, one shared partial on every page.
+Its document and keyboard order is wordmark, four destinations, study
+language, activity pill (only while Books are in preparation or need
+attention), then account. Wide screens show that order on one horizontal bar,
+with the study language, activity pill and account at the trailing end. Below
+768px the header is one row (wordmark, active study language, activity pill as
+icon and count, account menu) and the four destinations become the bottom tab
+bar (below); the document and keyboard order stays the same, so it remains one
+navigation landmark. Long labels and enlarged text reflow without clipping:
+the study language yields first, and at enlarged text the header's tools wrap
+under the wordmark. The wordmark is “Mouseion” in Literata with the italic
+Greek sub-mark “Μουσεῖον”, hidden from assistive technology (it repeats the
+name) and dropped on compact screens. Do not add icon-only destinations,
+counters or a second navigation system; the one exception is the Study due
+chip. All four destinations share the same native-link treatment in `--muted`
+text. The current destination is identified by `aria-current="page"` and a
+quiet filled tab (`--fill` background, `--ink` text, weight 600), never the
+primary-button blue or a button role. All shell controls are
+keyboard-operable without JavaScript.
 
 **Compact shell: tab bar and back link.** Below 768px (`max-width:
 47.99rem`, `styles/shell.css`; `ReadingMobile.dc.html` and the other
@@ -897,7 +852,7 @@ A **sub-page** passes a `shellParent` to `ShellLayout` (Book, Activity, Devices
 wordmark: a chevron (`aria-hidden`) and the parent's name ("Reading"), named
 "Back to Reading", a 44px target linking to the parent (the Book's Reading
 search for its title; otherwise `shellParentReading`, Reading in the Last study
-language). On wide screens the link is hidden and the Book page keeps its
+language). On wide screens the link is hidden and Book detail keeps its
 breadcrumb, which compact screens hide instead. Sub-pages keep the tab bar (the
 `BookMobile` and `ActivityMobile` artboards show it; `DevicesMobile` omits it
 but reserves the same room) and the account menu, which the artboards leave
@@ -949,7 +904,7 @@ polite live region (`#book-ready-notices`, `role="status"`), fixed bottom left.
 When the pill's poll finds a Book it named has left preparation and is now
 ready to read (in Reading, neither preparing nor needing action), the response
 appends a notice to the region out of band: a check icon, “<Title> is ready to
-read · View”, the View link (named “View <Title>”) to the Book page, and an
+read · View”, the View link (named “View <Title>”) to the Book detail page, and an
 icon-only **Dismiss** button (`static/ready-notice.js` removes the notice). The
 poll reads only the Books that left the set, at most 50; a page load never
 shows a notice, and without JavaScript nothing polls. The notice is inverted
@@ -972,23 +927,18 @@ per page, on the server. It is a small outlined number after the label.
   chip is never the only carrier of the count and is not announced as a
   live region.
 
-The established shell provides landmarks, skip navigation, and explicit route
-context for the active destination or workflow action.
-
-Per-language pages (Reading, Study, Corpus and their deep pages) carry
-the study-language picker; job status, the Catalog, and Book-addressed pages
-(lemma review, deck preparation) do not. It is a native `select` backed by an
-ordinary GET form that navigates to the same kind of page under the chosen
-language prefix, and labeled “Study language”; the label is visually hidden at
-every width while preserving its accessible name, and the select is a pill. JavaScript may submit
-it immediately on change, while a no-script submit button remains available.
-Name options by their language endonyms (Deutsch, Italiano, Ελληνικά), without
-language codes.
-Current study languages are selectable, newly arrived languages carry a visible
-`new` marker, and known-vocabulary-only languages carry `no books` and remain
-selectable for read-only Vocabulary. The selected option is the page's language,
-read from the URL prefix; the stored Last study language never decides it, and
-rendering never writes a default.
+**Study language picker** (`ActiveStudyLanguageSwitcher`). Per-language pages
+(Reading, Today, Study reports and the Corpus pages) carry it; the Study
+overview, Book detail, Activity, Devices & sync and the Catalog do not. It is a
+native `select` in an ordinary GET form to `/study-language`, which redirects
+to the same kind of page under the chosen language prefix (a deep page falls
+back to its section's landing page). It is labelled “Study language”, the
+label visually hidden at every width, and the select is a pill. JavaScript
+submits it on change; a no-script **Switch language** button remains. Options
+are named by their endonyms (Deutsch, Italiano, Ελληνικά) without codes; a
+newly arrived language is marked “(new)” and a language with Study progress but
+no Book “(no books)”. The selected option is the page's language, read from
+the URL prefix, and rendering never writes a default.
 
 ### `PageHeader`
 
@@ -1008,18 +958,17 @@ primary navigation or as a generic browser-back control.
 
 ### `StatusBadge`
 
-Labels are short, explicit phrases such as **Deck ready**, **Analysis queued**,
-**In Reading Journey**, or **Evidence needs review**. Never encode state only
-through an icon or color. A badge is not interactive. Avoid ambiguous labels
-such as **Active**, **Reading**, **Ready**, or **Completed** without the fact they
-qualify. Primary Goal is a relationship role and should not receive generic
-success styling.
+A Book's state uses `StatusPill`; `StatusBadge` is for other resources, today
+a Device's or Calibre library's **Active** or **Revoked** on Devices & sync.
+Labels are short, explicit words; the card around a badge names what it
+qualifies. A badge is not interactive. Never encode state only through a shape
+or colour.
 
 Pair visible status words with a decorative shape hidden from assistive
 technology: filled dot for current/ready, ring for neutral or in-progress, and
-diamond for failure. A badge is set as a margin note, words and shape in the
-status colour without a box or fill, and neutral states use pencil tone. Keep the shape distinguishable in both themes and
-forced-colors mode; it supplements rather than replaces the label.
+diamond for failure, in the status colour without a box or fill. Keep the
+shape distinguishable in both themes and forced-colours mode; it supplements
+rather than replaces the label.
 
 ### `Feedback`
 
@@ -1057,10 +1006,8 @@ Where it is used: Reading (no Book in the language, no study language, a Needs
 action filter with nothing in it), Study (no Book yet, done for today),
 Activity (nothing running), Devices & sync (nothing connected, and each empty
 documents tab), Catalog (a search with no match, and the Calibre pointer) and
-the Book word list (no eligible word, a state or prefix that matches none).
-The Corpus pages share the restyled partial for their two Concordance
-states (no study languages, not available as study context); their templates
-and CSS are untouched and get their own Lesepult pass.
+the Book word list (no eligible word, a state or prefix that matches none), and
+Corpus (no study languages, not available as study context).
 
 ### `OnboardingChecklist`
 
@@ -1080,8 +1027,8 @@ drawn: its 38 % and 20 % would be invented figures).
 
 A done step shows a check and loses its action; the first step still to do is
 marked `aria-current="step"` and has the primary button; a locked step is dimmed.
-Every fact comes from stores the page already has (My Books, Devices, Calibre
-libraries, Study progress languages); nothing is stored. A failed read of one of
+Every fact comes from stores the page already has (the Books in Reading,
+Devices, Calibre libraries, Study progress languages); nothing is stored. A failed read of one of
 them is logged and leaves that step undone.
 
 **Visibility rule.** The checklist stays visible until all three steps are
@@ -1097,31 +1044,11 @@ built, as skipping would need stored state; because the e-reader step is
 optional, a learner who never connects one still loses the checklist once they
 start a Book.
 
-### `ResourceCard`
-
-Lead with resource identity, then supporting metadata or relationship, evidence
-state, and action. Cards in a list must use the same internal order. Avoid
-nested cards and avoid using a card solely to add decoration around prose.
-
-The shipped repeated My Books and Reading items normally use a bibliographic
-row/list-item treatment with fine rules, not `ResourceCard`. `AnnotatedBookRow`
-is a compact text-led list item with a small cover, not a cover-grid item or a
-generic card license. Reserve a stronger contained surface for a genuinely
-distinct region such as a consequential outcome; even there, typography should
-carry more hierarchy than border, shadow, or background.
-
 ### `ActionGroup`
 
 Group actions that affect the same resource or transition. The primary action
 comes first in document order. Destructive or abandonment actions are visually
 secondary and use `Confirmation` when the consequence is material.
-
-### Metadata list (pattern)
-
-Use native `dl`, `dt`, and `dd` for stable term-value facts. Activity renders it via
-`OperationalJobMetadata` (`.operational-metadata`). It is a markup pattern, not a
-shared component. Do not use it for a sequence of actions or for unrelated
-paragraph content.
 
 ### `ResponsiveTable`
 
@@ -1129,67 +1056,23 @@ Use only for genuinely tabular data whose rows share columns. Supply a unique,
 task-oriented region label. Preserve headers and native row order. Do not replace
 a table with visually aligned `div` elements at narrow widths.
 
-### `AsyncStatus`
-
-The title names the operation's current state; the summary describes useful
-progress or recovery context. Busy operations may refresh their component root
-with HTMX. Settled states stop polling. Retry and cancel are server-rendered
-forms grouped after status and error content.
-
-A failed operation uses `Feedback` inside the status region and provides an
-available recovery action. A settled successful state provides the next
-workflow action; operational completion must not skip the learner-facing result
-screen.
-
 ### `Confirmation`
 
-Use native disclosure for consequential actions rather than an inline
+Use a native disclosure for consequential actions rather than an inline
 `window.confirm`. The summary names the proposed action. The body explains what
-changes, what remains, and whether the action can be undone. The final button
-uses explicit outcome language; generic **Confirm** or **Mark complete** copy is
-insufficient.
+changes, what remains and whether the action can be undone. The final button
+uses explicit outcome language ("Confirm previously read", "Revoke access");
+generic **Confirm** copy is insufficient. Use neutral confirmation for an
+irreversible positive transition and danger for removal or revocation, whose
+final button is red text, never a red fill.
 
-For a previewed occurrence-lemma decision, show the selected sentence contexts
-and projected identity, recurrence, Known/Reserved matching, and eligibility
-before applying it. Keep the preview read-only; the final button names the
-specific decision and selected occurrences, and reject it if the relevant state
-has changed since preview.
-
-Use neutral confirmation for an irreversible positive transition and danger for
-deletion or material abandonment. Goal completion confirmation must state that
-the exact eligible identities in the frozen snapshot become modeled Known
-vocabulary and that the transition cannot currently be undone. Clearing or
-changing a Goal must state that its reservation is released while snapshot,
-deck, and provenance history remain.
-
-The shipped Primary Goal workflow names the accepted completion transition and
-the independent artifact facts. Confirmations must not imply verified mastery or
-that deck readiness is required.
+For a previewed occurrence-lemma decision (Study remediation,
+`lemma_decision_preview.templ`), show the selected sentence contexts and the
+projected identity before applying it. Keep the preview read-only; the final
+button names the specific decision and selected occurrences, and the server
+rejects it if the relevant state has changed since the preview.
 
 ## Shipped pattern contracts
-
-### `BibliographicBookItem` (generic identity contract)
-
-**Answers:** Which book is this, why is it here, what evidence is trustworthy,
-and what can I do with it?
-
-This is the generic bibliographic-identity guidance for surfaces that do not
-use the canonical [`AnnotatedBookRow`](#annotatedbookrow) list composition. On
-My Books, and when Reading/chooser rows adopt the shared margin composition, use
-`AnnotatedBookRow` instead. Keep title/author identity primary, make any
-relationship explicit, and put provenance and secondary actions behind normal
-links or disclosures.
-
-### `PrimaryGoalSummary`
-
-**Answers:** What one book am I committed to finishing, what is actually true
-about reading and vocabulary work, and what decision is next?
-
-Lead with book identity and Goal role. Present reading, Reserved vocabulary,
-artifact, and modeled-vocabulary facts independently. Pair current,
-after-Goal, and on-arrival evidence only when each condition is written in full.
-Do not use a destination flag, progress trophy, oversized metric, or generic
-success card. (This section is historical.)
 
 ### `ComprehensionBar` (Current reading hero)
 
@@ -1266,7 +1149,7 @@ and “Review updates”. `MyBooksFilter` is a segmented control of links with
 to the touch target), on `--fill` with the chosen segment raised on
 `--surface`. Reference: `designs/ReadingAttention.dc.html`.
 
-### Book page (Lesepult)
+### Book detail (Lesepult)
 
 **Answers:** Where am I in this Book, how much of it can I read, where was it
 hard, which of its words do I know, and is its analysis in order?
@@ -1403,7 +1286,7 @@ styles in `internal/webapp/styles/devices.css`, optional enhancements in
   e-reader** primary link and an **Add Calibre library** link, both anchors to
   the two dashed add cards (no JavaScript).
 - **Connected.** A grid of cards, one per Device then one per Calibre library
-  (`article.device-card`): icon, name (`h3`), kind, a Status pill (Active, or
+  (`article.device-card`): icon, name (`h3`), kind, a `StatusBadge` (Active, or
   Revoked in `--danger`), then **Last sync** or **Last push** in Europe/Berlin
   local time ("Today, 07:22", "Never"), **Sends**, **Login** (the username) and
   **Added**. A Device that reads without sending Read spans shows the plugin
@@ -1454,58 +1337,6 @@ still opens and closes natively. A destructive item such as **Remove from
 Reading** is a red text button (`.button--danger-text`), never a red fill;
 consequential items such as **Mark as previously read** keep their
 `Confirmation`.
-
-### `JourneyOrder`
-
-**Answers:** What is my current order, which books are provisional, and how can I
-change it?
-
-Use an `ol` for the learner's sequence. Primary Goal is a separate anchored
-region before the provisional list. Each later item has visible Move earlier and
-Move later buttons with unavailable boundary actions disabled or omitted
-consistently; compact layouts may place the two move controls side by side.
-Choose as Primary Goal is the principal visible action for an eligible item.
-Removal and uncommon secondary actions use a native More actions disclosure and
-material consequences use Confirmation. Exceptional evidence states keep their
-supported recovery action in the affected row. Removal does not delete the book
-from My Books. Recalculation must not block acknowledging the accepted learner
-order.
-
-### `JourneyForecast`
-
-**Answers:** What coverage is true now, what follows from the active Goal, and
-what may be available when I arrive at each later Book in my order?
-
-Use one semantic ordered list. Label **Current coverage**, **After Primary Goal
-coverage**, and **On arrival coverage** in full, and keep the active Goal's
-frozen snapshot and any lower-bound condition explicit. Each available stage
-retains its one-decimal percentage; equal stages add **No change**, while
-changed stages name the comparison stage and signed percentage-point delta.
-Exact token counts and calculation context live in a compact evidence disclosure.
-An unavailable or stale predecessor contributes no invented identities;
-downstream values are labeled as lower bounds. Reordering recalculates forecasts
-without changing learner state or creating another order. The anchored Primary
-Goal uses only Current coverage and After Primary Goal coverage.
-
-### `EvidenceDelta`
-
-**Answers:** What value is this, when is it true, and what changed?
-
-Every delta names its measure, unit, basis, and time/condition: for example,
-**On-arrival coverage: 82% (lower bound; one earlier Book is unavailable)**. A
-signed value alone is invalid. Pair old/new values only when both are
-comparable. Missing evidence remains explicitly unavailable or lower-bound.
-
-### `OutcomeSummary`
-
-**Answers:** Which Book finished, how many vocabulary identities became Known,
-and where can I choose again?
-
-Use this order: identify the completed Book; show exact newly-Known and
-already-Known counts, including zeros; link to the `/reading` candidate chooser.
-Do not replay forecasts, select a Goal, use celebration chrome, or imply Journey
-completion. The chooser handles empty candidate states and the path back to My
-Books.
 
 ## Adding or changing a component
 

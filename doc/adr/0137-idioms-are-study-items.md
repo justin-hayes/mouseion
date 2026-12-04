@@ -1,6 +1,6 @@
 # ADR 0137: Idioms are Study items
 
-Status: **Accepted; implementation pending** · Date: 2026-11-26 ·
+Status: **Accepted; implemented (#2802, #3147)** · Date: 2026-11-26 ·
 Author: Justin + OpenCode
 
 §4 amended by [ADR 0141](0141-boosts-order-new-words-the-current-reading-is-a-focus.md): the Current reading's Idioms no longer come first; a Boost orders them.
@@ -151,6 +151,6 @@ would stop being taught at all once the deck retires.
 
 ## Related
 
-- [Idiom cards](../features/idiom-cards.md)
+- [Idiom cards](../archive/features/idiom-cards.md)
 - [Study](../features/study.md)
 - [ADR 0135: Study reports](0135-study-reports.md)

@@ -1,6 +1,6 @@
 # ADR 0143: Device credentials and the KOReader integration
 
-Status: **Proposed; needs human review** · Date: 2026-11-28 ·
+Status: **Accepted; implemented (#2971, #2976, #2982)** · Date: 2026-11-28 ·
 Author: Justin + OpenCode
 
 Tracked by [#2868](https://github.com/justin-hayes/mouseion/issues/2868)

@@ -24,7 +24,7 @@ the web service's database URL.
 
 Compose starts:
 
-- `db` — PostgreSQL 17 with a named volume
+- `db` — PostgreSQL 19 with a named volume
 - `nlp-init` — a one-shot provisioner that downloads the configured Stanza
   models into the named `stanza-data` volume
 - `nlp` — the Stanza gRPC service on `:50051`, started only after provisioning
@@ -71,9 +71,9 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | Variable | Purpose |
 | --- | --- |
 | `MOUSEION_DATABASE_URL` | PostgreSQL connection string (required). |
-| `MOUSEION_SECRET` | Application secret (required). It is validated at startup. It encrypted OPDS catalog credentials until those connections were retired (ADR 0147); the startup requirement is kept unchanged so existing deployments need no configuration change. |
+| `MOUSEION_SECRET` | Application secret (required, at least 32 characters). It is validated at startup; nothing is encrypted with it at present. |
 | `MOUSEION_DB_PASSWORD` | Compose only, required: the PostgreSQL password shared by `db` and `web`. Compose refuses to start when it is unset or empty. |
-| `MOUSEION_HTTP_ADDR` | Web listen address. |
+| `MOUSEION_HTTP_ADDR` | Web listen address; defaults to `:8080`. |
 | `MOUSEION_COOKIE_SECURE` | `true` only when serving HTTPS (for example through a TLS reverse proxy); defaults to `false`. |
 | `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical source download or a Calibre push streams its EPUB file before ingest; must already exist. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
 | `MOUSEION_LIBRARY_FILE_DIR` | Directory where Library files, the EPUBs Calibre pushes, are kept (required). It must exist and be writable, or the server refuses to start. Compose sets it to the `library-files` named volume; back that volume up (see below). |
@@ -90,7 +90,7 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `MOUSEION_LLM_SUPPORTS_REASONING_EFFORT` | `true` only when a custom endpoint and model accept `reasoning_effort`. |
 | `MOUSEION_IDIOM_CARD_LANGUAGES` | Comma-separated per-language Idiom switch for Study; empty by default. A language may appear only after its review report is committed and its provider payload assessment is recorded (ADR 0114, ADR 0137). |
 
-My Books and analysis work without an LLM. Preparing Study material requires
+Reading and analysis work without an LLM. Preparing Study material requires
 the configured provider: each word receives a contextual English gloss grounded
 in dictionary evidence and the source sentence
 ([ADR 0079](adr/0079-contextual-glosses-require-llm.md)). Without a provider,
@@ -147,7 +147,7 @@ reviewed size and SHA-256 and stored once per installation, so a later Book of
 the same Work reuses it. The rest of the installation stays tailnet-only, but
 the web server needs outbound HTTPS to those hosts for classical preparation; a
 failed fetch is recorded as that Book's preparation failure and can be retried
-from My Books ([ADR 0116](adr/0116-classical-catalog.md)).
+from Reading or Activity ([ADR 0116](adr/0116-classical-catalog.md)).
 
 ### Idioms in Study
 
@@ -162,15 +162,29 @@ report are recorded (ADR 0114). Italian (`it`) is recorded by the
 
 ## KOReader
 
-KOReader reaches Mouseion over two protocols, both under the Mouseion address
-and both using a **Device** from the Devices page ([ADR 0143](adr/0143-device-credentials-and-the-koreader-integration.md)):
+KOReader reaches Mouseion over three interfaces, all under the Mouseion address
+and all using a **Device** from **Devices & sync** (`/devices`, in the account
+menu; [ADR 0143](adr/0143-device-credentials-and-the-koreader-integration.md)).
+Choose **Add e-reader**, name the Device, and copy the server address, username
+and password the dialog shows once; the password is never shown again, and a
+lost one means adding another Device. A Device's card shows when it was last
+seen, what it sends, and **Revoke**, which stops its credential at once. The
+page's **Set up** section carries the steps below.
 
-- **Progress sync** (`/kosync`): in KOReader choose Settings, Progress sync,
-  Custom sync server, enter the Devices page's server address, then Login with
-  the Device's username and password.
+- **KOReader plugin** (`/koreader/v1`): download it from the page's **KOReader
+  plugin** card, unzip it, copy `mouseion.koplugin` into `koreader/plugins/`,
+  restart KOReader, open Tools, Mouseion, enter the address and the Device
+  login, and choose Test connection. It sends reading positions, reading time,
+  Lookups, Highlights, Read spans and Book status, which is how a Book becomes
+  the Current reading or Read. A Device card says when its plugin is too old to
+  record this.
+- **Progress sync** (`/kosync`): KOReader's built-in sync. In KOReader choose
+  Settings, Progress sync, Custom sync server, enter the server address shown
+  when the Device was added (`http://<host>/kosync`), then Login with the
+  Device's username and password.
 - **Reading feed** (`/opds`): in KOReader open the search menu, OPDS catalog,
   and add a catalog with the feed address from the Devices page's **Reading
-  feed** section and the same Device username and password (HTTP Basic). The
+  feed (OPDS)** card and the same Device username and password (HTTP Basic). The
   catalog is one list, newest join first: every To Read, Currently reading and
   Read Book across languages, with its Atom `updated` set to when it joined and a
   summary that says Currently reading, To Read or Read (the label never
@@ -192,6 +206,35 @@ and both using a **Device** from the Devices page ([ADR 0143](adr/0143-device-cr
 A download streams the stored Library file unchanged and records nothing. If a
 file is listed but missing from the Library file directory, the download answers
 `404` and the server logs the missing file.
+
+## Calibre
+
+Books reach Mouseion from Calibre by push, with a **Calibre library**
+credential, which is separate from a Device credential and never accepted in its
+place ([ADR 0144](adr/0144-push-from-calibre-and-serve-a-reading-feed.md)). On
+**Devices & sync** choose **Add Calibre library**, name the library, and copy the
+address, username and password shown once. The page's **Calibre plugin** card
+gives the steps: download the zip, in Calibre choose Preferences, Plugins, Load
+plugin from file, restart Calibre, open the plugin settings, enter the address
+and the library login, and choose Test connection. **Send to Mouseion** on
+Calibre's toolbar then pushes the selected books. Each EPUB is kept as a Library
+file under `MOUSEION_LIBRARY_FILE_DIR` (see above), so a Book pushed from
+Calibre is prepared without any download from the internet.
+
+Revoking a Calibre library on the same page stops its pushes. Documents that a
+Device reports for no known Book appear under **Documents from your e-reader**
+on that page, where the learner links each to a Book or dismisses it.
+
+## Activity
+
+**Activity** (`/activity`) is where an operator sees what Mouseion is doing in
+the background, grouped by Book: **Needs your attention**, **In progress** and
+**Done**. A Book whose preparation failed or stopped offers its recovery action
+there (Retry, Restart or Start again), and a running analysis can be cancelled. A header pill links to the page and counts the
+Books that need attention. The former `/jobs` addresses redirect to it. When the
+Classical catalog on the server is unavailable, Activity says that preparing and
+adding Classical works is blocked until it is updated. Jobs that exhaust their
+attempts are also visible in River (see "Idiom candidate count rebuild").
 
 ## NLP language models
 
@@ -282,11 +325,6 @@ needs.
 Ancient Greek entries are stored one row per source entry with no normalization
 key; the server derives their keys when it opens the index, and an index older
 than the Ancient Greek format reports `grc` as unavailable.
-
-French lemma-risk review reads structured Kaikki `form_of` links and headword
-membership from the index. Re-derive the index after upgrading so French Books
-can be assessed; an index older than that format reports French lemma review
-unavailable rather than passed. German review does not depend on the new data.
 
 Idiom detection reads a word-to-multi-word-entry lookup from the index. The
 derivation keeps two-to-four-word entries that have at least one ordinary sense,
@@ -467,8 +505,7 @@ These commands run against `MOUSEION_DATABASE_URL`.
     that empty value as the OGA CoNLL-U dialect the old path required.
 
   In every case the Book, its Reading-unit association, reading evidence, learner
-  decisions, vocabulary, completions, current-reading snapshots and prepared
-  decks are kept. A source that cannot be reproduced (for example malformed
+  decisions, vocabulary, completions and current-reading snapshots are kept. A source that cannot be reproduced (for example malformed
   bytes or a pin mismatch) stays whole-file, is reported as skipped in the
   startup log and keeps the catalog fail-closed for a later start; the learner
   copy names a restart as the retry and never a conversion command that does not
@@ -485,13 +522,13 @@ These commands run against `MOUSEION_DATABASE_URL`.
   (overall and per part of speech) and never any Greek text, and fails with a
   clear message when the index is older than the Ancient Greek or LSJ format and
   must be rebuilt with `make dictionary-index`.
-- The one-time `cmd/backfill` My Books command was removed with the retired
+- The one-time `cmd/backfill` Reading command was removed with the retired
   Inbox state and stored dispositions (ADR 0117, ADR 0153). No current
   maintenance command replaces it. A removed Book is restored by pushing it
   again from Calibre, which restores the same Book with its evidence; a
   classical Book is restored by adding its Reading unit from the Classical
   catalog. See
-  [My Books Collection Browsing](features/collection-browsing.md#upgrading-existing-accounts).
+  [Reading Collection Browsing](features/collection-browsing.md#upgrading-existing-accounts).
 
 Dated one-time cutover records are kept in
 [`archive/operations/`](archive/operations/).

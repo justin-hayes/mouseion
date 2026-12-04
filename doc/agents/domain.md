@@ -18,7 +18,7 @@ Single-context repo (this repo):
 /
 ├── CONTEXT.md
 ├── doc/adr/
-└── src/
+└── internal/
 ```
 
 Multi-context repo (presence of `CONTEXT-MAP.md` at the root) would use a root `CONTEXT-MAP.md` pointing at per-context `CONTEXT.md` and `doc/adr/` directories.
