@@ -3,6 +3,7 @@ package webapp
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -77,4 +78,27 @@ func TestReadingLabelsNoBookWhenTheStartedBooksShareOneLanguage(t *testing.T) {
 
 	assert.NotContains(t, body, `class="book-language-label"`, "one Started language shows no hero or card label")
 	assert.NotContains(t, body, `class="library-book__language"`, "one Started language shows no row label")
+}
+
+func TestReadingLabelsSurviveAnEnhancedSearch(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+		services.AnalysisInsights = fixtures.Insights{}
+		services.Clock = func() time.Time { return readingCardsNow }
+	})
+
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading?q=Der+lange", nil)
+	request.Header.Set("Hx-Request-Type", "partial")
+	for _, cookie := range cookies {
+		request.AddCookie(cookie)
+	}
+	response := httptest.NewRecorder()
+	h.ServeHTTP(response, request)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+	require.NotContains(t, body, `id="primary-goal-section"`, "an enhanced search swaps only the results")
+	row := myBookRowHTML(t, body, fixtures.BookID)
+	assert.Contains(t, row, `<span class="metadata library-book__language" data-book-language="de">· German</span>`, "the labels come from the scope's Started Books, never the matched rows")
+	assert.Contains(t, row, `class="bibliographic-title" lang="de"`, "the swapped row keeps the Book's lang")
 }

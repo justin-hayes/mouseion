@@ -158,6 +158,15 @@ body.reading-list-shell .library-search__controls :is(input, button) {
   overflow-wrap: anywhere;
 }
 
+/* The author, language and Last read share one wrapped meta line. */
+.library-book__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.3rem;
+  margin: 0;
+}
+
 .library-book__state {
   display: flex;
   flex: 1 1 8.75rem;

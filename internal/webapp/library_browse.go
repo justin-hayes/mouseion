@@ -526,6 +526,15 @@ func myBookBucketURL(book domain.MyBook) string {
 	}
 }
 
+// myBookMetaReadSeparator puts the row's Last read on its meta line after the
+// author or the language label: the dot separates it from the identity.
+func myBookMetaReadSeparator(hasAuthor, showLanguage bool) string {
+	if hasAuthor || showLanguage {
+		return "· "
+	}
+	return ""
+}
+
 func myBooksReadCountLabel(count int) string {
 	if count == 1 {
 		return "1 completion"

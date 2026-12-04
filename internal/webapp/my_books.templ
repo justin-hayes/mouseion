@@ -24,14 +24,22 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time,
 			@BookCoverMedia(book.Book.ID, myBookTitlePlate(book), book.Cover)
 			<div class="library-book__text">
 				<h2 id={ "book-title-" + book.Book.ID } class="bibliographic-title" { bookLanguageAttributes(language)... }><a class="library-book__details" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) }>{ myBookDisplayTitle(book) }</a></h2>
-				if author := strings.TrimSpace(book.Book.Author); author != "" {
-					<span class="library-book__author" { bookLanguageAttributes(language)... }>{ author }</span>
-				}
-				if showLanguageLabels && language != "" {
-					<span class="metadata library-book__language" data-book-language={ language }>· { englishLanguageName(language) }</span>
-				}
-				if lastRead := book.LastRead; lastRead != nil && book.ReadingBucket == domain.ReadingBucketStarted && !state.Group.Preparing() {
-					<span class="metadata library-book__last-read" data-last-read>read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, now) }</time></span>
+				{{ author := strings.TrimSpace(book.Book.Author) }}
+				{{ showLanguage := showLanguageLabels && language != "" }}
+				{{ lastRead := book.LastRead }}
+				{{ showLastRead := lastRead != nil && book.ReadingBucket == domain.ReadingBucketStarted && !state.Group.Preparing() }}
+				if author != "" || showLanguage || showLastRead {
+					<p class="library-book__meta">
+						if author != "" {
+							<span class="library-book__author" { bookLanguageAttributes(language)... }>{ author }</span>
+						}
+						if showLanguage {
+							<span class="metadata library-book__language" data-book-language={ language }>· { englishLanguageName(language) }</span>
+						}
+						if showLastRead {
+							<span class="metadata library-book__last-read" data-last-read>{ myBookMetaReadSeparator(author != "", showLanguage) }read <time datetime={ lastRead.UTC().Format(time.RFC3339) } title={ localDateTime(*lastRead) }>{ positionAge(*lastRead, now) }</time></span>
+						}
+					</p>
 				}
 				@MyBookIdentityDetails(book)
 			</div>
