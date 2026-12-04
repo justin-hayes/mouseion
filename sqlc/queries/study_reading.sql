@@ -43,7 +43,18 @@ SELECT e.book_id::text AS book_id,
          WHEN l.report_id IS NULL THEN 0
          WHEN l.precision = 'unit' THEN COALESCE(su.start_offset, 0)
          ELSE COALESCE(su.start_offset + cs.start_offset, su.start_offset, 0)
-       END::bigint AS start_book_offset
+       END::bigint AS start_book_offset,
+       -- The same start as a sentence ordinal, so the token read can skip
+       -- everything before it without reading the unread text. A unit anchor
+       -- starts at the unit's first sentence.
+       CASE
+         WHEN l.report_id IS NULL THEN 0
+         WHEN l.precision = 'unit' THEN COALESCE((
+           SELECT min(fs.sentence_ordinal) FROM corpus_sentences fs
+            WHERE fs.owner_id = e.owner_id AND fs.analysis_run_id = e.analysis_run_id
+              AND fs.corpus_id = e.corpus_id AND fs.unit_id = l.unit_id), 0)
+         ELSE l.sentence_ordinal
+       END::bigint AS start_sentence_ordinal
   FROM eligible e
   LEFT JOIN latest l ON l.book_id = e.book_id
   LEFT JOIN source_material_units su ON su.owner_id = e.owner_id
@@ -54,18 +65,39 @@ SELECT e.book_id::text AS book_id,
    AND cs.unit_id = l.unit_id AND cs.sentence_ordinal = l.sentence_ordinal
  ORDER BY e.book_id;
 
--- name: ListStudyUpcomingOccurrencesForBooks :many
--- The tokens of each Book's current analysis at or after its reading-order
--- start, in reading order, with the analyzer's facts and the learner's decision.
--- One read answers every Started Book, so the store does not run one query per
--- Book. The effective identity, corrections, exclusions, person entities and
--- speaker labels are applied in Go, as the word list applies them. The
--- correction applies to the first word of a shared span only (ADR 0150). The
--- offset is Book-absolute: the unit's start plus the token's offset in the unit.
-SELECT ca.book_id::text AS book_id,
-       t.sentence_ordinal,
+-- name: ListStudyUpcomingOccurrencePage :many
+-- One keyset page of a Book's current-analysis tokens at or after its
+-- reading-order start, in reading order, with the analyzer's facts and the
+-- learner's decision. The store reads pages per Book and stops once the
+-- horizon's word tokens are counted, so it never reads the unread rest of a
+-- Book (spec #3261, Further Notes). The keyset is the sentence and token
+-- ordinal; sentence ordinals are assigned in reading order, so this matches the
+-- Book-absolute offset order. The effective identity, corrections, exclusions,
+-- person entities and speaker labels are applied in Go, as the word list
+-- applies them. The correction applies to the first word of a shared span only
+-- (ADR 0150). The offset is Book-absolute: the unit's start plus the token's
+-- offset in the unit.
+--
+-- A person entity is expanded once, from the Book's analysis, and joined
+-- set-based instead of a per-token subquery. The section of a unit before the
+-- reading start is skipped by sentence ordinal, so the page never begins in
+-- already-read text.
+WITH eligible AS MATERIALIZED (
+  SELECT ca.owner_id, ca.book_id, ca.analysis_run_id, ca.corpus_id, ca.source_material_id, ca.snapshot_id
+    FROM current_analysis_identity ca
+   WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid
+),
+person_tokens AS MATERIALIZED (
+  SELECT DISTINCT e.owner_id, e.analysis_run_id, e.corpus_id, e.sentence_ordinal, g AS token_ordinal
+    FROM corpus_named_entities e
+    JOIN eligible ca ON ca.owner_id = e.owner_id AND ca.analysis_run_id = e.analysis_run_id
+     AND ca.corpus_id = e.corpus_id
+    CROSS JOIN LATERAL generate_series(e.first_word_ordinal, e.last_word_ordinal) AS g
+   WHERE e.type = 'person'
+)
+SELECT t.sentence_ordinal,
        t.token_ordinal,
-       cs.unit_id::text AS unit_id,
+       t.unit_id::text AS unit_id,
        t.start_offset::bigint AS token_start,
        t.end_offset::bigint AS token_end,
        t.language::text AS language,
@@ -76,31 +108,37 @@ SELECT ca.book_id::text AS book_id,
        COALESCE(t.headword, '')::text AS headword,
        COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
        COALESCE(c.excluded, false)::boolean AS excluded,
-       COALESCE(EXISTS (
-         SELECT 1 FROM corpus_named_entities e
-          WHERE e.owner_id = t.owner_id AND e.analysis_run_id = t.analysis_run_id
-            AND e.corpus_id = t.corpus_id AND e.sentence_ordinal = t.sentence_ordinal
-            AND e.type = 'person'
-            AND t.token_ordinal BETWEEN e.first_word_ordinal AND e.last_word_ordinal), false)::boolean AS in_person_entity,
-       (u.start_offset + t.start_offset)::bigint AS book_start_offset
-  FROM current_analysis_identity ca
-  JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
-   AND cs.corpus_id = ca.corpus_id
-  JOIN corpus_tokens t ON t.owner_id = cs.owner_id AND t.analysis_run_id = cs.analysis_run_id
-   AND t.corpus_id = cs.corpus_id AND t.sentence_ordinal = cs.sentence_ordinal
-  JOIN source_material_units u ON u.owner_id = ca.owner_id
-   AND u.source_material_id = ca.source_material_id AND u.snapshot_id = ca.snapshot_id
-   AND u.unit_id = cs.unit_id
+       (pe.owner_id IS NOT NULL)::boolean AS in_person_entity
+  FROM eligible ca
+  CROSS JOIN LATERAL (
+    SELECT p0.*, cs.unit_id
+      FROM (
+        SELECT t0.*
+          FROM corpus_tokens t0
+         WHERE t0.analysis_run_id = ca.analysis_run_id
+           AND t0.language = sqlc.arg('language')::text
+           AND (t0.sentence_ordinal, t0.token_ordinal) > (sqlc.arg('after_sentence')::bigint, sqlc.arg('after_token')::bigint)
+           AND t0.sentence_ordinal >= sqlc.arg('from_sentence')::bigint
+         ORDER BY t0.sentence_ordinal, t0.token_ordinal
+         LIMIT sqlc.arg('page_size')::int
+      ) p0
+      JOIN corpus_sentences cs ON cs.owner_id = p0.owner_id AND cs.analysis_run_id = p0.analysis_run_id
+       AND cs.corpus_id = p0.corpus_id AND cs.sentence_ordinal = p0.sentence_ordinal
+      JOIN source_material_units u ON u.owner_id = ca.owner_id
+       AND u.source_material_id = ca.source_material_id AND u.snapshot_id = ca.snapshot_id
+       AND u.unit_id = cs.unit_id
+     WHERE (u.start_offset + p0.start_offset) >= sqlc.arg('from_offset')::bigint
+     ORDER BY p0.sentence_ordinal, p0.token_ordinal
+  ) t
   LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = ca.owner_id AND c.book_id = ca.book_id
    AND c.corpus_id = ca.corpus_id AND c.analysis_run_id = ca.analysis_run_id
-   AND c.source_document_id = cs.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
+   AND c.source_document_id = t.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
    AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
      WHERE dw.owner_id = t.owner_id AND dw.analysis_run_id = t.analysis_run_id
        AND dw.corpus_id = t.corpus_id AND dw.sentence_ordinal = t.sentence_ordinal
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
- WHERE ca.owner_id = sqlc.arg('owner')::uuid
-   AND ca.book_id = ANY(sqlc.arg('books')::uuid[])
-   AND t.language = sqlc.arg('language')::text
-   AND (u.start_offset + t.start_offset) >= (sqlc.arg('from_offsets')::bigint[])[array_position(sqlc.arg('books')::uuid[], ca.book_id)]
- ORDER BY ca.book_id, book_start_offset, t.sentence_ordinal, t.token_ordinal;
+  LEFT JOIN person_tokens pe ON pe.owner_id = ca.owner_id AND pe.analysis_run_id = ca.analysis_run_id
+   AND pe.corpus_id = ca.corpus_id AND pe.sentence_ordinal = t.sentence_ordinal
+   AND pe.token_ordinal = t.token_ordinal
+ ORDER BY t.sentence_ordinal, t.token_ordinal;

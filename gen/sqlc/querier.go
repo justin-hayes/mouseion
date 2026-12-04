@@ -1011,14 +1011,23 @@ type Querier interface {
 	// the current snapshot. The effective lemma, Occurrence exclusion and part of
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
-	// The tokens of each Book's current analysis at or after its reading-order
-	// start, in reading order, with the analyzer's facts and the learner's decision.
-	// One read answers every Started Book, so the store does not run one query per
-	// Book. The effective identity, corrections, exclusions, person entities and
-	// speaker labels are applied in Go, as the word list applies them. The
-	// correction applies to the first word of a shared span only (ADR 0150). The
-	// offset is Book-absolute: the unit's start plus the token's offset in the unit.
-	ListStudyUpcomingOccurrencesForBooks(ctx context.Context, arg ListStudyUpcomingOccurrencesForBooksParams) ([]ListStudyUpcomingOccurrencesForBooksRow, error)
+	// One keyset page of a Book's current-analysis tokens at or after its
+	// reading-order start, in reading order, with the analyzer's facts and the
+	// learner's decision. The store reads pages per Book and stops once the
+	// horizon's word tokens are counted, so it never reads the unread rest of a
+	// Book (spec #3261, Further Notes). The keyset is the sentence and token
+	// ordinal; sentence ordinals are assigned in reading order, so this matches the
+	// Book-absolute offset order. The effective identity, corrections, exclusions,
+	// person entities and speaker labels are applied in Go, as the word list
+	// applies them. The correction applies to the first word of a shared span only
+	// (ADR 0150). The offset is Book-absolute: the unit's start plus the token's
+	// offset in the unit.
+	//
+	// A person entity is expanded once, from the Book's analysis, and joined
+	// set-based instead of a per-token subquery. The section of a unit before the
+	// reading start is skipped by sentence ordinal, so the page never begins in
+	// already-read text.
+	ListStudyUpcomingOccurrencePage(ctx context.Context, arg ListStudyUpcomingOccurrencePageParams) ([]ListStudyUpcomingOccurrencePageRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
 	// The stored backfill Finished reports for one owner's digest that the server
 	// has not applied yet, for applying when the digest links. A report applied at

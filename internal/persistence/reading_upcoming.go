@@ -46,19 +46,30 @@ func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language
 	return signals, nil
 }
 
+// upcomingPageSize is how many raw tokens one keyset page reads per Book.
+// Effective word tokens are a subset of raw ones, so 20,000 raw tokens carry the
+// 15,000-token horizon with headroom; a Book of mostly non-vocabulary text
+// simply reads another page (spec #3261, Further Notes).
+const upcomingPageSize = 20000
+
+// studyUpcomingStart is where a Started Book's upcoming and unread text starts:
+// its Book-absolute offset and the sentence ordinal the token read resumes at,
+// so a page never begins in already-read text.
+type studyUpcomingStart struct {
+	Offset   int64
+	Sentence int64
+}
+
 // appendUpcomingCounts adds every Started Book's unread part and upcoming word
-// counts to the signals, in one occurrence read for all the Books.
+// counts to the signals, reading each Book only as far as its horizon.
 func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, language string, started []studyStartedBook, current string, signals *domain.StudyReadingSignals) error {
 	starts, err := s.appendStudyUnreadParts(ctx, owner, language, started, signals)
 	if err != nil {
 		return err
 	}
-	byBook, err := s.readUpcomingOccurrences(ctx, owner, language, started, starts)
-	if err != nil {
-		return err
-	}
 	for _, book := range started {
-		if _, ok := starts[book.BookID]; !ok {
+		start, ok := starts[book.BookID]
+		if !ok {
 			// No current completed analysis with ready counts yet.
 			continue
 		}
@@ -66,7 +77,7 @@ func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, languag
 		if book.BookID != current {
 			counts = map[domain.StudyItem]int{}
 		}
-		if err := s.countUpcomingBook(ctx, owner, book.BookID, byBook[book.BookID], language, counts); err != nil {
+		if err := s.countUpcomingBook(ctx, owner, language, book.BookID, start, counts); err != nil {
 			return err
 		}
 		if book.BookID != current {
@@ -74,34 +85,6 @@ func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, languag
 		}
 	}
 	return nil
-}
-
-// readUpcomingOccurrences reads every Book's upcoming tokens in one query and
-// groups them by Book, so the number of queries does not grow with the number of
-// Started Books.
-func (s *PostgresStore) readUpcomingOccurrences(ctx context.Context, owner, language string, started []studyStartedBook, starts map[string]int64) (map[string][]sqlcgen.ListStudyUpcomingOccurrencesForBooksRow, error) {
-	books := make([]string, 0, len(started))
-	offsets := make([]int64, 0, len(started))
-	for _, book := range started {
-		if from, ok := starts[book.BookID]; ok {
-			books = append(books, book.BookID)
-			offsets = append(offsets, from)
-		}
-	}
-	byBook := map[string][]sqlcgen.ListStudyUpcomingOccurrencesForBooksRow{}
-	if len(books) == 0 {
-		return byBook, nil
-	}
-	rows, err := s.queries().ListStudyUpcomingOccurrencesForBooks(ctx, sqlcgen.ListStudyUpcomingOccurrencesForBooksParams{
-		Owner: owner, Language: language, Books: books, FromOffsets: offsets,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("read the Started Books' upcoming text: %w", err)
-	}
-	for _, row := range rows {
-		byBook[row.BookID] = append(byBook[row.BookID], row)
-	}
-	return byBook, nil
 }
 
 // StudyTierBook is the Book that earned an item's reading tier (spec #3261):
@@ -167,7 +150,7 @@ func (s *PostgresStore) StudyUnreadParts(ctx context.Context, owner, language st
 
 // appendStudyUnreadParts reads every Started Book's upcoming start and adds its
 // unread part to the signals. It returns each Book's start, by Book ID.
-func (s *PostgresStore) appendStudyUnreadParts(ctx context.Context, owner, language string, started []studyStartedBook, signals *domain.StudyReadingSignals) (map[string]int64, error) {
+func (s *PostgresStore) appendStudyUnreadParts(ctx context.Context, owner, language string, started []studyStartedBook, signals *domain.StudyReadingSignals) (map[string]studyUpcomingStart, error) {
 	parts, startByBook, err := s.studyUnreadStarts(ctx, owner, language, started)
 	if err != nil {
 		return nil, err
@@ -178,7 +161,7 @@ func (s *PostgresStore) appendStudyUnreadParts(ctx context.Context, owner, langu
 
 // studyUnreadStarts reads the reading-order start of each Started Book's
 // upcoming and unread text, and the same starts by Book.
-func (s *PostgresStore) studyUnreadStarts(ctx context.Context, owner, language string, started []studyStartedBook) ([]domain.StudyUnreadPart, map[string]int64, error) {
+func (s *PostgresStore) studyUnreadStarts(ctx context.Context, owner, language string, started []studyStartedBook) ([]domain.StudyUnreadPart, map[string]studyUpcomingStart, error) {
 	books := make([]string, len(started))
 	for i, book := range started {
 		books[i] = book.BookID
@@ -188,50 +171,88 @@ func (s *PostgresStore) studyUnreadStarts(ctx context.Context, owner, language s
 		return nil, nil, fmt.Errorf("read the Started Books' reading positions: %w", err)
 	}
 	parts := make([]domain.StudyUnreadPart, 0, len(starts))
-	startByBook := make(map[string]int64, len(starts))
+	startByBook := make(map[string]studyUpcomingStart, len(starts))
 	for _, start := range starts {
-		startByBook[start.BookID] = start.StartBookOffset
+		startByBook[start.BookID] = studyUpcomingStart{Offset: start.StartBookOffset, Sentence: start.StartSentenceOrdinal}
 		parts = append(parts, domain.StudyUnreadPart{BookID: start.BookID, StartBookOffset: start.StartBookOffset})
 	}
 	return parts, startByBook, nil
 }
 
 // countUpcomingBook counts one Book's upcoming words from its reading start. It
-// reads nothing when the Book has no upcoming rows.
-func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, bookID string, occurrences []sqlcgen.ListStudyUpcomingOccurrencesForBooksRow, language string, counts map[domain.StudyItem]int) error {
-	if len(occurrences) == 0 {
-		return nil
+// reads the Book in keyset pages and stops as soon as the horizon's word tokens
+// are counted, so it never reads the unread rest of the Book.
+func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, bookID string, start studyUpcomingStart, counts map[domain.StudyItem]int) error {
+	var structure domain.SnapshotStructure
+	loaded := false
+	afterSentence, afterToken := int64(-1), int64(-1)
+	tokens := 0
+	for tokens < domain.UpcomingHorizon {
+		rows, err := s.upcomingPage(ctx, owner, language, bookID, start, afterSentence, afterToken)
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		if !loaded {
+			if structure, err = bookLookupStructure(ctx, s.pool, owner, bookID); err != nil {
+				return err
+			}
+			loaded = true
+		}
+		tokens = countUpcomingRows(counts, language, structure, rows, tokens)
+		last := rows[len(rows)-1]
+		afterSentence, afterToken = last.SentenceOrdinal, last.TokenOrdinal
+		if len(rows) < upcomingPageSize {
+			return nil
+		}
 	}
-	structure, err := bookLookupStructure(ctx, s.pool, owner, bookID)
-	if err != nil {
-		return err
-	}
-	countUpcomingWords(counts, language, structure, occurrences)
 	return nil
 }
 
-// countUpcomingWords counts the effective vocabulary identities of the Book's
-// upcoming text, up to UpcomingHorizon word tokens. A token whose effective
-// identity does not count (an exclusion, a non-vocabulary token, a person entity
-// without a correction, a speaker label) does not use the horizon up.
-func countUpcomingWords(counts map[domain.StudyItem]int, language string, structure domain.SnapshotStructure, occurrences []sqlcgen.ListStudyUpcomingOccurrencesForBooksRow) {
-	tokens := 0
-	for _, occurrence := range occurrences {
-		if tokens >= domain.UpcomingHorizon {
-			return
-		}
-		identity := lookupIdentity(structure, lookupOccurrence{
-			Unit: occurrence.UnitID, TokenStart: occurrence.TokenStart, TokenEnd: occurrence.TokenEnd,
-			Language: occurrence.Language, CanonicalLemma: occurrence.CanonicalLemma, UPOS: occurrence.Upos,
-			Dependency: occurrence.Dependency, LexicalDiscriminator: occurrence.LexicalDiscriminator,
-			Headword: occurrence.Headword, CorrectedLemma: occurrence.CorrectedLemma,
-			Excluded: occurrence.Excluded, InPersonEntity: occurrence.InPersonEntity,
-		})
-		if identity == nil || identity.Language != language {
-			continue
-		}
-		tokens++
-		item := domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)
-		counts[item]++
+// upcomingPage reads one keyset page of a Book's upcoming tokens.
+func (s *PostgresStore) upcomingPage(ctx context.Context, owner, language, bookID string, start studyUpcomingStart, afterSentence, afterToken int64) ([]sqlcgen.ListStudyUpcomingOccurrencePageRow, error) {
+	rows, err := s.queries().ListStudyUpcomingOccurrencePage(ctx, sqlcgen.ListStudyUpcomingOccurrencePageParams{
+		Owner: owner, Book: bookID, Language: language,
+		FromOffset: start.Offset, FromSentence: start.Sentence,
+		AfterSentence: afterSentence, AfterToken: afterToken, PageSize: upcomingPageSize,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the Started Books' upcoming text: %w", err)
 	}
+	return rows, nil
+}
+
+// countUpcomingRows counts a page's effective word tokens, starting from the
+// tokens already counted, and returns the new count. It stops at the horizon.
+func countUpcomingRows(counts map[domain.StudyItem]int, language string, structure domain.SnapshotStructure, rows []sqlcgen.ListStudyUpcomingOccurrencePageRow, tokens int) int {
+	for _, occurrence := range rows {
+		if tokens >= domain.UpcomingHorizon {
+			break
+		}
+		if countUpcomingOccurrence(counts, language, structure, occurrence) {
+			tokens++
+		}
+	}
+	return tokens
+}
+
+// countUpcomingOccurrence counts one upcoming token's effective vocabulary
+// identity. A token that does not count (an exclusion, a non-vocabulary token, a
+// person entity without a correction, a speaker label) does not use the horizon
+// up; the returned bool says whether it did.
+func countUpcomingOccurrence(counts map[domain.StudyItem]int, language string, structure domain.SnapshotStructure, occurrence sqlcgen.ListStudyUpcomingOccurrencePageRow) bool {
+	identity := lookupIdentity(structure, lookupOccurrence{
+		Unit: occurrence.UnitID, TokenStart: occurrence.TokenStart, TokenEnd: occurrence.TokenEnd,
+		Language: occurrence.Language, CanonicalLemma: occurrence.CanonicalLemma, UPOS: occurrence.Upos,
+		Dependency: occurrence.Dependency, LexicalDiscriminator: occurrence.LexicalDiscriminator,
+		Headword: occurrence.Headword, CorrectedLemma: occurrence.CorrectedLemma,
+		Excluded: occurrence.Excluded, InPersonEntity: occurrence.InPersonEntity,
+	})
+	if identity == nil || identity.Language != language {
+		return false
+	}
+	counts[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)]++
+	return true
 }

@@ -399,6 +399,35 @@ SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,$4+1,'spät','spät','spät','NOUN','ro
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("spät"), "a token after the horizon does not count")
 }
 
+func TestStudyReadingSignalsReadsPastAFullPageToTheHorizon(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-pages", false)
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	// One sentence whose tokens carry the reading order. A full page of
+	// non-vocabulary "der" tokens (DET is no allowed part of speech) uses no
+	// horizon up, so the 15,000 "neu" tokens after it are counted on the second
+	// page: the count must cross the page boundary rather than stop at it.
+	f := newUpcomingBook(t, ctx, store, owner.ID, "pages", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "füll", 0, 4)},
+		[]concordanceSentence{upcomingSentence(unit, 0, 0, "füll")})
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword)
+SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,g,'der','der','der','DET','det',0,'{}'::jsonb,g*2,g*2+1,'','' FROM generate_series(0,19999) g
+UNION ALL
+SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,20000+g,'neu','neu','neu','NOUN','root',0,'{}'::jsonb,(20000+g)*2,(20000+g)*2+1,'','' FROM generate_series(0,14999) g`,
+		owner.ID, f.runID, f.corpus)
+	require.NoError(t, err)
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+
+	assert.Equal(t, domain.UpcomingHorizon, signals.UpcomingCurrent[f.word("neu")], "the horizon is counted across pages")
+	assert.NotContains(t, signals.UpcomingCurrent, f.word("der"), "a non-vocabulary token uses no horizon")
+}
+
 func TestStudyReadingSignalsAppliesCorrectionsExclusionsAndBuckets(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
