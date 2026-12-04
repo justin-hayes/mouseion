@@ -129,7 +129,11 @@ func TestTheCurrentReadingLeadsWithALookedUpUpcomingWordAndExplainsWhy(t *testin
 		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3},
 		testutil.CorpusWord{Lemma: "affe", UPOS: "NOUN", Occurrences: 1},
 	)
-	s.seedBook("library", libraryWords()...)
+	// The current reading's upcoming words cannot be introduced from its unread
+	// part (spec #3261), so the Library gives them a sentence already read.
+	s.seedBook("library", append(libraryWords(),
+		testutil.CorpusWord{Lemma: "affe", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 1})...)
 	s.seedCurrentReadingPosition(t, reading, 10) // after the ten read "alt" sentences
 	s.seedWordLookups(t, reading, "affe", 1)
 
