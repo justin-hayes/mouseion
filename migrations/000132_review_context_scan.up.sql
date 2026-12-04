@@ -3,7 +3,7 @@
 -- found no unassessed candidate, so opening Today does not queue the word
 -- again. exhausted_at is when that scan began. A row is never cleared: it stops
 -- applying once the language's Corpus changes or the word lapses after it,
--- which EnqueueReviewContextPreparation reads from My Books, completed analysis
+-- which EnqueueReviewContextPreparation reads from Reading, completed analysis
 -- runs, confirmed Lemma corrections and Occurrence exclusions, Idiom count
 -- rebuilds and the review log. The Study scheduler does not touch it.
 --

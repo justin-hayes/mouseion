@@ -84,7 +84,10 @@ beside it.
    A form is the occurrence's written surface, case-folded, with its
    morphological features and separable split, as Fluency records it. **Forms
    Study has shown** is Spec A's definition (#3273) extended with the forms of
-   used Review contexts, so the evidence page and this ranking agree. Ties
+   used Review contexts, so the evidence page and this ranking agree. The
+   Encounter read and Forms Study has shown carry only the written surface, so
+   steps 1 and the shown check match on the case-folded surface; the Upcoming
+   set carries full forms, so step 2 matches surface, features and split. Ties
    within a step follow Fluency's ranking: the higher sentence quality, then a
    deterministic order.
 

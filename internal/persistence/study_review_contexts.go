@@ -17,9 +17,11 @@ import (
 // ListStudyReviewContexts returns the learner's Review contexts, oldest first:
 // all of a language's when progressID is empty, or one word's. A disagreeing
 // context is included as evidence; the card shows only agreeing, unused ones.
-// An unused agreeing context is marked stale when its sentence changed under an
-// Analysis update or its Learned meaning changed after it was created (ADR 0157
-// §10); a used context stays as history.
+// An unused agreeing context is removed when its sentence changed under an
+// Analysis update or its Learned meaning changed after it was created, so its
+// occurrence can be assessed again (ADR 0157 §10). A context whose Book has
+// left Reading is kept but marked stale and is never shown; a used context
+// stays as history.
 func (s *PostgresStore) ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error) {
 	contexts, err := s.allStudyReviewContexts(ctx, owner, language, progressID)
 	if err != nil {
@@ -81,6 +83,11 @@ func (s *PostgresStore) allStudyReviewContexts(ctx context.Context, owner, langu
 			Used:      row.Used,
 			CreatedAt: row.CreatedAt,
 		}
+		if !row.BookInReading && !row.Used && item.Agreement == domain.FluencyAgrees {
+			// A Book that has left Reading no longer supplies a Review context.
+			// The row stays so the context returns with the Book.
+			item.Stale = true
+		}
 		if err := json.Unmarshal(row.SentenceTranslationTargets, &item.SentenceTranslationTargets); err != nil {
 			return nil, fmt.Errorf("decode review context targets: %w", err)
 		}
@@ -89,13 +96,12 @@ func (s *PostgresStore) allStudyReviewContexts(ctx context.Context, owner, langu
 	return contexts, nil
 }
 
-// checkedStudyReviewContexts marks an unused agreeing context stale when its
+// checkedStudyReviewContexts removes an unused agreeing context when its
 // stored sentence no longer holds its token in the Book's current analysis, or
 // when its agreement was judged against a Learned meaning that changed after it
-// was created (ADR 0157 §10). A stale context is kept as evidence and its
-// occurrence stays assessed. A context whose unchanged sentence moved to a new
-// analysis is kept and names it. Used contexts stay as history, exactly as they
-// were written.
+// was created (ADR 0157 §10). Removing it frees the occurrence to be assessed
+// again. A context whose unchanged sentence moved to a new analysis is kept and
+// names it. Used contexts stay as history, exactly as they were written.
 func (s *PostgresStore) checkedStudyReviewContexts(ctx context.Context, owner, language, progressID string, contexts []domain.ReviewContext) ([]domain.ReviewContext, error) {
 	if len(contexts) == 0 {
 		return contexts, nil
@@ -104,49 +110,63 @@ func (s *PostgresStore) checkedStudyReviewContexts(ctx context.Context, owner, l
 	if err != nil {
 		return nil, err
 	}
+	kept := contexts[:0]
 	for i := range contexts {
 		item := &contexts[i]
 		if item.Used || item.Agreement != domain.FluencyAgrees {
+			kept = append(kept, *item)
 			continue
 		}
 		current, ok := sentences[item.ID]
 		if !ok {
+			kept = append(kept, *item)
 			continue
 		}
-		if err := s.checkStudyReviewContext(ctx, owner, item, current); err != nil {
+		remove, err := s.checkStudyReviewContext(ctx, owner, item, current)
+		if err != nil {
 			return nil, err
 		}
+		if !remove {
+			kept = append(kept, *item)
+		}
 	}
-	return contexts, nil
+	return kept, nil
 }
 
 // checkStudyReviewContext decides one unused agreeing context against the
 // sentence holding its token now and the meaning it was judged against, moving
-// an unchanged sentence onto the new analysis or marking the context stale.
-func (s *PostgresStore) checkStudyReviewContext(ctx context.Context, owner string, item *domain.ReviewContext, current studyReviewContextSentence) error {
-	if current.meaningStale() {
-		item.Stale = true
-		return nil
-	}
-	if !current.found() {
-		// The current analysis does not hold the token; an Analysis update
-		// never rewrites what it does not hold. The correction check decides
-		// that occurrence elsewhere.
-		return nil
+// an unchanged sentence onto the new analysis, or reporting that the context
+// must be removed so its occurrence can be assessed again.
+func (s *PostgresStore) checkStudyReviewContext(ctx context.Context, owner string, item *domain.ReviewContext, current studyReviewContextSentence) (bool, error) {
+	if current.meaningStale() || !current.found() {
+		// The Learned meaning changed after the context was judged, or the
+		// current analysis does not hold the token at all. Either way its
+		// sentence is no longer the one holding its token, so it is stale.
+		return true, s.removeStudyReviewContext(ctx, owner, item.ID)
 	}
 	ref, action := domain.ReviewStudySentence(current.evidence(item.Sentence))
 	switch action {
 	case domain.StudyRefreshNone:
-		return nil
+		item.BookStartOffset = current.currentBookStartOffset
+		return false, nil
 	case domain.StudyRefreshRefresh:
-		item.Stale = true
-		return nil
+		return true, s.removeStudyReviewContext(ctx, owner, item.ID)
 	case domain.StudyRefreshRelocate:
 		if err := s.RelocateStudyReviewContext(ctx, owner, item.ID, ref); err != nil {
-			return err
+			return false, err
 		}
 		item.AnalysisRunID, item.CorpusID = ref.AnalysisRunID, ref.CorpusID
 		item.SentenceOrdinal, item.TokenOrdinal = ref.SentenceOrdinal, ref.TokenOrdinal
+		item.BookStartOffset = current.currentBookStartOffset
+	}
+	return false, nil
+}
+
+// removeStudyReviewContext deletes one unused context so its occurrence can be
+// assessed again. A used context is never removed.
+func (s *PostgresStore) removeStudyReviewContext(ctx context.Context, owner, id string) error {
+	if _, err := sqlcgen.New(s.pool).DeleteStudyReviewContext(ctx, sqlcgen.DeleteStudyReviewContextParams{Owner: owner, ID: id}); err != nil {
+		return fmt.Errorf("delete study review context: %w", err)
 	}
 	return nil
 }
@@ -163,6 +183,9 @@ type studyReviewContextSentence struct {
 	source             domain.StudyOccurrenceRef
 	current            domain.StudyOccurrenceRef
 	currentSentence    string
+	// currentBookStartOffset is where the current token sits in its Book's
+	// reading order, so the card can keep the context out of an unread part.
+	currentBookStartOffset int64
 }
 
 // found reports whether the current analysis holds the context's token, found
@@ -219,7 +242,8 @@ func (s *PostgresStore) studyReviewContextSentences(ctx context.Context, owner, 
 				SentenceOrdinal: row.CurrentSentenceOrdinal, TokenOrdinal: row.CurrentTokenOrdinal,
 				UnitID: row.CurrentUnitID, StartOffset: row.CurrentStartOffset, EndOffset: row.CurrentEndOffset,
 			},
-			currentSentence: row.CurrentSentenceText,
+			currentSentence:        row.CurrentSentenceText,
+			currentBookStartOffset: row.CurrentBookStartOffset,
 		}
 	}
 	return result, nil
@@ -243,16 +267,20 @@ func (s *PostgresStore) RelocateStudyReviewContext(ctx context.Context, owner, c
 	return nil
 }
 
-// NextStudyReviewContext returns the oldest ready Review context of a word:
-// agreeing, not yet shown in a graded review, not stale, and not retired by a
-// report. ok is false when the word has none.
-func (s *PostgresStore) NextStudyReviewContext(ctx context.Context, owner, progressID string) (domain.ReviewContext, bool, error) {
+// NextStudyReviewContext returns the oldest usable Review context of a word:
+// ready (agreeing, unused, not stale, not retired) and not in a Started Book's
+// unread part now (ADR 0157 §5). ok is false when the word has none.
+func (s *PostgresStore) NextStudyReviewContext(ctx context.Context, owner, progressID, language string) (domain.ReviewContext, bool, error) {
 	contexts, err := s.ListStudyReviewContexts(ctx, owner, "", progressID)
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
+	unread, err := s.StudyUnreadParts(ctx, owner, language)
+	if err != nil {
+		return domain.ReviewContext{}, false, err
+	}
 	for _, item := range contexts {
-		if item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale && !item.Retired {
+		if item.Ready() && !domain.UnreadStudyOffset(unread, item.BookID, item.BookStartOffset) {
 			return item, true, nil
 		}
 	}

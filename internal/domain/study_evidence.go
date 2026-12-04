@@ -207,6 +207,18 @@ type StudyEvidenceFacts struct {
 // progress but no Encounter and no Lookup has no evidence to show yet.
 func (e StudyEvidenceFacts) HasData() bool { return len(e.Events) > 0 }
 
+// HasReviewData reports whether the review log holds any history. The
+// Again-rate table and readiness read only that log, so they are available
+// even when no Device reading signal exists.
+func (e StudyEvidenceFacts) HasReviewData() bool {
+	for _, history := range e.Histories {
+		if len(history.Reviews) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // StudyEvidenceTally is the Encounters and Lookups one row counts.
 type StudyEvidenceTally struct {
 	Encounters, Lookups int64

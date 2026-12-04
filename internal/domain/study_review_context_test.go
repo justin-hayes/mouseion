@@ -3,6 +3,8 @@ package domain
 import (
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func reviewContextNow() time.Time { return time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC) }
@@ -73,17 +75,18 @@ func TestReviewContextsNeededKeepsOneAheadWithinTheWindow(t *testing.T) {
 		{ID: "disagree", ProgressID: "used", Agreement: FluencyDisagrees},
 		{ID: "retired", ProgressID: "retired", Agreement: FluencyAgrees, Retired: true},
 	}
-	got := ReviewContextsNeeded(progress, contexts, nil, time.Time{}, now)
-	ids := make([]string, 0, len(got))
-	for _, item := range got {
-		ids = append(ids, item.ID)
-	}
-	if len(ids) != 5 || ids[0] != "due" || ids[1] != "tomorrow" || ids[2] != "used" || ids[3] != "stale" || ids[4] != "retired" {
-		t.Fatalf("ReviewContextsNeeded = %v, want [due tomorrow used stale retired]", ids)
-	}
-	if got := ReviewContextPreparationWindowEnd(now); !got.Equal(NextStudyDayStart(NextStudyDayStart(now))) {
-		t.Fatalf("ReviewContextPreparationWindowEnd = %v, want two Study-day starts", got)
-	}
+	t.Run("needs a due word without a ready context", func(t *testing.T) {
+		got := ReviewContextsNeeded(progress, contexts, nil, time.Time{}, now)
+		ids := make([]string, 0, len(got))
+		for _, item := range got {
+			ids = append(ids, item.ID)
+		}
+		require.Equal(t, []string{"due", "tomorrow", "used", "stale", "retired"}, ids,
+			"only a due word without a ready, used, stale or retired context is needed")
+	})
+	t.Run("the preparation window ends two Study days ahead", func(t *testing.T) {
+		require.Equal(t, NextStudyDayStart(NextStudyDayStart(now)), ReviewContextPreparationWindowEnd(now))
+	})
 }
 
 func TestReviewContextsNeededSkipsAWordWhoseScanStillExhaustsItsCorpus(t *testing.T) {

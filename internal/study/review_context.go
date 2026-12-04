@@ -128,7 +128,7 @@ type ReviewContextStore interface { //nolint:interfacebloat // one seam over the
 	// context never comes from text the learner has not read (spec #3261).
 	unreadPartStore
 	// StudyBookInCorpus reports whether the Book is still an active member of
-	// My Books, so a removed Book never supplies a Review context.
+	// Reading, so a removed Book never supplies a Review context.
 	StudyBookInCorpus(ctx context.Context, owner, book string) (bool, error)
 	// ListRetiredStudyOccurrences names the occurrences the learner reported as
 	// an unsuitable context for the word; none is ever chosen.
@@ -294,7 +294,7 @@ func reviewContextState(contexts []domain.ReviewContext, progressID string) (map
 			continue
 		}
 		assessed[occurrenceKey{item.AnalysisRunID, item.SentenceOrdinal, item.TokenOrdinal}] = true
-		if item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale {
+		if item.Ready() {
 			ready = true
 		}
 	}
@@ -444,7 +444,7 @@ func seedMeaningCurrent(word domain.StudyProgress, seed domain.FluencyContext) b
 
 // recordSeed copies one still-valid agreeing Fluency context as the word's
 // Review context, recording where it came from. It stores nothing when the
-// source Book has left My Books or the occurrence was already assessed.
+// source Book has left Reading or the occurrence was already assessed.
 func (w *ReviewContextWorker) recordSeed(ctx context.Context, owner string, word domain.StudyProgress, seed domain.FluencyContext, step int) (bool, error) {
 	inCorpus, err := w.Store.StudyBookInCorpus(ctx, owner, seed.BookID)
 	if err != nil || !inCorpus {

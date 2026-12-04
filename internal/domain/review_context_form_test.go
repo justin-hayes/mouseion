@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func reviewContextForm(surface, features string) FluencyForm {
@@ -239,3 +241,56 @@ func TestReviewContextRankingStepMatchesTheWholeUpcomingForm(t *testing.T) {
 func equalStrings(a, b []string) bool { return slices.Equal(a, b) }
 
 func equalInts(a, b []int) bool { return slices.Equal(a, b) }
+
+func TestReviewContextFormTimesFoldSurfaces(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	t.Run("an empty surface is not a form", func(t *testing.T) {
+		t.Parallel()
+		times := ReviewContextFormTimes{}
+		times.Add("  ", at)
+		require.Empty(t, times)
+	})
+	t.Run("a surface seen twice keeps its latest moment", func(t *testing.T) {
+		t.Parallel()
+		times := ReviewContextFormTimes{}
+		times.Add("Haus", at)
+		times.Add("HAUS", at.Add(time.Hour))
+		last, ok := times.last("haus")
+		require.True(t, ok)
+		require.True(t, last.Equal(at.Add(time.Hour)))
+	})
+}
+
+func TestReviewContextUpcomingFormsCompareTheFullForm(t *testing.T) {
+	t.Parallel()
+	t.Run("an empty surface never matches", func(t *testing.T) {
+		t.Parallel()
+		forms := ReviewContextUpcomingForms{}
+		forms.Add(FluencyForm{Surface: " "})
+		require.Empty(t, forms)
+		require.False(t, forms.Contains(FluencyForm{Surface: ""}))
+	})
+	t.Run("surface, features and split all decide", func(t *testing.T) {
+		t.Parallel()
+		forms := ReviewContextUpcomingForms{}
+		forms.Add(FluencyForm{Surface: "Häuser", Features: "Case=Nom|Number=Plur"})
+		require.True(t, forms.Contains(FluencyForm{Surface: "HÄUSER", Features: "Case=Nom|Number=Plur"}))
+		require.False(t, forms.Contains(FluencyForm{Surface: "Häuser", Features: "Case=Acc|Number=Plur"}))
+		require.False(t, forms.Contains(FluencyForm{Surface: "Häuser", Features: "Case=Nom|Number=Plur", Split: true}))
+	})
+}
+
+func TestRankReviewContextCandidatesPrefersAnOccurrenceOutsideAnIdiom(t *testing.T) {
+	t.Parallel()
+	introduced := reviewContextForm("haus", "Case=Nom|Number=Sing")
+	form := reviewContextForm("hausen", "Case=Dat|Number=Plur")
+	inIdiom := ReviewContextCandidate{Key: "idiom", Form: form, InIdiom: true, Quality: 100}
+	outside := ReviewContextCandidate{Key: "outside", Form: form, Quality: 1}
+
+	ranked := RankReviewContextCandidates(introduced, []ReviewContextCandidate{inIdiom, outside}, ReviewContextFormTimes{}, ReviewContextFormTimes{}, nil)
+
+	if got, want := reviewContextCandidateKeys(ranked), []string{"outside", "idiom"}; !equalStrings(got, want) {
+		t.Fatalf("ranked keys = %v, want an occurrence outside an Idiom first %v", got, want)
+	}
+}

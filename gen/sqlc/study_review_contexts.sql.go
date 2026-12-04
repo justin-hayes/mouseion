@@ -12,6 +12,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteStudyReviewContext = `-- name: DeleteStudyReviewContext :execrows
+DELETE FROM study_review_context c
+ WHERE c.owner_id = $1 AND c.id = $2::uuid
+   AND NOT EXISTS (SELECT 1 FROM study_review_log l
+                    WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id)
+`
+
+type DeleteStudyReviewContextParams struct {
+	Owner string
+	ID    string
+}
+
+// Removes one unused Review context whose sentence no longer holds its token or
+// whose Learned meaning changed, so the occurrence can be assessed again
+// (ADR 0157 §10). A used context is history and is never removed.
+func (q *Queries) DeleteStudyReviewContext(ctx context.Context, arg DeleteStudyReviewContextParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStudyReviewContext, arg.Owner, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertStudyReviewContext = `-- name: InsertStudyReviewContext :one
 INSERT INTO study_review_context (owner_id, progress_id, agreement, reason,
                                   book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
@@ -106,6 +129,7 @@ SELECT c.id::text AS context_id,
        COALESCE(st.start_offset, 0)::bigint AS source_start_offset,
        COALESCE(st.end_offset, 0)::bigint AS source_end_offset,
        COALESCE(cur.analysis_run_id::text, '')::text AS current_analysis_run_id,
+       COALESCE(cur.book_start_offset, 0)::bigint AS current_book_start_offset,
        COALESCE(cur.corpus_id::text, '')::text AS current_corpus_id,
        COALESCE(cur.sentence_ordinal, -1)::bigint AS current_sentence_ordinal,
        COALESCE(cur.token_ordinal, -1)::bigint AS current_token_ordinal,
@@ -121,10 +145,13 @@ SELECT c.id::text AS context_id,
    AND ss.corpus_id = st.corpus_id AND ss.sentence_ordinal = st.sentence_ordinal
   LEFT JOIN LATERAL (
     SELECT ca.analysis_run_id, ca.corpus_id, ct.sentence_ordinal, ct.token_ordinal,
-           cs.unit_id, ct.start_offset, ct.end_offset, cs.sentence_text
+           cs.unit_id, ct.start_offset, ct.end_offset, cs.sentence_text,
+           (csu.start_offset + ct.start_offset)::bigint AS book_start_offset
       FROM current_analysis_identity ca
       JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
        AND cs.corpus_id = ca.corpus_id AND cs.unit_id = ss.unit_id
+      JOIN source_material_units csu ON csu.owner_id = ca.owner_id AND csu.source_material_id = ca.source_material_id
+       AND csu.snapshot_id = ca.snapshot_id AND csu.unit_id = cs.unit_id
       JOIN corpus_tokens ct ON ct.owner_id = cs.owner_id AND ct.analysis_run_id = cs.analysis_run_id
        AND ct.corpus_id = cs.corpus_id AND ct.sentence_ordinal = cs.sentence_ordinal
        AND ct.start_offset = st.start_offset AND ct.end_offset = st.end_offset
@@ -160,6 +187,7 @@ type ListStudyReviewContextCurrentSentencesRow struct {
 	SourceStartOffset      int64
 	SourceEndOffset        int64
 	CurrentAnalysisRunID   string
+	CurrentBookStartOffset int64
 	CurrentCorpusID        string
 	CurrentSentenceOrdinal int64
 	CurrentTokenOrdinal    int64
@@ -202,6 +230,7 @@ func (q *Queries) ListStudyReviewContextCurrentSentences(ctx context.Context, ar
 			&i.SourceStartOffset,
 			&i.SourceEndOffset,
 			&i.CurrentAnalysisRunID,
+			&i.CurrentBookStartOffset,
 			&i.CurrentCorpusID,
 			&i.CurrentSentenceOrdinal,
 			&i.CurrentTokenOrdinal,
@@ -274,7 +303,9 @@ SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
        c.form_surface, c.form_features, c.form_split,
        c.ranking_step, COALESCE(c.seeded_from_fluency_context_id::text, '')::text AS seeded_from_fluency_context_id, c.created_at,
        EXISTS (SELECT 1 FROM study_review_log l
-                WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id)::boolean AS used
+                WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id)::boolean AS used,
+       EXISTS (SELECT 1 FROM book_membership m
+                WHERE m.owner_id = c.owner_id AND m.book_id = c.book_id AND m.state = 'active')::boolean AS book_in_reading
   FROM study_review_context c
   JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
  WHERE c.owner_id = $1::uuid
@@ -315,6 +346,7 @@ type ListStudyReviewContextsRow struct {
 	SeededFromFluencyContextID string
 	CreatedAt                  time.Time
 	Used                       bool
+	BookInReading              bool
 }
 
 // Review contexts (ADR 0157, spec #3281, ticket #3284). A Mature review rotates
@@ -361,6 +393,7 @@ func (q *Queries) ListStudyReviewContexts(ctx context.Context, arg ListStudyRevi
 			&i.SeededFromFluencyContextID,
 			&i.CreatedAt,
 			&i.Used,
+			&i.BookInReading,
 		); err != nil {
 			return nil, err
 		}

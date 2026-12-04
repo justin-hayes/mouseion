@@ -7,12 +7,17 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // ListStudyReviewContexts returns the learner's Review contexts, oldest first:
-// all of a language's, or of one word when progressID is not empty.
+// all of a language's, or of one word when progressID is not empty. An unused
+// agreeing context whose sentence changed under an Analysis update or whose
+// Learned meaning changed after it was created is removed, so its occurrence
+// can be assessed again (ADR 0157 §10). A context whose Book has left Reading
+// is kept but marked stale and is never shown; a used context stays as history.
 func (s *Store) ListStudyReviewContexts(_ context.Context, owner, language, progressID string) ([]domain.ReviewContext, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -24,20 +29,18 @@ func (s *Store) ListStudyReviewContexts(_ context.Context, owner, language, prog
 	}
 	used := s.usedReviewContextsLocked(owner)
 	var contexts []domain.ReviewContext
-	for _, item := range s.studyReviewContexts {
-		if item.OwnerID != owner || !words[item.ProgressID] {
+	kept := s.studyReviewContexts[:0]
+	for i := range s.studyReviewContexts {
+		item, keep, visible := s.applyReviewContextRulesLocked(owner, words, used, progressID, s.studyReviewContexts[i])
+		if !keep {
 			continue
 		}
-		if progressID != "" && item.ProgressID != progressID {
-			continue
+		kept = append(kept, item)
+		if visible {
+			contexts = append(contexts, item)
 		}
-		item.Used = used[item.ID]
-		retired := s.retiredLocked(owner, func(r domain.StudyReport) bool { return r.ProgressID == item.ProgressID })
-		item.Retired = domain.RetiredStudyOccurrence(retired, item.Source())
-		item.SentenceTranslationTargets = append([]string{}, item.SentenceTranslationTargets...)
-		item.Cited = item.Cited.Clone()
-		contexts = append(contexts, item)
 	}
+	s.studyReviewContexts = kept
 	sort.SliceStable(contexts, func(i, j int) bool {
 		if !contexts[i].CreatedAt.Equal(contexts[j].CreatedAt) {
 			return contexts[i].CreatedAt.Before(contexts[j].CreatedAt)
@@ -47,15 +50,96 @@ func (s *Store) ListStudyReviewContexts(_ context.Context, owner, language, prog
 	return contexts, nil
 }
 
-// NextStudyReviewContext returns the oldest ready, unused Review context of a
-// word, skipping one whose sentence a report retired.
-func (s *Store) NextStudyReviewContext(_ context.Context, owner, progressID string) (domain.ReviewContext, bool, error) {
-	contexts, err := s.ListStudyReviewContexts(context.Background(), owner, "", progressID)
+// checkedReviewContextLocked decides one unused agreeing context against the
+// sentence holding its token now and the meaning it was judged against: it
+// moves an unchanged sentence onto the new analysis, or reports that the
+// context must be removed so its occurrence can be assessed again. The caller
+// holds s.mu.
+func (s *Store) checkedReviewContextLocked(owner string, item domain.ReviewContext) (bool, domain.ReviewContext) {
+	if s.reviewContextMeaningStaleLocked(owner, item) {
+		return true, item
+	}
+	located, err := s.studyLocatorLocked(owner, item.Source())
+	if err != nil {
+		return true, item
+	}
+	current, err := s.studyOccurrenceSentenceLocked(owner, located)
+	if err != nil {
+		return true, item
+	}
+	ref, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
+		Source: located, Current: current.Occurrence, Sentence: item.Sentence, CurrentSentence: current.Text,
+	})
+	switch action {
+	case domain.StudyRefreshNone:
+		return false, item
+	case domain.StudyRefreshRefresh:
+		return true, item
+	case domain.StudyRefreshRelocate:
+		item.AnalysisRunID, item.CorpusID = ref.AnalysisRunID, ref.CorpusID
+		item.SentenceOrdinal, item.TokenOrdinal = ref.SentenceOrdinal, ref.TokenOrdinal
+	}
+	return false, item
+}
+
+// applyReviewContextRulesLocked applies the store's scope and usability rules to one
+// context: keep reports whether the stored row stays, and visible whether the
+// read returns it. An unused agreeing context whose sentence or meaning changed
+// is removed. The caller holds s.mu.
+func (s *Store) applyReviewContextRulesLocked(owner string, words, used map[string]bool, progressID string, item domain.ReviewContext) (kept domain.ReviewContext, keep, visible bool) {
+	if item.OwnerID != owner || !words[item.ProgressID] {
+		return item, true, false
+	}
+	if progressID != "" && item.ProgressID != progressID {
+		return item, true, false
+	}
+	item.Used = used[item.ID]
+	retired := s.retiredLocked(owner, func(r domain.StudyReport) bool { return r.ProgressID == item.ProgressID })
+	item.Retired = domain.RetiredStudyOccurrence(retired, item.Source())
+	item.SentenceTranslationTargets = append([]string{}, item.SentenceTranslationTargets...)
+	item.Cited = item.Cited.Clone()
+	if !item.Used && item.Agreement == domain.FluencyAgrees {
+		remove, adjusted := s.checkedReviewContextLocked(owner, item)
+		if remove {
+			return item, false, false
+		}
+		item = adjusted
+	}
+	if !item.Used && !s.fixtureBookActiveLocked(owner, item.BookID) {
+		item.Stale = true
+	}
+	return item, true, true
+}
+
+// reviewContextMeaningStaleLocked reports whether an agreeing context's
+// agreement was judged against a Learned meaning that a refresh or a corrected
+// re-introduction has since replaced. The caller holds s.mu.
+func (s *Store) reviewContextMeaningStaleLocked(owner string, item domain.ReviewContext) bool {
+	progress := s.progressByIDLocked(owner, item.ProgressID)
+	if progress == nil {
+		return false
+	}
+	changedAt := progress.MeaningRefreshedAt
+	if progress.CorrectedAt.After(changedAt) {
+		changedAt = progress.CorrectedAt
+	}
+	return !changedAt.IsZero() && item.CreatedAt.Before(changedAt)
+}
+
+// NextStudyReviewContext returns the oldest usable Review context of a word:
+// ready (agreeing, unused, not stale, not retired) and not in a Started Book's
+// unread part now (ADR 0157 §5). ok is false when the word has none.
+func (s *Store) NextStudyReviewContext(ctx context.Context, owner, progressID, language string) (domain.ReviewContext, bool, error) {
+	contexts, err := s.ListStudyReviewContexts(ctx, owner, "", progressID)
+	if err != nil {
+		return domain.ReviewContext{}, false, err
+	}
+	unread, err := s.StudyUnreadParts(ctx, owner, language)
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
 	for _, item := range contexts {
-		if item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale && !item.Retired {
+		if item.Ready() && !domain.UnreadStudyOffset(unread, item.BookID, item.BookStartOffset) {
 			return item, true, nil
 		}
 	}
@@ -94,7 +178,7 @@ func (s *Store) RecordStudyReviewContext(_ context.Context, owner string, record
 		Sentence: record.Sentence, TargetWord: record.TargetWord, Gloss: record.Gloss, SentenceTranslation: record.SentenceTranslation,
 		SentenceTranslationTargets: append([]string{}, record.SentenceTranslationTargets...),
 		Form:                       record.Form, RankingStep: record.RankingStep, SeededFromFluencyContextID: record.SeededFromFluencyContextID,
-		Cited: record.Cited.Clone(),
+		Cited: record.Cited.Clone(), CreatedAt: time.Now().UTC(),
 	})
 	return nil
 }

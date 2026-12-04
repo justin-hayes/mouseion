@@ -138,7 +138,7 @@ func TestStudyGradedReviewContextQueuesTheNextPreparation(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
 	word := s.matureHaus()
-	s.seedReviewContext(word, "Ein Haus steht am See.", 80)
+	s.seedReviewContext(word)
 	s.makeReviewDue(word.ID)
 	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
@@ -154,8 +154,7 @@ func TestStudyGradedReviewContextBurstQueuesOnePlan(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
 	word := s.matureHaus()
-	s.seedReviewContext(word, "Ein Haus steht am See.", 80)
-	s.seedReviewContext(word, "Das schoene Haus ist alt.", 81)
+	s.seedReviewContexts(word, 2)
 	s.makeReviewDue(word.ID)
 	s.clearPlanJobs()
 

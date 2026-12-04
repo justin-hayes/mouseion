@@ -11,10 +11,14 @@ import (
 // studyEvidenceView is the Study evidence page of one study language.
 type studyEvidenceView struct {
 	Language string
-	// HasData is whether any Encounter or Lookup exists. A learner with Study
-	// progress but no Device reading still sees the empty state.
-	HasData bool
-	Rows    []studyEvidenceRow
+	// HasEvents is whether any Encounter or Lookup exists. The first table is
+	// unavailable without it, even when the review log has history.
+	HasEvents bool
+	// HasReviews is whether the review log holds any history. The Again-rate
+	// table and readiness are unavailable without it, even when Device reading
+	// exists.
+	HasReviews bool
+	Rows       []studyEvidenceRow
 	// AgainRows is the second table's two rows: Mature reviews with a Review
 	// context and with the introducing sentence.
 	AgainRows []studyEvidenceAgainRow
@@ -64,7 +68,8 @@ func (h *Handler) studyEvidence(w http.ResponseWriter, r *http.Request) {
 			renderStatus(w, r, http.StatusInternalServerError, StudyEvidenceErrorPage(user(r), h.csrf(w, r), language))
 			return
 		}
-		view.HasData = facts.HasData()
+		view.HasEvents = facts.HasData()
+		view.HasReviews = facts.HasReviewData()
 		tallies := facts.Tallies()
 		for _, row := range domain.StudyEvidenceRows() {
 			tally := tallies[row]
