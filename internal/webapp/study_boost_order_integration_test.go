@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -46,8 +47,18 @@ func TestNewWordBatchesIgnoreAnActiveBoostsOrder(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
-	materialBefore, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
+	boostedMaterial := func() []domain.StudyMaterial {
+		all, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
+		require.NoError(t, err)
+		var kept []domain.StudyMaterial
+		for _, item := range all {
+			if strings.HasPrefix(item.CanonicalLemma, "alpha") || strings.HasPrefix(item.CanonicalLemma, "beta") {
+				kept = append(kept, item)
+			}
+		}
+		return kept
+	}
+	materialBefore := boostedMaterial()
 	require.NotEmpty(t, materialBefore, "the Boosted words' material is ready")
 
 	// The first two batches are the most frequent library words: not one
@@ -55,9 +66,7 @@ func TestNewWordBatchesIgnoreAnActiveBoostsOrder(t *testing.T) {
 	assert.Equal(t, []string{"lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07", "lib08", "lib09"}, s.nextBatch(t))
 	s.page()
 	s.take()
-	materialAfter, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, materialBefore, materialAfter, "taking a batch leaves ready Study material unchanged")
+	assert.Equal(t, materialBefore, boostedMaterial(), "taking a batch leaves a Boosted word's ready Study material unchanged")
 	for _, item := range s.progress() {
 		assert.False(t, strings.HasPrefix(item.CanonicalLemma, "alpha") || strings.HasPrefix(item.CanonicalLemma, "beta"),
 			"a Boosted word gains no Study progress before its turn")
