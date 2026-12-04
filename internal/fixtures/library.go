@@ -18,7 +18,9 @@ var fixtureCoverPNG = []byte{137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 7
 
 func fixtureCover(bookID string) domain.BookCover {
 	switch bookID {
-	case BookID, SourceID, routeMatchBookID, ItalianGoalBookID, StandInBookID, ReportedBookID:
+	case BookID, SourceID, routeMatchBookID, ItalianGoalBookID, StandInBookID, ReportedBookID,
+		readingSixItalianBookID, readingSixGermanBookID, readingSixOdysseyBookID,
+		readingSixCaesarBookID, readingSixAnabasisBookID, readingSixOvidBookID:
 		return domain.BookCover{State: domain.BookCoverAvailable, Width: 600, Height: 900}
 	case "fixture-failed", routeTieBBookID:
 		return domain.BookCover{State: domain.BookCoverPending}
@@ -193,6 +195,11 @@ func (s *Store) applyFixtureBookEvidenceLocked(book *domain.MyBook, buckets map[
 	if book.Book.ID == BookID {
 		book.CoverageMatureTokens = 974
 		book.CoverageTotalTokens = 1000
+	}
+	if coverage, ok := readingSixCoverage[book.Book.ID]; ok {
+		book.CoverageMatureTokens = coverage.mature
+		book.CoverageInStudyTokens = coverage.withInStudy
+		book.CoverageTotalTokens = coverage.total
 	}
 	// A classical Book represents completed preparation once it is To Read.
 	// The evidence is a read-model projection; Add still stores a metadata-only
