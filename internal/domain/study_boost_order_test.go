@@ -45,7 +45,7 @@ func TestOrderStudyStreamBoosts(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.want, boostOrderLemmas(OrderStudyStream(boostOrderInput(), test.boosts)))
+			assert.Equal(t, test.want, boostOrderLemmas(OrderStudyStream(boostOrderInput(), test.boosts, StudyReadingSignals{}).Candidates))
 		})
 	}
 }

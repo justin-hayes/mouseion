@@ -79,27 +79,31 @@ func (i StudyItem) Headword() (string, bool) {
 }
 
 // StudyCandidate is one effective vocabulary identity that Study could offer
-// as a new word. Occurrences is the count that ranks it: a word's occurrences
-// across every one of the learner's currently analyzed Books in Reading in the
-// study language, whatever the Book's bucket, so Study stays independent of
-// reading state (ADR 0153 §7); an Idiom's candidate count in the Corpus
-// (ADR 0137 §4). Known and Reserved vocabulary are deliberately not part of a
-// candidate: Study never consults them (ADR 0134 §3).
+// as a new word. Occurrences is the count that ranks it within its tier: a
+// word's occurrences across every one of the learner's currently analyzed Books
+// in Reading in the study language, whatever the Book's bucket; an Idiom's
+// candidate count in the Corpus (ADR 0137 §4). Reading state orders candidates
+// through the reading signals (spec #3261), not through Occurrences. Known and
+// Reserved vocabulary are deliberately not part of a candidate: Study never
+// consults them (ADR 0134 §3).
 type StudyCandidate struct {
 	StudyItem
 	Occurrences int64
 }
 
-// StudyStream is what orders the Study stream: the candidates a store read and
-// the active Boosts. Every reader of the stream (preparation
-// targets, New-word batches, the fixture server) orders it through Ordered, so
-// the ordering input changes in one place.
+// StudyStream is what orders the Study stream: the candidates a store read, the
+// active Boosts, and the reading signals that place new words in tiers. Every
+// reader of the stream (preparation targets, New-word batches, the fixture
+// server) orders it through Ordered, so the ordering input changes in one place.
 type StudyStream struct {
 	Candidates []StudyCandidate
 	// Boosts is each active Boost's remaining items in rank order, the most
 	// recent Boost first. An item in study or held by a report is already left
 	// out, so it takes no Boost's turn.
 	Boosts [][]StudyItem
+	// Signals are the reading facts that place the language's new words in
+	// tiers. The zero value places every item in today's frequency order.
+	Signals StudyReadingSignals
 }
 
 // BoostedItems returns every item on the stream's Boosts, so a reader that
@@ -117,23 +121,30 @@ func (s StudyStream) BoostedItems() []StudyItem {
 func (s StudyStream) Ordered(idioms []StudyCandidate) []StudyCandidate {
 	all := make([]StudyCandidate, 0, len(s.Candidates)+len(idioms))
 	all = append(append(all, s.Candidates...), idioms...)
-	return OrderStudyStream(all, s.Boosts)
+	return OrderStudyStream(all, s.Boosts, s.Signals).Candidates
 }
 
-// OrderStudyStream returns the candidates in stream order. The active boosts
-// come first (ADR 0141): each is a ranked item list, the most recent first, and
-// they interleave round-robin, each taking its next remaining item in rank order
-// in turn. An item on several boosts appears once, at its earliest position, and
-// an item that is not a candidate is passed over. Every other candidate follows.
-// Every other candidate follows by frequency across the Books in Reading (an
-// Idiom's count is its candidate count in the Corpus), then by kind (words before Idioms) and key, so
-// the order is deterministic. Words and Idioms share the one stream, with no
-// tier for a part of speech (ADR 0137 §4). The input is not modified.
-func OrderStudyStream(candidates []StudyCandidate, boosts [][]StudyItem) []StudyCandidate {
+// OrderStudyStream returns the candidates in stream order, with where each was
+// placed. The active boosts come first (ADR 0141): each is a ranked item list,
+// the most recent first, and they interleave round-robin, each taking its next
+// remaining item in rank order in turn. An item on several boosts appears once,
+// at its earliest position, and an item that is not a candidate is passed over.
+// The reading signals then place the rest in tiers (spec #3261): tier 2 words,
+// upcoming at least UpcomingMinCount times in the Current reading, follow the
+// Boosts and rank by upcoming count. Every other candidate follows in today's
+// frequency order across the Books in Reading (an Idiom's count is its candidate
+// count in the Corpus), then by kind (words before Idioms) and key, so the order
+// is deterministic. Idioms take no part in the reading tiers. The input is not
+// modified.
+func OrderStudyStream(candidates []StudyCandidate, boosts [][]StudyItem, signals StudyReadingSignals) StudyOrder {
 	rest := append([]StudyCandidate{}, candidates...)
-	sort.SliceStable(rest, func(i, j int) bool { return studyStreamBefore(rest[i], rest[j]) })
+	sort.SliceStable(rest, func(i, j int) bool { return studyStreamBefore(rest[i], rest[j], signals) })
+	placements := make(map[StudyItem]StudyPlacement, len(candidates))
+	for _, candidate := range candidates {
+		placements[candidate.StudyItem] = StudyPlacementOf(candidate.StudyItem, signals)
+	}
 	if len(boosts) == 0 {
-		return rest
+		return StudyOrder{Candidates: rest, Placements: placements}
 	}
 	ordered, placed := boostedFirst(rest, boosts)
 	for _, candidate := range rest {
@@ -141,7 +152,10 @@ func OrderStudyStream(candidates []StudyCandidate, boosts [][]StudyItem) []Study
 			ordered = append(ordered, candidate)
 		}
 	}
-	return ordered
+	for item := range placed {
+		placements[item] = StudyPlacement{Tier: StudyTierBoost}
+	}
+	return StudyOrder{Candidates: ordered, Placements: placements}
 }
 
 // boostedFirst returns the candidates the boosts place, interleaved round-robin:
@@ -172,7 +186,19 @@ func boostedFirst(candidates []StudyCandidate, boosts [][]StudyItem) ([]StudyCan
 }
 
 // studyStreamBefore reports whether a comes before b in stream order.
-func studyStreamBefore(a, b StudyCandidate) bool {
+func studyStreamBefore(a, b StudyCandidate, signals StudyReadingSignals) bool {
+	placementA, placementB := StudyPlacementOf(a.StudyItem, signals), StudyPlacementOf(b.StudyItem, signals)
+	if placementA.Tier != placementB.Tier {
+		return placementA.Tier < placementB.Tier
+	}
+	if placementA.Tier == StudyTierUpcomingCurrent && placementA.UpcomingCount != placementB.UpcomingCount {
+		return placementA.UpcomingCount > placementB.UpcomingCount
+	}
+	return studyFrequencyBefore(a, b)
+}
+
+// studyFrequencyBefore is today's order: occurrences, then the key.
+func studyFrequencyBefore(a, b StudyCandidate) bool {
 	if a.Occurrences != b.Occurrences {
 		return a.Occurrences > b.Occurrences
 	}

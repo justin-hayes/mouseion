@@ -202,6 +202,18 @@ type studyCardView struct {
 	// material, which cannot be prepared while the language's idiom switch is
 	// off, so it is not offered then.
 	NoReport bool
+	// Reason is the New-word reason shown on an introduction for a reading
+	// tier (spec #3261); nil on a review, a Boost and a frequency-order word.
+	Reason *newWordReason
+}
+
+// newWordReason is why Study offered a new word before the answer: the word is
+// coming up repeatedly in a Book's upcoming text.
+type newWordReason struct {
+	Count     int
+	BookTitle string
+	// Language is the Book's language, for pronunciation of the title.
+	Language string
 }
 
 // study serves /{language}/study. Opening it asks for Study material to be
@@ -490,7 +502,47 @@ func (h *Handler) loadStudyCard(r *http.Request, owner string, card domain.Study
 	view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
 	h.loadCardEncounters(ctx, owner, view.Language, card.Progress, &view.Card.cardFace)
 	attachSourceEvidence(ctx, h.services.Dictionary, view.Language, card, view.Card)
+	if view.Card.Introduction {
+		if err := h.loadNewWordReason(ctx, owner, view.Language, card.Progress, view.Card); err != nil {
+			return err
+		}
+	}
 	return h.markCardSentence(ctx, owner, card, view.Card)
+}
+
+// loadNewWordReason says why Study offered a new word, from current evidence and
+// stored nowhere (spec #3261). It is shown on an introduction for a reading tier
+// only: a Boost item and today's frequency-order word show none.
+func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string, progress domain.StudyProgress, card *studyCardView) error {
+	if progress.IsIdiom() {
+		return nil
+	}
+	signals, err := h.services.Store.Study.StudyReadingSignals(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	placement := domain.StudyPlacementOf(progress.StudyItem, signals)
+	if placement.Tier != domain.StudyTierUpcomingCurrent {
+		return nil
+	}
+	boosted, err := h.services.Store.Study.StudyBoostItems(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(boosted, progress.StudyItem) {
+		return nil
+	}
+	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, placement.BookID)
+	if errors.Is(err, domain.ErrNotFound) {
+		// The Book has left the library, so its title cannot be named; the
+		// card still shows, without a reason.
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	card.Reason = &newWordReason{Count: placement.UpcomingCount, BookTitle: myBookDisplayTitle(detail), Language: language}
+	return nil
 }
 
 // loadFluencyView picks the Fluency card to show with the weighted rotation over
