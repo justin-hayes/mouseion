@@ -1,6 +1,6 @@
 # ADR 0106: The Reading freeze applies the sentence-quality gate
 
-Status: **Accepted** · Date: 2026-10-18 · Author: Justin + opencode
+Status: **Accepted; implemented (#2222); retired by ADR 0136 (Current-reading vocabulary snapshot removed)** · Date: 2026-10-18 · Author: Justin + opencode
 
 Amends the snapshot rule of [ADR 0085](0085-reading-owned-book-vocabulary.md)
 as revised by [ADR 0090](0090-library-total-book-vocabulary-selection.md): a

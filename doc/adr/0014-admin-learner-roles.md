@@ -1,6 +1,6 @@
 # ADR 0014: Admin and learner roles are orthogonal
 
-Status: **Accepted** · Date: 2026-08-22 · Author: Justin + Hermes
+Status: **Superseded by ADR 0016 and ADR 0024** · Date: 2026-08-22 · Author: Justin + Hermes
 
 ## Context
 

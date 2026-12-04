@@ -1,6 +1,6 @@
 # ADR 0076: Roll forward when a ready deck requires re-preparation
 
-Status: **Accepted** · Date: 2026-09-22 · Author: Justin + opencode
+Status: **Accepted; retired by ADR 0136 (Prepared deck removed)** · Date: 2026-09-22 · Author: Justin + opencode
 
 Amends the source-analysis deduplication consequence of [ADR 0071](0071-decouple-deck-data-from-presentation.md).
 

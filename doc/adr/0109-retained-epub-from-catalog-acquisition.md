@@ -1,6 +1,6 @@
 # ADR 0109: Retain a text-only EPUB from catalog acquisition
 
-Status: **Accepted (implemented)**; amended by [ADR 0142](0142-record-the-catalog-file-document-digest.md) · Date: 2026-10-25 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2283, #2284, #2286); amended by [ADR 0142](0142-record-the-catalog-file-document-digest.md) (Document digest), ADR 0144 (pushed Library files), ADR 0147 (no new Catalog file is fetched)** · Date: 2026-10-25 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Implemented by
 [#2283](https://github.com/justin-hayes/mouseion/pull/2283) (stream the Catalog

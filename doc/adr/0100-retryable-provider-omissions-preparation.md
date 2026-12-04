@@ -1,6 +1,6 @@
 # ADR 0100: Retryable per-item omissions for prepared decks
 
-Status: **Accepted** · Date: 2026-10-17 · Author: Justin + opencode
+Status: **Accepted; implemented (#2126); retired by ADR 0136 (Prepared deck and its Omissions removed)** · Date: 2026-10-17 · Author: Justin + opencode
 
 Tracked by [#2126](https://github.com/justin-hayes/mouseion/issues/2126). Amends
 the standard-run completeness rule in [ADR 0032](0032-standard-first-prepared-deck-translation.md)

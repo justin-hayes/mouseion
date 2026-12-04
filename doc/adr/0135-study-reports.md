@@ -1,6 +1,6 @@
 # ADR 0135: Study reports hold a word or replace its context
 
-Status: **Accepted** · Date: 2026-11-26 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2725); amended by ADR 0136 (§2 repair path), ADR 0137 (Idiom reports)** · Date: 2026-11-26 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Justin decided it in a grilling
 session prompted by two faulty Study cards seen in the pilot.

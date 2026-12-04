@@ -1,6 +1,6 @@
 # ADR 0151: A Reading position comes only from Devices
 
-Status: **Accepted; implemented (#3100)** · Date: 2026-12-01 ·
+Status: **Accepted; implemented (#3100); amended by ADR 0153 (decision 4: Mark reading finished and Read again retired)** · Date: 2026-12-01 ·
 Author: Justin + OpenCode
 
 Tracked by [#3090](https://github.com/justin-hayes/mouseion/issues/3090)

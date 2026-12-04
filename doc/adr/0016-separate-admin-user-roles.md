@@ -1,6 +1,6 @@
 # ADR 0016: Separate admin and user account roles
 
-Status: **Accepted** · Date: 2026-08-23 · Author: Justin + Hermes
+Status: **Superseded by ADR 0024** · Date: 2026-08-23 · Author: Justin + Hermes
 
 ## Context
 

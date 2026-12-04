@@ -1,6 +1,6 @@
 # ADR 0044: Catalogue-entry alias identity retains the catalogue connection
 
-Status: **Accepted** · Date: 2026-09-05 · Author: Justin + opencode
+Status: **Accepted; amended by ADR 0120 (alias backfill retired); retired by ADR 0147 (catalogue connections and entry aliases removed)** · Date: 2026-09-05 · Author: Justin + opencode
 
 Amended 2026-11-21 by [ADR 0120](0120-retire-catalogue-alias-backfill.md): the
 one-time operator backfill was retired after completing its work in the only

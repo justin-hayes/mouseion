@@ -1,6 +1,6 @@
 # ADR 0020: Anki package output and Mouseion deck hierarchy
 
-Status: **Accepted** · Date: 2026-08-24 · Author: Justin + Hermes
+Status: **Accepted; retired by ADR 0136 (no Anki export)** · Date: 2026-08-24 · Author: Justin + Hermes
 
 ## Context
 

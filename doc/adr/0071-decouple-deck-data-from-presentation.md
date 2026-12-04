@@ -1,6 +1,6 @@
 # ADR 0071: Decouple prepared-deck data from presentation
 
-Status: **Accepted** · Date: 2026-09-15 · Author: Justin + opencode
+Status: **Accepted; amended by ADR 0076 (deduplication consequence), ADR 0118 (regeneration and recovery clauses); retired by ADR 0136 (Prepared deck removed)** · Date: 2026-09-15 · Author: Justin + opencode
 
 Amends the byte-immutable ready artifact of **ADR 0030** and the
 roll-forward-only delivery posture of **ADR 0067** and **ADR 0068**. The

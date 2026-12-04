@@ -1,6 +1,6 @@
 # ADR 0072: Goal-owned vocabulary snapshots and sequential Reading Journey forecast
 
-Status: **Accepted** · Date: 2026-09-19 · Author: Justin + OpenCode
+Status: **Superseded by ADR 0078** · Date: 2026-09-19 · Author: Justin + OpenCode
 
 This decision supersedes the conflicting learner-state and coverage semantics in
 [ADR 0036](0036-primary-goal-justified-graduation.md),

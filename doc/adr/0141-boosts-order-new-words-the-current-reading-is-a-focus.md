@@ -1,6 +1,6 @@
 # ADR 0141: Boosts order new words; the Current reading is a focus
 
-Status: **Accepted** · Date: 2026-11-28 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2969); amended by ADR 0146 (Boost completion), ADR 0153 (Current reading can be removed)** · Date: 2026-11-28 · Author: Justin + OpenCode
 
 Decided in [#2842](https://github.com/justin-hayes/mouseion/issues/2842).
 Amends [ADR 0078](0078-book-dispositions-and-current-reading.md),

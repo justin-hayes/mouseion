@@ -1,6 +1,6 @@
 # ADR 0005: Vocabulary identity, normalization, and initial ranking defaults
 
-Status: **Partially superseded by [ADR 0017](0017-coverage-based-selection.md); candidate eligibility amended by ADR 0072** · Date: 2026-08-21 · Author: Justin + Hermes
+Status: **Partially superseded by [ADR 0017](0017-coverage-based-selection.md); amended by ADR 0072 (candidate eligibility), ADR 0061, ADR 0065, ADR 0073 and ADR 0102 (normalization and identity), ADR 0140 (classical function words), ADR 0148 (proper-noun exclusion)** · Date: 2026-08-21 · Author: Justin + Hermes
 
 > **Supersession notice:** ADR 0017 replaces this ADR's selection, ranking, and learner-review decisions with fixed 97% coverage selection and one-button deck generation. The vocabulary identity and normalization decisions remain authoritative.
 

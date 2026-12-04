@@ -1,6 +1,6 @@
 # ADR 0032: Make standard requests the interactive prepared-deck translation default
 
-Status: **Accepted** · Date: 2026-08-29 · Author: Justin + Hermes
+Status: **Accepted; retired by ADR 0136 (Prepared-deck translation removed)** · Date: 2026-08-29 · Author: Justin + Hermes
 
 ## Context
 

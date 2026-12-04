@@ -1,6 +1,6 @@
 # ADR 0049: Reading intent triggers analysis
 
-Status: **Accepted** · Date: 2026-09-07 · Author: Justin + opencode
+Status: **Accepted; amended by ADR 0054 (learner-facing actions), ADR 0078 (Journey ordering and role clauses), ADR 0136 (Primary Goal clauses retired)** · Date: 2026-09-07 · Author: Justin + opencode
 
 ## Context
 

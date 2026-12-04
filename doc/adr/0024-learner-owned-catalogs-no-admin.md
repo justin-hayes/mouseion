@@ -1,6 +1,6 @@
 # ADR 0024: Learner-owned catalogs and removal of the admin role
 
-Status: **Accepted** · Date: 2026-08-24 · Author: Justin + Hermes
+Status: **Accepted; amended by ADR 0147 (learner-owned OPDS catalogs retired)** · Date: 2026-08-24 · Author: Justin + Hermes
 
 ## Context
 

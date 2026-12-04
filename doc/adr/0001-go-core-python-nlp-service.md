@@ -1,6 +1,6 @@
 # ADR 0001: Go core with shared libraries, Python as an ingest-time NLP producer
 
-Status: **Accepted** · Date: 2026-08-19 · Author: Justin + Hermes
+Status: **Accepted; amended by ADR 0002 (§4 accounts), ADR 0003 (§1 persistence), ADR 0004 (§4 CLI client, §5 build order)** · Date: 2026-08-19 · Author: Justin + Hermes
 
 ## Context
 

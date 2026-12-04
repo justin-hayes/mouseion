@@ -1,6 +1,6 @@
 # ADR 0058: Catalog maintenance is a principal destination
 
-Status: **Accepted; browse boundary amended by [ADR 0116](0116-classical-catalog.md)** · Date: 2026-09-11 · Author: Justin + opencode
+Status: **Accepted; amended by [ADR 0116](0116-classical-catalog.md) (browse boundary), ADR 0117 (My Books is not the sole browse surface), ADR 0147 (connection maintenance retired)** · Date: 2026-09-11 · Author: Justin + opencode
 
 ## Context
 

@@ -1,6 +1,6 @@
 # ADR 0007: Enrichment providers, caching, and privacy policy
 
-Status: **Accepted** · Date: 2026-08-21 · Author: Justin + Hermes
+Status: **Accepted; amended by ADR 0012 (§5 external translation runs as jobs), ADR 0064 (gloss classification), ADR 0069 (gloss classification and privacy), ADR 0079 (opt-in and offline-deck clauses)** · Date: 2026-08-21 · Author: Justin + Hermes
 
 Amended 2026-11-28 by [issue #2809](https://github.com/justin-hayes/mouseion/issues/2809) (part of [#2805](https://github.com/justin-hayes/mouseion/issues/2805)): the DWDS frequency, German IPA pronunciation and Stanza morphology providers this ADR describes as available locally were never wired, and were deleted. The live server passes no frequency, morphology or pronunciation provider.
 

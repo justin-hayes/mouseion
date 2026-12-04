@@ -1,5 +1,7 @@
 # ADR 0033: Deterministic in-memory fixture server driven by Playwright for browser acceptance
 
+Status: **Accepted; amended by ADR 0088 (fixture transition policy)** · Date: 2026-08-30
+
 Amended by [ADR 0088](0088-fixture-adapter-transition-store-contracts.md): fixture
 adapter transitions require shared store contracts run against fixtures and
 PostgreSQL; other canned browser states are explicitly illustrative.

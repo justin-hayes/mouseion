@@ -1,6 +1,6 @@
 # ADR 0117: One Catalog for every source; My Books holds only chosen Books
 
-Status: **Implemented; per-source Catalog presentation amended by [ADR 0129](0129-one-catalog-presentation-for-every-source.md)** · Date: 2026-11-21 · Author: Justin + OpenCode
+Status: **Accepted; implemented; amended by ADR 0121 (durable acquisition), ADR 0128 (whole-Work add, I've read this, Remove the work), [ADR 0129](0129-one-catalog-presentation-for-every-source.md) (per-source Catalog presentation), ADR 0136 (My Books and Reading as separate pages), ADR 0147 (Catalog index and `/catalogs/sources` retired)** · Date: 2026-11-21 · Author: Justin + OpenCode
 
 Amended 2026-11-21 by [issue #2505](https://github.com/justin-hayes/mouseion/issues/2505): a failed EPUB acquisition is recorded as Book evidence ("A failed EPUB acquisition is Book evidence"), which adds ADR 0047 to the ADRs this one amends.
 

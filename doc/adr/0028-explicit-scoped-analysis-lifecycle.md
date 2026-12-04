@@ -1,6 +1,6 @@
 # ADR 0028: Explicit scoped-analysis lifecycle and immutable artifacts
 
-Status: **Accepted** · Date: 2026-08-26 · Updated: 2026-09-01 · Author: Justin + Codex
+Status: **Accepted; amended by ADR 0040 (learner-facing analysis contract), ADR 0107 (reanalysis rules)** · Date: 2026-08-26 · Updated: 2026-09-01 · Author: Justin + Codex
 
 ## Context
 

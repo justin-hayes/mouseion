@@ -1,6 +1,6 @@
 # ADR 0118: Remove legacy deck fallbacks and fail loudly
 
-Status: **Accepted** · Date: 2026-11-21 · Author: Justin + OpenCode
+Status: **Accepted; retired by ADR 0136 (deck fallbacks removed with the Prepared deck)** · Date: 2026-11-21 · Author: Justin + OpenCode
 
 Amends [ADR 0071](0071-decouple-deck-data-from-presentation.md)'s
 automatic-regeneration and immutable-corpus recovery clauses. Decided while
