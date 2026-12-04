@@ -37,7 +37,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := h.now()
-	result, states, languageOptions, err := h.listMyBooksPage(r.Context(), u.ID, request, language, now)
+	result, states, languageOptions, showLanguageLabels, err := h.listMyBooksPage(r.Context(), u.ID, request, language, now)
 	if err != nil {
 		h.renderMyBooksFailure(w, r, u)
 		return
@@ -53,6 +53,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	}
 	browse.Now = now
 	browse.States = states
+	browse.ShowLanguageLabels = showLanguageLabels
 	browse.Jobs = h.preparingJobs(r.Context(), u.ID, books)
 	// The language filter narrows the sections in memory, so the result state
 	// follows what they will list without touching the page-wide counts above.
@@ -71,6 +72,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	browse.CurrentReading = readingView.CurrentReading
 	browse.AlsoReading = readingView.AlsoReading
 	browse.Remaining = readingView.Remaining
+	browse.ShowLanguageLabels = readingView.ShowLanguageLabels
 	allBooks := readingView.AllBooks
 	// The header counts the same evidence across every language, which the
 	// Reading view has already read.
@@ -95,24 +97,26 @@ func readingPageLanguage(ctx context.Context) (language, label string) {
 // it is empty, decorates it, and groups it by state at now; the groups do not
 // depend on the search. With a search, the listed Books are the scope's Books
 // that match it, decorated the same way. The page shows one section per group,
-// so it never pages.
-func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myBooksLibraryRequest, language string, now time.Time) (domain.MyBooksBrowseResult, myBooksStates, []myBooksLanguageOption, error) {
+// so it never pages. showLanguageLabels reports whether the scope's Started
+// Books span two or more languages, so a search never changes it.
+func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myBooksLibraryRequest, language string, now time.Time) (domain.MyBooksBrowseResult, myBooksStates, []myBooksLanguageOption, bool, error) {
 	all, err := h.listMyBooksMatching(ctx, owner, "", language)
 	if err != nil {
-		return domain.MyBooksBrowseResult{}, myBooksStates{}, nil, err
+		return domain.MyBooksBrowseResult{}, myBooksStates{}, nil, false, err
 	}
 	if err := h.loadLibraryBrowsingExtras(ctx, owner, all.Items); err != nil {
-		return domain.MyBooksBrowseResult{}, myBooksStates{}, nil, err
+		return domain.MyBooksBrowseResult{}, myBooksStates{}, nil, false, err
 	}
 	states := newMyBooksStates(all.Items, now)
 	// The options count every Book of the page's scope, never the search.
 	languageOptions := myBooksLanguageOptions(all.Items)
+	showLanguageLabels := domain.FeatureReading(startedMyBooks(all.Items), "", now).ShowLanguageLabels
 	if request.query == "" {
-		return all, states, languageOptions, nil
+		return all, states, languageOptions, showLanguageLabels, nil
 	}
 	matched, err := h.listMyBooksMatching(ctx, owner, request.query, language)
 	if err != nil {
-		return domain.MyBooksBrowseResult{}, myBooksStates{}, nil, err
+		return domain.MyBooksBrowseResult{}, myBooksStates{}, nil, false, err
 	}
 	decorated := make(map[string]domain.MyBook, len(all.Items))
 	for _, book := range all.Items {
@@ -123,7 +127,7 @@ func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myB
 			matched.Items[i] = found
 		}
 	}
-	return matched, states, languageOptions, nil
+	return matched, states, languageOptions, showLanguageLabels, nil
 }
 
 // listMyBooksMatching reads every Book in the language, or in every language

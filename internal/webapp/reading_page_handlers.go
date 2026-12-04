@@ -108,6 +108,10 @@ type readingPageView struct {
 	// AlsoReading are the Started Books Reading features beside the hero, most
 	// recently read first.
 	AlsoReading []readingBookView
+	// ShowLanguageLabels reports that the Started Books span two or more
+	// languages, so the hero, cards and rows name each Book's language
+	// (ADR 0155 §5).
+	ShowLanguageLabels bool
 	// Remaining are the Started Books the summary row names and counts, most
 	// recently read first. It is set only on the cross-language page.
 	Remaining []domain.MyBook
@@ -189,6 +193,7 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 	}
 	view.AlsoReading = features.AlsoReading
 	view.Remaining = features.Remaining
+	view.ShowLanguageLabels = features.ShowLanguageLabels
 	if currentReading.IsActive() {
 		book, bookErr := h.readingBook(ctx, owner, currentReading.BookID, bookByID)
 		if bookErr != nil {
@@ -210,20 +215,27 @@ func (h *Handler) buildReadingView(ctx context.Context, owner, language string) 
 }
 
 // readingFeatureView is what Reading features from the Started Books: the
-// hero's Last read and, on the cross-language page, the Also reading cards and
-// the Started Books left for the summary row.
+// hero's Last read, whether Reading names each Book's language, and, on the
+// cross-language page, the Also reading cards and the Started Books left for
+// the summary row.
 type readingFeatureView struct {
 	HeroLastRead *time.Time
 	AlsoReading  []readingBookView
 	Remaining    []domain.MyBook
+	// ShowLanguageLabels reports that the Started Books span two or more
+	// languages, so the hero, cards and rows name each Book's language
+	// (ADR 0155 §5).
+	ShowLanguageLabels bool
 }
 
-// readingFeatures picks the hero's Last read and, on the cross-language page,
-// builds the Also reading cards and the summary row's Books. A per-language
-// page keeps showing one language until the move to /reading is complete.
+// readingFeatures picks the hero's Last read and whether Reading names each
+// Book's language, and on the cross-language page builds the Also reading
+// cards and the summary row's Books. A per-language page keeps showing one
+// language until the move to /reading is complete, so it features only its own
+// Books and never labels them.
 func (h *Handler) readingFeatures(ctx context.Context, owner, language string, books []domain.MyBook, currentBookID string, bookByID map[string]domain.SourceMaterialSummary) (readingFeatureView, error) {
-	features := domain.FeatureReading(startedMyBooks(books), currentBookID, h.now())
-	view := readingFeatureView{}
+	features := domain.FeatureReading(startedBooksInLanguage(startedMyBooks(books), language), currentBookID, h.now())
+	view := readingFeatureView{ShowLanguageLabels: features.ShowLanguageLabels}
 	if features.Hero != nil {
 		view.HeroLastRead = features.Hero.LastRead
 	}
@@ -237,6 +249,21 @@ func (h *Handler) readingFeatures(ctx context.Context, owner, language string, b
 	view.AlsoReading = cards
 	view.Remaining = features.Remaining
 	return view, nil
+}
+
+// startedBooksInLanguage keeps the Started Books of one language, or every
+// Started Book when language is empty.
+func startedBooksInLanguage(started []domain.MyBook, language string) []domain.MyBook {
+	if language == "" {
+		return started
+	}
+	kept := make([]domain.MyBook, 0, len(started))
+	for i := range started {
+		if myBookStudyLanguage(started[i]) == language {
+			kept = append(kept, started[i])
+		}
+	}
+	return kept
 }
 
 // startedMyBooks keeps the Started Books the featuring rules read.

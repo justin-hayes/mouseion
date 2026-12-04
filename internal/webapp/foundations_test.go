@@ -304,7 +304,7 @@ func TestLibraryAppliesBibliographicAndMetadataRoles(t *testing.T) {
 	for _, pattern := range []string{`class="library-masthead"`, `class="library-books"`, `class="library-book__identity-link"`} {
 		assert.Contains(t, html, pattern, "library missing shared pattern %q", pattern)
 	}
-	assert.Contains(t, html, `class="bibliographic-title">`, "book title must use the bibliographic typography role")
+	assert.Contains(t, html, `class="bibliographic-title"`, "book title must use the bibliographic typography role")
 	assert.NotContains(t, html, `role="grid"`, "library must use native list semantics")
 }
 

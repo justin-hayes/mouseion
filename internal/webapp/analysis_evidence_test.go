@@ -52,7 +52,7 @@ func TestPublicationFailedIsItsOwnStateWithRetry(t *testing.T) {
 			assert.Equal(t, "Couldn't save analysis.", status)
 
 			var row bytes.Buffer
-			require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil).Render(context.Background(), &row))
+			require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil, false).Render(context.Background(), &row))
 			assert.Contains(t, row.String(), `action="/reading/books/book/reanalyze"`)
 			assert.Contains(t, row.String(), ">Retry analysis</button>")
 		})

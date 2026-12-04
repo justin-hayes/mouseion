@@ -65,7 +65,7 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 		require.Contains(t, toReadBody, `id="book-row-`+byPosition[1].Book.ID+`"`)
 		require.Contains(t, toReadBody, "Iliad, Book 1")
 		require.Contains(t, toReadBody, "Book 1 of 24")
-		require.Contains(t, toReadBody, `<span class="library-book__author">Homer</span>`)
+		require.Contains(t, toReadBody, `<span class="library-book__author" lang="grc">Homer</span>`)
 		require.Contains(t, toReadBody, "Classical catalog")
 		require.Contains(t, toReadBody, "/library/books/"+byPosition[1].Book.ID+"/remove")
 		require.Contains(t, readBody, `id="book-row-`+byPosition[2].Book.ID+`"`)
