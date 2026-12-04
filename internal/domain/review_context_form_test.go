@@ -220,19 +220,16 @@ func TestReviewContextRankingStepMatchesTheWholeUpcomingForm(t *testing.T) {
 	tests := []struct {
 		name string
 		form FluencyForm
+		met  ReviewContextFormTimes
 		want int
 	}{
-		{"a form in upcoming text", reviewContextForm("haeuser", "Case=Nom|Number=Plur"), 2},
-		{"the same surface with other features", reviewContextForm("haeuser", "Case=Acc|Number=Sing"), 3},
-		{"a met and upcoming form is step 1", reviewContextForm("haeuser", "Case=Nom|Number=Plur"), 1},
+		{"a form in upcoming text", reviewContextForm("haeuser", "Case=Nom|Number=Plur"), ReviewContextFormTimes{}, 2},
+		{"the same surface in another form", reviewContextForm("haeuser", "Case=Acc|Number=Sing"), ReviewContextFormTimes{}, 3},
+		{"a met and upcoming form is step 1", reviewContextForm("haeuser", "Case=Nom|Number=Plur"), met, 1},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			gotMet := met
-			if test.name != "a met and upcoming form is step 1" {
-				gotMet = ReviewContextFormTimes{}
-			}
-			if got := ReviewContextRankingStep(introduced, test.form, gotMet, shown, upcoming); got != test.want {
+			if got := ReviewContextRankingStep(introduced, test.form, test.met, shown, upcoming); got != test.want {
 				t.Fatalf("ReviewContextRankingStep = %d, want %d", got, test.want)
 			}
 		})

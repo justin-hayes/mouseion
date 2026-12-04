@@ -194,6 +194,10 @@ func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, 
 	afterSentence, afterToken := int64(-1), int64(-1)
 	tokens := 0
 	prefixes := map[upcomingPrefix]struct{}{}
+	var pending []upcomingFormOccurrence
+	// A prefix may follow its verb on a later page, so forms are built after
+	// the Book's read with every prefix it saw, not while counting.
+	defer func() { addUpcomingForms(forms, pending, prefixes) }()
 	for tokens < domain.UpcomingHorizon {
 		rows, err := s.upcomingPage(ctx, owner, language, bookID, start, afterSentence, afterToken)
 		if err != nil {
@@ -208,7 +212,7 @@ func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, 
 			}
 			loaded = true
 		}
-		tokens = countUpcomingRows(counts, forms, language, structure, rows, tokens, prefixes)
+		tokens = countUpcomingRows(counts, language, structure, rows, tokens, prefixes, &pending)
 		last := rows[len(rows)-1]
 		afterSentence, afterToken = last.SentenceOrdinal, last.TokenOrdinal
 		if len(rows) < upcomingPageSize {
@@ -238,11 +242,22 @@ type upcomingPrefix struct {
 	sentence, head int64
 }
 
+// upcomingFormOccurrence is one counted upcoming token whose form is built once
+// every prefix the Book read has been seen.
+type upcomingFormOccurrence struct {
+	item       domain.StudyItem
+	surface    string
+	morphology string
+	sentence   int64
+	token      int64
+}
+
 // countUpcomingRows counts a page's effective word tokens, starting from the
 // tokens already counted, and returns the new count. It stops at the horizon.
 // prefixes accumulates every separable prefix seen so far in the Book, since a
-// page may begin inside a sentence.
-func countUpcomingRows(counts map[domain.StudyItem]int, forms map[domain.StudyItem]domain.StudyUpcomingFormSet, language string, structure domain.SnapshotStructure, rows []sqlcgen.ListStudyUpcomingOccurrencePageRow, tokens int, prefixes map[upcomingPrefix]struct{}) int {
+// page may begin inside a sentence, and pending holds the counted occurrences
+// whose forms are built after the read.
+func countUpcomingRows(counts map[domain.StudyItem]int, language string, structure domain.SnapshotStructure, rows []sqlcgen.ListStudyUpcomingOccurrencePageRow, tokens int, prefixes map[upcomingPrefix]struct{}, pending *[]upcomingFormOccurrence) int {
 	for _, occurrence := range rows {
 		if occurrence.Dependency == domain.SeparablePrefixDependency {
 			prefixes[upcomingPrefix{sentence: occurrence.SentenceOrdinal, head: occurrence.Head}] = struct{}{}
@@ -252,19 +267,24 @@ func countUpcomingRows(counts map[domain.StudyItem]int, forms map[domain.StudyIt
 		if tokens >= domain.UpcomingHorizon {
 			break
 		}
-		if countUpcomingOccurrence(counts, forms, language, structure, occurrence, prefixes) {
-			tokens++
+		item, counted := countUpcomingOccurrence(counts, language, structure, occurrence)
+		if !counted {
+			continue
 		}
+		*pending = append(*pending, upcomingFormOccurrence{
+			item: item, surface: occurrence.Surface, morphology: occurrence.Morphology,
+			sentence: occurrence.SentenceOrdinal, token: occurrence.TokenOrdinal,
+		})
+		tokens++
 	}
 	return tokens
 }
 
 // countUpcomingOccurrence counts one upcoming token's effective vocabulary
-// identity and records the form it takes there. A token that does not count (an
-// exclusion, a non-vocabulary token, a person entity without a correction, a
-// speaker label) does not use the horizon up and gives no form; the returned
-// bool says whether it counted.
-func countUpcomingOccurrence(counts map[domain.StudyItem]int, forms map[domain.StudyItem]domain.StudyUpcomingFormSet, language string, structure domain.SnapshotStructure, occurrence sqlcgen.ListStudyUpcomingOccurrencePageRow, prefixes map[upcomingPrefix]struct{}) bool {
+// identity. A token that does not count (an exclusion, a non-vocabulary token, a
+// person entity without a correction, a speaker label) does not use the horizon
+// up; the returned bool says whether it counted.
+func countUpcomingOccurrence(counts map[domain.StudyItem]int, language string, structure domain.SnapshotStructure, occurrence sqlcgen.ListStudyUpcomingOccurrencePageRow) (domain.StudyItem, bool) {
 	identity := lookupIdentity(structure, lookupOccurrence{
 		Unit: occurrence.UnitID, TokenStart: occurrence.TokenStart, TokenEnd: occurrence.TokenEnd,
 		Language: occurrence.Language, CanonicalLemma: occurrence.CanonicalLemma, UPOS: occurrence.Upos,
@@ -273,27 +293,29 @@ func countUpcomingOccurrence(counts map[domain.StudyItem]int, forms map[domain.S
 		Excluded: occurrence.Excluded, InPersonEntity: occurrence.InPersonEntity,
 	})
 	if identity == nil || identity.Language != language {
-		return false
+		return domain.StudyItem{}, false
 	}
 	item := domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)
 	counts[item]++
-	addUpcomingForm(forms, item, occurrence, prefixes)
-	return true
+	return item, true
 }
 
-// addUpcomingForm records the form one counted upcoming occurrence takes, so a
-// Review context can prefer a form in the upcoming text.
-func addUpcomingForm(forms map[domain.StudyItem]domain.StudyUpcomingFormSet, item domain.StudyItem, occurrence sqlcgen.ListStudyUpcomingOccurrencePageRow, prefixes map[upcomingPrefix]struct{}) {
+// addUpcomingForms records the forms the Book's counted occurrences take, so a
+// Review context can prefer a form in the upcoming text. It runs after the read
+// so a separable prefix on a later page still splits its verb.
+func addUpcomingForms(forms map[domain.StudyItem]domain.StudyUpcomingFormSet, pending []upcomingFormOccurrence, prefixes map[upcomingPrefix]struct{}) {
 	if forms == nil {
 		return
 	}
-	byForm := forms[item]
-	if byForm == nil {
-		byForm = domain.StudyUpcomingFormSet{}
-		forms[item] = byForm
+	for _, occurrence := range pending {
+		byForm := forms[occurrence.item]
+		if byForm == nil {
+			byForm = domain.StudyUpcomingFormSet{}
+			forms[occurrence.item] = byForm
+		}
+		_, split := prefixes[upcomingPrefix{sentence: occurrence.sentence, head: occurrence.token}]
+		byForm.Add(domain.NewFluencyForm(occurrence.surface, upcomingMorphology(occurrence.morphology), split))
 	}
-	_, split := prefixes[upcomingPrefix{sentence: occurrence.SentenceOrdinal, head: occurrence.TokenOrdinal}]
-	byForm.Add(domain.NewFluencyForm(occurrence.Surface, upcomingMorphology(occurrence.Morphology), split))
 }
 
 // upcomingMorphology decodes a token's stored features. A value the analyzer's

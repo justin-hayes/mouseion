@@ -214,7 +214,11 @@ func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareRe
 		// One context ahead is enough.
 		return nil
 	}
-	seeded, err := w.takeSeed(ctx, owner, word, assessed)
+	upcoming, err := w.upcomingForms(ctx, owner, word)
+	if err != nil {
+		return err
+	}
+	seeded, err := w.takeSeed(ctx, owner, word, assessed, upcoming)
 	if err != nil {
 		return err
 	}
@@ -223,15 +227,20 @@ func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareRe
 		// before any provider gate or Corpus scan.
 		return nil
 	}
-	ranked, complete, skippedUnread, err := w.rankedCandidates(ctx, owner, word, assessed)
+	ranked, complete, skippedUnread, err := w.rankedCandidates(ctx, owner, word, assessed, upcoming)
 	if err != nil {
 		return err
 	}
-	// A read the page cap stopped may have left occurrences unread, so it is
-	// not exhausted. Neither is a word whose passing sentences all lie in a
-	// Started Book's unread part: reading on frees them (spec #3261). That
-	// nothing is left to ask does not depend on a provider assessment, so it is
-	// recorded either way.
+	return w.prepareRanked(ctx, owner, word, ranked, complete, skippedUnread, scannedAt)
+}
+
+// prepareRanked records exhaustion or asks the provider about the ranked
+// candidates. A read the page cap stopped may have left occurrences unread, so
+// it is not exhausted. Neither is a word whose passing sentences all lie in a
+// Started Book's unread part: reading on frees them (spec #3261). That nothing
+// is left to ask does not depend on a provider assessment, so it is recorded
+// either way.
+func (w *ReviewContextWorker) prepareRanked(ctx context.Context, owner string, word domain.StudyProgress, ranked []reviewContextChoice, complete bool, skippedUnread int, scannedAt time.Time) error {
 	if len(ranked) == 0 && complete && skippedUnread == 0 {
 		return w.Store.RecordStudyReviewContextExhausted(ctx, owner, word.ID, scannedAt)
 	}
@@ -294,12 +303,12 @@ func reviewContextState(contexts []domain.ReviewContext, progressID string) (map
 
 // takeSeed copies the word's next eligible Fluency context, if it has one, and
 // reports whether it stored one.
-func (w *ReviewContextWorker) takeSeed(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool) (bool, error) {
+func (w *ReviewContextWorker) takeSeed(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool, upcoming domain.ReviewContextUpcomingForms) (bool, error) {
 	seeds, err := w.seedCandidates(ctx, owner, word, assessed)
 	if err != nil {
 		return false, err
 	}
-	return w.seed(ctx, owner, word, seeds)
+	return w.seed(ctx, owner, word, seeds, upcoming)
 }
 
 // seedCandidates returns the word's still-valid agreeing Fluency contexts whose
@@ -393,7 +402,7 @@ func (w *ReviewContextWorker) seedOutsideUnread(ctx context.Context, owner strin
 // and the shared tie-breaks decide. Seeding sends nothing to a provider and
 // applies in every study language; a source-evidence context keeps its cited
 // senses.
-func (w *ReviewContextWorker) seed(ctx context.Context, owner string, word domain.StudyProgress, seeds []domain.FluencyContext) (bool, error) {
+func (w *ReviewContextWorker) seed(ctx context.Context, owner string, word domain.StudyProgress, seeds []domain.FluencyContext, upcoming domain.ReviewContextUpcomingForms) (bool, error) {
 	if len(seeds) == 0 {
 		return false, nil
 	}
@@ -401,11 +410,6 @@ func (w *ReviewContextWorker) seed(ctx context.Context, owner string, word domai
 	if err != nil {
 		return false, err
 	}
-	signals, err := w.Store.StudyReadingSignals(ctx, owner, word.Language)
-	if err != nil {
-		return false, err
-	}
-	upcoming := signals.UpcomingForms[word.StudyItem].ReviewContextForms()
 	byKey := make(map[string]domain.FluencyContext, len(seeds))
 	candidates := make([]domain.ReviewContextCandidate, 0, len(seeds))
 	for _, item := range seeds {
@@ -550,7 +554,7 @@ func (w *ReviewContextWorker) record(ctx context.Context, owner string, word dom
 // another sentence of the introducing form. complete reports whether the read
 // reached the end of the concordance; skippedUnread counts the passing
 // occurrences left in a Started Book's unread part.
-func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool) ([]reviewContextChoice, bool, int, error) {
+func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool, upcoming domain.ReviewContextUpcomingForms) ([]reviewContextChoice, bool, int, error) {
 	material, err := w.Store.GetStudyMaterial(ctx, owner, word.MaterialID)
 	if err != nil {
 		return nil, false, 0, err
@@ -563,11 +567,6 @@ func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string
 	if err != nil {
 		return nil, false, 0, err
 	}
-	signals, err := w.Store.StudyReadingSignals(ctx, owner, word.Language)
-	if err != nil {
-		return nil, false, 0, err
-	}
-	upcoming := signals.UpcomingForms[word.StudyItem].ReviewContextForms()
 	choices, complete, skippedUnread, err := w.otherOccurrences(ctx, owner, word, material, assessed, retired, w.Idioms.reader(word.Language))
 	if err != nil {
 		return nil, false, 0, err
@@ -592,6 +591,17 @@ func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string
 		})
 	}
 	return ordered, complete, skippedUnread, nil
+}
+
+// upcomingForms reads the forms the word takes in the Started Books' upcoming
+// text. They are the second ranking step and are shared by the seed and Corpus
+// paths of one job.
+func (w *ReviewContextWorker) upcomingForms(ctx context.Context, owner string, word domain.StudyProgress) (domain.ReviewContextUpcomingForms, error) {
+	signals, err := w.Store.StudyReadingSignals(ctx, owner, word.Language)
+	if err != nil {
+		return nil, err
+	}
+	return signals.UpcomingForms[word.StudyItem].ReviewContextForms(), nil
 }
 
 // reviewContextForms reads the word's introducing form and the forms met in
