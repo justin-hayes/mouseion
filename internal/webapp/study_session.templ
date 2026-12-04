@@ -60,7 +60,7 @@ templ StudySession(csrf string, view studyPageView) {
 			@StudyCard(csrf, view)
 		}
 		<footer class="study-session__footer">
-			@studyTodayDetails(csrf, view)
+			@studyTodayDetails(view)
 		</footer>
 	</main>
 	@studyShortcutsScript()

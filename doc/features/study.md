@@ -250,7 +250,7 @@ finish line and are never part of it.
   frequency order, because Idiom counts are per Book, not per position.
 - The introduction card says why a reading-driven word was offered, before the
   answer and in the card's header area: "Coming up N× in *Title*", "You looked
-  this up M×", or both. Boost items and frequency-ordered words show no reason,
+  this up M×", or both. Frequency-ordered words show no reason,
   and a review never shows one; the reason is worked out from current evidence
   when the card is shown.
 - The order is computed from current evidence, not a frozen snapshot. With no
@@ -265,49 +265,9 @@ finish line and are never part of it.
 
 ### Boosts
 
-A **Boost** is how the learner asks for a Book's most frequent words to come
-first (ADR 0141). It is offered on a Book's detail page for any Book in Reading
-that has a Book language and a current completed analysis, whether it is To
-Read, the Current reading or Read.
-
-- **Boosts wait in a language that is not Acquiring.** Boosting stays allowed
-  in any Study status. Under Maintaining or Paused the Boost's words are not
-  prepared and no New-word batch is offered, so the Boost waits: Today marks it
-  "Waiting: German is Maintaining" beside its progress and Remove, and the
-  Boost's confirmation message says it is waiting. Switching the language to
-  Acquiring prepares its words and offers them in Boost order.
-- **Taking a Boost.** Boosting takes no confirmation. It records a fixed list of
-  up to 50 of the Book's most frequent words and Idioms that are not yet in
-  study, ranked by occurrences in that Book with the usual deterministic
-  tie-break, and returns with a message saying how many words were boosted.
-  The list is fixed at that moment: it does not change when the Book is
-  re-analysed, so its progress ("14 of 50") stays meaningful.
-- **What it lists.** The candidates are the Book's effective items, with
-  confirmed Lemma corrections and Occurrence exclusions applied. Held words,
-  Discarded items, words already in study and words already on one of this Book's other active
-  Boosts are skipped; a word on another Book's Boost may be listed again. It
-  lists fewer than 50 when fewer remain. Idioms are included only while the
-  language's idiom switch is on and the Book's Idiom counts are ready; otherwise
-  the Boost lists words only.
-- **Boosting again.** Boosting the same Book again takes its next words. There is
-  no limit on active Boosts.
-- **Refusals.** A Book that is not in Reading, has no Book language, or has no
-  current completed analysis is refused with that reason, and so is a Book with
-  nothing left ("Every word of this Book is already in study"). A refusal records
-  nothing.
-- **Completion.** A Boost is complete when none of its items remains. An item
-  is done when it is in study (by any route, Already known included), when a
-  confirmed correction or exclusion left it no eligible occurrence in the Book,
-  when its Study material is unpreparable (omitted), or when the stream can no
-  longer offer it (an Idiom whose language's switch is off, or a Discarded
-  item; turning the switch on again, or restoring the item, makes it
-  remaining). An item held by an open Wrong-word report waits
-  and is not done. Completion is derived, never stored: a reopened omission is
-  remaining again. A complete Boost leaves Today and Book detail. Progress reads
-  "14 of 50": how many items are done of how many it lists.
-- **Today** lists the language's active Boosts, each with its Book's title as a
-  link, its progress and a Remove control.
-- **Book detail** lists the Book's active Boosts with their progress.
+Boosts are retired: new words are ordered only by the reading-driven tiers and
+Lookups (ADR 0156), and no surface offers or lists them. A word that was on a
+Boost keeps its Study progress and is ordered like any other.
 
 ## Study material
 
@@ -619,7 +579,7 @@ by hand (spec #2966).
   and does not change what a language has left. The run keeps no state of its
   own: it lives in the address of each Today as `?run=1`, and every form on
   Today (grading, Already known, Show answer, a batch's Take and Not today,
-  Report, Undo, Next, and removing a Boost) keeps it, so no action leaves the
+  Report, Undo and Next) keeps it, so no action leaves the
   run. Starting again after a language was finished outside the run begins at
   the first language that still has work left. A status change takes effect at
   the next step. Any other `run` value is ignored, and the run ends on a

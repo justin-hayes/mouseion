@@ -110,28 +110,6 @@ func boostProgressText(boost domain.BoostProgress) string {
 	return fmt.Sprintf("%d of %d", boost.Done, boost.Total)
 }
 
-// boostRemoveLabel names a Boost's Remove control for assistive technology. A
-// Book with one Boost is named by its title; one with several adds the Boost's
-// place among them, the oldest first, so no two controls share a name.
-func boostRemoveLabel(boosts []domain.BoostProgress, index int) string {
-	boost := boosts[index]
-	total, place := 0, 0
-	for i, other := range boosts {
-		if other.BookID != boost.BookID {
-			continue
-		}
-		total++
-		if i > index { // the list is newest first, so later entries are older
-			place++
-		}
-	}
-	label := "the Boost of " + boost.BookTitle
-	if total > 1 {
-		label += fmt.Sprintf(" (Boost %d of %d for this Book)", place+1, total)
-	}
-	return label
-}
-
 // loadBookBoosts reads the Book's active Boosts for its detail page. A store
 // without Study has none.
 func (h *Handler) loadBookBoosts(r *http.Request, owner, bookID string) ([]domain.BoostProgress, error) {
