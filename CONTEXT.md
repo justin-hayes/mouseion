@@ -50,6 +50,9 @@ made Study the only vocabulary workflow at one cutover. It defines **Corpus**,
 [ADR 0156](doc/adr/0156-reading-driven-new-words.md) defines **Upcoming text**,
 the **New-word reason** and **Study evidence**, and lets reading order new words
 (implemented in #3261; it supersedes ADR 0141's ordering).
+[ADR 0157](doc/adr/0157-mature-reviews-rotate-contexts.md) defines **Review
+context**, makes Mature reviews rotate, and sets the gate at which Fluency
+retires in D2.
 The cutover retired **Known vocabulary**, **Prepared deck** and every term that
 served them, marked retired below the way **Inbox** is: **Recurring
 vocabulary**, **Book vocabulary candidates**, **Reserved vocabulary**,
@@ -1079,9 +1082,10 @@ _Avoid_: look-up word, vocabulary builder word, saved word.
 
 **Study**:
 The learner's in-Mouseion review of vocabulary from their reading, on one card
-surface: Today's due reviews, then New-word batches, then Fluency. It is one
-continuous stream per study language, drawn from the Corpus, and it is the only
-way the learner studies vocabulary. New words come from Boosts first during the
+surface: Today's due reviews, then New-word batches, then Fluency. A Mature
+word's review rotates through Review contexts. It is one continuous stream per
+study language, drawn from the Corpus, and it is the only way the learner
+studies vocabulary. New words come from Boosts first during the
 transition, then from the reading tiers: words coming up in the Current reading,
 in another Started Book, or kept Lookups, and only then by frequency across the
 Books in Reading (ADR 0156). Starting, putting aside or finishing a Book never
@@ -1092,9 +1096,9 @@ for browsing upcoming words).
 
 **Corpus**:
 The analysed Books in Reading in one study language. Study draws Study
-material and Fluency contexts from all of it, Read Books included, and
-Concordance searches it. Adding a Book from the Catalog is how a learner
-includes it. New words are ordered by the reading tiers, then by frequency
+material, Review contexts and Fluency contexts from all of it, Read Books
+included, and Concordance searches it. Adding a Book from the Catalog is how a
+learner includes it. New words are ordered by the reading tiers, then by frequency
 across all of its Books, Read Books included (ADR 0156); a Book's bucket does
 not take it out of the frequency count.
 The **Corpus page**, at `/{language}/corpus`, is the destination for the language
@@ -1247,10 +1251,11 @@ again. It is the one claim of knowledge: coverage counts Mature words.
 _Avoid_: known, mastered, graduated.
 
 **Study material**:
-What Today needs in order to present a word: the one complete study context
-that introduces it and carries every one of its reviews, together with that
-context's Gloss and translation. It is prepared one word at a time, shortly
-before Today needs it, from current evidence with the learner's Lemma
+What Today needs in order to introduce a word and carry its learning and
+relearning reviews: the one complete study context that introduces it,
+together with that context's Gloss and translation. A Mature review uses a
+Review context instead when one is ready. It is prepared one word at a time,
+shortly before Today needs it, from current evidence with the learner's Lemma
 corrections and Occurrence exclusions applied.
 _Avoid_: card, deck.
 
@@ -1267,13 +1272,24 @@ report stays retired.
 _Avoid_: re-prepare, refreshed card, correction (for a refresh).
 
 **Learned meaning**:
-The Gloss a word showed when Today introduced it. Fluency contexts must agree
-with it. In a language that uses source-evidence cards, the Gloss comes from
-the Evidence-assisted provider pass and must cite at least one sense of the
-language's dictionary; it records the senses it cites. If a confirmed correction shows that the introducing context was not
-this word, the next review re-introduces the word with valid Study material and
-re-anchors its learned meaning, keeping its Study progress.
+The Gloss a word showed when Today introduced it. Fluency contexts and Review
+contexts must agree with it. In a language that uses source-evidence cards, the
+Gloss comes from the Evidence-assisted provider pass and must cite at least one
+sense of the language's dictionary; it records the senses it cites. If a
+confirmed correction shows that the introducing context was not this word, the
+next review re-introduces the word with valid Study material and re-anchors its
+learned meaning, keeping its Study progress.
 _Avoid_: sense (a dictionary entry's meaning), pedagogical sense, definition.
+
+**Review context**:
+A study context other than a word's Study material that agrees with its Learned
+meaning, used by Mature reviews. Each Mature review shows the word's oldest
+ready, unused Review context; with none ready it keeps the introducing
+sentence. Review contexts are prepared one ahead and seeded from agreeing
+Fluency contexts, prefer a form the learner has met or one coming up in their
+reading, and never come from the unread part of a Started Book. A Review
+context is shown once and never again for that word.
+_Avoid_: alternative sentence, variant card, context variant, example sentence.
 
 **Study report**:
 A learner's report, made in Today, that a word's Study material is wrong. It
@@ -1294,32 +1310,41 @@ is one of two kinds:
   teach the word's own meaning, for example because it is part of an Idiom
   (`immer` in *immer wieder*) or because its Gloss or translation is wrong. The
   word is not held. That sentence is never used again as this word's Study
-  material or Fluency context, and the word is re-introduced from another
-  context.
+  material, Fluency context or Review context. On the introducing material the
+  word is re-introduced from another context; on a Review context its Study
+  material is unaffected, nothing is re-introduced, and the next Mature review
+  uses the next Review context.
 
 _Avoid_: flag, suspend, bury, bug report.
 
 **Study evidence**:
 The per-language page at `/{language}/study/evidence` showing whether Study is
-reducing the learner's dictionary use. It shows Lookups per 100 Encounters, with
-the Encounters and Lookups, for words not in study, in study but not Mature,
-Mature in a form Study has shown, and Mature in a form Study has not shown, each
-word classified by its Study state at the moment it was met. It is computed from
-current Encounters, Lookups and the review log every time it is read and is
-stored nowhere. It is not a Study report: that is a learner's Wrong-word or
-Unsuitable-context report (ADR 0135).
+reducing the learner's dictionary use and whether Mature reviews rotate. Its
+first table shows Lookups per 100 Encounters, with the Encounters and Lookups,
+for words not in study, in study but not Mature, Mature in a form Study has
+shown, and Mature in a form Study has not shown, each word classified by its
+Study state at the moment it was met; forms Study has shown include used Review
+contexts. Its second table shows the Again rate on Mature reviews, with a
+Review context and with the introducing sentence, and the share of those
+reviews that had a Review context ready. Only reviews since rotation began are
+counted. It is computed from current Encounters, Lookups and the review log
+every time it is read and is stored nowhere. It is not a Study report: that is
+a learner's Wrong-word or Unsuitable-context report (ADR 0135).
 _Avoid_: Study report, learning analytics, dictionary-use report.
 
 **Fluency**:
 The ungraded, open-ended part of Study after Today's reviews and new words,
 which cycles mature words through Fluency contexts. Nothing in it changes Study
 progress; the learner's "didn't recognise it" responses are kept as evidence.
+It is unchanged until D2, which retires it once the Review-context gate is met
+(ADR 0157).
 _Avoid_: Explore, free review, cram, extra reviews, Fluency Development.
 
 **Fluency context**:
 A further study context of a mature word, beyond its Study material, in which
 the word carries its learned meaning, preferably in a different form. It has
-its own Gloss check and translation.
+its own Gloss check and translation, and an agreeing one seeds a Review context.
+It retires with Fluency in D2.
 _Avoid_: example sentence, variant card, context variant, alternative sentence.
 
 **Concordance**:

@@ -6,16 +6,21 @@ Status: **Accepted; implemented, and the only vocabulary workflow since the Stud
 [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)
 (the cutover, see [After the pilot](#after-the-pilot-the-cutover)),
 [ADR 0138](../adr/0138-study-for-source-evidence-languages.md) (Latin and
-Ancient Greek)
+Ancient Greek),
+[ADR 0157](../adr/0157-mature-reviews-rotate-contexts.md) (Review contexts in
+Mature reviews)
 
 Specified in
 [Spec: Study pilot](https://github.com/justin-hayes/mouseion/issues/2691).
 The terms **Study**, **Study day**, **Today**, **New-word batch**, **In study**,
 **Study progress**, **Mature**, **Study material**, **Learned meaning**,
-**Fluency**, **Fluency context** and **Study report** are defined in
-[`CONTEXT.md`](../../CONTEXT.md), together with **Upcoming text**, **New-word
-reason** and **Study evidence**. Reading-driven ordering and the evidence page
-are decided by [ADR 0156](../adr/0156-reading-driven-new-words.md).
+**Review context**, **Fluency**, **Fluency context** and **Study report** are
+defined in [`CONTEXT.md`](../../CONTEXT.md), together with **Upcoming text**,
+**New-word reason** and **Study evidence**. Reading-driven ordering and the
+evidence page are decided by
+[ADR 0156](../adr/0156-reading-driven-new-words.md); Mature reviews rotating
+contexts and the D2 gate are decided by
+[ADR 0157](../adr/0157-mature-reviews-rotate-contexts.md).
 
 ## Motivation and goal
 
@@ -155,6 +160,36 @@ them. The hour is a pilot constant, not a learner setting.
 - Each card shows the sentence with the target word marked. **Show answer**
   reveals the Gloss, the sentence translation and the word's citation
   headword.
+- **Mature reviews rotate contexts.** A review rotates when the word is Mature
+  before it, with an interval of at least 21 days. It shows the word's oldest
+  ready, unused, still-valid **Review context**: a study context other than its
+  Study material, agreeing with its Learned meaning. Learning and relearning
+  reviews, including a same-day repeat after Again, keep the introducing
+  sentence, and a lapse needs no special rule: the next review after the word
+  re-matures rotates again. Only words rotate; an Idiom keeps its one sentence.
+  Rotation applies in every Study status and in the source-evidence languages,
+  whose contexts carry their cited senses. When no Review context is ready the
+  review uses the introducing sentence; a review never waits for preparation.
+- **How a Review context is chosen.** Preparation prefers, in order: a form met
+  in an Encounter that Study has not shown, the sentence of the latest such
+  Encounter first; a form in Upcoming text that Study has not shown; any form
+  other than the introducing form; then a different sentence in the introducing
+  form. Candidate sentences pass the same quality gate as Study material, lie
+  outside named entities, speaker labels and avoided Idioms, and are not the
+  introducing sentence, a sentence already used or assessed for the word, or one
+  retired by an Unsuitable-context report. **No sentence comes from the unread
+  part of a Started Book**, including a form drawn from Upcoming text. Each
+  candidate gets its own Gloss and translation through the same agreement check
+  Fluency uses; a disagreement is kept with its reason as evidence and never
+  shown. Review contexts are prepared one ahead, shortly before the review is
+  due, in every Study status, and an agreeing Fluency context seeds one without
+  a provider call. A word whose Corpus is exhausted is not scanned again until
+  the Corpus changes or the word lapses and re-matures.
+- **After the answer.** A Review context card shows that context's Gloss,
+  translation and citation headword. Beside "Met N× in your reading · last
+  <age>" it says "From *Title*", the source Book's title carrying its language.
+  A card with the introducing sentence is unchanged, and nothing marks a form as
+  new.
 - Once the answer is shown, a graded or Fluency word card also says "Met N× in
   your reading · last <age>": how often the learner met the word's effective
   vocabulary identity across all Books, and when they last did. It is absent
@@ -314,8 +349,9 @@ Read, the Current reading or Read.
 
 Each word has one **Study material** record: one complete study context, its
 Representative sentence, with that sentence's Gloss, translation and any
-English target alignment. That one context carries every Today review of the
-word.
+English target alignment. That context introduces the word and carries its
+learning and relearning reviews; a Mature review uses a Review context instead
+when one is ready.
 
 ### Preparation
 
@@ -458,13 +494,17 @@ picks one of two kinds and may add a note.
   the word's own meaning, for example `immer` inside the Idiom *immer wieder*,
   or a wrong Gloss or translation.
   - The word is not held. The sentence is never used again as the word's Study
-    material or Fluency context, and the word is re-introduced from another
-    context on the next Study day.
+    material, Fluency context or Review context. On the introducing material the
+    word is re-introduced from another context on the next Study day; on a
+    Review context the word's Study material is unaffected, nothing is
+    re-introduced, and the next Mature review uses the next Review context.
   - The learner can undo the report while the card is still shown.
   - The rejected context's Gloss and translation are kept as evidence.
-- **Nothing left.** If no valid context remains, the word is withdrawn as
-  after a correction, with its own reason when every context was reported as
-  unsuitable. It keeps its progress.
+- **Nothing left.** If no valid context remains for the word's introducing
+  material, the word is withdrawn as after a correction, with its own reason
+  when every context was reported as unsuitable. It keeps its progress. A word
+  whose Review contexts are all unsuitable keeps its Study material and
+  continues to rotate from the next one.
 - **Reported words.** Study lists open Wrong-word reports, each with a link to
   its occurrence and **Dismiss**.
 - Reports are made in Today only, not in Fluency.
@@ -503,7 +543,9 @@ on one of its reviews in Today.
 
 ## Fluency (milestone 2)
 
-Fluency gives variety once a word is familiar, without grading it.
+Fluency gives further practice once a word is familiar, without grading it. It
+is unchanged until D2, which retires it once the Review-context gate is met
+([ADR 0157](../adr/0157-mature-reviews-rotate-contexts.md)).
 
 - **When it opens.** Once Today's reviews are done and every offered batch has
   been taken or declined. A remaining batch can still be taken from inside
@@ -545,14 +587,18 @@ Fluency gives variety once a word is familiar, without grading it.
   long as the learner likes.
 - **Never changes progress.** Nothing in Fluency changes Study progress or the
   schedule, so a bad Fluency day cannot push a mature word back. Responses are
-  kept as evidence for deciding later whether Today should rotate sentences.
+  kept as evidence; the decision to rotate Today's Mature reviews is made in
+  ADR 0157, and D2 retires Fluency once the Review-context gate is met.
 
-### Reading Fluency's evidence
+### Reading is the fluency practice
 
-Study has three aims: acquiring new words (New-word batches), retaining them
-(Today), and recognising them in unfamiliar contexts (Fluency). Retaining a
-word and recognising it in other contexts are related but separate, so Fluency
-evidence is read alongside Today's grades rather than on its own.
+Study has two aims in Today: acquiring new words (New-word batches) and
+retaining them (reviews). Recognising a retained word in an unfamiliar context
+is the learner's reading practice, and Today now checks it: a Mature review
+shows the word in a **Review context**, and its grade says whether the transfer
+happened. Fluency is the pilot's older, ungraded version of that practice and
+stays unchanged until D2. What it records is read on the [Study
+evidence](#study-evidence) page beside Today's grades, not on its own.
 
 - **Retention or transfer.** A Didn't recognise it is read against the word's
   next Today review, the graded test in its familiar sentence. Got it there
@@ -563,10 +609,14 @@ evidence is read alongside Today's grades rather than on its own.
 - **Form or sentence.** Fluency shows different-form contexts first and
   same-form contexts after, so both kinds are answered. A transfer gap on
   same-form contexts means the sentence has been memorised; a gap only on
-  different-form contexts means the forms have not been learned.
-- **Other meanings.** Disagreeing contexts give how often a mature word turns
-  up in a different meaning, and what that meaning is. The sample undercounts,
-  because a word's search stops once it has enough agreeing contexts.
+  different-form contexts means the forms have not been learned. The same split
+  explains a Mature review's Again rate on the evidence page: a Review context
+  is a different form when the ranking reached step 1, 2 or 3, and the
+  introducing form when it reached step 4.
+- **Other meanings.** A Review context that disagrees with the Learned meaning
+  is kept with its reason, Gloss and translation, and never shown. Those
+  contexts, and Lookups of Mature words on the evidence page, are the evidence
+  for open question 7. There is no "this word also means…" card.
 
 ## Study evidence
 
@@ -590,15 +640,25 @@ The columns are Encounters, Lookups and Lookups per 100 Encounters. A rate with
 no Encounters shows a dash, and the raw counts are always shown, so a rate that
 rests on little evidence is visible as such.
 
+Its second table shows the **Again rate on Mature reviews**, with one row for
+reviews that used a Review context and one for reviews that used the
+introducing sentence. Each row shows reviews, Again and Again rate. Readiness,
+the share of those Mature reviews that used a Review context, is shown with the
+count; it is the measure D2's retirement of Fluency waits on, but the page only
+shows it. Only reviews since rotation began count: a review with no context
+recorded, which is every review before D1, is left out. The Again rate is shown
+but does not gate D2.
+
 A word is in study from its first graded review or Already-known answer. It is
 Mature while the scheduling state after its latest review before the moment has
 an interval of at least 21 days, and an Already-known answer makes it Mature
 from that moment. The forms Study has shown before the moment are the target
 surfaces of every Study material a graded review or Already-known answer
-displayed before then, superseded material included, and of every Fluency
-context the learner responded to before then. An Encounter is classified at its
-Read span's time and a Lookup at its own time. Only Encounters and resolved
-Lookups of words in the language's analysed Books count; Idioms are not counted.
+displayed before then, superseded material included, of every Review context a
+graded review displayed, and of every Fluency context the learner responded to
+before then. An Encounter is classified at its Read span's time and a Lookup at
+its own time. Only Encounters and resolved Lookups of words in the language's
+analysed Books count; Idioms are not counted.
 
 A language with no Device data yet says that the page fills from Device reading
 and links to Devices.
@@ -706,8 +766,6 @@ Study will serve them, with parity to the modern languages:
 - Study for Latin and Ancient Greek (added by ADR 0138 before the cutover).
 - One shared Today across several languages.
 - Browsing upcoming words and saving words for later.
-- Rotating sentences in Today's graded reviews: Today uses one sentence per
-  word.
 - Progress per meaning, and "this word also means...".
 - Production cards (English to German) and audio.
 - External frequency lists.
@@ -769,29 +827,27 @@ These were open after the pilot.
    Again at the word's next Today review. A transfer failure would not be
    helped by Today, whose familiar sentence the learner already recognises. The
    question returns only as part of rotating sentences in Today (question 5).
-5. Should Today's mature reviews rotate sentences? **Decision rule, agreed
-   before the evidence (2026-11-26):** take Fluency contexts on their first
-   showing whose word was Got it at its next Today review, and measure the share
-   marked Didn't recognise it, separately for same-form and different-form
-   contexts. Consider rotating sentences in Today's mature reviews when the
-   same-form share is at least 20% over at least 100 first showings. Below 10%,
-   keep one sentence. In between, keep observing. A gap only on different-form
-   contexts argues for weighting Fluency further towards forms, not for
-   rotating Today. The thresholds are starting values.
+5. ~~Should Today's mature reviews rotate sentences?~~ **Closed: yes**
+   (2026-12-04) by [ADR 0157](../adr/0157-mature-reviews-rotate-contexts.md),
+   by choice rather than by the earlier evidence rule. Reading is the fluency
+   practice, and Today checks it: a Mature review now shows a Review context
+   when one is ready. The rule above was not used, because it waited on
+   Fluency data most learners never produced. The [Study
+   evidence](#study-evidence) page now carries the measure D2 waits on.
 6. ~~How should Study work for Latin and Ancient Greek, perhaps with the
    Learned meaning anchored to a dictionary entry?~~ **Closed** (2026-11-26) by
    [ADR 0138](../adr/0138-study-for-source-evidence-languages.md): a
    contextual Gloss from the Evidence-assisted provider pass that cites the
    dictionary, not the entry alone.
-7. Should progress be tracked per meaning? **Decision rule (2026-11-26):**
-   measure the share of mature words with at least one disagreeing context
-   whose reason is a different meaning. Above about 25%, the next step is an
-   ungraded Fluency card showing the word in its other meaning with that
-   meaning's Gloss ("this word also means..."), not separate progress. Progress
-   per meaning is considered only if that card is built and its Didn't
-   recognise it rate stays high. It would first need an ADR for a stable
-   meaning identity, because a Learned meaning is a Gloss, not an identity.
-   Until then, Study progress belongs to the vocabulary identity alone.
+7. Should progress be tracked per meaning? **Open, with new evidence
+   (2026-12-04, [ADR 0157](../adr/0157-mature-reviews-rotate-contexts.md)).**
+   The evidence now comes from Review contexts that disagree with a word's
+   Learned meaning, kept with their reason, Gloss and translation, and from
+   Lookups of Mature words on the [Study evidence](#study-evidence) page. There
+   is no "this word also means…" card. Progress per meaning would first need an
+   ADR for a stable meaning identity, because a Learned meaning is a Gloss, not
+   an identity. Until then, Study progress belongs to the vocabulary identity
+   alone.
 8. What are the right backlog thresholds?
 9. Should the Study day hour be a learner setting?
 
