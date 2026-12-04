@@ -14,9 +14,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// CreateStudyReport records a Study report of the word's current Study
-// material (ADR 0135 §1). The word is locked first, as a grade locks it, so a
-// card answered since it was shown is domain.ErrStudyStale. Reporting the same
+// CreateStudyReport records a Study report of the card the learner was shown:
+// the word's current Study material, or the Review context it rotated to
+// (ADR 0157 §12). The word is locked first, as a grade locks it, so a card
+// answered since it was shown is domain.ErrStudyStale. Reporting the same
 // material again while its report is open returns that report. The word's
 // scheduling state is never touched. ErrNotFound means the word is not the
 // learner's.
@@ -24,12 +25,18 @@ func (s *PostgresStore) CreateStudyReport(ctx context.Context, owner string, rec
 	if _, ok := domain.ParseStudyReportKind(string(record.Kind)); !ok {
 		return domain.StudyReport{}, fmt.Errorf("create study report: unknown kind %q", record.Kind)
 	}
+	if !record.ValidContext() {
+		return domain.StudyReport{}, fmt.Errorf("create study report: context kind %q does not match context %q", record.ContextKind, record.ReviewContextID)
+	}
 	note, ok := domain.CleanStudyReportNote(record.Note)
 	if !ok {
 		return domain.StudyReport{}, fmt.Errorf("create study report: note is longer than %d characters", domain.StudyReportNoteMax)
 	}
 	if !validUUID(record.ProgressID) {
 		return domain.StudyReport{}, ErrNotFound
+	}
+	if record.ReviewContextID != "" && !validUUID(record.ReviewContextID) {
+		return domain.StudyReport{}, domain.ErrStudyStale
 	}
 	var report domain.StudyReport
 	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
@@ -55,6 +62,7 @@ func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, re
 	}
 	created, err := q.CreateStudyReport(ctx, sqlcgen.CreateStudyReportParams{
 		Owner: owner, Progress: record.ProgressID, Kind: string(record.Kind), Note: note, CreatedAt: record.CreatedAt.UTC(),
+		ReviewContext: nullableUUIDArg(record.ReviewContextID),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.StudyReport{}, domain.ErrStudyStale
@@ -69,24 +77,30 @@ func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, re
 			return domain.StudyReport{}, fmt.Errorf("remove unreviewed study progress: %w", err)
 		}
 	}
-	if record.Kind == domain.StudyReportUnsuitableContext {
-		// The word is re-introduced: its reported material is replaced, so new
-		// material is prepared from another context (ADR 0135 §3). Its FSRS state
-		// is untouched. A refresh already preparing the reported sentence is
-		// discarded with it: the learner judged that context (ADR 0154 §8).
-		if _, err := q.SupersedeStudyMaterial(ctx, sqlcgen.SupersedeStudyMaterialParams{Owner: owner, ID: created.MaterialID}); err != nil {
-			return domain.StudyReport{}, fmt.Errorf("supersede reported study material: %w", err)
-		}
-	}
-	if record.Kind == domain.StudyReportUnsuitableContext || record.Kind == domain.StudyReportWrongWord {
-		// A report holds the word. A refresh already preparing the reported
-		// material is discarded: it must not overtake the report's
-		// reconciliation (ADR 0154 §3–4).
-		if err := q.DeleteStudyRefreshesOfMaterial(ctx, sqlcgen.DeleteStudyRefreshesOfMaterialParams{Owner: owner, Material: created.MaterialID}); err != nil {
-			return domain.StudyReport{}, fmt.Errorf("discard refreshed study material: %w", err)
+	if record.ReviewContextID == "" {
+		if err := retireReportedSentence(ctx, q, owner, record, created); err != nil {
+			return domain.StudyReport{}, err
 		}
 	}
 	return studyReportFromRow(created), nil
+}
+
+// retireReportedSentence applies what an introducing report changes besides the
+// report row. An Unsuitable-context report replaces the word's material so it is
+// re-introduced from another context (ADR 0135 §3); either report discards a
+// refresh already preparing that material, so it cannot overtake reconciliation
+// (ADR 0154 §3–4). A Review-context report leaves the material alone
+// (ADR 0157 §12).
+func retireReportedSentence(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, created sqlcgen.StudyReport) error {
+	if record.Kind == domain.StudyReportUnsuitableContext {
+		if _, err := q.SupersedeStudyMaterial(ctx, sqlcgen.SupersedeStudyMaterialParams{Owner: owner, ID: created.MaterialID}); err != nil {
+			return fmt.Errorf("supersede reported study material: %w", err)
+		}
+	}
+	if err := q.DeleteStudyRefreshesOfMaterial(ctx, sqlcgen.DeleteStudyRefreshesOfMaterialParams{Owner: owner, Material: created.MaterialID}); err != nil {
+		return fmt.Errorf("discard refreshed study material: %w", err)
+	}
+	return nil
 }
 
 // lockReportedWord locks the word a report names and settles what the report

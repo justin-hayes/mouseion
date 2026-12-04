@@ -34,6 +34,7 @@ func (s *PostgresStore) ListStudyReviewContexts(ctx context.Context, owner, lang
 			RankingStep: row.RankingStep, SeededFromFluencyContextID: row.SeededFromFluencyContextID,
 			Cited:     domain.StudyCitations{SenseIDs: row.CitedSenseIds, EntryIDs: row.CitedEntryIds, DictionaryPin: row.DictionaryPin},
 			Used:      row.Used,
+			Retired:   row.Retired,
 			CreatedAt: row.CreatedAt,
 		}
 		if err := json.Unmarshal(row.SentenceTranslationTargets, &item.SentenceTranslationTargets); err != nil {
@@ -44,16 +45,16 @@ func (s *PostgresStore) ListStudyReviewContexts(ctx context.Context, owner, lang
 	return contexts, nil
 }
 
-// NextStudyReviewContext returns the oldest ready, unused Review context of a
-// word: agreeing, and not yet shown in a graded review. ok is false when the
-// word has none.
+// NextStudyReviewContext returns the oldest ready Review context of a word:
+// agreeing, not yet shown in a graded review, and not retired by a report. ok
+// is false when the word has none.
 func (s *PostgresStore) NextStudyReviewContext(ctx context.Context, owner, progressID string) (domain.ReviewContext, bool, error) {
 	contexts, err := s.ListStudyReviewContexts(ctx, owner, "", progressID)
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
 	for _, item := range contexts {
-		if item.Agreement == domain.FluencyAgrees && !item.Used {
+		if item.Agreement == domain.FluencyAgrees && !item.Used && !item.Retired {
 			return item, true, nil
 		}
 	}

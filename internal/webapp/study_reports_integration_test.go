@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,6 +25,22 @@ func (s *studyHarness) report(card domain.StudyProgress, kind, note string) *htt
 // reportForm is the form a card's Report control submits.
 func (s *studyHarness) reportForm(card domain.StudyProgress, kind, note string) url.Values {
 	return url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID}, "kind": {kind}, "note": {note}}
+}
+
+// reportShown reports the card Today showed, with the sentence it showed: its
+// introducing material, or the Review context it rotated to.
+func (s *studyHarness) reportShown(card domain.StudyCard, kind, note string) *httptest.ResponseRecorder {
+	s.t.Helper()
+	form := url.Values{
+		"language": {"de"}, "progress": {card.Progress.ID}, "reps": {strconv.FormatInt(card.Progress.Memory.Reps, 10)},
+		"material": {card.Progress.MaterialID}, "kind": {kind}, "note": {note},
+		"context_kind": {string(domain.ReviewContextIntroducing)},
+	}
+	if card.Context != nil {
+		form.Set("context_kind", string(domain.ReviewContextReview))
+		form.Set("context_id", card.Context.ID)
+	}
+	return s.post("/study/reports", form)
 }
 
 func (s *studyHarness) openReports() []domain.StudyReport {
@@ -259,4 +276,47 @@ func TestStudyReportOfReplacedMaterialIsStaleUnderTheLock(t *testing.T) {
 	assert.Equal(t, "/de/study", response.Header().Get("Location"))
 	assert.Empty(t, s.openReports(), "a card of other material is not reported")
 	assert.False(t, s.progressByID(card.ID).Held)
+}
+
+func TestStudyWrongWordOnAReviewContextHoldsTheWordAndPreviewsItsOccurrence(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
+	s.introduceAllGotIt()
+	word := s.makeMature("haus", 30)
+	material := s.material(word.MaterialID)
+	context := s.seedReviewContextAt(word, otherOccurrences(material.SentenceOrdinal, 3)[0])
+	s.makeReviewDue(word.ID)
+	word = s.progressByID(word.ID)
+	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	require.NotNil(t, card.Context)
+	require.Equal(t, context.ID, card.Context.ID)
+
+	response := s.reportShown(card, "wrong_word", "another word")
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+
+	// The word is held, and the report names the Review context's occurrence
+	// while still naming the word's Study material.
+	held := s.progressByID(word.ID)
+	assert.True(t, held.Held)
+	assert.Equal(t, word.Memory, held.Memory, "the review is not graded")
+	reports := s.openReports()
+	require.Len(t, reports, 1)
+	report := reports[0]
+	assert.Equal(t, word.MaterialID, report.MaterialID)
+	assert.Equal(t, context.Source(), report.Source)
+	assert.Equal(t, context.Sentence, report.Sentence)
+	assert.Equal(t, context.Gloss, report.Gloss)
+
+	// Remediation opens on the Review context's occurrence, not the introducing
+	// sentence.
+	opened := getAs(t, s.h, "/study/reports/"+report.ID+"/remediation", s.cookies).Body.String()
+	assert.Contains(t, opened, context.Sentence)
+	assert.Contains(t, opened, "<strong>Observed form:</strong> "+context.TargetWord)
+
+	// Repairing that occurrence releases the held word as on any card.
+	s.remediate(report.ID, "correct", "hof")
+	s.requireReleased(report.ID, word, domain.StudyReportEndCorrected)
 }

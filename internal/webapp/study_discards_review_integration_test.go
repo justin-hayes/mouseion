@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -110,4 +111,34 @@ func TestStudyHeldDiscardedWordsLeaveNoCardToDiscard(t *testing.T) {
 	for _, word := range s.progress() {
 		assert.True(t, word.Held)
 	}
+}
+
+func TestStudyDiscardingAWordOnAReviewContextCardHoldsItAsUsual(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
+	s.introduceAllGotIt()
+	word := s.makeMature("haus", 30)
+	material := s.material(word.MaterialID)
+	context := s.seedReviewContextAt(word, otherOccurrences(material.SentenceOrdinal, 3)[0])
+	s.makeReviewDue(word.ID)
+	word = s.progressByID(word.ID)
+	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	require.NotNil(t, card.Context)
+	require.Equal(t, context.ID, card.Context.ID)
+
+	// The page shows the Review context and offers Discard as on any card.
+	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	assert.Contains(t, page, `name="context_id" value="`+context.ID+`"`)
+	assert.Contains(t, page, `id="study-discard"`)
+	logs := len(s.reviewLog(word.ID))
+
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card.Progress)).Code)
+	held := s.progressByID(word.ID)
+	assert.True(t, held.Held)
+	assert.Equal(t, word.Memory, held.Memory, "a discard is never a grade")
+	assert.Equal(t, word.MaterialID, held.MaterialID)
+	assert.Len(t, s.reviewLog(word.ID), logs)
+	assert.Len(t, s.discards(), 1)
 }

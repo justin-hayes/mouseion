@@ -292,8 +292,21 @@ type ReviewContext struct {
 	Cited StudyCitations
 	// Used is true once a graded review has shown the context. A used context is
 	// never shown again.
-	Used      bool
+	Used bool
+	// Retired is true when an Unsuitable-context report retired the context's
+	// sentence for the word (ADR 0157 §12). A retiring report never graded the
+	// context, so a retired context is unused and is never shown or counted as
+	// ready again. It is derived from the word's reports, never stored.
+	Retired   bool
 	CreatedAt time.Time
+}
+
+// Source is the occurrence the context's sentence comes from.
+func (c ReviewContext) Source() StudyOccurrenceRef {
+	return StudyOccurrenceRef{
+		BookID: c.BookID, AnalysisRunID: c.AnalysisRunID, CorpusID: c.CorpusID,
+		SentenceOrdinal: c.SentenceOrdinal, TokenOrdinal: c.TokenOrdinal,
+	}
 }
 
 // ReviewContextRecord is a Review context ready to be stored.
@@ -328,11 +341,11 @@ func ReviewContextPreparationWindowEnd(now time.Time) time.Time {
 // ReviewContextsNeeded reports which words have no ready Review context and
 // need one prepared one ahead: a Mature word, not held, whose next review is
 // due by the end of the next Study day (ADR 0157 §7). A ready context is an
-// agreeing one no graded review has used.
+// agreeing one no graded review has used and no report has retired.
 func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, now time.Time) []StudyProgress {
 	ready := map[string]bool{}
 	for _, context := range contexts {
-		if context.Agreement == FluencyAgrees && !context.Used {
+		if context.Agreement == FluencyAgrees && !context.Used && !context.Retired {
 			ready[context.ProgressID] = true
 		}
 	}

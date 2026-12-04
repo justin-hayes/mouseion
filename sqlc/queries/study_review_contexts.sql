@@ -6,7 +6,9 @@
 -- name: ListStudyReviewContexts :many
 -- The owner's contexts in the study language (or of one word when progress is
 -- not empty), oldest first. used is true once a graded review has shown the
--- context; such a context is never shown again.
+-- context; such a context is never shown again. retired is true when an
+-- Unsuitable-context report retired the context's sentence for the word; such a
+-- context is never shown or counted as ready again.
 SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
        c.agreement, c.reason,
        c.book_id::text AS book_id, c.analysis_run_id::text AS analysis_run_id, c.corpus_id::text AS corpus_id,
@@ -16,7 +18,12 @@ SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
        c.form_surface, c.form_features, c.form_split,
        c.ranking_step, COALESCE(c.seeded_from_fluency_context_id::text, '')::text AS seeded_from_fluency_context_id, c.created_at,
        EXISTS (SELECT 1 FROM study_review_log l
-                WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id)::boolean AS used
+                WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id)::boolean AS used,
+       EXISTS (SELECT 1 FROM study_report r
+                WHERE r.owner_id = c.owner_id AND r.progress_id = c.progress_id
+                  AND r.kind = 'unsuitable_context' AND r.end_reason IS DISTINCT FROM 'undone'
+                  AND r.book_id = c.book_id AND r.analysis_run_id = c.analysis_run_id AND r.corpus_id = c.corpus_id
+                  AND r.sentence_ordinal = c.sentence_ordinal)::boolean AS retired
   FROM study_review_context c
   JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
  WHERE c.owner_id = sqlc.arg('owner')::uuid
