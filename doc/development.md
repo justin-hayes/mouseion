@@ -199,7 +199,8 @@ build tag is not analysed.
   `pg_stat_statements.track=all`, and `compute_query_id` auto or on), the
   extension created in every test database as a superuser, and a role allowed
   to run `pg_stat_statements_reset` (a superuser, or an explicit grant). A
-  server without them fails the measurement with a message naming the fix.
+  server without them fails, either while building the template database or
+  when a measurement runs, with a message naming the fix.
 - **Parallel tests** — every top-level test in a `_integration_test.go` file
   and in any `internal/webapp` test file calls `t.Parallel()`; its subtests may
   still walk one shared harness in order. The `paralleltest` linter enforces the

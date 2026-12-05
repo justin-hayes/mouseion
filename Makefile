@@ -154,6 +154,7 @@ test-integration-shared: go-tmp
 		postgres:16-alpine \
 		-c shared_preload_libraries=pg_stat_statements \
 		-c pg_stat_statements.track=all \
+		-c pg_stat_statements.max=100000 \
 		-c compute_query_id=on >/dev/null; \
 	ready=0; \
 	for attempt in $$(seq 1 60); do \

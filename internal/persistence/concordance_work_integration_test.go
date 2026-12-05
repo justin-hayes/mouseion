@@ -24,8 +24,17 @@ import (
 // an order of magnitude. A regression that reads the whole corpus instead of
 // using a lookup index touches an order of magnitude more blocks in the
 // selective cases, which is what fails here.
+//
+// Unlike the wall-clock twin, this counterpart collects statistics after
+// seeding. Plans then don't depend on whether autovacuum happened to analyze a
+// table midway through the subtest loop, and dropping a lookup index raises the
+// measured work instead of lowering it. The twin keeps the no-statistics claim
+// for elapsed time.
 func TestConcordanceLookupWorkOnALargeLibrary(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("seeds a large corpus")
+	}
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "concordance-work", false)
@@ -36,10 +45,11 @@ func TestConcordanceLookupWorkOnALargeLibrary(t *testing.T) {
 	var tokens int64
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM corpus_tokens WHERE owner_id=$1`, owner.ID).Scan(&tokens))
 	require.Equal(t, int64(library.books*library.units*library.sentencesPerUnit*10), tokens)
-	// Collect statistics once, after seeding, so every run measures the same
-	// plan. Otherwise autovacuum may analyze some tables midway through the
-	// subtest loop, and the work would depend on when it happened to run.
-	_, err = store.Pool().Exec(ctx, `ANALYZE`)
+	// Vacuum and collect statistics once, after seeding, so every run measures
+	// the same plan. Otherwise autovacuum may analyze some tables midway through
+	// the subtest loop, and an insert-triggered vacuum can change the heap
+	// fetches of an index-only scan while the loop runs.
+	_, err = store.Pool().Exec(ctx, `VACUUM (ANALYZE)`)
 	require.NoError(t, err)
 
 	lookups := []struct {

@@ -46,10 +46,9 @@ func (s StatementWork) Work() int64 {
 //
 // pg_stat_statements counts statements per database, so parallel tests in
 // other test databases never contribute. River's own polling and queue
-// maintenance is excluded by riverOwnsStatement. The measured call's work is
-// counted; a call that blocks on another test's lock, or waits on a job it
-// enqueues, must quiesce that work before measuring, because a measurement
-// covers the whole database.
+// maintenance is excluded by riverOwnsStatement. A measurement covers the whole
+// database, so a test measures one call at a time and quiesces background work
+// (such as a job it enqueues) before measuring.
 func MeasureDatabaseWork(t *testing.T, ctx context.Context, pool *pgxpool.Pool, call func()) DatabaseWork {
 	t.Helper()
 	work, err := measureDatabaseWork(ctx, pool, call)
@@ -86,6 +85,9 @@ func (w DatabaseWork) RequireWithin(t *testing.T, call string, budget int64) {
 // measureDatabaseWork is MeasureDatabaseWork with an error instead of t, so a
 // test can exercise the unavailable-extension path.
 func measureDatabaseWork(ctx context.Context, pool *pgxpool.Pool, call func()) (DatabaseWork, error) {
+	if err := checkNestedTracking(ctx, pool); err != nil {
+		return DatabaseWork{}, err
+	}
 	const currentDatabase = `(SELECT oid FROM pg_database WHERE datname = current_database())`
 	if _, err := pool.Exec(ctx, `SELECT pg_stat_statements_reset(0, `+currentDatabase+`, 0)`); err != nil {
 		return DatabaseWork{}, fmt.Errorf("measure database work: reset pg_stat_statements: %w\n%s", err, pgStatStatementsHint)
@@ -140,6 +142,21 @@ const pgStatStatementsHint = `database work measurement needs the pg_stat_statem
     and pg_stat_statements.track=all (compute_query_id must be auto or on; PG 16's default auto
     enables it), then run CREATE EXTENSION pg_stat_statements in every test database as a
     superuser; pg_stat_statements_reset also needs superuser or a grant of the function`
+
+// checkNestedTracking fails before measuring when the server does not track
+// statements nested in functions, because that would silently under-count. The
+// setting is also proof the module is preloaded: PostgreSQL only defines it
+// when pg_stat_statements is in shared_preload_libraries.
+func checkNestedTracking(ctx context.Context, pool *pgxpool.Pool) error {
+	var tracking string
+	if err := pool.QueryRow(ctx, `SELECT current_setting('pg_stat_statements.track')`).Scan(&tracking); err != nil {
+		return fmt.Errorf("measure database work: pg_stat_statements is not preloaded: %w\n%s", err, pgStatStatementsHint)
+	}
+	if tracking != "all" {
+		return fmt.Errorf("measure database work: pg_stat_statements.track is %q, want all to count nested statements\n%s", tracking, pgStatStatementsHint)
+	}
+	return nil
+}
 
 // measurementStatement reports whether a statement belongs to the measurement
 // itself rather than to the measured call: the reset that starts it and the

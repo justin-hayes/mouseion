@@ -99,10 +99,13 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 			// Concurrent package processes each hold pools and River clients.
 			// pg_stat_statements must be preloaded, and track=all includes
 			// statements nested in functions, which database-work tests measure.
+			// A generous max keeps every parallel test database's statements
+			// from evicting another's; an evicted statement would under-count.
 			testcontainers.WithCmdArgs(
 				"-c", "max_connections=300",
 				"-c", "shared_preload_libraries=pg_stat_statements",
 				"-c", "pg_stat_statements.track=all",
+				"-c", "pg_stat_statements.max=100000",
 				"-c", "compute_query_id=on",
 			),
 			testcontainers.WithReuseByName("mouseion-test-postgres"),
