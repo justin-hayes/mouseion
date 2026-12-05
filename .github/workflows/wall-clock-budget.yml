@@ -35,6 +35,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      issues: write
 
     steps:
       # A scheduled run measures main's head. If the last successful run of
@@ -71,8 +72,11 @@ jobs:
       # here each repeatable operation runs five times and the fastest run is
       # judged, so one slow moment on a shared runner does not fail the night.
       # GOFLAGS makes `go test` write JSONL, kept as the artifact below so
-      # timings can be compared across nights.
+      # timings can be compared across nights. continue-on-error lets the
+      # reporting step below run; the last step restores the failure.
       - name: Go wall-clock budget tests
+        id: budget
+        continue-on-error: true
         if: steps.check.outputs.skip != 'true'
         env:
           MOUSEION_TEST_BUDGET_REPETITIONS: '5'
@@ -97,3 +101,46 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 90
+
+      # A failing night opens the tracking issue, or comments on it when it is
+      # already open. A passing night comments the recovery, but only while
+      # such an issue is open; with none open it posts nothing. The issue is
+      # never closed automatically.
+      - name: Report the budget result in the tracking issue
+        if: ${{ !cancelled() && steps.check.outputs.skip != 'true' && (steps.budget.outcome == 'success' || steps.budget.outcome == 'failure') }}
+        # pipefail keeps a failed lookup from reading as "no issue is open",
+        # which would open a duplicate or silently drop the recovery comment.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUDGET_ISSUE_TITLE: Nightly wall-clock budget failures
+          BUDGET_ISSUE_LABEL: budget-nightly
+          BUDGET_OUTCOME: ${{ steps.budget.outcome }}
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [[ "$BUDGET_OUTCOME" == 'failure' ]]; then
+            body=$(tools/budget-report.sh failure .tmp/budget.json "$GITHUB_SHA" "$run_url")
+          else
+            body=$(tools/budget-report.sh success "$GITHUB_SHA" "$run_url")
+          fi
+          list=$(gh issue list --state open --label "$BUDGET_ISSUE_LABEL" --limit 100 \
+            --json number,title)
+          number=$(jq -r --arg title "$BUDGET_ISSUE_TITLE" \
+            '[.[] | select(.title == $title)] | sort_by(.number) | .[0].number // ""' <<<"$list")
+          if [[ "$BUDGET_OUTCOME" == 'failure' ]]; then
+            if [[ -n "$number" ]]; then
+              gh issue comment "$number" --body "$body"
+            else
+              gh issue create --title "$BUDGET_ISSUE_TITLE" --label "$BUDGET_ISSUE_LABEL" --body "$body"
+            fi
+          elif [[ -n "$number" ]]; then
+            gh issue comment "$number" --body "$body"
+          else
+            echo "The budget tests passed and no tracking issue is open; nothing to report."
+          fi
+
+      # continue-on-error above kept the reporting step reachable; this puts
+      # the failure back on the job.
+      - name: Fail the run when the budget tests failed
+        if: ${{ !cancelled() && steps.check.outputs.skip != 'true' && steps.budget.outcome == 'failure' }}
+        run: exit 1
