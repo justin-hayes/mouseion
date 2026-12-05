@@ -184,9 +184,12 @@ build tag is not analysed.
   verdict line names its fastest run and budget. An operation that changes state
   runs once whatever the count, and its log line says so. An unset variable
   leaves `make test-budget` as it was.
-  CI runs it on Go changes as an advisory step: shared runners vary elapsed time
-  too much for a budget to separate a regression from noise, so a failure
-  leaves a warning on the run summary instead of failing the job.
+  The budget tests run nightly against `main` in
+  `.github/workflows/wall-clock-budget.yml`, and by hand on any branch with
+  `gh workflow run wall-clock-budget.yml --ref <branch>`; pull-request CI does
+  not run them. The nightly run sets the repetition count to 5 and keeps the
+  Go test JSON output as an artifact for 90 days. A scheduled night ends early
+  when `main` has not changed since the last successful run.
 - **Parallel tests** — every top-level test in a `_integration_test.go` file
   and in any `internal/webapp` test file calls `t.Parallel()`; its subtests may
   still walk one shared harness in order. The `paralleltest` linter enforces the

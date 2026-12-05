@@ -409,23 +409,6 @@ jobs:
           overwrite: true
           retention-days: 1
 
-      # The wall-clock budget tests are excluded from the race-detector run
-      # above: concurrency and instrumentation distort elapsed time. They run
-      # one package at a time against the same PostgreSQL, and still run when
-      # the race-detector step failed, so a budget regression is not masked.
-      # They are advisory: shared runners vary elapsed time by up to three
-      # times between runs of the same code, so a failure here does not fail
-      # the job. The next step turns it into a warning on the run summary.
-      - name: Go wall-clock budget tests
-        id: budget
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: make test-budget
-
-      - name: Warn about wall-clock budget failures
-        if: ${{ !cancelled() && steps.budget.outcome == 'failure' }}
-        run: echo "::warning title=Wall-clock budget tests failed::make test-budget failed; see the Go wall-clock budget tests step. The step is advisory and does not fail the job."
-
   govulncheck:
     name: Go vulnerability check
     needs: changes
