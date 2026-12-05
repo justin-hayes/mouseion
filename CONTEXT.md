@@ -889,7 +889,7 @@ has a Current reading whenever a Book is Started. The Current reading needs no
 analysis: an unanalysed Book shows coverage as unavailable. There is one
 across all languages, with the stand-ins ADR 0155 adds. It orders new words only
 in its own study language: words coming up in its Upcoming text come first, and
-a word it earns is introduced in its already-read part (ADR 0156). While it is
+a word it earns is introduced from its Read text (ADRs 0156, 0158). While it is
 in another language, that language's Started Books still order by their Upcoming
 text. It never changes Study progress, scheduling or
 grading.
@@ -979,9 +979,10 @@ at its beginning, and a Reading fraction or page never starts it. On hold, Read
 and To Read Books have none, and neither has a Started Book without a current
 completed analysis or outside the study language. It is derived, never stored,
 and only orders Study; it never changes Study progress, scheduling or grading
-(ADR 0156).
-_Avoid_: upcoming words (not every new word is upcoming), unread text (that is
-the rest of the Book).
+(ADR 0156). It is not Read text: Study may order by it but never quotes it (ADR
+0158).
+_Avoid_: upcoming words (not every new word is upcoming), unread part (the
+Reading-position boundary ADR 0158 retires).
 
 **Page visit**:
 One stretch of time a Device recorded on one page of a document: the page, the
@@ -996,9 +997,23 @@ A stretch of a Book's text a Device showed the learner, with when and for how
 long. It belongs to the Document digest, like a Page visit, so it follows its
 Document link. Only text positions a Device reported make a Read span; a Page
 visit's page fraction is never turned into one. Read spans and the Encounters
-they give may choose the sentence that introduces a new word; they never change
-Study progress, scheduling or grading (ADR 0156).
+they give may choose the sentence that introduces a new word; a Book's counting
+Read spans decide its Read text, which bounds what Study may quote; they never
+change Study progress, scheduling or grading (ADRs 0156, 0158).
 _Avoid_: read range, page span, estimated position.
+
+**Read text**:
+The sentences of a Book's current analysis that its counting Read spans cover
+entirely. A counting span is a Read span placed in that analysis that lasts at
+least the Encounter threshold (5 seconds), the "too brief to have been read"
+rule (ADR 0152); coverage is taken across spans together, so a sentence across
+a page break counts once both pages were read, while a sentence only partly
+covered is not read. The rule is the same in every Book workflow bucket: a Book with no
+counting spans has no Read text, the Read bucket included. Study material and
+Review contexts never come from outside it, and the Reading position no longer
+bounds them; Upcoming text and new-word ordering are unchanged (ADR 0158).
+_Avoid_: read part, read portion, unread part (the Reading-position boundary ADR
+0158 retires), Read bucket (a Book's placement in Reading, not its text).
 
 **Encounter**:
 One time the learner met a word while reading: an Annotation occurrence of a
@@ -1284,8 +1299,8 @@ meaning, used by Mature reviews. Each Mature review shows the word's oldest
 ready, unused Review context; with none ready it keeps the introducing
 sentence. Review contexts are prepared one ahead and seeded from agreeing
 Fluency contexts, prefer a form the learner has met or one coming up in their
-reading, and never come from the unread part of a Started Book. A Review
-context is shown once and never again for that word.
+reading, and their sentence never comes from outside the Book's Read text (ADR
+0158). A Review context is shown once and never again for that word.
 _Avoid_: alternative sentence, variant card, context variant, example sentence.
 
 **Study report**:
