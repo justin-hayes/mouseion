@@ -624,7 +624,6 @@ flowchart TB
 | [`lemmareview`](internal/lemmareview) | The preview-and-confirm step for a Lemma correction or Occurrence exclusion, used by the remediation screen |
 | [`bookcover`](internal/bookcover) | Cover normalization for pushed covers |
 | [`auth`](internal/auth), [`webauth`](internal/webauth) | Local accounts, Argon2id passwords, sessions, Device and Calibre library credentials, and the kosync, KOReader and Calibre endpoints |
-| [`deploysecret`](internal/deploysecret) | Validation of `MOUSEION_SECRET` at startup |
 | [`webapp`](internal/webapp) | Handlers, templ views, styles, and static assets |
 | [`jobstop`](internal/jobstop), [`txcleanup`](internal/txcleanup), [`checked`](internal/checked) | Shared helpers: shutdown-cancelled jobs, transaction rollback, integer conversions |
 | [`fixtures`](internal/fixtures) | In-memory data for the browser acceptance suite |

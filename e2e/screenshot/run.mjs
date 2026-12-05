@@ -99,7 +99,6 @@ async function writeRunEnvironment(port) {
   const password = randomBytes(18).toString('base64url');
   const lines = [
     `MOUSEION_DB_PASSWORD=${randomBytes(24).toString('hex')}`,
-    `MOUSEION_SECRET=${randomBytes(48).toString('base64url')}`,
     `MOUSEION_SCREENSHOT_PORT=${port}`,
     'MOUSEION_COOKIE_SECURE=false',
     '',

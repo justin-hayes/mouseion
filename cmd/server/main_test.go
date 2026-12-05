@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -56,20 +55,10 @@ func TestNewHTTPServerHasTimeoutPolicy(t *testing.T) {
 	assert.Equal(t, serverIdleTimeout, server.IdleTimeout)
 }
 
-// Startup validates the secret and database URL before it opens any dependency,
-// so those misconfigurations stop with a named error and no partial startup.
-// These hold that contract through run, the seam a binary actually enters.
-func TestRunRejectsInvalidSecret(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "too-short")
-	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
-
-	err := run()
-
-	require.ErrorContains(t, err, "invalid MOUSEION_SECRET")
-}
-
+// Startup validates the database URL before it opens any dependency, so that
+// misconfiguration stops with a named error and no partial startup. These hold
+// that contract through run, the seam a binary actually enters.
 func TestRunRequiresDatabaseURL(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", strings.Repeat("s", 32))
 	t.Setenv("MOUSEION_DATABASE_URL", "")
 
 	err := run()
@@ -77,9 +66,19 @@ func TestRunRequiresDatabaseURL(t *testing.T) {
 	require.EqualError(t, err, "MOUSEION_DATABASE_URL is required")
 }
 
+// A deployment no longer needs MOUSEION_SECRET: the config loads with it unset.
+func TestLoadServerConfigNeedsNoSecret(t *testing.T) {
+	t.Setenv("MOUSEION_SECRET", "")
+	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+	useLibraryFileDir(t)
+
+	_, err := loadServerConfig()
+
+	require.NoError(t, err)
+}
+
 func TestLoadServerConfigReadsAcquisitionTempDir(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("MOUSEION_SECRET", strings.Repeat("s", 32))
 	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
 	t.Setenv("MOUSEION_COOKIE_SECURE", "true")
 	t.Setenv("MOUSEION_ACQUISITION_TEMP_DIR", "  "+dir+"  ")
@@ -94,7 +93,6 @@ func TestLoadServerConfigReadsAcquisitionTempDir(t *testing.T) {
 
 func TestLoadServerConfigDefaultsAcquisitionTempDirToSystemTemp(t *testing.T) {
 	for _, value := range []string{"", "   "} {
-		t.Setenv("MOUSEION_SECRET", strings.Repeat("s", 32))
 		t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
 		t.Setenv("MOUSEION_ACQUISITION_TEMP_DIR", value)
 		useLibraryFileDir(t)
@@ -113,7 +111,6 @@ func useLibraryFileDir(t *testing.T) {
 }
 
 func TestLoadServerConfigReadsLibraryFileDir(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", strings.Repeat("s", 32))
 	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
 	dir := t.TempDir()
 	t.Setenv("MOUSEION_LIBRARY_FILE_DIR", "  "+dir+"  ")
@@ -142,7 +139,6 @@ func TestLoadServerConfigRefusesAnUnusableLibraryFileDir(t *testing.T) {
 			if name == "read-only" && os.Geteuid() == 0 {
 				t.Skip("root writes to read-only directories")
 			}
-			t.Setenv("MOUSEION_SECRET", strings.Repeat("s", 32))
 			t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
 			t.Setenv("MOUSEION_LIBRARY_FILE_DIR", tc.value)
 
@@ -155,7 +151,6 @@ func TestLoadServerConfigRefusesAnUnusableLibraryFileDir(t *testing.T) {
 }
 
 func TestRunRejectsMissingAcquisitionTempDir(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", strings.Repeat("s", 32))
 	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
 	t.Setenv("MOUSEION_ACQUISITION_TEMP_DIR", filepath.Join(t.TempDir(), "absent"))
 
@@ -165,7 +160,6 @@ func TestRunRejectsMissingAcquisitionTempDir(t *testing.T) {
 }
 
 func TestRunRejectsAcquisitionTempFile(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", strings.Repeat("s", 32))
 	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
 	file := filepath.Join(t.TempDir(), "not-a-directory")
 	require.NoError(t, os.WriteFile(file, []byte("x"), 0o600))

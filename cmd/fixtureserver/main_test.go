@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/deploysecret"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/webapp"
@@ -95,13 +94,6 @@ func TestSeedDocumentTabsIfRequested(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, ambiguous)
 	})
-}
-
-func TestFixtureSecretPrefersTheEnvironmentAndOtherwisePassesValidation(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "")
-	require.NoError(t, deploysecret.ValidateSecret(fixtureSecret()))
-	t.Setenv("MOUSEION_SECRET", "deployment-secret-0123456789abcdefgh")
-	assert.Equal(t, "deployment-secret-0123456789abcdefgh", fixtureSecret())
 }
 
 func TestActivityReferenceIsMiddayBerlinOnTheStartDay(t *testing.T) {
@@ -521,4 +513,23 @@ func TestRemoveAllBooksIfRequested(t *testing.T) {
 
 		assert.Equal(t, before, listed(store))
 	})
+}
+
+func TestNewFixtureHandlerServesTheFixtureApp(t *testing.T) {
+	handler := newFixtureHandler(time.Now())
+
+	health := httptest.NewRecorder()
+	handler.ServeHTTP(health, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/healthz", nil))
+	assert.Equal(t, http.StatusOK, health.Code)
+	assert.Equal(t, "ok\n", health.Body.String())
+
+	page := httptest.NewRecorder()
+	handler.ServeHTTP(page, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil))
+	assert.Less(t, page.Code, http.StatusInternalServerError, "the web app answers")
+}
+
+func TestServeFixtureReportsAListenFailure(t *testing.T) {
+	err := serveFixture("127.0.0.1:-1", time.Now())
+
+	require.ErrorContains(t, err, "invalid port")
 }

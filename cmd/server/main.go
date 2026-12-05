@@ -25,7 +25,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/calibrepush"
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/classical"
-	"github.com/justin-hayes/mouseion/internal/deploysecret"
 	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/epub"
@@ -77,11 +76,9 @@ func main() {
 }
 
 // serverConfig is the environment the server needs before it opens any
-// dependency: a usable secret, a database URL, and the listen address. Loading
-// these first stops those misconfigurations with no partial startup.
+// dependency: a database URL and the listen address. Loading these first stops
+// those misconfigurations with no partial startup.
 type serverConfig struct {
-	// secret is the validated MOUSEION_SECRET.
-	secret          string
 	databaseURL     string
 	addr            string
 	secureCookies   bool
@@ -267,13 +264,9 @@ func stopWorkers(workers workerStopper) error {
 	return nil
 }
 
-// loadServerConfig validates the environment every start depends on: a usable
-// secret, a database URL, and the listen address. It never opens a dependency.
+// loadServerConfig validates the environment every start depends on: a
+// database URL and the listen address. It never opens a dependency.
 func loadServerConfig() (serverConfig, error) {
-	secret := os.Getenv("MOUSEION_SECRET")
-	if err := deploysecret.ValidateSecret(secret); err != nil {
-		return serverConfig{}, fmt.Errorf("invalid MOUSEION_SECRET: %w", err)
-	}
 	databaseURL := os.Getenv("MOUSEION_DATABASE_URL")
 	if databaseURL == "" {
 		return serverConfig{}, errors.New("MOUSEION_DATABASE_URL is required")
@@ -291,7 +284,6 @@ func loadServerConfig() (serverConfig, error) {
 		return serverConfig{}, err
 	}
 	return serverConfig{
-		secret:             secret,
 		databaseURL:        databaseURL,
 		addr:               addr,
 		secureCookies:      strings.EqualFold(os.Getenv("MOUSEION_COOKIE_SECURE"), "true"),
@@ -641,7 +633,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if hasDictionaryIndex {
 		studyDictionary = dictionaryIndex
 	}
-	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: study.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, Secret: cfg.secret, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
+	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: study.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
 	if err != nil {
 		return nil, nil, fmt.Errorf("initialize web application: %w", err)
 	}
