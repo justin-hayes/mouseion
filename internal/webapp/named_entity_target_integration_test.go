@@ -83,6 +83,9 @@ func analyzedEntityTargetBook(t *testing.T, s *studyHarness, suffix string) doma
 	require.NoError(t, client.Stop(ctx))
 	require.Equal(t, rivertype.JobStateCompleted, status.State, status.Error)
 	require.NoError(t, s.store.SetActiveStudyLanguage(ctx, s.owner.ID, "de"))
+	var runID, corpusID string
+	require.NoError(t, s.store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text, corpus_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, s.owner.ID, book.ID).Scan(&runID, &corpusID))
+	s.seedWholeBookReadText(t, book.ID, runID, corpusID, unitID)
 	return book
 }
 

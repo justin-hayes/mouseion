@@ -14,6 +14,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -200,6 +201,18 @@ func TestStoringReadSpansQueuesThePlacementAndTheJobPlacesEachPrecision(t *testi
 	t.Run("counts no span as unplaced", func(t *testing.T) {
 		require.Empty(t, f.unplaced(t), "every span is placed")
 	})
+}
+
+// A placed Read span changes Read text, so its placement queues Study planning
+// in the same transaction (spec #3349, ADR 0159 §6).
+func TestPlacingReadSpansQueuesStudyPlanning(t *testing.T) {
+	t.Parallel()
+	f := newReadSpanFixture(t)
+	f.store(t, f.span(readSpanDigest, "/body/DocFragment[2]/body/p[1]/text()[1].0", "/body/DocFragment[2]/body/p[1]/text()[1].4", 0))
+
+	f.work(t, f.owner, f.book)
+
+	assert.Equal(t, 1, planJobsFor(t, f.h, "de"), "a placed Read span queues one coalesced plan")
 }
 
 func TestReadSpanTooCoarseAndEndsOutOfOrderAreExplained(t *testing.T) {

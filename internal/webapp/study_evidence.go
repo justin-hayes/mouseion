@@ -25,6 +25,9 @@ type studyEvidenceView struct {
 	// Readiness is the share of Mature reviews since D1 that used a Review
 	// context.
 	Readiness studyEvidenceReadiness
+	// WaitingWords is how many new words wait for a sentence in Read text.
+	// The line is hidden at zero (spec #3349).
+	WaitingWords int
 }
 
 // studyEvidenceRow is one table row's slice of the evidence: how often the
@@ -70,6 +73,7 @@ func (h *Handler) studyEvidence(w http.ResponseWriter, r *http.Request) {
 		}
 		view.HasEvents = facts.HasData()
 		view.HasReviews = facts.HasReviewData()
+		view.WaitingWords = facts.WaitingWords
 		tallies := facts.Tallies()
 		for _, row := range domain.StudyEvidenceRows() {
 			tally := tallies[row]

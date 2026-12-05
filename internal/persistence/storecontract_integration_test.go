@@ -364,6 +364,17 @@ func (h *postgresHarness) seedLemmaOccurrences(t *testing.T, owner, bookID, sour
 	require.NoError(t, err)
 	require.NoError(t, persistence.BuildVocabularyBrowseCountsTx(h.ctx, tx, owner, bookID, sourceID, runID, corpusID, language))
 	require.NoError(t, tx.Commit(h.ctx))
+	h.seedContractReadSpan(t, owner, bookID, runID, corpusID, unitID, start)
+}
+
+// seedContractReadSpan places one counting Read span over the unit's sentences,
+// so a Book seeded for the Study contract has Read text in the new rule. The
+// scenarios that read Review contexts predate Read text deciding them.
+func (h *postgresHarness) seedContractReadSpan(t *testing.T, owner, bookID, runID, corpusID, unitID string, end int64) {
+	t.Helper()
+	device, err := h.store.CreateDevice(h.ctx, owner, "Contract Read", "contract-read-"+uuid.NewString(), "keyhash")
+	require.NoError(t, err)
+	testutil.SeedBookReadSpan(t, h.ctx, h.store.Pool(), owner, device.ID, bookID, runID, corpusID, unitID, 0, end, time.Now())
 }
 
 func (h *postgresHarness) GetCurrentReadingAcrossLanguages(owner string) (domain.CurrentReading, error) {

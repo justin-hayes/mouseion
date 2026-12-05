@@ -1,6 +1,6 @@
 # ADR 0157: Mature reviews rotate contexts; Fluency retires
 
-Status: **Accepted; D1 implemented, D2 pending** · Date: 2026-12-04 ·
+Status: **Accepted; D1 implemented, D2 pending; §5 amended by ADR 0159** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Decided in [#3149](https://github.com/justin-hayes/mouseion/issues/3149),
@@ -315,3 +315,14 @@ beside it.
 - [ADR 0156: Reading-driven new words](0156-reading-driven-new-words.md)
   (Upcoming text, the no-spoiler rule and forms Study has shown)
 - [Study](../features/study.md)
+
+## Amendment (2026-12-05)
+
+[ADR 0159](0159-study-quotes-only-text-the-learner-has-read.md) amends §5: the
+no-spoiler boundary is no longer the unread part of a Started Book but Read
+text, the sentences a Book's counting Read spans cover entirely, in every
+bucket. A Review context never comes from outside its Book's Read text at any
+step, so a form may still come from Upcoming text but its sentence must come
+from elsewhere. A word whose only passing sentences are outside Read text simply
+has no ready context and uses its introducing sentence until one appears; it is
+not marked exhausted for that reason.

@@ -1,9 +1,11 @@
 package domain
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -62,13 +64,138 @@ type StudyPlacement struct {
 	BookLastRead *time.Time
 }
 
-// StudyUnreadPart is where one Started Book's unread part starts, in reading
-// order. Study material is never prepared from it: a new word or Idiom waits
-// until its Reading position moves past a passing sentence (spec #3261).
-type StudyUnreadPart struct {
+// StudyReadToEnd is the exclusive end of a StudyReadRange that runs to the end
+// of its Book. A real code-point offset is always far below it.
+const StudyReadToEnd int64 = math.MaxInt64
+
+// StudyReadRange is one half-open range of code-point offsets in a Book's
+// current analysis: the text from Start up to, not including, End.
+type StudyReadRange struct {
+	Start int64
+	End   int64
+}
+
+// StudyBookReadText is the text Study may quote from one Book: its Read text,
+// as half-open ranges in the Book's current analysis. A Book with no ranges has
+// no Read text, so Study quotes nothing from it (spec #3349).
+type StudyBookReadText struct {
 	BookID string
-	// StartBookOffset is the Book-absolute offset of the first unread token.
-	StartBookOffset int64
+	Ranges []StudyReadRange
+}
+
+// StudyReadSentence is one sentence of a Book's current analysis, in its unit's
+// code-point offsets, with the Book-absolute offset at which the unit starts.
+type StudyReadSentence struct {
+	// Unit is the unit the sentence belongs to.
+	Unit string
+	// Start and End are the sentence's half-open offsets in the unit's text.
+	Start, End int64
+	// BookStart is the Book-absolute offset at which the unit starts, so the
+	// sentence is Start+BookStart up to End+BookStart in the Book.
+	BookStart int64
+}
+
+// StudyReadBook is one Book's input to the Read text rule: its Read spans with
+// their placed pieces, and the sentences of its current analysis (spec #3349).
+type StudyReadBook struct {
+	BookID string
+	// Spans are the Book's Read spans. A span counts only when it lasts at
+	// least MinEncounterSpanDuration and has at least one placed piece.
+	Spans []EncounterSpan
+	// Sentences are the sentences of the Book's current analysis.
+	Sentences []StudyReadSentence
+	// SentenceCount is how many sentences the Book's current analysis holds
+	// in all. When every one of them is Read text, the rule covers the whole
+	// Book. Zero is unknown: no whole-Book shortcut is taken.
+	SentenceCount int
+}
+
+// StudyReadTextOf decides each Book's Read text: the sentences its counting
+// Read spans cover entirely, taken together across spans (spec #3349, ADR 0159).
+// A counting span is placed and lasts at least MinEncounterSpanDuration. The
+// rule ignores the Book's bucket and Reading position, and a Book with no
+// counting span has no Read text. One pure rule gives every reader the same
+// answer.
+func StudyReadTextOf(books []StudyReadBook) []StudyBookReadText {
+	readText := make([]StudyBookReadText, 0, len(books))
+	for _, book := range books {
+		readText = append(readText, StudyBookReadText{BookID: book.BookID, Ranges: readTextRanges(book)})
+	}
+	return readText
+}
+
+// readTextRanges is the Read text of one Book: the union of its counting spans'
+// pieces, tested against each sentence.
+func readTextRanges(book StudyReadBook) []StudyReadRange {
+	pieces := make(map[string][]StudyReadRange)
+	for _, span := range book.Spans {
+		if time.Duration(span.Duration)*time.Second < MinEncounterSpanDuration {
+			continue
+		}
+		for _, piece := range span.Pieces {
+			if piece.End <= piece.Start {
+				continue
+			}
+			pieces[piece.Unit] = append(pieces[piece.Unit], StudyReadRange{Start: piece.Start, End: piece.End})
+		}
+	}
+	for unit := range pieces {
+		pieces[unit] = mergeStudyReadRanges(pieces[unit])
+	}
+	ranges := make([]StudyReadRange, 0, len(book.Sentences))
+	covered := 0
+	for _, sentence := range book.Sentences {
+		if readTextCovers(pieces[sentence.Unit], sentence.Start, sentence.End) {
+			covered++
+			ranges = append(ranges, StudyReadRange{
+				Start: sentence.BookStart + sentence.Start,
+				End:   sentence.BookStart + sentence.End,
+			})
+		}
+	}
+	if book.SentenceCount > 0 && covered == book.SentenceCount {
+		// Every sentence of the Book is Read text, so no quotable text lies
+		// outside it. The whole-Book range lets a reader skip the offset check.
+		return []StudyReadRange{{Start: 0, End: StudyReadToEnd}}
+	}
+	return mergeStudyReadRanges(ranges)
+}
+
+// readTextCovers reports whether a half-open sentence range lies inside one of
+// the merged Read text ranges.
+func readTextCovers(ranges []StudyReadRange, start, end int64) bool {
+	for _, read := range ranges {
+		if start >= read.Start && end <= read.End {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeStudyReadRanges sorts half-open ranges and merges the overlapping or
+// adjacent ones, so coverage is one range wherever it is contiguous.
+func mergeStudyReadRanges(ranges []StudyReadRange) []StudyReadRange {
+	if len(ranges) == 0 {
+		return nil
+	}
+	slices.SortFunc(ranges, func(a, b StudyReadRange) int {
+		if c := cmp.Compare(a.Start, b.Start); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.End, b.End)
+	})
+	merged := ranges[:1]
+	for _, read := range ranges[1:] {
+		last := &merged[len(merged)-1]
+		if read.Start <= last.End {
+			if read.End > last.End {
+				last.End = read.End
+			}
+			continue
+		}
+		merged = append(merged, read)
+	}
+	return merged
 }
 
 // StudyAnalysisRef identifies one Book's current analysis, as a waiting item's
@@ -78,14 +205,16 @@ type StudyAnalysisRef struct {
 }
 
 // StudyReadingEvidenceFingerprint identifies the reading evidence a waiting item
-// was tried against: the Started Books' unread-part starts and the current
-// analyses of the language's Books. A later plan tries the item again only when
-// this differs (spec #3261, issue #3314). Order does not matter, so the same
-// reading state always gives the same fingerprint.
-func StudyReadingEvidenceFingerprint(unread []StudyUnreadPart, analyses []StudyAnalysisRef) string {
-	lines := make([]string, 0, len(unread)+len(analyses))
-	for _, part := range unread {
-		lines = append(lines, fmt.Sprintf("unread|%s|%d", part.BookID, part.StartBookOffset))
+// was tried against: every Book's Read text and the current analyses of the
+// language's Books. A later plan tries the item again only when this differs
+// (spec #3261, issue #3314). Order does not matter, so the same reading state
+// always gives the same fingerprint.
+func StudyReadingEvidenceFingerprint(readText []StudyBookReadText, analyses []StudyAnalysisRef) string {
+	lines := make([]string, 0, len(readText)+len(analyses))
+	for _, book := range readText {
+		for _, read := range book.Ranges {
+			lines = append(lines, fmt.Sprintf("read|%s|%d|%d", book.BookID, read.Start, read.End))
+		}
 	}
 	for _, analysis := range analyses {
 		lines = append(lines, fmt.Sprintf("analysis|%s|%s|%s", analysis.BookID, analysis.AnalysisRunID, analysis.CorpusID))
@@ -96,22 +225,52 @@ func StudyReadingEvidenceFingerprint(unread []StudyUnreadPart, analyses []StudyA
 }
 
 // StudyMaterialPosition is where a current Study material's introducing
-// occurrence sits in its Book's reading order, so Study can keep it out of a
-// Started Book's unread part (spec #3261).
+// occurrence sits in its Book's reading order, so Study can keep it in Read
+// text (spec #3261, #3349).
 type StudyMaterialPosition struct {
 	BookID string
 	// BookStartOffset is the occurrence's Book-absolute offset.
 	BookStartOffset int64
 }
 
-// UnreadStudyOffset reports whether an offset in a Book lies at or after the
-// Book's unread-part start. A Book absent from the parts is unrestricted: On
-// hold, Read and To Read Books are unaffected (spec #3261).
-func UnreadStudyOffset(unread []StudyUnreadPart, bookID string, offset int64) bool {
-	for _, part := range unread {
-		if part.BookID == bookID && offset >= part.StartBookOffset {
+// StudyReadTextRestrictsBook reports whether a listed Book's Read text leaves
+// text outside it. A Book absent from the Read text restricts all of it: the
+// store lists every Book it can quote, and a Book it does not list has no Read
+// text, so Study may quote nothing from it (spec #3349).
+func StudyReadTextRestrictsBook(readText []StudyBookReadText, bookID string) bool {
+	for _, book := range readText {
+		if book.BookID == bookID {
+			return !readTextCoversWholeBook(book)
+		}
+	}
+	return true
+}
+
+// readTextCoversWholeBook reports whether one Book's Read text is the whole
+// Book.
+func readTextCoversWholeBook(book StudyBookReadText) bool {
+	for _, read := range book.Ranges {
+		if read.Start <= 0 && read.End >= StudyReadToEnd {
 			return true
 		}
+	}
+	return false
+}
+
+// InStudyReadText reports whether an offset in a Book lies in the Book's Read
+// text. A Book with no range covering the offset, including a Book absent from
+// the Read text, is not Read text: Study must not quote it (spec #3349).
+func InStudyReadText(readText []StudyBookReadText, bookID string, offset int64) bool {
+	for _, book := range readText {
+		if book.BookID != bookID {
+			continue
+		}
+		for _, read := range book.Ranges {
+			if offset >= read.Start && offset < read.End {
+				return true
+			}
+		}
+		return false
 	}
 	return false
 }
@@ -148,9 +307,9 @@ type StudyReadingSignals struct {
 	// the language, with no time window. An unresolved Lookup, a stale
 	// resolution and one that resolves to another identity count nothing.
 	LookupCounts map[StudyItem]int
-	// Unread are every Started Book's unread-part start, whether or not it has
-	// an anchor.
-	Unread []StudyUnreadPart
+	// ReadText is every Book in the language's Read text, whether or not it has
+	// any.
+	ReadText []StudyBookReadText
 }
 
 // StudyPlacementOf is where the signals place one item: tier 1 when a word comes

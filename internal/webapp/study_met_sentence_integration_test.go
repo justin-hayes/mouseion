@@ -30,6 +30,7 @@ func (s *studyHarness) seedBookSentence(key string, word testutil.CorpusWord, se
 	testutil.Cleanup(s.t, "transaction", func() error { return txcleanup.Rollback(s.ctx, tx) })
 	require.NoError(s.t, persistence.BuildVocabularyBrowseCountsTx(s.ctx, tx, s.owner.ID, book.ID, source.ID, runID, corpus.ID, "de"))
 	require.NoError(s.t, tx.Commit(s.ctx))
+	s.seedWholeBookReadText(s.t, book.ID, runID, corpus.ID, domain.EPUBUnitID(0, key))
 	return book
 }
 
@@ -47,9 +48,9 @@ func (s *studyHarness) orderedStudyLemmas() []string {
 	return lemmas
 }
 
-// A gate-passing sentence the learner met while reading is introduced ahead of
-// a better-scoring sentence they have not met (#3270).
-func TestMetSentenceIsChosenOverABetterScoringUnmetOne(t *testing.T) {
+// A better-scoring sentence outside Read text is never chosen: the word is
+// introduced from the sentence in Read text (#3270, #3349).
+func TestUnreadBetterScoringSentenceIsNotChosen(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	word := testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"}
@@ -58,12 +59,13 @@ func TestMetSentenceIsChosenOverABetterScoringUnmetOne(t *testing.T) {
 	weakenSentence(&met) // still accepted, but it ranks below the unmet sentence
 	metBook := s.seedBookSentence("met", word, met)
 	betterBook := s.seedBookSentence("better", word, unmet)
+	s.clearBookReadText(t, betterBook)
 
 	device := s.encounterDevice()
 	s.placeBookReadSpan(device, "studymetsentence", metBook, s.clock.Now().Add(-time.Hour))
 
 	assert.Equal(t, strings.TrimSpace(met.Text), s.preparedSentence())
-	assert.Equal(t, metBook.ID, s.currentMaterialByLemma("haus").BookID, "the met Book wins, not the better-scoring %s", betterBook.ID)
+	assert.Equal(t, metBook.ID, s.currentMaterialByLemma("haus").BookID, "the read Book wins, not the unread better-scoring %s", betterBook.ID)
 }
 
 // Among met sentences, the one whose latest Encounter is later wins (#3270).
@@ -73,6 +75,8 @@ func TestLatestMetSentenceIsChosenAmongMetSentences(t *testing.T) {
 	word := testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"}
 	earlier := s.seedBookSentence("earlier", word, testutil.GatePassingSentence("de", word))
 	later := s.seedBookSentence("later", word, testutil.GatePassingSentence("de", word))
+	s.clearBookReadText(t, earlier)
+	s.clearBookReadText(t, later)
 
 	device := s.encounterDevice()
 	s.placeBookReadSpan(device, "studymetearlier", earlier, s.clock.Now().Add(-2*time.Hour))
@@ -97,8 +101,8 @@ func TestMetSentenceFailingTheGateIsNotChosen(t *testing.T) {
 		{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"},
 	})
 	require.NoError(t, err)
-	require.Len(t, stats[domain.LookupIdentity{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}].OccurrenceLast, 1,
-		"the rejected sentence really was met")
+	require.Len(t, stats[domain.LookupIdentity{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}].OccurrenceLast, 2,
+		"both Books' sentences are Read text, so both were met")
 
 	s.preparedSentence()
 	assert.Equal(t, passBook.ID, s.currentMaterialByLemma("haus").BookID, "a met sentence the gate rejects is no candidate")
