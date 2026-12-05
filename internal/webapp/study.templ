@@ -337,6 +337,7 @@ templ cardFaceView(language, prefix string, face cardFace) {
 							<dd id={ prefix + "-translation" } class="study-card__translation">@templ.Raw(face.TranslationHTML)</dd>
 						</div>
 					</dl>
+					@cardEncounterSourceLine(face)
 				} else {
 					<dl class="study-card__answer">
 						<div class="study-card__answer-word">
@@ -355,24 +356,31 @@ templ cardFaceView(language, prefix string, face cardFace) {
 							<dd id={ prefix + "-translation" } class="study-card__translation">{ face.Translation }</dd>
 						</div>
 					</dl>
-					if face.EncounterLine != "" || face.FromTitle != "" {
-						<p class="study-card__encounters" data-study-encounters>
-							if face.EncounterLine != "" {
-								{ face.EncounterLine }
-							}
-							if face.FromTitle != "" {
-								if face.EncounterLine != "" {
-									<span aria-hidden="true"> · </span>
-								}
-								<span data-study-context-source>From <em lang={ face.FromLanguage }>{ face.FromTitle }</em></span>
-							}
-						</p>
-					}
+					@cardEncounterSourceLine(face)
 					@sourceCardSections(language, face.Source)
 				}
 			</div>
 		}
 	</div>
+}
+
+// cardEncounterSourceLine is the answer-side line shared by word and Idiom
+// cards: how often the word was met, and the Book its sentence comes from.
+// Either part is absent when it does not apply.
+templ cardEncounterSourceLine(face cardFace) {
+	if face.EncounterLine != "" || face.FromTitle != "" {
+		<p class="study-card__encounters">
+			if face.EncounterLine != "" {
+				<span data-study-encounters>{ face.EncounterLine }</span>
+			}
+			if face.FromTitle != "" {
+				if face.EncounterLine != "" {
+					<span aria-hidden="true"> · </span>
+				}
+				<span data-study-context-source>From <em lang={ face.FromLanguage }>{ face.FromTitle }</em></span>
+			}
+		</p>
+	}
 }
 
 // sourceCardSections are a source-evidence word's two collapsed sections below
