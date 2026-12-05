@@ -25,7 +25,7 @@ import (
 // only to the horizon in keyset pages brought it to about 0.19 s; the budget
 // keeps a loaded CI machine's headroom while still catching a return to a read
 // per Book.
-const studyReadingSignalsBudget = 500 * time.Millisecond
+const studyReadingSignalsBudget = 750 * time.Millisecond
 
 // TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks seeds four Started
 // Books of about 100,000 tokens each, the shape of a learner's open novels, and

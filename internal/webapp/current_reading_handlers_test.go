@@ -123,7 +123,13 @@ func readingFixtureSession(t *testing.T) (http.Handler, []*http.Cookie, string, 
 // one service before the handler is constructed, such as a small catalog.
 func readingFixtureSessionWith(t *testing.T, configure func(*Services)) (http.Handler, []*http.Cookie, string, *fixtures.Store) {
 	t.Helper()
-	store := fixtures.NewStore()
+	return fixtureSessionWithStore(t, fixtures.NewStore(), configure)
+}
+
+// fixtureSessionWithStore builds the fixture session on one store and lets a
+// test supply one service before the handler is constructed.
+func fixtureSessionWithStore(t *testing.T, store *fixtures.Store, configure func(*Services)) (http.Handler, []*http.Cookie, string, *fixtures.Store) {
+	t.Helper()
 	authService := auth.New(fixtures.NewAuthStore(), time.Hour)
 	services := Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{Store: store}, SessionLifetime: time.Hour}
 	if configure != nil {

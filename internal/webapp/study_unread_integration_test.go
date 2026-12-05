@@ -36,11 +36,30 @@ func (s *studyHarness) liveMaterialJobs() int {
 	return n
 }
 
+// materialJobCount is how many preparation jobs River has recorded for the material,
+// finished or not.
+func (s *studyHarness) materialJobCount(materialID string) int {
+	s.t.Helper()
+	var n int
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'material_id'=$2`,
+		(study.PrepareMaterialArgs{}).Kind(), materialID).Scan(&n))
+	return n
+}
+
+// jobsSettled reports that no planning or material job is still live.
+func (s *studyHarness) jobsSettled() (bool, string) {
+	if s.planJobs() > 0 || s.liveMaterialJobs() > 0 {
+		return false, "jobs remain"
+	}
+	return true, ""
+}
+
 // unreadWaitingSettled reports that every job is done while a word is
 // deliberately left pending because its only passing sentences are unread.
 func (s *studyHarness) unreadWaitingSettled() (bool, string) {
-	if s.planJobs() > 0 || s.liveMaterialJobs() > 0 {
-		return false, "jobs remain"
+	if ok, why := s.jobsSettled(); !ok {
+		return false, why
 	}
 	counts := s.counts()
 	return counts.Ready > 0 && counts.Preparing > 0, "material has not settled"
@@ -106,4 +125,77 @@ func TestStudyNeverIntroducesAWordFromTheUnreadPartOfAStartedBook(t *testing.T) 
 	page := getAs(t, s.h, "/de/study", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	assert.Contains(t, page.Body.String(), "being prepared", "a waiting word is being prepared, not skipped")
+}
+
+// A waiting word is not queued again while the language's unread parts and
+// current analyses are unchanged; moving the Reading position past a passing
+// sentence queues it exactly once more (spec #3261, issue #3314).
+func TestStudyDoesNotRetryAWaitingWordWhileTheReadingEvidenceIsUnchanged(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	reading := s.seedBook("reading",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},    // sentence 0, read
+		testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 1}, // sentence 1, unread
+		testutil.CorpusWord{Lemma: "spaeter", UPOS: "NOUN", Occurrences: 1}, // sentence 2
+	)
+	s.seedCurrentReadingPosition(t, reading, 1)
+	s.startStudy()
+	testutil.Eventually(t, 60*time.Second, "material to settle with a word waiting", s.unreadWaitingSettled)
+
+	waiting := s.materialByLemma()["zukunft"]
+	require.Equal(t, domain.StudyMaterialPending, waiting.State, "the unread-only word waits")
+	require.NotEmpty(t, waiting.ReadingEvidenceFingerprint, "the attempt's reading evidence is recorded")
+	require.Equal(t, 1, s.materialJobCount(waiting.ID), "the first attempt is prepared")
+
+	for range 3 {
+		require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+	}
+	assert.Equal(t, 1, s.materialJobCount(waiting.ID), "later plans queue no further preparation while the reading is unchanged")
+	assert.Equal(t, domain.StudyMaterialPending, s.materialByLemma()["zukunft"].State)
+
+	// Move the Reading position past the word's sentence, then plan once.
+	s.moveCurrentReadingPosition(t, reading, 2)
+	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+	assert.Equal(t, 2, s.materialJobCount(waiting.ID), "the moved position queues the word exactly once more")
+
+	testutil.Eventually(t, 60*time.Second, "the word to be prepared once its sentence is read", func() (bool, string) {
+		item, ok := s.materialByLemma()["zukunft"]
+		return ok && item.State == domain.StudyMaterialReady, "zukunft is still preparing"
+	})
+	assert.Equal(t, int64(1), s.materialByLemma()["zukunft"].SentenceOrdinal)
+}
+
+// An Idiom that waits for the same reason follows the word's rule: no later
+// plan queues it while the reading evidence is unchanged, and a moved Reading
+// position queues it exactly once more (issue #3314).
+func TestStudyDoesNotRetryAWaitingIdiomWhileTheReadingEvidenceIsUnchanged(t *testing.T) {
+	t.Parallel()
+	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: germanIdiomAvoidance(t, lookup, true)})
+	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
+	s.buildIdiomCounts(reading, lookup)
+	// Nothing is read, so both the word and the Idiom wait.
+	s.seedCurrentReadingPosition(t, reading, 0)
+	s.startStudy()
+	testutil.Eventually(t, 60*time.Second, "preparation to settle with an Idiom waiting", s.jobsSettled)
+
+	waiting, ok := s.idiomMaterial()
+	require.True(t, ok)
+	require.Equal(t, domain.StudyMaterialPending, waiting.State, "the unread-only Idiom waits")
+	require.NotEmpty(t, waiting.ReadingEvidenceFingerprint, "the attempt's reading evidence is recorded")
+	require.Equal(t, 1, s.materialJobCount(waiting.ID), "the first attempt is prepared")
+
+	for range 3 {
+		require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+	}
+	assert.Equal(t, 1, s.materialJobCount(waiting.ID), "later plans queue no further preparation while the reading is unchanged")
+
+	s.moveCurrentReadingPosition(t, reading, 1)
+	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+	assert.Equal(t, 2, s.materialJobCount(waiting.ID), "the moved position queues the Idiom exactly once more")
+
+	testutil.Eventually(t, 60*time.Second, "the Idiom to be prepared once its sentence is read", func() (bool, string) {
+		item, ok := s.idiomMaterial()
+		return ok && item.State == domain.StudyMaterialReady, "the Idiom is still preparing"
+	})
 }

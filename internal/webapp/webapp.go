@@ -291,6 +291,11 @@ type Services struct {
 	// function so a test can pass a controllable clock whose state the handler
 	// shares.
 	Clock func() time.Time
+	// ActivityClock reports the current time the Activity page words its
+	// moments at. NewWithError uses Clock when it is nil, so the production
+	// server reads one clock; the fixture server pins it to a deterministic
+	// reference while the rest of the app keeps the real clock.
+	ActivityClock func() time.Time
 	// StudyAvailable reports whether Study serves a study language.
 	// NewWithError uses study.Available when it is nil. It is passed in rather
 	// than read from the card policy so handlers built side by side (parallel
@@ -304,6 +309,9 @@ const defaultInteractiveReadTimeout = 8 * time.Second
 
 // now returns the current time from the injected clock.
 func (h *Handler) now() time.Time { return h.services.Clock() }
+
+// activityNow returns the current time the Activity page words its moments at.
+func (h *Handler) activityNow() time.Time { return h.services.ActivityClock() }
 
 func (h *Handler) interactiveReadTimeout() time.Duration {
 	if h.services.InteractiveReadTimeout > 0 {
@@ -325,6 +333,9 @@ func NewWithError(s Services) (*Handler, error) {
 	}
 	if s.Clock == nil {
 		s.Clock = time.Now
+	}
+	if s.ActivityClock == nil {
+		s.ActivityClock = s.Clock
 	}
 	if s.StudyAvailable == nil {
 		s.StudyAvailable = study.Available

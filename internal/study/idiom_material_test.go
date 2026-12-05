@@ -101,9 +101,16 @@ func TestWorkIdiomWaitsWhenOnlyUnreadSentencesAreUsable(t *testing.T) {
 	}
 	enricher := &fakeEnricher{idiom: confirmedIdiom()}
 	require.NoError(t, work(newIdiomWorker(store, enricher)))
-	assert.Nil(t, store.ready)
-	assert.Empty(t, store.unpreparable, "the Idiom is not recorded unpreparable")
-	assert.Empty(t, enricher.idiomCards, "no provider is asked")
+	t.Run("the Idiom is ready for neither a card nor an omission", func(t *testing.T) {
+		require.Nil(t, store.ready)
+		require.Empty(t, store.unpreparable, "the Idiom is not recorded unpreparable")
+	})
+	t.Run("the reading evidence the attempt was made against is recorded", func(t *testing.T) {
+		require.Equal(t, domain.StudyReadingEvidenceFingerprint(store.unread, nil), store.readingEvidence)
+	})
+	t.Run("no provider is asked", func(t *testing.T) {
+		require.Empty(t, enricher.idiomCards)
+	})
 }
 
 // With no Book preferred, an Idiom's sentence follows the quality ranking

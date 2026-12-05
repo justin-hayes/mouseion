@@ -244,7 +244,14 @@ func (s *Store) startRunningFixtureJobs(now time.Time) {
 	}
 }
 
-func NewStore() *Store {
+// NewStore builds the fixture store with its time-relative Activity fixtures
+// stamped from the wall clock.
+func NewStore() *Store { return NewStoreAt(time.Now()) }
+
+// NewStoreAt builds the fixture store with its time-relative Activity fixtures
+// (the running analyses and the preparation and acquisition jobs) placed
+// relative to now, so Activity wording can be fixed to one reference time.
+func NewStoreAt(now time.Time) *Store {
 	initialActiveLanguage := "de"
 	store := &Store{
 		books: []domain.SourceMaterialSummary{
@@ -324,8 +331,8 @@ func NewStore() *Store {
 		lemmaOccurrences:         fixtureCannedLemmaOccurrences(),
 		classicalDefinitions:     fixtureClassicalDefinitionsByKey(),
 	}
-	store.startRunningFixtureJobs(time.Now())
-	store.stampFixtureJobs(time.Now())
+	store.startRunningFixtureJobs(now)
+	store.stampFixtureJobs(now)
 	// Their entries stay browsable and offer Add.
 	store.removedBooks[fixtureBookKey(OwnerID, catalogueRestoreBookID)] = struct{}{}
 	store.removedBooks[fixtureBookKey(OwnerID, catalogueRestoreSecond)] = struct{}{}

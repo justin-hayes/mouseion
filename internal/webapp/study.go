@@ -140,9 +140,9 @@ type cardFace struct {
 	// EncounterLine is the answer-side "Met N× in your reading · last <age>"
 	// line, empty when the word was never met or the card is an Idiom.
 	EncounterLine string
-	// FromTitle and FromLanguage name the Book a Review context's sentence
-	// comes from, shown answer-side beside the encounter line. They are empty
-	// for an introducing card.
+	// FromTitle and FromLanguage name the Book the card's sentence comes from,
+	// shown answer-side beside the encounter line. They are empty when the
+	// Book cannot be named.
 	FromTitle, FromLanguage string
 	// Source is a source-evidence word's dictionary outline and passage; it is
 	// zero for every other card.
@@ -511,10 +511,15 @@ func (h *Handler) loadStudyCard(r *http.Request, owner string, card domain.Study
 	view.Batch = studyBatchProgressOf(progress, card.Progress.ID, now)
 	view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
 	h.loadCardEncounters(ctx, owner, view.Language, card.Progress, &view.Card.cardFace)
-	if card.Context != nil {
-		if err := h.loadReviewContextSource(ctx, owner, view.Language, card.Context, view.Card); err != nil {
-			return err
+	// A Review context's sentence comes from its own Book; every other card's
+	// comes from the material's source occurrence. The line shows only on the
+	// answer side, so the question page pays no read for it.
+	if view.Card.ShowAnswer {
+		bookID := card.Material.BookID
+		if card.Context != nil {
+			bookID = card.Context.BookID
 		}
+		h.loadCardSource(ctx, owner, view.Language, bookID, &view.Card.cardFace)
 	}
 	attachSourceEvidence(ctx, h.services.Dictionary, view.Language, card, view.Card)
 	if view.Card.Introduction {
@@ -525,27 +530,28 @@ func (h *Handler) loadStudyCard(r *http.Request, owner string, card domain.Study
 	return h.markCardSentence(ctx, owner, card, view.Card)
 }
 
-// loadReviewContextSource names the Book a Review context's sentence comes from,
-// so the answer can say "From Title" in the Book's language. A Book that has
-// left the library leaves the line off; the card still shows.
-func (h *Handler) loadReviewContextSource(ctx context.Context, owner, language string, context *domain.ReviewContext, card *studyCardView) error {
-	if h.services.Store.MyBooks == nil {
-		return nil
+// loadCardSource names the Book a card's sentence comes from, so the answer can
+// say "From Title" in the Book's language. A card with no source Book, one that
+// has left the library, or a failed read also leaves the line off: the title is
+// display only and never blocks the card.
+func (h *Handler) loadCardSource(ctx context.Context, owner, language, bookID string, face *cardFace) {
+	if strings.TrimSpace(bookID) == "" || h.services.Store.MyBooks == nil {
+		return
 	}
-	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, context.BookID)
+	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return nil
+		return
 	}
 	if err != nil {
-		return err
+		log.Printf("mouseion: load Study card source Book: %v", err)
+		return
 	}
 	bookLanguage := detail.Book.LanguageTag
 	if bookLanguage == "" {
 		bookLanguage = language
 	}
-	card.FromTitle = myBookDisplayTitle(detail)
-	card.FromLanguage = bookLanguage
-	return nil
+	face.FromTitle = myBookDisplayTitle(detail)
+	face.FromLanguage = bookLanguage
 }
 
 // loadNewWordReason says why Study offered a new word, from current evidence and
@@ -624,6 +630,9 @@ func (h *Handler) loadFluencyView(r *http.Request, owner string, view *studyPage
 	}
 	view.Fluency = newFluencyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
 	h.loadCardEncounters(r.Context(), owner, view.Language, card.Progress, &view.Fluency.cardFace)
+	if view.Fluency.ShowAnswer {
+		h.loadCardSource(r.Context(), owner, view.Language, card.Context.BookID, &view.Fluency.cardFace)
+	}
 	return h.markMultiwordCard(r.Context(), owner, card.Progress, card.Context.CorpusID, card.Context.SentenceOrdinal, card.Context.TokenOrdinal, &view.Fluency.cardFace)
 }
 
