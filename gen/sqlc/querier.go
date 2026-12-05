@@ -337,9 +337,6 @@ type Querier interface {
 	// it, so the caller can leave a reread alone. Ordering is the order Reading
 	// history reads the latest completion.
 	GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (GetLatestDeviceCompletionRow, error)
-	// Legacy enrichment reads used by the immediate card-export path. Exact
-	// prepared-deck enrichment is resolved separately from its manifest keys.
-	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
 	// The Reading position loads here, in the same query, so a Book costs no
 	// extra read for it.

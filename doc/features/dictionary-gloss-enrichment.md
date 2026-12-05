@@ -147,8 +147,7 @@ evidence.
   a result came from; Study records the dictionary pin a no-dictionary-entry
   omission was made against and tries the word again when the pin changes.
 - The dictionary is local and deterministic, so it does not use the
-  consent-gated external `enrichment_cache`, which stays reserved for the
-  external translation path.
+  consent-gated external translation path.
 
 ## Acceptance criteria
 
