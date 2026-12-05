@@ -48,11 +48,12 @@ study language, showing the others in neutral title order.
    every digest, and its Reading completions (a Device's Finished status, the
    retired Finish, and Previously read). No event is **To Read**, a Reading
    status is **Started**, an On hold status is **On hold**, and a Finished status
-   or a completion is **Read**. A Device's first Reading report is an **Opening**
-   and is skipped when an earlier Finished or On hold report from another Device
-   exists, so opening a Book on a second Device never undoes the first. Reopening
-   a Read Book reports nothing; **Mark as reading** on the Device starts it
-   again. On hold moves a Book aside, and Reading takes it back to Started.
+   or a completion is **Read**. A Device's first Reading report is a **Device
+   opening** and is skipped when an earlier Finished or On hold report from
+   another Device exists, so opening a Book on a second Device never undoes the
+   first. Reopening a Read Book reports nothing; **Mark as reading** on the
+   Device starts it again. On hold moves a Book aside, and Reading takes it back
+   to Started.
 5. The one **Current reading** across every study language is chosen in tiers,
    the first tier that yields a Book winning. The Started Book with the most
    recent qualifying Reading day in its current run wins first; a day qualifies

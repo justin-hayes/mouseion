@@ -602,11 +602,12 @@ appears in Unlinked documents with its title and authors and links automatically
 when its digest matches a Book.
 
 Every status is a **Reading event** that places the Book in Reading: Reading is
-Started, On hold is On hold, and Finished is Read. A Device's first Reading report
-for a Book is an **Opening**; it never overrides a Finished or On hold report
-from another Device. A Reading completion, including Previously read, is also a
-Reading event and makes the Book Read. Device reading decides the **Current
-reading** too: the Started Book in each language with the most recent Reading day
+Started, On hold is On hold, and Finished is Read. A Device's first Reading
+report for a Book is a **Device opening**; it never overrides a Finished or On
+hold report from another Device. A Reading completion, including Previously
+read, is also a Reading event and makes the Book Read. Device reading decides
+the **Current reading** too: the Started Book in each language with the most
+recent Reading day
 of 5 minutes or more in its current run is the hero; while no Started Book of the
 language has such a day, the Started Book whose run has the latest Page visit
 stands in, and while none has a Page visit there either, the most recently
