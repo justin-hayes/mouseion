@@ -128,8 +128,9 @@ linters:
               desc: "ADR 0091 §2: generated sqlc code may be imported only by internal/persistence"
         # §3: pgx is confined to the packages that own a connection or a
         # transaction. Test files in any package may import it, so the files
-        # glob excludes `$test`. Paths named here also appear in the ADR §3
-        # table; the two lists must change together.
+        # glob excludes `$test`. The allow list follows ADR 0091 §3 as
+        # amended; a removed package is recorded in the ADR's status line,
+        # never in its immutable body.
         pgx:
           list-mode: lax
           files:
@@ -139,12 +140,11 @@ linters:
             - "!**/internal/txcleanup/**"
             - "!**/cmd/server/**"
             - "!**/internal/analysis/**"
-            - "!**/internal/prepareddeck/**"
             - "!**/internal/study/**"
             - "!**/internal/testutil/**"
           deny:
             - pkg: github.com/jackc/pgx
-              desc: "ADR 0091 §3: pgx may be imported only by internal/persistence, gen/sqlc, internal/txcleanup, cmd/server, internal/analysis, internal/prepareddeck, internal/study and internal/testutil"
+              desc: "ADR 0091 §3: pgx may be imported only by internal/persistence, gen/sqlc, internal/txcleanup, cmd/server, internal/analysis, internal/study and internal/testutil"
         # §5: test-infrastructure packages are for test files only. Files
         # inside the packages themselves are excluded so they may share code
         # with one another; those four paths appear again in the deny list
