@@ -189,7 +189,10 @@ build tag is not analysed.
   `gh workflow run wall-clock-budget.yml --ref <branch>`; pull-request CI does
   not run them. The nightly run sets the repetition count to 5 and keeps the
   Go test JSON output as an artifact for 90 days. A scheduled night ends early
-  when `main` has not changed since the last successful run.
+  when `main` has not changed since the last successful run. A failing night
+  opens the `budget-nightly` tracking issue, or comments on it when it is
+  already open, with each failing test's fastest run and budget; a later pass
+  comments the recovery, and the issue is closed by hand.
 - **Parallel tests** — every top-level test in a `_integration_test.go` file
   and in any `internal/webapp` test file calls `t.Parallel()`; its subtests may
   still walk one shared harness in order. The `paralleltest` linter enforces the

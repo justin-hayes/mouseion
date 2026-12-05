@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Behavior tests for the nightly wall-clock budget report body.
+#
+# Seam: tools/budget-report.sh (Go test JSONL -> issue body). The workflow
+# .github/workflows/wall-clock-budget.yml pipes the body to gh; these tests
+# pin the text it produces for a budget failure, an infrastructure failure,
+# a pass, and the timing line each failure is matched to.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+REPORT=tools/budget-report.sh
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+failures=0
+
+# expect <name> <substring> <body>
+expect_contains() {
+  local name=$1 want=$2 got=$3
+  if [[ "$got" == *"$want"* ]]; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name: body does not contain [$want]"
+    printf -- '--- body ---\n%s\n------------\n' "$got"
+    failures=$((failures + 1))
+  fi
+}
+
+# refute <name> <substring> <body>
+refute_contains() {
+  local name=$1 unwanted=$2 got=$3
+  if [[ "$got" != *"$unwanted"* ]]; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name: body contains [$unwanted]"
+    printf -- '--- body ---\n%s\n------------\n' "$got"
+    failures=$((failures + 1))
+  fi
+}
+
+SHA=0123456789abcdef0123456789abcdef01234567
+RUN=https://github.com/justin-hayes/mouseion/actions/runs/123
+
+echo "== budget failure"
+# The webapp helper logs the timing line on the parent test while the budget
+# assertion fails in the child subtest, and one parent can carry several
+# operations; the matching operation must be reported, not its neighbours.
+cat >"$tmp/webapp.json" <<'EOF'
+{"Action":"output","Package":"example/webapp","Test":"TestStudyPage","Output":"    study_scale_budget_test.go:65: the Study page run 1 of 5 took 1.5ms\n"}
+{"Action":"output","Package":"example/webapp","Test":"TestStudyPage","Output":"    study_scale_budget_test.go:70: the Study page fastest run 1.1ms of 5, budget 300ms\n"}
+{"Action":"output","Package":"example/webapp","Test":"TestStudyPage","Output":"    study_scale_budget_test.go:65: the Fluency page run 1 of 5 took 2ms\n"}
+{"Action":"output","Package":"example/webapp","Test":"TestStudyPage","Output":"    study_scale_budget_test.go:70: the Fluency page fastest run 2ms of 5, budget 300ms\n"}
+{"Action":"fail","Package":"example/webapp","Test":"TestStudyPage/the_Study_page_stays_within_the_deadline"}
+{"Action":"fail","Package":"example/webapp","Test":"TestStudyPage"}
+{"Action":"fail","Package":"example/webapp"}
+EOF
+body=$("$REPORT" failure "$tmp/webapp.json" "$SHA" "$RUN")
+expect_contains "webapp failure names the commit" "$SHA" "$body"
+expect_contains "webapp failure links the run" "$RUN" "$body"
+expect_contains "webapp failure names the failing subtest" \
+  'TestStudyPage/the_Study_page_stays_within_the_deadline' "$body"
+expect_contains "webapp failure pairs the subtest with its operation" \
+  'the Study page: fastest run 1.1ms, budget 300ms' "$body"
+refute_contains "webapp failure does not report the passing sibling" \
+  'the Fluency page' "$body"
+refute_contains "webapp failure does not repeat the parent test" \
+  '`TestStudyPage`' "$body"
+
+echo "== subtest that logs its own verdict"
+cat >"$tmp/persistence.json" <<'EOF'
+{"Action":"output","Package":"example/persistence","Test":"TestConcordanceLookupStaysInteractiveOnALargeLibrary/no_match","Output":"    concordance_scale_budget_test.go:66: no match run 1 of 5 took 13ms\n"}
+{"Action":"output","Package":"example/persistence","Test":"TestConcordanceLookupStaysInteractiveOnALargeLibrary/no_match","Output":"    concordance_scale_budget_test.go:75: no match fastest run 12ms of 5, budget 2s\n"}
+{"Action":"fail","Package":"example/persistence","Test":"TestConcordanceLookupStaysInteractiveOnALargeLibrary/no_match"}
+{"Action":"fail","Package":"example/persistence","Test":"TestConcordanceLookupStaysInteractiveOnALargeLibrary"}
+EOF
+body=$("$REPORT" failure "$tmp/persistence.json" "$SHA" "$RUN")
+expect_contains "subtest verdict is paired with the failing subtest" \
+  'no match: fastest run 12ms, budget 2s' "$body"
+refute_contains "subtest failure does not list the parent" \
+  '`TestConcordanceLookupStaysInteractiveOnALargeLibrary`' "$body"
+
+echo "== failing test without a timing line"
+cat >"$tmp/untimed.json" <<'EOF'
+{"Action":"fail","Package":"example/webapp","Test":"TestSetup/prepares_the_library"}
+{"Action":"fail","Package":"example/webapp","Test":"TestSetup"}
+EOF
+body=$("$REPORT" failure "$tmp/untimed.json" "$SHA" "$RUN")
+expect_contains "untimed failure still names the test" 'TestSetup/prepares_the_library' "$body"
+expect_contains "untimed failure says it failed before reporting" 'failed before reporting a timing line' "$body"
+
+echo "== one parent test that logs several operations"
+cat >"$tmp/multi.json" <<'EOF'
+{"Action":"output","Package":"example/persistence","Test":"TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks","Output":"    reading_test.go:111: StudyReadingSignals fastest run 12ms of 5, budget 20ms\n"}
+{"Action":"output","Package":"example/persistence","Test":"TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks","Output":"    reading_test.go:135: StudyTierBook fastest run 30ms of 5, budget 20ms\n"}
+{"Action":"output","Package":"example/persistence","Test":"TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks","Output":"    reading_test.go:151: OrderStudyStream fastest run 1.2s of 5, budget 1s\n"}
+{"Action":"fail","Package":"example/persistence","Test":"TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks"}
+EOF
+body=$("$REPORT" failure "$tmp/multi.json" "$SHA" "$RUN")
+expect_contains "a multi-operation test lists the operation within budget" \
+  'StudyReadingSignals: fastest run 12ms, budget 20ms;' "$body"
+expect_contains "a multi-operation test marks the operation that missed" \
+  'StudyTierBook: fastest run 30ms, budget 20ms (exceeded)' "$body"
+expect_contains "a multi-operation test marks a seconds-budget miss" \
+  'OrderStudyStream: fastest run 1.2s, budget 1s (exceeded)' "$body"
+
+echo "== infrastructure failure"
+cat >"$tmp/build.json" <<'EOF'
+{"Action":"output","Package":"example/persistence","Output":"# example/persistence\n"}
+{"Action":"fail","Package":"example/persistence","FailedBuild":"Build failed"}
+{"Action":"fail","Package":"example/webapp","FailedBuild":"Build failed"}
+EOF
+body=$("$REPORT" failure "$tmp/build.json" "$SHA" "$RUN")
+expect_contains "build failure says the budget tests never reported" 'before the budget tests reported' "$body"
+expect_contains "build failure names the failing package" 'example/persistence' "$body"
+expect_contains "build failure still links the run" "$RUN" "$body"
+
+: >"$tmp/empty.json"
+body=$("$REPORT" failure "$tmp/empty.json" "$SHA" "$RUN")
+expect_contains "an empty JSON log says the tests never reported" 'before the budget tests reported' "$body"
+
+body=$("$REPORT" failure "$tmp/does-not-exist.json" "$SHA" "$RUN")
+expect_contains "a missing JSON log says the tests never reported" 'before the budget tests reported' "$body"
+
+echo "== build failure beside a budget failure"
+cat >"$tmp/mixed.json" <<'EOF'
+{"Action":"fail","Package":"example/persistence","Test":"TestSlow/stays_within_the_deadline"}
+{"Action":"fail","Package":"example/webapp","FailedBuild":"Build failed"}
+EOF
+body=$("$REPORT" failure "$tmp/mixed.json" "$SHA" "$RUN")
+expect_contains "a mixed run still lists the budget failure" 'TestSlow/stays_within_the_deadline' "$body"
+expect_contains "a mixed run also names the package that did not build" 'failed to build or start' "$body"
+expect_contains "a mixed run names the broken package" '`example/webapp`' "$body"
+
+printf 'not json\n{"Action":"fail","Test":"TestX"}\n' >"$tmp/junk.json"
+body=$("$REPORT" failure "$tmp/junk.json" "$SHA" "$RUN")
+expect_contains "a junk line does not hide a real failure" 'TestX' "$body"
+
+echo "== recovery"
+body=$("$REPORT" success "$SHA" "$RUN")
+expect_contains "recovery names the commit" "$SHA" "$body"
+expect_contains "recovery links the run" "$RUN" "$body"
+expect_contains "recovery says the run passed" 'passed' "$body"
+
+if [[ "$failures" -ne 0 ]]; then
+  echo "$failures check(s) failed"
+  exit 1
+fi
+echo "all budget report checks passed"
