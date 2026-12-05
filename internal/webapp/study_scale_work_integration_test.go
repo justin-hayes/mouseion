@@ -20,7 +20,7 @@ import (
 // full candidate scan measured twenty times or more each bounded call.
 func TestStudyBatchWorkOnTheScaleLibrary(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarness(t)
+	s := newScaleWorkStudyHarness(t)
 	s.preparedTwelve()
 	s.inflateLibrary(studyScaleIdentities)
 	s.clock.Set(berlinTime(t, 25, 9, 0))
@@ -51,7 +51,7 @@ func TestStudyBatchWorkOnTheScaleLibrary(t *testing.T) {
 // budget each, about three times the measured value recorded beside it.
 func TestStudyFluencyWorkOnTheScaleLibrary(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarness(t)
+	s := newScaleWorkStudyHarness(t)
 	s.matureHaus()
 	s.openFluency()
 	s.inflateLibrary(studyScaleIdentities)
