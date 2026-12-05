@@ -11,6 +11,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/deploysecret"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/justin-hayes/mouseion/internal/webapp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -78,6 +79,113 @@ func TestFixtureSecretPrefersTheEnvironmentAndOtherwisePassesValidation(t *testi
 	require.NoError(t, deploysecret.ValidateSecret(fixtureSecret()))
 	t.Setenv("MOUSEION_SECRET", "deployment-secret-0123456789abcdefgh")
 	assert.Equal(t, "deployment-secret-0123456789abcdefgh", fixtureSecret())
+}
+
+func TestActivityReferenceIsMiddayBerlinOnTheStartDay(t *testing.T) {
+	berlin := domain.StudyLocation()
+	for _, tt := range []struct {
+		name  string
+		start time.Time
+	}{
+		{"just after midnight", time.Date(2026, time.December, 5, 0, 30, 0, 0, berlin)},
+		{"late evening", time.Date(2026, time.December, 5, 23, 45, 0, 0, berlin)},
+		{"a UTC instant that is the next day in Berlin", time.Date(2026, time.December, 4, 23, 30, 0, 0, time.UTC)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, time.Date(2026, time.December, 5, 12, 0, 0, 0, berlin), activityReference(tt.start))
+		})
+	}
+}
+
+func TestActivityRequestMarksItsContext(t *testing.T) {
+	marked := false
+	h := activityRequest(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		marked = isActivityRequest(r.Context())
+	}))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/activity", nil))
+	assert.True(t, marked)
+}
+
+func TestActivityStoreAdaptersRebaseOnlyActivityReads(t *testing.T) {
+	reference := time.Date(2026, time.December, 5, 0, 5, 0, 0, domain.StudyLocation())
+	activityNow := activityReference(reference)
+	shift := activityNow.Sub(reference)
+	store := fixtures.NewStoreAt(reference)
+	jobs := activityJobs{JobsStore: store, shift: shift}
+	books := activityReading{ReadingStore: store, shift: shift}
+	activityCtx := context.WithValue(t.Context(), activityRequestKey{}, true)
+
+	created := func(ctx context.Context) time.Time {
+		t.Helper()
+		rows, err := jobs.ListBookPreparationJobs(ctx, fixtures.OwnerID)
+		require.NoError(t, err)
+		for _, row := range rows {
+			if row.JobID == 59 {
+				return row.CreatedAt
+			}
+		}
+		require.FailNow(t, "the running fixture job is missing")
+		return time.Time{}
+	}
+	assert.Equal(t, reference.Add(-12*time.Minute), created(t.Context()), "other pages keep the real reference")
+	assert.Equal(t, activityNow.Add(-12*time.Minute), created(activityCtx), "Activity reads the pinned reference")
+
+	runSince := func(ctx context.Context) time.Time {
+		t.Helper()
+		list, err := books.ListMyBooksWithEvidence(ctx, fixtures.OwnerID)
+		require.NoError(t, err)
+		for _, book := range list {
+			if book.Book.ID == "fixture-running" {
+				require.NotNil(t, book.Acquired)
+				return book.Acquired.Signals.RunSince
+			}
+		}
+		require.FailNow(t, "the running fixture Book is missing")
+		return time.Time{}
+	}
+	assert.Equal(t, reference.Add(-12*time.Minute), runSince(t.Context()), "other pages keep the real reference")
+	assert.Equal(t, activityNow.Add(-12*time.Minute), runSince(activityCtx), "Activity reads the pinned reference")
+}
+
+func TestActivityStoreAdaptersKeepZeroMomentsZero(t *testing.T) {
+	shift := 4 * time.Hour
+	assert.True(t, shiftActivity(time.Time{}, shift).IsZero())
+	assert.Equal(t, time.Date(2026, time.December, 5, 0, 5, 0, 0, time.UTC).Add(shift), shiftActivity(time.Date(2026, time.December, 5, 0, 5, 0, 0, time.UTC), shift))
+}
+
+// readingStub serves one fixed Book list and leaves the rest of the interface
+// to the embedded nil value, which the adapter never calls.
+type readingStub struct {
+	webapp.ReadingStore
+	books []domain.MyBook
+}
+
+func (s readingStub) ListMyBooksWithEvidence(context.Context, string) ([]domain.MyBook, error) {
+	return s.books, nil
+}
+
+func TestActivityStoreAdaptersShiftAcquisitionAndListPreparing(t *testing.T) {
+	reference := time.Date(2026, time.December, 5, 0, 5, 0, 0, domain.StudyLocation())
+	shift := 4 * time.Hour
+	activityCtx := context.WithValue(t.Context(), activityRequestKey{}, true)
+
+	acquisition := domain.EPUBAcquisitionStatus{Since: reference.Add(-time.Hour)}
+	reading := activityReading{
+		ReadingStore: readingStub{books: []domain.MyBook{{
+			Book:            domain.Book{ID: "fixture-acquiring"},
+			EPUBAcquisition: &acquisition,
+		}}},
+		shift: shift,
+	}
+	books, err := reading.ListMyBooksWithEvidence(activityCtx, fixtures.OwnerID)
+	require.NoError(t, err)
+	require.NotNil(t, books[0].EPUBAcquisition)
+	assert.Equal(t, acquisition.Since.Add(shift), books[0].EPUBAcquisition.Since)
+
+	jobs := activityJobs{JobsStore: fixtures.NewStoreAt(reference), shift: shift}
+	preparing, err := jobs.BooksInPreparation(activityCtx, fixtures.OwnerID)
+	require.NoError(t, err)
+	assert.Contains(t, preparing, "fixture-running")
 }
 
 func TestSeedDueReviewsIfRequested(t *testing.T) {
