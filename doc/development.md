@@ -177,7 +177,9 @@ build tag is not analysed.
   race detector, which would distort the measurements. It derives the packages
   and the `-run` pattern from the files carrying the `budget` build constraint,
   so only the budget tests run, and a new budget test cannot be left out. CI
-  runs it on Go changes.
+  runs it on Go changes as an advisory step: shared runners vary elapsed time
+  too much for a budget to separate a regression from noise, so a failure
+  leaves a warning on the run summary instead of failing the job.
 - **Parallel tests** — every top-level test in a `_integration_test.go` file
   and in any `internal/webapp` test file calls `t.Parallel()`; its subtests may
   still walk one shared harness in order. The `paralleltest` linter enforces the
