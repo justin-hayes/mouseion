@@ -27,7 +27,7 @@
 -- Idempotency and retry: golang-migrate records the version, so the migration
 -- runs once. It runs as one transaction; a failure leaves the schema unchanged
 -- apart from golang-migrate's dirty version. Fix the reported cause and
--- `migrate force 130` (the migration before 131), then migrate up again.
+-- `migrate force 131` (the migration before 132), then migrate up again.
 --
 -- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
 -- down migration is a development convenience, not a supported production
