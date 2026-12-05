@@ -346,7 +346,7 @@ snapshot, no Reserved or Known vocabulary and no Prepared deck.
 
 ```mermaid
 flowchart TD
-    corpus[Corpus<br/>analysed Books in Reading] --> order[Order new words<br/>Boosts first,<br/>then frequency]
+    corpus[Corpus<br/>analysed Books in Reading] --> order[Order new words<br/>reading-driven tiers,<br/>then frequency]
     order --> batch[New-word batch<br/>taken or declined on Today]
     batch --> plan[study_plan_preparation]
     plan --> mat[study_prepare_material<br/>one word at a time]
@@ -362,8 +362,8 @@ flowchart TD
 
 - **The Corpus** is the analysed Books in Reading in the study language. Study
   material and Fluency contexts draw on all of it, Read Books included. New
-  words come first from any active Boost, then by the reading-driven tiers, then
-  by frequency across the Corpus
+  words come first by the reading-driven tiers, then by frequency across the
+  Corpus
   ([ADR 0156](doc/adr/0156-reading-driven-new-words.md)). The order is computed
   from current evidence each time.
 - **Study languages** each have a Study status and a Study priority; the Study
@@ -506,8 +506,8 @@ Notes on naming and grouping:
   and Encounters are derived from these tables and are not stored.
 - **Study** is `study_material` (with `refresh_of_id` for an in-flight
   refresh), `study_progress`, `study_review_log`, `study_already_known_event`,
-  `study_batch_ledger`, `study_report`, `study_discard`, `study_boost` with
-  `study_boost_item`, `study_language_setting`, and the Fluency tables
+  `study_batch_ledger`, `study_report`, `study_discard`,
+  `study_language_setting`, and the Fluency tables
   `study_fluency_context`, `study_fluency_response` and `study_fluency_scan`.
 - **Projections** rebuilt by jobs are `vocabulary_browse_counts`,
   `idiom_candidate_counts` and `construction_occurrences`, each with its

@@ -106,32 +106,14 @@ func TestWorkIdiomWaitsWhenOnlyUnreadSentencesAreUsable(t *testing.T) {
 	assert.Empty(t, enricher.idiomCards, "no provider is asked")
 }
 
-func TestWorkIdiomPrefersTheBoostBooksSentence(t *testing.T) {
-	// The Corpus's earlier sentence would win a tie; the Boost's Book wins instead.
-	store := &fakeStore{boostBook: readingBook, idiomSentences: []persistence.StudyIdiomSentence{idiomSentence(otherBook, 1, "mit"), idiomSentence(readingBook, 2, "mit")}}
+// With no Book preferred, an Idiom's sentence follows the quality ranking
+// alone; an earlier source position breaks a tie, whichever Book it is in.
+func TestWorkIdiomFollowsTheRankingWithNoBookPreferred(t *testing.T) {
+	store := &fakeStore{idiomSentences: []persistence.StudyIdiomSentence{idiomSentence(otherBook, 1, "mit"), idiomSentence(readingBook, 2, "mit")}}
 	require.NoError(t, work(newIdiomWorker(store, &fakeEnricher{idiom: confirmedIdiom()})))
 	require.NotNil(t, store.ready)
-	assert.Equal(t, readingBook, store.ready.BookID)
-	assert.Equal(t, int64(2), store.ready.SentenceOrdinal)
-}
-
-func TestWorkIdiomReadsTheBoostBooksSentencesBeforeTheBoundOnSentencesRead(t *testing.T) {
-	var sentences []persistence.StudyIdiomSentence
-	for ordinal := int64(1); ordinal <= 2*maxIdiomChoices; ordinal++ {
-		sentences = append(sentences, idiomSentence(otherBook, ordinal, "mit"))
-	}
-	sentences = append(sentences, idiomSentence(readingBook, 500, "mit"))
-	store := &fakeStore{boostBook: readingBook, idiomSentences: sentences}
-	require.NoError(t, work(newIdiomWorker(store, &fakeEnricher{idiom: confirmedIdiom()})))
-	require.NotNil(t, store.ready)
-	assert.Equal(t, readingBook, store.ready.BookID, "a Boost Book sentence far down the list is still read")
-}
-
-func TestWorkIdiomFallsBackToTheCorpusWhenTheBoostBookHasNoUsableSentence(t *testing.T) {
-	store := &fakeStore{boostBook: readingBook, idiomSentences: []persistence.StudyIdiomSentence{idiomSentence(readingBook, 1, "auf"), idiomSentence(otherBook, 2, "mit")}}
-	require.NoError(t, work(newIdiomWorker(store, &fakeEnricher{idiom: confirmedIdiom()})))
-	require.NotNil(t, store.ready)
-	assert.Equal(t, otherBook, store.ready.BookID)
+	assert.Equal(t, otherBook, store.ready.BookID, "no Book is preferred: the earlier sentence wins a tie")
+	assert.Equal(t, int64(1), store.ready.SentenceOrdinal)
 }
 
 func TestWorkIdiomSkipsRetiredSentencesAndSentencesTheMatcherRejects(t *testing.T) {

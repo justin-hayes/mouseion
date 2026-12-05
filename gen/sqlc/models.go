@@ -1013,27 +1013,6 @@ type StudyBatchLedger struct {
 	BatchesOffered  int
 }
 
-type StudyBoost struct {
-	ID        string
-	OwnerID   string
-	Language  string
-	BookID    string
-	CreatedAt time.Time
-	EndedAt   pgtype.Timestamptz
-	EndReason pgtype.Text
-}
-
-type StudyBoostItem struct {
-	OwnerID              string
-	BoostID              string
-	Rank                 int
-	ItemKind             string
-	Language             string
-	CanonicalLemma       string
-	Upos                 string
-	LexicalDiscriminator string
-}
-
 type StudyDiscard struct {
 	ID                   string
 	OwnerID              string

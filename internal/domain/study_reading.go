@@ -17,14 +17,11 @@ const UpcomingHorizon = 15000
 // Lookup counts, with no time window; an unresolved one counts nothing.
 const LookupMinCount = 2
 
-// StudyTier is where the New-word stream placed an item (spec #3261). Boosts
-// lead until Spec B retires them; the reading tiers follow in order, and tier 5
-// is today's frequency order.
+// StudyTier is where the New-word stream placed an item (spec #3261). The
+// reading tiers lead in order, and tier 5 is today's frequency order.
 type StudyTier int
 
 const (
-	// StudyTierBoost is an item an active Boost placed.
-	StudyTierBoost StudyTier = 0
 	// StudyTierUpcomingLookedUp is tier 1: upcoming in the Current reading and
 	// looked up at least once in any Book of the language.
 	StudyTierUpcomingLookedUp StudyTier = 1
@@ -50,8 +47,8 @@ type StudyPlacement struct {
 	// LookupCount is the item's resolved Lookup count that placed it in tier 1
 	// or tier 4.
 	LookupCount int
-	// BookID is the Book whose upcoming text placed it; empty for a Boost, a
-	// Lookup or a frequency placement.
+	// BookID is the Book whose upcoming text placed it; empty for a Lookup or
+	// a frequency placement.
 	BookID string
 	// BookLastRead is the tier Book's Last read, nil when it has none or for
 	// a placement that names no Book.
@@ -130,9 +127,8 @@ type StudyReadingSignals struct {
 // tier 2 when it comes up at least UpcomingMinCount times there, tier 3 when it
 // does in another Started Book of the language, then tier 4 when it was looked up
 // at least LookupMinCount times in the language, otherwise today's frequency
-// tier. A word in an earlier tier stays there. A Boost and tier 5 placement both
-// show no New-word reason; the caller tells a Boost's place from the stream's
-// Boost list.
+// tier. A word in an earlier tier stays there. A tier 5 placement shows no
+// New-word reason.
 func StudyPlacementOf(item StudyItem, signals StudyReadingSignals) StudyPlacement {
 	if item.IsIdiom() {
 		return StudyPlacement{Tier: StudyTierFrequency}
@@ -205,7 +201,6 @@ func upcomingBookBefore(book StudyBookUpcoming, count int, best StudyPlacement) 
 // StudyOrder is the ordered stream with where each item was placed.
 type StudyOrder struct {
 	Candidates []StudyCandidate
-	// Placements is each candidate's placement by item. A candidate an active
-	// Boost placed is StudyTierBoost.
+	// Placements is each candidate's placement by item.
 	Placements map[StudyItem]StudyPlacement
 }

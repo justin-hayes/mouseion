@@ -30,7 +30,7 @@ func (s *PostgresStore) StudyLanguageStatuses(ctx context.Context, owner string)
 }
 
 // SetStudyLanguageStatus records the language's Study status. It changes
-// nothing else: no progress, batch, Boost or material.
+// nothing else: no progress, batch or material.
 func (s *PostgresStore) SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
 	if _, ok := domain.ParseStudyStatus(string(status)); !ok {
 		return fmt.Errorf("set Study status: unknown status %q", status)

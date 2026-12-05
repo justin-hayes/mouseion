@@ -115,7 +115,7 @@ func TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, candidates)
 	started = time.Now()
-	order := domain.OrderStudyStream(candidates, nil, signals)
+	order := domain.OrderStudyStream(candidates, signals)
 	orderElapsed := time.Since(started)
 	require.Len(t, order.Candidates, len(candidates))
 	t.Logf("OrderStudyStream over %d candidates took %s", len(candidates), orderElapsed)

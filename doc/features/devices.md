@@ -484,7 +484,7 @@ are those of its linked digests, so linking brings them onto the Book and
 unlinking takes them off without moving data, and linking again brings them
 back. They are kept indefinitely: unlinking, removing a Book from Reading and
 revoking a Device keep them. Read spans are a signal only: they never change
-Boosts, coverage, the Current reading, Reading position, Reading time, Study
+coverage, the Current reading, Reading position, Reading time, Study
 progress, scheduling or grading. Their Encounters may choose the sentence that
 introduces a new word, because the learner has already met it (ADR 0156).
 
@@ -553,7 +553,7 @@ digest: unlinking a Document removes its Encounters from the Book and linking it
 again brings them back. Only pieces placed against the Book's current analysis
 run count, so the counts follow an analysis update. Encounters may choose the
 sentence that introduces a new word, the most recent Encounter first, and they
-never change the order, Boosts, coverage, Study progress, scheduling or grading,
+never change the order, coverage, Study progress, scheduling or grading,
 and they are never evidence that a word is known (ADR 0156). The Book detail word list shows
 "met N×" beside "looked up N×" for a word the learner met in that Book; the mark
 is Book-scoped, absent when the count is 0, and display only. Once a Study card's
@@ -672,7 +672,7 @@ rules, live reports first and the backfill reports after them oldest status date
 first. A report for a Book outside Reading is kept and changes nothing.
 
 Unlinking a Document, removing a Book from Reading and revoking a Device never
-withdraw a completion. Finishing this way changes no vocabulary, Study, Boost or
+withdraw a completion. Finishing this way changes no vocabulary, Study or
 coverage. Reading history shows the completion as
 `<date> · Finished on <Device>`.
 
