@@ -1056,7 +1056,7 @@
     min-width: 0;
     flex: 1 1 auto;
     flex-wrap: wrap;
-    gap: var(--mouseion-space-2);
+    gap: var(--mouseion-space-1);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -1077,7 +1077,7 @@
     flex: 0 0 auto;
     gap: 0.625rem;
     min-height: 44px;
-    padding: var(--mouseion-space-2) var(--mouseion-space-2);
+    padding: var(--mouseion-space-2) var(--mouseion-space-1);
     color: var(--ink);
     text-decoration: none;
   }
@@ -1125,10 +1125,10 @@
   .site-nav__count {
     box-sizing: border-box;
     min-width: 1.5em;
-    margin-inline-start: var(--mouseion-space-2);
+    margin-inline-start: var(--mouseion-space-1);
     border: 1px solid currentColor;
     border-radius: var(--radius-pill);
-    padding-inline: var(--mouseion-space-2);
+    padding-inline: var(--mouseion-space-1);
     color: var(--muted);
     font-size: var(--mouseion-font-size-metadata);
     font-weight: 600;
@@ -1466,7 +1466,7 @@
   article.narrow {
     margin-top: clamp(var(--mouseion-space-5), 8vh, var(--mouseion-space-8));
     border: 1px solid var(--line);
-    border-top: var(--mouseion-space-2) solid var(--ink-blue);
+    border-top: var(--mouseion-space-1) solid var(--ink-blue);
     padding: clamp(var(--mouseion-space-5), 5vw, var(--mouseion-space-7));
     background: var(--surface);
     box-shadow: none;
@@ -1542,7 +1542,7 @@
   }
   article[role="note"] {
     border: 0;
-    border-left: var(--mouseion-space-2) solid var(--in-study-text);
+    border-left: var(--mouseion-space-1) solid var(--in-study-text);
     border-radius: 0;
     background: var(--fill);
     box-shadow: none;
@@ -1651,13 +1651,13 @@
     margin-bottom: 0;
   }
   .feedback--success {
-    border-left: var(--mouseion-space-2) solid var(--mature);
+    border-left: var(--mouseion-space-1) solid var(--mature);
   }
   .feedback--warning {
-    border-left: var(--mouseion-space-2) solid var(--in-study-text);
+    border-left: var(--mouseion-space-1) solid var(--in-study-text);
   }
   .feedback--error {
-    border-left: var(--mouseion-space-2) solid var(--danger);
+    border-left: var(--mouseion-space-1) solid var(--danger);
   }
   .empty-state {
     display: flex;
@@ -1726,7 +1726,7 @@
     min-width: 0;
   }
   .settings-language-item h3 {
-    margin-bottom: var(--mouseion-space-2);
+    margin-bottom: var(--mouseion-space-1);
   }
   .settings-language-item .page-heading {
     margin-bottom: var(--mouseion-space-2);
@@ -1808,7 +1808,7 @@
     background: var(--surface);
   }
   .async-status__title {
-    margin-bottom: var(--mouseion-space-2);
+    margin-bottom: var(--mouseion-space-1);
   }
   .async-status progress {
     margin-bottom: var(--mouseion-space-3);
@@ -1823,7 +1823,7 @@
     padding-bottom: var(--mouseion-space-5);
   }
   .page-heading h1 {
-    margin-bottom: var(--mouseion-space-2);
+    margin-bottom: var(--mouseion-space-1);
   }
   .library-masthead {
     display: flex;
@@ -1895,7 +1895,7 @@
     align-items: center;
   }
   .library-filters {
-    gap: var(--mouseion-space-2);
+    gap: var(--mouseion-space-1);
     margin: 0;
   }
   .library-filters a {
@@ -1952,7 +1952,7 @@
     overflow-wrap: anywhere;
   }
   #library-books-heading, #acquired-books-heading {
-    margin-bottom: var(--mouseion-space-2);
+    margin-bottom: var(--mouseion-space-1);
     font-size: 1.05rem;
     font-weight: 650;
   }
@@ -2012,7 +2012,7 @@
     height: 100%;
     place-content: center;
     padding: var(--mouseion-space-3);
-    gap: var(--mouseion-space-2);
+    gap: var(--mouseion-space-1);
     border: 1px solid var(--ink);
     @supports (color: color-mix(in lab, red, red)) {
       border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
@@ -2078,7 +2078,7 @@
     line-clamp: 1;
   }
   .reading-chooser-entry__cover .book-cover-media__placeholder {
-    padding: var(--mouseion-space-2);
+    padding: var(--mouseion-space-1);
     gap: 0;
   }
   .reading-chooser-entry__cover .title-plate__title {
@@ -2140,7 +2140,7 @@
     align-items: center;
     gap: var(--mouseion-space-2);
     border-radius: var(--mouseion-radius);
-    padding: var(--mouseion-space-2) var(--mouseion-space-3);
+    padding: var(--mouseion-space-1) var(--mouseion-space-3);
     white-space: nowrap;
     background: var(--fill);
   }
@@ -2179,7 +2179,7 @@
   }
   .book-actions article {
     border: 1px solid var(--line);
-    border-top: var(--mouseion-space-2) solid var(--ink-blue);
+    border-top: var(--mouseion-space-1) solid var(--ink-blue);
     background: var(--surface);
     box-shadow: none;
   }

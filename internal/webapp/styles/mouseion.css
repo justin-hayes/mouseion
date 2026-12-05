@@ -431,7 +431,7 @@ textarea {
   min-width: 0;
   flex: 1 1 auto;
   flex-wrap: wrap;
-  gap: var(--mouseion-space-2);
+  gap: var(--mouseion-space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -455,7 +455,7 @@ textarea {
   flex: 0 0 auto;
   gap: 0.625rem;
   min-height: 44px;
-  padding: var(--mouseion-space-2) var(--mouseion-space-2);
+  padding: var(--mouseion-space-2) var(--mouseion-space-1);
   color: var(--ink);
   text-decoration: none;
 }
@@ -512,10 +512,10 @@ textarea {
 .site-nav__count {
   box-sizing: border-box;
   min-width: 1.5em;
-  margin-inline-start: var(--mouseion-space-2);
+  margin-inline-start: var(--mouseion-space-1);
   border: 1px solid currentColor;
   border-radius: var(--radius-pill);
-  padding-inline: var(--mouseion-space-2);
+  padding-inline: var(--mouseion-space-1);
   color: var(--muted);
   font-size: var(--mouseion-font-size-metadata);
   font-weight: 600;
@@ -916,7 +916,7 @@ textarea {
 article.narrow {
   margin-top: clamp(var(--mouseion-space-5), 8vh, var(--mouseion-space-8));
   border: 1px solid var(--line);
-  border-top: var(--mouseion-space-2) solid var(--ink-blue);
+  border-top: var(--mouseion-space-1) solid var(--ink-blue);
   padding: clamp(var(--mouseion-space-5), 5vw, var(--mouseion-space-7));
   background: var(--surface);
   box-shadow: none;
@@ -1014,7 +1014,7 @@ article.narrow {
 
 article[role="note"] {
   border: 0;
-  border-left: var(--mouseion-space-2) solid var(--in-study-text);
+  border-left: var(--mouseion-space-1) solid var(--in-study-text);
   border-radius: 0;
   background: var(--fill);
   box-shadow: none;
@@ -1147,15 +1147,15 @@ progress {
 }
 
 .feedback--success {
-  border-left: var(--mouseion-space-2) solid var(--mature);
+  border-left: var(--mouseion-space-1) solid var(--mature);
 }
 
 .feedback--warning {
-  border-left: var(--mouseion-space-2) solid var(--in-study-text);
+  border-left: var(--mouseion-space-1) solid var(--in-study-text);
 }
 
 .feedback--error {
-  border-left: var(--mouseion-space-2) solid var(--danger);
+  border-left: var(--mouseion-space-1) solid var(--danger);
 }
 
 /* Empty state: a dashed outline, a small line icon, one sentence, one action. */
@@ -1242,7 +1242,7 @@ progress {
 }
 
 .settings-language-item h3 {
-  margin-bottom: var(--mouseion-space-2);
+  margin-bottom: var(--mouseion-space-1);
 }
 
 .settings-language-item .page-heading {
@@ -1341,7 +1341,7 @@ progress {
 }
 
 .async-status__title {
-  margin-bottom: var(--mouseion-space-2);
+  margin-bottom: var(--mouseion-space-1);
 }
 
 .async-status progress {
@@ -1359,7 +1359,7 @@ progress {
 }
 
 .page-heading h1 {
-  margin-bottom: var(--mouseion-space-2);
+  margin-bottom: var(--mouseion-space-1);
 }
 
 .library-masthead {
@@ -1447,7 +1447,7 @@ progress {
 /* Filters are tabs over one list: the current bucket is inked in, the others
    stay plain text with their counts in pencil. */
 .library-filters {
-  gap: var(--mouseion-space-2);
+  gap: var(--mouseion-space-1);
   margin: 0;
 }
 
@@ -1516,7 +1516,7 @@ body.reading-list-shell .library-filters a[aria-current="page"] {
 
 #library-books-heading,
 #acquired-books-heading {
-  margin-bottom: var(--mouseion-space-2);
+  margin-bottom: var(--mouseion-space-1);
   font-size: 1.05rem;
   font-weight: 650;
 }
@@ -1591,7 +1591,7 @@ body.reading-list-shell .library-filters a[aria-current="page"] {
   height: 100%;
   place-content: center;
   padding: var(--mouseion-space-3);
-  gap: var(--mouseion-space-2);
+  gap: var(--mouseion-space-1);
   border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
   border-radius: inherit;
   color: color-mix(in srgb, var(--ink) 60%, transparent);
@@ -1666,7 +1666,7 @@ body.reading-list-shell .library-filters a[aria-current="page"] {
 /* The Reading chooser's thumbnail is small: shrink the plate text and clamp
  * it to whole lines so a long Classical title is shortened, never cut mid-line. */
 .reading-chooser-entry__cover .book-cover-media__placeholder {
-  padding: var(--mouseion-space-2);
+  padding: var(--mouseion-space-1);
   gap: 0;
 }
 
@@ -1743,7 +1743,7 @@ body.reading-list-shell .library-filters a[aria-current="page"] {
   align-items: center;
   gap: var(--mouseion-space-2);
   border-radius: var(--mouseion-radius);
-  padding: var(--mouseion-space-2) var(--mouseion-space-3);
+  padding: var(--mouseion-space-1) var(--mouseion-space-3);
   white-space: nowrap;
   background: var(--fill);
 }
@@ -1796,7 +1796,7 @@ body.reading-list-shell .library-filters a[aria-current="page"] {
 
 .book-actions article {
   border: 1px solid var(--line);
-  border-top: var(--mouseion-space-2) solid var(--ink-blue);
+  border-top: var(--mouseion-space-1) solid var(--ink-blue);
   background: var(--surface);
   box-shadow: none;
 }
