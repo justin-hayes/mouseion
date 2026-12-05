@@ -169,7 +169,7 @@ MOUSEION_LLM_IDIOM_REASONING_EFFORT=medium \
 go run ./cmd/glossreview -review idiom -language it -book <Book-ID>
 ```
 
-The Book must be active in My Books and its Idiom candidate counts must be ready
+The Book must be active in Reading and its Idiom candidate counts must be ready
 at the current idiom index version (the builder version, the dictionary index
 version and a digest of its idiom entries). If they are not, the command stops
 and says so; wait for the rebuild rather than counting on the fly. The sample

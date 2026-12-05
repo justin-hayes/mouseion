@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +12,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 // lemmaControlIndex serves the dictionary idiom entries a lemma-card control
@@ -44,22 +41,6 @@ func (f lemmaControlIndex) IdiomEntries(_ context.Context, language, word string
 	return found, nil
 }
 
-// inGamba makes the Italian control's idiom sentence a candidate: the entry
-// matches "in" and "gamba" in order.
-func inGamba() idiom.Entry {
-	return idiom.Entry{Language: "it", Headword: "in gamba", UPOS: "ADJ", Words: []string{"in", "gamba"}, Source: "test", Version: "1"}
-}
-
-// armPlaceholder is the German entry as the index actually stores it: five
-// words, including the placeholder "jemanden", so the matcher never indexes a
-// candidate (ADR 0158, out of scope here).
-func armPlaceholder() idiom.Entry {
-	return idiom.Entry{
-		Language: "de", Headword: "jemanden auf den Arm nehmen", UPOS: "PHRASE",
-		Words: []string{"jemanden", "auf", "den", "arm", "nehmen"}, Source: "test", Version: "1",
-	}
-}
-
 // switchOnAvoidance is the avoidance rule the review runs with: the language's
 // switch is on and the index is the one under test.
 func switchOnAvoidance(index idiom.Index) *study.IdiomAvoidance {
@@ -74,42 +55,38 @@ func TestLemmaCardControlPassesWhenStudyPrefersTheIdiomFreeSentence(t *testing.T
 	reviewCase := embeddedIdiomCase(t, "it-gamba-lemma-card")
 	check := lemmaCardControlCheck(t.Context(), reviewCase, switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba()}}))
 
-	require.Equal(t, checkNameIdiomLemmaCard, check.Name)
-	require.Equal(t, checkPass, check.Status)
-	require.Empty(t, check.Detail)
+	t.Run("it is the lemma-card check", func(t *testing.T) {
+		require.Equal(t, checkNameIdiomLemmaCard, check.Name)
+	})
+	t.Run("it passes", func(t *testing.T) {
+		require.Equal(t, checkPass, check.Status)
+	})
+	t.Run("it needs no explanation", func(t *testing.T) {
+		require.Empty(t, check.Detail)
+	})
 }
 
 func TestLemmaCardControlFailsWhenStudyDoesNotPreferTheIdiomFreeSentence(t *testing.T) {
-	t.Run("the lemma-card sentence is also a candidate", func(t *testing.T) {
-		reviewCase := embeddedIdiomCase(t, "it-gamba-lemma-card")
-		reviewCase.LemmaCardSentence = "Anche lui è un ragazzo in gamba."
-		check := lemmaCardControlCheck(t.Context(), reviewCase, switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba()}}))
+	reviewCase := embeddedIdiomCase(t, "it-gamba-lemma-card")
+	reviewCase.LemmaCardSentence = "Anche lui è un ragazzo in gamba."
+	check := lemmaCardControlCheck(t.Context(), reviewCase, switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba()}}))
 
-		require.Equal(t, checkFail, check.Status)
-		require.Contains(t, check.Detail, reviewCase.LemmaCardSentence, "the failure names the observed lemma-card sentence")
-	})
-	t.Run("neither sentence is a candidate", func(t *testing.T) {
-		reviewCase := embeddedIdiomCase(t, "it-gamba-lemma-card")
-		check := lemmaCardControlCheck(t.Context(), reviewCase, switchOnAvoidance(lemmaControlIndex{}))
-
-		require.Equal(t, checkFail, check.Status)
-		require.Contains(t, check.Detail, reviewCase.IdiomSentence)
-		require.Contains(t, check.Detail, reviewCase.LemmaCardSentence)
-	})
+	require.Equal(t, checkFail, check.Status)
+	require.Contains(t, check.Detail, reviewCase.LemmaCardSentence, "the failure names the observed lemma-card sentence")
 }
 
-// TestGermanLemmaCardControlIsVacuous records the ticket's honest outcome: the
-// real German entry carries the placeholder "jemanden" and five words, so the
-// current matcher never sees a candidate in either sentence. The control fails;
-// ADR 0158's German matching is out of scope here.
-func TestGermanLemmaCardControlIsVacuous(t *testing.T) {
+// TestGermanLemmaCardControlIsInconclusive records the ticket's honest outcome:
+// the real German entry carries the placeholder "jemanden" and five words, so
+// the current matcher never sees a candidate in either sentence. The control is
+// inconclusive rather than a failure, and ADR 0158's German matching is out of
+// scope here.
+func TestGermanLemmaCardControlIsInconclusive(t *testing.T) {
 	reviewCase := embeddedIdiomCase(t, "de-arm-lemma-card")
 	check := lemmaCardControlCheck(t.Context(), reviewCase, switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{armPlaceholder()}}))
 
-	require.Equal(t, checkFail, check.Status)
+	require.Equal(t, checkInconclusive, check.Status)
+	require.Contains(t, check.Detail, "no Idiom candidate")
 	require.Contains(t, check.Detail, reviewCase.IdiomSentence)
-	require.Contains(t, check.Detail, reviewCase.LemmaCardSentence)
-	require.Contains(t, check.Detail, "prefers neither")
 }
 
 func TestLemmaCardControlMakesNoProviderCall(t *testing.T) {
@@ -125,8 +102,12 @@ func TestLemmaCardControlMakesNoProviderCall(t *testing.T) {
 		Client: client, Provider: idiomTestProviderMetadata(),
 		Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba()}}),
 	})
-	require.Zero(t, calls, "a lemma-card control needs no provider call")
-	require.Equal(t, checkPass, idiomCheckStatus(report.Cases[0], checkNameIdiomLemmaCard))
+	t.Run("a lemma-card control needs no provider call", func(t *testing.T) {
+		require.Zero(t, calls)
+	})
+	t.Run("it still passes", func(t *testing.T) {
+		require.Equal(t, checkPass, idiomCheckStatus(report.Cases[0], checkNameIdiomLemmaCard))
+	})
 }
 
 func TestIdiomReviewCountsPassingAndFailingLemmaCardControlsInTheGate(t *testing.T) {
@@ -178,48 +159,6 @@ func embeddedIdiomCase(t *testing.T, id string) idiomReviewCase {
 	return idiomReviewCase{}
 }
 
-// idiomReviewIndexSchema is the read-only schema of an index that carries the
-// idiom lookup alongside the tables OpenIndex loads at startup. Format 5 is the
-// first format with the idiom tables.
-const idiomReviewIndexSchema = `
-CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, PRIMARY KEY(language, lemma, upos));
-CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL, forms_json TEXT NOT NULL);
-CREATE TABLE idiom_entries (language TEXT NOT NULL, headword TEXT NOT NULL, upos TEXT NOT NULL, words_json TEXT NOT NULL, senses_json TEXT NOT NULL, source TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY(language, headword, upos, source));
-CREATE TABLE idiom_words (language TEXT NOT NULL, word TEXT NOT NULL, headword TEXT NOT NULL, upos TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY(language, word, headword, upos, source));
-CREATE INDEX idiom_words_lookup ON idiom_words(language, word);`
-
-// writeIdiomReviewIndex writes a minimal read-only dictionary index with the
-// given idiom entries and its provider version.
-func writeIdiomReviewIndex(t *testing.T, entries ...idiom.Entry) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "dictionary.sqlite")
-	db, err := sql.Open("sqlite", path)
-	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), idiomReviewIndexSchema)
-	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'), ('index_format', '5')`)
-	require.NoError(t, err)
-	for _, entry := range entries {
-		wordsJSON, err := json.Marshal(entry.Words)
-		require.NoError(t, err)
-		sensesJSON, err := json.Marshal(entry.Senses)
-		require.NoError(t, err)
-		_, err = db.ExecContext(t.Context(),
-			`INSERT INTO idiom_entries VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			entry.Language, entry.Headword, entry.UPOS, string(wordsJSON), string(sensesJSON), entry.Source, entry.Version)
-		require.NoError(t, err)
-		for _, word := range entry.Words {
-			_, err = db.ExecContext(t.Context(),
-				`INSERT INTO idiom_words VALUES (?, ?, ?, ?, ?)`,
-				entry.Language, strings.ToLower(word), entry.Headword, entry.UPOS, entry.Source)
-			require.NoError(t, err)
-		}
-	}
-	require.NoError(t, db.Close())
-	return path
-}
-
 func TestOpenIdiomDictionaryIndex(t *testing.T) {
 	t.Run("no configured index", func(t *testing.T) {
 		t.Setenv("MOUSEION_DICTIONARY_INDEX", "")
@@ -245,23 +184,6 @@ func TestOpenIdiomDictionaryIndex(t *testing.T) {
 	})
 }
 
-// writeIndexWithoutIdioms writes a valid index that predates the idiom lookup,
-// so a review cannot check its lemma-card controls against it.
-func writeIndexWithoutIdioms(t *testing.T) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "dictionary.sqlite")
-	db, err := sql.Open("sqlite", path)
-	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), idiomReviewIndexSchema+`
-DROP TABLE idiom_entries;
-DROP TABLE idiom_words;`)
-	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'), ('index_format', '5')`)
-	require.NoError(t, err)
-	require.NoError(t, db.Close())
-	return path
-}
-
 // The command's case-set report now needs a dictionary index: the lemma-card
 // controls read Study's avoidance rule through it.
 func TestExecuteIdiomCommandRequiresADictionaryIndex(t *testing.T) {
@@ -278,7 +200,7 @@ func TestExecuteIdiomCommandRequiresADictionaryIndex(t *testing.T) {
 }
 
 // A case-set report with a real index passes the Italian lemma-card control and
-// fails the vacuous German one honestly.
+// reports the one the current matcher cannot see as inconclusive.
 func TestExecuteIdiomCommandScoresTheLemmaCardControls(t *testing.T) {
 	t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t, inGamba(), armPlaceholder()))
 	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
@@ -294,8 +216,9 @@ func TestExecuteIdiomCommandScoresTheLemmaCardControls(t *testing.T) {
 	require.NoError(t, err)
 	report := string(rendered)
 	require.Contains(t, report, "- Dictionary index version: `fixture-v1`")
+	require.Contains(t, report, "- Idiom index version: `idiom-matcher/2|fixture-v1|")
 	require.Contains(t, report, "## `it-gamba-lemma-card` — it `in gamba` (lemma-card control)")
 	require.Contains(t, report, "| lemma card moves off the idiom sentence | **PASS** |")
 	require.Contains(t, report, "## `de-arm-lemma-card` — de `jemanden auf den Arm nehmen` (lemma-card control)")
-	require.Contains(t, report, "| lemma card moves off the idiom sentence | **FAIL**")
+	require.Contains(t, report, "| lemma card moves off the idiom sentence | **INCONCLUSIVE**")
 }

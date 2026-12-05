@@ -61,6 +61,15 @@ type IdiomCardEnricher interface {
 	EnrichIdiomCard(ctx context.Context, card enrichment.IdiomCard) (enrichment.ContextualMeaning, error)
 }
 
+// AcceptsIdiomMeaning reports whether a provider answer confirms an Idiom: a
+// Gloss that cites at least one dictionary sense, with the sentence translation
+// (ADR 0137 §1). A Gloss given from context alone is not a confirmation, so a
+// caller that judges an answer uses this rather than testing for a non-empty
+// Gloss.
+func AcceptsIdiomMeaning(meaning enrichment.ContextualMeaning) bool {
+	return meaning.Resolved() && strings.TrimSpace(meaning.SentenceTranslation) != "" && len(meaning.CitedSenseIDs) > 0
+}
+
 // IdiomConfirmer chooses an Idiom's best sentence and asks the provider to
 // confirm it, recording nothing. Its Idioms index is used directly: the switch
 // is the caller's concern, so a review can pass switch-on while the Material
@@ -90,6 +99,11 @@ type IdiomConfirmation struct {
 	Meaning              enrichment.ContextualMeaning
 	Outcome              IdiomConfirmationOutcome
 	Reason               string
+	// Failure is the last attempt's provider or validation error where the
+	// outcome discarded it, such as an evidence citation the request's senses
+	// cannot defend. The worker acts on Outcome and Reason; a review reports
+	// Failure so the operator sees why the answer was rejected.
+	Failure string
 
 	// choice is the sentence the provider was asked about, for the worker to
 	// record on confirmation. reading is the evidence an awaiting-read
@@ -152,6 +166,7 @@ func (c *IdiomConfirmer) confirm(ctx context.Context, language, headword string,
 	confirmation := IdiomConfirmation{Headword: headword, Outcome: IdiomUnresolved, Reason: domain.StudyOmissionMeaning}
 	for _, choice := range choices[:min(len(choices), maxIdiomAttempts)] {
 		confirmation.apply(choice)
+		confirmation.Failure = ""
 		meaning, err := c.Enricher.EnrichIdiomCard(ctx, enrichment.IdiomCard{
 			Language: language, Headword: headword, MatchedForms: choice.forms,
 			Sentence: choice.sentence, Senses: boundedIdiomSenses(choice.senses),
@@ -164,9 +179,11 @@ func (c *IdiomConfirmer) confirm(ctx context.Context, language, headword string,
 			return confirmation, err
 		case errors.Is(err, enrichment.ErrInvalidEvidenceCitation):
 			// An answer the evidence cannot defend: the next sentence may fare
-			// better, so it is not recorded as the Idiom's reason.
+			// better, so it is not recorded as the Idiom's reason. The error is
+			// kept so a review can show why the answer was rejected.
 			confirmation.Outcome = IdiomInvalidResponse
 			confirmation.Reason = domain.StudyOmissionMeaning
+			confirmation.Failure = err.Error()
 			continue
 		case errors.Is(err, enrichment.ErrInvalidTranslationResponse):
 			confirmation.Outcome = IdiomInvalidResponse
@@ -178,7 +195,7 @@ func (c *IdiomConfirmer) confirm(ctx context.Context, language, headword string,
 			return confirmation, err
 		}
 		// A confirmed Gloss cites the dictionary sense it rests on (ADR 0137 §1).
-		if meaning.Resolved() && strings.TrimSpace(meaning.SentenceTranslation) != "" && len(meaning.CitedSenseIDs) > 0 {
+		if AcceptsIdiomMeaning(meaning) {
 			confirmation.Outcome = IdiomConfirmed
 			confirmation.Reason = ""
 			return confirmation, nil

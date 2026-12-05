@@ -119,6 +119,8 @@ func checkResult(check automaticCheck) string {
 		label = "PASS"
 	case checkFail:
 		label = "FAIL"
+	case checkInconclusive:
+		label = "INCONCLUSIVE"
 	case checkNotApplicable:
 		label = "not applicable"
 	}

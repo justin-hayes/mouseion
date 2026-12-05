@@ -44,18 +44,37 @@ func TestIdiomConfirmerRecordsNothing(t *testing.T) {
 	confirmer := newIdiomConfirmer(store, enricher, &fakeIdiomIndex{entries: []idiom.Entry{mitDemHaus()}})
 
 	confirmation, err := confirmer.Confirm(t.Context(), "owner", "de", "mit dem haus", "")
+	require.NoError(t, err)
+
+	t.Run("it returns the confirmation with the provider's plain translation and matched forms", func(t *testing.T) {
+		require.Equal(t, IdiomConfirmed, confirmation.Outcome)
+		require.Equal(t, "at home", confirmation.Meaning.Translation, "the provider's plain translation is part of the result")
+		require.Equal(t, "mit dem haus", confirmation.Headword)
+		require.Equal(t, []string{"mit", "dem", "haus"}, confirmation.MatchedForms)
+	})
+	t.Run("it records no Study state", func(t *testing.T) {
+		require.Nil(t, store.ready, "the operation records no ready material")
+		require.Empty(t, store.unpreparable)
+		require.Empty(t, store.evidence)
+		require.Empty(t, store.readingEvidence)
+		require.Empty(t, store.omissionPin)
+	})
+	t.Run("the provider was asked", func(t *testing.T) {
+		require.NotEmpty(t, enricher.idiomCards)
+	})
+}
+
+func TestIdiomConfirmerKeepsTheInvalidCitationError(t *testing.T) {
+	store := &fakeStore{idiomSentences: []persistence.StudyIdiomSentence{idiomSentence(otherBook, 1, "mit")}}
+	enricher := &fakeEnricher{idiomErr: enrichment.ErrInvalidEvidenceCitation}
+	confirmer := newIdiomConfirmer(store, enricher, &fakeIdiomIndex{entries: []idiom.Entry{mitDemHaus()}})
+
+	confirmation, err := confirmer.Confirm(t.Context(), "owner", "de", "mit dem haus", "")
 
 	require.NoError(t, err)
-	assert.Equal(t, IdiomConfirmed, confirmation.Outcome)
-	assert.Equal(t, "at home", confirmation.Meaning.Translation, "the provider's plain translation is part of the result")
-	assert.Equal(t, "mit dem haus", confirmation.Headword)
-	assert.Equal(t, []string{"mit", "dem", "haus"}, confirmation.MatchedForms)
-	assert.Nil(t, store.ready, "the operation records no ready material")
-	assert.Empty(t, store.unpreparable)
-	assert.Empty(t, store.evidence)
-	assert.Empty(t, store.readingEvidence)
-	assert.Empty(t, store.omissionPin)
-	require.NotEmpty(t, enricher.idiomCards, "the provider was asked")
+	require.Equal(t, IdiomInvalidResponse, confirmation.Outcome)
+	require.Equal(t, domain.StudyOmissionMeaning, confirmation.Reason, "the worker still records a meaning omission")
+	require.Contains(t, confirmation.Failure, "invalid evidence citation", "the review can show why the answer was rejected")
 }
 
 func TestIdiomConfirmerDoesNotConsultTheSwitch(t *testing.T) {

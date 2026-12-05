@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -21,30 +20,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
-// idiomSampleIndexSchema is the read-only schema of an index that carries the
-// idiom lookup alongside the tables dictionary.OpenIndex loads.
-const idiomSampleIndexSchema = `
-CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, PRIMARY KEY(language, lemma, upos));
-CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL, forms_json TEXT NOT NULL);
-CREATE TABLE idiom_entries (language TEXT NOT NULL, headword TEXT NOT NULL, upos TEXT NOT NULL, words_json TEXT NOT NULL, senses_json TEXT NOT NULL, source TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY(language, headword, upos, source));
-CREATE TABLE idiom_words (language TEXT NOT NULL, word TEXT NOT NULL, headword TEXT NOT NULL, upos TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY(language, word, headword, upos, source));
-CREATE INDEX idiom_words_lookup ON idiom_words(language, word);
-INSERT INTO metadata VALUES ('provider_version', 'fixture-v1');
-INSERT INTO metadata VALUES ('index_format', '5');
-INSERT INTO idiom_entries VALUES ('it', 'in gamba', 'ADJ', '["in","gamba"]', '[{"Gloss":"capable, on the ball"}]', 'wiktionary', 'fixture-v1');
-INSERT INTO idiom_words VALUES ('it', 'in', 'in gamba', 'ADJ', 'wiktionary');
-INSERT INTO idiom_words VALUES ('it', 'gamba', 'in gamba', 'ADJ', 'wiktionary');
-INSERT INTO idiom_entries VALUES ('it', 'di fronte', 'ADV', '["di","fronte"]', '[{"Gloss":"opposite"}]', 'wiktionary', 'fixture-v1');
-INSERT INTO idiom_words VALUES ('it', 'di', 'di fronte', 'ADV', 'wiktionary');
-INSERT INTO idiom_words VALUES ('it', 'fronte', 'di fronte', 'ADV', 'wiktionary');
-INSERT INTO idiom_entries VALUES ('it', 'in giro', 'ADV', '["in","giro"]', '[{"Gloss":"around"}]', 'wiktionary', 'fixture-v1');
-INSERT INTO idiom_words VALUES ('it', 'in', 'in giro', 'ADV', 'wiktionary');
-INSERT INTO idiom_words VALUES ('it', 'giro', 'in giro', 'ADV', 'wiktionary')`
-
+// idiomSampleFixture is one analyzed Italian Book whose sentences contain the
+// shared dictionary fixture's Idioms, without its candidate counts built yet.
 type idiomSampleFixture struct {
 	ctx          context.Context
 	pool         *pgxpool.Pool
@@ -66,12 +45,7 @@ func newIdiomSampleFixture(t *testing.T) *idiomSampleFixture {
 	testutil.Cleanup(t, "glossreview store", store.Close)
 	t.Setenv("MOUSEION_DATABASE_URL", databaseURL)
 
-	indexPath := filepath.Join(t.TempDir(), "dictionary.sqlite")
-	db, err := sql.Open("sqlite", indexPath)
-	require.NoError(t, err)
-	_, err = db.ExecContext(ctx, idiomSampleIndexSchema)
-	require.NoError(t, err)
-	require.NoError(t, db.Close())
+	indexPath := writeIdiomReviewIndex(t, inGamba(), diFronte(), inGiro())
 	t.Setenv("MOUSEION_DICTIONARY_INDEX", indexPath)
 	index, err := dictionary.OpenIndex(ctx, indexPath)
 	require.NoError(t, err)
@@ -236,8 +210,17 @@ func TestExecuteIdiomCommandSamplesAReadyBookAndWritesNothing(t *testing.T) {
 			confirmed = append(confirmed, headword)
 		}
 	}
-	for i, headword := range confirmed {
-		require.Contains(t, report, fmt.Sprintf("#### %d. %s", i+1, codeSpan(headword)), "confirmed items follow the seeded order")
-	}
-	require.Contains(t, report, fmt.Sprintf("#### %d. %s", 1, codeSpan("di fronte")), "the unconfirmed item is listed")
+	t.Run("confirmed items follow the seeded order", func(t *testing.T) {
+		var missing []string
+		for i, headword := range confirmed {
+			heading := fmt.Sprintf("#### %d. %s", i+1, codeSpan(headword))
+			if !strings.Contains(report, heading) {
+				missing = append(missing, heading)
+			}
+		}
+		require.Empty(t, missing)
+	})
+	t.Run("the unconfirmed item is listed", func(t *testing.T) {
+		require.Contains(t, report, fmt.Sprintf("#### %d. %s", 1, codeSpan("di fronte")))
+	})
 }
