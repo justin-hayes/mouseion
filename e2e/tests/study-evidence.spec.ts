@@ -35,6 +35,24 @@ test('the Study evidence page shows the four states with proper headers', async 
   await expect(unshown.locator('td').nth(0)).toHaveText('1');
   await expect(unshown.locator('td').nth(1)).toHaveText('0');
   await expect(unshown.locator('td').nth(2)).toHaveText('0.0');
+
+  const againTable = page.getByRole('table', { name: /Again rate on Mature reviews/ });
+  await expect(againTable).toBeVisible();
+  for (const header of ['Context', 'Reviews', 'Again', 'Again rate']) {
+    await expect(againTable.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
+  }
+  const withContext = againTable.locator('tr[data-study-context="With a Review context"]');
+  await expect(withContext.getByRole('rowheader', { name: 'With a Review context' })).toBeVisible();
+  await expect(withContext.locator('td').nth(0)).toHaveText('4');
+  await expect(withContext.locator('td').nth(1)).toHaveText('1');
+  await expect(withContext.locator('td').nth(2)).toHaveText('25.0');
+  const withIntroducing = againTable.locator('tr[data-study-context="With the introducing sentence"]');
+  await expect(withIntroducing.getByRole('rowheader', { name: 'With the introducing sentence' })).toBeVisible();
+  await expect(withIntroducing.locator('td').nth(0)).toHaveText('2');
+  await expect(withIntroducing.locator('td').nth(1)).toHaveText('1');
+  await expect(withIntroducing.locator('td').nth(2)).toHaveText('50.0');
+  await expect(page.locator('[data-study-evidence-readiness]'))
+    .toContainText('66.7% (4 of 6 Mature reviews used a Review context)');
 });
 
 test('the Study evidence table fits a phone viewport', async ({ page }) => {
@@ -42,6 +60,7 @@ test('the Study evidence table fits a phone viewport', async ({ page }) => {
   await signIn(page);
   await page.goto('/de/study/evidence');
   await expect(page.getByRole('table', { name: /Lookups per 100 Encounters/ })).toBeVisible();
+  await expect(page.getByRole('table', { name: /Again rate on Mature reviews/ })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });

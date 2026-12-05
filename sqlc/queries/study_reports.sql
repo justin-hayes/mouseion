@@ -2,28 +2,36 @@
 -- material is wrong. See migration 000073.
 
 -- name: CreateStudyReport :one
--- Records a report of the word's current Study material, copying the
--- occurrence, sentence, Gloss and translation from it. An Unsuitable-context
--- report also records what Undo restores. No row means the material is not
--- ready and current.
+-- Records a report of the card the learner was shown, copying the occurrence,
+-- sentence, Gloss and translation from its sentence: the word's introducing
+-- Study material, or the Review context a Mature review rotated to. An
+-- Unsuitable-context report of the material also records what Undo restores; a
+-- Review-context report restores nothing because it replaces nothing. The
+-- report's material_id is always the word's current material. No row means the
+-- shown sentence is not ready and current.
 INSERT INTO study_report (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, kind, note,
                           book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation,
                           previous_material_id, previous_corrected_at, previous_meaning_refreshed_at, previous_learned_meaning,
                           previous_learned_sense_ids, previous_learned_entry_ids, previous_learned_dictionary_pin, created_at)
 SELECT p.owner_id, p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator, p.id, m.id, sqlc.arg('kind')::text, sqlc.arg('note')::text,
-       m.book_id, m.analysis_run_id, m.corpus_id, m.sentence_ordinal, m.token_ordinal, m.sentence, m.target_word, m.gloss, m.sentence_translation,
-       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' THEN p.material_id END,
-       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' THEN p.corrected_at END,
-       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' THEN p.meaning_refreshed_at END,
-       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' THEN p.learned_meaning END,
-       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' THEN p.learned_sense_ids END,
-       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' THEN p.learned_entry_ids END,
-       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' THEN p.learned_dictionary_pin END,
+       COALESCE(c.book_id, m.book_id), COALESCE(c.analysis_run_id, m.analysis_run_id), COALESCE(c.corpus_id, m.corpus_id),
+       COALESCE(c.sentence_ordinal, m.sentence_ordinal), COALESCE(c.token_ordinal, m.token_ordinal),
+       COALESCE(c.sentence, m.sentence), COALESCE(c.target_word, m.target_word),
+       COALESCE(c.gloss, m.gloss), COALESCE(c.sentence_translation, m.sentence_translation),
+       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' AND sqlc.narg('review_context')::uuid IS NULL THEN p.material_id END,
+       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' AND sqlc.narg('review_context')::uuid IS NULL THEN p.corrected_at END,
+       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' AND sqlc.narg('review_context')::uuid IS NULL THEN p.meaning_refreshed_at END,
+       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' AND sqlc.narg('review_context')::uuid IS NULL THEN p.learned_meaning END,
+       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' AND sqlc.narg('review_context')::uuid IS NULL THEN p.learned_sense_ids END,
+       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' AND sqlc.narg('review_context')::uuid IS NULL THEN p.learned_entry_ids END,
+       CASE WHEN sqlc.arg('kind')::text = 'unsuitable_context' AND sqlc.narg('review_context')::uuid IS NULL THEN p.learned_dictionary_pin END,
        sqlc.arg('created_at')::timestamptz
   FROM study_progress p
   JOIN study_material m ON m.owner_id = p.owner_id AND m.id = p.material_id
+  LEFT JOIN study_review_context c ON c.owner_id = p.owner_id AND c.id = sqlc.narg('review_context')::uuid AND c.progress_id = p.id
  WHERE p.owner_id = sqlc.arg('owner') AND p.id = sqlc.arg('progress')
    AND m.state = 'ready' AND m.superseded_at IS NULL
+   AND (sqlc.narg('review_context')::uuid IS NULL OR c.id IS NOT NULL)
 RETURNING *;
 
 -- name: DeleteUnreviewedStudyProgress :execrows

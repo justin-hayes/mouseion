@@ -82,6 +82,9 @@ func TestStudyReportKindsAndNotes(t *testing.T) {
 	assert.True(t, ok, "the bound counts characters, not bytes")
 	_, ok = CleanStudyReportNote(strings.Repeat("ä", StudyReportNoteMax+1))
 	assert.False(t, ok)
+
+	assert.True(t, StudyReportRecord{}.ValidContext(), "an introducing card names no context")
+	assert.False(t, StudyReportRecord{ReviewContextID: "context"}.ValidContext(), "a context without a kind is not a card")
 }
 
 func TestOnlyAnOpenWrongWordReportHolds(t *testing.T) {

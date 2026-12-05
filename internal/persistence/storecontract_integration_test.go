@@ -462,6 +462,14 @@ func (h *postgresHarness) ListStudyReviewLog(owner, progressID string) ([]domain
 	return h.store.ListStudyReviewLog(h.ctx, owner, progressID)
 }
 
+func (h *postgresHarness) ListStudyReviewContexts(owner, language, progressID string) ([]domain.ReviewContext, error) {
+	return h.store.ListStudyReviewContexts(h.ctx, owner, language, progressID)
+}
+
+func (h *postgresHarness) RecordStudyReviewContext(owner string, record domain.ReviewContextRecord) error {
+	return h.store.RecordStudyReviewContext(h.ctx, owner, record)
+}
+
 func (h *postgresHarness) RecordStudyMaterialUnpreparable(owner, id, reason string) error {
 	return h.store.RecordStudyMaterialUnpreparable(h.ctx, owner, id, reason)
 }

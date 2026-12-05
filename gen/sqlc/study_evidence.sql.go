@@ -392,10 +392,76 @@ func (q *Queries) ListStudyEvidenceReadBooks(ctx context.Context, owner string) 
 	return items, nil
 }
 
+const listStudyEvidenceReviewContexts = `-- name: ListStudyEvidenceReviewContexts :many
+SELECT COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface,
+       l.reviewed_at,
+       p.item_kind::text AS item_kind,
+       p.language::text AS language,
+       p.canonical_lemma::text AS canonical_lemma,
+       p.upos::text AS upos,
+       COALESCE(p.lexical_discriminator, '')::text AS lexical_discriminator
+  FROM study_review_log l
+  JOIN study_review_context c ON c.owner_id = l.owner_id AND c.id = l.review_context_id
+  JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
+ WHERE l.owner_id = $1::uuid
+   AND l.context_kind = 'review-context'
+   AND p.language = $2::text
+ ORDER BY l.reviewed_at, l.created_at, l.id
+`
+
+type ListStudyEvidenceReviewContextsParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyEvidenceReviewContextsRow struct {
+	Surface              string
+	ReviewedAt           time.Time
+	ItemKind             string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// Every form a used Review context showed the learner: a graded review whose
+// context kind is review-context contributes that context's written form,
+// falling back to its target word when the form was not recorded, at the review
+// time. A form belongs to the word whose context showed it.
+func (q *Queries) ListStudyEvidenceReviewContexts(ctx context.Context, arg ListStudyEvidenceReviewContextsParams) ([]ListStudyEvidenceReviewContextsRow, error) {
+	rows, err := q.db.Query(ctx, listStudyEvidenceReviewContexts, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyEvidenceReviewContextsRow{}
+	for rows.Next() {
+		var i ListStudyEvidenceReviewContextsRow
+		if err := rows.Scan(
+			&i.Surface,
+			&i.ReviewedAt,
+			&i.ItemKind,
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyEvidenceReviews = `-- name: ListStudyEvidenceReviews :many
 
 SELECT p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator,
-       l.reviewed_at, l.state_after,
+       l.reviewed_at, l.grade, l.state_before, l.state_after,
+       COALESCE(l.context_kind, '')::text AS context_kind,
+       COALESCE(l.review_context_id::text, '')::text AS review_context_id,
        COALESCE(m.target_word, '')::text AS target_word
   FROM study_review_log l
   JOIN study_progress p ON p.owner_id = l.owner_id AND p.id = l.progress_id
@@ -416,7 +482,11 @@ type ListStudyEvidenceReviewsRow struct {
 	Upos                 string
 	LexicalDiscriminator string
 	ReviewedAt           time.Time
+	Grade                string
+	StateBefore          []byte
 	StateAfter           []byte
+	ContextKind          string
+	ReviewContextID      string
 	TargetWord           string
 }
 
@@ -424,9 +494,9 @@ type ListStudyEvidenceReviewsRow struct {
 // rebuilds on every read. Nothing here is stored; each query joins the append-
 // only history to the material or context that was displayed.
 // Every graded review of the learner's words in the study language, with the
-// word's identity, the scheduling state it left and the target surface of the
-// material that displayed it. Superseded material is included: it is kept for
-// exactly this history.
+// word's identity, the grade, the scheduling state either side and the context
+// the card showed, and the target surface of the material that displayed it.
+// Superseded material is included: it is kept for exactly this history.
 func (q *Queries) ListStudyEvidenceReviews(ctx context.Context, arg ListStudyEvidenceReviewsParams) ([]ListStudyEvidenceReviewsRow, error) {
 	rows, err := q.db.Query(ctx, listStudyEvidenceReviews, arg.Owner, arg.Language)
 	if err != nil {
@@ -443,7 +513,11 @@ func (q *Queries) ListStudyEvidenceReviews(ctx context.Context, arg ListStudyEvi
 			&i.Upos,
 			&i.LexicalDiscriminator,
 			&i.ReviewedAt,
+			&i.Grade,
+			&i.StateBefore,
 			&i.StateAfter,
+			&i.ContextKind,
+			&i.ReviewContextID,
 			&i.TargetWord,
 		); err != nil {
 			return nil, err

@@ -12,25 +12,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const appendStudyReviewLog = `-- name: AppendStudyReviewLog :exec
-INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after)
-VALUES ($1, $2, $3, $4, $5,
-        $6::date, $7::jsonb, $8::jsonb)
+const appendStudyReviewLog = `-- name: AppendStudyReviewLog :execrows
+INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after, context_kind, review_context_id)
+SELECT $1, $2, $3, $4, $5,
+       $6::date, $7::jsonb, $8::jsonb,
+       $9, $10::uuid
+ WHERE $10::uuid IS NULL
+    OR EXISTS (SELECT 1 FROM study_review_context c
+                WHERE c.owner_id = $1 AND c.id = $10::uuid
+                  AND c.progress_id = $2 AND c.agreement = 'agrees'
+                  AND NOT EXISTS (SELECT 1 FROM study_review_log l
+                                   WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id))
 `
 
 type AppendStudyReviewLogParams struct {
-	Owner       string
-	Progress    string
-	Material    string
-	Grade       string
-	ReviewedAt  time.Time
-	StudyDay    pgtype.Date
-	StateBefore []byte
-	StateAfter  []byte
+	Owner         string
+	Progress      string
+	Material      string
+	Grade         string
+	ReviewedAt    time.Time
+	StudyDay      pgtype.Date
+	StateBefore   []byte
+	StateAfter    []byte
+	ContextKind   pgtype.Text
+	ReviewContext pgtype.UUID
 }
 
-func (q *Queries) AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) error {
-	_, err := q.db.Exec(ctx, appendStudyReviewLog,
+// The review log records the kind of card shown and, for a Review-context card,
+// the context itself. A context is written only when it belongs to the word,
+// agrees with its Learned meaning and is unused: marking it used is the same
+// append. No row means the context was already used or was not the word's.
+func (q *Queries) AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) (int64, error) {
+	result, err := q.db.Exec(ctx, appendStudyReviewLog,
 		arg.Owner,
 		arg.Progress,
 		arg.Material,
@@ -39,8 +52,13 @@ func (q *Queries) AppendStudyReviewLog(ctx context.Context, arg AppendStudyRevie
 		arg.StudyDay,
 		arg.StateBefore,
 		arg.StateAfter,
+		arg.ContextKind,
+		arg.ReviewContext,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const completeStudyRefreshes = `-- name: CompleteStudyRefreshes :execrows
@@ -387,6 +405,40 @@ func (q *Queries) ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudy
 	return items, nil
 }
 
+const listStudyPlanningTargets = `-- name: ListStudyPlanningTargets :many
+SELECT DISTINCT owner_id::text AS owner_id, language::text AS language
+  FROM study_progress
+ WHERE language <> ''
+ ORDER BY owner_id, language
+`
+
+type ListStudyPlanningTargetsRow struct {
+	OwnerID  string
+	Language string
+}
+
+// Every learner and Study language with progress, so the Study-day rollover
+// plans each one. A language is included whatever its Study status.
+func (q *Queries) ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error) {
+	rows, err := q.db.Query(ctx, listStudyPlanningTargets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyPlanningTargetsRow{}
+	for rows.Next() {
+		var i ListStudyPlanningTargetsRow
+		if err := rows.Scan(&i.OwnerID, &i.Language); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyProgress = `-- name: ListStudyProgress :many
 
 SELECT p.id, p.owner_id, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator, p.material_id, p.introduced_at, p.learned_meaning, p.state, p.due, p.stability, p.difficulty, p.scheduled_days, p.reps, p.lapses, p.remaining_steps, p.last_review, p.withdrawn_at, p.created_at, p.updated_at, p.corrected_at, p.withdrawn_reason, p.learned_sense_ids, p.learned_entry_ids, p.learned_dictionary_pin, p.item_kind, p.meaning_refreshed_at, (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
@@ -486,7 +538,7 @@ func (q *Queries) ListStudyProgress(ctx context.Context, arg ListStudyProgressPa
 }
 
 const listStudyReviewLog = `-- name: ListStudyReviewLog :many
-SELECT id, owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after, created_at FROM study_review_log
+SELECT id, owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after, created_at, context_kind, review_context_id FROM study_review_log
  WHERE owner_id = $1 AND progress_id = $2
  ORDER BY reviewed_at, created_at, id
 `
@@ -516,6 +568,8 @@ func (q *Queries) ListStudyReviewLog(ctx context.Context, arg ListStudyReviewLog
 			&i.StateBefore,
 			&i.StateAfter,
 			&i.CreatedAt,
+			&i.ContextKind,
+			&i.ReviewContextID,
 		); err != nil {
 			return nil, err
 		}

@@ -163,7 +163,10 @@ func reconcileReports(ctx context.Context, store ReportStore, owner string, repo
 
 // reconcileReport checks one report's occurrence. The word is the report's: its
 // identity and the material reported. A reported new word may have no Study
-// progress; its report still ends, and there is nothing to re-introduce.
+// progress; its report still ends, and there is nothing to re-introduce. The
+// occurrence checked is the report's own, which for a Review-context report is
+// not the word's material, so repairing the reported context ends the hold
+// (ADR 0157 §12).
 func reconcileReport(ctx context.Context, store ReportStore, owner string, report domain.StudyReport, now time.Time) error {
 	word := domain.StudyProgress{ID: report.ProgressID, StudyItem: report.StudyItem, MaterialID: report.MaterialID}
 	evidence, current, err := gatherEvidence(ctx, store, owner, word)
@@ -173,12 +176,18 @@ func reconcileReport(ctx context.Context, store ReportStore, owner string, repor
 	if err != nil {
 		return err
 	}
-	state, err := store.StudyOccurrenceState(ctx, owner, report.Language, evidence.Source)
+	reported := report.Source
+	if located, err := store.StudyOccurrenceLocator(ctx, owner, reported); err == nil {
+		reported = located
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	state, err := store.StudyOccurrenceState(ctx, owner, report.Language, reported)
 	if err != nil {
 		return err
 	}
 	action := domain.ReviewStudyEvidence(evidence)
-	if state.Present && action == domain.StudyEvidenceNone {
+	if state.Present && !state.Excluded && !state.Corrected && action == domain.StudyEvidenceNone {
 		// The occurrence still resolves to the word's identity; an Analysis
 		// update that kept it only moves the material to the new run.
 		_, err := applyEvidence(ctx, store, owner, word, evidence, current, now)

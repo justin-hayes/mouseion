@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
-	"strings"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -245,7 +243,7 @@ func (w *FluencyWorker) wordGate(ctx context.Context, word domain.StudyProgress)
 	policy := cardpolicy.For(word.Language)
 	if policy.SourceEvidence {
 		var ready, wait bool
-		if evidence, ready, wait = w.sourceEvidence(ctx, word, policy); !ready {
+		if evidence, ready, wait = sourceEvidence(ctx, w.Evidence, w.MaySendAgreement, word, policy); !ready {
 			if wait {
 				// A missing dictionary, or one without the source, waits like a
 				// missing provider; it is never an answer.
@@ -306,7 +304,7 @@ func (w *FluencyWorker) assess(ctx context.Context, word domain.StudyProgress, c
 		agreement, err := w.Enricher.EnrichFluencyAgreement(ctx, candidate, word.LearnedMeaning)
 		return fluencyAnswer{FluencyAgreement: agreement}, err
 	}
-	return w.assessSourceEvidence(ctx, word, choice, candidate, evidence)
+	return assessSourceEvidence(ctx, w.Enricher, word, choice, candidate, evidence)
 }
 
 func (w *FluencyWorker) record(ctx context.Context, owner, progressID string, choice sentenceChoice, agreement fluencyAnswer) (bool, error) {
@@ -385,6 +383,13 @@ func (w *FluencyWorker) rankedCandidates(ctx context.Context, owner string, word
 	if err != nil {
 		return nil, false, err
 	}
+	return rankSentenceChoices(introduced, choices), complete, nil
+}
+
+// rankSentenceChoices orders a word's candidate occurrences by the same steps
+// Fluency's form ranking uses: a different form first, then another sentence of
+// a form already chosen.
+func rankSentenceChoices(introduced domain.FluencyForm, choices []sentenceChoice) []sentenceChoice {
 	byKey := make(map[string]sentenceChoice, len(choices))
 	candidates := make([]domain.FluencyCandidate, 0, len(choices))
 	for _, choice := range choices {
@@ -396,43 +401,18 @@ func (w *FluencyWorker) rankedCandidates(ctx context.Context, owner string, word
 		})
 	}
 	ranked := domain.RankFluencyCandidates(introduced, candidates)
-	ordered = make([]sentenceChoice, 0, len(ranked))
+	ordered := make([]sentenceChoice, 0, len(ranked))
 	for _, candidate := range ranked {
 		ordered = append(ordered, byKey[candidate.Key])
 	}
-	return ordered, complete, nil
+	return ordered
 }
 
-// otherOccurrences reads the word's concordance page by page and keeps the
-// occurrences the sentence-quality gate accepts, leaving out the occurrences
-// already assessed and the word's own introducing sentence, wherever else the
-// library repeats that text.
-func (w *FluencyWorker) otherOccurrences(ctx context.Context, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader) (kept []sentenceChoice, complete bool, err error) {
-	introducing := strings.TrimSpace(material.Sentence)
-	for page := 1; page <= maxFluencyPages; page++ {
-		result, err := w.Store.ListVocabularyConcordance(ctx, owner, word.Language, domain.ConcordanceLookup{
-			Language: word.Language, Term: word.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
-			UPOS: word.UPOS, Priority: domain.ConcordancePriorityNone, Page: page,
-		})
-		if err != nil {
-			return nil, false, err
-		}
-		choices, _, err := scoreOccurrences(ctx, w.Store, owner, word.StudyItem, result.Occurrences, retired, reader, nil)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, choice := range choices {
-			occurrence := choice.occurrence
-			if !assessed[occurrenceKey{occurrence.AnalysisRunID, occurrence.SentenceOrdinal, occurrence.TokenOrdinal}] && choice.sentence != introducing {
-				kept = append(kept, choice)
-			}
-		}
-		if !result.HasNext {
-			return kept, true, nil
-		}
-	}
-	// The page cap stopped the read: occurrences may remain beyond it.
-	return kept, false, nil
+// otherOccurrences reads the word's other occurrences for Fluency: no unread
+// part restricts it, since Fluency was not a Today card.
+func (w *FluencyWorker) otherOccurrences(ctx context.Context, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader) ([]sentenceChoice, bool, error) {
+	kept, complete, _, err := otherScoredOccurrences(ctx, w.Store, owner, word, material, assessed, retired, reader, nil, maxFluencyPages)
+	return kept, complete, err
 }
 
 // introducedForm is the form the word took in its introducing sentence. It is
@@ -461,21 +441,12 @@ func fluencyFormOf(tokens []analyzer.Token, ordinal int64) domain.FluencyForm {
 		return domain.FluencyForm{}
 	}
 	token := tokens[ordinal]
-	keys := make([]string, 0, len(token.Morphology))
-	for key := range token.Morphology {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	features := make([]string, 0, len(keys))
-	for _, key := range keys {
-		features = append(features, key+"="+token.Morphology[key])
-	}
-	form := domain.FluencyForm{Surface: token.Surface, Features: strings.Join(features, "|")}
+	split := false
 	for _, other := range tokens {
-		if other.Dependency == "compound:prt" && int64(other.Head) == ordinal {
-			form.Split = true
+		if other.Dependency == domain.SeparablePrefixDependency && int64(other.Head) == ordinal {
+			split = true
 			break
 		}
 	}
-	return form
+	return domain.NewFluencyForm(token.Surface, token.Morphology, split)
 }

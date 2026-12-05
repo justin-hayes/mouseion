@@ -11,10 +11,20 @@ import (
 // studyEvidenceView is the Study evidence page of one study language.
 type studyEvidenceView struct {
 	Language string
-	// HasData is whether any Encounter or Lookup exists. A learner with Study
-	// progress but no Device reading still sees the empty state.
-	HasData bool
-	Rows    []studyEvidenceRow
+	// HasEvents is whether any Encounter or Lookup exists. The first table is
+	// unavailable without it, even when the review log has history.
+	HasEvents bool
+	// HasReviews is whether the review log holds any history. The Again-rate
+	// table and readiness are unavailable without it, even when Device reading
+	// exists.
+	HasReviews bool
+	Rows       []studyEvidenceRow
+	// AgainRows is the second table's two rows: Mature reviews with a Review
+	// context and with the introducing sentence.
+	AgainRows []studyEvidenceAgainRow
+	// Readiness is the share of Mature reviews since D1 that used a Review
+	// context.
+	Readiness studyEvidenceReadiness
 }
 
 // studyEvidenceRow is one table row's slice of the evidence: how often the
@@ -24,6 +34,22 @@ type studyEvidenceRow struct {
 	Encounters int64
 	Lookups    int64
 	Rate       string
+}
+
+// studyEvidenceAgainRow is one Again-rate row: the reviews in it, how many were
+// answered Again, and the rate.
+type studyEvidenceAgainRow struct {
+	Label   string
+	Reviews int64
+	Again   int64
+	Rate    string
+}
+
+// studyEvidenceReadiness is the again-rate table's readiness line. Share is a
+// dash when no Mature review qualifies.
+type studyEvidenceReadiness struct {
+	Used, Qualifying int64
+	Share            string
 }
 
 // studyEvidence serves /{language}/study/evidence: Lookups per 100 Encounters
@@ -42,7 +68,8 @@ func (h *Handler) studyEvidence(w http.ResponseWriter, r *http.Request) {
 			renderStatus(w, r, http.StatusInternalServerError, StudyEvidenceErrorPage(user(r), h.csrf(w, r), language))
 			return
 		}
-		view.HasData = facts.HasData()
+		view.HasEvents = facts.HasData()
+		view.HasReviews = facts.HasReviewData()
 		tallies := facts.Tallies()
 		for _, row := range domain.StudyEvidenceRows() {
 			tally := tallies[row]
@@ -50,6 +77,18 @@ func (h *Handler) studyEvidence(w http.ResponseWriter, r *http.Request) {
 				Label: studyEvidenceLabel(row), Encounters: tally.Encounters, Lookups: tally.Lookups,
 				Rate: studyEvidenceRate(tally),
 			})
+		}
+		contextTallies, readiness := facts.ContextTallies()
+		for _, row := range domain.StudyEvidenceContextRows() {
+			tally := contextTallies[row]
+			view.AgainRows = append(view.AgainRows, studyEvidenceAgainRow{
+				Label: studyEvidenceContextLabel(row), Reviews: tally.Reviews, Again: tally.Again,
+				Rate: studyEvidenceAgainRate(tally),
+			})
+		}
+		view.Readiness = studyEvidenceReadiness{Used: readiness.Used, Qualifying: readiness.Qualifying, Share: "—"}
+		if share, ok := readiness.Share(); ok {
+			view.Readiness.Share = studyEvidencePercent(share)
 		}
 	}
 	render(w, r, StudyEvidencePage(user(r), h.csrf(w, r), view))
@@ -75,5 +114,31 @@ func studyEvidenceRate(tally domain.StudyEvidenceTally) string {
 	if tally.Encounters == 0 {
 		return "—"
 	}
-	return strconv.FormatFloat(float64(tally.Lookups)/float64(tally.Encounters)*100, 'f', 1, 64)
+	return studyEvidencePercent(float64(tally.Lookups) / float64(tally.Encounters) * 100)
+}
+
+// studyEvidenceContextLabel names one Again-rate row in the page's terms.
+func studyEvidenceContextLabel(row domain.StudyEvidenceContextRow) string {
+	switch row {
+	case domain.StudyEvidenceContextReview:
+		return "With a Review context"
+	default:
+		return "With the introducing sentence"
+	}
+}
+
+// studyEvidenceAgainRate is the row's Again share as a percentage, or a dash
+// when it has no reviews.
+func studyEvidenceAgainRate(tally domain.StudyEvidenceContextTally) string {
+	rate, ok := tally.AgainRate()
+	if !ok {
+		return "—"
+	}
+	return studyEvidencePercent(rate)
+}
+
+// studyEvidencePercent formats a share with one decimal, as the page's rates
+// show it.
+func studyEvidencePercent(percent float64) string {
+	return strconv.FormatFloat(percent, 'f', 1, 64)
 }

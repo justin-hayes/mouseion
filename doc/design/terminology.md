@@ -49,7 +49,7 @@ Owned by [ADR 0135](../adr/0135-study-reports.md).
 |---|---|---|
 | **Report** | The control on a revealed Study card that says the card's material is wrong. A reported review is not graded. | Flag, Mark as wrong, Bury |
 | **Wrong word** | The report kind for an occurrence that belongs to another word. The word is held and gets no reviews until its occurrence is repaired on the report's remediation screen. | Bad lemma, Error |
-| **Unsuitable context** | The report kind for a sentence that does not teach its word, for example inside an Idiom. The sentence is never used for that word again and the word comes back on the next Study day from another one. | Bad sentence, Skip |
+| **Unsuitable context** | The report kind for a sentence that does not teach its word, for example inside an Idiom. The sentence is never used for that word again. On an introducing card the word comes back on the next Study day from another one; on a Review-context card the word's material is unchanged and the next Mature review uses another context (ADR 0157 §12). | Bad sentence, Skip |
 | **Reported words** | The page listing the words held by open Wrong-word reports. | Held words (as a destination), Reports |
 | **Held** | A word an open Wrong-word report keeps out of Today; counted in plain words ("1 word is held because you reported it"). | Suspended, Paused |
 | **Discard** | The control that removes a word or Idiom from Study everywhere, with Undo on the next card and Restore from the Corpus page or Book detail. A discard is never a grade and claims no knowledge. See [`study.md` § Discarding](../features/study.md#discarding). | Delete, Ignore, Suspend |

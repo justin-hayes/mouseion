@@ -1,0 +1,369 @@
+package persistence
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// ListStudyReviewContexts returns the learner's Review contexts, oldest first:
+// all of a language's when progressID is empty, or one word's. A disagreeing
+// context is included as evidence; the card shows only agreeing, unused ones.
+// An unused agreeing context is removed when its sentence changed under an
+// Analysis update or its Learned meaning changed after it was created, so its
+// occurrence can be assessed again (ADR 0157 §10). A context whose Book has
+// left Reading is kept but marked stale and is never shown; a used context
+// stays as history.
+func (s *PostgresStore) ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error) {
+	contexts, err := s.allStudyReviewContexts(ctx, owner, language, progressID)
+	if err != nil {
+		return nil, err
+	}
+	contexts, err = s.checkedStudyReviewContexts(ctx, owner, language, progressID, contexts)
+	if err != nil {
+		return nil, err
+	}
+	return s.retiredStudyReviewContexts(ctx, owner, contexts)
+}
+
+// retiredStudyReviewContexts marks the contexts whose sentence an
+// Unsuitable-context report retired for the word (ADR 0157 §12), in every run
+// the retirement is known in. It reads the retirements the way material
+// preparation and Fluency do, so a sentence carried to a new analysis stays
+// retired.
+func (s *PostgresStore) retiredStudyReviewContexts(ctx context.Context, owner string, contexts []domain.ReviewContext) ([]domain.ReviewContext, error) {
+	if len(contexts) == 0 {
+		return contexts, nil
+	}
+	words := make([]string, 0, len(contexts))
+	seen := map[string]bool{}
+	for _, item := range contexts {
+		if !seen[item.ProgressID] {
+			seen[item.ProgressID] = true
+			words = append(words, item.ProgressID)
+		}
+	}
+	retired, err := s.retiredFluencyContexts(ctx, owner, words)
+	if err != nil {
+		return nil, err
+	}
+	for i := range contexts {
+		contexts[i].Retired = domain.RetiredStudyOccurrence(retired[contexts[i].ProgressID], contexts[i].Source())
+	}
+	return contexts, nil
+}
+
+// allStudyReviewContexts lists every stored context, as it was written.
+func (s *PostgresStore) allStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyReviewContexts(ctx, sqlcgen.ListStudyReviewContextsParams{
+		Owner: owner, Language: language, Progress: progressID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list study review contexts: %w", err)
+	}
+	contexts := make([]domain.ReviewContext, 0, len(rows))
+	for _, row := range rows {
+		item := domain.ReviewContext{
+			ID: row.ID, OwnerID: owner, ProgressID: row.ProgressID, ItemKind: studyItemKind(row.ItemKind),
+			Agreement: domain.FluencyAgreement(row.Agreement), Reason: domain.FluencyReason(row.Reason),
+			BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID,
+			SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
+			Sentence: row.Sentence, TargetWord: row.TargetWord, Gloss: row.Gloss, SentenceTranslation: row.SentenceTranslation,
+			Form:        domain.FluencyForm{Surface: row.FormSurface, Features: row.FormFeatures, Split: row.FormSplit},
+			RankingStep: row.RankingStep, SeededFromFluencyContextID: row.SeededFromFluencyContextID,
+			Cited:     domain.StudyCitations{SenseIDs: row.CitedSenseIds, EntryIDs: row.CitedEntryIds, DictionaryPin: row.DictionaryPin},
+			Used:      row.Used,
+			CreatedAt: row.CreatedAt,
+		}
+		if !row.BookInReading && !row.Used && item.Agreement == domain.FluencyAgrees {
+			// A Book that has left Reading no longer supplies a Review context.
+			// The row stays so the context returns with the Book.
+			item.Stale = true
+		}
+		if err := json.Unmarshal(row.SentenceTranslationTargets, &item.SentenceTranslationTargets); err != nil {
+			return nil, fmt.Errorf("decode review context targets: %w", err)
+		}
+		contexts = append(contexts, item)
+	}
+	return contexts, nil
+}
+
+// checkedStudyReviewContexts removes an unused agreeing context when its
+// stored sentence no longer holds its token in the Book's current analysis, or
+// when its agreement was judged against a Learned meaning that changed after it
+// was created (ADR 0157 §10). Removing it frees the occurrence to be assessed
+// again. A context whose unchanged sentence moved to a new analysis is kept and
+// names it. Used contexts stay as history, exactly as they were written.
+func (s *PostgresStore) checkedStudyReviewContexts(ctx context.Context, owner, language, progressID string, contexts []domain.ReviewContext) ([]domain.ReviewContext, error) {
+	if len(contexts) == 0 {
+		return contexts, nil
+	}
+	sentences, err := s.studyReviewContextSentences(ctx, owner, language, progressID)
+	if err != nil {
+		return nil, err
+	}
+	kept := contexts[:0]
+	for i := range contexts {
+		item := &contexts[i]
+		if item.Used || item.Agreement != domain.FluencyAgrees {
+			kept = append(kept, *item)
+			continue
+		}
+		current, ok := sentences[item.ID]
+		if !ok {
+			kept = append(kept, *item)
+			continue
+		}
+		remove, err := s.checkStudyReviewContext(ctx, owner, item, current)
+		if err != nil {
+			return nil, err
+		}
+		if !remove {
+			kept = append(kept, *item)
+		}
+	}
+	return kept, nil
+}
+
+// checkStudyReviewContext decides one unused agreeing context against the
+// sentence holding its token now and the meaning it was judged against, moving
+// an unchanged sentence onto the new analysis, or reporting that the context
+// must be removed so its occurrence can be assessed again.
+func (s *PostgresStore) checkStudyReviewContext(ctx context.Context, owner string, item *domain.ReviewContext, current studyReviewContextSentence) (bool, error) {
+	if current.meaningStale() || !current.found() {
+		// The Learned meaning changed after the context was judged, or the
+		// current analysis does not hold the token at all. Either way its
+		// sentence is no longer the one holding its token, so it is stale.
+		return true, s.removeStudyReviewContext(ctx, owner, item.ID)
+	}
+	ref, action := domain.ReviewStudySentence(current.evidence(item.Sentence))
+	switch action {
+	case domain.StudyRefreshNone:
+		item.BookStartOffset = current.currentBookStartOffset
+		return false, nil
+	case domain.StudyRefreshRefresh:
+		return true, s.removeStudyReviewContext(ctx, owner, item.ID)
+	case domain.StudyRefreshRelocate:
+		if err := s.RelocateStudyReviewContext(ctx, owner, item.ID, ref); err != nil {
+			return false, err
+		}
+		item.AnalysisRunID, item.CorpusID = ref.AnalysisRunID, ref.CorpusID
+		item.SentenceOrdinal, item.TokenOrdinal = ref.SentenceOrdinal, ref.TokenOrdinal
+		item.BookStartOffset = current.currentBookStartOffset
+	}
+	return false, nil
+}
+
+// removeStudyReviewContext deletes one unused context so its occurrence can be
+// assessed again. A used context is never removed.
+func (s *PostgresStore) removeStudyReviewContext(ctx context.Context, owner, id string) error {
+	if _, err := sqlcgen.New(s.pool).DeleteStudyReviewContext(ctx, sqlcgen.DeleteStudyReviewContextParams{Owner: owner, ID: id}); err != nil {
+		return fmt.Errorf("delete study review context: %w", err)
+	}
+	return nil
+}
+
+// studyReviewContextSentence is one stored context's place in the current
+// analysis, read for every context at once. The query omits the Book and source
+// run, which the context item already carries.
+type studyReviewContextSentence struct {
+	agreement          domain.FluencyAgreement
+	createdAt          time.Time
+	meaningRefreshedAt time.Time
+	correctedAt        time.Time
+	sentence           string
+	source             domain.StudyOccurrenceRef
+	current            domain.StudyOccurrenceRef
+	currentSentence    string
+	// currentBookStartOffset is where the current token sits in its Book's
+	// reading order, so the card can keep the context out of an unread part.
+	currentBookStartOffset int64
+}
+
+// found reports whether the current analysis holds the context's token, found
+// by its locator. A token it does not hold is left to the correction check.
+func (row studyReviewContextSentence) found() bool { return row.current.AnalysisRunID != "" }
+
+// meaningStale reports whether the context's agreement was judged against a
+// Learned meaning that changed after it was created. A refresh and a corrected
+// re-introduction each time the change; the later of the two decides. Only
+// agreeing contexts are shown; a disagreeing one stays as evidence.
+func (row studyReviewContextSentence) meaningStale() bool {
+	if row.agreement != domain.FluencyAgrees {
+		return false
+	}
+	changedAt := row.meaningRefreshedAt
+	if row.correctedAt.After(changedAt) {
+		changedAt = row.correctedAt
+	}
+	return !changedAt.IsZero() && row.createdAt.Before(changedAt)
+}
+
+// evidence is this context's sentence with the occurrence the current analysis
+// holds for it.
+func (row studyReviewContextSentence) evidence(sentence string) domain.StudySentenceEvidence {
+	return domain.StudySentenceEvidence{
+		Source: row.source, Current: row.current, Sentence: sentence, CurrentSentence: row.currentSentence,
+	}
+}
+
+// studyReviewContextSentences reads every context's current sentence in one
+// set-based query, for the whole language or for one word's contexts.
+func (s *PostgresStore) studyReviewContextSentences(ctx context.Context, owner, language, progressID string) (map[string]studyReviewContextSentence, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyReviewContextCurrentSentences(ctx, sqlcgen.ListStudyReviewContextCurrentSentencesParams{
+		Owner: owner, Language: language, Progress: progressID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list study review context sentences: %w", err)
+	}
+	result := make(map[string]studyReviewContextSentence, len(rows))
+	for _, row := range rows {
+		result[row.ContextID] = studyReviewContextSentence{
+			agreement:          domain.FluencyAgreement(row.Agreement),
+			createdAt:          row.CreatedAt,
+			meaningRefreshedAt: epochAsZero(row.MeaningRefreshedAt),
+			correctedAt:        epochAsZero(row.CorrectedAt),
+			sentence:           row.Sentence,
+			source: domain.StudyOccurrenceRef{
+				BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID,
+				SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
+				UnitID: row.SourceUnitID, StartOffset: row.SourceStartOffset, EndOffset: row.SourceEndOffset,
+			},
+			current: domain.StudyOccurrenceRef{
+				BookID: row.BookID, AnalysisRunID: row.CurrentAnalysisRunID, CorpusID: row.CurrentCorpusID,
+				SentenceOrdinal: row.CurrentSentenceOrdinal, TokenOrdinal: row.CurrentTokenOrdinal,
+				UnitID: row.CurrentUnitID, StartOffset: row.CurrentStartOffset, EndOffset: row.CurrentEndOffset,
+			},
+			currentSentence:        row.CurrentSentenceText,
+			currentBookStartOffset: row.CurrentBookStartOffset,
+		}
+	}
+	return result, nil
+}
+
+// RelocateStudyReviewContext names the occurrence a context's unchanged
+// sentence now comes from in the Book's current analysis. The sentence, Gloss
+// and translation are kept. A target occurrence the word already has a context
+// for keeps the earlier row.
+func (s *PostgresStore) RelocateStudyReviewContext(ctx context.Context, owner, contextID string, ref domain.StudyOccurrenceRef) error {
+	if !validUUID(contextID) || !validUUID(ref.AnalysisRunID) || !validUUID(ref.CorpusID) {
+		return ErrNotFound
+	}
+	_, err := sqlcgen.New(s.pool).RelocateStudyReviewContext(ctx, sqlcgen.RelocateStudyReviewContextParams{
+		Owner: owner, ID: contextID, AnalysisRun: ref.AnalysisRunID, Corpus: ref.CorpusID,
+		SentenceOrdinal: ref.SentenceOrdinal, TokenOrdinal: ref.TokenOrdinal,
+	})
+	if err != nil {
+		return fmt.Errorf("relocate study review context: %w", err)
+	}
+	return nil
+}
+
+// NextStudyReviewContext returns the oldest usable Review context of a word:
+// ready (agreeing, unused, not stale, not retired) and not in a Started Book's
+// unread part now (ADR 0157 §5). ok is false when the word has none.
+func (s *PostgresStore) NextStudyReviewContext(ctx context.Context, owner, progressID, language string) (domain.ReviewContext, bool, error) {
+	contexts, err := s.ListStudyReviewContexts(ctx, owner, "", progressID)
+	if err != nil {
+		return domain.ReviewContext{}, false, err
+	}
+	unread, err := s.StudyUnreadParts(ctx, owner, language)
+	if err != nil {
+		return domain.ReviewContext{}, false, err
+	}
+	for _, item := range contexts {
+		if item.Ready() && !domain.UnreadStudyOffset(unread, item.BookID, item.BookStartOffset) {
+			return item, true, nil
+		}
+	}
+	return domain.ReviewContext{}, false, nil
+}
+
+// RecordStudyReviewContextExhausted records that a scan of the word, begun at
+// scannedAt, found no unassessed Review-context candidate in the Corpus
+// (ADR 0157 §9). It returns ErrNotFound when the word is not the learner's.
+func (s *PostgresStore) RecordStudyReviewContextExhausted(ctx context.Context, owner, progressID string, scannedAt time.Time) error {
+	if !validUUID(progressID) {
+		return ErrNotFound
+	}
+	q := sqlcgen.New(s.pool)
+	if _, err := q.GetStudyProgress(ctx, sqlcgen.GetStudyProgressParams{Owner: owner, ID: progressID}); errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return fmt.Errorf("get study progress: %w", err)
+	}
+	if err := q.UpsertStudyReviewContextScan(ctx, sqlcgen.UpsertStudyReviewContextScanParams{Owner: owner, Progress: progressID, ExhaustedAt: scannedAt}); err != nil {
+		return fmt.Errorf("record study review context exhausted: %w", err)
+	}
+	return nil
+}
+
+// ListStudyReviewContextScans returns the recorded Review-context scans of the
+// learner's words in the study language, each with the word's last lapse (the
+// zero time when it never lapsed).
+func (s *PostgresStore) ListStudyReviewContextScans(ctx context.Context, owner, language string) ([]domain.ReviewContextScan, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyReviewContextScans(ctx, sqlcgen.ListStudyReviewContextScansParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
+	if err != nil {
+		return nil, fmt.Errorf("list study review context scans: %w", err)
+	}
+	scans := make([]domain.ReviewContextScan, 0, len(rows))
+	for _, row := range rows {
+		scans = append(scans, domain.ReviewContextScan{ProgressID: row.ProgressID, ExhaustedAt: row.ExhaustedAt, LastLapseAt: epochAsZero(row.LastLapseAt)})
+	}
+	return scans, nil
+}
+
+// RecordStudyReviewContext stores one assessed occurrence of a word. It returns
+// domain.ErrReviewContextNotStored when the occurrence was already assessed,
+// and ErrNotFound when the word is not the learner's.
+func (s *PostgresStore) RecordStudyReviewContext(ctx context.Context, owner string, record domain.ReviewContextRecord) error {
+	if !validUUID(record.ProgressID) || !validUUID(record.BookID) || !validUUID(record.AnalysisRunID) || !validUUID(record.CorpusID) {
+		return ErrNotFound
+	}
+	if record.RankingStep < 1 || record.RankingStep > 4 {
+		return fmt.Errorf("record study review context: ranking step %d is not 1-4", record.RankingStep)
+	}
+	reason, ok := domain.ParseFluencyReason(string(record.Reason))
+	if !ok || reason.Agreement() != record.Agreement {
+		return fmt.Errorf("record study review context: reason %q does not give agreement %q", record.Reason, record.Agreement)
+	}
+	targets := record.SentenceTranslationTargets
+	if targets == nil {
+		targets = []string{}
+	}
+	encoded, err := json.Marshal(targets)
+	if err != nil {
+		return fmt.Errorf("encode review context targets: %w", err)
+	}
+	q := sqlcgen.New(s.pool)
+	if _, err := q.GetStudyProgress(ctx, sqlcgen.GetStudyProgressParams{Owner: owner, ID: record.ProgressID}); errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return fmt.Errorf("get study progress: %w", err)
+	}
+	_, err = q.InsertStudyReviewContext(ctx, sqlcgen.InsertStudyReviewContextParams{
+		Owner: owner, Progress: record.ProgressID, Agreement: string(record.Agreement), Reason: string(record.Reason),
+		Book: record.BookID, AnalysisRun: record.AnalysisRunID, Corpus: record.CorpusID,
+		SentenceOrdinal: record.SentenceOrdinal, TokenOrdinal: record.TokenOrdinal,
+		Sentence: record.Sentence, TargetWord: record.TargetWord, Gloss: record.Gloss, SentenceTranslation: record.SentenceTranslation,
+		SentenceTranslationTargets: encoded,
+		CitedSenseIds:              nonNilStrings(record.Cited.SenseIDs), CitedEntryIds: nonNilStrings(record.Cited.EntryIDs), DictionaryPin: record.Cited.DictionaryPin,
+		FormSurface: record.Form.Surface, FormFeatures: record.Form.Features, FormSplit: record.Form.Split,
+		RankingStep: record.RankingStep, SeededFromFluencyContextID: nullableUUIDArg(record.SeededFromFluencyContextID),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrReviewContextNotStored
+	}
+	if err != nil {
+		return fmt.Errorf("record study review context: %w", err)
+	}
+	return nil
+}

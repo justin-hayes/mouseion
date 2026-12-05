@@ -219,11 +219,21 @@ func (s *Store) NextStudyCard(ctx context.Context, owner, language string, now t
 	if !ok {
 		return domain.StudyCard{}, errNotFound
 	}
+	var context *domain.ReviewContext
+	if domain.StudyReviewRotates(progress) {
+		ready, has, err := s.NextStudyReviewContext(ctx, owner, progress.ID, language)
+		if err != nil {
+			return domain.StudyCard{}, err
+		}
+		if has {
+			context = &ready
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, material := range s.studyMaterial {
 		if material.OwnerID == owner && material.ID == progress.MaterialID {
-			return domain.StudyCard{Progress: progress, Material: cloneStudyMaterial(material)}, nil
+			return domain.StudyCard{Progress: progress, Material: cloneStudyMaterial(material), Context: context}, nil
 		}
 	}
 	return domain.StudyCard{}, errNotFound
@@ -236,8 +246,18 @@ func (s *Store) RecordStudyGrade(_ context.Context, owner string, record domain.
 	if _, ok := domain.ParseStudyGrade(string(record.Grade)); !ok {
 		return fmt.Errorf("record study grade: unknown grade %q", record.Grade)
 	}
+	kind := record.ContextKind
+	if kind == "" {
+		kind = domain.ReviewContextIntroducing
+	}
+	if (kind == domain.ReviewContextReview) != (record.ReviewContextID != "") {
+		return fmt.Errorf("record study grade: context kind %q does not match review context %q", kind, record.ReviewContextID)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if kind == domain.ReviewContextReview && !s.reviewContextUsableLocked(owner, record.ProgressID, record.ReviewContextID) {
+		return domain.ErrStudyStale
+	}
 	for i := range s.studyProgress {
 		item := &s.studyProgress[i]
 		if item.OwnerID != owner || item.ID != record.ProgressID {
@@ -249,6 +269,7 @@ func (s *Store) RecordStudyGrade(_ context.Context, owner string, record domain.
 		s.studyReviewLog = append(s.studyReviewLog, domain.StudyReviewLog{
 			ID: fmt.Sprintf("fixture-study-review-%d", len(s.studyReviewLog)+1), OwnerID: owner, ProgressID: item.ID, MaterialID: item.MaterialID,
 			Grade: record.Grade, ReviewedAt: record.ReviewedAt.UTC(), StudyDay: record.StudyDay, Before: item.Memory, After: record.After,
+			ContextKind: kind, ReviewContextID: record.ReviewContextID,
 		})
 		item.Memory = record.After
 		item.UpdatedAt = record.ReviewedAt.UTC()
@@ -256,6 +277,18 @@ func (s *Store) RecordStudyGrade(_ context.Context, owner string, record domain.
 		return nil
 	}
 	return errNotFound
+}
+
+// reviewContextUsableLocked reports whether a context belongs to the word,
+// agrees with its learned meaning and has not been used. The caller holds s.mu.
+func (s *Store) reviewContextUsableLocked(owner, progressID, contextID string) bool {
+	used := s.usedReviewContextsLocked(owner)
+	for _, item := range s.studyReviewContexts {
+		if item.OwnerID == owner && item.ID == contextID {
+			return item.ProgressID == progressID && item.Agreement == domain.FluencyAgrees && !used[contextID]
+		}
+	}
+	return false
 }
 
 // RecordStudyAlreadyKnown stores an Already-known answer on an introduction: the

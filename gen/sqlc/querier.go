@@ -16,7 +16,11 @@ type Querier interface {
 	// Appends the learner's answer to a context of theirs that agrees with the
 	// learned meaning. A missing, foreign or disagreeing context returns no row.
 	AppendStudyFluencyResponse(ctx context.Context, arg AppendStudyFluencyResponseParams) (string, error)
-	AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) error
+	// The review log records the kind of card shown and, for a Review-context card,
+	// the context itself. A context is written only when it belongs to the word,
+	// agrees with its Learned meaning and is unused: marking it used is the same
+	// append. No row means the context was already used or was not the word's.
+	AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) (int64, error)
 	// Book identity and My Books evidence queries. The read models select from
 	// the my_books_evidence view (migration 000066, rebuilt over the shared
 	// source_material_evidence view in 000068) so the composed projection and its
@@ -133,10 +137,13 @@ type Querier interface {
 	CreateFirstUserAndSession(ctx context.Context, arg CreateFirstUserAndSessionParams) (CreateFirstUserAndSessionRow, error)
 	// Study reports (ADR 0135, spec #2714): a learner's report that a word's Study
 	// material is wrong. See migration 000073.
-	// Records a report of the word's current Study material, copying the
-	// occurrence, sentence, Gloss and translation from it. An Unsuitable-context
-	// report also records what Undo restores. No row means the material is not
-	// ready and current.
+	// Records a report of the card the learner was shown, copying the occurrence,
+	// sentence, Gloss and translation from its sentence: the word's introducing
+	// Study material, or the Review context a Mature review rotated to. An
+	// Unsuitable-context report of the material also records what Undo restores; a
+	// Review-context report restores nothing because it replaces nothing. The
+	// report's material_id is always the word's current material. No row means the
+	// shown sentence is not ready and current.
 	CreateStudyReport(ctx context.Context, arg CreateStudyReportParams) (StudyReport, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
 	CreateUserWithPassword(ctx context.Context, arg CreateUserWithPasswordParams) (CreateUserWithPasswordRow, error)
@@ -185,6 +192,10 @@ type Querier interface {
 	// from, so any refresh already preparing it is discarded: the learner judged
 	// that context and it must not come back (ADR 0154 §8, ADR 0135 §3).
 	DeleteStudyRefreshesOfMaterial(ctx context.Context, arg DeleteStudyRefreshesOfMaterialParams) error
+	// Removes one unused Review context whose sentence no longer holds its token or
+	// whose Learned meaning changed, so the occurrence can be assessed again
+	// (ADR 0157 §10). A used context is history and is never removed.
+	DeleteStudyReviewContext(ctx context.Context, arg DeleteStudyReviewContextParams) (int64, error)
 	// A Wrong-word report of a word with no graded review leaves it unintroduced
 	// (ADR 0135 §2): its Study progress goes, and the report keeps naming the word
 	// (study_report.progress_id is set to null). A word with a graded review is
@@ -512,6 +523,9 @@ type Querier interface {
 	// Stores one assessed occurrence of a word. An agreeing context beyond the
 	// word's limit, and an occurrence already assessed, return no row.
 	InsertStudyFluencyContext(ctx context.Context, arg InsertStudyFluencyContextParams) (string, error)
+	// Stores one assessed occurrence of a word. An occurrence already assessed for
+	// the word returns no row.
+	InsertStudyReviewContext(ctx context.Context, arg InsertStudyReviewContextParams) (string, error)
 	// Introduces a word from its ready, current Study material: the word enters
 	// study new and due now, with the material's Gloss, citations and dictionary
 	// pin as its learned meaning. A word already in study, held by an open
@@ -899,13 +913,18 @@ type Querier interface {
 	// keeps the study language's tokens. The Encounter derivation still runs per
 	// Book.
 	ListStudyEvidenceReadBooks(ctx context.Context, owner string) ([]string, error)
+	// Every form a used Review context showed the learner: a graded review whose
+	// context kind is review-context contributes that context's written form,
+	// falling back to its target word when the form was not recorded, at the review
+	// time. A form belongs to the word whose context showed it.
+	ListStudyEvidenceReviewContexts(ctx context.Context, arg ListStudyEvidenceReviewContextsParams) ([]ListStudyEvidenceReviewContextsRow, error)
 	// Study evidence (#3272, spec #3261): the language-wide facts the evidence page
 	// rebuilds on every read. Nothing here is stored; each query joins the append-
 	// only history to the material or context that was displayed.
 	// Every graded review of the learner's words in the study language, with the
-	// word's identity, the scheduling state it left and the target surface of the
-	// material that displayed it. Superseded material is included: it is kept for
-	// exactly this history.
+	// word's identity, the grade, the scheduling state either side and the context
+	// the card showed, and the target surface of the material that displayed it.
+	// Superseded material is included: it is kept for exactly this history.
 	ListStudyEvidenceReviews(ctx context.Context, arg ListStudyEvidenceReviewsParams) ([]ListStudyEvidenceReviewsRow, error)
 	// Every stored context of the owner's words in the study language (or of one
 	// word when progress is not empty), with the token it was stored from, the same
@@ -952,6 +971,9 @@ type Querier interface {
 	// to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
 	// to decide every refresh (ADR 0154).
 	ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error)
+	// Every learner and Study language with progress, so the Study-day rollover
+	// plans each one. A language is included whatever its Study status.
+	ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error)
 	// Study progress, the review log and the per-day batch ledger (ADR 0134, spec
 	// #2691).
 	// reintroducing is true while the word's own Study material has been
@@ -984,6 +1006,28 @@ type Querier interface {
 	// waiting for completion; a completed one has cleared the reference and is the
 	// word's current material.
 	ListStudyRefreshes(ctx context.Context, arg ListStudyRefreshesParams) ([]ListStudyRefreshesRow, error)
+	// Every stored context of the owner's words in the study language (or of one
+	// word when progress is not empty), with the token it was stored from, the same
+	// token in the Book's current analysis found by its locator, the sentence
+	// holding it there, and the word's two meaning-change times: when a material
+	// refresh changed the Gloss and when a correction re-introduced the word. A
+	// context whose token the current analysis does not hold has empty current
+	// fields. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+	ListStudyReviewContextCurrentSentences(ctx context.Context, arg ListStudyReviewContextCurrentSentencesParams) ([]ListStudyReviewContextCurrentSentencesRow, error)
+	// The Review-context scans of the owner's words in the study language, each
+	// with the word's last lapse: its newest "again" review; the Unix epoch means
+	// it never lapsed.
+	ListStudyReviewContextScans(ctx context.Context, arg ListStudyReviewContextScansParams) ([]ListStudyReviewContextScansRow, error)
+	// Review contexts (ADR 0157, spec #3281, ticket #3284). A Mature review rotates
+	// to another sentence where the word has its Learned meaning. Preparation
+	// stores assessed occurrences; the review log records the context a graded
+	// review used, and a context is used exactly when the log references it.
+	// The owner's contexts in the study language (or of one word when progress is
+	// not empty), oldest first. used is true once a graded review has shown the
+	// context; such a context is never shown again. Retirement by an
+	// Unsuitable-context report is read with the word's reports, in every run the
+	// sentence is known in.
+	ListStudyReviewContexts(ctx context.Context, arg ListStudyReviewContextsParams) ([]ListStudyReviewContextsRow, error)
 	ListStudyReviewLog(ctx context.Context, arg ListStudyReviewLogParams) ([]StudyReviewLog, error)
 	// The Lemma corrections and Occurrence exclusions on the tokens of the given
 	// sentences of one Book's analysis: the decisions that make a lemma effective.
@@ -1172,6 +1216,10 @@ type Querier interface {
 	// run: the material keeps its sentence, Gloss and translation and names the
 	// occurrence where it now is.
 	RelocateStudyMaterial(ctx context.Context, arg RelocateStudyMaterialParams) (int64, error)
+	// Names the occurrence a Review context's unchanged sentence now comes from in
+	// the Book's current analysis. The sentence, Gloss and translation are kept. A
+	// target occurrence the word already has a context for keeps the earlier row.
+	RelocateStudyReviewContext(ctx context.Context, arg RelocateStudyReviewContextParams) (int64, error)
 	RemoveBookMembership(ctx context.Context, arg RemoveBookMembershipParams) error
 	// Makes a no-dictionary-entry omission pending again when the dictionary's pin
 	// is not the one it was recorded against. An omission for any other reason, or
@@ -1292,6 +1340,10 @@ type Querier interface {
 	// status; an existing row keeps its status.
 	UpsertStudyLanguagePriority(ctx context.Context, arg UpsertStudyLanguagePriorityParams) error
 	UpsertStudyLanguageStatus(ctx context.Context, arg UpsertStudyLanguageStatusParams) error
+	// Records that a scan of the word found no unassessed Review-context
+	// candidate. A later scan replaces the time; a word that is not the owner's
+	// records nothing.
+	UpsertStudyReviewContextScan(ctx context.Context, arg UpsertStudyReviewContextScanParams) error
 	// Classical reading units and their Book association. Definitions are shared
 	// reference data upserted from reviewed application values; the association is
 	// insert-only. Domain-level identity and refusal decisions remain in

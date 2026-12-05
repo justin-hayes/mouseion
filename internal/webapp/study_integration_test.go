@@ -102,7 +102,7 @@ func (p *studyProvider) Translate(ctx context.Context, request enrichment.Transl
 	if request.RequireIdiomCard {
 		return p.answerIdiom(request)
 	}
-	if request.RequireFluencyAgreement {
+	if request.RequireFluencyAgreement || request.RequireSourceEvidenceFluencyAgreement {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.fluency = append(p.fluency, request)
@@ -204,6 +204,9 @@ type studyHarnessOptions struct {
 	// studyAvailable reports whether Study serves a language; nil is
 	// study.Available, every study language in production.
 	studyAvailable func(language string) bool
+	// reviewContexts registers Review-context preparation. It is off by
+	// default so unrelated harness tests make no extra provider calls.
+	reviewContexts bool
 }
 
 func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarness {
@@ -219,12 +222,14 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	enricher := enrichment.NewService(enrichment.Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, nil, nil, nil, provider, nil)
 	workers := river.NewWorkers()
 	planWorker := study.AddPlanWorker(workers)
+	rolloverWorker := study.AddDayRolloverWorker(workers)
 	var evidence *study.SourceEvidence
 	if options.evidence != nil {
 		evidence = options.evidence(store)
 	}
 	study.AddMaterialWorker(workers, store, enricher, evidence, options.idioms)
 	study.AddFluencyWorker(workers, store, enricher, func(string) error { return nil }, nil, nil, options.idioms)
+	study.AddReviewContextWorker(workers, store, enricher, func(string) error { return nil }, evidence, func(string) error { return nil }, options.idioms)
 	client, err := river.NewClient[pgx.Tx](riverpgxv5.New(store.Pool()), &river.Config{
 		Queues: map[string]river.QueueConfig{study.Queue: {MaxWorkers: 2}}, Workers: workers,
 		// A short retry keeps the provider-omission scenario fast.
@@ -233,8 +238,9 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	require.NoError(t, err)
 
 	clock := testutil.NewManualClock(time.Date(2026, 11, 25, 4, 0, 0, 0, time.UTC))
-	studyService := study.NewService(store, client).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithClock(clock.Func())
+	studyService := study.NewService(store, client).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithClock(clock.Func()).WithReviewContexts(options.reviewContexts)
 	planWorker.Planner = studyService
+	rolloverWorker.Planner = studyService
 	webAuth := auth.New(store, time.Hour)
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),

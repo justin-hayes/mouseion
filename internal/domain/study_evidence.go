@@ -66,10 +66,15 @@ func (a StudyEvidenceAt) Row() StudyEvidenceRow {
 }
 
 // StudyEvidenceReview is one graded review in a word's history: when it was
-// answered and the scheduling state it left.
+// answered, the grade, the scheduling state either side, and the context the
+// card showed. ContextKind and ReviewContextID are empty for a review logged
+// before D1.
 type StudyEvidenceReview struct {
-	At    time.Time
-	After StudyMemory
+	At              time.Time
+	Grade           StudyGrade
+	Before, After   StudyMemory
+	ContextKind     ReviewContextKind
+	ReviewContextID string
 }
 
 // StudyEvidenceAlreadyKnown is one Already-known answer in a word's history.
@@ -202,6 +207,18 @@ type StudyEvidenceFacts struct {
 // progress but no Encounter and no Lookup has no evidence to show yet.
 func (e StudyEvidenceFacts) HasData() bool { return len(e.Events) > 0 }
 
+// HasReviewData reports whether the review log holds any history. The
+// Again-rate table and readiness read only that log, so they are available
+// even when no Device reading signal exists.
+func (e StudyEvidenceFacts) HasReviewData() bool {
+	for _, history := range e.Histories {
+		if len(history.Reviews) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // StudyEvidenceTally is the Encounters and Lookups one row counts.
 type StudyEvidenceTally struct {
 	Encounters, Lookups int64
@@ -225,4 +242,90 @@ func (e StudyEvidenceFacts) Tallies() map[StudyEvidenceRow]StudyEvidenceTally {
 		tallies[row] = tally
 	}
 	return tallies
+}
+
+// StudyEvidenceContextRows lists the Again-rate table's rows, in its order.
+func StudyEvidenceContextRows() []StudyEvidenceContextRow {
+	return []StudyEvidenceContextRow{
+		StudyEvidenceContextReview,
+		StudyEvidenceContextIntroducing,
+	}
+}
+
+// StudyEvidenceContextRow is one row of the Again-rate table: the kind of
+// context a Mature review showed.
+type StudyEvidenceContextRow int
+
+const (
+	// StudyEvidenceContextReview is a Mature review that used a prepared Review
+	// context.
+	StudyEvidenceContextReview StudyEvidenceContextRow = iota
+	// StudyEvidenceContextIntroducing is a Mature review that used the word's
+	// introducing Study material.
+	StudyEvidenceContextIntroducing
+)
+
+// StudyEvidenceContextTally is the reviews one Again-rate row counts and how
+// many were answered Again.
+type StudyEvidenceContextTally struct {
+	Reviews, Again int64
+}
+
+// AgainRate is the share of the row's reviews answered Again, as a percentage,
+// and false when the row has no reviews.
+func (t StudyEvidenceContextTally) AgainRate() (float64, bool) {
+	if t.Reviews == 0 {
+		return 0, false
+	}
+	return float64(t.Again) / float64(t.Reviews) * 100, true
+}
+
+// StudyEvidenceReadiness is the share of qualifying Mature reviews that used a
+// Review context: the D2 gate's measure.
+type StudyEvidenceReadiness struct {
+	// Used is the reviews that showed a Review context; Qualifying is every
+	// counted Mature review.
+	Used, Qualifying int64
+}
+
+// Share is the percentage Used of Qualifying, and false when no review
+// qualifies.
+func (r StudyEvidenceReadiness) Share() (float64, bool) {
+	if r.Qualifying == 0 {
+		return 0, false
+	}
+	return float64(r.Used) / float64(r.Qualifying) * 100, true
+}
+
+// ContextTallies counts the Mature reviews since D1 in their context row and
+// returns readiness. A review counts when its context kind is recorded and the
+// word was Mature before it: its interval before the review was at least
+// FluencyMaturityDays. Already-known answers are not graded reviews and never
+// count.
+func (e StudyEvidenceFacts) ContextTallies() (map[StudyEvidenceContextRow]StudyEvidenceContextTally, StudyEvidenceReadiness) {
+	tallies := make(map[StudyEvidenceContextRow]StudyEvidenceContextTally, len(StudyEvidenceContextRows()))
+	for _, row := range StudyEvidenceContextRows() {
+		tallies[row] = StudyEvidenceContextTally{}
+	}
+	var readiness StudyEvidenceReadiness
+	for _, history := range e.Histories {
+		for _, review := range history.Reviews {
+			if review.ContextKind == "" || review.Before.State != StudyStateReview || review.Before.ScheduledDays < FluencyMaturityDays {
+				continue
+			}
+			row := StudyEvidenceContextIntroducing
+			if review.ContextKind == ReviewContextReview {
+				row = StudyEvidenceContextReview
+				readiness.Used++
+			}
+			tally := tallies[row]
+			tally.Reviews++
+			if review.Grade == StudyGradeAgain {
+				tally.Again++
+			}
+			tallies[row] = tally
+			readiness.Qualifying++
+		}
+	}
+	return tallies, readiness
 }

@@ -36,6 +36,27 @@ func (s *PostgresStore) ListStudyProgress(ctx context.Context, owner, language s
 	return progress, nil
 }
 
+// StudyPlanningTarget is one learner and Study language with progress. The
+// Study-day rollover plans each one.
+type StudyPlanningTarget struct {
+	Owner, Language string
+}
+
+// ListStudyPlanningTargets returns every learner and Study language with
+// progress, whatever its Study status, so the Study-day rollover can plan each
+// one without Today being opened.
+func (s *PostgresStore) ListStudyPlanningTargets(ctx context.Context) ([]StudyPlanningTarget, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyPlanningTargets(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list study planning targets: %w", err)
+	}
+	targets := make([]StudyPlanningTarget, 0, len(rows))
+	for _, row := range rows {
+		targets = append(targets, StudyPlanningTarget{Owner: row.OwnerID, Language: row.Language})
+	}
+	return targets, nil
+}
+
 // CountStudyReviewsDue counts the reviews still due on the Study day containing
 // now, by the rule Today counts them (domain.StudyCountsToday).
 func (s *PostgresStore) CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error) {
@@ -210,7 +231,17 @@ func (s *PostgresStore) NextStudyCard(ctx context.Context, owner, language strin
 	if err != nil {
 		return domain.StudyCard{}, err
 	}
-	return domain.StudyCard{Progress: progress, Material: material}, nil
+	card := domain.StudyCard{Progress: progress, Material: material}
+	if domain.StudyReviewRotates(progress) {
+		context, ready, err := s.NextStudyReviewContext(ctx, owner, progress.ID, language)
+		if err != nil {
+			return domain.StudyCard{}, err
+		}
+		if ready {
+			card.Context = &context
+		}
+	}
+	return card, nil
 }
 
 // RecordStudyGrade stores one graded review: the review-log row with the state
@@ -362,11 +393,29 @@ func appendStudyReview(ctx context.Context, q *sqlcgen.Queries, owner string, be
 	if err != nil {
 		return fmt.Errorf("encode study state: %w", err)
 	}
-	if err := q.AppendStudyReviewLog(ctx, sqlcgen.AppendStudyReviewLogParams{
+	kind := record.ContextKind
+	if kind == "" {
+		kind = domain.ReviewContextIntroducing
+	}
+	if kind != domain.ReviewContextIntroducing && kind != domain.ReviewContextReview {
+		return fmt.Errorf("record study grade: unknown context kind %q", kind)
+	}
+	if (kind == domain.ReviewContextReview) != (record.ReviewContextID != "") {
+		return fmt.Errorf("record study grade: context kind %q does not match review context %q", kind, record.ReviewContextID)
+	}
+	rows, err := q.AppendStudyReviewLog(ctx, sqlcgen.AppendStudyReviewLogParams{
 		Owner: owner, Progress: record.ProgressID, Material: before.MaterialID, Grade: string(record.Grade),
 		ReviewedAt: record.ReviewedAt.UTC(), StudyDay: day, StateBefore: encodedBefore, StateAfter: encodedAfter,
-	}); err != nil {
+		ContextKind:   pgtype.Text{String: string(kind), Valid: true},
+		ReviewContext: nullableUUIDArg(record.ReviewContextID),
+	})
+	if err != nil {
 		return fmt.Errorf("append study review log: %w", err)
+	}
+	if rows == 0 {
+		// The Review context was used since the card was shown, or is not the
+		// word's: the card is stale.
+		return domain.ErrStudyStale
 	}
 	return nil
 }
@@ -385,6 +434,7 @@ func (s *PostgresStore) ListStudyReviewLog(ctx context.Context, owner, progressI
 		entry := domain.StudyReviewLog{
 			ID: row.ID, OwnerID: row.OwnerID, ProgressID: row.ProgressID, MaterialID: row.MaterialID,
 			Grade: domain.StudyGrade(row.Grade), ReviewedAt: row.ReviewedAt, StudyDay: row.StudyDay.Time.Format(time.DateOnly),
+			ContextKind: domain.ReviewContextKind(pgText(row.ContextKind)), ReviewContextID: uuidString(row.ReviewContextID),
 		}
 		if err := json.Unmarshal(row.StateBefore, &entry.Before); err != nil {
 			return nil, fmt.Errorf("decode study state: %w", err)

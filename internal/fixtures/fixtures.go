@@ -170,6 +170,8 @@ type Store struct {
 	// studyFluencyResponses the append-only answers to them.
 	studyFluencyContexts  []domain.FluencyContext
 	studyFluencyResponses []StudyFluencyResponse
+	// studyReviewContexts are the Review contexts of mature words.
+	studyReviewContexts []domain.ReviewContext
 	// studyEvidence is the canned Study evidence a browser scenario seeds: the
 	// fixture store has no analysed reading to derive Encounters or Lookups
 	// from.

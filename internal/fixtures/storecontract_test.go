@@ -324,6 +324,14 @@ func (h *contractHarness) ListStudyReviewLog(owner, progressID string) ([]domain
 	return h.store.ListStudyReviewLog(context.Background(), owner, progressID)
 }
 
+func (h *contractHarness) ListStudyReviewContexts(owner, language, progressID string) ([]domain.ReviewContext, error) {
+	return h.store.ListStudyReviewContexts(context.Background(), owner, language, progressID)
+}
+
+func (h *contractHarness) RecordStudyReviewContext(owner string, record domain.ReviewContextRecord) error {
+	return h.store.RecordStudyReviewContext(context.Background(), owner, record)
+}
+
 func (h *contractHarness) GetStudyStream(owner, language string) (domain.StudyStream, error) {
 	return h.store.GetStudyStream(context.Background(), owner, language)
 }

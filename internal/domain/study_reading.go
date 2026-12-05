@@ -109,6 +109,10 @@ type StudyReadingSignals struct {
 	// Current reading, with its upcoming counts. It is empty when the language
 	// has no Started Books.
 	UpcomingOther []StudyBookUpcoming
+	// UpcomingForms is, for each word, the forms it takes in the Started Books'
+	// upcoming text, whether the Current reading or another Book. It is read
+	// for the Review-context ranking (ADR 0157 §4 step 2) and stored nowhere.
+	UpcomingForms map[StudyItem]StudyUpcomingFormSet
 	// LookupCounts is each word's resolved Lookup count across every Book of
 	// the language, with no time window. An unresolved Lookup, a stale
 	// resolution and one that resolves to another identity count nothing.

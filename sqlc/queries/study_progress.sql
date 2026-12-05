@@ -150,10 +150,21 @@ UPDATE study_progress
        last_review = sqlc.arg('last_review'), updated_at = now()
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
 
--- name: AppendStudyReviewLog :exec
-INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after)
-VALUES (sqlc.arg('owner'), sqlc.arg('progress'), sqlc.arg('material'), sqlc.arg('grade'), sqlc.arg('reviewed_at'),
-        sqlc.arg('study_day')::date, sqlc.arg('state_before')::jsonb, sqlc.arg('state_after')::jsonb);
+-- name: AppendStudyReviewLog :execrows
+-- The review log records the kind of card shown and, for a Review-context card,
+-- the context itself. A context is written only when it belongs to the word,
+-- agrees with its Learned meaning and is unused: marking it used is the same
+-- append. No row means the context was already used or was not the word's.
+INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after, context_kind, review_context_id)
+SELECT sqlc.arg('owner'), sqlc.arg('progress'), sqlc.arg('material'), sqlc.arg('grade'), sqlc.arg('reviewed_at'),
+       sqlc.arg('study_day')::date, sqlc.arg('state_before')::jsonb, sqlc.arg('state_after')::jsonb,
+       sqlc.arg('context_kind'), sqlc.narg('review_context')::uuid
+ WHERE sqlc.narg('review_context')::uuid IS NULL
+    OR EXISTS (SELECT 1 FROM study_review_context c
+                WHERE c.owner_id = sqlc.arg('owner') AND c.id = sqlc.narg('review_context')::uuid
+                  AND c.progress_id = sqlc.arg('progress') AND c.agreement = 'agrees'
+                  AND NOT EXISTS (SELECT 1 FROM study_review_log l
+                                   WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id));
 
 -- name: ListStudyReviewLog :many
 SELECT * FROM study_review_log
@@ -278,3 +289,11 @@ SELECT p.owner_id, p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical
 SELECT * FROM study_already_known_event
  WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language')
  ORDER BY answered_at, created_at, id;
+
+-- name: ListStudyPlanningTargets :many
+-- Every learner and Study language with progress, so the Study-day rollover
+-- plans each one. A language is included whatever its Study status.
+SELECT DISTINCT owner_id::text AS owner_id, language::text AS language
+  FROM study_progress
+ WHERE language <> ''
+ ORDER BY owner_id, language;

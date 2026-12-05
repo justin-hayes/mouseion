@@ -1181,17 +1181,52 @@ type StudyReport struct {
 	PreviousMeaningRefreshedAt pgtype.Timestamptz
 }
 
-type StudyReviewLog struct {
-	ID          string
+type StudyReviewContext struct {
+	ID                         string
+	OwnerID                    string
+	ProgressID                 string
+	Agreement                  string
+	Reason                     string
+	BookID                     string
+	AnalysisRunID              string
+	CorpusID                   string
+	SentenceOrdinal            int64
+	TokenOrdinal               int64
+	Sentence                   string
+	TargetWord                 string
+	Gloss                      string
+	SentenceTranslation        string
+	SentenceTranslationTargets []byte
+	CitedSenseIds              []string
+	CitedEntryIds              []string
+	DictionaryPin              string
+	FormSurface                string
+	FormFeatures               string
+	FormSplit                  bool
+	RankingStep                int
+	SeededFromFluencyContextID pgtype.UUID
+	CreatedAt                  time.Time
+}
+
+type StudyReviewContextScan struct {
 	OwnerID     string
 	ProgressID  string
-	MaterialID  string
-	Grade       string
-	ReviewedAt  time.Time
-	StudyDay    pgtype.Date
-	StateBefore []byte
-	StateAfter  []byte
-	CreatedAt   time.Time
+	ExhaustedAt time.Time
+}
+
+type StudyReviewLog struct {
+	ID              string
+	OwnerID         string
+	ProgressID      string
+	MaterialID      string
+	Grade           string
+	ReviewedAt      time.Time
+	StudyDay        pgtype.Date
+	StateBefore     []byte
+	StateAfter      []byte
+	CreatedAt       time.Time
+	ContextKind     pgtype.Text
+	ReviewContextID pgtype.UUID
 }
 
 type SupportedLanguage struct {

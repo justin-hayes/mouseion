@@ -146,7 +146,9 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
   sentence large in Literata (`--font-serif`) with the studied word marked in
   the In-study tint and underline, and, once revealed, the answer panel: the
   headword in Literata with its part of speech, the Meaning, the sentence
-  translation in italic Literata, the encounter line and any source sections.
+  translation in italic Literata, the encounter line, on a Mature review with a
+  Review context a "From *Book*" line beside it (D1, ADR 0157), and any source
+  sections.
 - **Grades:** equal buttons in one row, `role="group"` named "How did it go?":
   the two grades **Again** (danger outline) and **Got it** (primary) and, on an
   introduction, the **Already known** answer (mature outline; an answer, never
@@ -204,8 +206,9 @@ learner's words ("The highlighted word isn't *Haus*", "The sentence isn't good
 for learning this word") with what the report does beneath, an optional note,
 and **Send report**; **Cancel**, which closes the disclosure, is shown only once
 the shortcuts script runs, since the summary closes it without JavaScript. The
-form carries the CSRF token, language, card, reps and material like a grade
-does. The reported card is a card face with **Undo** (outline) and **Next**
+form carries the CSRF token, language, card, reps, material and the context
+kind and Review context it showed like a grade does. The reported card is a
+card face with **Undo** (outline) and **Next**
 (primary), each its own CSRF form, so neither is a bare link. Reported words
 entries reuse the Study card's sentence with its marked target and one
 **Dismiss** form. See

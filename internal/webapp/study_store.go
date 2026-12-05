@@ -133,8 +133,9 @@ type StudyCorrectionsStore interface {
 }
 
 // StudyReportStore is the Study report part of the Study store (ADR 0135). A
-// report is of the word's current Study material; the store copies the reported
-// occurrence from it. An open Wrong-word report holds the word, which
+// report is of the sentence the learner was shown: the word's current Study
+// material, or the Review context it rotated to, and the store copies the
+// reported occurrence from it. An open Wrong-word report holds the word, which
 // ListStudyProgress reports as Held. CreateStudyReport returns the open report
 // when the same material is reported twice, and domain.ErrStudyStale for a card
 // answered since it was shown. EndStudyReport ends a report whose occurrence was
@@ -207,6 +208,9 @@ type Study interface {
 	// EnqueueFluencyPreparation asks for Fluency contexts for the mature words
 	// that lack them.
 	EnqueueFluencyPreparation(ctx context.Context, owner, language string) error
+	// EnqueueReviewContextPreparation asks for one Review context ahead for the
+	// mature words whose next review is due by the end of the next Study day.
+	EnqueueReviewContextPreparation(ctx context.Context, owner, language string) error
 	// IdiomCandidates are the language's Idioms in the stream, with their
 	// Corpus candidate counts; none while the language's idiom switch is off.
 	IdiomsActive(language string) bool
