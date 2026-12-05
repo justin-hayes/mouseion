@@ -15,8 +15,9 @@ import (
 // It is the database-work counterpart of within: on failure it reports the
 // call, the work measured, the budget and the heaviest statements. Unlike the
 // wall-clock helpers it runs in the ordinary parallel integration suite, which
-// is why #3330 and #3331 can reuse it.
-func (s *studyHarness) workWithin(what string, budget int64, request func() int, want int) {
+// is why #3330 and #3331 can reuse it. It returns the measurement so a test can
+// compare two of them; a test that only budgets the call ignores the result.
+func (s *studyHarness) workWithin(what string, budget int64, request func() int, want int) testutil.DatabaseWork {
 	s.t.Helper()
 	var code int
 	work := testutil.MeasureDatabaseWork(s.t, s.ctx, s.store.Pool(), func() { code = request() })
@@ -26,14 +27,15 @@ func (s *studyHarness) workWithin(what string, budget int64, request func() int,
 	s.t.Run(what+" stays within the work budget", func(t *testing.T) {
 		work.RequireWithin(t, what, budget)
 	})
+	return work
 }
 
 // workPage measures a GET of path. timedPage always visits the Study page; the
 // work counterpart takes the path because the measured pages (evidence, Today,
 // Reported words) live on other routes.
-func (s *studyHarness) workPage(what string, budget int64, path string) {
+func (s *studyHarness) workPage(what string, budget int64, path string) testutil.DatabaseWork {
 	s.t.Helper()
-	s.workWithin(what, budget, func() int { return getAs(s.t, s.h, path, s.cookies).Code }, http.StatusOK)
+	return s.workWithin(what, budget, func() int { return getAs(s.t, s.h, path, s.cookies).Code }, http.StatusOK)
 }
 
 // workPost measures a form post. It mirrors timedPost, which answers with a
