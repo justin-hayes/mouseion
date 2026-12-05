@@ -14,7 +14,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,20 +54,23 @@ func TestBrowseCountsRebuildDiscardsCandidateWhenDecisionChangesDuringScan(t *te
 	// cannot move between pool sessions.
 	stall, err := pgx.Connect(ctx, url)
 	require.NoError(t, err)
-	_, err = stall.Exec(ctx, `SELECT pg_advisory_lock($1)`, browseCountCandidateStallLockKey)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, fmt.Sprintf(`CREATE FUNCTION pause_browse_count_candidate() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(%d); RETURN NEW; END $$;
-		CREATE TRIGGER pause_browse_count_candidate BEFORE INSERT ON vocabulary_browse_counts FOR EACH ROW EXECUTE FUNCTION pause_browse_count_candidate()`, browseCountCandidateStallLockKey))
-	require.NoError(t, err)
 	dropCandidateStall := func(dropCtx context.Context) error {
 		_, err := pool.Exec(dropCtx, `DROP TRIGGER IF EXISTS pause_browse_count_candidate ON vocabulary_browse_counts; DROP FUNCTION IF EXISTS pause_browse_count_candidate()`)
 		return err
 	}
 	// Release the stall lock before dropping the trigger: DROP TRIGGER waits
 	// for the INSERT the lock is holding, which ends only once the lock frees.
+	// The bound keeps a wedged DROP from hanging the package.
 	testutil.Cleanup(t, "Browse count candidate stall", func() error {
-		return errors.Join(stall.Close(context.Background()), dropCandidateStall(context.Background()))
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return errors.Join(stall.Close(cleanupCtx), dropCandidateStall(cleanupCtx))
 	})
+	_, err = stall.Exec(ctx, `SELECT pg_advisory_lock($1)`, browseCountCandidateStallLockKey)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, fmt.Sprintf(`CREATE FUNCTION pause_browse_count_candidate() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(%d); RETURN NEW; END $$;
+		CREATE TRIGGER pause_browse_count_candidate BEFORE INSERT ON vocabulary_browse_counts FOR EACH ROW EXECUTE FUNCTION pause_browse_count_candidate()`, browseCountCandidateStallLockKey))
+	require.NoError(t, err)
 
 	worker := &BrowseCountsRebuildWorker{Pool: pool}
 	result := make(chan error, 1)
@@ -77,7 +79,7 @@ func TestBrowseCountsRebuildDiscardsCandidateWhenDecisionChangesDuringScan(t *te
 	}()
 	testutil.Eventually(t, time.Until(deadline), "the Browse rebuild to block in its staged candidate INSERT", func() (bool, string) {
 		var blocked bool
-		require.NoError(t, pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE state='active' AND wait_event_type='Lock' AND wait_event='advisory' AND query ILIKE '%INSERT INTO vocabulary_browse_counts%')`).Scan(&blocked))
+		require.NoError(t, pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND state='active' AND wait_event_type='Lock' AND wait_event='advisory' AND query ILIKE '%INSERT INTO vocabulary_browse_counts%')`).Scan(&blocked))
 		if !blocked {
 			return false, "no Browse count INSERT is waiting on the advisory lock"
 		}
@@ -91,16 +93,19 @@ func TestBrowseCountsRebuildDiscardsCandidateWhenDecisionChangesDuringScan(t *te
 	go func() {
 		decision <- store.PutLemmaDecisions(ctx, []domain.LemmaReviewDecision{{Occurrence: occurrences[0], CanonicalLemma: "tageszeit", NormalizationProfile: "german-post-1996", NormalizationVersion: "6"}})
 	}()
+	var decisionErr error
 	select {
-	case err := <-decision:
-		require.NoError(t, err)
+	case decisionErr = <-decision:
 	case <-ctx.Done():
+	}
+	if ctx.Err() != nil {
 		require.Fail(t, "the decision waited for the rebuild scan", "the test context expired while the decision was pending")
 	}
+	require.NoError(t, decisionErr)
 
 	var unlocked bool
 	require.NoError(t, stall.QueryRow(ctx, `SELECT pg_advisory_unlock($1)`, browseCountCandidateStallLockKey).Scan(&unlocked))
-	require.True(t, unlocked, "the stalled candidate INSERT is released")
+	require.True(t, unlocked, "the test holds the Browse count stall lock")
 	require.ErrorIs(t, <-result, persistence.ErrBrowseCountDecisionsChanged, "the stale staged candidate must be discarded")
 
 	require.NoError(t, dropCandidateStall(ctx))
@@ -109,6 +114,10 @@ func TestBrowseCountsRebuildDiscardsCandidateWhenDecisionChangesDuringScan(t *te
 	require.NoError(t, err)
 	require.False(t, page.BrowseCountsUpdating)
 	require.Len(t, page.Rows, 1)
-	assert.Equal(t, "tageszeit", page.Rows[0].CanonicalLemma)
-	assert.Equal(t, int64(1), page.Rows[0].OccurrenceCount)
+	t.Run("the rebuilt page shows the decided lemma", func(t *testing.T) {
+		require.Equal(t, "tageszeit", page.Rows[0].CanonicalLemma)
+	})
+	t.Run("the rebuilt page counts the single occurrence", func(t *testing.T) {
+		require.Equal(t, int64(1), page.Rows[0].OccurrenceCount)
+	})
 }
