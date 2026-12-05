@@ -150,6 +150,20 @@ test.describe('site header', () => {
     await expect(html).not.toHaveAttribute('data-theme', /.*/);
   });
 
+  test('the Appearance choice returns to a URL HTMX pushed after the page loaded', async ({ page }) => {
+    await openGermanReading(page);
+    const pushed = await page.evaluate(() => {
+      const url = window.location.pathname + '?appearance-return=pushed';
+      window.history.pushState(null, '', url);
+      return url;
+    });
+    const account = page.locator('details.site-header__account');
+    await account.locator('summary').click();
+    await account.getByRole('button', { name: 'Dark', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(pushed);
+  });
+
   test('header controls meet contrast in the dark theme', async ({ page }) => {
     await openGermanReading(page);
     await page.locator('html').evaluate(node => node.setAttribute('data-theme', 'dark'));
