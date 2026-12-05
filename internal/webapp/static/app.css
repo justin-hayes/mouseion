@@ -3518,6 +3518,12 @@
     .onboarding-step__actions .button {
       flex: 1 1 100%;
     }
+    .onboarding-step__actions .inline-action {
+      flex: 1 1 100%;
+    }
+    .onboarding-step__actions .inline-action .button {
+      width: 100%;
+    }
     .onboarding__how {
       padding: var(--space-6) var(--space-4);
     }
