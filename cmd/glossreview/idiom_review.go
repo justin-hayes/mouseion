@@ -24,6 +24,7 @@ type idiomReviewOptions struct {
 	MatcherVersion         string
 	GapBound               int
 	DictionaryIndexVersion string
+	Sample                 idiomSampleReport
 }
 
 type idiomReviewReport struct {
@@ -34,6 +35,7 @@ type idiomReviewReport struct {
 	GapBound               int
 	DictionaryIndexVersion string
 	Cases                  []idiomCaseResult
+	Sample                 idiomSampleReport
 	Summary                idiomReviewSummary
 }
 
@@ -97,6 +99,7 @@ func reviewIdiom(ctx context.Context, options idiomReviewOptions) idiomReviewRep
 		GapBound:               options.GapBound,
 		DictionaryIndexVersion: options.DictionaryIndexVersion,
 		Cases:                  make([]idiomCaseResult, 0, len(options.Cases.Cases)),
+		Sample:                 options.Sample,
 	}
 	for _, testCase := range options.Cases.Cases {
 		result := idiomCaseResult{Case: testCase}

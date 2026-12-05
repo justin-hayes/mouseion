@@ -44,6 +44,114 @@ func (q *Queries) CountCorpusIdiomCountsPending(ctx context.Context, arg CountCo
 	return pending, err
 }
 
+const getBookIdiomCountReadiness = `-- name: GetBookIdiomCountReadiness :one
+SELECT
+  EXISTS (
+    SELECT 1
+    FROM current_analysis_identity cai
+    JOIN books b ON b.owner_id=cai.owner_id AND b.id=cai.book_id
+     AND b.language_state='chosen' AND b.language_tag=$1::text
+    JOIN book_membership m ON m.owner_id=cai.owner_id AND m.book_id=cai.book_id AND m.state='active'
+    WHERE cai.owner_id=$2::uuid AND cai.book_id=$3::uuid
+  ) AS has_current_analysis,
+  EXISTS (
+    SELECT 1
+    FROM current_analysis_identity cai
+    JOIN idiom_candidate_count_readiness r ON r.owner_id=cai.owner_id AND r.book_id=cai.book_id
+     AND r.analysis_run_id=cai.analysis_run_id AND r.corpus_id=cai.corpus_id
+     AND r.builder_version=$4::int AND r.index_version=$5::text
+    JOIN books b ON b.owner_id=cai.owner_id AND b.id=cai.book_id
+     AND b.language_state='chosen' AND b.language_tag=$1::text
+    JOIN book_membership m ON m.owner_id=cai.owner_id AND m.book_id=cai.book_id AND m.state='active'
+    WHERE cai.owner_id=$2::uuid AND cai.book_id=$3::uuid
+  ) AS ready
+`
+
+type GetBookIdiomCountReadinessParams struct {
+	Language       string
+	OwnerID        string
+	BookID         string
+	BuilderVersion int
+	IndexVersion   string
+}
+
+type GetBookIdiomCountReadinessRow struct {
+	HasCurrentAnalysis bool
+	Ready              bool
+}
+
+// Whether one Book's Idiom candidate counts are ready for its current analysis
+// at the builder and idiom index versions. A Book that is not in My Books, has
+// no current analysis in the language, or whose counts were built against
+// another version is not ready, so a review sample must refuse rather than
+// count on the fly.
+func (q *Queries) GetBookIdiomCountReadiness(ctx context.Context, arg GetBookIdiomCountReadinessParams) (GetBookIdiomCountReadinessRow, error) {
+	row := q.db.QueryRow(ctx, getBookIdiomCountReadiness,
+		arg.Language,
+		arg.OwnerID,
+		arg.BookID,
+		arg.BuilderVersion,
+		arg.IndexVersion,
+	)
+	var i GetBookIdiomCountReadinessRow
+	err := row.Scan(&i.HasCurrentAnalysis, &i.Ready)
+	return i, err
+}
+
+const listBookIdiomCandidateHeadwords = `-- name: ListBookIdiomCandidateHeadwords :many
+SELECT c.headword
+FROM idiom_candidate_counts c
+JOIN idiom_candidate_count_readiness r ON r.owner_id=c.owner_id AND r.book_id=c.book_id
+ AND r.analysis_run_id=c.analysis_run_id AND r.corpus_id=c.corpus_id
+ AND r.builder_version=$1::int AND r.index_version=$2::text
+JOIN current_analysis_identity cai ON cai.owner_id=c.owner_id AND cai.book_id=c.book_id
+ AND cai.analysis_run_id=c.analysis_run_id AND cai.corpus_id=c.corpus_id
+JOIN books b ON b.owner_id=c.owner_id AND b.id=c.book_id
+ AND b.language_state='chosen' AND b.language_tag=$3::text
+JOIN book_membership m ON m.owner_id=c.owner_id AND m.book_id=c.book_id AND m.state='active'
+WHERE c.owner_id=$4::uuid AND c.book_id=$5::uuid
+ AND c.language=$3::text
+ORDER BY c.headword
+`
+
+type ListBookIdiomCandidateHeadwordsParams struct {
+	BuilderVersion int
+	IndexVersion   string
+	Language       string
+	OwnerID        string
+	BookID         string
+}
+
+// One Book's Idiom headwords that have at least one candidate in its current
+// analysis, at the builder and idiom index versions the counts were derived
+// against. The table's CHECK keeps every count positive, so a listed headword
+// has a candidate even when its count is not selected.
+func (q *Queries) ListBookIdiomCandidateHeadwords(ctx context.Context, arg ListBookIdiomCandidateHeadwordsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listBookIdiomCandidateHeadwords,
+		arg.BuilderVersion,
+		arg.IndexVersion,
+		arg.Language,
+		arg.OwnerID,
+		arg.BookID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var headword string
+		if err := rows.Scan(&headword); err != nil {
+			return nil, err
+		}
+		items = append(items, headword)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCorpusIdiomCandidateCounts = `-- name: ListCorpusIdiomCandidateCounts :many
 
 SELECT c.headword, sum(c.candidate_count)::bigint AS candidates, count(*)::bigint AS books

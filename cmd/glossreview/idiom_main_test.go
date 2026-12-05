@@ -307,7 +307,7 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 	require.NoError(t, executeIdiomCommand(context.Background(), options, &output,
 		func() (reviewEnvironment, error) {
 			return reviewEnvironment{Client: client, Provider: idiomTestProviderMetadata()}, nil
-		}))
+		}, openNoIdiomSampleSource))
 
 	rendered, err := os.ReadFile(path) //nolint:gosec // path is inside t.TempDir().
 	require.NoError(t, err)
@@ -323,11 +323,12 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 			require.Contains(t, string(rendered), fragment)
 		})
 	}
-	t.Run("no sample section", func(t *testing.T) {
-		require.NotContains(t, string(rendered), "## Sample")
+	t.Run("no sample requested", func(t *testing.T) {
+		require.Contains(t, string(rendered), "## Sample\n\nNo sample was requested. Run with `-book <id>` before evaluating the gate.")
+		require.Contains(t, string(rendered), "the rollout gate cannot pass without one")
 	})
 	t.Run("stdout", func(t *testing.T) {
-		require.Equal(t, "idiom review report written: path="+path+" cases=13\n", output.String())
+		require.Equal(t, "idiom review report written: path="+path+" cases=13 sample=0\n", output.String())
 	})
 }
 
@@ -346,7 +347,7 @@ func TestAnInterruptedIdiomReviewWritesNoReport(t *testing.T) {
 
 	err = executeIdiomCommand(ctx, options, io.Discard, func() (reviewEnvironment, error) {
 		return reviewEnvironment{Client: client, Provider: idiomTestProviderMetadata()}, nil
-	})
+	}, openNoIdiomSampleSource)
 	require.ErrorIs(t, err, context.Canceled)
 	require.NoFileExists(t, path)
 }

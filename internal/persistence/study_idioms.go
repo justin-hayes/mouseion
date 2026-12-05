@@ -63,7 +63,7 @@ func (s *PostgresStore) ListStudyIdiomSentenceRefs(ctx context.Context, owner, l
 	if len(distinct) == 0 {
 		return nil, nil
 	}
-	rows, err := sqlcgen.New(s.pool).ListStudyIdiomSentences(ctx, sqlcgen.ListStudyIdiomSentencesParams{Owner: owner, Language: language, Words: distinct, Headword: headword})
+	rows, err := s.queries().ListStudyIdiomSentences(ctx, sqlcgen.ListStudyIdiomSentencesParams{Owner: owner, Language: language, Words: distinct, Headword: headword})
 	if err != nil {
 		return nil, fmt.Errorf("list Study Idiom sentences: %w", err)
 	}
@@ -132,7 +132,7 @@ func (s *PostgresStore) LoadStudyIdiomSentences(ctx context.Context, owner strin
 // studySentenceDecisions are the Lemma corrections and Occurrence exclusions on
 // the tokens of the sentences, by sentence and token ordinal.
 func (s *PostgresStore) studySentenceDecisions(ctx context.Context, owner, book, run, corpus string, ordinals []int64) (map[[2]int64]sqlcgen.ListStudySentenceDecisionsRow, error) {
-	found, err := sqlcgen.New(s.pool).ListStudySentenceDecisions(ctx, sqlcgen.ListStudySentenceDecisionsParams{
+	found, err := s.queries().ListStudySentenceDecisions(ctx, sqlcgen.ListStudySentenceDecisionsParams{
 		Owner: owner, Book: book, AnalysisRun: run, Corpus: corpus, SentenceOrdinals: ordinals,
 	})
 	if err != nil {
@@ -209,7 +209,7 @@ func (s *PostgresStore) cachedSnapshotStructure(ctx context.Context, owner strin
 	if structure, ok := cache[key]; ok {
 		return structure, nil
 	}
-	structure, err := LoadSnapshotStructure(ctx, s.pool, owner, ref.sourceID, ref.snapshotID)
+	structure, err := LoadSnapshotStructure(ctx, s.dbtx(), owner, ref.sourceID, ref.snapshotID)
 	if err != nil {
 		return domain.SnapshotStructure{}, err
 	}
