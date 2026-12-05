@@ -82,6 +82,15 @@ func TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks(t *testing.T) {
 		 WHERE t.owner_id = $1
 		 GROUP BY t.owner_id, cai.book_id, t.language, t.analysis_run_id, t.corpus_id, t.canonical_lemma, t.upos, t.lexical_discriminator`, owner.ID)
 	require.NoError(t, err)
+	// Person entities at a novel's density: one in every other sentence,
+	// spanning two words. Joined set-based, they once made the upcoming read
+	// compare every page token with every person token of the Book.
+	_, err = store.Pool().Exec(ctx, `
+		INSERT INTO corpus_named_entities(owner_id,analysis_run_id,corpus_id,sentence_ordinal,first_word_ordinal,last_word_ordinal,type)
+		SELECT s.owner_id, s.analysis_run_id, s.corpus_id, s.sentence_ordinal, 1, 2, 'person'
+		  FROM corpus_sentences s
+		 WHERE s.owner_id = $1 AND s.sentence_ordinal % 2 = 0`, owner.ID)
+	require.NoError(t, err)
 	_, err = store.Pool().Exec(ctx, `ANALYZE corpus_tokens, corpus_sentences, current_analysis_identity, corpus_named_entities, occurrence_lemma_corrections, vocabulary_browse_counts`)
 	require.NoError(t, err)
 

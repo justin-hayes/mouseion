@@ -157,6 +157,25 @@ func TestNextStudyBatchLeadsWithTheCarryOverAndFillsFromTheStream(t *testing.T) 
 	assert.Len(t, NextStudyBatch(ordered, material, many, nil, now), StudyBatchSize, "a large carry-over still makes one batch")
 }
 
+func TestStudyBatchNeedsTheStreamOnlyWhenItCanChangeTheBatch(t *testing.T) {
+	now := berlin(11, 26, 9, 0)
+	ordered, material := batchStream(3)
+	lookup := StudyBatchLookup(material, nil, nil)
+	carried := []StudyProgress{untouched("alt", berlin(11, 24, 9, 0))}
+	var full []StudyProgress
+	for i := range StudyBatchSize {
+		full = append(full, untouched(fmt.Sprintf("c%02d", i), berlin(11, 24, 9, i)))
+	}
+
+	assert.True(t, StudyBatchNeedsStream(lookup, carried, now), "a ready word fills the room the carry-over leaves")
+	assert.False(t, StudyBatchNeedsStream(nil, carried, now), "with no ready word the stream orders nothing")
+	assert.False(t, StudyBatchNeedsStream(lookup, full, now), "a full carry-over leaves no room")
+	assert.Equal(t, NextStudyBatch(ordered, material, full, nil, now), NextStudyBatch(nil, material, full, nil, now),
+		"skipping the stream gives the same batch")
+	assert.Equal(t, NextStudyBatch(nil, nil, carried, nil, now), NextStudyBatch(ordered, nil, carried, nil, now),
+		"with no ready material the stream adds nothing")
+}
+
 func TestStudyBatchIsShortOnlyWhileWordsArePreparing(t *testing.T) {
 	assert.True(t, StudyBatchIsShort(make([]StudyBatchItem, 4), 2))
 	assert.False(t, StudyBatchIsShort(make([]StudyBatchItem, 4), 0), "a short batch with nothing more coming is not explained")

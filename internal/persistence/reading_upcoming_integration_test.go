@@ -519,6 +519,39 @@ VALUES($1,$2,$3,$4,$5,5,9,true)`, owner.ID, f.book.ID, f.corpus, f.runID, unit)
 	}
 }
 
+func TestStudyReadingSignalsLeavesOutPersonEntitiesUnlessCorrected(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-persons", false)
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	f := newUpcomingBook(t, ctx, store, owner.ID, "persons", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "anna maria berg haus berg", 0, 25)},
+		[]concordanceSentence{
+			upcomingSentence(unit, 0, 0, "anna maria berg", noun("anna", 0, 4), noun("maria", 5, 10), noun("berg", 11, 15)),
+			upcomingSentence(unit, 1, 16, "haus berg", noun("haus", 16, 20), noun("berg", 21, 25)),
+		})
+	// One person spans the first two words of the first sentence; a place
+	// covers the last word of the second, which still counts.
+	_, err = store.Pool().Exec(ctx, `INSERT INTO corpus_named_entities(owner_id,analysis_run_id,corpus_id,sentence_ordinal,first_word_ordinal,last_word_ordinal,type)
+VALUES($1,$2,$3,0,0,1,'person'), ($1,$2,$3,1,1,1,'place')`, owner.ID, f.runID, f.corpus)
+	require.NoError(t, err)
+	// A correction brings one word of the person back as vocabulary.
+	_, err = store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version)
+VALUES($1,$2,$3,$4,$5,5,10,'marie','de','1')`, owner.ID, f.book.ID, f.corpus, f.runID, unit)
+	require.NoError(t, err)
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+
+	assert.NotContains(t, signals.UpcomingCurrent, f.word("anna"), "a person entity's word is no vocabulary")
+	assert.NotContains(t, signals.UpcomingCurrent, f.word("maria"))
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("marie")], "a corrected word of a person entity counts")
+	assert.Equal(t, 2, signals.UpcomingCurrent[f.word("berg")], "the word after the entity, and one in another entity type, count")
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("haus")], "a token whose ordinal another sentence's person covers counts")
+}
+
 func TestStudyReadingSignalsGroupsEveryOtherStartedBooksUpcomingText(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

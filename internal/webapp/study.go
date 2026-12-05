@@ -852,6 +852,12 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 	// need their place in the stream: the rest of the library's candidates are
 	// never read.
 	lookup := domain.StudyBatchLookup(material, progress, held)
+	if !domain.StudyBatchNeedsStream(lookup, progress, now) {
+		// No ready word to order, or the carried-over words fill the batch:
+		// the stream would change nothing, and its reading signals are the
+		// costliest read on the page.
+		return domain.NextStudyBatch(nil, material, progress, held, now), nil
+	}
 	stream, err := store.GetStudyStreamAmong(r.Context(), owner, language, lookup)
 	if err != nil {
 		return nil, err
