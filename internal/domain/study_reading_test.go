@@ -512,24 +512,44 @@ func TestInStudyReadTextIsHalfOpenAndBookAbsolute(t *testing.T) {
 		{BookID: "started", Ranges: []StudyReadRange{{Start: 0, End: 100}}},
 		{BookID: "unstarted"},
 	}
-
-	assert.True(t, InStudyReadText(readText, "started", 0), "the first read token is read")
-	assert.True(t, InStudyReadText(readText, "started", 99), "the last token before the end is read")
-	assert.False(t, InStudyReadText(readText, "started", 100), "the end offset is not read")
-	assert.False(t, InStudyReadText(readText, "started", 101), "later text is not read")
-	assert.False(t, InStudyReadText(readText, "unstarted", 0), "a Book with no ranges has no Read text")
-	assert.True(t, InStudyReadText(readText, "missing", 0), "a Book the store cannot place is unrestricted")
+	tests := []struct {
+		name   string
+		bookID string
+		offset int64
+		want   bool
+	}{
+		{name: "the first read token is read", bookID: "started", offset: 0, want: true},
+		{name: "the last token before the end is read", bookID: "started", offset: 99, want: true},
+		{name: "the end offset is not read", bookID: "started", offset: 100, want: false},
+		{name: "later text is not read", bookID: "started", offset: 101, want: false},
+		{name: "a Book with no ranges has no Read text", bookID: "unstarted", offset: 0, want: false},
+		{name: "a Book absent from the Read text has no Read text", bookID: "missing", offset: 0, want: false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			require.Equal(t, test.want, InStudyReadText(readText, test.bookID, test.offset))
+		})
+	}
 }
 
 func TestInStudyReadTextCoversAWholeBook(t *testing.T) {
-	readText := []StudyBookReadText{{BookID: "read", Ranges: []StudyReadRange{{Start: 0, End: StudyReadToEnd}}}}
-
-	assert.True(t, InStudyReadText(readText, "read", 0))
-	assert.True(t, InStudyReadText(readText, "read", 1_000_000))
-	assert.False(t, StudyReadTextRestrictsBook(readText, "read"), "a whole Book restricts nothing")
-	assert.False(t, StudyReadTextRestrictsBook(readText, "missing"), "a Book absent from the Read text restricts nothing")
-	assert.True(t, StudyReadTextRestrictsBook(
-		[]StudyBookReadText{{BookID: "part", Ranges: []StudyReadRange{{Start: 0, End: 100}}}}, "part"))
+	readText := []StudyBookReadText{
+		{BookID: "read", Ranges: []StudyReadRange{{Start: 0, End: StudyReadToEnd}}},
+		{BookID: "part", Ranges: []StudyReadRange{{Start: 0, End: 100}}},
+	}
+	t.Run("a whole Book is all Read text", func(t *testing.T) {
+		require.True(t, InStudyReadText(readText, "read", 0))
+		require.True(t, InStudyReadText(readText, "read", 1_000_000))
+	})
+	t.Run("a whole Book restricts nothing", func(t *testing.T) {
+		require.False(t, StudyReadTextRestrictsBook(readText, "read"))
+	})
+	t.Run("a Book absent from the Read text restricts it", func(t *testing.T) {
+		require.True(t, StudyReadTextRestrictsBook(readText, "missing"))
+	})
+	t.Run("a partial Book restricts what lies outside it", func(t *testing.T) {
+		require.True(t, StudyReadTextRestrictsBook(readText, "part"))
+	})
 }
 
 func TestStudyReadingEvidenceFingerprintTracksReadTextAndAnalyses(t *testing.T) {

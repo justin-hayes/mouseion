@@ -865,12 +865,6 @@ type Querier interface {
 	// The titles of the owner's statistics documents under one digest.
 	ListStatisticsDocumentTitles(ctx context.Context, arg ListStatisticsDocumentTitlesParams) ([]string, error)
 	ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudyAlreadyKnownEventsParams) ([]StudyAlreadyKnownEvent, error)
-	// Read text (#3349, ADR 0159): the sentences of a Book's current analysis that
-	// its counting Read spans cover entirely. A span counts when it is placed in
-	// the current analysis and lasts at least the Encounter threshold; coverage is
-	// taken across spans together, so a sentence split by a page break is read once
-	// both parts are. The rule itself is domain.StudyReadTextOf; this query reads
-	// only the sentences a placed piece could cover, in units a piece touches.
 	// How many sentences each asked-for Book's current analysis holds, so the rule
 	// knows when the sentences its spans cover are all of them, and the whole Book
 	// is Read text.
@@ -1010,6 +1004,18 @@ type Querier interface {
 	// The languages the learner has Study progress in, whether or not a Book of the
 	// language is still in My Books.
 	ListStudyProgressLanguages(ctx context.Context, ownerID string) ([]ListStudyProgressLanguagesRow, error)
+	// Read text (#3349, ADR 0159): the sentences of a Book's current analysis that
+	// its counting Read spans cover entirely. A span counts when it is placed in
+	// the current analysis and lasts at least the Encounter threshold; coverage is
+	// taken across spans together, so a sentence split by a page break is read once
+	// both parts are. The rule itself is domain.StudyReadTextOf; this query reads
+	// only the sentences a placed piece could cover, in units a piece touches.
+	// The current analysis of every Book in the language Read text may come from:
+	// chosen language, active My Books membership, a current analysis. Browse-count
+	// readiness is not required, so a Book that cannot supply upcoming counts still
+	// supplies Read text, and a span it gains changes the reading evidence
+	// (spec #3349).
+	ListStudyReadTextBooks(ctx context.Context, arg ListStudyReadTextBooksParams) ([]ListStudyReadTextBooksRow, error)
 	// Reading-driven new words (spec #3261): where a Started Book's Reading
 	// position is in reading order, and the word tokens after it.
 	// For each asked-for Book: where its upcoming text starts in reading order. The
@@ -1018,8 +1024,8 @@ type Querier interface {
 	// a unit-precision one at the unit's start, and a Book with no placed anchor at
 	// all starts at its beginning. A newer report whose anchor is not placed yet is
 	// skipped, so it cannot make the whole Book look unread. Only a Book with a
-	// current completed analysis and ready Browse counts contributes. Read text and
-	// upcoming text start at the same offset (there is no horizon on Read text).
+	// current completed analysis and ready Browse counts contributes. This start
+	// orders upcoming text only; Read text comes from Read spans, with no horizon.
 	ListStudyReadingStarts(ctx context.Context, arg ListStudyReadingStartsParams) ([]ListStudyReadingStartsRow, error)
 	// The in-flight replacements of a word's Study material: pending or
 	// unpreparable records that point at the material they refresh. A ready one is

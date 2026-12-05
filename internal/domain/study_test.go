@@ -155,16 +155,16 @@ func TestStudyWaitingWordsCountsOnlyWordsStudyWouldPrepare(t *testing.T) {
 			{StudyItem: WordItem("de", "andere", "NOUN", ""), State: StudyMaterialPending, ReadingEvidenceFingerprint: "older evidence"},
 			{StudyItem: WordItem("de", "nie", "NOUN", ""), State: StudyMaterialPending},
 		}
-		assert.Equal(t, 2, StudyWaitingWords(material, evidence, nil, nil))
+		require.Equal(t, 2, StudyWaitingWords(material, evidence, nil, nil))
 	})
 	t.Run("an Idiom is not a word", func(t *testing.T) {
-		assert.Equal(t, 0, StudyWaitingWords([]StudyMaterial{idiom}, evidence, nil, nil))
+		require.Equal(t, 0, StudyWaitingWords([]StudyMaterial{idiom}, evidence, nil, nil))
 	})
 	t.Run("a word already in study is not waiting", func(t *testing.T) {
-		assert.Equal(t, 0, StudyWaitingWords([]StudyMaterial{waiting("gelernt")}, evidence, progress, nil))
+		require.Equal(t, 0, StudyWaitingWords([]StudyMaterial{waiting("gelernt")}, evidence, progress, nil))
 	})
 	t.Run("a discarded or held word is not waiting", func(t *testing.T) {
-		assert.Equal(t, 0, StudyWaitingWords([]StudyMaterial{waiting("verworfen")}, evidence, nil, unoffered))
+		require.Equal(t, 0, StudyWaitingWords([]StudyMaterial{waiting("verworfen")}, evidence, nil, unoffered))
 	})
 }
 

@@ -5,7 +5,6 @@ package webapp
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -350,18 +349,7 @@ func (s *studyHarness) seedBookReadSpanAt(t *testing.T, bookID, runID, corpusID,
 	t.Helper()
 	device, err := s.store.CreateDevice(s.ctx, s.owner.ID, "Study Read", "study-read-"+uuid.NewString(), "keyhash")
 	require.NoError(t, err)
-	digest := fmt.Sprintf("studyread%032x", time.Now().UnixNano())
-	_, err = s.store.Pool().Exec(s.ctx, `INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1, $2, $3, 'confirmed')`, s.owner.ID, digest, bookID)
-	require.NoError(t, err)
-	var spanID string
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
-INSERT INTO read_spans (owner_id, document_digest, device_id, start_xpointer, end_xpointer, started_at, duration_seconds)
-VALUES ($1, $2, $3, '/body/DocFragment[1]/body/p[1]/text().0', '/body/DocFragment[1]/body/p[1]/text().0', $4, 30)
-RETURNING id::text`, s.owner.ID, digest, device.ID, startedAt).Scan(&spanID))
-	_, err = s.store.Pool().Exec(s.ctx, `
-INSERT INTO read_span_placements (read_span_id, analysis_run_id, corpus_id, unit_id, span_start, span_end, start_precision, end_precision)
-VALUES ($1, $2, $3, $4, $5, $6, 'exact', 'exact')`, spanID, runID, corpusID, unitID, start, end)
-	require.NoError(t, err)
+	testutil.SeedBookReadSpan(t, s.ctx, s.store.Pool(), s.owner.ID, device.ID, bookID, runID, corpusID, unitID, start, end, startedAt)
 }
 
 // readWholeBook gives the Book a counting Read span over every sentence of its

@@ -297,9 +297,9 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 		return err
 	}
 	// A waiting item is tried again only when the reading evidence it was tried
-	// against has changed (spec #3261, issue #3314). The Read text is the one
-	// the stream was ordered by; one read of the language's analyses adds the
-	// other half of the evidence.
+	// against has changed (spec #3261, issue #3314). The stream's signals
+	// already hold the language's Read text; one read of the language's analyses
+	// adds the other half of the evidence.
 	analyses, err := s.store.StudyCurrentAnalyses(ctx, owner, language)
 	if err != nil {
 		return err
