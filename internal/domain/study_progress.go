@@ -384,6 +384,14 @@ func StudyBatchLookup(material []StudyMaterial, progress []StudyProgress, held [
 	return identities
 }
 
+// StudyBatchNeedsStream is whether the stream's order can change the next
+// batch: only when the lookup names a word and the carried-over words leave
+// room for it. Otherwise NextStudyBatch gives the same batch with no ordered
+// candidates, so the stream and its reading signals need not be read.
+func StudyBatchNeedsStream(lookup []StudyItem, progress []StudyProgress, now time.Time) bool {
+	return len(lookup) > 0 && len(StudyCarryOver(progress, now)) < StudyBatchSize
+}
+
 // WithoutStudyProgress drops the candidates already in study or held by a
 // report, so preparation and batches only look ahead at new words that can be
 // introduced.

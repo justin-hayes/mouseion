@@ -126,14 +126,6 @@ WITH eligible AS MATERIALIZED (
   SELECT ca.owner_id, ca.book_id, ca.analysis_run_id, ca.corpus_id, ca.source_material_id, ca.snapshot_id
     FROM current_analysis_identity ca
    WHERE ca.owner_id = $7::uuid AND ca.book_id = $8::uuid
-),
-person_tokens AS MATERIALIZED (
-  SELECT DISTINCT e.owner_id, e.analysis_run_id, e.corpus_id, e.sentence_ordinal, g AS token_ordinal
-    FROM corpus_named_entities e
-    JOIN eligible ca ON ca.owner_id = e.owner_id AND ca.analysis_run_id = e.analysis_run_id
-     AND ca.corpus_id = e.corpus_id
-    CROSS JOIN LATERAL generate_series(e.first_word_ordinal, e.last_word_ordinal) AS g
-   WHERE e.type = 'person'
 )
 SELECT t.sentence_ordinal,
        t.token_ordinal,
@@ -151,7 +143,11 @@ SELECT t.sentence_ordinal,
        COALESCE(t.headword, '')::text AS headword,
        COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
        COALESCE(c.excluded, false)::boolean AS excluded,
-       (pe.owner_id IS NOT NULL)::boolean AS in_person_entity
+       EXISTS (SELECT 1 FROM corpus_named_entities pe
+                WHERE pe.analysis_run_id = t.analysis_run_id AND pe.sentence_ordinal = t.sentence_ordinal
+                  AND pe.first_word_ordinal <= t.token_ordinal AND pe.last_word_ordinal >= t.token_ordinal
+                  AND pe.owner_id = t.owner_id AND pe.corpus_id = t.corpus_id
+                  AND pe.type = 'person')::boolean AS in_person_entity
   FROM eligible ca
   CROSS JOIN LATERAL (
     SELECT p0.owner_id, p0.language, p0.analysis_run_id, p0.corpus_id, p0.sentence_ordinal, p0.token_ordinal, p0.surface, p0.raw_lemma, p0.canonical_lemma, p0.upos, p0.morphology, p0.start_offset, p0.end_offset, p0.dependency, p0.head, p0.lexical_discriminator, p0.headword, p0.search_key, p0.head_unprinted_node, p0.native_tag, cs.unit_id
@@ -181,9 +177,6 @@ SELECT t.sentence_ordinal,
        AND dw.corpus_id = t.corpus_id AND dw.sentence_ordinal = t.sentence_ordinal
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
-  LEFT JOIN person_tokens pe ON pe.owner_id = ca.owner_id AND pe.analysis_run_id = ca.analysis_run_id
-   AND pe.corpus_id = ca.corpus_id AND pe.sentence_ordinal = t.sentence_ordinal
-   AND pe.token_ordinal = t.token_ordinal
  ORDER BY t.sentence_ordinal, t.token_ordinal
 `
 
@@ -230,10 +223,13 @@ type ListStudyUpcomingOccurrencePageRow struct {
 // (ADR 0150). The offset is Book-absolute: the unit's start plus the token's
 // offset in the unit.
 //
-// A person entity is expanded once, from the Book's analysis, and joined
-// set-based instead of a per-token subquery. The section of a unit before the
-// reading start is skipped by sentence ordinal, so the page never begins in
-// already-read text.
+// A token's person entity is one probe of the named entities' primary key
+// (analysis run, sentence, first word), so its cost follows the page, not the
+// Book. Do not expand the Book's person entities and join them: the planner
+// underestimates the page and merge-joins them on the analysis run alone,
+// comparing every page token with every person token. The section of a unit
+// before the reading start is skipped by sentence ordinal, so the page never
+// begins in already-read text.
 func (q *Queries) ListStudyUpcomingOccurrencePage(ctx context.Context, arg ListStudyUpcomingOccurrencePageParams) ([]ListStudyUpcomingOccurrencePageRow, error) {
 	rows, err := q.db.Query(ctx, listStudyUpcomingOccurrencePage,
 		arg.Language,

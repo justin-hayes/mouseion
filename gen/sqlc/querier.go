@@ -1056,10 +1056,13 @@ type Querier interface {
 	// (ADR 0150). The offset is Book-absolute: the unit's start plus the token's
 	// offset in the unit.
 	//
-	// A person entity is expanded once, from the Book's analysis, and joined
-	// set-based instead of a per-token subquery. The section of a unit before the
-	// reading start is skipped by sentence ordinal, so the page never begins in
-	// already-read text.
+	// A token's person entity is one probe of the named entities' primary key
+	// (analysis run, sentence, first word), so its cost follows the page, not the
+	// Book. Do not expand the Book's person entities and join them: the planner
+	// underestimates the page and merge-joins them on the analysis run alone,
+	// comparing every page token with every person token. The section of a unit
+	// before the reading start is skipped by sentence ordinal, so the page never
+	// begins in already-read text.
 	ListStudyUpcomingOccurrencePage(ctx context.Context, arg ListStudyUpcomingOccurrencePageParams) ([]ListStudyUpcomingOccurrencePageRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
 	// The stored backfill Finished reports for one owner's digest that the server
