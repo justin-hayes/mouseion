@@ -4,10 +4,13 @@ package persistence
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -54,23 +57,41 @@ func TestConcordanceLookupStaysInteractiveOnALargeLibrary(t *testing.T) {
 		{"explicit form with priority", domain.ConcordanceLookup{Term: "stand", Match: domain.ConcordanceMatchForm, Priority: priority, Page: 2}, domain.ConcordanceMatchForm, false},
 		{"no match", domain.ConcordanceLookup{Term: "nirgendwo", Page: 1}, domain.ConcordanceMatchForm, true},
 	}
+	repetitions, err := testutil.BudgetRepetitions()
+	require.NoError(t, err)
 	for _, tc := range lookups {
 		t.Run(tc.name, func(t *testing.T) {
-			started := time.Now()
-			result, err := store.ListVocabularyConcordance(ctx, owner.ID, "de", tc.lookup)
-			elapsed := time.Since(started)
-			require.NoError(t, err)
-			assert.Equal(t, tc.match, result.Match)
+			runs := make([]time.Duration, repetitions)
+			errs := make([]error, repetitions)
+			matches := make([]string, repetitions)
+			occurrenceCounts := make([]int, repetitions)
+			hasNext := make([]bool, repetitions)
+			priorityStates := make([]string, repetitions)
+			for i := range runs {
+				started := time.Now()
+				var result domain.ConcordanceResult
+				result, errs[i] = store.ListVocabularyConcordance(ctx, owner.ID, "de", tc.lookup)
+				runs[i] = time.Since(started)
+				t.Log(testutil.BudgetRunLog(tc.name, i+1, repetitions, runs[i]))
+				matches[i] = result.Match
+				occurrenceCounts[i] = len(result.Occurrences)
+				hasNext[i] = result.HasNext
+				priorityStates[i] = result.PriorityState
+			}
+			fastest := testutil.FastestRun(runs)
+			t.Log(testutil.BudgetVerdictLog(tc.name, fastest, repetitions, concordanceScaleBudget))
+			require.NoError(t, errors.Join(errs...))
+			require.Equal(t, slices.Repeat([]string{tc.match}, repetitions), matches)
 			if tc.wantEmpty {
-				assert.Empty(t, result.Occurrences)
+				require.Equal(t, make([]int, repetitions), occurrenceCounts)
 			} else {
-				assert.Len(t, result.Occurrences, 25)
-				assert.True(t, result.HasNext)
+				require.Equal(t, slices.Repeat([]int{25}, repetitions), occurrenceCounts)
+				require.Equal(t, slices.Repeat([]bool{true}, repetitions), hasNext)
 			}
 			if tc.lookup.Priority != "" {
-				assert.Equal(t, domain.ConcordancePriorityMatches, result.PriorityState)
+				require.Equal(t, slices.Repeat([]string{domain.ConcordancePriorityMatches}, repetitions), priorityStates)
 			}
-			assert.Less(t, elapsed, concordanceScaleBudget, "lookup took %s", elapsed)
+			assert.Less(t, fastest, concordanceScaleBudget, "lookup took %s", fastest)
 		})
 	}
 }

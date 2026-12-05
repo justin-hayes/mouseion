@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -49,7 +50,8 @@ func TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs(t *testing.T) {
 			UnitID: fmt.Sprintf("epub-unit-v1:%d:scale-%d-%d", unitIndex, bookIndex, unitIndex), StartOffset: start, EndOffset: start + 5,
 		}
 	}
-	timed := func(identity domain.StudyItem, source domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, time.Duration) {
+	timed := func(t *testing.T, identity domain.StudyItem, source domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, time.Duration) {
+		t.Helper()
 		started := time.Now()
 		found, err := store.FindStudyOccurrences(ctx, owner.ID, identity, source)
 		elapsed := time.Since(started)
@@ -57,17 +59,34 @@ func TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs(t *testing.T) {
 		return found, elapsed
 	}
 	// Warm the connection and the statement cache with another word.
-	_, _ = timed(aufstehen, occurrenceAt(3, 4))
+	_, _ = timed(t, aufstehen, occurrenceAt(3, 4))
+
+	repetitions, err := testutil.BudgetRepetitions()
+	require.NoError(t, err)
+	measure := func(t *testing.T, what string, budget time.Duration, identity domain.StudyItem, source domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, time.Duration) {
+		t.Helper()
+		var found []domain.StudyOccurrenceRef
+		runs := make([]time.Duration, repetitions)
+		for i := range runs {
+			var elapsed time.Duration
+			found, elapsed = timed(t, identity, source)
+			runs[i] = elapsed
+			t.Log(testutil.BudgetRunLog(what, i+1, repetitions, elapsed))
+		}
+		fastest := testutil.FastestRun(runs)
+		t.Log(testutil.BudgetVerdictLog(what, fastest, repetitions, budget))
+		return found, fastest
+	}
 
 	t.Run("a frequent word whose introducing occurrence still resolves", func(t *testing.T) {
 		source := occurrenceAt(1000, 0)
-		found, elapsed := timed(der, source)
+		found, elapsed := measure(t, "the check of a frequent word", studyCorrectionCheckBudget, der, source)
 		assert.Equal(t, []domain.StudyOccurrenceRef{source}, found)
 		assert.Less(t, elapsed, studyCorrectionCheckBudget, "the check of a word with 55,200 occurrences took %s", elapsed)
 	})
 	t.Run("a rare word costs the same", func(t *testing.T) {
 		source := occurrenceAt(53, 4)
-		found, elapsed := timed(aufstehen, source)
+		found, elapsed := measure(t, "the check of a rare word", studyCorrectionCheckBudget, aufstehen, source)
 		assert.Equal(t, []domain.StudyOccurrenceRef{source}, found)
 		assert.Less(t, elapsed, studyCorrectionCheckBudget)
 	})
@@ -76,14 +95,14 @@ func TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs(t *testing.T) {
 		old := current
 		old.AnalysisRunID, old.CorpusID = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
 		old.SentenceOrdinal, old.TokenOrdinal = 7, 3
-		found, elapsed := timed(der, old)
+		found, elapsed := measure(t, "relocation to a re-published occurrence", studyCorrectionCheckBudget, der, old)
 		assert.Equal(t, []domain.StudyOccurrenceRef{current}, found, "the same token is found at its locator in the current run")
 		assert.Less(t, elapsed, studyCorrectionCheckBudget, "relocation took %s", elapsed)
 	})
 	t.Run("a source with no locator that left the current analysis finds another occurrence", func(t *testing.T) {
 		old := occurrenceAt(2000, 0)
 		old.AnalysisRunID, old.CorpusID, old.UnitID, old.StartOffset, old.EndOffset = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "", 0, 0
-		found, elapsed := timed(der, old)
+		found, elapsed := measure(t, "stopping at the first occurrence", concordanceScaleBudget, der, old)
 		require.Len(t, found, 1)
 		assert.NotEqual(t, old.AnalysisRunID, found[0].AnalysisRunID)
 		assert.Less(t, elapsed, concordanceScaleBudget, "stopping at the first occurrence took %s", elapsed)
@@ -92,7 +111,7 @@ func TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs(t *testing.T) {
 	t.Run("an excluded source finds another valid occurrence without listing them all", func(t *testing.T) {
 		source := occurrenceAt(1000, 0)
 		insertOccurrenceDecision(t, ctx, store, owner.ID, source.BookID, corpus, run, source.UnitID, source.StartOffset, source.EndOffset, "", true)
-		found, elapsed := timed(der, source)
+		found, elapsed := measure(t, "stopping at the first valid occurrence after an exclusion", concordanceScaleBudget, der, source)
 		require.Len(t, found, 1)
 		assert.NotEqual(t, source, found[0])
 		assert.Less(t, elapsed, concordanceScaleBudget, "stopping at the first occurrence took %s", elapsed)

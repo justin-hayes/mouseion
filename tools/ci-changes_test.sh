@@ -128,6 +128,8 @@ expect "build tooling runs every check" "$ALL" \
   Makefile
 expect "tools change runs every check" "$ALL" \
   tools/ci-changes.sh
+expect "budget report test change runs every check" "$ALL" \
+  tools/budget-report_test.sh
 expect "workflow change runs every check" "$ALL" \
   .github/workflows/ci.yml
 expect "unclassified path runs every check" "$ALL" \

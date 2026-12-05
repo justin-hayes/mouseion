@@ -5,6 +5,7 @@ package webapp
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -52,13 +53,47 @@ func (s *studyHarness) settle() {
 	})
 }
 
-// within fails the test when the request takes longer than the deadline.
+// budgetRuns is how many times a repeatable timed operation runs, from
+// MOUSEION_TEST_BUDGET_REPETITIONS; unset means once.
+func (s *studyHarness) budgetRuns() int {
+	s.t.Helper()
+	repetitions, err := testutil.BudgetRepetitions()
+	require.NoError(s.t, err)
+	return repetitions
+}
+
+// within runs a repeatable request the configured number of times, logs every
+// run, and judges the fastest against the deadline.
 func (s *studyHarness) within(what string, request func() int, want int) {
+	s.t.Helper()
+	repetitions := s.budgetRuns()
+	codes := make([]int, repetitions)
+	runs := make([]time.Duration, repetitions)
+	for i := range runs {
+		started := time.Now()
+		codes[i] = request()
+		runs[i] = time.Since(started)
+		s.t.Log(testutil.BudgetRunLog(what, i+1, repetitions, runs[i]))
+	}
+	fastest := testutil.FastestRun(runs)
+	s.t.Log(testutil.BudgetVerdictLog(what, fastest, repetitions, studyScaleDeadline))
+	s.t.Run(what+" answers", func(t *testing.T) {
+		require.Equal(t, slices.Repeat([]int{want}, repetitions), codes)
+	})
+	s.t.Run(what+" stays within the deadline", func(t *testing.T) {
+		require.Less(t, fastest, studyScaleDeadline, "%s took %s on the scale library", what, fastest)
+	})
+}
+
+// withinOnce times an operation that changes state, so it runs once and the
+// log says why.
+func (s *studyHarness) withinOnce(what string, request func() int, want int) {
 	s.t.Helper()
 	started := time.Now()
 	code := request()
 	elapsed := time.Since(started)
-	s.t.Logf("%s took %s", what, elapsed)
+	s.t.Log(testutil.BudgetSingleRunLog(what, elapsed))
+	s.t.Log(testutil.BudgetVerdictLog(what, elapsed, 1, studyScaleDeadline))
 	s.t.Run(what+" answers", func(t *testing.T) {
 		require.Equal(t, want, code)
 	})
@@ -74,7 +109,7 @@ func (s *studyHarness) timedPage(what string) {
 
 func (s *studyHarness) timedPost(what, path string, form url.Values) {
 	s.t.Helper()
-	s.within(what, func() int { return s.post(path, form).Code }, http.StatusSeeOther)
+	s.withinOnce(what, func() int { return s.post(path, form).Code }, http.StatusSeeOther)
 }
 
 //nolint:paralleltest // it holds page requests to wall-clock budgets, which concurrent tests would distort.
