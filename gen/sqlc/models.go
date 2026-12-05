@@ -1239,7 +1239,6 @@ type SupportedLanguage struct {
 type User struct {
 	ID                  string
 	Username            string
-	IsAdmin             bool
 	CreatedAt           time.Time
 	PasswordHash        pgtype.Text
 	ActiveStudyLanguage pgtype.Text
