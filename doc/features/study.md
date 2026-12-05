@@ -327,12 +327,14 @@ when one is ready.
   chosen, for words or Idioms, at any step. The Book preference above therefore
   draws only on the already-read part. A word whose only passing sentences lie
   ahead is not marked unpreparable for that reason: it waits and is tried again
-  when the reading moves or the analysed Books change, not on every plan. A word
-  not yet introduced
-  whose ready material now lies in the unread part is prepared again before it
-  is offered, and meanwhile the batch uses other ready words. Material for a
-  word already in study is never replaced by this rule, and a Study material
-  refresh keeps the same occurrence.
+  when the reading moves or the analysed Books change, not on every plan. A
+  waiting word also does not hold the preparation window: until its reading
+  evidence changes, planning reaches past it to prepare and offer other new
+  words, so a waiting head does not by itself leave the learner without new
+  words. A word not yet introduced whose ready material now lies in the unread
+  part is prepared again before it is offered, and meanwhile the batch uses
+  other ready words. Material for a word already in study is never replaced by
+  this rule, and a Study material refresh keeps the same occurrence.
 - Preparation is demand-led and stays about one Study day's maximum offer (30
   words) ahead of the learner, so providers are not paid for words the learner
   may never reach. It is triggered when Today is opened, when a batch is taken,

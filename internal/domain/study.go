@@ -213,16 +213,21 @@ const (
 	StudyMaterialUnpreparable StudyMaterialState = "unpreparable"
 )
 
-// StudyPreparationTargets returns the words, in stream order, whose material
-// should exist now: the first StudyPreparationWindow candidates that are not
-// unpreparable. A word whose material is already ready or pending still
-// counts toward the window, so preparation stays about one day ahead and no
-// further. states holds each word's current material state; a missing word has
-// no material yet. ordered must already be in stream order.
-func StudyPreparationTargets(ordered []StudyCandidate, states map[StudyItem]StudyMaterialState) []StudyCandidate {
+// StudyPreparationTargets returns the items, in stream order, whose material
+// should exist now: the first StudyPreparationWindow candidates that are
+// neither unpreparable nor waiting on reading evidence that has not changed. An
+// item whose material is already ready or pending still counts toward the
+// window, so preparation stays about one day ahead and no further. A waiting
+// item takes no place, so the window reaches the next candidates in stream
+// order; once its reading evidence changes it is no longer waiting and counts
+// again in its stream position (issue #3315). states holds each item's current
+// material state and waiting names the items whose material waits on the
+// current reading evidence; a missing item has no material yet. ordered must
+// already be in stream order.
+func StudyPreparationTargets(ordered []StudyCandidate, states map[StudyItem]StudyMaterialState, waiting map[StudyItem]bool) []StudyCandidate {
 	targets := make([]StudyCandidate, 0, StudyPreparationWindow)
 	for _, candidate := range ordered {
-		if states[candidate.StudyItem] == StudyMaterialUnpreparable {
+		if waiting[candidate.StudyItem] || states[candidate.StudyItem] == StudyMaterialUnpreparable {
 			continue
 		}
 		targets = append(targets, candidate)
@@ -231,6 +236,20 @@ func StudyPreparationTargets(ordered []StudyCandidate, states map[StudyItem]Stud
 		}
 	}
 	return targets
+}
+
+// StudyWaitingOnReading names the items whose material waits on exactly this
+// reading evidence: a pending item tried against evidence that has not changed
+// since (spec #3261, issue #3314). A waiting item takes no place in the
+// preparation window until the evidence changes (issue #3315).
+func StudyWaitingOnReading(material []StudyMaterial, readingEvidence string) map[StudyItem]bool {
+	waiting := make(map[StudyItem]bool)
+	for _, item := range material {
+		if item.WaitingOnReading(readingEvidence) {
+			waiting[item.StudyItem] = true
+		}
+	}
+	return waiting
 }
 
 // StudyMaterial is one word's Study material: the introducing study context

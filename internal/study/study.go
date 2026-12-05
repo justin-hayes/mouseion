@@ -264,11 +264,12 @@ func (s *Service) IdiomCandidates(ctx context.Context, owner, language string) (
 }
 
 // PlanPreparation brings the learner's Study material up to date with the
-// stream: the first domain.StudyPreparationWindow words in stream order that
-// are not in study and not unpreparable each get a pending record and a durable job. A word
-// whose material is ready is left alone, and one whose job is still live is not
-// enqueued twice. Only an Acquiring language plans new words; every status
-// still prepares re-introductions.
+// stream: the first domain.StudyPreparationWindow items in stream order that
+// are not in study, not unpreparable and not waiting on unchanged reading
+// evidence each get a pending record and a durable job. An item whose material
+// is ready is left alone, and one whose job is still live is not enqueued
+// twice. Only an Acquiring language plans new words; every status still
+// prepares re-introductions.
 func (s *Service) PlanPreparation(ctx context.Context, owner, language string) error {
 	if err := s.reconcileBeforePlanning(ctx, owner, language); err != nil {
 		return err
@@ -321,7 +322,11 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 			states[item.StudyItem] = domain.StudyMaterialPending
 		}
 	}
-	if err := s.planNewWords(ctx, owner, language, stream, idiomCandidates, progress, unoffered, states, current, pin, readingEvidence); err != nil {
+	// A word waiting on unchanged reading evidence takes no place in the
+	// preparation window, so the window reaches the next new words (issue
+	// #3315). Once the evidence changes it counts again.
+	waiting := domain.StudyWaitingOnReading(material, readingEvidence)
+	if err := s.planNewWords(ctx, owner, language, stream, idiomCandidates, progress, unoffered, states, waiting, current, pin, readingEvidence); err != nil {
 		return err
 	}
 	if err := s.enqueueReintroductions(ctx, owner, progress, current, s.now(), readingEvidence); err != nil {
@@ -337,7 +342,7 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 // Only an Acquiring language takes new words (ADR 0145): under Maintaining or
 // Paused no new-word target is planned, so no provider is paid for a word that
 // will not be offered. Re-introductions still run.
-func (s *Service) planNewWords(ctx context.Context, owner, language string, stream domain.StudyStream, idiomCandidates []domain.StudyCandidate, progress []domain.StudyProgress, unoffered []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, current map[domain.StudyItem]domain.StudyMaterial, pin, readingEvidence string) error {
+func (s *Service) planNewWords(ctx context.Context, owner, language string, stream domain.StudyStream, idiomCandidates []domain.StudyCandidate, progress []domain.StudyProgress, unoffered []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, waiting map[domain.StudyItem]bool, current map[domain.StudyItem]domain.StudyMaterial, pin, readingEvidence string) error {
 	statuses, err := s.store.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return err
@@ -345,7 +350,7 @@ func (s *Service) planNewWords(ctx context.Context, owner, language string, stre
 	if domain.StudyStatusOf(statuses, language) != domain.StudyStatusAcquiring {
 		return nil
 	}
-	targets := domain.StudyPreparationTargets(domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, unoffered), states)
+	targets := domain.StudyPreparationTargets(domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, unoffered), states, waiting)
 	return s.prepareTargets(ctx, owner, targets, current, func(item domain.StudyItem) string { return s.pinOf(item, pin) }, readingEvidence)
 }
 
@@ -595,7 +600,7 @@ func (s *Service) startRefresh(ctx context.Context, owner string, identity domai
 		if refresh.State != domain.StudyMaterialPending {
 			return nil
 		}
-		return s.enqueueWord(ctx, owner, identity, refresh.ID)
+		return s.enqueueWord(ctx, owner, identity, refresh.ID, false)
 	}
 	outdated := ""
 	if refreshing {
@@ -652,7 +657,9 @@ func (s *Service) enqueueRefresh(ctx context.Context, owner string, identity dom
 // skipped for having no dictionary entry against another pin is made pending
 // again first, so it is prepared against the dictionary now loaded. A word left
 // waiting for the unread part of a Started Book is skipped while the reading
-// evidence is what its attempt saw (spec #3261, issue #3314).
+// evidence is what its attempt saw (spec #3261, issue #3314); one whose
+// evidence changed is enqueued again, and its recorded evidence is cleared so
+// it counts as in progress until the job records a new outcome (issue #3315).
 func (s *Service) prepareTargets(ctx context.Context, owner string, targets []domain.StudyCandidate, current map[domain.StudyItem]domain.StudyMaterial, pinOf func(domain.StudyItem) string, readingEvidence string) error {
 	for _, target := range targets {
 		existing, ok := current[target.StudyItem]
@@ -665,7 +672,7 @@ func (s *Service) prepareTargets(ctx context.Context, owner string, targets []do
 		if ok && existing.WaitingOnReading(readingEvidence) {
 			continue
 		}
-		if err := s.enqueueWord(ctx, owner, target.StudyItem, existing.ID); err != nil {
+		if err := s.enqueueWord(ctx, owner, target.StudyItem, existing.ID, existing.ReadingEvidenceFingerprint != ""); err != nil {
 			return err
 		}
 	}
@@ -708,7 +715,7 @@ func (s *Service) enqueueReintroductions(ctx context.Context, owner string, prog
 		if ok && existing.WaitingOnReading(readingEvidence) {
 			continue
 		}
-		if err := s.enqueueWord(ctx, owner, item.StudyItem, existing.ID); err != nil {
+		if err := s.enqueueWord(ctx, owner, item.StudyItem, existing.ID, false); err != nil {
 			return err
 		}
 	}
@@ -734,7 +741,7 @@ func (s *Service) reintroductionDue(item domain.StudyProgress, existing domain.S
 
 // enqueueWord reserves the word's pending record, unless existingID names one,
 // and inserts its preparation job in the same transaction.
-func (s *Service) enqueueWord(ctx context.Context, owner string, identity domain.StudyItem, existingID string) (err error) {
+func (s *Service) enqueueWord(ctx context.Context, owner string, identity domain.StudyItem, existingID string, clearReadingEvidence bool) (err error) {
 	tx, err := s.store.Pool().Begin(ctx)
 	if err != nil {
 		return err
@@ -750,6 +757,13 @@ func (s *Service) enqueueWord(ctx context.Context, owner string, identity domain
 			return nil
 		}
 		id = reserved
+	} else if clearReadingEvidence {
+		// The retry is in progress now: until its job records a new outcome it
+		// counts in the preparation window, even if the reading evidence returns
+		// to what it was when the item first waited (issue #3315).
+		if err := s.store.ClearStudyMaterialReadingEvidenceTx(ctx, tx, owner, id); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
 	}
 	// A completed job must not stop a later plan from enqueueing a word again:
 	// a word whose only passing sentences were unread stays pending and is tried

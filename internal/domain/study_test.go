@@ -54,12 +54,12 @@ func TestOrderStudyStream(t *testing.T) {
 }
 
 func TestStudyPreparationTargets(t *testing.T) {
-	ordered := make([]StudyCandidate, 0, 40)
-	for i := range 40 {
+	ordered := make([]StudyCandidate, 0, 2*StudyPreparationWindow)
+	for i := range 2 * StudyPreparationWindow {
 		ordered = append(ordered, StudyCandidate{StudyItem: studyID(string(rune('a'+i%26)) + string(rune('a'+i/26)))})
 	}
 	t.Run("takes the first window of the stream", func(t *testing.T) {
-		targets := StudyPreparationTargets(ordered, nil)
+		targets := StudyPreparationTargets(ordered, nil, nil)
 		assert.Len(t, targets, StudyPreparationWindow)
 		assert.Equal(t, ordered[0].StudyItem, targets[0].StudyItem)
 		assert.Equal(t, ordered[29].StudyItem, targets[29].StudyItem)
@@ -69,14 +69,73 @@ func TestStudyPreparationTargets(t *testing.T) {
 			ordered[0].StudyItem: StudyMaterialUnpreparable,
 			ordered[1].StudyItem: StudyMaterialUnpreparable,
 		}
-		targets := StudyPreparationTargets(ordered, states)
+		targets := StudyPreparationTargets(ordered, states, nil)
 		assert.Len(t, targets, StudyPreparationWindow)
 		assert.Equal(t, ordered[2].StudyItem, targets[0].StudyItem)
 		assert.Equal(t, ordered[31].StudyItem, targets[29].StudyItem)
 	})
-	t.Run("a short stream yields what it has", func(t *testing.T) {
-		assert.Len(t, StudyPreparationTargets(ordered[:4], nil), 4)
+	t.Run("a waiting word takes no place and the window reaches the next", func(t *testing.T) {
+		waiting := make(map[StudyItem]bool, StudyPreparationWindow)
+		for i := range StudyPreparationWindow {
+			waiting[ordered[i].StudyItem] = true
+		}
+		targets := StudyPreparationTargets(ordered, nil, waiting)
+		require.Len(t, targets, StudyPreparationWindow)
+		assert.Equal(t, ordered[StudyPreparationWindow].StudyItem, targets[0].StudyItem,
+			"the window starts after the waiting head")
+		assert.Equal(t, ordered[2*StudyPreparationWindow-1].StudyItem, targets[len(targets)-1].StudyItem,
+			"a whole waiting head still leaves a full window of other words")
 	})
+	t.Run("an unpreparable waiting word follows both rules", func(t *testing.T) {
+		states := map[StudyItem]StudyMaterialState{ordered[0].StudyItem: StudyMaterialUnpreparable}
+		waiting := map[StudyItem]bool{ordered[0].StudyItem: true, ordered[1].StudyItem: true}
+		targets := StudyPreparationTargets(ordered, states, waiting)
+		require.Len(t, targets, StudyPreparationWindow)
+		assert.Equal(t, ordered[2].StudyItem, targets[0].StudyItem)
+	})
+	t.Run("a short stream yields what it has", func(t *testing.T) {
+		assert.Len(t, StudyPreparationTargets(ordered[:4], nil, nil), 4)
+	})
+}
+
+func TestStudyWaitingOnReadingFollowsTheReadingEvidence(t *testing.T) {
+	waiting := WordItem("de", "wartet", "NOUN", "")
+	tests := []struct {
+		name     string
+		material StudyMaterial
+		evidence string
+		want     bool
+	}{
+		{
+			name:     "unchanged evidence leaves the word waiting",
+			material: StudyMaterial{StudyItem: waiting, State: StudyMaterialPending, ReadingEvidenceFingerprint: "evidence-1"},
+			evidence: "evidence-1",
+			want:     true,
+		},
+		{
+			name:     "changed evidence makes the word count again",
+			material: StudyMaterial{StudyItem: waiting, State: StudyMaterialPending, ReadingEvidenceFingerprint: "evidence-1"},
+			evidence: "evidence-2",
+			want:     false,
+		},
+		{
+			name:     "ready material never waits",
+			material: StudyMaterial{StudyItem: waiting, State: StudyMaterialReady, ReadingEvidenceFingerprint: "evidence-1"},
+			evidence: "evidence-1",
+			want:     false,
+		},
+		{
+			name:     "material never tried against reading evidence does not wait",
+			material: StudyMaterial{StudyItem: waiting, State: StudyMaterialPending},
+			evidence: "evidence-1",
+			want:     false,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			require.Equal(t, test.want, StudyWaitingOnReading([]StudyMaterial{test.material}, test.evidence)[waiting])
+		})
+	}
 }
 
 func TestStudyMaterialReadyContentCitationsAreCompleteOnlyWhenWhole(t *testing.T) {
@@ -173,7 +232,7 @@ func TestStudyPreparationTargetsCountIdiomsInTheWindow(t *testing.T) {
 		ordered = append(ordered, StudyCandidate{StudyItem: IdiomItem("de", "headword "+string(rune('a'+i%26))+string(rune('a'+i/26)))})
 	}
 	skipped := ordered[0].StudyItem
-	targets := StudyPreparationTargets(ordered, map[StudyItem]StudyMaterialState{skipped: StudyMaterialUnpreparable})
+	targets := StudyPreparationTargets(ordered, map[StudyItem]StudyMaterialState{skipped: StudyMaterialUnpreparable}, nil)
 	require.Len(t, targets, StudyPreparationWindow)
 	assert.NotEqual(t, skipped, targets[0].StudyItem, "an unpreparable Idiom is skipped and the next is prepared")
 	assert.Equal(t, ordered[1].StudyItem, targets[0].StudyItem)

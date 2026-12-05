@@ -3,7 +3,9 @@
 package webapp
 
 import (
+	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -198,4 +200,100 @@ func TestStudyDoesNotRetryAWaitingIdiomWhileTheReadingEvidenceIsUnchanged(t *tes
 		item, ok := s.idiomMaterial()
 		return ok && item.State == domain.StudyMaterialReady, "the Idiom is still preparing"
 	})
+}
+
+// With the whole head of the stream waiting, the preparation window reaches the
+// next new words, so the learner is offered words while the waiting ones wait
+// (issue #3315).
+func TestStudyPreparesNewWordsWhileTheHeadOfTheStreamWaits(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	// The read part holds words whose sentences are usable now.
+	read := make([]testutil.CorpusWord, 0, 5)
+	for i := range 5 {
+		read = append(read, testutil.CorpusWord{Lemma: fmt.Sprintf("gelesen%02d", i), UPOS: "NOUN", Occurrences: 1})
+	}
+	// The unread part holds a whole window of words, each upcoming twice in the
+	// Current reading, so they lead the stream and all of them wait.
+	waiting := make([]testutil.CorpusWord, 0, domain.StudyPreparationWindow)
+	for i := range domain.StudyPreparationWindow {
+		waiting = append(waiting, testutil.CorpusWord{
+			Lemma: fmt.Sprintf("wartet%02d", i), UPOS: "NOUN", Occurrences: domain.UpcomingMinCount,
+		})
+	}
+	book := s.seedBook("reading", append(read, waiting...)...)
+	// Read the opening sentences only: every waiting word's sentences lie ahead.
+	s.seedCurrentReadingPosition(t, book, int64(len(read)))
+	s.startStudy()
+	testutil.Eventually(t, 60*time.Second, "the waiting head to settle", s.jobsSettled)
+
+	// The first plan could only know the waiting words after their attempts
+	// recorded the reading evidence. They now fill a whole window.
+	first := s.materialByLemma()
+	firstStates := make([]domain.StudyMaterialState, 0, len(waiting))
+	firstFingerprints := make([]string, 0, len(waiting))
+	for _, word := range waiting {
+		item := first[word.Lemma]
+		firstStates = append(firstStates, item.State)
+		firstFingerprints = append(firstFingerprints, item.ReadingEvidenceFingerprint)
+	}
+	require.Equal(t, slices.Repeat([]domain.StudyMaterialState{domain.StudyMaterialPending}, len(waiting)), firstStates,
+		"every unread-only word waits")
+	require.NotContains(t, firstFingerprints, "", "each waiting attempt records its reading evidence")
+	require.Zero(t, s.counts().Ready, "the whole window was waiting")
+
+	// The next plan reaches past the waiting head to the words after it.
+	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+	testutil.Eventually(t, 60*time.Second, "the words after the waiting head to be prepared", func() (bool, string) {
+		if ok, why := s.jobsSettled(); !ok {
+			return false, why
+		}
+		return s.counts().Ready == len(read), "the words after the waiting head are not ready"
+	})
+
+	material := s.materialByLemma()
+	readStates := make([]domain.StudyMaterialState, 0, len(read))
+	offered := make([]string, 0, len(read))
+	for _, word := range read {
+		readStates = append(readStates, material[word.Lemma].State)
+		offered = append(offered, word.Lemma)
+	}
+	assert.Equal(t, slices.Repeat([]domain.StudyMaterialState{domain.StudyMaterialReady}, len(read)), readStates,
+		"the words after the waiting head are prepared")
+	waitingStates := make([]domain.StudyMaterialState, 0, len(waiting))
+	for _, word := range waiting {
+		waitingStates = append(waitingStates, material[word.Lemma].State)
+	}
+	assert.Equal(t, slices.Repeat([]domain.StudyMaterialState{domain.StudyMaterialPending}, len(waiting)), waitingStates,
+		"the unread-only words keep waiting")
+	assert.ElementsMatch(t, offered, s.nextBatch(t), "Today offers the words prepared past the waiting head")
+}
+
+// A retry that changed reading evidence triggered is in progress, so it counts
+// in the preparation window even if the evidence later returns to what it was
+// when the word first waited (issue #3315).
+func TestStudyCountsARetryInProgressWhenTheReadingEvidenceChanges(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	reading := s.seedBook("reading",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},    // sentence 0, read
+		testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 1}, // sentence 1, unread
+	)
+	s.seedCurrentReadingPosition(t, reading, 1)
+	s.startStudy()
+	testutil.Eventually(t, 60*time.Second, "material to settle with a word waiting", s.unreadWaitingSettled)
+
+	waiting := s.materialByLemma()["zukunft"]
+	require.Equal(t, domain.StudyMaterialPending, waiting.State)
+	require.NotEmpty(t, waiting.ReadingEvidenceFingerprint)
+
+	// Stop the worker so the retry stays queued, then change the reading
+	// evidence again: the word is in progress until its job records an outcome.
+	require.NoError(t, s.client.Stop(s.ctx))
+	s.moveCurrentReadingPosition(t, reading, 0)
+	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+
+	assert.Equal(t, 2, s.materialJobCount(waiting.ID), "the changed evidence queues exactly one retry")
+	assert.Empty(t, s.materialByLemma()["zukunft"].ReadingEvidenceFingerprint,
+		"a queued retry counts as in progress, not as waiting")
 }
