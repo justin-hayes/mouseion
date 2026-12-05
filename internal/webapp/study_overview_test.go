@@ -3,9 +3,11 @@ package webapp
 import (
 	"bytes"
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -42,6 +44,61 @@ func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 	assert.Contains(t, page, `id="study-run-start"`)
 	assert.Contains(t, page, `aria-describedby="study-language-de-acquiring"`)
 	assert.NotContains(t, page, `id="study-overview-done"`, "reviews are due")
+}
+
+func TestStudyOverviewCardLinksToTheLanguagesDiscardedWords(t *testing.T) {
+	t.Parallel()
+	page := renderStudyOverview(t, []studyOverviewRow{
+		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive, Discarded: 2},
+	}, false)
+
+	t.Run("to the Corpus page's Discarded section", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `href="/de/corpus#study-discards-heading"`)
+	})
+	t.Run("named with the language and count", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `aria-label="Discarded words in German, 2 items"`)
+	})
+	t.Run("showing the count", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `Discarded words<span class="metadata">2 items</span>`)
+	})
+}
+
+func TestStudyOverviewDiscardedWordsSaysNoneWhenNothingIsDiscarded(t *testing.T) {
+	t.Parallel()
+	page := renderStudyOverview(t, []studyOverviewRow{
+		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
+	}, false)
+
+	t.Run("in its accessible name", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `aria-label="Discarded words in German, none"`)
+	})
+	t.Run("as its visible figure", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `Discarded words<span class="metadata">none</span>`)
+	})
+}
+
+func TestStudyOverviewDiscardedFigure(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		row  studyOverviewRow
+		want string
+	}{
+		"nothing discarded":       {studyOverviewRow{}, "none"},
+		"one item":                {studyOverviewRow{Discarded: 1}, "1 item"},
+		"several items":           {studyOverviewRow{Discarded: 3}, "3 items"},
+		"the count is unreadable": {studyOverviewRow{DiscardsUnavailable: true}, "unavailable"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, studyOverviewDiscarded(tc.row))
+		})
+	}
 }
 
 func TestStudyOverviewPausedLanguageOffersItsStudyEvidence(t *testing.T) {
@@ -82,6 +139,44 @@ func TestStudyOverviewUnservedLanguageHasNoControls(t *testing.T) {
 	assert.Contains(t, page, "Study not available yet")
 	assert.NotContains(t, page, `action="/study/status"`)
 	assert.NotContains(t, page, `id="study-overview-done"`, "no served language is not done")
+}
+
+// discardListFailure is a Study store whose Discarded list read fails.
+type discardListFailure struct {
+	StudyStore
+}
+
+func (discardListFailure) ListStudyDiscards(context.Context, string, string) ([]domain.StudyDiscard, error) {
+	return nil, errors.New("discarded list unavailable")
+}
+
+func TestStudyOverviewDiscardedCountIsUnavailableWhenTheListCannotBeRead(t *testing.T) {
+	t.Parallel()
+	h, _, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+		services.Store.Study = discardListFailure{StudyStore: services.Store.Study}
+	})
+	row := studyOverviewRow{Language: "de"}
+
+	requireHandler(t, h).studyOverviewDiscarded(t.Context(), fixtures.OwnerID, &row)
+
+	require.True(t, row.DiscardsUnavailable)
+	require.Zero(t, row.Discarded)
+}
+
+func TestStudyOverviewUnservedLanguageStillLinksToItsDiscardedWords(t *testing.T) {
+	t.Parallel()
+	page := renderStudyOverview(t, []studyOverviewRow{
+		{Language: "xx", Label: "Xx", Group: domain.StudyPriorityUnserved, Discarded: 2},
+	}, false)
+
+	t.Run("to the Corpus page's Discarded section", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `href="/xx/corpus#study-discards-heading"`)
+	})
+	t.Run("with the count", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `Discarded words<span class="metadata">2 items</span>`)
+	})
 }
 
 func TestStudyOverviewAllDone(t *testing.T) {

@@ -4,6 +4,7 @@ package webapp
 
 import (
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -53,7 +54,7 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	assert.NotContains(t, rows["fr"], "review due")
 	assert.Contains(t, rows["xx"], "Study not available yet")
 	assert.NotContains(t, rows["xx"], "review", "an unserved language has no count")
-	assert.NotContains(t, rows["xx"], "href=", "and no link to Today")
+	assert.NotContains(t, rows["xx"], `href="/xx/study"`, "and no link to Today")
 }
 
 func TestStudyOverviewPutsPausedLanguagesInACollapsedGroupBeforeUnserved(t *testing.T) {
@@ -133,6 +134,40 @@ func TestStudyOverviewCountsByTodaysRuleAtTheBoundary(t *testing.T) {
 	assert.Equal(t, 3, chip, "the overview and the chip read one rule")
 }
 
+func TestStudyOverviewLinksToTheLanguagesDiscardedWords(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+
+	t.Run("before a discard it says none", func(t *testing.T) {
+		row := s.overviewDeRow()
+		t.Run("the link goes to the Corpus page's Discarded section", func(t *testing.T) {
+			require.Contains(t, row, `href="/de/corpus#study-discards-heading"`)
+		})
+		t.Run("the accessible name includes the language and none", func(t *testing.T) {
+			require.Contains(t, row, `aria-label="Discarded words in German, none"`)
+		})
+		t.Run("the figure says none", func(t *testing.T) {
+			require.Contains(t, row, `Discarded words<span class="metadata">none</span>`)
+		})
+	})
+
+	require.Equal(t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
+	card := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
+
+	t.Run("after a discard it counts the item", func(t *testing.T) {
+		row := s.overviewDeRow()
+		t.Run("the accessible name includes the count", func(t *testing.T) {
+			require.Contains(t, row, `aria-label="Discarded words in German, 1 item"`)
+		})
+		t.Run("the figure counts the item", func(t *testing.T) {
+			require.Contains(t, row, `Discarded words<span class="metadata">1 item</span>`)
+		})
+	})
+}
+
 func TestStudyOverviewListsALanguageWithProgressAndNoBooks(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -155,7 +190,7 @@ func TestStudyOverviewIsReadOnly(t *testing.T) {
 
 	snapshot := func() []int {
 		var counts []int
-		for _, table := range []string{"study_batch_ledger", "study_report", "study_progress", "study_material", "river_job"} {
+		for _, table := range []string{"study_batch_ledger", "study_report", "study_discard", "study_progress", "study_material", "river_job"} {
 			var n int
 			require.NoError(t, s.store.Pool().QueryRow(s.ctx, "SELECT count(*) FROM "+table).Scan(&n))
 			counts = append(counts, n)

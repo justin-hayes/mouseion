@@ -68,8 +68,8 @@ templ StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavail
 }
 
 // studyOverviewItem is one language's card: its identity and figures, the
-// Study status switch with what each status means, and the order and
-// Reported words controls.
+// Study status switch with what each status means, and the order, Reported
+// words and Discarded words controls.
 templ studyOverviewItem(row studyOverviewRow, csrf string) {
 	<li class="study-overview__row" id={ studyOverviewRowID(row.Language) } data-language={ row.Language }>
 		<div class="study-overview__head">
@@ -94,6 +94,9 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 				<a class="button button--outline study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) } aria-label={ "Continue " + row.Label }>Continue</a>
 			} else {
 				<p class="study-overview__due">Study not available yet</p>
+				<div class="study-overview__more-actions">
+					@studyOverviewDiscardedLink(row)
+				</div>
 			}
 		</div>
 		if row.Available {
@@ -129,6 +132,7 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 				</div>
 				<div class="study-overview__more-actions">
 					<a class="study-overview__reported" href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, row.Language)) } aria-label={ "Reported words in " + row.Label }>Reported words</a>
+					@studyOverviewDiscardedLink(row)
 					<a class="study-overview__evidence" href={ templ.SafeURL(studyLanguagePath(pageKindStudyEvidence, row.Language)) } aria-label={ "Study evidence for " + row.Label }>Study evidence</a>
 					if row.CanMoveUp || row.CanMoveDown {
 						<form class="study-overview__order" method="post" action="/study/priority" role="group" aria-label={ row.Label + " Study priority" }>
@@ -146,6 +150,14 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 			</div>
 		}
 	</li>
+}
+
+// studyOverviewDiscardedLink is a language card's Discarded words link to the
+// Corpus page's list, where Restore lives. Its figure says "none" when nothing
+// is discarded. Every card has it, including a language Study does not serve:
+// a discard can outlive that availability.
+templ studyOverviewDiscardedLink(row studyOverviewRow) {
+	<a class="study-overview__discarded" href={ templ.SafeURL(studyLanguagePath(pageKindCorpus, row.Language) + "#study-discards-heading") } aria-label={ studyOverviewDiscardedLabel(row) }>Discarded words<span class="metadata">{ studyOverviewDiscarded(row) }</span></a>
 }
 
 // StudyPriorityRefusedPage explains a Study priority move that was refused and

@@ -1139,10 +1139,15 @@ button.study-overview__option[aria-pressed="true"] {
 }
 
 .study-overview__reported,
+.study-overview__discarded,
 .study-overview__evidence {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
+}
+
+.study-overview__discarded {
+  gap: var(--space-2);
 }
 
 .study-overview__order {
