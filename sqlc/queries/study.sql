@@ -49,6 +49,7 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
        COALESCE(sentence_ordinal, 0)::bigint AS sentence_ordinal,
        COALESCE(token_ordinal, 0)::bigint AS token_ordinal,
        sentence, target_word, gloss, sentence_translation, sentence_translation_targets, evidence_fingerprint,
+       COALESCE(reading_evidence_fingerprint, '')::text AS reading_evidence_fingerprint,
        cited_sense_ids, cited_entry_ids, dictionary_pin, passage_context, passage_citation, passage_translation_pin,
        omission_dictionary_pin, matched_token_ordinals, COALESCE(refresh_of_id::text, '')::text AS refresh_of_id,
        created_at, updated_at
@@ -65,6 +66,7 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
        COALESCE(sentence_ordinal, 0)::bigint AS sentence_ordinal,
        COALESCE(token_ordinal, 0)::bigint AS token_ordinal,
        sentence, target_word, gloss, sentence_translation, sentence_translation_targets, evidence_fingerprint,
+       COALESCE(reading_evidence_fingerprint, '')::text AS reading_evidence_fingerprint,
        cited_sense_ids, cited_entry_ids, dictionary_pin, passage_context, passage_citation, passage_translation_pin,
        omission_dictionary_pin, matched_token_ordinals, COALESCE(refresh_of_id::text, '')::text AS refresh_of_id,
        created_at, updated_at
@@ -168,6 +170,14 @@ UPDATE study_material
 -- material unpreparable.
 UPDATE study_material
    SET evidence_fingerprint = sqlc.arg('evidence'), updated_at = now()
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND state = 'pending';
+
+-- name: SetStudyMaterialReadingEvidence :execrows
+-- Records the reading evidence an attempt was made against when its only
+-- passing sentences lay in a Started Book's unread part, so planning skips the
+-- waiting item while that evidence is unchanged (spec #3261, issue #3314).
+UPDATE study_material
+   SET reading_evidence_fingerprint = sqlc.arg('evidence'), updated_at = now()
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND state = 'pending';
 
 -- name: RelocateStudyMaterial :execrows

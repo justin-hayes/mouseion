@@ -368,3 +368,33 @@ func TestUnreadStudyOffsetIsBookAbsoluteAndInclusive(t *testing.T) {
 	assert.False(t, UnreadStudyOffset(unread, "started", 99), "read text is allowed")
 	assert.False(t, UnreadStudyOffset(unread, "to-read", 0), "a Book with no unread part is unrestricted")
 }
+
+func TestStudyReadingEvidenceFingerprintTracksUnreadPartsAndAnalyses(t *testing.T) {
+	unread := []StudyUnreadPart{{BookID: "book-a", StartBookOffset: 100}, {BookID: "book-b", StartBookOffset: 0}}
+	analyses := []StudyAnalysisRef{
+		{BookID: "book-a", AnalysisRunID: "run-a1", CorpusID: "corpus-a1"},
+		{BookID: "book-b", AnalysisRunID: "run-b1", CorpusID: "corpus-b1"},
+	}
+	base := StudyReadingEvidenceFingerprint(unread, analyses)
+
+	t.Run("order does not matter", func(t *testing.T) {
+		require.Equal(t, base, StudyReadingEvidenceFingerprint(
+			[]StudyUnreadPart{unread[1], unread[0]},
+			[]StudyAnalysisRef{analyses[1], analyses[0]}))
+	})
+	t.Run("a moved Reading position changes it", func(t *testing.T) {
+		require.NotEqual(t, base, StudyReadingEvidenceFingerprint(
+			[]StudyUnreadPart{{BookID: "book-a", StartBookOffset: 101}, unread[1]}, analyses))
+	})
+	t.Run("a Book's new current analysis changes it", func(t *testing.T) {
+		require.NotEqual(t, base, StudyReadingEvidenceFingerprint(unread, []StudyAnalysisRef{
+			{BookID: "book-a", AnalysisRunID: "run-a2", CorpusID: "corpus-a2"}, analyses[1],
+		}))
+	})
+	t.Run("a Book dropping out of Reading changes it", func(t *testing.T) {
+		require.NotEqual(t, base, StudyReadingEvidenceFingerprint(unread, analyses[:1]))
+	})
+	t.Run("no reading state is still an evidence value", func(t *testing.T) {
+		require.NotEmpty(t, StudyReadingEvidenceFingerprint(nil, nil))
+	})
+}

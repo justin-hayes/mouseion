@@ -1,6 +1,13 @@
 package domain
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
 
 // UpcomingMinCount is how often a word must come up in a Started Book's
 // upcoming text before it leads the Study stream (spec #3261, tier 2).
@@ -62,6 +69,30 @@ type StudyUnreadPart struct {
 	BookID string
 	// StartBookOffset is the Book-absolute offset of the first unread token.
 	StartBookOffset int64
+}
+
+// StudyAnalysisRef identifies one Book's current analysis, as a waiting item's
+// reading evidence records it.
+type StudyAnalysisRef struct {
+	BookID, AnalysisRunID, CorpusID string
+}
+
+// StudyReadingEvidenceFingerprint identifies the reading evidence a waiting item
+// was tried against: the Started Books' unread-part starts and the current
+// analyses of the language's Books. A later plan tries the item again only when
+// this differs (spec #3261, issue #3314). Order does not matter, so the same
+// reading state always gives the same fingerprint.
+func StudyReadingEvidenceFingerprint(unread []StudyUnreadPart, analyses []StudyAnalysisRef) string {
+	lines := make([]string, 0, len(unread)+len(analyses))
+	for _, part := range unread {
+		lines = append(lines, fmt.Sprintf("unread|%s|%d", part.BookID, part.StartBookOffset))
+	}
+	for _, analysis := range analyses {
+		lines = append(lines, fmt.Sprintf("analysis|%s|%s|%s", analysis.BookID, analysis.AnalysisRunID, analysis.CorpusID))
+	}
+	slices.Sort(lines)
+	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+	return hex.EncodeToString(sum[:])
 }
 
 // StudyMaterialPosition is where a current Study material's introducing

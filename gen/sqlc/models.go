@@ -1110,8 +1110,9 @@ type StudyMaterial struct {
 	// Study item kind: word keyed by lemma, UPOS and discriminator, idiom keyed by headword in canonical_lemma
 	ItemKind string
 	// Idiom material: the sentence token ordinals the headword matched, in sentence order; empty for a word
-	MatchedTokenOrdinals []int
-	RefreshOfID          pgtype.UUID
+	MatchedTokenOrdinals       []int
+	RefreshOfID                pgtype.UUID
+	ReadingEvidenceFingerprint pgtype.Text
 }
 
 type StudyProgress struct {

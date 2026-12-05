@@ -327,7 +327,8 @@ when one is ready.
   chosen, for words or Idioms, at any step. The Book preference above therefore
   draws only on the already-read part. A word whose only passing sentences lie
   ahead is not marked unpreparable for that reason: it waits and is tried again
-  when the position moves or other evidence changes. A word not yet introduced
+  when the reading moves or the analysed Books change, not on every plan. A word
+  not yet introduced
   whose ready material now lies in the unread part is prepared again before it
   is offered, and meanwhile the batch uses other ready words. Material for a
   word already in study is never replaced by this rule, and a Study material

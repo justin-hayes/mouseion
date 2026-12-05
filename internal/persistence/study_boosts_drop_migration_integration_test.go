@@ -71,7 +71,13 @@ func TestStudyBoostDropMigration(t *testing.T) {
 		return out
 	}
 	progressBefore := collect(t, `SELECT p::text FROM study_progress p ORDER BY p.id`)
-	materialBefore := collect(t, `SELECT m::text FROM study_material m ORDER BY m.id`)
+	// The columns are named rather than taken as `m::text`, so a later additive
+	// column does not change what "survives" means.
+	const materialQuery = `SELECT concat_ws('|', id::text, language, canonical_lemma, upos, state,
+		COALESCE(book_id::text, ''), COALESCE(analysis_run_id::text, ''), COALESCE(corpus_id::text, ''),
+		sentence_ordinal::text, token_ordinal::text, sentence, target_word, gloss, sentence_translation)
+		FROM study_material ORDER BY id`
+	materialBefore := collect(t, materialQuery)
 	discardBefore := collect(t, `SELECT d::text FROM study_discard d ORDER BY d.id`)
 
 	migrateApplicationMigrationsToLatest(t, databaseURL)
@@ -87,7 +93,12 @@ func TestStudyBoostDropMigration(t *testing.T) {
 		assert.Equal(t, progressBefore, collect(t, `SELECT p::text FROM study_progress p ORDER BY p.id`))
 	})
 	t.Run("Study material survives", func(t *testing.T) {
-		assert.Equal(t, materialBefore, collect(t, `SELECT m::text FROM study_material m ORDER BY m.id`))
+		require.Equal(t, materialBefore, collect(t, materialQuery))
+	})
+	t.Run("the additive reading-evidence column leaves an existing row untouched", func(t *testing.T) {
+		var fingerprintNull bool
+		require.NoError(t, pool.QueryRow(ctx, `SELECT reading_evidence_fingerprint IS NULL FROM study_material WHERE id=$1`, materialID).Scan(&fingerprintNull))
+		require.True(t, fingerprintNull)
 	})
 	t.Run("Discards survive", func(t *testing.T) {
 		assert.Equal(t, discardBefore, collect(t, `SELECT d::text FROM study_discard d ORDER BY d.id`))

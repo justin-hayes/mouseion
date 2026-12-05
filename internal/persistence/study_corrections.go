@@ -526,6 +526,25 @@ func (s *PostgresStore) RelocateStudyMaterial(ctx context.Context, owner, materi
 	return nil
 }
 
+// SetStudyMaterialReadingEvidence records the reading evidence a preparation
+// attempt was made against on a pending record whose only passing sentences lay
+// in a Started Book's unread part, so planning skips the waiting item while the
+// evidence is unchanged (spec #3261, issue #3314). A record that is missing or no
+// longer pending is ErrNotFound.
+func (s *PostgresStore) SetStudyMaterialReadingEvidence(ctx context.Context, owner, materialID, evidence string) error {
+	if !validUUID(materialID) {
+		return ErrNotFound
+	}
+	updated, err := sqlcgen.New(s.pool).SetStudyMaterialReadingEvidence(ctx, sqlcgen.SetStudyMaterialReadingEvidenceParams{Owner: owner, ID: materialID, Evidence: pgtype.Text{String: evidence, Valid: true}})
+	if err != nil {
+		return fmt.Errorf("set study material reading evidence: %w", err)
+	}
+	if updated == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // SetStudyMaterialEvidence records the occurrences a preparation attempt saw
 // on a pending record, before it is found unpreparable. A record that is
 // missing or no longer pending is ErrNotFound.
