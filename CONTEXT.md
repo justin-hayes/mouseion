@@ -196,6 +196,15 @@ evidence. It is unconfirmed until the provider glosses it as an idiom in that
 sentence.
 _Avoid_: detected idiom, idiom occurrence.
 
+**Idiom placeholder**:
+A word in an Idiom's dictionary headword that stands for whatever fills that
+place in a sentence, such as German *jemanden* in *jemanden auf den Arm nehmen*
+or *etwas*, *sich*. It is never matched as a word: the sentence may fill it with
+any word or leave it out. An Idiom needs at least one content word besides its
+verb, so a headword made only of placeholders, function words and a verb is not
+an Idiom.
+_Avoid_: slot, wildcard, variable.
+
 **Idiom card** (retired):
 Retired by ADR 0136 with the Prepared deck. An Idiom is a Study item
 (ADR 0137), taught from its own Study material.
