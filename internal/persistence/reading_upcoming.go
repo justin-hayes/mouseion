@@ -16,9 +16,9 @@ import (
 // language's Books, the Current reading's upcoming word-token counts by
 // effective vocabulary identity, every other Started Book's counts, and every
 // Book's Read text. It reuses the reading-state projection for the buckets, the
-// Last reads and the Current reading, and the resolved Position anchors for the
-// reading position, all in one call. No Device data changes Study progress or
-// scheduling.
+// Last reads and the Current reading, the resolved Position anchors for the
+// reading position, and the placed Read spans for Read text, all in one call.
+// No Device data changes Study progress or scheduling.
 func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	signals := domain.StudyReadingSignals{
@@ -42,13 +42,17 @@ func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language
 	}
 	started, current := studyReadingBooks(projection, language)
 	signals.CurrentBookID = current
-	readText, starts, err := s.studyReadText(ctx, owner, language, projection)
+	readText, err := s.studyReadText(ctx, owner, language)
 	if err != nil {
 		return domain.StudyReadingSignals{}, err
 	}
 	signals.ReadText = readText
 	if len(started) == 0 {
 		return signals, nil
+	}
+	starts, err := s.studyReadingStarts(ctx, owner, language, started)
+	if err != nil {
+		return domain.StudyReadingSignals{}, err
 	}
 	if err := s.appendUpcomingCounts(ctx, owner, language, started, current, starts, &signals); err != nil {
 		return domain.StudyReadingSignals{}, err
@@ -153,68 +157,6 @@ func (s *PostgresStore) StudyCurrentAnalyses(ctx context.Context, owner, languag
 		analyses = append(analyses, domain.StudyAnalysisRef{BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID})
 	}
 	return analyses, nil
-}
-
-// StudyReadText reads every Book's Read text in the language, with no horizon,
-// so Study material and Review contexts quote only text the learner has read
-// (spec #3349). The rule itself is domain.StudyReadTextOf; the store reads only
-// its inputs, today the reading-state buckets and the Started Books' Reading
-// positions.
-func (s *PostgresStore) StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error) {
-	language = canonicalization.NormalizeLanguage(language)
-	if language == "" {
-		return nil, nil
-	}
-	projection, err := s.ReadingProjection(ctx, owner)
-	if err != nil {
-		return nil, err
-	}
-	readText, _, err := s.studyReadText(ctx, owner, language, projection)
-	return readText, err
-}
-
-// studyReadText reads the language's Read text and each Started Book's
-// reading-order start from an already-read projection. The start is the same one
-// upcoming text uses.
-func (s *PostgresStore) studyReadText(ctx context.Context, owner, language string, projection domain.ReadingProjection) ([]domain.StudyBookReadText, map[string]studyUpcomingStart, error) {
-	var inLanguage []domain.BookReadingBucket
-	var started []studyStartedBook
-	for _, book := range projection.Books {
-		if book.Language != language {
-			continue
-		}
-		inLanguage = append(inLanguage, book)
-		if book.Bucket == domain.ReadingBucketStarted {
-			started = append(started, studyStartedBook{BookID: book.BookID, LastRead: book.LastRead})
-		}
-	}
-	if len(inLanguage) == 0 {
-		return nil, nil, nil
-	}
-	starts, err := s.studyReadingStarts(ctx, owner, language, started)
-	if err != nil {
-		return nil, nil, err
-	}
-	books := make([]domain.StudyReadBook, 0, len(inLanguage))
-	for _, book := range inLanguage {
-		input := domain.StudyReadBook{BookID: book.BookID, Bucket: book.Bucket}
-		if book.Bucket == domain.ReadingBucketStarted {
-			start, placed := starts[book.BookID]
-			if !placed {
-				// A Started Book without a readable current analysis has no
-				// quotable text; the rule does not list it, so it stays
-				// unrestricted as before #3351.
-				continue
-			}
-			position := start.Offset
-			input.ReadingPosition = &position
-		}
-		books = append(books, input)
-	}
-	if len(books) == 0 {
-		return nil, starts, nil
-	}
-	return domain.StudyReadTextOf(books), starts, nil
 }
 
 // studyReadingStarts reads the reading-order start of each Started Book's

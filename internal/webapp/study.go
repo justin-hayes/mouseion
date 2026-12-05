@@ -806,8 +806,17 @@ func (h *Handler) liveStudyMaterial(ctx context.Context, owner, language string,
 	if err != nil {
 		return nil, err
 	}
-	if !domain.StudyReadTextRestrictsAnyBook(read) {
-		// Every Book is read in full, so no material can be outside Read text.
+	restricted := false
+	for _, item := range material {
+		if domain.StudyReadTextRestrictsBook(read, item.BookID) {
+			restricted = true
+			break
+		}
+	}
+	if !restricted {
+		// No Book holding material leaves text outside Read text, so no
+		// material can be outside it. A Book with no material may still be
+		// restricted; it needs no position read.
 		return material, nil
 	}
 	positions, err := store.ListStudyMaterialPositions(ctx, owner, language)

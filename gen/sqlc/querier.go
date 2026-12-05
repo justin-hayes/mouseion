@@ -799,6 +799,12 @@ type Querier interface {
 	// span's pieces stay together and spans are in start order, as the derivation
 	// requires.
 	ListReadSpanEncounterPiecesForBooks(ctx context.Context, arg ListReadSpanEncounterPiecesForBooksParams) ([]ListReadSpanEncounterPiecesForBooksRow, error)
+	// Every sentence of the asked-for Books' current analyses in a unit one of
+	// their placed Read span pieces touches, with the unit's Book-absolute start so
+	// the rule can turn a covered sentence into a Book-absolute range. A sentence
+	// no placed piece touches cannot be wholly covered, so it is left out. One row
+	// per sentence however many pieces touch its unit.
+	ListReadSpanSentenceCandidatesForBooks(ctx context.Context, arg ListReadSpanSentenceCandidatesForBooksParams) ([]ListReadSpanSentenceCandidatesForBooksRow, error)
 	// Every Book in Reading with a current Library file, newest join first,
 	// whatever its bucket. A Book joins the feed when the later of its membership
 	// activation (its creation when it was never activated) and its current file's
@@ -862,6 +868,16 @@ type Querier interface {
 	// The titles of the owner's statistics documents under one digest.
 	ListStatisticsDocumentTitles(ctx context.Context, arg ListStatisticsDocumentTitlesParams) ([]string, error)
 	ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudyAlreadyKnownEventsParams) ([]StudyAlreadyKnownEvent, error)
+	// Read text (#3349, ADR 0158): the sentences of a Book's current analysis that
+	// its counting Read spans cover entirely. A span counts when it is placed in
+	// the current analysis and lasts at least the Encounter threshold; coverage is
+	// taken across spans together, so a sentence split by a page break is read once
+	// both parts are. The rule itself is domain.StudyReadTextOf; this query reads
+	// only the sentences a placed piece could cover, in units a piece touches.
+	// How many sentences each asked-for Book's current analysis holds, so the rule
+	// knows when the sentences its spans cover are all of them, and the whole Book
+	// is Read text.
+	ListStudyBookSentenceCounts(ctx context.Context, arg ListStudyBookSentenceCountsParams) ([]ListStudyBookSentenceCountsRow, error)
 	// Study (ADR 0134, spec #2691): the stream of new-word candidates and the
 	// Study material prepared for them.
 	// Effective vocabulary identities of the owner's currently analyzed Books in
@@ -1005,8 +1021,8 @@ type Querier interface {
 	// a unit-precision one at the unit's start, and a Book with no placed anchor at
 	// all starts at its beginning. A newer report whose anchor is not placed yet is
 	// skipped, so it cannot make the whole Book look unread. Only a Book with a
-	// current completed analysis and ready Browse counts contributes. The unread
-	// part starts at the same offset (there is no horizon on it).
+	// current completed analysis and ready Browse counts contributes. Read text and
+	// upcoming text start at the same offset (there is no horizon on Read text).
 	ListStudyReadingStarts(ctx context.Context, arg ListStudyReadingStartsParams) ([]ListStudyReadingStartsRow, error)
 	// The in-flight replacements of a word's Study material: pending or
 	// unpreparable records that point at the material they refresh. A ready one is

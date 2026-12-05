@@ -11,6 +11,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
@@ -50,7 +51,7 @@ type ReadSpanPlacementWorker struct {
 }
 
 func (w *ReadSpanPlacementWorker) Work(ctx context.Context, job *river.Job[ReadSpanPlacementArgs]) error {
-	return persistence.ResolveBookReadSpans(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, locateReadSpanEnd)
+	return persistence.ResolveBookReadSpansWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, locateReadSpanEnd, study.EnqueueCoalescedPlanningTx)
 }
 
 // locateReadSpanEnd is persistence's Read span placer over the epub locator.

@@ -422,7 +422,7 @@ Statistics are a signal only: they never change a Book's bucket, the Current
 reading or Reading history, nor Study progress, scheduling or grading. They do
 place the learner in a linked Book, but a statistics Position report never
 orders new words: only a Device's `progress_sync` Reading position starts the
-Book's Upcoming text and unread part (ADR 0156). Each Reading day a batch touches
+Book's Upcoming text (ADR 0156). Each Reading day a batch touches
 replaces that digest's statistics Position report for the day with the position
 of the day's last visit, from the Device that sent it, and linking a digest
 records them for the visits already stored (see
@@ -483,10 +483,18 @@ Read spans are kept under their Document digest, not a Book: a Book's Read spans
 are those of its linked digests, so linking brings them onto the Book and
 unlinking takes them off without moving data, and linking again brings them
 back. They are kept indefinitely: unlinking, removing a Book from Reading and
-revoking a Device keep them. Read spans are a signal only: they never change
-coverage, the Current reading, Reading position, Reading time, Study
-progress, scheduling or grading. Their Encounters may choose the sentence that
-introduces a new word, because the learner has already met it (ADR 0156).
+revoking a Device keep them. Read spans never change coverage, the Current
+reading, Reading position, Reading time, Study progress, scheduling or grading,
+but they decide what Study may quote. A Book's **Read text** is the sentences
+its counting, placed Read spans cover entirely, taken together across spans: a
+span counts when it lasts at least the Encounter threshold, a sentence only
+partly covered by any span is not read, and a sentence split across two spans is
+read once both parts are. Read text does not depend on the Book's bucket or
+Reading position, so a Book with no counting span has none, whatever its bucket.
+Study material and Review contexts come only from Read text (ADR 0158; see
+[`study.md`](study.md#preparation)). Their Encounters may also choose the
+sentence that introduces a new word, because the learner has already met it
+(ADR 0156).
 
 A Read span is placed in the linked Book's current analysis: the unit, the
 half-open start and end offsets in the unit's stored text (code points), and how
@@ -499,7 +507,9 @@ span says so. So is an end in a spine item the analysis has no unit for, such as
 an image-only cover, while the end that is in a unit still keeps its piece.
 Placement is a durable job queued when a batch arrives, when a Document is
 linked, when an analysis is published, and at startup, so a span stored before
-its Book had an analysis is placed once it has one. A span with no piece at all
+its Book had an analysis is placed once it has one. Placing spans queues Study
+planning for the Book's language, because the placed span may change the Book's
+Read text. A span with no piece at all
 is recorded as outside the analysed text too, so no linked span stays pending
 once the job has run. A span whose Document digest the analysis's content
 revision does not accept is recorded as **another file**, one whose end could be
@@ -551,9 +561,11 @@ identity must be in the Book's study language.
 Encounters follow the Document link, because the Read spans stay under the
 digest: unlinking a Document removes its Encounters from the Book and linking it
 again brings them back. Only pieces placed against the Book's current analysis
-run count, so the counts follow an analysis update. Encounters may choose the
-sentence that introduces a new word, the most recent Encounter first, and they
-never change the order, coverage, Study progress, scheduling or grading,
+run count, so the counts follow an analysis update. The same counting spans
+decide the Book's Read text: only sentences they cover entirely may be quoted by
+Study (ADR 0158). Encounters may choose the sentence that introduces a new
+word, the most recent Encounter first, and they never change the order,
+coverage, Study progress, scheduling or grading,
 and they are never evidence that a word is known (ADR 0156). The Book detail word list shows
 "met N×" beside "looked up N×" for a word the learner met in that Book; the mark
 is Book-scoped, absent when the count is 0, and display only. Once a Study card's
@@ -753,8 +765,9 @@ KOReader computes from the file.
   revoked, and a revoked Device's last push still answers a pull.
 - A push is a signal only (ADR 0143): it changes no Book's workflow bucket,
   Current reading or reading history. It sets the Book's Reading position, whose
-  Upcoming text and unread part order new words and bound the sentences Study
-  may quote (ADR 0156); it never changes Study progress, scheduling or grading.
+  Upcoming text orders new words (ADR 0156); placed Read spans decide the
+  sentences Study may quote (ADR 0158). It never changes Study progress,
+  scheduling or grading.
 
 ### Chapters and the DOM version
 

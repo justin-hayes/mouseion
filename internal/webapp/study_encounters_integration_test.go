@@ -68,6 +68,8 @@ func TestStudyCardShowsMetAcrossBooksOnlyAfterTheAnswer(t *testing.T) {
 	second := s.seedBook("encounters-two", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	s.prepareStudyBooks()
 	s.take()
+	s.clearBookReadText(t, first)
+	s.clearBookReadText(t, second)
 	card := s.currentCard()
 	require.Equal(t, "haus", card.CanonicalLemma)
 
@@ -147,6 +149,7 @@ func TestFluencyCardShowsMetOnlyAfterTheAnswer(t *testing.T) {
 	var bookID string
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
 SELECT id::text FROM books WHERE owner_id=$1 AND title=$2`, s.owner.ID, "Study reading").Scan(&bookID))
+	s.clearBookReadText(t, domain.Book{ID: bookID})
 	device := s.encounterDevice()
 	s.placeBookReadSpan(device, "studyfluencyencounters", domain.Book{ID: bookID}, s.clock.Now().Add(-time.Hour))
 

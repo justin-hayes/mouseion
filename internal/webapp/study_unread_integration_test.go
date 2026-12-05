@@ -68,18 +68,21 @@ func (s *studyHarness) unreadWaitingSettled() (bool, string) {
 }
 
 // moveCurrentReadingPosition moves the Book's Reading position to the sentence,
-// as a later progress_sync report and its anchor would.
+// as a later progress_sync report and its anchor would, and replaces the Book's
+// Read text with the sentences before the new position. The Read text change is
+// what makes a waiting word eligible to try again; the position itself still
+// starts Upcoming text.
 func (s *studyHarness) moveCurrentReadingPosition(t *testing.T, book domain.Book, sentence int64) {
 	t.Helper()
-	var unitID string
+	var runID, corpusID, unitID string
 	var sentenceStart int64
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
-SELECT cs.unit_id, cs.start_offset
+SELECT cai.analysis_run_id::text, cai.corpus_id::text, cs.unit_id, cs.start_offset
   FROM current_analysis_identity cai
   JOIN corpus_sentences cs ON cs.owner_id=cai.owner_id AND cs.analysis_run_id=cai.analysis_run_id
    AND cs.corpus_id=cai.corpus_id
  WHERE cai.owner_id=$1 AND cai.book_id=$2 AND cs.sentence_ordinal=$3`,
-		s.owner.ID, book.ID, sentence).Scan(&unitID, &sentenceStart))
+		s.owner.ID, book.ID, sentence).Scan(&runID, &corpusID, &unitID, &sentenceStart))
 	_, err := s.store.Pool().Exec(s.ctx, `
 UPDATE reading_position_anchors a
    SET unit_id=$3, unit_offset=$4, sentence_ordinal=$5, precision='exact', resolved_at=now()
@@ -87,6 +90,10 @@ UPDATE reading_position_anchors a
  WHERE r.id=a.report_id AND r.owner_id=$1 AND r.book_id=$2`,
 		s.owner.ID, book.ID, unitID, sentenceStart, sentence)
 	require.NoError(t, err)
+	s.clearBookReadText(t, book)
+	if sentence > 0 && sentenceStart > 0 {
+		s.seedBookReadSpan(t, book.ID, runID, corpusID, unitID, 0, sentenceStart)
+	}
 }
 
 // A word is introduced from the read part of a Started Book, never from its

@@ -158,7 +158,7 @@ func TestBookDetailReadSpansLineCountsTheCurrentRunAfterAReanalysis(t *testing.T
 		require.NotContains(t, s.detail(t), "position too coarse (1)")
 	})
 
-	require.NoError(t, persistence.ResolveBookReadSpans(t.Context(), s.store.Pool(), s.alice.ID, s.book.ID, locateReadSpanEndForTest))
+	require.NoError(t, persistence.ResolveBookReadSpansWithPlanning(t.Context(), s.store.Pool(), s.alice.ID, s.book.ID, locateReadSpanEndForTest, nil))
 
 	t.Run("the placement is made again against the new run", func(t *testing.T) {
 		require.Contains(t, s.detail(t), "position too coarse (1)")

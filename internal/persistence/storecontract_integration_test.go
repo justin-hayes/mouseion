@@ -364,6 +364,25 @@ func (h *postgresHarness) seedLemmaOccurrences(t *testing.T, owner, bookID, sour
 	require.NoError(t, err)
 	require.NoError(t, persistence.BuildVocabularyBrowseCountsTx(h.ctx, tx, owner, bookID, sourceID, runID, corpusID, language))
 	require.NoError(t, tx.Commit(h.ctx))
+	h.seedContractReadSpan(t, owner, bookID, runID, corpusID, unitID, start)
+}
+
+// seedContractReadSpan places one counting Read span over the unit's sentences,
+// so a Book seeded for the Study contract has Read text in the new rule. The
+// scenarios that read Review contexts predate Read text deciding them.
+func (h *postgresHarness) seedContractReadSpan(t *testing.T, owner, bookID, runID, corpusID, unitID string, end int64) {
+	t.Helper()
+	device, err := h.store.CreateDevice(h.ctx, owner, "Contract Read", "contract-read-"+uuid.NewString(), "keyhash")
+	require.NoError(t, err)
+	digest := fmt.Sprintf("contractread%032x", time.Now().UnixNano())
+	h.exec(t, `INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1, $2, $3, 'confirmed')`, owner, digest, bookID)
+	var spanID string
+	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `
+INSERT INTO read_spans (owner_id, document_digest, device_id, start_xpointer, end_xpointer, started_at, duration_seconds)
+VALUES ($1, $2, $3, '/body/DocFragment[1]/body/p[1]/text().0', '/body/DocFragment[1]/body/p[1]/text().0', now(), 30)
+RETURNING id::text`, owner, digest, device.ID).Scan(&spanID))
+	h.exec(t, `INSERT INTO read_span_placements (read_span_id, analysis_run_id, corpus_id, unit_id, span_start, span_end, start_precision, end_precision)
+VALUES ($1, $2, $3, $4, 0, $5, 'exact', 'exact')`, spanID, runID, corpusID, unitID, end)
 }
 
 func (h *postgresHarness) GetCurrentReadingAcrossLanguages(owner string) (domain.CurrentReading, error) {
