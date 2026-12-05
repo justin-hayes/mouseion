@@ -365,9 +365,9 @@ func TestWorkNeverIntroducesAWordFromOutsideReadText(t *testing.T) {
 	assert.Equal(t, otherText, enricher.requests[0].ExampleSentence, "the provider never sees the sentence outside Read text")
 }
 
-// A Started Book with no placed anchor has no Read text, so it contributes no
-// introducing sentence (spec #3261, #3349).
-func TestWorkTreatsAStartedBookWithNoAnchorAsHavingNoReadText(t *testing.T) {
+// A Book with no Read text contributes no introducing sentence (spec #3261,
+// #3349).
+func TestWorkTreatsABookWithNoReadTextAsHavingNoSentence(t *testing.T) {
 	store := &fakeStore{
 		readText:    []domain.StudyBookReadText{{BookID: readingBook}},
 		occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, goodText, 0)},
@@ -400,6 +400,27 @@ func TestWorkLeavesAWordWaitingWhenOnlySentencesOutsideReadTextPass(t *testing.T
 	t.Run("no provider is asked", func(t *testing.T) {
 		require.Empty(t, enricher.requests)
 	})
+}
+
+// A word that waited outside Read text is tried again once a new counting span
+// covers one of its sentences, because the reading evidence changed (spec
+// #3349, ADR 0158 §6).
+func TestWorkTriesAWaitingWordAgainWhenANewSpanCoversItsSentence(t *testing.T) {
+	store := &fakeStore{
+		readText:    []domain.StudyBookReadText{readUntil(readingBook, 100)},
+		occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, goodText, 2)},
+	}
+	enricher := &fakeEnricher{meaning: resolved()}
+	require.NoError(t, work(newWorker(store, enricher)))
+	require.Nil(t, store.ready, "the sentence is not Read text yet")
+	require.NotEmpty(t, store.readingEvidence, "the waiting attempt records the evidence it was tried against")
+
+	// A new span covers the sentence, so the waiting item's evidence changed.
+	store.readText = []domain.StudyBookReadText{readUntil(readingBook, 300)}
+	require.NoError(t, work(newWorker(store, enricher)))
+
+	require.NotNil(t, store.ready, "the covered sentence is used on the next attempt")
+	assert.Equal(t, goodText, store.ready.Sentence)
 }
 
 // The tier Book's preference holds only over its already-read part.

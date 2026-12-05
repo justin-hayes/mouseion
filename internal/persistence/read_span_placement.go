@@ -20,8 +20,9 @@ import (
 // import it.
 type ReadSpanPlacer func(data []byte, spineIndex uint64, xpointer string, contract int, unitText string) (offset int, precision domain.PositionPrecision, err error)
 
-// ResolveBookReadSpans places every pending Read span of the Book in its current
-// completed analysis. Each end is placed independently with the locator that
+// ResolveBookReadSpansWithPlanning places every pending Read span of the Book in
+// its current completed analysis, then queues Study planning for its language.
+// Each end is placed independently with the locator that
 // anchors progress sync xpointers. A span whose ends are in the same unit and
 // are both placed to a character becomes one placement. One whose ends are in
 // different units becomes a piece for every unit it crosses in reading order:
@@ -37,8 +38,11 @@ type ReadSpanPlacer func(data []byte, spineIndex uint64, xpointer string, contra
 // 0149), and a Book with no analysis records no analysis. Every linked span
 // records a placement or a reason once the job has run; placing twice changes
 // nothing, and when the Book's analysis changes while it runs it stores nothing,
-// since the new analysis queues its own run.
-func ResolveBookReadSpans(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, place ReadSpanPlacer) error {
+// since the new analysis queues its own run. Read text comes only from placed
+// spans, so a placed span that changes it must plan again; planning is queued in
+// the same transaction after the placements when enqueue is not nil, and a crash
+// cannot leave them stored with no plan (spec #3349, ADR 0158 §6).
+func ResolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, place ReadSpanPlacer, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		// Publication and unlink lock the Book for update: holding it shared
@@ -58,7 +62,10 @@ func ResolveBookReadSpans(ctx context.Context, pool *pgxpool.Pool, owner, bookID
 		if err != nil {
 			return err
 		}
-		return storeReadSpanPlacementsIfCurrent(ctx, q, owner, bookID, current.AnalysisRunID, hasAnalysis, results)
+		if err := storeReadSpanPlacementsIfCurrent(ctx, q, owner, bookID, current.AnalysisRunID, hasAnalysis, results); err != nil {
+			return err
+		}
+		return queueBookStudyPlanningTx(ctx, tx, owner, bookID, enqueue)
 	})
 }
 

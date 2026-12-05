@@ -546,9 +546,8 @@ func TestReviewContextWorkerPassesOverASentenceOutsideReadText(t *testing.T) {
 	assert.NotContains(t, enricher.requests[0].ExampleSentence, "haeuser")
 }
 
-// A Started Book with no placed anchor has no Read text, so none of its
-// sentences supplies a Review context (spec #3261, #3349).
-func TestReviewContextWorkerTreatsAStartedBookWithNoAnchorAsHavingNoReadText(t *testing.T) {
+// A Book with no Read text supplies no Review context (spec #3261, #3349).
+func TestReviewContextWorkerTreatsABookWithNoReadTextAsHavingNoSentence(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Case": "Nom", "Number": "Plur"})
 	store.readText = []domain.StudyBookReadText{{BookID: otherBook}}
@@ -573,8 +572,8 @@ func TestReviewContextWorkerLeavesAWordWithoutAContextWhenOnlyCandidatesOutsideR
 	assert.Empty(t, store.exhausted, "reading on frees the sentence")
 }
 
-// A Book with Read text supplies a Review context; a Started Book without any
-// does not (spec #3261, #3349).
+// A Book with Read text supplies a Review context; a Book without any does not
+// (spec #3261, #3349).
 func TestReviewContextWorkerQuotesOnlyReadText(t *testing.T) {
 	worker, store, _ := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Case": "Nom", "Number": "Plur"})

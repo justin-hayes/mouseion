@@ -357,57 +357,154 @@ func TestOrderStudyStreamLeavesIdiomsOutOfTheOtherBookTier(t *testing.T) {
 		"Idioms keep today's order whatever another Started Book's upcoming text holds")
 }
 
-func TestStudyReadTextOfGivesAStartedBookTheTextBeforeItsPosition(t *testing.T) {
-	position := int64(100)
-	readText := StudyReadTextOf([]StudyReadBook{
-		{BookID: "started", Bucket: ReadingBucketStarted, ReadingPosition: &position},
-	})
+// readSpan is one counting Read span over the given unit pieces.
+func readSpan(duration int, pieces ...EncounterPiece) EncounterSpan {
+	return EncounterSpan{Duration: duration, Pieces: pieces}
+}
+
+// sentence is one sentence of a unit at the given offsets.
+func sentence(unit string, start, end, bookStart int64) StudyReadSentence {
+	return StudyReadSentence{Unit: unit, Start: start, End: end, BookStart: bookStart}
+}
+
+func TestStudyReadTextOfIsTheSentencesCountingSpansCoverEntirely(t *testing.T) {
+	readText := StudyReadTextOf([]StudyReadBook{{
+		BookID: "book",
+		Spans: []EncounterSpan{
+			readSpan(30, EncounterPiece{Unit: "u1", Start: 0, End: 10}),
+		},
+		Sentences: []StudyReadSentence{
+			sentence("u1", 0, 10, 0),
+			sentence("u1", 11, 20, 0),
+		},
+	}})
 
 	require.Len(t, readText, 1)
-	assert.Equal(t, "started", readText[0].BookID)
-	assert.Equal(t, []StudyReadRange{{Start: 0, End: 100}}, readText[0].Ranges)
+	assert.Equal(t, []StudyReadRange{{Start: 0, End: 10}}, readText[0].Ranges,
+		"a sentence the span wholly covers is Read text, one it only partly covers is not")
 }
 
-func TestStudyReadTextOfGivesAStartedBookNoReadTextWithoutAPosition(t *testing.T) {
-	zero := int64(0)
-	for name, position := range map[string]*int64{"missing": nil, "at the Book's beginning": &zero} {
-		t.Run(name, func(t *testing.T) {
-			readText := StudyReadTextOf([]StudyReadBook{
-				{BookID: "started", Bucket: ReadingBucketStarted, ReadingPosition: position},
-			})
+func TestStudyReadTextOfTakesCoverageAcrossSpansTogether(t *testing.T) {
+	readText := StudyReadTextOf([]StudyReadBook{{
+		BookID: "book",
+		Spans: []EncounterSpan{
+			readSpan(30, EncounterPiece{Unit: "u1", Start: 0, End: 5}),
+			readSpan(30, EncounterPiece{Unit: "u1", Start: 5, End: 10}),
+		},
+		Sentences: []StudyReadSentence{
+			sentence("u1", 0, 10, 0),
+			sentence("u1", 11, 20, 0),
+		},
+	}})
 
-			require.Len(t, readText, 1)
-			assert.Equal(t, "started", readText[0].BookID)
-			assert.Empty(t, readText[0].Ranges, "nothing lies before the Book's first offset")
-		})
-	}
+	assert.Equal(t, []StudyReadRange{{Start: 0, End: 10}}, readText[0].Ranges,
+		"a sentence split across two spans is Read text once both parts are read")
 }
 
-func TestStudyReadTextOfGivesEveryOtherBucketTheWholeBook(t *testing.T) {
-	position := int64(100)
-	for _, bucket := range []ReadingBucket{ReadingBucketToRead, ReadingBucketOnHold, ReadingBucketRead} {
-		t.Run(string(bucket), func(t *testing.T) {
-			readText := StudyReadTextOf([]StudyReadBook{
-				{BookID: "book", Bucket: bucket, ReadingPosition: &position},
-			})
+func TestStudyReadTextOfKeepsNonContiguousReading(t *testing.T) {
+	readText := StudyReadTextOf([]StudyReadBook{{
+		BookID: "book",
+		Spans: []EncounterSpan{
+			readSpan(30, EncounterPiece{Unit: "u2", Start: 0, End: 10}),
+			readSpan(30, EncounterPiece{Unit: "u3", Start: 0, End: 10}),
+			readSpan(30, EncounterPiece{Unit: "u7", Start: 0, End: 10}),
+		},
+		Sentences: []StudyReadSentence{
+			sentence("u1", 0, 10, 0),
+			sentence("u2", 0, 10, 100),
+			sentence("u3", 0, 10, 200),
+			sentence("u4", 0, 10, 300),
+			sentence("u7", 0, 10, 600),
+		},
+	}})
 
-			require.Len(t, readText, 1)
-			assert.Equal(t, []StudyReadRange{{Start: 0, End: StudyReadToEnd}}, readText[0].Ranges,
-				"a Book in another bucket is readable in full, whatever position it carries")
-		})
-	}
+	assert.Equal(t, []StudyReadRange{
+		{Start: 100, End: 110},
+		{Start: 200, End: 210},
+		{Start: 600, End: 610},
+	}, readText[0].Ranges, "only the sentences of chapters 2, 3 and 7 are Read text")
+}
+
+func TestStudyReadTextOfIgnoresAnEmptyOrReversedPiece(t *testing.T) {
+	readText := StudyReadTextOf([]StudyReadBook{{
+		BookID: "book",
+		Spans: []EncounterSpan{
+			readSpan(30, EncounterPiece{Unit: "u1", Start: 10, End: 10}),
+			readSpan(30, EncounterPiece{Unit: "u1", Start: 20, End: 10}),
+		},
+		Sentences: []StudyReadSentence{sentence("u1", 0, 10, 0)},
+	}})
+
+	assert.Empty(t, readText[0].Ranges, "an empty or reversed piece covers no sentence")
+}
+
+func TestStudyReadTextOfIgnoresTooBriefAndUnplacedSpans(t *testing.T) {
+	readText := StudyReadTextOf([]StudyReadBook{{
+		BookID: "book",
+		Spans: []EncounterSpan{
+			readSpan(int(MinEncounterSpanDuration/time.Second)-1, EncounterPiece{Unit: "u1", Start: 0, End: 10}),
+			readSpan(30),
+		},
+		Sentences: []StudyReadSentence{sentence("u1", 0, 10, 0)},
+	}})
+
+	assert.Empty(t, readText[0].Ranges, "a too-brief span and an unplaced one give no Read text")
+}
+
+func TestStudyReadTextOfDoesNotShrinkWhenTheLearnerGoesBack(t *testing.T) {
+	readText := StudyReadTextOf([]StudyReadBook{{
+		BookID: "book",
+		Spans: []EncounterSpan{
+			readSpan(30, EncounterPiece{Unit: "u3", Start: 0, End: 10}),
+			readSpan(30, EncounterPiece{Unit: "u1", Start: 0, End: 10}),
+		},
+		Sentences: []StudyReadSentence{
+			sentence("u1", 0, 10, 0),
+			sentence("u2", 0, 10, 100),
+			sentence("u3", 0, 10, 200),
+		},
+	}})
+
+	assert.Equal(t, []StudyReadRange{{Start: 0, End: 10}, {Start: 200, End: 210}}, readText[0].Ranges,
+		"span order does not matter, and going back does not make a later read sentence unread")
+}
+
+func TestStudyReadTextOfTakesNoWholeBookShortcutWithoutASentenceCount(t *testing.T) {
+	readText := StudyReadTextOf([]StudyReadBook{{
+		BookID:    "book",
+		Spans:     []EncounterSpan{readSpan(30, EncounterPiece{Unit: "u1", Start: 0, End: 10})},
+		Sentences: []StudyReadSentence{sentence("u1", 0, 10, 0)},
+	}})
+
+	assert.Equal(t, []StudyReadRange{{Start: 0, End: 10}}, readText[0].Ranges,
+		"an unknown sentence count never marks the whole Book read")
+}
+
+func TestStudyReadTextOfGivesABookWithNoSpansNoReadText(t *testing.T) {
+	readText := StudyReadTextOf([]StudyReadBook{{
+		BookID:    "book",
+		Sentences: []StudyReadSentence{sentence("u1", 0, 10, 0)},
+	}})
+
+	require.Len(t, readText, 1)
+	assert.Empty(t, readText[0].Ranges, "a Book with no counting spans has no Read text")
 }
 
 func TestStudyReadTextOfDecidesEveryBookItIsGiven(t *testing.T) {
-	position := int64(40)
 	readText := StudyReadTextOf([]StudyReadBook{
-		{BookID: "started", Bucket: ReadingBucketStarted, ReadingPosition: &position},
-		{BookID: "to-read", Bucket: ReadingBucketToRead},
+		{
+			BookID:        "read",
+			Spans:         []EncounterSpan{readSpan(30, EncounterPiece{Unit: "u1", Start: 0, End: 10})},
+			Sentences:     []StudyReadSentence{sentence("u1", 0, 10, 0)},
+			SentenceCount: 1,
+		},
+		{BookID: "unread"},
 	})
 
 	require.Len(t, readText, 2)
-	assert.Equal(t, []StudyReadRange{{Start: 0, End: 40}}, readText[0].Ranges)
-	assert.Equal(t, []StudyReadRange{{Start: 0, End: StudyReadToEnd}}, readText[1].Ranges)
+	assert.Equal(t, []StudyReadRange{{Start: 0, End: StudyReadToEnd}}, readText[0].Ranges,
+		"a Book whose every sentence is Read text covers the whole Book")
+	assert.Empty(t, readText[1].Ranges, "a Book with no input has no Read text")
 }
 
 func TestInStudyReadTextIsHalfOpenAndBookAbsolute(t *testing.T) {
@@ -433,20 +530,6 @@ func TestInStudyReadTextCoversAWholeBook(t *testing.T) {
 	assert.False(t, StudyReadTextRestrictsBook(readText, "missing"), "a Book absent from the Read text restricts nothing")
 	assert.True(t, StudyReadTextRestrictsBook(
 		[]StudyBookReadText{{BookID: "part", Ranges: []StudyReadRange{{Start: 0, End: 100}}}}, "part"))
-}
-
-func TestStudyReadTextRestrictsAnyBook(t *testing.T) {
-	assert.False(t, StudyReadTextRestrictsAnyBook(nil), "no Book restricts anything")
-	assert.False(t, StudyReadTextRestrictsAnyBook([]StudyBookReadText{
-		{BookID: "read", Ranges: []StudyReadRange{{Start: 0, End: StudyReadToEnd}}},
-	}), "a whole Book restricts nothing")
-	assert.True(t, StudyReadTextRestrictsAnyBook([]StudyBookReadText{
-		{BookID: "read", Ranges: []StudyReadRange{{Start: 0, End: StudyReadToEnd}}},
-		{BookID: "started", Ranges: []StudyReadRange{{Start: 0, End: 100}}},
-	}), "a partial Book restricts its later text")
-	assert.True(t, StudyReadTextRestrictsAnyBook([]StudyBookReadText{
-		{BookID: "started"},
-	}), "a Book with no Read text restricts all of it")
 }
 
 func TestStudyReadingEvidenceFingerprintTracksReadTextAndAnalyses(t *testing.T) {

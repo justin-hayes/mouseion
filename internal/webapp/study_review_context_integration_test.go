@@ -675,18 +675,19 @@ func TestStudyReviewContextNeverComesFromTheUnreadPartOfAStartedBook(t *testing.
 	assert.Equal(t, "haus", contexts[0].TargetWord, "a better-ranked form after the position is passed over")
 }
 
-// A Started Book with no placed anchor is unread in full, so it supplies no
-// Review context; the word is reviewed in its introducing sentence (spec #3261).
-func TestStudyReviewContextTreatsAStartedBookWithNoAnchorAsUnreadInFull(t *testing.T) {
+// A Book with no counting Read span supplies no Review context; a Book with one
+// supplies the introducing sentence, whatever its bucket (spec #3349).
+func TestStudyReviewContextTreatsABookWithNoSpansAsHavingNoReadText(t *testing.T) {
 	t.Parallel()
 	s := newReviewContextHarness(t)
 	candidates := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	for _, form := range fluencyForms {
 		s.addFluencySentence("reading", form)
 	}
-	// Started with no placed anchor: its whole text is unread.
+	// No counting span: the Book has no Read text.
+	s.clearBookReadText(t, candidates)
 	s.markStarted(t, candidates)
-	// An unrestricted Book supplies the introducing sentence.
+	// A Book with a counting span supplies the introducing sentence.
 	s.seedBook("library", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
 	word := s.introduceHausForReviewContext()
 	s.makeReviewDue(word.ID)
@@ -694,15 +695,15 @@ func TestStudyReviewContextTreatsAStartedBookWithNoAnchorAsUnreadInFull(t *testi
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	s.waitForReviewContextPreparation()
 
-	assert.Empty(t, s.reviewContexts(), "no context comes from the wholly unread Started Book")
+	assert.Empty(t, s.reviewContexts(), "no context comes from the Book with no Read text")
 	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
 	assert.Nil(t, card.Context, "the word is reviewed in its introducing sentence, not exhausted")
 }
 
-// Only Started Books are restricted: an On hold, Read or To Read Book still
-// supplies a Review context even with no Reading position (spec #3261).
-func TestStudyReviewContextIgnoresBooksThatAreNotStarted(t *testing.T) {
+// A counting Read span supplies a Review context in every bucket: Started, On
+// hold, Read and To Read are no longer treated differently (spec #3349).
+func TestStudyReviewContextUsesAReadSentenceInEveryBucket(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
 		name   string
@@ -730,7 +731,7 @@ func TestStudyReviewContextIgnoresBooksThatAreNotStarted(t *testing.T) {
 
 			contexts := s.reviewContexts()
 			require.Len(t, contexts, 1)
-			assert.Equal(t, book.ID, contexts[0].BookID, "a Book that is not Started is unrestricted")
+			assert.Equal(t, book.ID, contexts[0].BookID, "a counting Read span makes the sentence available in every bucket")
 		})
 	}
 }

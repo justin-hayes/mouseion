@@ -1130,8 +1130,8 @@ type SetStudyMaterialReadingEvidenceParams struct {
 }
 
 // Records the reading evidence an attempt was made against when its only
-// passing sentences lay in a Started Book's unread part, so planning skips the
-// waiting item while that evidence is unchanged (spec #3261, issue #3314).
+// passing sentences lay outside Read text, so planning skips the waiting item
+// while that evidence is unchanged (spec #3261, issue #3314, #3349).
 func (q *Queries) SetStudyMaterialReadingEvidence(ctx context.Context, arg SetStudyMaterialReadingEvidenceParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setStudyMaterialReadingEvidence, arg.Evidence, arg.Owner, arg.ID)
 	if err != nil {

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -82,34 +83,119 @@ type StudyBookReadText struct {
 	Ranges []StudyReadRange
 }
 
-// StudyReadBook is one Book's input to the Read text rule: its reading-state
-// bucket and, for a Started Book, where its Reading position sits. #3355
-// replaces these inputs with the Book's counting Read spans.
-type StudyReadBook struct {
-	BookID string
-	Bucket ReadingBucket
-	// ReadingPosition is the Book-absolute offset of the Book's Reading
-	// position in its current analysis, nil when it has no placed position.
-	ReadingPosition *int64
+// StudyReadSentence is one sentence of a Book's current analysis, in its unit's
+// code-point offsets, with the Book-absolute offset at which the unit starts.
+type StudyReadSentence struct {
+	// Unit is the unit the sentence belongs to.
+	Unit string
+	// Start and End are the sentence's half-open offsets in the unit's text.
+	Start, End int64
+	// BookStart is the Book-absolute offset at which the unit starts, so the
+	// sentence is Start+BookStart up to End+BookStart in the Book.
+	BookStart int64
 }
 
-// StudyReadTextOf decides each Book's Read text from today's inputs: a Started
-// Book has the text before its Reading position, or none when it has no placed
-// position, and every other Book has the whole Book (spec #3349). One pure rule
-// gives every reader the same answer, so #3355 changes only its inputs.
+// StudyReadBook is one Book's input to the Read text rule: its Read spans with
+// their placed pieces, and the sentences of its current analysis (spec #3349).
+type StudyReadBook struct {
+	BookID string
+	// Spans are the Book's Read spans. A span counts only when it lasts at
+	// least MinEncounterSpanDuration and has at least one placed piece.
+	Spans []EncounterSpan
+	// Sentences are the sentences of the Book's current analysis.
+	Sentences []StudyReadSentence
+	// SentenceCount is how many sentences the Book's current analysis holds
+	// in all. When every one of them is Read text, the rule covers the whole
+	// Book. Zero is unknown: no whole-Book shortcut is taken.
+	SentenceCount int
+}
+
+// StudyReadTextOf decides each Book's Read text: the sentences its counting
+// Read spans cover entirely, taken together across spans (spec #3349, ADR 0158).
+// A counting span is placed and lasts at least MinEncounterSpanDuration. The
+// rule ignores the Book's bucket and Reading position, and a Book with no
+// counting span has no Read text. One pure rule gives every reader the same
+// answer.
 func StudyReadTextOf(books []StudyReadBook) []StudyBookReadText {
 	readText := make([]StudyBookReadText, 0, len(books))
 	for _, book := range books {
-		ranges := []StudyReadRange{{Start: 0, End: StudyReadToEnd}}
-		if book.Bucket == ReadingBucketStarted {
-			ranges = nil
-			if book.ReadingPosition != nil && *book.ReadingPosition > 0 {
-				ranges = []StudyReadRange{{Start: 0, End: *book.ReadingPosition}}
-			}
-		}
-		readText = append(readText, StudyBookReadText{BookID: book.BookID, Ranges: ranges})
+		readText = append(readText, StudyBookReadText{BookID: book.BookID, Ranges: readTextRanges(book)})
 	}
 	return readText
+}
+
+// readTextRanges is the Read text of one Book: the union of its counting spans'
+// pieces, tested against each sentence.
+func readTextRanges(book StudyReadBook) []StudyReadRange {
+	pieces := make(map[string][]StudyReadRange)
+	for _, span := range book.Spans {
+		if time.Duration(span.Duration)*time.Second < MinEncounterSpanDuration {
+			continue
+		}
+		for _, piece := range span.Pieces {
+			if piece.End <= piece.Start {
+				continue
+			}
+			pieces[piece.Unit] = append(pieces[piece.Unit], StudyReadRange{Start: piece.Start, End: piece.End})
+		}
+	}
+	for unit := range pieces {
+		pieces[unit] = mergeStudyReadRanges(pieces[unit])
+	}
+	ranges := make([]StudyReadRange, 0, len(book.Sentences))
+	covered := 0
+	for _, sentence := range book.Sentences {
+		if readTextCovers(pieces[sentence.Unit], sentence.Start, sentence.End) {
+			covered++
+			ranges = append(ranges, StudyReadRange{
+				Start: sentence.BookStart + sentence.Start,
+				End:   sentence.BookStart + sentence.End,
+			})
+		}
+	}
+	if book.SentenceCount > 0 && covered == book.SentenceCount {
+		// Every sentence of the Book is Read text, so no quotable text lies
+		// outside it. The whole-Book range lets a reader skip the offset check.
+		return []StudyReadRange{{Start: 0, End: StudyReadToEnd}}
+	}
+	return mergeStudyReadRanges(ranges)
+}
+
+// readTextCovers reports whether a half-open sentence range lies inside one of
+// the merged Read text ranges.
+func readTextCovers(ranges []StudyReadRange, start, end int64) bool {
+	for _, read := range ranges {
+		if start >= read.Start && end <= read.End {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeStudyReadRanges sorts half-open ranges and merges the overlapping or
+// adjacent ones, so coverage is one range wherever it is contiguous.
+func mergeStudyReadRanges(ranges []StudyReadRange) []StudyReadRange {
+	if len(ranges) == 0 {
+		return nil
+	}
+	slices.SortFunc(ranges, func(a, b StudyReadRange) int {
+		if c := cmp.Compare(a.Start, b.Start); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.End, b.End)
+	})
+	merged := ranges[:1]
+	for _, read := range ranges[1:] {
+		last := &merged[len(merged)-1]
+		if read.Start <= last.End {
+			if read.End > last.End {
+				last.End = read.End
+			}
+			continue
+		}
+		merged = append(merged, read)
+	}
+	return merged
 }
 
 // StudyAnalysisRef identifies one Book's current analysis, as a waiting item's
@@ -155,18 +241,6 @@ func StudyReadTextRestrictsBook(readText []StudyBookReadText, bookID string) boo
 	for _, book := range readText {
 		if book.BookID == bookID {
 			return !readTextCoversWholeBook(book)
-		}
-	}
-	return false
-}
-
-// StudyReadTextRestrictsAnyBook reports whether any Book's Read text leaves
-// text outside it. When it returns false every Book is read in full, so a
-// reader can skip checking an offset at all (spec #3349).
-func StudyReadTextRestrictsAnyBook(readText []StudyBookReadText) bool {
-	for _, book := range readText {
-		if !readTextCoversWholeBook(book) {
-			return true
 		}
 	}
 	return false

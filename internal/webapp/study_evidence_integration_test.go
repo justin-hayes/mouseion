@@ -140,6 +140,8 @@ func TestStudyEvidencePageClassifiesEventsByTheirMomentAcrossTheLanguage(t *test
 	learningBook := s.seedBook("evidence-learning", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
 	formBook := s.seedBook("evidence-form", testutil.CorpusWord{Lemma: "wind", UPOS: "NOUN", Occurrences: 1})
 	s.prepareStudyBooks()
+	s.clearBookReadText(t, matureBook)
+	s.clearBookReadText(t, learningBook)
 	device := s.encounterDevice()
 	start := s.clock.Now()
 
@@ -156,6 +158,7 @@ func TestStudyEvidencePageClassifiesEventsByTheirMomentAcrossTheLanguage(t *test
 	require.Contains(t, progress, "haus")
 	require.Contains(t, progress, "buch")
 	require.Contains(t, progress, "wind")
+	s.clearBookReadText(t, formBook)
 
 	// Study has shown wind's form "Winde", which no reading event meets. The
 	// same word is met as "wind" before and after a responded Fluency context
@@ -184,6 +187,7 @@ UPDATE study_material SET target_word='Winde'
 
 	// A word outside Study has its own Book, analysed but never introduced.
 	outside := s.seedBook("evidence-outside", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
+	s.clearBookReadText(t, outside)
 	after := start.Add(3 * time.Hour)
 	s.placeBookReadSpan(device, "evid_haus_after", matureBook, after)
 	s.placeBookReadSpan(device, "evid_buch_after", learningBook, after.Add(time.Hour))
@@ -269,6 +273,7 @@ func TestStudyEvidencePageCountsUsedReviewContextFormsAsShown(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, word.ID)
+	s.clearBookReadText(t, book)
 	// The word becomes Mature at once through an Already-known answer.
 	require.Equal(t, http.StatusSeeOther, s.post("/study/already-known", url.Values{
 		"language": {"de"}, "progress": {word.ID}, "reps": {"0"},
@@ -361,9 +366,11 @@ func TestStudyEvidencePageShowsAgainRateOnMatureReviews(t *testing.T) {
 func TestStudyEvidencePageShowsAgainRateWithoutDeviceData(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	s.seedBook("evidence-reviews", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	book := s.seedBook("evidence-reviews", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
 	s.prepareStudyBooks()
 	s.take()
+	// The review evidence is what this page tests; a Read span is Device data.
+	s.clearBookReadText(t, book)
 	var word domain.StudyProgress
 	for _, item := range s.progress() {
 		if item.CanonicalLemma == "haus" {
@@ -390,9 +397,10 @@ func TestStudyEvidencePageShowsAgainRateWithoutDeviceData(t *testing.T) {
 func TestStudyEvidencePageShowsItsEmptyStateWithoutDeviceData(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	// A German Book makes German a study language; no Read span or Lookup is
-	// seeded, so the page still has no Device data.
-	s.seedBook("evidence-empty", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	// A German Book makes German a study language; the Book's seed Read text is
+	// cleared and no Lookup is seeded, so the page still has no Device data.
+	book := s.seedBook("evidence-empty", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	s.clearBookReadText(t, book)
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	page := getAs(t, s.h, "/de/study/evidence", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)

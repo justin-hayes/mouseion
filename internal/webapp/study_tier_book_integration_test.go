@@ -51,6 +51,9 @@ func TestTierThreeWordIsIntroducedFromItsTierBooksReadPart(t *testing.T) {
 	s.anchorReadingPosition(t, tier, 1)
 	s.anchorReadingPosition(t, lesser, 1)
 	s.seedCurrentReadingPosition(t, current, 0)
+	// A later counting span makes the tier Book the most recently met, so the
+	// met-first rule keeps it ahead of the other Books' sentences.
+	s.placeBookReadSpan(s.encounterDevice(), "studytiertier", tier, s.clock.Now().Add(time.Hour))
 
 	s.startStudy()
 	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
@@ -75,6 +78,9 @@ func TestLookupTierWordHasNoBookPreference(t *testing.T) {
 	// affe is read and has no upcoming occurrence, so only its Lookups place it.
 	s.seedCurrentReadingPosition(t, reading, 1)
 	s.seedWordLookups(t, library, "affe", domain.LookupMinCount)
+	// The library's later counting span makes its sentence the most recently
+	// met, so the met-first rule chooses it over the Current reading's.
+	s.placeBookReadSpan(s.encounterDevice(), "studytierlookup", library, s.clock.Now().Add(time.Hour))
 
 	s.startStudy()
 	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
@@ -96,6 +102,9 @@ func TestFrequencyTierWordHasNoBookPreference(t *testing.T) {
 		testutil.CorpusWord{Lemma: "affe", UPOS: "NOUN", Occurrences: 1},
 		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 1}) // gives the unread current word a read sentence
 	s.seedCurrentReadingPosition(t, reading, 1)
+	// The library's later counting span makes its sentence the most recently
+	// met, so the met-first rule chooses it over the Current reading's.
+	s.placeBookReadSpan(s.encounterDevice(), "studytierfrequency", library, s.clock.Now().Add(time.Hour))
 
 	s.startStudy()
 	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
@@ -137,7 +146,7 @@ func TestMetSentenceStillWinsOverTheTierBook(t *testing.T) {
 	s.seedCurrentReadingPosition(t, reading, 1)
 
 	device := s.encounterDevice()
-	s.placeBookReadSpan(device, "studytiermetsentence", metBook, s.clock.Now().Add(-time.Hour))
+	s.placeBookReadSpan(device, "studytiermetsentence", metBook, s.clock.Now().Add(time.Hour))
 
 	s.startStudy()
 	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)

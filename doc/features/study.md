@@ -177,8 +177,8 @@ them. The hour is a pilot constant, not a learner setting.
   form. Candidate sentences pass the same quality gate as Study material, lie
   outside named entities, speaker labels and avoided Idioms, and are not the
   introducing sentence, a sentence already used or assessed for the word, or one
-  retired by an Unsuitable-context report. **No sentence comes from the unread
-  part of a Started Book**, including a form drawn from Upcoming text. Each
+  retired by an Unsuitable-context report. **No sentence comes from outside the
+  Book's Read text**, including a form drawn from Upcoming text. Each
   candidate gets its own Gloss and translation through the same agreement check
   Fluency uses; a disagreement is kept with its reason as evidence and never
   shown. Review contexts are prepared one ahead, shortly before the review is
@@ -323,29 +323,36 @@ when one is ready.
   holding an Encounter of the word, the most recent Encounter first; then the
   Book that earned the word its tier (the Current reading for tiers 1 and 2, the
   tier Book for tier 3, and none for tiers 4 and 5); then the best in the Corpus.
-- **No spoiler.** A sentence from the unread part of a Started Book is never
-  chosen, for words or Idioms, at any step. The Book preference above therefore
-  draws only on the already-read part. A word whose only passing sentences lie
-  ahead is not marked unpreparable for that reason: it waits and is tried again
-  when the reading moves or the analysed Books change, not on every plan. A
-  waiting word also does not hold the preparation window: until its reading
-  evidence changes, planning reaches past it to prepare and offer other new
-  words, so a waiting head does not by itself leave the learner without new
-  words. A word not yet introduced whose ready material now lies in the unread
-  part is prepared again before it is offered, and meanwhile the batch uses
-  other ready words. Material for a word already in study is never replaced by
-  this rule, and a Study material refresh keeps the same occurrence.
+- **No spoiler.** Study quotes only a Book's **Read text**: the sentences its
+  counting, placed Read spans cover entirely, taken together across spans
+  (ADR 0158). A counting span lasts at least the Encounter threshold, so a
+  flipped-past page gives nothing; a sentence only partly covered by any span is
+  not read, while a sentence split across two spans is read once both parts are.
+  Read text is the same in every bucket: a Book with no counting span, To Read,
+  On hold, Read or Started, has none. The Reading position no longer bounds it.
+  No introducing sentence, for a word or an Idiom, and no Review context is
+  chosen from outside Read text, at any step. A word whose only passing
+  sentences lie outside it is not marked unpreparable for that reason: it waits
+  and is tried again when a new counting span covers one or the analysed Books
+  change, not on every plan. A waiting word also does not hold the preparation
+  window: until its reading evidence changes, planning reaches past it to
+  prepare and offer other new words, so a waiting head does not by itself leave
+  the learner without new words. A word not yet introduced whose ready material
+  now lies outside Read text is prepared again before it is offered, and
+  meanwhile the batch uses other ready words. Material for a word already in
+  study is never replaced by this rule, and a Study material refresh keeps the
+  same occurrence.
 - Preparation is demand-led and stays about one Study day's maximum offer (30
   words) ahead of the learner, so providers are not paid for words the learner
   may never reach. It is triggered when Today is opened, when a batch is taken,
   at the Study day rollover, when a Book's analysis is published with its
-  Browse counts, and when a Device report moves a Started Book's Reading
-  position or records Lookups for a Book in a study language, in every language
-  Study serves, whether or not the learner has opened Study for it yet. Device
-  triggers are coalesced like the others. The first open is then usually
-  instant. The window is the same, so a trigger costs at most about one day's
-  maximum offer of provider calls, and nothing is sent without configuration
-  and consent.
+  Browse counts, when a Device report moves a Started Book's Reading position or
+  records Lookups for a Book in a study language, and when a Read span is
+  placed in a Book's current analysis, in every language Study serves, whether
+  or not the learner has opened Study for it yet. Device triggers are coalesced
+  like the others. The first open is then usually instant. The window is the
+  same, so a trigger costs at most about one day's maximum offer of provider
+  calls, and nothing is sent without configuration and consent.
 - Preparation follows the language's Study status. Under Maintaining or Paused
   no new-word material is prepared; re-introduction and Fluency material still
   are. Every trigger still queues planning, and planning

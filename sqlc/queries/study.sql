@@ -174,8 +174,8 @@ UPDATE study_material
 
 -- name: SetStudyMaterialReadingEvidence :execrows
 -- Records the reading evidence an attempt was made against when its only
--- passing sentences lay in a Started Book's unread part, so planning skips the
--- waiting item while that evidence is unchanged (spec #3261, issue #3314).
+-- passing sentences lay outside Read text, so planning skips the waiting item
+-- while that evidence is unchanged (spec #3261, issue #3314, #3349).
 UPDATE study_material
    SET reading_evidence_fingerprint = sqlc.arg('evidence'), updated_at = now()
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND state = 'pending';

@@ -23,12 +23,11 @@ func (s *studyHarness) materialSuperseded(materialID string) bool {
 	return superseded
 }
 
-// A word prepared from a To Read Book keeps its material while the Book is To
-// Read. Once the Book is Started with its Reading position before that sentence,
-// the material is superseded and prepared again from read text; meanwhile the
-// batch offers the other ready words and Today says the word is being prepared
-// (spec #3261).
-func TestStudyReplacesMaterialPreparedBeforeItsBookWasStarted(t *testing.T) {
+// A word prepared from a Book's Read text keeps its material. Once that
+// sentence leaves Read text, the material is superseded and prepared again from
+// Read text; meanwhile the batch offers the other ready words and Today says
+// the word is being prepared (spec #3261, #3349).
+func TestStudyReplacesMaterialPreparedOutsideReadText(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
@@ -39,21 +38,22 @@ func TestStudyReplacesMaterialPreparedBeforeItsBookWasStarted(t *testing.T) {
 
 	before := s.materialByLemma()
 	require.Equal(t, domain.StudyMaterialReady, before["haus"].State)
-	assert.Equal(t, int64(0), before["haus"].SentenceOrdinal, "the To Read Book may supply any passing sentence")
+	assert.Equal(t, int64(0), before["haus"].SentenceOrdinal, "the Book's Read text may supply any passing sentence")
 
-	// A To Read Book has no unread part, so a plan replaces nothing.
+	// The sentence is Read text, so a plan replaces nothing.
 	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	assert.Equal(t, before["haus"].ID, s.materialByLemma()["haus"].ID,
-		"a To Read Book's sentence is allowed")
+		"a sentence in Read text is allowed")
 
-	// The Book is Started now, with its Reading position at the start: the
-	// prepared sentence is in the unread part.
+	// The position moves and replaces the Book's Read text: the prepared
+	// sentence is now outside it.
 	s.seedCurrentReadingPosition(t, reading, 0)
 
-	// Before a plan runs, the batch must not offer the sentence from unread text.
+	// Before a plan runs, the batch must not offer the sentence from outside
+	// Read text.
 	assert.Equal(t, []string{"buch"}, s.nextBatch(t),
-		"a ready material in the unread part is not offered, and other ready words fill the batch")
+		"a ready material outside Read text is not offered, and other ready words fill the batch")
 
 	testutil.Eventually(t, 60*time.Second, "material to settle with haus waiting", s.unreadWaitingSettled)
 
@@ -69,10 +69,40 @@ func TestStudyReplacesMaterialPreparedBeforeItsBookWasStarted(t *testing.T) {
 	assert.Contains(t, page, "1 new word is ready to learn.", "the other ready word is offered")
 }
 
-// A word already in study keeps its material even when that sentence is now in
-// a Started Book's unread part: the no-spoiler rule is for new material only
-// (spec #3261).
-func TestStudyDoesNotReplaceAnInStudyWordsMaterialForAnUnreadPart(t *testing.T) {
+// A To Read Book with no counting Read span has no Read text, so its word waits;
+// a new counting span covering its sentence makes the word eligible to try
+// again, even though the Book is still To Read (spec #3349).
+func TestStudyWaitsForAWordInAToReadBookWithNoReadTextUntilASpanCoversIt(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	book := s.seedBook("toread", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	s.clearBookReadText(t, book)
+	s.startStudy()
+	testutil.Eventually(t, 60*time.Second, "the word to wait with no Read text", func() (bool, string) {
+		if ok, why := s.jobsSettled(); !ok {
+			return false, why
+		}
+		item, ok := s.materialByLemma()["haus"]
+		return ok && item.State == domain.StudyMaterialPending, "haus is not waiting yet"
+	})
+	waiting := s.materialByLemma()["haus"]
+	require.Empty(t, waiting.OmissionReason, "a Book with no Read text does not make the word unpreparable")
+
+	// A counting span covers the sentence. A new span is new reading evidence,
+	// so the next plan tries the word again.
+	s.readWholeBook(t, book)
+	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+	testutil.Eventually(t, 60*time.Second, "the word to be prepared once its sentence is read", func() (bool, string) {
+		item, ok := s.materialByLemma()["haus"]
+		return ok && item.State == domain.StudyMaterialReady, "haus is still preparing"
+	})
+	assert.Equal(t, int64(0), s.materialByLemma()["haus"].SentenceOrdinal)
+}
+
+// A word already in study keeps its material even when that sentence is now
+// outside Read text: the no-spoiler rule is for new material only (spec #3261,
+// #3349).
+func TestStudyDoesNotReplaceAnInStudyWordsMaterialOutsideReadText(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
