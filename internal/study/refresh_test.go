@@ -40,15 +40,14 @@ func TestWorkPreparesARefreshFromItsPinnedOccurrence(t *testing.T) {
 	assert.Equal(t, goodText, enricher.requests[0].ExampleSentence)
 }
 
-// A refresh keeps pinning the same occurrence even when the learner has since
-// moved past it into the Book's unread part (spec #3261): the no-spoiler rule is
-// for new material only.
-func TestWorkPreparesARefreshFromAnOccurrenceNowInTheUnreadPart(t *testing.T) {
+// A refresh keeps pinning the same occurrence even when it now lies outside Read
+// text (spec #3261, #3349): the no-spoiler rule is for new material only.
+func TestWorkPreparesARefreshFromAnOccurrenceNowOutsideReadText(t *testing.T) {
 	pinned := occurrence(otherBook, goodText, 1)
 	store := &fakeStore{
 		pinned:      pinned,
 		occurrences: []domain.ConcordanceResultOccurrence{pinned},
-		unread:      []domain.StudyUnreadPart{{BookID: otherBook, StartBookOffset: 0}},
+		readText:    []domain.StudyBookReadText{{BookID: otherBook}},
 	}
 	enricher := &fakeEnricher{meaning: resolved()}
 	worker := refreshWorker(store)

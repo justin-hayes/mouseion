@@ -8,8 +8,8 @@
 -- a unit-precision one at the unit's start, and a Book with no placed anchor at
 -- all starts at its beginning. A newer report whose anchor is not placed yet is
 -- skipped, so it cannot make the whole Book look unread. Only a Book with a
--- current completed analysis and ready Browse counts contributes. The unread
--- part starts at the same offset (there is no horizon on it).
+-- current completed analysis and ready Browse counts contributes. Read text and
+-- upcoming text start at the same offset (there is no horizon on Read text).
 WITH eligible AS MATERIALIZED (
   SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id, cai.source_material_id, cai.snapshot_id
     FROM current_analysis_identity cai

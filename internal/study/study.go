@@ -297,14 +297,14 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 		return err
 	}
 	// A waiting item is tried again only when the reading evidence it was tried
-	// against has changed (spec #3261, issue #3314). The unread parts are the
-	// ones the stream was ordered by; one read of the language's analyses adds
-	// the other half of the evidence.
+	// against has changed (spec #3261, issue #3314). The Read text is the one
+	// the stream was ordered by; one read of the language's analyses adds the
+	// other half of the evidence.
 	analyses, err := s.store.StudyCurrentAnalyses(ctx, owner, language)
 	if err != nil {
 		return err
 	}
-	readingEvidence := domain.StudyReadingEvidenceFingerprint(stream.Signals.Unread, analyses)
+	readingEvidence := domain.StudyReadingEvidenceFingerprint(stream.Signals.ReadText, analyses)
 	// A held or discarded word is not prepared ahead: it would crowd the window.
 	unoffered, err := s.unofferedIdentities(ctx, owner, language)
 	if err != nil {
@@ -393,11 +393,11 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 	if err != nil {
 		return nil, err
 	}
-	unread, err := s.store.StudyUnreadParts(ctx, owner, language)
+	read, err := s.store.StudyReadText(ctx, owner, language)
 	if err != nil {
 		return nil, err
 	}
-	if material, err = s.refreshNotIntroducedMaterial(ctx, owner, progress, material, sentences, unread); err != nil {
+	if material, err = s.refreshNotIntroducedMaterial(ctx, owner, progress, material, sentences, readText(read)); err != nil {
 		return nil, err
 	}
 	if err := s.refreshStudyMaterial(ctx, owner, language, progress, material, sentences); err != nil {
@@ -407,15 +407,14 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 }
 
 // refreshNotIntroducedMaterial supersedes the current material of an item not
-// yet in study whose sentence an Analysis update changed or now lies in a
-// Started Book's unread part, so it is prepared again like a new item, and
-// moves one whose sentence is unchanged onto the new analysis. An item in study
-// keeps its material here and is refreshed separately (ADR 0154 §3); an Idiom is
-// left as it is while its language's switch is off (ADR 0154 §7). An occurrence
-// the stored material cannot locate, or one the current analysis no longer
-// holds, is left to the correction check. It returns the material that is still
-// current.
-func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence, unread []domain.StudyUnreadPart) ([]domain.StudyMaterial, error) {
+// yet in study whose sentence an Analysis update changed or now lies outside
+// Read text, so it is prepared again like a new item, and moves one whose
+// sentence is unchanged onto the new analysis. An item in study keeps its
+// material here and is refreshed separately (ADR 0154 §3); an Idiom is left as
+// it is while its language's switch is off (ADR 0154 §7). An occurrence the
+// stored material cannot locate, or one the current analysis no longer holds, is
+// left to the correction check. It returns the material that is still current.
+func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence, read readText) ([]domain.StudyMaterial, error) {
 	inStudy := make(map[domain.StudyItem]struct{}, len(progress))
 	for _, item := range progress {
 		inStudy[item.StudyItem] = struct{}{}
@@ -427,7 +426,7 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 			continue
 		}
 		sentence := sentences[item.ID]
-		removed, err := s.supersedeIfUnread(ctx, owner, item, sentence, unread)
+		removed, err := s.supersedeIfNotRead(ctx, owner, item, sentence, read)
 		if err != nil {
 			return nil, err
 		}
@@ -445,13 +444,14 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 	return kept, nil
 }
 
-// supersedeIfUnread replaces a not-yet-introduced material whose sentence now
-// lies in a Started Book's unread part, so it is prepared again from read text
-// (spec #3261). The Book may have been To Read when the material was prepared.
-// It reports whether the material is no longer current. A material another
-// request replaced meanwhile is removed without error.
-func (s *Service) supersedeIfUnread(ctx context.Context, owner string, item domain.StudyMaterial, sentence persistence.StudyMaterialSentence, unread []domain.StudyUnreadPart) (bool, error) {
-	if !domain.UnreadStudyOffset(unread, sentence.Current.BookID, sentence.CurrentBookStartOffset) {
+// supersedeIfNotRead replaces a not-yet-introduced material whose sentence now
+// lies outside Read text, so it is prepared again from within it (spec #3261,
+// #3349). The Book may have been To Read when the material was prepared. A
+// material whose occurrence the current analysis no longer holds is left to the
+// correction check. It reports whether the material is no longer current. A
+// material another request replaced meanwhile is removed without error.
+func (s *Service) supersedeIfNotRead(ctx context.Context, owner string, item domain.StudyMaterial, sentence persistence.StudyMaterialSentence, read readText) (bool, error) {
+	if sentence.Current.BookID == "" || read.inReadText(sentence.Current.BookID, sentence.CurrentBookStartOffset) {
 		return false, nil
 	}
 	if err := s.store.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil {
@@ -656,8 +656,8 @@ func (s *Service) enqueueRefresh(ctx context.Context, owner string, identity dom
 // prepareTargets enqueues each target whose material is not ready. A word
 // skipped for having no dictionary entry against another pin is made pending
 // again first, so it is prepared against the dictionary now loaded. A word left
-// waiting for the unread part of a Started Book is skipped while the reading
-// evidence is what its attempt saw (spec #3261, issue #3314); one whose
+// waiting for text outside Read text is skipped while the reading evidence is
+// what its attempt saw (spec #3261, issue #3314); one whose
 // evidence changed is enqueued again, and its recorded evidence is cleared so
 // it counts as in progress until the job records a new outcome (issue #3315).
 func (s *Service) prepareTargets(ctx context.Context, owner string, targets []domain.StudyCandidate, current map[domain.StudyItem]domain.StudyMaterial, pinOf func(domain.StudyItem) string, readingEvidence string) error {

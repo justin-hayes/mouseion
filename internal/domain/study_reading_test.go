@@ -357,42 +357,130 @@ func TestOrderStudyStreamLeavesIdiomsOutOfTheOtherBookTier(t *testing.T) {
 		"Idioms keep today's order whatever another Started Book's upcoming text holds")
 }
 
-func TestUnreadStudyOffsetIsBookAbsoluteAndInclusive(t *testing.T) {
-	unread := []StudyUnreadPart{
-		{BookID: "started", StartBookOffset: 100},
-		{BookID: "unstarted", StartBookOffset: 0},
-	}
+func TestStudyReadTextOfGivesAStartedBookTheTextBeforeItsPosition(t *testing.T) {
+	position := int64(100)
+	readText := StudyReadTextOf([]StudyReadBook{
+		{BookID: "started", Bucket: ReadingBucketStarted, ReadingPosition: &position},
+	})
 
-	assert.True(t, UnreadStudyOffset(unread, "started", 100), "the first unread token is unread")
-	assert.True(t, UnreadStudyOffset(unread, "started", 101), "later text is unread")
-	assert.False(t, UnreadStudyOffset(unread, "started", 99), "read text is allowed")
-	assert.False(t, UnreadStudyOffset(unread, "to-read", 0), "a Book with no unread part is unrestricted")
+	require.Len(t, readText, 1)
+	assert.Equal(t, "started", readText[0].BookID)
+	assert.Equal(t, []StudyReadRange{{Start: 0, End: 100}}, readText[0].Ranges)
 }
 
-func TestStudyReadingEvidenceFingerprintTracksUnreadPartsAndAnalyses(t *testing.T) {
-	unread := []StudyUnreadPart{{BookID: "book-a", StartBookOffset: 100}, {BookID: "book-b", StartBookOffset: 0}}
+func TestStudyReadTextOfGivesAStartedBookNoReadTextWithoutAPosition(t *testing.T) {
+	zero := int64(0)
+	for name, position := range map[string]*int64{"missing": nil, "at the Book's beginning": &zero} {
+		t.Run(name, func(t *testing.T) {
+			readText := StudyReadTextOf([]StudyReadBook{
+				{BookID: "started", Bucket: ReadingBucketStarted, ReadingPosition: position},
+			})
+
+			require.Len(t, readText, 1)
+			assert.Equal(t, "started", readText[0].BookID)
+			assert.Empty(t, readText[0].Ranges, "nothing lies before the Book's first offset")
+		})
+	}
+}
+
+func TestStudyReadTextOfGivesEveryOtherBucketTheWholeBook(t *testing.T) {
+	position := int64(100)
+	for _, bucket := range []ReadingBucket{ReadingBucketToRead, ReadingBucketOnHold, ReadingBucketRead} {
+		t.Run(string(bucket), func(t *testing.T) {
+			readText := StudyReadTextOf([]StudyReadBook{
+				{BookID: "book", Bucket: bucket, ReadingPosition: &position},
+			})
+
+			require.Len(t, readText, 1)
+			assert.Equal(t, []StudyReadRange{{Start: 0, End: StudyReadToEnd}}, readText[0].Ranges,
+				"a Book in another bucket is readable in full, whatever position it carries")
+		})
+	}
+}
+
+func TestStudyReadTextOfDecidesEveryBookItIsGiven(t *testing.T) {
+	position := int64(40)
+	readText := StudyReadTextOf([]StudyReadBook{
+		{BookID: "started", Bucket: ReadingBucketStarted, ReadingPosition: &position},
+		{BookID: "to-read", Bucket: ReadingBucketToRead},
+	})
+
+	require.Len(t, readText, 2)
+	assert.Equal(t, []StudyReadRange{{Start: 0, End: 40}}, readText[0].Ranges)
+	assert.Equal(t, []StudyReadRange{{Start: 0, End: StudyReadToEnd}}, readText[1].Ranges)
+}
+
+func TestInStudyReadTextIsHalfOpenAndBookAbsolute(t *testing.T) {
+	readText := []StudyBookReadText{
+		{BookID: "started", Ranges: []StudyReadRange{{Start: 0, End: 100}}},
+		{BookID: "unstarted"},
+	}
+
+	assert.True(t, InStudyReadText(readText, "started", 0), "the first read token is read")
+	assert.True(t, InStudyReadText(readText, "started", 99), "the last token before the end is read")
+	assert.False(t, InStudyReadText(readText, "started", 100), "the end offset is not read")
+	assert.False(t, InStudyReadText(readText, "started", 101), "later text is not read")
+	assert.False(t, InStudyReadText(readText, "unstarted", 0), "a Book with no ranges has no Read text")
+	assert.True(t, InStudyReadText(readText, "missing", 0), "a Book the store cannot place is unrestricted")
+}
+
+func TestInStudyReadTextCoversAWholeBook(t *testing.T) {
+	readText := []StudyBookReadText{{BookID: "read", Ranges: []StudyReadRange{{Start: 0, End: StudyReadToEnd}}}}
+
+	assert.True(t, InStudyReadText(readText, "read", 0))
+	assert.True(t, InStudyReadText(readText, "read", 1_000_000))
+	assert.False(t, StudyReadTextRestrictsBook(readText, "read"), "a whole Book restricts nothing")
+	assert.False(t, StudyReadTextRestrictsBook(readText, "missing"), "a Book absent from the Read text restricts nothing")
+	assert.True(t, StudyReadTextRestrictsBook(
+		[]StudyBookReadText{{BookID: "part", Ranges: []StudyReadRange{{Start: 0, End: 100}}}}, "part"))
+}
+
+func TestStudyReadTextRestrictsAnyBook(t *testing.T) {
+	assert.False(t, StudyReadTextRestrictsAnyBook(nil), "no Book restricts anything")
+	assert.False(t, StudyReadTextRestrictsAnyBook([]StudyBookReadText{
+		{BookID: "read", Ranges: []StudyReadRange{{Start: 0, End: StudyReadToEnd}}},
+	}), "a whole Book restricts nothing")
+	assert.True(t, StudyReadTextRestrictsAnyBook([]StudyBookReadText{
+		{BookID: "read", Ranges: []StudyReadRange{{Start: 0, End: StudyReadToEnd}}},
+		{BookID: "started", Ranges: []StudyReadRange{{Start: 0, End: 100}}},
+	}), "a partial Book restricts its later text")
+	assert.True(t, StudyReadTextRestrictsAnyBook([]StudyBookReadText{
+		{BookID: "started"},
+	}), "a Book with no Read text restricts all of it")
+}
+
+func TestStudyReadingEvidenceFingerprintTracksReadTextAndAnalyses(t *testing.T) {
+	readText := []StudyBookReadText{
+		{BookID: "book-a", Ranges: []StudyReadRange{{Start: 0, End: 100}}},
+		{BookID: "book-b"},
+	}
 	analyses := []StudyAnalysisRef{
 		{BookID: "book-a", AnalysisRunID: "run-a1", CorpusID: "corpus-a1"},
 		{BookID: "book-b", AnalysisRunID: "run-b1", CorpusID: "corpus-b1"},
 	}
-	base := StudyReadingEvidenceFingerprint(unread, analyses)
+	base := StudyReadingEvidenceFingerprint(readText, analyses)
 
 	t.Run("order does not matter", func(t *testing.T) {
 		require.Equal(t, base, StudyReadingEvidenceFingerprint(
-			[]StudyUnreadPart{unread[1], unread[0]},
+			[]StudyBookReadText{readText[1], readText[0]},
 			[]StudyAnalysisRef{analyses[1], analyses[0]}))
 	})
 	t.Run("a moved Reading position changes it", func(t *testing.T) {
 		require.NotEqual(t, base, StudyReadingEvidenceFingerprint(
-			[]StudyUnreadPart{{BookID: "book-a", StartBookOffset: 101}, unread[1]}, analyses))
+			[]StudyBookReadText{{BookID: "book-a", Ranges: []StudyReadRange{{Start: 0, End: 101}}}, readText[1]}, analyses))
 	})
 	t.Run("a Book's new current analysis changes it", func(t *testing.T) {
-		require.NotEqual(t, base, StudyReadingEvidenceFingerprint(unread, []StudyAnalysisRef{
+		require.NotEqual(t, base, StudyReadingEvidenceFingerprint(readText, []StudyAnalysisRef{
 			{BookID: "book-a", AnalysisRunID: "run-a2", CorpusID: "corpus-a2"}, analyses[1],
 		}))
 	})
 	t.Run("a Book dropping out of Reading changes it", func(t *testing.T) {
-		require.NotEqual(t, base, StudyReadingEvidenceFingerprint(unread, analyses[:1]))
+		require.NotEqual(t, base, StudyReadingEvidenceFingerprint(readText, analyses[:1]))
+	})
+	t.Run("a new range changes it", func(t *testing.T) {
+		require.NotEqual(t, base, StudyReadingEvidenceFingerprint(
+			[]StudyBookReadText{{BookID: "book-a", Ranges: []StudyReadRange{{Start: 0, End: 50}, {Start: 60, End: 100}}}, readText[1]},
+			analyses))
 	})
 	t.Run("no reading state is still an evidence value", func(t *testing.T) {
 		require.NotEmpty(t, StudyReadingEvidenceFingerprint(nil, nil))

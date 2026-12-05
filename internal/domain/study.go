@@ -331,8 +331,8 @@ func (m StudyMaterial) RetriesAgainstDictionary(currentPin string) bool {
 }
 
 // WaitingOnReading reports whether a pending item was tried against exactly
-// this reading evidence: its only passing sentences lay in a Started Book's
-// unread part, and nothing that could supply another has changed since. A later
+// this reading evidence: its only passing sentences lay outside Read text, and
+// nothing that could supply another has changed since. A later
 // plan then asks for the same sentences again, so the item is skipped until the
 // evidence changes (spec #3261, issue #3314). An item with no recorded attempt
 // is never skipped.
