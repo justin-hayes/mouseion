@@ -23,10 +23,30 @@ import (
 )
 
 func main() {
-	addr := os.Getenv("MOUSEION_FIXTURE_ADDR")
+	log.Fatal(serveFixture(os.Getenv("MOUSEION_FIXTURE_ADDR"), time.Now()))
+}
+
+// serveFixture serves the fixture app on addr, or on the default address when
+// addr is empty, until the server fails. storeNow is the server's start time.
+func serveFixture(addr string, storeNow time.Time) error {
 	if addr == "" {
 		addr = "127.0.0.1:8099"
 	}
+	handler := newFixtureHandler(storeNow)
+	log.Print("mouseion fixture server listening")
+	return (&http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}).ListenAndServe()
+}
+
+// newFixtureHandler seeds the fixture stores and assembles the fixture
+// server's routes. storeNow is the server's start time.
+func newFixtureHandler(storeNow time.Time) http.Handler {
 	authStore := fixtures.NewAuthStore()
 	authService := auth.New(authStore, auth.DefaultSessionLifetime)
 	authHandler := webauth.New(authService, false, auth.DefaultSessionLifetime)
@@ -34,7 +54,6 @@ func main() {
 	// server's start day, so their wording does not depend on when the tests
 	// run. Every other page keeps the real clock: sessions, cookies and Study
 	// due times read it.
-	storeNow := time.Now()
 	activityNow := activityReference(storeNow)
 	store := fixtures.NewStoreAt(storeNow)
 	deviceStore := fixtures.NewDeviceStore()
@@ -124,15 +143,7 @@ func main() {
 	// route marks its reads for the re-basing store adapters.
 	mux.Handle("GET /activity", activityRequest(h))
 	mux.Handle("/", h)
-	log.Print("mouseion fixture server listening")
-	log.Fatal((&http.Server{
-		Addr:              addr,
-		Handler:           mux,
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       2 * time.Minute,
-	}).ListenAndServe())
+	return mux
 }
 
 // activityReference is the Activity page's pinned "now": midday Berlin time on

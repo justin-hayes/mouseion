@@ -514,3 +514,22 @@ func TestRemoveAllBooksIfRequested(t *testing.T) {
 		assert.Equal(t, before, listed(store))
 	})
 }
+
+func TestNewFixtureHandlerServesTheFixtureApp(t *testing.T) {
+	handler := newFixtureHandler(time.Now())
+
+	health := httptest.NewRecorder()
+	handler.ServeHTTP(health, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/healthz", nil))
+	assert.Equal(t, http.StatusOK, health.Code)
+	assert.Equal(t, "ok\n", health.Body.String())
+
+	page := httptest.NewRecorder()
+	handler.ServeHTTP(page, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil))
+	assert.Less(t, page.Code, http.StatusInternalServerError, "the web app answers")
+}
+
+func TestServeFixtureReportsAListenFailure(t *testing.T) {
+	err := serveFixture("127.0.0.1:-1", time.Now())
+
+	require.ErrorContains(t, err, "invalid port")
+}
