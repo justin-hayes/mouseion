@@ -49,6 +49,13 @@ func (s StatementWork) Work() int64 {
 // maintenance is excluded by riverOwnsStatement. A measurement covers the whole
 // database, so a test measures one call at a time and quiesces background work
 // (such as a job it enqueues) before measuring.
+//
+// The database is vacuumed and analyzed before every measurement. Otherwise
+// the plan and the pages a call scans depend on whether autovacuum has reached
+// a table yet, which on a busy test server is a matter of timing: one Today
+// render measured about 9,000 blocks before autovacuum analyzed its tables
+// and 4,500 after. A measurement that pg_stat_statements evicted statements
+// during fails rather than under-count.
 func MeasureDatabaseWork(t *testing.T, ctx context.Context, pool *pgxpool.Pool, call func()) DatabaseWork {
 	t.Helper()
 	work, err := measureDatabaseWork(ctx, pool, call)
@@ -88,11 +95,63 @@ func measureDatabaseWork(ctx context.Context, pool *pgxpool.Pool, call func()) (
 	if err := checkNestedTracking(ctx, pool); err != nil {
 		return DatabaseWork{}, err
 	}
+	if _, err := pool.Exec(ctx, `VACUUM (ANALYZE)`); err != nil {
+		return DatabaseWork{}, fmt.Errorf("measure database work: vacuum and analyze the test database: %w", err)
+	}
+	// Every test database leaves its statements behind when it is dropped;
+	// forgetting them keeps the live databases' statements under
+	// pg_stat_statements.max, so none is evicted mid-measurement.
+	if _, err := pool.Exec(ctx, `
+		SELECT pg_stat_statements_reset(0, dropped.dbid, 0)
+		  FROM (SELECT DISTINCT dbid FROM pg_stat_statements
+		         WHERE dbid NOT IN (SELECT oid FROM pg_database)) AS dropped`); err != nil {
+		return DatabaseWork{}, fmt.Errorf("measure database work: forget dropped databases' statements: %w\n%s", err, pgStatStatementsHint)
+	}
+	evictedBefore, err := evictions(ctx, pool)
+	if err != nil {
+		return DatabaseWork{}, err
+	}
 	const currentDatabase = `(SELECT oid FROM pg_database WHERE datname = current_database())`
-	if _, err := pool.Exec(ctx, `SELECT pg_stat_statements_reset(0, `+currentDatabase+`, 0)`); err != nil {
+	if _, err = pool.Exec(ctx, `SELECT pg_stat_statements_reset(0, `+currentDatabase+`, 0)`); err != nil {
 		return DatabaseWork{}, fmt.Errorf("measure database work: reset pg_stat_statements: %w\n%s", err, pgStatStatementsHint)
 	}
 	call()
+	work, err := readDatabaseWork(ctx, pool, currentDatabase)
+	if err != nil {
+		return DatabaseWork{}, err
+	}
+	evictedAfter, err := evictions(ctx, pool)
+	if err != nil {
+		return DatabaseWork{}, err
+	}
+	return work, evictionDuringMeasurement(evictedBefore, evictedAfter)
+}
+
+// evictions is how many times pg_stat_statements has evicted its least-used
+// entries, server-wide, since its statistics were last reset.
+func evictions(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
+	var dealloc int64
+	if err := pool.QueryRow(ctx, `SELECT dealloc FROM pg_stat_statements_info`).Scan(&dealloc); err != nil {
+		return 0, fmt.Errorf("measure database work: read pg_stat_statements_info: %w\n%s", err, pgStatStatementsHint)
+	}
+	return dealloc, nil
+}
+
+// evictionDuringMeasurement fails a measurement during which pg_stat_statements
+// evicted entries: an evicted statement loses the work it counted, so the
+// measurement would silently under-count.
+func evictionDuringMeasurement(before, after int64) error {
+	if after == before {
+		return nil
+	}
+	return fmt.Errorf("measure database work: pg_stat_statements evicted statements %d time(s) during the measurement, "+
+		"so it would under-count; raise pg_stat_statements.max on the test server (the reusable container sets it; "+
+		"recreate it with docker rm -fv mouseion-test-postgres if it predates that)", after-before)
+}
+
+// readDatabaseWork reads the counted statements of the database
+// currentDatabase selects.
+func readDatabaseWork(ctx context.Context, pool *pgxpool.Pool, currentDatabase string) (DatabaseWork, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT queryid, COALESCE(query, ''), calls,
 		       shared_blks_hit, shared_blks_read, temp_blks_read, temp_blks_written
