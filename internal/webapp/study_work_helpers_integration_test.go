@@ -38,7 +38,7 @@ func (s *studyHarness) workPage(what string, budget int64, path string) {
 
 // workPost measures a form post. It mirrors timedPost, which answers with a
 // redirect.
-func (s *studyHarness) workPost(what string, budget int64, path string, form url.Values) { //nolint:unused // #3330 measures its posts with this counterpart.
+func (s *studyHarness) workPost(what string, budget int64, path string, form url.Values) {
 	s.t.Helper()
 	s.workWithin(what, budget, func() int { return s.post(path, form).Code }, http.StatusSeeOther)
 }
