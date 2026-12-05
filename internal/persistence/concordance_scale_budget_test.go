@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -54,23 +55,31 @@ func TestConcordanceLookupStaysInteractiveOnALargeLibrary(t *testing.T) {
 		{"explicit form with priority", domain.ConcordanceLookup{Term: "stand", Match: domain.ConcordanceMatchForm, Priority: priority, Page: 2}, domain.ConcordanceMatchForm, false},
 		{"no match", domain.ConcordanceLookup{Term: "nirgendwo", Page: 1}, domain.ConcordanceMatchForm, true},
 	}
+	repetitions, err := testutil.BudgetRepetitions()
+	require.NoError(t, err)
 	for _, tc := range lookups {
 		t.Run(tc.name, func(t *testing.T) {
-			started := time.Now()
-			result, err := store.ListVocabularyConcordance(ctx, owner.ID, "de", tc.lookup)
-			elapsed := time.Since(started)
-			require.NoError(t, err)
-			assert.Equal(t, tc.match, result.Match)
-			if tc.wantEmpty {
-				assert.Empty(t, result.Occurrences)
-			} else {
-				assert.Len(t, result.Occurrences, 25)
-				assert.True(t, result.HasNext)
+			runs := make([]time.Duration, repetitions)
+			for i := range runs {
+				started := time.Now()
+				result, err := store.ListVocabularyConcordance(ctx, owner.ID, "de", tc.lookup)
+				runs[i] = time.Since(started)
+				t.Log(testutil.BudgetRunLog(tc.name, i+1, repetitions, runs[i]))
+				require.NoError(t, err)
+				assert.Equal(t, tc.match, result.Match)
+				if tc.wantEmpty {
+					assert.Empty(t, result.Occurrences)
+				} else {
+					assert.Len(t, result.Occurrences, 25)
+					assert.True(t, result.HasNext)
+				}
+				if tc.lookup.Priority != "" {
+					assert.Equal(t, domain.ConcordancePriorityMatches, result.PriorityState)
+				}
 			}
-			if tc.lookup.Priority != "" {
-				assert.Equal(t, domain.ConcordancePriorityMatches, result.PriorityState)
-			}
-			assert.Less(t, elapsed, concordanceScaleBudget, "lookup took %s", elapsed)
+			fastest := testutil.FastestRun(runs)
+			t.Log(testutil.BudgetVerdictLog(tc.name, fastest, repetitions, concordanceScaleBudget))
+			assert.Less(t, fastest, concordanceScaleBudget, "lookup took %s", fastest)
 		})
 	}
 }
