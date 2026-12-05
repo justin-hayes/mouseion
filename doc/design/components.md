@@ -1315,8 +1315,9 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   unavailable"), the **New words** figure ("N batches left", "None today", or
   "No new words (Maintaining)" for a language that is not Acquiring), and
   **Continue**, an outline link to that language's Today named "Continue
-  German". A language Study does not serve has its name and "Study not
-  available yet" only. All figures are real.
+  German". A language Study does not serve has its name, "Study not available
+  yet" and the Discarded words link, but no Study figure or control. All
+  figures are real.
 - **Study status switch.** Under the figures, on `--subtle`: the label "Study
   status for German" and a segmented control of three submit buttons
   (Acquiring, Maintaining, Paused) in a form that posts to `/study/status`. It
@@ -1332,13 +1333,18 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   "No new words, and left out of the counts across languages. Its reviews
   still fall due." On compact screens only the chosen status's meaning shows.
 - **Card footer.** The **Reported words** link (named "Reported words in
-  German"), the **Study evidence** link (named "Study evidence for German") on
-  every card of a language Study serves, Paused languages included, and the Move
-  up / Move down buttons of Study priority, each in its own form and hidden
-  where no move applies. Paused cards stay in the
-  collapsed "N paused" group after the others; a language Study does not
-  serve comes last. A dashed note links to the Catalog to study another
-  language.
+  German") and the **Study evidence** link (named "Study evidence for German")
+  on every card of a language Study serves, Paused languages included, plus the
+  Move up / Move down buttons of Study priority, each in its own form and
+  hidden where no move applies. The **Discarded words** link (named "Discarded
+  words in German, none" or "…, 3 items") is on every card, including a
+  language Study does not serve, and goes to that language's Discarded section
+  on its Corpus page (`/de/corpus#study-discards-heading`). Its figure counts
+  Study items, so an Idiom is not called a word; it says "none" when nothing is
+  discarded and "unavailable" when the count could not be read. Paused cards
+  stay in the collapsed "N paused" group after the others; a language Study
+  does not serve comes last. A dashed note links to the Catalog to study
+  another language.
 - **Done state.** When no language Study serves has a review due (a Paused
   language's reviews count), none is unreadable and no Acquiring language has a
   batch left, `EmptyState` "You're done for today" says "No reviews are due.
@@ -1350,8 +1356,8 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   primary **Browse the Catalog** link.
 - **Not built.** The mobile artboard's dark hero card, "Learn 10 new words"
   button, the "Reading: <book>" line and the "N more new words are ready"
-  line, and the Discarded words link, are left out: the first two have no
-  real source on this page, and the rest repeat figures Today shows.
+  line are left out: the first two have no real source on this page, and the
+  rest repeat figures Today shows.
 
 ### Devices & sync (Lesepult)
 

@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
@@ -40,6 +41,11 @@ type studyOverviewRow struct {
 	// does not serve.
 	Place, GroupSize       int
 	CanMoveUp, CanMoveDown bool
+	// Discarded is how many items the learner discarded in the language.
+	// DiscardsUnavailable is true when that count could not be read: the link
+	// stays and says so instead of claiming none.
+	Discarded           int
+	DiscardsUnavailable bool
 }
 
 // studyOverview serves /study: every study language with the reviews still due
@@ -78,12 +84,29 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// Every language card links to its Discarded items, including one Study
+		// does not serve: a discard can outlive the language's Study availability,
+		// and Restore lives on the Corpus page.
+		h.studyOverviewDiscarded(r.Context(), owner, &row)
 		rows = append(rows, row)
 	}
 	studyOverviewPlaces(rows)
 	query := r.URL.Query()
 	_, startAll := plan.next("", nil)
 	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), startAll, plan.DueErr != nil && len(rows) > 0, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
+}
+
+// studyOverviewDiscarded fills in how many items the learner discarded in the
+// row's language. A failed read is a degraded capability, not a failed page: the
+// row keeps its link and says the count is unavailable.
+func (h *Handler) studyOverviewDiscarded(ctx context.Context, owner string, row *studyOverviewRow) {
+	discards, err := h.services.Store.Study.ListStudyDiscards(ctx, owner, row.Language)
+	if err != nil {
+		log.Printf("mouseion: count Discarded items for the Study overview: %v", err)
+		row.DiscardsUnavailable = true
+		return
+	}
+	row.Discarded = len(discards)
 }
 
 // studyPriorityLanguages is every listed language as the ordering rule sees it.
@@ -186,6 +209,30 @@ func studyOverviewDue(row studyOverviewRow) string {
 	default:
 		return strconv.Itoa(due) + " reviews due"
 	}
+}
+
+// studyOverviewDiscarded is the Discarded words link's figure: "none" when
+// nothing is discarded, how many Study items otherwise, or that the count could
+// not be read. It says "items" because a discard may be an Idiom, not only a
+// word (CONTEXT.md, Study item).
+func studyOverviewDiscarded(row studyOverviewRow) string {
+	if row.DiscardsUnavailable {
+		return "unavailable"
+	}
+	switch row.Discarded {
+	case 0:
+		return "none"
+	case 1:
+		return "1 item"
+	default:
+		return strconv.Itoa(row.Discarded) + " items"
+	}
+}
+
+// studyOverviewDiscardedLabel names the Discarded words link, figure included,
+// as its accessible name.
+func studyOverviewDiscardedLabel(row studyOverviewRow) string {
+	return "Discarded words in " + row.Label + ", " + studyOverviewDiscarded(row)
 }
 
 // studyOverviewLabel is the language's name as the picker spells it, without
