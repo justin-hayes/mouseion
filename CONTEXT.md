@@ -196,6 +196,15 @@ evidence. It is unconfirmed until the provider glosses it as an idiom in that
 sentence.
 _Avoid_: detected idiom, idiom occurrence.
 
+**Idiom placeholder**:
+A word in an Idiom's dictionary headword that stands for whatever fills that
+place in a sentence, such as German *jemanden* in *jemanden auf den Arm nehmen*
+or *etwas*, *sich*. It is never matched as a word: the sentence may fill it with
+any word or leave it out. An Idiom needs at least one content word besides its
+verb, so a headword made only of placeholders, function words and a verb is not
+an Idiom.
+_Avoid_: slot, wildcard, variable.
+
 **Idiom card** (retired):
 Retired by ADR 0136 with the Prepared deck. An Idiom is a Study item
 (ADR 0137), taught from its own Study material.
@@ -889,7 +898,7 @@ has a Current reading whenever a Book is Started. The Current reading needs no
 analysis: an unanalysed Book shows coverage as unavailable. There is one
 across all languages, with the stand-ins ADR 0155 adds. It orders new words only
 in its own study language: words coming up in its Upcoming text come first, and
-a word it earns is introduced from its Read text (ADRs 0156, 0158). While it is
+a word it earns is introduced from its Read text (ADRs 0156, 0159). While it is
 in another language, that language's Started Books still order by their Upcoming
 text. It never changes Study progress, scheduling or
 grading.
@@ -980,9 +989,9 @@ and To Read Books have none, and neither has a Started Book without a current
 completed analysis or outside the study language. It is derived, never stored,
 and only orders Study; it never changes Study progress, scheduling or grading
 (ADR 0156). It is not Read text: Study may order by it but never quotes it (ADR
-0158).
+0159).
 _Avoid_: upcoming words (not every new word is upcoming), unread part (the
-Reading-position boundary ADR 0158 retires).
+Reading-position boundary ADR 0159 retires).
 
 **Page visit**:
 One stretch of time a Device recorded on one page of a document: the page, the
@@ -999,7 +1008,7 @@ Document link. Only text positions a Device reported make a Read span; a Page
 visit's page fraction is never turned into one. Read spans and the Encounters
 they give may choose the sentence that introduces a new word; a Book's counting
 Read spans decide its Read text, which bounds what Study may quote; they never
-change Study progress, scheduling or grading (ADRs 0156, 0158).
+change Study progress, scheduling or grading (ADRs 0156, 0159).
 _Avoid_: read range, page span, estimated position.
 
 **Read text**:
@@ -1011,9 +1020,9 @@ a page break counts once both pages were read, while a sentence only partly
 covered is not read. The rule is the same in every Book workflow bucket: a Book with no
 counting spans has no Read text, the Read bucket included. Study material and
 Review contexts never come from outside it, and the Reading position no longer
-bounds them; Upcoming text and new-word ordering are unchanged (ADR 0158).
+bounds them; Upcoming text and new-word ordering are unchanged (ADR 0159).
 _Avoid_: read part, read portion, unread part (the Reading-position boundary ADR
-0158 retires), Read bucket (a Book's placement in Reading, not its text).
+0159 retires), Read bucket (a Book's placement in Reading, not its text).
 
 **Encounter**:
 One time the learner met a word while reading: an Annotation occurrence of a
@@ -1300,7 +1309,7 @@ ready, unused Review context; with none ready it keeps the introducing
 sentence. Review contexts are prepared one ahead and seeded from agreeing
 Fluency contexts, prefer a form the learner has met or one coming up in their
 reading, and their sentence never comes from outside the Book's Read text (ADR
-0158). A Review context is shown once and never again for that word.
+0159). A Review context is shown once and never again for that word.
 _Avoid_: alternative sentence, variant card, context variant, example sentence.
 
 **Study report**:

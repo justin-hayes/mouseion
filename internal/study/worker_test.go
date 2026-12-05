@@ -404,7 +404,7 @@ func TestWorkLeavesAWordWaitingWhenOnlySentencesOutsideReadTextPass(t *testing.T
 
 // A word that waited outside Read text is tried again once a new counting span
 // covers one of its sentences, because the reading evidence changed (spec
-// #3349, ADR 0158 §6).
+// #3349, ADR 0159 §6).
 func TestWorkTriesAWaitingWordAgainWhenANewSpanCoversItsSentence(t *testing.T) {
 	store := &fakeStore{
 		readText:    []domain.StudyBookReadText{readUntil(readingBook, 100)},

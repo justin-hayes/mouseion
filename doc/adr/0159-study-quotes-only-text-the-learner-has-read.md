@@ -1,4 +1,4 @@
-# ADR 0158: Study quotes only text the learner has read
+# ADR 0159: Study quotes only text the learner has read
 
 Status: **Accepted; implementation follows [#3349](https://github.com/justin-hayes/mouseion/issues/3349)** · Date: 2026-12-05 ·
 Author: Justin + OpenCode

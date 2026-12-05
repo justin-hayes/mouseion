@@ -1,6 +1,6 @@
 # ADR 0152: Read spans come only from what a screen showed
 
-Status: **Accepted; implemented (#3108); §5 amended by ADRs 0156 and 0158** · Date: 2026-12-01 ·
+Status: **Accepted; implemented (#3108); §5 amended by ADRs 0156 and 0159** · Date: 2026-12-01 ·
 Author: Justin + OpenCode
 
 Tracked by [#3092](https://github.com/justin-hayes/mouseion/issues/3092)
@@ -86,7 +86,7 @@ and they still change no Boosts, coverage, Reading position or Reading time.
 
 ## Amendment (2026-12-05)
 
-[ADR 0158](0158-study-quotes-only-text-the-learner-has-read.md) amends §5 again:
+[ADR 0159](0159-study-quotes-only-text-the-learner-has-read.md) amends §5 again:
 Read spans now bound which sentences Study may quote, not only which it prefers.
 Study material and Review contexts come only from a Book's Read text — the
 sentences its counting Read spans cover entirely — in every bucket. Read spans

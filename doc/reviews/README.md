@@ -100,9 +100,9 @@ The command always runs the contract compiled into the binary (currently
 commit from before v16 and run the command there.
 
 The summary reports the full review-corpus "Gloss contains translation" rate
-for information only. It does not gate rollout, and it does not read the
-operator's `enrichment_cache`; the library-wide rate remains the separate
-#2325 measurement.
+for information only. It does not gate rollout, and it does not read cached
+enrichment results; the library-wide rate remains the separate #2325
+measurement.
 
 The report leaves a blank reviewer verdict for every judgement-based rubric item:
 

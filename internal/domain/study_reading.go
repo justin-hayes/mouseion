@@ -111,7 +111,7 @@ type StudyReadBook struct {
 }
 
 // StudyReadTextOf decides each Book's Read text: the sentences its counting
-// Read spans cover entirely, taken together across spans (spec #3349, ADR 0158).
+// Read spans cover entirely, taken together across spans (spec #3349, ADR 0159).
 // A counting span is placed and lasts at least MinEncounterSpanDuration. The
 // rule ignores the Book's bucket and Reading position, and a Book with no
 // counting span has no Read text. One pure rule gives every reader the same

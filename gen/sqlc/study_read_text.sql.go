@@ -100,7 +100,7 @@ type ListStudyBookSentenceCountsRow struct {
 	SentenceCount int64
 }
 
-// Read text (#3349, ADR 0158): the sentences of a Book's current analysis that
+// Read text (#3349, ADR 0159): the sentences of a Book's current analysis that
 // its counting Read spans cover entirely. A span counts when it is placed in
 // the current analysis and lasts at least the Encounter threshold; coverage is
 // taken across spans together, so a sentence split by a page break is read once
