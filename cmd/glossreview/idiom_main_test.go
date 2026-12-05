@@ -331,6 +331,26 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 	})
 }
 
+// A canceled run must not leave a report with every case recorded as a
+// provider error.
+func TestAnInterruptedIdiomReviewWritesNoReport(t *testing.T) {
+	t.Setenv("MOUSEION_DICTIONARY_INDEX", "")
+	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
+		return idiomStubAnswer{translation: "review", gloss: "review"}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	path := filepath.Join(t.TempDir(), "idiom-review.md")
+	options, err := parseReviewCommand([]string{"-review", "idiom", "-out", path})
+	require.NoError(t, err)
+
+	err = executeIdiomCommand(ctx, options, io.Discard, func() (reviewEnvironment, error) {
+		return reviewEnvironment{Client: client, Provider: idiomTestProviderMetadata()}, nil
+	})
+	require.ErrorIs(t, err, context.Canceled)
+	require.NoFileExists(t, path)
+}
+
 func TestParseReviewCommandSelectsTheIdiomReviewAndDefaultsTheLanguage(t *testing.T) {
 	options, err := parseReviewCommand([]string{"-review", "idiom", "-date", "2026-11-08"})
 	require.NoError(t, err)
