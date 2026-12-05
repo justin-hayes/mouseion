@@ -7,10 +7,6 @@ name: Wall-clock budget tests
 # main, and by hand (`gh workflow run wall-clock-budget.yml --ref <branch>`).
 # Nothing in pull-request CI runs them.
 on:
-  # TEMPORARY: prove the job before this workflow is on main, where
-  # workflow_dispatch becomes available. Removed before merge.
-  push:
-    branches: [issue-3333-budget-nightly]
   schedule:
     # 03:23 in Berlin, off-peak for Europe. Not the top of the hour, where
     # GitHub delays scheduled runs.
