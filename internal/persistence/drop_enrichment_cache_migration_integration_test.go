@@ -31,21 +31,29 @@ func TestDropEnrichmentCacheRemovesTableTriggerAndFunction(t *testing.T) {
 		return table, function, trigger
 	}
 
-	t.Run("the drop removes the table, trigger and trigger function", func(t *testing.T) {
+	checkObjects := func(t *testing.T, wantPresent bool) {
+		t.Helper()
 		table, function, trigger := objects(t)
-		require.False(t, table, "enrichment_cache survived the drop")
-		require.False(t, function, "reject_enrichment_cache_mutation survived the drop")
-		require.False(t, trigger, "enrichment_cache_immutable survived the drop")
+		t.Run("the table", func(t *testing.T) {
+			require.Equal(t, wantPresent, table, "enrichment_cache presence")
+		})
+		t.Run("the trigger", func(t *testing.T) {
+			require.Equal(t, wantPresent, trigger, "enrichment_cache_immutable presence")
+		})
+		t.Run("the trigger function", func(t *testing.T) {
+			require.Equal(t, wantPresent, function, "reject_enrichment_cache_mutation presence")
+		})
+	}
+
+	t.Run("the drop removes the cache objects", func(t *testing.T) {
+		checkObjects(t, false)
 	})
 
 	// Rehearse the development down migration, then apply the drop again.
 	moveApplicationMigrationsTo(t, databaseURL, dropEnrichmentCacheMigration-1)
 
-	t.Run("the down migration recreates the table, trigger and trigger function", func(t *testing.T) {
-		table, function, trigger := objects(t)
-		require.True(t, table, "the down migration did not recreate enrichment_cache")
-		require.True(t, function, "the down migration did not recreate reject_enrichment_cache_mutation")
-		require.True(t, trigger, "the down migration did not recreate enrichment_cache_immutable")
+	t.Run("the down migration recreates the cache objects", func(t *testing.T) {
+		checkObjects(t, true)
 	})
 
 	t.Run("the down migration recreates the current table shape", func(t *testing.T) {
@@ -59,10 +67,7 @@ func TestDropEnrichmentCacheRemovesTableTriggerAndFunction(t *testing.T) {
 
 	moveApplicationMigrationsTo(t, databaseURL, dropEnrichmentCacheMigration)
 
-	t.Run("the drop removes the recreated objects again", func(t *testing.T) {
-		table, function, trigger := objects(t)
-		require.False(t, table, "enrichment_cache survived the second drop")
-		require.False(t, function, "reject_enrichment_cache_mutation survived the second drop")
-		require.False(t, trigger, "enrichment_cache_immutable survived the second drop")
+	t.Run("the drop removes the recreated cache objects", func(t *testing.T) {
+		checkObjects(t, false)
 	})
 }
