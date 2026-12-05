@@ -19,10 +19,18 @@ const (
 func TestTranslationCodecPreservesReasoningCapability(t *testing.T) {
 	codec, err := NewTranslationCodec(LLMConfig{Model: "gpt-5-mini", BaseURL: defaultLLMBaseURL, ReasoningEffort: "high"})
 	require.NoError(t, err)
-	body, err := codec.EncodeRequest(TranslationRequest{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN"})
+	body, err := codec.EncodeRequest(TranslationRequest{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN", RequireContextualGloss: true})
 	require.NoError(t, err)
 	assert.True(t, bytes.Contains(body, []byte(`"reasoning_effort":"high"`)), "reasoning request=%s", body)
 	assert.False(t, bytes.Contains(body, []byte(`"temperature"`)), "reasoning request=%s", body)
+}
+
+func TestTranslationCodecRejectsARequestWithoutAContract(t *testing.T) {
+	codec, err := NewTranslationCodec(LLMConfig{Model: "model"})
+	require.NoError(t, err)
+	_, err = codec.EncodeRequest(TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "contract flag is required")
 }
 
 func TestTranslationCodecRejectsOversizedResponse(t *testing.T) {
@@ -36,15 +44,8 @@ func TestTranslationCodecRejectsOversizedResponse(t *testing.T) {
 func TestTranslationCodecUsageObservationKeepsSharedValidation(t *testing.T) {
 	codec, err := NewTranslationCodec(LLMConfig{Model: "model"})
 	require.NoError(t, err)
-	input := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN", ExampleSentence: "Das Haus ist groß."}
-	content := struct {
-		ItemID         string `json:"item_id"`
-		SourceLanguage string `json:"source_language"`
-		TargetLanguage string `json:"target_language"`
-		TranslationResponse
-	}{TranslationItemID(input), input.Language, input.TargetLanguage, TranslationResponse{Translation: "house", FallbackGloss: "building", SentenceTranslation: "The house is large.", SentenceTranslationTargets: []string{"house"}}}
-	contentBytes, err := json.Marshal(content)
-	require.NoError(t, err)
+	input := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN", ExampleSentence: "Das Haus ist groß.", RequireContextualGloss: true}
+	content := `{"item_id":"` + ContextualGlossItemHandle + `","source_language":"de","target_language":"en","translation":"house","sentence_translation":"The house is large.","sentence_translation_targets":["house"],"gloss":"house","evidence_ids":[],"context_only":true}`
 	body, err := json.Marshal(struct {
 		Choices []struct {
 			Message struct {
@@ -58,11 +59,12 @@ func TestTranslationCodecUsageObservationKeepsSharedValidation(t *testing.T) {
 		} `json:"message"`
 	}{{Message: struct {
 		Content string `json:"content"`
-	}{string(contentBytes)}}}, Usage: TranslationUsage{PromptTokens: 12, CompletionTokens: 8, TotalTokens: 20}})
+	}{content}}}, Usage: TranslationUsage{PromptTokens: 12, CompletionTokens: 8, TotalTokens: 20}})
 	require.NoError(t, err)
 	response, usage, err := codec.DecodeResponseWithUsage(input, body)
 	require.NoError(t, err)
 	assert.Equal(t, "house", response.Translation)
+	assert.Equal(t, "house", response.Gloss)
 	assert.Equal(t, TranslationUsage{PromptTokens: 12, CompletionTokens: 8, TotalTokens: 20}, usage)
 }
 
@@ -89,106 +91,6 @@ func TestTranslationCodecRejectsIdentityAndLanguageDrift(t *testing.T) {
 			assert.ErrorIs(t, err, ErrInvalidTranslationResponse, "malformed response must be retryable by the caller")
 		})
 	}
-}
-
-func TestTranslationCodecCarriesFrozenSenseCandidatesAndValidatesSelectionRange(t *testing.T) {
-	codec, err := NewTranslationCodec(LLMConfig{Model: "model"})
-	require.NoError(t, err)
-	input := TranslationRequest{
-		Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN",
-		CandidateSenses: []LexicalSense{{Gloss: "building"}, {Gloss: "house"}},
-	}
-	body, err := codec.EncodeRequest(input)
-	require.NoError(t, err)
-	assert.Contains(t, string(body), `candidate_senses`)
-	assert.Contains(t, string(body), `building`)
-	assert.Contains(t, string(body), `house`)
-	assert.Contains(t, string(body), `0-based`)
-	assert.Contains(t, string(body), `display limit of 3`)
-	assert.Contains(t, string(body), `omit it, or return an empty array`)
-	assert.Contains(t, string(body), `sentence_translation_targets`)
-	assert.NotContains(t, string(body), `sentence_translation_target `)
-
-	content := struct {
-		ItemID         string `json:"item_id"`
-		SourceLanguage string `json:"source_language"`
-		TargetLanguage string `json:"target_language"`
-		TranslationResponse
-	}{TranslationItemID(input), input.Language, input.TargetLanguage, TranslationResponse{Translation: "house", SenseOrder: []int{2}, FallbackGloss: "dwelling"}}
-	contentBytes, marshalErr := json.Marshal(content)
-	require.NoError(t, marshalErr)
-	responseBody, marshalErr := json.Marshal(struct {
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-	}{Choices: []struct {
-		Message struct {
-			Content string `json:"content"`
-		} `json:"message"`
-	}{{Message: struct {
-		Content string `json:"content"`
-	}{string(contentBytes)}}}})
-	require.NoError(t, marshalErr)
-	response, err := codec.DecodeResponse(input, responseBody)
-	require.NoError(t, err)
-	assert.Empty(t, response.SenseOrder)
-	assert.Empty(t, response.FallbackGloss)
-	assert.Contains(t, response.Warnings, "invalid sense selection; using deterministic order")
-}
-
-func TestTranslationCodecCapsOverLimitSenseSelectionInModelOrder(t *testing.T) {
-	codec, err := NewTranslationCodec(LLMConfig{Model: "model"})
-	require.NoError(t, err)
-	input := TranslationRequest{
-		Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN",
-		CandidateSenses: []LexicalSense{{Gloss: "building"}, {Gloss: "house"}, {Gloss: "home"}, {Gloss: "dwelling"}},
-	}
-	content := `{"item_id":"` + TranslationItemID(input) + `","source_language":"de","target_language":"en","translation":"house","sense_order":[3,1,0,2],"sentence_translation":"","sentence_translation_targets":[]}`
-	body := `{"choices":[{"message":{"content":` + strconv.Quote(content) + `}}]}`
-
-	response, err := codec.DecodeResponse(input, []byte(body))
-	require.NoError(t, err)
-	assert.Equal(t, []int{3, 1, 0}, response.SenseOrder)
-	assert.Empty(t, response.Warnings)
-}
-
-func TestTranslationCodecAcceptsFallbackWhenSenseSelectionIsOmitted(t *testing.T) {
-	codec, err := NewTranslationCodec(LLMConfig{Model: "model"})
-	require.NoError(t, err)
-	input := TranslationRequest{
-		Language: "de", TargetLanguage: "en", CanonicalLemma: "laufen", UPOS: "VERB",
-		CandidateSenses: []LexicalSense{{Gloss: "run"}, {Gloss: "walk"}},
-	}
-	content := `{"item_id":"` + TranslationItemID(input) + `","source_language":"de","target_language":"en","translation":"run","fallback_gloss":"operate","sentence_translation":"","sentence_translation_targets":[]}`
-	body := `{"choices":[{"message":{"content":` + strconv.Quote(content) + `}}]}`
-	response, err := codec.DecodeResponse(input, []byte(body))
-	require.NoError(t, err)
-	assert.Equal(t, "operate", response.FallbackGloss)
-	assert.NotContains(t, response.Warnings, "invalid sense selection; using deterministic order")
-}
-
-func TestTranslationCodecRequestsFallbackWhenCandidateSensesAreEmpty(t *testing.T) {
-	codec, err := NewTranslationCodec(LLMConfig{Model: "model"})
-	require.NoError(t, err)
-	input := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "seltenes-wort", UPOS: "NOUN", ExampleSentence: "Das Seltene ist heute wichtig."}
-	body, err := codec.EncodeRequest(input)
-	require.NoError(t, err)
-	var request chatRequest
-	require.NoError(t, json.Unmarshal(body, &request))
-	require.Len(t, request.Messages, 2)
-	assert.NotContains(t, request.Messages[1].Content, `candidate_senses`)
-	assert.Contains(t, string(body), "fallback_gloss")
-	assert.Contains(t, string(body), "candidate list is empty")
-
-	content := `{"item_id":"` + TranslationItemID(input) + `","source_language":"de","target_language":"en","translation":"rare word","fallback_gloss":"something uncommon","sentence_translation":"The rare thing is important today.","sentence_translation_targets":["rare"]}`
-	responseBody := `{"choices":[{"message":{"content":` + strconv.Quote(content) + `}}]}`
-	response, err := codec.DecodeResponse(input, []byte(responseBody))
-	require.NoError(t, err)
-	assert.Equal(t, "something uncommon", response.FallbackGloss)
-	assert.Empty(t, response.SenseOrder)
-	assert.NotContains(t, response.Warnings, "invalid sense selection; using deterministic order")
 }
 
 // contextualEvidenceHandle returns the short handle a contextual Gloss request
@@ -396,19 +298,6 @@ func TestContextualGlossPromptContract(t *testing.T) {
 	})
 }
 
-// TestTranslationCodecKeepsStableIdentifiersOutsideContextualGloss guards the
-// other provider path: only the contextual Gloss payload shortens IDs.
-func TestTranslationCodecKeepsStableIdentifiersOutsideContextualGloss(t *testing.T) {
-	codec, err := NewTranslationCodec(LLMConfig{Model: "model"})
-	require.NoError(t, err)
-	input := TranslationRequest{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN", CandidateSenses: []LexicalSense{{EvidenceID: "wikt:house", Gloss: "building"}}}
-	body, err := codec.EncodeRequest(input)
-	require.NoError(t, err)
-	user := encodedUserContent(t, body)
-	assert.Contains(t, user, `"item_id":"`+TranslationItemID(input)+`"`)
-	assert.Contains(t, user, `"evidence_id":"wikt:house"`)
-}
-
 // TestContextualGlossTransmitsExactlyTheReviewedPayloadFields pins the privacy
 // contract: the live contextual Gloss request carries exactly the reviewed
 // ordered field set and nothing else.
@@ -502,19 +391,6 @@ func TestTranslationCodecRejectsMalformedOptionalMeaningFields(t *testing.T) {
 			_, err := decodeCodecContent(t, codec, input, fields)
 			require.Error(t, err)
 			assert.ErrorIs(t, err, ErrInvalidTranslationResponse)
-		})
-	}
-
-	for _, test := range []struct {
-		name, fields, warning string
-	}{
-		{"invalid sense order", base + `,"sense_order":"x"`, "invalid sense selection; using deterministic order"},
-		{"invalid fallback gloss", base + `,"fallback_gloss":123`, "invalid fallback gloss; ignoring it"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			response, err := decodeCodecContent(t, codec, input, test.fields)
-			require.NoError(t, err)
-			assert.Contains(t, response.Warnings, test.warning)
 		})
 	}
 
@@ -617,34 +493,6 @@ func TestNormalizeTranslationResponseDiscardsStrayUnresolvedReasonFromResolvedGl
 	assert.Equal(t, "bench", response.Gloss)
 	assert.False(t, response.ContextOnly)
 	assert.Empty(t, response.UnresolvedReason)
-}
-
-func TestNormalizeTranslationResponseAppliesSelectionAndFallbackRules(t *testing.T) {
-	input := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "laufen", UPOS: "VERB", CandidateSenses: []LexicalSense{{Gloss: "run"}, {Gloss: "walk"}}}
-
-	t.Run("resets a selection flagged by an earlier warning", func(t *testing.T) {
-		response := TranslationResponse{Translation: "run", SentenceTranslation: "It runs.", SenseOrder: []int{0}, FallbackGloss: "operate", Warnings: []string{"invalid sense selection; using deterministic order"}}
-		got, err := NormalizeTranslationResponse(input, response)
-		require.NoError(t, err)
-		assert.Empty(t, got.SenseOrder)
-		assert.Empty(t, got.FallbackGloss)
-		assert.Equal(t, []string{"invalid sense selection; using deterministic order"}, got.Warnings)
-	})
-
-	t.Run("ignores an invalid fallback gloss", func(t *testing.T) {
-		got, err := NormalizeTranslationResponse(input, TranslationResponse{Translation: "run", SentenceTranslation: "It runs.", FallbackGloss: "<b>operate</b>"})
-		require.NoError(t, err)
-		assert.Empty(t, got.FallbackGloss)
-		assert.Contains(t, got.Warnings, "invalid fallback gloss; ignoring it")
-	})
-
-	t.Run("drops a fallback gloss supplied with a sense selection", func(t *testing.T) {
-		got, err := NormalizeTranslationResponse(input, TranslationResponse{Translation: "run", SentenceTranslation: "It runs.", SenseOrder: []int{0}, FallbackGloss: "operate"})
-		require.NoError(t, err)
-		assert.Equal(t, []int{0}, got.SenseOrder)
-		assert.Empty(t, got.FallbackGloss)
-		assert.Contains(t, got.Warnings, "fallback gloss supplied with a sense selection; ignoring it")
-	})
 }
 
 func TestDecodeResponseKeepsTheRejectedAnswerOutOfTheErrorText(t *testing.T) {

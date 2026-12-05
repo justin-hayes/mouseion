@@ -7,71 +7,10 @@ package sqlc
 
 import (
 	"context"
-	"time"
 )
 
-const getEnrichmentCache = `-- name: GetEnrichmentCache :one
-
-SELECT translation, fallback_gloss, sense_selection, sentence_translation, sentence_translation_target, sentence_translation_targets, cached_at
-FROM enrichment_cache
-WHERE language = $1 AND target_language = $2 AND canonical_lemma = $3 AND upos = $4
-  AND item_kind = $5
-  AND provider = $6 AND provider_version = $7 AND sentence_hash = $8 AND dictionary_provider_version = $9
-  AND meaning_evidence_hash = $10
-`
-
-type GetEnrichmentCacheParams struct {
-	Language                  string
-	TargetLanguage            string
-	CanonicalLemma            string
-	Upos                      string
-	ItemKind                  string
-	Provider                  string
-	ProviderVersion           string
-	SentenceHash              string
-	DictionaryProviderVersion string
-	MeaningEvidenceHash       string
-}
-
-type GetEnrichmentCacheRow struct {
-	Translation                string
-	FallbackGloss              string
-	SenseSelection             []byte
-	SentenceTranslation        string
-	SentenceTranslationTarget  string
-	SentenceTranslationTargets []string
-	CachedAt                   time.Time
-}
-
-// Legacy enrichment reads used by the immediate card-export path. Exact
-// prepared-deck enrichment is resolved separately from its manifest keys.
-func (q *Queries) GetEnrichmentCache(ctx context.Context, arg GetEnrichmentCacheParams) (GetEnrichmentCacheRow, error) {
-	row := q.db.QueryRow(ctx, getEnrichmentCache,
-		arg.Language,
-		arg.TargetLanguage,
-		arg.CanonicalLemma,
-		arg.Upos,
-		arg.ItemKind,
-		arg.Provider,
-		arg.ProviderVersion,
-		arg.SentenceHash,
-		arg.DictionaryProviderVersion,
-		arg.MeaningEvidenceHash,
-	)
-	var i GetEnrichmentCacheRow
-	err := row.Scan(
-		&i.Translation,
-		&i.FallbackGloss,
-		&i.SenseSelection,
-		&i.SentenceTranslation,
-		&i.SentenceTranslationTarget,
-		&i.SentenceTranslationTargets,
-		&i.CachedAt,
-	)
-	return i, err
-}
-
 const getLegacyEnrichmentForSentence = `-- name: GetLegacyEnrichmentForSentence :one
+
 SELECT translation, sentence_translation, sentence_translation_target
 FROM enrichment_cache
 WHERE language = $1
@@ -97,6 +36,8 @@ type GetLegacyEnrichmentForSentenceRow struct {
 	SentenceTranslationTarget string
 }
 
+// Legacy enrichment reads used by the immediate card-export path. Exact
+// prepared-deck enrichment is resolved separately from its manifest keys.
 func (q *Queries) GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error) {
 	row := q.db.QueryRow(ctx, getLegacyEnrichmentForSentence,
 		arg.Language,
@@ -107,53 +48,4 @@ func (q *Queries) GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLeg
 	var i GetLegacyEnrichmentForSentenceRow
 	err := row.Scan(&i.Translation, &i.SentenceTranslation, &i.SentenceTranslationTarget)
 	return i, err
-}
-
-const upsertEnrichmentCache = `-- name: UpsertEnrichmentCache :exec
-INSERT INTO enrichment_cache(language, target_language, canonical_lemma, upos, item_kind, provider, provider_version, sentence_hash, dictionary_provider_version, meaning_evidence_hash, translation, fallback_gloss, sense_selection, sentence_translation, sentence_translation_target, sentence_translation_targets, cached_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-ON CONFLICT DO NOTHING
-`
-
-type UpsertEnrichmentCacheParams struct {
-	Language                   string
-	TargetLanguage             string
-	CanonicalLemma             string
-	Upos                       string
-	ItemKind                   string
-	Provider                   string
-	ProviderVersion            string
-	SentenceHash               string
-	DictionaryProviderVersion  string
-	MeaningEvidenceHash        string
-	Translation                string
-	FallbackGloss              string
-	SenseSelection             []byte
-	SentenceTranslation        string
-	SentenceTranslationTarget  string
-	SentenceTranslationTargets []string
-	CachedAt                   time.Time
-}
-
-func (q *Queries) UpsertEnrichmentCache(ctx context.Context, arg UpsertEnrichmentCacheParams) error {
-	_, err := q.db.Exec(ctx, upsertEnrichmentCache,
-		arg.Language,
-		arg.TargetLanguage,
-		arg.CanonicalLemma,
-		arg.Upos,
-		arg.ItemKind,
-		arg.Provider,
-		arg.ProviderVersion,
-		arg.SentenceHash,
-		arg.DictionaryProviderVersion,
-		arg.MeaningEvidenceHash,
-		arg.Translation,
-		arg.FallbackGloss,
-		arg.SenseSelection,
-		arg.SentenceTranslation,
-		arg.SentenceTranslationTarget,
-		arg.SentenceTranslationTargets,
-		arg.CachedAt,
-	)
-	return err
 }

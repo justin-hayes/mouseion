@@ -109,7 +109,7 @@ func TestEnrichFluencyAgreement(t *testing.T) {
 	candidate := Candidate{Language: "de", CanonicalLemma: "gehen", UPOS: "verb", TargetWord: "ging", ExampleSentence: "Er ging nach Hause."}
 	t.Run("an agreeing answer keeps the occurrence's own Gloss and translation", func(t *testing.T) {
 		provider := &contextualProvider{enabled: true, response: TranslationResponse{FluencyReason: FluencyReasonSameMeaning, Gloss: "to go", SentenceTranslation: "He went home.", SentenceTranslationTargets: []string{"went"}}}
-		service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, nil, nil, nil, provider, nil)
+		service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, provider)
 		agreement, err := service.EnrichFluencyAgreement(context.Background(), candidate, "to go")
 		require.NoError(t, err)
 		assert.True(t, agreement.Agrees())
@@ -123,7 +123,7 @@ func TestEnrichFluencyAgreement(t *testing.T) {
 	})
 	t.Run("a disagreement is an answer with a reason, not an error", func(t *testing.T) {
 		provider := &contextualProvider{enabled: true, response: TranslationResponse{FluencyReason: FluencyReasonNotThisLemma, Gloss: "to work", SentenceTranslation: "It works.", SentenceTranslationTargets: []string{"works"}}}
-		service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, nil, nil, nil, provider, nil)
+		service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, provider)
 		agreement, err := service.EnrichFluencyAgreement(context.Background(), candidate, "to go")
 		require.NoError(t, err)
 		assert.False(t, agreement.Agrees())
@@ -133,13 +133,13 @@ func TestEnrichFluencyAgreement(t *testing.T) {
 		assert.Equal(t, []string{"works"}, agreement.SentenceTranslationTargets)
 	})
 	t.Run("not configured is not an answer", func(t *testing.T) {
-		service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, nil, nil, nil, &contextualProvider{enabled: false}, nil)
+		service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, &contextualProvider{enabled: false})
 		_, err := service.EnrichFluencyAgreement(context.Background(), candidate, "to go")
 		require.ErrorIs(t, err, ErrExternalNotConfigured)
 	})
 	t.Run("a provider failure is retryable", func(t *testing.T) {
 		provider := &contextualProvider{enabled: true, err: errors.New("down")}
-		service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, nil, nil, nil, provider, nil)
+		service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, provider)
 		_, err := service.EnrichFluencyAgreement(context.Background(), candidate, "to go")
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, ErrExternalNotConfigured)
@@ -251,7 +251,7 @@ func TestEnrichSourceEvidenceFluencyAgreement(t *testing.T) {
 	candidate := Candidate{Language: "grc", CanonicalLemma: "λόγος", UPOS: "noun", TargetWord: "λόγον", ExampleSentence: "ὁρᾷ τὸν λόγον."}
 	learned, occurrence := []string{"word"}, []string{"account"}
 	provider := &contextualProvider{enabled: true, response: TranslationResponse{FluencyReason: FluencyReasonSameMeaning, Gloss: "word", SentenceTranslation: "He sees the word.", SentenceTranslationTargets: []string{"word"}}}
-	service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, nil, nil, nil, provider, nil)
+	service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, provider)
 	agreement, err := service.EnrichSourceEvidenceFluencyAgreement(context.Background(), candidate, "word", learned, occurrence)
 	require.NoError(t, err)
 	assert.True(t, agreement.Agrees())
@@ -261,7 +261,7 @@ func TestEnrichSourceEvidenceFluencyAgreement(t *testing.T) {
 	assert.Equal(t, learned, provider.requests[0].LearnedSenses)
 	assert.Equal(t, occurrence, provider.requests[0].ContextSenses)
 
-	notConfigured := NewService(Config{ExternalEnabled: true, UserOptIn: true}, nil, nil, nil, &contextualProvider{enabled: false}, nil)
+	notConfigured := NewService(Config{ExternalEnabled: true, UserOptIn: true}, &contextualProvider{enabled: false})
 	_, err = notConfigured.EnrichSourceEvidenceFluencyAgreement(context.Background(), candidate, "word", learned, occurrence)
 	require.ErrorIs(t, err, ErrExternalNotConfigured)
 }

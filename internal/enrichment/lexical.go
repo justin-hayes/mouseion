@@ -79,7 +79,6 @@ type LexicalProvider interface {
 }
 
 const (
-	DefaultMaxSenses          = 3
 	DefaultMaxTokens          = 10
 	DefaultMaxCandidateSenses = 8
 	MaxFallbackGlossRunes     = 200
@@ -87,22 +86,6 @@ const (
 	minimumContextScore       = 2
 	phraseContextMatchScore   = 100
 )
-
-// ValidateSenseSelection validates ordered sense indices against the frozen
-// candidate senses. The display limit is applied separately after validation.
-func ValidateSenseSelection(selection []int, candidateCount int) bool {
-	seen := make(map[int]struct{}, len(selection))
-	for _, index := range selection {
-		if index < 0 || index >= candidateCount {
-			return false
-		}
-		if _, exists := seen[index]; exists {
-			return false
-		}
-		seen[index] = struct{}{}
-	}
-	return true
-}
 
 // OrderSenses applies a deterministic, small Lesk-style context score. The
 // original order is retained for ties, which makes the primary Wiktionary

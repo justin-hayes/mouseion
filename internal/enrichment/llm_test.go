@@ -17,14 +17,14 @@ import (
 )
 
 func TestOpenAITranslationClientPrivacyAndResponse(t *testing.T) {
-	input := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN", TargetWord: "Haus", ExampleSentence: "Das Haus ist groß."}
+	input := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN", TargetWord: "Haus", ExampleSentence: "Das Haus ist groß.", RequireContextualGloss: true}
 	var received map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/v1/chat/completions", r.URL.Path)
 		assert.Equal(t, "Bearer secret", r.Header.Get("Authorization"))
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&received))
 		w.Header().Set("Content-Type", "application/json")
-		testwrite.String(t, w, testChatResponse(input, TranslationResponse{Translation: "house", FallbackGloss: "a dwelling", SentenceTranslation: "The house is large.", SentenceTranslationTargets: []string{"house"}}))
+		testwrite.String(t, w, contextualChatResponse(input, TranslationResponse{Translation: "house", Gloss: "house", ContextOnly: true, SentenceTranslation: "The house is large.", SentenceTranslationTargets: []string{"house"}}))
 	}))
 	defer server.Close()
 
@@ -32,45 +32,57 @@ func TestOpenAITranslationClientPrivacyAndResponse(t *testing.T) {
 	require.NoError(t, err)
 	got, err := client.Translate(context.Background(), input)
 	require.NoError(t, err)
-	assert.Equal(t, TranslationResponse{Translation: "house", FallbackGloss: "a dwelling", SentenceTranslation: "The house is large.", SentenceTranslationTargets: []string{"house"}}, got)
 	body, err := json.Marshal(received)
 	require.NoError(t, err)
-	for _, forbidden := range []string{"user_id", "owner", "document", "reading", "corpus", "metadata"} {
-		assert.NotContains(t, strings.ToLower(string(body)), forbidden, "request leaked %q: %s", forbidden, body)
-	}
 	messages, ok := received["messages"].([]any)
 	require.True(t, ok)
+	require.Len(t, messages, 2)
 	systemMessage, ok := messages[0].(map[string]any)
 	require.True(t, ok)
 	system, ok := systemMessage["content"].(string)
 	require.True(t, ok)
-	assert.Contains(t, system, "exactly one JSON object", "prompt does not enforce concise strict JSON output: %q", system)
-	assert.Contains(t, system, "using only these eight field names", "prompt does not enumerate the response fields: %q", system)
-	assert.NotContains(t, strings.ToLower(system), "verbosity", "prompt does not enforce concise strict JSON output: %q", system)
 	userMessage, ok := messages[1].(map[string]any)
 	require.True(t, ok)
 	user, ok := userMessage["content"].(string)
 	require.True(t, ok)
 	var externalInput map[string]any
 	require.NoError(t, json.Unmarshal([]byte(user), &externalInput))
-	assert.Len(t, externalInput, 7)
-	assert.Equal(t, "de", externalInput["language"])
-	assert.Equal(t, "en", externalInput["target_language"])
-	assert.Equal(t, "Haus", externalInput["canonical_lemma"])
-	assert.Equal(t, "NOUN", externalInput["upos"])
-	assert.Equal(t, "Haus", externalInput["target_word"])
-	assert.Equal(t, "Das Haus ist groß.", externalInput["example_sentence"])
-	// Temperature is configured as exactly 0; 1e-9 only absorbs float64 round-trip noise on a [0, 2] scale.
-	assert.InDelta(t, float64(0), received["temperature"], 1e-9)
-	assert.Nil(t, received["reasoning_effort"])
+
+	t.Run("response decodes", func(t *testing.T) {
+		require.Equal(t, TranslationResponse{ItemID: TranslationItemID(input), Translation: "house", Gloss: "house", EvidenceIDs: []string{}, ContextOnly: true, SentenceTranslation: "The house is large.", SentenceTranslationTargets: []string{"house"}}, got)
+	})
+	t.Run("request carries no learner or reading metadata", func(t *testing.T) {
+		for _, forbidden := range []string{"user_id", "owner", "document", "reading", "corpus", "metadata"} {
+			require.NotContains(t, strings.ToLower(string(body)), forbidden, "request leaked %q: %s", forbidden, body)
+		}
+	})
+	t.Run("system prompt requires one strict JSON object", func(t *testing.T) {
+		require.Contains(t, system, "exactly one JSON object", "prompt does not enforce concise strict JSON output: %q", system)
+		require.Contains(t, system, "using only these eleven fields", "prompt does not enumerate the response fields: %q", system)
+		require.NotContains(t, strings.ToLower(system), "verbosity", "prompt does not enforce concise strict JSON output: %q", system)
+	})
+	t.Run("user payload carries exactly the reviewed fields", func(t *testing.T) {
+		require.Len(t, externalInput, 7)
+		require.Equal(t, "de", externalInput["language"])
+		require.Equal(t, "en", externalInput["target_language"])
+		require.Equal(t, "Haus", externalInput["canonical_lemma"])
+		require.Equal(t, "NOUN", externalInput["upos"])
+		require.Equal(t, "Haus", externalInput["target_word"])
+		require.Equal(t, "Das Haus ist groß.", externalInput["example_sentence"])
+	})
+	t.Run("request sends temperature zero and no reasoning effort", func(t *testing.T) {
+		// Temperature is configured as exactly 0; 1e-9 only absorbs float64 round-trip noise on a [0, 2] scale.
+		require.InDelta(t, float64(0), received["temperature"], 1e-9)
+		require.Nil(t, received["reasoning_effort"])
+	})
 }
 
 func TestOpenAITranslationClientSendsConfiguredReasoningEffortWithoutTemperature(t *testing.T) {
-	requestInput := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN"}
+	requestInput := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN", RequireContextualGloss: true}
 	var received map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&received))
-		testwrite.String(t, w, testChatResponse(requestInput, TranslationResponse{Translation: "house", FallbackGloss: "dwelling"}))
+		testwrite.String(t, w, contextualChatResponse(requestInput, TranslationResponse{Translation: "house", Gloss: "house", ContextOnly: true}))
 	}))
 	defer server.Close()
 
@@ -90,9 +102,9 @@ func TestOpenAITranslationClientSendsConfiguredReasoningEffortWithoutTemperature
 }
 
 func TestOpenAITranslationClientRequiresContextualOutputForSentence(t *testing.T) {
-	requestInput := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN", ExampleSentence: "Das Haus."}
+	requestInput := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN", ExampleSentence: "Das Haus.", RequireContextualGloss: true}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		testwrite.String(t, w, testChatResponse(requestInput, TranslationResponse{Translation: "house", FallbackGloss: "dwelling"}))
+		testwrite.String(t, w, contextualChatResponse(requestInput, TranslationResponse{Translation: "house", Gloss: "house", ContextOnly: true}))
 	}))
 	defer server.Close()
 	client, err := NewOpenAITranslationClient(LLMConfig{APIKey: "key", Model: "model", BaseURL: server.URL}, server.Client())
@@ -110,7 +122,7 @@ func TestOpenAITranslationClientRedactsProviderErrorBody(t *testing.T) {
 	defer server.Close()
 	client, err := NewOpenAITranslationClient(LLMConfig{APIKey: "key", Model: "model", BaseURL: server.URL}, server.Client())
 	require.NoError(t, err)
-	_, err = client.Translate(context.Background(), TranslationRequest{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN"})
+	_, err = client.Translate(context.Background(), TranslationRequest{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN", RequireContextualGloss: true})
 	var httpErr *LLMHTTPError
 	require.ErrorAs(t, err, &httpErr)
 	assert.Equal(t, http.StatusBadRequest, httpErr.StatusCode)
@@ -118,8 +130,8 @@ func TestOpenAITranslationClientRedactsProviderErrorBody(t *testing.T) {
 	assert.NotContains(t, err.Error(), "secret")
 }
 
-func TestOpenAITranslationClientLemmaOnlyOmitsSentence(t *testing.T) {
-	requestInput := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN"}
+func TestOpenAITranslationClientOmitsAnEmptySentence(t *testing.T) {
+	requestInput := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN", RequireContextualGloss: true}
 	var userContent string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -129,7 +141,7 @@ func TestOpenAITranslationClientLemmaOnlyOmitsSentence(t *testing.T) {
 		if assert.Len(t, body.Messages, 2) {
 			userContent = body.Messages[1].Content
 		}
-		testwrite.String(t, w, testChatResponse(requestInput, TranslationResponse{Translation: "house", FallbackGloss: "dwelling"}))
+		testwrite.String(t, w, contextualChatResponse(requestInput, TranslationResponse{Translation: "house", Gloss: "house", ContextOnly: true}))
 	}))
 	defer server.Close()
 	client, err := NewOpenAITranslationClient(LLMConfig{APIKey: "key", Model: "model", BaseURL: server.URL}, server.Client())
@@ -139,20 +151,32 @@ func TestOpenAITranslationClientLemmaOnlyOmitsSentence(t *testing.T) {
 	assert.NotContains(t, userContent, "example_sentence", "lemma-only request included sentence field: %s", userContent)
 }
 
-func testChatResponse(input TranslationRequest, response TranslationResponse) string {
+// contextualChatResponse wraps one contextual-Gloss response in a Chat
+// Completions envelope. The contextual contract requires every outcome field
+// to be present, even when a value is empty, so the fixture starts with them.
+func contextualChatResponse(input TranslationRequest, response TranslationResponse) string {
 	type message struct {
 		Content string `json:"content"`
 	}
 	type choice struct {
 		Message message `json:"message"`
 	}
-	payload := struct {
-		ItemID         string `json:"item_id"`
-		SourceLanguage string `json:"source_language"`
-		TargetLanguage string `json:"target_language"`
-		TranslationResponse
-	}{TranslationItemID(input), input.Language, "en", response}
-	content, err := json.Marshal(payload)
+	fields := map[string]any{
+		"item_id":         ContextualGlossItemHandle,
+		"source_language": input.Language,
+		"target_language": "en",
+		"evidence_ids":    []string{},
+		"context_only":    false,
+		"gloss":           "",
+	}
+	encoded, err := json.Marshal(response)
+	if err != nil {
+		panic(fmt.Sprintf("test chat payload is not JSON encodable: %v", err))
+	}
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		panic(fmt.Sprintf("test chat payload is not JSON decodable: %v", err))
+	}
+	content, err := json.Marshal(fields)
 	if err != nil {
 		panic(fmt.Sprintf("test chat payload is not JSON encodable: %v", err))
 	}
@@ -176,7 +200,7 @@ func TestLLMRetryRateLimitAndPermanentDegradation(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			requestInput := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN"}
+			requestInput := TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN", RequireContextualGloss: true}
 			statuses := strings.Split(test.statuses, ",")
 			calls := 0
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -190,19 +214,21 @@ func TestLLMRetryRateLimitAndPermanentDegradation(t *testing.T) {
 					}
 					return
 				}
-				testwrite.String(t, w, testChatResponse(requestInput, TranslationResponse{Translation: "house", FallbackGloss: "dwelling"}))
+				testwrite.String(t, w, contextualChatResponse(requestInput, TranslationResponse{Translation: "house", Gloss: "house", ContextOnly: true}))
 			}))
 			defer server.Close()
 			client, err := NewOpenAITranslationClient(LLMConfig{APIKey: "key", Model: "model", BaseURL: server.URL}, server.Client())
 			require.NoError(t, err)
 			provider, err := NewLLMProvider("openai-compatible", "model/translation-v1", client)
 			require.NoError(t, err)
-			result := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 3, RetryBaseDelay: time.Nanosecond}, nil, nil, nil, provider, nil).
-				Enrich(context.Background(), []Candidate{{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN"}})[0]
-			assert.Equal(t, test.wantCalls, calls, "result=%+v", result)
-			assert.Equal(t, test.wantAvailable, result.Translation.Available, "result=%+v", result)
-			if !test.wantAvailable {
-				assert.Len(t, result.Warnings, 1, "expected graceful warning: %+v", result)
+			service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 3, RetryBaseDelay: time.Nanosecond}, provider)
+			meaning, err := service.EnrichExternalContextual(context.Background(), Candidate{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN"})
+			assert.Equal(t, test.wantCalls, calls, "meaning=%+v err=%v", meaning, err)
+			if test.wantAvailable {
+				require.NoError(t, err)
+				assert.True(t, meaning.Resolved(), "meaning=%+v", meaning)
+			} else {
+				require.Error(t, err)
 			}
 		})
 	}
@@ -236,11 +262,11 @@ func TestConfiguredLLMProviderDisabledIsExplicitNoOp(t *testing.T) {
 	assert.Equal(t, "disabled", provider.Version())
 	_, err = provider.Translate(context.Background(), TranslationRequest{Language: "de", TargetLanguage: "en", CanonicalLemma: "Haus", UPOS: "NOUN"})
 	require.Error(t, err)
-	service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, nil, nil, nil, provider, nil)
+	service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, provider)
 	assert.False(t, service.ExternalConfigured())
 }
 
-func TestConfiguredLLMProviderRetainsSharedCacheIdentity(t *testing.T) {
+func TestConfiguredLLMProviderUsesCodecIdentity(t *testing.T) {
 	cfg := LLMConfig{Enabled: true, APIKey: "secret", Model: "gpt-test", BaseURL: "https://api.openai.com/v1"}
 	provider, err := NewConfiguredLLMProvider(cfg, nil)
 	require.NoError(t, err)
