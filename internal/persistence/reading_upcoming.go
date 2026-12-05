@@ -14,11 +14,11 @@ import (
 // StudyReadingSignals reads the reading facts that place a language's new words
 // in tiers (spec #3261): every word's resolved Lookup count across the
 // language's Books, the Current reading's upcoming word-token counts by
-// effective vocabulary identity, every other Started Book's counts, and where
-// every Started Book's unread part starts. It reuses the reading-state projection
-// for the buckets, the Last reads and the Current reading, and the resolved
-// Position anchors for the reading position, all in one call. No Device data
-// changes Study progress or scheduling.
+// effective vocabulary identity, every other Started Book's counts, and every
+// Book's Read text. It reuses the reading-state projection for the buckets, the
+// Last reads and the Current reading, and the resolved Position anchors for the
+// reading position, all in one call. No Device data changes Study progress or
+// scheduling.
 func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	signals := domain.StudyReadingSignals{
@@ -42,10 +42,15 @@ func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language
 	}
 	started, current := studyReadingBooks(projection, language)
 	signals.CurrentBookID = current
+	readText, starts, err := s.studyReadText(ctx, owner, language, projection)
+	if err != nil {
+		return domain.StudyReadingSignals{}, err
+	}
+	signals.ReadText = readText
 	if len(started) == 0 {
 		return signals, nil
 	}
-	if err := s.appendUpcomingCounts(ctx, owner, language, started, current, &signals); err != nil {
+	if err := s.appendUpcomingCounts(ctx, owner, language, started, current, starts, &signals); err != nil {
 		return domain.StudyReadingSignals{}, err
 	}
 	return signals, nil
@@ -57,21 +62,17 @@ func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language
 // simply reads another page (spec #3261, Further Notes).
 const upcomingPageSize = 20000
 
-// studyUpcomingStart is where a Started Book's upcoming and unread text starts:
-// its Book-absolute offset and the sentence ordinal the token read resumes at,
-// so a page never begins in already-read text.
+// studyUpcomingStart is where a Started Book's upcoming text starts: its
+// Book-absolute offset and the sentence ordinal the token read resumes at, so a
+// page never begins in already-read text.
 type studyUpcomingStart struct {
 	Offset   int64
 	Sentence int64
 }
 
-// appendUpcomingCounts adds every Started Book's unread part and upcoming word
-// counts to the signals, reading each Book only as far as its horizon.
-func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, language string, started []studyStartedBook, current string, signals *domain.StudyReadingSignals) error {
-	starts, err := s.appendStudyUnreadParts(ctx, owner, language, started, signals)
-	if err != nil {
-		return err
-	}
+// appendUpcomingCounts adds every Started Book's upcoming word counts to the
+// signals, reading each Book only as far as its horizon.
+func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, language string, started []studyStartedBook, current string, starts map[string]studyUpcomingStart, signals *domain.StudyReadingSignals) error {
 	for _, book := range started {
 		start, ok := starts[book.BookID]
 		if !ok {
@@ -154,12 +155,12 @@ func (s *PostgresStore) StudyCurrentAnalyses(ctx context.Context, owner, languag
 	return analyses, nil
 }
 
-// StudyUnreadParts reads every Started Book's unread-part start in the
-// language, with no horizon: the part after the Book's Reading position, which
-// Study material must not quote (spec #3261). A Started Book with no placed
-// anchor in its current analysis is unread in full. Only a Started Book
-// contributes: an On hold, Read or To Read Book is unrestricted.
-func (s *PostgresStore) StudyUnreadParts(ctx context.Context, owner, language string) ([]domain.StudyUnreadPart, error) {
+// StudyReadText reads every Book's Read text in the language, with no horizon,
+// so Study material and Review contexts quote only text the learner has read
+// (spec #3349). The rule itself is domain.StudyReadTextOf; the store reads only
+// its inputs, today the reading-state buckets and the Started Books' Reading
+// positions.
+func (s *PostgresStore) StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	if language == "" {
 		return nil, nil
@@ -168,48 +169,68 @@ func (s *PostgresStore) StudyUnreadParts(ctx context.Context, owner, language st
 	if err != nil {
 		return nil, err
 	}
-	started, _ := studyReadingBooks(projection, language)
-	if len(started) == 0 {
-		return nil, nil
-	}
-	parts, _, err := s.studyUnreadStarts(ctx, owner, language, started)
-	return parts, err
+	readText, _, err := s.studyReadText(ctx, owner, language, projection)
+	return readText, err
 }
 
-// appendStudyUnreadParts reads every Started Book's upcoming start and adds its
-// unread part to the signals. It returns each Book's start, by Book ID.
-func (s *PostgresStore) appendStudyUnreadParts(ctx context.Context, owner, language string, started []studyStartedBook, signals *domain.StudyReadingSignals) (map[string]studyUpcomingStart, error) {
-	parts, startByBook, err := s.studyUnreadStarts(ctx, owner, language, started)
+// studyReadText reads the language's Read text and each Started Book's
+// reading-order start from an already-read projection. The start is the same one
+// upcoming text uses.
+func (s *PostgresStore) studyReadText(ctx context.Context, owner, language string, projection domain.ReadingProjection) ([]domain.StudyBookReadText, map[string]studyUpcomingStart, error) {
+	var books []domain.StudyReadBook
+	var started []studyStartedBook
+	for _, book := range projection.Books {
+		if book.Language != language {
+			continue
+		}
+		books = append(books, domain.StudyReadBook{BookID: book.BookID, Bucket: book.Bucket})
+		if book.Bucket == domain.ReadingBucketStarted {
+			started = append(started, studyStartedBook{BookID: book.BookID, LastRead: book.LastRead})
+		}
+	}
+	if len(books) == 0 {
+		return nil, nil, nil
+	}
+	starts, err := s.studyReadingStarts(ctx, owner, language, started)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	signals.Unread = append(signals.Unread, parts...)
-	return startByBook, nil
+	for i := range books {
+		if books[i].Bucket != domain.ReadingBucketStarted {
+			continue
+		}
+		if start, ok := starts[books[i].BookID]; ok {
+			position := start.Offset
+			books[i].ReadingPosition = &position
+		}
+	}
+	return domain.StudyReadTextOf(books), starts, nil
 }
 
-// studyUnreadStarts reads the reading-order start of each Started Book's
-// upcoming and unread text, and the same starts by Book.
-func (s *PostgresStore) studyUnreadStarts(ctx context.Context, owner, language string, started []studyStartedBook) ([]domain.StudyUnreadPart, map[string]studyUpcomingStart, error) {
+// studyReadingStarts reads the reading-order start of each Started Book's
+// upcoming text, by Book. A Book the query cannot place has no entry.
+func (s *PostgresStore) studyReadingStarts(ctx context.Context, owner, language string, started []studyStartedBook) (map[string]studyUpcomingStart, error) {
+	if len(started) == 0 {
+		return map[string]studyUpcomingStart{}, nil
+	}
 	books := make([]string, len(started))
 	for i, book := range started {
 		books[i] = book.BookID
 	}
 	starts, err := s.queries().ListStudyReadingStarts(ctx, sqlcgen.ListStudyReadingStartsParams{Owner: owner, Language: language, Books: books})
 	if err != nil {
-		return nil, nil, fmt.Errorf("read the Started Books' reading positions: %w", err)
+		return nil, fmt.Errorf("read the Started Books' reading positions: %w", err)
 	}
-	parts := make([]domain.StudyUnreadPart, 0, len(starts))
 	startByBook := make(map[string]studyUpcomingStart, len(starts))
 	for _, start := range starts {
 		startByBook[start.BookID] = studyUpcomingStart{Offset: start.StartBookOffset, Sentence: start.StartSentenceOrdinal}
-		parts = append(parts, domain.StudyUnreadPart{BookID: start.BookID, StartBookOffset: start.StartBookOffset})
 	}
-	return parts, startByBook, nil
+	return startByBook, nil
 }
 
 // countUpcomingBook counts one Book's upcoming words from its reading start. It
 // reads the Book in keyset pages and stops as soon as the horizon's word tokens
-// are counted, so it never reads the unread rest of the Book.
+// are counted, so it never reads the rest of the Book.
 func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, bookID string, start studyUpcomingStart, counts map[domain.StudyItem]int, forms map[domain.StudyItem]domain.StudyUpcomingFormSet) error {
 	var structure domain.SnapshotStructure
 	loaded := false

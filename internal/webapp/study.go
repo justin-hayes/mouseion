@@ -793,20 +793,21 @@ func (h *Handler) studyBatchOffer(r *http.Request, owner, language string, statu
 }
 
 // liveStudyMaterial drops current ready material whose introducing sentence now
-// lies in a Started Book's unread part. Material prepared while its Book was To
-// Read can be in text the learner has not reached since: it must not be offered,
-// and planning is asked to replace it from read text (spec #3261). It is one
-// set-based read, never one per word.
+// lies outside Read text. Material prepared while its Book was To Read can be in
+// text the learner has not reached since: it must not be offered, and planning
+// is asked to replace it from Read text (spec #3261, #3349). It is one set-based
+// read, never one per word.
 func (h *Handler) liveStudyMaterial(ctx context.Context, owner, language string, material []domain.StudyMaterial) ([]domain.StudyMaterial, error) {
 	if len(material) == 0 {
 		return material, nil
 	}
 	store := h.services.Store.Study
-	unread, err := store.StudyUnreadParts(ctx, owner, language)
+	read, err := store.StudyReadText(ctx, owner, language)
 	if err != nil {
 		return nil, err
 	}
-	if len(unread) == 0 {
+	if !domain.StudyReadTextRestrictsAnyBook(read) {
+		// Every Book is read in full, so no material can be outside Read text.
 		return material, nil
 	}
 	positions, err := store.ListStudyMaterialPositions(ctx, owner, language)
@@ -817,7 +818,7 @@ func (h *Handler) liveStudyMaterial(ctx context.Context, owner, language string,
 	stale := false
 	for _, item := range material {
 		position, ok := positions[item.ID]
-		if ok && domain.UnreadStudyOffset(unread, position.BookID, position.BookStartOffset) {
+		if ok && !domain.InStudyReadText(read, position.BookID, position.BookStartOffset) {
 			stale = true
 			continue
 		}

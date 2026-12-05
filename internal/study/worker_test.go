@@ -60,20 +60,64 @@ type fakeStore struct {
 	pinned domain.ConcordanceResultOccurrence
 	// pinnedErr fails reading the pinned occurrence.
 	pinnedErr error
-	// unread are the Started Books' unread-part starts.
-	unread []domain.StudyUnreadPart
+	// readText is the Read text a test configures. When nil, every Book the
+	// test's occurrences, material and pinned occurrence name is read in full,
+	// which keeps tests that do not care about the no-spoiler rule readable.
+	readText []domain.StudyBookReadText
 	// analyses are the language's current analyses, the other half of a waiting
 	// item's reading evidence.
 	analyses []domain.StudyAnalysisRef
-	// unreadErr and analysesErr fail reading the waiting item's evidence, and
+	// readTextErr and analysesErr fail reading the waiting item's evidence, and
 	// readingEvidenceErr fails recording it.
-	unreadErr, analysesErr, readingEvidenceErr error
+	readTextErr, analysesErr, readingEvidenceErr error
 	// metExtra are met occurrence keys no current-analysis occurrence matches.
 	metExtra []domain.EncounterOccurrenceKey
 }
 
-func (s *fakeStore) StudyUnreadParts(context.Context, string, string) ([]domain.StudyUnreadPart, error) {
-	return s.unread, s.unreadErr
+func (s *fakeStore) StudyReadText(context.Context, string, string) ([]domain.StudyBookReadText, error) {
+	if s.readTextErr != nil {
+		return nil, s.readTextErr
+	}
+	if s.readText != nil {
+		return s.readText, nil
+	}
+	return s.wholeBookReadText(), nil
+}
+
+// wholeBookReadText is every Book the test names, read in full: the default
+// when a test configures no Read text.
+func (s *fakeStore) wholeBookReadText() []domain.StudyBookReadText {
+	seen := map[string]bool{}
+	var readText []domain.StudyBookReadText
+	add := func(bookID string) {
+		if bookID == "" || seen[bookID] {
+			return
+		}
+		seen[bookID] = true
+		readText = append(readText, domain.StudyBookReadText{
+			BookID: bookID,
+			Ranges: []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}},
+		})
+	}
+	for _, occurrence := range s.occurrences {
+		add(occurrence.BookID)
+	}
+	for _, sentence := range s.idiomSentences {
+		add(sentence.BookID)
+	}
+	add(s.material.BookID)
+	add(s.pinned.BookID)
+	return readText
+}
+
+// readUntil is one Book's Read text up to, not including, end.
+func readUntil(bookID string, end int64) domain.StudyBookReadText {
+	return domain.StudyBookReadText{BookID: bookID, Ranges: []domain.StudyReadRange{{Start: 0, End: end}}}
+}
+
+// wholeBook is one Book's whole Read text.
+func wholeBook(bookID string) domain.StudyBookReadText {
+	return readUntil(bookID, domain.StudyReadToEnd)
 }
 
 func (s *fakeStore) StudyCurrentAnalyses(context.Context, string, string) ([]domain.StudyAnalysisRef, error) {
@@ -301,46 +345,46 @@ func TestWorkRecordsASentenceQualityOmissionWithoutCallingTheProvider(t *testing
 	assert.Empty(t, enricher.requests)
 }
 
-// A word is never introduced from the unread part of a Started Book, even when
-// that sentence ranks best; the search reads on to an already-read sentence in
-// another Book (spec #3261).
+// A word is never introduced from outside Read text, even when that sentence
+// ranks best; the search reads on to a sentence in Read text in another Book
+// (spec #3261, #3349).
 func TestWorkNeverIntroducesAWordFromAnUnreadPart(t *testing.T) {
 	store := &fakeStore{
-		unread: []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 100}},
+		readText: []domain.StudyBookReadText{readUntil(readingBook, 100), wholeBook(otherBook)},
 		occurrences: []domain.ConcordanceResultOccurrence{
-			occurrence(readingBook, goodText, 2), // offset 200: unread, and the better sentence
+			occurrence(readingBook, goodText, 2), // offset 200: outside Read text, and the better sentence
 			occurrence(otherBook, otherText, 3),  // read
 		},
 	}
 	enricher := &fakeEnricher{meaning: resolved()}
 	require.NoError(t, work(newWorker(store, enricher)))
 	require.NotNil(t, store.ready)
-	assert.Equal(t, otherBook, store.ready.BookID, "the unread sentence is passed over")
+	assert.Equal(t, otherBook, store.ready.BookID, "the sentence outside Read text is passed over")
 	assert.Equal(t, otherText, store.ready.Sentence)
 	require.Len(t, enricher.requests, 1)
-	assert.Equal(t, otherText, enricher.requests[0].ExampleSentence, "the provider never sees the unread sentence")
+	assert.Equal(t, otherText, enricher.requests[0].ExampleSentence, "the provider never sees the sentence outside Read text")
 }
 
-// A Started Book with no placed anchor starts at offset zero, so it is unread in
-// full and contributes no introducing sentence (spec #3261).
+// A Started Book with no placed anchor has no Read text, so it contributes no
+// introducing sentence (spec #3261, #3349).
 func TestWorkTreatsAStartedBookWithNoAnchorAsUnreadInFull(t *testing.T) {
 	store := &fakeStore{
-		unread:      []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 0}},
+		readText:    []domain.StudyBookReadText{{BookID: readingBook}},
 		occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, goodText, 0)},
 	}
 	enricher := &fakeEnricher{meaning: resolved()}
 	require.NoError(t, work(newWorker(store, enricher)))
 	assert.Nil(t, store.ready)
-	assert.Empty(t, store.unpreparable, "an unread sentence does not make the word unpreparable")
+	assert.Empty(t, store.unpreparable, "a sentence outside Read text does not make the word unpreparable")
 	assert.Empty(t, enricher.requests)
 }
 
-// A word whose only passing sentences lie in an unread part waits and records
+// A word whose only passing sentences lie outside Read text waits and records
 // the reading evidence it was tried against, so a later plan tries it again
 // only when that evidence changes (spec #3261, issue #3314).
 func TestWorkLeavesAWordWaitingWhenOnlyUnreadSentencesPass(t *testing.T) {
 	store := &fakeStore{
-		unread:      []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 100}},
+		readText:    []domain.StudyBookReadText{readUntil(readingBook, 100)},
 		occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, goodText, 2)},
 	}
 	enricher := &fakeEnricher{meaning: resolved()}
@@ -351,7 +395,7 @@ func TestWorkLeavesAWordWaitingWhenOnlyUnreadSentencesPass(t *testing.T) {
 		require.Empty(t, store.evidence, "no occurrence evidence is recorded")
 	})
 	t.Run("the reading evidence the attempt was made against is recorded", func(t *testing.T) {
-		require.Equal(t, domain.StudyReadingEvidenceFingerprint(store.unread, nil), store.readingEvidence)
+		require.Equal(t, domain.StudyReadingEvidenceFingerprint(store.readText, nil), store.readingEvidence)
 	})
 	t.Run("no provider is asked", func(t *testing.T) {
 		require.Empty(t, enricher.requests)
@@ -362,15 +406,15 @@ func TestWorkLeavesAWordWaitingWhenOnlyUnreadSentencesPass(t *testing.T) {
 func TestWorkPrefersTheTierBookOnlyFromItsReadPart(t *testing.T) {
 	store := &fakeStore{
 		tierBook: readingBook,
-		unread:   []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 100}},
+		readText: []domain.StudyBookReadText{readUntil(readingBook, 100), wholeBook(otherBook)},
 		occurrences: []domain.ConcordanceResultOccurrence{
-			occurrence(readingBook, goodText, 2), // offset 200: unread
+			occurrence(readingBook, goodText, 2), // offset 200: outside Read text
 			occurrence(otherBook, otherText, 3),  // read
 		},
 	}
 	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
 	require.NotNil(t, store.ready)
-	assert.Equal(t, otherBook, store.ready.BookID, "the tier Book's unread sentence is not used")
+	assert.Equal(t, otherBook, store.ready.BookID, "the tier Book's sentence outside Read text is not used")
 }
 
 func TestWorkRecordsAMeaningOmission(t *testing.T) {
@@ -527,11 +571,11 @@ func TestWorkKeepsASentenceRetiredInTheRunAnAnalysisUpdateCarriedItTo(t *testing
 
 func TestReadReadingEvidenceReportsStoreErrors(t *testing.T) {
 	t.Parallel()
-	t.Run("the unread parts fail", func(t *testing.T) {
+	t.Run("the Read text fails", func(t *testing.T) {
 		t.Parallel()
-		store := &fakeStore{unreadErr: errors.New("unread unavailable")}
+		store := &fakeStore{readTextErr: errors.New("Read text unavailable")}
 		_, err := readReadingEvidence(context.Background(), store, "owner", "de")
-		require.EqualError(t, err, "unread unavailable")
+		require.EqualError(t, err, "Read text unavailable")
 	})
 	t.Run("the current analyses fail", func(t *testing.T) {
 		t.Parallel()
@@ -543,11 +587,11 @@ func TestReadReadingEvidenceReportsStoreErrors(t *testing.T) {
 
 func TestSentenceForReportsAReadingEvidenceError(t *testing.T) {
 	t.Parallel()
-	worker := &MaterialWorker{Store: &fakeStore{unreadErr: errors.New("unread unavailable")}}
+	worker := &MaterialWorker{Store: &fakeStore{readTextErr: errors.New("Read text unavailable")}}
 	_, _, _, _, err := worker.sentenceFor(context.Background(), "owner", domain.StudyMaterial{
 		StudyItem: domain.WordItem("de", "haus", "NOUN", ""), State: domain.StudyMaterialPending,
 	})
-	require.EqualError(t, err, "unread unavailable")
+	require.EqualError(t, err, "Read text unavailable")
 }
 
 func TestSentenceForReportsAPinnedOccurrenceError(t *testing.T) {

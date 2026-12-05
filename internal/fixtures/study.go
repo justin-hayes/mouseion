@@ -86,10 +86,23 @@ func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.Stu
 	return domain.StudyReadingSignals{}, nil
 }
 
-// StudyUnreadParts is empty in the fixture store: its canned Reading state
-// carries no Device position or anchors, so no Book has an unread part.
-func (s *Store) StudyUnreadParts(context.Context, string, string) ([]domain.StudyUnreadPart, error) {
-	return nil, nil
+// StudyReadText is the whole of every Book in the language in the fixture
+// store: its canned Reading state carries no Device position or anchors, so
+// every Book is readable in full (spec #3349).
+func (s *Store) StudyReadText(_ context.Context, owner, language string) ([]domain.StudyBookReadText, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var readText []domain.StudyBookReadText
+	for _, book := range s.books {
+		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" || !s.fixtureBookActiveLocked(owner, book.BookID) {
+			continue
+		}
+		readText = append(readText, domain.StudyBookReadText{
+			BookID: book.BookID,
+			Ranges: []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}},
+		})
+	}
+	return readText, nil
 }
 
 // ListStudyCandidatesAmong is ListStudyCandidates for the given identities only.
@@ -192,7 +205,7 @@ func (s *Store) ListCurrentStudyMaterial(_ context.Context, owner, language stri
 }
 
 // ListStudyMaterialPositions is empty in the fixture store: it stores no token
-// offsets, so no canned material is ever inside an unread part.
+// offsets, so no canned material is ever outside Read text.
 func (s *Store) ListStudyMaterialPositions(context.Context, string, string) (map[string]domain.StudyMaterialPosition, error) {
 	return map[string]domain.StudyMaterialPosition{}, nil
 }

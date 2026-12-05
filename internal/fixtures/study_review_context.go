@@ -127,19 +127,19 @@ func (s *Store) reviewContextMeaningStaleLocked(owner string, item domain.Review
 }
 
 // NextStudyReviewContext returns the oldest usable Review context of a word:
-// ready (agreeing, unused, not stale, not retired) and not in a Started Book's
-// unread part now (ADR 0157 §5). ok is false when the word has none.
+// ready (agreeing, unused, not stale, not retired) and in Read text now
+// (ADR 0157 §5, spec #3349). ok is false when the word has none.
 func (s *Store) NextStudyReviewContext(ctx context.Context, owner, progressID, language string) (domain.ReviewContext, bool, error) {
 	contexts, err := s.ListStudyReviewContexts(ctx, owner, "", progressID)
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
-	unread, err := s.StudyUnreadParts(ctx, owner, language)
+	read, err := s.StudyReadText(ctx, owner, language)
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
 	for _, item := range contexts {
-		if item.Ready() && !domain.UnreadStudyOffset(unread, item.BookID, item.BookStartOffset) {
+		if item.Ready() && domain.InStudyReadText(read, item.BookID, item.BookStartOffset) {
 			return item, true, nil
 		}
 	}

@@ -226,7 +226,7 @@ func effectiveStudyDiscriminator(occurrence domain.ConcordanceResultOccurrence, 
 type StudyMaterialSentence struct {
 	Source, Current domain.StudyOccurrenceRef
 	// CurrentBookStartOffset is where the current occurrence sits in its Book's
-	// reading order, to test it against a Started Book's unread part.
+	// reading order, to test it against Read text.
 	CurrentBookStartOffset int64
 	CurrentSentence        string
 	EffectiveLemma         string
@@ -269,8 +269,8 @@ func (s *PostgresStore) ListStudyMaterialSentences(ctx context.Context, owner, l
 
 // ListStudyMaterialPositions reads where each current ready Study material's
 // introducing occurrence now sits in its Book's reading order, by material ID,
-// so the page can keep material prepared before its Book was Started out of the
-// unread part (spec #3261). It is one set-based read, never one per word.
+// so the page can check it against Read text (spec #3261, #3349). It is one
+// set-based read, never one per word.
 func (s *PostgresStore) ListStudyMaterialPositions(ctx context.Context, owner, language string) (map[string]domain.StudyMaterialPosition, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	rows, err := sqlcgen.New(s.pool).ListStudyMaterialCurrentSentences(ctx, sqlcgen.ListStudyMaterialCurrentSentencesParams{Owner: owner, Language: language})
@@ -547,9 +547,9 @@ UPDATE study_material
 
 // SetStudyMaterialReadingEvidence records the reading evidence a preparation
 // attempt was made against on a pending record whose only passing sentences lay
-// in a Started Book's unread part, so planning skips the waiting item while the
-// evidence is unchanged (spec #3261, issue #3314). A record that is missing or no
-// longer pending is ErrNotFound.
+// outside Read text, so planning skips the waiting item while the evidence is
+// unchanged (spec #3261, issue #3314). A record that is missing or no longer
+// pending is ErrNotFound.
 func (s *PostgresStore) SetStudyMaterialReadingEvidence(ctx context.Context, owner, materialID, evidence string) error {
 	if !validUUID(materialID) {
 		return ErrNotFound

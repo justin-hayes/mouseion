@@ -80,10 +80,9 @@ func (w *MaterialWorker) workSourceEvidence(ctx context.Context, owner string, m
 		return err
 	}
 	if outcome == sentenceAwaitingRead {
-		// Every passing sentence is in the unread part of a Started Book: the
-		// word waits, and the reading evidence the search used is recorded, so
-		// later plans skip it until that evidence changes (spec #3261, issue
-		// #3314).
+		// Every passing sentence is outside Read text: the word waits, and the
+		// reading evidence the search used is recorded, so later plans skip it
+		// until that evidence changes (spec #3261, issue #3314).
 		return w.recordReadingEvidence(ctx, owner, material, reading)
 	}
 	if outcome == sentenceUnavailable {

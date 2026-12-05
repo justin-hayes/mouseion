@@ -77,26 +77,26 @@ func TestWorkIdiomSkipsAMatchInsideANamedEntity(t *testing.T) {
 	assert.Equal(t, int64(2), store.ready.SentenceOrdinal)
 }
 
-// An Idiom is never introduced from the unread part of a Started Book, even
-// when that sentence ranks best (spec #3261).
-func TestWorkIdiomNeverUsesASentenceFromAnUnreadPart(t *testing.T) {
-	unread := idiomSentence(readingBook, 1, "mit") // offset 100: the better-ranked sentence
+// An Idiom is never introduced from outside Read text, even when that sentence
+// ranks best (spec #3261, #3349).
+func TestWorkIdiomNeverUsesASentenceOutsideReadText(t *testing.T) {
+	outside := idiomSentence(readingBook, 1, "mit") // offset 100: the better-ranked sentence
 	read := idiomSentence(otherBook, 2, "mit")
 	store := &fakeStore{
-		unread:         []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 100}},
-		idiomSentences: []persistence.StudyIdiomSentence{unread, read},
+		readText:       []domain.StudyBookReadText{readUntil(readingBook, 100), wholeBook(otherBook)},
+		idiomSentences: []persistence.StudyIdiomSentence{outside, read},
 	}
 	require.NoError(t, work(newIdiomWorker(store, &fakeEnricher{idiom: confirmedIdiom()})))
 	require.NotNil(t, store.ready)
-	assert.Equal(t, otherBook, store.ready.BookID, "the unread sentence is passed over")
+	assert.Equal(t, otherBook, store.ready.BookID, "the sentence outside Read text is passed over")
 	assert.Equal(t, int64(2), store.ready.SentenceOrdinal)
 }
 
-// An Idiom whose only usable sentences lie in an unread part waits instead of
-// being recorded unpreparable (spec #3261).
-func TestWorkIdiomWaitsWhenOnlyUnreadSentencesAreUsable(t *testing.T) {
+// An Idiom whose only usable sentences lie outside Read text waits instead of
+// being recorded unpreparable (spec #3261, #3349).
+func TestWorkIdiomWaitsWhenOnlySentencesOutsideReadTextAreUsable(t *testing.T) {
 	store := &fakeStore{
-		unread:         []domain.StudyUnreadPart{{BookID: otherBook, StartBookOffset: 0}},
+		readText:       []domain.StudyBookReadText{{BookID: otherBook}},
 		idiomSentences: []persistence.StudyIdiomSentence{idiomSentence(otherBook, 1, "mit")},
 	}
 	enricher := &fakeEnricher{idiom: confirmedIdiom()}
@@ -106,7 +106,7 @@ func TestWorkIdiomWaitsWhenOnlyUnreadSentencesAreUsable(t *testing.T) {
 		require.Empty(t, store.unpreparable, "the Idiom is not recorded unpreparable")
 	})
 	t.Run("the reading evidence the attempt was made against is recorded", func(t *testing.T) {
-		require.Equal(t, domain.StudyReadingEvidenceFingerprint(store.unread, nil), store.readingEvidence)
+		require.Equal(t, domain.StudyReadingEvidenceFingerprint(store.readText, nil), store.readingEvidence)
 	})
 	t.Run("no provider is asked", func(t *testing.T) {
 		require.Empty(t, enricher.idiomCards)
