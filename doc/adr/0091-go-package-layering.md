@@ -16,6 +16,8 @@ Amended 2026-11-22 by [issue #2504](https://github.com/justin-hayes/mouseion/iss
 
 Amended 2026-11-25 by [ADR 0134](0134-study-in-mouseion-vocabulary-review.md): `internal/study`, the Study job package, joins §3's pgx owners and §6's composed job packages.
 
+Amended 2026-12-05 by [issue #3237](https://github.com/justin-hayes/mouseion/issues/3237): `internal/deploysecret` was retired with `MOUSEION_SECRET`, so it no longer appears in §6's allow list.
+
 Tracked by [issue #1973](https://github.com/justin-hayes/mouseion/issues/1973), under parent [#1811](https://github.com/justin-hayes/mouseion/issues/1811). Enforcement with golangci-lint's `depguard` follows in [#1974](https://github.com/justin-hayes/mouseion/issues/1974) (test infrastructure and fixtures) and [#1975](https://github.com/justin-hayes/mouseion/issues/1975) (persistence layering).
 
 ## Context

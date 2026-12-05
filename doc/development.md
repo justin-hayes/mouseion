@@ -233,9 +233,7 @@ build tag is not analysed.
   rule in `make lint-go`; unit tests outside that scope are not checked. A test
   in scope that must stay sequential, because it changes process-wide state
   such as `log.SetOutput` or holds a wall-clock budget, opts out with
-  `//nolint:paralleltest // <reason>` above the function. The web handler takes
-  `MOUSEION_SECRET` in `Services.Secret` rather than reading the environment,
-  so tests need no `t.Setenv` for it.
+  `//nolint:paralleltest // <reason>` above the function.
 - **Targeted runs** — `make test-go PACKAGES='./internal/webapp ./internal/foo'`
   or `make test-go-integration PACKAGES='./internal/persistence'`. Both put Go
   build temporary files in a per-run directory under `.tmp/go-test`. If a

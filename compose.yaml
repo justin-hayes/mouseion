@@ -85,7 +85,6 @@ services:
       # Set to "true" only when serving HTTPS (e.g. tailscale cert / TLS reverse proxy); ADR 0009.
       MOUSEION_COOKIE_SECURE: ${MOUSEION_COOKIE_SECURE:-false}
       MOUSEION_DICTIONARY_INDEX: ${MOUSEION_DICTIONARY_INDEX:-/opt/mouseion/dictionary/dictionary-index.sqlite}
-      MOUSEION_SECRET: ${MOUSEION_SECRET:-change-me-in-prod}
       # Empty uses the system temporary directory inside the container.
       MOUSEION_ACQUISITION_TEMP_DIR: ${MOUSEION_ACQUISITION_TEMP_DIR:-}
       # Where Calibre pushes keep their EPUBs; required, and on the named

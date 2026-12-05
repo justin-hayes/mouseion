@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/deploysecret"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/webapp"
@@ -95,13 +94,6 @@ func TestSeedDocumentTabsIfRequested(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, ambiguous)
 	})
-}
-
-func TestFixtureSecretPrefersTheEnvironmentAndOtherwisePassesValidation(t *testing.T) {
-	t.Setenv("MOUSEION_SECRET", "")
-	require.NoError(t, deploysecret.ValidateSecret(fixtureSecret()))
-	t.Setenv("MOUSEION_SECRET", "deployment-secret-0123456789abcdefgh")
-	assert.Equal(t, "deployment-secret-0123456789abcdefgh", fixtureSecret())
 }
 
 func TestActivityReferenceIsMiddayBerlinOnTheStartDay(t *testing.T) {

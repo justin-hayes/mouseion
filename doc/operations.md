@@ -13,7 +13,7 @@ public internet.
 ## Option A — Docker Compose
 
 ```sh
-cp .env.example .env   # set a strong MOUSEION_DB_PASSWORD and MOUSEION_SECRET
+cp .env.example .env   # set a strong MOUSEION_DB_PASSWORD
 docker compose up -d --build
 ```
 
@@ -71,7 +71,6 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | Variable | Purpose |
 | --- | --- |
 | `MOUSEION_DATABASE_URL` | PostgreSQL connection string (required). |
-| `MOUSEION_SECRET` | Application secret (required, at least 32 characters). It is validated at startup; nothing is encrypted with it at present. |
 | `MOUSEION_DB_PASSWORD` | Compose only, required: the PostgreSQL password shared by `db` and `web`. Compose refuses to start when it is unset or empty. |
 | `MOUSEION_HTTP_ADDR` | Web listen address; defaults to `:8080`. |
 | `MOUSEION_COOKIE_SECURE` | `true` only when serving HTTPS (for example through a TLS reverse proxy); defaults to `false`. |
@@ -415,8 +414,10 @@ the backup taken first. Read the whole section before starting.
   volume up with the database from now on (see "Library file directory").
   `MOUSEION_ACQUISITION_TEMP_DIR`, `MOUSEION_IDIOM_CARD_LANGUAGES` and
   `MOUSEION_LLM_IDIOM_REASONING_EFFORT` are optional; see "Configuration".
-  `MOUSEION_SECRET` is still validated at startup although nothing is encrypted
-  with it any more, so keep it.
+- **`MOUSEION_SECRET` is retired after v2.0.0.** v2.0.0 still validates it at
+  startup although nothing is encrypted with it any more, so keep it for that
+  release. From the next release it is read by nothing: an existing `.env` line
+  is harmless and can be deleted at leisure.
 - **French.** The default warm set is `de,it,el,fr`, so `nlp-init` downloads
   the French models on its first run. A `.env` that sets
   `MOUSEION_NLP_WARM_LANGUAGES` keeps its own list; add `fr` to it to offer

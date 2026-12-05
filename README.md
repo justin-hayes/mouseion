@@ -266,7 +266,7 @@ Mouseion runs as three processes: PostgreSQL, the NLP service, and the web
 server. The quickest path is Docker Compose:
 
 ```sh
-cp .env.example .env   # set a strong MOUSEION_DB_PASSWORD and MOUSEION_SECRET
+cp .env.example .env   # set a strong MOUSEION_DB_PASSWORD
 docker compose up -d --build
 ```
 
