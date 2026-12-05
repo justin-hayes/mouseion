@@ -15,6 +15,10 @@ var ErrExternalNotConfigured = errors.New("enrichment: external enrichment is no
 // request has a Gloss and no UnresolvedKind. An unresolved one has no Gloss and
 // says why, which is a meaning omission rather than a provider failure.
 type ContextualMeaning struct {
+	// Translation is the provider's plain translation of the target itself,
+	// separate from the contextual Gloss and the sentence translation. It is
+	// what the operator review reports beside them.
+	Translation                string
 	Gloss                      string
 	SentenceTranslation        string
 	SentenceTranslationTargets []string
@@ -53,6 +57,7 @@ func (s *Service) EnrichExternalContextual(ctx context.Context, c Candidate) (Co
 		return ContextualMeaning{}, err
 	}
 	return ContextualMeaning{
+		Translation:                response.Translation,
 		Gloss:                      response.Gloss,
 		SentenceTranslation:        response.SentenceTranslation,
 		SentenceTranslationTargets: append([]string(nil), response.SentenceTranslationTargets...),
@@ -97,6 +102,7 @@ func (s *Service) EnrichIdiomCard(ctx context.Context, card IdiomCard) (Contextu
 		return ContextualMeaning{}, err
 	}
 	return ContextualMeaning{
+		Translation:                response.Translation,
 		Gloss:                      response.Gloss,
 		SentenceTranslation:        response.SentenceTranslation,
 		SentenceTranslationTargets: append([]string(nil), response.SentenceTranslationTargets...),
