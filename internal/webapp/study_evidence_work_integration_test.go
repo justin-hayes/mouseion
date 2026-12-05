@@ -1,0 +1,41 @@
+//go:build integration
+
+package webapp
+
+import (
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/stretchr/testify/require"
+)
+
+// TestStudyEvidenceWorkOnTheScaleLibrary is the database-work counterpart of
+// TestStudyEvidencePageStaysFastOnTheScaleLibrary. It seeds the same fixture,
+// makes one warm-up request, and holds the next request's shared and temporary
+// block work to a budget. It runs in the ordinary parallel integration suite.
+//
+// The budget is about three times the value measured when the case was
+// written; the measured value is recorded beside it. A per-Encounter pass that
+// does not scale reads the corpus once per Encounter and fails here.
+func TestStudyEvidenceWorkOnTheScaleLibrary(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedEvidenceScale()
+
+	// Background preparation must be settled before measuring, because
+	// pg_stat_statements counts every statement in the test's database.
+	testutil.Eventually(t, 60*time.Second, "preparation to settle", s.settled)
+
+	// A first request warms the connection pool and Postgres plans; the
+	// measured request is the page as a learner sees it repeatedly. The warm-up
+	// request also proves the page's content, which the measured request
+	// repeats.
+	warm := getAs(t, s.h, "/de/study/evidence", s.cookies)
+	require.Equal(t, http.StatusOK, warm.Code)
+	require.Contains(t, warm.Body.String(), `data-study-state="Mature, in a form Study has shown"`)
+
+	// measured 135,284 blocks
+	s.workPage("the Study evidence page", 400_000, "/de/study/evidence")
+}
