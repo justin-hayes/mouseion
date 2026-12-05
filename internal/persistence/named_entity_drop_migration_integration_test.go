@@ -26,7 +26,7 @@ func TestNamedEntityDropMigrationRefusesToDiscardData(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, migrateApplicationBeforeNamedEntityDrop)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "named-entity-guard", false)
+	owner, err := store.CreateUser(ctx, "named-entity-guard")
 	require.NoError(t, err)
 	_, _, runID, corpusID := insertMigrationAnalysisFixture(t, ctx, pool, store, owner.ID, "de", "named-entity-guard")
 	_, err = pool.Exec(ctx, `
@@ -54,7 +54,7 @@ func TestNamedEntityColumnDropMigration(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "named-entity-drop", false)
+	owner, err := store.CreateUser(ctx, "named-entity-drop")
 	require.NoError(t, err)
 
 	t.Run("the column is gone", func(t *testing.T) {

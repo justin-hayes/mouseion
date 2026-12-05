@@ -19,9 +19,9 @@ func TestVocabularyBrowseShowsDiscardedWordsOfTheOwnerOnly(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	alice, err := store.CreateUser(ctx, "discard-browse-alice", false)
+	alice, err := store.CreateUser(ctx, "discard-browse-alice")
 	require.NoError(t, err)
-	bob, err := store.CreateUser(ctx, "discard-browse-bob", false)
+	bob, err := store.CreateUser(ctx, "discard-browse-bob")
 	require.NoError(t, err)
 	for _, owner := range []string{alice.ID, bob.ID} {
 		_, source := createConcordanceBook(t, ctx, store, owner, "Discards "+owner, "discards-"+owner, []domain.ExtractedUnit{

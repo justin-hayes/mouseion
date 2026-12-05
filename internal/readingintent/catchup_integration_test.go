@@ -30,7 +30,7 @@ func TestCatchUpQueuesPreparationOnceForUnpreparedBooksInReading(t *testing.T) {
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "reading intent store", store.Close)
-	owner, err := store.CreateUser(ctx, "catch-up-"+time.Now().Format("150405.000000000"), false)
+	owner, err := store.CreateUser(ctx, "catch-up-"+time.Now().Format("150405.000000000"))
 	require.NoError(t, err)
 
 	// An EPUB with its source but no current analysis queues analysis.

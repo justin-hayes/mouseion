@@ -186,7 +186,7 @@ func TestStudyReadingSignalsStartsUpcomingTextAtTheReadingPosition(t *testing.T)
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "upcoming-anchors", false)
+	owner, err := store.CreateUser(ctx, "upcoming-anchors")
 	require.NoError(t, err)
 	const unit = "epub-unit-v1:0:chapter"
 	f := newUpcomingBook(t, ctx, store, owner.ID, "anchors", "reading",
@@ -232,7 +232,7 @@ func TestStudyReadingSignalsRecordsTheFormsInUpcomingText(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "upcoming-forms", false)
+	owner, err := store.CreateUser(ctx, "upcoming-forms")
 	require.NoError(t, err)
 	const unit = "epub-unit-v1:0:chapter"
 	f := newUpcomingBook(t, ctx, store, owner.ID, "forms", "reading",
@@ -275,7 +275,7 @@ func TestStudyReadingSignalsStartsAtUnitsAfterTheFirst(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "upcoming-multiple-units", false)
+	owner, err := store.CreateUser(ctx, "upcoming-multiple-units")
 	require.NoError(t, err)
 	first, second := domain.EPUBUnitID(0, "first"), domain.EPUBUnitID(1, "second")
 	f := newUpcomingBook(t, ctx, store, owner.ID, "units", "reading",
@@ -314,7 +314,7 @@ func TestStudyReadingSignalsSkipsANewerReportWhoseAnchorIsNotPlaced(t *testing.T
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "upcoming-unanchored", false)
+	owner, err := store.CreateUser(ctx, "upcoming-unanchored")
 	require.NoError(t, err)
 	const unit = "epub-unit-v1:0:chapter"
 	f := newUpcomingBook(t, ctx, store, owner.ID, "unanchored", "reading",
@@ -357,7 +357,7 @@ func TestStudyReadingSignalsIgnoresANewerStatisticsReport(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "upcoming-statistics", false)
+	owner, err := store.CreateUser(ctx, "upcoming-statistics")
 	require.NoError(t, err)
 	const unit = "epub-unit-v1:0:chapter"
 	f := newUpcomingBook(t, ctx, store, owner.ID, "statistics", "reading",
@@ -386,7 +386,7 @@ func TestStudyReadingSignalsRespectsAnAnchorReplacedInANewCurrentAnalysis(t *tes
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "upcoming-reanalysis", false)
+	owner, err := store.CreateUser(ctx, "upcoming-reanalysis")
 	require.NoError(t, err)
 	const unit = "epub-unit-v1:0:chapter"
 	f := newUpcomingBook(t, ctx, store, owner.ID, "reanalysis", "reading",
@@ -417,7 +417,7 @@ func TestStudyReadingSignalsCutsTheUpcomingTextAtTheHorizon(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "upcoming-horizon", false)
+	owner, err := store.CreateUser(ctx, "upcoming-horizon")
 	require.NoError(t, err)
 	const unit = "epub-unit-v1:0:chapter"
 	// One sentence with 15,000 "füll" tokens and a "spät" one after them. The
@@ -446,7 +446,7 @@ func TestStudyReadingSignalsReadsPastAFullPageToTheHorizon(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "upcoming-pages", false)
+	owner, err := store.CreateUser(ctx, "upcoming-pages")
 	require.NoError(t, err)
 	const unit = "epub-unit-v1:0:chapter"
 	// One sentence whose tokens carry the reading order. A full page of
@@ -475,7 +475,7 @@ func TestStudyReadingSignalsAppliesCorrectionsExclusionsAndBuckets(t *testing.T)
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "upcoming-decisions", false)
+	owner, err := store.CreateUser(ctx, "upcoming-decisions")
 	require.NoError(t, err)
 	const unit = "epub-unit-v1:0:chapter"
 	f := newUpcomingBook(t, ctx, store, owner.ID, "decisions", "reading",
@@ -523,7 +523,7 @@ func TestStudyReadingSignalsLeavesOutPersonEntitiesUnlessCorrected(t *testing.T)
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "upcoming-persons", false)
+	owner, err := store.CreateUser(ctx, "upcoming-persons")
 	require.NoError(t, err)
 	const unit = "epub-unit-v1:0:chapter"
 	f := newUpcomingBook(t, ctx, store, owner.ID, "persons", "reading",
@@ -556,7 +556,7 @@ func TestStudyReadingSignalsGroupsEveryOtherStartedBooksUpcomingText(t *testing.
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "upcoming-other-books", false)
+	owner, err := store.CreateUser(ctx, "upcoming-other-books")
 	require.NoError(t, err)
 	const currentUnit = "epub-unit-v1:0:current"
 	current := newUpcomingBook(t, ctx, store, owner.ID, "current", "reading",
@@ -599,7 +599,7 @@ func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "upcoming-eligibility", false)
+	owner, err := store.CreateUser(ctx, "upcoming-eligibility")
 	require.NoError(t, err)
 	const unit = "epub-unit-v1:0:chapter"
 	started := newUpcomingBook(t, ctx, store, owner.ID, "started", "reading",

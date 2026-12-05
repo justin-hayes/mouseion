@@ -32,7 +32,7 @@ func TestDocumentDigestSetBackfillFillsTheSetFromRevisionsAndLibraryFiles(t *tes
 		return migrateApplicationTo(url, documentDigestSetStructuralMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "document-digest-set-backfill", false)
+	owner, err := store.CreateUser(ctx, "document-digest-set-backfill")
 	require.NoError(t, err)
 
 	extraction, err := epub.ExtractV2(testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt")))
@@ -92,7 +92,7 @@ func TestDocumentDigestSetBackfillFillsTheSetFromRevisionsAndLibraryFiles(t *tes
 
 	// A second owner with a revision of the same digest as owner one's Library
 	// file, and no Library file of their own.
-	other, err := store.CreateUser(ctx, "document-digest-set-other", false)
+	other, err := store.CreateUser(ctx, "document-digest-set-other")
 	require.NoError(t, err)
 	otherOwner := seed(other.ID, "other-owner", sameAsLibrary, "", "")
 

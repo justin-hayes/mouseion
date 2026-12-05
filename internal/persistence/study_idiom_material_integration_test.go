@@ -20,7 +20,7 @@ func TestStudyIdiomMaterialKeepsItsMatchedTokens(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-idiom-material", false)
+	owner, err := store.CreateUser(ctx, "study-idiom-material")
 	require.NoError(t, err)
 
 	content := func(matched []int) domain.StudyMaterialReadyContent {

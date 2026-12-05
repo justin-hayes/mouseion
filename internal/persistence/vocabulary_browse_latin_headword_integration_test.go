@@ -19,7 +19,7 @@ func TestVocabularyBrowseShowsTheLowercaseSpellingWhenLatinLowercasingMergesTwin
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "browse-latin-headword-owner", false)
+	owner, err := store.CreateUser(ctx, "browse-latin-headword-owner")
 	require.NoError(t, err)
 	twins := `
 		SELECT id, lemma, discriminator, headword, upos, occurrences FROM (VALUES

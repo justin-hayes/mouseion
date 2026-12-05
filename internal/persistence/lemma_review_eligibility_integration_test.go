@@ -17,7 +17,7 @@ func TestLemmaReviewScopeFollowsSelectionEligibility(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "review-eligibility", false)
+	owner, err := store.CreateUser(ctx, "review-eligibility")
 	require.NoError(t, err)
 
 	words := []string{"Haus", "ab", "Heim", "Rot"}

@@ -25,7 +25,7 @@ func TestDropStudyCutoverTablesKeepsReadingHistoryAndDecisions(t *testing.T) {
 	// Seed at the migration immediately before the drop so the rows can name
 	// the snapshot the drop removes.
 	moveApplicationMigrationsTo(t, databaseURL, 121)
-	owner, err := store.CreateUser(ctx, "drop-cutover-tables-owner", false)
+	owner, err := store.CreateUser(ctx, "drop-cutover-tables-owner")
 	require.NoError(t, err)
 	language := "it"
 	book, source, run, corpus := insertMigrationAnalysisFixture(t, ctx, pool, store, owner.ID, language, "drop-cutover")

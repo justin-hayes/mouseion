@@ -44,7 +44,7 @@ func TestDocumentDigestBackfillFillsOnlyCertainCatalogRevisions(t *testing.T) {
 		return migrateApplicationTo(url, documentDigestStructuralMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "document-digest-backfill", false)
+	owner, err := store.CreateUser(ctx, "document-digest-backfill")
 	require.NoError(t, err)
 
 	faust := testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt"))

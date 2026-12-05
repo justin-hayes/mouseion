@@ -23,9 +23,9 @@ func TestCalibreLibrariesStoreEnforcesUniqueUsernameOwnerScopeAndCascade(t *test
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 	hash := testutil.PasswordHash("password-123")
-	alice, err := store.CreateUserWithPassword(ctx, "alice", hash, false)
+	alice, err := store.CreateUserWithPassword(ctx, "alice", hash)
 	require.NoError(t, err)
-	bob, err := store.CreateUserWithPassword(ctx, "bob", hash, false)
+	bob, err := store.CreateUserWithPassword(ctx, "bob", hash)
 	require.NoError(t, err)
 
 	library, err := store.CreateCalibreLibrary(ctx, alice.ID, "Shelf", "shelf-k3f9", "keyhash")

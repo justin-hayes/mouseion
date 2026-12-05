@@ -19,7 +19,7 @@ func TestPutLemmaDecisionsValidatesAgainstTheCurrentAnalysis(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "review-decision-validation", false)
+	owner, err := store.CreateUser(ctx, "review-decision-validation")
 	require.NoError(t, err)
 
 	const (

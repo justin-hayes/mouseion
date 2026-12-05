@@ -145,7 +145,7 @@ type Querier interface {
 	// report's material_id is always the word's current material. No row means the
 	// shown sentence is not ready and current.
 	CreateStudyReport(ctx context.Context, arg CreateStudyReportParams) (StudyReport, error)
-	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
+	CreateUser(ctx context.Context, username string) (CreateUserRow, error)
 	CreateUserWithPassword(ctx context.Context, arg CreateUserWithPasswordParams) (CreateUserWithPasswordRow, error)
 	CuratedSentenceExists(ctx context.Context, arg CuratedSentenceExistsParams) (bool, error)
 	DeclineStudyBatchSlot(ctx context.Context, arg DeclineStudyBatchSlotParams) (int, error)

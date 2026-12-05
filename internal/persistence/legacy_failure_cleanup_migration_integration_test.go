@@ -21,7 +21,7 @@ func TestLegacyFailureCleanupDropsOldTablesAndErrorText(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "legacy-failure-cleanup", false)
+	owner, err := store.CreateUser(ctx, "legacy-failure-cleanup")
 	require.NoError(t, err)
 	_, err = store.PutSupportedLanguage(ctx, "de", "German")
 	require.NoError(t, err)

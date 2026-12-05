@@ -31,9 +31,9 @@ func TestConcordanceLookupMatchesTheOccurrenceView(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "concordance-equivalence", false)
+	owner, err := store.CreateUser(ctx, "concordance-equivalence")
 	require.NoError(t, err)
-	other, err := store.CreateUser(ctx, "concordance-equivalence-other", false)
+	other, err := store.CreateUser(ctx, "concordance-equivalence-other")
 	require.NoError(t, err)
 	library := scaleLibrary{books: 5, units: 3, sentencesPerUnit: 40}
 	books := seedScaleLibrary(t, ctx, store, owner.ID, library)

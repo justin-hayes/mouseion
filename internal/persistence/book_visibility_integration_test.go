@@ -21,7 +21,7 @@ func TestMyBooksCountsIncludeALegacyMemberWithoutADisposition(t *testing.T) {
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
 
-	owner, err := store.CreateUser(ctx, "unchosen-counts", false)
+	owner, err := store.CreateUser(ctx, "unchosen-counts")
 	require.NoError(t, err)
 	_, err = store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Unchosen member", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
@@ -51,7 +51,7 @@ func TestRetiredBookVisibilityRowsDoNotAffectMyBooks(t *testing.T) {
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
 
-	owner, err := store.CreateUser(ctx, "visibility-retired", false)
+	owner, err := store.CreateUser(ctx, "visibility-retired")
 	require.NoError(t, err)
 	bookID, err := store.ResolveOrCreateBookForAcquisition(ctx, owner.ID, "retired-hidden", "de", "Previously hidden")
 	require.NoError(t, err)

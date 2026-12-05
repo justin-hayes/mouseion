@@ -29,7 +29,7 @@ func newPushFailureFixture(t *testing.T, ctx context.Context) pushFailureFixture
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
-	owner, err := store.CreateUser(ctx, "push-failures", false)
+	owner, err := store.CreateUser(ctx, "push-failures")
 	require.NoError(t, err)
 	library, err := store.CreateCalibreLibrary(ctx, owner.ID, "Shelf", "shelf-k3f9", "keyhash")
 	require.NoError(t, err)

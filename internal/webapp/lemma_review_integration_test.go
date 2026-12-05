@@ -29,7 +29,7 @@ func TestLemmaCorrectionPersistsOnlyForExactOwnedOccurrence(t *testing.T) {
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 	owner := createAccount(t, ctx, store, "lemma-review-owner", "learner-password")
-	otherOwner, err := store.CreateUser(ctx, "lemma-review-other", false)
+	otherOwner, err := store.CreateUser(ctx, "lemma-review-other")
 	require.NoError(t, err)
 	book, source, corpus := seedMigrationAnalyzedBook(t, ctx, store, owner.ID, "lemma-review", "Lemma review", []domain.LemmaOccurrence{
 		{Language: "de", CanonicalLemma: "drach", UPOS: "NOUN", OccurrenceCount: 1},

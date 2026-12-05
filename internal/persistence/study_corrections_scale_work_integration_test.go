@@ -45,7 +45,7 @@ func TestStudyCorrectionWorkHoweverCommonTheWordIs(t *testing.T) {
 	}
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-correction-work", false)
+	owner, err := store.CreateUser(ctx, "study-correction-work")
 	require.NoError(t, err)
 	books := seedScaleLibrary(t, ctx, store, owner.ID, documentationScaleLibrary)
 	bookIndex := 5

@@ -22,7 +22,7 @@ func newBrokenIdiomStore(t *testing.T) (context.Context, *PostgresStore, string)
 	store, err := Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
-	owner, err := store.CreateUser(ctx, "idiom-failures-"+uuid.NewString(), false)
+	owner, err := store.CreateUser(ctx, "idiom-failures-"+uuid.NewString())
 	require.NoError(t, err)
 	return ctx, store, owner.ID
 }

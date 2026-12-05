@@ -63,7 +63,7 @@ func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	// Likewise the content revision's Document digest (migration 84).
 	_, err = pool.Exec(ctx, `ALTER TABLE source_content_revisions ADD COLUMN document_digest text`)
 	require.NoError(t, err)
-	owner, err := store.CreateUser(ctx, "reading-cutover-owner", false)
+	owner, err := store.CreateUser(ctx, "reading-cutover-owner")
 	require.NoError(t, err)
 	active, activeSource := createReadingFixture(t, ctx, store, owner.ID, "cutover-active")
 	makeAnalyzedToReadBook(t, ctx, store, active, activeSource)

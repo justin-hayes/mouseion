@@ -75,7 +75,7 @@ func newAcquisitionWorkerHarness(t *testing.T) *acquisitionWorkerHarness {
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "acquisition store", store.Close)
-	owner, err := store.CreateUser(ctx, "acquisition-worker-"+time.Now().Format("150405.000000000"), false)
+	owner, err := store.CreateUser(ctx, "acquisition-worker-"+time.Now().Format("150405.000000000"))
 	require.NoError(t, err)
 	bookID, err := store.ResolveOrCreateBookForAcquisition(ctx, owner.ID, "never-pushed-source", "de", "Never pushed")
 	require.NoError(t, err)
@@ -198,7 +198,7 @@ func TestSubmitEPUBAcquisitionKeepsOneLiveJobPerBook(t *testing.T) {
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "acquisition submission store", store.Close)
-	owner, err := store.CreateUser(ctx, "acquisition-submission", false)
+	owner, err := store.CreateUser(ctx, "acquisition-submission")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Submission Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,

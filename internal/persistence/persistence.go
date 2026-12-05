@@ -126,15 +126,15 @@ func missing(err error) error {
 	return err
 }
 
-func (s *PostgresStore) CreateUser(ctx context.Context, username string, admin bool) (u domain.User, err error) {
-	row, err := s.queries().CreateUser(ctx, sqlcgen.CreateUserParams{Username: username, IsAdmin: admin})
+func (s *PostgresStore) CreateUser(ctx context.Context, username string) (u domain.User, err error) {
+	row, err := s.queries().CreateUser(ctx, username)
 	if err == nil {
 		u = domain.User{ID: row.ID, Username: row.Username, CreatedAt: row.CreatedAt}
 	}
 	return
 }
-func (s *PostgresStore) CreateUserWithPassword(ctx context.Context, username, passwordHash string, admin bool) (u domain.User, err error) {
-	row, err := s.queries().CreateUserWithPassword(ctx, sqlcgen.CreateUserWithPasswordParams{Username: username, PasswordHash: textArg(passwordHash), IsAdmin: admin})
+func (s *PostgresStore) CreateUserWithPassword(ctx context.Context, username, passwordHash string) (u domain.User, err error) {
+	row, err := s.queries().CreateUserWithPassword(ctx, sqlcgen.CreateUserWithPasswordParams{Username: username, PasswordHash: textArg(passwordHash)})
 	if err == nil {
 		u = domain.User{ID: row.ID, Username: row.Username, CreatedAt: row.CreatedAt}
 	}

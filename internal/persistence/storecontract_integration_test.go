@@ -47,9 +47,9 @@ func newPostgresHarness(t *testing.T) storecontract.Harness {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
-	owner, err := store.CreateUser(ctx, "contract-owner", false)
+	owner, err := store.CreateUser(ctx, "contract-owner")
 	require.NoError(t, err)
-	other, err := store.CreateUser(ctx, "contract-other-owner", false)
+	other, err := store.CreateUser(ctx, "contract-other-owner")
 	require.NoError(t, err)
 	return &postgresHarness{ctx: ctx, store: store, owner: owner.ID, other: other.ID, wordBooks: map[string]bool{}}
 }

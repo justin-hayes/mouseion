@@ -27,7 +27,7 @@ func TestImportedMainTextFixtureAnalysisExcludesAncillaryText(t *testing.T) {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
-	owner, err := store.CreateUser(ctx, "main-text-e2e", false)
+	owner, err := store.CreateUser(ctx, "main-text-e2e")
 	require.NoError(t, err)
 
 	imported, err := epub.NewService(store).Import(ctx, owner.ID, "de", testutil.ZipDirectory(t, "../epub/testfixtures/epub3-main-text"))
@@ -126,7 +126,7 @@ func TestImportedGutenbergFixtureAnalysisExcludesDistributorText(t *testing.T) {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
-	owner, err := store.CreateUser(ctx, "gutenberg-e2e", false)
+	owner, err := store.CreateUser(ctx, "gutenberg-e2e")
 	require.NoError(t, err)
 
 	imported, err := epub.NewService(store).Import(ctx, owner.ID, "de", testutil.ZipDirectory(t, "../epub/testfixtures/epub3-gutenberg"))

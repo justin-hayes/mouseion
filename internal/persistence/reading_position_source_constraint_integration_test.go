@@ -20,7 +20,7 @@ func TestThePositionReportSchemaAllowsOnlyDeviceSources(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "position-source-owner", false)
+	owner, err := store.CreateUser(ctx, "position-source-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Narrowed Position", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)

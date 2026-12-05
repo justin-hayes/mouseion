@@ -31,7 +31,7 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 		return migrateApplicationBefore(url, catalogEntryCoverSelectionMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "cover-selection-drop-owner", false)
+	owner, err := store.CreateUser(ctx, "cover-selection-drop-owner")
 	require.NoError(t, err)
 
 	exec := func(query string, args ...any) {
@@ -233,7 +233,7 @@ func TestCatalogEntryCoverSelectionRetirementRefusesAnUncopiedCover(t *testing.T
 		return migrateApplicationBefore(url, catalogEntryCoverSelectionMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "cover-selection-guard-owner", false)
+	owner, err := store.CreateUser(ctx, "cover-selection-guard-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Uncopied cover", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,

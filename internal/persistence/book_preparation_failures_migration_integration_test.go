@@ -86,7 +86,7 @@ func newBookPreparationFailureFixture(t *testing.T, migrateDB func(string) error
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, migrateDB)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "preparation-failure-owner", false)
+	owner, err := store.CreateUser(ctx, "preparation-failure-owner")
 	require.NoError(t, err)
 	require.NoError(t, store.ReconcileClassicalManifest(ctx, classicalAddDefinitions()))
 	report, err := store.AddClassicalReadingUnits(ctx, owner.ID, []string{"work-1"})

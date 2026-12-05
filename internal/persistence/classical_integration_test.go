@@ -78,7 +78,7 @@ func TestRegisterReadingUnitBookPersistsDefinition(t *testing.T) {
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "classical-owner", false)
+	owner, err := store.CreateUser(ctx, "classical-owner")
 	require.NoError(t, err)
 
 	registration, err := store.RegisterReadingUnitBook(ctx, owner.ID, classicalDefinition())
