@@ -882,7 +882,11 @@ followed by a chevron, has the accessible name “Account: <username>” and a 4
 target. Its panel holds, in order: the learner's username and, when a study
 language is active, “Studying <language>”; **Devices & sync** (`/devices`);
 **Activity** (`/activity`); **Reported words** (the active language's
-`/{language}/study/reports`, absent without a study language); then **Log out**,
+`/{language}/study/reports`, absent without a study language); then an
+**Appearance** group under a divider, a three-way segmented control of
+**System**, **Light** and **Dark** (each a submit button in a CSRF `POST
+/appearance` form, the current one `aria-pressed="true"`, 44px targets); then
+**Log out**,
 a red text button in its own CSRF `POST /logout` form. Every item is a plain
 link or button with a decorative inline icon (`aria-hidden`, `currentColor`).
 Without JavaScript the disclosure opens and closes with Enter, Space or a
