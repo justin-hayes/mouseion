@@ -184,7 +184,7 @@ type studyReviewContextSentence struct {
 	current            domain.StudyOccurrenceRef
 	currentSentence    string
 	// currentBookStartOffset is where the current token sits in its Book's
-	// reading order, so the card can keep the context out of an unread part.
+	// reading order, so the card can keep the context inside Read text.
 	currentBookStartOffset int64
 }
 

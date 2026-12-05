@@ -106,7 +106,7 @@ type StudyReadBook struct {
 	Sentences []StudyReadSentence
 	// SentenceCount is how many sentences the Book's current analysis holds
 	// in all. When every one of them is Read text, the rule covers the whole
-	// Book. Zero means the given Sentences are the whole Book.
+	// Book. Zero is unknown: no whole-Book shortcut is taken.
 	SentenceCount int
 }
 
@@ -153,11 +153,7 @@ func readTextRanges(book StudyReadBook) []StudyReadRange {
 			})
 		}
 	}
-	sentenceCount := book.SentenceCount
-	if sentenceCount == 0 {
-		sentenceCount = len(book.Sentences)
-	}
-	if sentenceCount > 0 && covered == sentenceCount {
+	if book.SentenceCount > 0 && covered == book.SentenceCount {
 		// Every sentence of the Book is Read text, so no quotable text lies
 		// outside it. The whole-Book range lets a reader skip the offset check.
 		return []StudyReadRange{{Start: 0, End: StudyReadToEnd}}

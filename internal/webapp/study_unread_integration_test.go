@@ -96,10 +96,10 @@ UPDATE reading_position_anchors a
 	}
 }
 
-// A word is introduced from the read part of a Started Book, never from its
-// unread part. A word whose only passing sentences are unread waits, and is
-// prepared once the Reading position moves past a passing sentence (spec #3261).
-func TestStudyNeverIntroducesAWordFromTheUnreadPartOfAStartedBook(t *testing.T) {
+// A word is introduced from Read text, never from outside it. A word whose only
+// passing sentences are outside Read text waits, and is prepared once a counting
+// span covers a passing sentence (spec #3261, #3349).
+func TestStudyNeverIntroducesAWordFromOutsideReadText(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	reading := s.seedBook("reading",
@@ -136,9 +136,9 @@ func TestStudyNeverIntroducesAWordFromTheUnreadPartOfAStartedBook(t *testing.T) 
 	assert.Contains(t, page.Body.String(), "being prepared", "a waiting word is being prepared, not skipped")
 }
 
-// A waiting word is not queued again while the language's unread parts and
-// current analyses are unchanged; moving the Reading position past a passing
-// sentence queues it exactly once more (spec #3261, issue #3314).
+// A waiting word is not queued again while the language's Read text and current
+// analyses are unchanged; a counting span over a passing sentence queues it
+// exactly once more (spec #3261, issue #3314, #3349).
 func TestStudyDoesNotRetryAWaitingWordWhileTheReadingEvidenceIsUnchanged(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -220,8 +220,8 @@ func TestStudyPreparesNewWordsWhileTheHeadOfTheStreamWaits(t *testing.T) {
 	for i := range 5 {
 		read = append(read, testutil.CorpusWord{Lemma: fmt.Sprintf("gelesen%02d", i), UPOS: "NOUN", Occurrences: 1})
 	}
-	// The unread part holds a whole window of words, each upcoming twice in the
-	// Current reading, so they lead the stream and all of them wait.
+	// The text outside Read text holds a whole window of words, each upcoming
+	// twice in the Current reading, so they lead the stream and all of them wait.
 	waiting := make([]testutil.CorpusWord, 0, domain.StudyPreparationWindow)
 	for i := range domain.StudyPreparationWindow {
 		waiting = append(waiting, testutil.CorpusWord{

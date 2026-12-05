@@ -1283,8 +1283,8 @@ type Querier interface {
 	// material unpreparable.
 	SetStudyMaterialEvidence(ctx context.Context, arg SetStudyMaterialEvidenceParams) (int64, error)
 	// Records the reading evidence an attempt was made against when its only
-	// passing sentences lay in a Started Book's unread part, so planning skips the
-	// waiting item while that evidence is unchanged (spec #3261, issue #3314).
+	// passing sentences lay outside Read text, so planning skips the waiting item
+	// while that evidence is unchanged (spec #3261, issue #3314, #3349).
 	SetStudyMaterialReadingEvidence(ctx context.Context, arg SetStudyMaterialReadingEvidenceParams) (int64, error)
 	SetStudyProgressWithdrawn(ctx context.Context, arg SetStudyProgressWithdrawnParams) (int64, error)
 	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) (int64, error)

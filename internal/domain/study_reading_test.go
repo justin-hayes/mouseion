@@ -469,6 +469,17 @@ func TestStudyReadTextOfDoesNotShrinkWhenTheLearnerGoesBack(t *testing.T) {
 		"span order does not matter, and going back does not make a later read sentence unread")
 }
 
+func TestStudyReadTextOfTakesNoWholeBookShortcutWithoutASentenceCount(t *testing.T) {
+	readText := StudyReadTextOf([]StudyReadBook{{
+		BookID:    "book",
+		Spans:     []EncounterSpan{readSpan(30, EncounterPiece{Unit: "u1", Start: 0, End: 10})},
+		Sentences: []StudyReadSentence{sentence("u1", 0, 10, 0)},
+	}})
+
+	assert.Equal(t, []StudyReadRange{{Start: 0, End: 10}}, readText[0].Ranges,
+		"an unknown sentence count never marks the whole Book read")
+}
+
 func TestStudyReadTextOfGivesABookWithNoSpansNoReadText(t *testing.T) {
 	readText := StudyReadTextOf([]StudyReadBook{{
 		BookID:    "book",
@@ -482,9 +493,10 @@ func TestStudyReadTextOfGivesABookWithNoSpansNoReadText(t *testing.T) {
 func TestStudyReadTextOfDecidesEveryBookItIsGiven(t *testing.T) {
 	readText := StudyReadTextOf([]StudyReadBook{
 		{
-			BookID:    "read",
-			Spans:     []EncounterSpan{readSpan(30, EncounterPiece{Unit: "u1", Start: 0, End: 10})},
-			Sentences: []StudyReadSentence{sentence("u1", 0, 10, 0)},
+			BookID:        "read",
+			Spans:         []EncounterSpan{readSpan(30, EncounterPiece{Unit: "u1", Start: 0, End: 10})},
+			Sentences:     []StudyReadSentence{sentence("u1", 0, 10, 0)},
+			SentenceCount: 1,
 		},
 		{BookID: "unread"},
 	})
