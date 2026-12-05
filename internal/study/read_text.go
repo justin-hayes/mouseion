@@ -66,11 +66,7 @@ func readReadingEvidence(ctx context.Context, store readingEvidenceReader, owner
 
 // inReadText reports whether an offset in a Book lies in the Book's Read text,
 // where Study material may quote it. It applies the one Read text rule the web
-// app and planning use (domain.InStudyReadText). A nil Read text is no
-// restriction: Fluency stays outside the no-spoiler rule (ADR 0156).
+// app and planning use (domain.InStudyReadText).
 func (r readText) inReadText(bookID string, offset int64) bool {
-	if r == nil {
-		return true
-	}
 	return domain.InStudyReadText(r, bookID, offset)
 }

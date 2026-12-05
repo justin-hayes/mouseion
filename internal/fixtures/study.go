@@ -87,22 +87,20 @@ func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.Stu
 }
 
 // StudyReadText is the whole of every Book in the language in the fixture
-// store: its canned Reading state carries no Device position or anchors, so
-// every Book is readable in full (spec #3349).
+// store. Its canned Reading state carries no Device position or anchors, so
+// every Book reaches the rule in a non-Started bucket and is readable in full
+// (spec #3349).
 func (s *Store) StudyReadText(_ context.Context, owner, language string) ([]domain.StudyBookReadText, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var readText []domain.StudyBookReadText
+	var books []domain.StudyReadBook
 	for _, book := range s.books {
 		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" || !s.fixtureBookActiveLocked(owner, book.BookID) {
 			continue
 		}
-		readText = append(readText, domain.StudyBookReadText{
-			BookID: book.BookID,
-			Ranges: []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}},
-		})
+		books = append(books, domain.StudyReadBook{BookID: book.BookID, Bucket: domain.ReadingBucketToRead})
 	}
-	return readText, nil
+	return domain.StudyReadTextOf(books), nil
 }
 
 // ListStudyCandidatesAmong is ListStudyCandidates for the given identities only.

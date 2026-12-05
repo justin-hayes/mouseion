@@ -155,10 +155,10 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 		return err
 	}
 	if outcome == sentenceAwaitingRead {
-		// Every passing sentence lies outside Read text: the
-		// word waits for the Reading position to move, and is not recorded
-		// unpreparable (spec #3261). The reading evidence the search used is
-		// recorded, so later plans skip it until that evidence changes (#3314).
+		// Every passing sentence lies outside Read text: the word waits for the
+		// reading evidence to change, and is not recorded unpreparable (spec
+		// #3261, #3349). The evidence the search used is recorded, so later
+		// plans skip it until it changes (#3314).
 		return w.recordReadingEvidence(ctx, owner, material, reading)
 	}
 	if outcome == sentenceUnavailable {
@@ -738,7 +738,7 @@ func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, i
 		switch scored {
 		case scoredAccepted:
 			choices = append(choices, choice)
-		case scoredUnread:
+		case scoredOutsideRead:
 			skippedOutsideRead++
 		case scoredSkipped:
 		}
@@ -755,8 +755,8 @@ const (
 	// scoredSkipped is an occurrence that is not this word's, or whose sentence
 	// the gate rejects.
 	scoredSkipped
-	// scoredUnread is a gate-passing occurrence outside Read text.
-	scoredUnread
+	// scoredOutsideRead is a gate-passing occurrence outside Read text.
+	scoredOutsideRead
 )
 
 // scoreOccurrence applies the full-identity check, the named-entity veto, the
@@ -770,7 +770,7 @@ func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence 
 		return sentenceChoice{}, scoredSkipped, nil
 	}
 	if !read.inReadText(occurrence.BookID, occurrence.BookStartOffset) {
-		return sentenceChoice{}, scoredUnread, nil
+		return sentenceChoice{}, scoredOutsideRead, nil
 	}
 	inIdiom, err := reader.inCandidate(ctx, effectiveOrRaw(effective, sentence.Tokens), occurrence.TokenOrdinal)
 	if err != nil {

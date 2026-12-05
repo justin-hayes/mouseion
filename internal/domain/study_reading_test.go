@@ -421,7 +421,7 @@ func TestInStudyReadTextIsHalfOpenAndBookAbsolute(t *testing.T) {
 	assert.False(t, InStudyReadText(readText, "started", 100), "the end offset is not read")
 	assert.False(t, InStudyReadText(readText, "started", 101), "later text is not read")
 	assert.False(t, InStudyReadText(readText, "unstarted", 0), "a Book with no ranges has no Read text")
-	assert.False(t, InStudyReadText(readText, "missing", 0), "a Book absent from the read text is not read")
+	assert.True(t, InStudyReadText(readText, "missing", 0), "a Book the store cannot place is unrestricted")
 }
 
 func TestInStudyReadTextCoversAWholeBook(t *testing.T) {
@@ -429,9 +429,9 @@ func TestInStudyReadTextCoversAWholeBook(t *testing.T) {
 
 	assert.True(t, InStudyReadText(readText, "read", 0))
 	assert.True(t, InStudyReadText(readText, "read", 1_000_000))
-	assert.True(t, StudyReadTextCoversBook(readText, "read"), "a whole-Book range covers every offset")
-	assert.False(t, StudyReadTextCoversBook(readText, "missing"), "a Book absent from the Read text covers nothing")
-	assert.False(t, StudyReadTextCoversBook(
+	assert.False(t, StudyReadTextRestrictsBook(readText, "read"), "a whole Book restricts nothing")
+	assert.False(t, StudyReadTextRestrictsBook(readText, "missing"), "a Book absent from the Read text restricts nothing")
+	assert.True(t, StudyReadTextRestrictsBook(
 		[]StudyBookReadText{{BookID: "part", Ranges: []StudyReadRange{{Start: 0, End: 100}}}}, "part"))
 }
 

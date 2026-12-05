@@ -368,7 +368,7 @@ func seedCandidate(item domain.FluencyContext, word domain.StudyProgress, assess
 // sentence the context names, the same bound #3287 applies to Corpus
 // candidates.
 func (w *ReviewContextWorker) seedInReadText(ctx context.Context, owner string, seed domain.FluencyContext, read readText) (bool, error) {
-	if read == nil || domain.StudyReadTextCoversBook(read, seed.BookID) {
+	if !domain.StudyReadTextRestrictsBook(read, seed.BookID) {
 		return true, nil
 	}
 	sentences, err := w.Store.ListCorpusSentences(ctx, owner, seed.CorpusID, []int64{seed.SentenceOrdinal})

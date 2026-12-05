@@ -637,10 +637,9 @@ func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
 
-	require.Len(t, signals.ReadText, 3, "every Book in the language contributes Read text")
-	for _, bookID := range []string{started.book.ID, unready.book.ID, unanalysed.ID} {
-		assert.Empty(t, readTextOf(signals, bookID), "a Started Book with no placed anchor has no Read text")
-	}
+	require.Len(t, signals.ReadText, 1, "only the analysed, ready Started Book contributes Read text")
+	assert.Equal(t, started.book.ID, signals.ReadText[0].BookID)
+	assert.Empty(t, signals.ReadText[0].Ranges, "a Started Book with no placed anchor has no Read text")
 	assert.Empty(t, signals.UpcomingOther, "a Started Book without a current analysis or ready counts contributes no other-Book counts")
 	assert.Equal(t, started.book.ID, signals.CurrentBookID)
 	assert.Equal(t, 1, signals.UpcomingCurrent[started.word("haus")])

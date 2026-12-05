@@ -177,32 +177,42 @@ func (s *PostgresStore) StudyReadText(ctx context.Context, owner, language strin
 // reading-order start from an already-read projection. The start is the same one
 // upcoming text uses.
 func (s *PostgresStore) studyReadText(ctx context.Context, owner, language string, projection domain.ReadingProjection) ([]domain.StudyBookReadText, map[string]studyUpcomingStart, error) {
-	var books []domain.StudyReadBook
+	var inLanguage []domain.BookReadingBucket
 	var started []studyStartedBook
 	for _, book := range projection.Books {
 		if book.Language != language {
 			continue
 		}
-		books = append(books, domain.StudyReadBook{BookID: book.BookID, Bucket: book.Bucket})
+		inLanguage = append(inLanguage, book)
 		if book.Bucket == domain.ReadingBucketStarted {
 			started = append(started, studyStartedBook{BookID: book.BookID, LastRead: book.LastRead})
 		}
 	}
-	if len(books) == 0 {
+	if len(inLanguage) == 0 {
 		return nil, nil, nil
 	}
 	starts, err := s.studyReadingStarts(ctx, owner, language, started)
 	if err != nil {
 		return nil, nil, err
 	}
-	for i := range books {
-		if books[i].Bucket != domain.ReadingBucketStarted {
-			continue
-		}
-		if start, ok := starts[books[i].BookID]; ok {
+	books := make([]domain.StudyReadBook, 0, len(inLanguage))
+	for _, book := range inLanguage {
+		input := domain.StudyReadBook{BookID: book.BookID, Bucket: book.Bucket}
+		if book.Bucket == domain.ReadingBucketStarted {
+			start, placed := starts[book.BookID]
+			if !placed {
+				// A Started Book without a readable current analysis has no
+				// quotable text; the rule does not list it, so it stays
+				// unrestricted as before #3351.
+				continue
+			}
 			position := start.Offset
-			books[i].ReadingPosition = &position
+			input.ReadingPosition = &position
 		}
+		books = append(books, input)
+	}
+	if len(books) == 0 {
+		return nil, starts, nil
 	}
 	return domain.StudyReadTextOf(books), starts, nil
 }

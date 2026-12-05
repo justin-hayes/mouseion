@@ -348,7 +348,7 @@ func TestWorkRecordsASentenceQualityOmissionWithoutCallingTheProvider(t *testing
 // A word is never introduced from outside Read text, even when that sentence
 // ranks best; the search reads on to a sentence in Read text in another Book
 // (spec #3261, #3349).
-func TestWorkNeverIntroducesAWordFromAnUnreadPart(t *testing.T) {
+func TestWorkNeverIntroducesAWordFromOutsideReadText(t *testing.T) {
 	store := &fakeStore{
 		readText: []domain.StudyBookReadText{readUntil(readingBook, 100), wholeBook(otherBook)},
 		occurrences: []domain.ConcordanceResultOccurrence{
@@ -367,7 +367,7 @@ func TestWorkNeverIntroducesAWordFromAnUnreadPart(t *testing.T) {
 
 // A Started Book with no placed anchor has no Read text, so it contributes no
 // introducing sentence (spec #3261, #3349).
-func TestWorkTreatsAStartedBookWithNoAnchorAsUnreadInFull(t *testing.T) {
+func TestWorkTreatsAStartedBookWithNoAnchorAsHavingNoReadText(t *testing.T) {
 	store := &fakeStore{
 		readText:    []domain.StudyBookReadText{{BookID: readingBook}},
 		occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, goodText, 0)},
@@ -382,7 +382,7 @@ func TestWorkTreatsAStartedBookWithNoAnchorAsUnreadInFull(t *testing.T) {
 // A word whose only passing sentences lie outside Read text waits and records
 // the reading evidence it was tried against, so a later plan tries it again
 // only when that evidence changes (spec #3261, issue #3314).
-func TestWorkLeavesAWordWaitingWhenOnlyUnreadSentencesPass(t *testing.T) {
+func TestWorkLeavesAWordWaitingWhenOnlySentencesOutsideReadTextPass(t *testing.T) {
 	store := &fakeStore{
 		readText:    []domain.StudyBookReadText{readUntil(readingBook, 100)},
 		occurrences: []domain.ConcordanceResultOccurrence{occurrence(readingBook, goodText, 2)},
