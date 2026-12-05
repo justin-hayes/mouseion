@@ -36,6 +36,7 @@ type MaterialStore interface { //nolint:interfacebloat // one seam over the read
 	// again when the pin changes and not before.
 	RecordStudyMaterialNoDictionaryEntry(ctx context.Context, owner, id, pin string) error
 	seenEvidenceStore
+	readingEvidenceStore
 	// ListRetiredStudyOccurrencesOfWord names the occurrences the learner
 	// reported as an unsuitable context for the word (ADR 0135 §3). They are
 	// never chosen again, whatever Analysis run they are now in.
@@ -73,6 +74,14 @@ type tierBookReader interface {
 type seenEvidenceStore interface {
 	ListStudyOccurrences(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
 	SetStudyMaterialEvidence(ctx context.Context, owner, id, evidence string) error
+}
+
+// readingEvidenceStore records the reading evidence an attempt was made against
+// when an item waits for a Started Book's unread part, so planning skips it
+// while the evidence is unchanged (spec #3261, issue #3314).
+type readingEvidenceStore interface {
+	StudyCurrentAnalyses(ctx context.Context, owner, language string) ([]domain.StudyAnalysisRef, error)
+	SetStudyMaterialReadingEvidence(ctx context.Context, owner, id, evidence string) error
 }
 
 // idiomSentenceStore finds an Idiom's candidate sentences.
@@ -141,15 +150,16 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 	if policy := cardpolicy.For(material.Language); policy.SourceEvidence {
 		return w.workSourceEvidence(ctx, owner, material, policy)
 	}
-	evidence, seen, outcome, err := w.sentenceFor(ctx, owner, material)
+	evidence, seen, outcome, reading, err := w.sentenceFor(ctx, owner, material)
 	if err != nil {
 		return err
 	}
 	if outcome == sentenceAwaitingRead {
 		// Every passing sentence lies in the unread part of a Started Book: the
 		// word waits for the Reading position to move, and is not recorded
-		// unpreparable (spec #3261).
-		return nil
+		// unpreparable (spec #3261). The reading evidence the search used is
+		// recorded, so later plans skip it until that evidence changes (#3314).
+		return w.recordReadingEvidence(ctx, owner, material, reading)
 	}
 	if outcome == sentenceUnavailable {
 		return w.unpreparableFor(ctx, owner, material, seen, domain.StudyOmissionSentenceQuality, "")
@@ -180,20 +190,26 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 // sentenceFor finds the sentence a word's material is prepared from: the
 // Representative sentence for ordinary material, or the occurrence a refresh
 // was pinned to for a refresh (ADR 0154). seen is that occurrence when the
-// refresh was found, for the failure fingerprint.
-func (w *MaterialWorker) sentenceFor(ctx context.Context, owner string, material domain.StudyMaterial) (sentenceChoice, domain.ConcordanceResultOccurrence, sentenceOutcome, error) {
+// refresh was found, for the failure fingerprint. reading is the evidence the
+// search decided against, so a waiting item records exactly that, never a state
+// read after the fact. A refresh keeps its pinned occurrence and needs none.
+func (w *MaterialWorker) sentenceFor(ctx context.Context, owner string, material domain.StudyMaterial) (sentenceChoice, domain.ConcordanceResultOccurrence, sentenceOutcome, readingEvidence, error) {
 	if material.IsRefresh() {
 		choice, seen, found, err := w.pinnedSentence(ctx, owner, material)
 		if err != nil {
-			return sentenceChoice{}, seen, sentenceUnavailable, err
+			return sentenceChoice{}, seen, sentenceUnavailable, readingEvidence{}, err
 		}
 		if found {
-			return choice, seen, sentenceFound, nil
+			return choice, seen, sentenceFound, readingEvidence{}, nil
 		}
-		return sentenceChoice{}, seen, sentenceUnavailable, nil
+		return sentenceChoice{}, seen, sentenceUnavailable, readingEvidence{}, nil
 	}
-	choice, outcome, err := w.representativeSentence(ctx, owner, material.StudyItem)
-	return choice, domain.ConcordanceResultOccurrence{}, outcome, err
+	reading, err := readReadingEvidence(ctx, w.Store, owner, material.Language)
+	if err != nil {
+		return sentenceChoice{}, domain.ConcordanceResultOccurrence{}, sentenceUnavailable, readingEvidence{}, err
+	}
+	choice, outcome, err := w.representativeSentence(ctx, owner, material.StudyItem, reading.unread)
+	return choice, domain.ConcordanceResultOccurrence{}, outcome, reading, err
 }
 
 // sentenceOutcome is what searching for a new word's sentence found, which tells
@@ -296,6 +312,17 @@ func (w *MaterialWorker) unpreparableNoDictionaryEntry(ctx context.Context, owne
 	return w.Store.RecordStudyMaterialNoDictionaryEntry(ctx, owner, id, pin)
 }
 
+// recordReadingEvidence remembers the reading evidence a waiting item was tried
+// against: the language's unread-part starts and current analyses at the moment
+// the search decided. Planning skips the item while that evidence is unchanged
+// (spec #3261, issue #3314).
+func (w *MaterialWorker) recordReadingEvidence(ctx context.Context, owner string, material domain.StudyMaterial, evidence readingEvidence) error {
+	if err := w.Store.SetStudyMaterialReadingEvidence(ctx, owner, material.ID, evidence.fingerprint()); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
 func (w *MaterialWorker) recordSeenEvidence(ctx context.Context, owner, id string, identity domain.StudyItem) error {
 	var seen []domain.StudyOccurrenceRef
 	var err error
@@ -347,11 +374,7 @@ type sentenceChoice struct {
 // eligible read sentence later in the concordance is still found (spec #3261).
 // sentenceUnavailable is reported only when every occurrence fails the gate;
 // sentenceAwaitingRead when every passing sentence is unread.
-func (w *MaterialWorker) representativeSentence(ctx context.Context, owner string, identity domain.StudyItem) (sentenceChoice, sentenceOutcome, error) {
-	unread, err := readUnreadParts(ctx, w.Store, owner, identity.Language)
-	if err != nil {
-		return sentenceChoice{}, sentenceUnavailable, err
-	}
+func (w *MaterialWorker) representativeSentence(ctx context.Context, owner string, identity domain.StudyItem, unread unreadParts) (sentenceChoice, sentenceOutcome, error) {
 	priority, err := w.Store.StudyTierBook(ctx, owner, identity)
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err

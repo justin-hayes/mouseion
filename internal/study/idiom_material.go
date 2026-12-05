@@ -91,11 +91,11 @@ func (w *MaterialWorker) workIdiom(ctx context.Context, owner string, material d
 	if err != nil {
 		return err
 	}
-	unread, err := readUnreadParts(ctx, w.Store, owner, material.Language)
+	reading, err := readReadingEvidence(ctx, w.Store, owner, material.Language)
 	if err != nil {
 		return err
 	}
-	choices, unreadOnly, err := idiomChoicesOf(ctx, w.Store, owner, reader, entry, retired, unread, nil)
+	choices, unreadOnly, err := idiomChoicesOf(ctx, w.Store, owner, reader, entry, retired, reading.unread, nil)
 	if err != nil {
 		return err
 	}
@@ -103,8 +103,9 @@ func (w *MaterialWorker) workIdiom(ctx context.Context, owner string, material d
 		if unreadOnly > 0 {
 			// Every usable sentence is in the unread part of a Started Book: the
 			// Idiom waits for the Reading position to move, and is not recorded
-			// unpreparable (spec #3261).
-			return nil
+			// unpreparable (spec #3261). The reading evidence the search used is
+			// recorded, so later plans skip it until it changes (#3314).
+			return w.recordReadingEvidence(ctx, owner, material, reading)
 		}
 		return w.unpreparable(ctx, owner, material.ID, material.StudyItem, domain.StudyOmissionSentenceQuality)
 	}

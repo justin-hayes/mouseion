@@ -37,8 +37,10 @@ type fakeStore struct {
 	// occurrencesErr fails listing the occurrences an attempt saw.
 	occurrencesErr error
 	evidence       string
-	pagesRead      int
-	tokens         map[int64][]analyzer.Token
+	// readingEvidence is the reading evidence recorded on a waiting item.
+	readingEvidence string
+	pagesRead       int
+	tokens          map[int64][]analyzer.Token
 	// multiwords are the Multiword tokens of each sentence.
 	multiwords map[int64][]analyzer.MultiwordToken
 	// entities are the Named entities of each sentence.
@@ -60,12 +62,22 @@ type fakeStore struct {
 	pinnedErr error
 	// unread are the Started Books' unread-part starts.
 	unread []domain.StudyUnreadPart
+	// analyses are the language's current analyses, the other half of a waiting
+	// item's reading evidence.
+	analyses []domain.StudyAnalysisRef
+	// unreadErr and analysesErr fail reading the waiting item's evidence, and
+	// readingEvidenceErr fails recording it.
+	unreadErr, analysesErr, readingEvidenceErr error
 	// metExtra are met occurrence keys no current-analysis occurrence matches.
 	metExtra []domain.EncounterOccurrenceKey
 }
 
 func (s *fakeStore) StudyUnreadParts(context.Context, string, string) ([]domain.StudyUnreadPart, error) {
-	return s.unread, nil
+	return s.unread, s.unreadErr
+}
+
+func (s *fakeStore) StudyCurrentAnalyses(context.Context, string, string) ([]domain.StudyAnalysisRef, error) {
+	return s.analyses, s.analysesErr
 }
 
 func (s *fakeStore) GetStudyPinnedOccurrence(context.Context, string, string, domain.StudyOccurrenceRef) (domain.ConcordanceResultOccurrence, error) {
@@ -172,6 +184,14 @@ func (s *fakeStore) ListStudyOccurrences(context.Context, string, domain.StudyIt
 
 func (s *fakeStore) SetStudyMaterialEvidence(_ context.Context, _, _, evidence string) error {
 	s.evidence = evidence
+	return nil
+}
+
+func (s *fakeStore) SetStudyMaterialReadingEvidence(_ context.Context, _, _, evidence string) error {
+	if s.readingEvidenceErr != nil {
+		return s.readingEvidenceErr
+	}
+	s.readingEvidence = evidence
 	return nil
 }
 
@@ -315,8 +335,9 @@ func TestWorkTreatsAStartedBookWithNoAnchorAsUnreadInFull(t *testing.T) {
 	assert.Empty(t, enricher.requests)
 }
 
-// A word whose only passing sentences lie in an unread part waits: nothing is
-// recorded against it, so a later plan tries it again (spec #3261).
+// A word whose only passing sentences lie in an unread part waits and records
+// the reading evidence it was tried against, so a later plan tries it again
+// only when that evidence changes (spec #3261, issue #3314).
 func TestWorkLeavesAWordWaitingWhenOnlyUnreadSentencesPass(t *testing.T) {
 	store := &fakeStore{
 		unread:      []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 100}},
@@ -324,10 +345,17 @@ func TestWorkLeavesAWordWaitingWhenOnlyUnreadSentencesPass(t *testing.T) {
 	}
 	enricher := &fakeEnricher{meaning: resolved()}
 	require.NoError(t, work(newWorker(store, enricher)))
-	assert.Nil(t, store.ready)
-	assert.Empty(t, store.unpreparable, "the word is not recorded unpreparable")
-	assert.Empty(t, store.evidence, "nothing is recorded against it")
-	assert.Empty(t, enricher.requests, "no provider is asked")
+	t.Run("the word is ready for neither a card nor an omission", func(t *testing.T) {
+		require.Nil(t, store.ready)
+		require.Empty(t, store.unpreparable, "the word is not recorded unpreparable")
+		require.Empty(t, store.evidence, "no occurrence evidence is recorded")
+	})
+	t.Run("the reading evidence the attempt was made against is recorded", func(t *testing.T) {
+		require.Equal(t, domain.StudyReadingEvidenceFingerprint(store.unread, nil), store.readingEvidence)
+	})
+	t.Run("no provider is asked", func(t *testing.T) {
+		require.Empty(t, enricher.requests)
+	})
 }
 
 // The tier Book's preference holds only over its already-read part.
@@ -495,4 +523,45 @@ func TestWorkKeepsASentenceRetiredInTheRunAnAnalysisUpdateCarriedItTo(t *testing
 	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
 	require.NotNil(t, store.ready)
 	assert.EqualValues(t, 4, store.ready.SentenceOrdinal)
+}
+
+func TestReadReadingEvidenceReportsStoreErrors(t *testing.T) {
+	t.Parallel()
+	t.Run("the unread parts fail", func(t *testing.T) {
+		t.Parallel()
+		store := &fakeStore{unreadErr: errors.New("unread unavailable")}
+		_, err := readReadingEvidence(context.Background(), store, "owner", "de")
+		require.EqualError(t, err, "unread unavailable")
+	})
+	t.Run("the current analyses fail", func(t *testing.T) {
+		t.Parallel()
+		store := &fakeStore{analysesErr: errors.New("analyses unavailable")}
+		_, err := readReadingEvidence(context.Background(), store, "owner", "de")
+		require.EqualError(t, err, "analyses unavailable")
+	})
+}
+
+func TestSentenceForReportsAReadingEvidenceError(t *testing.T) {
+	t.Parallel()
+	worker := &MaterialWorker{Store: &fakeStore{unreadErr: errors.New("unread unavailable")}}
+	_, _, _, _, err := worker.sentenceFor(context.Background(), "owner", domain.StudyMaterial{
+		StudyItem: domain.WordItem("de", "haus", "NOUN", ""), State: domain.StudyMaterialPending,
+	})
+	require.EqualError(t, err, "unread unavailable")
+}
+
+func TestSentenceForReportsAPinnedOccurrenceError(t *testing.T) {
+	t.Parallel()
+	worker := &MaterialWorker{Store: &fakeStore{pinnedErr: errors.New("pinned unavailable")}}
+	_, _, _, _, err := worker.sentenceFor(context.Background(), "owner", domain.StudyMaterial{
+		ID: "refresh", RefreshOfID: "material", StudyItem: domain.WordItem("de", "haus", "NOUN", ""), State: domain.StudyMaterialPending,
+	})
+	require.EqualError(t, err, "pinned unavailable")
+}
+
+func TestRecordReadingEvidenceReportsAStoreError(t *testing.T) {
+	t.Parallel()
+	worker := &MaterialWorker{Store: &fakeStore{readingEvidenceErr: errors.New("write unavailable")}}
+	err := worker.recordReadingEvidence(context.Background(), "owner", domain.StudyMaterial{ID: "m1"}, readingEvidence{})
+	require.EqualError(t, err, "write unavailable")
 }

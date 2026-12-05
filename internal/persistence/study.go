@@ -122,7 +122,7 @@ func (s *PostgresStore) ListCurrentStudyMaterial(ctx context.Context, owner, lan
 		if err != nil {
 			return nil, err
 		}
-		item.EvidenceFingerprint, item.OmissionDictionaryPin = row.EvidenceFingerprint, row.OmissionDictionaryPin
+		item.EvidenceFingerprint, item.ReadingEvidenceFingerprint, item.OmissionDictionaryPin = row.EvidenceFingerprint, row.ReadingEvidenceFingerprint, row.OmissionDictionaryPin
 		item.Cited = domain.StudyCitations{SenseIDs: row.CitedSenseIds, EntryIDs: row.CitedEntryIds, DictionaryPin: row.DictionaryPin}
 		item.Passage = domain.StudyPassage{Text: row.PassageContext, Citation: row.PassageCitation, TranslationPin: row.PassageTranslationPin}
 		item.MatchedTokenOrdinals = matchedTokenOrdinals(row.MatchedTokenOrdinals)
@@ -152,7 +152,7 @@ func (s *PostgresStore) GetStudyMaterial(ctx context.Context, owner, id string) 
 	if err != nil {
 		return domain.StudyMaterial{}, err
 	}
-	item.EvidenceFingerprint, item.OmissionDictionaryPin = row.EvidenceFingerprint, row.OmissionDictionaryPin
+	item.EvidenceFingerprint, item.ReadingEvidenceFingerprint, item.OmissionDictionaryPin = row.EvidenceFingerprint, row.ReadingEvidenceFingerprint, row.OmissionDictionaryPin
 	item.Cited = domain.StudyCitations{SenseIDs: row.CitedSenseIds, EntryIDs: row.CitedEntryIds, DictionaryPin: row.DictionaryPin}
 	item.Passage = domain.StudyPassage{Text: row.PassageContext, Citation: row.PassageCitation, TranslationPin: row.PassageTranslationPin}
 	item.MatchedTokenOrdinals = matchedTokenOrdinals(row.MatchedTokenOrdinals)

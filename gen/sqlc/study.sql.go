@@ -98,6 +98,7 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
        COALESCE(sentence_ordinal, 0)::bigint AS sentence_ordinal,
        COALESCE(token_ordinal, 0)::bigint AS token_ordinal,
        sentence, target_word, gloss, sentence_translation, sentence_translation_targets, evidence_fingerprint,
+       COALESCE(reading_evidence_fingerprint, '')::text AS reading_evidence_fingerprint,
        cited_sense_ids, cited_entry_ids, dictionary_pin, passage_context, passage_citation, passage_translation_pin,
        omission_dictionary_pin, matched_token_ordinals, COALESCE(refresh_of_id::text, '')::text AS refresh_of_id,
        created_at, updated_at
@@ -130,6 +131,7 @@ type GetStudyMaterialRow struct {
 	SentenceTranslation        string
 	SentenceTranslationTargets []byte
 	EvidenceFingerprint        string
+	ReadingEvidenceFingerprint string
 	CitedSenseIds              []string
 	CitedEntryIds              []string
 	DictionaryPin              string
@@ -166,6 +168,7 @@ func (q *Queries) GetStudyMaterial(ctx context.Context, arg GetStudyMaterialPara
 		&i.SentenceTranslation,
 		&i.SentenceTranslationTargets,
 		&i.EvidenceFingerprint,
+		&i.ReadingEvidenceFingerprint,
 		&i.CitedSenseIds,
 		&i.CitedEntryIds,
 		&i.DictionaryPin,
@@ -301,6 +304,7 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
        COALESCE(sentence_ordinal, 0)::bigint AS sentence_ordinal,
        COALESCE(token_ordinal, 0)::bigint AS token_ordinal,
        sentence, target_word, gloss, sentence_translation, sentence_translation_targets, evidence_fingerprint,
+       COALESCE(reading_evidence_fingerprint, '')::text AS reading_evidence_fingerprint,
        cited_sense_ids, cited_entry_ids, dictionary_pin, passage_context, passage_citation, passage_translation_pin,
        omission_dictionary_pin, matched_token_ordinals, COALESCE(refresh_of_id::text, '')::text AS refresh_of_id,
        created_at, updated_at
@@ -335,6 +339,7 @@ type ListCurrentStudyMaterialRow struct {
 	SentenceTranslation        string
 	SentenceTranslationTargets []byte
 	EvidenceFingerprint        string
+	ReadingEvidenceFingerprint string
 	CitedSenseIds              []string
 	CitedEntryIds              []string
 	DictionaryPin              string
@@ -381,6 +386,7 @@ func (q *Queries) ListCurrentStudyMaterial(ctx context.Context, arg ListCurrentS
 			&i.SentenceTranslation,
 			&i.SentenceTranslationTargets,
 			&i.EvidenceFingerprint,
+			&i.ReadingEvidenceFingerprint,
 			&i.CitedSenseIds,
 			&i.CitedEntryIds,
 			&i.DictionaryPin,
@@ -1105,6 +1111,29 @@ type SetStudyMaterialEvidenceParams struct {
 // material unpreparable.
 func (q *Queries) SetStudyMaterialEvidence(ctx context.Context, arg SetStudyMaterialEvidenceParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setStudyMaterialEvidence, arg.Evidence, arg.Owner, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setStudyMaterialReadingEvidence = `-- name: SetStudyMaterialReadingEvidence :execrows
+UPDATE study_material
+   SET reading_evidence_fingerprint = $1, updated_at = now()
+ WHERE owner_id = $2 AND id = $3 AND state = 'pending'
+`
+
+type SetStudyMaterialReadingEvidenceParams struct {
+	Evidence pgtype.Text
+	Owner    string
+	ID       string
+}
+
+// Records the reading evidence an attempt was made against when its only
+// passing sentences lay in a Started Book's unread part, so planning skips the
+// waiting item while that evidence is unchanged (spec #3261, issue #3314).
+func (q *Queries) SetStudyMaterialReadingEvidence(ctx context.Context, arg SetStudyMaterialReadingEvidenceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setStudyMaterialReadingEvidence, arg.Evidence, arg.Owner, arg.ID)
 	if err != nil {
 		return 0, err
 	}

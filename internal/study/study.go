@@ -295,6 +295,15 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	if err != nil {
 		return err
 	}
+	// A waiting item is tried again only when the reading evidence it was tried
+	// against has changed (spec #3261, issue #3314). The unread parts are the
+	// ones the stream was ordered by; one read of the language's analyses adds
+	// the other half of the evidence.
+	analyses, err := s.store.StudyCurrentAnalyses(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	readingEvidence := domain.StudyReadingEvidenceFingerprint(stream.Signals.Unread, analyses)
 	// A held or discarded word is not prepared ahead: it would crowd the window.
 	unoffered, err := s.unofferedIdentities(ctx, owner, language)
 	if err != nil {
@@ -312,10 +321,10 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 			states[item.StudyItem] = domain.StudyMaterialPending
 		}
 	}
-	if err := s.planNewWords(ctx, owner, language, stream, idiomCandidates, progress, unoffered, states, current, pin); err != nil {
+	if err := s.planNewWords(ctx, owner, language, stream, idiomCandidates, progress, unoffered, states, current, pin, readingEvidence); err != nil {
 		return err
 	}
-	if err := s.enqueueReintroductions(ctx, owner, progress, current, s.now()); err != nil {
+	if err := s.enqueueReintroductions(ctx, owner, progress, current, s.now(), readingEvidence); err != nil {
 		return err
 	}
 	// Review contexts are planned with every plan, so opening Today, taking a
@@ -328,7 +337,7 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 // Only an Acquiring language takes new words (ADR 0145): under Maintaining or
 // Paused no new-word target is planned, so no provider is paid for a word that
 // will not be offered. Re-introductions still run.
-func (s *Service) planNewWords(ctx context.Context, owner, language string, stream domain.StudyStream, idiomCandidates []domain.StudyCandidate, progress []domain.StudyProgress, unoffered []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, current map[domain.StudyItem]domain.StudyMaterial, pin string) error {
+func (s *Service) planNewWords(ctx context.Context, owner, language string, stream domain.StudyStream, idiomCandidates []domain.StudyCandidate, progress []domain.StudyProgress, unoffered []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, current map[domain.StudyItem]domain.StudyMaterial, pin, readingEvidence string) error {
 	statuses, err := s.store.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return err
@@ -337,7 +346,7 @@ func (s *Service) planNewWords(ctx context.Context, owner, language string, stre
 		return nil
 	}
 	targets := domain.StudyPreparationTargets(domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, unoffered), states)
-	return s.prepareTargets(ctx, owner, targets, current, func(item domain.StudyItem) string { return s.pinOf(item, pin) })
+	return s.prepareTargets(ctx, owner, targets, current, func(item domain.StudyItem) string { return s.pinOf(item, pin) }, readingEvidence)
 }
 
 // reconcileBeforePlanning repairs a reported word's occurrence and applies any
@@ -641,23 +650,39 @@ func (s *Service) enqueueRefresh(ctx context.Context, owner string, identity dom
 
 // prepareTargets enqueues each target whose material is not ready. A word
 // skipped for having no dictionary entry against another pin is made pending
-// again first, so it is prepared against the dictionary now loaded.
-func (s *Service) prepareTargets(ctx context.Context, owner string, targets []domain.StudyCandidate, current map[domain.StudyItem]domain.StudyMaterial, pinOf func(domain.StudyItem) string) error {
+// again first, so it is prepared against the dictionary now loaded. A word left
+// waiting for the unread part of a Started Book is skipped while the reading
+// evidence is what its attempt saw (spec #3261, issue #3314).
+func (s *Service) prepareTargets(ctx context.Context, owner string, targets []domain.StudyCandidate, current map[domain.StudyItem]domain.StudyMaterial, pinOf func(domain.StudyItem) string, readingEvidence string) error {
 	for _, target := range targets {
 		existing, ok := current[target.StudyItem]
 		if ok && existing.State == domain.StudyMaterialReady {
 			continue
 		}
-		pin := pinOf(target.StudyItem)
-		if ok && existing.RetriesAgainstDictionary(pin) {
-			// A missing record means the omission was settled again meanwhile.
-			if err := s.store.ReopenStudyMaterialNoDictionaryEntry(ctx, owner, existing.ID, pin); err != nil && !errors.Is(err, domain.ErrNotFound) {
-				return err
-			}
+		if err := s.reopenNoDictionaryEntry(ctx, owner, existing, pinOf(target.StudyItem)); err != nil {
+			return err
+		}
+		if ok && existing.WaitingOnReading(readingEvidence) {
+			continue
 		}
 		if err := s.enqueueWord(ctx, owner, target.StudyItem, existing.ID); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// reopenNoDictionaryEntry makes a word omitted against another dictionary pin
+// pending again, so it is prepared against the dictionary now loaded. A word
+// with material that is not such an omission, or one omitted against the current
+// pin, is left alone.
+func (s *Service) reopenNoDictionaryEntry(ctx context.Context, owner string, existing domain.StudyMaterial, pin string) error {
+	if !existing.RetriesAgainstDictionary(pin) {
+		return nil
+	}
+	// A missing record means the omission was settled again meanwhile.
+	if err := s.store.ReopenStudyMaterialNoDictionaryEntry(ctx, owner, existing.ID, pin); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
 	}
 	return nil
 }
@@ -674,16 +699,13 @@ const firstMaterialLeadTime = 48 * time.Hour
 // queues no thousands of provider jobs at once. An Idiom gets no new material
 // while its language's idiom switch is off: KeepIdiomReviewable returns it to
 // its last material instead (#3143).
-func (s *Service) enqueueReintroductions(ctx context.Context, owner string, progress []domain.StudyProgress, current map[domain.StudyItem]domain.StudyMaterial, now time.Time) error {
+func (s *Service) enqueueReintroductions(ctx context.Context, owner string, progress []domain.StudyProgress, current map[domain.StudyItem]domain.StudyMaterial, now time.Time, readingEvidence string) error {
 	for _, item := range progress {
 		existing, ok := current[item.StudyItem]
-		if item.Withdrawn || (ok && existing.State != domain.StudyMaterialPending) {
+		if !s.reintroductionDue(item, existing, ok, now) {
 			continue
 		}
-		if item.IsIdiom() && !s.idioms.active(item.Language) {
-			continue
-		}
-		if item.AwaitingFirstMaterial && item.Memory.Due.After(now.Add(firstMaterialLeadTime)) {
+		if ok && existing.WaitingOnReading(readingEvidence) {
 			continue
 		}
 		if err := s.enqueueWord(ctx, owner, item.StudyItem, existing.ID); err != nil {
@@ -691,6 +713,23 @@ func (s *Service) enqueueReintroductions(ctx context.Context, owner string, prog
 		}
 	}
 	return nil
+}
+
+// reintroductionDue reports whether a word in study needs its material prepared
+// now, before the waiting rule is applied: it must not be withdrawn, its
+// material must be missing or pending, an Idiom's switch must be on, and a
+// migrated word's first material waits until it is about to come due.
+func (s *Service) reintroductionDue(item domain.StudyProgress, existing domain.StudyMaterial, hasMaterial bool, now time.Time) bool {
+	if item.Withdrawn || (hasMaterial && existing.State != domain.StudyMaterialPending) {
+		return false
+	}
+	if item.IsIdiom() && !s.idioms.active(item.Language) {
+		return false
+	}
+	if item.AwaitingFirstMaterial && item.Memory.Due.After(now.Add(firstMaterialLeadTime)) {
+		return false
+	}
+	return true
 }
 
 // enqueueWord reserves the word's pending record, unless existingID names one,
