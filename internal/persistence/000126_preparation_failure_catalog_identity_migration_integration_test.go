@@ -25,7 +25,7 @@ func TestPreparationFailureCatalogIdentityDropKeepsStageAndCode(t *testing.T) {
 		return migrateApplicationBefore(url, preparationFailureCatalogIdentityMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "preparation-failure-drop-owner", false)
+	owner, err := store.CreateUser(ctx, "preparation-failure-drop-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Entry missing", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
@@ -67,7 +67,7 @@ func TestPreparationFailureCatalogIdentityDropRefusesRowsThatStillNameOne(t *tes
 		return migrateApplicationBefore(url, preparationFailureCatalogIdentityMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "preparation-failure-guard-owner", false)
+	owner, err := store.CreateUser(ctx, "preparation-failure-guard-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Still named", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,

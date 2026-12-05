@@ -22,7 +22,7 @@ func TestResolveOrCreateBookForAcquisitionPropagatesPersistenceFailures(t *testi
 		t.Helper()
 		url, _ := testutil.Postgres(t, ctx, Migrate)
 		store := openIntegrationStore(t, ctx, url)
-		owner, err := store.CreateUser(ctx, "acquisition-lookup-failure", false)
+		owner, err := store.CreateUser(ctx, "acquisition-lookup-failure")
 		require.NoError(t, err)
 		book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Selected", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 		require.NoError(t, err)

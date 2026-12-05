@@ -19,7 +19,7 @@ func TestListAncientGreekVocabularyIdentitiesKeepsHomographsDistinct(t *testing.
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "greek-hit-rate", false)
+	owner, err := store.CreateUser(ctx, "greek-hit-rate")
 	require.NoError(t, err)
 	book, source := createReadingFixtureInLanguage(t, ctx, store, owner.ID, "grc", "hit-rate")
 	makeAnalyzedToReadBook(t, ctx, store, book, source)

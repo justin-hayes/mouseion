@@ -21,9 +21,9 @@ func TestBookDispositionBackfillUsesDeterministicLegacyPrecedence(t *testing.T) 
 	// Seed legacy state at version 15 so migration 16 is exercised as a real
 	// successor data migration; migrations 17 and 18 are then applied afterward.
 	moveApplicationMigrationsTo(t, databaseURL, 15)
-	owner, err := store.CreateUser(ctx, "disposition-backfill-owner", false)
+	owner, err := store.CreateUser(ctx, "disposition-backfill-owner")
 	require.NoError(t, err)
-	otherOwner, err := store.CreateUser(ctx, "disposition-backfill-other", false)
+	otherOwner, err := store.CreateUser(ctx, "disposition-backfill-other")
 	require.NoError(t, err)
 
 	goalBook := insertLegacyBook(t, ctx, store, owner.ID, "Goal book", "de")

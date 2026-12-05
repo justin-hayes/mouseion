@@ -59,7 +59,7 @@ func newReadSpanFixture(t *testing.T) *readSpanFixture {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
-	owner, err := store.CreateUser(ctx, "read-span-replacement", false)
+	owner, err := store.CreateUser(ctx, "read-span-replacement")
 	require.NoError(t, err)
 
 	// The probe EPUB is the analysed text under the v2 contract, so each end

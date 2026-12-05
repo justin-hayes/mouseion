@@ -24,9 +24,9 @@ func TestImportPostgresOwnerIsolationHistoryAndDeletion(t *testing.T) {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "epub store", store.Close)
-	alice, err := store.CreateUser(ctx, "epub-alice", false)
+	alice, err := store.CreateUser(ctx, "epub-alice")
 	require.NoError(t, err)
-	bob, err := store.CreateUser(ctx, "epub-bob", false)
+	bob, err := store.CreateUser(ctx, "epub-bob")
 	require.NoError(t, err)
 	result, err := NewService(store).Import(ctx, alice.ID, "de", fixtureDirectory(t, "testfixtures/epub3-edge-cases"))
 	require.NoError(t, err)
@@ -114,7 +114,7 @@ func TestImportReimportRestoresPreviousRevision(t *testing.T) {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "epub store", store.Close)
-	owner, err := store.CreateUser(ctx, "epub-revision-return", false)
+	owner, err := store.CreateUser(ctx, "epub-revision-return")
 	require.NoError(t, err)
 
 	first, err := NewService(store).Import(ctx, owner.ID, "de", fixtureDirectory(t, "testfixtures/epub3-edge-cases"))
@@ -162,7 +162,7 @@ func TestImportMainTextFixturePreservesAllDeclaredUnits(t *testing.T) {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "epub store", store.Close)
-	owner, err := store.CreateUser(ctx, "main-text-import", false)
+	owner, err := store.CreateUser(ctx, "main-text-import")
 	require.NoError(t, err)
 
 	result, err := NewService(store).Import(ctx, owner.ID, "de", fixtureDirectory(t, "testfixtures/epub3-main-text"))
@@ -189,7 +189,7 @@ func TestImportForAcquisitionWritesV2SnapshotAndRetainsBytes(t *testing.T) {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "epub store", store.Close)
-	owner, err := store.CreateUser(ctx, "faust-acquisition", false)
+	owner, err := store.CreateUser(ctx, "faust-acquisition")
 	require.NoError(t, err)
 
 	data := fixtureDirectory(t, "testfixtures/faust-excerpt")
@@ -286,7 +286,7 @@ func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "epub store", store.Close)
-	owner, err := store.CreateUser(ctx, "local-file", false)
+	owner, err := store.CreateUser(ctx, "local-file")
 	require.NoError(t, err)
 
 	data := fixtureDirectory(t, "testfixtures/faust-excerpt")

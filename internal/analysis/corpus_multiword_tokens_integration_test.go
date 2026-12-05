@@ -28,7 +28,7 @@ func TestAnalysisPersistsMultiwordTokensWithoutAddingVocabulary(t *testing.T) {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
-	owner, err := store.CreateUser(ctx, "mwt-alice", false)
+	owner, err := store.CreateUser(ctx, "mwt-alice")
 	require.NoError(t, err)
 	const text = "Er geht zum Haus."
 	source, err := putAnalysisSource(ctx, store, owner.ID, "mwt-source", "Zum", text, "sha256:mwt")

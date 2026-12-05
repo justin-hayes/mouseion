@@ -88,7 +88,7 @@ func TestSpeakerLabelsAreStructuralNonVocabularyAcrossCountConsumers(t *testing.
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "speaker-counts", false)
+	owner, err := store.CreateUser(ctx, "speaker-counts")
 	require.NoError(t, err)
 
 	// One unit carries the Valentin label with a nested direction, an eligible
@@ -203,7 +203,7 @@ func TestV1CountsStayPinnedAcrossSpeakerAwareRebuild(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "speaker-v1-pinned", false)
+	owner, err := store.CreateUser(ctx, "speaker-v1-pinned")
 	require.NoError(t, err)
 
 	label := speakerTestSentence(t, "Valentin fällt.", 0, []speakerTestToken{

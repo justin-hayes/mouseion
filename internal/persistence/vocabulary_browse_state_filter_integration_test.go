@@ -18,7 +18,7 @@ func TestVocabularyBrowseFiltersByStudyStateBeforePaging(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	alice, err := store.CreateUser(ctx, "state-filter-alice", false)
+	alice, err := store.CreateUser(ctx, "state-filter-alice")
 	require.NoError(t, err)
 	book, source := createConcordanceBook(t, ctx, store, alice.ID, "State filter", "state-filter", []domain.ExtractedUnit{
 		concordanceUnit(0, "states", "Haus Heim Hof Hut", 0, 17),

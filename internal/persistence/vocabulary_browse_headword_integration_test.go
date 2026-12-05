@@ -27,7 +27,7 @@ func TestVocabularyBrowseCarriesCitationHeadwordsAndBareLemmaNotesPerScope(t *te
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "browse-headword-owner", false)
+	owner, err := store.CreateUser(ctx, "browse-headword-owner")
 	require.NoError(t, err)
 	first := seedBrowseBook(t, ctx, store, owner.ID, "grc", "Anabasis 1", `
 		SELECT id, lemma, discriminator, headword, upos, occurrences FROM (VALUES

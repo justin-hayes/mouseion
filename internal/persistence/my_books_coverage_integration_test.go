@@ -28,7 +28,7 @@ func TestMyBooksCoverageMatchesSharedSelectionProjection(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "coverage-parity", false)
+	owner, err := store.CreateUser(ctx, "coverage-parity")
 	require.NoError(t, err)
 
 	offset := func(value int64) uint64 {

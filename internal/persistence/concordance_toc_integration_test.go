@@ -18,7 +18,7 @@ func TestConcordanceLeavesTableOfContentsMatchesOut(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	user, err := store.CreateUser(ctx, "concordance-toc", false)
+	user, err := store.CreateUser(ctx, "concordance-toc")
 	require.NoError(t, err)
 
 	contents := concordanceUnit(0, "contents", "Haus", 0, 4)
@@ -55,7 +55,7 @@ func TestConcordanceReportsFormsAndFiltersByForm(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	user, err := store.CreateUser(ctx, "concordance-forms", false)
+	user, err := store.CreateUser(ctx, "concordance-forms")
 	require.NoError(t, err)
 
 	contents := concordanceUnit(0, "contents", "Hauses", 0, 6)

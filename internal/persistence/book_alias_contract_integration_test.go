@@ -18,7 +18,7 @@ func TestBookAliasTypeContract(t *testing.T) {
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
 
-	owner, err := store.CreateUser(ctx, "alias-contract-owner", false)
+	owner, err := store.CreateUser(ctx, "alias-contract-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Contract", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageUnknown})
 	require.NoError(t, err)

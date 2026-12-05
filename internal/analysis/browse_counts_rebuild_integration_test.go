@@ -40,7 +40,7 @@ func TestBrowseCountsRebuildDiscardsCandidateWhenDecisionChangesDuringScan(t *te
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
 
-	owner, err := store.CreateUser(ctx, "browse-count-decision-race", false)
+	owner, err := store.CreateUser(ctx, "browse-count-decision-race")
 	require.NoError(t, err)
 	book, _ := makeCurrentAnalyzedBook(t, ctx, store, owner.ID)
 	runID, corpusID := addCountableTagToken(t, ctx, pool, owner.ID, book.ID)

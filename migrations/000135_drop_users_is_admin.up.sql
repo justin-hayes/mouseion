@@ -1,0 +1,14 @@
+-- The admin role was retired in ADR 0024 and nothing reads or writes
+-- users.is_admin any more (ticket #3233). This is a structural DDL change with
+-- no data backfill; any former admin record is intentionally discarded.
+-- Compatibility boundary: the previous application version still writes the
+-- column, so stop it before this migration runs; no old and new application
+-- versions may run against the schema at the same time.
+-- Recovery: the former is_admin values cannot be recovered from the database
+-- after this migration. An operator who wants to keep them must capture them
+-- before deploying, for example with COPY (SELECT id, is_admin FROM users) TO
+-- a separate store; without that capture the values are unrecoverable. The
+-- down script restores the column's original shape, a development convenience
+-- and not a supported destructive production rollback (AGENTS.md, ADR 0038,
+-- ADR 0070).
+ALTER TABLE public.users DROP COLUMN IF EXISTS is_admin;

@@ -28,7 +28,7 @@ func TestRetireCatalogueEntryAliasesMigration(t *testing.T) {
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
 
-	owner, err := store.CreateUser(ctx, "alias-retirement-owner", false)
+	owner, err := store.CreateUser(ctx, "alias-retirement-owner")
 	require.NoError(t, err)
 	newBook := func(title string) string {
 		book, err := store.CreateBook(ctx, domain.Book{
@@ -147,7 +147,7 @@ func TestRetireCatalogueEntryAliasesMigrationRefusesAConnectionScopedAlias(t *te
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
 
-	owner, err := store.CreateUser(ctx, "alias-retirement-guard-owner", false)
+	owner, err := store.CreateUser(ctx, "alias-retirement-guard-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Still catalogued", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,

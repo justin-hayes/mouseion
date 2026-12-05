@@ -21,7 +21,7 @@ func TestConcordanceSearchesTheCorpus(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "concordance-corpus", false)
+	owner, err := store.CreateUser(ctx, "concordance-corpus")
 	require.NoError(t, err)
 	books := seedScaleLibrary(t, ctx, store, owner.ID, scaleLibrary{books: 2, units: 1, sentencesPerUnit: 10})
 	require.NoError(t, store.MarkBookPreviouslyRead(ctx, owner.ID, books[0]))

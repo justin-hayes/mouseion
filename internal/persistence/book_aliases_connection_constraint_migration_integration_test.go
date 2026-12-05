@@ -40,7 +40,7 @@ func TestBookAliasesConnectionContractMigrationValidatesExistingAliases(t *testi
 	moveApplicationMigrationsTo(t, databaseURL, connectionContractValidationMigration-1)
 	require.False(t, bookAliasesConnectionContractValidated(ctx, t, pool))
 
-	owner, err := store.CreateUser(ctx, "alias-contract-owner", false)
+	owner, err := store.CreateUser(ctx, "alias-contract-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID:            owner.ID,

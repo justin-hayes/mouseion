@@ -526,6 +526,25 @@ func (s *PostgresStore) RelocateStudyMaterial(ctx context.Context, owner, materi
 	return nil
 }
 
+// ClearStudyMaterialReadingEvidenceTx marks a pending material as an attempt in
+// progress: a retry that changed reading evidence triggered counts again in the
+// preparation window until its job records a new outcome or waits again (spec
+// #3261, issue #3315). It runs in the enqueueing transaction, so a failed
+// enqueue cannot leave the record looking in progress.
+func (s *PostgresStore) ClearStudyMaterialReadingEvidenceTx(ctx context.Context, tx pgx.Tx, owner, materialID string) error {
+	updated, err := tx.Exec(ctx, `
+UPDATE study_material
+   SET reading_evidence_fingerprint = NULL, updated_at = now()
+ WHERE owner_id = $1 AND id = $2 AND state = 'pending'`, owner, materialID)
+	if err != nil {
+		return fmt.Errorf("clear study material reading evidence: %w", err)
+	}
+	if updated.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // SetStudyMaterialReadingEvidence records the reading evidence a preparation
 // attempt was made against on a pending record whose only passing sentences lay
 // in a Started Book's unread part, so planning skips the waiting item while the

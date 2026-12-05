@@ -23,7 +23,7 @@ func TestStudyBoostDropMigration(t *testing.T) {
 		return migrateApplicationTo(url, 130)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "boost-drop", false)
+	owner, err := store.CreateUser(ctx, "boost-drop")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Retained Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,

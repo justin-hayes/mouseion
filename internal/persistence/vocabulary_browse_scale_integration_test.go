@@ -74,7 +74,7 @@ func TestVocabularyBrowseViewsAvoidLibraryScaleRescans(t *testing.T) {
 	for _, library := range browseScaleLibraries {
 		t.Run(library.language, func(t *testing.T) {
 			t.Parallel()
-			owner, err := store.CreateUser(ctx, "browse-scale-"+library.language, false)
+			owner, err := store.CreateUser(ctx, "browse-scale-"+library.language)
 			require.NoError(t, err)
 			books := seedBrowseScaleLibrary(t, ctx, store, owner.ID, library)
 			var prefix string

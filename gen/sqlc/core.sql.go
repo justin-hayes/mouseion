@@ -29,7 +29,7 @@ func (q *Queries) CorpusOwned(ctx context.Context, arg CorpusOwnedParams) (bool,
 }
 
 const createFirstUserAndSession = `-- name: CreateFirstUserAndSession :one
-INSERT INTO users(username, password_hash, is_admin) VALUES ($1, $2, false)
+INSERT INTO users(username, password_hash) VALUES ($1, $2)
 RETURNING id::text, username, created_at
 `
 
@@ -52,14 +52,9 @@ func (q *Queries) CreateFirstUserAndSession(ctx context.Context, arg CreateFirst
 }
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users(username, is_admin) VALUES ($1, $2)
+INSERT INTO users(username) VALUES ($1)
 RETURNING id::text, username, created_at
 `
-
-type CreateUserParams struct {
-	Username string
-	IsAdmin  bool
-}
 
 type CreateUserRow struct {
 	ID        string
@@ -67,22 +62,21 @@ type CreateUserRow struct {
 	CreatedAt time.Time
 }
 
-func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
-	row := q.db.QueryRow(ctx, createUser, arg.Username, arg.IsAdmin)
+func (q *Queries) CreateUser(ctx context.Context, username string) (CreateUserRow, error) {
+	row := q.db.QueryRow(ctx, createUser, username)
 	var i CreateUserRow
 	err := row.Scan(&i.ID, &i.Username, &i.CreatedAt)
 	return i, err
 }
 
 const createUserWithPassword = `-- name: CreateUserWithPassword :one
-INSERT INTO users(username, password_hash, is_admin) VALUES ($1, $2, $3)
+INSERT INTO users(username, password_hash) VALUES ($1, $2)
 RETURNING id::text, username, created_at
 `
 
 type CreateUserWithPasswordParams struct {
 	Username     string
 	PasswordHash pgtype.Text
-	IsAdmin      bool
 }
 
 type CreateUserWithPasswordRow struct {
@@ -92,7 +86,7 @@ type CreateUserWithPasswordRow struct {
 }
 
 func (q *Queries) CreateUserWithPassword(ctx context.Context, arg CreateUserWithPasswordParams) (CreateUserWithPasswordRow, error) {
-	row := q.db.QueryRow(ctx, createUserWithPassword, arg.Username, arg.PasswordHash, arg.IsAdmin)
+	row := q.db.QueryRow(ctx, createUserWithPassword, arg.Username, arg.PasswordHash)
 	var i CreateUserWithPasswordRow
 	err := row.Scan(&i.ID, &i.Username, &i.CreatedAt)
 	return i, err

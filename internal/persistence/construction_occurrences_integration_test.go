@@ -20,7 +20,7 @@ const greekConstructionSentence = "ἔφη ὅτι ἔπαυσεν τοῦ λύ�
 // book, run, corpus and the unit id.
 func constructionRun(t *testing.T, ctx context.Context, store *PostgresStore, name, syntaxState string) (owner domain.User, book domain.Book, runID, corpusID, unit string) {
 	t.Helper()
-	owner, err := store.CreateUser(ctx, name, false)
+	owner, err := store.CreateUser(ctx, name)
 	require.NoError(t, err)
 	var source domain.SourceMaterial
 	book, source = createConcordanceBook(t, ctx, store, owner.ID, "Constructions "+name, name, []domain.ExtractedUnit{

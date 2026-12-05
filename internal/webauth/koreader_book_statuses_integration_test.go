@@ -40,7 +40,7 @@ func newBookStatusesSetup(t *testing.T) *bookStatusesSetup {
 	testutil.Cleanup(t, "store", store.Close)
 
 	hash := testutil.PasswordHash("book-statuses-password")
-	user, err := store.CreateUserWithPassword(ctx, "book-statuses-alice", hash, false)
+	user, err := store.CreateUserWithPassword(ctx, "book-statuses-alice", hash)
 	require.NoError(t, err)
 	const key = "book-statuses-device-key"
 	device, err := store.CreateDevice(ctx, user.ID, "Palma", "palma-book-statuses", auth.DeviceKeyHash(key))

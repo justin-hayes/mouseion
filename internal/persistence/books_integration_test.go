@@ -29,9 +29,9 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
 
-	alice, err := store.CreateUser(ctx, "books-alice", false)
+	alice, err := store.CreateUser(ctx, "books-alice")
 	require.NoError(t, err)
-	bob, err := store.CreateUser(ctx, "books-bob", false)
+	bob, err := store.CreateUser(ctx, "books-bob")
 	require.NoError(t, err)
 
 	legacySources := []struct {
@@ -203,9 +203,9 @@ func TestActiveStudyLanguagePersistenceResolvesLazily(t *testing.T) {
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
 
-	alice, err := store.CreateUser(ctx, "active-language-alice", false)
+	alice, err := store.CreateUser(ctx, "active-language-alice")
 	require.NoError(t, err)
-	bob, err := store.CreateUser(ctx, "active-language-bob", false)
+	bob, err := store.CreateUser(ctx, "active-language-bob")
 	require.NoError(t, err)
 	got, err := store.GetStoredActiveStudyLanguage(ctx, alice.ID)
 	require.NoError(t, err)
@@ -257,9 +257,9 @@ func TestGetBookDetailResolvesBookAndSourceIDsWithinOwner(t *testing.T) {
 	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
 
-	alice, err := store.CreateUser(ctx, "book-detail-alice", false)
+	alice, err := store.CreateUser(ctx, "book-detail-alice")
 	require.NoError(t, err)
-	bob, err := store.CreateUser(ctx, "book-detail-bob", false)
+	bob, err := store.CreateUser(ctx, "book-detail-bob")
 	require.NoError(t, err)
 	metadata, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Metadata", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageUnknown})
 	require.NoError(t, err)
@@ -297,7 +297,7 @@ func TestListStudyLanguagesDerivesActiveChosenBooks(t *testing.T) {
 	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
 
-	alice, err := store.CreateUser(ctx, "study-languages-alice", false)
+	alice, err := store.CreateUser(ctx, "study-languages-alice")
 	require.NoError(t, err)
 	_, err = store.PutSupportedLanguage(ctx, "de", "German")
 	require.NoError(t, err)
@@ -351,7 +351,7 @@ func TestResolveOrCreateBookForAcquisitionReusesAliasesAndRejectsConflicts(t *te
 	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
 
-	owner, err := store.CreateUser(ctx, "acquisition-resolution-owner", false)
+	owner, err := store.CreateUser(ctx, "acquisition-resolution-owner")
 	require.NoError(t, err)
 
 	aliased, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Aliased", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageUnknown})

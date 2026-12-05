@@ -28,7 +28,7 @@ func TestAnalysisPersistsNativeTagsAndTheRunScheme(t *testing.T) {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
-	owner, err := store.CreateUser(ctx, "native-tag-alice", false)
+	owner, err := store.CreateUser(ctx, "native-tag-alice")
 	require.NoError(t, err)
 	const text = "Der Hund schläft."
 	source, err := putAnalysisSource(ctx, store, owner.ID, "native-source", "Native", text, "sha256:native")

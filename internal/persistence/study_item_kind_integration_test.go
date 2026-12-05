@@ -19,7 +19,7 @@ func TestStudyItemKindKeepsAWordAndAnIdiomApart(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-item-kind", false)
+	owner, err := store.CreateUser(ctx, "study-item-kind")
 	require.NoError(t, err)
 
 	word := domain.WordItem("de", "haus", "NOUN", "")

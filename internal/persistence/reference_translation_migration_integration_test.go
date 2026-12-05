@@ -24,11 +24,11 @@ func TestReferenceTranslationMigrationCopiesAndDeduplicates(t *testing.T) {
 
 	// Version 49 is the last schema before the installation-wide re-key.
 	moveApplicationMigrationsTo(t, databaseURL, 49)
-	owner, err := store.CreateUser(ctx, "translation-migration-owner", false)
+	owner, err := store.CreateUser(ctx, "translation-migration-owner")
 	require.NoError(t, err)
-	other, err := store.CreateUser(ctx, "translation-migration-other", false)
+	other, err := store.CreateUser(ctx, "translation-migration-other")
 	require.NoError(t, err)
-	third, err := store.CreateUser(ctx, "translation-migration-third", false)
+	third, err := store.CreateUser(ctx, "translation-migration-third")
 	require.NoError(t, err)
 
 	pinA := strings.Repeat("a", 64)

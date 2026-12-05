@@ -92,7 +92,7 @@ func TestCoverRouteServesTheBookCover(t *testing.T) {
 func TestCoverRouteAnswers404OutsideTheFeedAndForABookWithoutACover(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	other, err := f.store.CreateUser(f.ctx, "feed-bob", false)
+	other, err := f.store.CreateUser(f.ctx, "feed-bob")
 	require.NoError(t, err)
 	hidden := map[string]string{}
 	hidden["no cover"], _ = f.seed(f.owner, bookSpec{title: "No cover", language: "de", file: "current"})

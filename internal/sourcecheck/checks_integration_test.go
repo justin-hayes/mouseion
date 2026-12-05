@@ -34,7 +34,7 @@ func openStore(t *testing.T, ctx context.Context) (*persistence.PostgresStore, *
 
 func newOwner(t *testing.T, ctx context.Context, store *persistence.PostgresStore, name string) domain.User {
 	t.Helper()
-	owner, err := store.CreateUser(ctx, name, false)
+	owner, err := store.CreateUser(ctx, name)
 	require.NoError(t, err)
 	return owner
 }

@@ -18,7 +18,7 @@ func TestADocumentDigestIsRecordedOnlyWithItsOrigin(t *testing.T) {
 	ctx := context.Background()
 	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
-	owner, err := store.CreateUser(ctx, "digest-origin", false)
+	owner, err := store.CreateUser(ctx, "digest-origin")
 	require.NoError(t, err)
 	const digest = "59d481d168cca6267322f150c5f6a2a3"
 

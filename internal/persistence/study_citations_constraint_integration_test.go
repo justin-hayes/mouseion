@@ -18,7 +18,7 @@ func TestStudyMaterialReadyRowCitationsAreEnforcedByTheDatabase(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-citations-constraint", false)
+	owner, err := store.CreateUser(ctx, "study-citations-constraint")
 	require.NoError(t, err)
 	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Citations", "study-citations", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Das Haus steht.", 0, 15),

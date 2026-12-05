@@ -59,7 +59,7 @@ func seedPreUpgradeAnabasis(t *testing.T, ctx context.Context, store *persistenc
 	data, err := os.ReadFile(filepath.Join("..", "ancientgreek", "testdata", "oga-src-book1.conllu"))
 	require.NoError(t, err)
 	definition := preUpgradeDefinition(t, data, interpretationVersion)
-	owner, err := store.CreateUser(ctx, "conversion-owner", false)
+	owner, err := store.CreateUser(ctx, "conversion-owner")
 	require.NoError(t, err)
 	registration, err := store.RegisterReadingUnitBook(ctx, owner.ID, domain.ReadingUnitDefinition{
 		Key:                   definition.Key,
@@ -345,7 +345,7 @@ func seedUnpublishedPreUpgradeAnabasis(t *testing.T, ctx context.Context, store 
 		SourceFileName: definition.Source.FileName, SourceFileSize: definition.Source.Size,
 		SourceFileSHA256: definition.Source.SHA256, InterpretationVersion: definition.InterpretationVersion,
 	}
-	owner, err := store.CreateUser(ctx, "unpublished-conversion-owner", false)
+	owner, err := store.CreateUser(ctx, "unpublished-conversion-owner")
 	require.NoError(t, err)
 	registration, err := store.RegisterReadingUnitBook(ctx, owner.ID, readingUnit)
 	require.NoError(t, err)
@@ -511,7 +511,7 @@ func TestConvertLegacyWithdrawnUnitStopsBlockingTheCatalog(t *testing.T) {
 
 	// Another learner can use the catalog, while the withdrawn unit is still
 	// not addable.
-	other, err := store.CreateUser(ctx, "withdrawn-conversion-other", false)
+	other, err := store.CreateUser(ctx, "withdrawn-conversion-other")
 	require.NoError(t, err)
 	added, err := store.AddClassicalReadingUnits(ctx, other.ID, []string{surviving.Key})
 	require.NoError(t, err)
@@ -638,7 +638,7 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 		legacy, err := store.ListLegacyLanguageRows(ctx, classical.Language)
 		require.NoError(t, err)
 		require.Empty(t, legacy)
-		other, err := store.CreateUser(ctx, "conversion-other-owner", false)
+		other, err := store.CreateUser(ctx, "conversion-other-owner")
 		require.NoError(t, err)
 		added, err := store.AddClassicalReadingUnits(ctx, other.ID, []string{updated.Key})
 		require.NoError(t, err)

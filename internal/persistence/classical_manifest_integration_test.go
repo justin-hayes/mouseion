@@ -101,7 +101,7 @@ func TestReconcileManifestCorrectsLegacyKeysAndKeepsTheBook(t *testing.T) {
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "manifest-owner", false)
+	owner, err := store.CreateUser(ctx, "manifest-owner")
 	require.NoError(t, err)
 
 	legacy, err := store.RegisterReadingUnitBook(ctx, owner.ID, legacyAnabasisDefinition())
@@ -198,7 +198,7 @@ func TestReconcileManifestAdoptsInterpretationOnFirstLegacyReconciliation(t *tes
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "legacy-interpretation-owner", false)
+	owner, err := store.CreateUser(ctx, "legacy-interpretation-owner")
 	require.NoError(t, err)
 
 	legacy := legacyAnabasisDefinition()
