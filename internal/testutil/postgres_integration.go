@@ -97,7 +97,14 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 			postgres.WithPassword("postgres"),
 			postgres.BasicWaitStrategies(),
 			// Concurrent package processes each hold pools and River clients.
-			testcontainers.WithCmdArgs("-c", "max_connections=300"),
+			// pg_stat_statements must be preloaded, and track=all includes
+			// statements nested in functions, which database-work tests measure.
+			testcontainers.WithCmdArgs(
+				"-c", "max_connections=300",
+				"-c", "shared_preload_libraries=pg_stat_statements",
+				"-c", "pg_stat_statements.track=all",
+				"-c", "compute_query_id=on",
+			),
 			testcontainers.WithReuseByName("mouseion-test-postgres"),
 		)
 		if err != nil {
@@ -161,8 +168,27 @@ func ensureTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, temp
 	if err = migrate(templateURL); err != nil {
 		return fmt.Errorf("migrate template database: %w", err)
 	}
+	if installErr := installDatabaseWorkExtension(ctx, templateURL); installErr != nil {
+		return installErr
+	}
 	_, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(template)+" WITH is_template true")
 	return err
+}
+
+// installDatabaseWorkExtension creates pg_stat_statements in the template
+// database once. It is test infrastructure, not application schema, so it is
+// deliberately outside migrate: every test database is cloned from the
+// template and inherits the extension.
+func installDatabaseWorkExtension(ctx context.Context, templateURL string) (err error) {
+	conn, err := pgx.Connect(ctx, templateURL)
+	if err != nil {
+		return fmt.Errorf("open template database: %w", err)
+	}
+	defer func() { err = errors.Join(err, conn.Close(context.Background())) }()
+	if _, err = conn.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"); err != nil {
+		return fmt.Errorf("create pg_stat_statements in template database: %w\n%s", err, pgStatStatementsHint)
+	}
+	return nil
 }
 
 // templateDatabaseName identifies the schema migrate installs: the migrate

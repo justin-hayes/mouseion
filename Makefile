@@ -151,7 +151,10 @@ test-integration-shared: go-tmp
 		--env POSTGRES_PASSWORD=postgres \
 		--env POSTGRES_DB=mouseion_test \
 		--publish "127.0.0.1:$${port}:5432" \
-		postgres:16-alpine >/dev/null; \
+		postgres:16-alpine \
+		-c shared_preload_libraries=pg_stat_statements \
+		-c pg_stat_statements.track=all \
+		-c compute_query_id=on >/dev/null; \
 	ready=0; \
 	for attempt in $$(seq 1 60); do \
 		if docker exec "$$container" pg_isready -U postgres -d mouseion_test >/dev/null 2>&1; then ready=1; break; fi; \
