@@ -141,8 +141,9 @@ func createDatabase(ctx context.Context, adminURL, name string, migrate func(str
 
 // ensureTemplateDatabase builds template with migrate unless a completed build
 // exists; is_template marks completion, so an interrupted build is rebuilt. A
-// completed template is repaired too, because a template built before the
-// database-work extension existed would keep cloning without it.
+// completed template is repaired once per process too, because a template
+// built before the database-work extension existed would keep cloning without
+// it.
 func ensureTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, template string, migrate func(string) error) (err error) {
 	if _, err = admin.Exec(ctx, `SELECT pg_advisory_lock($1)`, integrationLockKey); err != nil {
 		return fmt.Errorf("lock template build: %w", err)
@@ -155,11 +156,7 @@ func ensureTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, temp
 	var complete bool
 	err = admin.QueryRow(ctx, `SELECT datistemplate FROM pg_database WHERE datname=$1`, template).Scan(&complete)
 	if err == nil && complete {
-		templateURL, urlErr := withDatabase(adminURL, template)
-		if urlErr != nil {
-			return urlErr
-		}
-		return installDatabaseWorkExtension(ctx, templateURL)
+		return repairTemplateOnce(ctx, adminURL, template)
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
@@ -180,8 +177,37 @@ func ensureTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, temp
 	if installErr := installDatabaseWorkExtension(ctx, templateURL); installErr != nil {
 		return installErr
 	}
-	_, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(template)+" WITH is_template true")
-	return err
+	if _, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(template)+" WITH is_template true"); err != nil {
+		return err
+	}
+	repairedTemplates.Store(template, true)
+	return nil
+}
+
+// repairedTemplates holds the completed templates this process has checked
+// for the database-work extension. ensureTemplateDatabase runs under the
+// server-wide template lock before every test database is cloned, so repairing
+// a template on every call would serialize every package's database creation
+// behind a connection to the template; one check per process is enough, since
+// nothing removes the extension from a template.
+var repairedTemplates sync.Map
+
+// repairTemplateOnce installs the database-work extension in a completed
+// template the first time this process clones it. The caller holds the
+// template lock.
+func repairTemplateOnce(ctx context.Context, adminURL, template string) error {
+	if _, repaired := repairedTemplates.Load(template); repaired {
+		return nil
+	}
+	templateURL, err := withDatabase(adminURL, template)
+	if err != nil {
+		return err
+	}
+	if err := installDatabaseWorkExtension(ctx, templateURL); err != nil {
+		return err
+	}
+	repairedTemplates.Store(template, true)
+	return nil
 }
 
 // installDatabaseWorkExtension creates pg_stat_statements in the template
