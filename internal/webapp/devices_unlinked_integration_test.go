@@ -70,10 +70,10 @@ func (s *unlinkedSetup) push(t *testing.T, digest string, percentage float64, me
 	require.NoError(t, s.store.RecordKosyncPush(t.Context(), s.alice.ID, s.aliceDevice, push, time.Now().Add(-2*time.Hour)))
 }
 
-// linkTitled posts the form that links the titled document to the Book.
+// linkTitled posts the link form as it comes from the Not linked tab.
 func (s *unlinkedSetup) linkTitled(t *testing.T, bookID, csrf string, cookies []*http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
-	form := url.Values{"book_id": {bookID}}
+	form := url.Values{"book_id": {bookID}, "documents": {documentsTabUnlinked}}
 	if csrf != "" {
 		form.Set("csrf_token", csrf)
 	}
@@ -107,11 +107,13 @@ func TestUnlinkedDocumentsListLinkAndRefuse(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, s.linkTitled(t, s.aliceBook.ID, "", s.aliceCookies).Code, "no CSRF token")
 	noBook := s.linkTitled(t, "", s.aliceCSRF, s.aliceCookies)
 	require.Equal(t, http.StatusSeeOther, noBook.Code)
+	assert.Equal(t, "/devices?documents=unlinked&error=no-book", noBook.Header().Get("Location"))
 	assert.Contains(t, getAs(t, s.h, noBook.Header().Get("Location"), s.aliceCookies).Body.String(), documentNoBookChosen)
 	assert.Contains(t, getAs(t, s.h, "/devices", s.aliceCookies).Body.String(), "Eine Geschichte", "refusals link nothing")
 
 	response := s.linkTitled(t, s.aliceBook.ID, s.aliceCSRF, s.aliceCookies)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	assert.Equal(t, "/devices?documents=unlinked&notice=linked", response.Header().Get("Location"))
 	page = getAs(t, s.h, response.Header().Get("Location"), s.aliceCookies).Body.String()
 	assert.Contains(t, page, documentLinkedNotice)
 	assert.NotContains(t, page, "Eine Geschichte")

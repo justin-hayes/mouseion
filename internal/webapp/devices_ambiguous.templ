@@ -23,7 +23,7 @@ templ AmbiguousDocumentsPanel(view AmbiguousDocumentsView, showAll bool, csrf st
 
 // AmbiguousDocumentRowView is one ambiguous document: the notice, the Books
 // that match or the titles it is recorded under, the remedy, and the form that
-// links it to the Book chosen.
+// links it to the Book chosen. Its forms return to the Several matches tab.
 templ AmbiguousDocumentRowView(row AmbiguousDocumentRow, csrf string) {
 	<li class="doc-row doc-row--ambiguous" id={ "ambiguous-" + row.Digest } data-ambiguous-document={ row.Digest } aria-labelledby={ "ambiguous-title-" + row.Digest }>
 		<div class="doc-row__main">
@@ -57,6 +57,7 @@ templ AmbiguousDocumentRowView(row AmbiguousDocumentRow, csrf string) {
 				<p class="doc-row__label">Or choose the right book here</p>
 				<form class="doc-row__link" method="post" action={ templ.SafeURL("/devices/documents/" + row.Digest + "/resolve") }>
 					<input type="hidden" name="csrf_token" value={ csrf }/>
+					@documentsTabField(documentsTabAmbiguous)
 					<label class="sr-only" for={ "ambiguous-book-" + row.Digest }>Book to link { row.Heading } to</label>
 					<select class="input" id={ "ambiguous-book-" + row.Digest } name="book_id" required>
 						<option value="" selected disabled>Link to a book…</option>
@@ -67,7 +68,7 @@ templ AmbiguousDocumentRowView(row AmbiguousDocumentRow, csrf string) {
 					<button class="doc-row__button" type="submit">Link<span class="sr-only">{ " " + row.Heading }</span></button>
 				</form>
 			</div>
-			@UnlinkedDocumentDismissForm(row.UnlinkedDocumentRow, csrf)
+			@UnlinkedDocumentDismissForm(row.UnlinkedDocumentRow, documentsTabAmbiguous, csrf)
 		</div>
 	</li>
 }

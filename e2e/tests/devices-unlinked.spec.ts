@@ -61,7 +61,7 @@ test.describe('Unlinked documents', () => {
     await row.getByLabel(/^Book to link/).selectOption({ label: 'Italian route baseline' });
     await row.getByRole('button', { name: /^Link/ }).click();
 
-    await expect(page).toHaveURL(/\/devices\?notice=linked$/);
+    await expect(page).toHaveURL(/\/devices\?documents=unlinked&notice=linked$/);
     await expect(page.getByText('Document linked.')).toBeVisible();
     await expect(page.locator(titled)).toHaveCount(0);
     await expect(page.locator(untitled)).toBeVisible();
@@ -83,7 +83,7 @@ test.describe('Unlinked documents', () => {
 
     await expand(row);
     await row.getByRole('button', { name: /to suggested Book/ }).click();
-    await expect(page).toHaveURL(/\/devices\?notice=linked$/);
+    await expect(page).toHaveURL(/\/devices\?documents=unlinked&notice=linked$/);
     await expect(page.locator(suggested)).toHaveCount(0);
 
     await page.goto('/books/fixture-route-differs');

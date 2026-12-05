@@ -24,7 +24,7 @@ templ ConfirmedLinksPanel(view ConfirmedLinksView, showAll bool, csrf string) {
 						</div>
 						@documentToggle(confirmedLinkBookTitle(row))
 						<div class="doc-row__actions">
-							@UnlinkDocumentForm(row.BookID, row.Digest, "", csrf)
+							@UnlinkDocumentForm(row.BookID, row.Digest, "", documentsTabLinked, csrf)
 						</div>
 					</li>
 				}
@@ -36,13 +36,17 @@ templ ConfirmedLinksPanel(view ConfirmedLinksView, showAll bool, csrf string) {
 }
 
 // UnlinkDocumentForm unlinks one confirmed Document link. A returnTo naming the
-// Book's detail page returns there; empty returns to Devices.
-templ UnlinkDocumentForm(bookID, digest, returnTo, csrf string) {
+// Book's detail page returns there; empty returns to Devices. tab is the
+// worklist tab the form shows on, when it shows on Devices.
+templ UnlinkDocumentForm(bookID, digest, returnTo, tab, csrf string) {
 	@Confirmation("Unlink document "+shortDigest(digest), unlinkDocumentConfirmation, StatusDanger) {
 		<form class="device-form" method="post" action={ templ.SafeURL(unlinkDocumentURL(bookID, digest)) }>
 			<input type="hidden" name="csrf_token" value={ csrf }/>
 			if returnTo != "" {
 				<input type="hidden" name="return_to" value={ returnTo }/>
+			}
+			if tab != "" {
+				@documentsTabField(tab)
 			}
 			<button class="button button--danger" type="submit">Unlink this document<span class="sr-only">{ " " + shortDigest(digest) }</span></button>
 		</form>

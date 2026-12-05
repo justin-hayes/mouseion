@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -49,14 +50,22 @@ func (v DevicesView) documentsNeedAttention() int {
 	return len(v.Unlinked.Rows) + len(v.Ambiguous.Rows)
 }
 
+// isDocumentsTab reports whether name is one of the worklist's tabs.
+func isDocumentsTab(name string) bool {
+	for _, tab := range documentsTabs {
+		if tab.Key == name {
+			return true
+		}
+	}
+	return false
+}
+
 // resolveDocumentsTab is the tab the page shows: the requested one when it is
 // a tab, otherwise the first that has documents waiting, then Linked, then
 // Not linked.
 func (v DevicesView) resolveDocumentsTab(requested string) string {
-	for _, tab := range documentsTabs {
-		if tab.Key == requested {
-			return requested
-		}
+	if isDocumentsTab(requested) {
+		return requested
 	}
 	switch {
 	case len(v.Unlinked.Rows) > 0:
@@ -72,6 +81,15 @@ func (v DevicesView) resolveDocumentsTab(requested string) string {
 // documentsTabURL is the link to a tab, landing on the worklist.
 func documentsTabURL(tab string) string {
 	return "/devices?documents=" + tab + "#documents"
+}
+
+// documentsBackURL is where an action on the worklist returns: the tab it was
+// taken from, when it names one, and the notice or error it answers with.
+func documentsBackURL(tab string, values url.Values) string {
+	if isDocumentsTab(tab) {
+		values.Set("documents", tab)
+	}
+	return "/devices?" + values.Encode()
 }
 
 // documentsShowAllURL is the link that lists every document of a tab.

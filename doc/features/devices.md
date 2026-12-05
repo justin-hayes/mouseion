@@ -778,7 +778,10 @@ Not linked and Several matches that has documents, then Linked. A tab lists its
 first 10 documents with "Showing 10 of N" and **Show all N** (`show=all`). A badge
 says how many documents (Not linked plus Several matches) need the learner's
 attention. On compact screens a row is one line, with its actions behind a
-disclosure that opens on tap.
+disclosure that opens on tap. **Link** and **Dismiss** return to the tab they
+were taken from, with the notice or refusal, even when that tab is now empty:
+the page never falls back to another tab after an action. The tab travels in
+the form, so this works without JavaScript too.
 
 - A row shows the title and authors when the push sent metadata, and "Untitled
   document" with the first 8 characters of the digest when it did not. It shows
@@ -882,7 +885,8 @@ came from).
 - Unlinking deletes the link and the Book's device and statistics reports for
   that digest, and nothing else: the Book's other digests, bucket and
   reading history stay. The Book's Reading position falls back to its latest
-  remaining report.
+  remaining report. Unlinking from the **Linked** tab returns there with the
+  notice, even when it was the last link and the tab shows its empty state.
 - The digest is listed in the **Not linked** tab again, with its stored push.
 - An automatic link has no Unlink button, and a request to unlink one answers
   not found, as does another learner's link or a link of a different Book.

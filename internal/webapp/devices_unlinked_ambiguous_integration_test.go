@@ -24,7 +24,7 @@ func (s *unlinkedSetup) carry(t *testing.T, owner string, source domain.SourceMa
 
 func (s *unlinkedSetup) resolve(t *testing.T, bookID, csrf string, cookies []*http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
-	form := url.Values{"book_id": {bookID}}
+	form := url.Values{"book_id": {bookID}, "documents": {documentsTabAmbiguous}}
 	if csrf != "" {
 		form.Set("csrf_token", csrf)
 	}
@@ -75,11 +75,13 @@ func TestAmbiguousDocumentListsAndResolvesToAChosenCandidate(t *testing.T) {
 	assert.NotContains(t, getAs(t, s.h, bookDetailURL(second.ID), s.aliceCookies).Body.String(), `data-reading-position="42">42%<`, "no report while ambiguous")
 	noBook := s.resolve(t, "", s.aliceCSRF, s.aliceCookies)
 	require.Equal(t, http.StatusSeeOther, noBook.Code)
+	assert.Equal(t, "/devices?documents=several&error=no-book", noBook.Header().Get("Location"))
 	assert.Contains(t, getAs(t, s.h, noBook.Header().Get("Location"), s.aliceCookies).Body.String(), documentNoBookChosen)
 	assert.Contains(t, getAs(t, s.h, "/devices", s.aliceCookies).Body.String(), ambiguousRemedy, "refusals link nothing")
 
 	response := s.resolve(t, second.ID, s.aliceCSRF, s.aliceCookies)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	assert.Equal(t, "/devices?documents=several&notice=linked", response.Header().Get("Location"))
 	page = getAs(t, s.h, response.Header().Get("Location"), s.aliceCookies).Body.String()
 	assert.Contains(t, page, documentLinkedNotice)
 	assert.NotContains(t, page, "This document matches several of your Books")
@@ -112,7 +114,7 @@ func TestDismissingAnAmbiguousDocumentHidesIt(t *testing.T) {
 	assert.Contains(t, page, "This cannot be undone")
 
 	dismiss := func(csrf string, cookies []*http.Cookie) *httptest.ResponseRecorder {
-		form := url.Values{}
+		form := url.Values{"documents": {documentsTabAmbiguous}}
 		if csrf != "" {
 			form.Set("csrf_token", csrf)
 		}
@@ -128,6 +130,7 @@ func TestDismissingAnAmbiguousDocumentHidesIt(t *testing.T) {
 
 	response := dismiss(s.aliceCSRF, s.aliceCookies)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	assert.Equal(t, "/devices?documents=several&notice="+documentDismissedNoticeKey, response.Header().Get("Location"))
 	page = getAs(t, s.h, response.Header().Get("Location"), s.aliceCookies).Body.String()
 	assert.Contains(t, page, documentDismissedNotice)
 	assert.NotContains(t, page, `data-ambiguous-document=`)

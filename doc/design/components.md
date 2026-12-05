@@ -1395,7 +1395,9 @@ styles in `internal/webapp/styles/devices.css`, optional enhancements in
   is title (Literata), a one-line meta (authors, digest, position, device, age
   with the local time as its title) and the actions: Link (a select and a button),
   the suggestion, and Dismiss for Not linked; the matching Books or recorded
-  titles, the remedy and a picker for Several matches; Unlink for Linked.
+  titles, the remedy and a picker for Several matches; Unlink for Linked. Link,
+  Dismiss and Unlink return to the tab they were taken from with their notice or
+  refusal, even when the tab is now empty ([`devices.md`](../features/devices.md)).
 - **Compact layout.** Tabs become pills that scroll sideways. A row is one line
   with a 44px chevron (`details[data-doc-toggle]`); its actions open below, and a
   tap on the row outside its controls toggles it (`static/devices.js`, also

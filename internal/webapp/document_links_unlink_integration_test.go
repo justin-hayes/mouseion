@@ -4,6 +4,7 @@ package webapp
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 
@@ -13,16 +14,16 @@ import (
 )
 
 // unlink posts the Unlink form of the document linked to the Book.
-func (s *unlinkedSetup) unlink(t *testing.T, bookID, digest, csrf, returnTo string, cookies []*http.Cookie) int {
+func (s *unlinkedSetup) unlink(t *testing.T, bookID, csrf, returnTo string, cookies []*http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
-	form := url.Values{}
+	form := url.Values{"documents": {documentsTabLinked}}
 	if csrf != "" {
 		form.Set("csrf_token", csrf)
 	}
 	if returnTo != "" {
 		form.Set("return_to", returnTo)
 	}
-	return perform(t, s.h, http.MethodPost, unlinkDocumentURL(bookID, digest), form, cookies).Code
+	return perform(t, s.h, http.MethodPost, unlinkDocumentURL(bookID, unlinkedTitledDigest), form, cookies)
 }
 
 // confirmTitled pushes the titled document and links it to Alice's Book.
@@ -66,14 +67,15 @@ func TestUnlinkFromDevicesRemovesTheLinkAndReturnsToDevices(t *testing.T) {
 	assert.Contains(t, page, "Alices Buch")
 	assert.Contains(t, page, unlinkDocumentURL(s.aliceBook.ID, unlinkedTitledDigest))
 
-	response := perform(t, s.h, http.MethodPost, unlinkDocumentURL(s.aliceBook.ID, unlinkedTitledDigest),
-		url.Values{"csrf_token": {s.aliceCSRF}}, s.aliceCookies)
+	response := s.unlink(t, s.aliceBook.ID, s.aliceCSRF, "", s.aliceCookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/devices?notice=unlinked", response.Header().Get("Location"))
+	assert.Equal(t, "/devices?documents=linked&notice=unlinked", response.Header().Get("Location"))
 	after := getAs(t, s.h, response.Header().Get("Location"), s.aliceCookies).Body.String()
 	assert.Contains(t, after, documentUnlinkedNotice)
 	assert.NotContains(t, after, "Linked documents")
-	assert.Contains(t, after, "Eine Geschichte")
+	assert.Contains(t, after, "You have not confirmed any document links yet.", "the tab stays, now empty")
+	unlinked := getAs(t, s.h, "/devices?documents=unlinked", s.aliceCookies).Body.String()
+	assert.Contains(t, unlinked, "Eine Geschichte", "the digest is listed under Not linked again")
 	detail := getAs(t, s.h, bookDetailURL(s.aliceBook.ID), s.aliceCookies).Body.String()
 	assert.Contains(t, detail, "No position yet")
 }
@@ -82,10 +84,9 @@ func TestUnlinkReturnToIsNotAnOpenRedirect(t *testing.T) {
 	t.Parallel()
 	s := newUnlinkedSetup(t)
 	s.confirmTitled(t)
-	response := perform(t, s.h, http.MethodPost, unlinkDocumentURL(s.aliceBook.ID, unlinkedTitledDigest),
-		url.Values{"csrf_token": {s.aliceCSRF}, "return_to": {"https://evil.example/"}}, s.aliceCookies)
+	response := s.unlink(t, s.aliceBook.ID, s.aliceCSRF, "https://evil.example/", s.aliceCookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/devices?notice=unlinked", response.Header().Get("Location"))
+	assert.Equal(t, "/devices?documents=linked&notice=unlinked", response.Header().Get("Location"))
 }
 
 func TestUnlinkRefusesAnAutomaticLink(t *testing.T) {
@@ -100,7 +101,7 @@ func TestUnlinkRefusesAnAutomaticLink(t *testing.T) {
 	assert.NotContains(t, detail, unlinkDocumentURL(book.ID, unlinkedTitledDigest), "an automatic link has no Unlink button")
 	assert.NotContains(t, getAs(t, s.h, "/devices", s.aliceCookies).Body.String(), "Linked documents")
 
-	assert.Equal(t, http.StatusNotFound, s.unlink(t, book.ID, unlinkedTitledDigest, s.aliceCSRF, "", s.aliceCookies))
+	assert.Equal(t, http.StatusNotFound, s.unlink(t, book.ID, s.aliceCSRF, "", s.aliceCookies).Code)
 	after := getAs(t, s.h, bookDetailURL(book.ID), s.aliceCookies).Body.String()
 	assert.Contains(t, after, "Linked documents")
 	assert.Contains(t, after, `data-reading-position="50">50%<`)
@@ -110,8 +111,8 @@ func TestUnlinkRefusesAnotherOwnersLinkAndMissingCSRF(t *testing.T) {
 	t.Parallel()
 	s := newUnlinkedSetup(t)
 	s.confirmTitled(t)
-	assert.Equal(t, http.StatusNotFound, s.unlink(t, s.aliceBook.ID, unlinkedTitledDigest, s.bobCSRF, "", s.bobCookies))
-	assert.Equal(t, http.StatusForbidden, s.unlink(t, s.aliceBook.ID, unlinkedTitledDigest, "", "", s.aliceCookies))
+	assert.Equal(t, http.StatusNotFound, s.unlink(t, s.aliceBook.ID, s.bobCSRF, "", s.bobCookies).Code)
+	assert.Equal(t, http.StatusForbidden, s.unlink(t, s.aliceBook.ID, "", "", s.aliceCookies).Code)
 	detail := getAs(t, s.h, bookDetailURL(s.aliceBook.ID), s.aliceCookies).Body.String()
 	assert.Contains(t, detail, "Linked documents")
 	assert.Contains(t, detail, `data-reading-position="42">42%<`)
