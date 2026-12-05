@@ -346,6 +346,7 @@ type Querier interface {
 	// extra read for it.
 	GetMyBookDetail(ctx context.Context, arg GetMyBookDetailParams) (GetMyBookDetailRow, error)
 	GetNormalizedCorpusArtifact(ctx context.Context, contentHash string) (NormalizedCorpusArtifact, error)
+	GetOnboardingEreaderStepSkipped(ctx context.Context, id string) (bool, error)
 	GetOpenStudyReport(ctx context.Context, arg GetOpenStudyReportParams) (StudyReport, error)
 	GetOpenStudyReportOfMaterial(ctx context.Context, arg GetOpenStudyReportOfMaterialParams) (StudyReport, error)
 	GetPendingLibraryFile(ctx context.Context, arg GetPendingLibraryFileParams) (GetPendingLibraryFileRow, error)
@@ -1276,6 +1277,7 @@ type Querier interface {
 	// longer points at what it replaced, so a later Analysis update can refresh it
 	// again.
 	SettleStudyRefreshes(ctx context.Context, arg SettleStudyRefreshesParams) (int64, error)
+	SkipOnboardingEreaderStep(ctx context.Context, arg SkipOnboardingEreaderStepParams) (int64, error)
 	// Whether the learner took any Study action in the language after the instant:
 	// a graded review, an Already-known answer, a batch taken or declined, a Fluency response or another
 	// report or discard. Times are the database's own clock. The report or

@@ -1,0 +1,22 @@
+-- Onboarding checklist: "Skip for now" on the e-reader step (issue #3205). A
+-- learner who has no e-reader can set the optional "Connect your e-reader" step
+-- aside, so the checklist stops asking for it and can finish without it.
+--
+-- The value is when the learner skipped the step. It is null for a learner who
+-- has not skipped it, which is every existing learner: the checklist renders and
+-- hides for them exactly as before. A skip is permanent and there is no unskip.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Impact: one nullable column on users; no existing row is rewritten and there is
+-- no backfill.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs as one transaction; a failure leaves the schema unchanged
+-- apart from golang-migrate's dirty version. Fix the reported cause and
+-- `migrate force 135` (the migration before 136), then migrate up again.
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration is a development convenience, not a supported production
+-- rollback; it drops the column, so every skipped e-reader step shows again.
+ALTER TABLE public.users
+    ADD COLUMN ereader_step_skipped_at timestamptz;

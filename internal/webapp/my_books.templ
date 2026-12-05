@@ -382,7 +382,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 			@Feedback(FeedbackError, "Reading needs attention", pageError)
 		}
 		if browse.Onboarding != nil {
-			@OnboardingChecklist(*browse.Onboarding)
+			@OnboardingChecklist(csrf, *browse.Onboarding)
 		}
 		// The empty Current reading state appears when the page has Books but
 		// none is Started; a page with no Books keeps its own empty state, and

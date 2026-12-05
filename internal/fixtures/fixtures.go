@@ -120,9 +120,12 @@ type Store struct {
 	readingHistory       map[string]domain.ReadingCompletion
 	importedHistory      map[string]domain.ReadingCompletion
 	storedActiveLanguage *string
-	mostRecentLanguage   string
-	lemmaCorrections     map[string]string
-	lemmaExclusions      map[string]bool
+	// ereaderStepSkipped is whether the owner skipped the onboarding
+	// checklist's e-reader step.
+	ereaderStepSkipped bool
+	mostRecentLanguage string
+	lemmaCorrections   map[string]string
+	lemmaExclusions    map[string]bool
 	// lemmaOccurrences are the occurrences each Book's analysis contributes to
 	// lemma review, keyed by lemmaOccurrenceKey. Decisions validate
 	// against them.

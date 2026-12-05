@@ -4,7 +4,7 @@ import "strconv"
 
 // OnboardingChecklist is the new-user page of Reading: three steps, each
 // derived from real state, beside a short note on how Mouseion works.
-templ OnboardingChecklist(view onboardingView) {
+templ OnboardingChecklist(csrf string, view onboardingView) {
 	<section class="onboarding" aria-labelledby="onboarding-title">
 		<header class="onboarding__intro">
 			<p class="onboarding__eyebrow">Welcome, { view.Username }</p>
@@ -14,7 +14,7 @@ templ OnboardingChecklist(view onboardingView) {
 		<div class="onboarding__body">
 			<ol class="onboarding__steps" aria-label="Setup steps">
 				for _, step := range view.steps() {
-					@onboardingStep(step, step.Number == view.current())
+					@onboardingStep(csrf, step, step.Number == view.current())
 				}
 			</ol>
 			<aside class="onboarding__how" aria-labelledby="onboarding-how-heading">
@@ -30,7 +30,7 @@ templ OnboardingChecklist(view onboardingView) {
 	</section>
 }
 
-templ onboardingStep(step onboardingStepView, current bool) {
+templ onboardingStep(csrf string, step onboardingStepView, current bool) {
 	<li id={ step.ID } class={ onboardingStepClass(step, current) } data-step-state={ onboardingStepState(step) } { onboardingStepAttributes(current)... }>
 		<span class="onboarding-step__badge" aria-hidden="true">
 			if step.Done {
@@ -50,10 +50,16 @@ templ onboardingStep(step onboardingStepView, current bool) {
 				}
 			</div>
 			<p>{ step.Body }</p>
-			if step.Primary.present() || step.Secondary.present() {
+			if step.Primary.present() || step.Secondary.present() || step.Skippable {
 				<div class="onboarding-step__actions">
 					if step.Primary.present() {
 						<a class={ onboardingActionClass(current) } href={ templ.SafeURL(step.Primary.URL) }>{ step.Primary.Label }</a>
+					}
+					if step.Skippable {
+						<form class="inline-action" method="post" action="/onboarding/ereader/skip">
+							<input type="hidden" name="csrf_token" value={ csrf }/>
+							<button class="button button--outline" type="submit">Skip for now</button>
+						</form>
 					}
 					if step.Secondary.present() {
 						<a class="button button--outline" href={ templ.SafeURL(step.Secondary.URL) }>{ step.Secondary.Label }</a>

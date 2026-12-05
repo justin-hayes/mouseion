@@ -130,7 +130,7 @@ not listed.
 
 A learner who has not started a Book and has not finished the three setup
 steps sees the **onboarding checklist** (add a book, connect an e-reader, learn
-first words) in place of the page heading. With no Book matching the search or
+first words; the optional e-reader step can be skipped for now, permanently) in place of the page heading. With no Book matching the search or
 the language filter, an empty state leads to the Catalog.
 
 ### Book detail

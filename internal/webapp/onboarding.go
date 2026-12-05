@@ -3,6 +3,7 @@ package webapp
 import (
 	"context"
 	"log"
+	"net/http"
 
 	"github.com/a-h/templ"
 
@@ -15,7 +16,10 @@ import (
 // counts as started; a To Read Book, prepared or not, does not. While it shows
 // it replaces the page's masthead and empty state and sits above the Book list,
 // which appears as soon as there is a Book. Every step is derived from state
-// the learner already has; nothing is stored, and there is no way to skip it:
+// the learner already has, except one stored fact: the learner may skip the
+// optional e-reader step with "Skip for now" (permanent, per learner). A skipped
+// step counts as satisfied for the first half of the rule and is never the
+// current step; connecting a Device or a Calibre library still marks it done:
 //
 //   - Add a book: a Book in Reading in any language.
 //   - Connect an e-reader: a Device or a Calibre library.
@@ -29,24 +33,30 @@ type onboardingView struct {
 	HasBook       bool
 	HasConnection bool
 	HasWords      bool
+	// EreaderSkipped is whether the learner skipped step 2.
+	EreaderSkipped bool
 }
 
 // onboardingVisible is the rule above: startedBook is whether any Book is
 // Started, On hold or Read.
 func onboardingVisible(startedBook bool, view onboardingView) bool {
-	allDone := view.HasBook && view.HasConnection && view.HasWords
+	allDone := view.HasBook && (view.HasConnection || view.EreaderSkipped) && view.HasWords
 	return !startedBook && !allDone
 }
 
 // onboardingStepView is one row of the checklist.
 type onboardingStepView struct {
-	Number    int
-	ID        string
-	Title     string
-	Body      string
-	Tag       string
-	Done      bool
-	Locked    bool
+	Number int
+	ID     string
+	Title  string
+	Body   string
+	Tag    string
+	Done   bool
+	Locked bool
+	// Skipped is a step the learner set aside; it is not the step to take next.
+	Skipped bool
+	// Skippable offers "Skip for now" beside the step's action.
+	Skippable bool
 	Primary   onboardingLink
 	Secondary onboardingLink
 }
@@ -88,6 +98,12 @@ func (v onboardingView) steps() []onboardingStepView {
 		device.Tag = "Connected"
 	} else {
 		device.Primary = onboardingLink{Label: "Connect e-reader", URL: "/devices#connect-ereader"}
+		if v.EreaderSkipped {
+			device.Skipped = true
+			device.Tag = "Skipped"
+		} else {
+			device.Skippable = true
+		}
 	}
 	switch {
 	case v.HasWords:
@@ -104,10 +120,10 @@ func (v onboardingView) steps() []onboardingStepView {
 }
 
 // current is the number of the first step still to do, which the page marks as
-// the one to take next; 0 when every step is done.
+// the one to take next; 0 when every step is done, skipped or locked.
 func (v onboardingView) current() int {
 	for _, step := range v.steps() {
-		if !step.Done && !step.Locked {
+		if !step.Done && !step.Locked && !step.Skipped {
 			return step.Number
 		}
 	}
@@ -138,6 +154,11 @@ func (h *Handler) onboardingFor(ctx context.Context, owner domain.User, books []
 		view.HasConnection = len(libraries) > 0
 	}
 	if h.services.Store.Shell != nil {
+		skipped, err := h.services.Store.Shell.OnboardingEreaderStepSkipped(ctx, owner.ID)
+		if err != nil {
+			log.Printf("mouseion: onboarding: read skipped e-reader step: %v", err)
+		}
+		view.EreaderSkipped = skipped
 		languages, err := h.services.Store.Shell.ListStudyProgressLanguages(ctx, owner.ID)
 		if err != nil {
 			log.Printf("mouseion: onboarding: list Study languages: %v", err)
@@ -197,4 +218,17 @@ func onboardingStepAttributes(current bool) templ.Attributes {
 		return nil
 	}
 	return templ.Attributes{"aria-current": "step"}
+}
+
+// skipOnboardingEreader records that the signed-in learner skipped the
+// checklist's e-reader step and returns to Reading. Skipping again is harmless.
+func (h *Handler) skipOnboardingEreader(w http.ResponseWriter, r *http.Request) {
+	if !h.checkCSRF(w, r) {
+		return
+	}
+	if err := h.services.Store.Shell.SkipOnboardingEreaderStep(r.Context(), user(r).ID, h.now()); err != nil {
+		fail(w, err)
+		return
+	}
+	redirect(w, r, "/reading")
 }
