@@ -41,14 +41,6 @@ document.addEventListener('click', function (evt) {
     if (!menu.contains(evt.target)) menu.removeAttribute('open');
   });
 });
-// HTMX can push a new URL (a Reading search) after the header rendered its
-// return path; send the Appearance choice back to the URL now shown.
-document.addEventListener('submit', function (evt) {
-  var form = evt.target.closest && evt.target.closest('form.account-menu__appearance');
-  if (!form) return;
-  var field = form.querySelector('input[name="return"]');
-  if (field) field.value = window.location.pathname + window.location.search;
-});
 window.showConcordanceNetworkRecovery = function (ctx) {
   if (!ctx || !ctx.sourceElement || !ctx.sourceElement.closest('#concordance-workflow') || ctx.response) return;
   var recovery = document.getElementById('concordance-recovery');

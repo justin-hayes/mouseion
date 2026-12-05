@@ -3,6 +3,7 @@ package webapp
 import (
 	"context"
 	"net/http"
+	"net/url"
 
 	"github.com/a-h/templ"
 
@@ -73,15 +74,17 @@ func themeAttributes(ctx context.Context) templ.Attributes {
 	return nil
 }
 
-type returnPathContextKey struct{}
-
-// returnPathFromContext is the path of the page being rendered, which the
-// Appearance form sends back so the learner returns to it.
-func returnPathFromContext(ctx context.Context) string {
-	if path, ok := ctx.Value(returnPathContextKey{}).(string); ok {
-		return webauth.SafeReturnPath(path)
+// appearanceReturnPath is the page the Appearance form was submitted from: the
+// path and query of a same-origin Referer, or home. Browsers send it on a
+// same-origin form POST without JavaScript, and it carries any URL HTMX pushed
+// after the page loaded. Reading it from the request, not a hidden field, keeps
+// the page from echoing its own URL (which can name another owner's records).
+func appearanceReturnPath(r *http.Request) string {
+	referer, err := url.Parse(r.Referer())
+	if err != nil || referer.Host != r.Host {
+		return "/"
 	}
-	return "/"
+	return webauth.SafeReturnPath(referer.RequestURI())
 }
 
 func themeLabel(t theme) string {
@@ -98,8 +101,7 @@ func themeLabel(t theme) string {
 
 // withTheme resolves the theme once per request for the shared layout.
 func withTheme(r *http.Request) *http.Request {
-	ctx := context.WithValue(r.Context(), themeContextKey{}, themeFromRequest(r))
-	return r.WithContext(context.WithValue(ctx, returnPathContextKey{}, r.URL.RequestURI()))
+	return r.WithContext(context.WithValue(r.Context(), themeContextKey{}, themeFromRequest(r)))
 }
 
 // setAppearance stores the choice in the theme cookie and returns to the page
@@ -118,5 +120,5 @@ func (h *Handler) setAppearance(w http.ResponseWriter, r *http.Request) {
 		value, maxAge = "", -1
 	}
 	http.SetCookie(w, webauth.NewCookie(themeCookie, value, h.services.SecureCookies, maxAge))
-	redirect(w, r, r.FormValue("return"))
+	redirect(w, r, appearanceReturnPath(r))
 }

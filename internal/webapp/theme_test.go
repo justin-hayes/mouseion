@@ -16,10 +16,13 @@ import (
 
 const themeTestToken = "0123456789abcdef0123456789abcdef"
 
-func postAppearance(t *testing.T, h *Handler, form url.Values) *httptest.ResponseRecorder {
+func postAppearance(t *testing.T, h *Handler, form url.Values, referer string) *httptest.ResponseRecorder {
 	t.Helper()
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/appearance", strings.NewReader(form.Encode()))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://mouseion.test/appearance", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if referer != "" {
+		request.Header.Set("Referer", referer)
+	}
 	//nolint:gosec // a test request cookie; attributes matter only on responses.
 	request.AddCookie(&http.Cookie{Name: csrfCookie, Value: themeTestToken})
 	recorder := httptest.NewRecorder()
@@ -40,7 +43,7 @@ func themeCookieOf(t *testing.T, recorder *httptest.ResponseRecorder) *http.Cook
 func TestSetAppearanceStoresChoiceAndRedirectsLocally(t *testing.T) {
 	t.Parallel()
 	h := &Handler{services: Services{SecureCookies: true}}
-	recorder := postAppearance(t, h, url.Values{"csrf_token": {themeTestToken}, "theme": {"dark"}, "return": {"/study?x=1"}})
+	recorder := postAppearance(t, h, url.Values{"csrf_token": {themeTestToken}, "theme": {"dark"}}, "http://mouseion.test/study?x=1")
 	assert.Equal(t, http.StatusSeeOther, recorder.Code)
 	assert.Equal(t, "/study?x=1", recorder.Header().Get("Location"))
 	cookie := themeCookieOf(t, recorder)
@@ -55,7 +58,7 @@ func TestSetAppearanceStoresChoiceAndRedirectsLocally(t *testing.T) {
 
 func TestSetAppearanceSecureOnlyWhenConfigured(t *testing.T) {
 	t.Parallel()
-	recorder := postAppearance(t, &Handler{}, url.Values{"csrf_token": {themeTestToken}, "theme": {"light"}})
+	recorder := postAppearance(t, &Handler{}, url.Values{"csrf_token": {themeTestToken}, "theme": {"light"}}, "")
 	cookie := themeCookieOf(t, recorder)
 	require.NotNil(t, cookie)
 	assert.False(t, cookie.Secure)
@@ -64,7 +67,7 @@ func TestSetAppearanceSecureOnlyWhenConfigured(t *testing.T) {
 
 func TestSetAppearanceSystemDeletesCookie(t *testing.T) {
 	t.Parallel()
-	recorder := postAppearance(t, &Handler{}, url.Values{"csrf_token": {themeTestToken}, "theme": {"system"}})
+	recorder := postAppearance(t, &Handler{}, url.Values{"csrf_token": {themeTestToken}, "theme": {"system"}}, "")
 	assert.Equal(t, http.StatusSeeOther, recorder.Code)
 	cookie := themeCookieOf(t, recorder)
 	require.NotNil(t, cookie)
@@ -85,18 +88,18 @@ func TestSetAppearanceRejectsUnknownThemeAndBadCSRF(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			recorder := postAppearance(t, &Handler{}, tc.form)
+			recorder := postAppearance(t, &Handler{}, tc.form, "")
 			require.Equal(t, tc.code, recorder.Code)
 			assert.Nil(t, themeCookieOf(t, recorder))
 		})
 	}
 }
 
-func TestSetAppearanceFallsBackForNonLocalReturn(t *testing.T) {
+func TestSetAppearanceFallsBackForForeignOrMissingReferer(t *testing.T) {
 	t.Parallel()
-	for _, target := range []string{"https://evil.example/x", "//evil.example", `/\evil.example`, "evil", ""} {
-		recorder := postAppearance(t, &Handler{}, url.Values{"csrf_token": {themeTestToken}, "theme": {"dark"}, "return": {target}})
-		assert.Equal(t, "/", recorder.Header().Get("Location"), target)
+	for _, referer := range []string{"https://evil.example/x", "http://evil.example/study", "//evil.example/x", "evil", "http://mouseion.test//evil.example", "%zz", ""} {
+		recorder := postAppearance(t, &Handler{}, url.Values{"csrf_token": {themeTestToken}, "theme": {"dark"}}, referer)
+		assert.Equal(t, "/", recorder.Header().Get("Location"), referer)
 	}
 }
 
@@ -118,7 +121,7 @@ func TestLayoutRendersThemeFromCookie(t *testing.T) {
 		assert.Contains(t, page, `<html lang="en" data-theme="`+theme+`">`)
 		assert.Equal(t, 1, strings.Count(page, `aria-pressed="true"`))
 		assert.Contains(t, page, `value="`+theme+`" aria-pressed="true"`)
-		assert.Contains(t, page, `name="return" value="/reading?a=b"`)
+		assert.NotContains(t, page, "a=b", "the page never echoes its own URL")
 	}
 	for _, cookie := range []string{"", "system", "bogus"} {
 		page := render(cookie, signedIn)

@@ -143,7 +143,6 @@ templ appearanceControl(csrf string) {
 	{{ current := themeFromContext(ctx) }}
 	<form class="account-menu__appearance" method="post" action="/appearance" aria-label="Appearance">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
-		<input type="hidden" name="return" value={ returnPathFromContext(ctx) }/>
 		<span class="account-menu__appearance-label" id="appearance-label">Appearance</span>
 		<span class="account-menu__segments" role="group" aria-labelledby="appearance-label">
 			for _, choice := range []theme{themeSystem, themeLight, themeDark} {
