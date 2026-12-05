@@ -285,7 +285,12 @@ func seedFluencyWord(store *fixtures.Store) {
 		{Sentence: "Wir gehen morgen zusammen ins Kino.", TargetWord: "gehen", SentenceTranslation: "Tomorrow we are going to the cinema together.", SentenceTranslationTargets: []string{"going"}, Form: domain.FluencyForm{Surface: "gehen", Features: "Number=Plur"}},
 	} {
 		context.Agreement, context.Reason, context.Gloss = domain.FluencyAgrees, domain.FluencyReasonSameMeaning, "to go"
-		context.BookID, context.AnalysisRunID, context.CorpusID = fixtures.BookID, fixtures.ResultRunID, "fixture-corpus"
+		// The source-less spec shows contexts whose sentences name no Book.
+		if os.Getenv("MOUSEION_FIXTURE_STUDY_UNSOURCED") == "1" {
+			context.BookID, context.AnalysisRunID, context.CorpusID = "", "", ""
+		} else {
+			context.BookID, context.AnalysisRunID, context.CorpusID = fixtures.BookID, fixtures.ResultRunID, "fixture-corpus"
+		}
 		context.SentenceOrdinal, context.TokenOrdinal = int64(10+i), 1
 		if err := store.SeedFluencyContext(fixtures.OwnerID, progressID, context); err != nil {
 			log.Fatalf("seed Fluency context: %v", err)

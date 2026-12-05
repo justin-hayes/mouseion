@@ -15,6 +15,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSeedFluencyWordNamesItsSourceBook(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		env    string
+		source string
+	}{
+		{name: "a sourced context names the fixture Book", source: fixtures.BookID},
+		{name: "the source-less spec seeds no Book", env: "1"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("MOUSEION_FIXTURE_STUDY_UNSOURCED", test.env)
+			store := fixtures.NewStore()
+			seedFluencyWord(store)
+			contexts, err := store.ListStudyFluencyContexts(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			require.Len(t, contexts, 2)
+			for _, context := range contexts {
+				assert.Equal(t, test.source, context.BookID)
+			}
+		})
+	}
+}
+
 func TestSeedReadingPositionBook(t *testing.T) {
 	store := fixtures.NewStore()
 	seedReadingPositionBook(store)

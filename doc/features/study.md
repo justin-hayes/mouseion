@@ -187,9 +187,10 @@ them. The hour is a pilot constant, not a learner setting.
   the Corpus changes or the word lapses and re-matures.
 - **After the answer.** A Review context card shows that context's Gloss,
   translation and citation headword. Beside "Met N× in your reading · last
-  <age>" it says "From *Title*", the source Book's title carrying its language.
-  A card with the introducing sentence is unchanged, and nothing marks a form as
-  new.
+  <age>" it says "From *Title*", the source Book's title carrying its language,
+  for the introducing sentence, a Review context and a Fluency card alike. A
+  card whose sentence has no Book to name omits the line, and nothing marks a
+  form as new.
 - Once the answer is shown, a graded or Fluency word card also says "Met N× in
   your reading · last <age>": how often the learner met the word's effective
   vocabulary identity across all Books, and when they last did. It is absent

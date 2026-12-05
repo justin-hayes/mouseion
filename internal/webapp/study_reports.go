@@ -237,6 +237,7 @@ func (h *Handler) loadReportedCard(r *http.Request, owner string, view *studyPag
 	if report.IsIdiom() {
 		face.markIdiom(report.Sentence, idiomForms(report.TargetWord), report.SentenceTranslation, nil)
 	}
+	h.loadCardSource(r.Context(), owner, view.Language, report.Source.BookID, &face)
 	reviewContext, err := h.reportOnReviewContext(r.Context(), owner, report)
 	if err != nil {
 		return err
