@@ -14,19 +14,19 @@ import (
 
 // studyCorrectionFrequentToRareWorkFactor bounds how much more database work
 // the check of a word that occurs 55,200 times may cost than one that occurs a
-// handful of times. Both measured the same, about 3,300-4,400 blocks (a ratio
-// of 1.0, at most 1.02 across runs): the check stops at the introducing
+// handful of times. Both measured the same, 3,231-3,249 blocks (a ratio of
+// 1.0 on every run): the check stops at the introducing
 // occurrence's token and never lists the word's occurrences.
 const studyCorrectionFrequentToRareWorkFactor = 2
 
 // studyCorrectionRelocationWorkBudget is the database work finding an
-// occurrence an Analysis update re-published may cost. Measured 3,210-4,370
-// blocks across runs.
-const studyCorrectionRelocationWorkBudget int64 = 13000
+// occurrence an Analysis update re-published may cost. Measured 3,219-3,238
+// blocks across runs; the budget is about three times the maximum.
+const studyCorrectionRelocationWorkBudget int64 = 9800
 
 // studyCorrectionSearchWorkBudget is the database work finding another valid
-// occurrence may cost when the source no longer resolves. After the test
-// refreshed statistics following seeding, the unlocated-source search measured
+// occurrence may cost when the source no longer resolves. With statistics
+// collected before each measurement, the unlocated-source search measured
 // 185,645 blocks on three runs and the excluded-source search 188,828-188,830,
 // so the budget is about three times the stable maximum. The search holds to
 // the first page of occurrences, so listing every occurrence of "der" (#2705)
@@ -48,11 +48,6 @@ func TestStudyCorrectionWorkHoweverCommonTheWordIs(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "study-correction-work", false)
 	require.NoError(t, err)
 	books := seedScaleLibrary(t, ctx, store, owner.ID, documentationScaleLibrary)
-	// Collect statistics after seeding so the planner, and the blocks it
-	// touches, does not vary with whether autovacuum analyzed a table midway
-	// through the run.
-	_, err = store.Pool().Exec(ctx, `VACUUM (ANALYZE)`)
-	require.NoError(t, err)
 	bookIndex := 5
 	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, books[bookIndex])
 	der := domain.StudyItem{Language: "de", CanonicalLemma: "der", UPOS: "DET"}

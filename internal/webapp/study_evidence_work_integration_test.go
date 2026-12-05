@@ -34,8 +34,9 @@ func TestStudyEvidenceWorkOnTheScaleLibrary(t *testing.T) {
 	warm := getAs(t, s.h, "/de/study/evidence", s.cookies)
 	require.Equal(t, http.StatusOK, warm.Code)
 
-	// measured 135,284 blocks
-	_, page := s.workPage("the Study evidence page", 400_000, "/de/study/evidence")
+	// measured 78,049-78,051 blocks; re-reading the Read spans' occurrences for
+	// only the first 100 Read span pieces measured 1,038,728
+	_, page := s.workPage("the Study evidence page", 235_000, "/de/study/evidence")
 	shown := evidenceRow(t, page.Body.String(), "Mature, in a form Study has shown")
 	numbers := evidenceNumbers(t, shown)
 	require.Len(t, numbers, 3)

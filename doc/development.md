@@ -191,7 +191,12 @@ build tag is not analysed.
   counterpart carries only the `integration` tag and runs in parallel. It
   excludes River's own polling and queue maintenance, and it must settle
   background preparation before measuring because the counters cover the whole
-  test database. The reusable Testcontainers server preloads
+  test database. Before each measurement it vacuums and analyzes the test
+  database, so a call's plan and the pages it touches don't depend on whether
+  autovacuum has reached a table yet, and it forgets the statements of dropped
+  test databases, so the live ones stay under `pg_stat_statements.max`. A
+  measurement during which `pg_stat_statements` evicted entries fails instead
+  of under-counting. The reusable Testcontainers server preloads
   `pg_stat_statements` and sets `pg_stat_statements.track=all`, and the
   template database creates the extension once, outside the application's
   migrations. An external `MOUSEION_TEST_DATABASE_URL` server needs the same

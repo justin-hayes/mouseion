@@ -20,11 +20,10 @@ import (
 // ordinary parallel integration suite, so a return to the full Study candidate
 // scan (#2707) fails a blocking check.
 //
-// The budgets are three times the measured value for Today, where a
-// reconciliation that scans the candidates measured about seven times it, and
-// three times the measured value for the Reported words page and the report
-// action, which that scan does not touch. The measured and injected values are
-// recorded beside each budget.
+// Each budget is about three times the measured value. A reconciliation that
+// scans the candidates measured about thirty times Today's value; it does not
+// touch the Reported words page or the report action. The measured and
+// injected values are recorded beside each budget.
 func TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -38,14 +37,14 @@ func TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary(t *testing.T) {
 	s.quiesce()
 	require.Len(t, s.openReports(), 1)
 
-	// measured 1,053 blocks; a candidate scan per report measured 7,323
-	s.workPage("Today with an open report", 3_200, "/de/study")
+	// measured 204-258 blocks; a candidate scan per report measured 6,620
+	s.workPage("Today with an open report", 780, "/de/study")
 	require.Len(t, s.openReports(), 1, "the occurrence still resolves, so the report stays open")
-	// measured 189 blocks; the candidate scan leaves this page at 142
-	s.workPage("the Reported words page", 570, "/de/study/reports")
+	// measured 40-42 blocks; the candidate scan leaves this page at 39
+	s.workPage("the Reported words page", 130, "/de/study/reports")
 	next := s.currentCard()
-	// measured 206 blocks; the candidate scan leaves the action at 152
-	s.workPost("reporting a word", 620, "/study/reports", url.Values{"language": {"de"}, "progress": {next.ID}, "reps": {"1"}, "kind": {"wrong_word"}, "note": {"x"}})
+	// measured 68-126 blocks; the candidate scan leaves the action at 70
+	s.workPost("reporting a word", 380, "/study/reports", url.Values{"language": {"de"}, "progress": {next.ID}, "reps": {"1"}, "kind": {"wrong_word"}, "note": {"x"}})
 
 	reports := s.openReports()
 	require.Len(t, reports, 2, "reporting the next word records its report")
@@ -85,9 +84,9 @@ func TestStudyReportReconciliationWorkGrowsWithOpenReportsNotTheLibrary(t *testi
 	require.Equal(t, smallReported, largeReported, "both libraries report the same prepared words")
 	require.Positive(t, small.Total)
 	factor := float64(large.Total) / float64(small.Total)
-	// measured 5,972 blocks on 50,000 identities and 5,161 on 250,000:
-	// factor 0.86. A reconciliation that scans the candidates per report
-	// measured 38,996 and 108,995 blocks here, factor 2.80.
+	// measured 1,175-1,222 blocks on 50,000 identities and 1,125-1,135 on
+	// 250,000: factor 0.93-0.96. A reconciliation that scans the candidates
+	// per report measured 11,726 and 95,901 blocks here, factor 8.18.
 	t.Logf("Today with every word reported: %d blocks on %d identities and %d blocks on %d identities: factor %.2f",
 		small.Total, studyScaleIdentities/5, large.Total, studyScaleIdentities, factor)
 	require.LessOrEqual(t, factor, 2.0, "Today touched %d blocks on %d identities and %d blocks on %d identities, %.2f times as much on the larger library",
@@ -125,10 +124,10 @@ func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWor
 	s.settle()
 	s.quiesce()
 
-	// measured 5,972 blocks on 50,000 identities and 5,161 on 250,000; the
-	// per-report candidate scan measured 38,996 and 108,995 (over five times
-	// each), so three times headroom
-	work, _ := s.workPage(fmt.Sprintf("Today with every word reported on %d identities", identities), 18_500, "/de/study")
+	// measured 1,175-1,222 blocks on 50,000 identities and 1,125-1,135 on
+	// 250,000; the per-report candidate scan measured 11,726 and 95,901, so
+	// three times headroom
+	work, _ := s.workPage(fmt.Sprintf("Today with every word reported on %d identities", identities), 3_700, "/de/study")
 	require.Len(t, s.openReports(), reported, "the occurrences are unchanged, so every report stays open")
 	return work, reported
 }

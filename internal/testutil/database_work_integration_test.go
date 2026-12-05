@@ -91,6 +91,65 @@ func TestDatabaseWorkMeasuresStatements(t *testing.T) {
 	})
 }
 
+func TestDatabaseWorkDoesNotDependOnWhenAutovacuumLastRan(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	_, pool := Postgres(t, ctx, migrateDatabaseWork)
+	// Autovacuum is off for the table, so it keeps its dead rows and has no
+	// statistics until something vacuums it, as a busy test server leaves a
+	// table whose autovacuum has not come round yet.
+	_, err := pool.Exec(ctx, `
+		CREATE TABLE stale_probe(id bigint PRIMARY KEY, body text NOT NULL) WITH (autovacuum_enabled = false);
+		INSERT INTO stale_probe SELECT n, 'body ' || n FROM generate_series(1, 100000) AS n;
+		DELETE FROM stale_probe WHERE id > 1000`)
+	require.NoError(t, err)
+	count := func() {
+		var rows int64
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM stale_probe WHERE body <> ''`).Scan(&rows))
+		require.EqualValues(t, 1000, rows)
+	}
+
+	stale := MeasureDatabaseWork(t, ctx, pool, count)
+	_, err = pool.Exec(ctx, `VACUUM (ANALYZE) stale_probe`)
+	require.NoError(t, err)
+	vacuumed := MeasureDatabaseWork(t, ctx, pool, count)
+	require.Equal(t, vacuumed.Total, stale.Total,
+		"the same query touched %d blocks before the table was vacuumed and %d after", stale.Total, vacuumed.Total)
+}
+
+func TestDatabaseWorkForgetsDroppedTestDatabases(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	_, pool := Postgres(t, ctx, migrateDatabaseWork)
+	var dropped uint32
+	t.Run("a test database runs a statement and is dropped", func(t *testing.T) {
+		_, other := Postgres(t, ctx, migrateDatabaseWork)
+		require.NoError(t, other.QueryRow(ctx, `SELECT oid FROM pg_database WHERE datname = current_database()`).Scan(&dropped))
+		var count int64
+		require.NoError(t, other.QueryRow(ctx, `SELECT count(*) FROM work_probe WHERE id < 10`).Scan(&count))
+	})
+
+	MeasureDatabaseWork(t, ctx, pool, func() {})
+	var left int64
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_statements WHERE dbid = $1`, dropped).Scan(&left))
+	require.Zero(t, left, "a dropped database's statements no longer take pg_stat_statements entries")
+}
+
+func TestDatabaseWorkFailsWhenStatementsWereEvicted(t *testing.T) {
+	t.Parallel()
+	t.Run("no eviction during the measurement", func(t *testing.T) {
+		require.NoError(t, evictionDuringMeasurement(35, 35))
+	})
+	err := evictionDuringMeasurement(35, 36)
+	require.Error(t, err)
+	t.Run("names the eviction", func(t *testing.T) {
+		require.Contains(t, err.Error(), "evicted")
+	})
+	t.Run("names the setting to raise", func(t *testing.T) {
+		require.Contains(t, err.Error(), "pg_stat_statements.max")
+	})
+}
+
 func TestDatabaseWorkNamesTheFixWhenTheExtensionIsMissing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
