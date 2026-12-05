@@ -60,6 +60,7 @@ func main() {
 	seedChapterPosition(store)
 	seedReadingPositionBook(store)
 	seedNeedsTextPosition(store)
+	seedDocumentTabsIfRequested(store)
 	seedReadingStandInIfRequested(store)
 	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
@@ -313,6 +314,38 @@ func seedUnlinkedDocuments(store *fixtures.Store) {
 		Device: "Kobo Libra", DeviceID: "kobo-1",
 		Metadata: domain.KosyncMetadata{Title: "ROUTE DIFFERS (German Edition)", Filename: "differs.epub"},
 	}, pushedAt.Add(-2*time.Hour))
+}
+
+// The two ambiguous documents the document-tab browser specs work through,
+// one to link and one to dismiss. Each is carried by both Route tie Books, so
+// neither links automatically and both list the two Books as candidates.
+const (
+	ambiguousLinkDocument    = "abababababababababababababababab"
+	ambiguousDismissDocument = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+)
+
+// seedDocumentTabsIfRequested adds two ambiguous documents when a browser spec
+// covers acting from each worklist tab, so every other spec keeps its usual
+// empty Several matches tab.
+func seedDocumentTabsIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_DOCUMENT_TABS") != "1" {
+		return
+	}
+	for _, digest := range []string{ambiguousLinkDocument, ambiguousDismissDocument} {
+		store.SeedBookText(fixtures.OwnerID, "fixture-route-tie-a", digest, nil)
+		store.SeedBookText(fixtures.OwnerID, "fixture-route-tie-b", digest, nil)
+	}
+	pushedAt := time.Now().UTC().Add(-90 * time.Minute)
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Fixture Kobo", domain.KosyncPush{
+		Document: ambiguousLinkDocument, Progress: "/body/DocFragment[2]", Percentage: 0.31,
+		Device: "Kobo Libra", DeviceID: "kobo-1",
+		Metadata: domain.KosyncMetadata{Title: "Ein Dokument für zwei Bücher", Filename: "zwei-buecher.epub"},
+	}, pushedAt)
+	store.SeedUnlinkedDocument(fixtures.OwnerID, "Fixture Kobo", domain.KosyncPush{
+		Document: ambiguousDismissDocument, Progress: "/body/DocFragment[5]", Percentage: 0.58,
+		Device: "Kobo Libra", DeviceID: "kobo-1",
+		Metadata: domain.KosyncMetadata{Title: "Noch ein geteiltes Dokument", Filename: "geteilt.epub"},
+	}, pushedAt.Add(-30*time.Minute))
 }
 
 // seedBookHighlights gives the lemma-flag fixture Book 22 Highlights from a

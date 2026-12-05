@@ -40,9 +40,10 @@ func (h *Handler) linkChosenBook(w http.ResponseWriter, r *http.Request, link fu
 	if !h.checkCSRF(w, r) {
 		return
 	}
+	tab := r.FormValue("documents")
 	bookID := r.FormValue("book_id")
 	if bookID == "" {
-		redirect(w, r, "/devices?"+url.Values{"error": {"no-book"}}.Encode())
+		redirect(w, r, documentsBackURL(tab, url.Values{"error": {"no-book"}}))
 		return
 	}
 	err := link(r.Context(), user(r).ID, r.PathValue("digest"), bookID)
@@ -50,11 +51,11 @@ func (h *Handler) linkChosenBook(w http.ResponseWriter, r *http.Request, link fu
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrDocumentAlreadyLinked):
-		redirect(w, r, "/devices?"+url.Values{"error": {"already-linked"}}.Encode())
+		redirect(w, r, documentsBackURL(tab, url.Values{"error": {"already-linked"}}))
 	case err != nil:
 		fail(w, err)
 	default:
-		redirect(w, r, "/devices?"+url.Values{"notice": {documentLinkedNoticeKey}}.Encode())
+		redirect(w, r, documentsBackURL(tab, url.Values{"notice": {documentLinkedNoticeKey}}))
 	}
 }
 
@@ -87,6 +88,6 @@ func (h *Handler) dismissUnlinkedDocument(w http.ResponseWriter, r *http.Request
 	case err != nil:
 		fail(w, err)
 	default:
-		redirect(w, r, "/devices?"+url.Values{"notice": {documentDismissedNoticeKey}}.Encode())
+		redirect(w, r, documentsBackURL(r.FormValue("documents"), url.Values{"notice": {documentDismissedNoticeKey}}))
 	}
 }

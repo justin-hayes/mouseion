@@ -68,7 +68,7 @@ templ DocumentLinksList(bookID string, links []domain.BookDocumentLink, csrf str
 							}
 						</span>
 						if link.How == domain.LinkConfirmed {
-							@UnlinkDocumentForm(bookID, link.Digest, bookDetailURL(bookID), csrf)
+							@UnlinkDocumentForm(bookID, link.Digest, bookDetailURL(bookID), "", csrf)
 						}
 					</li>
 				}

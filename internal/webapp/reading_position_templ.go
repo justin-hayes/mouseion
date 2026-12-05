@@ -429,7 +429,7 @@ func DocumentLinksList(bookID string, links []domain.BookDocumentLink, csrf stri
 					return templ_7745c5c3_Err
 				}
 				if link.How == domain.LinkConfirmed {
-					templ_7745c5c3_Err = UnlinkDocumentForm(bookID, link.Digest, bookDetailURL(bookID), csrf).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = UnlinkDocumentForm(bookID, link.Digest, bookDetailURL(bookID), "", csrf).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

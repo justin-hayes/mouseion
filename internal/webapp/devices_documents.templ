@@ -43,6 +43,12 @@ templ DevicesDocuments(view DevicesView, csrf string) {
 	</section>
 }
 
+// documentsTabField carries the worklist tab an action was taken from, so the
+// handler returns there with its notice or refusal.
+templ documentsTabField(tab string) {
+	<input type="hidden" name="documents" value={ tab }/>
+}
+
 // documentsMore is the footer of a tab: how many rows it shows, and the link
 // to list them all.
 templ documentsMore(tab string, total int, showAll bool) {

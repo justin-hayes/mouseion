@@ -59,7 +59,7 @@ func (h *Handler) unlinkDocument(w http.ResponseWriter, r *http.Request) {
 	case r.FormValue("return_to") == bookDetailURL(bookID):
 		redirect(w, r, bookDetailURL(bookID)+"?"+url.Values{"message": {documentUnlinkedNotice}}.Encode())
 	default:
-		redirect(w, r, "/devices?"+url.Values{"notice": {documentUnlinkedNoticeKey}}.Encode())
+		redirect(w, r, documentsBackURL(r.FormValue("documents"), url.Values{"notice": {documentUnlinkedNoticeKey}}))
 	}
 }
 

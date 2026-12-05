@@ -68,8 +68,10 @@ func TestDismissingAnUnlinkedDocumentHidesItAndKeepsKOReaderSyncing(t *testing.T
 	assert.Equal(t, http.StatusNotFound, dismiss(bobCSRF, bobCookies), "another learner's document")
 	require.Contains(t, getAs(t, h, "/devices", aliceCookies).Body.String(), `data-unlinked-document="`+kosyncDocument+`"`, "refusals dismiss nothing")
 
-	response := perform(t, h, http.MethodPost, "/devices/documents/"+kosyncDocument+"/dismiss", url.Values{"csrf_token": {aliceCSRF}}, aliceCookies)
+	response := perform(t, h, http.MethodPost, "/devices/documents/"+kosyncDocument+"/dismiss",
+		url.Values{"csrf_token": {aliceCSRF}, "documents": {documentsTabUnlinked}}, aliceCookies)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	assert.Equal(t, "/devices?documents=unlinked&notice="+documentDismissedNoticeKey, response.Header().Get("Location"))
 	page := getAs(t, h, response.Header().Get("Location"), aliceCookies).Body.String()
 	assert.Contains(t, page, documentDismissedNotice)
 	assert.NotContains(t, page, `data-unlinked-document=`)

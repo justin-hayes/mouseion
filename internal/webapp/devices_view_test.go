@@ -3,6 +3,7 @@ package webapp
 import (
 	"context"
 	"html"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -84,6 +85,83 @@ func TestResolveDocumentsTabPrefersTheRequestedTabThenWhatWaits(t *testing.T) {
 	assert.Equal(t, "1", view.documentsTabCountText(documentsTabAmbiguous))
 	assert.Equal(t, "1", view.documentsTabCountText(documentsTabLinked))
 	assert.Equal(t, "20 need your attention", documentsAttentionLabel(20))
+}
+
+func TestDocumentsBackURLKeepsTheTabAnActionWasTakenFrom(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		tab    string
+		values url.Values
+		want   string
+	}{
+		"Not linked keeps its notice": {
+			tab: documentsTabUnlinked, values: url.Values{"notice": {documentLinkedNoticeKey}},
+			want: "/devices?documents=unlinked&notice=" + documentLinkedNoticeKey,
+		},
+		"Several matches keeps its refusal": {
+			tab: documentsTabAmbiguous, values: url.Values{"error": {"already-linked"}},
+			want: "/devices?documents=several&error=already-linked",
+		},
+		"Linked keeps its notice": {
+			tab: documentsTabLinked, values: url.Values{"notice": {documentUnlinkedNoticeKey}},
+			want: "/devices?documents=linked&notice=" + documentUnlinkedNoticeKey,
+		},
+		"a request without a tab falls back to the page's choice": {
+			tab: "", values: url.Values{"notice": {documentLinkedNoticeKey}},
+			want: "/devices?notice=" + documentLinkedNoticeKey,
+		},
+		"an unknown tab is not an open redirect": {
+			tab: "elsewhere", values: url.Values{"notice": {documentLinkedNoticeKey}},
+			want: "/devices?notice=" + documentLinkedNoticeKey,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, documentsBackURL(tc.tab, tc.values))
+		})
+	}
+}
+
+func TestDocumentFormsCarryTheTabTheyWereTakenFrom(t *testing.T) {
+	t.Parallel()
+	unlinked := DevicesView{
+		DocumentsTab: documentsTabUnlinked,
+		Unlinked: UnlinkedDocumentsView{
+			Rows: []UnlinkedDocumentRow{{
+				Digest: strings.Repeat("a", 32), Heading: "One",
+				SuggestedBookID: "b1", SuggestedBookTitle: "Buch",
+			}},
+			Books: []UnlinkedBookOption{{ID: "b1", Title: "Buch"}},
+		},
+	}
+	ambiguous := DevicesView{
+		DocumentsTab: documentsTabAmbiguous,
+		Ambiguous: AmbiguousDocumentsView{Rows: []AmbiguousDocumentRow{{
+			Digest: strings.Repeat("b", 32), Heading: "Two",
+			Candidates: []UnlinkedBookOption{{ID: "b1", Title: "Buch"}},
+		}}},
+	}
+	linked := DevicesView{
+		DocumentsTab: documentsTabLinked,
+		Confirmed:    ConfirmedLinksView{Rows: []ConfirmedLinkRow{{Digest: strings.Repeat("c", 32), BookID: "b1"}}},
+	}
+	cases := map[string]struct {
+		view DevicesView
+		tab  string
+		want int
+	}{
+		"the suggestion, the picker and Dismiss return to Not linked": {unlinked, documentsTabUnlinked, 3},
+		"Link and Dismiss return to Several matches":                  {ambiguous, documentsTabAmbiguous, 2},
+		"Unlink returns to Linked":                                    {linked, documentsTabLinked, 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			page := renderDevicesView(t, tc.view)
+			require.Equal(t, tc.want, strings.Count(page, `name="documents" value="`+tc.tab+`"`))
+		})
+	}
 }
 
 func TestDocumentsShownLimitsRowsUntilTheLearnerAsksForAll(t *testing.T) {

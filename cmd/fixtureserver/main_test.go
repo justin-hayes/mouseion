@@ -33,6 +33,46 @@ func TestSeedReadingPositionBook(t *testing.T) {
 	})
 }
 
+func TestSeedDocumentTabsIfRequested(t *testing.T) {
+	t.Run("seeds the two ambiguous documents the tab spec acts on", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_DOCUMENT_TABS", "1")
+		store := fixtures.NewStore()
+
+		seedDocumentTabsIfRequested(store)
+
+		ambiguous, err := store.ListAmbiguousDocuments(t.Context(), fixtures.OwnerID)
+		require.NoError(t, err)
+		require.Len(t, ambiguous, 2)
+		candidates := make([]int, len(ambiguous))
+		for i, document := range ambiguous {
+			candidates[i] = len(document.Candidates)
+		}
+		require.Equal(t, []int{2, 2}, candidates, "both Route tie Books carry each digest")
+	})
+
+	t.Run("lists no Unlinked documents", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_DOCUMENT_TABS", "1")
+		store := fixtures.NewStore()
+
+		seedDocumentTabsIfRequested(store)
+
+		unlinked, err := store.ListUnlinkedDocuments(t.Context(), fixtures.OwnerID)
+		require.NoError(t, err)
+		require.Empty(t, unlinked, "ambiguous documents do not list as Unlinked")
+	})
+
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_DOCUMENT_TABS", "")
+		store := fixtures.NewStore()
+
+		seedDocumentTabsIfRequested(store)
+
+		ambiguous, err := store.ListAmbiguousDocuments(t.Context(), fixtures.OwnerID)
+		require.NoError(t, err)
+		require.Empty(t, ambiguous)
+	})
+}
+
 func TestFixtureSecretPrefersTheEnvironmentAndOtherwisePassesValidation(t *testing.T) {
 	t.Setenv("MOUSEION_SECRET", "")
 	require.NoError(t, deploysecret.ValidateSecret(fixtureSecret()))
