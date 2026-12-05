@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ import (
 func renderOnboarding(t *testing.T, view onboardingView) string {
 	t.Helper()
 	var output bytes.Buffer
-	require.NoError(t, OnboardingChecklist(view).Render(context.Background(), &output))
+	require.NoError(t, OnboardingChecklist("csrf-token", view).Render(context.Background(), &output))
 	return output.String()
 }
 
@@ -40,6 +41,8 @@ func TestOnboardingVisibilityRule(t *testing.T) {
 		{name: "all three steps done", books: []domain.MyBook{myBookIn("a", domain.ReadingBucketToRead)}, view: onboardingView{HasBook: true, HasConnection: true, HasWords: true}, visible: false},
 		{name: "a Started Book", books: []domain.MyBook{myBookIn("a", domain.ReadingBucketStarted)}, view: onboardingView{HasBook: true}, visible: false},
 		{name: "an On hold Book", books: []domain.MyBook{myBookIn("a", domain.ReadingBucketOnHold)}, view: onboardingView{HasBook: true}, visible: false},
+		{name: "a skipped e-reader step with steps 1 and 3 open", books: []domain.MyBook{myBookIn("a", domain.ReadingBucketToRead)}, view: onboardingView{HasBook: true, EreaderSkipped: true}, visible: true},
+		{name: "a skipped e-reader step with steps 1 and 3 done", books: []domain.MyBook{myBookIn("a", domain.ReadingBucketToRead)}, view: onboardingView{HasBook: true, EreaderSkipped: true, HasWords: true}, visible: false},
 		{name: "a Read Book", books: []domain.MyBook{myBookIn("a", domain.ReadingBucketRead)}, view: onboardingView{HasBook: true}, visible: false},
 		{name: "a To Read Book beside a Started one", books: []domain.MyBook{myBookIn("a", domain.ReadingBucketToRead), myBookIn("b", domain.ReadingBucketStarted)}, view: onboardingView{HasBook: true}, visible: false},
 	}
@@ -70,6 +73,9 @@ func TestOnboardingStepsFollowTheLearnersState(t *testing.T) {
 		{name: "a connected e-reader", view: onboardingView{HasConnection: true}, want: []string{"todo", "done", "locked"}, current: 1},
 		{name: "a Book", view: onboardingView{HasBook: true}, want: []string{"done", "todo", "todo"}, current: 2},
 		{name: "a Book and an e-reader", view: onboardingView{HasBook: true, HasConnection: true}, want: []string{"done", "done", "todo"}, current: 3},
+		{name: "a skipped e-reader step", view: onboardingView{EreaderSkipped: true}, want: []string{"todo", "todo", "locked"}, current: 1},
+		{name: "a Book and a skipped e-reader step", view: onboardingView{HasBook: true, EreaderSkipped: true}, want: []string{"done", "todo", "todo"}, current: 3},
+		{name: "a skipped e-reader step, then a connection", view: onboardingView{HasBook: true, EreaderSkipped: true, HasConnection: true}, want: []string{"done", "done", "todo"}, current: 3},
 		{name: "everything", view: onboardingView{HasBook: true, HasConnection: true, HasWords: true}, want: []string{"done", "done", "done"}, current: 0},
 	}
 	for _, test := range tests {
@@ -283,4 +289,78 @@ func TestOnboardingForHidesWhenAllThreeStepsAreDone(t *testing.T) {
 	books := []domain.MyBook{myBookIn("a", domain.ReadingBucketToRead)}
 
 	assert.Nil(t, requireHandler(t, h).onboardingFor(ctx, user, books), "a Book, a Device and a word in Study finish the checklist")
+}
+
+func TestOnboardingChecklistOffersSkipForNowOnTheEreaderStepOnly(t *testing.T) {
+	t.Parallel()
+	for _, view := range []onboardingView{{Username: "justin"}, {Username: "justin", HasBook: true}} {
+		html := renderOnboarding(t, view)
+		assert.Equal(t, 1, strings.Count(html, "Skip for now"))
+		assert.Contains(t, html, `<form class="inline-action" method="post" action="/onboarding/ereader/skip"><input type="hidden" name="csrf_token" value="csrf-token">`)
+	}
+}
+
+func TestOnboardingChecklistShowsASkippedEreaderStepWithoutSkip(t *testing.T) {
+	t.Parallel()
+	html := renderOnboarding(t, onboardingView{Username: "justin", HasBook: true, EreaderSkipped: true})
+	assert.Contains(t, html, `id="onboarding-device" class="onboarding-step onboarding-step--todo" data-step-state="todo">`, "a skipped step is not the current step")
+	assert.Contains(t, html, `<span class="onboarding-step__tag">Skipped</span>`)
+	assert.Contains(t, html, "With the KOReader plugin, your reading position")
+	assert.Contains(t, html, `<a class="button button--outline" href="/devices#connect-ereader">Connect e-reader</a>`)
+	assert.NotContains(t, html, "Skip for now")
+	assert.NotContains(t, html, "Optional")
+	assert.Contains(t, html, `id="onboarding-words" class="onboarding-step onboarding-step--todo onboarding-step--current"`)
+}
+
+func TestOnboardingChecklistShowsAConnectedEreaderStepAfterASkip(t *testing.T) {
+	t.Parallel()
+	html := renderOnboarding(t, onboardingView{Username: "justin", HasBook: true, EreaderSkipped: true, HasConnection: true})
+	assert.Contains(t, html, `id="onboarding-device" class="onboarding-step onboarding-step--done"`)
+	assert.Contains(t, html, "Connected")
+	assert.NotContains(t, html, "Skipped")
+	assert.NotContains(t, html, "Skip for now")
+}
+
+func TestSkipOnboardingEreaderStoresTheSkipAndReturnsToReading(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store := readingFixtureSession(t)
+	store.StartAsNewLearner()
+
+	forged := readingTestRequest(t, h, "/onboarding/ereader/skip", url.Values{"csrf_token": {"forged"}}, cookies)
+	assert.Equal(t, http.StatusForbidden, forged.Code)
+	skipped, err := store.OnboardingEreaderStepSkipped(context.Background(), fixtures.OwnerID)
+	require.NoError(t, err)
+	assert.False(t, skipped, "a refused request stores nothing")
+
+	for range 2 {
+		response := readingTestRequest(t, h, "/onboarding/ereader/skip", url.Values{"csrf_token": {csrf}}, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/reading", response.Header().Get("Location"))
+	}
+	skipped, err = store.OnboardingEreaderStepSkipped(context.Background(), fixtures.OwnerID)
+	require.NoError(t, err)
+	assert.True(t, skipped)
+
+	page := getAs(t, h, "/reading", cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, `id="onboarding-book" class="onboarding-step onboarding-step--todo onboarding-step--current"`)
+	assert.Contains(t, body, "Skipped")
+	assert.NotContains(t, body, "Skip for now")
+}
+
+func TestOnboardingForHidesOnceTheEreaderStepIsSkippedAndTheRestIsDone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h, _, _, store := readingFixtureSession(t)
+	handler := requireHandler(t, h)
+	user := domain.User{ID: fixtures.OwnerID, Username: "justin"}
+	books := []domain.MyBook{myBookIn("a", domain.ReadingBucketToRead)}
+
+	view := handler.onboardingFor(ctx, user, books)
+	require.NotNil(t, view, "a Book and a word in Study leave the e-reader step open")
+	assert.False(t, view.EreaderSkipped)
+
+	require.NoError(t, store.SkipOnboardingEreaderStep(ctx, fixtures.OwnerID, time.Now()))
+	assert.Nil(t, handler.onboardingFor(ctx, user, books))
 }

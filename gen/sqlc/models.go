@@ -1237,11 +1237,12 @@ type SupportedLanguage struct {
 }
 
 type User struct {
-	ID                  string
-	Username            string
-	CreatedAt           time.Time
-	PasswordHash        pgtype.Text
-	ActiveStudyLanguage pgtype.Text
+	ID                   string
+	Username             string
+	CreatedAt            time.Time
+	PasswordHash         pgtype.Text
+	ActiveStudyLanguage  pgtype.Text
+	EreaderStepSkippedAt pgtype.Timestamptz
 }
 
 type VocabularyBrowseCount struct {

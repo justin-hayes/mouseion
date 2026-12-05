@@ -66,7 +66,7 @@ The handoff's shared blocks, as built:
 | `StatusPill` | Name a Book's state in one or two words with a dot in its state group's colour | Blue, green, neutral, amber, red, grey | Reading rows, Needs your attention, Book detail, Activity |
 | `Feedback` | Explain a result, degraded state or blocking error | Information, success, warning, error | Reading, Book detail, Catalog, Classical Work page, Corpus, Activity, Devices & sync |
 | `EmptyState` | Explain why a collection is empty and the next useful action | With or without a title or an action; one of six icons | Reading, Study overview, Activity, Devices & sync (and its documents tabs), Catalog, the Book word list, Corpus |
-| `OnboardingChecklist` | Walk a new learner through three steps, each derived from real state | Step to do, done, locked; the next step is marked | Reading until all three steps are done or a Book is started |
+| `OnboardingChecklist` | Walk a new learner through three steps, each derived from real state | Step to do, done, locked; the next step is marked | Reading until all three steps are done (a skipped e-reader step counts) or a Book is started |
 | `ActionGroup` | Keep peer actions together while preserving reading order | Primary, secondary and consequential children | Today (Study run handoff) |
 | `ResponsiveTable` | Contain tabular overflow without page-level horizontal scrolling | Labelled focusable region | Classical Work page, Corpus (the Book word list and Activity's Technical details follow the same rules in their own markup) |
 | `Confirmation` | Reveal consequences before submitting a consequential server action | Neutral or danger; copy stays workflow-specific | Reading rows, Analysis and Source structure updates, Devices & sync |
@@ -1034,7 +1034,13 @@ drawn: its 38 % and 20 % would be invented figures).
   language. Actions: Browse the Catalog (`/catalogs`), Connect Calibre
   (`/devices#connect-calibre`).
 - **Connect your e-reader** (Optional) is done when the learner has a Device or
-  a Calibre library. Action: Connect e-reader (`/devices#connect-ereader`).
+  a Calibre library. Actions: Connect e-reader (`/devices#connect-ereader`) and
+  an outlined **Skip for now**, a CSRF-protected `POST /onboarding/ereader/skip`
+  form that works without JavaScript and returns to Reading. A skip is stored
+  per learner (`users.ereader_step_skipped_at`), permanent, and has no undo. A
+  skipped step is tagged "Skipped", loses the Skip button, keeps its body copy
+  and an outlined Connect e-reader button, and is never the step to take next;
+  connecting a Device or a Calibre library still marks it "Connected".
 - **Learn your first words** is done when the learner has Study progress in any
   language. It is locked ("After step 1", no action) until there is a Book, and
   then links to Study.
@@ -1042,20 +1048,20 @@ drawn: its 38 % and 20 % would be invented figures).
 A done step shows a check and loses its action; the first step still to do is
 marked `aria-current="step"` and has the primary button; a locked step is dimmed.
 Every fact comes from stores the page already has (the Books in Reading,
-Devices, Calibre libraries, Study progress languages); nothing is stored. A failed read of one of
-them is logged and leaves that step undone.
+Devices, Calibre libraries, Study progress languages), except the skip of the
+e-reader step, which is stored on the learner. A failed read of one of them is
+logged and leaves that step undone.
 
 **Visibility rule.** The checklist stays visible until all three steps are
-done, or until the learner has started a Book, whichever comes first. A Book
+done (a skipped e-reader step counts as satisfied), or until the learner has started a Book, whichever comes first. A Book
 counts as started when its Reading state is Started, On hold or Read (ADR 0153);
 a To Read Book, prepared or not, does not. While it shows, it takes the place of
 the page's masthead and empty state on `/reading`, and sits above the Book
 list, which appears with the first Book: step 1 is then done, the Book's own
 progress is in its row, and step 3 links to Study. The artboard's Preparing and
 Ready variants are covered by this, without a separate progress bar in step 1.
-"Skip for now" is not built, as skipping would need stored state; because the
-e-reader step is optional, a learner who never connects one still loses the
-checklist once they start a Book.
+"Skip for now" belongs to the e-reader step only, not to the whole checklist;
+a learner who never skips still loses the checklist once they start a Book.
 
 ### `ActionGroup`
 

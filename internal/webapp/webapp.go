@@ -38,6 +38,10 @@ type ShellStore interface {
 	ListStudyProgressLanguages(context.Context, string) ([]domain.StudyLanguage, error)
 	GetStoredActiveStudyLanguage(context.Context, string) (string, error)
 	SetActiveStudyLanguage(context.Context, string, string) error
+	// OnboardingEreaderStepSkipped and SkipOnboardingEreaderStep read and record
+	// the learner's skip of the onboarding checklist's e-reader step.
+	OnboardingEreaderStepSkipped(context.Context, string) (bool, error)
+	SkipOnboardingEreaderStep(context.Context, string, time.Time) error
 	MostRecentlyActivatedStudyLanguage(context.Context, string) (string, error)
 	GetActiveBookCoverResource(context.Context, string, string) (domain.BookCoverResource, error)
 }
@@ -365,6 +369,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /study", h.user(http.HandlerFunc(h.studyOverview)))
 	h.perLanguage(pageKindStudyReports, h.studyReports)
 	h.perLanguage(pageKindStudyEvidence, h.studyEvidence)
+	h.mux.Handle("POST /onboarding/ereader/skip", h.user(http.HandlerFunc(h.skipOnboardingEreader)))
 	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(h.setStudyStatus)))
 	h.mux.Handle("POST "+studyRunStartPath, h.user(http.HandlerFunc(h.startStudyRun)))
 	h.mux.Handle("GET "+studyRunContinuePath, h.user(http.HandlerFunc(h.continueStudyRun)))

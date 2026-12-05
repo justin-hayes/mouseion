@@ -33,6 +33,12 @@ SELECT active_study_language FROM users WHERE id = $1;
 -- name: SetActiveStudyLanguage :execrows
 UPDATE users SET active_study_language = $2 WHERE id = $1;
 
+-- name: GetOnboardingEreaderStepSkipped :one
+SELECT (ereader_step_skipped_at IS NOT NULL)::boolean AS skipped FROM users WHERE id = $1;
+
+-- name: SkipOnboardingEreaderStep :execrows
+UPDATE users SET ereader_step_skipped_at = COALESCE(ereader_step_skipped_at, $2) WHERE id = $1;
+
 -- name: SetUserPassword :execrows
 UPDATE users SET password_hash = $2 WHERE id = $1;
 

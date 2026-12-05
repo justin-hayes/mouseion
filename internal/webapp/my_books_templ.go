@@ -2434,7 +2434,7 @@ func MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message, 
 				return templ_7745c5c3_Err
 			}
 			if browse.Onboarding != nil {
-				templ_7745c5c3_Err = OnboardingChecklist(*browse.Onboarding).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = OnboardingChecklist(csrf, *browse.Onboarding).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

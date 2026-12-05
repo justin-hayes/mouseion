@@ -7,6 +7,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -45,6 +46,25 @@ func (s *Store) SetActiveStudyLanguage(_ context.Context, owner, language string
 	} else {
 		s.storedActiveLanguage = &language
 	}
+	return nil
+}
+
+func (s *Store) OnboardingEreaderStepSkipped(_ context.Context, owner string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if owner != OwnerID {
+		return false, errNotFound
+	}
+	return s.ereaderStepSkipped, nil
+}
+
+func (s *Store) SkipOnboardingEreaderStep(_ context.Context, owner string, _ time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if owner != OwnerID {
+		return errNotFound
+	}
+	s.ereaderStepSkipped = true
 	return nil
 }
 

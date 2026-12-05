@@ -308,6 +308,17 @@ func (q *Queries) GetNormalizedCorpusArtifact(ctx context.Context, contentHash s
 	return i, err
 }
 
+const getOnboardingEreaderStepSkipped = `-- name: GetOnboardingEreaderStepSkipped :one
+SELECT (ereader_step_skipped_at IS NOT NULL)::boolean AS skipped FROM users WHERE id = $1
+`
+
+func (q *Queries) GetOnboardingEreaderStepSkipped(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRow(ctx, getOnboardingEreaderStepSkipped, id)
+	var skipped bool
+	err := row.Scan(&skipped)
+	return skipped, err
+}
+
 const getSession = `-- name: GetSession :one
 SELECT u.id::text, u.username, u.created_at, s.expires_at
 FROM sessions s
@@ -1147,6 +1158,23 @@ type SetUserPasswordParams struct {
 
 func (q *Queries) SetUserPassword(ctx context.Context, arg SetUserPasswordParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setUserPassword, arg.ID, arg.PasswordHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const skipOnboardingEreaderStep = `-- name: SkipOnboardingEreaderStep :execrows
+UPDATE users SET ereader_step_skipped_at = COALESCE(ereader_step_skipped_at, $2) WHERE id = $1
+`
+
+type SkipOnboardingEreaderStepParams struct {
+	ID                   string
+	EreaderStepSkippedAt pgtype.Timestamptz
+}
+
+func (q *Queries) SkipOnboardingEreaderStep(ctx context.Context, arg SkipOnboardingEreaderStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, skipOnboardingEreaderStep, arg.ID, arg.EreaderStepSkippedAt)
 	if err != nil {
 		return 0, err
 	}
