@@ -116,50 +116,6 @@
   font-size: 0.875rem;
 }
 
-.book-hero__boost {
-  display: flex;
-  max-width: 22rem;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.book-hero__boost form {
-  margin: 0;
-}
-
-button.book-hero__boost-button {
-  display: inline-flex;
-  min-height: 46px;
-  align-items: center;
-  gap: var(--space-2);
-  border-color: var(--ink-blue);
-  border-radius: var(--radius-md);
-  padding: 0 20px;
-  color: var(--ground);
-  background: var(--ink-blue);
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-
-button.book-hero__boost-button:hover {
-  border-color: var(--ink-blue-hover);
-  background: var(--ink-blue-hover);
-}
-
-.book-hero__boost-help {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.book-boosts {
-  margin: 0;
-  padding: 0;
-  color: var(--text-2);
-  font-size: 0.875rem;
-  list-style: none;
-}
-
 /* Key figures */
 
 .book-figures {
@@ -1007,21 +963,6 @@ button.book-words__apply {
 
   .book-hero__author {
     font-size: 1rem;
-  }
-
-  .book-hero__boost {
-    max-width: none;
-    flex: 1 1 100%;
-  }
-
-  button.book-hero__boost-button {
-    width: 100%;
-    min-height: 48px;
-    justify-content: center;
-  }
-
-  .book-hero__boost-help {
-    text-align: center;
   }
 
   .book-figures {

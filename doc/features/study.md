@@ -111,8 +111,8 @@ and is absent when only Paused languages have reviews due.
 The learner orders their study languages with **Move up** and **Move down** on
 each Study overview row, after the row's status control. The overview keeps that
 order every day. Priority orders things only: it never shares out New words, the
-cap, the backlog brake or preparation between languages, and the due chip, Today,
-Boosts and the Last study language ignore it.
+cap, the backlog brake or preparation between languages, and the due chip, Today
+and the Last study language ignore it.
 
 The order is one rule: served languages that are not Paused first, placed ones by
 their position and then unplaced ones by language name; then the Paused group,
@@ -212,9 +212,8 @@ finish line and are never part of it.
   Corpus (the analysed Books in Reading), that are not yet in study. Confirmed
   Lemma corrections and Occurrence exclusions apply, and nothing that is not
   vocabulary is included. Held words and Discarded items stay excluded.
-- Words of any active Boost come first (ADR 0141); they lead the stream until
-  Spec B retires Boosts (ADR 0156). After them the stream has five tiers, and a
-  word takes the first tier it qualifies for (ADR 0156):
+- The stream has five tiers, and a word takes the first tier it qualifies for
+  (ADR 0156):
   1. **Upcoming and looked up:** coming up in the Current reading and looked up
      at least once.
   2. **Upcoming in the Current reading:** coming up there at least
@@ -251,7 +250,7 @@ finish line and are never part of it.
   frequency order, because Idiom counts are per Book, not per position.
 - The introduction card says why a reading-driven word was offered, before the
   answer and in the card's header area: "Coming up N× in *Title*", "You looked
-  this up M×", or both. Boost items and frequency-ordered words show no reason,
+  this up M×", or both. Frequency-ordered words show no reason,
   and a review never shows one; the reason is worked out from current evidence
   when the card is shown.
 - The order is computed from current evidence, not a frozen snapshot. With no
@@ -266,49 +265,9 @@ finish line and are never part of it.
 
 ### Boosts
 
-A **Boost** is how the learner asks for a Book's most frequent words to come
-first (ADR 0141). It is offered on a Book's detail page for any Book in Reading
-that has a Book language and a current completed analysis, whether it is To
-Read, the Current reading or Read.
-
-- **Boosts wait in a language that is not Acquiring.** Boosting stays allowed
-  in any Study status. Under Maintaining or Paused the Boost's words are not
-  prepared and no New-word batch is offered, so the Boost waits: Today marks it
-  "Waiting: German is Maintaining" beside its progress and Remove, and the
-  Boost's confirmation message says it is waiting. Switching the language to
-  Acquiring prepares its words and offers them in Boost order.
-- **Taking a Boost.** Boosting takes no confirmation. It records a fixed list of
-  up to 50 of the Book's most frequent words and Idioms that are not yet in
-  study, ranked by occurrences in that Book with the usual deterministic
-  tie-break, and returns with a message saying how many words were boosted.
-  The list is fixed at that moment: it does not change when the Book is
-  re-analysed, so its progress ("14 of 50") stays meaningful.
-- **What it lists.** The candidates are the Book's effective items, with
-  confirmed Lemma corrections and Occurrence exclusions applied. Held words,
-  Discarded items, words already in study and words already on one of this Book's other active
-  Boosts are skipped; a word on another Book's Boost may be listed again. It
-  lists fewer than 50 when fewer remain. Idioms are included only while the
-  language's idiom switch is on and the Book's Idiom counts are ready; otherwise
-  the Boost lists words only.
-- **Boosting again.** Boosting the same Book again takes its next words. There is
-  no limit on active Boosts.
-- **Refusals.** A Book that is not in Reading, has no Book language, or has no
-  current completed analysis is refused with that reason, and so is a Book with
-  nothing left ("Every word of this Book is already in study"). A refusal records
-  nothing.
-- **Completion.** A Boost is complete when none of its items remains. An item
-  is done when it is in study (by any route, Already known included), when a
-  confirmed correction or exclusion left it no eligible occurrence in the Book,
-  when its Study material is unpreparable (omitted), or when the stream can no
-  longer offer it (an Idiom whose language's switch is off, or a Discarded
-  item; turning the switch on again, or restoring the item, makes it
-  remaining). An item held by an open Wrong-word report waits
-  and is not done. Completion is derived, never stored: a reopened omission is
-  remaining again. A complete Boost leaves Today and Book detail. Progress reads
-  "14 of 50": how many items are done of how many it lists.
-- **Today** lists the language's active Boosts, each with its Book's title as a
-  link, its progress and a Remove control.
-- **Book detail** lists the Book's active Boosts with their progress.
+Boosts are retired: new words are ordered only by the reading-driven tiers and
+Lookups (ADR 0156), and no surface offers or lists them. A word that was on a
+Boost keeps its Study progress and is ordered like any other.
 
 ## Study material
 
@@ -324,11 +283,9 @@ word.
   request calls a provider; durable background jobs do.
 - The sentence is chosen among those that pass the existing sentence-quality
   rules, in this order (ADR 0156): a sentence the learner has already met, one
-  holding an Encounter of the word, the most recent Encounter first; then, for
-  an item on an active Boost, the boosted Book, unchanged from ADR 0141 until
-  Spec B, and otherwise the Book that earned the word its tier (the Current
-  reading for tiers 1 and 2, the tier Book for tier 3, and none for tiers 4 and
-  5); then the best in the Corpus.
+  holding an Encounter of the word, the most recent Encounter first; then the
+  Book that earned the word its tier (the Current reading for tiers 1 and 2, the
+  tier Book for tier 3, and none for tiers 4 and 5); then the best in the Corpus.
 - **No spoiler.** A sentence from the unread part of a Started Book is never
   chosen, for words or Idioms, at any step. The Book preference above therefore
   draws only on the already-read part. A word whose only passing sentences lie
@@ -350,8 +307,8 @@ word.
   maximum offer of provider calls, and nothing is sent without configuration
   and consent.
 - Preparation follows the language's Study status. Under Maintaining or Paused
-  no new-word material is prepared, Boosted words included; re-introduction and
-  Fluency material still are. Every trigger still queues planning, and planning
+  no new-word material is prepared; re-introduction and Fluency material still
+  are. Every trigger still queues planning, and planning
   decides. Choosing Acquiring queues planning at once, as opening Today does.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
@@ -485,8 +442,8 @@ on one of its reviews in Today.
   another part of speech of the same lemma stays separate. An occurrence
   corrected to a Discarded identity is Discarded.
 - **It claims no knowledge.** A Discarded item is never Mature by being
-  discarded, and it is never a candidate for New-word batches, Boosts or Study
-  material preparation.
+  discarded, and it is never a candidate for New-word batches or Study material
+  preparation.
 - **In a taken batch**, a discarded new word shrinks the batch: nothing
   replaces it, and it does not count against the day's cap.
 - **An item in study is held.** It keeps its Study progress and Learned
@@ -622,7 +579,7 @@ by hand (spec #2966).
   and does not change what a language has left. The run keeps no state of its
   own: it lives in the address of each Today as `?run=1`, and every form on
   Today (grading, Already known, Show answer, a batch's Take and Not today,
-  Report, Undo, Next, and removing a Boost) keeps it, so no action leaves the
+  Report, Undo and Next) keeps it, so no action leaves the
   run. Starting again after a language was finished outside the run begins at
   the first language that still has work left. A status change takes effect at
   the next step. Any other `run` value is ignored, and the run ends on a
@@ -731,10 +688,9 @@ and introduced Idioms as items with their own Study progress
   the word is ordinary: a lapse ends its maturity.
 - New words come from the **Corpus**, the analysed Books in Reading. Study
   draws Study material and Fluency contexts from all of it, Read Books included.
-  The words of any active Boost come first; after them, the reading tiers and
-  then frequency across the Books in Reading decide (ADR 0156), and a Book's
-  bucket does not take it out of the frequency count. Removing a Book never
-  costs Study progress.
+  The reading tiers and then frequency across the Books in Reading decide
+  (ADR 0156), and a Book's bucket does not take it out of the frequency count.
+  Removing a Book never costs Study progress.
 - A Book's coverage counts Mature words, with in-study coverage shown as a
   second figure. The same Mature coverage drives the comprehension bar,
   Analysis Insights and Reading.

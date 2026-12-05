@@ -34,12 +34,6 @@ type readingBookView struct {
 	Now time.Time
 	// LanguageMissing is true when the Book has no chosen Book language.
 	LanguageMissing bool
-	// CanBoost is true when the server would accept a Boost of this Book: Study
-	// is available, the Book has a chosen language and its analysis and word
-	// counts are ready.
-	CanBoost bool
-	// Boosts are the Book's active Boosts with their progress, most recent first.
-	Boosts []domain.BoostProgress
 }
 
 func readingBookAnchorID(bookID string) string {
@@ -214,7 +208,7 @@ func (h *Handler) buildReadingView(ctx context.Context, owner string, myBooks []
 		} else {
 			book.CountsUpdating = book.Book.EvidenceState() == domain.BookAnalyzed
 		}
-		if err := h.addCurrentReadingDetails(ctx, owner, &book); err != nil {
+		if err := h.addReadingPosition(ctx, owner, &book); err != nil {
 			return readingPageView{}, err
 		}
 		view.CurrentReading = &book
@@ -288,20 +282,9 @@ func (h *Handler) alsoReadingCards(ctx context.Context, owner string, books []do
 		card.LanguageMissing = book.Book.LanguageState != domain.LanguageChosen
 		card.Now = h.now()
 		card.Coverage, card.CountsUpdating = readingCoverageFor(book)
-		h.addReadingBoostOffer(&card)
 		cards = append(cards, card)
 	}
 	return cards, nil
-}
-
-// addCurrentReadingDetails loads what only the Current reading's hero shows:
-// its Reading position and its active Boosts. Coverage comes with the Books the
-// page already read, in the same batch as the rows, never per Book.
-func (h *Handler) addCurrentReadingDetails(ctx context.Context, owner string, book *readingBookView) error {
-	if err := h.addReadingPosition(ctx, owner, book); err != nil {
-		return err
-	}
-	return h.addReadingBoosts(ctx, owner, book)
 }
 
 // readingCoverageFor is the batch-read coverage counts as the hero and cards
@@ -350,36 +333,4 @@ func (h *Handler) readingBook(ctx context.Context, owner, bookID string, bookByI
 		return readingBookView{}, err
 	}
 	return readingBookView{Book: domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: book.ID, OwnerID: owner, Title: book.Title, Language: book.LanguageTag}, BookTitle: book.Title, BookAuthor: book.Author}, BookID: book.ID}, nil
-}
-
-// canBoostReading reports whether the server would accept a Boost of the
-// Current reading (ADR 0141): the Book has a chosen language and its coverage
-// loaded, which it does only for a ready analysis whose word counts are ready.
-func canBoostReading(book readingBookView) bool {
-	return !book.LanguageMissing && book.Book.EvidenceState() == domain.BookAnalyzed &&
-		book.Coverage != nil && !book.CountsUpdating && !book.StatisticsUnavailable
-}
-
-// addReadingBoosts offers the Current reading's Boost where the server would
-// accept it and loads the Boosts' progress for the hero.
-func (h *Handler) addReadingBoosts(ctx context.Context, owner string, book *readingBookView) error {
-	h.addReadingBoostOffer(book)
-	if h.services.Store.Study == nil {
-		return nil
-	}
-	boosts, err := h.services.Store.Study.ListStudyBoostsForBook(ctx, owner, readingBookID(*book), h.idiomsActive)
-	if err != nil {
-		return err
-	}
-	book.Boosts = boosts
-	return nil
-}
-
-// addReadingBoostOffer offers Boost where the server would accept it. A card
-// offers the control without the hero's progress list.
-func (h *Handler) addReadingBoostOffer(book *readingBookView) {
-	if h.services.Store.Study == nil {
-		return
-	}
-	book.CanBoost = canBoostReading(*book)
 }

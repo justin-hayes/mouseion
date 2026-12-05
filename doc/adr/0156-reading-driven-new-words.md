@@ -1,6 +1,6 @@
 # ADR 0156: Reading-driven new words
 
-Status: **Accepted; implemented (#3261)** · Date: 2026-12-04 ·
+Status: **Accepted; implemented (#3261); Boosts retired (#3280)** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Decided in [#3149](https://github.com/justin-hayes/mouseion/issues/3149),

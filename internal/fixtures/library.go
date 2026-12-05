@@ -531,8 +531,6 @@ func (s *Store) RemoveBookFromMyBooks(_ context.Context, owner, bookID string) e
 		return domain.ErrNotFound
 	}
 	s.removedBooks[fixtureBookKey(owner, bookID)] = struct{}{}
-	// Leaving Reading ends the Book's Boosts, as it does in PostgreSQL.
-	s.endBookBoostsLocked(owner, bookID, time.Now().UTC())
 	return nil
 }
 

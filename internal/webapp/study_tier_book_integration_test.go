@@ -124,28 +124,6 @@ func TestTierBookUnreadSentenceIsNotUsed(t *testing.T) {
 	assert.Equal(t, library.ID, material.BookID, "the unread tier Book is never quoted")
 }
 
-// An item on an active Boost keeps its Boost Book's read part ahead of the tier
-// Book (ADR 0141, spec #3271).
-func TestBoostBookWinsOverTheTierBook(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	current := s.seedBook("reading", testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 5})
-	boosted := s.seedBook("boost", testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3})
-	s.markStarted(t, boosted)
-	s.anchorReadingPosition(t, boosted, 1) // sentence 0 read, two upcoming
-	s.seedCurrentReadingPosition(t, current, 1)
-	_, err := s.store.StartStudyBoost(s.ctx, s.owner.ID, boosted.ID, "", s.clock.Now())
-	require.NoError(t, err)
-
-	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
-
-	material := s.materialByLemma()["anfang"]
-	require.Equal(t, domain.StudyMaterialReady, material.State)
-	assert.Equal(t, boosted.ID, material.BookID, "the Boost Book wins over the Current reading's tier Book")
-	assert.Equal(t, int64(0), material.SentenceOrdinal, "the sentence comes from the Boost Book's read part")
-}
-
 // A sentence the learner has met still wins over the tier Book (spec #3261,
 // #3270, #3271).
 func TestMetSentenceStillWinsOverTheTierBook(t *testing.T) {

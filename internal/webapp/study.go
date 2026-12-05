@@ -68,12 +68,8 @@ type studyPageView struct {
 	// vocabulary wait for their first Study material.
 	FirstMaterial int
 	// Held is how many words are held by an open Wrong-word report.
-	Held int
-	// Boosts are the language's active Boosts, most recent first. BoostRemoved
-	// is true on the page a Remove returns to.
-	Boosts       []domain.BoostProgress
-	BoostRemoved bool
-	Withdrawn    []string
+	Held      int
+	Withdrawn []string
 	// NoSuitableContext names the words withdrawn because every context was
 	// reported as unsuitable or fails the sentence-quality gate (ADR 0135 §3).
 	// Their progress is kept, and they return when a new Book provides a context.
@@ -203,7 +199,7 @@ type studyCardView struct {
 	// off, so it is not offered then.
 	NoReport bool
 	// Reason is the New-word reason shown on an introduction for a reading
-	// tier (spec #3261); nil on a review, a Boost and a frequency-order word.
+	// tier (spec #3261); nil on a review and a frequency-order word.
 	Reason *newWordReason
 }
 
@@ -452,10 +448,6 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 	if view.Held, err = h.studyHeldCount(ctx, owner, view.Language); err != nil {
 		return err
 	}
-	if err := h.loadStudyBoosts(ctx, owner, view); err != nil {
-		return err
-	}
-	view.BoostRemoved = r.URL.Query().Get("boost") == "removed"
 	if err := h.noteCorrections(ctx, owner, view, progress, now); err != nil {
 		return err
 	}
@@ -517,8 +509,8 @@ func (h *Handler) loadStudyCard(r *http.Request, owner string, card domain.Study
 
 // loadNewWordReason says why Study offered a new word, from current evidence and
 // stored nowhere (spec #3261). It is shown on an introduction for a reading tier
-// only: a Boost item and today's frequency-order word show none. Tier 1 combines
-// the Current reading's upcoming count with the language-wide Lookup count.
+// only: today's frequency-order word shows none. Tier 1 combines the Current
+// reading's upcoming count with the language-wide Lookup count.
 func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string, progress domain.StudyProgress, card *studyCardView) error {
 	if progress.IsIdiom() {
 		return nil
@@ -531,13 +523,6 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 	switch placement.Tier {
 	case domain.StudyTierUpcomingLookedUp, domain.StudyTierUpcomingCurrent, domain.StudyTierUpcomingOther, domain.StudyTierLookedUp:
 	default:
-		return nil
-	}
-	boosted, err := h.services.Store.Study.StudyBoostItems(ctx, owner, language)
-	if err != nil {
-		return err
-	}
-	if slices.Contains(boosted, progress.StudyItem) {
 		return nil
 	}
 	if placement.Tier == domain.StudyTierLookedUp {
@@ -827,7 +812,7 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 	if err != nil {
 		return nil, err
 	}
-	idioms, err := h.readyIdiomCandidates(r, owner, language, append(lookup, stream.BoostedItems()...))
+	idioms, err := h.readyIdiomCandidates(r, owner, language, lookup)
 	if err != nil {
 		return nil, err
 	}
@@ -1224,31 +1209,4 @@ func (h *Handler) fluencyUnlocked(r *http.Request, owner, language string, progr
 		return false, err
 	}
 	return domain.FluencyUnlocked(today, offer.Ledger, len(offer.Batch) > 0), nil
-}
-
-// loadStudyBoosts reads the language's active Boosts for Today, each with its
-// Book's title.
-func (h *Handler) loadStudyBoosts(ctx context.Context, owner string, view *studyPageView) error {
-	boosts, err := h.services.Store.Study.ListStudyBoosts(ctx, owner, view.Language, h.idiomsActive)
-	if err != nil {
-		return err
-	}
-	view.Boosts = boosts
-	return h.titleBoosts(ctx, owner, boosts)
-}
-
-// titleBoosts gives each Boost its Book's title as Book detail shows it, which
-// names a constituent Book by its place in its Work.
-func (h *Handler) titleBoosts(ctx context.Context, owner string, boosts []domain.BoostProgress) error {
-	for i := range boosts {
-		detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, boosts[i].BookID)
-		if errors.Is(err, domain.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		boosts[i].BookTitle = myBookDisplayTitle(detail)
-	}
-	return nil
 }

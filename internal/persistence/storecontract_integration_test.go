@@ -107,7 +107,6 @@ func (h *postgresHarness) BookState() storecontract.BookStateStore         { ret
 func (h *postgresHarness) Classical() storecontract.ClassicalStore         { return h }
 func (h *postgresHarness) Study() storecontract.StudyStore                 { return h }
 func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { return h }
-func (h *postgresHarness) StudyBoosts() storecontract.StudyBoostStore      { return h }
 func (h *postgresHarness) StudyLanguageSettings() storecontract.StudyLanguageSettingStore {
 	return h
 }
@@ -401,26 +400,6 @@ func (h *postgresHarness) ListStudyCandidatesAmong(owner, language string, ident
 
 func (h *postgresHarness) ListStudyCandidates(owner, language string) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidates(h.ctx, owner, language)
-}
-
-func (h *postgresHarness) StartStudyBoost(owner, bookID, idiomIndexVersion string, now time.Time) (domain.Boost, error) {
-	return h.store.StartStudyBoost(h.ctx, owner, bookID, idiomIndexVersion, now)
-}
-
-func (h *postgresHarness) ListStudyBoosts(owner, language string) ([]domain.BoostProgress, error) {
-	return h.store.ListStudyBoosts(h.ctx, owner, language, nil)
-}
-
-func (h *postgresHarness) EndStudyBoost(owner, language, boostID string, now time.Time) error {
-	return h.store.EndStudyBoost(h.ctx, owner, language, boostID, now)
-}
-
-func (h *postgresHarness) ListStudyBoostsForBook(owner, bookID string) ([]domain.BoostProgress, error) {
-	return h.store.ListStudyBoostsForBook(h.ctx, owner, bookID, nil)
-}
-
-func (h *postgresHarness) GetStudyBoostBook(owner string, item domain.StudyItem) (string, error) {
-	return h.store.GetStudyBoostBook(h.ctx, owner, item)
 }
 
 func (h *postgresHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {

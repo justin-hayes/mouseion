@@ -46,7 +46,7 @@ func TestOrderStudyStreamLeadsWithWordsUpcomingInTheCurrentReading(t *testing.T)
 	signals := upcomingSignals(map[string]int{"beta": 3, "alpha": 2, "gamma": 1})
 	input := append([]StudyCandidate(nil), candidates...)
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, []string{"beta", "alpha", "delta", "gamma"}, orderedLemmas(order.Candidates),
 		"a word upcoming at least twice leads by its count; one upcoming once stays in frequency order")
@@ -61,7 +61,7 @@ func TestOrderStudyStreamReportsTheTierAndItsEvidence(t *testing.T) {
 	}
 	signals := upcomingSignals(map[string]int{"beta": UpcomingMinCount, "gamma": 1})
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, StudyPlacement{Tier: StudyTierUpcomingCurrent, UpcomingCount: UpcomingMinCount, BookID: "book-current"}, order.Placements[studyID("beta")])
 	assert.Equal(t, StudyPlacement{Tier: StudyTierFrequency}, order.Placements[studyID("alpha")])
@@ -69,28 +69,11 @@ func TestOrderStudyStreamReportsTheTierAndItsEvidence(t *testing.T) {
 		"one upcoming occurrence is below the threshold")
 }
 
-func TestOrderStudyStreamKeepsBoostsFirstAndGivesThemNoReadingTier(t *testing.T) {
-	candidates := []StudyCandidate{
-		{StudyItem: studyID("alpha"), Occurrences: 1},
-		{StudyItem: studyID("beta"), Occurrences: 1},
-	}
-	signals := upcomingSignals(map[string]int{"alpha": 5, "beta": 4})
-	signals.LookupCounts = map[StudyItem]int{studyID("alpha"): 1, studyID("beta"): 1}
-
-	order := OrderStudyStream(candidates, [][]StudyItem{ids("alpha")}, signals)
-
-	assert.Equal(t, []string{"alpha", "beta"}, orderedLemmas(order.Candidates),
-		"a Boost item leads even when it is also tier 1")
-	assert.Equal(t, StudyPlacement{Tier: StudyTierBoost}, order.Placements[studyID("alpha")],
-		"a Boost item keeps its place and shows no reading reason")
-	assert.Equal(t, StudyTierUpcomingLookedUp, order.Placements[studyID("beta")].Tier)
-}
-
 func TestOrderStudyStreamLeavesIdiomsOutOfTheReadingTiers(t *testing.T) {
 	idiom := IdiomItem("de", "ins gras beissen")
 	signals := StudyReadingSignals{CurrentBookID: "book-current", UpcomingCurrent: map[StudyItem]int{idiom: 5}}
 
-	order := OrderStudyStream([]StudyCandidate{{StudyItem: idiom, Occurrences: 100}}, nil, signals)
+	order := OrderStudyStream([]StudyCandidate{{StudyItem: idiom, Occurrences: 100}}, signals)
 
 	assert.Equal(t, StudyPlacement{Tier: StudyTierFrequency}, order.Placements[idiom],
 		"Idioms keep today's order whatever the reading")
@@ -107,7 +90,7 @@ func TestOrderStudyStreamTiersOnlyInTheCurrentReadingsLanguage(t *testing.T) {
 		WordItem("it", "alpha", "NOUN", ""): 5,
 	}}
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, []string{"beta", "alpha"}, orderedLemmas(order.Candidates),
 		"without a Current reading in this language the frequency order stands")
@@ -130,7 +113,7 @@ func TestOrderStudyStreamLeadsWithWordsLookedUpRepeatedly(t *testing.T) {
 	}
 	signals := lookupSignals(map[string]int{"alpha": 1, "beta": LookupMinCount})
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, []string{"beta", "gamma", "alpha"}, orderedLemmas(order.Candidates),
 		"a word looked up at least twice leads, one looked up once stays in frequency order")
@@ -149,7 +132,7 @@ func TestOrderStudyStreamRanksLookedUpWordsByCountThenFrequency(t *testing.T) {
 	}
 	signals := lookupSignals(map[string]int{"alpha": 2, "beta": 5, "gamma": 3})
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, []string{"beta", "gamma", "alpha", "delta"}, orderedLemmas(order.Candidates),
 		"tier 4 ranks by Lookup count, then the tier's words come before every frequency-order word")
@@ -166,7 +149,7 @@ func TestOrderStudyStreamKeepsAnUpcomingWordAheadOfALookedUpOne(t *testing.T) {
 		LookupCounts:    map[StudyItem]int{studyID("beta"): 2},
 	}
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, []string{"alpha", "beta"}, orderedLemmas(order.Candidates))
 	assert.Equal(t, StudyPlacement{Tier: StudyTierUpcomingCurrent, UpcomingCount: UpcomingMinCount, BookID: "book-current"}, order.Placements[studyID("alpha")],
@@ -184,7 +167,7 @@ func TestOrderStudyStreamLeadsWithLookedUpUpcomingWords(t *testing.T) {
 	signals := upcomingSignals(map[string]int{"alpha": 1, "beta": UpcomingMinCount})
 	signals.LookupCounts = map[StudyItem]int{studyID("alpha"): 1}
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, []string{"alpha", "beta", "delta", "gamma"}, orderedLemmas(order.Candidates),
 		"one upcoming occurrence and one Lookup lead a tier-2 word and frequency order")
@@ -204,7 +187,7 @@ func TestOrderStudyStreamRanksTierOneByUpcomingCountThenFrequency(t *testing.T) 
 	signals := upcomingSignals(map[string]int{"alpha": 2, "beta": 5, "gamma": 2})
 	signals.LookupCounts = map[StudyItem]int{studyID("alpha"): 1, studyID("beta"): 3, studyID("gamma"): 2}
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, []string{"beta", "gamma", "alpha", "delta"}, orderedLemmas(order.Candidates),
 		"tier 1 ranks by upcoming count; an equal count falls back to frequency, not to Lookup count")
@@ -223,7 +206,7 @@ func TestOrderStudyStreamLeavesALookedUpWordUpcomingOnlyInAnotherBookOutOfTierOn
 		LookupCounts: map[StudyItem]int{studyID("alpha"): 1, studyID("beta"): LookupMinCount},
 	}
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, StudyPlacement{Tier: StudyTierUpcomingOther, UpcomingCount: UpcomingMinCount, BookID: "book-other"},
 		order.Placements[studyID("alpha")], "a Lookup qualifies tier 1 only in the Current reading")
@@ -239,7 +222,7 @@ func TestOrderStudyStreamLeavesIdiomsOutOfTheLookupTier(t *testing.T) {
 	idiom := IdiomItem("de", "ins gras beissen")
 	signals := StudyReadingSignals{LookupCounts: map[StudyItem]int{idiom: 5}}
 
-	order := OrderStudyStream([]StudyCandidate{{StudyItem: idiom, Occurrences: 100}}, nil, signals)
+	order := OrderStudyStream([]StudyCandidate{{StudyItem: idiom, Occurrences: 100}}, signals)
 
 	assert.Equal(t, StudyPlacement{Tier: StudyTierFrequency}, order.Placements[idiom],
 		"Lookup counts are per position, so an Idiom keeps today's order")
@@ -275,7 +258,7 @@ func TestOrderStudyStreamPutsOtherStartedBooksUpcomingWordsAfterTheCurrentReadin
 	signals := upcomingSignals(map[string]int{"alpha": 3})
 	signals.UpcomingOther = []StudyBookUpcoming{otherSignals("book-other", nil, map[string]int{"beta": 4, "gamma": 1})}
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, []string{"alpha", "beta", "gamma", "delta"}, orderedLemmas(order.Candidates),
 		"a tier-2 word leads, then tier 3 despite few occurrences, then frequency order; one upcoming occurrence is no tier")
@@ -292,7 +275,7 @@ func TestOrderStudyStreamRanksOtherBooksByTheLargestCountInOneBook(t *testing.T)
 		otherSignals("book-two", nil, map[string]int{"alpha": 2, "beta": 3}),
 	}}
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, []string{"beta", "alpha"}, orderedLemmas(order.Candidates),
 		"beta's three in one Book beat alpha's two plus two across two Books")
@@ -315,7 +298,7 @@ func TestOrderStudyStreamNamesTheLaterReadTierBookButBreaksTiesByFrequency(t *te
 		otherSignals("book-other", &earlier, map[string]int{"beta": 3}),
 	}}
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, []string{"alpha", "beta"}, orderedLemmas(order.Candidates),
 		"equal upcoming counts fall back to frequency order")
@@ -328,7 +311,7 @@ func TestOrderStudyStreamKeepsATierTwoWordInTierTwo(t *testing.T) {
 	signals := upcomingSignals(map[string]int{"alpha": 2})
 	signals.UpcomingOther = []StudyBookUpcoming{otherSignals("book-other", nil, map[string]int{"alpha": 9})}
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, StudyPlacement{Tier: StudyTierUpcomingCurrent, UpcomingCount: 2, BookID: "book-current"},
 		order.Placements[studyID("alpha")], "tier 2 wins over a larger count in another Book")
@@ -339,7 +322,7 @@ func TestOrderStudyStreamNeverUsesTheCurrentReadingAsAnotherBook(t *testing.T) {
 	signals := upcomingSignals(nil)
 	signals.UpcomingOther = []StudyBookUpcoming{otherSignals("book-current", nil, map[string]int{"alpha": 5})}
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, StudyPlacement{Tier: StudyTierFrequency}, order.Placements[studyID("alpha")],
 		"the Current reading is tier-2 territory, never another Started Book")
@@ -354,7 +337,7 @@ func TestOrderStudyStreamTiersEveryStartedBookWhenTheCurrentReadingIsInAnotherLa
 		otherSignals("book-started", nil, map[string]int{"beta": 2}),
 	}}
 
-	order := OrderStudyStream(candidates, nil, signals)
+	order := OrderStudyStream(candidates, signals)
 
 	assert.Equal(t, []string{"beta", "alpha"}, orderedLemmas(order.Candidates),
 		"with no Current reading in this language every Started Book is a tier-3 candidate")
@@ -368,7 +351,7 @@ func TestOrderStudyStreamLeavesIdiomsOutOfTheOtherBookTier(t *testing.T) {
 		Counts: map[StudyItem]int{idiom: 5},
 	}}}
 
-	order := OrderStudyStream([]StudyCandidate{{StudyItem: idiom, Occurrences: 100}}, nil, signals)
+	order := OrderStudyStream([]StudyCandidate{{StudyItem: idiom, Occurrences: 100}}, signals)
 
 	assert.Equal(t, StudyPlacement{Tier: StudyTierFrequency}, order.Placements[idiom],
 		"Idioms keep today's order whatever another Started Book's upcoming text holds")

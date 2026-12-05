@@ -81,16 +81,16 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 					</section>
 				}
 			}
-			@studyTodayDetails(csrf, view)
+			@studyTodayDetails(view)
 		}
 	}
 }
 
 // studyTodayDetails are the rest of Today below its card or offer: what is
-// being prepared, the Boosts, Reported words, the words a correction or report
-// took out of Today, and the source notices. The Study session keeps them at
-// its foot, under the card.
-templ studyTodayDetails(csrf string, view studyPageView) {
+// being prepared, Reported words, the words a correction or report took out of
+// Today, and the source notices. The Study session keeps them at its foot,
+// under the card.
+templ studyTodayDetails(view studyPageView) {
 	<section class="study-preparation" aria-labelledby="study-preparation-heading">
 		<h2 id="study-preparation-heading">{ studyPreparationHeading(view.IdiomCounts) }</h2>
 		<p id="study-ready">{ studyReadyText(view.Counts.Ready-view.IdiomCounts.Ready, view.IdiomCounts.Ready) }</p>
@@ -104,7 +104,6 @@ templ studyTodayDetails(csrf string, view studyPageView) {
 			<p id="study-empty">Nothing new is queued yet. New words and idioms come from the Books you have analysed.</p>
 		}
 	</section>
-	@StudyBoosts(csrf, view)
 	<p id="study-reported-link"><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, view.Language)) }>Reported words</a></p>
 	if len(view.WaitingForSentence) > 0 {
 		<section class="study-waiting-sentence" aria-labelledby="study-waiting-sentence-heading">
@@ -769,37 +768,6 @@ templ StudyStatusLine(view studyPageView) {
 		<p id="study-status-line" class="study-status" role="status">
 			This language is { view.Status.Label() }, so Today offers no new words. <a href="/study">Change its status on the Study overview</a>.
 		</p>
-	}
-}
-
-// StudyBoosts lists the language's active Boosts with their progress and a
-// Remove control (ADR 0141). It is absent when no Boost is active, except for
-// the notice a Remove returns with.
-templ StudyBoosts(csrf string, view studyPageView) {
-	if view.BoostRemoved {
-		<p id="study-boost-removed" class="study-status" role="status">Boost removed. Words already in study stay there.</p>
-	}
-	if len(view.Boosts) > 0 {
-		<section id="study-boosts" class="study-boosts" aria-labelledby="study-boosts-heading">
-			<h2 id="study-boosts-heading">Boosts</h2>
-			<ul>
-				for i, boost := range view.Boosts {
-					<li data-study-boost>
-						<a href={ templ.SafeURL(bookDetailURL(boost.BookID)) }>{ boost.BookTitle }</a>
-						<span data-study-boost-progress>{ boostProgressText(boost) }</span>
-						if view.Status != domain.StudyStatusAcquiring {
-							<span data-study-boost-waiting>{ boostWaitingText(view.Language, view.Status) }</span>
-						}
-						<form method="post" action={ templ.SafeURL(studyBoostRemoveURL(boost.ID)) }>
-							<input type="hidden" name="csrf_token" value={ csrf }/>
-							<input type="hidden" name="language" value={ view.Language }/>
-							@studyRunFields(view)
-							<button class="btn btn-outline" type="submit" data-study-boost-remove>Remove<span class="sr-only">{ boostRemoveLabel(view.Boosts, i) }</span></button>
-						</form>
-					</li>
-				}
-			</ul>
-		</section>
 	}
 }
 

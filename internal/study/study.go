@@ -236,16 +236,6 @@ func enqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language, trigger 
 // IdiomsActive reports whether the language's idiom switch is on.
 func (s *Service) IdiomsActive(language string) bool { return s.idioms.active(language) }
 
-// IdiomIndexVersion is the Idiom index version a Boost of a Book in the
-// language reads the Book's Idiom counts at: empty while the language's idiom
-// switch is off, so the Boost lists words only (ADR 0141 §4).
-func (s *Service) IdiomIndexVersion(language string) string {
-	if !s.idioms.active(language) {
-		return ""
-	}
-	return s.idioms.IndexVersion
-}
-
 // IdiomCandidates returns the language's Idioms as Study candidates, with their
 // Corpus candidate counts, for the stream a New-word batch is chosen from. It is
 // empty while the language's idiom switch is off, so no new Idiom is offered
@@ -308,9 +298,8 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 		}
 	}
 	// Only an Acquiring language takes new words (ADR 0145): under Maintaining
-	// or Paused no new-word target is planned, Boosted ones included, so no
-	// provider is paid for a word that will not be offered. Re-introductions
-	// below still run.
+	// or Paused no new-word target is planned, so no provider is paid for a
+	// word that will not be offered. Re-introductions below still run.
 	statuses, err := s.store.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return err

@@ -42,7 +42,8 @@ Calibre push / Catalog Add -> To Read -> read on a Device -> Started -> Read
 Adding a Book expresses reading intent and prepares it once (acquisition, then
 analysis). Starting, putting aside and finishing a Book happen on the Device;
 Mouseion shows the result and offers no Start, Switch, End or Finish action.
-None of this changes Study, except a Boost the learner asks for.
+None of this changes Study; reading signals from a Device may order its new
+words (ADR 0156).
 
 ## Primary navigation
 
@@ -97,8 +98,8 @@ session** returns to the Study overview. **Sign in** has no site header.
 **Reading** is one page at `/reading`, across every study language. Its retired
 per-language addresses redirect there permanently, the language prefix becoming
 the `?language=` filter. It opens with the **Current reading** hero (cover,
-title, author and "reading since", the Comprehension bar and figures, Boosts,
-Book details, Boost and the Reading position). The hero is the Started Book
+title, author and "reading since", the Comprehension bar and figures, Book
+details and the Reading position). The hero is the Started Book
 with the latest qualifying Reading day in its current run, across all
 languages; while no Started Book qualifies, the most recently read Started Book
 stands in, shown the same way and dated from its run's first Reading day; and
@@ -135,7 +136,7 @@ the language filter, an empty state leads to the Catalog.
 
 **Book detail** (`/books/{id}`) is the page for one Book in Reading, under the
 Book's own study language. It shows the title page (Status pill, language,
-provenance, KOReader hint, Boost), the key-figure strip, What you've read,
+provenance, KOReader hint), the key-figure strip, What you've read,
 Lookups, the word list (Browse) with Study state, Highlights, and a side column
 with Reading time, Linked documents and Analysis (recovery, updates, CoNLL-U
 download, Technical details). It is the only per-Book page; there is no
@@ -147,7 +148,7 @@ The **Study overview** (`/study`) lists each study language as a card in Study
 priority order, with its reviews due, New-word batches left, Study status
 (Acquiring, Maintaining, Paused), Continue, Reported words and Move up/down,
 and **Start all** for a Study run. **Today** (`/{language}/study`) holds the
-Study session, the New-word offer, Fluency, Boosts and the Study status lines.
+Study session, the New-word offer, Fluency and the Study status lines.
 **Reported words** lists words held by Wrong-word reports. **Study evidence**
 (`/{language}/study/evidence`) shows Lookups per 100 Encounters by the word's
 Study state when the learner met it.

@@ -879,21 +879,12 @@ body.reading-list-shell .library-search__controls :is(input, button) {
   margin-top: 4px;
 }
 
-.also-reading-card__actions form {
-  margin: 0;
-}
-
 a.button.also-reading-card__details,
 a.button.also-reading-card__details:hover {
   border-color: transparent;
   color: var(--ink-blue);
   background: var(--blue-tint);
   text-decoration: none;
-}
-
-.also-reading-card__boost {
-  border-radius: var(--radius-md);
-  padding-inline: 16px;
 }
 
 /* Started summary: every other Started Book in one quiet row below the Also

@@ -29,6 +29,8 @@ func TestBookDetailListsWordsByStudyStateAndOffersNoWordEditsWithoutADiscard(t *
 	body := response.Body.String()
 	assert.Contains(t, body, `id="vocabulary-workflow"`)
 	assert.Contains(t, body, `id="book-detail-analysis"`)
+	assert.NotContains(t, body, "data-boost-book", "the title page offers no Boost action")
+	assert.NotContains(t, body, "book-detail-boost", "and no Boost panel")
 	for _, state := range []string{"Mature", "In study", "Not yet introduced"} {
 		assert.Contains(t, body, `data-study-state>`+state+`</span>`, state)
 	}

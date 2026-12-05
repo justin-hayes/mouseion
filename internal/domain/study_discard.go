@@ -6,7 +6,7 @@ import "time"
 // 0146). It is keyed by the item's identity like Study progress, claims no
 // knowledge and never makes the item Mature; restoring the item deletes it.
 // A discarded item is held out of everything Study would offer: it is not
-// prepared, not offered in a New-word batch and not taken by a Boost.
+// prepared and not offered in a New-word batch.
 type StudyDiscard struct {
 	ID, OwnerID string
 	StudyItem
