@@ -144,16 +144,22 @@ const pgStatStatementsHint = `database work measurement needs the pg_stat_statem
     superuser; pg_stat_statements_reset also needs superuser or a grant of the function`
 
 // checkNestedTracking fails before measuring when the server does not track
-// statements nested in functions, because that would silently under-count. The
-// setting is also proof the module is preloaded: PostgreSQL only defines it
-// when pg_stat_statements is in shared_preload_libraries.
+// statements nested in functions, because that would silently under-count, or
+// when query IDs are off, because the view would then have no query to count.
+// The tracking setting is also proof the module is preloaded: PostgreSQL only
+// defines it when pg_stat_statements is in shared_preload_libraries.
 func checkNestedTracking(ctx context.Context, pool *pgxpool.Pool) error {
-	var tracking string
-	if err := pool.QueryRow(ctx, `SELECT current_setting('pg_stat_statements.track')`).Scan(&tracking); err != nil {
+	var tracking, computeQueryID string
+	if err := pool.QueryRow(ctx, `
+		SELECT current_setting('pg_stat_statements.track'), current_setting('compute_query_id')
+	`).Scan(&tracking, &computeQueryID); err != nil {
 		return fmt.Errorf("measure database work: pg_stat_statements is not preloaded: %w\n%s", err, pgStatStatementsHint)
 	}
 	if tracking != "all" {
 		return fmt.Errorf("measure database work: pg_stat_statements.track is %q, want all to count nested statements\n%s", tracking, pgStatStatementsHint)
+	}
+	if computeQueryID != "on" && computeQueryID != "auto" {
+		return fmt.Errorf("measure database work: compute_query_id is %q, want auto or on so pg_stat_statements has a query to count\n%s", computeQueryID, pgStatStatementsHint)
 	}
 	return nil
 }

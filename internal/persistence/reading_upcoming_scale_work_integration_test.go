@@ -8,7 +8,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,10 +54,18 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 		signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
 	})
 	require.NoError(t, err)
-	require.Len(t, signals.Unread, len(books), "every Started Book contributes an unread start")
-	require.Len(t, signals.UpcomingOther, len(books)-1)
-	assert.NotEmpty(t, signals.UpcomingCurrent)
-	work.RequireWithin(t, "StudyReadingSignals", studyReadingSignalsWorkBudget)
+	t.Run("every Started Book contributes an unread start", func(t *testing.T) {
+		require.Len(t, signals.Unread, len(books))
+	})
+	t.Run("every other Started Book contributes upcoming words", func(t *testing.T) {
+		require.Len(t, signals.UpcomingOther, len(books)-1)
+	})
+	t.Run("the Current reading contributes upcoming words", func(t *testing.T) {
+		require.NotEmpty(t, signals.UpcomingCurrent)
+	})
+	t.Run("the language-wide read stays within its work budget", func(t *testing.T) {
+		work.RequireWithin(t, "StudyReadingSignals", studyReadingSignalsWorkBudget)
+	})
 
 	var item domain.StudyItem
 	for identity, count := range signals.UpcomingCurrent {
@@ -73,6 +80,10 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 		tierBook, err = store.StudyTierBook(ctx, owner.ID, item)
 	})
 	require.NoError(t, err)
-	assert.Equal(t, books[0], tierBook, "a tier-2 word names the Current reading")
-	work.RequireWithin(t, "StudyTierBook", studyTierBookWorkBudget)
+	t.Run("a tier-2 word names the Current reading", func(t *testing.T) {
+		require.Equal(t, books[0], tierBook)
+	})
+	t.Run("the tier Book read stays within its work budget", func(t *testing.T) {
+		work.RequireWithin(t, "StudyTierBook", studyTierBookWorkBudget)
+	})
 }
