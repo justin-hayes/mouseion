@@ -847,6 +847,62 @@ func (q *Queries) ListStudySourceTokens(ctx context.Context, arg ListStudySource
 	return items, nil
 }
 
+const listStudyWaitingMaterial = `-- name: ListStudyWaitingMaterial :many
+SELECT item_kind, language, canonical_lemma, upos, lexical_discriminator,
+       reading_evidence_fingerprint::text AS reading_evidence_fingerprint
+  FROM study_material
+ WHERE owner_id = $1::uuid AND language = $2::text
+   AND state = 'pending' AND superseded_at IS NULL AND refresh_of_id IS NULL
+   AND reading_evidence_fingerprint IS NOT NULL AND reading_evidence_fingerprint <> ''
+ ORDER BY canonical_lemma, upos, lexical_discriminator
+`
+
+type ListStudyWaitingMaterialParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyWaitingMaterialRow struct {
+	ItemKind                   string
+	Language                   string
+	CanonicalLemma             string
+	Upos                       string
+	LexicalDiscriminator       string
+	ReadingEvidenceFingerprint string
+}
+
+// The pending Study material in the language that recorded a reading-evidence
+// attempt, with its identity and the evidence it saw. The evidence page counts
+// the words still waiting on the current evidence (spec #3349). Only pending
+// material that recorded an attempt can wait, so ready, untried and in-flight
+// refresh material is not read.
+func (q *Queries) ListStudyWaitingMaterial(ctx context.Context, arg ListStudyWaitingMaterialParams) ([]ListStudyWaitingMaterialRow, error) {
+	rows, err := q.db.Query(ctx, listStudyWaitingMaterial, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyWaitingMaterialRow{}
+	for rows.Next() {
+		var i ListStudyWaitingMaterialRow
+		if err := rows.Scan(
+			&i.ItemKind,
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+			&i.ReadingEvidenceFingerprint,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markStudyMaterialNoDictionaryEntry = `-- name: MarkStudyMaterialNoDictionaryEntry :execrows
 UPDATE study_material
    SET state = 'unpreparable', omission_reason = 'no-dictionary-entry', omission_dictionary_pin = $1, updated_at = now()

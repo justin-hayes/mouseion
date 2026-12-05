@@ -58,6 +58,20 @@ SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discr
    AND refresh_of_id IS NULL
  ORDER BY canonical_lemma, upos, lexical_discriminator;
 
+-- name: ListStudyWaitingMaterial :many
+-- The pending Study material in the language that recorded a reading-evidence
+-- attempt, with its identity and the evidence it saw. The evidence page counts
+-- the words still waiting on the current evidence (spec #3349). Only pending
+-- material that recorded an attempt can wait, so ready, untried and in-flight
+-- refresh material is not read.
+SELECT item_kind, language, canonical_lemma, upos, lexical_discriminator,
+       reading_evidence_fingerprint::text AS reading_evidence_fingerprint
+  FROM study_material
+ WHERE owner_id = sqlc.arg('owner')::uuid AND language = sqlc.arg('language')::text
+   AND state = 'pending' AND superseded_at IS NULL AND refresh_of_id IS NULL
+   AND reading_evidence_fingerprint IS NOT NULL AND reading_evidence_fingerprint <> ''
+ ORDER BY canonical_lemma, upos, lexical_discriminator;
+
 -- name: GetStudyMaterial :one
 SELECT id::text AS id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state, omission_reason,
        COALESCE(book_id::text, '')::text AS book_id,

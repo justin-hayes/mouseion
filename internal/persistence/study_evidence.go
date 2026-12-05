@@ -23,6 +23,7 @@ func (s *PostgresStore) StudyEvidence(ctx context.Context, owner, language strin
 		s.addStudyEvidenceEncounters,
 		s.addStudyEvidenceLookups,
 		s.addStudyEvidenceForms,
+		s.addStudyEvidenceWaitingWords,
 	} {
 		if err := read(ctx, &facts, owner, language); err != nil {
 			return domain.StudyEvidenceFacts{}, err
@@ -59,6 +60,54 @@ func (s *PostgresStore) StudyEvidenceForms(ctx context.Context, owner, language 
 		return nil, err
 	}
 	return facts.Forms, nil
+}
+
+// addStudyEvidenceWaitingWords counts the words that wait on exactly the
+// language's current reading evidence: pending material that recorded an
+// attempt, not in study, discarded or held (spec #3349). It reads the reading
+// evidence and the exclusions only when a pending item recorded an attempt, so a
+// learner with nothing waiting pays one small read.
+func (s *PostgresStore) addStudyEvidenceWaitingWords(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
+	rows, err := sqlcgen.New(s.pool).ListStudyWaitingMaterial(ctx, sqlcgen.ListStudyWaitingMaterialParams{Owner: owner, Language: language})
+	if err != nil {
+		return fmt.Errorf("read the material waiting on reading evidence: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	waiting := make([]domain.StudyMaterial, 0, len(rows))
+	for _, row := range rows {
+		waiting = append(waiting, domain.StudyMaterial{
+			ItemKind: studyItemKind(row.ItemKind), Language: row.Language,
+			CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos,
+			LexicalDiscriminator:       row.LexicalDiscriminator,
+			State:                      domain.StudyMaterialPending,
+			ReadingEvidenceFingerprint: row.ReadingEvidenceFingerprint,
+		})
+	}
+	readText, err := s.studyReadText(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	analyses, err := s.StudyCurrentAnalyses(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	evidence := domain.StudyReadingEvidenceFingerprint(readText, analyses)
+	progress, err := s.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	reports, err := s.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	if err != nil {
+		return err
+	}
+	discards, err := s.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	facts.WaitingWords = domain.StudyWaitingWords(waiting, evidence, progress, domain.StudyUnofferedIdentities(reports, discards))
+	return nil
 }
 
 // addStudyEvidenceEncounters derives every Encounter of the language from the

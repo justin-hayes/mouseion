@@ -138,6 +138,36 @@ func TestStudyWaitingOnReadingFollowsTheReadingEvidence(t *testing.T) {
 	}
 }
 
+func TestStudyWaitingWordsCountsOnlyWordsStudyWouldPrepare(t *testing.T) {
+	const evidence = "evidence-1"
+	waiting := func(lemma string) StudyMaterial {
+		return StudyMaterial{StudyItem: WordItem("de", lemma, "NOUN", ""), State: StudyMaterialPending, ReadingEvidenceFingerprint: evidence}
+	}
+	idiom := StudyMaterial{StudyItem: IdiomItem("de", "mit dem haus"), State: StudyMaterialPending, ReadingEvidenceFingerprint: evidence}
+	progress := []StudyProgress{{StudyItem: WordItem("de", "gelernt", "NOUN", "")}}
+	unoffered := []StudyItem{WordItem("de", "verworfen", "NOUN", "")}
+
+	t.Run("waiting words that Study would still prepare count", func(t *testing.T) {
+		material := []StudyMaterial{
+			waiting("wartet"),
+			waiting("auch"),
+			{StudyItem: WordItem("de", "bereit", "NOUN", ""), State: StudyMaterialReady, ReadingEvidenceFingerprint: evidence},
+			{StudyItem: WordItem("de", "andere", "NOUN", ""), State: StudyMaterialPending, ReadingEvidenceFingerprint: "older evidence"},
+			{StudyItem: WordItem("de", "nie", "NOUN", ""), State: StudyMaterialPending},
+		}
+		assert.Equal(t, 2, StudyWaitingWords(material, evidence, nil, nil))
+	})
+	t.Run("an Idiom is not a word", func(t *testing.T) {
+		assert.Equal(t, 0, StudyWaitingWords([]StudyMaterial{idiom}, evidence, nil, nil))
+	})
+	t.Run("a word already in study is not waiting", func(t *testing.T) {
+		assert.Equal(t, 0, StudyWaitingWords([]StudyMaterial{waiting("gelernt")}, evidence, progress, nil))
+	})
+	t.Run("a discarded or held word is not waiting", func(t *testing.T) {
+		assert.Equal(t, 0, StudyWaitingWords([]StudyMaterial{waiting("verworfen")}, evidence, nil, unoffered))
+	})
+}
+
 func TestStudyMaterialReadyContentCitationsAreCompleteOnlyWhenWhole(t *testing.T) {
 	tests := []struct {
 		name     string
