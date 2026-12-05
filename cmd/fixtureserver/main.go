@@ -30,7 +30,13 @@ func main() {
 	authStore := fixtures.NewAuthStore()
 	authService := auth.New(authStore, auth.DefaultSessionLifetime)
 	authHandler := webauth.New(authService, false, auth.DefaultSessionLifetime)
-	store := fixtures.NewStore()
+	// The Activity page and its fixtures agree on midday Berlin time on the
+	// server's start day, so their wording does not depend on when the tests
+	// run. Every other page keeps the real clock: sessions, cookies and Study
+	// due times read it.
+	storeNow := time.Now()
+	activityNow := activityReference(storeNow)
+	store := fixtures.NewStoreAt(storeNow)
 	deviceStore := fixtures.NewDeviceStore()
 	store.SeedWithdrawnClassicalBooks()
 	// The Books present one German word; Study's browser journey needs a batch
@@ -73,7 +79,8 @@ func main() {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
 	}
 	books := fixtureBooksStore{Store: store}
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: books, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: store, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
+	activityShift := activityNow.Sub(storeNow)
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: activityReading{ReadingStore: books, shift: activityShift}, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: activityJobs{JobsStore: store, shift: activityShift}, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -100,6 +107,7 @@ func main() {
 		Classical:     classicalCatalog,
 		LemmaReview:   lemmaReview,
 		SecureCookies: false, SessionLifetime: auth.DefaultSessionLifetime,
+		ActivityClock: func() time.Time { return activityNow.Add(time.Since(storeNow)) },
 	})
 	if err != nil {
 		log.Fatalf("initialize fixture webapp: %v", err)
@@ -112,6 +120,9 @@ func main() {
 	})
 	handleFixtureScenarios(mux, store)
 	mux.Handle("/static/", webapp.StaticHandler())
+	// Activity words its fixture moments at the pinned reference; only this
+	// route marks its reads for the re-basing store adapters.
+	mux.Handle("GET /activity", activityRequest(h))
 	mux.Handle("/", h)
 	log.Print("mouseion fixture server listening")
 	log.Fatal((&http.Server{
@@ -132,6 +143,91 @@ func fixtureSecret() string {
 		return secret
 	}
 	return "fixture-server-secret-0123456789"
+}
+
+// activityReference is the Activity page's pinned "now": midday Berlin time on
+// the day the fixture server starts, whatever the hour of the start. Activity
+// reads its fixture moments from it, so the wording tests see the same today,
+// yesterday and older moments at any time of day.
+func activityReference(start time.Time) time.Time {
+	day := start.In(domain.StudyLocation())
+	return time.Date(day.Year(), day.Month(), day.Day(), 12, 0, 0, 0, domain.StudyLocation())
+}
+
+// activityRequestKey marks the Activity page's store reads.
+type activityRequestKey struct{}
+
+// activityRequest serves h with its reads marked as Activity's, so the store
+// adapters re-base the fixture moments onto the pinned Activity reference.
+func activityRequest(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), activityRequestKey{}, true)))
+	})
+}
+
+// isActivityRequest reports whether a store read belongs to the Activity page.
+func isActivityRequest(ctx context.Context) bool {
+	marked, ok := ctx.Value(activityRequestKey{}).(bool)
+	return ok && marked
+}
+
+// shiftActivity keeps a zero moment zero and otherwise moves it by shift.
+func shiftActivity(t time.Time, shift time.Duration) time.Time {
+	if t.IsZero() {
+		return t
+	}
+	return t.Add(shift)
+}
+
+// activityJobs re-bases the fixture jobs Activity reads from the store's real
+// reference onto the pinned Activity reference. Every other page reads the
+// jobs untouched.
+type activityJobs struct {
+	webapp.JobsStore
+	shift time.Duration
+}
+
+func (j activityJobs) ListBookPreparationJobs(ctx context.Context, owner string) ([]domain.BookPreparationJob, error) {
+	jobs, err := j.JobsStore.ListBookPreparationJobs(ctx, owner)
+	if err != nil || !isActivityRequest(ctx) {
+		return jobs, err
+	}
+	for i := range jobs {
+		jobs[i].CreatedAt = shiftActivity(jobs[i].CreatedAt, j.shift)
+		if jobs[i].FinishedAt != nil {
+			finished := shiftActivity(*jobs[i].FinishedAt, j.shift)
+			jobs[i].FinishedAt = &finished
+		}
+	}
+	return jobs, nil
+}
+
+// activityReading re-bases the fixture Book evidence Activity reads from the
+// store's real reference onto the pinned Activity reference. Every other page
+// reads the Books untouched.
+type activityReading struct {
+	webapp.ReadingStore
+	shift time.Duration
+}
+
+func (r activityReading) ListMyBooksWithEvidence(ctx context.Context, owner string) ([]domain.MyBook, error) {
+	books, err := r.ReadingStore.ListMyBooksWithEvidence(ctx, owner)
+	if err != nil || !isActivityRequest(ctx) {
+		return books, err
+	}
+	for i := range books {
+		if acquired := books[i].Acquired; acquired != nil {
+			shifted := *acquired
+			shifted.Signals.RunSince = shiftActivity(shifted.Signals.RunSince, r.shift)
+			books[i].Acquired = &shifted
+		}
+		if acquisition := books[i].EPUBAcquisition; acquisition != nil && !acquisition.Since.IsZero() {
+			shifted := *acquisition
+			shifted.Since = shiftActivity(shifted.Since, r.shift)
+			books[i].EPUBAcquisition = &shifted
+		}
+	}
+	return books, nil
 }
 
 // readSpanFixtureDocument is the Document digest the Read span Device fixtures
