@@ -46,7 +46,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          last=$(gh run list --workflow wall-clock-budget.yml --branch main \
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow wall-clock-budget.yml --branch main \
             --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
           if [[ -n "$last" && "$last" == "$GITHUB_SHA" ]]; then
             echo "main is still at $last, the commit the last successful run measured; skipping."
