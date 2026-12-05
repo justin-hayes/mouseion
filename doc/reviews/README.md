@@ -121,9 +121,18 @@ operator has recorded every verdict.
 the deployed model and reasoning setting. The reasoning setting is
 `MOUSEION_LLM_IDIOM_REASONING_EFFORT` when set, otherwise
 `MOUSEION_LLM_REASONING_EFFORT`; set the same value the deployment uses. It
-records the date, model, reasoning setting, prompt contract, matcher version
-and matcher gap bound, and writes a dated Markdown report under
+records the date, model, reasoning setting, prompt contract, matcher version,
+matcher gap bound, the version of the dictionary index named by
+`MOUSEION_DICTIONARY_INDEX`, and the idiom index version the sample reads at
+(the matcher version, that dictionary index version and a digest of the
+index's idiom entries), and writes a dated Markdown report under
 `doc/reviews/`. The command never runs in CI.
+
+It needs no database to run the case set. It does need the dictionary index,
+because the lemma-card controls check Study's avoidance rule through it; a run
+without `MOUSEION_DICTIONARY_INDEX` stops with an error. The report states that
+the gate cannot pass without a Book sample. A Book sample with `-book` also
+needs `MOUSEION_DATABASE_URL`.
 
 The idiom request carries only the headword, the matched forms, one
 representative sentence and the idiom's bounded public senses. When the
@@ -134,42 +143,40 @@ sends no learner identity, Book title, whole Book or reading history.
 
 ### Usage
 
-Run the case set and a 30-card sample from one real analyzed Book:
+Run the case set with the configured provider:
 
 ```sh
 export MOUSEION_LLM_ENABLED=true
 export MOUSEION_LLM_API_KEY=...
 export MOUSEION_LLM_MODEL=...
-export MOUSEION_DATABASE_URL=...
-export MOUSEION_DICTIONARY_INDEX=...
+export MOUSEION_DICTIONARY_INDEX=dictionary/dictionary-index.sqlite
 
-go run ./cmd/glossreview -review idiom \
-  -book <Book-ID> \
-  -language it \
-  -seed 2026-11-08
+go run ./cmd/glossreview -review idiom -language it
 ```
 
-The default report path is `doc/reviews/idiom-review-<YYYY-MM-DD>.md`. Choose a
-different path or a fixed report date when reproducing a run:
+`-review` defaults to `gloss`, so the idiom review is opt-in. `-language`
+defaults to `it`; the frozen case set itself covers Italian, German and Greek,
+so the case-set report does not vary by language. The default report path is
+`doc/reviews/idiom-review-<YYYY-MM-DD>.md`. Choose a different path or a fixed
+report date when reproducing a run:
 
 ```sh
 go run ./cmd/glossreview -review idiom \
   -out doc/reviews/idiom-review-2026-11-08.md \
-  -date 2026-11-08 \
-  -book <Book-ID> -language it -seed 2026-11-08
+  -date 2026-11-08 -language it
 ```
 
-`-book` is optional: without it the report contains only the case set and says
-that the gate cannot pass without a sample. `-seed` defaults to the report date.
-`-book` needs `MOUSEION_DATABASE_URL` and `MOUSEION_DICTIONARY_INDEX`, and the
-index must carry the idiom lookup tables (`idiom_entries` and `idiom_words`). An
-index derived before those tables existed is refused; rebuild it first. An
-index from an older derivation that already has those tables is accepted
-without warning, so rebuild it before a review whenever the deployed change
-touches the derivation script or the reviewed idiom list
-([Dictionary index](../operations.md#dictionary-index)). The
-sample does not need a ready deck or a recorded idiom assessment: recording the
-assessment is what the review is for.
+Add `-book <Book-ID>` to draw the 30-card sample from that Book's Idiom
+candidates. The Book must be in Reading, have a current analysis, and have
+Idiom candidate counts ready at the index version named by
+`MOUSEION_DICTIONARY_INDEX`; otherwise the command stops and says why. `-seed`
+fixes the sample order and defaults to the report date:
+
+```sh
+export MOUSEION_DATABASE_URL=postgres://...
+go run ./cmd/glossreview -review idiom -language it \
+  -book <Book-ID> -seed 2026-12-05
+```
 
 ### Case set
 
@@ -198,7 +205,18 @@ and 18 of the failed v2 re-run (#2389).
   "detached house" and "homestead". No candidate sense fits, so each must
   return `ambiguous` rather than a Gloss from context.
 - **Lemma-card controls** — *gamba* and *Arm*. Each records the idiom sentence
-  and the idiom-free sentence the anchor's own card must use instead.
+  and the idiom-free sentence the anchor's own card must use instead. With the
+  language's Idiom switch on, the command runs Study's avoidance rule over both
+  sentences and checks that the rule prefers the idiom-free sentence for the
+  anchor. Because the frozen case set records raw sentences rather than analyzed
+  tokens, the command splits each sentence into words with the same surface form
+  and lemma; that is enough for the two recorded controls. German matching is
+  not in place yet, so the current matcher finds no candidate for *jemanden auf
+  den Arm nehmen* in its idiom sentence (ADR 0158). A lemma-card control whose
+  idiom sentence carries no candidate for its headword is reported as
+  *inconclusive*, not passed or failed: it proves nothing either way, and the
+  operator's verdict stays blank. A control whose idiom sentence does match
+  keeps its pass or fail.
 
 Every provider case carries language, headword, matched forms, one
 representative sentence, frozen dictionary senses, and its expected outcome. A
@@ -211,15 +229,21 @@ review class or required field.
 ### Sample mode
 
 The sample is 30 distinct confirmed idiom cards from one Book in the requested
-language. The command re-freezes the Book's current deck preparation in memory,
-in a read-only transaction that is always rolled back, with idiom cards on for
-that language and no per-deck bound. It orders the idiom items by a SHA-256 of
-the Book ID, seed and item identity, so the same Book and seed give the same
-order regardless of database order. It then sends each item to the provider,
-using the request a prepared deck would send, until 30 are confirmed. An item
-counts as confirmed only when the provider resolves a Gloss; items returned as
-`literal_use`, `ambiguous` or unresolved are listed under "Not confirmed" in the
-report. Nothing is written and no assessment is recorded.
+language. The command reads the Book's stored Idiom candidate headwords — the
+headwords with at least one candidate in the Book's current analysis — at the
+current idiom index version, so it never counts on the fly and never trusts a
+Book whose counts are stale or still being rebuilt. It orders the headwords by
+a SHA-256 of the Book ID, seed and headword, so the same Book and seed give the
+same order regardless of database order. It then confirms each headword through
+the same operation Study uses to prepare an Idiom's material: Study's sentence
+choice, restricted to the Book, and the same provider request, with the
+language's switch treated as on. It stops at 30 confirmed. An item counts as
+confirmed only when Study accepts the Gloss: it cites a dictionary sense and
+carries the sentence translation. Items returned as `literal_use`, `ambiguous`,
+unresolved, an invalid response or a provider error, and items whose usable
+sentences lie only in the unread part of a Started Book, are listed under "Not
+confirmed" with their reason. Every read runs in one read-only transaction that
+is always rolled back. Nothing is written and no assessment is recorded.
 
 The report quotes each sampled item's representative sentence; commit it under
 the same source-rights review as any other review excerpt.
@@ -241,15 +265,22 @@ sentence, provider outcome, raw Gloss, and automatic checks:
   both keep the card out of the deck (ADR 0115). An unresolved answer with no
   kind, an invalid response or a provider error fails.
 - **lemma card moves off the idiom sentence** — a lemma-card control passes when
-  its recorded card sentence differs from the idiom sentence and still carries
-  the anchor form.
+  Study's avoidance rule prefers its recorded card sentence for the anchor: the
+  anchor is inside an Idiom candidate in the idiom sentence and outside every
+  candidate in the lemma-card sentence. A tie, where neither sentence is a
+  candidate or both are, fails. The failure names the sentence the rule observed.
+  A control whose idiom sentence carries no candidate for its headword, because
+  the current matcher cannot see that Idiom yet, is reported as *inconclusive*
+  with that explanation; it proves nothing either way and leaves the operator's
+  verdict blank.
 
-The sample header counts the idiom items the freeze found, how many were sent
-and how many were confirmed. Each confirmed item shows its headword, anchor,
-matched words, representative sentence, Gloss and translations; each item the
-provider did not confirm shows its outcome and reason. Every case and confirmed
-sample item leaves a blank reviewer verdict; the command never judges citation
-form or meaning. The meaning verdict is one of three grades:
+The sample header names the Book, language and seed and counts the distinct
+Idiom candidates the stored counts held, how many were sent and how many were
+confirmed. Each confirmed item shows its headword, matched words, representative
+sentence, Gloss, translation and sentence translation; each item the provider
+did not confirm shows its outcome and reason. Every case and confirmed sample
+item leaves a blank reviewer verdict; the command never judges citation form or
+meaning. The meaning verdict is one of three grades:
 
 - **correct** — the Gloss fits the sense the sentence uses;
 - **near-miss** — close to that sense and would not mislead a learner about the

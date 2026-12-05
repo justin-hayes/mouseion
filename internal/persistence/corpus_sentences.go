@@ -14,7 +14,7 @@ import (
 // The result is keyed by the sentence ordinal stored in selection references,
 // so callers can join candidate evidence to its complete dependency context.
 func (s *PostgresStore) ListCorpusSentences(ctx context.Context, owner, corpusID string, ordinals []int64) (map[int64]analyzer.Sentence, error) {
-	return listCorpusSentences(ctx, s.pool, owner, corpusID, ordinals)
+	return listCorpusSentences(ctx, s.dbtx(), owner, corpusID, ordinals)
 }
 
 func listCorpusSentences(ctx context.Context, q sqlcgen.DBTX, owner, corpusID string, ordinals []int64) (map[int64]analyzer.Sentence, error) {

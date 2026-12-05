@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
@@ -27,7 +28,7 @@ func IdiomIndexVersion(dictionaryVersion, idiomDigest string) string {
 }
 
 // ListCorpusIdiomCandidateCounts sums each Idiom headword's candidates across
-// the owner's currently analyzed Books in My Books in the language. Only Books
+// the owner's currently analyzed Books in Reading in the language. Only Books
 // whose counts are ready for their current analysis at indexVersion
 // contribute; PendingBooks says how many do not, so a reader can tell a
 // headword with no candidates from one whose Books are still being counted.
@@ -56,6 +57,57 @@ func (s *PostgresStore) ListCorpusIdiomCandidateCounts(ctx context.Context, owne
 	for i, row := range rows {
 		result.Counts[i] = domain.IdiomCandidateCount{Headword: row.Headword, Candidates: row.Candidates, Books: row.Books}
 	}
+	return result, nil
+}
+
+// BookIdiomCandidates is one Book's Idiom candidate headwords at the current
+// idiom index version, with whether the Book has a current analysis and whether
+// its counts are ready at the requested versions. The difference lets a caller
+// refuse an unanalyzed Book separately from a Book whose counts are still being
+// rebuilt.
+type BookIdiomCandidates struct {
+	HasCurrentAnalysis bool
+	Ready              bool
+	Headwords          []string
+}
+
+// ReadIdiomReviewSample runs fn inside one read-only, repeatable-read
+// transaction that is always rolled back. The store fn receives reads only that
+// transaction, so a review sample sees one snapshot and writes nothing.
+func (s *PostgresStore) ReadIdiomReviewSample(ctx context.Context, fn func(*PostgresStore) error) (err error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("begin Idiom review sample read: %w", err)
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	return fn(&PostgresStore{pool: s.pool, tx: tx})
+}
+
+// ListBookIdiomCandidateHeadwords reads one Book's Idiom candidate headwords
+// from its stored counts, matching its current analysis at the builder and
+// idiom index versions. A Book outside Reading or without a current analysis
+// reports HasCurrentAnalysis false; a Book whose counts are stale or still
+// being built reports Ready false and no headwords. Call it inside
+// ReadIdiomReviewSample so the readiness and headword reads share one snapshot.
+func (s *PostgresStore) ListBookIdiomCandidateHeadwords(ctx context.Context, owner, book, language, indexVersion string) (BookIdiomCandidates, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	readiness, err := s.queries().GetBookIdiomCountReadiness(ctx, sqlcgen.GetBookIdiomCountReadinessParams{
+		BuilderVersion: IdiomCountBuilderVersion, IndexVersion: indexVersion, OwnerID: owner, BookID: book, Language: language,
+	})
+	if err != nil {
+		return BookIdiomCandidates{}, fmt.Errorf("read Book Idiom count readiness: %w", err)
+	}
+	result := BookIdiomCandidates{HasCurrentAnalysis: readiness.HasCurrentAnalysis, Ready: readiness.Ready}
+	if !result.Ready {
+		return result, nil
+	}
+	headwords, err := s.queries().ListBookIdiomCandidateHeadwords(ctx, sqlcgen.ListBookIdiomCandidateHeadwordsParams{
+		BuilderVersion: IdiomCountBuilderVersion, IndexVersion: indexVersion, OwnerID: owner, BookID: book, Language: language,
+	})
+	if err != nil {
+		return BookIdiomCandidates{}, fmt.Errorf("list Book Idiom candidate headwords: %w", err)
+	}
+	result.Headwords = headwords
 	return result, nil
 }
 

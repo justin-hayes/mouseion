@@ -291,7 +291,7 @@ func (s *PostgresStore) ListRetiredStudyOccurrences(ctx context.Context, owner, 
 // vocabulary identity, for material preparation, which knows no progress row.
 func (s *PostgresStore) ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error) {
 	identity = normalizedStudyIdentity(identity)
-	rows, err := sqlcgen.New(s.pool).ListRetiredStudyReportsOfIdentity(ctx, sqlcgen.ListRetiredStudyReportsOfIdentityParams{
+	rows, err := s.queries().ListRetiredStudyReportsOfIdentity(ctx, sqlcgen.ListRetiredStudyReportsOfIdentityParams{
 		Owner: owner, ItemKind: identity.ItemKind.String(), Language: identity.Language, CanonicalLemma: identity.CanonicalLemma, Upos: identity.UPOS,
 		LexicalDiscriminator: identity.LexicalDiscriminator,
 	})
@@ -323,7 +323,7 @@ func (s *PostgresStore) locatedReportSources(ctx context.Context, owner string, 
 // currentRunOccurrences finds the reported token in the Book's current analysis
 // when it is carried there unchanged.
 func (s *PostgresStore) currentRunOccurrences(ctx context.Context, owner string, report domain.StudyReport) []domain.StudyOccurrenceRef {
-	source, q := report.Source, sqlcgen.New(s.pool)
+	source, q := report.Source, s.queries()
 	if !validUUID(source.AnalysisRunID) || !validUUID(source.CorpusID) || !validUUID(source.BookID) {
 		return nil
 	}

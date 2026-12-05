@@ -51,6 +51,10 @@ type Store interface {
 }
 type PostgresStore struct {
 	pool *pgxpool.Pool
+	// tx, when set, binds every generated query and the reads that accept a
+	// DBTX to one transaction instead of the pool. Only a read-only review
+	// sample sets it, on a store it owns; a normal store leaves it nil.
+	tx pgx.Tx
 	// classicalLanguages maps a Reading-unit key to its classical language,
 	// recorded by manifest reconciliation.
 	classicalLanguages sync.Map
