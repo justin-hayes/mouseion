@@ -1,6 +1,6 @@
 # ADR 0156: Reading-driven new words
 
-Status: **Accepted; implemented (#3261); Boosts retired (#3280); decision 8 amended by ADR 0158** · Date: 2026-12-04 ·
+Status: **Accepted; implemented (#3261); Boosts retired (#3280); decision 8 amended by ADR 0159** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Decided in [#3149](https://github.com/justin-hayes/mouseion/issues/3149),
@@ -235,7 +235,7 @@ how often they still look up words Study has made Mature.
 
 ## Amendment (2026-12-05)
 
-[ADR 0158](0158-study-quotes-only-text-the-learner-has-read.md) amends decision
+[ADR 0159](0159-study-quotes-only-text-the-learner-has-read.md) amends decision
 8: the unread part after the Reading position is replaced by **Read text**, the
 sentences a Book's counting Read spans cover entirely. No sentence comes from
 outside Read text, for words or Idioms, in any Book workflow bucket, and a Book

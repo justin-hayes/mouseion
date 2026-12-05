@@ -337,9 +337,6 @@ type Querier interface {
 	// it, so the caller can leave a reread alone. Ordering is the order Reading
 	// history reads the latest completion.
 	GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (GetLatestDeviceCompletionRow, error)
-	// Legacy enrichment reads used by the immediate card-export path. Exact
-	// prepared-deck enrichment is resolved separately from its manifest keys.
-	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
 	// The Reading position loads here, in the same query, so a Book costs no
 	// extra read for it.
@@ -868,7 +865,7 @@ type Querier interface {
 	// The titles of the owner's statistics documents under one digest.
 	ListStatisticsDocumentTitles(ctx context.Context, arg ListStatisticsDocumentTitlesParams) ([]string, error)
 	ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudyAlreadyKnownEventsParams) ([]StudyAlreadyKnownEvent, error)
-	// Read text (#3349, ADR 0158): the sentences of a Book's current analysis that
+	// Read text (#3349, ADR 0159): the sentences of a Book's current analysis that
 	// its counting Read spans cover entirely. A span counts when it is placed in
 	// the current analysis and lasts at least the Encounter threshold; coverage is
 	// taken across spans together, so a sentence split by a page break is read once

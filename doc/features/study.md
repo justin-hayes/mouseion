@@ -325,7 +325,7 @@ when one is ready.
   tier Book for tier 3, and none for tiers 4 and 5); then the best in the Corpus.
 - **No spoiler.** Study quotes only a Book's **Read text**: the sentences its
   counting, placed Read spans cover entirely, taken together across spans
-  (ADR 0158). A counting span lasts at least the Encounter threshold, so a
+  (ADR 0159). A counting span lasts at least the Encounter threshold, so a
   flipped-past page gives nothing; a sentence only partly covered by any span is
   not read, while a sentence split across two spans is read once both parts are.
   Read text is the same in every bucket: a Book with no counting span, To Read,

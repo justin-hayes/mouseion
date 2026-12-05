@@ -41,7 +41,7 @@ type ReadSpanPlacer func(data []byte, spineIndex uint64, xpointer string, contra
 // since the new analysis queues its own run. Read text comes only from placed
 // spans, so a placed span that changes it must plan again; planning is queued in
 // the same transaction after the placements when enqueue is not nil, and a crash
-// cannot leave them stored with no plan (spec #3349, ADR 0158 §6).
+// cannot leave them stored with no plan (spec #3349, ADR 0159 §6).
 func ResolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, place ReadSpanPlacer, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)

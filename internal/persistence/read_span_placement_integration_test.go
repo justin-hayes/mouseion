@@ -204,7 +204,7 @@ func TestStoringReadSpansQueuesThePlacementAndTheJobPlacesEachPrecision(t *testi
 }
 
 // A placed Read span changes Read text, so its placement queues Study planning
-// in the same transaction (spec #3349, ADR 0158 §6).
+// in the same transaction (spec #3349, ADR 0159 §6).
 func TestPlacingReadSpansQueuesStudyPlanning(t *testing.T) {
 	t.Parallel()
 	f := newReadSpanFixture(t)

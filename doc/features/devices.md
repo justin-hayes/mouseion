@@ -491,7 +491,7 @@ span counts when it lasts at least the Encounter threshold, a sentence only
 partly covered by any span is not read, and a sentence split across two spans is
 read once both parts are. Read text does not depend on the Book's bucket or
 Reading position, so a Book with no counting span has none, whatever its bucket.
-Study material and Review contexts come only from Read text (ADR 0158; see
+Study material and Review contexts come only from Read text (ADR 0159; see
 [`study.md`](study.md#preparation)). Their Encounters may also choose the
 sentence that introduces a new word, because the learner has already met it
 (ADR 0156).
@@ -563,7 +563,7 @@ digest: unlinking a Document removes its Encounters from the Book and linking it
 again brings them back. Only pieces placed against the Book's current analysis
 run count, so the counts follow an analysis update. The same counting spans
 decide the Book's Read text: only sentences they cover entirely may be quoted by
-Study (ADR 0158). Encounters may choose the sentence that introduces a new
+Study (ADR 0159). Encounters may choose the sentence that introduces a new
 word, the most recent Encounter first, and they never change the order,
 coverage, Study progress, scheduling or grading,
 and they are never evidence that a word is known (ADR 0156). The Book detail word list shows
@@ -766,7 +766,7 @@ KOReader computes from the file.
 - A push is a signal only (ADR 0143): it changes no Book's workflow bucket,
   Current reading or reading history. It sets the Book's Reading position, whose
   Upcoming text orders new words (ADR 0156); placed Read spans decide the
-  sentences Study may quote (ADR 0158). It never changes Study progress,
+  sentences Study may quote (ADR 0159). It never changes Study progress,
   scheduling or grading.
 
 ### Chapters and the DOM version

@@ -146,9 +146,8 @@ evidence.
 - The index `provider_version` (dump/extraction date) identifies the dictionary
   a result came from; Study records the dictionary pin a no-dictionary-entry
   omission was made against and tries the word again when the pin changes.
-- The dictionary is local and deterministic, so it does not use the
-  consent-gated external `enrichment_cache`, which stays reserved for the
-  external translation path.
+- The dictionary is local and deterministic, so it does not depend on the
+  configured translation provider.
 
 ## Acceptance criteria
 
