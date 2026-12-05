@@ -14,7 +14,8 @@ import (
 // Mature rows are both populated. A word with reviews only seeds the second
 // table: four Mature reviews with a Review context (one Again), two with the
 // introducing sentence (one Again), and one each of a pre-D1 review and a
-// non-Mature review that do not count.
+// non-Mature review that do not count. Two new words wait for a read sentence,
+// so the waiting line has a deterministic count.
 func seedStudyEvidence(store *fixtures.Store) {
 	now := time.Now().UTC()
 	haus := domain.WordItem("de", "haus", "NOUN", "")
@@ -76,5 +77,6 @@ func seedStudyEvidence(store *fixtures.Store) {
 			haus: {"haus": now.Add(-24 * time.Hour)},
 			buch: {"buch": now.Add(-24 * time.Hour)},
 		},
+		WaitingWords: 2,
 	})
 }

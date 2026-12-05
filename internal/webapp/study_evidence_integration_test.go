@@ -257,6 +257,42 @@ UPDATE study_material SET target_word='Winde'
 	assert.NotContains(t, otherPage.Body.String(), "In study, not Mature")
 }
 
+// TestStudyEvidencePageCountsWordsWaitingForAReadSentence holds the line the
+// page shows: a new word whose only passing sentences lie outside Read text is
+// counted, hidden once it is in study (spec #3349).
+func TestStudyEvidencePageCountsWordsWaitingForAReadSentence(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	book := s.seedBook("evidence-waiting", testutil.CorpusWord{Lemma: "wartet", UPOS: "NOUN", Occurrences: 1})
+	// The Book has no Read text, so the word's only sentence lies outside it.
+	s.clearBookReadText(t, book)
+
+	readText, err := s.store.StudyReadText(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	analyses, err := s.store.StudyCurrentAnalyses(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	evidence := domain.StudyReadingEvidenceFingerprint(readText, analyses)
+	materialID, created, err := s.store.ReserveStudyMaterial(s.ctx, s.owner.ID, domain.WordItem("de", "wartet", "NOUN", ""))
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, s.store.SetStudyMaterialReadingEvidence(s.ctx, s.owner.ID, materialID, evidence))
+
+	page := getAs(t, s.h, "/de/study/evidence", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), "1 new word is waiting for a sentence you've read.")
+
+	// The word's progress takes it out of the count.
+	_, err = s.store.Pool().Exec(s.ctx, `
+INSERT INTO study_progress (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
+	material_id, introduced_at, learned_meaning, state, due, scheduled_days, reps)
+VALUES ($1, 'word', 'de', 'wartet', 'NOUN', '', $2, now(), 'the waiting', 'learning', now(), 0, 0)`,
+		s.owner.ID, materialID)
+	require.NoError(t, err)
+	page = getAs(t, s.h, "/de/study/evidence", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.NotContains(t, page.Body.String(), `data-study-evidence-waiting`)
+}
+
 func TestStudyEvidencePageCountsUsedReviewContextFormsAsShown(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

@@ -277,6 +277,9 @@ func TestSeedStudyEvidence(t *testing.T) {
 		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 4}, tallies[domain.StudyEvidenceRowMatureShown])
 		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 1}, tallies[domain.StudyEvidenceRowMatureNotShown])
 	})
+	t.Run("two words wait for a read sentence", func(t *testing.T) {
+		assert.Equal(t, 2, facts.WaitingWords)
+	})
 }
 
 func TestSeedStudyCandidate(t *testing.T) {

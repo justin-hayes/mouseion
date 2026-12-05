@@ -53,6 +53,8 @@ test('the Study evidence page shows the four states with proper headers', async 
   await expect(withIntroducing.locator('td').nth(2)).toHaveText('50.0');
   await expect(page.locator('[data-study-evidence-readiness]'))
     .toContainText('66.7% (4 of 6 Mature reviews used a Review context)');
+  await expect(page.locator('[data-study-evidence-waiting]'))
+    .toHaveText('2 new words are waiting for a sentence you\'ve read.');
 });
 
 test('the Study evidence table fits a phone viewport', async ({ page }) => {

@@ -1087,6 +1087,12 @@ type Querier interface {
 	// before the reading start is skipped by sentence ordinal, so the page never
 	// begins in already-read text.
 	ListStudyUpcomingOccurrencePage(ctx context.Context, arg ListStudyUpcomingOccurrencePageParams) ([]ListStudyUpcomingOccurrencePageRow, error)
+	// The pending Study material in the language that recorded a reading-evidence
+	// attempt, with its identity and the evidence it saw. The evidence page counts
+	// the words still waiting on the current evidence (spec #3349). Only pending
+	// material that recorded an attempt can wait, so ready, untried and in-flight
+	// refresh material is not read.
+	ListStudyWaitingMaterial(ctx context.Context, arg ListStudyWaitingMaterialParams) ([]ListStudyWaitingMaterialRow, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
 	// The stored backfill Finished reports for one owner's digest that the server
 	// has not applied yet, for applying when the digest links. A report applied at
