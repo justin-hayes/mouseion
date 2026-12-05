@@ -22,6 +22,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/idiom"
+	"github.com/justin-hayes/mouseion/internal/study"
 )
 
 const usage = "usage: glossreview [-review gloss|idiom] [-language <code>] [-out <report.md>] [-date YYYY-MM-DD]"
@@ -173,8 +174,9 @@ func parseReviewCommand(args []string) (reviewCommandOptions, error) {
 }
 
 // executeIdiomCommand runs the idiom-card review case set and writes its dated
-// report. It needs no database; the Book sample arrives with #3365.
-func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, output io.Writer, open reviewEnvironmentOpener) error {
+// report. It needs no database, but it opens the dictionary index the lemma-card
+// controls read; the Book sample arrives with #3365.
+func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, output io.Writer, open reviewEnvironmentOpener) (err error) {
 	environment, err := open()
 	if err != nil {
 		return err
@@ -183,10 +185,11 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 	if err != nil {
 		return err
 	}
-	indexVersion, err := readDictionaryIndexVersion(ctx)
+	index, err := openIdiomDictionaryIndex(ctx)
 	if err != nil {
 		return err
 	}
+	defer func() { err = errors.Join(err, index.Close()) }()
 	report := reviewIdiom(ctx, idiomReviewOptions{
 		Now:                    options.Now,
 		Cases:                  cases,
@@ -194,7 +197,12 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 		Provider:               environment.Provider,
 		MatcherVersion:         idiom.MatcherVersion,
 		GapBound:               idiom.DefaultGapBound,
-		DictionaryIndexVersion: indexVersion,
+		DictionaryIndexVersion: index.Version(),
+		Idioms: &study.IdiomAvoidance{
+			Index:      index,
+			Enabled:    func(string) bool { return true },
+			Parameters: idiom.DefaultParameters(),
+		},
 	})
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("glossreview: idiom review interrupted; no report written: %w", err)
@@ -207,24 +215,19 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 		fmt.Sprintf("idiom review report written: path=%s cases=%d\n", path, len(report.Cases)))
 }
 
-// dictionaryIndexVersionUnset is what the header records when the review has no
-// index to pin. The case-set review needs no index; the Book sample does (#3365).
-const dictionaryIndexVersionUnset = "not set; MOUSEION_DICTIONARY_INDEX is unset"
-
-// readDictionaryIndexVersion pins the reviewed dictionary index without
-// writing it. When no index is configured the header says so instead of
-// opening one.
-func readDictionaryIndexVersion(ctx context.Context) (version string, err error) {
+// openIdiomDictionaryIndex opens the dictionary index the lemma-card controls
+// read. The controls check Study's avoidance rule, so a missing or unreadable
+// index is a hard error: without one the gate can never pass.
+func openIdiomDictionaryIndex(ctx context.Context) (*dictionary.Index, error) {
 	path := strings.TrimSpace(os.Getenv("MOUSEION_DICTIONARY_INDEX"))
 	if path == "" {
-		return dictionaryIndexVersionUnset, nil
+		return nil, errors.New("glossreview: the idiom review needs MOUSEION_DICTIONARY_INDEX to check Study's avoidance rule on the lemma-card controls")
 	}
 	index, err := dictionary.OpenIndex(ctx, path)
 	if err != nil {
-		return "", fmt.Errorf("glossreview: open dictionary index %s for its version: %w", path, err)
+		return nil, fmt.Errorf("glossreview: open dictionary index %s: %w", path, err)
 	}
-	defer func() { err = errors.Join(err, index.Close()) }()
-	return index.Version(), nil
+	return index, nil
 }
 
 // executeGlossCommand runs the contextual Gloss review.

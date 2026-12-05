@@ -53,6 +53,33 @@ type idiomReader struct {
 	language  string
 }
 
+// PrefersSentence reports whether the avoidance rule ranks the preferred
+// sentence ahead of the other for the same word: the preferred sentence's
+// anchor token lies outside every Idiom candidate and the other's lies inside
+// one. A tie on either side is no preference, so a sentence outside a candidate
+// does not win when the other is outside one too. The language's switch must be
+// on; it returns false when the switch is off or the avoidance rule is unset.
+// It is the rule the word-material and Fluency searches apply (ADR 0137 §3) and
+// performs no provider call.
+func (a *IdiomAvoidance) PrefersSentence(ctx context.Context, language string, preferredTokens []analyzer.Token, preferredOrdinal int64, otherTokens []analyzer.Token, otherOrdinal int64) (bool, error) {
+	reader := a.reader(language)
+	if reader == nil {
+		return false, nil
+	}
+	preferredInside, err := reader.inCandidate(ctx, preferredTokens, preferredOrdinal)
+	if err != nil {
+		return false, err
+	}
+	if preferredInside {
+		return false, nil
+	}
+	otherInside, err := reader.inCandidate(ctx, otherTokens, otherOrdinal)
+	if err != nil {
+		return false, err
+	}
+	return otherInside, nil
+}
+
 // inCandidate reports whether the token at ordinal lies inside any Idiom
 // candidate assembled for the sentence.
 func (r *idiomReader) inCandidate(ctx context.Context, tokens []analyzer.Token, ordinal int64) (bool, error) {
