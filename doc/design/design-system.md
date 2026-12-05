@@ -113,8 +113,14 @@ tokens come from [`redesign/tokens.json`](redesign/tokens.json) plus
 `prefers-color-scheme: dark` the dark values apply unless the root element has
 `data-theme="light"`; `:root[data-theme="dark"]` applies them whatever the
 system setting. Each block also sets `color-scheme`, so native controls and
-scrollbars follow. No page sets `data-theme` today: the system setting decides,
-and the attribute is the hook for an explicit choice.
+scrollbars follow. The account menu's **Appearance** choice (System / Light / Dark) sets
+the attribute: each option posts to `/appearance`, which stores `light` or
+`dark` in the `mouseion_theme` cookie (one year, `HttpOnly`, `SameSite=Lax`) or
+deletes it for System, then redirects back. The shared layout reads the cookie
+on every full page, sign-in included, and renders `<html data-theme="light|dark">`;
+with no cookie or an unknown value it renders no attribute and the system
+setting decides. The choice belongs to the browser, so logging out keeps it, and
+it works without JavaScript.
 
 | Token | Light | Dark | Role |
 | --- | --- | --- | --- |

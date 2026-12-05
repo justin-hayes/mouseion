@@ -1,0 +1,126 @@
+package webapp
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const themeTestToken = "0123456789abcdef0123456789abcdef"
+
+func postAppearance(t *testing.T, h *Handler, form url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/appearance", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	//nolint:gosec // a test request cookie; attributes matter only on responses.
+	request.AddCookie(&http.Cookie{Name: csrfCookie, Value: themeTestToken})
+	recorder := httptest.NewRecorder()
+	h.setAppearance(recorder, request)
+	return recorder
+}
+
+func themeCookieOf(t *testing.T, recorder *httptest.ResponseRecorder) *http.Cookie {
+	t.Helper()
+	for _, c := range recorder.Result().Cookies() {
+		if c.Name == themeCookie {
+			return c
+		}
+	}
+	return nil
+}
+
+func TestSetAppearanceStoresChoiceAndRedirectsLocally(t *testing.T) {
+	t.Parallel()
+	h := &Handler{services: Services{SecureCookies: true}}
+	recorder := postAppearance(t, h, url.Values{"csrf_token": {themeTestToken}, "theme": {"dark"}, "return": {"/study?x=1"}})
+	assert.Equal(t, http.StatusSeeOther, recorder.Code)
+	assert.Equal(t, "/study?x=1", recorder.Header().Get("Location"))
+	cookie := themeCookieOf(t, recorder)
+	require.NotNil(t, cookie)
+	assert.Equal(t, "dark", cookie.Value)
+	assert.Equal(t, "/", cookie.Path)
+	assert.Equal(t, 365*24*60*60, cookie.MaxAge)
+	assert.Equal(t, http.SameSiteLaxMode, cookie.SameSite)
+	assert.True(t, cookie.HttpOnly)
+	assert.True(t, cookie.Secure)
+}
+
+func TestSetAppearanceSecureOnlyWhenConfigured(t *testing.T) {
+	t.Parallel()
+	recorder := postAppearance(t, &Handler{}, url.Values{"csrf_token": {themeTestToken}, "theme": {"light"}})
+	cookie := themeCookieOf(t, recorder)
+	require.NotNil(t, cookie)
+	assert.False(t, cookie.Secure)
+	assert.Equal(t, "/", recorder.Header().Get("Location"))
+}
+
+func TestSetAppearanceSystemDeletesCookie(t *testing.T) {
+	t.Parallel()
+	recorder := postAppearance(t, &Handler{}, url.Values{"csrf_token": {themeTestToken}, "theme": {"system"}})
+	assert.Equal(t, http.StatusSeeOther, recorder.Code)
+	cookie := themeCookieOf(t, recorder)
+	require.NotNil(t, cookie)
+	assert.Empty(t, cookie.Value)
+	assert.Negative(t, cookie.MaxAge)
+}
+
+func TestSetAppearanceRejectsUnknownThemeAndBadCSRF(t *testing.T) {
+	t.Parallel()
+	recorder := postAppearance(t, &Handler{}, url.Values{"csrf_token": {themeTestToken}, "theme": {"sepia"}})
+	assert.Equal(t, http.StatusBadRequest, recorder.Code)
+	assert.Nil(t, themeCookieOf(t, recorder))
+
+	recorder = postAppearance(t, &Handler{}, url.Values{"csrf_token": {"wrong"}, "theme": {"dark"}})
+	assert.Equal(t, http.StatusForbidden, recorder.Code)
+	assert.Nil(t, themeCookieOf(t, recorder))
+
+	recorder = postAppearance(t, &Handler{}, url.Values{"theme": {"dark"}})
+	assert.Equal(t, http.StatusForbidden, recorder.Code)
+	assert.Nil(t, themeCookieOf(t, recorder))
+}
+
+func TestSetAppearanceFallsBackForNonLocalReturn(t *testing.T) {
+	t.Parallel()
+	for _, target := range []string{"https://evil.example/x", "//evil.example", `/\evil.example`, "evil", ""} {
+		recorder := postAppearance(t, &Handler{}, url.Values{"csrf_token": {themeTestToken}, "theme": {"dark"}, "return": {target}})
+		assert.Equal(t, "/", recorder.Header().Get("Location"), target)
+	}
+}
+
+func TestLayoutRendersThemeFromCookie(t *testing.T) {
+	t.Parallel()
+	render := func(cookie string, user *domain.User) string {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/reading?a=b", nil)
+		if cookie != "" {
+			//nolint:gosec // a test request cookie; attributes matter only on responses.
+			request.AddCookie(&http.Cookie{Name: themeCookie, Value: cookie})
+		}
+		var out bytes.Buffer
+		require.NoError(t, ShellLayout("T", user, "csrf", NavigationReading).Render(withTheme(request).Context(), &out))
+		return out.String()
+	}
+	signedIn := &domain.User{Username: "justin"}
+	for _, theme := range []string{"light", "dark"} {
+		page := render(theme, signedIn)
+		assert.Contains(t, page, `<html lang="en" data-theme="`+theme+`">`)
+		assert.Equal(t, 1, strings.Count(page, `aria-pressed="true"`))
+		assert.Contains(t, page, `value="`+theme+`" aria-pressed="true"`)
+		assert.Contains(t, page, `name="return" value="/reading?a=b"`)
+	}
+	for _, cookie := range []string{"", "system", "bogus"} {
+		page := render(cookie, signedIn)
+		assert.NotContains(t, page, "data-theme")
+		assert.Contains(t, page, `value="system" aria-pressed="true"`)
+		assert.Equal(t, 2, strings.Count(page, `aria-pressed="false"`))
+	}
+	assert.Contains(t, render("dark", nil), `<html lang="en" data-theme="dark">`)
+	assert.Equal(t, themeSystem, themeFromContext(context.Background()))
+}

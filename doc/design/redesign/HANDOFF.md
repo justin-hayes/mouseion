@@ -29,7 +29,7 @@ Step one is replacing every colour in `static/app.css` with CSS variables (paste
 | `--danger` | #A3302A | #F0877F | Errors, remove |
 | `--focus` | #16202A | #26323E | The one focus card per page |
 
-- **Dark mode:** `tokens.css` switches on `prefers-color-scheme: dark`, and `data-theme="light|dark"` on `<html>` overrides it (for a toggle in the account menu). In dark, primary buttons use dark text (`--ground`) on `--ink-blue`.
+- **Dark mode:** `tokens.css` switches on `prefers-color-scheme: dark`, and `data-theme="light|dark"` on `<html>` overrides it (set by the Appearance choice in the account menu, stored in the `mouseion_theme` cookie). In dark, primary buttons use dark text (`--ground`) on `--ink-blue`.
 - **Fonts:** Commissioner already lives in `static/vendor/fonts/`. Add Literata (titles, book text, words, Greek), also self-hosted as woff2 with Latin, Latin Extended and Greek subsets.
 - **Sizes:** buttons 40 / 46 / 50 px tall, touch targets at least 44 px; cards 16 px radius, buttons 10 px, pills 999 px.
 - **Remove:** the blue left border on cards and the green of the old progress bars.
@@ -41,7 +41,7 @@ Build these first as template partials. Reference: `designs/Components.dc.html`.
 | Block | What it does | Design |
 | --- | --- | --- |
 | Header | Logo, four sections, study language, jobs pill (only while something runs or fails), account menu | `Header.dc.html` |
-| Account menu | Devices & sync, Activity, Reported words, Log out (replaces the devices icon and the logout link) | `Header.dc.html` |
+| Account menu | Devices & sync, Activity, Reported words, Appearance (System / Light / Dark), Log out (replaces the devices icon and the logout link) | `Header.dc.html` |
 | Status pill | One word plus a dot; colour per state group (see Book states) | `Components.dc.html` |
 | Comprehension bar | One bar per book: Mature, then In study, the rest empty | `Main.dc.html` |
 | Step progress | Three steps (book file, analyse, finish) with percent and time elapsed | `Activity.dc.html` |

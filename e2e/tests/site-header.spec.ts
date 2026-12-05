@@ -128,6 +128,28 @@ test.describe('site header', () => {
     }
   });
 
+  test('the Appearance choice switches the theme and survives a reload', async ({ page }) => {
+    await openGermanReading(page);
+    const html = page.locator('html');
+    const account = page.locator('details.site-header__account');
+    const choose = async (name: string) => {
+      await account.locator('summary').click();
+      await account.getByRole('button', { name, exact: true }).click();
+      await expect(page).toHaveURL(/\/reading/);
+    };
+    await expect(html).not.toHaveAttribute('data-theme', /.*/);
+    await choose('Dark');
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(18, 24, 30)');
+    await page.reload();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await account.locator('summary').click();
+    await expect(account.getByRole('button', { name: 'Dark', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await account.locator('summary').click();
+    await choose('System');
+    await expect(html).not.toHaveAttribute('data-theme', /.*/);
+  });
+
   test('header controls meet contrast in the dark theme', async ({ page }) => {
     await openGermanReading(page);
     await page.locator('html').evaluate(node => node.setAttribute('data-theme', 'dark'));

@@ -137,9 +137,25 @@ templ bookReadyNotice(book readyBook) {
 	</div>
 }
 
+// appearanceControl is the account menu's System / Light / Dark segmented
+// control: one submit button per choice, the current one aria-pressed.
+templ appearanceControl(csrf string) {
+	{{ current := themeFromContext(ctx) }}
+	<form class="account-menu__appearance" method="post" action="/appearance" aria-label="Appearance">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="return" value={ returnPathFromContext(ctx) }/>
+		<span class="account-menu__appearance-label" id="appearance-label">Appearance</span>
+		<span class="account-menu__segments" role="group" aria-labelledby="appearance-label">
+			for _, choice := range []theme{themeSystem, themeLight, themeDark} {
+				<button class="account-menu__segment" type="submit" name="theme" value={ string(choice) } aria-pressed={ strconv.FormatBool(choice == current) }>{ themeLabel(choice) }</button>
+			}
+		</span>
+	</form>
+}
+
 // accountMenu is the account disclosure: a native details element whose summary
 // is the learner's initial, with Devices & sync, Activity, Reported words (only
-// with a study language) and the logout form.
+// with a study language), the Appearance choice and the logout form.
 templ accountMenu(user *domain.User, csrf string, view *shellView) {
 	<details class="site-header__account">
 		<summary aria-label={ "Account: " + user.Username }>
@@ -176,6 +192,7 @@ templ accountMenu(user *domain.User, csrf string, view *shellView) {
 					</li>
 				}
 			</ul>
+			@appearanceControl(csrf)
 			<form class="account-menu__logout" method="post" action="/logout">
 				<input type="hidden" name="csrf_token" value={ csrf }/>
 				<button class="account-menu__item account-menu__item--danger" type="submit">
