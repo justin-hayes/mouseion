@@ -45,10 +45,10 @@ happened, and no surface can tell which one is right.
    status date, a completion's UTC date), then by time (when the plugin saw the
    report, when the completion happened), so the order reports arrive in does
    not matter.
-   - **Openings:** KOReader sets a Book's status to Reading by itself when the
-     Book is first opened on a Device. A Device's first Reading report for a
-     Book is therefore an opening, and an opening never overrides a Finished or
-     On hold status another Device reported earlier.
+   - **Device openings:** KOReader sets a Book's status to Reading by itself
+     when the Book is first opened on a Device. A Device's first Reading report
+     for a Book is therefore a Device opening, and a Device opening never
+     overrides a Finished or On hold status another Device reported earlier.
    - **To Read:** the Book has no reading event.
    - **Started:** its latest reading event is a Reading status.
    - **On hold:** its latest reading event is an On hold status.

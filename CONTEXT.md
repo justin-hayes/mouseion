@@ -789,16 +789,17 @@ A fact the reading state projection orders: a Book status report, from any
 Device and any Document digest linked to the Book, or a Reading completion.
 Events are ordered by date (a report's status date, a completion's UTC date),
 then by time, so the order they reach Mouseion does not matter. The latest
-event that is not a skipped Opening decides the Book's bucket (ADR 0153).
+event that is not a skipped Device opening decides the Book's bucket
+(ADR 0153).
 _Avoid_: disposition change, sync event.
 
-**Opening (Reading state)**:
+**Device opening**:
 A Device's first Reading Book status report for a Book, which KOReader writes
-by itself when the Book is first opened. An Opening is skipped when an earlier
-Finished or On hold report from another Device exists, so opening a Book on a
-second Device never undoes finishing or pausing it on the first (ADR 0153).
-Different from a Reading unit's Opening, the text's first sentence.
-_Avoid_: start, first read, new reading, text opening.
+by itself when the Book is first opened. A Device opening is skipped when an
+earlier Finished or On hold report from another Device exists, so opening a
+Book on a second Device never undoes finishing or pausing it on the first
+(ADR 0153). Different from a Reading unit's Opening, the text's first sentence.
+_Avoid_: opening, start, first read, new reading, text opening.
 
 **Reading**:
 The learner's chosen Books, on one page at `/reading` for all study languages

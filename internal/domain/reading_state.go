@@ -243,7 +243,7 @@ func projectBookBucket(book BookReadingFacts) (ReadingBucket, string) {
 }
 
 // bookReadingEvents returns the Book's reading events in reading order and
-// marks the openings that are skipped.
+// marks the Device openings that are skipped.
 func bookReadingEvents(book BookReadingFacts) []readingStateEvent {
 	events := make([]readingStateEvent, 0, len(book.StatusReports)+len(book.Completions))
 	for _, report := range book.StatusReports {
@@ -264,7 +264,7 @@ func bookReadingEvents(book BookReadingFacts) []readingStateEvent {
 		})
 	}
 	slices.SortStableFunc(events, compareReadingStateEvents)
-	markSkippedOpenings(events)
+	markSkippedDeviceOpenings(events)
 	return events
 }
 
@@ -290,10 +290,10 @@ func compareReadingStateEvents(a, b readingStateEvent) int {
 	return strings.Compare(string(a.status), string(b.status))
 }
 
-// markSkippedOpenings marks each Device's first Reading report for the Book
-// when an earlier Finished or On hold report from another Device exists. A
-// Device's later Reading reports are not openings and are never skipped.
-func markSkippedOpenings(events []readingStateEvent) {
+// markSkippedDeviceOpenings marks each Device's first Reading report for the
+// Book when an earlier Finished or On hold report from another Device exists. A
+// Device's later Reading reports are not Device openings and are never skipped.
+func markSkippedDeviceOpenings(events []readingStateEvent) {
 	seen := make(map[string]bool, len(events))
 	for i := range events {
 		event := &events[i]
@@ -316,7 +316,7 @@ func markSkippedOpenings(events []readingStateEvent) {
 
 // readingRunStart is the date of the earliest Reading report after the latest
 // non-Reading event, or the earliest event when the Book has no non-Reading
-// event. Skipped openings do not count, because they never made the Book
+// event. Skipped Device openings do not count, because they never made the Book
 // Started.
 func readingRunStart(events []readingStateEvent) string {
 	latestNonReading := -1

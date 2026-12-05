@@ -106,7 +106,7 @@ func TestProjectReadingStateBuckets(t *testing.T) {
 			ReadingBucketStarted,
 		},
 		{
-			"an opening on a second Device after Finished changes nothing",
+			"a Device opening on a second Device after Finished changes nothing",
 			withBook(func(b *BookReadingFacts) {
 				b.StatusReports = []BookStatusReport{
 					report("device-a", "digest-1", BookStatusComplete, "2026-01-01", observed("2026-01-01", 12)),
@@ -116,7 +116,7 @@ func TestProjectReadingStateBuckets(t *testing.T) {
 			ReadingBucketRead,
 		},
 		{
-			"an opening on a second Device after On hold changes nothing",
+			"a Device opening on a second Device after On hold changes nothing",
 			withBook(func(b *BookReadingFacts) {
 				b.StatusReports = []BookStatusReport{
 					report("device-a", "digest-1", BookStatusAbandoned, "2026-01-01", observed("2026-01-01", 12)),
@@ -126,7 +126,7 @@ func TestProjectReadingStateBuckets(t *testing.T) {
 			ReadingBucketOnHold,
 		},
 		{
-			"an opening after a Previously read assertion is Started",
+			"a Device opening after a Previously read assertion is Started",
 			withBook(func(b *BookReadingFacts) {
 				b.Completions = []ReadingCompletion{
 					completion(ReadingCompletionPreviouslyRead, observed("2026-01-01", 12)),
@@ -138,7 +138,7 @@ func TestProjectReadingStateBuckets(t *testing.T) {
 			ReadingBucketStarted,
 		},
 		{
-			"an opening after a retired Finish completion is Started",
+			"a Device opening after a retired Finish completion is Started",
 			withBook(func(b *BookReadingFacts) {
 				b.Completions = []ReadingCompletion{
 					completion(ReadingCompletionSource("primary_goal"), observed("2026-01-01", 12)),
@@ -180,7 +180,7 @@ func TestProjectReadingStateBuckets(t *testing.T) {
 			ReadingBucketRead,
 		},
 		{
-			"a second digest's report is not another opening",
+			"a second digest's report is not another Device opening",
 			withBook(func(b *BookReadingFacts) {
 				b.StatusReports = []BookStatusReport{
 					report("device-a", "digest-1", BookStatusComplete, "2026-01-01", observed("2026-01-01", 12)),
@@ -403,7 +403,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 		},
 		{
-			"a skipped opening does not start an unread Book's run",
+			"a skipped Device opening does not start an unread Book's run",
 			[]BookReadingFacts{{
 				BookID: "a", Language: "de",
 				StatusReports: []BookStatusReport{
@@ -478,7 +478,7 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-10"},
 		},
 		{
-			"a skipped opening does not start the run",
+			"a skipped Device opening does not start the run",
 			[]BookReadingFacts{{
 				BookID: "a", Language: "de",
 				StatusReports: []BookStatusReport{
