@@ -77,6 +77,60 @@ func TestWorkPrefersASentenceOutsideAnIdiomCandidate(t *testing.T) {
 	assert.NotEqual(t, inside, store.ready.Sentence)
 }
 
+// idiomSentenceTokens builds analyzed tokens for a short sentence, so a test can
+// ask the avoidance rule about one anchor.
+func idiomSentenceTokens(words ...string) []analyzer.Token {
+	tokens := make([]analyzer.Token, len(words))
+	for index, word := range words {
+		tokens[index] = analyzer.Token{Surface: word, CanonicalLemma: strings.ToLower(word)}
+	}
+	return tokens
+}
+
+// TestIdiomAvoidancePrefersASentenceOutsideAnIdiomCandidate covers the exported
+// rule the idiom review's lemma-card controls call: a sentence whose anchor is
+// outside every candidate wins over one whose anchor is inside one, and a tie is
+// no preference.
+func TestIdiomAvoidancePrefersASentenceOutsideAnIdiomCandidate(t *testing.T) {
+	inside := idiomSentenceTokens("mit", "dem", "haus")
+	outside := idiomSentenceTokens("auf", "dem", "haus")
+	const anchor = int64(2)
+	index := func() idiom.Index { return &fakeIdiomIndex{entries: []idiom.Entry{mitDemHaus()}} }
+
+	t.Run("an outside sentence is preferred over an inside one", func(t *testing.T) {
+		preferred, err := switchOn(index()).PrefersSentence(t.Context(), "de", outside, anchor, inside, anchor)
+		require.NoError(t, err)
+		assert.True(t, preferred)
+	})
+	t.Run("an inside sentence is not preferred over an outside one", func(t *testing.T) {
+		preferred, err := switchOn(index()).PrefersSentence(t.Context(), "de", inside, anchor, outside, anchor)
+		require.NoError(t, err)
+		assert.False(t, preferred)
+	})
+	t.Run("two sentences outside every candidate are a tie", func(t *testing.T) {
+		preferred, err := switchOn(index()).PrefersSentence(t.Context(), "de", outside, anchor, outside, anchor)
+		require.NoError(t, err)
+		assert.False(t, preferred)
+	})
+	t.Run("two sentences inside a candidate are a tie", func(t *testing.T) {
+		preferred, err := switchOn(index()).PrefersSentence(t.Context(), "de", inside, anchor, inside, anchor)
+		require.NoError(t, err)
+		assert.False(t, preferred)
+	})
+	t.Run("the switch off is no preference", func(t *testing.T) {
+		avoidance := &IdiomAvoidance{Index: index(), Enabled: func(string) bool { return false }}
+		preferred, err := avoidance.PrefersSentence(t.Context(), "de", outside, anchor, inside, anchor)
+		require.NoError(t, err)
+		assert.False(t, preferred)
+	})
+	t.Run("an unset avoidance rule is no preference", func(t *testing.T) {
+		var avoidance *IdiomAvoidance
+		preferred, err := avoidance.PrefersSentence(t.Context(), "de", outside, anchor, inside, anchor)
+		require.NoError(t, err)
+		assert.False(t, preferred)
+	})
+}
+
 func TestWorkKeepsTheBestSentenceWhenEveryOneIsInsideACandidate(t *testing.T) {
 	store := &fakeStore{}
 	first := addSentence(store, 1, "mit")

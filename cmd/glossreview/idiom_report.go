@@ -102,6 +102,9 @@ func writeIdiomLemmaControl(builder *strings.Builder, testCase idiomReviewCase, 
 	writef(builder, "- Anchor: %s (%s)\n", codeSpan(testCase.AnchorLemma), codeSpan(testCase.AnchorUPOS))
 	writef(builder, "- Idiom sentence: %s\n", codeSpan(testCase.IdiomSentence))
 	writef(builder, "- Expected lemma-card sentence: %s\n", codeSpan(testCase.LemmaCardSentence))
+	if check, ok := idiomCheck(result, checkNameIdiomLemmaCard); ok && check.Status == checkFail {
+		writef(builder, "- Observed: %s\n", check.Detail)
+	}
 	writeIdiomChecks(builder, result)
 	builder.WriteString("\n### Reviewer verdicts\n\n")
 	builder.WriteString("- [ ] Anchor card moved to an idiom-free sentence — verdict: __________\n\n")

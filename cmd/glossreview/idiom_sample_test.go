@@ -68,7 +68,7 @@ func TestRunIdiomSampleStopsAtTheSampleSizeAndListsUnconfirmedItems(t *testing.T
 
 	t.Run("stops at thirty", func(t *testing.T) {
 		report := runIdiomSample(context.Background(), orderIdiomSample(headwords, options.BookID, options.Seed), confirmed, options)
-		require.Equal(t, idiomSampleSize, len(report.Cards))
+		require.Len(t, report.Cards, idiomSampleSize)
 		require.Equal(t, idiomSampleSize, report.Sent())
 		require.Empty(t, report.Unconfirmed)
 		require.Equal(t, len(headwords), report.Found)
@@ -76,7 +76,7 @@ func TestRunIdiomSampleStopsAtTheSampleSizeAndListsUnconfirmedItems(t *testing.T
 	t.Run("a short Book is not padded", func(t *testing.T) {
 		short := headwords[:5]
 		report := runIdiomSample(context.Background(), orderIdiomSample(short, options.BookID, options.Seed), confirmed, options)
-		require.Equal(t, 5, len(report.Cards))
+		require.Len(t, report.Cards, 5)
 		require.Equal(t, 5, report.Sent())
 		require.Equal(t, 5, report.Found)
 	})
@@ -175,7 +175,7 @@ func TestOpenIdiomSampleSourceRefusesMissingConfiguration(t *testing.T) {
 	environment := reviewEnvironment{Provider: idiomTestProviderMetadata(), ProviderClient: &enrichment.OpenAITranslationClient{}}
 	t.Run("missing database", func(t *testing.T) {
 		t.Setenv("MOUSEION_DATABASE_URL", "")
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeDictionaryIndex(t, "fixture-v1"))
+		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t))
 		_, err := openIdiomSampleSource(context.Background(), environment)
 		require.ErrorContains(t, err, "MOUSEION_DATABASE_URL is required when -book is set")
 	})
@@ -187,20 +187,20 @@ func TestOpenIdiomSampleSourceRefusesMissingConfiguration(t *testing.T) {
 	})
 	t.Run("missing provider client", func(t *testing.T) {
 		t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeDictionaryIndex(t, "fixture-v1"))
+		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t))
 		_, err := openIdiomSampleSource(context.Background(), reviewEnvironment{Provider: idiomTestProviderMetadata()})
 		require.ErrorContains(t, err, "needs the configured provider client")
 	})
 	t.Run("index without idiom tables", func(t *testing.T) {
 		t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeDictionaryIndex(t, "fixture-v1"))
+		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIndexWithoutIdioms(t))
 		_, err := openIdiomSampleSource(context.Background(), environment)
 		require.ErrorContains(t, err, "no idiom lookup tables")
 	})
 }
 
 func TestExecuteIdiomCommandWritesTheSampleThroughAStubbedSource(t *testing.T) {
-	t.Setenv("MOUSEION_DICTIONARY_INDEX", "")
+	t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t, inGamba()))
 	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
 		return idiomStubAnswer{translation: "review", gloss: "review"}
 	})

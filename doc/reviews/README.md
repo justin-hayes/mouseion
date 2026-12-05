@@ -124,11 +124,12 @@ the deployed model and reasoning setting. The reasoning setting is
 records the date, model, reasoning setting, prompt contract, matcher version,
 matcher gap bound and the version of the dictionary index named by
 `MOUSEION_DICTIONARY_INDEX`, and writes a dated Markdown report under
-`doc/reviews/`. When that variable is unset the header says the index version
-is not set. The command never runs in CI.
+`doc/reviews/`. The command never runs in CI.
 
-It needs no database: it runs the case set only. The report states that the
-gate cannot pass without a Book sample.
+It needs no database: it runs the case set only. It does need the dictionary
+index, because the lemma-card controls check Study's avoidance rule through it;
+a run without `MOUSEION_DICTIONARY_INDEX` stops with an error. The report states
+that the gate cannot pass without a Book sample.
 
 The idiom request carries only the headword, the matched forms, one
 representative sentence and the idiom's bounded public senses. When the
@@ -145,6 +146,7 @@ Run the case set with the configured provider:
 export MOUSEION_LLM_ENABLED=true
 export MOUSEION_LLM_API_KEY=...
 export MOUSEION_LLM_MODEL=...
+export MOUSEION_DICTIONARY_INDEX=dictionary/dictionary-index.sqlite
 
 go run ./cmd/glossreview -review idiom -language it
 ```
@@ -188,9 +190,14 @@ and 18 of the failed v2 re-run (#2389).
   "detached house" and "homestead". No candidate sense fits, so each must
   return `ambiguous` rather than a Gloss from context.
 - **Lemma-card controls** — *gamba* and *Arm*. Each records the idiom sentence
-  and the idiom-free sentence the anchor's own card must use instead. The
-  command lists each control but reports its check as not yet checked; Study's
-  avoidance rule decides it when it lands (#3364).
+  and the idiom-free sentence the anchor's own card must use instead. With the
+  language's Idiom switch on, the command runs Study's avoidance rule over both
+  sentences and checks that the rule prefers the idiom-free sentence for the
+  anchor. Because the frozen case set records raw sentences rather than analyzed
+  tokens, the command splits each sentence into words with the same surface form
+  and lemma; that is enough for the two recorded controls. German matching is
+  not in place yet, so the *Arm* control is vacuous under the current matcher
+  and fails honestly (ADR 0158).
 
 Every provider case carries language, headword, matched forms, one
 representative sentence, frozen dictionary senses, and its expected outcome. A
@@ -233,8 +240,10 @@ sentence, provider outcome, raw Gloss, and automatic checks:
   both keep the card out of the deck (ADR 0115). An unresolved answer with no
   kind, an invalid response or a provider error fails.
 - **lemma card moves off the idiom sentence** — a lemma-card control passes when
-  its recorded card sentence differs from the idiom sentence and still carries
-  the anchor form.
+  Study's avoidance rule prefers its recorded card sentence for the anchor: the
+  anchor is inside an Idiom candidate in the idiom sentence and outside every
+  candidate in the lemma-card sentence. A tie, where neither sentence is a
+  candidate or both are, fails. The failure names the sentence the rule observed.
 
 The sample header counts the idiom items the freeze found, how many were sent
 and how many were confirmed. Each confirmed item shows its headword, anchor,

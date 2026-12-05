@@ -19,6 +19,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 )
@@ -150,7 +151,7 @@ func (f *idiomSampleFixture) buildCounts(t *testing.T) {
 	t.Helper()
 	tx, err := f.pool.Begin(f.ctx)
 	require.NoError(t, err)
-	defer func() { _ = tx.Rollback(f.ctx) }()
+	testutil.Cleanup(t, "transaction", func() error { return txcleanup.Rollback(f.ctx, tx) })
 	built, err := persistence.BuildIdiomCandidateCountsTx(f.ctx, tx, f.owner, f.book, f.index, f.indexVersion)
 	require.NoError(t, err)
 	require.True(t, built)
@@ -176,8 +177,8 @@ func (f *idiomSampleFixture) databaseDigest(t *testing.T) []string {
 	return digests
 }
 
+//nolint:paralleltest // it sets process-wide environment for the command's own sample opener.
 func TestExecuteIdiomCommandSamplesAReadyBookAndWritesNothing(t *testing.T) {
-	//nolint:paralleltest // it sets process-wide environment for the command's own sample opener.
 	f := newIdiomSampleFixture(t)
 	client := stubIdiomClient(t, func(payload idiomProviderRequestPayload) idiomStubAnswer {
 		if payload.Headword == "di fronte" {
@@ -186,7 +187,7 @@ func TestExecuteIdiomCommandSamplesAReadyBookAndWritesNothing(t *testing.T) {
 		return idiomStubAnswer{translation: "capable", gloss: "capable"}
 	})
 	environment := reviewEnvironment{Client: client, ProviderClient: client, Provider: idiomTestProviderMetadata()}
-	open := func() (reviewEnvironment, error) { return environment, nil }
+	open := func() (reviewEnvironment, error) { return environment, nil } //nolint:unparam // the opener seam returns an error.
 
 	path := filepath.Join(t.TempDir(), "idiom-review.md")
 	parse := func() reviewCommandOptions {

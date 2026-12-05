@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -14,8 +13,8 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/enrichment"
+	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 func TestEmbeddedIdiomCaseSetCoversEveryKindAndLanguage(t *testing.T) {
@@ -202,6 +201,7 @@ func TestReviewIdiomScoresCasesThroughTheStubbedIdiomContract(t *testing.T) {
 		MatcherVersion:         "idiom-matcher/1",
 		GapBound:               2,
 		DictionaryIndexVersion: "fixture-v1",
+		Idioms:                 switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba()}}),
 	})
 	require.Len(t, report.Cases, 4)
 	byID := idiomResultsByCaseID(report.Cases)
@@ -217,15 +217,14 @@ func TestReviewIdiomScoresCasesThroughTheStubbedIdiomContract(t *testing.T) {
 		require.Equal(t, idiomOutcomeLiteralUse, byID["it-tagliare-la-corda"].Outcome)
 		require.Equal(t, checkPass, idiomCheckStatus(byID["it-tagliare-la-corda"], checkNameIdiomOmitted))
 	})
-	t.Run("lemma-card control is listed but not yet checked", func(t *testing.T) {
+	t.Run("lemma-card control passes through Study's avoidance rule", func(t *testing.T) {
 		result := byID["it-gamba-lemma-card"]
 		require.Equal(t, idiomOutcomeLemmaCardControl, result.Outcome)
-		require.Equal(t, checkNotApplicable, idiomCheckStatus(result, checkNameIdiomLemmaCard))
+		require.Equal(t, checkPass, idiomCheckStatus(result, checkNameIdiomLemmaCard))
 		require.Len(t, result.Checks, 1)
-		require.Contains(t, result.Checks[0].Detail, "#3364")
 	})
 	t.Run("summary", func(t *testing.T) {
-		require.Equal(t, idiomReviewSummary{Total: 4, Confirmed: 2, LiteralUse: 1, LemmaCardControls: 1, ChecksPass: 3}, report.Summary)
+		require.Equal(t, idiomReviewSummary{Total: 4, Confirmed: 2, LiteralUse: 1, LemmaCardControls: 1, ChecksPass: 4}, report.Summary)
 	})
 
 	var output bytes.Buffer
@@ -250,7 +249,7 @@ func TestReviewIdiomScoresCasesThroughTheStubbedIdiomContract(t *testing.T) {
 		"gloss":            "- Raw Gloss: `capable`",
 		"confirmed check":  "| outcome is `confirmed` | **PASS** |",
 		"omitted check":    "| card is omitted (`literal_use` or `ambiguous`) | **PASS** |",
-		"lemma check":      "| lemma card moves off the idiom sentence | **not applicable** — Study's avoidance rule checks this control; not yet checked (#3364) |",
+		"lemma check":      "| lemma card moves off the idiom sentence | **PASS** |",
 		"citation verdict": "- [ ] Citation form — verdict: __________",
 		"meaning verdict":  "- [ ] Meaning in context (correct, near-miss or misleading) — verdict: __________",
 		"gate misleading":  "- no card, in a control or the sample, teaches a misleading meaning;",
@@ -293,10 +292,10 @@ func TestReviewIdiomFailsAControlThatIsWronglyConfirmedOrRejected(t *testing.T) 
 	})
 }
 
-// executeIdiomCommand runs the case set with no database and reports the index
-// version it was told to pin. The Book sample is #3365.
+// executeIdiomCommand runs the case set with no database and pins the index the
+// lemma-card controls read. The Book sample is #3365.
 func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
-	t.Setenv("MOUSEION_DICTIONARY_INDEX", "")
+	t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t, inGamba(), armPlaceholder()))
 	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
 		return idiomStubAnswer{translation: "review", gloss: "review"}
 	})
@@ -316,7 +315,7 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 		"report date":   "- Date: 2026-12-05",
 		"full case set": "- Case set: `idiom-review-v3` (13 cases)",
 		"matcher":       "- Matcher version: `idiom-matcher/2`",
-		"index version": "- Dictionary index version: `" + dictionaryIndexVersionUnset + "`",
+		"index version": "- Dictionary index version: `fixture-v1`",
 		"sample absent": "- Sample: not requested; the rollout gate cannot pass without one",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -335,7 +334,7 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 // A canceled run must not leave a report with every case recorded as a
 // provider error.
 func TestAnInterruptedIdiomReviewWritesNoReport(t *testing.T) {
-	t.Setenv("MOUSEION_DICTIONARY_INDEX", "")
+	t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t, inGamba()))
 	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
 		return idiomStubAnswer{translation: "review", gloss: "review"}
 	})
@@ -367,40 +366,6 @@ func TestRunRejectsAnUnconfiguredIdiomProvider(t *testing.T) {
 	t.Setenv("MOUSEION_LLM_API_KEY", "")
 	t.Setenv("MOUSEION_LLM_MODEL", "")
 	require.ErrorContains(t, run(context.Background(), []string{"-review", "idiom"}, io.Discard), "no provider is configured")
-}
-
-// readDictionaryIndexVersion pins the reviewed index when one is configured
-// and says so plainly when none is.
-func TestReadDictionaryIndexVersion(t *testing.T) {
-	t.Run("no configured index", func(t *testing.T) {
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", "")
-		version, err := readDictionaryIndexVersion(context.Background())
-		require.NoError(t, err)
-		require.Equal(t, dictionaryIndexVersionUnset, version)
-	})
-	t.Run("configured index", func(t *testing.T) {
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeDictionaryIndex(t, "fixture-v1"))
-		version, err := readDictionaryIndexVersion(context.Background())
-		require.NoError(t, err)
-		require.Equal(t, "fixture-v1", version)
-	})
-	t.Run("missing index", func(t *testing.T) {
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", filepath.Join(t.TempDir(), "absent.sqlite"))
-		_, err := readDictionaryIndexVersion(context.Background())
-		require.ErrorContains(t, err, "open dictionary index")
-	})
-}
-
-// writeDictionaryIndex writes the minimal read-only index OpenIndex expects.
-func writeDictionaryIndex(t *testing.T, providerVersion string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "dictionary.sqlite")
-	db, err := sql.Open("sqlite", path)
-	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, PRIMARY KEY(language, lemma, upos)); INSERT INTO metadata VALUES ('provider_version', ?)`, providerVersion)
-	require.NoError(t, err)
-	require.NoError(t, db.Close())
-	return path
 }
 
 func TestOpenIdiomReviewEnvironmentRecordsTheIdiomCardReasoningEffort(t *testing.T) {
@@ -474,7 +439,10 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 			}
 			return idiomStubAnswer{translation: "with respect to", gloss: "with respect to"}
 		})
-		report := reviewIdiom(context.Background(), idiomReviewOptions{Now: time.Now(), Cases: cases, Client: confirmAll, Provider: idiomTestProviderMetadata()})
+		report := reviewIdiom(context.Background(), idiomReviewOptions{
+			Now: time.Now(), Cases: cases, Client: confirmAll, Provider: idiomTestProviderMetadata(),
+			Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba(), armPlaceholder()}}),
+		})
 		byID := idiomResultsByCaseID(report.Cases)
 		t.Run("rispetto a", func(t *testing.T) {
 			require.Equal(t, checkFail, idiomCheckStatus(byID["it-rispetto-a-comparative"], checkNameIdiomOmitted))
@@ -508,7 +476,10 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 				return idiomStubAnswer{translation: "in front", gloss: "in front"}
 			}
 		})
-		report := reviewIdiom(context.Background(), idiomReviewOptions{Now: time.Now(), Cases: cases, Client: answerAsV3, Provider: idiomTestProviderMetadata()})
+		report := reviewIdiom(context.Background(), idiomReviewOptions{
+			Now: time.Now(), Cases: cases, Client: answerAsV3, Provider: idiomTestProviderMetadata(),
+			Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba(), armPlaceholder()}}),
+		})
 		byID := idiomResultsByCaseID(report.Cases)
 		t.Run("rispetto a is ambiguous", func(t *testing.T) {
 			require.Equal(t, idiomOutcomeAmbiguous, byID["it-rispetto-a-comparative"].Outcome)
@@ -517,9 +488,13 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 		t.Run("fare bene is literal use", func(t *testing.T) {
 			require.Equal(t, checkPass, idiomCheckStatus(byID["it-fare-bene-literal"], checkNameIdiomOmitted))
 		})
-		t.Run("every automatic check passes except the unchecked lemma controls", func(t *testing.T) {
-			require.Zero(t, report.Summary.ChecksFail)
-			require.Equal(t, report.Summary.Total-report.Summary.LemmaCardControls+1, report.Summary.ChecksPass, "in giro adds its exclusion check")
+		t.Run("every provider case and the Italian control pass", func(t *testing.T) {
+			require.Equal(t, checkPass, idiomCheckStatus(byID["it-gamba-lemma-card"], checkNameIdiomLemmaCard))
+			require.Equal(t, report.Summary.Total, report.Summary.ChecksPass, "in giro adds its exclusion check and the German control fails")
+		})
+		t.Run("the German lemma control is vacuous", func(t *testing.T) {
+			require.Equal(t, 1, report.Summary.ChecksFail)
+			require.Equal(t, checkFail, idiomCheckStatus(byID["de-arm-lemma-card"], checkNameIdiomLemmaCard))
 		})
 
 		var output bytes.Buffer
