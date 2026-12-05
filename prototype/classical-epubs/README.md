@@ -26,3 +26,14 @@ go run ./cmd/classicalepub-prototype -numbers=false -suffix=-plain -out OUT -cac
   an inline anchor. Dialogues: paragraph per speaker turn, Stephanus pages only as anchors and ToC entries.
 - Citation numbers: empty `span` with `data-n`, shown with `::before { content: attr(data-n) }`.
 - Text is the published sentence text, NFC only.
+
+## Greek hyphenation probe
+
+KOReader's `Greek.pattern` is `hyph-grc` (Ancient Greek), but `grc` maps to no pattern, so justified Greek gets wide
+gaps. Shots `anabasis-*-01.png`:
+
+- `anabasis-el`: text tagged `el` everywhere. Hyphenated, even spacing (metadata wrong, not an option).
+- `anabasis-grcpatch`: userpatch `tools/2-grc-hyphenation.lua` (`grc` alias to `el`), EPUB unchanged. Not hyphenated:
+  the embedded `xml:lang="grc"` on `<html>` wins.
+- `anabasis-nolang-patch`: same patch, body XHTML without `xml:lang` (OPF `dc:language` stays `grc`). Hyphenated;
+  epubcheck clean.
