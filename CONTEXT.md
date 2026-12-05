@@ -887,10 +887,10 @@ by one without, so a brief look into another Book never changes it, and Reading
 has a Current reading whenever a Book is Started. The Current reading needs no
 analysis: an unanalysed Book shows coverage as unavailable. There is one
 across all languages, with the stand-ins ADR 0155 adds. It orders new words only
-in its own study language, after any Boost: words coming up in its Upcoming text
-come first, and a word it earns is introduced in its already-read part (ADR
-0156). While it is in another language, that language's Started Books still
-order by their Upcoming text. It never changes Study progress, scheduling or
+in its own study language: words coming up in its Upcoming text come first, and
+a word it earns is introduced in its already-read part (ADR 0156). While it is
+in another language, that language's Started Books still order by their Upcoming
+text. It never changes Study progress, scheduling or
 grading.
 _Avoid_: Primary Goal, reading status, current project.
 
@@ -1085,11 +1085,11 @@ The learner's in-Mouseion review of vocabulary from their reading, on one card
 surface: Today's due reviews, then New-word batches, then Fluency. A Mature
 word's review rotates through Review contexts. It is one continuous stream per
 study language, drawn from the Corpus, and it is the only way the learner
-studies vocabulary. New words come from Boosts first during the
-transition, then from the reading tiers: words coming up in the Current reading,
-in another Started Book, or kept Lookups, and only then by frequency across the
-Books in Reading (ADR 0156). Starting, putting aside or finishing a Book never
-changes what the learner knows, but reading it reorders new words. It is
+studies vocabulary. New words come from the reading tiers:
+words coming up in the Current reading, in another Started Book, or kept
+Lookups, and only then by frequency across the Books in Reading (ADR 0156).
+Starting, putting aside or finishing a Book never changes what the learner
+knows, but reading it reorders new words. It is
 separate from Sentence study, which studies one sentence's grammar.
 _Avoid_: review deck, practice, SRS, vocabulary study, Explore (a retired idea
 for browsing upcoming words).
@@ -1106,15 +1106,11 @@ as a whole; it holds Concordance and the language's Discarded items, where the
 learner restores them.
 _Avoid_: library, analysed library, collection.
 
-**Boost**:
-A fixed list of up to 50 of a Book's most frequent words and Idioms not yet in
-study, taken when the learner boosts the Book. Its words lead new words in that
-language's Study until Spec B retires Boosts, taking turns with other active
-Boosts, most recent first, and are introduced in that Book's already-read
-sentences when it has a good one, because no sentence may come from an unread
-part (ADR 0156). A Boost is complete when every listed word is in study or can
-no longer be offered; a Discarded word can no longer be offered. Removing it, or removing the Book from Reading, ends it without
-costing Study progress.
+**Boost** (retired):
+A fixed list of up to 50 of a Book's most frequent words and Idioms, taken when
+the learner boosted the Book. The reading-driven tiers replaced Boosts for
+ordering new words (ADR 0156), and no surface offers or lists one; a word that
+was on a Boost keeps its Study progress and is ordered like any other.
 _Avoid_: focus, priority, pre-read list, Current reading boost.
 
 **Target coverage** (retired by
@@ -1169,9 +1165,9 @@ Why Study offered a new word, shown on its introduction card before the answer,
 in the card's header area: "Coming up N× in *Title*" for a word upcoming in the
 Current reading or another Started Book, "You looked this up M×" for a word the
 learner keeps looking up, and "Coming up N× in *Title* · you looked this up M×"
-for one that is both. Boost items and frequency-ordered words show none, and a
-review never shows one. It is worked out from the reading evidence when the card
-is shown, so it says nothing when the word no longer qualifies, and it is stored
+for one that is both. Frequency-ordered words show none, and a review never
+shows one. It is worked out from the reading evidence when the card is shown, so
+it says nothing when the word no longer qualifies, and it is stored
 nowhere (ADR 0156).
 _Avoid_: tier (the ordering's internal place), reason line, explanation (the
 Gloss explains the word).

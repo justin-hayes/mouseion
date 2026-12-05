@@ -175,34 +175,3 @@ func TestAFrequencyOrderIntroductionShowsNoReason(t *testing.T) {
 	assert.Contains(t, page, "New word")
 	assert.NotContains(t, page, "data-study-reason", "a frequency-order word has no reading reason")
 }
-
-func TestABoostIntroductionShowsNoReadingReason(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	reading := s.seedBook("reading",
-		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3},
-		testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 2},
-	)
-	// The reading itself is unread in full; the Library gives the Boosted words
-	// a sentence already read (spec #3261).
-	s.seedBook("library", append(libraryWords(),
-		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 1},
-		testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 1})...)
-	s.seedCurrentReadingPosition(t, reading, 0)
-	_, err := s.store.StartStudyBoost(s.ctx, s.owner.ID, reading.ID, "", time.Now())
-	require.NoError(t, err)
-
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-
-	assert.Equal(t, "anfang", s.nextBatch(t)[0], "the Boost's word leads although it is also upcoming")
-	s.page()
-	s.take()
-	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, page, "anfang", "the Boosted upcoming word leads")
-	assert.Contains(t, page, "New word")
-	assert.NotContains(t, page, "data-study-reason", "a Boost item shows no reading reason even when it is also upcoming")
-}

@@ -379,14 +379,16 @@ func bookStatusScenarios() []Scenario {
 			assert.True(t, detail.LatestCompletionAt.Equal(observed), "completed at %v, want %v", detail.LatestCompletionAt, observed)
 		},
 	}, {
-		Name: "a Device completion leaves Study candidates and Boosts unchanged",
+		Name: "a Device completion leaves Study candidates unchanged",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
-			bookID := boostBook(t, h, 3)
-			_, err := h.StudyBoosts().StartStudyBoost(owner, bookID, "", studyBoostDay)
-			require.NoError(t, err)
+			bookID := seedBook(t, h, BookSeed{Occurrences: []OccurrenceSeed{
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+			}})
 			before, err := h.Study().ListStudyCandidates(owner, Language)
 			require.NoError(t, err)
+			require.NotEmpty(t, before, "the Book has Study candidates to compare")
 
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
@@ -399,9 +401,6 @@ func bookStatusScenarios() []Scenario {
 			// completion changes neither the candidate identities nor their
 			// occurrences.
 			assert.ElementsMatch(t, before, after)
-			boosts, err := h.StudyBoosts().ListStudyBoostsForBook(owner, bookID)
-			require.NoError(t, err)
-			assert.Len(t, boosts, 1, "a Device completion leaves the Book's Boost running")
 			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
 		},
 	}, {

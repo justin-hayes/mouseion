@@ -12,10 +12,10 @@ import (
 
 // BookDetailPage is a Book's detail page (ADR 0136 §5) in the Lesepult layout
 // (doc/design/redesign/designs/Book.dc.html): the Book's title page with its
-// Boost and KOReader hint, a strip of key figures, then what was read, its
-// Lookups, its words and its Highlights in the main column, and Reading time,
-// Document links and Analysis in the side column. Its writes are Boost, the
-// analysis actions, Unlink and Restore on a Discarded word.
+// KOReader hint, a strip of key figures, then what was read, its Lookups, its
+// words and its Highlights in the main column, and Reading time, Document links
+// and Analysis in the side column. Its writes are the analysis actions, Unlink
+// and Restore on a Discarded word.
 templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message string, pageError string) {
 	@ShellLayout(myBookDisplayTitle(view.Book), &user, csrf, NavigationReading, shellStyleReading, shellParent{Href: myBookSearchURL(view.Book), Label: "Reading"}) {
 		<nav class="book-breadcrumb" aria-label="Breadcrumb">
@@ -79,8 +79,8 @@ templ BookMoreActions(book domain.MyBook, csrf string) {
 }
 
 // BookDetailSummary is the Book's title page: cover, Reading status and Book
-// language, title, author, where it came from with the KOReader hint, the
-// needs-action line, and Boost.
+// language, title, author, where it came from with the KOReader hint, and the
+// needs-action line.
 templ BookDetailSummary(view bookDetailView, csrf string) {
 	{{ book := view.Book }}
 	<section id="book-detail-summary" class="book-hero" aria-labelledby="book-title">
@@ -101,7 +101,6 @@ templ BookDetailSummary(view bookDetailView, csrf string) {
 				<p class="book-hero__status" data-needs-action><strong>{ status }</strong></p>
 			}
 		</div>
-		@BookBoosts(view, csrf)
 	</section>
 }
 
@@ -309,34 +308,6 @@ templ BookDetailActions(book domain.MyBook, csrf string, canExport bool, now tim
 			</details>
 		}
 	</section>
-}
-
-// BookBoosts is the Book's Boost action and its active Boosts with their
-// progress (ADR 0141). Boosting takes no confirmation: the Book's most frequent
-// words not yet in study are listed at once, and the page returns with how many.
-// Every Book in Reading offers it: a Book that cannot be boosted is refused
-// with its reason.
-templ BookBoosts(view bookDetailView, csrf string) {
-	if view.CanBoost {
-		<div id="book-detail-boost" class="book-hero__boost">
-			<form method="post" action={ templ.SafeURL(bookBoostURL(view.Book.Book.ID)) }>
-				<input type="hidden" name="csrf_token" value={ csrf }/>
-				<input type="hidden" name="return_to" value={ bookDetailURL(view.Book.Book.ID) }/>
-				<button class="book-hero__boost-button" type="submit" data-boost-book aria-describedby="book-boost-help">
-					<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13 2 4 14h7l-1 8 9-12h-7z"></path></svg>
-					Boost this Book
-				</button>
-			</form>
-			<p id="book-boost-help" class="book-hero__boost-help">Study this Book's most frequent words that are not in study yet first.</p>
-			if len(view.Boosts) > 0 {
-				<ul class="book-boosts" aria-label="Active Boosts" data-book-boosts>
-					for _, boost := range view.Boosts {
-						<li data-book-boost>{ boostProgressText(boost) }</li>
-					}
-				</ul>
-			}
-		</div>
-	}
 }
 
 // BookWords is the table of a Book's words with their Study state, filtered

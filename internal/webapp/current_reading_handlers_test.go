@@ -221,11 +221,11 @@ func TestReadingPageShowsAStandInCurrentReading(t *testing.T) {
 		"data-comprehension-mature",
 		`class="book-cover-media__image"`,
 		"Book details",
-		"Boost",
 		"Reading position",
 	} {
 		assert.Contains(t, body, want, "stand-in hero missing %q: %s", want, body)
 	}
+	assert.NotContains(t, body, "data-boost-book", "the hero offers no Boost action")
 }
 
 func TestMyBooksPageKeepsTheEmptyCurrentReadingOutOfTheOnboardingChecklist(t *testing.T) {
@@ -265,11 +265,11 @@ func TestReadingPageShowsAReportedCurrentReading(t *testing.T) {
 		"data-comprehension-mature",
 		`class="book-cover-media__image"`,
 		"Book details",
-		"Boost",
 		"Reading position",
 	} {
 		assert.Contains(t, body, want, "reported hero missing %q: %s", want, body)
 	}
+	assert.NotContains(t, body, "data-boost-book", "the hero offers no Boost action")
 }
 
 func TestReadingPageShowsTheEmptyStateOnlyWithoutAStartedBook(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 
 // reviewContextScanMigration adds the Review-context scan table (ADR 0157 §9,
 // ticket #3289).
-const reviewContextScanMigration uint = 132
+const reviewContextScanMigration uint = 133
 
 func TestReviewContextScanMigrationAddsTheScanTable(t *testing.T) {
 	t.Parallel()

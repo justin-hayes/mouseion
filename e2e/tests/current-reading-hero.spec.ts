@@ -78,31 +78,6 @@ test.describe('the Current reading hero', () => {
     }
   });
 
-  test('boosts the Current reading, returns to Reading and shows its progress compact and wide', async ({ page }) => {
-    await signIn(page);
-    await page.goto('/reading');
-    const hero = page.getByRole('region', { name: 'Der lange Weg nach Hause' });
-    await expect(hero.locator('[data-current-reading-boost]')).toHaveCount(0);
-
-    await hero.getByRole('button', { name: 'Boost', exact: true }).click();
-    await expect(page).toHaveURL(/\/reading\?message=/);
-    await expect(page.getByText(/Boosted \d+ words?\./)).toBeVisible();
-    await expect(hero.locator('[data-current-reading-boost]')).toHaveCount(1);
-    await expect(hero.locator('[data-current-reading-boost]')).toHaveText(/^Boost: 0 of \d+$/);
-
-    for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
-      await page.setViewportSize(viewport);
-      await expect(hero.getByRole('button', { name: 'Boost', exact: true })).toBeVisible();
-      await expect(hero.locator('[data-current-reading-boost]')).toBeVisible();
-      await expectNoOverflow(page);
-    }
-
-    await hero.getByRole('button', { name: 'Boost', exact: true }).click();
-    await expect(page).toHaveURL(/\/reading\?error=/);
-    await expect(page.getByText('Every word of this Book is already in study.')).toBeVisible();
-    await expect(hero.locator('[data-current-reading-boost]')).toHaveCount(1);
-  });
-
   test('shows no position yet and no position form, compact and wide', async ({ page }) => {
     await signIn(page);
     await page.goto('/reading');

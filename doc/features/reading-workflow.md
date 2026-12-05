@@ -38,8 +38,8 @@ study language, showing the others in neutral title order.
    recently · N** subheading, absent when every Started Book is recent; a
    Started Book with no Last read is Not read recently. The Current reading's
    row joins them when it is old, while its hero stays at the top. The hero
-   shows the Book's Reading since date, position, coverage (or "coverage
-   unavailable"), and Boosts. To Read is in title order; the optional **most
+   shows the Book's Reading since date, position and coverage (or "coverage
+   unavailable"). To Read is in title order; the optional **most
    readable** sort orders it by Mature coverage, the choice is kept in the
    address (`?sort=readable`), and no other section takes it.
 4. A Book's bucket follows its latest **Reading event**, ordered by the report's
@@ -161,7 +161,7 @@ The section is absent when the Book has no placed Read span of at least 5
 seconds in its current analysis, so a Book the learner has not read on their
 Device stays uncluttered; a span still waiting for placement, one placed against
 an earlier analysis, or one shorter than 5 seconds does not make it appear. What
-you've read is a signal only: nothing here changes Study, Boosts, coverage, the
+you've read is a signal only: nothing here changes Study, coverage, the
 Current reading or Reading time, and it follows the Document link as the Read
 spans do. It is worked out on every read, never stored, so an analysis update or
 a new link shows at once. See [Devices](devices.md#read-spans).
@@ -306,7 +306,7 @@ the word the dictionary was asked for, the selected text and 15 words of
 context either side. KOReader's word is not a lemma, so Mouseion ties each
 Lookup of a linked, analysed Book to the **Annotation occurrence** the learner
 selected, and shows that occurrence's effective vocabulary identity. This is
-display only: it never changes Study, Boost, an order or a bucket.
+display only: it never changes Study, an order or a bucket.
 
 - **The matching rule.** The surface is the selection, or the word when there
   is none. Mouseion looks for the context before, the surface and the context
@@ -376,7 +376,7 @@ A **Highlight** (see [`devices.md`](devices.md)) is a passage the learner marked
 in KOReader, kept with the xpointers that bound it and its text. Mouseion finds
 each Highlight of a linked, analysed Book in the Book's text and records the
 exact span and every sentence it touches (spec #2896). A Highlight is a signal
-only: it never changes Study, Boost, an order or a bucket. It only lets
+only: it never changes Study, an order or a bucket. It only lets
 later features ask whether a sentence is highlighted.
 
 - **The unit.** `DocFragment[N]` in `pos0` and `pos1` names the Nth spine item,

@@ -32,10 +32,10 @@ being read.
 
 Mouseion treats each book as a small corpus. It lemmatizes and parses the text,
 measures coverage against the words the learner has retained (the Mature words
-in Study), and lets the learner Boost a book so that its most frequent new
-words come first. Study then reviews each word in the sentences of the
-learner's own books, so studying a word means meeting it in the context where
-it will be read.
+in Study), and orders new words by what the learner is reading, so the words
+coming up in the current book come first. Study then reviews each word in the
+sentences of the learner's own books, so studying a word means meeting it in
+the context where it will be read.
 
 ## What it does
 
@@ -70,8 +70,7 @@ it will be read.
    counts the words met as Encounters. The Reading feed lets the Device sync
    the Books in Reading.
 5. **Book detail.** Each Book's words by Study state with their Encounters, what
-   was read, Reading time, Highlights and Lookups, its analysis actions, and a
-   Boost that puts its most frequent new words first in Study.
+   was read, Reading time, Highlights and Lookups, and its analysis actions.
 6. **Corpus and Concordance.** A keyword-in-context view of every occurrence of
    a lemma across the learner's analyzed Books, with the learner's own reading
    history for the word, and Sentence study of each occurrence's morphology,
@@ -79,7 +78,7 @@ it will be read.
 7. **Study.** Reviews vocabulary in context on a phone-first page, scheduled
    with FSRS: Today's graded reviews, optional batches of new words (each can be
    answered *Already known*) and ungraded Fluency, in every study language.
-   New words come first from the Books the learner boosts, then by frequency
+   New words come first from what the learner is reading, then by frequency
    across the Corpus. Study is the only measure of what the learner knows
    ([ADR 0136](doc/adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)).
    A learner who meets a wrong lemma while studying reports it and corrects it

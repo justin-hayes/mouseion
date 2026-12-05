@@ -149,7 +149,10 @@ test('a control scrolled into view by keyboard focus stays clear of the tab bar'
   let checked = 0;
   for (let step = 0; step < 60 && checked < 8; step += 1) {
     await page.keyboard.press('Tab');
-    const focused = await page.evaluate(() => {
+    // WebKit can scroll the focused control into view in the next rendering
+    // update rather than during the key press, so measure after two frames.
+    const focused = await page.evaluate(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const active = document.activeElement as HTMLElement;
       if (!active.closest('#main-content')) return null;
       const box = active.getBoundingClientRect();

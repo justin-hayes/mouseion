@@ -14,7 +14,7 @@ import (
 
 // reviewContextsMigration adds the Review-context table and the review log's two
 // nullable context columns (ADR 0157 §13, ticket #3284).
-const reviewContextsMigration uint = 131
+const reviewContextsMigration uint = 132
 
 func TestReviewContextMigrationKeepsOldReviewRowsAndRecordsNewOnes(t *testing.T) {
 	t.Parallel()

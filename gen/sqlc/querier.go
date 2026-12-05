@@ -223,11 +223,6 @@ type Querier interface {
 	// unknown digest, another owner's, a linked one and one already dismissed match
 	// no row. The row stays, so pushes keep updating it and KOReader's sync works.
 	DismissKosyncDocument(ctx context.Context, arg DismissKosyncDocumentParams) (int64, error)
-	// Ends the learner's active Boost of the language as removed; nothing else changes.
-	EndStudyBoost(ctx context.Context, arg EndStudyBoostParams) (int64, error)
-	// Ends every active Boost of a Book that left Reading. A later Add leaves them
-	// ended. Study progress is not touched.
-	EndStudyBoostsOfBook(ctx context.Context, arg EndStudyBoostsOfBookParams) error
 	// Ends an open report. A report already ended is left as it is.
 	EndStudyReport(ctx context.Context, arg EndStudyReportParams) (int64, error)
 	FillSourceContentRevisionDocumentDigest(ctx context.Context, arg FillSourceContentRevisionDocumentDigestParams) error
@@ -405,15 +400,6 @@ type Querier interface {
 	GetSourceStructureCheck(ctx context.Context, arg GetSourceStructureCheckParams) (GetSourceStructureCheckRow, error)
 	GetStoredActiveStudyLanguage(ctx context.Context, id string) (pgtype.Text, error)
 	GetStudyBatchLedger(ctx context.Context, arg GetStudyBatchLedgerParams) (GetStudyBatchLedgerRow, error)
-	// The Book of the most recent active Boost that lists the item: the Book its
-	// material is introduced in, when the Book is still in the item's language. No row when no active Boost lists it.
-	GetStudyBoostBook(ctx context.Context, arg GetStudyBoostBookParams) (string, error)
-	// Study Boosts (ADR 0141, spec #2842): the fixed, ranked lists of a Book's
-	// Study items the learner asked to come first.
-	// What a Boost of the Book is checked against: its language, whether it is in
-	// My Books, and whether it has a current completed analysis whose word counts
-	// are ready (the counts a Boost is ranked from).
-	GetStudyBoostBookFacts(ctx context.Context, arg GetStudyBoostBookFactsParams) (GetStudyBoostBookFactsRow, error)
 	// The newest change to the Corpus of the study language: a Book of the
 	// language added to or removed from My Books, or an analysis run of one of its
 	// Books completing, or a confirmed Lemma correction or Occurrence exclusion that
@@ -529,9 +515,6 @@ type Querier interface {
 	// item identity is copied from the word's progress, so the event is keyed like
 	// Study progress.
 	InsertStudyAlreadyKnownEvent(ctx context.Context, arg InsertStudyAlreadyKnownEventParams) error
-	InsertStudyBoost(ctx context.Context, arg InsertStudyBoostParams) (InsertStudyBoostRow, error)
-	// One item of a Boost at its rank; rank 1 is the most frequent in the Book.
-	InsertStudyBoostItem(ctx context.Context, arg InsertStudyBoostItemParams) error
 	// Study discards (ADR 0146, spec #3000): a learner's answer that Study never
 	// offers an item. See migration 000106.
 	// Records the discard of an item. Discarding an item already discarded keeps
@@ -879,28 +862,6 @@ type Querier interface {
 	// The titles of the owner's statistics documents under one digest.
 	ListStatisticsDocumentTitles(ctx context.Context, arg ListStatisticsDocumentTitlesParams) ([]string, error)
 	ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudyAlreadyKnownEventsParams) ([]StudyAlreadyKnownEvent, error)
-	// The Book's Idiom headwords with their candidate counts in it. Nothing while
-	// the Book's Idiom counts are not ready for its current analysis, the builder
-	// and the Idiom index version.
-	ListStudyBoostIdiomCounts(ctx context.Context, arg ListStudyBoostIdiomCountsParams) ([]ListStudyBoostIdiomCountsRow, error)
-	// The items of the learner's active Boosts, the most recent Boost first, each in
-	// rank order, with what decides whether each is done (ADR 0141): in study (a
-	// withdrawn progress row counts), dropped (a word whose Book has ready counts
-	// but no effective occurrence of it, after corrections and exclusions; an Idiom
-	// whose Book has ready Idiom counts but no candidate of its headword), or
-	// unpreparable (its current Study material is omitted), or discarded (ADR
-	// 0146). held says an open Wrong-word report holds it. language and book narrow the Boosts when given.
-	ListStudyBoostItemStatuses(ctx context.Context, arg ListStudyBoostItemStatusesParams) ([]ListStudyBoostItemStatusesRow, error)
-	// The items a new Boost of the Book cannot list: those in study (a withdrawn
-	// progress row still counts), those held by an open Wrong-word report, those
-	// the learner discarded (ADR 0146), and those on the Book's other active
-	// Boosts. An item on another Book's Boost is
-	// not listed here.
-	ListStudyBoostUnavailableItems(ctx context.Context, arg ListStudyBoostUnavailableItemsParams) ([]ListStudyBoostUnavailableItemsRow, error)
-	// The Book's effective words with their occurrences in it: the Browse count
-	// projection of its current analysis, which already applies confirmed Lemma
-	// corrections and Occurrence exclusions. Nothing while its counts are not ready.
-	ListStudyBoostWordCounts(ctx context.Context, arg ListStudyBoostWordCountsParams) ([]ListStudyBoostWordCountsRow, error)
 	// Study (ADR 0134, spec #2691): the stream of new-word candidates and the
 	// Study material prepared for them.
 	// Effective vocabulary identities of the owner's currently analyzed Books in

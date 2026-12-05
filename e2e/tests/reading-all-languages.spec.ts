@@ -53,7 +53,7 @@ test.describe('Reading across all study languages', () => {
     await expect(hero.locator('.current-hero__last-read time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
     await expect(hero.getByRole('img', { name: '37.0% Mature, 5.1% in study, 57.9% not yet studied' })).toBeVisible();
     await expect(hero.getByRole('link', { name: 'Book details' })).toHaveAttribute('href', '/books/fixture-reading-italian');
-    await expect(hero.getByRole('button', { name: 'Boost', exact: true })).toBeVisible();
+    await expect(hero.getByRole('button', { name: 'Boost', exact: true })).toHaveCount(0);
     await expect(hero.getByRole('region', { name: 'Reading position' })).toContainText('3%');
 
     // Exactly three cards, most recently read first, with a language label and
@@ -71,7 +71,7 @@ test.describe('Reading across all study languages', () => {
       await expect(card.locator('.also-reading-card__last-read')).toContainText('read');
       await expect(card.locator('.comprehension-bar')).toHaveAttribute('role', 'img');
       await expect(card.getByRole('link', { name: 'Book details' })).toBeVisible();
-      await expect(card.getByRole('button', { name: 'Boost', exact: true })).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Boost', exact: true })).toHaveCount(0);
       for (const action of await card.locator('.also-reading-card__actions :is(a, button)').all()) {
         expect((await action.boundingBox())!.height, await action.innerText()).toBeGreaterThanOrEqual(44);
       }

@@ -43,7 +43,7 @@ func (w *FluencyWorker) workIdiom(ctx context.Context, owner string, word domain
 		return err
 	}
 	introducing := strings.TrimSpace(material.Sentence)
-	choices, _, err := idiomChoicesOf(ctx, w.Store, owner, reader, entry, retired, "", nil, func(choice idiomChoice) bool {
+	choices, _, err := idiomChoicesOf(ctx, w.Store, owner, reader, entry, retired, nil, func(choice idiomChoice) bool {
 		return choice.sentence == introducing || (choice.sentenceRef.CorpusID == material.CorpusID && choice.sentenceRef.SentenceOrdinal == material.SentenceOrdinal) || assessed[occurrenceKey{choice.sentenceRef.AnalysisRunID, choice.sentenceRef.SentenceOrdinal, choice.sentenceRef.TokenOrdinal}]
 	})
 	if err != nil {

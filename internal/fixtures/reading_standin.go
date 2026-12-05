@@ -18,7 +18,7 @@ const StandInBookID = "fixture-standin"
 // SeedReadingStandIn gives the owner a Started Book in modern Greek whose
 // current run has a Page visit under CurrentReadingQualifyingTime, so a spec can
 // show the tier-2 stand-in Current reading. The Book has an analysis, so its
-// hero shows coverage, Boosts and a cover like any other Current reading.
+// hero shows coverage and a cover like any other Current reading.
 func (s *Store) SeedReadingStandIn(owner string) {
 	const digest = "fixture-standin-document"
 	start := time.Date(2026, time.January, 2, 10, 0, 0, 0, time.UTC)

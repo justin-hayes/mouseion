@@ -44,15 +44,15 @@ func TestIdiomChoicesReportAStoreOrIndexFailure(t *testing.T) {
 	sentence := fluencyIdiomSentence(1, "Emma", "haus", nominative())
 
 	t.Run("sentence references that cannot be read", func(t *testing.T) {
-		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{failing: "refs"}, "owner", reader(&fakeIdiomIndex{}), entry, nil, "", nil, nil)
+		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{failing: "refs"}, "owner", reader(&fakeIdiomIndex{}), entry, nil, nil, nil)
 		require.ErrorIs(t, err, errReviewStore)
 	})
 	t.Run("sentences that cannot be loaded", func(t *testing.T) {
-		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{refs: refs, failing: "load"}, "owner", reader(&fakeIdiomIndex{}), entry, nil, "", nil, nil)
+		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{refs: refs, failing: "load"}, "owner", reader(&fakeIdiomIndex{}), entry, nil, nil, nil)
 		require.ErrorIs(t, err, errReviewStore)
 	})
 	t.Run("an index that cannot be read", func(t *testing.T) {
-		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{refs: refs, sentences: []persistence.StudyIdiomSentence{sentence}}, "owner", reader(&fakeIdiomIndex{err: errReviewStore}), entry, nil, "", nil, nil)
+		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{refs: refs, sentences: []persistence.StudyIdiomSentence{sentence}}, "owner", reader(&fakeIdiomIndex{err: errReviewStore}), entry, nil, nil, nil)
 		require.ErrorIs(t, err, errReviewStore)
 	})
 	t.Run("an entry the index cannot be asked for", func(t *testing.T) {

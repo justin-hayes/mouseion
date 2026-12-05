@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -77,54 +76,36 @@ func (s *PostgresStore) ListStudyCandidatesAmong(ctx context.Context, owner, lan
 }
 
 // GetStudyStream is what orders the Study stream for the language: every
-// candidate and the active Boosts.
+// candidate and the reading signals.
 func (s *PostgresStore) GetStudyStream(ctx context.Context, owner, language string) (domain.StudyStream, error) {
 	candidates, err := s.ListStudyCandidates(ctx, owner, language)
-	return s.studyStream(ctx, owner, language, candidates, err)
+	if err != nil {
+		return domain.StudyStream{}, err
+	}
+	return s.studyStream(ctx, owner, language, candidates)
 }
 
 // GetStudyStreamAmong is GetStudyStream for the given identities only: it reads
 // just their candidates, so its cost follows the identities asked for.
 func (s *PostgresStore) GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	boosts, err := s.listActiveStudyBoosts(ctx, owner, language)
-	if err != nil {
-		return domain.StudyStream{}, err
-	}
-	// A Boosted word that is not ready keeps its turn in the order, so its
-	// candidate is read too; the batch passes over a word with no material.
-	stream := domain.StudyStream{Boosts: boosts}
 	// The reading signals stay language-wide even though only some candidates
 	// are read, so a tier's counts are the same as on the full stream.
-	signals, err := s.StudyReadingSignals(ctx, owner, language)
+	candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, identities)
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
-	stream.Signals = signals
-	candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, append(slices.Clone(identities), stream.BoostedItems()...))
-	if err != nil {
-		return domain.StudyStream{}, err
-	}
-	stream.Candidates = candidates
-	return stream, nil
+	return s.studyStream(ctx, owner, language, candidates)
 }
 
-// studyStream pairs the candidates just read with the active Boosts and the
-// reading signals, the one place a stream's ordering input is assembled.
-func (s *PostgresStore) studyStream(ctx context.Context, owner, language string, candidates []domain.StudyCandidate, err error) (domain.StudyStream, error) {
-	if err != nil {
-		return domain.StudyStream{}, err
-	}
-	language = canonicalization.NormalizeLanguage(language)
-	boosts, err := s.listActiveStudyBoosts(ctx, owner, language)
-	if err != nil {
-		return domain.StudyStream{}, err
-	}
+// studyStream pairs the candidates just read with the reading signals, the one
+// place a stream's ordering input is assembled.
+func (s *PostgresStore) studyStream(ctx context.Context, owner, language string, candidates []domain.StudyCandidate) (domain.StudyStream, error) {
 	signals, err := s.StudyReadingSignals(ctx, owner, language)
 	if err != nil {
 		return domain.StudyStream{}, err
 	}
-	return domain.StudyStream{Candidates: candidates, Boosts: boosts, Signals: signals}, nil
+	return domain.StudyStream{Candidates: candidates, Signals: signals}, nil
 }
 
 // ListCurrentStudyMaterial returns every word's current Study material in the

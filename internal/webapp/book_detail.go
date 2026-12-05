@@ -17,12 +17,6 @@ type bookDetailView struct {
 	LanguageLabel string
 	// Words is nil when the Book has no chosen language, so no word list exists.
 	Words *bookWordsView
-	// Boosts are the Book's active Boosts with their progress, most recent
-	// first.
-	Boosts []domain.BoostProgress
-	// CanBoost offers the Boost action. Every Book in Reading offers it, so a
-	// refusal (no Book language, no current analysis) shows its reason.
-	CanBoost bool
 	// CanExportAnalysis offers the CoNLL-U download: the Book has a published
 	// analysis.
 	CanExportAnalysis bool
@@ -63,12 +57,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		language = bookLanguage
 	}
 	h.annotateBookToReadLanguage(r.Context(), owner.ID, language, &detail)
-	boosts, err := h.loadBookBoosts(r, owner.ID, detail.Book.ID)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, Boosts: boosts, CanBoost: h.services.Store.Study != nil, CanExportAnalysis: h.services.Store.AnalysisExport != nil && analysisExportOffered(detail), Now: h.now()}
+	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, CanExportAnalysis: h.services.Store.AnalysisExport != nil && analysisExportOffered(detail), Now: h.now()}
 	if h.services.Store.PushProvenance != nil {
 		provenance, pushed, err := h.services.Store.PushProvenance.BookPushProvenance(r.Context(), owner.ID, detail.Book.ID)
 		if err != nil {
