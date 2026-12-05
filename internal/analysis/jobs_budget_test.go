@@ -17,6 +17,9 @@ import (
 
 func TestBrowseCountsRebuildDiscardsCandidateWhenDecisionChangesDuringScan(t *testing.T) {
 	// Not parallel: it holds a decision to a wall-clock budget, which concurrent tests would distort.
+	if _, err := testutil.BudgetRepetitions(); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -56,7 +59,10 @@ func TestBrowseCountsRebuildDiscardsCandidateWhenDecisionChangesDuringScan(t *te
 	require.Len(t, occurrences, 1)
 	decisionStart := time.Now()
 	require.NoError(t, store.PutLemmaDecisions(ctx, []domain.LemmaReviewDecision{{Occurrence: occurrences[0], CanonicalLemma: "tageszeit", NormalizationProfile: "german-post-1996", NormalizationVersion: "6"}}))
-	assert.Less(t, time.Since(decisionStart), 750*time.Millisecond, "a decision on an unready Book must not wait for the full rebuild scan")
+	decisionElapsed := time.Since(decisionStart)
+	t.Log(testutil.BudgetSingleRunLog("the Lemma decision during the rebuild scan", decisionElapsed))
+	t.Log(testutil.BudgetVerdictLog("the Lemma decision during the rebuild scan", decisionElapsed, 1, 750*time.Millisecond))
+	assert.Less(t, decisionElapsed, 750*time.Millisecond, "a decision on an unready Book must not wait for the full rebuild scan")
 	require.ErrorIs(t, <-result, persistence.ErrBrowseCountDecisionsChanged, "the stale staged candidate must be discarded")
 	_, err = pool.Exec(ctx, `DROP TRIGGER pause_browse_count_candidate ON vocabulary_browse_counts; DROP FUNCTION pause_browse_count_candidate()`)
 	require.NoError(t, err)

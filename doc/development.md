@@ -176,8 +176,15 @@ build tag is not analysed.
   package at a time (`-p 1`) with `-count=1`, and uses neither coverage nor the
   race detector, which would distort the measurements. It derives the packages
   and the `-run` pattern from the files carrying the `budget` build constraint,
-  so only the budget tests run, and a new budget test cannot be left out. CI
-  runs it on Go changes as an advisory step: shared runners vary elapsed time
+  so only the budget tests run, and a new budget test cannot be left out. Each
+  repeatable timed operation runs once by default; set
+  `MOUSEION_TEST_BUDGET_REPETITIONS` to a positive whole number to run it that
+  many times after its warm-up and judge the fastest, which separates a real
+  regression from a slow moment. Every run is logged, and the operation's
+  verdict line names its fastest run and budget. An operation that changes state
+  runs once whatever the count, and its log line says so. An unset variable
+  leaves `make test-budget` as it was.
+  CI runs it on Go changes as an advisory step: shared runners vary elapsed time
   too much for a budget to separate a regression from noise, so a failure
   leaves a warning on the run summary instead of failing the job.
 - **Parallel tests** — every top-level test in a `_integration_test.go` file
