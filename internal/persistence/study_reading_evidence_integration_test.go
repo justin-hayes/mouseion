@@ -18,7 +18,7 @@ func TestClearStudyMaterialReadingEvidenceMarksARetryInProgress(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-reading-evidence-clear", false)
+	owner, err := store.CreateUser(ctx, "study-reading-evidence-clear")
 	require.NoError(t, err)
 	id, created, err := store.ReserveStudyMaterial(ctx, owner.ID, domain.WordItem("de", "wartet", "NOUN", ""))
 	require.NoError(t, err)
