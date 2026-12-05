@@ -8,7 +8,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -39,12 +38,11 @@ func TestConcordanceLookupWorkOnALargeLibrary(t *testing.T) {
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "concordance-work", false)
 	require.NoError(t, err)
-	library := scaleLibrary{books: 12, units: 20, sentencesPerUnit: 230}
-	books := seedScaleLibrary(t, ctx, store, owner.ID, library)
+	books := seedScaleLibrary(t, ctx, store, owner.ID, documentationScaleLibrary)
 	priority := books[len(books)/2]
 	var tokens int64
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM corpus_tokens WHERE owner_id=$1`, owner.ID).Scan(&tokens))
-	require.Equal(t, int64(library.books*library.units*library.sentencesPerUnit*10), tokens)
+	require.Equal(t, int64(documentationScaleLibrary.books*documentationScaleLibrary.units*documentationScaleLibrary.sentencesPerUnit*10), tokens)
 	// Vacuum and collect statistics once, after seeding, so every run measures
 	// the same plan. Otherwise autovacuum may analyze some tables midway through
 	// the subtest loop, and an insert-triggered vacuum can change the heap
@@ -77,21 +75,30 @@ func TestConcordanceLookupWorkOnALargeLibrary(t *testing.T) {
 	for _, tc := range lookups {
 		t.Run(tc.name, func(t *testing.T) {
 			var result domain.ConcordanceResult
+			var lookupErr error
 			work := testutil.MeasureDatabaseWork(t, ctx, store.Pool(), func() {
-				result, err = store.ListVocabularyConcordance(ctx, owner.ID, "de", tc.lookup)
+				result, lookupErr = store.ListVocabularyConcordance(ctx, owner.ID, "de", tc.lookup)
 			})
-			require.NoError(t, err)
-			assert.Equal(t, tc.match, result.Match)
-			if tc.wantEmpty {
-				assert.Empty(t, result.Occurrences)
-			} else {
-				assert.Len(t, result.Occurrences, 25)
-				assert.True(t, result.HasNext)
-			}
+			require.NoError(t, lookupErr)
+			t.Run("matches the expected form", func(t *testing.T) {
+				require.Equal(t, tc.match, result.Match)
+			})
+			t.Run("returns the expected occurrences", func(t *testing.T) {
+				if tc.wantEmpty {
+					require.Empty(t, result.Occurrences)
+					return
+				}
+				require.Len(t, result.Occurrences, 25)
+				require.True(t, result.HasNext)
+			})
 			if tc.lookup.Priority != "" {
-				assert.Equal(t, domain.ConcordancePriorityMatches, result.PriorityState)
+				t.Run("names the priority state", func(t *testing.T) {
+					require.Equal(t, domain.ConcordancePriorityMatches, result.PriorityState)
+				})
 			}
-			work.RequireWithin(t, "ListVocabularyConcordance "+tc.name, tc.budget)
+			t.Run("stays within the work budget", func(t *testing.T) {
+				work.RequireWithin(t, "ListVocabularyConcordance "+tc.name, tc.budget)
+			})
 		})
 	}
 }

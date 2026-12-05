@@ -17,6 +17,11 @@ import (
 // of ten tokens each.
 type scaleLibrary struct{ books, units, sentencesPerUnit int }
 
+// documentationScaleLibrary is the 552,000-token library of the documentation
+// screenshot in #2595: a dozen Books of 20 units of 230 sentences of ten tokens
+// each. The concordance and Study correction scale tests seed it.
+var documentationScaleLibrary = scaleLibrary{books: 12, units: 20, sentencesPerUnit: 230}
+
 // TestConcordanceLookupMatchesTheOccurrenceView holds that the selective
 // lookup returns exactly the concordance_occurrences rows, in the same order,
 // that the view-based lookup it replaced returned: across every page, with

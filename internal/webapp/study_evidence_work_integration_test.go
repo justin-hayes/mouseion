@@ -4,6 +4,7 @@ package webapp
 
 import (
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -29,13 +30,18 @@ func TestStudyEvidenceWorkOnTheScaleLibrary(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "preparation to settle", s.settled)
 
 	// A first request warms the connection pool and Postgres plans; the
-	// measured request is the page as a learner sees it repeatedly. The warm-up
-	// request also proves the page's content, which the measured request
-	// repeats.
+	// measured request is the page as a learner sees it repeatedly.
 	warm := getAs(t, s.h, "/de/study/evidence", s.cookies)
 	require.Equal(t, http.StatusOK, warm.Code)
-	require.Contains(t, warm.Body.String(), `data-study-state="Mature, in a form Study has shown"`)
 
 	// measured 135,284 blocks
-	s.workPage("the Study evidence page", 400_000, "/de/study/evidence")
+	_, page := s.workPage("the Study evidence page", 400_000, "/de/study/evidence")
+	shown := evidenceRow(t, page.Body.String(), "Mature, in a form Study has shown")
+	numbers := evidenceNumbers(t, shown)
+	require.Len(t, numbers, 3)
+	encounters, err := strconv.ParseInt(numbers[0], 10, 64)
+	require.NoError(t, err)
+	lookups, err := strconv.ParseInt(numbers[1], 10, 64)
+	require.NoError(t, err)
+	require.Positive(t, encounters+lookups, "the page counts a word Mature in a form Study has shown")
 }

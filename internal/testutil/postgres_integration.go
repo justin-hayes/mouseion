@@ -140,7 +140,9 @@ func createDatabase(ctx context.Context, adminURL, name string, migrate func(str
 }
 
 // ensureTemplateDatabase builds template with migrate unless a completed build
-// exists. is_template marks completion, so an interrupted build is rebuilt.
+// exists; is_template marks completion, so an interrupted build is rebuilt. A
+// completed template is repaired too, because a template built before the
+// database-work extension existed would keep cloning without it.
 func ensureTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, template string, migrate func(string) error) (err error) {
 	if _, err = admin.Exec(ctx, `SELECT pg_advisory_lock($1)`, integrationLockKey); err != nil {
 		return fmt.Errorf("lock template build: %w", err)
@@ -153,7 +155,11 @@ func ensureTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, temp
 	var complete bool
 	err = admin.QueryRow(ctx, `SELECT datistemplate FROM pg_database WHERE datname=$1`, template).Scan(&complete)
 	if err == nil && complete {
-		return nil
+		templateURL, urlErr := withDatabase(adminURL, template)
+		if urlErr != nil {
+			return urlErr
+		}
+		return installDatabaseWorkExtension(ctx, templateURL)
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
@@ -179,8 +185,8 @@ func ensureTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, temp
 }
 
 // installDatabaseWorkExtension creates pg_stat_statements in the template
-// database once. It is test infrastructure, not application schema, so it is
-// deliberately outside migrate: every test database is cloned from the
+// database if it is missing. It is test infrastructure, not application schema,
+// so it is deliberately outside migrate: every test database is cloned from the
 // template and inherits the extension.
 func installDatabaseWorkExtension(ctx context.Context, templateURL string) (err error) {
 	conn, err := pgx.Connect(ctx, templateURL)

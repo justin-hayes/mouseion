@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -65,18 +66,20 @@ func TestDatabaseWorkMeasuresStatements(t *testing.T) {
 		assert.Zero(t, work.Total, "another database's statements do not belong to this database's work")
 	})
 
-	t.Run("River's polling and maintenance is excluded", func(t *testing.T) {
+	t.Run("River's polling is excluded", func(t *testing.T) {
 		poll := MeasureDatabaseWork(t, ctx, pool, func() {
 			_, err := pool.Exec(ctx, "-- name: JobGetAvailable :many\nSELECT id FROM river_job WHERE state = $1 FOR UPDATE SKIP LOCKED", "available")
 			require.NoError(t, err)
 		})
-		assert.Zero(t, poll.Total, "JobGetAvailable is River's poll")
+		require.Zero(t, poll.Total, "JobGetAvailable is River's poll")
+	})
 
+	t.Run("River's leader maintenance is excluded", func(t *testing.T) {
 		maintenance := MeasureDatabaseWork(t, ctx, pool, func() {
 			_, err := pool.Exec(ctx, "-- name: LeaderAttemptElect :one\nUPDATE river_leader SET leader_id = $1 WHERE id = 'default'", "test")
 			require.NoError(t, err)
 		})
-		assert.Zero(t, maintenance.Total, "LeaderAttemptElect is River's leader maintenance")
+		require.Zero(t, maintenance.Total, "LeaderAttemptElect is River's leader maintenance")
 	})
 
 	t.Run("a page's job insert stays counted", func(t *testing.T) {
@@ -91,18 +94,38 @@ func TestDatabaseWorkMeasuresStatements(t *testing.T) {
 func TestDatabaseWorkNamesTheFixWhenTheExtensionIsMissing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	_, pool := Postgres(t, ctx, migrateDatabaseWork)
-	_, err := pool.Exec(ctx, `DROP EXTENSION pg_stat_statements`)
+	// The clone template installs the extension, so test the message in a fresh
+	// database created without it. Dropping the extension instead would need
+	// ownership an external test role with CREATEDB does not have.
+	adminURL := integrationServerURL(t, ctx)
+	name := "mouseion_t_" + randomHex(t)
+	admin, err := pgx.Connect(ctx, adminURL)
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, admin.Close(context.Background())) })
+	_, err = admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(name)+" TEMPLATE template0")
+	require.NoError(t, err)
+	Cleanup(t, "database without the work extension", func() error {
+		return dropDatabase(context.Background(), adminURL, name)
+	})
+	databaseURL, err := withDatabase(adminURL, name)
+	require.NoError(t, err)
+	pool, err := pgxpool.New(ctx, databaseURL)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	require.NoError(t, pool.Ping(ctx))
 
 	_, err = measureDatabaseWork(ctx, pool, func() {})
 	require.Error(t, err)
-	for _, want := range []string{
-		"docker rm -fv mouseion-test-postgres",
-		"shared_preload_libraries=pg_stat_statements",
-		"pg_stat_statements.track=all",
-		"CREATE EXTENSION pg_stat_statements",
-	} {
-		assert.Contains(t, err.Error(), want)
-	}
+	t.Run("names how to recreate the reusable container", func(t *testing.T) {
+		require.Contains(t, err.Error(), "docker rm -fv mouseion-test-postgres")
+	})
+	t.Run("names the preload setting", func(t *testing.T) {
+		require.Contains(t, err.Error(), "shared_preload_libraries=pg_stat_statements")
+	})
+	t.Run("names the nested tracking setting", func(t *testing.T) {
+		require.Contains(t, err.Error(), "pg_stat_statements.track=all")
+	})
+	t.Run("names the extension to create", func(t *testing.T) {
+		require.Contains(t, err.Error(), "CREATE EXTENSION pg_stat_statements")
+	})
 }
