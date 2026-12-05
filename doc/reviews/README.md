@@ -149,9 +149,9 @@ export MOUSEION_LLM_MODEL=...
 go run ./cmd/glossreview -review idiom -language it
 ```
 
-`-review` defaults to `gloss`, so the idiom review is opt-in. `-language` names
-the deployment language under review and defaults to `it`; the frozen case set
-itself covers Italian, German and Greek. The default report path is
+`-review` defaults to `gloss`, so the idiom review is opt-in. `-language`
+defaults to `it`; the frozen case set itself covers Italian, German and Greek,
+so the case-set report does not vary by language. The default report path is
 `doc/reviews/idiom-review-<YYYY-MM-DD>.md`. Choose a different path or a fixed
 report date when reproducing a run:
 
