@@ -86,10 +86,11 @@ func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.Stu
 	return domain.StudyReadingSignals{}, nil
 }
 
-// StudyReadText is the whole of every Book in the language in the fixture
-// store. The fixture records no Read span pieces, so it cannot derive Read text
-// from them; whole-Book Read text keeps its canned Study material working
-// (spec #3349).
+// StudyReadText is the whole of every Book the fixture store can quote: every
+// Book its candidates and material name. The fixture records no Read span
+// pieces, so it cannot derive Read text from them, and whole-Book Read text
+// keeps its canned Study material working. A Book it does not list has no Read
+// text, so this set must stay complete (spec #3349).
 func (s *Store) StudyReadText(_ context.Context, owner, language string) ([]domain.StudyBookReadText, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

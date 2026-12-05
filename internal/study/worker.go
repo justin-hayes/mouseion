@@ -424,7 +424,7 @@ func (w *MaterialWorker) scanConcordance(ctx context.Context, owner string, iden
 		if err != nil {
 			return 0, err
 		}
-		choices, skippedOutsideRead, err := w.scoreOccurrences(ctx, owner, identity, result.Occurrences, retired, reader, read)
+		choices, skippedOutsideRead, err := w.scoreOccurrences(ctx, owner, identity, result.Occurrences, retired, reader, &read)
 		if err != nil {
 			return 0, err
 		}
@@ -654,7 +654,7 @@ func (s *sentenceSearch) best() (sentenceChoice, bool, error) {
 // An occurrence outside Read text is skipped too, and counted as skippedOutsideRead
 // so the caller can tell a word waiting for the reading evidence to change from
 // one with no passing sentence (spec #3261, #3349).
-func (w *MaterialWorker) scoreOccurrences(ctx context.Context, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, read readText) ([]sentenceChoice, int, error) {
+func (w *MaterialWorker) scoreOccurrences(ctx context.Context, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, read *readText) ([]sentenceChoice, int, error) {
 	return scoreOccurrences(ctx, w.Store, owner, identity, occurrences, retired, reader, read)
 }
 
@@ -678,8 +678,10 @@ type occurrenceScanStore interface {
 // occurrences already assessed, the word's own introducing sentence, wherever
 // else the library repeats that text, and every sentence outside Read text.
 // complete reports whether the read reached the end of the concordance;
-// skippedOutsideRead counts the passing occurrences left outside Read text.
-func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader, read readText, maxPages int) (kept []sentenceChoice, complete bool, skippedOutsideRead int, err error) {
+// skippedOutsideRead counts the passing occurrences left outside Read text. A
+// nil read applies no Read text restriction: only Fluency passes nil, since it
+// was never a Today card.
+func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader, read *readText, maxPages int) (kept []sentenceChoice, complete bool, skippedOutsideRead int, err error) {
 	introducing := strings.TrimSpace(material.Sentence)
 	for page := 1; page <= maxPages; page++ {
 		result, err := store.ListVocabularyConcordance(ctx, owner, word.Language, domain.ConcordanceLookup{
@@ -708,7 +710,7 @@ func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owne
 	return kept, false, skippedOutsideRead, nil
 }
 
-func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, read readText) ([]sentenceChoice, int, error) {
+func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, read *readText) ([]sentenceChoice, int, error) {
 	usable := make([]domain.ConcordanceResultOccurrence, 0, len(occurrences))
 	ordinals := map[string][]int64{}
 	scopes := map[string]domain.ConcordanceResultOccurrence{}
@@ -760,8 +762,9 @@ const (
 )
 
 // scoreOccurrence applies the full-identity check, the named-entity veto, the
-// sentence-quality gate and the no-spoiler rule to one occurrence.
-func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence, effective []analyzer.Token, reader *idiomReader, read readText) (sentenceChoice, scoredOccurrence, error) {
+// sentence-quality gate and the no-spoiler rule to one occurrence. A nil read
+// applies no Read text restriction, for Fluency only.
+func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence, effective []analyzer.Token, reader *idiomReader, read *readText) (sentenceChoice, scoredOccurrence, error) {
 	if effectiveDiscriminator(occurrence, sentence) != identity.LexicalDiscriminator || targetInsideNamedEntity(sentence, occurrence) {
 		return sentenceChoice{}, scoredSkipped, nil
 	}
@@ -769,7 +772,7 @@ func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence 
 	if !quality.Accepted {
 		return sentenceChoice{}, scoredSkipped, nil
 	}
-	if !read.inReadText(occurrence.BookID, occurrence.BookStartOffset) {
+	if read != nil && !read.inReadText(occurrence.BookID, occurrence.BookStartOffset) {
 		return sentenceChoice{}, scoredOutsideRead, nil
 	}
 	inIdiom, err := reader.inCandidate(ctx, effectiveOrRaw(effective, sentence.Tokens), occurrence.TokenOrdinal)

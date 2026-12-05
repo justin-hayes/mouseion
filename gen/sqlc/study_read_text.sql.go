@@ -79,7 +79,6 @@ func (q *Queries) ListReadSpanSentenceCandidatesForBooks(ctx context.Context, ar
 }
 
 const listStudyBookSentenceCounts = `-- name: ListStudyBookSentenceCounts :many
-
 SELECT cai.book_id::text AS book_id,
        count(cs.sentence_ordinal)::bigint AS sentence_count
   FROM current_analysis_identity cai
@@ -100,12 +99,6 @@ type ListStudyBookSentenceCountsRow struct {
 	SentenceCount int64
 }
 
-// Read text (#3349, ADR 0159): the sentences of a Book's current analysis that
-// its counting Read spans cover entirely. A span counts when it is placed in
-// the current analysis and lasts at least the Encounter threshold; coverage is
-// taken across spans together, so a sentence split by a page break is read once
-// both parts are. The rule itself is domain.StudyReadTextOf; this query reads
-// only the sentences a placed piece could cover, in units a piece touches.
 // How many sentences each asked-for Book's current analysis holds, so the rule
 // knows when the sentences its spans cover are all of them, and the whole Book
 // is Read text.
@@ -119,6 +112,61 @@ func (q *Queries) ListStudyBookSentenceCounts(ctx context.Context, arg ListStudy
 	for rows.Next() {
 		var i ListStudyBookSentenceCountsRow
 		if err := rows.Scan(&i.BookID, &i.SentenceCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyReadTextBooks = `-- name: ListStudyReadTextBooks :many
+
+SELECT cai.book_id::text AS book_id,
+       cai.analysis_run_id::text AS analysis_run_id,
+       cai.corpus_id::text AS corpus_id
+  FROM current_analysis_identity cai
+  JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
+   AND b.language_state = 'chosen' AND b.language_tag = $1::text
+  JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
+ WHERE cai.owner_id = $2::uuid
+ ORDER BY cai.book_id
+`
+
+type ListStudyReadTextBooksParams struct {
+	Language string
+	Owner    string
+}
+
+type ListStudyReadTextBooksRow struct {
+	BookID        string
+	AnalysisRunID string
+	CorpusID      string
+}
+
+// Read text (#3349, ADR 0159): the sentences of a Book's current analysis that
+// its counting Read spans cover entirely. A span counts when it is placed in
+// the current analysis and lasts at least the Encounter threshold; coverage is
+// taken across spans together, so a sentence split by a page break is read once
+// both parts are. The rule itself is domain.StudyReadTextOf; this query reads
+// only the sentences a placed piece could cover, in units a piece touches.
+// The current analysis of every Book in the language Read text may come from:
+// chosen language, active My Books membership, a current analysis. Browse-count
+// readiness is not required, so a Book that cannot supply upcoming counts still
+// supplies Read text, and a span it gains changes the reading evidence
+// (spec #3349).
+func (q *Queries) ListStudyReadTextBooks(ctx context.Context, arg ListStudyReadTextBooksParams) ([]ListStudyReadTextBooksRow, error) {
+	rows, err := q.db.Query(ctx, listStudyReadTextBooks, arg.Language, arg.Owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyReadTextBooksRow{}
+	for rows.Next() {
+		var i ListStudyReadTextBooksRow
+		if err := rows.Scan(&i.BookID, &i.AnalysisRunID, &i.CorpusID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

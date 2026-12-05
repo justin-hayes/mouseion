@@ -806,14 +806,7 @@ func (h *Handler) liveStudyMaterial(ctx context.Context, owner, language string,
 	if err != nil {
 		return nil, err
 	}
-	restricted := false
-	for _, item := range material {
-		if domain.StudyReadTextRestrictsBook(read, item.BookID) {
-			restricted = true
-			break
-		}
-	}
-	if !restricted {
+	if !materialBookRestrictsReadText(read, material) {
 		// No Book holding material leaves text outside Read text, so no
 		// material can be outside it. A Book with no material may still be
 		// restricted; it needs no position read.
@@ -840,6 +833,18 @@ func (h *Handler) liveStudyMaterial(ctx context.Context, owner, language string,
 		}
 	}
 	return kept, nil
+}
+
+// materialBookRestrictsReadText reports whether a Book holding material leaves
+// text outside its Read text. Material without a Book has no occurrence to test,
+// so it never asks for the positions read.
+func materialBookRestrictsReadText(read []domain.StudyBookReadText, material []domain.StudyMaterial) bool {
+	for _, item := range material {
+		if item.BookID != "" && domain.StudyReadTextRestrictsBook(read, item.BookID) {
+			return true
+		}
+	}
+	return false
 }
 
 // nextStudyBatch is the batch Today would offer now: the words carried over

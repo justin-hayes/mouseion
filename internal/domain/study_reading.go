@@ -234,16 +234,16 @@ type StudyMaterialPosition struct {
 }
 
 // StudyReadTextRestrictsBook reports whether a listed Book's Read text leaves
-// text outside it. A Book absent from the Read text restricts nothing: the
-// store lists only Books it can place, and a Book it cannot place is
-// unrestricted, as it was before #3351 (spec #3261).
+// text outside it. A Book absent from the Read text restricts all of it: the
+// store lists every Book it can quote, and a Book it does not list has no Read
+// text, so Study may quote nothing from it (spec #3349).
 func StudyReadTextRestrictsBook(readText []StudyBookReadText, bookID string) bool {
 	for _, book := range readText {
 		if book.BookID == bookID {
 			return !readTextCoversWholeBook(book)
 		}
 	}
-	return false
+	return true
 }
 
 // readTextCoversWholeBook reports whether one Book's Read text is the whole
@@ -258,10 +258,8 @@ func readTextCoversWholeBook(book StudyBookReadText) bool {
 }
 
 // InStudyReadText reports whether an offset in a Book lies in the Book's Read
-// text. A listed Book with no range covering the offset is not Read text: Study
-// must not quote it (spec #3349). A Book absent from the Read text is
-// unrestricted, as it was before #3351: the store lists only the Books it can
-// place.
+// text. A Book with no range covering the offset, including a Book absent from
+// the Read text, is not Read text: Study must not quote it (spec #3349).
 func InStudyReadText(readText []StudyBookReadText, bookID string, offset int64) bool {
 	for _, book := range readText {
 		if book.BookID != bookID {
@@ -274,7 +272,7 @@ func InStudyReadText(readText []StudyBookReadText, bookID string, offset int64) 
 		}
 		return false
 	}
-	return true
+	return false
 }
 
 // StudyBookUpcoming is one Started Book's upcoming word counts and its Last

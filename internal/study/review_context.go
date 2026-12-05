@@ -622,7 +622,7 @@ func (w *ReviewContextWorker) otherOccurrences(ctx context.Context, owner string
 	if err != nil {
 		return nil, false, 0, err
 	}
-	return otherScoredOccurrences(ctx, w.Store, owner, word, material, assessed, retired, reader, read, maxReviewContextPages)
+	return otherScoredOccurrences(ctx, w.Store, owner, word, material, assessed, retired, reader, &read, maxReviewContextPages)
 }
 
 // introducedForm is the form the word took in its introducing sentence. It is

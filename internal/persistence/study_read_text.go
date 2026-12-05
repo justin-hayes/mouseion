@@ -22,20 +22,24 @@ func (s *PostgresStore) StudyReadText(ctx context.Context, owner, language strin
 	return s.studyReadText(ctx, owner, language)
 }
 
-// studyReadText reads the language's Read text from the Books that can supply a
-// Study sentence. It reads the spans and sentences of every eligible Book in
-// two batched queries, then applies the one rule.
+// studyReadText reads the language's Read text from every Book in the language
+// with a current analysis, whether or not its Browse counts are ready: a Book
+// Study cannot quote from has no Read text, and listing it lets the reading
+// evidence notice when it gains a span. It reads the spans and sentences of
+// every such Book in two batched queries, then applies the one rule.
 func (s *PostgresStore) studyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error) {
-	analyses, err := s.StudyCurrentAnalyses(ctx, owner, language)
+	rows, err := s.queries().ListStudyReadTextBooks(ctx, sqlcgen.ListStudyReadTextBooksParams{Owner: owner, Language: language})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the language's current analyses: %w", err)
 	}
-	if len(analyses) == 0 {
+	if len(rows) == 0 {
 		return nil, nil
 	}
-	books := make([]string, len(analyses))
-	for i, analysis := range analyses {
-		books[i] = analysis.BookID
+	analyses := make([]domain.StudyAnalysisRef, 0, len(rows))
+	books := make([]string, 0, len(rows))
+	for _, row := range rows {
+		analyses = append(analyses, domain.StudyAnalysisRef{BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID})
+		books = append(books, row.BookID)
 	}
 	pieces, err := s.queries().ListReadSpanEncounterPiecesForBooks(ctx, sqlcgen.ListReadSpanEncounterPiecesForBooksParams{
 		Owner: owner, Books: books,

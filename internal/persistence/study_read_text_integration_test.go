@@ -101,3 +101,37 @@ func TestStudyReadTextIsTheSentencesCountingSpansCoverInEveryBucket(t *testing.T
 		{Start: onHoldUnitStart + onHoldStart, End: onHoldUnitStart + onHoldEnd},
 	}, byBook[onHold.book.ID], "a counting span in an On hold Book supplies its sentence")
 }
+
+// Read text lists a Book whose analysis is current even when its Browse counts
+// are not ready, so a span it gains changes the reading evidence (spec #3349).
+func TestStudyReadTextIncludesACurrentAnalysisWithoutReadyBrowseCounts(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "read-text-not-ready")
+	require.NoError(t, err)
+	unit := concordanceUnit(0, "chapter", "alt eins", 0, 8)
+	sentences := []concordanceSentence{
+		upcomingSentence("epub-unit-v1:0:chapter", 0, 0, "alt eins", noun("alt", 0, 3), noun("eins", 4, 8)),
+	}
+	book := newUpcomingBook(t, ctx, store, owner.ID, "notready", "", []domain.ExtractedUnit{unit}, sentences)
+	_, err = store.Pool().Exec(ctx, `DELETE FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.book.ID)
+	require.NoError(t, err)
+
+	readText, err := store.StudyReadText(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, readText, 1, "a current analysis without ready Browse counts is still listed")
+	assert.Empty(t, readText[0].Ranges, "a Book with no Read span has no Read text")
+	analyses, err := store.StudyCurrentAnalyses(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, analyses, "Browse counts still gate the current analyses")
+
+	unitID, start, end := book.sentenceBounds(t, 0)
+	book.placeReadSpan(t, unitID, start, end, 30, time.Now().UTC())
+
+	readText, err = store.StudyReadText(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, readText, 1)
+	assert.Equal(t, []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}}, readText[0].Ranges,
+		"a span in a Book without ready Browse counts still makes Read text")
+}

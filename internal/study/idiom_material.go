@@ -32,7 +32,7 @@ const (
 // for. Sentences outside Read text are left out; outsideRead counts the ones
 // that otherwise passed, so new material can wait instead of recording an
 // omission (spec #3261, #3349).
-func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string, reader *idiomReader, entry idiom.Entry, retired []domain.StudyOccurrenceRef, read readText, skip func(idiomChoice) bool) ([]idiomChoice, int, error) {
+func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string, reader *idiomReader, entry idiom.Entry, retired []domain.StudyOccurrenceRef, read *readText, skip func(idiomChoice) bool) ([]idiomChoice, int, error) {
 	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.Words)
 	if err != nil {
 		return nil, 0, err
@@ -95,7 +95,7 @@ func (w *MaterialWorker) workIdiom(ctx context.Context, owner string, material d
 	if err != nil {
 		return err
 	}
-	choices, outsideRead, err := idiomChoicesOf(ctx, w.Store, owner, reader, entry, retired, reading.readText, nil)
+	choices, outsideRead, err := idiomChoicesOf(ctx, w.Store, owner, reader, entry, retired, &reading.readText, nil)
 	if err != nil {
 		return err
 	}
@@ -379,8 +379,9 @@ func (r *idiomReader) entry(ctx context.Context, headword string) (idiom.Entry, 
 // usableSentences returns the sentences where the matcher finds the headword on
 // the effective lemmas, that are not retired, that pass the sentence-quality
 // gate and that lie in Read text, in the order given. skippedOutsideRead counts
-// the sentences that only Read text excluded.
-func (r *idiomReader) usableSentences(ctx context.Context, entry idiom.Entry, sentences []persistence.StudyIdiomSentence, retired []domain.StudyOccurrenceRef, read readText) ([]idiomChoice, int, error) {
+// the sentences that only Read text excluded. A nil read applies no Read text
+// restriction, for Fluency only: it was never a Today card.
+func (r *idiomReader) usableSentences(ctx context.Context, entry idiom.Entry, sentences []persistence.StudyIdiomSentence, retired []domain.StudyOccurrenceRef, read *readText) ([]idiomChoice, int, error) {
 	var usable []idiomChoice
 	skippedOutsideRead := 0
 	for _, sentence := range sentences {
@@ -395,7 +396,7 @@ func (r *idiomReader) usableSentences(ctx context.Context, entry idiom.Entry, se
 		if !ok {
 			continue
 		}
-		if !read.inReadText(choice.sentenceRef.BookID, choice.offset) {
+		if read != nil && !read.inReadText(choice.sentenceRef.BookID, choice.offset) {
 			skippedOutsideRead++
 			continue
 		}
