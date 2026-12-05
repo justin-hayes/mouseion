@@ -23,6 +23,7 @@ func writeIdiomReport(output io.Writer, report idiomReviewReport) error {
 	writef(&builder, "- Matcher version: %s\n", codeSpan(report.MatcherVersion))
 	writef(&builder, "- Matcher gap bound: %d\n", report.GapBound)
 	writef(&builder, "- Dictionary index version: %s\n", codeSpan(report.DictionaryIndexVersion))
+	writef(&builder, "- Idiom index version: %s\n", codeSpan(report.IdiomIndexVersion))
 	writeIdiomSampleHeader(&builder, report.Sample)
 	builder.WriteString("- Rubric: [doc/reviews/README.md](README.md)\n\n")
 	writeIdiomSummary(&builder, report)
@@ -50,7 +51,7 @@ func writeIdiomSummary(builder *strings.Builder, report idiomReviewReport) {
 	writef(builder, "- Cases run: %d\n", summary.Total)
 	writef(builder, "- Outcomes: confirmed=%d, literal_use=%d, ambiguous=%d, unresolved=%d, invalid response=%d, provider error=%d, lemma-card controls=%d\n",
 		summary.Confirmed, summary.LiteralUse, summary.Ambiguous, summary.Unresolved, summary.InvalidResponse, summary.ProviderError, summary.LemmaCardControls)
-	writef(builder, "- Automatic checks: %d passed, %d failed\n\n", summary.ChecksPass, summary.ChecksFail)
+	writef(builder, "- Automatic checks: %d passed, %d failed, %d inconclusive\n\n", summary.ChecksPass, summary.ChecksFail, summary.ChecksInconclusive)
 }
 
 func writeIdiomGate(builder *strings.Builder) {
@@ -58,6 +59,7 @@ func writeIdiomGate(builder *strings.Builder) {
 	builder.WriteString("The gate passes only when every item below is true:\n\n")
 	builder.WriteString("- every positive case is confirmed with a citation-form Gloss;\n")
 	builder.WriteString("- every lemma-card control passes;\n")
+	builder.WriteString("- the sample contains 30 confirmed cards;\n")
 	builder.WriteString("- no card, in a control or the sample, teaches a misleading meaning;\n")
 	builder.WriteString("- at most 3 cards, across the controls and the sample, are near-misses.\n\n")
 	builder.WriteString("A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A control whose card is confirmed is graded like any other card. ")
@@ -178,11 +180,14 @@ func writeIdiomSampleUnconfirmed(builder *strings.Builder, unconfirmed []idiomSa
 		return
 	}
 	builder.WriteString("### Not confirmed\n\n")
-	writef(builder, "The sample did not confirm %d items. They would be idiom omissions in Study.\n\n", len(unconfirmed))
+	writef(builder, "The sample did not confirm %d items, so Study would not introduce them as Idioms.\n\n", len(unconfirmed))
 	for i, result := range unconfirmed {
 		writeIdiomSampleItemHeading(builder, i+1, result)
 		writef(builder, "- Outcome: %s\n", codeSpan(string(result.Outcome)))
 		writeProviderError(builder, result.Err)
+		if failure := strings.TrimSpace(result.Confirmation.Failure); failure != "" {
+			writef(builder, "- Validation error: %s\n", codeSpan(failure))
+		}
 		writef(builder, "- Reason: %s\n\n", codeSpan(idiomSampleReason(result)))
 	}
 }

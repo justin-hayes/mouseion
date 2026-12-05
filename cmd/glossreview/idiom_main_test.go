@@ -254,6 +254,7 @@ func TestReviewIdiomScoresCasesThroughTheStubbedIdiomContract(t *testing.T) {
 		"meaning verdict":  "- [ ] Meaning in context (correct, near-miss or misleading) — verdict: __________",
 		"gate misleading":  "- no card, in a control or the sample, teaches a misleading meaning;",
 		"gate near-miss":   "- at most 3 cards, across the controls and the sample, are near-misses.",
+		"gate sample":      "- the sample contains 30 confirmed cards;",
 		"gate grades":      "A control whose card is omitted, as `literal_use` or `ambiguous`, passes.",
 		"gate confirmed":   "A control whose card is confirmed is graded like any other card.",
 		"gate lemma":       "- every lemma-card control passes;",
@@ -289,6 +290,27 @@ func TestReviewIdiomFailsAControlThatIsWronglyConfirmedOrRejected(t *testing.T) 
 		result := idiomResultsByCaseID(report.Cases)["it-in-gamba"]
 		require.Equal(t, idiomOutcomeAmbiguous, result.Outcome)
 		require.Equal(t, checkFail, idiomCheckStatus(result, checkNameIdiomConfirmed))
+	})
+}
+
+func TestClassifyIdiomOutcomeAppliesStudyAcceptance(t *testing.T) {
+	t.Run("a Gloss citing a sense is confirmed", func(t *testing.T) {
+		result := idiomCaseResult{Response: enrichment.TranslationResponse{
+			Gloss: "capable", SentenceTranslation: "He is capable.", EvidenceIDs: []string{"e1"},
+		}}
+		require.Equal(t, idiomOutcomeConfirmed, classifyIdiomOutcome(result))
+	})
+	t.Run("an uncited Gloss is not confirmed", func(t *testing.T) {
+		result := idiomCaseResult{Response: enrichment.TranslationResponse{
+			Gloss: "capable", SentenceTranslation: "He is capable.", ContextOnly: true,
+		}}
+		require.Equal(t, idiomOutcomeUnresolved, classifyIdiomOutcome(result))
+	})
+	t.Run("a Gloss without a sentence translation is not confirmed", func(t *testing.T) {
+		result := idiomCaseResult{Response: enrichment.TranslationResponse{
+			Gloss: "capable", EvidenceIDs: []string{"e1"},
+		}}
+		require.Equal(t, idiomOutcomeUnresolved, classifyIdiomOutcome(result))
 	})
 }
 
@@ -490,11 +512,12 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 		})
 		t.Run("every provider case and the Italian control pass", func(t *testing.T) {
 			require.Equal(t, checkPass, idiomCheckStatus(byID["it-gamba-lemma-card"], checkNameIdiomLemmaCard))
-			require.Equal(t, report.Summary.Total, report.Summary.ChecksPass, "in giro adds its exclusion check and the German control fails")
+			require.Equal(t, report.Summary.Total, report.Summary.ChecksPass, "in giro adds its exclusion check and the German control is inconclusive")
 		})
-		t.Run("the German lemma control is vacuous", func(t *testing.T) {
-			require.Equal(t, 1, report.Summary.ChecksFail)
-			require.Equal(t, checkFail, idiomCheckStatus(byID["de-arm-lemma-card"], checkNameIdiomLemmaCard))
+		t.Run("the German lemma control is inconclusive", func(t *testing.T) {
+			require.Zero(t, report.Summary.ChecksFail)
+			require.Equal(t, 1, report.Summary.ChecksInconclusive)
+			require.Equal(t, checkInconclusive, idiomCheckStatus(byID["de-arm-lemma-card"], checkNameIdiomLemmaCard))
 		})
 
 		var output bytes.Buffer

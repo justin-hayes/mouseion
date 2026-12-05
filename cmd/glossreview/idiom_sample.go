@@ -55,8 +55,21 @@ type idiomSampleReport struct {
 	Unconfirmed []idiomSampleResult
 }
 
-// Sent is the number of items sent to the provider.
-func (r idiomSampleReport) Sent() int { return len(r.Cards) + len(r.Unconfirmed) }
+// Sent is the number of items actually sent to the provider. Study-side
+// outcomes, such as an Idiom with no usable sentence or one awaiting its
+// Book's reading position, never reach it and are not counted, though they stay
+// listed under "Not confirmed".
+func (r idiomSampleReport) Sent() int {
+	sent := len(r.Cards)
+	for _, result := range r.Unconfirmed {
+		if result.Outcome != study.IdiomNoDictionaryEntry &&
+			result.Outcome != study.IdiomNoUsableSentence &&
+			result.Outcome != study.IdiomAwaitingRead {
+			sent++
+		}
+	}
+	return sent
+}
 
 // idiomSampleConfirmer asks Study's own operation to confirm one headword.
 type idiomSampleConfirmer func(ctx context.Context, headword string) (study.IdiomConfirmation, error)
@@ -174,7 +187,7 @@ func (s *databaseIdiomSampleSource) sample(ctx context.Context, store *persisten
 	}
 	switch {
 	case !candidates.HasCurrentAnalysis:
-		return idiomSampleReport{}, fmt.Errorf("glossreview: Book %s has no current analysis in %s; the sample reads only a Book in My Books that is analyzed", codeSpan(options.BookID), codeSpan(options.Language))
+		return idiomSampleReport{}, fmt.Errorf("glossreview: Book %s has no current analysis in %s; the sample reads only a Book in Reading that is analyzed", codeSpan(options.BookID), codeSpan(options.Language))
 	case !candidates.Ready:
 		return idiomSampleReport{}, fmt.Errorf("glossreview: Book %s's Idiom candidate counts are not ready at the current idiom index version %s; wait for the rebuild, then rerun", codeSpan(options.BookID), codeSpan(s.indexVersion))
 	}
@@ -205,7 +218,7 @@ func idiomSampleOwner(ctx context.Context, store *persistence.PostgresStore, boo
 			return book.OwnerID, nil
 		}
 	}
-	return "", fmt.Errorf("glossreview: Book %s is not in My Books", codeSpan(bookID))
+	return "", fmt.Errorf("glossreview: Book %s is not in Reading", codeSpan(bookID))
 }
 
 // openIdiomSampleSource opens the installation database for a Book sample. The

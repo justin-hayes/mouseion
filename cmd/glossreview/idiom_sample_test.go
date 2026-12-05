@@ -93,6 +93,15 @@ func TestRunIdiomSampleStopsAtTheSampleSizeAndListsUnconfirmedItems(t *testing.T
 		require.Len(t, report.Unconfirmed, 3)
 		require.Equal(t, study.IdiomLiteralUse, report.Unconfirmed[0].Outcome)
 	})
+	t.Run("Study-side outcomes are listed but not counted as sent", func(t *testing.T) {
+		studySide := func(context.Context, string) (study.IdiomConfirmation, error) {
+			return study.IdiomConfirmation{Outcome: study.IdiomAwaitingRead}, nil
+		}
+		report, err := runIdiomSample(context.Background(), orderIdiomSample(headwords[:3], options.BookID, options.Seed), studySide, options)
+		require.NoError(t, err)
+		require.Len(t, report.Unconfirmed, 3)
+		require.Zero(t, report.Sent(), "nothing reached the provider")
+	})
 	t.Run("an infrastructure error aborts the sample", func(t *testing.T) {
 		broken := func(context.Context, string) (study.IdiomConfirmation, error) {
 			return study.IdiomConfirmation{}, errors.New("database read failed")
@@ -153,7 +162,7 @@ func TestWriteIdiomSampleReportsTheCountsAndEveryNotConfirmedReason(t *testing.T
 	require.NoError(t, writeIdiomReport(&output, report))
 	rendered := output.String()
 	for name, fragment := range map[string]string{
-		"sample header":        "- Sample: 30 confirmed idiom cards requested from Book `book-a` in `it` (seed `2026-12-05`); 3 Idiom candidates found, 3 sent, 1 confirmed",
+		"sample header":        "- Sample: 30 confirmed idiom cards requested from Book `book-a` in `it` (seed `2026-12-05`); 3 Idiom candidates found, 2 sent, 1 confirmed",
 		"shortfall":            "Only 1 idiom items were confirmed; the gate requires 30.",
 		"confirmed heading":    "### Confirmed",
 		"gloss":                "- Gloss: `capable`",
@@ -178,19 +187,60 @@ func TestWriteIdiomSampleReportsTheCountsAndEveryNotConfirmedReason(t *testing.T
 	})
 }
 
+func TestWriteIdiomReportShowsARejectedCitationsValidationError(t *testing.T) {
+	report := idiomReviewReport{
+		Now:      time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC),
+		Provider: idiomTestProviderMetadata(),
+		Sample: idiomSampleReport{
+			Requested: true, BookID: "book-a", Language: "it", Seed: "2026-12-05", Limit: idiomSampleSize, Found: 1,
+			Unconfirmed: []idiomSampleResult{{
+				Headword:     "in gamba",
+				Outcome:      study.IdiomInvalidResponse,
+				Confirmation: study.IdiomConfirmation{Headword: "in gamba", Outcome: study.IdiomInvalidResponse, Failure: "enrichment: invalid evidence citation"},
+			}},
+		},
+	}
+
+	var output strings.Builder
+	require.NoError(t, writeIdiomReport(&output, report))
+	t.Run("the validation error is shown", func(t *testing.T) {
+		require.Contains(t, output.String(), "- Validation error: `enrichment: invalid evidence citation`")
+	})
+	t.Run("the item is not counted as sent", func(t *testing.T) {
+		require.Contains(t, output.String(), "1 Idiom candidates found, 1 sent, 0 confirmed")
+	})
+}
+
 func TestParseReviewCommandSeedsFromTheReportDateAndRequiresALanguageWithABook(t *testing.T) {
-	options, err := parseReviewCommand([]string{"-review", "idiom", "-date", "2026-12-05"})
-	require.NoError(t, err)
-	require.Equal(t, "2026-12-05", options.Seed, "the seed defaults to the report date")
-	require.Equal(t, "it", options.Language, "the language defaults to it")
+	t.Run("the seed defaults to the report date", func(t *testing.T) {
+		options, err := parseReviewCommand([]string{"-review", "idiom", "-date", "2026-12-05"})
+		require.NoError(t, err)
+		require.Equal(t, "2026-12-05", options.Seed)
+	})
+	t.Run("the language defaults to it", func(t *testing.T) {
+		options, err := parseReviewCommand([]string{"-review", "idiom", "-date", "2026-12-05"})
+		require.NoError(t, err)
+		require.Equal(t, "it", options.Language)
+	})
+	t.Run("an explicit Book and seed are kept", func(t *testing.T) {
+		options, err := parseReviewCommand([]string{"-review", "idiom", "-book", "book-a", "-seed", "seed-1"})
+		require.NoError(t, err)
+		require.Equal(t, "book-a", options.BookID)
+		require.Equal(t, "seed-1", options.Seed)
+	})
+	t.Run("a Book without a language is rejected", func(t *testing.T) {
+		_, err := parseReviewCommand([]string{"-review", "idiom", "-book", "book-a", "-language", ""})
+		require.ErrorContains(t, err, "-language is required with -book")
+	})
+}
 
-	options, err = parseReviewCommand([]string{"-review", "idiom", "-book", "book-a", "-seed", "seed-1"})
-	require.NoError(t, err)
-	require.Equal(t, "book-a", options.BookID)
-	require.Equal(t, "seed-1", options.Seed)
-
-	_, err = parseReviewCommand([]string{"-review", "idiom", "-book", "book-a", "-language", ""})
-	require.ErrorContains(t, err, "-language is required with -book")
+func TestParseReviewCommandRejectsIdiomFlagsWithoutTheIdiomReview(t *testing.T) {
+	for _, name := range []string{"book", "language", "seed"} {
+		t.Run("-"+name, func(t *testing.T) {
+			_, err := parseReviewCommand([]string{"-" + name, "value"})
+			require.ErrorContains(t, err, "-"+name+" applies only to -review idiom")
+		})
+	}
 }
 
 func TestOpenIdiomSampleSourceRefusesMissingConfiguration(t *testing.T) {
@@ -255,11 +305,20 @@ func TestExecuteIdiomCommandWritesTheSampleThroughAStubbedSource(t *testing.T) {
 		}, func(context.Context, reviewEnvironment, *dictionary.Index) (idiomSampleSource, error) {
 			return source, nil
 		}))
-	require.Contains(t, output.String(), "sample=1")
 	rendered, err := os.ReadFile(path) //nolint:gosec // path is inside t.TempDir().
 	require.NoError(t, err)
 	reportText := string(rendered)
-	require.Contains(t, reportText, "- Sample: 30 confirmed idiom cards requested from Book `book-a` in `it` (seed `seed-1`); 2 Idiom candidates found, 2 sent, 1 confirmed")
-	require.Contains(t, reportText, "- Outcome: `ambiguous`")
-	require.Contains(t, reportText, "Only 1 idiom items were confirmed; the gate requires 30.")
+
+	t.Run("the summary names the sample size", func(t *testing.T) {
+		require.Contains(t, output.String(), "sample=1")
+	})
+	t.Run("the report states the sample counts", func(t *testing.T) {
+		require.Contains(t, reportText, "- Sample: 30 confirmed idiom cards requested from Book `book-a` in `it` (seed `seed-1`); 2 Idiom candidates found, 2 sent, 1 confirmed")
+	})
+	t.Run("the unconfirmed item shows its outcome", func(t *testing.T) {
+		require.Contains(t, reportText, "- Outcome: `ambiguous`")
+	})
+	t.Run("the report states the shortfall", func(t *testing.T) {
+		require.Contains(t, reportText, "Only 1 idiom items were confirmed; the gate requires 30.")
+	})
 }

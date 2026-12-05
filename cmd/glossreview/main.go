@@ -22,6 +22,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/idiom"
+	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/study"
 )
 
@@ -166,6 +167,8 @@ func parseReviewCommand(args []string) (reviewCommandOptions, error) {
 	if flags.NArg() != 0 {
 		return reviewCommandOptions{}, errors.New(usage)
 	}
+	set := make(map[string]bool, 3)
+	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	now, err := reportTime(*dateValue)
 	if err != nil {
 		return reviewCommandOptions{}, err
@@ -173,6 +176,13 @@ func parseReviewCommand(args []string) (reviewCommandOptions, error) {
 	kind := reviewKind(strings.TrimSpace(*kindValue))
 	if kind != reviewKindGloss && kind != reviewKindIdiom {
 		return reviewCommandOptions{}, fmt.Errorf("%s: unknown review %q", usage, *kindValue)
+	}
+	if kind != reviewKindIdiom {
+		for _, name := range []string{"book", "language", "seed"} {
+			if set[name] {
+				return reviewCommandOptions{}, fmt.Errorf("%s: -%s applies only to -review idiom", usage, name)
+			}
+		}
 	}
 	options := reviewCommandOptions{
 		Kind:     kind,
@@ -210,6 +220,10 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 		return err
 	}
 	defer func() { err = errors.Join(err, index.Close()) }()
+	digest, err := index.IdiomDigest(ctx)
+	if err != nil {
+		return fmt.Errorf("glossreview: fingerprint idiom entries: %w", err)
+	}
 	sampleOptions := idiomSampleOptions{
 		Requested: options.BookID != "",
 		BookID:    options.BookID,
@@ -236,6 +250,7 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 		MatcherVersion:         idiom.MatcherVersion,
 		GapBound:               idiom.DefaultGapBound,
 		DictionaryIndexVersion: index.Version(),
+		IdiomIndexVersion:      persistence.IdiomIndexVersion(index.Version(), digest),
 		Sample:                 sample,
 		Idioms: &study.IdiomAvoidance{
 			Index:      index,

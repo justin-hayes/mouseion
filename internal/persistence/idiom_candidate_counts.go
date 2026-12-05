@@ -28,7 +28,7 @@ func IdiomIndexVersion(dictionaryVersion, idiomDigest string) string {
 }
 
 // ListCorpusIdiomCandidateCounts sums each Idiom headword's candidates across
-// the owner's currently analyzed Books in My Books in the language. Only Books
+// the owner's currently analyzed Books in Reading in the language. Only Books
 // whose counts are ready for their current analysis at indexVersion
 // contribute; PendingBooks says how many do not, so a reader can tell a
 // headword with no candidates from one whose Books are still being counted.
@@ -85,7 +85,7 @@ func (s *PostgresStore) ReadIdiomReviewSample(ctx context.Context, fn func(*Post
 
 // ListBookIdiomCandidateHeadwords reads one Book's Idiom candidate headwords
 // from its stored counts, matching its current analysis at the builder and
-// idiom index versions. A Book outside My Books or without a current analysis
+// idiom index versions. A Book outside Reading or without a current analysis
 // reports HasCurrentAnalysis false; a Book whose counts are stale or still
 // being built reports Ready false and no headwords. Call it inside
 // ReadIdiomReviewSample so the readiness and headword reads share one snapshot.

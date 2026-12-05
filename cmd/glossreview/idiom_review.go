@@ -11,6 +11,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
+	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/study"
 )
 
@@ -26,7 +27,11 @@ type idiomReviewOptions struct {
 	MatcherVersion         string
 	GapBound               int
 	DictionaryIndexVersion string
-	Sample                 idiomSampleReport
+	// IdiomIndexVersion is the full index identity the sample reads the Book's
+	// counts at: the matcher version, dictionary index version and idiom
+	// digest (persistence.IdiomIndexVersion).
+	IdiomIndexVersion string
+	Sample            idiomSampleReport
 	// Idioms is the dictionary-backed rule the lemma-card controls read. It is
 	// required: without it the controls cannot be checked.
 	Idioms *study.IdiomAvoidance
@@ -39,22 +44,24 @@ type idiomReviewReport struct {
 	MatcherVersion         string
 	GapBound               int
 	DictionaryIndexVersion string
+	IdiomIndexVersion      string
 	Cases                  []idiomCaseResult
 	Sample                 idiomSampleReport
 	Summary                idiomReviewSummary
 }
 
 type idiomReviewSummary struct {
-	Total             int
-	Confirmed         int
-	LiteralUse        int
-	Ambiguous         int
-	Unresolved        int
-	InvalidResponse   int
-	ProviderError     int
-	LemmaCardControls int
-	ChecksPass        int
-	ChecksFail        int
+	Total              int
+	Confirmed          int
+	LiteralUse         int
+	Ambiguous          int
+	Unresolved         int
+	InvalidResponse    int
+	ProviderError      int
+	LemmaCardControls  int
+	ChecksPass         int
+	ChecksFail         int
+	ChecksInconclusive int
 }
 
 type idiomCaseResult struct {
@@ -103,6 +110,7 @@ func reviewIdiom(ctx context.Context, options idiomReviewOptions) idiomReviewRep
 		MatcherVersion:         options.MatcherVersion,
 		GapBound:               options.GapBound,
 		DictionaryIndexVersion: options.DictionaryIndexVersion,
+		IdiomIndexVersion:      options.IdiomIndexVersion,
 		Cases:                  make([]idiomCaseResult, 0, len(options.Cases.Cases)),
 		Sample:                 options.Sample,
 	}
@@ -135,7 +143,17 @@ func classifyIdiomOutcome(result idiomCaseResult) idiomOutcomeKind {
 		return idiomOutcomeProviderError
 	}
 	if strings.TrimSpace(result.Response.Gloss) != "" {
-		return idiomOutcomeConfirmed
+		// Study's own acceptance decides a confirmation: the Gloss must cite a
+		// dictionary sense and carry the sentence translation (ADR 0137 §1).
+		// An uncited Gloss is not a confirmed card.
+		if study.AcceptsIdiomMeaning(enrichment.ContextualMeaning{
+			Gloss:               result.Response.Gloss,
+			SentenceTranslation: result.Response.SentenceTranslation,
+			CitedSenseIDs:       result.Response.EvidenceIDs,
+		}) {
+			return idiomOutcomeConfirmed
+		}
+		return idiomOutcomeUnresolved
 	}
 	switch result.Response.UnresolvedKind {
 	case enrichment.ContextualGlossUnresolvedLiteralUse:
@@ -214,7 +232,10 @@ func glossExcludesCheck(testCase idiomReviewCase, result idiomCaseResult) automa
 // outside every Idiom candidate over one whose anchor is inside one, so the
 // control passes only when the idiom sentence is a candidate and the lemma-card
 // sentence is not. A tie fails: a sentence no candidate reaches is not evidence
-// that the rule moved the card. It makes no provider call.
+// that the rule moved the card. A control whose idiom sentence carries no
+// candidate for its headword is inconclusive instead, because the current
+// matcher cannot see the Idiom at all (German placeholders, ADR 0158), so the
+// control proves nothing either way. It makes no provider call.
 func lemmaCardControlCheck(ctx context.Context, testCase idiomReviewCase, idioms *study.IdiomAvoidance) automaticCheck {
 	check := automaticCheck{Name: checkNameIdiomLemmaCard, Status: checkFail}
 	if problem := lemmaCardControlProblem(testCase); problem != "" {
@@ -235,6 +256,20 @@ func lemmaCardControlCheck(ctx context.Context, testCase idiomReviewCase, idioms
 	lemmaAnchor, ok := anchorOrdinal(lemmaTokens, testCase.AnchorForm)
 	if !ok {
 		check.Detail = "lemma-card sentence does not carry the anchor form " + codeSpan(testCase.AnchorForm)
+		return check
+	}
+	matched, err := idiomHeadwordCandidate(ctx, idioms, testCase.Language, idiomTokens, testCase.Headword)
+	if err != nil {
+		check.Detail = fmt.Sprintf("Study's idiom matcher failed: %v", err)
+		return check
+	}
+	if !matched {
+		// The control proves nothing when the current matcher does not see the
+		// Idiom in its own sentence (German placeholders, ADR 0158). Report it as
+		// inconclusive rather than a failure so the operator decides.
+		check.Status = checkInconclusive
+		check.Detail = fmt.Sprintf("the current matcher finds no Idiom candidate for %s in the idiom sentence %s, so the control proves nothing either way",
+			codeSpan(testCase.Headword), codeSpan(testCase.IdiomSentence))
 		return check
 	}
 	preferred, err := idioms.PrefersSentence(ctx, testCase.Language, lemmaTokens, lemmaAnchor, idiomTokens, idiomAnchor)
@@ -258,6 +293,23 @@ func lemmaCardControlCheck(ctx context.Context, testCase idiomReviewCase, idioms
 			codeSpan(testCase.IdiomSentence), codeSpan(testCase.LemmaCardSentence))
 	}
 	return check
+}
+
+// idiomHeadwordCandidate reports whether the current matcher finds a candidate
+// for the control's headword in the sentence, so a control the matcher cannot
+// see can be reported as inconclusive rather than failed.
+func idiomHeadwordCandidate(ctx context.Context, idioms *study.IdiomAvoidance, language string, tokens []analyzer.Token, headword string) (bool, error) {
+	candidates, err := idiom.CandidatesInSentence(ctx, idioms.Index, idioms.Parameters, language, tokens)
+	if err != nil {
+		return false, err
+	}
+	headword = strings.TrimSpace(headword)
+	for _, candidate := range candidates {
+		if strings.EqualFold(strings.TrimSpace(candidate.Entry.Headword), headword) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // lemmaControlTokens turns a raw case sentence into analyzed tokens the idiom
@@ -336,6 +388,8 @@ func summarizeIdiom(cases []idiomCaseResult) idiomReviewSummary {
 				summary.ChecksPass++
 			case checkFail:
 				summary.ChecksFail++
+			case checkInconclusive:
+				summary.ChecksInconclusive++
 			case checkNotApplicable:
 			}
 		}

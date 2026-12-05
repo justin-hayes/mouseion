@@ -122,8 +122,10 @@ the deployed model and reasoning setting. The reasoning setting is
 `MOUSEION_LLM_IDIOM_REASONING_EFFORT` when set, otherwise
 `MOUSEION_LLM_REASONING_EFFORT`; set the same value the deployment uses. It
 records the date, model, reasoning setting, prompt contract, matcher version,
-matcher gap bound and the version of the dictionary index named by
-`MOUSEION_DICTIONARY_INDEX`, and writes a dated Markdown report under
+matcher gap bound, the version of the dictionary index named by
+`MOUSEION_DICTIONARY_INDEX`, and the idiom index version the sample reads at
+(the matcher version, that dictionary index version and a digest of the
+index's idiom entries), and writes a dated Markdown report under
 `doc/reviews/`. The command never runs in CI.
 
 It needs no database to run the case set. It does need the dictionary index,
@@ -165,7 +167,7 @@ go run ./cmd/glossreview -review idiom \
 ```
 
 Add `-book <Book-ID>` to draw the 30-card sample from that Book's Idiom
-candidates. The Book must be in My Books, have a current analysis, and have
+candidates. The Book must be in Reading, have a current analysis, and have
 Idiom candidate counts ready at the index version named by
 `MOUSEION_DICTIONARY_INDEX`; otherwise the command stops and says why. `-seed`
 fixes the sample order and defaults to the report date:
@@ -209,8 +211,12 @@ and 18 of the failed v2 re-run (#2389).
   anchor. Because the frozen case set records raw sentences rather than analyzed
   tokens, the command splits each sentence into words with the same surface form
   and lemma; that is enough for the two recorded controls. German matching is
-  not in place yet, so the *Arm* control is vacuous under the current matcher
-  and fails honestly (ADR 0158).
+  not in place yet, so the current matcher finds no candidate for *jemanden auf
+  den Arm nehmen* in its idiom sentence (ADR 0158). A lemma-card control whose
+  idiom sentence carries no candidate for its headword is reported as
+  *inconclusive*, not passed or failed: it proves nothing either way, and the
+  operator's verdict stays blank. A control whose idiom sentence does match
+  keeps its pass or fail.
 
 Every provider case carries language, headword, matched forms, one
 representative sentence, frozen dictionary senses, and its expected outcome. A
@@ -232,12 +238,12 @@ same order regardless of database order. It then confirms each headword through
 the same operation Study uses to prepare an Idiom's material: Study's sentence
 choice, restricted to the Book, and the same provider request, with the
 language's switch treated as on. It stops at 30 confirmed. An item counts as
-confirmed only when Study resolves a Gloss; items returned as `literal_use`,
-`ambiguous`, unresolved, an invalid response or a provider error, and items
-whose usable sentences lie only in the unread part of a Started Book, are
-listed under "Not confirmed" with their reason. Every read runs in one read-only
-transaction that is always rolled back. Nothing is written and no assessment is
-recorded.
+confirmed only when Study accepts the Gloss: it cites a dictionary sense and
+carries the sentence translation. Items returned as `literal_use`, `ambiguous`,
+unresolved, an invalid response or a provider error, and items whose usable
+sentences lie only in the unread part of a Started Book, are listed under "Not
+confirmed" with their reason. Every read runs in one read-only transaction that
+is always rolled back. Nothing is written and no assessment is recorded.
 
 The report quotes each sampled item's representative sentence; commit it under
 the same source-rights review as any other review excerpt.
@@ -263,6 +269,10 @@ sentence, provider outcome, raw Gloss, and automatic checks:
   anchor is inside an Idiom candidate in the idiom sentence and outside every
   candidate in the lemma-card sentence. A tie, where neither sentence is a
   candidate or both are, fails. The failure names the sentence the rule observed.
+  A control whose idiom sentence carries no candidate for its headword, because
+  the current matcher cannot see that Idiom yet, is reported as *inconclusive*
+  with that explanation; it proves nothing either way and leaves the operator's
+  verdict blank.
 
 The sample header names the Book, language and seed and counts the distinct
 Idiom candidates the stored counts held, how many were sent and how many were

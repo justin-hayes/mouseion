@@ -248,7 +248,7 @@ type Querier interface {
 	GetBookCurrentAnalysisForLookups(ctx context.Context, arg GetBookCurrentAnalysisForLookupsParams) (GetBookCurrentAnalysisForLookupsRow, error)
 	GetBookForUpdate(ctx context.Context, arg GetBookForUpdateParams) (string, error)
 	// Whether one Book's Idiom candidate counts are ready for its current analysis
-	// at the builder and idiom index versions. A Book that is not in My Books, has
+	// at the builder and idiom index versions. A Book that is not in Reading, has
 	// no current analysis in the language, or whose counts were built against
 	// another version is not ready, so a review sample must refuse rather than
 	// count on the fly.
@@ -688,7 +688,7 @@ type Querier interface {
 	// every Book whose counts are ready for its current analysis.
 	// Each Idiom headword's candidate count across the owner's currently analyzed
 	// Books in a language, with the number of Books containing it. A Book counts
-	// only while it is in My Books (removing a Book leaves its rows but not the
+	// only while it is in Reading (removing a Book leaves its rows but not the
 	// sum; adding it back restores them) and its readiness row names its current analysis and the builder
 	// version; a Book that was removed has no rows left.
 	ListCorpusIdiomCandidateCounts(ctx context.Context, arg ListCorpusIdiomCandidateCountsParams) ([]ListCorpusIdiomCandidateCountsRow, error)
