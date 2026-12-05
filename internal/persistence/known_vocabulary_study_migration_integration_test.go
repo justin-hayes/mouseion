@@ -69,9 +69,9 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	// test stops at the migration immediately before the drop.
 	moveApplicationMigrationsTo(t, databaseURL, 121)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	alice, err := store.CreateUser(ctx, "backfill-alice", false)
+	alice, err := store.CreateUser(ctx, "backfill-alice")
 	require.NoError(t, err)
-	bob, err := store.CreateUser(ctx, "backfill-bob", false)
+	bob, err := store.CreateUser(ctx, "backfill-bob")
 	require.NoError(t, err)
 
 	// Alice's Corpus: one analysed German Book whose Browse counts evidence

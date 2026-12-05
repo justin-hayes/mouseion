@@ -38,7 +38,7 @@ func TestPutSourceMaterialWithExtractedUnitsResolvesContentIdentity(t *testing.T
 	ctx := context.Background()
 	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
-	owner, err := store.CreateUser(ctx, "epub-unit-identity", false)
+	owner, err := store.CreateUser(ctx, "epub-unit-identity")
 	require.NoError(t, err)
 
 	t.Run("rejects units that do not match the full text", func(t *testing.T) {
@@ -73,7 +73,7 @@ func TestPutSourceMaterialWithExtractedUnitsPropagatesPersistenceFailures(t *tes
 		t.Helper()
 		url, _ := testutil.Postgres(t, ctx, Migrate)
 		store := openIntegrationStore(t, ctx, url)
-		owner, err := store.CreateUser(ctx, "epub-unit-put-failure", false)
+		owner, err := store.CreateUser(ctx, "epub-unit-put-failure")
 		require.NoError(t, err)
 		_, err = store.Pool().Exec(ctx, statement)
 		require.NoError(t, err)
@@ -106,7 +106,7 @@ func TestGetExtractedUnitSnapshotRejectsCorruptPersistedUnits(t *testing.T) {
 	ctx := context.Background()
 	url, admin := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
-	owner, err := store.CreateUser(ctx, "epub-unit-corrupt", false)
+	owner, err := store.CreateUser(ctx, "epub-unit-corrupt")
 	require.NoError(t, err)
 
 	tests := []struct {
@@ -143,7 +143,7 @@ func TestGetExtractedUnitSnapshotPropagatesPersistenceFailures(t *testing.T) {
 		t.Helper()
 		url, _ := testutil.Postgres(t, ctx, Migrate)
 		store := openIntegrationStore(t, ctx, url)
-		owner, err := store.CreateUser(ctx, "epub-unit-get-failure", false)
+		owner, err := store.CreateUser(ctx, "epub-unit-get-failure")
 		require.NoError(t, err)
 		source := putExtractedUnitsSource(t, ctx, store, owner.ID, "get-failure")
 		_, err = store.Pool().Exec(ctx, statement)

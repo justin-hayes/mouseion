@@ -19,9 +19,9 @@ func TestConcordanceOccurrencesAreCurrentOwnerScopedAndDeterministic(t *testing.
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 
-	alice, err := store.CreateUser(ctx, "concordance-alice", false)
+	alice, err := store.CreateUser(ctx, "concordance-alice")
 	require.NoError(t, err)
-	bob, err := store.CreateUser(ctx, "concordance-bob", false)
+	bob, err := store.CreateUser(ctx, "concordance-bob")
 	require.NoError(t, err)
 
 	bookA, sourceA := createConcordanceBook(t, ctx, store, alice.ID, "Book A", "a", []domain.ExtractedUnit{
@@ -133,7 +133,7 @@ func TestGetVocabularySentenceStudyReadsStoredMorphology(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "sentence-study-morphology", false)
+	owner, err := store.CreateUser(ctx, "sentence-study-morphology")
 	require.NoError(t, err)
 
 	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Morphology Book", "study-morphology", []domain.ExtractedUnit{
@@ -195,7 +195,7 @@ func TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "sentence-study-decisions", false)
+	owner, err := store.CreateUser(ctx, "sentence-study-decisions")
 	require.NoError(t, err)
 
 	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Decisions Book", "study-decisions", []domain.ExtractedUnit{
@@ -259,7 +259,7 @@ func TestGetVocabularySentenceStudyResolvesUniquenessBeforeSentenceFiltering(t *
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "sentence-study-filtered-sibling", false)
+	owner, err := store.CreateUser(ctx, "sentence-study-filtered-sibling")
 	require.NoError(t, err)
 
 	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Filtered Sibling Book", "study-filtered-sibling", []domain.ExtractedUnit{
@@ -294,7 +294,7 @@ func TestGetVocabularySentenceStudyIsolatesDecisionsBySourceAndAnalysis(t *testi
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "sentence-study-isolation", false)
+	owner, err := store.CreateUser(ctx, "sentence-study-isolation")
 	require.NoError(t, err)
 
 	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Isolation Book", "study-isolation", []domain.ExtractedUnit{
@@ -372,9 +372,9 @@ func TestVocabularyBrowseUsesCurrentOwnerScopedEvidence(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	alice, err := store.CreateUser(ctx, "browse-alice", false)
+	alice, err := store.CreateUser(ctx, "browse-alice")
 	require.NoError(t, err)
-	bob, err := store.CreateUser(ctx, "browse-bob", false)
+	bob, err := store.CreateUser(ctx, "browse-bob")
 	require.NoError(t, err)
 	var aliceBook string
 	var aliceOtherBook string
@@ -531,7 +531,7 @@ func TestCurrentReadingBrowseRanksLocalFrequencyThenAcrossBookTotal(t *testing.T
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "browse-rank-owner", false)
+	owner, err := store.CreateUser(ctx, "browse-rank-owner")
 	require.NoError(t, err)
 	createAnalyzed := func(title, key, text string, tokens []concordanceToken) domain.Book {
 		book, source := createConcordanceBook(t, ctx, store, owner.ID, title, key, []domain.ExtractedUnit{
@@ -583,7 +583,7 @@ func TestListCorpusSentencesReturnsBatchedTokenDependencyData(t *testing.T) {
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 
-	owner, err := store.CreateUser(ctx, "cardexport-sentence-owner", false)
+	owner, err := store.CreateUser(ctx, "cardexport-sentence-owner")
 	require.NoError(t, err)
 	_, source := createConcordanceBook(t, ctx, store, owner.ID, "Export Book", "cardexport-sentence", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Das Haus steht.", 0, 15),
@@ -632,7 +632,7 @@ func TestListCorpusSentencesCarriesMultiwordTokens(t *testing.T) {
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 
-	owner, err := store.CreateUser(ctx, "cardexport-multiword-owner", false)
+	owner, err := store.CreateUser(ctx, "cardexport-multiword-owner")
 	require.NoError(t, err)
 	_, source := createConcordanceBook(t, ctx, store, owner.ID, "Export Book", "cardexport-multiword", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Er geht zum Haus. Das Haus steht.", 0, 33),
@@ -666,7 +666,7 @@ func TestListCorpusSentencesCarriesNamedEntities(t *testing.T) {
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 
-	owner, err := store.CreateUser(ctx, "cardexport-entity-owner", false)
+	owner, err := store.CreateUser(ctx, "cardexport-entity-owner")
 	require.NoError(t, err)
 	_, source := createConcordanceBook(t, ctx, store, owner.ID, "Export Book", "cardexport-entity", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Rosa besucht den Palazzo. Das Haus steht.", 0, 41),
@@ -822,7 +822,7 @@ func TestGetVocabularySentenceStudyReadsUnprintedSyntax(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "sentence-study-unprinted", false)
+	owner, err := store.CreateUser(ctx, "sentence-study-unprinted")
 	require.NoError(t, err)
 
 	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Unprinted Book", "study-unprinted", []domain.ExtractedUnit{
@@ -878,7 +878,7 @@ func TestConcordanceAndSentenceStudyCarryTheSentenceCitations(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "concordance-citations", false)
+	owner, err := store.CreateUser(ctx, "concordance-citations")
 	require.NoError(t, err)
 
 	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Cited Book", "cited", []domain.ExtractedUnit{

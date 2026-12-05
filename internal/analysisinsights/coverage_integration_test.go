@@ -21,9 +21,9 @@ func TestCoverageEndToEndOwnerIsolationAndLegacyReanalysis(t *testing.T) {
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis insights store", store.Close)
 
-	alice, err := store.CreateUser(ctx, "insights-alice", false)
+	alice, err := store.CreateUser(ctx, "insights-alice")
 	require.NoError(t, err)
-	bob, err := store.CreateUser(ctx, "insights-bob", false)
+	bob, err := store.CreateUser(ctx, "insights-bob")
 	require.NoError(t, err)
 	artifact := domain.NormalizedArtifact{ContentHash: "sha256:insights-e2e", Language: "de", SchemaVersion: "1", NormalizationProfile: "test", NormalizationVersion: "1", AnalyzerName: "test", AnalyzerVersion: "1"}
 	err = store.PutArtifact(ctx, artifact, []domain.SharedLemma{

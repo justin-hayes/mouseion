@@ -47,7 +47,7 @@ func readyGerman() staticCapabilities {
 func createAccount(t *testing.T, ctx context.Context, store *persistence.PostgresStore, username, password string) domain.User {
 	t.Helper()
 	hash := testutil.PasswordHash(password)
-	u, err := store.CreateUserWithPassword(ctx, username, hash, false)
+	u, err := store.CreateUserWithPassword(ctx, username, hash)
 	require.NoError(t, err)
 	return u
 }

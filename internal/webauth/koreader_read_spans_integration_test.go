@@ -40,7 +40,7 @@ func newReadSpansSetup(t *testing.T) *readSpansSetup {
 	testutil.Cleanup(t, "store", store.Close)
 
 	hash := testutil.PasswordHash("read-spans-password")
-	user, err := store.CreateUserWithPassword(ctx, "read-spans-alice", hash, false)
+	user, err := store.CreateUserWithPassword(ctx, "read-spans-alice", hash)
 	require.NoError(t, err)
 	const key = "read-spans-device-key"
 	device, err := store.CreateDevice(ctx, user.ID, "Palma", "palma-read-spans", auth.DeviceKeyHash(key))

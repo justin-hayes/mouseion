@@ -28,7 +28,7 @@ func newCoverStoreFixture(t *testing.T, ownerName string) *coverStoreFixture {
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, ownerName, false)
+	owner, err := store.CreateUser(ctx, ownerName)
 	require.NoError(t, err)
 	return &coverStoreFixture{t: t, ctx: ctx, store: store, owner: owner.ID}
 }
@@ -79,7 +79,7 @@ func TestBookCoverEndpointReadRequiresActiveMembershipAndOwner(t *testing.T) {
 	resource, err := f.store.GetActiveBookCoverResource(f.ctx, f.owner, bookID)
 	require.NoError(t, err)
 	assert.Equal(t, "image", string(resource.Bytes))
-	other, err := f.store.CreateUser(f.ctx, "other-cover-owner", false)
+	other, err := f.store.CreateUser(f.ctx, "other-cover-owner")
 	require.NoError(t, err)
 	_, err = f.store.GetActiveBookCoverResource(f.ctx, other.ID, bookID)
 	require.ErrorIs(t, err, ErrNotFound)

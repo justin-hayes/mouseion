@@ -87,7 +87,7 @@ func TestVocabularyBrowseRendersCrossBookOrderFromEvidenceProjection(t *testing.
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
-	owner, err := store.CreateUser(ctx, "browse-render-rank", false)
+	owner, err := store.CreateUser(ctx, "browse-render-rank")
 	require.NoError(t, err)
 	current, currentSource, currentCorpus := seedMigrationAnalyzedBook(t, ctx, store, owner.ID, "render-current", "Current", []domain.LemmaOccurrence{
 		{Language: "de", CanonicalLemma: "alpha", UPOS: "NOUN", OccurrenceCount: 1},

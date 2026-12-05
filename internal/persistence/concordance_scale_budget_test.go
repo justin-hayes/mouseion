@@ -34,7 +34,7 @@ func TestConcordanceLookupStaysInteractiveOnALargeLibrary(t *testing.T) {
 	}
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "concordance-scale", false)
+	owner, err := store.CreateUser(ctx, "concordance-scale")
 	require.NoError(t, err)
 	library := documentationScaleLibrary
 	books := seedScaleLibrary(t, ctx, store, owner.ID, library)

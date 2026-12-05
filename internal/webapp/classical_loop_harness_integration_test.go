@@ -324,7 +324,7 @@ func seedLoopPreUpgradeAnabasis(t *testing.T, ctx context.Context, store *persis
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "ancientgreek", "testdata", "oga-src-book1.conllu"))
 	require.NoError(t, err)
-	owner, err := store.CreateUser(ctx, "classical-loop-anabasis", false)
+	owner, err := store.CreateUser(ctx, "classical-loop-anabasis")
 	require.NoError(t, err)
 	readingDefinition := domain.ReadingUnitDefinition{
 		Key: definition.Key, Language: definition.Language, WorkTitle: definition.WorkTitle,

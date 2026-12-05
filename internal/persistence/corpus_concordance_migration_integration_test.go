@@ -16,7 +16,7 @@ func TestCorpusConcordanceSchemaPersistsZeroTokenSentencesAndTokens(t *testing.T
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 
-	owner, err := store.CreateUser(ctx, "concordance-owner", false)
+	owner, err := store.CreateUser(ctx, "concordance-owner")
 	require.NoError(t, err)
 	units := domain.ExtractedUnits{
 		SchemaVersion: domain.ExtractedUnitsSchemaVersionV1,

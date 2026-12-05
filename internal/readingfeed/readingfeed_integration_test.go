@@ -92,7 +92,7 @@ func newFixture(t *testing.T) *fixture {
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
-	owner, err := store.CreateUser(ctx, "feed-alice", false)
+	owner, err := store.CreateUser(ctx, "feed-alice")
 	require.NoError(t, err)
 	devices := auth.NewDeviceService(store)
 	device, err := devices.IssueDevice(ctx, owner.ID, "Palma")
@@ -253,7 +253,7 @@ func TestRootServesAtBothPathsAsOneAcquisitionFeed(t *testing.T) {
 func TestRootListsEveryBookInReadingWithACurrentFileAcrossLanguages(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	other, err := f.store.CreateUser(f.ctx, "feed-carol", false)
+	other, err := f.store.CreateUser(f.ctx, "feed-carol")
 	require.NoError(t, err)
 	f.seed(f.owner, bookSpec{title: "To Read DE", language: "de", file: "current"})
 	started, _ := f.seed(f.owner, bookSpec{title: "Started DE", language: "de", file: "current"})
@@ -382,7 +382,7 @@ func TestRootEntryDescribesTheBookAndItsFile(t *testing.T) {
 func TestOnlyReadingBooksWithACurrentFileAreListedAndServed(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	other, err := f.store.CreateUser(f.ctx, "feed-bob", false)
+	other, err := f.store.CreateUser(f.ctx, "feed-bob")
 	require.NoError(t, err)
 	listed := map[string]string{}
 	listed["to read"], _ = f.seed(f.owner, bookSpec{title: "To Read", language: "de", file: "both"})

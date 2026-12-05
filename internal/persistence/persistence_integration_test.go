@@ -45,9 +45,9 @@ func TestPostgresOwnershipAndSharedArtifactBoundaries(t *testing.T) {
 	url := integrationDatabase(t, ctx)
 	store := openIntegrationStore(t, ctx, url)
 
-	alice, err := store.CreateUser(ctx, "alice", false)
+	alice, err := store.CreateUser(ctx, "alice")
 	require.NoError(t, err)
-	bob, err := store.CreateUser(ctx, "bob", false)
+	bob, err := store.CreateUser(ctx, "bob")
 	require.NoError(t, err)
 	_, err = store.PutSupportedLanguage(ctx, "de", "German")
 	require.NoError(t, err)

@@ -45,7 +45,7 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 	}
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "reading-signals-work", false)
+	owner, err := store.CreateUser(ctx, "reading-signals-work")
 	require.NoError(t, err)
 	books := seedReadingSignalsScale(t, ctx, store, owner.ID)
 

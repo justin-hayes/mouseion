@@ -23,7 +23,7 @@ func TestStudyMaterialCurrentSentencesResolveASharedSpanToItsFirstToken(t *testi
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-shared-span", false)
+	owner, err := store.CreateUser(ctx, "study-shared-span")
 	require.NoError(t, err)
 	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Shared span", "study-shared-span", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "zum Haus steht.", 0, 15),
@@ -59,7 +59,7 @@ func TestStudyMaterialRefreshShapeIsEnforcedByTheDatabase(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-refresh-constraint", false)
+	owner, err := store.CreateUser(ctx, "study-refresh-constraint")
 	require.NoError(t, err)
 	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Refresh", "study-refresh", []domain.ExtractedUnit{
 		concordanceUnit(0, "chapter", "Das Haus steht.", 0, 15),

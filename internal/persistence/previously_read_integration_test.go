@@ -19,7 +19,7 @@ func TestPreviouslyReadImportConvergesUnderConcurrentRetries(t *testing.T) {
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
 
-	owner, err := store.CreateUser(ctx, "previously-read-concurrent", false)
+	owner, err := store.CreateUser(ctx, "previously-read-concurrent")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Imported history", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,

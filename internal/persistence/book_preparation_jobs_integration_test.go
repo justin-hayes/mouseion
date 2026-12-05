@@ -95,7 +95,7 @@ func TestListBookPreparationJobsReturnsEveryKindInOneShapeNewestFirst(t *testing
 	})
 
 	t.Run("another owner sees no rows", func(t *testing.T) {
-		other, err := f.store.CreateUser(ctx, "preparation-list-other-owner", false)
+		other, err := f.store.CreateUser(ctx, "preparation-list-other-owner")
 		require.NoError(t, err)
 		otherJobs, err := f.store.ListBookPreparationJobs(ctx, other.ID)
 		require.NoError(t, err)
@@ -754,7 +754,7 @@ func TestBooksInPreparationListsDistinctBooksWithLiveJobs(t *testing.T) {
 	})
 
 	t.Run("another owner counts none of them", func(t *testing.T) {
-		other, err := f.store.CreateUser(ctx, "preparation-count-other-owner", false)
+		other, err := f.store.CreateUser(ctx, "preparation-count-other-owner")
 		require.NoError(t, err)
 		ids, err := f.store.BooksInPreparation(ctx, other.ID)
 		require.NoError(t, err)

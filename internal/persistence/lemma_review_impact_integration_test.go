@@ -113,7 +113,7 @@ func TestLemmaReviewImpactPreviewsEligibility(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
 			store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-			owner, err := store.CreateUser(ctx, fmt.Sprintf("review-impact-%d", index), false)
+			owner, err := store.CreateUser(ctx, fmt.Sprintf("review-impact-%d", index))
 			require.NoError(t, err)
 			for i, words := range tt.otherBooks {
 				reviewImpactBook(t, ctx, store, owner.ID, fmt.Sprintf("other%d", i), words)
@@ -147,7 +147,7 @@ func TestReadLemmaReviewProposalWithholdsUntilProjectionsAreReady(t *testing.T) 
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "review-impact-pending", false)
+	owner, err := store.CreateUser(ctx, "review-impact-pending")
 	require.NoError(t, err)
 	book := reviewImpactBook(t, ctx, store, owner.ID, "pending", []string{"Haus", "Heim"})
 	occurrences, err := store.ListLemmaReviewOccurrences(ctx, owner.ID, book.ID, "Heim")
@@ -210,7 +210,7 @@ func TestLemmaReviewFingerprintRejectsEveryChangeThePreviewDependedOn(t *testing
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
 			store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-			owner, err := store.CreateUser(ctx, fmt.Sprintf("review-fingerprint-%d", index), false)
+			owner, err := store.CreateUser(ctx, fmt.Sprintf("review-fingerprint-%d", index))
 			require.NoError(t, err)
 			var other domain.Book
 			if tt.other != nil {

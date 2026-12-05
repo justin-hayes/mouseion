@@ -21,7 +21,7 @@ func TestConcordanceAndSentenceStudyApplySpeakerLabelRestriction(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "speaker-label-study", false)
+	owner, err := store.CreateUser(ctx, "speaker-label-study")
 	require.NoError(t, err)
 
 	const text = "Valentin fällt, das Buch liegt hier. Das Buch liegt hier."
@@ -106,7 +106,7 @@ func TestSentenceStudyAttributionShowsOnlyTheSpeakerName(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "sentence-attribution", false)
+	owner, err := store.CreateUser(ctx, "sentence-attribution")
 	require.NoError(t, err)
 
 	const text = "Mephistopheles für sich. Das Buch liegt hier."
@@ -153,7 +153,7 @@ func TestReadByYouKeepsOnlyOccurrencesWithAnEffectiveIdentity(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "read-by-you-identity", false)
+	owner, err := store.CreateUser(ctx, "read-by-you-identity")
 	require.NoError(t, err)
 
 	const (
@@ -229,7 +229,7 @@ func TestStructureLoadersReportMissingSnapshotAndRun(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "structure-loader-missing", false)
+	owner, err := store.CreateUser(ctx, "structure-loader-missing")
 	require.NoError(t, err)
 	source := putStructureSource(t, ctx, store, owner.ID, "loader-missing")
 	const missing = "00000000-0000-0000-0000-000000000000"

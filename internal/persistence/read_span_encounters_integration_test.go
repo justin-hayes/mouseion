@@ -21,7 +21,7 @@ func TestEncountersCountTheTextAfterAnUnplacedSpanAgain(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "encounter-unplaced-reset", false)
+	owner, err := store.CreateUser(ctx, "encounter-unplaced-reset")
 	require.NoError(t, err)
 
 	const (

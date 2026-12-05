@@ -38,7 +38,7 @@ func newBrowseRebuildQueue(t *testing.T, name string) browseRebuildQueue {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
-	owner, err := store.CreateUser(ctx, name, false)
+	owner, err := store.CreateUser(ctx, name)
 	require.NoError(t, err)
 	book, _ := makeCurrentAnalyzedBook(t, ctx, store, owner.ID)
 	runID, _ := addCountableTagToken(t, ctx, pool, owner.ID, book.ID)

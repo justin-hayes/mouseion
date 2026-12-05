@@ -51,7 +51,7 @@ func TestReconcileManifestReplacesPerBookDefinitionsWithAWholeWorkUnit(t *testin
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "whole-work-owner", false)
+	owner, err := store.CreateUser(ctx, "whole-work-owner")
 	require.NoError(t, err)
 
 	// A learner registered a per-book Book before the whole-work release.

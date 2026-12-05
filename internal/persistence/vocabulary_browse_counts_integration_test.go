@@ -17,7 +17,7 @@ func TestVocabularyBrowseCountProjectionIsReadyForNonemptyAndEmptyBooks(t *testi
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "browse-count-owner", false)
+	owner, err := store.CreateUser(ctx, "browse-count-owner")
 	require.NoError(t, err)
 
 	for _, fixture := range []struct {
@@ -80,7 +80,7 @@ func TestVocabularyBrowseCountProjectionIsReadyForNonemptyAndEmptyBooks(t *testi
 				assert.Equal(t, fixture.wantCount, occurrences)
 				assert.Equal(t, fixture.wantCount, page.Rows[0].OccurrenceCount)
 
-				otherOwner, userErr := store.CreateUser(ctx, "browse-count-other-owner", false)
+				otherOwner, userErr := store.CreateUser(ctx, "browse-count-other-owner")
 				require.NoError(t, userErr)
 				otherBook, otherSource := createConcordanceBook(t, ctx, store, otherOwner.ID, "Other owner", "browse-count-other-owner", []domain.ExtractedUnit{
 					concordanceUnit(0, "browse-count-other-owner", "Haus", 0, 4),
@@ -112,7 +112,7 @@ func TestVocabularyBrowseCountsTrackReadyOccurrenceDecisionsAtomically(t *testin
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "browse-decision-count-owner", false)
+	owner, err := store.CreateUser(ctx, "browse-decision-count-owner")
 	require.NoError(t, err)
 	units := []domain.ExtractedUnit{concordanceUnit(0, "browse-decision-count", "Haus Haus Haus Baum Baum", 0, 24)}
 	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse decision counts", "browse-decision-count", units)
@@ -211,7 +211,7 @@ func TestVocabularyBrowseCountDecisionDeltaMatchesTheFullRebuildAroundANamedEnti
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "browse-entity-delta-owner", false)
+	owner, err := store.CreateUser(ctx, "browse-entity-delta-owner")
 	require.NoError(t, err)
 	const text = "Rosa sah das Haus."
 	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse entity delta", "browse-entity-delta", []domain.ExtractedUnit{
@@ -323,7 +323,7 @@ func TestVocabularyBrowseCountsMatchSelectionProjection(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "browse-parity-owner", false)
+	owner, err := store.CreateUser(ctx, "browse-parity-owner")
 	require.NoError(t, err)
 	text := "Haus Haus Haus Ärger Ärger fängt an 123 Baum Baum Baum"
 	const textLength = 54 // runes in text
@@ -420,7 +420,7 @@ func TestVocabularyBrowseBuilderVersionBumpMakesOldProjectionsUpdatingUntilRebui
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "browse-version-owner", false)
+	owner, err := store.CreateUser(ctx, "browse-version-owner")
 	require.NoError(t, err)
 	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Browse version", "browse-version",
 		[]domain.ExtractedUnit{concordanceUnit(0, "browse-version", "Haus", 0, 4)})
@@ -457,7 +457,7 @@ func TestVocabularyBrowseReportsAFailedQuery(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "browse-failed-query-owner", false)
+	owner, err := store.CreateUser(ctx, "browse-failed-query-owner")
 	require.NoError(t, err)
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()

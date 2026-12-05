@@ -20,7 +20,7 @@ func TestStudyCorrectionCheckDecidesAsTheFullListingDoes(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-correction-equivalence", false)
+	owner, err := store.CreateUser(ctx, "study-correction-equivalence")
 	require.NoError(t, err)
 	library := scaleLibrary{books: 3, units: 2, sentencesPerUnit: 100}
 	books := seedScaleLibrary(t, ctx, store, owner.ID, library)

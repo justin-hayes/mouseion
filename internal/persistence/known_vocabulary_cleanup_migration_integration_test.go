@@ -25,7 +25,7 @@ func TestKnownVocabularyCleanupDeletesOnlyImportsAndDiscardsPendingJobs(t *testi
 
 	// Seed at version 33 so migration 34 runs as a real successor migration.
 	moveApplicationMigrationsTo(t, databaseURL, 33)
-	owner, err := store.CreateUser(ctx, "known-cleanup-owner", false)
+	owner, err := store.CreateUser(ctx, "known-cleanup-owner")
 	require.NoError(t, err)
 
 	// A finished Reading contributes one completion-provenance row, which must

@@ -17,7 +17,7 @@ func TestStudyDiscardTableKeepsItsIdentityRulesAndLeavesWithItsOwner(t *testing.
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-discard-table", false)
+	owner, err := store.CreateUser(ctx, "study-discard-table")
 	require.NoError(t, err)
 	exec := func(sql string, args ...any) error {
 		_, err := store.Pool().Exec(ctx, sql, args...)

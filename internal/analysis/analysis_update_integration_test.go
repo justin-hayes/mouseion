@@ -120,7 +120,7 @@ func newAnalysisUpdateHarness(t *testing.T, ctx context.Context, name string) an
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
-	owner, err := store.CreateUser(ctx, name, false)
+	owner, err := store.CreateUser(ctx, name)
 	require.NoError(t, err)
 	pipeline := &pipelineFixture{reported: "1", produced: "1"}
 	client, err := NewClient(pool, &analyzertest.Fake{AnalyzeFunc: pipeline.analyze}, pipeline)

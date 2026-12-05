@@ -44,7 +44,7 @@ func newShutdownFixture(t *testing.T, name string) shutdownFixture {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
-	owner, err := store.CreateUser(ctx, name+"-alice", false)
+	owner, err := store.CreateUser(ctx, name+"-alice")
 	require.NoError(t, err)
 	source, err := putAnalysisSource(ctx, store, owner.ID, name+"-source", name, "Hallo Berlin.", "sha256:"+name)
 	require.NoError(t, err)

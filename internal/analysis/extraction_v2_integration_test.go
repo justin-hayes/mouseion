@@ -34,7 +34,7 @@ func TestSnapshotAnalysisSendsV2UnitTextUnchanged(t *testing.T) {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
-	owner, err := store.CreateUser(ctx, "v2-analysis-text", false)
+	owner, err := store.CreateUser(ctx, "v2-analysis-text")
 	require.NoError(t, err)
 
 	data := testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt"))

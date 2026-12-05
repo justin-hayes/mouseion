@@ -33,9 +33,9 @@ func TestReadingHistoryBackfillPreservesOwnerLanguageAndKnownState(t *testing.T)
 	// disposition backfill is a later successor and must not run before the
 	// legacy state is seeded.
 	moveApplicationMigrationsTo(t, databaseURL, 3)
-	owner, err := store.CreateUser(ctx, "history-migration-owner", false)
+	owner, err := store.CreateUser(ctx, "history-migration-owner")
 	require.NoError(t, err)
-	otherOwner, err := store.CreateUser(ctx, "history-migration-other", false)
+	otherOwner, err := store.CreateUser(ctx, "history-migration-other")
 	require.NoError(t, err)
 	finishedBook := insertLegacyBook(t, ctx, store, owner.ID, "Migrated finished book", "de")
 	activeBook := insertLegacyBook(t, ctx, store, owner.ID, "Unfinished Italian book", "it")

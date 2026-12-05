@@ -6,15 +6,15 @@
 SELECT EXISTS(SELECT 1 FROM users);
 
 -- name: CreateUser :one
-INSERT INTO users(username, is_admin) VALUES ($1, $2)
+INSERT INTO users(username) VALUES ($1)
 RETURNING id::text, username, created_at;
 
 -- name: CreateUserWithPassword :one
-INSERT INTO users(username, password_hash, is_admin) VALUES ($1, $2, $3)
+INSERT INTO users(username, password_hash) VALUES ($1, $2)
 RETURNING id::text, username, created_at;
 
 -- name: CreateFirstUserAndSession :one
-INSERT INTO users(username, password_hash, is_admin) VALUES ($1, $2, false)
+INSERT INTO users(username, password_hash) VALUES ($1, $2)
 RETURNING id::text, username, created_at;
 
 -- name: InsertSession :exec

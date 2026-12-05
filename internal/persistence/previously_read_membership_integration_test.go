@@ -22,7 +22,7 @@ func TestRestoreReadBookMembership(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "restore-read-membership", false)
+	owner, err := store.CreateUser(ctx, "restore-read-membership")
 	require.NoError(t, err)
 	newBook := func(title string) string {
 		t.Helper()

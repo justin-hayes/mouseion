@@ -27,7 +27,7 @@ func TestAnalysisPersistsNamedEntitiesWithoutAddingVocabulary(t *testing.T) {
 	store, err := persistence.Open(ctx, url)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
-	owner, err := store.CreateUser(ctx, "entity-alice", false)
+	owner, err := store.CreateUser(ctx, "entity-alice")
 	require.NoError(t, err)
 	const text = "Rosa besucht den Palazzo Madama."
 	source, err := putAnalysisSource(ctx, store, owner.ID, "entity-source", "Rosa", text, "sha256:entity")

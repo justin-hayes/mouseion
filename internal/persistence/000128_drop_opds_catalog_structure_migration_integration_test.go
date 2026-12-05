@@ -28,7 +28,7 @@ func TestDropOPDSCatalogStructureKeepsLearnerData(t *testing.T) {
 		return migrateApplicationBefore(url, dropOPDSCatalogStructureMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
-	owner, err := store.CreateUser(ctx, "drop-opds-structure-owner", false)
+	owner, err := store.CreateUser(ctx, "drop-opds-structure-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Kept", Author: "Author",
@@ -117,7 +117,7 @@ func TestDropOPDSCatalogStructureRefusesSurvivingRows(t *testing.T) {
 			return migrateApplicationBefore(url, dropOPDSCatalogStructureMigration)
 		})
 		store := openIntegrationStore(t, ctx, databaseURL)
-		owner, err := store.CreateUser(ctx, "drop-opds-structure-guard-owner", false)
+		owner, err := store.CreateUser(ctx, "drop-opds-structure-guard-owner")
 		require.NoError(t, err)
 		connection := insertTestConnection(t, ctx, pool, owner.ID, "Catalog")
 		seed(pool, owner.ID, connection)
