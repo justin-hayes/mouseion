@@ -132,6 +132,28 @@ func studyReadingBooks(projection domain.ReadingProjection, language string) (st
 	return started, current
 }
 
+// StudyCurrentAnalyses reads the current analysis of every Book in the language
+// that can supply a Study sentence, so a waiting item is tried again when the
+// analysed Books change (spec #3261, issue #3314). Only an active member of
+// Reading contributes, and its Browse counts must be ready: a newly published
+// analysis becomes evidence exactly when its counts are built, which is when
+// planning is queued for it.
+func (s *PostgresStore) StudyCurrentAnalyses(ctx context.Context, owner, language string) ([]domain.StudyAnalysisRef, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	if language == "" {
+		return nil, nil
+	}
+	rows, err := s.queries().ListStudyCurrentAnalyses(ctx, sqlcgen.ListStudyCurrentAnalysesParams{Owner: owner, Language: language})
+	if err != nil {
+		return nil, fmt.Errorf("read the language's current analyses: %w", err)
+	}
+	analyses := make([]domain.StudyAnalysisRef, 0, len(rows))
+	for _, row := range rows {
+		analyses = append(analyses, domain.StudyAnalysisRef{BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID})
+	}
+	return analyses, nil
+}
+
 // StudyUnreadParts reads every Started Book's unread-part start in the
 // language, with no horizon: the part after the Book's Reading position, which
 // Study material must not quote (spec #3261). A Started Book with no placed

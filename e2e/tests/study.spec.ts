@@ -65,6 +65,7 @@ test.describe('Study', () => {
     await expect(page.locator('#study-gloss')).toBeVisible();
     await expect(page.locator('#study-translation')).toBeVisible();
     await expect(page.locator('#study-headword')).toBeVisible();
+    await expect(page.locator('[data-study-context-source]')).toHaveText('From Der lange Weg nach Hause');
     await expect(page.getByRole('button', { name: 'Again' })).toBeVisible();
     await noOverflow();
     await page.getByRole('button', { name: 'Got it' }).click();

@@ -192,7 +192,7 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	introduction := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.NotContains(t, introduction, first.Sentence, "with none ready no seeded context is shown")
 	assert.NotContains(t, introduction, second.Sentence, "with none ready no seeded context is shown")
-	assert.NotContains(t, introduction, "data-study-context-source", "an introducing card has no From line")
+	assert.Contains(t, introduction, "From <em lang=\"de\">Study reading</em>", "the introducing sentence names the Book it comes from")
 
 	// The log records the kind and the context for the new reviews; the
 	// relearning repeat records the introducing sentence.
@@ -590,7 +590,7 @@ func TestStudyLearningReviewKeepsTheIntroducingSentence(t *testing.T) {
 	assert.Nil(t, card.Context, "a learning review keeps the introducing sentence")
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.NotContains(t, page, context.Sentence, "a learning review keeps the introducing sentence")
-	assert.NotContains(t, page, "data-study-context-source")
+	assert.Contains(t, page, "From <em lang=\"de\">Study reading</em>", "the introducing sentence names the Book it comes from")
 }
 
 // newReviewContextHarness is a German harness that prepares Review contexts.

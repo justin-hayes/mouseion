@@ -49,15 +49,21 @@ func activityGet(t *testing.T, h http.Handler, cookies []*http.Cookie, target st
 	return response
 }
 
-// fixtureActivity is the Activity view of the fixture learner at now.
+// activityTestNow is the fixed moment the Activity tests word their fixture
+// moments at: midday Berlin time, far enough from midnight that every fixture
+// event placed a few hours before it stays on its intended calendar day.
+var activityTestNow = time.Date(2026, time.December, 3, 11, 0, 0, 0, time.UTC) // 12:00 in Berlin
+
+// fixtureActivity is the Activity view of the fixture learner at
+// activityTestNow, with the fixture store stamped from the same reference.
 func fixtureActivity(t *testing.T, all bool) (activityView, time.Time) {
 	t.Helper()
-	store := fixtures.NewStore()
+	now := activityTestNow
+	store := fixtures.NewStoreAt(now)
 	books, err := store.ListMyBooksWithEvidence(t.Context(), fixtures.OwnerID)
 	require.NoError(t, err)
 	jobs, err := store.ListBookPreparationJobs(t.Context(), fixtures.OwnerID)
 	require.NoError(t, err)
-	now := time.Now()
 	return newActivityView(books, jobs, now, all), now
 }
 
@@ -83,7 +89,7 @@ func activityEntry(t *testing.T, books []activityBook, key string) activityBook 
 func TestNewActivityViewSortsEveryBookIntoOneSection(t *testing.T) {
 	t.Parallel()
 	view, now := fixtureActivity(t, false)
-	store := fixtures.NewStore()
+	store := fixtures.NewStoreAt(now)
 	books, err := store.ListMyBooksWithEvidence(t.Context(), fixtures.OwnerID)
 	require.NoError(t, err)
 
@@ -228,8 +234,23 @@ func TestActivityLinesNameTheBooksMomentsInLocalTime(t *testing.T) {
 	added.Book.CreatedAt = now
 	running.Book = &added
 	assert.Regexp(t, `^Nina Weber · added to Reading today, \d\d:\d\d$`, activityAddedLine(running, now))
-	assert.Regexp(t, `^Found today, \d\d:\d\d$`, activityFoundLine(activityEntry(t, view.Attention, "fixture-unusable-file"), now))
-	assert.Empty(t, activityFoundLine(activityEntry(t, view.Attention, "fixture-orphaned"), now), "no settled job recorded it")
+	t.Run("found", func(t *testing.T) {
+		for _, tt := range []struct {
+			name string
+			key  string
+			want string
+		}{
+			{"a dead end found today", "fixture-unusable-file", `^Found today, \d\d:\d\d$`},
+			{"an acquisition from 26 hours ago found yesterday", "fixture-acquisition-failed", `^Found yesterday, \d\d:\d\d$`},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				require.Regexp(t, tt.want, activityFoundLine(activityEntry(t, view.Attention, tt.key), now))
+			})
+		}
+		t.Run("a Book whose job recorded no moment has no found line", func(t *testing.T) {
+			require.Empty(t, activityFoundLine(activityEntry(t, view.Attention, "fixture-orphaned"), now))
+		})
+	})
 	assert.Regexp(t, `^Mara Weiss, .* · ready since today, \d\d:\d\d$`, activityReadyLine(view.Done[0], now))
 	assert.Equal(t, "no longer in Reading", activityReadyLine(view.Done[1], now))
 	assert.Equal(t, "You can leave this page. We'll show a notice when Analyse läuft is ready to read.", activityLeaveNote(activityEntry(t, view.InProgress, "fixture-running")))
@@ -412,10 +433,10 @@ func TestActivityCancellableJobIsTheQueuedOrRunningAnalysis(t *testing.T) {
 
 func TestActivityListsAReadableBookWithALiveJobInProgress(t *testing.T) {
 	t.Parallel()
-	store := fixtures.NewStore()
+	now := activityTestNow
+	store := fixtures.NewStoreAt(now)
 	books, err := store.ListMyBooksWithEvidence(t.Context(), fixtures.OwnerID)
 	require.NoError(t, err)
-	now := time.Now()
 	for _, row := range []struct {
 		job  domain.BookPreparationJob
 		step int

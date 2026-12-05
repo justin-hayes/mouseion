@@ -75,14 +75,16 @@ func (w *MaterialWorker) workSourceEvidence(ctx context.Context, owner string, m
 		// The entry has nothing the Gloss could cite.
 		return w.unpreparableFor(ctx, owner, material, domain.ConcordanceResultOccurrence{}, domain.StudyOmissionMeaning, "")
 	}
-	choice, seen, outcome, err := w.sentenceFor(ctx, owner, material)
+	choice, seen, outcome, reading, err := w.sentenceFor(ctx, owner, material)
 	if err != nil {
 		return err
 	}
 	if outcome == sentenceAwaitingRead {
 		// Every passing sentence is in the unread part of a Started Book: the
-		// word waits, and nothing is recorded against it (spec #3261).
-		return nil
+		// word waits, and the reading evidence the search used is recorded, so
+		// later plans skip it until that evidence changes (spec #3261, issue
+		// #3314).
+		return w.recordReadingEvidence(ctx, owner, material, reading)
 	}
 	if outcome == sentenceUnavailable {
 		return w.unpreparableFor(ctx, owner, material, seen, domain.StudyOmissionSentenceQuality, "")

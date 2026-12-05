@@ -2,11 +2,14 @@ package webapp
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -90,6 +93,79 @@ func studySessionCardView() studyPageView {
 		},
 		Batch: &studyBatchProgressView{Total: 10, Answered: 3, Current: true},
 	}
+}
+
+func TestStudyCardShowsASourceLineOnlyWhenTheBookIsKnown(t *testing.T) {
+	t.Parallel()
+	t.Run("a card without a source Book shows no From line", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyPage(t, studySessionCardView())
+		require.NotContains(t, page, "data-study-context-source")
+	})
+	t.Run("a word card names its Book", func(t *testing.T) {
+		t.Parallel()
+		view := studySessionCardView()
+		view.Card.FromTitle = "Study reading"
+		view.Card.FromLanguage = "de"
+		page := renderStudyPage(t, view)
+		require.Contains(t, page, `data-study-context-source>From <em lang="de">Study reading</em>`)
+	})
+	t.Run("an Idiom card names its Book", func(t *testing.T) {
+		t.Parallel()
+		view := studySessionCardView()
+		view.Card.Idiom = true
+		view.Card.FromTitle = "Study reading"
+		view.Card.FromLanguage = "de"
+		page := renderStudyPage(t, view)
+		require.Contains(t, page, `data-study-context-source>From <em lang="de">Study reading</em>`)
+	})
+}
+
+func TestLoadCardSourceLeavesAnUnknownBookNameless(t *testing.T) {
+	t.Parallel()
+	t.Run("a card with no Book has no source", func(t *testing.T) {
+		t.Parallel()
+		face := cardFace{}
+		h := &Handler{services: Services{Store: StoreDependencies{MyBooks: fixtures.NewStore()}}}
+		h.loadCardSource(t.Context(), fixtures.OwnerID, "de", "", &face)
+		require.Empty(t, face.FromTitle)
+	})
+	t.Run("a Book no longer in Reading has no source", func(t *testing.T) {
+		t.Parallel()
+		face := cardFace{}
+		h := &Handler{services: Services{Store: StoreDependencies{MyBooks: fixtures.NewStore()}}}
+		h.loadCardSource(t.Context(), fixtures.OwnerID, "de", "missing-book", &face)
+		require.Empty(t, face.FromTitle)
+	})
+	t.Run("a failed Book read leaves the card nameless", func(t *testing.T) {
+		t.Parallel()
+		face := cardFace{}
+		h := &Handler{services: Services{Store: StoreDependencies{MyBooks: stubBookDetailStore{err: errors.New("database down")}}}}
+		h.loadCardSource(t.Context(), fixtures.OwnerID, "de", fixtures.BookID, &face)
+		require.Empty(t, face.FromTitle)
+	})
+	t.Run("a Book with no language falls back to the Study language", func(t *testing.T) {
+		t.Parallel()
+		face := cardFace{}
+		h := &Handler{services: Services{Store: StoreDependencies{MyBooks: stubBookDetailStore{
+			detail: domain.MyBook{Book: domain.Book{Title: "Untitled"}},
+		}}}}
+		h.loadCardSource(t.Context(), fixtures.OwnerID, "de", fixtures.BookID, &face)
+		require.Equal(t, "Untitled", face.FromTitle)
+		require.Equal(t, "de", face.FromLanguage)
+	})
+}
+
+// stubBookDetailStore answers loadCardSource's Book read, keeping every other
+// MyBooks method from the embedded interface unused.
+type stubBookDetailStore struct {
+	MyBooksStore
+	detail domain.MyBook
+	err    error
+}
+
+func (s stubBookDetailStore) GetBookDetail(context.Context, string, string) (domain.MyBook, error) {
+	return s.detail, s.err
 }
 
 func TestStudySessionIsAFocusLayoutWithTheBatchProgressAndThreeGrades(t *testing.T) {

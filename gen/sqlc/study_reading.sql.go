@@ -9,6 +9,58 @@ import (
 	"context"
 )
 
+const listStudyCurrentAnalyses = `-- name: ListStudyCurrentAnalyses :many
+SELECT cai.book_id::text AS book_id,
+       cai.analysis_run_id::text AS analysis_run_id,
+       cai.corpus_id::text AS corpus_id
+  FROM current_analysis_identity cai
+  JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
+   AND b.language_state = 'chosen' AND b.language_tag = $1::text
+  JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
+  JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
+   AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
+   AND r.language = $1::text AND r.builder_version = 5
+ WHERE cai.owner_id = $2::uuid
+ ORDER BY cai.book_id
+`
+
+type ListStudyCurrentAnalysesParams struct {
+	Language string
+	Owner    string
+}
+
+type ListStudyCurrentAnalysesRow struct {
+	BookID        string
+	AnalysisRunID string
+	CorpusID      string
+}
+
+// The current analysis of each Book in the language that can supply a Study
+// sentence, so a waiting item is tried again when the analysed Books change
+// (spec #3261, issue #3314). Only an active member of Reading contributes, and
+// its Browse counts must be ready at the builder version Study reads: a newly
+// published analysis becomes evidence exactly when its counts are built, which
+// is when planning is queued for it.
+func (q *Queries) ListStudyCurrentAnalyses(ctx context.Context, arg ListStudyCurrentAnalysesParams) ([]ListStudyCurrentAnalysesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyCurrentAnalyses, arg.Language, arg.Owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyCurrentAnalysesRow{}
+	for rows.Next() {
+		var i ListStudyCurrentAnalysesRow
+		if err := rows.Scan(&i.BookID, &i.AnalysisRunID, &i.CorpusID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyReadingStarts = `-- name: ListStudyReadingStarts :many
 
 WITH eligible AS MATERIALIZED (
