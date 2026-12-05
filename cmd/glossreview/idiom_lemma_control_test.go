@@ -238,6 +238,28 @@ func TestOpenIdiomDictionaryIndex(t *testing.T) {
 		_, err := openIdiomDictionaryIndex(t.Context())
 		require.ErrorContains(t, err, "open dictionary index")
 	})
+	t.Run("index without idiom lookup", func(t *testing.T) {
+		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIndexWithoutIdioms(t))
+		_, err := openIdiomDictionaryIndex(t.Context())
+		require.ErrorContains(t, err, "no idiom lookup")
+	})
+}
+
+// writeIndexWithoutIdioms writes a valid index that predates the idiom lookup,
+// so a review cannot check its lemma-card controls against it.
+func writeIndexWithoutIdioms(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "dictionary.sqlite")
+	db, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), idiomReviewIndexSchema+`
+DROP TABLE idiom_entries;
+DROP TABLE idiom_words;`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'), ('index_format', '5')`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	return path
 }
 
 // The command's case-set report now needs a dictionary index: the lemma-card

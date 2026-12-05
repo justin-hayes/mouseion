@@ -227,6 +227,12 @@ func openIdiomDictionaryIndex(ctx context.Context) (*dictionary.Index, error) {
 	if err != nil {
 		return nil, fmt.Errorf("glossreview: open dictionary index %s: %w", path, err)
 	}
+	if !index.HasIdiomEntries() {
+		return nil, errors.Join(
+			fmt.Errorf("glossreview: dictionary index %s has no idiom lookup; rebuild it with idiom entries", path),
+			index.Close(),
+		)
+	}
 	return index, nil
 }
 

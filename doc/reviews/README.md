@@ -193,8 +193,11 @@ and 18 of the failed v2 re-run (#2389).
   and the idiom-free sentence the anchor's own card must use instead. With the
   language's Idiom switch on, the command runs Study's avoidance rule over both
   sentences and checks that the rule prefers the idiom-free sentence for the
-  anchor. German matching is not in place yet, so the *Arm* control is vacuous
-  under the current matcher and fails honestly (ADR 0158).
+  anchor. Because the frozen case set records raw sentences rather than analyzed
+  tokens, the command splits each sentence into words with the same surface form
+  and lemma; that is enough for the two recorded controls. German matching is
+  not in place yet, so the *Arm* control is vacuous under the current matcher
+  and fails honestly (ADR 0158).
 
 Every provider case carries language, headword, matched forms, one
 representative sentence, frozen dictionary senses, and its expected outcome. A
