@@ -30,9 +30,10 @@ func main() {
 	authStore := fixtures.NewAuthStore()
 	authService := auth.New(authStore, auth.DefaultSessionLifetime)
 	authHandler := webauth.New(authService, false, auth.DefaultSessionLifetime)
-	// The store is stamped from one known real reference, so Activity can
-	// re-base its moments onto midday Berlin time on the server's start day.
-	// Every other page reads the same times against the real clock.
+	// The Activity page and its fixtures agree on midday Berlin time on the
+	// server's start day, so their wording does not depend on when the tests
+	// run. Every other page keeps the real clock: sessions, cookies and Study
+	// due times read it.
 	storeNow := time.Now()
 	activityNow := activityReference(storeNow)
 	store := fixtures.NewStoreAt(storeNow)
@@ -106,7 +107,7 @@ func main() {
 		Classical:     classicalCatalog,
 		LemmaReview:   lemmaReview,
 		SecureCookies: false, SessionLifetime: auth.DefaultSessionLifetime,
-		ActivityClock: func() time.Time { return activityNow },
+		ActivityClock: func() time.Time { return activityNow.Add(time.Since(storeNow)) },
 	})
 	if err != nil {
 		log.Fatalf("initialize fixture webapp: %v", err)
@@ -199,10 +200,6 @@ func (j activityJobs) ListBookPreparationJobs(ctx context.Context, owner string)
 		}
 	}
 	return jobs, nil
-}
-
-func (j activityJobs) BooksInPreparation(ctx context.Context, owner string) ([]string, error) {
-	return j.JobsStore.BooksInPreparation(ctx, owner)
 }
 
 // activityReading re-bases the fixture Book evidence Activity reads from the

@@ -234,9 +234,23 @@ func TestActivityLinesNameTheBooksMomentsInLocalTime(t *testing.T) {
 	added.Book.CreatedAt = now
 	running.Book = &added
 	assert.Regexp(t, `^Nina Weber · added to Reading today, \d\d:\d\d$`, activityAddedLine(running, now))
-	assert.Regexp(t, `^Found today, \d\d:\d\d$`, activityFoundLine(activityEntry(t, view.Attention, "fixture-unusable-file"), now))
-	assert.Regexp(t, `^Found yesterday, \d\d:\d\d$`, activityFoundLine(activityEntry(t, view.Attention, "fixture-acquisition-failed"), now), "an acquisition from 26 hours ago is yesterday")
-	assert.Empty(t, activityFoundLine(activityEntry(t, view.Attention, "fixture-orphaned"), now), "no settled job recorded it")
+	t.Run("found", func(t *testing.T) {
+		for _, tt := range []struct {
+			name string
+			key  string
+			want string
+		}{
+			{"a dead end found today", "fixture-unusable-file", `^Found today, \d\d:\d\d$`},
+			{"an acquisition from 26 hours ago found yesterday", "fixture-acquisition-failed", `^Found yesterday, \d\d:\d\d$`},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				require.Regexp(t, tt.want, activityFoundLine(activityEntry(t, view.Attention, tt.key), now))
+			})
+		}
+		t.Run("a Book whose job recorded no moment has no found line", func(t *testing.T) {
+			require.Empty(t, activityFoundLine(activityEntry(t, view.Attention, "fixture-orphaned"), now))
+		})
+	})
 	assert.Regexp(t, `^Mara Weiss, .* · ready since today, \d\d:\d\d$`, activityReadyLine(view.Done[0], now))
 	assert.Equal(t, "no longer in Reading", activityReadyLine(view.Done[1], now))
 	assert.Equal(t, "You can leave this page. We'll show a notice when Analyse läuft is ready to read.", activityLeaveNote(activityEntry(t, view.InProgress, "fixture-running")))

@@ -92,7 +92,7 @@ func TestActivityReferenceIsMiddayBerlinOnTheStartDay(t *testing.T) {
 		{"a UTC instant that is the next day in Berlin", time.Date(2026, time.December, 4, 23, 30, 0, 0, time.UTC)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, time.Date(2026, time.December, 5, 12, 0, 0, 0, berlin), activityReference(tt.start))
+			require.Equal(t, time.Date(2026, time.December, 5, 12, 0, 0, 0, berlin), activityReference(tt.start))
 		})
 	}
 }
@@ -115,7 +115,7 @@ func TestActivityStoreAdaptersRebaseOnlyActivityReads(t *testing.T) {
 	books := activityReading{ReadingStore: store, shift: shift}
 	activityCtx := context.WithValue(t.Context(), activityRequestKey{}, true)
 
-	created := func(ctx context.Context) time.Time {
+	created := func(t *testing.T, ctx context.Context) time.Time {
 		t.Helper()
 		rows, err := jobs.ListBookPreparationJobs(ctx, fixtures.OwnerID)
 		require.NoError(t, err)
@@ -127,10 +127,22 @@ func TestActivityStoreAdaptersRebaseOnlyActivityReads(t *testing.T) {
 		require.FailNow(t, "the running fixture job is missing")
 		return time.Time{}
 	}
-	assert.Equal(t, reference.Add(-12*time.Minute), created(t.Context()), "other pages keep the real reference")
-	assert.Equal(t, activityNow.Add(-12*time.Minute), created(activityCtx), "Activity reads the pinned reference")
+	t.Run("jobs", func(t *testing.T) {
+		for _, tt := range []struct {
+			name string
+			ctx  context.Context
+			want time.Time
+		}{
+			{"other pages keep the real reference", t.Context(), reference.Add(-12 * time.Minute)},
+			{"Activity re-bases onto the pinned reference", activityCtx, activityNow.Add(-12 * time.Minute)},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				require.Equal(t, tt.want, created(t, tt.ctx))
+			})
+		}
+	})
 
-	runSince := func(ctx context.Context) time.Time {
+	runSince := func(t *testing.T, ctx context.Context) time.Time {
 		t.Helper()
 		list, err := books.ListMyBooksWithEvidence(ctx, fixtures.OwnerID)
 		require.NoError(t, err)
@@ -143,14 +155,36 @@ func TestActivityStoreAdaptersRebaseOnlyActivityReads(t *testing.T) {
 		require.FailNow(t, "the running fixture Book is missing")
 		return time.Time{}
 	}
-	assert.Equal(t, reference.Add(-12*time.Minute), runSince(t.Context()), "other pages keep the real reference")
-	assert.Equal(t, activityNow.Add(-12*time.Minute), runSince(activityCtx), "Activity reads the pinned reference")
+	t.Run("Books", func(t *testing.T) {
+		for _, tt := range []struct {
+			name string
+			ctx  context.Context
+			want time.Time
+		}{
+			{"other pages keep the real reference", t.Context(), reference.Add(-12 * time.Minute)},
+			{"Activity re-bases onto the pinned reference", activityCtx, activityNow.Add(-12 * time.Minute)},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				require.Equal(t, tt.want, runSince(t, tt.ctx))
+			})
+		}
+	})
 }
 
 func TestActivityStoreAdaptersKeepZeroMomentsZero(t *testing.T) {
 	shift := 4 * time.Hour
-	assert.True(t, shiftActivity(time.Time{}, shift).IsZero())
-	assert.Equal(t, time.Date(2026, time.December, 5, 0, 5, 0, 0, time.UTC).Add(shift), shiftActivity(time.Date(2026, time.December, 5, 0, 5, 0, 0, time.UTC), shift))
+	for _, tt := range []struct {
+		name string
+		at   time.Time
+		want time.Time
+	}{
+		{"a zero moment stays zero", time.Time{}, time.Time{}},
+		{"a real moment moves by the shift", time.Date(2026, time.December, 5, 0, 5, 0, 0, time.UTC), time.Date(2026, time.December, 5, 4, 5, 0, 0, time.UTC)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, shiftActivity(tt.at, shift))
+		})
+	}
 }
 
 // readingStub serves one fixed Book list and leaves the rest of the interface
@@ -169,23 +203,27 @@ func TestActivityStoreAdaptersShiftAcquisitionAndListPreparing(t *testing.T) {
 	shift := 4 * time.Hour
 	activityCtx := context.WithValue(t.Context(), activityRequestKey{}, true)
 
-	acquisition := domain.EPUBAcquisitionStatus{Since: reference.Add(-time.Hour)}
-	reading := activityReading{
-		ReadingStore: readingStub{books: []domain.MyBook{{
-			Book:            domain.Book{ID: "fixture-acquiring"},
-			EPUBAcquisition: &acquisition,
-		}}},
-		shift: shift,
-	}
-	books, err := reading.ListMyBooksWithEvidence(activityCtx, fixtures.OwnerID)
-	require.NoError(t, err)
-	require.NotNil(t, books[0].EPUBAcquisition)
-	assert.Equal(t, acquisition.Since.Add(shift), books[0].EPUBAcquisition.Since)
+	t.Run("an acquisition running since a moment ago is re-based", func(t *testing.T) {
+		acquisition := domain.EPUBAcquisitionStatus{Since: reference.Add(-time.Hour)}
+		reading := activityReading{
+			ReadingStore: readingStub{books: []domain.MyBook{{
+				Book:            domain.Book{ID: "fixture-acquiring"},
+				EPUBAcquisition: &acquisition,
+			}}},
+			shift: shift,
+		}
+		books, err := reading.ListMyBooksWithEvidence(activityCtx, fixtures.OwnerID)
+		require.NoError(t, err)
+		require.NotNil(t, books[0].EPUBAcquisition)
+		require.Equal(t, acquisition.Since.Add(shift), books[0].EPUBAcquisition.Since)
+	})
 
-	jobs := activityJobs{JobsStore: fixtures.NewStoreAt(reference), shift: shift}
-	preparing, err := jobs.BooksInPreparation(activityCtx, fixtures.OwnerID)
-	require.NoError(t, err)
-	assert.Contains(t, preparing, "fixture-running")
+	t.Run("the preparing list passes through", func(t *testing.T) {
+		jobs := activityJobs{JobsStore: fixtures.NewStoreAt(reference), shift: shift}
+		preparing, err := jobs.BooksInPreparation(activityCtx, fixtures.OwnerID)
+		require.NoError(t, err)
+		require.Contains(t, preparing, "fixture-running")
+	})
 }
 
 func TestSeedDueReviewsIfRequested(t *testing.T) {

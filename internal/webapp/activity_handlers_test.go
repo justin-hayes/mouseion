@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -37,9 +38,20 @@ func activityCard(t *testing.T, body, key string) string {
 	return body[start : start+end]
 }
 
+// activityFixtureSession builds the fixture session with the store and both
+// clocks pinned to activityTestNow, so the Activity wording it renders is
+// deterministic whatever the wall clock.
+func activityFixtureSession(t *testing.T) (http.Handler, []*http.Cookie, string, *fixtures.Store) {
+	t.Helper()
+	return fixtureSessionWithStore(t, fixtures.NewStoreAt(activityTestNow), func(services *Services) {
+		services.Clock = func() time.Time { return activityTestNow }
+		services.ActivityClock = func() time.Time { return activityTestNow }
+	})
+}
+
 func TestActivityPageShowsEachSectionGroupedByBook(t *testing.T) {
 	t.Parallel()
-	h, cookies, _, _ := readingFixtureSession(t)
+	h, cookies, _, _ := activityFixtureSession(t)
 	response := activityPageRequest(t, h, cookies)
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	body := response.Body.String()
@@ -375,7 +387,7 @@ func TestBookActionsFromActivityReturnThere(t *testing.T) {
 
 func TestActivityPagePrimesTheHeaderAttentionCount(t *testing.T) {
 	t.Parallel()
-	h, cookies, _, _ := readingFixtureSession(t)
+	h, cookies, _, _ := activityFixtureSession(t)
 	body := activityPageRequest(t, h, cookies).Body.String()
 	view, _ := fixtureActivity(t, false)
 	assert.Contains(t, body, attentionPillLabel(len(view.Attention)), "the pill counts what Needs your attention lists")
