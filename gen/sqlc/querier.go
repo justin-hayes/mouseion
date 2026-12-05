@@ -876,6 +876,13 @@ type Querier interface {
 	// library; the caller keeps the identities it asked for, since a part of speech
 	// or discriminator it did not ask for may come back with its lemma.
 	ListStudyCandidates(ctx context.Context, arg ListStudyCandidatesParams) ([]ListStudyCandidatesRow, error)
+	// The current analysis of each Book in the language that can supply a Study
+	// sentence, so a waiting item is tried again when the analysed Books change
+	// (spec #3261, issue #3314). Only an active member of Reading contributes, and
+	// its Browse counts must be ready at the builder version Study reads: a newly
+	// published analysis becomes evidence exactly when its counts are built, which
+	// is when planning is queued for it.
+	ListStudyCurrentAnalyses(ctx context.Context, arg ListStudyCurrentAnalysesParams) ([]ListStudyCurrentAnalysesRow, error)
 	ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsParams) ([]StudyDiscard, error)
 	// Every Already-known answer of the learner's words in the study language, with
 	// the word's identity and the target surface of the material it answered.
@@ -1259,6 +1266,10 @@ type Querier interface {
 	// Records the occurrences a preparation attempt saw, before it finds the
 	// material unpreparable.
 	SetStudyMaterialEvidence(ctx context.Context, arg SetStudyMaterialEvidenceParams) (int64, error)
+	// Records the reading evidence an attempt was made against when its only
+	// passing sentences lay in a Started Book's unread part, so planning skips the
+	// waiting item while that evidence is unchanged (spec #3261, issue #3314).
+	SetStudyMaterialReadingEvidence(ctx context.Context, arg SetStudyMaterialReadingEvidenceParams) (int64, error)
 	SetStudyProgressWithdrawn(ctx context.Context, arg SetStudyProgressWithdrawnParams) (int64, error)
 	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) (int64, error)
 	// A completed refresh becomes the word's ordinary current material: it no

@@ -752,7 +752,7 @@ func (h *Handler) activity(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	view := newActivityView(books, jobs, h.now(), r.URL.Query().Get(activityDoneParam) == activityDoneAll)
+	view := newActivityView(books, jobs, h.activityNow(), r.URL.Query().Get(activityDoneParam) == activityDoneAll)
 	view.CatalogCode, err = h.classicalCatalogCode(r.Context())
 	if err != nil {
 		fail(w, err)

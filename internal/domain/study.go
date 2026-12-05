@@ -264,6 +264,11 @@ type StudyMaterial struct {
 	// EvidenceFingerprint identifies the occurrences the attempt to prepare an
 	// unpreparable word's material saw; see StudyEvidenceFingerprint.
 	EvidenceFingerprint string
+	// ReadingEvidenceFingerprint identifies the reading evidence a waiting item
+	// was tried against: the language's unread-part starts and current analyses.
+	// It is empty for an item that has not waited, and planning skips the item
+	// while this matches the current reading evidence (spec #3261, issue #3314).
+	ReadingEvidenceFingerprint string
 	// OmissionDictionaryPin is the dictionary pin a no-dictionary-entry omission
 	// was recorded against. It is empty for any other material.
 	OmissionDictionaryPin string
@@ -304,6 +309,17 @@ func (r StudyRefresh) RetriesAgainstDictionary(currentPin string) bool {
 // retries, since without a dictionary there is nothing new to ask.
 func (m StudyMaterial) RetriesAgainstDictionary(currentPin string) bool {
 	return retriesAgainstDictionary(m.State, m.OmissionReason, m.OmissionDictionaryPin, currentPin)
+}
+
+// WaitingOnReading reports whether a pending item was tried against exactly
+// this reading evidence: its only passing sentences lay in a Started Book's
+// unread part, and nothing that could supply another has changed since. A later
+// plan then asks for the same sentences again, so the item is skipped until the
+// evidence changes (spec #3261, issue #3314). An item with no recorded attempt
+// is never skipped.
+func (m StudyMaterial) WaitingOnReading(readingEvidence string) bool {
+	return m.State == StudyMaterialPending &&
+		m.ReadingEvidenceFingerprint != "" && m.ReadingEvidenceFingerprint == readingEvidence
 }
 
 // retriesAgainstDictionary is the one retry rule of a no-dictionary-entry

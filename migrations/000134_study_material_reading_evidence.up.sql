@@ -1,0 +1,28 @@
+-- Study material reading evidence (spec #3261, issue #3314). A word or Idiom
+-- whose passing sentences all lie in a Started Book's unread part waits instead
+-- of being marked unpreparable. This records the reading evidence the attempt
+-- was made against, so later plans skip the item while that evidence is
+-- unchanged instead of preparing it again and again.
+--
+-- The value is the fingerprint of the language's unread-part starts (each
+-- Started Book and where its unread part begins) and the current analyses of the
+-- language's Books. It is null for an item that has not waited, so such an item
+-- (and any item with a live job) is planned exactly as before. A dictionary
+-- change still makes a no-dictionary-entry omission eligible again, as it does
+-- today.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Impact: one nullable column; no existing row is rewritten and there is no
+-- backfill.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs as one transaction; a failure leaves the schema unchanged
+-- apart from golang-migrate's dirty version. Fix the reported cause and
+-- `migrate force 133` (the migration before 134), then migrate up again.
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration is a development convenience, not a supported production
+-- rollback; it drops the column, so waiting items are tried again on every plan
+-- as they were before.
+ALTER TABLE public.study_material
+    ADD COLUMN reading_evidence_fingerprint text;

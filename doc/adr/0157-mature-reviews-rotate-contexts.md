@@ -160,6 +160,11 @@ beside it.
     is unchanged. Nothing marks a form as new; the card tests recognition
     without a hint.
 
+    **Amendment (#3200):** every card whose sentence comes from a Book shows
+    the same "From *Title*" line, whether it is a New word, a review with the
+    introducing sentence, a Review context or a Fluency card. A card whose
+    Book cannot be named shows no line.
+
 12. **Study reports keep their meaning on a rotating card.** Unsuitable context
     retires that sentence for the word across Study material, Fluency context
     and Review context. For an introducing card the word is re-introduced from

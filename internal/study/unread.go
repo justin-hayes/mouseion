@@ -31,6 +31,42 @@ func readUnreadParts(ctx context.Context, store unreadPartStore, owner, language
 	return unreadParts(parts), nil
 }
 
+// readingEvidence is the reading state one preparation attempt was made
+// against: the Started Books' unread-part starts and the language's current
+// analyses. A waiting item records its fingerprint, so planning skips it until
+// that evidence changes (spec #3261, issue #3314).
+type readingEvidence struct {
+	unread   unreadParts
+	analyses []domain.StudyAnalysisRef
+}
+
+// fingerprint identifies the evidence, whatever the order of its parts.
+func (e readingEvidence) fingerprint() string {
+	return domain.StudyReadingEvidenceFingerprint(e.unread, e.analyses)
+}
+
+// readingEvidenceReader reads the whole evidence: the unread-part starts and
+// the language's current analyses.
+type readingEvidenceReader interface {
+	unreadPartStore
+	StudyCurrentAnalyses(ctx context.Context, owner, language string) ([]domain.StudyAnalysisRef, error)
+}
+
+// readReadingEvidence reads the reading state once, before a preparation
+// attempt decides its sentence, so a waiting item records the evidence it was
+// actually tried against rather than a state that moved during the attempt.
+func readReadingEvidence(ctx context.Context, store readingEvidenceReader, owner, language string) (readingEvidence, error) {
+	unread, err := readUnreadParts(ctx, store, owner, language)
+	if err != nil {
+		return readingEvidence{}, err
+	}
+	analyses, err := store.StudyCurrentAnalyses(ctx, owner, language)
+	if err != nil {
+		return readingEvidence{}, err
+	}
+	return readingEvidence{unread: unread, analyses: analyses}, nil
+}
+
 // unreadAt reports whether an offset in a Book lies at or after the Book's
 // unread-part start, where Study material must not quote it. It applies the
 // one boundary rule the web app and planning use (domain.UnreadStudyOffset).
