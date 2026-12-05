@@ -100,7 +100,9 @@ func TestStudyCorrectionWorkHoweverCommonTheWordIs(t *testing.T) {
 		old.AnalysisRunID, old.CorpusID, old.UnitID, old.StartOffset, old.EndOffset = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "", 0, 0
 		found, work := measured(der, old)
 		require.Len(t, found, 1)
-		assert.NotEqual(t, old.AnalysisRunID, found[0].AnalysisRunID)
+		foundCorpus, foundRun := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, found[0].BookID)
+		assert.Equal(t, foundRun, found[0].AnalysisRunID, "the occurrence is found in its Book's current analysis")
+		assert.Equal(t, foundCorpus, found[0].CorpusID)
 		work.RequireWithin(t, "searching for another occurrence", studyCorrectionSearchWorkBudget)
 	})
 
