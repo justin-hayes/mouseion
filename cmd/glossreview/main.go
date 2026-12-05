@@ -25,7 +25,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/study"
 )
 
-const usage = "usage: glossreview [-review gloss|idiom] [-language <code>] [-out <report.md>] [-date YYYY-MM-DD]"
+const usage = "usage: glossreview [-review gloss|idiom] [-language <code>] [-book <book-id>] [-seed <value>] [-out <report.md>] [-date YYYY-MM-DD]"
 
 // glossReviewCases and idiomReviewCases are the versioned repository case sets.
 // Embedding them keeps a review tied to the code that produced it and makes the
@@ -50,7 +50,9 @@ type reviewCommandOptions struct {
 	Kind     reviewKind
 	Now      time.Time
 	OutPath  string
+	BookID   string
 	Language string
+	Seed     string
 }
 
 func main() {
@@ -67,6 +69,10 @@ type reviewEnvironment struct {
 	Client   translationClient
 	Provider providerMetadata
 	Codec    *enrichment.TranslationCodec
+	// ProviderClient is the concrete configured client the idiom sample builds
+	// Study's provider service from. It is nil when a test supplies only the
+	// narrow review client.
+	ProviderClient *enrichment.OpenAITranslationClient
 }
 
 type reviewEnvironmentOpener func() (reviewEnvironment, error)
@@ -79,7 +85,7 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		return err
 	}
 	if options.Kind == reviewKindIdiom {
-		return executeIdiomCommand(ctx, options, output, openIdiomReviewEnvironment)
+		return executeIdiomCommand(ctx, options, output, openIdiomReviewEnvironment, openIdiomSampleSource)
 	}
 	return executeGlossCommand(ctx, options, output, openReviewEnvironment)
 }
@@ -109,8 +115,9 @@ func openIdiomReviewEnvironment() (reviewEnvironment, error) {
 // newReviewEnvironment builds the client and pinned metadata one report records.
 func newReviewEnvironment(model, reasoningEffort string, codec *enrichment.TranslationCodec, client *enrichment.OpenAITranslationClient, providerVersion, promptContract string) reviewEnvironment {
 	return reviewEnvironment{
-		Client: client,
-		Codec:  codec,
+		Client:         client,
+		ProviderClient: client,
+		Codec:          codec,
 		Provider: providerMetadata{
 			Model:           model,
 			ReasoningEffort: reasoningEffort,
@@ -150,7 +157,9 @@ func parseReviewCommand(args []string) (reviewCommandOptions, error) {
 	kindValue := flags.String("review", string(reviewKindGloss), "review to run: gloss or idiom")
 	outPath := flags.String("out", "", "report path under doc/reviews (default: dated report for the chosen review)")
 	dateValue := flags.String("date", "", "report date in YYYY-MM-DD (default: today)")
+	bookID := flags.String("book", "", "Book ID whose Idiom candidate counts the idiom sample draws from")
 	language := flags.String("language", "it", "language the idiom review is run for")
+	seed := flags.String("seed", "", "deterministic idiom sample seed (default: report date)")
 	if err := flags.Parse(args); err != nil {
 		return reviewCommandOptions{}, fmt.Errorf("%s: %w", usage, err)
 	}
@@ -165,18 +174,29 @@ func parseReviewCommand(args []string) (reviewCommandOptions, error) {
 	if kind != reviewKindGloss && kind != reviewKindIdiom {
 		return reviewCommandOptions{}, fmt.Errorf("%s: unknown review %q", usage, *kindValue)
 	}
-	return reviewCommandOptions{
+	options := reviewCommandOptions{
 		Kind:     kind,
 		Now:      now,
 		OutPath:  strings.TrimSpace(*outPath),
+		BookID:   strings.TrimSpace(*bookID),
 		Language: strings.TrimSpace(*language),
-	}, nil
+		Seed:     strings.TrimSpace(*seed),
+	}
+	if options.Seed == "" {
+		options.Seed = now.Format("2006-01-02")
+	}
+	if kind == reviewKindIdiom && options.BookID != "" && options.Language == "" {
+		return reviewCommandOptions{}, errors.New("glossreview: -language is required with -book")
+	}
+	return options, nil
 }
 
-// executeIdiomCommand runs the idiom-card review case set and writes its dated
-// report. It needs no database, but it opens the dictionary index the lemma-card
-// controls read; the Book sample arrives with #3365.
-func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, output io.Writer, open reviewEnvironmentOpener) (err error) {
+// executeIdiomCommand runs the idiom-card review case set, checking the
+// lemma-card controls through Study's avoidance rule, and, when a Book is
+// named, appends the deterministic sample from that Book's Idiom candidates.
+// The sample reads through Study's own confirmation operation in one read-only
+// transaction and writes nothing.
+func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, output io.Writer, open reviewEnvironmentOpener, openSample idiomSampleSourceOpener) (err error) {
 	environment, err := open()
 	if err != nil {
 		return err
@@ -190,6 +210,24 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 		return err
 	}
 	defer func() { err = errors.Join(err, index.Close()) }()
+	sampleOptions := idiomSampleOptions{
+		Requested: options.BookID != "",
+		BookID:    options.BookID,
+		Language:  options.Language,
+		Seed:      options.Seed,
+	}
+	var sample idiomSampleReport
+	if sampleOptions.Requested {
+		source, sourceErr := openSample(ctx, environment, index)
+		if sourceErr != nil {
+			return sourceErr
+		}
+		defer func() { err = errors.Join(err, source.Close()) }()
+		sample, err = source.Sample(ctx, sampleOptions)
+		if err != nil {
+			return err
+		}
+	}
 	report := reviewIdiom(ctx, idiomReviewOptions{
 		Now:                    options.Now,
 		Cases:                  cases,
@@ -198,6 +236,7 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 		MatcherVersion:         idiom.MatcherVersion,
 		GapBound:               idiom.DefaultGapBound,
 		DictionaryIndexVersion: index.Version(),
+		Sample:                 sample,
 		Idioms: &study.IdiomAvoidance{
 			Index:      index,
 			Enabled:    func(string) bool { return true },
@@ -212,7 +251,7 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 		path = filepath.Join("doc", "reviews", fmt.Sprintf("idiom-review-%s.md", options.Now.Format("2006-01-02")))
 	}
 	return writeReviewFile(output, path, func(writer io.Writer) error { return writeIdiomReport(writer, report) },
-		fmt.Sprintf("idiom review report written: path=%s cases=%d\n", path, len(report.Cases)))
+		fmt.Sprintf("idiom review report written: path=%s cases=%d sample=%d\n", path, len(report.Cases), len(report.Sample.Cards)))
 }
 
 // openIdiomDictionaryIndex opens the dictionary index the lemma-card controls

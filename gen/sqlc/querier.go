@@ -247,6 +247,12 @@ type Querier interface {
 	// The Book's current completed analysis, which Lookups resolve against.
 	GetBookCurrentAnalysisForLookups(ctx context.Context, arg GetBookCurrentAnalysisForLookupsParams) (GetBookCurrentAnalysisForLookupsRow, error)
 	GetBookForUpdate(ctx context.Context, arg GetBookForUpdateParams) (string, error)
+	// Whether one Book's Idiom candidate counts are ready for its current analysis
+	// at the builder and idiom index versions. A Book that is not in My Books, has
+	// no current analysis in the language, or whose counts were built against
+	// another version is not ready, so a review sample must refuse rather than
+	// count on the fly.
+	GetBookIdiomCountReadiness(ctx context.Context, arg GetBookIdiomCountReadinessParams) (GetBookIdiomCountReadinessRow, error)
 	// The Book the owner's linked Document digest belongs to, with the Book's
 	// language, only while it is in Reading: active My Books membership. A digest
 	// linked to a Book outside Reading matches no row.
@@ -572,6 +578,11 @@ type Querier interface {
 	// arrived. The rows are locked, so an edit that arrives while the job runs
 	// waits for it and then clears what the job stored, never the other way round.
 	ListBookHighlightsToResolve(ctx context.Context, arg ListBookHighlightsToResolveParams) ([]ListBookHighlightsToResolveRow, error)
+	// One Book's Idiom headwords that have at least one candidate in its current
+	// analysis, at the builder and idiom index versions the counts were derived
+	// against. The table's CHECK keeps every count positive, so a listed headword
+	// has a candidate even when its count is not selected.
+	ListBookIdiomCandidateHeadwords(ctx context.Context, arg ListBookIdiomCandidateHeadwordsParams) ([]string, error)
 	// The Lookups of the Book's linked digests with the sending Device's name and
 	// the resolution made against the Book's current analysis, newest first. A
 	// resolution made against another analysis is stale and is not joined, so its

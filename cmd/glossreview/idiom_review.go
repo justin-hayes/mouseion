@@ -26,6 +26,7 @@ type idiomReviewOptions struct {
 	MatcherVersion         string
 	GapBound               int
 	DictionaryIndexVersion string
+	Sample                 idiomSampleReport
 	// Idioms is the dictionary-backed rule the lemma-card controls read. It is
 	// required: without it the controls cannot be checked.
 	Idioms *study.IdiomAvoidance
@@ -39,6 +40,7 @@ type idiomReviewReport struct {
 	GapBound               int
 	DictionaryIndexVersion string
 	Cases                  []idiomCaseResult
+	Sample                 idiomSampleReport
 	Summary                idiomReviewSummary
 }
 
@@ -102,6 +104,7 @@ func reviewIdiom(ctx context.Context, options idiomReviewOptions) idiomReviewRep
 		GapBound:               options.GapBound,
 		DictionaryIndexVersion: options.DictionaryIndexVersion,
 		Cases:                  make([]idiomCaseResult, 0, len(options.Cases.Cases)),
+		Sample:                 options.Sample,
 	}
 	for _, testCase := range options.Cases.Cases {
 		result := idiomCaseResult{Case: testCase}

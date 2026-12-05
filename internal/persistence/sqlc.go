@@ -16,8 +16,17 @@ import (
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
-// queries returns the generated sqlc query layer bound to the pool.
-func (s *PostgresStore) queries() *sqlcgen.Queries { return sqlcgen.New(s.pool) }
+// dbtx returns the transaction a read-only review sample binds, else the pool.
+func (s *PostgresStore) dbtx() sqlcgen.DBTX {
+	if s.tx != nil {
+		return s.tx
+	}
+	return s.pool
+}
+
+// queries returns the generated sqlc query layer bound to the store's transaction
+// when it has one, else the pool.
+func (s *PostgresStore) queries() *sqlcgen.Queries { return sqlcgen.New(s.dbtx()) }
 
 // withTx folds Begin/defer Rollback/Commit for the callers that need to run
 // generated queries against an in-flight transaction. The domain rules around

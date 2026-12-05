@@ -126,10 +126,11 @@ matcher gap bound and the version of the dictionary index named by
 `MOUSEION_DICTIONARY_INDEX`, and writes a dated Markdown report under
 `doc/reviews/`. The command never runs in CI.
 
-It needs no database: it runs the case set only. It does need the dictionary
-index, because the lemma-card controls check Study's avoidance rule through it;
-a run without `MOUSEION_DICTIONARY_INDEX` stops with an error. The report states
-that the gate cannot pass without a Book sample.
+It needs no database to run the case set. It does need the dictionary index,
+because the lemma-card controls check Study's avoidance rule through it; a run
+without `MOUSEION_DICTIONARY_INDEX` stops with an error. The report states that
+the gate cannot pass without a Book sample. A Book sample with `-book` also
+needs `MOUSEION_DATABASE_URL`.
 
 The idiom request carries only the headword, the matched forms, one
 representative sentence and the idiom's bounded public senses. When the
@@ -161,6 +162,18 @@ report date when reproducing a run:
 go run ./cmd/glossreview -review idiom \
   -out doc/reviews/idiom-review-2026-11-08.md \
   -date 2026-11-08 -language it
+```
+
+Add `-book <Book-ID>` to draw the 30-card sample from that Book's Idiom
+candidates. The Book must be in My Books, have a current analysis, and have
+Idiom candidate counts ready at the index version named by
+`MOUSEION_DICTIONARY_INDEX`; otherwise the command stops and says why. `-seed`
+fixes the sample order and defaults to the report date:
+
+```sh
+export MOUSEION_DATABASE_URL=postgres://...
+go run ./cmd/glossreview -review idiom -language it \
+  -book <Book-ID> -seed 2026-12-05
 ```
 
 ### Case set
@@ -210,15 +223,21 @@ review class or required field.
 ### Sample mode
 
 The sample is 30 distinct confirmed idiom cards from one Book in the requested
-language. The command re-freezes the Book's current deck preparation in memory,
-in a read-only transaction that is always rolled back, with idiom cards on for
-that language and no per-deck bound. It orders the idiom items by a SHA-256 of
-the Book ID, seed and item identity, so the same Book and seed give the same
-order regardless of database order. It then sends each item to the provider,
-using the request a prepared deck would send, until 30 are confirmed. An item
-counts as confirmed only when the provider resolves a Gloss; items returned as
-`literal_use`, `ambiguous` or unresolved are listed under "Not confirmed" in the
-report. Nothing is written and no assessment is recorded.
+language. The command reads the Book's stored Idiom candidate headwords — the
+headwords with at least one candidate in the Book's current analysis — at the
+current idiom index version, so it never counts on the fly and never trusts a
+Book whose counts are stale or still being rebuilt. It orders the headwords by
+a SHA-256 of the Book ID, seed and headword, so the same Book and seed give the
+same order regardless of database order. It then confirms each headword through
+the same operation Study uses to prepare an Idiom's material: Study's sentence
+choice, restricted to the Book, and the same provider request, with the
+language's switch treated as on. It stops at 30 confirmed. An item counts as
+confirmed only when Study resolves a Gloss; items returned as `literal_use`,
+`ambiguous`, unresolved, an invalid response or a provider error, and items
+whose usable sentences lie only in the unread part of a Started Book, are
+listed under "Not confirmed" with their reason. Every read runs in one read-only
+transaction that is always rolled back. Nothing is written and no assessment is
+recorded.
 
 The report quotes each sampled item's representative sentence; commit it under
 the same source-rights review as any other review excerpt.
@@ -245,12 +264,13 @@ sentence, provider outcome, raw Gloss, and automatic checks:
   candidate in the lemma-card sentence. A tie, where neither sentence is a
   candidate or both are, fails. The failure names the sentence the rule observed.
 
-The sample header counts the idiom items the freeze found, how many were sent
-and how many were confirmed. Each confirmed item shows its headword, anchor,
-matched words, representative sentence, Gloss and translations; each item the
-provider did not confirm shows its outcome and reason. Every case and confirmed
-sample item leaves a blank reviewer verdict; the command never judges citation
-form or meaning. The meaning verdict is one of three grades:
+The sample header names the Book, language and seed and counts the distinct
+Idiom candidates the stored counts held, how many were sent and how many were
+confirmed. Each confirmed item shows its headword, matched words, representative
+sentence, Gloss, translation and sentence translation; each item the provider
+did not confirm shows its outcome and reason. Every case and confirmed sample
+item leaves a blank reviewer verdict; the command never judges citation form or
+meaning. The meaning verdict is one of three grades:
 
 - **correct** — the Gloss fits the sense the sentence uses;
 - **near-miss** — close to that sense and would not mislead a learner about the

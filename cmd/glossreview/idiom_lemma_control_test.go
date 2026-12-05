@@ -273,7 +273,7 @@ func TestExecuteIdiomCommandRequiresADictionaryIndex(t *testing.T) {
 	require.NoError(t, err)
 	err = executeIdiomCommand(context.Background(), options, new(bytes.Buffer), func() (reviewEnvironment, error) {
 		return reviewEnvironment{Client: client, Provider: idiomTestProviderMetadata()}, nil
-	})
+	}, openNoIdiomSampleSource)
 	require.ErrorContains(t, err, "MOUSEION_DICTIONARY_INDEX")
 }
 
@@ -289,7 +289,7 @@ func TestExecuteIdiomCommandScoresTheLemmaCardControls(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, executeIdiomCommand(context.Background(), options, new(bytes.Buffer), func() (reviewEnvironment, error) {
 		return reviewEnvironment{Client: client, Provider: idiomTestProviderMetadata()}, nil
-	}))
+	}, openNoIdiomSampleSource))
 	rendered, err := os.ReadFile(path) //nolint:gosec // path is inside t.TempDir().
 	require.NoError(t, err)
 	report := string(rendered)
