@@ -178,7 +178,7 @@ func writeIdiomSampleUnconfirmed(builder *strings.Builder, unconfirmed []idiomSa
 		return
 	}
 	builder.WriteString("### Not confirmed\n\n")
-	writef(builder, "The sample did not confirm %d items. They would be idiom omissions in a prepared deck.\n\n", len(unconfirmed))
+	writef(builder, "The sample did not confirm %d items. They would be idiom omissions in Study.\n\n", len(unconfirmed))
 	for i, result := range unconfirmed {
 		writeIdiomSampleItemHeading(builder, i+1, result)
 		writef(builder, "- Outcome: %s\n", codeSpan(string(result.Outcome)))

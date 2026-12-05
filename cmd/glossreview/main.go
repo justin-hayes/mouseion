@@ -218,7 +218,7 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 	}
 	var sample idiomSampleReport
 	if sampleOptions.Requested {
-		source, sourceErr := openSample(ctx, environment)
+		source, sourceErr := openSample(ctx, environment, index)
 		if sourceErr != nil {
 			return sourceErr
 		}

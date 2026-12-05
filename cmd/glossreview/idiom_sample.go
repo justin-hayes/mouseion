@@ -64,8 +64,10 @@ type idiomSampleConfirmer func(ctx context.Context, headword string) (study.Idio
 // runIdiomSample asks for each ordered headword until idiomSampleSize are
 // confirmed or the headwords run out. It stops when ctx is cancelled, so an
 // interrupted run does not list the unsent items as provider errors; the caller
-// then writes no report.
-func runIdiomSample(ctx context.Context, ordered []string, confirm idiomSampleConfirmer, options idiomSampleOptions) idiomSampleReport {
+// then writes no report. A Study outcome, including a provider failure, is
+// listed as unconfirmed; an error with no outcome is an infrastructure fault,
+// which aborts the sample so the report never mistakes it for a result.
+func runIdiomSample(ctx context.Context, ordered []string, confirm idiomSampleConfirmer, options idiomSampleOptions) (idiomSampleReport, error) {
 	report := idiomSampleReport{
 		Requested: options.Requested,
 		BookID:    options.BookID,
@@ -79,17 +81,17 @@ func runIdiomSample(ctx context.Context, ordered []string, confirm idiomSampleCo
 			break
 		}
 		confirmation, err := confirm(ctx, headword)
-		result := idiomSampleResult{Headword: headword, Confirmation: confirmation, Err: err, Outcome: confirmation.Outcome}
-		if result.Outcome == "" && err != nil {
-			result.Outcome = study.IdiomProviderError
+		if err != nil && confirmation.Outcome == "" {
+			return idiomSampleReport{}, err
 		}
+		result := idiomSampleResult{Headword: headword, Confirmation: confirmation, Err: err, Outcome: confirmation.Outcome}
 		if result.Outcome == study.IdiomConfirmed && err == nil {
 			report.Cards = append(report.Cards, result)
 			continue
 		}
 		report.Unconfirmed = append(report.Unconfirmed, result)
 	}
-	return report
+	return report, nil //nolint:nilerr // a provider failure carries an outcome and is listed as unconfirmed, not returned.
 }
 
 // orderIdiomSample orders distinct Idiom headwords deterministically for a Book
@@ -132,10 +134,11 @@ type idiomSampleSource interface {
 	Close() error
 }
 
-type idiomSampleSourceOpener func(context.Context, reviewEnvironment) (idiomSampleSource, error)
+type idiomSampleSourceOpener func(context.Context, reviewEnvironment, *dictionary.Index) (idiomSampleSource, error)
 
 // databaseIdiomSampleSource is the installation database, dictionary index and
-// provider one sample reads. None of them is written.
+// provider one sample reads. None of them is written, and the caller owns the
+// index it passes.
 type databaseIdiomSampleSource struct {
 	store        *persistence.PostgresStore
 	index        *dictionary.Index
@@ -144,7 +147,7 @@ type databaseIdiomSampleSource struct {
 }
 
 func (s *databaseIdiomSampleSource) Close() error {
-	return errors.Join(s.store.Close(), s.index.Close())
+	return s.store.Close()
 }
 
 // Sample runs every read in one read-only transaction that is always rolled
@@ -187,7 +190,7 @@ func (s *databaseIdiomSampleSource) sample(ctx context.Context, store *persisten
 	ordered := orderIdiomSample(candidates.Headwords, options.BookID, options.Seed)
 	return runIdiomSample(ctx, ordered, func(ctx context.Context, headword string) (study.IdiomConfirmation, error) {
 		return confirmer.Confirm(ctx, owner, options.Language, headword, options.BookID)
-	}, options), nil
+	}, options)
 }
 
 // idiomSampleOwner resolves the Book's owner, since -book supplies only the
@@ -205,39 +208,31 @@ func idiomSampleOwner(ctx context.Context, store *persistence.PostgresStore, boo
 	return "", fmt.Errorf("glossreview: Book %s is not in My Books", codeSpan(bookID))
 }
 
-// openIdiomSampleSource opens the installation database and dictionary index
-// only when a sample was requested. An index without the idiom lookup tables
-// can match no Idiom, so it is refused rather than reported as an empty sample.
-func openIdiomSampleSource(ctx context.Context, environment reviewEnvironment) (idiomSampleSource, error) {
+// openIdiomSampleSource opens the installation database for a Book sample. The
+// caller's open dictionary index is used for matching and its version, so the
+// sample reads the same idiom evidence the report pins.
+func openIdiomSampleSource(ctx context.Context, environment reviewEnvironment, index *dictionary.Index) (idiomSampleSource, error) {
 	databaseURL := strings.TrimSpace(os.Getenv("MOUSEION_DATABASE_URL"))
 	if databaseURL == "" {
 		return nil, errors.New("glossreview: MOUSEION_DATABASE_URL is required when -book is set")
 	}
-	indexPath := strings.TrimSpace(os.Getenv("MOUSEION_DICTIONARY_INDEX"))
-	if indexPath == "" {
-		return nil, errors.New("glossreview: MOUSEION_DICTIONARY_INDEX is required when -book is set")
+	if index == nil {
+		return nil, errors.New("glossreview: the idiom sample needs the opened dictionary index")
 	}
 	if environment.ProviderClient == nil {
 		return nil, errors.New("glossreview: the idiom sample needs the configured provider client")
 	}
-	index, err := dictionary.OpenIndex(ctx, indexPath)
-	if err != nil {
-		return nil, fmt.Errorf("glossreview: open dictionary index %s: %w", indexPath, err)
-	}
-	if !index.HasIdiomEntries() {
-		return nil, errors.Join(fmt.Errorf("glossreview: dictionary index %s has no idiom lookup tables; rebuild it with the current derivation", indexPath), index.Close())
-	}
 	digest, err := index.IdiomDigest(ctx)
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("glossreview: fingerprint idiom entries: %w", err), index.Close())
+		return nil, fmt.Errorf("glossreview: fingerprint idiom entries: %w", err)
 	}
 	store, err := persistence.Open(ctx, databaseURL)
 	if err != nil {
-		return nil, errors.Join(err, index.Close())
+		return nil, err
 	}
 	provider, err := enrichment.NewLLMProvider(environment.Provider.ProviderName, environment.Provider.ProviderVersion, environment.ProviderClient)
 	if err != nil {
-		return nil, errors.Join(err, index.Close(), store.Close())
+		return nil, errors.Join(err, store.Close())
 	}
 	return &databaseIdiomSampleSource{
 		store:        store,

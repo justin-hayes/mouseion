@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/stretchr/testify/require"
@@ -16,7 +17,7 @@ import (
 
 // openNoIdiomSampleSource is the opener a test that requests no sample passes:
 // opening a sample source without -book would be a bug.
-func openNoIdiomSampleSource(context.Context, reviewEnvironment) (idiomSampleSource, error) {
+func openNoIdiomSampleSource(context.Context, reviewEnvironment, *dictionary.Index) (idiomSampleSource, error) {
 	return nil, errors.New("glossreview: no sample source should open without -book")
 }
 
@@ -28,7 +29,7 @@ type fakeIdiomSampleSource struct {
 }
 
 func (f fakeIdiomSampleSource) Sample(ctx context.Context, options idiomSampleOptions) (idiomSampleReport, error) {
-	return runIdiomSample(ctx, orderIdiomSample(f.headwords, options.BookID, options.Seed), f.confirm, options), nil
+	return runIdiomSample(ctx, orderIdiomSample(f.headwords, options.BookID, options.Seed), f.confirm, options)
 }
 
 func (fakeIdiomSampleSource) Close() error { return nil }
@@ -67,7 +68,8 @@ func TestRunIdiomSampleStopsAtTheSampleSizeAndListsUnconfirmedItems(t *testing.T
 	options := idiomSampleOptions{Requested: true, BookID: "book-a", Language: "it", Seed: "seed"}
 
 	t.Run("stops at thirty", func(t *testing.T) {
-		report := runIdiomSample(context.Background(), orderIdiomSample(headwords, options.BookID, options.Seed), confirmed, options)
+		report, err := runIdiomSample(context.Background(), orderIdiomSample(headwords, options.BookID, options.Seed), confirmed, options)
+		require.NoError(t, err)
 		require.Len(t, report.Cards, idiomSampleSize)
 		require.Equal(t, idiomSampleSize, report.Sent())
 		require.Empty(t, report.Unconfirmed)
@@ -75,7 +77,8 @@ func TestRunIdiomSampleStopsAtTheSampleSizeAndListsUnconfirmedItems(t *testing.T
 	})
 	t.Run("a short Book is not padded", func(t *testing.T) {
 		short := headwords[:5]
-		report := runIdiomSample(context.Background(), orderIdiomSample(short, options.BookID, options.Seed), confirmed, options)
+		report, err := runIdiomSample(context.Background(), orderIdiomSample(short, options.BookID, options.Seed), confirmed, options)
+		require.NoError(t, err)
 		require.Len(t, report.Cards, 5)
 		require.Equal(t, 5, report.Sent())
 		require.Equal(t, 5, report.Found)
@@ -84,10 +87,28 @@ func TestRunIdiomSampleStopsAtTheSampleSizeAndListsUnconfirmedItems(t *testing.T
 		unconfirmed := func(context.Context, string) (study.IdiomConfirmation, error) {
 			return study.IdiomConfirmation{Outcome: study.IdiomLiteralUse, Reason: "literal use"}, nil
 		}
-		report := runIdiomSample(context.Background(), orderIdiomSample(headwords[:3], options.BookID, options.Seed), unconfirmed, options)
+		report, err := runIdiomSample(context.Background(), orderIdiomSample(headwords[:3], options.BookID, options.Seed), unconfirmed, options)
+		require.NoError(t, err)
 		require.Empty(t, report.Cards)
 		require.Len(t, report.Unconfirmed, 3)
 		require.Equal(t, study.IdiomLiteralUse, report.Unconfirmed[0].Outcome)
+	})
+	t.Run("an infrastructure error aborts the sample", func(t *testing.T) {
+		broken := func(context.Context, string) (study.IdiomConfirmation, error) {
+			return study.IdiomConfirmation{}, errors.New("database read failed")
+		}
+		report, err := runIdiomSample(context.Background(), orderIdiomSample(headwords, options.BookID, options.Seed), broken, options)
+		require.ErrorContains(t, err, "database read failed")
+		require.Empty(t, report.Cards)
+	})
+	t.Run("a provider failure is listed as unconfirmed", func(t *testing.T) {
+		failing := func(context.Context, string) (study.IdiomConfirmation, error) {
+			return study.IdiomConfirmation{Outcome: study.IdiomProviderError}, errors.New("provider unavailable")
+		}
+		report, err := runIdiomSample(context.Background(), orderIdiomSample(headwords[:2], options.BookID, options.Seed), failing, options)
+		require.NoError(t, err)
+		require.Len(t, report.Unconfirmed, 2)
+		require.Equal(t, study.IdiomProviderError, report.Unconfirmed[0].Outcome)
 	})
 	t.Run("stops on cancellation", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -96,7 +117,8 @@ func TestRunIdiomSampleStopsAtTheSampleSizeAndListsUnconfirmedItems(t *testing.T
 			cancel()
 			return study.IdiomConfirmation{Outcome: study.IdiomConfirmed}, nil
 		}
-		report := runIdiomSample(ctx, orderIdiomSample(headwords, options.BookID, options.Seed), stop, options)
+		report, err := runIdiomSample(ctx, orderIdiomSample(headwords, options.BookID, options.Seed), stop, options)
+		require.NoError(t, err)
 		require.Equal(t, 1, report.Sent())
 	})
 }
@@ -173,30 +195,36 @@ func TestParseReviewCommandSeedsFromTheReportDateAndRequiresALanguageWithABook(t
 
 func TestOpenIdiomSampleSourceRefusesMissingConfiguration(t *testing.T) {
 	environment := reviewEnvironment{Provider: idiomTestProviderMetadata(), ProviderClient: &enrichment.OpenAITranslationClient{}}
+	index := openIdiomSampleTestIndex(t)
 	t.Run("missing database", func(t *testing.T) {
 		t.Setenv("MOUSEION_DATABASE_URL", "")
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t))
-		_, err := openIdiomSampleSource(context.Background(), environment)
+		_, err := openIdiomSampleSource(context.Background(), environment, index)
 		require.ErrorContains(t, err, "MOUSEION_DATABASE_URL is required when -book is set")
 	})
 	t.Run("missing index", func(t *testing.T) {
 		t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", "")
-		_, err := openIdiomSampleSource(context.Background(), environment)
-		require.ErrorContains(t, err, "MOUSEION_DICTIONARY_INDEX is required when -book is set")
+		_, err := openIdiomSampleSource(context.Background(), environment, nil)
+		require.ErrorContains(t, err, "needs the opened dictionary index")
 	})
 	t.Run("missing provider client", func(t *testing.T) {
 		t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t))
-		_, err := openIdiomSampleSource(context.Background(), reviewEnvironment{Provider: idiomTestProviderMetadata()})
+		_, err := openIdiomSampleSource(context.Background(), reviewEnvironment{Provider: idiomTestProviderMetadata()}, index)
 		require.ErrorContains(t, err, "needs the configured provider client")
 	})
-	t.Run("index without idiom tables", func(t *testing.T) {
-		t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIndexWithoutIdioms(t))
-		_, err := openIdiomSampleSource(context.Background(), environment)
-		require.ErrorContains(t, err, "no idiom lookup tables")
+}
+
+// openIdiomSampleTestIndex opens the minimal idiom index the sample opener
+// pins, and closes it after the test.
+func openIdiomSampleTestIndex(t *testing.T) *dictionary.Index {
+	t.Helper()
+	index, err := dictionary.OpenIndex(t.Context(), writeIdiomReviewIndex(t, inGamba()))
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if err := index.Close(); err != nil {
+			t.Errorf("idiom sample index cleanup failed: %v", err)
+		}
 	})
+	return index
 }
 
 func TestExecuteIdiomCommandWritesTheSampleThroughAStubbedSource(t *testing.T) {
@@ -224,7 +252,9 @@ func TestExecuteIdiomCommandWritesTheSampleThroughAStubbedSource(t *testing.T) {
 	require.NoError(t, executeIdiomCommand(context.Background(), options, &output,
 		func() (reviewEnvironment, error) {
 			return reviewEnvironment{Client: client, Provider: idiomTestProviderMetadata()}, nil
-		}, func(context.Context, reviewEnvironment) (idiomSampleSource, error) { return source, nil }))
+		}, func(context.Context, reviewEnvironment, *dictionary.Index) (idiomSampleSource, error) {
+			return source, nil
+		}))
 	require.Contains(t, output.String(), "sample=1")
 	rendered, err := os.ReadFile(path) //nolint:gosec // path is inside t.TempDir().
 	require.NoError(t, err)
