@@ -607,11 +607,11 @@ report for a Book is a **Device opening**; it never overrides a Finished or On
 hold report from another Device. A Reading completion, including Previously
 read, is also a Reading event and makes the Book Read. Device reading decides
 the **Current reading** too: the Started Book in each language with the most
-recent Reading day
-of 5 minutes or more in its current run is the hero; while no Started Book of the
-language has such a day, the Started Book whose run has the latest Page visit
-stands in, and while none has a Page visit there either, the most recently
-reported Started Book. A lower tier always beats a higher one. The Mouseion KOReader plugin (version 0.6.0 or later) reports the status
+recent Reading day of 5 minutes or more in its current run is the hero; while
+no Started Book of the language has such a day, the Started Book whose run has
+the latest Page visit stands in, and while none has a Page visit there either,
+the most recently reported Started Book. A lower tier always beats a higher
+one. The Mouseion KOReader plugin (version 0.6.0 or later) reports the status
 KOReader keeps in a book's sidecar summary. When the learner marks a Book
 finished (from the end-of-Book dialog or the Book status screen), reading or
 **On hold**, the plugin reads the summary and queues the status, the

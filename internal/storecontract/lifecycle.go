@@ -40,7 +40,7 @@ func requireNoCurrent(t *testing.T, h Harness) {
 
 func lifecycleScenarios() []Scenario {
 	return []Scenario{{
-		Name: "an opening makes a Book Started and current, and a qualifying day keeps it current",
+		Name: "a Device opening makes a Book Started and current, and a qualifying day keeps it current",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID, device := linkedReadingBook(t, h)
@@ -101,7 +101,7 @@ func lifecycleScenarios() []Scenario {
 			assert.Equal(t, domain.MyBookBucketStarted, requireDetail(t, h, owner, bookID).WorkflowBucket())
 		},
 	}, {
-		Name: "an opening on a second Device leaves a Finished Book Read",
+		Name: "a Device opening on a second Device leaves a Finished Book Read",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID, device := linkedReadingBook(t, h)
@@ -110,10 +110,10 @@ func lifecycleScenarios() []Scenario {
 			at := bookStatusObservedAt(t)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, at, false)), at)
 
-			opening := at.Add(time.Hour)
-			recordBookStatuses(t, h, owner, otherDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, bookStatusDate, opening, false)), opening)
+			deviceOpening := at.Add(time.Hour)
+			recordBookStatuses(t, h, owner, otherDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, bookStatusDate, deviceOpening, false)), deviceOpening)
 
-			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, bookID).WorkflowBucket(), "a Device's opening never overrides another Device's Finished")
+			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, bookID).WorkflowBucket(), "a Device opening never overrides another Device's Finished")
 		},
 	}, {
 		Name: "Device reports never add a Book",
