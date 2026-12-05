@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -94,6 +93,8 @@ func TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks(t *testing.T) {
 	require.NoError(t, err)
 	_, err = store.Pool().Exec(ctx, `ANALYZE corpus_tokens, corpus_sentences, current_analysis_identity, corpus_named_entities, occurrence_lemma_corrections, vocabulary_browse_counts`)
 	require.NoError(t, err)
+	t.Logf("the scale library holds %d Books (%d tokens)",
+		len(books), len(books)*library.units*library.sentencesPerUnit*10)
 
 	repetitions, err := testutil.BudgetRepetitions()
 	require.NoError(t, err)
@@ -109,10 +110,14 @@ func TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks(t *testing.T) {
 	}
 	signalsElapsed := testutil.FastestRun(signalsRuns)
 	t.Log(testutil.BudgetVerdictLog("StudyReadingSignals", signalsElapsed, repetitions, studyReadingSignalsBudget))
-	require.Len(t, signals.Unread, len(books), "every Started Book contributes an unread start")
-	require.Len(t, signals.UpcomingOther, len(books)-1)
-	assert.NotEmpty(t, signals.UpcomingCurrent)
-	assert.Less(t, signalsElapsed, studyReadingSignalsBudget)
+	t.Run("the language-wide read answers every Started Book", func(t *testing.T) {
+		require.Len(t, signals.Unread, len(books), "every Started Book contributes an unread start")
+		require.Len(t, signals.UpcomingOther, len(books)-1)
+		require.NotEmpty(t, signals.UpcomingCurrent)
+	})
+	t.Run("StudyReadingSignals stays within the deadline", func(t *testing.T) {
+		require.Less(t, signalsElapsed, studyReadingSignalsBudget)
+	})
 
 	var item domain.StudyItem
 	for identity, count := range signals.UpcomingCurrent {
@@ -133,12 +138,17 @@ func TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks(t *testing.T) {
 	}
 	tierElapsed := testutil.FastestRun(tierRuns)
 	t.Log(testutil.BudgetVerdictLog("StudyTierBook", tierElapsed, repetitions, studyReadingSignalsBudget))
-	assert.Equal(t, books[0], tierBook, "a tier-2 word names the Current reading")
-	assert.Less(t, tierElapsed, studyReadingSignalsBudget)
+	t.Run("StudyTierBook names the Current reading", func(t *testing.T) {
+		require.Equal(t, books[0], tierBook, "a tier-2 word names the Current reading")
+	})
+	t.Run("StudyTierBook stays within the deadline", func(t *testing.T) {
+		require.Less(t, tierElapsed, studyReadingSignalsBudget)
+	})
 
 	candidates, err := store.ListStudyCandidates(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	require.NotEmpty(t, candidates)
+	t.Logf("%d candidates to order", len(candidates))
 	orderRuns := make([]time.Duration, repetitions)
 	var order domain.StudyOrder
 	for i := range orderRuns {
@@ -149,6 +159,10 @@ func TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks(t *testing.T) {
 	}
 	orderElapsed := testutil.FastestRun(orderRuns)
 	t.Log(testutil.BudgetVerdictLog("OrderStudyStream", orderElapsed, repetitions, studyReadingSignalsBudget))
-	require.Len(t, order.Candidates, len(candidates))
-	assert.Less(t, orderElapsed, studyReadingSignalsBudget)
+	t.Run("OrderStudyStream orders every candidate", func(t *testing.T) {
+		require.Len(t, order.Candidates, len(candidates))
+	})
+	t.Run("OrderStudyStream stays within the deadline", func(t *testing.T) {
+		require.Less(t, orderElapsed, studyReadingSignalsBudget)
+	})
 }

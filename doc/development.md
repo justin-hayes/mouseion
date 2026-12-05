@@ -185,14 +185,20 @@ build tag is not analysed.
   runs once whatever the count, and its log line says so. An unset variable
   leaves `make test-budget` as it was.
   The budget tests run nightly against `main` in
-  `.github/workflows/wall-clock-budget.yml`, and by hand on any branch with
-  `gh workflow run wall-clock-budget.yml --ref <branch>`; pull-request CI does
-  not run them. The nightly run sets the repetition count to 5 and keeps the
-  Go test JSON output as an artifact for 90 days. A scheduled night ends early
-  when `main` has not changed since the last successful run. A failing night
-  opens the `budget-nightly` tracking issue, or comments on it when it is
-  already open, with each failing test's fastest run and budget; a later pass
-  comments the recovery, and the issue is closed by hand.
+  `.github/workflows/wall-clock-budget.yml`, and by hand on any branch or tag
+  with `gh workflow run wall-clock-budget.yml --ref <branch-or-tag>`. A manual
+  run's optional `ref` input (`-f ref=<branch-tag-or-sha>`) chooses the branch,
+  tag, or commit SHA to test; checkout uses it, and the report names the commit
+  actually tested.
+  Pull-request CI does not run them. The nightly run sets the repetition count
+  to 5 and keeps the Go test JSON output as an artifact for 90 days. A
+  scheduled night ends early when `main` has not changed since the last
+  successful run. A failing run, nightly or manual, opens the `budget-nightly`
+  tracking issue, or comments on it when it is already open, with each failing
+  test's fastest run and budget; a later pass comments the recovery, and the
+  issue is closed by hand. When a run fails before the budget tests report,
+  including a setup failure, the issue says that instead of naming budget
+  failures.
 - **Parallel tests** — every top-level test in a `_integration_test.go` file
   and in any `internal/webapp` test file calls `t.Parallel()`; its subtests may
   still walk one shared harness in order. The `paralleltest` linter enforces the
@@ -521,7 +527,9 @@ matters. A path no rule matches runs every check, and manual dispatch does too.
 Build tooling (`Makefile`, `tools/**`, `.github/workflows/**`) also runs every
 check. "Build and test" runs the Go steps for `go`, the Python steps for
 `python`, and the regeneration checks for `generated`; `frontend` adds the
-stylesheet check.
+stylesheet check. Before classifying a pull request, the `changes` job runs
+`tools/ci-changes_test.sh` and `tools/budget-report_test.sh`, so a change to
+either tool is tested on that same run.
 
 | Change | Build and test | Go lint, vulnerability, and integration | Browser smoke |
 | --- | --- | --- | --- |

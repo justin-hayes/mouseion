@@ -4,16 +4,19 @@
 #
 # Usage:
 #   tools/budget-report.sh failure <go-test-json> <commit> <run-url>
+#   tools/budget-report.sh infrastructure <commit> <run-url>
 #   tools/budget-report.sh success <commit> <run-url>
 #
-# The failure body names every failing test with the fastest run and budget its
-# verdict line logged (internal/testutil.BudgetVerdictLog). A run that failed
-# before any test reported gets a body that says so. The script only reads the
-# JSON log; the workflow owns the gh calls.
+# The failure body names every failing test whose logging verdict exceeded its
+# budget (internal/testutil.BudgetVerdictLog). A test that failed without such a
+# verdict did not fail its budget assertion; it is listed separately and the run
+# is called an infrastructure failure when no test failed its budget. The
+# infrastructure mode is for a job that failed before the budget step ran. The
+# script only reads the JSON log; the workflow owns the gh calls.
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 failure <go-test-json> <commit> <run-url> | $0 success <commit> <run-url>" >&2
+  echo "usage: $0 failure <go-test-json> <commit> <run-url> | $0 infrastructure <commit> <run-url> | $0 success <commit> <run-url>" >&2
   exit 2
 }
 
@@ -72,6 +75,18 @@ print_verdict() {
   format_verdict "$what" "$fastest" "$budget"
 }
 
+# verdict_exceeded reports whether a stored "what|fastest|budget" entry's
+# fastest run met or exceeded its budget, so the report can tell a budget
+# assertion from an unrelated failure in the same run.
+verdict_exceeded() {
+  local fastest=${1#*|} budget=${1##*|} fast_ns budget_ns
+  fastest=${fastest%%|*}
+  budget=${budget##*|}
+  fast_ns=$(duration_ns "$fastest")
+  budget_ns=$(duration_ns "$budget")
+  [[ "$fast_ns" =~ ^[0-9]+$ && "$budget_ns" =~ ^[0-9]+$ ]] && ((fast_ns >= budget_ns))
+}
+
 failure_body() {
   local json=$1 commit=$2 url=$3
   local failing=() verdicts=() packages=()
@@ -105,57 +120,88 @@ failure_body() {
 
   printf 'The nightly wall-clock budget tests failed on commit %s.\n\nRun: %s\n' "$commit" "$url"
 
-  if [[ ${#specific[@]} -eq 0 ]]; then
-    printf '\nThe run failed before the budget tests reported a failing test.\n'
-  else
-    printf '\nFailing tests:\n'
-    local entry verdict_test output what fastest budget matched matches
-    for test in "${specific[@]}"; do
-      matched=""
-      matches=()
-      local exact="" exact_count=0
-      for entry in "${verdicts[@]}"; do
-        verdict_test=${entry%%$'\t'*}
-        output=${entry#*$'\t'}
-        if [[ "$test" != "$verdict_test" && "$test" != "$verdict_test"/* ]]; then
-          continue
-        fi
-        # go test -json frames a t.Log line as "    file_test.go:70: <message>".
-        if [[ ! "$output" =~ ^[[:space:]]*([^[:space:]]+\.go:[0-9]+:\ )?(.*)\ fastest\ run\ ([^ ]+)\ of\ [0-9]+,\ budget\ ([^ ]+)$ ]]; then
-          continue
-        fi
-        what=${BASH_REMATCH[2]}
-        fastest=${BASH_REMATCH[3]}
-        budget=${BASH_REMATCH[4]}
-        matches+=("$what|$fastest|$budget")
-        if [[ "$test" == "$verdict_test" ]]; then
-          exact="$what|$fastest|$budget"
-          exact_count=$((exact_count + 1))
-        elif [[ "$test" == */* && "$test" == *"${what// /_}"* ]]; then
-          # The webapp helper logs one verdict per operation on the parent
-          # test; the failing subtest names the operation, so prefer that one.
-          matched="$what|$fastest|$budget"
+  local entry verdict_test output what fastest budget matched matches
+  local budget_failures=() other_failures=() other_with_verdict=0
+  for test in "${specific[@]}"; do
+    matched=""
+    matches=()
+    local exact="" exact_count=0
+    for entry in "${verdicts[@]}"; do
+      verdict_test=${entry%%$'\t'*}
+      output=${entry#*$'\t'}
+      if [[ "$test" != "$verdict_test" && "$test" != "$verdict_test"/* ]]; then
+        continue
+      fi
+      # go test -json frames a t.Log line as "    file_test.go:70: <message>".
+      if [[ ! "$output" =~ ^[[:space:]]*([^[:space:]]+\.go:[0-9]+:\ )?(.*)\ fastest\ run\ ([^ ]+)\ of\ [0-9]+,\ budget\ ([^ ]+)$ ]]; then
+        continue
+      fi
+      what=${BASH_REMATCH[2]}
+      fastest=${BASH_REMATCH[3]}
+      budget=${BASH_REMATCH[4]}
+      matches+=("$what|$fastest|$budget")
+      if [[ "$test" == "$verdict_test" ]]; then
+        exact="$what|$fastest|$budget"
+        exact_count=$((exact_count + 1))
+      elif [[ "$test" == */* && "$test" == *"${what// /_}"* ]]; then
+        # The webapp helper logs one verdict per operation on the parent
+        # test; the failing subtest names the operation, so prefer that one.
+        matched="$what|$fastest|$budget"
+      fi
+    done
+    # A subtest that logs exactly one verdict is the failing operation.
+    if [[ -z "$matched" && "$exact_count" -eq 1 ]]; then
+      matched=$exact
+    fi
+    # A top-level test with one operation is unambiguous too.
+    if [[ -z "$matched" && ${#matches[@]} -eq 1 ]]; then
+      matched=${matches[0]}
+    fi
+
+    local budget_hit=0 summary=""
+    if [[ -n "$matched" ]]; then
+      summary=$(print_verdict "$matched")
+      if verdict_exceeded "$matched"; then
+        budget_hit=1
+      fi
+    elif [[ ${#matches[@]} -gt 0 ]]; then
+      local entry_text
+      for entry_text in "${matches[@]}"; do
+        summary+="${summary:+; }$(print_verdict "$entry_text")"
+        if verdict_exceeded "$entry_text"; then
+          budget_hit=1
         fi
       done
-      # A subtest that logs exactly one verdict is the failing operation.
-      if [[ -z "$matched" && "$exact_count" -eq 1 ]]; then
-        matched=$exact
-      fi
-      # A top-level test with one operation is unambiguous too.
-      if [[ -z "$matched" && ${#matches[@]} -eq 1 ]]; then
-        matched=${matches[0]}
-      fi
-      if [[ -n "$matched" ]]; then
-        printf -- '- `%s` — %s\n' "$test" "$(print_verdict "$matched")"
-      elif [[ ${#matches[@]} -gt 0 ]]; then
-        local joined="" entry_text
-        for entry_text in "${matches[@]}"; do
-          joined+="${joined:+; }$(print_verdict "$entry_text")"
-        done
-        printf -- '- `%s` — %s\n' "$test" "$joined"
-      else
-        printf -- '- `%s` — failed before reporting a timing line\n' "$test"
-      fi
+    fi
+
+    if [[ "$budget_hit" -eq 1 ]]; then
+      budget_failures+=("- \`$test\` — $summary")
+    elif [[ -n "$summary" ]]; then
+      other_failures+=("- \`$test\` — $summary, within budget; not a budget failure")
+      other_with_verdict=1
+    else
+      other_failures+=("- \`$test\` — failed before reporting a timing line")
+    fi
+  done
+
+  if [[ ${#budget_failures[@]} -gt 0 ]]; then
+    printf '\nFailing budget tests:\n'
+    local line
+    for line in "${budget_failures[@]}"; do
+      printf '%s\n' "$line"
+    done
+  elif [[ "$other_with_verdict" -eq 0 ]]; then
+    # No test logged an exceeded budget: a build, setup, or other failure.
+    printf '\nThe run failed before the budget tests reported a failing test (an infrastructure failure, not a budget failure).\n'
+  else
+    printf '\nThe run failed for a reason other than a budget assertion (an infrastructure failure, not a budget failure).\n'
+  fi
+
+  if [[ ${#other_failures[@]} -gt 0 ]]; then
+    printf '\nFailures outside a budget assertion (not budget failures):\n'
+    local line
+    for line in "${other_failures[@]}"; do
+      printf '%s\n' "$line"
     done
   fi
 
@@ -167,6 +213,11 @@ failure_body() {
   fi
 }
 
+infrastructure_body() {
+  local commit=$1 url=$2
+  printf 'The nightly wall-clock budget tests did not run on commit %s.\n\nRun: %s\n\nThe job failed before the budget tests could start (an infrastructure failure, not a budget failure).\n' "$commit" "$url"
+}
+
 success_body() {
   local commit=$1 url=$2
   printf 'The nightly wall-clock budget tests passed on commit %s.\n\nRun: %s\n' "$commit" "$url"
@@ -176,6 +227,10 @@ case "$mode" in
 failure)
   [[ $# -eq 3 ]] || usage
   failure_body "$1" "$2" "$3"
+  ;;
+infrastructure)
+  [[ $# -eq 2 ]] || usage
+  infrastructure_body "$1" "$2"
   ;;
 success)
   [[ $# -eq 2 ]] || usage

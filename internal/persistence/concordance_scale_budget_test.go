@@ -4,6 +4,8 @@ package persistence
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -60,25 +62,35 @@ func TestConcordanceLookupStaysInteractiveOnALargeLibrary(t *testing.T) {
 	for _, tc := range lookups {
 		t.Run(tc.name, func(t *testing.T) {
 			runs := make([]time.Duration, repetitions)
+			errs := make([]error, repetitions)
+			matches := make([]string, repetitions)
+			occurrenceCounts := make([]int, repetitions)
+			hasNext := make([]bool, repetitions)
+			priorityStates := make([]string, repetitions)
 			for i := range runs {
 				started := time.Now()
-				result, err := store.ListVocabularyConcordance(ctx, owner.ID, "de", tc.lookup)
+				var result domain.ConcordanceResult
+				result, errs[i] = store.ListVocabularyConcordance(ctx, owner.ID, "de", tc.lookup)
 				runs[i] = time.Since(started)
 				t.Log(testutil.BudgetRunLog(tc.name, i+1, repetitions, runs[i]))
-				require.NoError(t, err)
-				assert.Equal(t, tc.match, result.Match)
-				if tc.wantEmpty {
-					assert.Empty(t, result.Occurrences)
-				} else {
-					assert.Len(t, result.Occurrences, 25)
-					assert.True(t, result.HasNext)
-				}
-				if tc.lookup.Priority != "" {
-					assert.Equal(t, domain.ConcordancePriorityMatches, result.PriorityState)
-				}
+				matches[i] = result.Match
+				occurrenceCounts[i] = len(result.Occurrences)
+				hasNext[i] = result.HasNext
+				priorityStates[i] = result.PriorityState
 			}
 			fastest := testutil.FastestRun(runs)
 			t.Log(testutil.BudgetVerdictLog(tc.name, fastest, repetitions, concordanceScaleBudget))
+			require.NoError(t, errors.Join(errs...))
+			require.Equal(t, slices.Repeat([]string{tc.match}, repetitions), matches)
+			if tc.wantEmpty {
+				require.Equal(t, make([]int, repetitions), occurrenceCounts)
+			} else {
+				require.Equal(t, slices.Repeat([]int{25}, repetitions), occurrenceCounts)
+				require.Equal(t, slices.Repeat([]bool{true}, repetitions), hasNext)
+			}
+			if tc.lookup.Priority != "" {
+				require.Equal(t, slices.Repeat([]string{domain.ConcordancePriorityMatches}, repetitions), priorityStates)
+			}
 			assert.Less(t, fastest, concordanceScaleBudget, "lookup took %s", fastest)
 		})
 	}

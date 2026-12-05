@@ -5,6 +5,7 @@ package webapp
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -77,9 +78,7 @@ func (s *studyHarness) within(what string, request func() int, want int) {
 	fastest := testutil.FastestRun(runs)
 	s.t.Log(testutil.BudgetVerdictLog(what, fastest, repetitions, studyScaleDeadline))
 	s.t.Run(what+" answers", func(t *testing.T) {
-		for _, code := range codes {
-			require.Equal(t, want, code)
-		}
+		require.Equal(t, slices.Repeat([]int{want}, repetitions), codes)
 	})
 	s.t.Run(what+" stays within the deadline", func(t *testing.T) {
 		require.Less(t, fastest, studyScaleDeadline, "%s took %s on the scale library", what, fastest)
