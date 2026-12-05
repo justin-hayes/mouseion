@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -22,36 +21,48 @@ func TestDropEnrichmentCacheRemovesTableTriggerAndFunction(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 
-	assertGone := func() {
+	objects := func(t *testing.T) (table, function, trigger bool) {
 		t.Helper()
-		var table, function, trigger bool
-		require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.enrichment_cache') IS NOT NULL`).Scan(&table))
-		require.NoError(t, pool.QueryRow(ctx, `SELECT to_regprocedure('public.reject_enrichment_cache_mutation()') IS NOT NULL`).Scan(&function))
-		require.NoError(t, pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'enrichment_cache_immutable')`).Scan(&trigger))
-		assert.False(t, table, "enrichment_cache survived the drop")
-		assert.False(t, function, "reject_enrichment_cache_mutation survived the drop")
-		assert.False(t, trigger, "enrichment_cache_immutable survived the drop")
+		require.NoError(t, pool.QueryRow(ctx, `
+			SELECT to_regclass('public.enrichment_cache') IS NOT NULL,
+			       to_regprocedure('public.reject_enrichment_cache_mutation()') IS NOT NULL,
+			       EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'enrichment_cache_immutable')`).
+			Scan(&table, &function, &trigger))
+		return table, function, trigger
 	}
-	assertGone()
+
+	t.Run("the drop removes the table, trigger and trigger function", func(t *testing.T) {
+		table, function, trigger := objects(t)
+		require.False(t, table, "enrichment_cache survived the drop")
+		require.False(t, function, "reject_enrichment_cache_mutation survived the drop")
+		require.False(t, trigger, "enrichment_cache_immutable survived the drop")
+	})
 
 	// Rehearse the development down migration, then apply the drop again.
 	moveApplicationMigrationsTo(t, databaseURL, dropEnrichmentCacheMigration-1)
 
-	var table, function, trigger bool
-	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.enrichment_cache') IS NOT NULL`).Scan(&table))
-	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regprocedure('public.reject_enrichment_cache_mutation()') IS NOT NULL`).Scan(&function))
-	require.NoError(t, pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'enrichment_cache_immutable')`).Scan(&trigger))
-	assert.True(t, table, "the down migration did not recreate enrichment_cache")
-	assert.True(t, function, "the down migration did not recreate reject_enrichment_cache_mutation")
-	assert.True(t, trigger, "the down migration did not recreate enrichment_cache_immutable")
+	t.Run("the down migration recreates the table, trigger and trigger function", func(t *testing.T) {
+		table, function, trigger := objects(t)
+		require.True(t, table, "the down migration did not recreate enrichment_cache")
+		require.True(t, function, "the down migration did not recreate reject_enrichment_cache_mutation")
+		require.True(t, trigger, "the down migration did not recreate enrichment_cache_immutable")
+	})
 
-	var columns int
-	require.NoError(t, pool.QueryRow(ctx, `
-		SELECT count(*) FROM information_schema.columns
-		WHERE table_schema = 'public' AND table_name = 'enrichment_cache'
-		  AND column_name IN ('item_kind', 'meaning_evidence_hash', 'sentence_translation_targets')`).Scan(&columns))
-	assert.Equal(t, 3, columns, "the down migration did not recreate the current table shape")
+	t.Run("the down migration recreates the current table shape", func(t *testing.T) {
+		var columns int
+		require.NoError(t, pool.QueryRow(ctx, `
+			SELECT count(*) FROM information_schema.columns
+			WHERE table_schema = 'public' AND table_name = 'enrichment_cache'
+			  AND column_name IN ('item_kind', 'meaning_evidence_hash', 'sentence_translation_targets')`).Scan(&columns))
+		require.Equal(t, 3, columns, "the down migration did not recreate the current table shape")
+	})
 
 	moveApplicationMigrationsTo(t, databaseURL, dropEnrichmentCacheMigration)
-	assertGone()
+
+	t.Run("the drop removes the recreated objects again", func(t *testing.T) {
+		table, function, trigger := objects(t)
+		require.False(t, table, "enrichment_cache survived the second drop")
+		require.False(t, function, "reject_enrichment_cache_mutation survived the second drop")
+		require.False(t, trigger, "enrichment_cache_immutable survived the second drop")
+	})
 }
