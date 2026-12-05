@@ -44,6 +44,9 @@ jobs:
       - name: Test change classification
         run: tools/ci-changes_test.sh
 
+      - name: Test the budget report
+        run: tools/budget-report_test.sh
+
       - name: Classify changes
         id: classify
         env:

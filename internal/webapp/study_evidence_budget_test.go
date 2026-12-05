@@ -261,6 +261,9 @@ func TestStudyEvidencePageStaysFastOnTheScaleLibrary(t *testing.T) {
 	// A first request warms the connection pool and Postgres plans; the timed
 	// requests are the page as a learner sees it repeatedly.
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study/evidence", s.cookies).Code)
+	t.Logf("the evidence scale fixture holds %d Books (%d tokens), %d spans and %d lookups",
+		evidenceScaleBooks, evidenceScaleBooks*evidenceScaleSentencesPerBook*evidenceScaleTokensPerSentence,
+		evidenceScaleBooks*evidenceScaleSpansPerBook, evidenceScaleLookups)
 	repetitions, err := testutil.BudgetRepetitions()
 	require.NoError(t, err)
 	var page *httptest.ResponseRecorder
@@ -273,7 +276,11 @@ func TestStudyEvidencePageStaysFastOnTheScaleLibrary(t *testing.T) {
 	}
 	fastest := testutil.FastestRun(runs)
 	t.Log(testutil.BudgetVerdictLog("the Study evidence page", fastest, repetitions, evidenceScaleDeadline))
-	require.Equal(t, http.StatusOK, page.Code)
-	require.Contains(t, page.Body.String(), `data-study-state="Mature, in a form Study has shown"`)
-	require.Less(t, fastest, evidenceScaleDeadline, "the Study evidence page took %s", fastest)
+	t.Run("the Study evidence page answers", func(t *testing.T) {
+		require.Equal(t, http.StatusOK, page.Code)
+		require.Contains(t, page.Body.String(), `data-study-state="Mature, in a form Study has shown"`)
+	})
+	t.Run("the Study evidence page stays within the deadline", func(t *testing.T) {
+		require.Less(t, fastest, evidenceScaleDeadline, "the Study evidence page took %s", fastest)
+	})
 }
