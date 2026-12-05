@@ -66,9 +66,10 @@ language** picker (only on per-language pages), the **activity pill** (only
 while Books are in preparation or need attention) and the **account menu**.
 The account menu holds **Devices & sync** (`/devices`), **Activity**
 (`/activity`), **Reported words** (`/{language}/study/reports` for the page's
-language, else the Last study language; absent without one) and **Log out**.
-There is no Dashboard, Explore, Settings or fifth destination, no hamburger
-menu and no theme control.
+language, else the Last study language; absent without one), the **Appearance**
+choice (System / Light / Dark, `POST /appearance`) and **Log out**.
+There is no Dashboard, Explore, Settings or fifth destination and no hamburger
+menu.
 
 The wordmark links to `/`, which permanently redirects to `/reading`.
 

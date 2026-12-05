@@ -74,17 +74,22 @@ func TestSetAppearanceSystemDeletesCookie(t *testing.T) {
 
 func TestSetAppearanceRejectsUnknownThemeAndBadCSRF(t *testing.T) {
 	t.Parallel()
-	recorder := postAppearance(t, &Handler{}, url.Values{"csrf_token": {themeTestToken}, "theme": {"sepia"}})
-	assert.Equal(t, http.StatusBadRequest, recorder.Code)
-	assert.Nil(t, themeCookieOf(t, recorder))
-
-	recorder = postAppearance(t, &Handler{}, url.Values{"csrf_token": {"wrong"}, "theme": {"dark"}})
-	assert.Equal(t, http.StatusForbidden, recorder.Code)
-	assert.Nil(t, themeCookieOf(t, recorder))
-
-	recorder = postAppearance(t, &Handler{}, url.Values{"theme": {"dark"}})
-	assert.Equal(t, http.StatusForbidden, recorder.Code)
-	assert.Nil(t, themeCookieOf(t, recorder))
+	cases := map[string]struct {
+		form url.Values
+		code int
+	}{
+		"unknown theme": {url.Values{"csrf_token": {themeTestToken}, "theme": {"sepia"}}, http.StatusBadRequest},
+		"wrong token":   {url.Values{"csrf_token": {"wrong"}, "theme": {"dark"}}, http.StatusForbidden},
+		"missing token": {url.Values{"theme": {"dark"}}, http.StatusForbidden},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			recorder := postAppearance(t, &Handler{}, tc.form)
+			require.Equal(t, tc.code, recorder.Code)
+			assert.Nil(t, themeCookieOf(t, recorder))
+		})
+	}
 }
 
 func TestSetAppearanceFallsBackForNonLocalReturn(t *testing.T) {
