@@ -36,7 +36,7 @@ func TestConcordanceLookupStaysInteractiveOnALargeLibrary(t *testing.T) {
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "concordance-scale", false)
 	require.NoError(t, err)
-	library := scaleLibrary{books: 12, units: 20, sentencesPerUnit: 230}
+	library := documentationScaleLibrary
 	books := seedScaleLibrary(t, ctx, store, owner.ID, library)
 	priority := books[len(books)/2]
 	var tokens int64

@@ -33,7 +33,7 @@ func TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs(t *testing.T) {
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "study-correction-scale", false)
 	require.NoError(t, err)
-	library := scaleLibrary{books: 12, units: 20, sentencesPerUnit: 230}
+	library := documentationScaleLibrary
 	books := seedScaleLibrary(t, ctx, store, owner.ID, library)
 	bookIndex := 5
 	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, books[bookIndex])

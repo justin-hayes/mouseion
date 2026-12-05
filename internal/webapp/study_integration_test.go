@@ -187,8 +187,29 @@ func newStudyHarnessWithout(t *testing.T, unserved ...string) *studyHarness {
 	})
 }
 
+// newScaleWorkStudyHarness is a German harness for the database-work tests
+// that seed a scale fixture. Those tests hold blocks, not time, to budget, and
+// seeding a scale library under the race detector and coverage in the fully
+// parallel suite can outlast the ordinary deadline on a slow runner, so their
+// deadline is scaleWorkDeadline: long enough never to fail a slow seed, short
+// enough still to turn a hang into a failure.
+func newScaleWorkStudyHarness(t *testing.T) *studyHarness {
+	t.Helper()
+	return newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), deadline: scaleWorkDeadline})
+}
+
+const (
+	// studyHarnessDeadline bounds an ordinary Study harness test.
+	studyHarnessDeadline = 90 * time.Second
+	// scaleWorkDeadline bounds a scale-fixture database-work test; see
+	// newScaleWorkStudyHarness.
+	scaleWorkDeadline = 5 * time.Minute
+)
+
 // studyHarnessOptions say what a Study harness serves beyond German.
 type studyHarnessOptions struct {
+	// deadline bounds the harness's context; zero is studyHarnessDeadline.
+	deadline     time.Duration
 	capabilities staticCapabilities
 	// evidence is a source-evidence language's dictionary, translations and pass
 	// gate; nil for a modern-language harness.
@@ -211,7 +232,11 @@ type studyHarnessOptions struct {
 
 func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarness {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	deadline := options.deadline
+	if deadline == 0 {
+		deadline = studyHarnessDeadline
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	t.Cleanup(cancel)
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	store, err := persistence.Open(ctx, databaseURL)

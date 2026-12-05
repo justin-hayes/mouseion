@@ -199,6 +199,34 @@ build tag is not analysed.
   issue is closed by hand. When a run fails before the budget tests report,
   including a setup failure, the issue says that instead of naming budget
   failures.
+- **Database-work tests** — an integration test can hold a page request or
+  store call to a database-block budget instead of an elapsed-time budget.
+  `testutil.MeasureDatabaseWork` resets `pg_stat_statements` for the test's own
+  database, runs the call, and returns the work its statements did: shared
+  blocks hit plus shared blocks read plus temporary blocks read and written,
+  per statement and in total. Block counts don't depend on CPU speed or
+  concurrent load, so prefer a work budget when a wall-clock budget would flake;
+  keep a wall-clock twin where elapsed latency itself is the claim. A work
+  counterpart carries only the `integration` tag and runs in parallel in the
+  ordinary integration suite, so pull-request CI gates on it while the
+  wall-clock twin runs nightly. It
+  excludes River's own polling and queue maintenance, and it must settle
+  background preparation before measuring because the counters cover the whole
+  test database. Before each measurement it vacuums and analyzes the test
+  database, so a call's plan and the pages it touches don't depend on whether
+  autovacuum has reached a table yet, and it forgets the statements of dropped
+  test databases, so the live ones stay under `pg_stat_statements.max`. A
+  measurement during which `pg_stat_statements` evicted entries fails instead
+  of under-counting. The reusable Testcontainers server preloads
+  `pg_stat_statements` and sets `pg_stat_statements.track=all`, and the
+  template database creates the extension once, outside the application's
+  migrations. An external `MOUSEION_TEST_DATABASE_URL` server needs the same
+  settings (`shared_preload_libraries=pg_stat_statements`,
+  `pg_stat_statements.track=all`, and `compute_query_id` auto or on), the
+  extension created in every test database as a superuser, and a role allowed
+  to run `pg_stat_statements_reset` (a superuser, or an explicit grant). A
+  server without them fails, either while building the template database or
+  when a measurement runs, with a message naming the fix.
 - **Parallel tests** — every top-level test in a `_integration_test.go` file
   and in any `internal/webapp` test file calls `t.Parallel()`; its subtests may
   still walk one shared harness in order. The `paralleltest` linter enforces the

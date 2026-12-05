@@ -1,0 +1,303 @@
+//go:build integration
+
+package testutil
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// DatabaseWork is the PostgreSQL work a measured call did in the test's own
+// database. Work is shared blocks hit plus shared blocks read plus temporary
+// blocks read and written, so a block served from cache and a block read from
+// disk count alike, and a sort or hash that spills to disk counts too.
+type DatabaseWork struct {
+	// Total is the sum of every counted statement's Work.
+	Total int64
+	// Statements holds the counted statements, heaviest first.
+	Statements []StatementWork
+}
+
+// StatementWork is one normalized statement's contribution to a measurement.
+type StatementWork struct {
+	QueryID           int64
+	Query             string
+	Calls             int64
+	SharedBlocksHit   int64
+	SharedBlocksRead  int64
+	TempBlocksRead    int64
+	TempBlocksWritten int64
+}
+
+// Work is the statement's counted blocks.
+func (s StatementWork) Work() int64 {
+	return s.SharedBlocksHit + s.SharedBlocksRead + s.TempBlocksRead + s.TempBlocksWritten
+}
+
+// MeasureDatabaseWork resets pg_stat_statements for pool's database, runs call,
+// and returns the work its statements did. It fails t when the measurement is
+// unavailable, naming the server settings and extension the test database
+// needs.
+//
+// pg_stat_statements counts statements per database, so parallel tests in
+// other test databases never contribute. River's own polling and queue
+// maintenance is excluded by riverOwnsStatement. A measurement covers the whole
+// database, so a test measures one call at a time and quiesces background work
+// (such as a job it enqueues) before measuring.
+//
+// The database is vacuumed and analyzed before every measurement. Otherwise
+// the plan and the pages a call scans depend on whether autovacuum has reached
+// a table yet, which on a busy test server is a matter of timing: one Today
+// render measured about 9,000 blocks before autovacuum analyzed its tables
+// and 4,500 after. A measurement that pg_stat_statements evicted statements
+// during fails rather than under-count.
+func MeasureDatabaseWork(t *testing.T, ctx context.Context, pool *pgxpool.Pool, call func()) DatabaseWork {
+	t.Helper()
+	work, err := measureDatabaseWork(ctx, pool, call)
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+	return work
+}
+
+// RequireWithin fails t when the measured work exceeds budget. The failure
+// names the call, the work measured, the budget, and the heaviest statements,
+// so a regression can be found without reproducing it.
+func (w DatabaseWork) RequireWithin(t *testing.T, call string, budget int64) {
+	t.Helper()
+	t.Logf("%s: %d blocks (budget %d)", call, w.Total, budget)
+	if w.Total <= budget {
+		return
+	}
+	t.Fatal(w.overBudgetReport(call, budget))
+}
+
+// overBudgetReport describes an over-budget measurement: the call, the work
+// measured, the budget, and the heaviest statements, so a regression can be
+// found without reproducing it.
+func (w DatabaseWork) overBudgetReport(call string, budget int64) string {
+	var report strings.Builder
+	fmt.Fprintf(&report, "%s touched %d database blocks, over its budget of %d", call, w.Total, budget)
+	const heaviest = 10
+	if len(w.Statements) > 0 {
+		report.WriteString("; heaviest statements:")
+		for index, statement := range w.Statements {
+			if index == heaviest {
+				break
+			}
+			fmt.Fprintf(&report, "\n  %d blocks in %d calls: %s", statement.Work(), statement.Calls, oneLine(statement.Query))
+		}
+	}
+	return report.String()
+}
+
+// measureDatabaseWork is MeasureDatabaseWork with an error instead of t, so a
+// test can exercise the unavailable-extension path.
+func measureDatabaseWork(ctx context.Context, pool *pgxpool.Pool, call func()) (DatabaseWork, error) {
+	if err := checkNestedTracking(ctx, pool); err != nil {
+		return DatabaseWork{}, err
+	}
+	if _, err := pool.Exec(ctx, `VACUUM (ANALYZE)`); err != nil {
+		return DatabaseWork{}, fmt.Errorf("measure database work: vacuum and analyze the test database: %w", err)
+	}
+	// Every test database leaves its statements behind when it is dropped;
+	// forgetting them keeps the live databases' statements under
+	// pg_stat_statements.max, so none is evicted mid-measurement. Only the
+	// database IDs are needed, so the query texts are not read.
+	if _, err := pool.Exec(ctx, `
+		SELECT pg_stat_statements_reset(0, dropped.dbid, 0)
+		  FROM (SELECT DISTINCT dbid FROM pg_stat_statements(false)
+		         WHERE dbid NOT IN (SELECT oid FROM pg_database)) AS dropped`); err != nil {
+		return DatabaseWork{}, fmt.Errorf("measure database work: forget dropped databases' statements: %w\n%s", err, pgStatStatementsHint)
+	}
+	evictedBefore, err := evictions(ctx, pool)
+	if err != nil {
+		return DatabaseWork{}, err
+	}
+	const currentDatabase = `(SELECT oid FROM pg_database WHERE datname = current_database())`
+	if _, err = pool.Exec(ctx, `SELECT pg_stat_statements_reset(0, `+currentDatabase+`, 0)`); err != nil {
+		return DatabaseWork{}, fmt.Errorf("measure database work: reset pg_stat_statements: %w\n%s", err, pgStatStatementsHint)
+	}
+	call()
+	work, err := readDatabaseWork(ctx, pool, currentDatabase)
+	if err != nil {
+		return DatabaseWork{}, err
+	}
+	evictedAfter, err := evictions(ctx, pool)
+	if err != nil {
+		return DatabaseWork{}, err
+	}
+	return work, evictionDuringMeasurement(evictedBefore, evictedAfter)
+}
+
+// evictions is how many times pg_stat_statements has evicted its least-used
+// entries, server-wide, since its statistics were last reset.
+func evictions(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
+	var dealloc int64
+	if err := pool.QueryRow(ctx, `SELECT dealloc FROM pg_stat_statements_info`).Scan(&dealloc); err != nil {
+		return 0, fmt.Errorf("measure database work: read pg_stat_statements_info: %w\n%s", err, pgStatStatementsHint)
+	}
+	return dealloc, nil
+}
+
+// evictionDuringMeasurement fails a measurement during which pg_stat_statements
+// evicted entries: an evicted statement loses the work it counted, so the
+// measurement would silently under-count.
+func evictionDuringMeasurement(before, after int64) error {
+	if after == before {
+		return nil
+	}
+	return fmt.Errorf("measure database work: pg_stat_statements evicted statements %d time(s) during the measurement, "+
+		"so it would under-count; raise pg_stat_statements.max on the test server (the reusable container sets it; "+
+		"recreate it with docker rm -fv mouseion-test-postgres if it predates that)", after-before)
+}
+
+// readDatabaseWork reads the counted statements of the database
+// currentDatabase selects.
+func readDatabaseWork(ctx context.Context, pool *pgxpool.Pool, currentDatabase string) (DatabaseWork, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT queryid, COALESCE(query, ''), calls,
+		       shared_blks_hit, shared_blks_read, temp_blks_read, temp_blks_written
+		  FROM pg_stat_statements
+		 WHERE dbid = `+currentDatabase)
+	if err != nil {
+		return DatabaseWork{}, fmt.Errorf("measure database work: read pg_stat_statements: %w\n%s", err, pgStatStatementsHint)
+	}
+	defer rows.Close()
+	var work DatabaseWork
+	for rows.Next() {
+		var statement StatementWork
+		if err = rows.Scan(&statement.QueryID, &statement.Query, &statement.Calls,
+			&statement.SharedBlocksHit, &statement.SharedBlocksRead,
+			&statement.TempBlocksRead, &statement.TempBlocksWritten); err != nil {
+			return DatabaseWork{}, fmt.Errorf("measure database work: read pg_stat_statements row: %w", err)
+		}
+		if measurementStatement(statement.Query) || riverOwnsStatement(statement.Query) {
+			continue
+		}
+		work.Total += statement.Work()
+		work.Statements = append(work.Statements, statement)
+	}
+	if err = rows.Err(); err != nil {
+		return DatabaseWork{}, fmt.Errorf("measure database work: read pg_stat_statements: %w", err)
+	}
+	sortStatements(work.Statements)
+	return work, nil
+}
+
+// sortStatements orders statements heaviest first, and statements of equal
+// work by query, so a report is deterministic.
+func sortStatements(statements []StatementWork) {
+	slices.SortStableFunc(statements, func(left, right StatementWork) int {
+		if order := cmp.Compare(right.Work(), left.Work()); order != 0 {
+			return order
+		}
+		return strings.Compare(left.Query, right.Query)
+	})
+}
+
+// pgStatStatementsHint is the fix for a test server where the measurement is
+// unavailable. The reusable container is recreated without its data volume,
+// because a volume holds template databases built before the extension
+// existed. An external server needs the module preloaded with nested tracking
+// and the extension created in every test database.
+const pgStatStatementsHint = `database work measurement needs the pg_stat_statements extension:
+  - reusable Testcontainers server: recreate it with docker rm -fv mouseion-test-postgres
+  - external test database: start PostgreSQL with shared_preload_libraries=pg_stat_statements
+    and pg_stat_statements.track=all (compute_query_id must be auto or on; PG 16's default auto
+    enables it), then run CREATE EXTENSION pg_stat_statements in every test database as a
+    superuser; pg_stat_statements_reset also needs superuser or a grant of the function`
+
+// checkNestedTracking fails before measuring when the server does not track
+// statements nested in functions, because that would silently under-count, or
+// when query IDs are off, because the view would then have no query to count.
+// The tracking setting is also proof the module is preloaded: PostgreSQL only
+// defines it when pg_stat_statements is in shared_preload_libraries.
+func checkNestedTracking(ctx context.Context, pool *pgxpool.Pool) error {
+	var tracking, computeQueryID string
+	if err := pool.QueryRow(ctx, `
+		SELECT current_setting('pg_stat_statements.track'), current_setting('compute_query_id')
+	`).Scan(&tracking, &computeQueryID); err != nil {
+		return fmt.Errorf("measure database work: pg_stat_statements is not preloaded: %w\n%s", err, pgStatStatementsHint)
+	}
+	return requireStatementSettings(tracking, computeQueryID)
+}
+
+// requireStatementSettings checks the server settings a measurement needs.
+func requireStatementSettings(tracking, computeQueryID string) error {
+	if tracking != "all" {
+		return fmt.Errorf("measure database work: pg_stat_statements.track is %q, want all to count nested statements\n%s", tracking, pgStatStatementsHint)
+	}
+	if computeQueryID != "on" && computeQueryID != "auto" {
+		return fmt.Errorf("measure database work: compute_query_id is %q, want auto or on so pg_stat_statements has a query to count\n%s", computeQueryID, pgStatStatementsHint)
+	}
+	return nil
+}
+
+// measurementStatement reports whether a statement belongs to the measurement
+// itself rather than to the measured call: the reset that starts it and the
+// read that ends it.
+func measurementStatement(query string) bool {
+	return strings.Contains(query, "pg_stat_statements")
+}
+
+// riverQueryMarker introduces the query name sqlc generates for River's own
+// statements (riverdriver/riverpgxv5/internal/dbsqlc), so it identifies what
+// River issued regardless of which River table it touches.
+const riverQueryMarker = "-- name: "
+
+// riverQueryPrefixes are the leading words of the query names River's
+// PostgreSQL driver generates. Application queries never carry them; the
+// application reads River tables through its own queries, which stay counted.
+var riverQueryPrefixes = []string{
+	"Job", "Leader", "Queue", "RiverMigration", "Notification",
+	"PG", "Schema", "Table", "Column", "Index",
+}
+
+// riverJobInsertNames are River's generated job-insert statements. The
+// application enqueues through them, so a page's job insert is the measured
+// call's work, not River's queue maintenance, and it stays counted.
+var riverJobInsertNames = map[string]bool{
+	"JobInsertFastMany":            true,
+	"JobInsertFastManyNoReturning": true,
+	"JobInsertFull":                true,
+	"JobInsertFullMany":            true,
+}
+
+// riverOwnsStatement reports whether a statement is River's own polling or
+// queue maintenance, which pg_stat_statements counts but a page's work must
+// not. River's generated statements carry a `-- name: <Name>` marker; a
+// statement without one was issued by the application, even when it reads a
+// River table. Job inserts are the exception: the application enqueues with
+// them, so they are counted. River's own inserts on a retry or schedule keep
+// their marker and are counted too, but a measured call settles its jobs
+// before measuring, so they do not run then.
+func riverOwnsStatement(query string) bool {
+	_, name, found := strings.Cut(query, riverQueryMarker)
+	if !found {
+		return false
+	}
+	if end := strings.IndexAny(name, " \t\r\n"); end >= 0 {
+		name = name[:end]
+	}
+	if riverJobInsertNames[name] {
+		return false
+	}
+	for _, prefix := range riverQueryPrefixes {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// oneLine flattens a statement for a one-line report.
+func oneLine(query string) string {
+	return strings.Join(strings.Fields(query), " ")
+}
