@@ -528,7 +528,7 @@ func newStudyIdioms(ctx context.Context, dictionaryIndex *dictionary.Index, idio
 // variant, which is sent only while its own assessment is recorded. Without a dictionary
 // index such a word waits instead of being recorded as having no entry.
 func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStore, provider enrichment.TranslationProvider, codec *enrichment.TranslationCodec, dictionaryIndex *dictionary.Index, idioms *study.IdiomAvoidance) (*study.PlanWorker, *study.DayRolloverWorker) {
-	enricher := enrichment.NewService(enrichment.Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 3}, nil, nil, nil, provider, nil)
+	enricher := enrichment.NewService(enrichment.Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 3}, provider)
 	assessments := enrichment.ProviderAssessments()
 	evidence := &study.SourceEvidence{
 		Translations: store,

@@ -244,7 +244,7 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	testutil.Cleanup(t, "store", store.Close)
 
 	provider := &studyProvider{FakeTranslationProvider: testutil.NewFakeTranslationProvider(), failures: map[string]int{"tisch": 1}, disagree: map[string]bool{}}
-	enricher := enrichment.NewService(enrichment.Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, nil, nil, nil, provider, nil)
+	enricher := enrichment.NewService(enrichment.Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, provider)
 	workers := river.NewWorkers()
 	planWorker := study.AddPlanWorker(workers)
 	rolloverWorker := study.AddDayRolloverWorker(workers)

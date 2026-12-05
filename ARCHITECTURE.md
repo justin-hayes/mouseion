@@ -618,7 +618,7 @@ flowchart TB
 | [`gdex`](internal/gdex) | GDEX-informed example-sentence scoring for German |
 | [`sentencequality`](internal/sentencequality) | The sentence-quality gate and representative-sentence selection for Study material |
 | [`dictionary`](internal/dictionary) | Read-only access to the dictionary index (Wiktionary, LSJ, Lewis & Short, idioms) |
-| [`enrichment`](internal/enrichment) | Dictionary and LLM enrichment, caching, and the external-provider privacy boundary |
+| [`enrichment`](internal/enrichment) | Dictionary and LLM enrichment and the external-provider privacy boundary |
 | [`cardpolicy`](internal/cardpolicy), [`sourceevidence`](internal/sourceevidence), [`studycard`](internal/studycard) | Each study language's card policy, the dictionary and passage evidence of source-evidence languages, and card text helpers |
 | [`study`](internal/study) | Study: FSRS scheduling, New-word batches, Study material and Fluency preparation and refresh, Study reports, Idioms |
 | [`lemmareview`](internal/lemmareview) | The preview-and-confirm step for a Lemma correction or Occurrence exclusion, used by the remediation screen |

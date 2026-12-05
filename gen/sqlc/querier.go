@@ -325,9 +325,6 @@ type Querier interface {
 	// needs a migration, so the three copies stay and must change together.
 	// The Book the owner's Document digest is linked to.
 	GetDocumentLinkBook(ctx context.Context, arg GetDocumentLinkBookParams) (string, error)
-	// Legacy enrichment reads used by the immediate card-export path. Exact
-	// prepared-deck enrichment is resolved separately from its manifest keys.
-	GetEnrichmentCache(ctx context.Context, arg GetEnrichmentCacheParams) (GetEnrichmentCacheRow, error)
 	GetExtractedUnitSnapshotIdentity(ctx context.Context, arg GetExtractedUnitSnapshotIdentityParams) (GetExtractedUnitSnapshotIdentityRow, error)
 	// The owner's last push for a Document digest. A document only the plugin
 	// registered has no push and matches no row.
@@ -340,6 +337,8 @@ type Querier interface {
 	// it, so the caller can leave a reread alone. Ordering is the order Reading
 	// history reads the latest completion.
 	GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (GetLatestDeviceCompletionRow, error)
+	// Legacy enrichment reads used by the immediate card-export path. Exact
+	// prepared-deck enrichment is resolved separately from its manifest keys.
 	GetLegacyEnrichmentForSentence(ctx context.Context, arg GetLegacyEnrichmentForSentenceParams) (GetLegacyEnrichmentForSentenceRow, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
 	// The Reading position loads here, in the same query, so a Book costs no
@@ -1324,7 +1323,6 @@ type Querier interface {
 	UpsertConstructionRunMarker(ctx context.Context, arg UpsertConstructionRunMarkerParams) error
 	UpsertCuratedSentence(ctx context.Context, arg UpsertCuratedSentenceParams) (UpsertCuratedSentenceRow, error)
 	UpsertEdition(ctx context.Context, arg UpsertEditionParams) (UpsertEditionRow, error)
-	UpsertEnrichmentCache(ctx context.Context, arg UpsertEnrichmentCacheParams) error
 	// Highlights (#2895, ADR 0143): the passages the KOReader plugin sends, keyed by
 	// Document digest. Every query is scoped to the owner.
 	// Stores one Highlight. The same owner, digest and key replaces the stored one,

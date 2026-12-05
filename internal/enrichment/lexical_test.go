@@ -136,15 +136,6 @@ func TestOrderSensesTokenContextRequiresResolvableTarget(t *testing.T) {
 	}
 }
 
-func TestValidateSenseSelectionChecksCandidateRangeAndUniqueness(t *testing.T) {
-	valid := []int{1, 0}
-	assert.True(t, ValidateSenseSelection(valid, 2))
-	assert.False(t, ValidateSenseSelection([]int{0, 0}, 2))
-	assert.False(t, ValidateSenseSelection([]int{-1}, 2))
-	assert.False(t, ValidateSenseSelection([]int{2}, 2))
-	assert.True(t, ValidateSenseSelection([]int{0, 1, 2, 3}, 4))
-}
-
 func TestIsContextWordUsesTheFrenchStopwordSet(t *testing.T) {
 	for _, word := range []string{"le", "de", "que", "ne", "pas", "n", "l", "d", "où"} {
 		assert.False(t, isContextWord("fr", word), word)

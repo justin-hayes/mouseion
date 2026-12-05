@@ -16,8 +16,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 )
 
-var llmSystemPrompt = fmt.Sprintf("Translate the supplied lemma into the target language. Return exactly one JSON object using only these eight field names, with no markdown or additional keys: item_id, source_language, target_language, translation (a concise lemma translation), sentence_translation (a natural translation of the complete example sentence), sentence_translation_targets (an ordered array of exact plain-text excerpt(s) from sentence_translation that identify only the smallest meaning-bearing words or phrases corresponding to the supplied target; use one excerpt for a contiguous phrase, multiple excerpts only for a confident discontinuous correspondence, and an empty array when no reliable alignment exists), sense_order (an optional array of distinct 0-based integer indices into the frozen candidate_senses list, in best-fit order; return at most %d indices, capped at the display limit of %d; omit it, or return an empty array, when no candidate sense fits), and fallback_gloss (an optional concise English gloss only when no candidate sense fits or the candidate list is empty). Do not include the whole sentence or unrelated words in an alignment. Echo item_id and both languages exactly. When no example sentence is supplied, sentence_translation and sentence_translation_targets must be empty. Do not return HTML or markup in any field.", DefaultMaxSenses, DefaultMaxSenses)
-
 var contextualGlossSystemPrompt = "Translate the supplied lemma and complete representative sentence. Return exactly one JSON object using only these eleven fields: item_id, source_language, target_language, translation, sentence_translation, sentence_translation_targets, gloss, evidence_ids, context_only, unresolved_kind, unresolved_reason. sentence_translation_targets is an ordered array of exact plain-text excerpt(s) from sentence_translation that identify only the smallest meaning-bearing words or phrases corresponding to the supplied target; use one excerpt for a contiguous phrase, multiple excerpts only for a confident discontinuous correspondence, and an empty array when no reliable alignment exists. Do not include the whole sentence or unrelated words. Gloss is the English equivalent of the supplied lemma in the sense the representative sentence uses, in citation form: verbs as \"to …\", nouns singular without an article, adjectives in base form. Gloss must equal translation unless the sentence clearly uses a different or narrower sense. Never return a definition-style paraphrase when a short equivalent exists, and never carry the sentence's inflection, number or arguments. Keep the Gloss to one to three words; close comma-separated synonyms are allowed when one word would mislead, and a longer phrase for a function word or idiom is allowed where a short cue would mislead. evidence_ids must contain only the exact short evidence_id handles (for example e1 or e2) shown in candidate_senses that support the gloss. Before glossing, check the whole clause for evidence that the target belongs to a different lexeme than the supplied lemma, such as a stranded separable particle: when the clause splits a separable verb and the supplied lemma names only its base verb, return lemma_mismatch. This clause-level check has limits: a genuine adverbial particle homograph, where the particle-looking word functions as an adverb, and a correctly analysed separable verb whose particle the supplied lemma already includes, are not mismatches; gloss those normally. If the representative sentence evidently uses a different lexeme than the supplied lemma, return an empty gloss, empty evidence_ids, context_only=true, unresolved_kind=lemma_mismatch, and a brief unresolved_reason explaining why. If no defensible contextual meaning can otherwise be given, return an empty gloss, empty evidence_ids, context_only=true, unresolved_kind=ambiguous, and a brief unresolved_reason explaining why. Otherwise return a non-empty gloss, supporting evidence_ids when any frozen evidence applies (or an empty list and context_only=true when none applies), and unresolved_kind and unresolved_reason as empty strings. Never invent IDs. Echo item_id and languages exactly. Do not return HTML or markup."
 
 // idiomCardSystemPrompt is the dictionary-anchored idiom-card contract. The
@@ -229,10 +227,6 @@ func (c *TranslationCodec) IdiomCardPromptContract() string {
 	return idiomCardPromptVersion
 }
 
-// PromptVersion identifies the request/validation contract frozen into this
-// codec. It is recorded by the operator validation report.
-func (c *TranslationCodec) PromptVersion() string { return llmPromptVersion }
-
 // NewTranslationCodec builds the shared Chat Completions codec. BaseURL is
 // consulted only to preserve the existing reasoning-model capability policy;
 // it is not retained by the codec.
@@ -314,6 +308,9 @@ func (c *TranslationCodec) encodeRequest(input TranslationRequest, itemID string
 	if c == nil {
 		return nil, errors.New("encode LLM request: nil translation codec")
 	}
+	if !input.RequireIdiomCard && !input.RequireSourceEvidenceFluencyAgreement && !input.RequireFluencyAgreement && !input.RequireContextualGloss && !input.RequireEvidenceAssistedPass {
+		return nil, errors.New("encode LLM request: a translation contract flag is required")
+	}
 	if input.RequireIdiomCard {
 		return c.encodeIdiomCardRequest(input)
 	}
@@ -387,13 +384,10 @@ func promptForRequest(input TranslationRequest) string {
 		}
 		return greekEntryEvidenceAssistedPassSystemPrompt
 	}
-	if input.RequireIdiomCard {
-		return idiomCardSystemPrompt
-	}
-	if input.RequireContextualGloss {
-		return contextualGlossSystemPrompt
-	}
-	return llmSystemPrompt
+	// encodeRequest admits only a flagged contract, and the idiom and Fluency
+	// contracts return before the generic payload; this is the contextual
+	// Gloss contract.
+	return contextualGlossSystemPrompt
 }
 
 // IdiomCardItemHandle is the short per-request item handle an idiom-card
@@ -662,8 +656,6 @@ type decodedTranslationFields struct {
 	Translation                string          `json:"translation"`
 	SentenceTranslation        string          `json:"sentence_translation"`
 	SentenceTranslationTargets json.RawMessage `json:"sentence_translation_targets"`
-	SenseOrder                 json.RawMessage `json:"sense_order"`
-	FallbackGloss              json.RawMessage `json:"fallback_gloss"`
 	Gloss                      json.RawMessage `json:"gloss"`
 	EvidenceIDs                json.RawMessage `json:"evidence_ids"`
 	ContextOnly                json.RawMessage `json:"context_only"`
@@ -796,16 +788,6 @@ func buildTranslationResponse(input TranslationRequest, result decodedTranslatio
 	if err := mapContextualEvidenceHandles(input, &response); err != nil {
 		return TranslationResponse{}, err
 	}
-	if order, warning := decodeSenseOrder(result.SenseOrder); warning != "" {
-		response.Warnings = append(response.Warnings, warning)
-	} else {
-		response.SenseOrder = order
-	}
-	if fallback, warning := decodeFallbackGloss(result.FallbackGloss); warning != "" {
-		response.Warnings = append(response.Warnings, warning)
-	} else {
-		response.FallbackGloss = fallback
-	}
 	if input.RequireContextualGloss || input.RequireEvidenceAssistedPass || input.RequireIdiomCard {
 		// The transmitted payload carried a short per-request handle in place
 		// of the stable item ID; the decoded response reports the stable ID.
@@ -870,7 +852,6 @@ func NormalizeTranslationResponse(input TranslationRequest, response Translation
 	response.Gloss = strings.TrimSpace(response.Gloss)
 	response.UnresolvedKind = ContextualGlossUnresolvedKind(strings.TrimSpace(string(response.UnresolvedKind)))
 	response.UnresolvedReason = strings.TrimSpace(response.UnresolvedReason)
-	response.FallbackGloss = strings.TrimSpace(response.FallbackGloss)
 	if response.Translation == "" && !answerOmitsTheCard(input, response) {
 		return TranslationResponse{}, errors.New("decode LLM translation: translation is empty")
 	}
@@ -899,7 +880,7 @@ func NormalizeTranslationResponse(input TranslationRequest, response Translation
 	if hasMarkup(response.Translation) || hasMarkup(response.SentenceTranslation) {
 		return TranslationResponse{}, errors.New("decode LLM translation: HTML or markup is not allowed")
 	}
-	return reconcileSenseSelection(input, response), nil
+	return response, nil
 }
 
 // answerOmitsTheCard reports an idiom or contextual-Gloss answer without a
@@ -1039,68 +1020,6 @@ func validateContextualOutcome(input TranslationRequest, response TranslationRes
 		}
 	}
 	return nil
-}
-
-// reconcileSenseSelection applies the sense-selection warning and fallback-gloss
-// rules: an invalid selection falls back to deterministic order, an over-limit
-// selection is truncated, and fallback glosses are bounded and mutually
-// exclusive with a sense selection.
-func reconcileSenseSelection(input TranslationRequest, response TranslationResponse) TranslationResponse {
-	selectionInvalid := !ValidateSenseSelection(response.SenseOrder, len(input.CandidateSenses))
-	for _, warning := range response.Warnings {
-		selectionInvalid = selectionInvalid || strings.HasPrefix(warning, "sense selection") || strings.HasPrefix(warning, "invalid sense selection")
-	}
-	if selectionInvalid {
-		response.SenseOrder = nil
-		response.FallbackGloss = ""
-		if !hasWarning(response.Warnings, "invalid sense selection; using deterministic order") {
-			response.Warnings = append(response.Warnings, "invalid sense selection; using deterministic order")
-		}
-	} else if len(response.SenseOrder) > DefaultMaxSenses {
-		response.SenseOrder = response.SenseOrder[:DefaultMaxSenses]
-	}
-	if response.FallbackGloss != "" && (hasMarkup(response.FallbackGloss) || len([]rune(response.FallbackGloss)) > MaxFallbackGlossRunes) {
-		response.FallbackGloss = ""
-		response.Warnings = append(response.Warnings, "invalid fallback gloss; ignoring it")
-	}
-	if len(response.SenseOrder) > 0 && response.FallbackGloss != "" {
-		response.FallbackGloss = ""
-		response.Warnings = append(response.Warnings, "fallback gloss supplied with a sense selection; ignoring it")
-	}
-	return response
-}
-
-func hasWarning(warnings []string, want string) bool {
-	return slices.Contains(warnings, want)
-}
-
-func decodeSenseOrder(raw json.RawMessage) ([]int, string) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil, ""
-	}
-	var order []int
-	if err := json.Unmarshal(raw, &order); err != nil {
-		return nil, "invalid sense selection; using deterministic order"
-	}
-	return order, ""
-}
-
-func decodeFallbackGloss(raw json.RawMessage) (string, string) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return "", ""
-	}
-	var fallback string
-	if err := json.Unmarshal(raw, &fallback); err != nil {
-		return "", "invalid fallback gloss; ignoring it"
-	}
-	fallback = strings.TrimSpace(fallback)
-	if fallback == "" {
-		return "", ""
-	}
-	if hasMarkup(fallback) || len([]rune(fallback)) > MaxFallbackGlossRunes {
-		return "", "invalid fallback gloss; ignoring it"
-	}
-	return fallback, ""
 }
 
 func hasMarkup(value string) bool { return strings.ContainsAny(value, "<>") }

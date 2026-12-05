@@ -36,7 +36,7 @@ func TestEnrichExternalContextualRequiresAGloss(t *testing.T) {
 	provider := &contextualProvider{enabled: true, response: TranslationResponse{
 		Translation: "house", Gloss: "a building", ContextOnly: true, SentenceTranslation: "The house is at the end of the street.", SentenceTranslationTargets: []string{"house"},
 	}}
-	service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, nil, nil, nil, provider, nil)
+	service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, provider)
 
 	meaning, err := service.EnrichExternalContextual(context.Background(), contextualCandidate())
 	require.NoError(t, err)
@@ -52,7 +52,7 @@ func TestEnrichExternalContextualReportsAMeaningOmission(t *testing.T) {
 	provider := &contextualProvider{enabled: true, response: TranslationResponse{
 		ContextOnly: true, SentenceTranslation: "The house.", UnresolvedKind: ContextualGlossUnresolvedLemmaMismatch, UnresolvedReason: "the sentence uses another word",
 	}}
-	service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, nil, nil, nil, provider, nil)
+	service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, provider)
 
 	meaning, err := service.EnrichExternalContextual(context.Background(), contextualCandidate())
 	require.NoError(t, err)
@@ -61,12 +61,12 @@ func TestEnrichExternalContextualReportsAMeaningOmission(t *testing.T) {
 }
 
 func TestEnrichExternalContextualSeparatesNotConfiguredFromAProviderFailure(t *testing.T) {
-	off := NewService(Config{ExternalEnabled: true, UserOptIn: true}, nil, nil, nil, &contextualProvider{enabled: false}, nil)
+	off := NewService(Config{ExternalEnabled: true, UserOptIn: true}, &contextualProvider{enabled: false})
 	_, err := off.EnrichExternalContextual(context.Background(), contextualCandidate())
 	require.ErrorIs(t, err, ErrExternalNotConfigured)
 
 	failing := &contextualProvider{enabled: true, err: errors.New("provider unavailable")}
-	on := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, nil, nil, nil, failing, nil)
+	on := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, failing)
 	_, err = on.EnrichExternalContextual(context.Background(), contextualCandidate())
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrExternalNotConfigured)
@@ -85,7 +85,7 @@ func TestEnrichEvidenceAssistedPassReturnsAGlossWithItsCitedSenses(t *testing.T)
 	provider := &contextualProvider{enabled: true, response: TranslationResponse{
 		Translation: "word", Gloss: "word", EvidenceIDs: []string{"n1.s2"}, SentenceTranslation: "The man sees the word.", SentenceTranslationTargets: []string{"word"},
 	}}
-	service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, nil, nil, nil, provider, nil)
+	service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, provider)
 
 	meaning, err := service.EnrichEvidenceAssistedPass(context.Background(), passCandidate(), "The man sees the word.")
 	require.NoError(t, err)
@@ -111,7 +111,7 @@ func TestEnrichEvidenceAssistedPassIsNotResolvedWithoutACitedSense(t *testing.T)
 	for name, response := range cases {
 		t.Run(name, func(t *testing.T) {
 			provider := &contextualProvider{enabled: true, response: response}
-			service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, nil, nil, nil, provider, nil)
+			service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, provider)
 			meaning, err := service.EnrichEvidenceAssistedPass(context.Background(), passCandidate(), "")
 			require.NoError(t, err)
 			assert.False(t, meaning.Resolved())
@@ -129,7 +129,7 @@ func TestEnrichEvidenceAssistedPassReportsAnInvalidCitationAsAnOutcome(t *testin
 			provider := &contextualProvider{enabled: true, response: TranslationResponse{
 				Translation: "word", Gloss: "word", EvidenceIDs: ids, SentenceTranslation: "The man sees the word.",
 			}}
-			service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, nil, nil, nil, provider, nil)
+			service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, provider)
 			meaning, err := service.EnrichEvidenceAssistedPass(context.Background(), passCandidate(), "")
 			require.NoError(t, err, "an answer citing what the evidence does not hold is an outcome, not a retryable failure")
 			assert.True(t, meaning.InvalidCitation)
@@ -143,18 +143,18 @@ func TestEnrichEvidenceAssistedPassReportsAnInvalidCitationAsAnOutcome(t *testin
 
 func TestEnrichEvidenceAssistedPassKeepsAMalformedAnswerRetryable(t *testing.T) {
 	provider := &contextualProvider{enabled: true, response: TranslationResponse{Gloss: "word", EvidenceIDs: []string{"n1.s2"}}}
-	service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, nil, nil, nil, provider, nil)
+	service := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, provider)
 	_, err := service.EnrichEvidenceAssistedPass(context.Background(), passCandidate(), "")
 	require.Error(t, err)
 }
 
 func TestEnrichEvidenceAssistedPassSeparatesNotConfiguredFromAProviderFailure(t *testing.T) {
-	off := NewService(Config{ExternalEnabled: true, UserOptIn: true}, nil, nil, nil, &contextualProvider{enabled: false}, nil)
+	off := NewService(Config{ExternalEnabled: true, UserOptIn: true}, &contextualProvider{enabled: false})
 	_, err := off.EnrichEvidenceAssistedPass(context.Background(), passCandidate(), "")
 	require.ErrorIs(t, err, ErrExternalNotConfigured)
 
 	failing := &contextualProvider{enabled: true, err: errors.New("provider unavailable")}
-	on := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, nil, nil, nil, failing, nil)
+	on := NewService(Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, failing)
 	_, err = on.EnrichEvidenceAssistedPass(context.Background(), passCandidate(), "")
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrExternalNotConfigured)
@@ -172,7 +172,7 @@ func TestEnrichIdiomCardSendsTheIdiomCardContractAndReturnsTheConfirmedGloss(t *
 	provider := &contextualProvider{enabled: true, response: TranslationResponse{
 		Translation: "mit dem haus", Gloss: "at home", EvidenceIDs: []string{"d/1"}, SentenceTranslation: "Anna is not at home.", SentenceTranslationTargets: []string{"at home"},
 	}}
-	service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, nil, nil, nil, provider, nil)
+	service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, provider)
 
 	meaning, err := service.EnrichIdiomCard(context.Background(), idiomCard())
 	require.NoError(t, err)
@@ -191,13 +191,13 @@ func TestEnrichIdiomCardReportsLiteralUseAndSeparatesNotConfigured(t *testing.T)
 	provider := &contextualProvider{enabled: true, response: TranslationResponse{
 		ContextOnly: true, SentenceTranslation: "Anna is not with the house.", UnresolvedKind: ContextualGlossUnresolvedLiteralUse, UnresolvedReason: "the words are meant literally",
 	}}
-	service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, nil, nil, nil, provider, nil)
+	service := NewService(Config{ExternalEnabled: true, UserOptIn: true}, provider)
 	meaning, err := service.EnrichIdiomCard(context.Background(), idiomCard())
 	require.NoError(t, err)
 	assert.False(t, meaning.Resolved())
 	assert.Equal(t, ContextualGlossUnresolvedLiteralUse, meaning.UnresolvedKind)
 
-	off := NewService(Config{ExternalEnabled: true, UserOptIn: true}, nil, nil, nil, &contextualProvider{enabled: false}, nil)
+	off := NewService(Config{ExternalEnabled: true, UserOptIn: true}, &contextualProvider{enabled: false})
 	_, err = off.EnrichIdiomCard(context.Background(), idiomCard())
 	require.ErrorIs(t, err, ErrExternalNotConfigured)
 }

@@ -20,9 +20,10 @@ The administrator controls the shared provider with:
 
 Admin enablement is not user consent. Pass the user's current preference as
 `EnrichmentConfig.UserOptIn`; external calls occur only when that flag and
-`ExternalEnabled` are both true. Use `SentenceContext` to send the canonical
-lemma, tested surface form, and one example sentence, or `LemmaOnly` to omit the
-sentence and tested surface entirely.
+`ExternalEnabled` are both true. `Service` exposes only the live entry points:
+`EnrichExternalContextual`, `EnrichIdiomCard`, `EnrichEvidenceAssistedPass`,
+`EnrichFluencyAgreement`, and `EnrichSourceEvidenceFluencyAgreement`, with
+`ExternalConfigured` for callers that avoid enqueueing no-op work.
 
 Mouseion sends `reasoning_effort` only for recognized OpenAI reasoning models at
 `api.openai.com`, or when `MOUSEION_LLM_SUPPORTS_REASONING_EFFORT=true` is set.
@@ -32,16 +33,17 @@ reasoning models reject; other requests continue to send `temperature: 0`.
 The prompt requests one concise, strict JSON object and does not use a universal
 verbosity field.
 
+Every request carries an explicit contract flag: contextual Gloss, idiom card,
+evidence-assisted pass, Fluency agreement, or the source-evidence Fluency
+variant. The codec chooses the system prompt from that flag and rejects a
+request that sets none, so there is no default prompt.
+
 The provider request carries the language pair, canonical lemma, UPOS, and any
-dictionary candidate senses. Under `SentenceContext` it also carries the tested
-surface form and the complete example sentence; `LemmaOnly` omits both. Passage
-context and idiom-card fields are sent only by the contracts that need them. A
-response may include a complete sentence translation and
-`sentence_translation_targets`, an ordered array of plain-text excerpts that
-identify the target within that translation. Results use
-the immutable external cache; cache keys include the complete source sentence
-hash, language, provider, and model/prompt version, and result provenance
-records that version and the cache timestamp. Provider HTML is never trusted.
-HTTP 408, 429, and 5xx responses are retryable by the enrichment service;
-failures become warnings in the inline pipeline, while durable jobs may retry
-them through River.
+dictionary candidate senses. It also carries the tested surface form and the
+complete example sentence where the live contract uses them. Passage context
+and idiom-card fields are sent only by the contracts that need them. A response
+may include a complete sentence translation and `sentence_translation_targets`,
+an ordered array of plain-text excerpts that identify the target within that
+translation. Provider HTML is never trusted. HTTP 408, 429, and 5xx responses are
+retryable by the enrichment service; a failure is returned to the durable job,
+which retries it through River.
