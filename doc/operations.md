@@ -388,6 +388,11 @@ under the source's dual CC BY-SA 4.0 / GFDL terms. Preserve the generated
 metadata and attribution when shipping or sharing it; derived dictionary data
 remains subject to the share-alike requirements.
 
+## Upgrading from v2.0.0
+
+The release after v2.0.0 retires `MOUSEION_SECRET`: it is read by nothing, so
+an existing `.env` line is harmless and can be deleted at leisure.
+
 ## Upgrading from v1
 
 A v1.0.0 Docker Compose deployment upgrades to v2 in one pass, but not by
@@ -416,8 +421,7 @@ the backup taken first. Read the whole section before starting.
   `MOUSEION_LLM_IDIOM_REASONING_EFFORT` are optional; see "Configuration".
 - **`MOUSEION_SECRET` is retired after v2.0.0.** v2.0.0 still validates it at
   startup although nothing is encrypted with it any more, so keep it for that
-  release. From the next release it is read by nothing: an existing `.env` line
-  is harmless and can be deleted at leisure.
+  release; see "Upgrading from v2.0.0" for the next one.
 - **French.** The default warm set is `de,it,el,fr`, so `nlp-init` downloads
   the French models on its first run. A `.env` that sets
   `MOUSEION_NLP_WARM_LANGUAGES` keeps its own list; add `fr` to it to offer
