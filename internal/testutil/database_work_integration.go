@@ -3,6 +3,7 @@
 package testutil
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -74,6 +75,13 @@ func (w DatabaseWork) RequireWithin(t *testing.T, call string, budget int64) {
 	if w.Total <= budget {
 		return
 	}
+	t.Fatal(w.overBudgetReport(call, budget))
+}
+
+// overBudgetReport describes an over-budget measurement: the call, the work
+// measured, the budget, and the heaviest statements, so a regression can be
+// found without reproducing it.
+func (w DatabaseWork) overBudgetReport(call string, budget int64) string {
 	var report strings.Builder
 	fmt.Fprintf(&report, "%s touched %d database blocks, over its budget of %d", call, w.Total, budget)
 	const heaviest = 10
@@ -86,7 +94,7 @@ func (w DatabaseWork) RequireWithin(t *testing.T, call string, budget int64) {
 			fmt.Fprintf(&report, "\n  %d blocks in %d calls: %s", statement.Work(), statement.Calls, oneLine(statement.Query))
 		}
 	}
-	t.Fatal(report.String())
+	return report.String()
 }
 
 // measureDatabaseWork is MeasureDatabaseWork with an error instead of t, so a
@@ -179,16 +187,19 @@ func readDatabaseWork(ctx context.Context, pool *pgxpool.Pool, currentDatabase s
 	if err = rows.Err(); err != nil {
 		return DatabaseWork{}, fmt.Errorf("measure database work: read pg_stat_statements: %w", err)
 	}
-	slices.SortStableFunc(work.Statements, func(left, right StatementWork) int {
-		if left.Work() != right.Work() {
-			if left.Work() > right.Work() {
-				return -1
-			}
-			return 1
+	sortStatements(work.Statements)
+	return work, nil
+}
+
+// sortStatements orders statements heaviest first, and statements of equal
+// work by query, so a report is deterministic.
+func sortStatements(statements []StatementWork) {
+	slices.SortStableFunc(statements, func(left, right StatementWork) int {
+		if order := cmp.Compare(right.Work(), left.Work()); order != 0 {
+			return order
 		}
 		return strings.Compare(left.Query, right.Query)
 	})
-	return work, nil
 }
 
 // pgStatStatementsHint is the fix for a test server where the measurement is
@@ -215,6 +226,11 @@ func checkNestedTracking(ctx context.Context, pool *pgxpool.Pool) error {
 	`).Scan(&tracking, &computeQueryID); err != nil {
 		return fmt.Errorf("measure database work: pg_stat_statements is not preloaded: %w\n%s", err, pgStatStatementsHint)
 	}
+	return requireStatementSettings(tracking, computeQueryID)
+}
+
+// requireStatementSettings checks the server settings a measurement needs.
+func requireStatementSettings(tracking, computeQueryID string) error {
 	if tracking != "all" {
 		return fmt.Errorf("measure database work: pg_stat_statements.track is %q, want all to count nested statements\n%s", tracking, pgStatStatementsHint)
 	}

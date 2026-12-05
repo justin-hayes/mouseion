@@ -5,6 +5,8 @@ package testutil
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/url"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -187,4 +189,161 @@ func TestDatabaseWorkNamesTheFixWhenTheExtensionIsMissing(t *testing.T) {
 	t.Run("names the extension to create", func(t *testing.T) {
 		require.Contains(t, err.Error(), "CREATE EXTENSION pg_stat_statements")
 	})
+	t.Run("reading the eviction counter names the fix", func(t *testing.T) {
+		_, err := evictions(ctx, pool)
+		require.ErrorContains(t, err, "read pg_stat_statements_info")
+		require.Contains(t, err.Error(), "docker rm -fv mouseion-test-postgres")
+	})
+	t.Run("reading statements names the fix", func(t *testing.T) {
+		_, err := readDatabaseWork(ctx, pool, `(SELECT oid FROM pg_database WHERE datname = current_database())`)
+		require.ErrorContains(t, err, "read pg_stat_statements")
+		require.Contains(t, err.Error(), "CREATE EXTENSION pg_stat_statements")
+	})
+}
+
+func TestDatabaseWorkNamesTheResetGrantWhenTheRoleCannotReset(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	adminURL := integrationServerURL(t, ctx)
+	name := "mouseion_t_" + randomHex(t)
+	role := "mouseion_work_" + randomHex(t)
+	admin, err := pgx.Connect(ctx, adminURL)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, admin.Close(context.Background())) })
+	t.Cleanup(func() {
+		_, err := admin.Exec(context.Background(), "DROP ROLE "+quoteIdent(role))
+		require.NoError(t, err)
+	})
+	_, err = admin.Exec(ctx, "CREATE ROLE "+quoteIdent(role)+" LOGIN PASSWORD 'postgres'")
+	require.NoError(t, err)
+	_, err = admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(name)+" TEMPLATE template0")
+	require.NoError(t, err)
+	Cleanup(t, "database without reset privilege", func() error {
+		return dropDatabase(context.Background(), adminURL, name)
+	})
+
+	freshURL, err := withDatabase(adminURL, name)
+	require.NoError(t, err)
+	freshConn, err := pgx.Connect(ctx, freshURL)
+	require.NoError(t, err)
+	_, err = freshConn.Exec(ctx, "CREATE EXTENSION pg_stat_statements")
+	require.NoError(t, err)
+	// Forget statements of databases other tests dropped, so the measurement
+	// reaches the reset this role lacks the privilege for.
+	_, err = freshConn.Exec(ctx, `
+		SELECT pg_stat_statements_reset(0, dropped.dbid, 0)
+		  FROM (SELECT DISTINCT dbid FROM pg_stat_statements(false)
+		         WHERE dbid NOT IN (SELECT oid FROM pg_database)) AS dropped`)
+	require.NoError(t, err)
+	require.NoError(t, freshConn.Close(context.Background()))
+
+	limitedURL, err := url.Parse(freshURL)
+	require.NoError(t, err)
+	limitedURL.User = url.UserPassword(role, "postgres")
+	pool, err := pgxpool.New(ctx, limitedURL.String())
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	require.NoError(t, pool.Ping(ctx))
+
+	_, err = measureDatabaseWork(ctx, pool, func() {})
+	require.ErrorContains(t, err, "permission denied")
+	t.Run("names the grant the role needs", func(t *testing.T) {
+		require.Contains(t, err.Error(), "pg_stat_statements_reset also needs superuser or a grant")
+	})
+	t.Run("names how to recreate the reusable container", func(t *testing.T) {
+		require.Contains(t, err.Error(), "docker rm -fv mouseion-test-postgres")
+	})
+}
+
+func TestDatabaseWorkReportsAnUnavailableMeasurement(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, integrationServerURL(t, ctx))
+	require.NoError(t, err)
+	pool.Close()
+
+	_, err = measureDatabaseWork(ctx, pool, func() {})
+	require.ErrorContains(t, err, "pg_stat_statements is not preloaded")
+	require.Contains(t, err.Error(), "shared_preload_libraries=pg_stat_statements")
+}
+
+func TestDatabaseWorkChecksStatementSettings(t *testing.T) {
+	t.Parallel()
+	t.Run("nested tracking must be all", func(t *testing.T) {
+		err := requireStatementSettings("none", "on")
+		require.ErrorContains(t, err, `pg_stat_statements.track is "none"`)
+		require.Contains(t, err.Error(), "CREATE EXTENSION pg_stat_statements")
+	})
+	t.Run("query IDs may be on", func(t *testing.T) {
+		require.NoError(t, requireStatementSettings("all", "on"))
+	})
+	t.Run("query IDs may be auto", func(t *testing.T) {
+		require.NoError(t, requireStatementSettings("all", "auto"))
+	})
+	t.Run("query IDs must be auto or on", func(t *testing.T) {
+		err := requireStatementSettings("all", "off")
+		require.ErrorContains(t, err, `compute_query_id is "off"`)
+		require.Contains(t, err.Error(), "compute_query_id must be auto or on")
+	})
+}
+
+func TestDatabaseWorkReportsOverBudgetStatements(t *testing.T) {
+	t.Parallel()
+	statements := make([]StatementWork, 12)
+	for index := range statements {
+		statements[index] = StatementWork{
+			Query:           fmt.Sprintf("query %02d\n\twith a line break", index),
+			Calls:           int64(index + 1),
+			SharedBlocksHit: int64(100 - index),
+		}
+	}
+	work := DatabaseWork{Total: 500, Statements: statements}
+	report := work.overBudgetReport("the page", 400)
+
+	t.Run("a measurement within budget passes", func(t *testing.T) {
+		work.RequireWithin(t, "the page", 600)
+	})
+	t.Run("names the call, work, and budget", func(t *testing.T) {
+		require.Contains(t, report, "the page touched 500 database blocks, over its budget of 400")
+	})
+	t.Run("includes the heaviest ten statements", func(t *testing.T) {
+		for index := range 10 {
+			require.Contains(t, report, fmt.Sprintf("query %02d with a line break", index))
+		}
+		require.NotContains(t, report, "query 10")
+	})
+	t.Run("flattens each statement to one line", func(t *testing.T) {
+		require.NotContains(t, report, "\t")
+	})
+}
+
+func TestDatabaseWorkSortsStatementsHeaviestFirst(t *testing.T) {
+	t.Parallel()
+	statements := []StatementWork{
+		{Query: "b", SharedBlocksHit: 1},
+		{Query: "a", SharedBlocksHit: 2},
+		{Query: "c", SharedBlocksRead: 1},
+	}
+	sortStatements(statements)
+	require.Equal(t, []string{"a", "b", "c"}, []string{statements[0].Query, statements[1].Query, statements[2].Query})
+}
+
+func TestRiverOwnsStatement(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		query string
+		want  bool
+	}{
+		{"a statement without a marker belongs to the application", "SELECT 1", false},
+		{"River's poll belongs to River", "-- name: JobGetAvailable :many\nSELECT 1", true},
+		{"a page's job insert stays counted", "-- name: JobInsertFastMany :many\nINSERT INTO river_job DEFAULT VALUES", false},
+		{"a marker at the end of the statement is still read", "-- name: QueuePause", true},
+		{"a generated query outside River's prefixes stays counted", "-- name: SomethingElse :one\nSELECT 1", false},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			require.Equal(t, testCase.want, riverOwnsStatement(testCase.query))
+		})
+	}
 }
