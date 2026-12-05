@@ -405,37 +405,6 @@ type Edition struct {
 	CreatedAt     time.Time
 }
 
-// Shared, language-scoped, immutable external enrichment results; contains no owner or source metadata
-type EnrichmentCache struct {
-	Language        string
-	CanonicalLemma  string
-	Upos            string
-	Provider        string
-	ProviderVersion string
-	Translation     string
-	CachedAt        time.Time
-	// Lowercase hex SHA-256 of conservatively normalized approved sentence text; empty for lemma-only legacy entries
-	SentenceHash string
-	// Natural translation of the complete approved example sentence; empty when unavailable
-	SentenceTranslation string
-	// Optional plain-text English word or phrase corresponding to the target in sentence_translation; provider markup is never stored
-	SentenceTranslationTarget string
-	// Explicit target language component of the immutable shared enrichment identity
-	TargetLanguage string
-	// Dictionary index identity used to produce the frozen card meaning candidates
-	DictionaryProviderVersion string
-	// Consent-gated external gloss used only when the frozen dictionary meaning is unavailable
-	FallbackGloss string
-	// Reserved durable ordered dictionary sense indices for the consented selection phase
-	SenseSelection []byte
-	// Lowercase SHA-256 identity of the exact ordered lexical evidence used for a contextual Gloss; empty for historical non-contextual results
-	MeaningEvidenceHash string
-	// Optional ordered plain-text excerpts proposed for English target alignment; markup is never stored
-	SentenceTranslationTargets []string
-	// Card kind this contextual result belongs to; part of the cache identity
-	ItemKind string
-}
-
 type ExampleSentence struct {
 	ID               string
 	OwnerID          string

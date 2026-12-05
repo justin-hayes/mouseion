@@ -444,8 +444,8 @@ The core entities and their relationships. Learner data is owned by a user,
 either directly through `owner_id` or through the owned row it extends.
 Shared reference data has no owner: `normalized_corpus_artifacts`,
 `shared_lemmas`, `supported_languages`, `frequency_datasets` and
-`frequency_entries`, `enrichment_cache`, `lsj_sense_summaries`,
-`classical_sources`, `reference_translations`, and the
+`frequency_entries`, `lsj_sense_summaries`, `classical_sources`,
+`reference_translations`, and the
 `works`/`editions`/`reading_units` registry.
 
 ```mermaid
