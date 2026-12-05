@@ -22,7 +22,7 @@ import (
 // does not scale reads the corpus once per Encounter and fails here.
 func TestStudyEvidenceWorkOnTheScaleLibrary(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarness(t)
+	s := newScaleWorkStudyHarness(t)
 	s.seedEvidenceScale()
 
 	// Background preparation must be settled before measuring, because

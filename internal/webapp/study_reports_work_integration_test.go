@@ -26,7 +26,7 @@ import (
 // injected values are recorded beside each budget.
 func TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarness(t)
+	s := newScaleWorkStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
 	reported := s.currentCard()
@@ -99,7 +99,7 @@ func TestStudyReportReconciliationWorkGrowsWithOpenReportsNotTheLibrary(t *testi
 // one database would measure a third size.
 func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWork, int) {
 	t.Helper()
-	s := newStudyHarness(t)
+	s := newScaleWorkStudyHarness(t)
 	s.preparedTwelve()
 	s.inflateLibrary(identities)
 	s.clock.Set(berlinTime(t, 25, 9, 0))

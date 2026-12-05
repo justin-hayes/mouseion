@@ -100,10 +100,11 @@ func measureDatabaseWork(ctx context.Context, pool *pgxpool.Pool, call func()) (
 	}
 	// Every test database leaves its statements behind when it is dropped;
 	// forgetting them keeps the live databases' statements under
-	// pg_stat_statements.max, so none is evicted mid-measurement.
+	// pg_stat_statements.max, so none is evicted mid-measurement. Only the
+	// database IDs are needed, so the query texts are not read.
 	if _, err := pool.Exec(ctx, `
 		SELECT pg_stat_statements_reset(0, dropped.dbid, 0)
-		  FROM (SELECT DISTINCT dbid FROM pg_stat_statements
+		  FROM (SELECT DISTINCT dbid FROM pg_stat_statements(false)
 		         WHERE dbid NOT IN (SELECT oid FROM pg_database)) AS dropped`); err != nil {
 		return DatabaseWork{}, fmt.Errorf("measure database work: forget dropped databases' statements: %w\n%s", err, pgStatStatementsHint)
 	}
