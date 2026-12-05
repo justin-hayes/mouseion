@@ -180,6 +180,27 @@ build tag is not analysed.
   runs it on Go changes as an advisory step: shared runners vary elapsed time
   too much for a budget to separate a regression from noise, so a failure
   leaves a warning on the run summary instead of failing the job.
+- **Database-work tests** — an integration test can hold a page request or
+  store call to a database-block budget instead of an elapsed-time budget.
+  `testutil.MeasureDatabaseWork` resets `pg_stat_statements` for the test's own
+  database, runs the call, and returns the work its statements did: shared
+  blocks hit plus shared blocks read plus temporary blocks read and written,
+  per statement and in total. Block counts don't depend on CPU speed or
+  concurrent load, so prefer a work budget when a wall-clock budget would flake;
+  keep a wall-clock twin where elapsed latency itself is the claim. A work
+  counterpart carries only the `integration` tag and runs in parallel. It
+  excludes River's own polling and queue maintenance, and it must settle
+  background preparation before measuring because the counters cover the whole
+  test database. The reusable Testcontainers server preloads
+  `pg_stat_statements` and sets `pg_stat_statements.track=all`, and the
+  template database creates the extension once, outside the application's
+  migrations. An external `MOUSEION_TEST_DATABASE_URL` server needs the same
+  settings (`shared_preload_libraries=pg_stat_statements`,
+  `pg_stat_statements.track=all`, and `compute_query_id` auto or on), the
+  extension created in every test database as a superuser, and a role allowed
+  to run `pg_stat_statements_reset` (a superuser, or an explicit grant). A
+  server without them fails, either while building the template database or
+  when a measurement runs, with a message naming the fix.
 - **Parallel tests** — every top-level test in a `_integration_test.go` file
   and in any `internal/webapp` test file calls `t.Parallel()`; its subtests may
   still walk one shared harness in order. The `paralleltest` linter enforces the
