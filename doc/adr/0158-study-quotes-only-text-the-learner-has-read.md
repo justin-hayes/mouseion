@@ -31,8 +31,9 @@ Device reports (ADR 0152).
    A Book's Read text is the sentences of its current analysis that its
    counting Read spans cover entirely, taken together. A **counting** span is a
    Read span placed in that analysis that lasts at least the Encounter threshold
-   (ADR 0152's "too brief to have been read" rule). The threshold is one named
-   constant in the domain package, shared with Encounters rather than copied.
+   (ADR 0152's "too brief to have been read" rule, `MinEncounterSpanDuration` of
+   5 seconds). The threshold is one named constant in the domain package, shared
+   with Encounters rather than copied.
 2. **Coverage is taken across spans together.** A sentence split across two
    spans or across a page break is Read text once both parts were read. This is
    union coverage, not the "newly shows" rule that decides Encounters (ADR 0152
@@ -72,7 +73,8 @@ Device reports (ADR 0152).
    a Book's first counting span — can be added later as one more input to the
    same rule if a learner needs it.
 9. **Fluency stays outside the rule.** Fluency contexts remain outside the
-   no-spoiler rule until #3295 retires Fluency, as ADR 0156 decision 8 says.
+   no-spoiler rule until D2 (#3295) retires Fluency, as ADR 0156 decision 8
+   says.
 
 ## Consequences
 
