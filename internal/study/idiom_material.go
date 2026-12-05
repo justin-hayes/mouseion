@@ -15,6 +15,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/sentencequality"
 	"github.com/justin-hayes/mouseion/internal/textmatch"
+	"github.com/riverqueue/river"
 )
 
 // Idiom sentences are read in batches of idiomBatch, in order, until
@@ -82,7 +83,7 @@ func (w *MaterialWorker) workIdiom(ctx context.Context, owner string, material d
 	}
 	confirmation, err := (&IdiomConfirmer{Store: w.Store, Enricher: w.Enricher, Idioms: w.Idioms}).Confirm(ctx, owner, material.Language, headword, "")
 	if err != nil {
-		return err
+		return idiomConfirmationFailure(err)
 	}
 	switch confirmation.Outcome {
 	case IdiomNoDictionaryEntry:
@@ -98,16 +99,13 @@ func (w *MaterialWorker) workIdiom(ctx context.Context, owner string, material d
 		return w.recordReadingEvidence(ctx, owner, material, confirmation.reading)
 	case IdiomNoUsableSentence:
 		return w.unpreparable(ctx, owner, material.ID, material.StudyItem, confirmation.Reason)
-	case IdiomConfirmed:
-		return w.recordIdiomReady(ctx, owner, material.ID, confirmation.choice, confirmation.Meaning)
-	case IdiomLiteralUse, IdiomAmbiguous, IdiomUnresolved, IdiomInvalidResponse:
-		return w.unpreparable(ctx, owner, material.ID, material.StudyItem, confirmation.Reason)
-	case IdiomProviderError:
-		// A provider failure is returned with its error above; this keeps the
-		// outcome switch exhaustive.
-		return errors.New("study: idiom provider failed without an error")
 	default:
-		return fmt.Errorf("study: unknown idiom confirmation outcome %q", confirmation.Outcome)
+		// A provider failure is returned with its error above. Every other
+		// outcome is either a confirmed card or a provider omission reason.
+		if confirmation.Reason != "" {
+			return w.unpreparable(ctx, owner, material.ID, material.StudyItem, confirmation.Reason)
+		}
+		return w.recordIdiomReady(ctx, owner, material.ID, confirmation.choice, confirmation.Meaning)
 	}
 }
 
@@ -158,7 +156,7 @@ func (w *MaterialWorker) workIdiomRefresh(ctx context.Context, owner string, mat
 	}
 	confirmation, err := (&IdiomConfirmer{Store: w.Store, Enricher: w.Enricher, Idioms: w.Idioms}).confirm(ctx, material.Language, headword, []idiomChoice{choice})
 	if err != nil {
-		return err
+		return idiomConfirmationFailure(err)
 	}
 	if confirmation.Reason != "" {
 		return w.unpreparableFor(ctx, owner, material, occurrence, confirmation.Reason, "")
@@ -275,6 +273,15 @@ func (w *MaterialWorker) idiomPinnedSentence(ctx context.Context, owner string, 
 // maxIdiomAttempts bounds how many candidate sentences one Idiom's preparation
 // sends before giving up on it.
 const maxIdiomAttempts = 3
+
+// idiomConfirmationFailure waits when no provider is configured; every other
+// failure is returned so River retries it.
+func idiomConfirmationFailure(err error) error {
+	if errors.Is(err, enrichment.ErrExternalNotConfigured) {
+		return river.JobSnooze(notConfiguredDelay)
+	}
+	return err
+}
 
 func (w *MaterialWorker) recordIdiomReady(ctx context.Context, owner, id string, choice idiomChoice, meaning enrichment.ContextualMeaning) error {
 	return w.Store.RecordStudyMaterialReady(ctx, owner, id, domain.StudyMaterialReadyContent{

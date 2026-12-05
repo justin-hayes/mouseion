@@ -10,7 +10,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/persistence"
-	"github.com/riverqueue/river"
 )
 
 // IdiomConfirmationOutcome says how one Idiom confirmation ended: a confirmed
@@ -110,10 +109,11 @@ func (c *IdiomConfirmer) Confirm(ctx context.Context, owner, language, headword,
 	if c.Idioms == nil || c.Idioms.Index == nil {
 		return IdiomConfirmation{}, errors.New("study: idiom confirmation needs a dictionary index")
 	}
+	language = canonicalization.NormalizeLanguage(language)
 	reader := &idiomReader{
 		avoidance: c.Idioms,
 		index:     idiom.NewCachedIndex(c.Idioms.Index),
-		language:  canonicalization.NormalizeLanguage(language),
+		language:  language,
 	}
 	entry, found, err := reader.entry(ctx, headword)
 	if err != nil {
@@ -161,7 +161,7 @@ func (c *IdiomConfirmer) confirm(ctx context.Context, language, headword string,
 		case errors.Is(err, enrichment.ErrExternalNotConfigured):
 			confirmation.Outcome = IdiomProviderError
 			confirmation.Reason = ""
-			return confirmation, river.JobSnooze(notConfiguredDelay)
+			return confirmation, err
 		case errors.Is(err, enrichment.ErrInvalidEvidenceCitation):
 			// An answer the evidence cannot defend: the next sentence may fare
 			// better, so it is not recorded as the Idiom's reason.

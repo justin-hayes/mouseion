@@ -102,6 +102,9 @@ func TestIdiomConfirmerReportsTheProviderOutcome(t *testing.T) {
 		"a provider error": {
 			err: assert.AnError, outcome: IdiomProviderError,
 		},
+		"a provider that is not configured": {
+			err: enrichment.ErrExternalNotConfigured, outcome: IdiomProviderError,
+		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
