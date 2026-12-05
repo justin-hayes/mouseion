@@ -121,9 +121,14 @@ operator has recorded every verdict.
 the deployed model and reasoning setting. The reasoning setting is
 `MOUSEION_LLM_IDIOM_REASONING_EFFORT` when set, otherwise
 `MOUSEION_LLM_REASONING_EFFORT`; set the same value the deployment uses. It
-records the date, model, reasoning setting, prompt contract, matcher version
-and matcher gap bound, and writes a dated Markdown report under
-`doc/reviews/`. The command never runs in CI.
+records the date, model, reasoning setting, prompt contract, matcher version,
+matcher gap bound and the version of the dictionary index named by
+`MOUSEION_DICTIONARY_INDEX`, and writes a dated Markdown report under
+`doc/reviews/`. When that variable is unset the header says the index version
+is not set. The command never runs in CI.
+
+It needs no database: it runs the case set only. The report states that the
+gate cannot pass without a Book sample.
 
 The idiom request carries only the headword, the matched forms, one
 representative sentence and the idiom's bounded public senses. When the
@@ -134,42 +139,27 @@ sends no learner identity, Book title, whole Book or reading history.
 
 ### Usage
 
-Run the case set and a 30-card sample from one real analyzed Book:
+Run the case set with the configured provider:
 
 ```sh
 export MOUSEION_LLM_ENABLED=true
 export MOUSEION_LLM_API_KEY=...
 export MOUSEION_LLM_MODEL=...
-export MOUSEION_DATABASE_URL=...
-export MOUSEION_DICTIONARY_INDEX=...
 
-go run ./cmd/glossreview -review idiom \
-  -book <Book-ID> \
-  -language it \
-  -seed 2026-11-08
+go run ./cmd/glossreview -review idiom -language it
 ```
 
-The default report path is `doc/reviews/idiom-review-<YYYY-MM-DD>.md`. Choose a
-different path or a fixed report date when reproducing a run:
+`-review` defaults to `gloss`, so the idiom review is opt-in. `-language`
+defaults to `it`; the frozen case set itself covers Italian, German and Greek,
+so the case-set report does not vary by language. The default report path is
+`doc/reviews/idiom-review-<YYYY-MM-DD>.md`. Choose a different path or a fixed
+report date when reproducing a run:
 
 ```sh
 go run ./cmd/glossreview -review idiom \
   -out doc/reviews/idiom-review-2026-11-08.md \
-  -date 2026-11-08 \
-  -book <Book-ID> -language it -seed 2026-11-08
+  -date 2026-11-08 -language it
 ```
-
-`-book` is optional: without it the report contains only the case set and says
-that the gate cannot pass without a sample. `-seed` defaults to the report date.
-`-book` needs `MOUSEION_DATABASE_URL` and `MOUSEION_DICTIONARY_INDEX`, and the
-index must carry the idiom lookup tables (`idiom_entries` and `idiom_words`). An
-index derived before those tables existed is refused; rebuild it first. An
-index from an older derivation that already has those tables is accepted
-without warning, so rebuild it before a review whenever the deployed change
-touches the derivation script or the reviewed idiom list
-([Dictionary index](../operations.md#dictionary-index)). The
-sample does not need a ready deck or a recorded idiom assessment: recording the
-assessment is what the review is for.
 
 ### Case set
 
@@ -198,7 +188,9 @@ and 18 of the failed v2 re-run (#2389).
   "detached house" and "homestead". No candidate sense fits, so each must
   return `ambiguous` rather than a Gloss from context.
 - **Lemma-card controls** — *gamba* and *Arm*. Each records the idiom sentence
-  and the idiom-free sentence the anchor's own card must use instead.
+  and the idiom-free sentence the anchor's own card must use instead. The
+  command lists each control but reports its check as not yet checked; Study's
+  avoidance rule decides it when it lands (#3364).
 
 Every provider case carries language, headword, matched forms, one
 representative sentence, frozen dictionary senses, and its expected outcome. A
