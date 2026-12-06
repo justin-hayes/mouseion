@@ -419,43 +419,44 @@ func TestOpenIdiomReviewEnvironmentRecordsTheIdiomCardReasoningEffort(t *testing
 	require.Equal(t, "low", gloss.Provider.ReasoningEffort, "the Gloss review keeps the global effort")
 }
 
-// A frozen snapshot keeps every earlier case byte-for-byte. The snapshots are
-// decoded without the current coverage validation (v1 predates the
-// ambiguous-control class; v2 and v3 predate the cross-clause negative),
-// because validating them against today's kind list would reject a faithful
-// snapshot.
-func TestIdiomCaseSetKeepsEveryOlderCaseUnchanged(t *testing.T) {
+// assertFrozenIdiomCasesUnchanged checks that every case in a frozen snapshot
+// still appears unchanged in the embedded set. The snapshots are decoded
+// without the current coverage validation (v1 predates the ambiguous-control
+// class; v2 and v3 predate the cross-clause negative), because validating them
+// against today's kind list would reject a faithful snapshot.
+func assertFrozenIdiomCasesUnchanged(t *testing.T, version, file string, count int) {
+	t.Helper()
+	snapshotBytes, err := os.ReadFile(filepath.Join("testdata", file)) //nolint:gosec // the caller names one committed snapshot.
+	require.NoError(t, err)
+	var frozen idiomReviewCaseSet
+	require.NoError(t, json.Unmarshal(snapshotBytes, &frozen))
+	require.Equal(t, version, frozen.Version)
+	require.Len(t, frozen.Cases, count)
 	current, err := loadIdiomCaseSet(bytes.NewReader(idiomReviewCases))
 	require.NoError(t, err)
 	byID := map[string]idiomReviewCase{}
 	for _, reviewCase := range current.Cases {
 		byID[reviewCase.ID] = reviewCase
 	}
-	for _, snapshot := range []struct {
-		version string
-		file    string
-		count   int
-	}{
-		{version: "idiom-review-v1", file: "idiom_review_cases_v1.json", count: 8},
-		{version: "idiom-review-v2", file: "idiom_review_cases_v2.json", count: 11},
-		{version: "idiom-review-v3", file: "idiom_review_cases_v3.json", count: 13},
-	} {
-		t.Run(snapshot.version, func(t *testing.T) {
-			snapshotBytes, err := os.ReadFile(filepath.Join("testdata", snapshot.file))
-			require.NoError(t, err)
-			var frozen idiomReviewCaseSet
-			require.NoError(t, json.Unmarshal(snapshotBytes, &frozen))
-			require.Equal(t, snapshot.version, frozen.Version)
-			require.Len(t, frozen.Cases, snapshot.count)
-			for _, frozenCase := range frozen.Cases {
-				t.Run(frozenCase.ID, func(t *testing.T) {
-					currentCase, ok := byID[frozenCase.ID]
-					require.True(t, ok, "the current set dropped the %s case", snapshot.version)
-					require.Equal(t, frozenCase, currentCase)
-				})
-			}
+	for _, frozenCase := range frozen.Cases {
+		t.Run(frozenCase.ID, func(t *testing.T) {
+			currentCase, ok := byID[frozenCase.ID]
+			require.True(t, ok, "the current set dropped the %s case", version)
+			require.Equal(t, frozenCase, currentCase)
 		})
 	}
+}
+
+func TestIdiomCaseSetKeepsEveryV1CaseUnchanged(t *testing.T) {
+	assertFrozenIdiomCasesUnchanged(t, "idiom-review-v1", "idiom_review_cases_v1.json", 8)
+}
+
+func TestIdiomCaseSetKeepsEveryV2CaseUnchanged(t *testing.T) {
+	assertFrozenIdiomCasesUnchanged(t, "idiom-review-v2", "idiom_review_cases_v2.json", 11)
+}
+
+func TestIdiomCaseSetKeepsEveryV3CaseUnchanged(t *testing.T) {
+	assertFrozenIdiomCasesUnchanged(t, "idiom-review-v3", "idiom_review_cases_v3.json", 13)
 }
 
 // A cross-clause negative is checked by the matcher alone: it makes no provider
@@ -576,6 +577,9 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 		})
 		t.Run("fare bene", func(t *testing.T) {
 			require.Equal(t, checkFail, idiomCheckStatus(byID["it-fare-bene-literal"], checkNameIdiomOmitted))
+		})
+		t.Run("the German literal-use control", func(t *testing.T) {
+			require.Equal(t, checkFail, idiomCheckStatus(byID["de-mund-halten-literal"], checkNameIdiomOmitted))
 		})
 		t.Run("di fronte", func(t *testing.T) {
 			require.Equal(t, checkPass, idiomCheckStatus(byID["it-di-fronte"], checkNameIdiomConfirmed))

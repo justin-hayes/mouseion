@@ -367,11 +367,11 @@ func idiomHeadwordCandidate(ctx context.Context, idioms *study.IdiomAvoidance, l
 }
 
 // lemmaControlTokens turns a raw case sentence into analyzed tokens the idiom
-// matcher reads. The frozen v3 case set records sentences rather than analyzer
+// matcher reads. Lemma-card controls record sentences rather than analyzer
 // output, so each run of letters, digits, apostrophes and hyphens becomes one
 // token carrying the same surface form and a lower-cased lemma. Punctuation
 // separates tokens and is dropped, which is enough for the two lemma-card
-// controls; the case set schema stays frozen.
+// controls; a cross-clause negative records its own analyzed tokens instead.
 func lemmaControlTokens(sentence string) []analyzer.Token {
 	fields := strings.FieldsFunc(sentence, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' && r != '-'
