@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -52,8 +51,11 @@ func TestStudyDoesNotBoostTheCurrentReadingsIdiom(t *testing.T) {
 	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	library := make([]testutil.CorpusWord, 0, 20)
-	for i := range 20 {
-		library = append(library, testutil.CorpusWord{Lemma: fmt.Sprintf("lib%02d", i), UPOS: "NOUN", Occurrences: 50})
+	for _, lemma := range []string{
+		"abend", "arbeit", "auge", "baum", "berg", "blume", "brot", "dorf", "fisch", "frau",
+		"freund", "garten", "gesicht", "hand", "herz", "hund", "jahr", "kind", "land", "leben",
+	} {
+		library = append(library, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 50})
 	}
 	s.seedBook("library", library...)
 	var reading string

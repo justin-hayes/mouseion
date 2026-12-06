@@ -876,6 +876,17 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 	// need their place in the stream: the rest of the library's candidates are
 	// never read.
 	lookup := domain.StudyBatchLookup(material, progress, held)
+	lookup, err = h.aboveStudyFrequencyFloorItems(r.Context(), owner, language, lookup)
+	if err != nil {
+		return nil, err
+	}
+	// A taken-but-not-introduced word below the floor is dropped at the next
+	// plan (ADR 0160 decision 2): it neither fills nor leads the batch. A word
+	// already introduced keeps its progress and reviews.
+	progress, err = h.carriedOverAboveStudyFrequencyFloor(r.Context(), owner, language, progress, now)
+	if err != nil {
+		return nil, err
+	}
 	if !domain.StudyBatchNeedsStream(lookup, progress, now) {
 		// No ready word to order, or the carried-over words fill the batch:
 		// the stream would change nothing, and its reading signals are the
@@ -891,6 +902,64 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 		return nil, err
 	}
 	return domain.NextStudyBatch(stream.Ordered(idioms), material, progress, held, now), nil
+}
+
+// aboveStudyFrequencyFloorItems drops the identities too rare to study
+// (ADR 0160), reading only their Corpus forms. A language without frequency
+// data keeps every identity, and an Idiom has no floor.
+func (h *Handler) aboveStudyFrequencyFloorItems(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyItem, error) {
+	table := domain.StudyFrequencyTableFor(language)
+	if table == nil || len(identities) == 0 {
+		return identities, nil
+	}
+	forms, err := h.services.Store.Study.ListStudyFrequencyForms(ctx, owner, language, identities)
+	if err != nil {
+		return nil, err
+	}
+	kept := make([]domain.StudyItem, 0, len(identities))
+	for _, identity := range identities {
+		if domain.StudyFrequencyBelowFloor(identity, forms[identity], table) {
+			continue
+		}
+		kept = append(kept, identity)
+	}
+	return kept, nil
+}
+
+// carriedOverAboveStudyFrequencyFloor drops the taken-but-not-introduced words
+// below the Study frequency floor, so the next batch neither leads with nor
+// fills from them (ADR 0160 decision 2). It reads only those words' forms.
+func (h *Handler) carriedOverAboveStudyFrequencyFloor(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyProgress, error) {
+	carried := domain.StudyCarryOver(progress, now)
+	table := domain.StudyFrequencyTableFor(language)
+	if table == nil || len(carried) == 0 {
+		return progress, nil
+	}
+	identities := make([]domain.StudyItem, len(carried))
+	for i, item := range carried {
+		identities[i] = item.StudyItem
+	}
+	forms, err := h.services.Store.Study.ListStudyFrequencyForms(ctx, owner, language, identities)
+	if err != nil {
+		return nil, err
+	}
+	dropped := make(map[domain.StudyItem]bool, len(carried))
+	for _, item := range carried {
+		if domain.StudyFrequencyBelowFloor(item.StudyItem, forms[item.StudyItem], table) {
+			dropped[item.StudyItem] = true
+		}
+	}
+	if len(dropped) == 0 {
+		return progress, nil
+	}
+	kept := make([]domain.StudyProgress, 0, len(progress)-len(dropped))
+	for _, item := range progress {
+		if dropped[item.StudyItem] {
+			continue
+		}
+		kept = append(kept, item)
+	}
+	return kept, nil
 }
 
 // idiomMaterialCounts splits the Idioms out of the counts, so the page can

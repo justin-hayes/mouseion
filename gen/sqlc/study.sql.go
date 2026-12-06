@@ -493,6 +493,130 @@ func (q *Queries) ListStudyCandidates(ctx context.Context, arg ListStudyCandidat
 	return items, nil
 }
 
+const listStudyFrequencyForms = `-- name: ListStudyFrequencyForms :many
+WITH eligible AS MATERIALIZED (
+  SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id
+    FROM current_analysis_identity cai
+    JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
+     AND b.language_state = 'chosen' AND b.language_tag = $1::text
+    JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
+    JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
+     AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
+     AND r.language = $1::text AND r.builder_version = 5
+   WHERE cai.owner_id = $2
+),
+wanted AS MATERIALIZED (
+  SELECT ($3::text[])[i]::text AS canonical_lemma,
+         ($4::text[])[i]::text AS upos,
+         ($5::text[])[i]::text AS lexical_discriminator
+    FROM generate_subscripts($3::text[], 1) AS i
+),
+raw_forms AS (
+  SELECT w.canonical_lemma, w.upos, w.lexical_discriminator, tokens.surface
+    FROM wanted w
+    JOIN eligible e ON e.owner_id = $2
+    JOIN LATERAL (
+      SELECT t.surface, t.analysis_run_id, t.corpus_id, t.sentence_ordinal,
+             t.start_offset, t.end_offset, t.token_ordinal
+        FROM corpus_tokens t
+       WHERE t.owner_id = e.owner_id
+         AND t.analysis_run_id = e.analysis_run_id AND t.corpus_id = e.corpus_id
+         AND t.language = $1::text
+         AND t.canonical_lemma = w.canonical_lemma AND t.upos = w.upos
+         AND t.lexical_discriminator = w.lexical_discriminator
+       OFFSET 0
+    ) tokens ON true
+    JOIN corpus_sentences s ON s.owner_id = e.owner_id AND s.analysis_run_id = tokens.analysis_run_id
+     AND s.corpus_id = tokens.corpus_id AND s.sentence_ordinal = tokens.sentence_ordinal
+    LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
+     AND d.analysis_run_id = tokens.analysis_run_id AND d.corpus_id = tokens.corpus_id
+     AND d.source_document_id = s.unit_id AND d.start_offset = tokens.start_offset AND d.end_offset = tokens.end_offset
+     AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+       WHERE dw.owner_id = e.owner_id AND dw.analysis_run_id = tokens.analysis_run_id AND dw.corpus_id = tokens.corpus_id
+         AND dw.sentence_ordinal = tokens.sentence_ordinal
+         AND dw.start_offset = tokens.start_offset AND dw.end_offset = tokens.end_offset
+         AND dw.token_ordinal < tokens.token_ordinal)
+   WHERE NOT COALESCE(d.excluded, false)
+     AND (d.canonical_lemma IS NULL OR d.canonical_lemma = w.canonical_lemma)
+),
+corrected_forms AS (
+  SELECT w.canonical_lemma, w.upos, w.lexical_discriminator, t.surface
+    FROM wanted w
+    JOIN occurrence_lemma_corrections d ON d.owner_id = $2::uuid
+     AND d.canonical_lemma = w.canonical_lemma AND NOT d.excluded
+    JOIN eligible e ON e.owner_id = d.owner_id AND e.book_id = d.book_id
+     AND e.analysis_run_id = d.analysis_run_id AND e.corpus_id = d.corpus_id
+    JOIN corpus_sentences s ON s.owner_id = d.owner_id AND s.analysis_run_id = d.analysis_run_id
+     AND s.corpus_id = d.corpus_id AND s.unit_id = d.source_document_id
+    JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+     AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+     AND t.start_offset = d.start_offset AND t.end_offset = d.end_offset
+     AND t.upos = w.upos AND t.lexical_discriminator = w.lexical_discriminator
+   WHERE NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.owner_id = t.owner_id AND dw.analysis_run_id = t.analysis_run_id AND dw.corpus_id = t.corpus_id
+       AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+       AND dw.token_ordinal < t.token_ordinal)
+)
+SELECT DISTINCT canonical_lemma, upos, lexical_discriminator, surface
+  FROM (SELECT canonical_lemma, upos, lexical_discriminator, surface FROM raw_forms UNION ALL SELECT canonical_lemma, upos, lexical_discriminator, surface FROM corrected_forms) forms
+ ORDER BY canonical_lemma, upos, lexical_discriminator, surface
+`
+
+type ListStudyFrequencyFormsParams struct {
+	Language       string
+	Owner          string
+	Lemmas         []string
+	Uposes         []string
+	Discriminators []string
+}
+
+type ListStudyFrequencyFormsRow struct {
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	Surface              string
+}
+
+// The distinct Corpus surface forms of the given effective vocabulary
+// identities, so the Study frequency floor can sum each form with the lemma
+// (ADR 0160). The eligibility is ListStudyCandidates': an active Book in My
+// Books, its chosen language, the current analysis, and Browse counts ready at
+// the builder version this file reads. A shared span's occurrence decision
+// applies to its first word only (ADR 0150), and an excluded occurrence
+// contributes nothing. A corrected token is read under its decision's lemma;
+// every other token under its stored lemma.
+func (q *Queries) ListStudyFrequencyForms(ctx context.Context, arg ListStudyFrequencyFormsParams) ([]ListStudyFrequencyFormsRow, error) {
+	rows, err := q.db.Query(ctx, listStudyFrequencyForms,
+		arg.Language,
+		arg.Owner,
+		arg.Lemmas,
+		arg.Uposes,
+		arg.Discriminators,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyFrequencyFormsRow{}
+	for rows.Next() {
+		var i ListStudyFrequencyFormsRow
+		if err := rows.Scan(
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+			&i.Surface,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyMaterialCurrentSentences = `-- name: ListStudyMaterialCurrentSentences :many
 SELECT DISTINCT ON (m.id) m.id::text AS material_id,
        m.book_id::text AS book_id,

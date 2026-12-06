@@ -248,6 +248,17 @@ finish line and are never part of it.
   Corpus (the analysed Books in Reading), that are not yet in study. Confirmed
   Lemma corrections and Occurrence exclusions apply, and nothing that is not
   vocabulary is included. Held words and Discarded items stay excluded.
+- Before any tier applies, a word must pass the **Study frequency floor**
+  (ADR 0160): its language frequency, wordfreq's Zipf score for its canonical
+  lemma plus every distinct surface form in the Corpus summed, is at least 3.0
+  (about once per million words). Upcoming counts, Lookups and library
+  frequency only order the words that pass; none admits a word below the floor.
+  Idioms and languages without frequency data (Latin and Ancient Greek) have no
+  floor. A word below the floor is never prepared or offered, its prepared
+  material is left unused, and a word already in study keeps its progress and
+  reviews. The tables are generated from wordfreq 3.1.1 for German, Italian,
+  French and Modern Greek, embedded in the server, and read from current
+  evidence, so they follow the Corpus and Lemma corrections.
 - The stream has five tiers, and a word takes the first tier it qualifies for
   (ADR 0156):
   1. **Upcoming and looked up:** coming up in the Current reading and looked up
@@ -291,11 +302,12 @@ finish line and are never part of it.
   when the card is shown.
 - The order is computed from current evidence, not a frozen snapshot. With no
   Started Book, tiers 1 to 3 are empty; with no Device data the order is tier 5.
-  Frequency comes only from the learner's own Books (ADR 0018).
-- Nothing else excludes a word: there is no Known or Reserved vocabulary. A
-  word the learner already knows is answered **Already known** when it is
-  introduced (see below), and one not worth learning is **Discarded** (see
-  [Discarding](#discarding)).
+  Ordering frequency comes only from the learner's own Books (ADR 0018); the
+  floor's language frequency is the external wordfreq evidence above.
+- Apart from the floor, nothing else excludes a word: there is no Known or
+  Reserved vocabulary. A word the learner already knows is answered **Already
+  known** when it is introduced (see below), and one not worth learning is
+  **Discarded** (see [Discarding](#discarding)).
 - A word with no usable sentence, or for which no meaning can be defended, is
   skipped and the next word is offered.
 

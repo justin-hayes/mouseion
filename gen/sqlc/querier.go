@@ -968,6 +968,15 @@ type Querier interface {
 	// The scans of the owner's words in the study language, each with the word's
 	// last lapse: its newest "again" review; the Unix epoch means it never lapsed.
 	ListStudyFluencyScans(ctx context.Context, arg ListStudyFluencyScansParams) ([]ListStudyFluencyScansRow, error)
+	// The distinct Corpus surface forms of the given effective vocabulary
+	// identities, so the Study frequency floor can sum each form with the lemma
+	// (ADR 0160). The eligibility is ListStudyCandidates': an active Book in My
+	// Books, its chosen language, the current analysis, and Browse counts ready at
+	// the builder version this file reads. A shared span's occurrence decision
+	// applies to its first word only (ADR 0150), and an excluded occurrence
+	// contributes nothing. A corrected token is read under its decision's lemma;
+	// every other token under its stored lemma.
+	ListStudyFrequencyForms(ctx context.Context, arg ListStudyFrequencyFormsParams) ([]ListStudyFrequencyFormsRow, error)
 	// Study's Idiom material (ADR 0137, spec #2748, ticket #2753): where an Idiom's
 	// candidate sentences are, and the decisions that make their lemmas effective.
 	// The sentences of the owner's currently analyzed Books in My Books, in the
