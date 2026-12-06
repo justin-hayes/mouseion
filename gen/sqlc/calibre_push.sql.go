@@ -202,6 +202,34 @@ func (q *Queries) GetPendingLibraryFile(ctx context.Context, arg GetPendingLibra
 	return i, err
 }
 
+const hasCurrentGeneratedLibraryFile = `-- name: HasCurrentGeneratedLibraryFile :one
+SELECT EXISTS(
+    SELECT 1
+      FROM current_analysis_identity cai
+      JOIN library_files lf
+        ON lf.owner_id = cai.owner_id AND lf.book_id = cai.book_id
+       AND lf.state = 'current' AND lf.provenance = 'generated'
+       AND lf.content_revision_id = cai.content_revision_id
+     WHERE cai.owner_id = $1::uuid
+       AND cai.book_id = $2::uuid
+)
+`
+
+type HasCurrentGeneratedLibraryFileParams struct {
+	Owner string
+	Book  string
+}
+
+// Whether the Book's current content revision already has a generated Library
+// file. A generated file belongs to the revision it was made in, so a file for
+// an older revision does not cover the current one.
+func (q *Queries) HasCurrentGeneratedLibraryFile(ctx context.Context, arg HasCurrentGeneratedLibraryFileParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasCurrentGeneratedLibraryFile, arg.Owner, arg.Book)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertCalibreBookAlias = `-- name: InsertCalibreBookAlias :exec
 INSERT INTO book_aliases(owner_id, book_id, alias_type, namespace, value)
 VALUES ($1, $2, 'calibre_book', $3, $4)

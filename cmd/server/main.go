@@ -589,7 +589,7 @@ func attachEPUBAcquisitionAnalysis(worker *analysis.EPUBAcquisitionWorker, pool 
 // buildWebHandler assembles the web
 // application from the dependencies the workers share.
 func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, dictionaryIndex *dictionary.Index, hasDictionaryIndex bool, deps *serverDependencies) (*webapp.Handler, readingintent.Preparation, error) {
-	analysisService := analysis.NewService(store.Pool(), deps.riverClient).WithCapabilities(deps.capabilities).WithClassicalPreparationStore(store)
+	analysisService := analysis.NewService(store.Pool(), deps.riverClient).WithCapabilities(deps.capabilities).WithClassicalPreparationStore(store).WithClassicalGenerationStore(store)
 	if err := analysisService.EnqueueMissingBrowseCountRebuilds(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Vocabulary Browse counts: %w", err)
 	}
@@ -628,7 +628,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	// The switchover catch-up prepares every Book in Reading whose analysis is
 	// not in effect. It is one durable job: a restart reuses the settled job
 	// instead of scanning again.
-	deps.catchUpWorker.CatchUp = readingintent.NewCatchUp(store, preparation)
+	deps.catchUpWorker.CatchUp = readingintent.NewCatchUp(store, preparation, analysisService)
 	if err := readingintent.EnqueueCatchUp(ctx, deps.riverClient); err != nil {
 		return nil, nil, fmt.Errorf("schedule preparation catch-up: %w", err)
 	}
