@@ -54,11 +54,44 @@ func lifecycleScenarios() []Scenario {
 			requireCurrent(t, h, bookID)
 		},
 	}, {
+		Name: "of two Books qualifying on one Reading day the one read later is current, whatever the Reading time",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			first, firstDevice := linkedReadingBook(t, h)
+			second, secondDevice := linkedOtherReadingBook(t, h)
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, firstDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+			recordBookStatuses(t, h, owner, secondDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+
+			recordReadingVisitFor(t, h, owner, firstDevice, kosyncDigest, at.Add(time.Hour), 40*time.Minute)
+			recordReadingVisitFor(t, h, owner, secondDevice, otherKosyncDigest, at.Add(3*time.Hour), 10*time.Minute)
+			requireCurrent(t, h, second)
+
+			recordReadingVisitFor(t, h, owner, firstDevice, kosyncDigest, at.Add(4*time.Hour), 6*time.Minute)
+			requireCurrent(t, h, first)
+		},
+	}, {
+		Name: "a brief look on a day a Book did not qualify does not displace a Book that qualified earlier today",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			_, firstDevice := linkedReadingBook(t, h)
+			second, secondDevice := linkedOtherReadingBook(t, h)
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, firstDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+			recordBookStatuses(t, h, owner, secondDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+
+			recordReadingVisitFor(t, h, owner, firstDevice, kosyncDigest, at.Add(time.Hour), 10*time.Minute)
+			recordReadingVisitFor(t, h, owner, secondDevice, otherKosyncDigest, at.Add(25*time.Hour), 10*time.Minute)
+			recordReadingVisitFor(t, h, owner, firstDevice, kosyncDigest, at.Add(28*time.Hour), 2*time.Minute)
+
+			requireCurrent(t, h, second)
+		},
+	}, {
 		Name: "a Device Finished makes it Read, and the next Book becomes current",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			first, firstDevice := linkedReadingBook(t, h)
-			second, secondDevice := linkedReadingBookDigest(t, h, otherKosyncDigest)
+			second, secondDevice := linkedOtherReadingBook(t, h)
 			at := bookStatusObservedAt(t)
 			recordBookStatuses(t, h, owner, firstDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
 			recordReadingVisits(t, h, owner, firstDevice, kosyncDigest, at.Add(time.Hour))
@@ -144,14 +177,14 @@ func lifecycleScenarios() []Scenario {
 	}}
 }
 
-// linkedReadingBookDigest seeds a To Read Book, links digest to it, and returns
+// linkedOtherReadingBook seeds a To Read Book, links otherKosyncDigest to it, and returns
 // the Book and the Device that linked it.
-func linkedReadingBookDigest(t *testing.T, h Harness, digest string) (string, string) {
+func linkedOtherReadingBook(t *testing.T, h Harness) (string, string) {
 	t.Helper()
 	owner := h.Seeds().Owner()
 	device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 	bookID := seedBook(t, h, BookSeed{})
-	confirmDocumentLink(t, h, owner, device, bookID, digest, 0.5, positionEpoch)
+	confirmDocumentLink(t, h, owner, device, bookID, otherKosyncDigest, 0.5, positionEpoch)
 	return bookID, device
 }
 
@@ -159,7 +192,12 @@ func linkedReadingBookDigest(t *testing.T, h Harness, digest string) (string, st
 // Device, so the Book's run has a Reading day of five minutes or more.
 func recordReadingVisits(t *testing.T, h Harness, owner, device, digest string, start time.Time) {
 	t.Helper()
-	const qualifyingDuration = 6 * time.Minute
+	recordReadingVisitFor(t, h, owner, device, digest, start, 6*time.Minute)
+}
+
+// recordReadingVisitFor records one Page visit of the digest lasting duration.
+func recordReadingVisitFor(t *testing.T, h Harness, owner, device, digest string, start time.Time, qualifyingDuration time.Duration) {
+	t.Helper()
 	receipt, err := h.PageVisits().RecordPageVisits(owner, device, domain.PageVisitBatch{
 		Documents: []domain.PageVisitDocument{{Digest: digest, Title: "Faust", Authors: "Goethe", Language: Language, Pages: 100}},
 		Visits:    []domain.PageVisit{{Digest: digest, Page: 1, TotalPages: 100, Start: start, Duration: int(qualifyingDuration.Seconds())}},

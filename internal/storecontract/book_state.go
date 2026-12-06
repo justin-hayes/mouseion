@@ -197,7 +197,7 @@ func bucketScenarios() []Scenario {
 			recordBookStatuses(t, h, owner, startedDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
 			assert.Equal(t, domain.MyBookBucketStarted, requireDetail(t, h, owner, startedID).WorkflowBucket())
 
-			onHoldID, onHoldDevice := linkedReadingBookDigest(t, h, otherKosyncDigest)
+			onHoldID, onHoldDevice := linkedOtherReadingBook(t, h)
 			recordBookStatuses(t, h, owner, onHoldDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusAbandoned, bookStatusDate, at, false)), at)
 			assert.Equal(t, domain.MyBookBucketOnHold, requireDetail(t, h, owner, onHoldID).WorkflowBucket())
 		},

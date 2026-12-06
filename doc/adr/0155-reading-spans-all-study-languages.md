@@ -1,6 +1,6 @@
 # ADR 0155: Reading spans all study languages
 
-Status: **Accepted; implemented (#3250); §2 amended by ADR 0156** · Date: 2026-12-04 ·
+Status: **Accepted; implemented (#3250); §2 amended by ADR 0156 and ADR 0162 (tier 1 ranking)** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Amends [ADR 0131](0131-the-url-carries-the-study-language.md) for Reading only

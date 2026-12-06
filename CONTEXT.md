@@ -895,8 +895,9 @@ _Avoid_: current disposition, archived, rejected, abandoned.
 **Current reading**:
 The Started Book with the latest qualifying Reading day in its current run, at
 most one across all study languages: the Book shown as the hero of Reading. A
-Reading day qualifies at 5 minutes or more of Reading time, and a tie goes to
-the larger Reading time that day. "Reading since" is the first qualifying day of
+Reading day qualifies at 5 minutes or more of Reading time, and of the Books
+qualifying the one whose latest qualifying day last ended (the end of its latest
+Page visit) wins, whatever their Reading times (ADR 0162). "Reading since" is the first qualifying day of
 the run. Only while no Started Book has a qualifying day does the Started Book
 with the latest Last read stand in ("Reading since" its first Reading day), and
 while none has been read on a Device, the most recently reported Started Book
