@@ -73,7 +73,8 @@ func newSupersessionHarness(t *testing.T) *supersessionHarness {
 	registration, err := store.RegisterReadingUnitBook(ctx, second.ownerID, second.definition)
 	require.NoError(t, err)
 	second.bookID = registration.BookID
-	_, err = pool.Exec(ctx, `UPDATE reading_units SET source_format = 'oga-conllu', constituent_books = 1
+	_, err = pool.Exec(ctx, `UPDATE reading_units SET source_format = 'oga-conllu', constituent_books = 1,
+		source_layer = 'oga-src-v0.2.0-text'
 		WHERE definition_key = $1`, second.definition.Key)
 	require.NoError(t, err)
 	parsed, err := ancientgreek.ParseOgaSource(second.data)
@@ -82,9 +83,10 @@ func newSupersessionHarness(t *testing.T) *supersessionHarness {
 	require.NoError(t, err)
 
 	files := libraryfile.NewDir(t.TempDir())
+	config := generationConfig()
 	workers := river.NewWorkers()
-	preparation := AddClassicalPreparationWorker(workers, store, ClassicalPreparationConfig{})
-	AddClassicalGenerationWorker(workers, store, ClassicalPreparationConfig{}, files)
+	preparation := AddClassicalPreparationWorker(workers, store, config)
+	AddClassicalGenerationWorker(workers, store, config, files)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
@@ -256,7 +258,7 @@ func TestClassicalRepeatedGenerationKeepsTheDeviceFile(t *testing.T) {
 	before := h.fileState(t, h.first.bookID)
 	require.Equal(t, []string{"Anabasis Early", "Anabasis"}, h.feedTitles(t))
 
-	worker := newClassicalGenerationWorker(h.store, ClassicalPreparationConfig{}, h.files)
+	worker := newClassicalGenerationWorker(h.store, generationConfig(), h.files)
 	require.NoError(t, worker.Work(h.ctx, &river.Job[ClassicalGenerationArgs]{Args: ClassicalGenerationArgs{
 		OwnerID: h.ownerID, BookID: h.first.bookID, RunID: h.preparedRun(t, h.first.bookID),
 	}}))
@@ -308,10 +310,10 @@ func TestClassicalDifferentUpdateSupersedesTheDeviceFile(t *testing.T) {
 	sum := sha256.Sum256(changed)
 	changedSHA := hex.EncodeToString(sum[:])
 	require.NoError(t, h.store.PutClassicalSource(h.ctx, domain.ClassicalSource{
-		SHA256: changedSHA, Layer: "oga", FileName: "anabasis-revised.conllu", Size: int64(len(changed)), Content: changed,
+		SHA256: changedSHA, Layer: "oga", FileName: "tlg0032.tlg006.perseus-grc2_oga021_src.conllu", Size: int64(len(changed)), Content: changed,
 	}))
 	_, err = h.pool.Exec(h.ctx, `UPDATE reading_units
-		SET source_file_name = 'anabasis-revised.conllu', source_file_size = $2, source_file_sha256 = $3,
+		SET source_file_name = 'tlg0032.tlg006.perseus-grc2_oga021_src.conllu', source_file_size = $2, source_file_sha256 = $3,
 		    revision = revision + 1
 		WHERE definition_key = $1`, h.first.definition.Key, len(changed), changedSHA)
 	require.NoError(t, err)
@@ -380,7 +382,7 @@ func TestClassicalWithdrawnBookKeepsItsDeviceFile(t *testing.T) {
 	_, err = h.pool.Exec(h.ctx, `UPDATE reading_units SET withdrawn = true WHERE definition_key = $1`, h.first.definition.Key)
 	require.NoError(t, err)
 
-	worker := newClassicalGenerationWorker(h.store, ClassicalPreparationConfig{}, h.files)
+	worker := newClassicalGenerationWorker(h.store, generationConfig(), h.files)
 	err = worker.Work(h.ctx, &river.Job[ClassicalGenerationArgs]{Args: ClassicalGenerationArgs{
 		OwnerID: h.ownerID, BookID: h.first.bookID, RunID: h.preparedRun(t, h.first.bookID),
 	}})
@@ -418,10 +420,10 @@ func TestClassicalSupersededBytesStayWhileAnotherRowReferencesThem(t *testing.T)
 	sum := sha256.Sum256(changed)
 	changedSHA := hex.EncodeToString(sum[:])
 	require.NoError(t, h.store.PutClassicalSource(h.ctx, domain.ClassicalSource{
-		SHA256: changedSHA, Layer: "oga", FileName: "anabasis-revised.conllu", Size: int64(len(changed)), Content: changed,
+		SHA256: changedSHA, Layer: "oga", FileName: "tlg0032.tlg006.perseus-grc2_oga021_src.conllu", Size: int64(len(changed)), Content: changed,
 	}))
 	_, err = h.pool.Exec(h.ctx, `UPDATE reading_units
-		SET source_file_name = 'anabasis-revised.conllu', source_file_size = $2, source_file_sha256 = $3,
+		SET source_file_name = 'tlg0032.tlg006.perseus-grc2_oga021_src.conllu', source_file_size = $2, source_file_sha256 = $3,
 		    revision = revision + 1
 		WHERE definition_key = $1`, h.first.definition.Key, len(changed), changedSHA)
 	require.NoError(t, err)
