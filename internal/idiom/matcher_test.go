@@ -186,20 +186,187 @@ func TestMatchUnanchoredRecordsProvenanceForInGamba(t *testing.T) {
 	assert.Equal(t, "fixture-v1", got[0].Provenance.Version)
 }
 
-func TestMatchUnanchoredKeepsTheReviewedRulesForEveryLanguage(t *testing.T) {
+func TestMatchUnanchoredKeepsTheReviewedRulesForItalianGreekAndFrench(t *testing.T) {
 	tokens := []Token{
 		testToken(0, "in", "in", tokenSyntax{upos: "ADP", dependency: "case", head: 1}),
 		testToken(1, "gamba", "gamba", tokenSyntax{upos: "NOUN", dependency: "root", head: 1}),
 	}
 	entry := testEntry("in gamba", "in", "gamba")
 
-	for _, language := range []string{"it", "de", "el", "fr"} {
+	for _, language := range []string{"it", "el", "fr"} {
 		t.Run(language, func(t *testing.T) {
 			got := MatchUnanchored(ParametersForLanguage(language), tokens, []Entry{entry})
 
 			require.Len(t, got, 1)
 			assert.Equal(t, MatcherVersion, got[0].Provenance.MatcherVersion)
 			assert.Equal(t, DefaultGapBound, got[0].Provenance.GapBound)
+		})
+	}
+}
+
+func TestMatchUnanchoredUsesTheGermanRulesForGerman(t *testing.T) {
+	tokens := []Token{
+		testToken(0, "vor", "vor", tokenSyntax{upos: "ADP", dependency: "case", head: 1}),
+		testToken(1, "allem", "allem", tokenSyntax{upos: "PRON", dependency: "root", head: 1}),
+	}
+	entry := testEntry("vor allem", "vor", "allem")
+	entry.Language = "de"
+	entry.UPOS = "ADV"
+
+	got := MatchUnanchored(ParametersForLanguage("de"), tokens, []Entry{entry})
+
+	require.Len(t, got, 1, "a German non-verb headword keeps ordered matching")
+	assert.Equal(t, []int{0, 1}, got[0].MatchedTokenOrdinals)
+	assert.Equal(t, GermanMatcherVersion, got[0].Provenance.MatcherVersion)
+	assert.Equal(t, DefaultGapBound, got[0].Provenance.GapBound)
+}
+
+// germanVerbEntry is a German verb headword whose last word is its verb.
+func germanVerbEntry(headword string, words ...string) Entry {
+	return Entry{Language: "de", Headword: headword, UPOS: "VERB", Words: words, Source: "wiktionary", Version: "fixture-v1"}
+}
+
+func TestMatchUnanchoredMatchesGermanVerbIdiomsThroughTheVerbsDependents(t *testing.T) {
+	// Er gab den Löffel ab. The analyzer gives the finite separable verb its
+	// whole lemma; the particle is a component of it, not a headword word.
+	verbSecond := []Token{
+		testToken(0, "Er", "er", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
+		testToken(1, "gab", "abgeben", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+		testToken(2, "den", "der", tokenSyntax{upos: "DET", dependency: "det", head: 3}),
+		testToken(3, "Löffel", "löffel", tokenSyntax{upos: "NOUN", dependency: "obj", head: 1}),
+		testToken(4, "ab", "ab", tokenSyntax{upos: "ADV", dependency: "compound:prt", head: 1}),
+	}
+	verbFinal := []Token{
+		testToken(0, "weil", "weil", tokenSyntax{upos: "SCONJ", dependency: "mark", head: 4}),
+		testToken(1, "er", "er", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 4}),
+		testToken(2, "den", "der", tokenSyntax{upos: "DET", dependency: "det", head: 3}),
+		testToken(3, "Löffel", "löffel", tokenSyntax{upos: "NOUN", dependency: "obj", head: 4}),
+		testToken(4, "abgab", "abgeben", tokenSyntax{upos: "VERB", dependency: "root", head: 4}),
+	}
+	perfect := []Token{
+		testToken(0, "Er", "er", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
+		testToken(1, "hat", "haben", tokenSyntax{upos: "AUX", dependency: "aux", head: 4}),
+		testToken(2, "den", "der", tokenSyntax{upos: "DET", dependency: "det", head: 3}),
+		testToken(3, "Löffel", "löffel", tokenSyntax{upos: "NOUN", dependency: "obj", head: 4}),
+		testToken(4, "abgegeben", "abgeben", tokenSyntax{upos: "VERB", dependency: "root", head: 4}),
+	}
+	modal := []Token{
+		testToken(0, "Er", "er", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
+		testToken(1, "wollte", "wollen", tokenSyntax{upos: "AUX", dependency: "root", head: 1}),
+		testToken(2, "den", "der", tokenSyntax{upos: "DET", dependency: "det", head: 3}),
+		testToken(3, "Löffel", "löffel", tokenSyntax{upos: "NOUN", dependency: "obj", head: 5}),
+		testToken(4, "nicht", "nicht", tokenSyntax{upos: "PART", dependency: "advmod", head: 5}),
+		testToken(5, "abgeben", "abgeben", tokenSyntax{upos: "VERB", dependency: "xcomp", head: 1}),
+	}
+	// Er stattete ihr einen Besuch ab: the particle is split from abstatten.
+	separable := []Token{
+		testToken(0, "Er", "er", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
+		testToken(1, "stattete", "abstatten", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+		testToken(2, "ihr", "ihr", tokenSyntax{upos: "PRON", dependency: "iobj", head: 1}),
+		testToken(3, "einen", "ein", tokenSyntax{upos: "DET", dependency: "det", head: 4}),
+		testToken(4, "Besuch", "besuch", tokenSyntax{upos: "NOUN", dependency: "obj", head: 1}),
+		testToken(5, "ab", "ab", tokenSyntax{upos: "ADV", dependency: "compound:prt", head: 1}),
+	}
+	// The second clause's verb is a dependent of the first. Its object must not
+	// combine with the first clause's abgeben.
+	crossClause := []Token{
+		testToken(0, "Er", "er", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
+		testToken(1, "gab", "abgeben", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+		testToken(2, "den", "der", tokenSyntax{upos: "DET", dependency: "det", head: 3}),
+		testToken(3, "Löffel", "löffel", tokenSyntax{upos: "NOUN", dependency: "obj", head: 1}),
+		testToken(4, "ab", "ab", tokenSyntax{upos: "ADV", dependency: "compound:prt", head: 1}),
+		testToken(5, "weil", "weil", tokenSyntax{upos: "SCONJ", dependency: "mark", head: 6}),
+		testToken(6, "sie", "sie", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 7}),
+		testToken(7, "abstattete", "abstatten", tokenSyntax{upos: "VERB", dependency: "advcl", head: 1}),
+		testToken(8, "den", "der", tokenSyntax{upos: "DET", dependency: "det", head: 9}),
+		testToken(9, "Besuch", "besuch", tokenSyntax{upos: "NOUN", dependency: "obj", head: 7}),
+	}
+	// A word three head hops from the verb matches; a fourth does not.
+	threeSteps := []Token{
+		testToken(0, "gab", "abgeben", tokenSyntax{upos: "VERB", dependency: "root", head: 0}),
+		testToken(1, "a", "a", tokenSyntax{upos: "NOUN", dependency: "dep", head: 0}),
+		testToken(2, "b", "b", tokenSyntax{upos: "NOUN", dependency: "dep", head: 1}),
+		testToken(3, "Löffel", "löffel", tokenSyntax{upos: "NOUN", dependency: "dep", head: 2}),
+	}
+	fourSteps := []Token{
+		testToken(0, "gab", "abgeben", tokenSyntax{upos: "VERB", dependency: "root", head: 0}),
+		testToken(1, "a", "a", tokenSyntax{upos: "NOUN", dependency: "dep", head: 0}),
+		testToken(2, "b", "b", tokenSyntax{upos: "NOUN", dependency: "dep", head: 1}),
+		testToken(3, "c", "c", tokenSyntax{upos: "NOUN", dependency: "dep", head: 2}),
+		testToken(4, "Löffel", "löffel", tokenSyntax{upos: "NOUN", dependency: "dep", head: 3}),
+	}
+
+	tests := []struct {
+		name    string
+		tokens  []Token
+		entries []Entry
+		want    []wantCandidate
+	}{
+		{
+			name:    "verb-second",
+			tokens:  verbSecond,
+			entries: []Entry{germanVerbEntry("den Löffel abgeben", "den", "löffel", "abgeben")},
+			want:    []wantCandidate{{headword: "den Löffel abgeben", matched: []int{1, 2, 3}}},
+		},
+		{
+			name:    "verb-final",
+			tokens:  verbFinal,
+			entries: []Entry{germanVerbEntry("den Löffel abgeben", "den", "löffel", "abgeben")},
+			want:    []wantCandidate{{headword: "den Löffel abgeben", matched: []int{2, 3, 4}}},
+		},
+		{
+			name:    "perfect",
+			tokens:  perfect,
+			entries: []Entry{germanVerbEntry("den Löffel abgeben", "den", "löffel", "abgeben")},
+			want:    []wantCandidate{{headword: "den Löffel abgeben", matched: []int{2, 3, 4}}},
+		},
+		{
+			name:    "modal",
+			tokens:  modal,
+			entries: []Entry{germanVerbEntry("den Löffel abgeben", "den", "löffel", "abgeben")},
+			want:    []wantCandidate{{headword: "den Löffel abgeben", matched: []int{2, 3, 5}}},
+		},
+		{
+			name:    "separable verb with a reordered object",
+			tokens:  separable,
+			entries: []Entry{germanVerbEntry("einen Besuch abstatten", "einen", "besuch", "abstatten")},
+			want:    []wantCandidate{{headword: "einen Besuch abstatten", matched: []int{1, 3, 4}}},
+		},
+		{
+			name:    "cross-clause words never form a candidate",
+			tokens:  crossClause,
+			entries: []Entry{germanVerbEntry("den Besuch abgeben", "den", "besuch", "abgeben")},
+		},
+		{
+			name:    "a word three head steps from the verb matches",
+			tokens:  threeSteps,
+			entries: []Entry{germanVerbEntry("löffel abgeben", "löffel", "abgeben")},
+			want:    []wantCandidate{{headword: "löffel abgeben", matched: []int{0, 3}}},
+		},
+		{
+			name:    "a word four head steps from the verb does not",
+			tokens:  fourSteps,
+			entries: []Entry{germanVerbEntry("löffel abgeben", "löffel", "abgeben")},
+		},
+		{
+			name:    "matched ordinals are in sentence order, not headword order",
+			tokens:  verbSecond,
+			entries: []Entry{germanVerbEntry("Löffel den abgeben", "löffel", "den", "abgeben")},
+			want:    []wantCandidate{{headword: "Löffel den abgeben", matched: []int{1, 2, 3}}},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := MatchUnanchored(ParametersForLanguage("de"), test.tokens, test.entries)
+
+			require.Len(t, got, len(test.want))
+			for index, want := range test.want {
+				assert.Equal(t, want.headword, got[index].Entry.Headword)
+				assert.Equal(t, want.matched, got[index].MatchedTokenOrdinals)
+				assert.Equal(t, GermanMatcherVersion, got[index].Provenance.MatcherVersion)
+				assert.Equal(t, DefaultGapBound, got[index].Provenance.GapBound)
+			}
 		})
 	}
 }

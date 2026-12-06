@@ -14,9 +14,15 @@ const (
 	// MatcherVersion identifies the matching rules frozen into a candidate's
 	// provenance. A rule change requires a new version.
 	MatcherVersion = "idiom-matcher/2"
+	// GermanMatcherVersion identifies the German rules: a verb entry's verb
+	// matches in any position and the entry's other words match its dependents.
+	GermanMatcherVersion = "idiom-matcher/3"
 	// DefaultGapBound is the initial bounded number of other tokens allowed
 	// between consecutive words of a headword.
 	DefaultGapBound = 2
+	// maxVerbHeadSteps is how many head hops a German verb entry's other words
+	// may take to reach the verb.
+	maxVerbHeadSteps = 3
 
 	minWords = 2
 	maxWords = 4
@@ -26,6 +32,11 @@ const (
 type Parameters struct {
 	Version  string
 	GapBound int
+	// VerbAnchored selects the German rule for a verb entry: its last word is
+	// its verb and matches a verb or auxiliary in any position, while every
+	// other word matches one of the verb's dependents. Other entries keep
+	// ordered matching with GapBound.
+	VerbAnchored bool
 }
 
 // DefaultParameters returns the reviewed matching rules.
@@ -33,10 +44,13 @@ func DefaultParameters() Parameters {
 	return Parameters{Version: MatcherVersion, GapBound: DefaultGapBound}
 }
 
-// ParametersForLanguage returns the matching rules for language. Every
-// language currently shares the reviewed defaults; a language with its own
-// rules returns them under its own matcher version.
-func ParametersForLanguage(_ string) Parameters {
+// ParametersForLanguage returns the matching rules for language. Italian,
+// Greek and French share the reviewed defaults; German anchors verb entries on
+// the verb under its own matcher version.
+func ParametersForLanguage(language string) Parameters {
+	if language == "de" {
+		return Parameters{Version: GermanMatcherVersion, GapBound: DefaultGapBound, VerbAnchored: true}
+	}
 	return DefaultParameters()
 }
 
@@ -83,14 +97,17 @@ type Candidate struct {
 	Provenance           Provenance
 }
 
-// MatchUnanchored returns the idiom candidates in tokens. Every word of an
-// entry's headword must match a token by case-folded surface form or canonical
-// lemma, in headword order, with at most parameters.GapBound other tokens
-// between consecutive words; an entry must have two to four words. Entries that
-// share a headword and source are pooled into one candidate carrying every part
-// of speech's senses. Overlapping candidates resolve to the longest headword,
-// then the earliest sentence position. MatchUnanchored is pure: it performs no
-// I/O and does not mutate its inputs.
+// MatchUnanchored returns the idiom candidates in tokens. By default every word
+// of an entry's headword must match a token by case-folded surface form or
+// canonical lemma, in headword order, with at most parameters.GapBound other
+// tokens between consecutive words; an entry must have two to four words. When
+// parameters anchor verb entries and the entry is a VERB headword, its last word
+// is the verb and matches a verb or auxiliary token in any position while the
+// entry's other words match tokens that reach it through their heads. Entries
+// that share a headword and source are pooled into one candidate carrying every
+// part of speech's senses. Overlapping candidates resolve to the longest
+// headword, then the earliest sentence position. MatchUnanchored is pure: it
+// performs no I/O and does not mutate its inputs.
 func MatchUnanchored(parameters Parameters, tokens []Token, entries []Entry) []Candidate {
 	if len(tokens) == 0 || len(entries) == 0 {
 		return nil
@@ -158,13 +175,17 @@ func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, 
 	if len(entry.Words) < minWords || len(entry.Words) > maxWords {
 		return Candidate{}, false
 	}
-	positions, found := searchWords(parameters.GapBound, tokens, entry.Words, 0, 0, -1, nil)
-	if !found {
-		return Candidate{}, false
+	var ordinals []int
+	if parameters.VerbAnchored && entry.UPOS == "VERB" {
+		ordinals = matchVerbDependents(tokens, entry.Words)
+	} else if positions, found := searchWords(parameters.GapBound, tokens, entry.Words, 0, 0, -1, nil); found {
+		ordinals = make([]int, len(positions))
+		for index, position := range positions {
+			ordinals[index] = tokens[position].Ordinal
+		}
 	}
-	ordinals := make([]int, len(positions))
-	for index, position := range positions {
-		ordinals[index] = tokens[position].Ordinal
+	if ordinals == nil {
+		return Candidate{}, false
 	}
 	return Candidate{
 		Entry:                entry,
@@ -176,6 +197,99 @@ func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, 
 			Version:        entry.Version,
 		},
 	}, true
+}
+
+// matchVerbDependents matches a verb-anchored German headword. The last word is
+// the verb and may match a verb or auxiliary token in any position; every other
+// word must match a distinct token whose head chain reaches that verb within
+// maxVerbHeadSteps hops without passing through another verb that heads its own
+// clause. The returned ordinals are in sentence order.
+func matchVerbDependents(tokens []Token, words []string) []int {
+	if len(words) < 2 || len(tokens) == 0 {
+		return nil
+	}
+	positions := make(map[int]int, len(tokens))
+	for index, token := range tokens {
+		positions[token.Ordinal] = index
+	}
+	verbWord := words[len(words)-1]
+	for verbPosition, token := range tokens {
+		if token.UPOS != "VERB" && token.UPOS != "AUX" {
+			continue
+		}
+		if !tokenMatches(verbWord, token) {
+			continue
+		}
+		used := make([]bool, len(tokens))
+		used[verbPosition] = true
+		matched := []int{verbPosition}
+		if !matchVerbWords(tokens, positions, words[:len(words)-1], verbPosition, used, &matched) {
+			continue
+		}
+		ordinals := make([]int, len(matched))
+		for index, position := range matched {
+			ordinals[index] = tokens[position].Ordinal
+		}
+		sort.Ints(ordinals)
+		return ordinals
+	}
+	return nil
+}
+
+// matchVerbWords assigns every non-verb word of a verb-anchored headword to a
+// distinct token that reaches the verb. It tries the earliest token for each
+// word and backtracks, so the choice is deterministic.
+func matchVerbWords(tokens []Token, positions map[int]int, words []string, verbPosition int, used []bool, matched *[]int) bool {
+	if len(words) == 0 {
+		return true
+	}
+	for position := range tokens {
+		if used[position] || !tokenMatches(words[0], tokens[position]) {
+			continue
+		}
+		if !headReachesVerb(tokens, positions, position, verbPosition) {
+			continue
+		}
+		used[position] = true
+		*matched = append(*matched, position)
+		if matchVerbWords(tokens, positions, words[1:], verbPosition, used, matched) {
+			return true
+		}
+		*matched = (*matched)[:len(*matched)-1]
+		used[position] = false
+	}
+	return false
+}
+
+// headReachesVerb reports whether token start's head chain reaches the verb
+// within maxVerbHeadSteps hops. A verb that heads another clause ends the walk;
+// an auxiliary or modal does not.
+func headReachesVerb(tokens []Token, positions map[int]int, start, verbPosition int) bool {
+	current := start
+	for range maxVerbHeadSteps {
+		headPosition, ok := positions[int(tokens[current].Head)]
+		if !ok || headPosition == current {
+			return false
+		}
+		current = headPosition
+		if current == verbPosition {
+			return true
+		}
+		if tokens[current].UPOS == "VERB" && headsClause(tokens[current].Dependency) {
+			return false
+		}
+	}
+	return false
+}
+
+// headsClause reports whether a verb with dependency heads its own clause, so a
+// head-chain walk that reaches it has left the verb's clause.
+func headsClause(dependency string) bool {
+	switch dependency {
+	case "root", "advcl", "ccomp", "acl", "conj", "parataxis", "csubj":
+		return true
+	}
+	return strings.HasPrefix(dependency, "acl:") || strings.HasPrefix(dependency, "advcl:")
 }
 
 // searchWords finds the earliest token sequence that matches every headword

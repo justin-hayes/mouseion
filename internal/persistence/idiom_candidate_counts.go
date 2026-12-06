@@ -21,11 +21,13 @@ import (
 const IdiomCountBuilderVersion = 1
 
 // IdiomIndexVersion names the idiom evidence the counts were derived against:
-// the matching rules, the dictionary index version, and a digest of the idiom
-// entries (dictionary and reviewed list) the index carries. A count built
-// against another value is stale, so a change to any of them rebuilds the counts.
+// the matching rules of every language, the dictionary index version, and a
+// digest of the idiom entries (dictionary and reviewed list) the index carries.
+// A count built against another value is stale, so a change to any of them
+// rebuilds the counts.
 func IdiomIndexVersion(dictionaryVersion, idiomDigest string) string {
-	return idiom.MatcherVersion + "|" + strings.TrimSpace(dictionaryVersion) + "|" + idiomDigest
+	return idiom.MatcherVersion + "+" + idiom.GermanMatcherVersion + "|" +
+		strings.TrimSpace(dictionaryVersion) + "|" + idiomDigest
 }
 
 // ListCorpusIdiomCandidateCounts sums each Idiom headword's candidates across
