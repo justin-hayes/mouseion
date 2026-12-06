@@ -494,6 +494,23 @@ func TestMeasureSpacingNumbersStraightQuotesAcrossTheUnit(t *testing.T) {
 	assert.Equal(t, []int{2, 1}, spacing.quoteOrdinals[1], "the ordinal counts across the whole unit and each character is numbered separately")
 }
 
+func TestMeasureSpacingNumbersQuotesIndependentlyOfTokenReferences(t *testing.T) {
+	// The same reference twice must not collide: numbering is positional, so a
+	// source whose references repeat still pairs each quote by its place in the
+	// unit, not by its reference.
+	included := []includedSentence{
+		{sentence: sourceSentence{sentID: "a", tokens: []sourceToken{
+			{surface: "'", pos: "u", ref: "t_1"},
+		}}},
+		{sentence: sourceSentence{sentID: "b", tokens: []sourceToken{
+			{surface: "'", pos: "u", ref: "t_1"},
+		}}},
+	}
+	spacing := measureSpacing(included)
+	assert.Equal(t, []int{1}, spacing.quoteOrdinals[0])
+	assert.Equal(t, []int{2}, spacing.quoteOrdinals[1])
+}
+
 func TestDecodeLemma(t *testing.T) {
 	cases := map[string][2]string{
 		"δέω2": {"δέω", "morpheus:2"},

@@ -383,6 +383,10 @@ func TestOlaStraightQuotePairingIsPerReadingUnit(t *testing.T) {
 	firstUnit, err := parsed.CutUnit(first)
 	require.NoError(t, err)
 	assert.Equal(t, "' Gallia est omnis diuisa.", firstUnit.FullText, "one apostrophe is unpaired in this unit")
+	assert.Equal(t, 6, firstUnit.Report.Tokens)
+	assertTokenSurfacesLemmasAndSpans(t, firstUnit.FullText, firstUnit.Result.Sentences,
+		[]string{"'", "Gallia", "est", "omnis", "diuisa", "."},
+		[]string{"'", "Gallia", "sum", "omnis", "diuido", "."})
 
 	secondUnit, err := parsed.CutUnit(latinDefinition("1.1a"))
 	require.NoError(t, err)
