@@ -67,6 +67,13 @@ GERMAN_LANGUAGE = "de"
 DEFAULT_GERMAN_FUNCTION_WORD_VERSION = "german-function-words/1"
 # Wiktionary's part of speech for proper nouns. Such entries are never idioms.
 WIKTIONARY_NAME_POS = "name"
+# ADR 0158 §4: German demonym entries are nouns that match ordinary text.
+# Wiktionary marks most with the `demonym` tag and files the rest under this
+# category; no other language drops them. The rule is code, not reviewed data,
+# so removing an entry here moves the index's idiom digest like any other
+# derivation change.
+DEMONYM_TAG = "demonym"
+DEMONYM_CATEGORY = "de:demonyms"
 # Wiktionary's gloss for a sense that only points at the literal reading of a
 # multi-word entry, as in "Used other than figuratively or idiomatically: see …".
 LITERAL_USE_MARKER = re.compile(r"used other than figuratively or idiomatically", re.IGNORECASE)
@@ -665,15 +672,38 @@ def sense_is_form_or_alt_of(item: dict, raw_sense: dict) -> bool:
     )
 
 
+def is_demonym(item: dict) -> bool:
+    """Report whether a German entry is a demonym.
+
+    Most German demonyms carry Wiktionary's `demonym` tag; others such as
+    *New Yorker* carry only the `de:Demonyms` category on their sense.
+    """
+    if item.get("lang_code") != GERMAN_LANGUAGE:
+        return False
+    for raw_sense in item.get("senses", []):
+        if not isinstance(raw_sense, dict):
+            continue
+        if DEMONYM_TAG in {tag.casefold() for tag in tags_for(item, raw_sense)}:
+            return True
+        categories = values(item.get("categories")) + values(raw_sense.get("categories"))
+        if any(category.casefold().strip() == DEMONYM_CATEGORY for category in categories):
+            return True
+    return False
+
+
 def idiom_senses_for_item(item: dict):
     """Yield only the ordinary senses that make a multi-word entry an idiom.
 
-    Yields nothing for an entry that is not an idiom at all: a proper name, or
-    an entry whose only senses are references or the literal-use marker.
+    Yields nothing for an entry that is not an idiom at all: a proper name, a
+    German demonym, or an entry whose only senses are references or the
+    literal-use marker.
     """
     # A proper name (surname, place, institution) is never an idiom, and its
     # case-folded words would match ordinary text (#2380).
     if str(item.get("pos", "")).casefold() == WIKTIONARY_NAME_POS:
+        return
+    # A German demonym is a noun with the same problem (#3369).
+    if is_demonym(item):
         return
     senses = []
     for raw_sense in item.get("senses", []):
@@ -700,6 +730,8 @@ class ReviewedIdiom:
 class ReviewedIdioms:
     version: str = DEFAULT_REVIEWED_IDIOM_VERSION
     languages: dict[str, tuple[ReviewedIdiom, ...]] = field(default_factory=dict)
+    # Normalized Wiktionary headwords the reviewed list drops, per language.
+    exclude: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 def default_reviewed_idioms_path() -> Path:
@@ -735,6 +767,18 @@ def _reviewed_idiom_rows(language: str, value: object) -> tuple[ReviewedIdiom, .
     return tuple(reviewed)
 
 
+def _reviewed_idiom_excludes(language: str, value: object) -> frozenset[str]:
+    """Return the normalized headwords a language's exclude list drops."""
+    if not isinstance(value, list):
+        raise ValueError(f"reviewed idiom exclude for {language!r} must be a list")
+    excluded: set[str] = set()
+    for headword in value:
+        if not isinstance(headword, str) or not headword.strip():
+            raise ValueError(f"reviewed idiom exclude in {language!r} needs a headword")
+        excluded.add(" ".join(unicodedata.normalize("NFC", headword).split()))
+    return frozenset(excluded)
+
+
 def load_reviewed_idioms(path: Path) -> ReviewedIdioms:
     """Load Mouseion's reviewed idiom list for every language.
 
@@ -757,7 +801,16 @@ def load_reviewed_idioms(path: Path) -> ReviewedIdioms:
         if language not in LANGUAGES:
             raise ValueError(f"reviewed idioms name an unsupported language: {raw_language!r}")
         reviewed[language] = _reviewed_idiom_rows(language, rows)
-    return ReviewedIdioms(version=version.strip(), languages=reviewed)
+    raw_excludes = data.get("exclude", {})
+    if not isinstance(raw_excludes, dict):
+        raise ValueError("reviewed idiom exclude must be an object")
+    exclude: dict[str, frozenset[str]] = {}
+    for raw_language, headwords in raw_excludes.items():
+        language = str(raw_language).strip().lower()
+        if language not in LANGUAGES:
+            raise ValueError(f"reviewed idioms name an unsupported language: {raw_language!r}")
+        exclude[language] = _reviewed_idiom_excludes(language, headwords)
+    return ReviewedIdioms(version=version.strip(), languages=reviewed, exclude=exclude)
 
 
 @dataclass(frozen=True)
@@ -865,12 +918,19 @@ def is_german_function_word_entry(
 def collect_idiom_entries(
     input_path: Path,
     provider_version: str,
+    reviewed: ReviewedIdioms | None = None,
     german_function_words: GermanFunctionWords | None = None,
 ) -> IdiomAccumulator:
-    """Collect the two-to-four-word dictionary entries that contain a word."""
+    """Collect the two-to-four-word dictionary entries that contain a word.
+
+    A reviewed exclusion drops a Wiktionary entry by headword for its language
+    only, and a German entry made only of function words is not an Idiom.
+    Another language indexes the same headword unless its own rules drop it.
+    """
     if german_function_words is None:
         german_function_words = GermanFunctionWords()
     accumulator = IdiomAccumulator()
+    excluded = reviewed.exclude if reviewed is not None else {}
     for item in parsed_items(input_path):
         key = indexed_key(item)
         if key is None:
@@ -885,6 +945,8 @@ def collect_idiom_entries(
         if is_german_function_word_entry(language, words, german_function_words):
             continue
         headword = " ".join(words)
+        if headword in excluded.get(language, frozenset()):
+            continue
         grouped: dict[str, list[dict]] = {}
         for upos, sense in idiom_senses_for_item(item):
             grouped.setdefault(upos, []).append(sense)
@@ -2248,7 +2310,9 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
     if german_function_words is None:
         german_function_words = load_german_function_words(default_german_function_words_path())
     french_forms, french_headwords = collect_french_form_data(input_path)
-    idioms = collect_idiom_entries(input_path, provider_version, german_function_words)
+    idioms = collect_idiom_entries(
+        input_path, provider_version, reviewed_idioms, german_function_words
+    )
     add_reviewed_idioms(idioms, reviewed_idioms)
     idiom_entries, idiom_words = idioms.rows()
     rows = DerivedRows(

@@ -1461,6 +1461,69 @@ def test_idiom_lookup_excludes_entries_with_only_the_literal_use_marker(tmp_path
     assert {headword for _word, headword, _source in words} == {"al proprio posto"}
 
 
+def test_german_demonym_entries_are_not_indexed(tmp_path: Path):
+    module = load_script()
+
+    entries, words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            # Most German demonyms carry Wiktionary's `demonym` tag.
+            {
+                "word": "Bad Kissingerin",
+                "lang_code": "de",
+                "pos": "noun",
+                "senses": [
+                    {
+                        "tags": ["demonym", "feminine"],
+                        "categories": ["German feminine nouns", "de:Demonyms"],
+                        "glosses": ["a female native or inhabitant of Bad Kissingen"],
+                    }
+                ],
+            },
+            # Others, such as `New Yorker`, carry only the `de:Demonyms` category.
+            {
+                "word": "New Yorker",
+                "lang_code": "de",
+                "pos": "noun",
+                "senses": [
+                    {
+                        "tags": ["masculine", "strong"],
+                        "categories": ["German masculine nouns", "de:Demonyms"],
+                        "glosses": ["New Yorker"],
+                    }
+                ],
+            },
+            # A German noun that is not a demonym stays.
+            {
+                "word": "alter Hase",
+                "lang_code": "de",
+                "pos": "noun",
+                "senses": [{"glosses": ["old hand"]}],
+            },
+            # The rule is German-only: an Italian demonym stays indexed.
+            {
+                "word": "New Yorker",
+                "lang_code": "it",
+                "pos": "noun",
+                "senses": [
+                    {
+                        "tags": ["demonym"],
+                        "categories": ["it:Demonyms"],
+                        "glosses": ["newyorkese"],
+                    }
+                ],
+            },
+        ],
+    )
+
+    assert entries == [
+        ("it", "New Yorker", "NOUN", ["newyorkese"], "wiktionary"),
+        ("de", "alter Hase", "NOUN", ["old hand"], "wiktionary"),
+    ]
+    assert {headword for _word, headword, _source in words} == {"New Yorker", "alter Hase"}
+
+
 def test_german_function_word_entries_are_not_indexed(tmp_path: Path):
     module = load_script()
     function_words = module.load_german_function_words(module.default_german_function_words_path())
@@ -1746,6 +1809,51 @@ def test_committed_reviewed_idiom_list_loads_every_launch_language():
     assert "it" in reviewed.languages
     assert "de" in reviewed.languages
     assert "el" in reviewed.languages
+    assert {"ich bin Jude", "just for fun"} <= reviewed.exclude["de"]
+    # German demonyms are dropped by Wiktionary's tag or category, not listed here.
+    assert "Bad Kissingerin" not in reviewed.exclude["de"]
+
+
+def test_reviewed_exclude_drops_a_wiktionary_entry_only_for_its_language(tmp_path: Path):
+    module = load_script()
+    reviewed_path = tmp_path / "reviewed_idioms.json"
+    reviewed_path.write_text(
+        json.dumps(
+            {
+                "version": "reviewed-idioms/2",
+                "languages": {"de": [], "it": []},
+                "exclude": {"de": ["just for fun"], "it": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    entries, words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            {
+                "word": "just for fun",
+                "lang_code": "de",
+                "pos": "phrase",
+                "senses": [{"glosses": ["just for fun"]}],
+            },
+            {
+                "word": "just for fun",
+                "lang_code": "it",
+                "pos": "phrase",
+                "senses": [{"glosses": ["just for fun"]}],
+            },
+        ],
+        reviewed_idioms=module.load_reviewed_idioms(reviewed_path),
+    )
+
+    assert entries == [("it", "just for fun", "", ["just for fun"], "wiktionary")]
+    assert words == [
+        ("for", "just for fun", "wiktionary"),
+        ("fun", "just for fun", "wiktionary"),
+        ("just", "just for fun", "wiktionary"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -1762,6 +1870,12 @@ def test_committed_reviewed_idiom_list_loads_every_launch_language():
         {"languages": {"it": [{"headword": "x", "words": ["a"]}]}},
         {"languages": {"it": [{"headword": "x", "words": ["a", "b", "c", "d", "e"]}]}},
         {"languages": {"xx": []}},
+        {"exclude": []},
+        {"exclude": {"it": "just for fun"}},
+        {"exclude": {"it": [""]}},
+        {"exclude": {"it": ["   "]}},
+        {"exclude": {"it": [3]}},
+        {"exclude": {"xx": []}},
     ],
 )
 def test_reviewed_idioms_reject_malformed_data(tmp_path: Path, payload):
@@ -1782,6 +1896,7 @@ def test_reviewed_idioms_default_version_and_empty_languages(tmp_path: Path):
 
     assert reviewed.version == module.DEFAULT_REVIEWED_IDIOM_VERSION
     assert reviewed.languages == {}
+    assert reviewed.exclude == {}
 
 
 SYNTHETIC_LS = """<?xml version="1.0" encoding="UTF-8"?>
