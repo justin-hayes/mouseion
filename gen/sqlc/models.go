@@ -547,6 +547,7 @@ type LibraryFile struct {
 	BecameCurrentAt   pgtype.Timestamptz
 	Provenance        string
 	GeneratorVersion  pgtype.Text
+	ReplacedPrevious  bool
 }
 
 type Lookup struct {

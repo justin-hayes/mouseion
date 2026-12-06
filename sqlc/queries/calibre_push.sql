@@ -47,9 +47,31 @@ VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc
 -- Records a generated classical file as the Book's current Library file for the
 -- content revision its analysis was published in. A generated file has no
 -- Calibre library and names the generator version that made its bytes.
-INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, provenance, generator_version, content_revision_id)
+-- replaced_previous marks a file that replaced an earlier generated one, which
+-- Book detail reports as the replace-on-Device notice (ticket #3413).
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, provenance, generator_version, content_revision_id, replaced_previous)
 VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'),
-        now(), now(), 'generated', sqlc.arg('generator_version'), sqlc.arg('revision'));
+        now(), now(), 'generated', sqlc.arg('generator_version'), sqlc.arg('revision'), sqlc.arg('replaced_previous'));
+
+-- name: GetCurrentLibraryFileForGeneration :one
+-- The Book's current Library file, locked while a generated replacement decides
+-- whether its bytes differ. An absent row means generation makes the first
+-- file.
+SELECT sha256, provenance
+  FROM library_files
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'current'
+ FOR UPDATE;
+
+-- name: GetBookGeneratedFileReplacement :one
+-- Whether the Book's current generated Library file replaced an earlier
+-- generated file after a confirmed Analysis update, which Book detail reports
+-- as the replace-on-Device notice (ticket #3413).
+SELECT COALESCE((
+    SELECT replaced_previous
+      FROM library_files
+     WHERE owner_id = sqlc.arg('owner')::uuid AND book_id = sqlc.arg('book')::uuid
+       AND state = 'current' AND provenance = 'generated'
+), false)::boolean AS replaced_previous;
 
 -- name: GetBookCurrentAnalysisForGeneration :one
 -- The Book's current completed analysis and the content revision its classical
