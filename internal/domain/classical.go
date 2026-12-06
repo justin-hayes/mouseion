@@ -69,9 +69,13 @@ type ClassicalPreparationTarget struct {
 	ReadingUnitKey string
 	// Language is the classical language of the Reading unit. It is empty when
 	// the store does not know it, which reads as Ancient Greek.
-	Language              string
-	WorkTitle             string
-	WorkAuthor            string
+	Language   string
+	WorkTitle  string
+	WorkAuthor string
+	// OriginalTitle is the Work's title in its own language, empty when the
+	// store has none. The generated cover shows it when it differs from the
+	// English title.
+	OriginalTitle         string
 	EditionLabel          string
 	CitationStart         string
 	CitationEnd           string

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
@@ -51,6 +53,116 @@ func (ClassicalGenerationArgs) InsertOpts() river.InsertOpts {
 		MaxAttempts: 1,
 		UniqueOpts:  river.UniqueOpts{ByArgs: true, ByQueue: true, ByState: liveJobStates},
 	}
+}
+
+// ClassicalGenerationHandle reports the outcome of one ensure-once generation
+// submission. Queued names the live job, including a duplicate the enqueue
+// reused. NotReady means preparation has not finished; Current means the
+// current content revision already has a generated file. Either way there is
+// nothing to queue.
+type ClassicalGenerationHandle struct {
+	JobID    int64
+	Queued   bool
+	NotReady bool
+	Current  bool
+}
+
+// ClassicalGenerationSubmissionStore is the persistence the ensure-once
+// generation submission needs: the preparation target and completeness check,
+// the current analysis, and whether that revision already has a file.
+type ClassicalGenerationSubmissionStore interface {
+	LoadClassicalPreparationTarget(context.Context, string, string) (domain.ClassicalPreparationTarget, error)
+	ClassicalPreparationComplete(context.Context, domain.ClassicalPreparationTarget) (bool, error)
+	LoadClassicalGenerationTarget(context.Context, string, string) (domain.ClassicalGenerationTarget, error)
+	HasCurrentGeneratedLibraryFile(context.Context, string, string) (bool, error)
+}
+
+// SubmitClassicalGeneration enqueues one ensure-once generation job for a
+// prepared classical Book whose current content revision has no generated
+// Library file. The startup catch-up uses it as both backfill and crash
+// recovery. A live duplicate reuses its job, so a queued or running generation
+// is never enqueued twice.
+func (s *Service) SubmitClassicalGeneration(ctx context.Context, owner, bookID string) (result ClassicalGenerationHandle, err error) {
+	if s == nil || s.pool == nil || s.client == nil || s.classicalGenerationStore == nil {
+		return result, errors.New("analysis: classical generation service is not configured")
+	}
+	if strings.TrimSpace(owner) == "" || strings.TrimSpace(bookID) == "" {
+		return result, errors.New("analysis: classical generation owner and Book are required")
+	}
+	target, err := s.classicalGenerationStore.LoadClassicalPreparationTarget(ctx, owner, bookID)
+	if err != nil {
+		return result, err
+	}
+	if target.Withdrawn {
+		return result, ErrWithdrawnClassicalDefinition
+	}
+	if handle, done, err := s.classicalGenerationSettled(ctx, owner, bookID, target); done || err != nil {
+		return handle, err
+	}
+	return s.insertClassicalGeneration(ctx, owner, bookID)
+}
+
+// classicalGenerationSettled applies the ensure-once checks that queue nothing:
+// preparation is not complete, or the current content revision already has a
+// generated file.
+func (s *Service) classicalGenerationSettled(ctx context.Context, owner, bookID string, target domain.ClassicalPreparationTarget) (ClassicalGenerationHandle, bool, error) {
+	complete, err := s.classicalGenerationStore.ClassicalPreparationComplete(ctx, target)
+	if err != nil {
+		return ClassicalGenerationHandle{}, false, err
+	}
+	if !complete {
+		return ClassicalGenerationHandle{NotReady: true}, true, nil
+	}
+	hasFile, err := s.classicalGenerationStore.HasCurrentGeneratedLibraryFile(ctx, owner, bookID)
+	if err != nil {
+		return ClassicalGenerationHandle{}, false, err
+	}
+	if hasFile {
+		return ClassicalGenerationHandle{Current: true}, true, nil
+	}
+	return ClassicalGenerationHandle{}, false, nil
+}
+
+// insertClassicalGeneration re-checks eligibility under the per-Book lock and
+// inserts the job in the same transaction, keyed to the current analysis run.
+func (s *Service) insertClassicalGeneration(ctx context.Context, owner, bookID string) (result ClassicalGenerationHandle, err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return result, fmt.Errorf("begin classical generation submission: %w", err)
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 472))`, owner+":"+bookID); err != nil {
+		return result, fmt.Errorf("lock classical generation submission: %w", err)
+	}
+	// Re-check under the lock so two submissions cannot both enqueue, and so a
+	// publication that landed meanwhile is the one the job is keyed to.
+	current, err := s.classicalGenerationStore.LoadClassicalGenerationTarget(ctx, owner, bookID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return ClassicalGenerationHandle{NotReady: true}, nil
+	}
+	if err != nil {
+		return result, err
+	}
+	hasFile, err := s.classicalGenerationStore.HasCurrentGeneratedLibraryFile(ctx, owner, bookID)
+	if err != nil {
+		return result, err
+	}
+	if hasFile {
+		return ClassicalGenerationHandle{Current: true}, nil
+	}
+	opts := (ClassicalGenerationArgs{}).InsertOpts()
+	inserted, err := s.client.InsertTx(ctx, tx, ClassicalGenerationArgs{
+		OwnerID: owner,
+		BookID:  bookID,
+		RunID:   current.AnalysisRunID,
+	}, &opts)
+	if err != nil {
+		return result, fmt.Errorf("enqueue classical generation: %w", err)
+	}
+	if commitErr := tx.Commit(ctx); commitErr != nil {
+		return result, commitErr
+	}
+	return ClassicalGenerationHandle{JobID: inserted.Job.ID, Queued: true}, nil
 }
 
 // ClassicalGenerationStore is the persistence the generation job needs: the
@@ -172,6 +284,7 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 		Language:              targetLanguage(target),
 		WorkTitle:             target.WorkTitle,
 		WorkAuthor:            target.WorkAuthor,
+		OriginalTitle:         target.OriginalTitle,
 		SourceFileSHA256:      target.SourceFileSHA256,
 		InterpretationVersion: target.InterpretationVersion,
 		ConstituentBooks:      target.ConstituentBooks,

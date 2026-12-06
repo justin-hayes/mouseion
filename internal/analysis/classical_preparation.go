@@ -132,6 +132,16 @@ func (s *Service) WithClassicalPreparationStore(store ClassicalPreparationStore)
 	return s
 }
 
+// WithClassicalGenerationStore supplies the reads the ensure-once generation
+// submission uses. They are separate from preparation so the preparation seam
+// keeps its one store dependency.
+func (s *Service) WithClassicalGenerationStore(store ClassicalGenerationSubmissionStore) *Service {
+	if s != nil {
+		s.classicalGenerationStore = store
+	}
+	return s
+}
+
 // SubmitClassicalPreparation enqueues one ensure-once preparation job for a
 // classical Book. A published analysis for the same definition revision,
 // source pin and interpretation version is a no-op. A live duplicate reuses its

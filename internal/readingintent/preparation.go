@@ -24,6 +24,13 @@ type ClassicalPreparation interface {
 	SubmitClassicalPreparation(context.Context, string, string) (analysis.ClassicalPreparationHandle, error)
 }
 
+// ClassicalGeneration submits the ensure-once Device-file generation job a
+// prepared classical Book needs. It is a second seam rather than part of
+// Preparation, so Retry keeps preparing and the catch-up alone backfills files.
+type ClassicalGeneration interface {
+	SubmitClassicalGeneration(context.Context, string, string) (analysis.ClassicalGenerationHandle, error)
+}
+
 // Analysis submits the analysis job an EPUB Book needs.
 type Analysis interface {
 	SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)

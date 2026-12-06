@@ -453,6 +453,10 @@ type Querier interface {
 	// joined here: the caller attributes them only after proving uniqueness over
 	// every persisted word the decision addresses (GetSentenceStudyDecisions).
 	GetVocabularySentenceStudy(ctx context.Context, arg GetVocabularySentenceStudyParams) ([]GetVocabularySentenceStudyRow, error)
+	// Whether the Book's current content revision already has a generated Library
+	// file. A generated file belongs to the revision it was made in, so a file for
+	// an older revision does not cover the current one.
+	HasCurrentGeneratedLibraryFile(ctx context.Context, arg HasCurrentGeneratedLibraryFileParams) (bool, error)
 	HasReferenceTranslations(ctx context.Context, translationPinSha256 string) (bool, error)
 	// Core persistence queries: users, sessions, supported languages, analysis
 	// jobs, catalogue sync, source materials, artifacts, corpora, vocabulary
