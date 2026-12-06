@@ -13,6 +13,8 @@ How to build, test, and change Mouseion. For running an installation, see the
 - templ `v0.3.1070` (run from the `go.mod` tool directive, with no install step)
 - govulncheck for call-reachable vulnerability scanning (`make vuln`; run from
   the `go.mod` tool directive, with no install step)
+- Java 8 or newer for `make check-classical-epub`, which downloads the pinned
+  EPUBCheck release into `.tmp/epubcheck/` (gitignored)
 - Docker, for Testcontainers-based integration tests
 - Node.js 20, for the JavaScript unit tests (`make test-js`) and the Playwright
   browser suite
@@ -80,6 +82,7 @@ a justified `# noqa` rather than a raised limit.
 | `make templ` | Regenerate `internal/webapp/*_templ.go` |
 | `make classical-manifest` | Regenerate `internal/classical/manifest.jsonl` from `overrides.jsonl`, `layers.json` and the pinned upstream files named by `CLASSICAL_MANIFEST_UPSTREAM` |
 | `make verify-classical-manifest` | Reproduce the committed Classical manifest byte-for-byte; CI runs this gate |
+| `make check-classical-epub` | Validate the generator's golden EPUB fixtures under `internal/classicalepub/` with pinned EPUBCheck 5.3.0, failing on any error or warning; needs Java and fetches the release into `.tmp/epubcheck/`. CI runs this gate on Go changes |
 | `make study-frequency-tables` | Regenerate the Study frequency tables in `internal/domain/studyfrequency/` from the pinned wordfreq release |
 | `make verify-study-frequency-tables` | Reproduce the committed Study frequency tables byte-for-byte; CI runs this gate with the regeneration checks |
 | `make frontend-css` | Rebuild the committed stylesheet `internal/webapp/static/app.css` from `internal/webapp/styles/` |
