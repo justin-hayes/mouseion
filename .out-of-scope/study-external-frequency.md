@@ -15,13 +15,13 @@ the order stays on the learner's library.
 The learner's own library is the ordering signal, by decision:
 ADR 0018 removed the DWDS dataset, ADR 0090 kept external lists out of
 vocabulary selection, and ADR 0134 §4, as amended by ADR 0160, orders
-Study by the learner's library alone. The Books in Reading, To Read included, predict what
-this learner will read next better than a general list does.
+Study by the learner's library alone. The Books in Reading, To Read
+included, predict what this learner will read next better than a general list does.
 
 The skew the request describes, a word repeated in one or two Books
 outranking a word common in the language, is theoretical: no bad tier-5
-pick has been observed. Tier 5 also matters less than it looks. Boosts
-and tiers 1 to 4 come first, and since ADR 0159 a word is offered only
+pick has been observed. Tier 5 also matters less than it looks. Tiers
+1 to 4 come first, and since ADR 0159 a word is offered only
 once a sentence of it lies in Read text, so tier 5 orders only words the
 learner has already read past.
 
