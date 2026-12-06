@@ -488,14 +488,15 @@ func seedBookHighlights(store *fixtures.Store) {
 	})
 }
 
-// seedBookLookups gives the lemma-flag fixture Book 22 Lookups from a linked
+// seedBookLookups gives the lemma-flag fixture Book 23 Lookups from a linked
 // Document, so Book detail shows a first page, a second page and the selection
-// emphasised in its context. Only the Previously read Book without text has
-// Lookups too (seedNeedsTextPosition).
+// emphasised in its context. The last is a rare word, for the "Too rare to
+// study" badge. Only the Previously read Book without text has Lookups too
+// (seedNeedsTextPosition).
 func seedBookLookups(store *fixtures.Store) {
 	now := time.Now().UTC().Truncate(time.Second)
-	lookups := make([]domain.Lookup, 0, 22)
-	for i := range 22 {
+	lookups := make([]domain.Lookup, 0, 23)
+	for i := range 23 {
 		lookups = append(lookups, domain.Lookup{
 			Word:          fmt.Sprintf("Wort%02d", i),
 			Selection:     fmt.Sprintf("Wörter%02d", i),
@@ -509,11 +510,16 @@ func seedBookLookups(store *fixtures.Store) {
 	lookups[0].Word = "Gelehrte"
 	// One Lookup's context is a single unbroken run, which must wrap.
 	lookups[1].ContextBefore = strings.Repeat("Donaudampfschifffahrt", 20)
+	// The oldest Lookup is a word below the Study frequency floor, so the
+	// second page shows the "Too rare to study" badge (ADR 0160).
+	lookups[22].Word = "Ablaßhändler"
+	lookups[22].Selection = "Ablaßhändler"
 	const digest = "11111111111111111111111111111111"
 	store.SeedBookLookups(fixtures.OwnerID, fixtures.LemmaFlagBookID, digest, "Fixture Boox", lookups)
-	// Four of them were tried: one resolved to a word, one to an occurrence that
-	// is no word, one that could not be found, and one tried before the Book had
-	// text, which now reads as waiting for the Book's analysis.
+	// They were tried: one resolved to a common word, one to an occurrence that
+	// is no word, one that could not be found, one tried before the Book had
+	// text (which now reads as waiting for the Book's analysis), and the oldest
+	// to a rare word.
 	resolutions := map[int]domain.LookupResolution{
 		2: {Tried: true, Resolved: true, Sentence: domain.LookupSentence{
 			Before:  "Habe nun, ach! Philosophie, Juristerei und Medizin, und leider auch ",
@@ -523,6 +529,9 @@ func seedBookLookups(store *fixtures.Store) {
 		3: {Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "Da steh ich nun, ich armer Tor, in ", Surface: "Wittenberg", After: " und bin so klug als wie zuvor."}},
 		4: {Tried: true, Reason: domain.LookupNotFound},
 		5: {Tried: true, Reason: domain.LookupNoText},
+		22: {Tried: true, Resolved: true, Sentence: domain.LookupSentence{
+			Before: "Er las über ", Surface: "Ablaßhändler", After: ".",
+		}, Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "ablaßhändler", UPOS: "NOUN"}},
 	}
 	for i, resolution := range resolutions {
 		store.SeedLookupResolution(fixtures.OwnerID, digest, lookups[i].Word, lookups[i].LookedUpAt, resolution)

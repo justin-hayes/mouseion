@@ -29,6 +29,24 @@ SELECT sqlc.embed(p), (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
  WHERE p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')
  ORDER BY p.introduced_at, p.canonical_lemma, p.upos, p.lexical_discriminator, p.item_kind;
 
+-- name: StudyWordsInStudy :many
+-- Which of the given words the learner has Study progress in, so a page can
+-- mark a handful of words without reading every progress row in the language.
+-- An Idiom is no word here.
+WITH wanted AS MATERIALIZED (
+  SELECT (sqlc.arg('lemmas')::text[])[i]::text AS canonical_lemma,
+         (sqlc.arg('uposes')::text[])[i]::text AS upos,
+         (sqlc.arg('discriminators')::text[])[i]::text AS lexical_discriminator
+    FROM generate_subscripts(sqlc.arg('lemmas')::text[], 1) AS i
+)
+SELECT DISTINCT p.canonical_lemma, p.upos, p.lexical_discriminator
+  FROM wanted w
+  JOIN study_progress p ON p.canonical_lemma = w.canonical_lemma
+   AND p.upos = w.upos AND p.lexical_discriminator = w.lexical_discriminator
+ WHERE p.owner_id = sqlc.arg('owner')
+   AND p.language = sqlc.arg('language')
+   AND p.item_kind = 'word';
+
 -- name: CountStudyReviewsDueByLanguage :many
 -- The reviews still due on one Study day, per language, for the Study tab's due
 -- chip and the Study overview. It is

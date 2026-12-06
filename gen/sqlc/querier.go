@@ -1332,6 +1332,10 @@ type Querier interface {
 	// Whether the material the word is reviewed in has been replaced, so a grade of
 	// its card is stale.
 	StudyMaterialIsSuperseded(ctx context.Context, arg StudyMaterialIsSupersededParams) (bool, error)
+	// Which of the given words the learner has Study progress in, so a page can
+	// mark a handful of words without reading every progress row in the language.
+	// An Idiom is no word here.
+	StudyWordsInStudy(ctx context.Context, arg StudyWordsInStudyParams) ([]StudyWordsInStudyRow, error)
 	// Undo of an Unsuitable-context report: the word's current material, other than
 	// the one being restored, is replaced so the restored record can be current.
 	SupersedeOtherCurrentStudyMaterialOfWord(ctx context.Context, arg SupersedeOtherCurrentStudyMaterialOfWordParams) (int64, error)
