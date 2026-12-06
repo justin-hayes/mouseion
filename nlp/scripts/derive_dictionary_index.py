@@ -695,6 +695,8 @@ class ReviewedIdiom:
 class ReviewedIdioms:
     version: str = DEFAULT_REVIEWED_IDIOM_VERSION
     languages: dict[str, tuple[ReviewedIdiom, ...]] = field(default_factory=dict)
+    # Normalized Wiktionary headwords the reviewed list drops, per language.
+    exclude: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 def default_reviewed_idioms_path() -> Path:
@@ -730,6 +732,18 @@ def _reviewed_idiom_rows(language: str, value: object) -> tuple[ReviewedIdiom, .
     return tuple(reviewed)
 
 
+def _reviewed_idiom_excludes(language: str, value: object) -> frozenset[str]:
+    """Return the normalized headwords a language's exclude list drops."""
+    if not isinstance(value, list):
+        raise ValueError(f"reviewed idiom exclude for {language!r} must be a list")
+    excluded: set[str] = set()
+    for headword in value:
+        if not isinstance(headword, str) or not headword.strip():
+            raise ValueError(f"reviewed idiom exclude in {language!r} needs a headword")
+        excluded.add(" ".join(unicodedata.normalize("NFC", headword).split()))
+    return frozenset(excluded)
+
+
 def load_reviewed_idioms(path: Path) -> ReviewedIdioms:
     """Load Mouseion's reviewed idiom list for every language.
 
@@ -752,7 +766,16 @@ def load_reviewed_idioms(path: Path) -> ReviewedIdioms:
         if language not in LANGUAGES:
             raise ValueError(f"reviewed idioms name an unsupported language: {raw_language!r}")
         reviewed[language] = _reviewed_idiom_rows(language, rows)
-    return ReviewedIdioms(version=version.strip(), languages=reviewed)
+    raw_excludes = data.get("exclude", {})
+    if not isinstance(raw_excludes, dict):
+        raise ValueError("reviewed idiom exclude must be an object")
+    exclude: dict[str, frozenset[str]] = {}
+    for raw_language, headwords in raw_excludes.items():
+        language = str(raw_language).strip().lower()
+        if language not in LANGUAGES:
+            raise ValueError(f"reviewed idioms name an unsupported language: {raw_language!r}")
+        exclude[language] = _reviewed_idiom_excludes(language, headwords)
+    return ReviewedIdioms(version=version.strip(), languages=reviewed, exclude=exclude)
 
 
 @dataclass
@@ -800,9 +823,16 @@ class IdiomAccumulator:
         return entries, words
 
 
-def collect_idiom_entries(input_path: Path, provider_version: str) -> IdiomAccumulator:
-    """Collect the two-to-four-word dictionary entries that contain a word."""
+def collect_idiom_entries(
+    input_path: Path, provider_version: str, reviewed: ReviewedIdioms | None = None
+) -> IdiomAccumulator:
+    """Collect the two-to-four-word dictionary entries that contain a word.
+
+    A reviewed exclusion drops a Wiktionary entry by headword for its language
+    only; another language indexes the same headword unless it excludes it too.
+    """
     accumulator = IdiomAccumulator()
+    excluded = reviewed.exclude if reviewed is not None else {}
     for item in parsed_items(input_path):
         key = indexed_key(item)
         if key is None:
@@ -815,6 +845,8 @@ def collect_idiom_entries(input_path: Path, provider_version: str) -> IdiomAccum
         if not IDIOM_MIN_WORDS <= len(words) <= IDIOM_MAX_WORDS:
             continue
         headword = " ".join(words)
+        if headword in excluded.get(language, frozenset()):
+            continue
         grouped: dict[str, list[dict]] = {}
         for upos, sense in idiom_senses_for_item(item):
             grouped.setdefault(upos, []).append(sense)
@@ -2164,7 +2196,7 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
     if reviewed_idioms is None:
         reviewed_idioms = load_reviewed_idioms(default_reviewed_idioms_path())
     french_forms, french_headwords = collect_french_form_data(input_path)
-    idioms = collect_idiom_entries(input_path, provider_version)
+    idioms = collect_idiom_entries(input_path, provider_version, reviewed_idioms)
     add_reviewed_idioms(idioms, reviewed_idioms)
     idiom_entries, idiom_words = idioms.rows()
     rows = DerivedRows(

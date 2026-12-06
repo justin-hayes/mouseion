@@ -1572,6 +1572,49 @@ def test_committed_reviewed_idiom_list_loads_every_launch_language():
     assert "it" in reviewed.languages
     assert "de" in reviewed.languages
     assert "el" in reviewed.languages
+    assert {"ich bin Jude", "just for fun", "Bad Kissingerin"} <= reviewed.exclude["de"]
+
+
+def test_reviewed_exclude_drops_a_wiktionary_entry_only_for_its_language(tmp_path: Path):
+    module = load_script()
+    reviewed_path = tmp_path / "reviewed_idioms.json"
+    reviewed_path.write_text(
+        json.dumps(
+            {
+                "version": "reviewed-idioms/2",
+                "languages": {"de": [], "it": []},
+                "exclude": {"de": ["just for fun"], "it": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    entries, words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            {
+                "word": "just for fun",
+                "lang_code": "de",
+                "pos": "phrase",
+                "senses": [{"glosses": ["just for fun"]}],
+            },
+            {
+                "word": "just for fun",
+                "lang_code": "it",
+                "pos": "phrase",
+                "senses": [{"glosses": ["just for fun"]}],
+            },
+        ],
+        reviewed_idioms=module.load_reviewed_idioms(reviewed_path),
+    )
+
+    assert entries == [("it", "just for fun", "", ["just for fun"], "wiktionary")]
+    assert words == [
+        ("for", "just for fun", "wiktionary"),
+        ("fun", "just for fun", "wiktionary"),
+        ("just", "just for fun", "wiktionary"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -1588,6 +1631,12 @@ def test_committed_reviewed_idiom_list_loads_every_launch_language():
         {"languages": {"it": [{"headword": "x", "words": ["a"]}]}},
         {"languages": {"it": [{"headword": "x", "words": ["a", "b", "c", "d", "e"]}]}},
         {"languages": {"xx": []}},
+        {"exclude": []},
+        {"exclude": {"it": "just for fun"}},
+        {"exclude": {"it": [""]}},
+        {"exclude": {"it": ["   "]}},
+        {"exclude": {"it": [3]}},
+        {"exclude": {"xx": []}},
     ],
 )
 def test_reviewed_idioms_reject_malformed_data(tmp_path: Path, payload):
@@ -1608,6 +1657,7 @@ def test_reviewed_idioms_default_version_and_empty_languages(tmp_path: Path):
 
     assert reviewed.version == module.DEFAULT_REVIEWED_IDIOM_VERSION
     assert reviewed.languages == {}
+    assert reviewed.exclude == {}
 
 
 SYNTHETIC_LS = """<?xml version="1.0" encoding="UTF-8"?>

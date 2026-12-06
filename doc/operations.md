@@ -351,9 +351,12 @@ derivation keeps two-to-four-word entries that have at least one ordinary sense,
 excluding entries made up only of form-of or alt-of senses, proper-name entries,
 and entries whose only sense is Wiktionary's literal-use marker. It also loads
 Mouseion's reviewed idiom list from `nlp/reviewed_idioms.json`. The reviewed
-list records its own source and version, and starts empty for Italian and
-German. Re-derive the index after upgrading; an older index reports no idiom
-candidates rather than failing. Study uses the lookup only for
+list records its own source and version, and its per-language `exclude` list
+drops matching Wiktionary entries by headword; the German list excludes *ich
+bin Jude*, *just for fun* and demonyms such as *Bad Kissingerin*. The reviewed
+entry lists themselves start empty for Italian, German and Greek. Re-derive
+the index after upgrading; an older index reports no idiom candidates rather
+than failing. Study uses the lookup only for
 languages whose Idiom switch is on (`MOUSEION_IDIOM_CARD_LANGUAGES`).
 
 Rebuild the index whenever a deployed change touches
