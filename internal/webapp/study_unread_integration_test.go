@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -105,7 +104,7 @@ func TestStudyNeverIntroducesAWordFromOutsideReadText(t *testing.T) {
 	reading := s.seedBook("reading",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},    // sentences 0, 1, 2
 		testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 1}, // sentence 3
-		testutil.CorpusWord{Lemma: "spaeter", UPOS: "NOUN", Occurrences: 1}, // sentence 4
+		testutil.CorpusWord{Lemma: "morgen", UPOS: "NOUN", Occurrences: 1},  // sentence 4
 	)
 	// Read: sentence 0. Unread: sentence 1 onward.
 	s.seedCurrentReadingPosition(t, reading, 1)
@@ -118,7 +117,7 @@ func TestStudyNeverIntroducesAWordFromOutsideReadText(t *testing.T) {
 	assert.Equal(t, int64(0), material["haus"].SentenceOrdinal, "the read sentence is used, never an unread one")
 	require.Equal(t, domain.StudyMaterialPending, material["zukunft"].State, "an unread-only word waits")
 	assert.Empty(t, material["zukunft"].OmissionReason, "an unread-only word is not recorded unpreparable")
-	require.Equal(t, domain.StudyMaterialPending, material["spaeter"].State)
+	require.Equal(t, domain.StudyMaterialPending, material["morgen"].State)
 
 	// Move the Reading position past zukunft's sentence, and plan again.
 	s.moveCurrentReadingPosition(t, reading, 4)
@@ -145,7 +144,7 @@ func TestStudyDoesNotRetryAWaitingWordWhileTheReadingEvidenceIsUnchanged(t *test
 	reading := s.seedBook("reading",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},    // sentence 0, read
 		testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 1}, // sentence 1, unread
-		testutil.CorpusWord{Lemma: "spaeter", UPOS: "NOUN", Occurrences: 1}, // sentence 2
+		testutil.CorpusWord{Lemma: "morgen", UPOS: "NOUN", Occurrences: 1},  // sentence 2
 	)
 	s.seedCurrentReadingPosition(t, reading, 1)
 	s.startStudy()
@@ -215,17 +214,18 @@ func TestStudyDoesNotRetryAWaitingIdiomWhileTheReadingEvidenceIsUnchanged(t *tes
 func TestStudyPreparesNewWordsWhileTheHeadOfTheStreamWaits(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor(studyWindowWords...)}))
 	// The read part holds words whose sentences are usable now.
 	read := make([]testutil.CorpusWord, 0, 5)
-	for i := range 5 {
-		read = append(read, testutil.CorpusWord{Lemma: fmt.Sprintf("gelesen%02d", i), UPOS: "NOUN", Occurrences: 1})
+	for _, lemma := range studyWindowWords[:5] {
+		read = append(read, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 1})
 	}
 	// The text outside Read text holds a whole window of words, each upcoming
 	// twice in the Current reading, so they lead the stream and all of them wait.
 	waiting := make([]testutil.CorpusWord, 0, domain.StudyPreparationWindow)
-	for i := range domain.StudyPreparationWindow {
+	for _, lemma := range studyWindowWords[5:] {
 		waiting = append(waiting, testutil.CorpusWord{
-			Lemma: fmt.Sprintf("wartet%02d", i), UPOS: "NOUN", Occurrences: domain.UpcomingMinCount,
+			Lemma: lemma, UPOS: "NOUN", Occurrences: domain.UpcomingMinCount,
 		})
 	}
 	book := s.seedBook("reading", append(read, waiting...)...)

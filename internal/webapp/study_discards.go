@@ -81,6 +81,11 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), owner, language, progress)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	discard, err := store.DiscardStudyItem(r.Context(), owner, domain.StudyDiscardRecord{
 		ProgressID: progressID, MaterialID: strings.TrimSpace(r.FormValue("material")), ExpectedReps: reps, DiscardedAt: now,
 	})

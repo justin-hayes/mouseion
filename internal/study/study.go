@@ -338,6 +338,11 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	return s.EnqueueReviewContextPreparation(ctx, owner, language)
 }
 
+// studyFrequencyReadBatch bounds how many identities one forms read asks the
+// store about. Planning may reach past below-floor words, so it reads in
+// batches rather than holding the whole stream's forms.
+const studyFrequencyReadBatch = 1000
+
 // planNewWords prepares the new-word targets when the language is Acquiring.
 // Only an Acquiring language takes new words (ADR 0145): under Maintaining or
 // Paused no new-word target is planned, so no provider is paid for a word that
@@ -350,8 +355,56 @@ func (s *Service) planNewWords(ctx context.Context, owner, language string, stre
 	if domain.StudyStatusOf(statuses, language) != domain.StudyStatusAcquiring {
 		return nil
 	}
-	targets := domain.StudyPreparationTargets(domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, unoffered), states, waiting)
+	ordered, err := s.newWordsAboveFrequencyFloor(ctx, owner, language, domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, unoffered), states, waiting)
+	if err != nil {
+		return err
+	}
+	targets := domain.StudyPreparationTargets(ordered, states, waiting)
 	return s.prepareTargets(ctx, owner, targets, current, func(item domain.StudyItem) string { return s.pinOf(item, pin) }, readingEvidence)
+}
+
+// newWordsAboveFrequencyFloor drops the items below the Study frequency floor
+// from the ordered stream, reading only the forms of the identities the walk
+// reaches. It stops once enough words that are neither waiting nor
+// unpreparable have passed to fill the preparation window; the waiting and
+// unpreparable words ahead still take no place (issue #3315). A language with
+// no table keeps every word.
+func (s *Service) newWordsAboveFrequencyFloor(ctx context.Context, owner, language string, ordered []domain.StudyCandidate, states map[domain.StudyItem]domain.StudyMaterialState, waiting map[domain.StudyItem]bool) ([]domain.StudyCandidate, error) {
+	table := s.store.StudyFrequencyTable(language)
+	if table == nil {
+		return ordered, nil
+	}
+	passing := make([]domain.StudyCandidate, 0, min(len(ordered), domain.StudyPreparationWindow))
+	targets := 0
+	for start := 0; start < len(ordered); start += studyFrequencyReadBatch {
+		end := min(start+studyFrequencyReadBatch, len(ordered))
+		forms, err := s.store.ListStudyFrequencyForms(ctx, owner, language, studyCandidateIdentities(ordered[start:end]))
+		if err != nil {
+			return nil, err
+		}
+		for _, candidate := range ordered[start:end] {
+			if domain.StudyFrequencyBelowFloor(candidate.StudyItem, forms[candidate.StudyItem], table) {
+				continue
+			}
+			passing = append(passing, candidate)
+			if domain.StudyTakesPreparationPlace(candidate.StudyItem, states, waiting) {
+				targets++
+			}
+		}
+		if targets >= domain.StudyPreparationWindow {
+			break
+		}
+	}
+	return passing, nil
+}
+
+// studyCandidateIdentities is the identities of a slice of candidates.
+func studyCandidateIdentities(candidates []domain.StudyCandidate) []domain.StudyItem {
+	identities := make([]domain.StudyItem, len(candidates))
+	for i, candidate := range candidates {
+		identities[i] = candidate.StudyItem
+	}
+	return identities
 }
 
 // reconcileBeforePlanning repairs a reported word's occurrence and applies any

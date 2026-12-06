@@ -248,6 +248,17 @@ finish line and are never part of it.
   Corpus (the analysed Books in Reading), that are not yet in study. Confirmed
   Lemma corrections and Occurrence exclusions apply, and nothing that is not
   vocabulary is included. Held words and Discarded items stay excluded.
+- Before any tier applies, a word must pass the **Study frequency floor**
+  (ADR 0160): its language frequency, wordfreq's Zipf score for its canonical
+  lemma plus every distinct surface form in the Corpus summed, is at least 3.0
+  (about once per million words). Upcoming counts, Lookups and library
+  frequency only order the words that pass; none admits a word below the floor.
+  Idioms and languages without frequency data (Latin and Ancient Greek) have no
+  floor. A word below the floor is never prepared or offered, its prepared
+  material is left unused, and a word already in study keeps its progress and
+  reviews. The tables are generated from wordfreq 3.1.1 for German, Italian,
+  French and Modern Greek, embedded in the server, and read from current
+  evidence, so they follow the Corpus and Lemma corrections.
 - The stream has five tiers, and a word takes the first tier it qualifies for
   (ADR 0156):
   1. **Upcoming and looked up:** coming up in the Current reading and looked up
@@ -291,11 +302,12 @@ finish line and are never part of it.
   when the card is shown.
 - The order is computed from current evidence, not a frozen snapshot. With no
   Started Book, tiers 1 to 3 are empty; with no Device data the order is tier 5.
-  Frequency comes only from the learner's own Books (ADR 0018).
-- Nothing else excludes a word: there is no Known or Reserved vocabulary. A
-  word the learner already knows is answered **Already known** when it is
-  introduced (see below), and one not worth learning is **Discarded** (see
-  [Discarding](#discarding)).
+  Ordering frequency comes only from the learner's own Books (ADR 0018); the
+  floor's language frequency is the external wordfreq evidence above.
+- Apart from the floor, nothing else excludes a word: there is no Known or
+  Reserved vocabulary. A word the learner already knows is answered **Already
+  known** when it is introduced (see below), and one not worth learning is
+  **Discarded** (see [Discarding](#discarding)).
 - A word with no usable sentence, or for which no meaning can be defended, is
   skipped and the next word is offered.
 
@@ -595,6 +607,13 @@ is computed from current data every time it is read and stored nowhere, so it
 always agrees with the learner's Devices and analyses. It is not a Study report:
 that is a learner's Wrong-word or Unsuitable-context report (see
 [Study reports](#study-reports)).
+
+Above the tables it says how many new words are waiting for a sentence the
+learner has read: words whose only passing sentences lie outside Read text and
+that Study would still prepare. A word below the [Study frequency
+floor](#where-new-words-come-from) is not counted, because Study would not offer
+it; neither is a word already in study, a Discarded word, a word held by an open
+report, or an Idiom.
 
 Its first table, **Lookups per 100 Encounters**, has one row per state of the
 word at the moment the learner met it:

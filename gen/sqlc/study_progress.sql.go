@@ -702,6 +702,65 @@ func (q *Queries) SettleStudyRefreshes(ctx context.Context, arg SettleStudyRefre
 	return result.RowsAffected(), nil
 }
 
+const studyWordsInStudy = `-- name: StudyWordsInStudy :many
+WITH wanted AS MATERIALIZED (
+  SELECT ($3::text[])[i]::text AS canonical_lemma,
+         ($4::text[])[i]::text AS upos,
+         ($5::text[])[i]::text AS lexical_discriminator
+    FROM generate_subscripts($3::text[], 1) AS i
+)
+SELECT DISTINCT p.canonical_lemma, p.upos, p.lexical_discriminator
+  FROM wanted w
+  JOIN study_progress p ON p.canonical_lemma = w.canonical_lemma
+   AND p.upos = w.upos AND p.lexical_discriminator = w.lexical_discriminator
+ WHERE p.owner_id = $1
+   AND p.language = $2
+   AND p.item_kind = 'word'
+`
+
+type StudyWordsInStudyParams struct {
+	Owner          string
+	Language       string
+	Lemmas         []string
+	Uposes         []string
+	Discriminators []string
+}
+
+type StudyWordsInStudyRow struct {
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// Which of the given words the learner has Study progress in, so a page can
+// mark a handful of words without reading every progress row in the language.
+// An Idiom is no word here.
+func (q *Queries) StudyWordsInStudy(ctx context.Context, arg StudyWordsInStudyParams) ([]StudyWordsInStudyRow, error) {
+	rows, err := q.db.Query(ctx, studyWordsInStudy,
+		arg.Owner,
+		arg.Language,
+		arg.Lemmas,
+		arg.Uposes,
+		arg.Discriminators,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StudyWordsInStudyRow{}
+	for rows.Next() {
+		var i StudyWordsInStudyRow
+		if err := rows.Scan(&i.CanonicalLemma, &i.Upos, &i.LexicalDiscriminator); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const supersedeRefreshedStudyMaterial = `-- name: SupersedeRefreshedStudyMaterial :execrows
 UPDATE study_material old
    SET superseded_at = now(), updated_at = now()

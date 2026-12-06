@@ -968,6 +968,18 @@ type Querier interface {
 	// The scans of the owner's words in the study language, each with the word's
 	// last lapse: its newest "again" review; the Unix epoch means it never lapsed.
 	ListStudyFluencyScans(ctx context.Context, arg ListStudyFluencyScansParams) ([]ListStudyFluencyScansRow, error)
+	// The distinct Corpus surface forms of the given effective vocabulary
+	// identities, so the Study frequency floor can sum each form with the lemma
+	// (ADR 0160). The eligibility is ListStudyCandidates': a Book in Reading, its
+	// chosen language, the current analysis, and Browse counts ready at the
+	// builder version this file reads. Only vocabulary evidence counts: a token on
+	// a speaker label, one inside a person entity without a learner correction
+	// naming it, and a separable verb particle contribute no surface, as the
+	// candidate projection excludes them. A shared span's occurrence decision
+	// applies to its first word only (ADR 0150), and an excluded occurrence
+	// contributes nothing. A corrected token is read under its decision's lemma;
+	// every other token under its stored lemma.
+	ListStudyFrequencyForms(ctx context.Context, arg ListStudyFrequencyFormsParams) ([]ListStudyFrequencyFormsRow, error)
 	// Study's Idiom material (ADR 0137, spec #2748, ticket #2753): where an Idiom's
 	// candidate sentences are, and the decisions that make their lemmas effective.
 	// The sentences of the owner's currently analyzed Books in My Books, in the
@@ -1323,6 +1335,10 @@ type Querier interface {
 	// Whether the material the word is reviewed in has been replaced, so a grade of
 	// its card is stale.
 	StudyMaterialIsSuperseded(ctx context.Context, arg StudyMaterialIsSupersededParams) (bool, error)
+	// Which of the given words the learner has Study progress in, so a page can
+	// mark a handful of words without reading every progress row in the language.
+	// An Idiom is no word here.
+	StudyWordsInStudy(ctx context.Context, arg StudyWordsInStudyParams) ([]StudyWordsInStudyRow, error)
 	// Undo of an Unsuitable-context report: the word's current material, other than
 	// the one being restored, is replaced so the restored record can be current.
 	SupersedeOtherCurrentStudyMaterialOfWord(ctx context.Context, arg SupersedeOtherCurrentStudyMaterialOfWordParams) (int64, error)

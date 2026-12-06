@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
@@ -87,10 +89,31 @@ func bookLookupOf(word, selection, before, after string, resolution domain.Looku
 	return lookup
 }
 
+// bookLookupFrequencyTable is the small table the Lookup badge tests write, so
+// their fixtures state their own numbers instead of reading the real wordfreq
+// data (spec #3375 Testing Decisions).
+var bookLookupFrequencyTable = domain.StudyFrequencyTable{
+	"ablaßhändler": 2.6, // below the Zipf 3.0 floor
+	"theologie":    5.0,
+	"zu":           6.0,
+	"der":          7.0,
+	"eingehen":     4.0,
+}
+
+// bookLookupFrequencies is that table for German; every other language has no
+// table.
+func bookLookupFrequencies(language string) domain.StudyFrequencyTable {
+	if language == "de" {
+		return bookLookupFrequencyTable
+	}
+	return nil
+}
+
 func lookupBodyFor(t *testing.T, lookups ...domain.BookLookup) string {
 	t.Helper()
 	stub := &lookupsStub{page: domain.BookLookupsPage{Lookups: lookups}}
-	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Lookups = stub })
+	store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(s *Services) { s.Store.Lookups = stub })
 	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	return response.Body.String()
@@ -120,6 +143,49 @@ func TestBookLookupsShowAResolvedLookupAsItsWordAndSentence(t *testing.T) {
 	})
 }
 
+func TestBookLookupsDoNotMarkAWordAlreadyInStudy(t *testing.T) {
+	t.Parallel()
+	stub := &lookupsStub{page: domain.BookLookupsPage{Lookups: []domain.BookLookup{bookLookupOf("Ablaßhändler", "", "", "", domain.LookupResolution{
+		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "Er liest über ", Surface: "Ablaßhändler", After: "."},
+		Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "ablaßhändler", UPOS: "NOUN"},
+	})}}}
+	h, cookies, _, store := fixtureSessionWithStore(t, fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies), func(s *Services) { s.Store.Lookups = stub })
+	store.SeedMatureStudyWord(fixtures.OwnerID, domain.WordItem("de", "ablaßhändler", "NOUN", ""), domain.StudyMaterialReadyContent{}, time.Now())
+
+	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	assert.NotContains(t, response.Body.String(), "data-lookup-too-rare", "a word in study keeps its progress instead")
+}
+
+func TestBookLookupsDoNotMarkAWordAboveTheFloor(t *testing.T) {
+	t.Parallel()
+	body := lookupBodyFor(t, bookLookupOf("Theologie", "Theologie", "", "", domain.LookupResolution{
+		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "und leider auch ", Surface: "Theologie", After: " durchaus studiert"},
+		Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "theologie", UPOS: "NOUN"},
+	}))
+
+	assert.NotContains(t, body, "data-lookup-too-rare")
+	assert.NotContains(t, body, "Too rare to study")
+}
+
+func TestBookLookupsMarkEachWordOfAMultiwordLookupOnItsOwn(t *testing.T) {
+	t.Parallel()
+	body := lookupBodyFor(t, bookLookupOf("zum", "zum", "Er geht", "Haus.", domain.LookupResolution{
+		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "Er geht ", Surface: "zum", After: " Haus."},
+		Words: []domain.LookupWord{
+			{Surface: "zu", Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "ablaßhändler", UPOS: "ADP"}},
+			{Surface: "dem", Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "der", UPOS: "DET"}},
+		},
+	}))
+
+	require.Equal(t, 1, strings.Count(body, "data-lookup-too-rare"), "only the rare word is marked")
+	zu, badge, dem := strings.Index(body, ">zu<"), strings.Index(body, "data-lookup-too-rare"), strings.Index(body, ">dem<")
+	require.GreaterOrEqual(t, zu, 0)
+	require.Greater(t, badge, zu, "the badge sits beside zu")
+	require.Greater(t, dem, badge, "the badge is not beside dem")
+}
+
 func TestBookLookupsShowAResolvedLookupWithNoIdentityAsNoWord(t *testing.T) {
 	t.Parallel()
 	body := lookupBodyFor(t, bookLookupOf("Berlin", "", "", "", domain.LookupResolution{
@@ -128,6 +194,9 @@ func TestBookLookupsShowAResolvedLookupWithNoIdentityAsNoWord(t *testing.T) {
 
 	t.Run("it is listed as no word", func(t *testing.T) {
 		require.Contains(t, body, `data-lookup-no-word>no word<`)
+	})
+	t.Run("it is not marked too rare", func(t *testing.T) {
+		assert.NotContains(t, body, "data-lookup-too-rare")
 	})
 	t.Run("its sentence is shown", func(t *testing.T) {
 		require.Contains(t, body, `In <mark>Berlin</mark> regnet es.`)
@@ -149,6 +218,23 @@ func TestBookLookupsShowAClassicalWordAsItsCitationHeadword(t *testing.T) {
 	})
 }
 
+func TestBookLookupsMarkAWordTooRareToStudy(t *testing.T) {
+	t.Parallel()
+	body := lookupBodyFor(t, bookLookupOf("Ablaßhändler", "", "", "", domain.LookupResolution{
+		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "Er liest über ", Surface: "Ablaßhändler", After: "."},
+		Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "ablaßhändler", UPOS: "NOUN"},
+	}))
+
+	t.Run("the neutral badge is shown beside the word", func(t *testing.T) {
+		require.Contains(t, body, `data-lookup-too-rare`)
+		require.Contains(t, body, "Too rare to study")
+		require.Contains(t, body, `class="status-badge__shape status-badge__shape--ring" aria-hidden="true"`)
+	})
+	t.Run("its title names the Book's language", func(t *testing.T) {
+		require.Contains(t, body, `title="Used less than about once per million words of German"`)
+	})
+}
+
 func TestBookLookupsShowAnUnresolvedLookupWithItsReason(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -166,6 +252,7 @@ func TestBookLookupsShowAnUnresolvedLookupWithItsReason(t *testing.T) {
 
 			require.Contains(t, body, tt.want)
 			require.Contains(t, body, `das <mark>Haus</mark> am See`, "the raw strings stay")
+			assert.NotContains(t, body, "data-lookup-too-rare")
 		})
 	}
 }
