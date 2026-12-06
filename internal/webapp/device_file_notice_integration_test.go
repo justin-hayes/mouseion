@@ -52,13 +52,20 @@ func TestBookDetailShowsTheDeviceFileReplacementNotice(t *testing.T) {
 	require.NoError(t, err)
 	unit, err := parsed.CutUnit(definition)
 	require.NoError(t, err)
-	_, err = analysis.NewGreekImportWriter(store).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
+	imported, err := analysis.NewGreekImportWriter(store).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
 		OwnerID: owner.ID, BookID: registration.BookID, Definition: definition,
 		SourceBytes: data, FullText: unit.FullText, UnitID: unit.UnitID, UnitTitle: definition.WorkTitle,
 		Result: unit.Result, SyntaxState: unit.SyntaxState, NativeTagScheme: unit.NativeTagScheme,
 		AnalyzerName: unit.AnalyzerName, AnalyzerVersion: unit.AnalyzerVersion, ConfigIdentity: unit.ConfigIdentity,
 	})
 	require.NoError(t, err)
+	target, err := store.LoadClassicalPreparationTarget(ctx, owner.ID, registration.BookID)
+	require.NoError(t, err)
+	require.NoError(t, store.PutClassicalPreparedDefinition(ctx, domain.ClassicalPreparedDefinition{
+		OwnerID: target.OwnerID, BookID: target.BookID, ReadingUnitKey: target.ReadingUnitKey,
+		DefinitionRevision: target.DefinitionRevision, SourceFileSHA256: target.SourceFileSHA256,
+		InterpretationVersion: target.InterpretationVersion, AnalysisRunID: imported.RunID,
+	}))
 	current, err := store.LoadClassicalGenerationTarget(ctx, owner.ID, registration.BookID)
 	require.NoError(t, err)
 

@@ -123,11 +123,20 @@ type ClassicalPreparedDefinition struct {
 }
 
 // ClassicalGenerationTarget is the current completed analysis of a classical
-// Book and the content revision a generated Library file belongs to.
+// Book and the content revision a generated Library file belongs to. The
+// source pin and interpretation version are the prepared definition's own, so
+// a pending Analysis update's newer pin is never cut against the published
+// sentences.
 type ClassicalGenerationTarget struct {
-	AnalysisRunID     string
-	CorpusID          string
-	ContentRevisionID string
+	AnalysisRunID         string
+	CorpusID              string
+	ContentRevisionID     string
+	SourceFileSHA256      string
+	InterpretationVersion string
+	DefinitionRevision    int
+	// SourceFileName is the published source's stored file name, empty when
+	// the source was not stored (an archive source reads its members again).
+	SourceFileName string
 }
 
 // ClassicalGenerationFailure is the latest failed device-file generation for a

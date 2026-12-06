@@ -241,20 +241,20 @@ func TestSubmitClassicalGenerationPreTransactionOutcomes(t *testing.T) {
 			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: withWithdrawn(target)}},
 			owner:   "owner-1", bookID: "book-1", wantErr: ErrWithdrawnClassicalDefinition.Error(),
 		},
-		"complete check error": {
-			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target, completeErr: errors.New("check failed")}},
+		"published analysis load error": {
+			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target, generationTargetErr: errors.New("check failed")}},
 			owner:   "owner-1", bookID: "book-1", wantErr: "check failed",
 		},
 		"not ready": {
-			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target}},
+			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target, generationTargetErr: domain.ErrNotFound}},
 			owner:   "owner-1", bookID: "book-1", notReady: true,
 		},
 		"generated check error": {
-			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target, complete: true, hasGeneratedErr: errors.New("check failed")}},
+			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target, hasGeneratedErr: errors.New("check failed")}},
 			owner:   "owner-1", bookID: "book-1", wantErr: "check failed",
 		},
 		"already current": {
-			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target, complete: true, hasGenerated: true}},
+			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target, hasGenerated: true}},
 			owner:   "owner-1", bookID: "book-1", current: true,
 		},
 	}

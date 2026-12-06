@@ -12,18 +12,24 @@ import (
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
-// LoadClassicalGenerationTarget returns the Book's current completed analysis
-// and the content revision a generated Library file belongs to. It returns
-// ErrNotFound when the Book has no current analysis.
+// LoadClassicalGenerationTarget returns the Book's current completed analysis,
+// the content revision a generated Library file belongs to, and the prepared
+// definition's own source pin and interpretation version. It returns
+// ErrNotFound when the Book has no current analysis or no prepared definition
+// for it.
 func (s *PostgresStore) LoadClassicalGenerationTarget(ctx context.Context, owner, bookID string) (domain.ClassicalGenerationTarget, error) {
 	row, err := s.queries().GetBookCurrentAnalysisForGeneration(ctx, sqlcgen.GetBookCurrentAnalysisForGenerationParams{Owner: owner, Book: bookID})
 	if err != nil {
 		return domain.ClassicalGenerationTarget{}, missing(err)
 	}
 	return domain.ClassicalGenerationTarget{
-		AnalysisRunID:     row.AnalysisRunID,
-		CorpusID:          row.CorpusID,
-		ContentRevisionID: row.ContentRevisionID,
+		AnalysisRunID:         row.AnalysisRunID,
+		CorpusID:              row.CorpusID,
+		ContentRevisionID:     row.ContentRevisionID,
+		SourceFileSHA256:      row.SourceFileSha256,
+		InterpretationVersion: row.InterpretationVersion,
+		DefinitionRevision:    row.DefinitionRevision,
+		SourceFileName:        row.SourceFileName,
 	}, nil
 }
 

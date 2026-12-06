@@ -244,8 +244,11 @@ type Querier interface {
 	// The Book's own cover row: a pushed image, or the image copied from the
 	// Catalog entry it selected (ADR 0147). No Catalog-entry lookup remains.
 	GetBookCoverResource(ctx context.Context, arg GetBookCoverResourceParams) (GetBookCoverResourceRow, error)
-	// The Book's current completed analysis and the content revision its classical
-	// Library file is generated into.
+	// The Book's current completed analysis, the content revision its classical
+	// Library file is generated into, and the prepared definition's own source pin
+	// and interpretation version. A prepared row for the published run is required:
+	// a pending Analysis update's newer pin must never be cut against the
+	// published sentences.
 	GetBookCurrentAnalysisForGeneration(ctx context.Context, arg GetBookCurrentAnalysisForGenerationParams) (GetBookCurrentAnalysisForGenerationRow, error)
 	// The Book's current completed analysis, which Lookups resolve against.
 	GetBookCurrentAnalysisForLookups(ctx context.Context, arg GetBookCurrentAnalysisForLookupsParams) (GetBookCurrentAnalysisForLookupsRow, error)

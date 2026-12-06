@@ -43,8 +43,11 @@ func (s *PostgresStore) LoadClassicalPreparationTarget(ctx context.Context, owne
 }
 
 // ClassicalPreparationComplete reports whether the Book already published an
-// analysis for exactly this definition revision, source pin and interpretation
-// version. It is the ensure-once check.
+// analysis for the current source pin and interpretation version. It is the
+// ensure-once check for preparation. The definition revision is deliberately
+// not compared: a revision that changes only
+// curatorial metadata or the translation pin is not content-bearing and must
+// not make a prepared Book stale (ADR 0116).
 func (s *PostgresStore) ClassicalPreparationComplete(ctx context.Context, target domain.ClassicalPreparationTarget) (bool, error) {
 	var complete bool
 	err := s.pool.QueryRow(ctx, `
@@ -54,10 +57,9 @@ func (s *PostgresStore) ClassicalPreparationComplete(ctx context.Context, target
 			JOIN analysis_runs r ON r.owner_id = p.owner_id AND r.id = p.analysis_run_id AND r.state = 'completed'
 			WHERE p.owner_id = $1 AND p.book_id = $2
 			  AND p.reading_unit_key = $3
-			  AND p.definition_revision = $4
-			  AND p.source_file_sha256 = $5
-			  AND p.interpretation_version = $6
-		)`, target.OwnerID, target.BookID, target.ReadingUnitKey, target.DefinitionRevision, target.SourceFileSHA256, target.InterpretationVersion).Scan(&complete)
+			  AND p.source_file_sha256 = $4
+			  AND p.interpretation_version = $5
+		)`, target.OwnerID, target.BookID, target.ReadingUnitKey, target.SourceFileSHA256, target.InterpretationVersion).Scan(&complete)
 	if err != nil {
 		return false, fmt.Errorf("check classical prepared definition: %w", err)
 	}

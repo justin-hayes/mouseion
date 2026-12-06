@@ -68,11 +68,10 @@ type ClassicalGenerationHandle struct {
 }
 
 // ClassicalGenerationSubmissionStore is the persistence the ensure-once
-// generation submission needs: the preparation target and completeness check,
-// the current analysis, and whether that revision already has a file.
+// generation submission needs: the preparation target, the prepared definition
+// behind the published analysis, and whether that revision already has a file.
 type ClassicalGenerationSubmissionStore interface {
 	LoadClassicalPreparationTarget(context.Context, string, string) (domain.ClassicalPreparationTarget, error)
-	ClassicalPreparationComplete(context.Context, domain.ClassicalPreparationTarget) (bool, error)
 	LoadClassicalGenerationTarget(context.Context, string, string) (domain.ClassicalGenerationTarget, error)
 	HasCurrentGeneratedLibraryFile(context.Context, string, string) (bool, error)
 }
@@ -96,22 +95,24 @@ func (s *Service) SubmitClassicalGeneration(ctx context.Context, owner, bookID s
 	if target.Withdrawn {
 		return result, ErrWithdrawnClassicalDefinition
 	}
-	if handle, done, err := s.classicalGenerationSettled(ctx, owner, bookID, target); done || err != nil {
+	if handle, done, err := s.classicalGenerationSettled(ctx, owner, bookID); done || err != nil {
 		return handle, err
 	}
 	return s.insertClassicalGeneration(ctx, owner, bookID)
 }
 
 // classicalGenerationSettled applies the ensure-once checks that queue nothing:
-// preparation is not complete, or the current content revision already has a
-// generated file.
-func (s *Service) classicalGenerationSettled(ctx context.Context, owner, bookID string, target domain.ClassicalPreparationTarget) (ClassicalGenerationHandle, bool, error) {
-	complete, err := s.classicalGenerationStore.ClassicalPreparationComplete(ctx, target)
+// preparation has not published an analysis with a prepared definition, or the
+// current content revision already has a generated file. Eligibility reads the
+// published analysis, not the definition revision, so a translation-pin-only
+// revision still gets its missing file.
+func (s *Service) classicalGenerationSettled(ctx context.Context, owner, bookID string) (ClassicalGenerationHandle, bool, error) {
+	_, err := s.classicalGenerationStore.LoadClassicalGenerationTarget(ctx, owner, bookID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return ClassicalGenerationHandle{NotReady: true}, true, nil
+	}
 	if err != nil {
 		return ClassicalGenerationHandle{}, false, err
-	}
-	if !complete {
-		return ClassicalGenerationHandle{NotReady: true}, true, nil
 	}
 	hasFile, err := s.classicalGenerationStore.HasCurrentGeneratedLibraryFile(ctx, owner, bookID)
 	if err != nil {
@@ -221,7 +222,8 @@ func enqueueClassicalGenerationTx(ctx context.Context, tx pgx.Tx, owner, book, r
 // RetryClassicalGeneration re-enqueues generation for a failed device file. It
 // loads the Book, re-checks the definition, and writes nothing when the
 // definition is withdrawn: the caller reports the stable definition_withdrawn
-// code instead.
+// code instead. A Book whose published analysis already has its current file
+// queues nothing, because only a confirmed Analysis update may replace a file.
 func (s *Service) RetryClassicalGeneration(ctx context.Context, owner, bookID string) (result ClassicalGenerationHandle, err error) {
 	if s == nil || s.pool == nil || s.classicalGenerationStore == nil {
 		return result, errors.New("analysis: classical generation retry is not configured")
@@ -236,6 +238,13 @@ func (s *Service) RetryClassicalGeneration(ctx context.Context, owner, bookID st
 	current, err := s.classicalGenerationStore.LoadClassicalGenerationTarget(ctx, owner, bookID)
 	if err != nil {
 		return result, err
+	}
+	hasFile, err := s.classicalGenerationStore.HasCurrentGeneratedLibraryFile(ctx, owner, bookID)
+	if err != nil {
+		return result, err
+	}
+	if hasFile {
+		return ClassicalGenerationHandle{Current: true}, nil
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -311,7 +320,7 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 	if err != nil {
 		return err
 	}
-	unit, err := w.cut(ctx, target)
+	unit, err := w.cut(ctx, publishedCutTarget(target, current))
 	if err != nil {
 		return err
 	}
@@ -428,6 +437,20 @@ func libraryFileTextRanges(ranges []classicalepub.TextRange) []domain.LibraryFil
 		}
 	}
 	return stored
+}
+
+// publishedCutTarget pins the cut to the source and interpretation version that
+// produced the published analysis. A pending Analysis update may already have
+// rewritten the Reading unit's newer pin; cutting that would not reproduce the
+// published sentences and must never fail the file with the mismatch code.
+func publishedCutTarget(target domain.ClassicalPreparationTarget, current domain.ClassicalGenerationTarget) domain.ClassicalPreparationTarget {
+	target.SourceFileSHA256 = current.SourceFileSHA256
+	target.InterpretationVersion = current.InterpretationVersion
+	target.DefinitionRevision = current.DefinitionRevision
+	if current.SourceFileName != "" {
+		target.SourceFileName = current.SourceFileName
+	}
+	return target
 }
 
 // cut acquires and cuts through the preparation path.

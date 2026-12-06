@@ -99,13 +99,22 @@ func seedGenerationBook(t *testing.T, ctx context.Context, store *persistence.Po
 // publishSeed writes the analysis the generation job compares against.
 func publishSeed(t *testing.T, ctx context.Context, store *persistence.PostgresStore, seed generationSeed) {
 	t.Helper()
-	_, err := NewGreekImportWriter(store).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
+	written, err := NewGreekImportWriter(store).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
 		OwnerID: seed.ownerID, BookID: seed.bookID, Definition: seed.definition,
 		SourceBytes: seed.data, FullText: seed.unit.FullText, UnitID: seed.unit.UnitID, UnitTitle: seed.definition.WorkTitle,
 		Result: seed.unit.Result, SyntaxState: seed.unit.SyntaxState, NativeTagScheme: seed.unit.NativeTagScheme,
 		AnalyzerName: seed.unit.AnalyzerName, AnalyzerVersion: seed.unit.AnalyzerVersion, ConfigIdentity: seed.unit.ConfigIdentity,
 	})
 	require.NoError(t, err)
+	// The production preparation worker records the prepared definition after
+	// the import publishes; these fixtures write the import directly.
+	target, err := store.LoadClassicalPreparationTarget(ctx, seed.ownerID, seed.bookID)
+	require.NoError(t, err)
+	require.NoError(t, store.PutClassicalPreparedDefinition(ctx, domain.ClassicalPreparedDefinition{
+		OwnerID: target.OwnerID, BookID: target.BookID, ReadingUnitKey: target.ReadingUnitKey,
+		DefinitionRevision: target.DefinitionRevision, SourceFileSHA256: target.SourceFileSHA256,
+		InterpretationVersion: target.InterpretationVersion, AnalysisRunID: written.RunID,
+	}))
 }
 
 // TestClassicalGenerationStoresAServedDeviceFile is the tracer bullet end to
@@ -304,6 +313,9 @@ func TestClassicalGenerationRefusesACutThatDiffersFromThePublishedAnalysis(t *te
 	}))
 	_, err = pool.Exec(ctx, `UPDATE reading_units SET source_file_name = 'other.conllu', source_file_size = $2, source_file_sha256 = $3
 		WHERE definition_key = $1`, seed.definition.Key, len(other), hex.EncodeToString(otherSum[:]))
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE classical_prepared_definitions SET source_file_sha256 = $3
+		WHERE owner_id = $1 AND book_id = $2`, seed.ownerID, seed.bookID, hex.EncodeToString(otherSum[:]))
 	require.NoError(t, err)
 
 	worker := newClassicalGenerationWorker(store, ClassicalPreparationConfig{}, libraryfile.NewDir(t.TempDir()))

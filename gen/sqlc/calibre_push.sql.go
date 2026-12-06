@@ -52,10 +52,18 @@ func (q *Queries) DeletePendingLibraryFile(ctx context.Context, arg DeletePendin
 }
 
 const getBookCurrentAnalysisForGeneration = `-- name: GetBookCurrentAnalysisForGeneration :one
-SELECT analysis_run_id::text AS analysis_run_id, corpus_id::text AS corpus_id,
-       content_revision_id::text AS content_revision_id
-  FROM current_analysis_identity
- WHERE owner_id = $1::uuid AND book_id = $2::uuid
+SELECT cai.analysis_run_id::text AS analysis_run_id, cai.corpus_id::text AS corpus_id,
+       cai.content_revision_id::text AS content_revision_id,
+       prepared.source_file_sha256 AS source_file_sha256,
+       prepared.interpretation_version AS interpretation_version,
+       prepared.definition_revision AS definition_revision,
+       COALESCE(source.file_name, '') AS source_file_name
+  FROM current_analysis_identity cai
+  JOIN classical_prepared_definitions prepared
+    ON prepared.owner_id = cai.owner_id AND prepared.book_id = cai.book_id
+   AND prepared.analysis_run_id = cai.analysis_run_id
+  LEFT JOIN classical_sources source ON source.sha256 = prepared.source_file_sha256
+ WHERE cai.owner_id = $1::uuid AND cai.book_id = $2::uuid
 `
 
 type GetBookCurrentAnalysisForGenerationParams struct {
@@ -64,17 +72,32 @@ type GetBookCurrentAnalysisForGenerationParams struct {
 }
 
 type GetBookCurrentAnalysisForGenerationRow struct {
-	AnalysisRunID     string
-	CorpusID          string
-	ContentRevisionID string
+	AnalysisRunID         string
+	CorpusID              string
+	ContentRevisionID     string
+	SourceFileSha256      string
+	InterpretationVersion string
+	DefinitionRevision    int
+	SourceFileName        string
 }
 
-// The Book's current completed analysis and the content revision its classical
-// Library file is generated into.
+// The Book's current completed analysis, the content revision its classical
+// Library file is generated into, and the prepared definition's own source pin
+// and interpretation version. A prepared row for the published run is required:
+// a pending Analysis update's newer pin must never be cut against the
+// published sentences.
 func (q *Queries) GetBookCurrentAnalysisForGeneration(ctx context.Context, arg GetBookCurrentAnalysisForGenerationParams) (GetBookCurrentAnalysisForGenerationRow, error) {
 	row := q.db.QueryRow(ctx, getBookCurrentAnalysisForGeneration, arg.Owner, arg.Book)
 	var i GetBookCurrentAnalysisForGenerationRow
-	err := row.Scan(&i.AnalysisRunID, &i.CorpusID, &i.ContentRevisionID)
+	err := row.Scan(
+		&i.AnalysisRunID,
+		&i.CorpusID,
+		&i.ContentRevisionID,
+		&i.SourceFileSha256,
+		&i.InterpretationVersion,
+		&i.DefinitionRevision,
+		&i.SourceFileName,
+	)
 	return i, err
 }
 

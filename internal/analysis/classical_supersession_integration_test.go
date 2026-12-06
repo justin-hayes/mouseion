@@ -95,7 +95,7 @@ func newSupersessionHarness(t *testing.T) *supersessionHarness {
 	preparation.Client = client
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "classical supersession client", client.Stop)
-	service := NewService(store.Pool(), client).WithClassicalPreparationStore(store)
+	service := NewService(store.Pool(), client).WithClassicalPreparationStore(store).WithClassicalGenerationStore(store)
 
 	h := &supersessionHarness{
 		ctx: ctx, pool: pool, store: store, files: files, client: client,
@@ -368,6 +368,89 @@ func TestClassicalNonContentDefinitionRevisionChangesNothing(t *testing.T) {
 	assert.Equal(t, before, after, "nothing about the device file changes")
 	assert.Equal(t, []string{"Anabasis Early", "Anabasis"}, h.feedTitles(t))
 	assert.False(t, h.storeDeviceFileReplaced(t, h.first.bookID))
+}
+
+// TestClassicalTranslationPinRevisionKeepsGenerationEligible proves a
+// translation-pin-only definition revision does not make a prepared Book
+// ineligible for the generation catch-up or Retry.
+func TestClassicalTranslationPinRevisionKeepsGenerationEligible(t *testing.T) {
+	t.Parallel()
+	h := newSupersessionHarness(t)
+	// Remove the file so eligibility is observable: the Book is prepared but
+	// has no generated file for its current revision.
+	_, err := h.pool.Exec(h.ctx, `DELETE FROM library_files WHERE owner_id = $1 AND book_id = $2`,
+		h.ownerID, h.first.bookID)
+	require.NoError(t, err)
+
+	// A translation-pin-only revision bumps the definition but changes neither
+	// source nor interpretation, so no Analysis update is offered.
+	_, err = h.pool.Exec(h.ctx, `UPDATE reading_units
+		SET translation_layer = 'oga', translation_file_name = 'translation.xml', translation_file_size = 1,
+		    translation_file_sha256 = $2, translation_citation_start = '1.1.1',
+		    translation_citation_end = '1.2.1', revision = revision + 1
+		WHERE definition_key = $1`, h.first.definition.Key, strings.Repeat("a", 64))
+	require.NoError(t, err)
+
+	handle, err := h.service.SubmitClassicalGeneration(h.ctx, h.ownerID, h.first.bookID)
+	require.NoError(t, err)
+	require.True(t, handle.Queued, "a translation-pin-only revision is still prepared for generation")
+	testutil.Eventually(t, 30*time.Second, "the translation-only revision's device file", func() (bool, string) {
+		var count int
+		if err := h.pool.QueryRow(h.ctx, `SELECT count(*) FROM library_files
+			WHERE owner_id = $1 AND book_id = $2 AND state = 'current' AND provenance = 'generated'`,
+			h.ownerID, h.first.bookID).Scan(&count); err != nil {
+			return false, err.Error()
+		}
+		return count == 1, "no generated file yet"
+	})
+}
+
+// TestClassicalGenerationUsesThePublishedPinDuringAPendingUpdate proves a
+// missing file is made from the source pin and interpretation version that
+// produced the published analysis, never from a pending Analysis update's newer
+// pin, which would fail with the mismatch code.
+func TestClassicalGenerationUsesThePublishedPinDuringAPendingUpdate(t *testing.T) {
+	t.Parallel()
+	h := newSupersessionHarness(t)
+	before := h.fileState(t, h.first.bookID)
+	oldRun := h.preparedRun(t, h.first.bookID)
+	_, err := h.pool.Exec(h.ctx, `DELETE FROM library_files WHERE owner_id = $1 AND book_id = $2`,
+		h.ownerID, h.first.bookID)
+	require.NoError(t, err)
+
+	// A newer source pin is reconciled but not published: the Book still has its
+	// old analysis and sentences.
+	changed := []byte(strings.Replace(string(h.first.data), "\tλέγει\t", "\tλέγειν\t", 1))
+	require.NotEqual(t, h.first.data, changed)
+	sum := sha256.Sum256(changed)
+	changedSHA := hex.EncodeToString(sum[:])
+	require.NoError(t, h.store.PutClassicalSource(h.ctx, domain.ClassicalSource{
+		SHA256: changedSHA, Layer: "oga", FileName: "tlg0032.tlg006.perseus-grc2_oga021_src.conllu", Size: int64(len(changed)), Content: changed,
+	}))
+	_, err = h.pool.Exec(h.ctx, `UPDATE reading_units
+		SET source_file_name = 'tlg0032.tlg006.perseus-grc2_oga021_src.conllu', source_file_size = $2,
+		    source_file_sha256 = $3, revision = revision + 1
+		WHERE definition_key = $1`, h.first.definition.Key, len(changed), changedSHA)
+	require.NoError(t, err)
+
+	handle, err := h.service.SubmitClassicalGeneration(h.ctx, h.ownerID, h.first.bookID)
+	require.NoError(t, err)
+	require.True(t, handle.Queued)
+	testutil.Eventually(t, 30*time.Second, "the published pin's device file", func() (bool, string) {
+		var state string
+		if err := h.pool.QueryRow(h.ctx, `
+			SELECT state FROM river_job
+			 WHERE kind = 'generate_classical_library_file'
+			   AND args->>'book_id' = $1 AND args->>'run_id' = $2
+			 ORDER BY id DESC LIMIT 1`, h.first.bookID, oldRun).Scan(&state); err != nil {
+			return false, err.Error()
+		}
+		return state == "completed", state
+	})
+
+	after := h.fileState(t, h.first.bookID)
+	assert.Equal(t, before.Revision, after.Revision, "the file stays in the published analysis's revision")
+	assert.NotEmpty(t, after.SHA256, "the published pin and interpretation produce the file instead of a mismatch")
 }
 
 // TestClassicalWithdrawnBookKeepsItsDeviceFile proves a withdrawn Book keeps

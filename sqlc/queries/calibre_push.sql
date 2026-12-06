@@ -115,12 +115,23 @@ SELECT digests.document_digest::text AS document_digest
  ORDER BY digests.document_digest;
 
 -- name: GetBookCurrentAnalysisForGeneration :one
--- The Book's current completed analysis and the content revision its classical
--- Library file is generated into.
-SELECT analysis_run_id::text AS analysis_run_id, corpus_id::text AS corpus_id,
-       content_revision_id::text AS content_revision_id
-  FROM current_analysis_identity
- WHERE owner_id = sqlc.arg('owner')::uuid AND book_id = sqlc.arg('book')::uuid;
+-- The Book's current completed analysis, the content revision its classical
+-- Library file is generated into, and the prepared definition's own source pin
+-- and interpretation version. A prepared row for the published run is required:
+-- a pending Analysis update's newer pin must never be cut against the
+-- published sentences.
+SELECT cai.analysis_run_id::text AS analysis_run_id, cai.corpus_id::text AS corpus_id,
+       cai.content_revision_id::text AS content_revision_id,
+       prepared.source_file_sha256 AS source_file_sha256,
+       prepared.interpretation_version AS interpretation_version,
+       prepared.definition_revision AS definition_revision,
+       COALESCE(source.file_name, '') AS source_file_name
+  FROM current_analysis_identity cai
+  JOIN classical_prepared_definitions prepared
+    ON prepared.owner_id = cai.owner_id AND prepared.book_id = cai.book_id
+   AND prepared.analysis_run_id = cai.analysis_run_id
+  LEFT JOIN classical_sources source ON source.sha256 = prepared.source_file_sha256
+ WHERE cai.owner_id = sqlc.arg('owner')::uuid AND cai.book_id = sqlc.arg('book')::uuid;
 
 -- name: HasCurrentGeneratedLibraryFile :one
 -- Whether the Book's current content revision already has a generated Library

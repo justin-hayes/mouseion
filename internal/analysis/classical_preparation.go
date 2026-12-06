@@ -564,7 +564,10 @@ func (w *ClassicalPreparationWorker) sourceBytes(ctx context.Context, target dom
 		return nil, err
 	}
 	if found {
-		if err := verifyClassicalSource(stored.Content, target.SourceFileSize, target.SourceFileSHA256); err != nil {
+		// The stored row's own size is the published file's size. A pending
+		// Analysis update may already have put a newer size on the Reading unit,
+		// while generation must still cut the stored published bytes.
+		if err := verifyClassicalSource(stored.Content, stored.Size, target.SourceFileSHA256); err != nil {
 			return nil, err
 		}
 		return stored.Content, nil
