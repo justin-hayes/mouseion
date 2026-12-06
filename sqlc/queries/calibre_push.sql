@@ -81,6 +81,39 @@ SELECT COALESCE((
        AND state = 'current' AND provenance = 'generated'
 ), false)::boolean AS replaced_previous;
 
+-- name: ListBookGeneratedLibraryFileDocumentDigests :many
+-- The Document digests of the owner's Book that belong to Library files Mouseion
+-- generated, current or superseded, including a file from an older content
+-- revision after a source-pin change. A current generated file names its
+-- provenance. An older one has no row left: a classical Book's content revisions
+-- keep their digests in their accepted sets, and every digest a classical Book's
+-- revision accepts is generated, because a classical Book's Library file is
+-- generated rather than pushed. A Book with no Reading unit sees only the
+-- provenance rows, so a pushed file that shares a Book is never mistaken for a
+-- generated one.
+SELECT digests.document_digest::text AS document_digest
+  FROM (
+        SELECT f.document_digest
+          FROM library_files f
+         WHERE f.owner_id = sqlc.arg('owner')::uuid
+           AND f.book_id = sqlc.arg('book')::uuid
+           AND f.provenance = 'generated'
+        UNION
+        SELECT d.document_digest
+          FROM source_materials s
+          JOIN source_content_revisions r
+            ON r.owner_id = s.owner_id AND r.source_material_id = s.id
+          JOIN source_content_revision_document_digests d
+            ON d.owner_id = r.owner_id AND d.revision_id = r.revision_id
+         WHERE s.owner_id = sqlc.arg('owner')::uuid
+           AND s.book_id = sqlc.arg('book')::uuid
+           AND EXISTS (
+               SELECT 1
+                 FROM book_reading_units bru
+                WHERE bru.owner_id = s.owner_id AND bru.book_id = s.book_id)
+       ) digests
+ ORDER BY digests.document_digest;
+
 -- name: GetBookCurrentAnalysisForGeneration :one
 -- The Book's current completed analysis and the content revision its classical
 -- Library file is generated into.

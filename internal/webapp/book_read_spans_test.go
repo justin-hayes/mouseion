@@ -46,11 +46,12 @@ func TestLoadBookReadSpansSkipsEmptyCountsAndNamesUnknownReasons(t *testing.T) {
 		ReadSpans: &bookReadSpansStub{spans: domain.BookReadSpans{Unplaced: []domain.ReadSpanUnplacedCount{
 			{Reason: "mystery", Count: 1},
 			{Reason: domain.ReadSpanTooCoarse, Count: 0},
+			{Reason: domain.ReadSpanClassicalFile, Count: 1},
 		}}},
 	}}}
 
 	view := h.loadBookReadSpans(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), "owner", "book")
 
-	require.Equal(t, 1, view.Total)
-	require.Equal(t, []bookReadSpanReasonCount{{Label: "mystery", Count: 1}}, view.Counts)
+	require.Equal(t, 2, view.Total)
+	require.Equal(t, []bookReadSpanReasonCount{{Label: "mystery", Count: 1}, {Label: "classical file", Count: 1}}, view.Counts)
 }
