@@ -49,7 +49,9 @@ func readLocalPinnedFile(t *testing.T, dir string, definition classical.Definiti
 // interpretation version gave (A2). The expected digests were captured by
 // running this test against commit 3391cc7b (oga-agdt-upos/5) with
 // MOUSEION_UPDATE_SPAN_BASELINE=1; #3397 added the two whole-Work definitions
-// after confirming every committed digest still reproduced.
+// after confirming every committed digest still reproduced. #3398 recaptured
+// every digest once for the #3393 spacing correction (ADR 0161), the deliberate
+// exception to ADR 0122 decision 5.
 func TestPinnedFilesKeepEveryPrintedSpanAndLemma(t *testing.T) {
 	dir := os.Getenv(pinnedDirEnv)
 	if dir == "" {

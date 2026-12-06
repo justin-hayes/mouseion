@@ -9,6 +9,8 @@ var changeNotes = map[string]string{
 	"oga-agdt-syntax/1": "Adds sentence constructions in Sentence study.",
 	"oga-agdt-syntax/2": "Adds the Greek Native tag and its AGDT tagset name in Sentence study.",
 	"ola-agdt-syntax/2": "Adds the Latin Native tag and its AGDT tagset name in Sentence study.",
+	"oga-agdt-syntax/3": "Corrects the spacing of the text.",
+	"ola-agdt-syntax/3": "Corrects the spacing of the text.",
 }
 
 // ChangeNote returns the change note for an interpretation version and reports

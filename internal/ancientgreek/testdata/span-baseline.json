@@ -4788,6 +4788,201 @@
       }
     ]
   },
+  "oga-src-spacing.conllu": {
+    "fullText": "(ἀλλ’ ἔφη) ‘λόγος’\n[λόγος] “λόγος”",
+    "sentences": [
+      {
+        "ordinal": 0,
+        "text": "(ἀλλ’ ἔφη) ‘λόγος’",
+        "start": 0,
+        "end": 18,
+        "citations": [
+          "1.1.1"
+        ],
+        "tokens": [
+          {
+            "ordinal": 0,
+            "surface": "(",
+            "rawLemma": "(",
+            "canonicalLemma": "(",
+            "headword": "(",
+            "discriminator": "",
+            "searchKey": "(",
+            "upos": "PUNCT",
+            "start": 0,
+            "end": 1
+          },
+          {
+            "ordinal": 1,
+            "surface": "ἀλλ",
+            "rawLemma": "ἀλλά",
+            "canonicalLemma": "ἀλλά",
+            "headword": "ἀλλά",
+            "discriminator": "",
+            "searchKey": "ἀλλ",
+            "upos": "CCONJ",
+            "start": 1,
+            "end": 4
+          },
+          {
+            "ordinal": 2,
+            "surface": "’",
+            "rawLemma": "’",
+            "canonicalLemma": "’",
+            "headword": "’",
+            "discriminator": "",
+            "searchKey": "’",
+            "upos": "PUNCT",
+            "start": 4,
+            "end": 5
+          },
+          {
+            "ordinal": 3,
+            "surface": "ἔφη",
+            "rawLemma": "φημί",
+            "canonicalLemma": "φημί",
+            "headword": "φημί",
+            "discriminator": "",
+            "searchKey": "ἔφη",
+            "upos": "VERB",
+            "start": 6,
+            "end": 9
+          },
+          {
+            "ordinal": 4,
+            "surface": ")",
+            "rawLemma": ")",
+            "canonicalLemma": ")",
+            "headword": ")",
+            "discriminator": "",
+            "searchKey": ")",
+            "upos": "PUNCT",
+            "start": 9,
+            "end": 10
+          },
+          {
+            "ordinal": 5,
+            "surface": "‘",
+            "rawLemma": "‘",
+            "canonicalLemma": "‘",
+            "headword": "‘",
+            "discriminator": "",
+            "searchKey": "‘",
+            "upos": "PUNCT",
+            "start": 11,
+            "end": 12
+          },
+          {
+            "ordinal": 6,
+            "surface": "λόγος",
+            "rawLemma": "λόγος",
+            "canonicalLemma": "λόγοσ",
+            "headword": "λόγος",
+            "discriminator": "",
+            "searchKey": "λόγοσ",
+            "upos": "NOUN",
+            "start": 12,
+            "end": 17
+          },
+          {
+            "ordinal": 7,
+            "surface": "’",
+            "rawLemma": "’",
+            "canonicalLemma": "’",
+            "headword": "’",
+            "discriminator": "",
+            "searchKey": "’",
+            "upos": "PUNCT",
+            "start": 17,
+            "end": 18
+          }
+        ]
+      },
+      {
+        "ordinal": 1,
+        "text": "[λόγος] “λόγος”",
+        "start": 19,
+        "end": 34,
+        "citations": [
+          "2.1.1"
+        ],
+        "tokens": [
+          {
+            "ordinal": 0,
+            "surface": "[",
+            "rawLemma": "[",
+            "canonicalLemma": "[",
+            "headword": "[",
+            "discriminator": "",
+            "searchKey": "[",
+            "upos": "PUNCT",
+            "start": 19,
+            "end": 20
+          },
+          {
+            "ordinal": 1,
+            "surface": "λόγος",
+            "rawLemma": "λόγος",
+            "canonicalLemma": "λόγοσ",
+            "headword": "λόγος",
+            "discriminator": "",
+            "searchKey": "λόγοσ",
+            "upos": "NOUN",
+            "start": 20,
+            "end": 25
+          },
+          {
+            "ordinal": 2,
+            "surface": "]",
+            "rawLemma": "]",
+            "canonicalLemma": "]",
+            "headword": "]",
+            "discriminator": "",
+            "searchKey": "]",
+            "upos": "PUNCT",
+            "start": 25,
+            "end": 26
+          },
+          {
+            "ordinal": 3,
+            "surface": "“",
+            "rawLemma": "“",
+            "canonicalLemma": "“",
+            "headword": "“",
+            "discriminator": "",
+            "searchKey": "“",
+            "upos": "PUNCT",
+            "start": 27,
+            "end": 28
+          },
+          {
+            "ordinal": 4,
+            "surface": "λόγος",
+            "rawLemma": "λόγος",
+            "canonicalLemma": "λόγοσ",
+            "headword": "λόγος",
+            "discriminator": "",
+            "searchKey": "λόγοσ",
+            "upos": "NOUN",
+            "start": 28,
+            "end": 33
+          },
+          {
+            "ordinal": 5,
+            "surface": "”",
+            "rawLemma": "”",
+            "canonicalLemma": "”",
+            "headword": "”",
+            "discriminator": "",
+            "searchKey": "”",
+            "upos": "PUNCT",
+            "start": 33,
+            "end": 34
+          }
+        ]
+      }
+    ]
+  },
   "oga-src-syntax.conllu": {
     "fullText": "Κῦρος ἄνδρας;\n, λέγει\nλέλυκε λελύσεται ἔλυε λύειν λύων παῖς καί\nἄρχεται",
     "sentences": [

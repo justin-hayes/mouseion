@@ -112,6 +112,34 @@ func TestParseOlaSourceCutsALatinUnitWithNativeSyntax(t *testing.T) {
 	assert.Equal(t, []string{"t_6", "t_7", "t_8", "t_9", "t_10", "t_11", "t_12", "t_13", "t_14"}, unit.Sources[1].TokenRefs)
 }
 
+func TestParseOlaSourceClosesUpBracketsAndCurlyQuotes(t *testing.T) {
+	conllu, paula := olaFixture([][]olaToken{{
+		{form: "(", lemma: "(", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: "Gallia", lemma: "Gallia", pos: "n", feats: "Case=n|Gender=f|Number=s", relation: "SBJ", citation: "1.pr.1"},
+		{form: "[", lemma: "[", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: "est", lemma: "sum", pos: "v", feats: "Mood=i|Number=s|Person=3|Tense=p|Voice=a", relation: "PRED", citation: "1.pr.1"},
+		{form: "]", lemma: "]", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: ")", lemma: ")", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: "‘", lemma: "‘", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: "omnis", lemma: "omnis", pos: "a", feats: "Case=n|Gender=f|Number=s", relation: "ATR", citation: "1.pr.1"},
+		{form: "’", lemma: "’", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: "“", lemma: "“", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: "diuisa", lemma: "diuido", pos: "v", feats: "Case=n|Gender=f|Mood=p|Number=s|Tense=r|Voice=p", relation: "PNOM", citation: "1.pr.1"},
+		{form: "”", lemma: "”", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: ".", lemma: ".", pos: "u", feats: "_", relation: "AuxK", citation: "1.pr.1"},
+	}})
+	parsed, err := ParseOlaSource(conllu, paula)
+	require.NoError(t, err)
+	unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
+	require.NoError(t, err)
+
+	require.Len(t, unit.Result.Sentences, 1)
+	assert.Equal(t, "(Gallia [est]) ‘omnis’ “diuisa”.", unit.FullText)
+	assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+		[]string{"(", "Gallia", "[", "est", "]", ")", "‘", "omnis", "’", "“", "diuisa", "”", "."},
+		[]string{"(", "Gallia", "[", "sum", "]", ")", "‘", "omnis", "’", "“", "diuido", "”", "."})
+}
+
 func TestOlaCitationRangeSelectsSentencesByCitationOrder(t *testing.T) {
 	conllu, paula := olaFixture(latinSentences())
 	parsed, err := ParseOlaSource(conllu, paula)
