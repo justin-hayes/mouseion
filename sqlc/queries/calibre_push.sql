@@ -89,6 +89,21 @@ SELECT analysis_run_id::text AS analysis_run_id, corpus_id::text AS corpus_id,
   FROM current_analysis_identity
  WHERE owner_id = sqlc.arg('owner')::uuid AND book_id = sqlc.arg('book')::uuid;
 
+-- name: HasCurrentGeneratedLibraryFile :one
+-- Whether the Book's current content revision already has a generated Library
+-- file. A generated file belongs to the revision it was made in, so a file for
+-- an older revision does not cover the current one.
+SELECT EXISTS(
+    SELECT 1
+      FROM current_analysis_identity cai
+      JOIN library_files lf
+        ON lf.owner_id = cai.owner_id AND lf.book_id = cai.book_id
+       AND lf.state = 'current' AND lf.provenance = 'generated'
+       AND lf.content_revision_id = cai.content_revision_id
+     WHERE cai.owner_id = sqlc.arg('owner')::uuid
+       AND cai.book_id = sqlc.arg('book')::uuid
+);
+
 -- name: PromoteLibraryFile :execrows
 -- Makes the Book's pending Library file current, recording the content revision
 -- imported from it and when it became current. A file already current, or replaced, matches nothing.

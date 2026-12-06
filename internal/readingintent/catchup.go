@@ -24,27 +24,33 @@ type CatchUpStore interface {
 	// GetBookDetailInProjection is GetBookDetail with the owner's projection
 	// already loaded.
 	GetBookDetailInProjection(context.Context, string, string, domain.ReadingProjection) (domain.MyBook, error)
+	// HasCurrentGeneratedLibraryFile reports whether the Book's current
+	// content revision already has a generated Library file.
+	HasCurrentGeneratedLibraryFile(context.Context, string, string) (bool, error)
 }
 
 // CatchUp prepares every Book in Reading whose analysis is not in effect, so a
 // Read or Previously read Book has its text when the learner wants it (ADR
-// 0153). Preparation submissions are ensure-once and converge on a live job.
+// 0153), and asks for a Device file for every prepared classical Book that has
+// none. Both submissions are ensure-once and converge on a live job.
 type CatchUp struct {
 	books       CatchUpStore
 	preparation Preparation
+	generation  ClassicalGeneration
 }
 
-// NewCatchUp builds the catch-up over the Book index and the one preparation
-// seam.
-func NewCatchUp(books CatchUpStore, preparation Preparation) *CatchUp {
-	return &CatchUp{books: books, preparation: preparation}
+// NewCatchUp builds the catch-up over the Book index, the preparation seam and
+// the generation seam.
+func NewCatchUp(books CatchUpStore, preparation Preparation, generation ClassicalGeneration) *CatchUp {
+	return &CatchUp{books: books, preparation: preparation, generation: generation}
 }
 
-// Run prepares every Book in Reading without a current analysis. A Book removed
-// while the catch-up runs is skipped. A per-Book submission failure is logged
-// and never stops the rest; only reading the Book index fails the run.
+// Run prepares every Book in Reading without a current analysis, then backfills
+// a Device file for every prepared classical Book that has none. A Book removed
+// while the catch-up runs is skipped. A per-Book failure is logged and never
+// stops the rest; only reading the Book index fails the run.
 func (c *CatchUp) Run(ctx context.Context) error {
-	if c == nil || c.books == nil || c.preparation == nil {
+	if c == nil || c.books == nil || c.preparation == nil || c.generation == nil {
 		return errors.New("reading intent: preparation catch-up is not configured")
 	}
 	books, err := c.books.ListBooksInReading(ctx)
@@ -68,6 +74,7 @@ func (c *CatchUp) Run(ctx context.Context) error {
 			continue
 		}
 		if detail.Classification().AnalysisInEffect() {
+			c.catchUpGeneration(ctx, book, detail)
 			continue
 		}
 		submission := c.preparation.Prepare(ctx, book.OwnerID, detail)
@@ -78,6 +85,32 @@ func (c *CatchUp) Run(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// catchUpGeneration asks for the Device file a prepared classical Book lacks.
+// A Book that already has a file for its current revision, or one that is not
+// classical or is withdrawn, queues nothing. A failure is logged for the one
+// Book and never stops the rest.
+func (c *CatchUp) catchUpGeneration(ctx context.Context, book domain.Book, detail domain.MyBook) {
+	if detail.ReadingUnit == nil || detail.ReadingUnit.Withdrawn {
+		return
+	}
+	hasFile, err := c.books.HasCurrentGeneratedLibraryFile(ctx, book.OwnerID, book.ID)
+	if err != nil {
+		logCatchUpFailure(book.OwnerID, book.ID, "check generated Library file", err)
+		return
+	}
+	if hasFile {
+		return
+	}
+	handle, err := c.generation.SubmitClassicalGeneration(ctx, book.OwnerID, book.ID)
+	if err != nil {
+		logCatchUpFailure(book.OwnerID, book.ID, "submit generation", err)
+		return
+	}
+	if !handle.Queued {
+		logCatchUpGeneration(book.OwnerID, book.ID, handle)
+	}
 }
 
 // readingProjection returns the owner's reading state from the cache, loading
@@ -183,4 +216,12 @@ func logCatchUpFailure(owner, bookID, step string, err error) {
 func logCatchUpSubmission(owner, bookID string, submission Submission) {
 	log.Printf("mouseion: preparation catch-up did not queue for owner %s book %s kind=%d refusal=%s",
 		strconv.Quote(owner), strconv.Quote(bookID), submission.Kind, strconv.Quote(string(submission.Refusal)))
+}
+
+// logCatchUpGeneration records a generation submission that queued nothing
+// because the Book's preparation is incomplete or its current revision already
+// has a file.
+func logCatchUpGeneration(owner, bookID string, handle analysis.ClassicalGenerationHandle) {
+	log.Printf("mouseion: preparation catch-up generation not queued for owner %s book %s not_ready=%t current=%t",
+		strconv.Quote(owner), strconv.Quote(bookID), handle.NotReady, handle.Current)
 }
