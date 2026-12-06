@@ -26,10 +26,11 @@ This is a product record, not legal advice.
 - **Study and the CoNLL-U download carry the layers.** A Study card shows
   Analysis-resource output (lemma, part of speech) and Source content, with the
   source notices of a source-evidence language (`cardpolicy.LatinSourceNotice`,
-  the dictionary and passage notices named below) on the Study page. A Book's
-  CoNLL-U export carries an imported source's notice in its header. The
-  Wiktionary notice `dictionary.AttributionNotice` is defined, but no surface
-  shows it today.
+  the dictionary and passage notices named below) on the Study page. On Study, a
+  language with Idioms also shows the Wiktionary notice
+  `dictionary.AttributionNotice` under Sources while its Idiom switch is on or
+  the learner still holds an Idiom item; it is absent when neither holds. A
+  Book's CoNLL-U export carries an imported source's notice in its header.
 - **Adding a third-party layer adds a row here in the same change.** Classify it
   first. Source content must permit redistribution and be no more restrictive
   than share-alike. When it reaches the learner, it also needs a notice.
@@ -87,7 +88,7 @@ models are those of the 1.15.0 deployment.
 
 | Layer | Kind | Terms | Restriction | Delivery | Reaches the learner | Flag |
 |---|---|---|---|---|---|---|
-| Wiktionary entries, extracted by Wiktextract and published by Kaikki.org, for `de`, `it`, `el`, `fr` and `grc`: definitions, glosses and morphology (article, gender, plural, IPA, principal parts) | Source content | Wiktionary text: CC BY-SA 4.0 or GFDL under the Wikimedia Terms of Use §7. Wiktextract code: MIT (`05f0d933`). Kaikki publishes no resource-specific statement for the raw dump. The index metadata records the dump date, Wiktextract commit and source digest. | share-alike | Operator-built (`make dictionary-index`), mounted read-only | **Yes**, with `dictionary.AttributionNotice` | — |
+| Wiktionary entries, extracted by Wiktextract and published by Kaikki.org, for `de`, `it`, `el`, `fr` and `grc`: definitions, glosses and morphology (article, gender, plural, IPA, principal parts) | Source content | Wiktionary text: CC BY-SA 4.0 or GFDL under the Wikimedia Terms of Use §7. Wiktextract code: MIT (`05f0d933`). Kaikki publishes no resource-specific statement for the raw dump. The index metadata records the dump date, Wiktextract commit and source digest. | share-alike | Operator-built (`make dictionary-index`), mounted read-only | **Yes**, with `dictionary.AttributionNotice` on Study for a language with Idioms (Sources, while the language's Idiom switch is on or the learner holds an Idiom item) | — |
 | LSJ, Liddell-Scott-Jones *A Greek-English Lexicon* (`PerseusDL/lexica@56061ca1`) | Source content | README: "licensed under a Creative Commons Attribution-ShareAlike 4.0 International License". | share-alike | Operator-supplied directory (`DICTIONARY_LSJ_DIR`), compiled into the dictionary index | **Yes**, with `dictionary.AncientGreekLSJNotice` and the pin | — |
 | OGA `oga_src` v0.2.0 Greek text, derived from Perseus `canonical-greekLit` | Source content | Zenodo record: `cc-by-sa-4.0`. `PerseusDL/canonical-greekLit` README: "licensed under a Creative Commons Attribution-ShareAlike 4.0 International License". | share-alike | Layer pinned in `internal/classical/layers.json`; the release ships each Work's Opening, a short excerpt of this Greek text, on the catalog index; the full bytes are fetched lazily when a learner prepares a Book | **Yes**, with `dictionary.AncientGreekSourceNotice` | — |
 | Xenophon, *Anabasis*, translated by Carleton L. Brownson (1921–22), Perseus `perseus-eng2` digitisation (`PerseusDL/canonical-greekLit@0189b9c8`, SHA-256 `f4c88203…6ea7`) | Source content | `PerseusDL/canonical-greekLit` README: "licensed under a Creative Commons Attribution-ShareAlike 4.0 International License". | share-alike | Layer pinned in `internal/classical/layers.json`; the release ships no translation text, and the bytes are fetched lazily when a learner prepares a Book | **Yes**, as passage context, with the file's `deckNotice` in `layers.json` (identical to `dictionary.BrownsonSourceNotice`, which also credits decks frozen before per-file credits) | Print copyright of the translation **unverified** |
