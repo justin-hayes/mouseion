@@ -187,8 +187,8 @@ them. The hour is a pilot constant, not a learner setting.
   agreeing Fluency context that could seed one and whose sentence is in Read
   text, each with the step it ranks at; it runs at server start and after
   Fluency stores a context, and copies each Fluency context at most once. A
-  word's ready contexts are used in rank order: the lowest step first, then the
-  oldest, then a fixed occurrence order. A word whose Corpus is exhausted is not
+  word's ready contexts are used in rank order: the lowest step first, then a
+  fixed occurrence order. A word whose Corpus is exhausted is not
   scanned again until the Corpus changes or the word lapses and re-matures.
 - **After the answer.** A Review context card shows that context's Gloss,
   translation and citation headword. Beside "Met N× in your reading · last

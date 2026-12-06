@@ -113,26 +113,38 @@ func seededFrom(records []domain.ReviewContextRecord) []string {
 
 func TestReviewContextSeedPassCopiesEveryEligibleContextInRankOrder(t *testing.T) {
 	worker, store, enricher := newSeedPassFixture()
-
 	require.NoError(t, seedWordWork(worker))
-	assert.Empty(t, enricher.requests, "the pass makes no provider call")
-	assert.Empty(t, enricher.passes)
-	assert.Empty(t, enricher.variant)
-	require.Len(t, store.recorded, 3, "every eligible context is copied, not one ahead")
-	assert.Equal(t, []string{"fluency-met", "fluency-upcoming", "fluency-other"}, seededFrom(store.recorded), "copies are stored in rank order")
-	for i, record := range store.recorded {
-		assert.Equal(t, i+1, record.RankingStep, "each copy keeps the step it would get one ahead")
-		assert.Equal(t, domain.FluencyAgrees, record.Agreement)
-	}
-	assert.Empty(t, store.exhausted, "the pass never records a scan")
+
+	t.Run("no provider call is made", func(t *testing.T) {
+		require.Empty(t, enricher.requests)
+		require.Empty(t, enricher.passes)
+		require.Empty(t, enricher.variant)
+	})
+	t.Run("every eligible context is copied, in rank order", func(t *testing.T) {
+		require.Equal(t, []string{"fluency-met", "fluency-upcoming", "fluency-other"}, seededFrom(store.recorded))
+	})
+	t.Run("each copy keeps the step it would get one ahead", func(t *testing.T) {
+		steps := make([]int, 0, len(store.recorded))
+		for _, record := range store.recorded {
+			steps = append(steps, record.RankingStep)
+		}
+		require.Equal(t, []int{1, 2, 3}, steps)
+	})
+	t.Run("the pass never records a scan", func(t *testing.T) {
+		require.Empty(t, store.exhausted)
+	})
 }
 
 func TestReviewContextSeedPassRunsOverEveryLearner(t *testing.T) {
 	worker, store, enricher := newSeedPassFixture()
 
 	require.NoError(t, seedEveryoneWork(worker))
-	assert.Len(t, store.recorded, 3)
-	assert.Empty(t, enricher.requests)
+	t.Run("every eligible context is copied", func(t *testing.T) {
+		require.Len(t, store.recorded, 3)
+	})
+	t.Run("no provider call is made", func(t *testing.T) {
+		require.Empty(t, enricher.requests)
+	})
 }
 
 func TestReviewContextSeedPassRerunCopiesNothing(t *testing.T) {
@@ -155,8 +167,12 @@ func TestReviewContextSeedPassBesideOneAheadPreparationCopiesNothingTwice(t *tes
 	// refuses the second copy and the pass carries on with the rest.
 	store.staleContexts = true
 	require.NoError(t, seedWordWork(worker))
-	assert.ElementsMatch(t, []string{"fluency-met", "fluency-upcoming", "fluency-other"}, seededFrom(store.recorded), "each Fluency context is copied once")
-	assert.Empty(t, enricher.requests)
+	t.Run("each Fluency context is copied once", func(t *testing.T) {
+		require.ElementsMatch(t, []string{"fluency-met", "fluency-upcoming", "fluency-other"}, seededFrom(store.recorded))
+	})
+	t.Run("no provider call is made", func(t *testing.T) {
+		require.Empty(t, enricher.requests)
+	})
 }
 
 func TestReviewContextSeedPassLeavesInvalidFluencyContexts(t *testing.T) {
@@ -200,8 +216,8 @@ func TestReviewContextSeedPassLeavesInvalidFluencyContexts(t *testing.T) {
 			store.existing = []domain.FluencyContext{seed}
 
 			require.NoError(t, seedWordWork(worker))
-			assert.Empty(t, store.recorded)
-			assert.Empty(t, enricher.requests)
+			require.Empty(t, store.recorded, "nothing is copied")
+			require.Empty(t, enricher.requests, "no provider call is made")
 		})
 	}
 }
@@ -306,6 +322,27 @@ func TestFluencyWorkerQueuesTheSeedPassAfterStoringAnAgreeingContext(t *testing.
 	assert.Equal(t, []string{"p1"}, queue.words)
 }
 
+// A run that stored its contexts but failed to queue the pass is retried; the
+// retry finds the word at its quota, stores nothing, and still queues it.
+func TestFluencyWorkerQueuesTheSeedPassForAWordAtItsQuota(t *testing.T) {
+	worker, store, enricher := newFluencyFixture()
+	queue := &seedingQueue{}
+	worker.Seeding = queue
+	for i := range domain.FluencyContextsPerWord {
+		store.existing = append(store.existing, domain.FluencyContext{
+			ProgressID: "p1", Agreement: domain.FluencyAgrees, AnalysisRunID: "run", SentenceOrdinal: int64(i + 10),
+		})
+	}
+
+	require.NoError(t, fluencyWork(worker))
+	t.Run("nothing is asked", func(t *testing.T) {
+		require.Empty(t, enricher.requests)
+	})
+	t.Run("the pass is queued", func(t *testing.T) {
+		require.Equal(t, []string{"p1"}, queue.words)
+	})
+}
+
 func TestFluencyWorkerQueuesNoSeedPassWithoutAnAgreeingContext(t *testing.T) {
 	worker, store, enricher := newFluencyFixture()
 	queue := &seedingQueue{}
@@ -344,17 +381,26 @@ func (r *recordingRiver) InsertTx(ctx context.Context, _ pgx.Tx, args river.JobA
 func TestServiceQueuesTheSeedPass(t *testing.T) {
 	client := &recordingRiver{}
 	service := NewService(nil, client)
-
 	require.NoError(t, service.EnqueueReviewContextSeedingEverywhere(context.Background()))
 	require.NoError(t, service.EnqueueReviewContextSeeding(context.Background(), "owner", "p1"))
-	assert.Equal(t, []river.JobArgs{SeedReviewContextsArgs{}, SeedReviewContextsArgs{OwnerID: "owner", ProgressID: "p1"}}, client.args)
-	for _, opts := range client.opts {
-		assert.Equal(t, Queue, opts.Queue)
-		assert.True(t, opts.UniqueOpts.ByArgs, "a burst of triggers queues one live pass")
-		assert.NotContains(t, opts.UniqueOpts.ByState, rivertype.JobStateCompleted, "a finished pass never stops a later one")
-	}
 
-	off := &recordingRiver{}
-	require.NoError(t, NewService(nil, off).WithReviewContexts(false).EnqueueReviewContextSeedingEverywhere(context.Background()))
-	assert.Empty(t, off.args, "a harness without Review contexts queues no pass")
+	t.Run("one pass for everyone and one for the word", func(t *testing.T) {
+		require.Equal(t, []river.JobArgs{SeedReviewContextsArgs{}, SeedReviewContextsArgs{OwnerID: "owner", ProgressID: "p1"}}, client.args)
+	})
+	t.Run("a burst of triggers queues one live pass on the Study queue", func(t *testing.T) {
+		for _, opts := range client.opts {
+			require.Equal(t, Queue, opts.Queue)
+			require.True(t, opts.UniqueOpts.ByArgs)
+		}
+	})
+	t.Run("a finished pass never stops a later one", func(t *testing.T) {
+		for _, opts := range client.opts {
+			require.NotContains(t, opts.UniqueOpts.ByState, rivertype.JobStateCompleted)
+		}
+	})
+	t.Run("a harness without Review contexts queues no pass", func(t *testing.T) {
+		off := &recordingRiver{}
+		require.NoError(t, NewService(nil, off).WithReviewContexts(false).EnqueueReviewContextSeedingEverywhere(context.Background()))
+		require.Empty(t, off.args)
+	})
 }

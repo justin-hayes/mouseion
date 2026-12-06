@@ -324,22 +324,32 @@ func (w *ReviewContextWorker) seedCandidates(ctx context.Context, owner string, 
 	if err != nil {
 		return nil, err
 	}
+	return w.eligibleSeeds(ctx, owner, word, existing, assessed, nil, func(ctx context.Context) (readText, error) {
+		return readReadText(ctx, w.Store, owner, word.Language)
+	})
+}
+
+// eligibleSeeds keeps the word's Fluency contexts that may seed a Review
+// context: seedCandidate accepts them, seeded does not name them, and their
+// occurrence lies in Read text. Read text is read only when a candidate is
+// left, through read.
+func (w *ReviewContextWorker) eligibleSeeds(ctx context.Context, owner string, word domain.StudyProgress, items []domain.FluencyContext, assessed map[occurrenceKey]bool, seeded map[string]bool, read func(context.Context) (readText, error)) ([]domain.FluencyContext, error) {
 	var candidates []domain.FluencyContext
-	for _, item := range existing {
-		if seedCandidate(item, word, assessed) {
+	for _, item := range items {
+		if !seeded[item.ID] && seedCandidate(item, word, assessed) {
 			candidates = append(candidates, item)
 		}
 	}
 	if len(candidates) == 0 {
 		return nil, nil
 	}
-	read, err := readReadText(ctx, w.Store, owner, word.Language)
+	text, err := read(ctx)
 	if err != nil {
 		return nil, err
 	}
 	seeds := candidates[:0:0]
 	for _, item := range candidates {
-		readable, err := w.seedInReadText(ctx, owner, item, read)
+		readable, err := w.seedInReadText(ctx, owner, item, text)
 		if err != nil {
 			return nil, err
 		}

@@ -214,11 +214,25 @@ func (w *FluencyWorker) Work(ctx context.Context, job *river.Job[PrepareFluencyA
 		return err
 	}
 	assessed, agreeing := assessedOccurrences(existing, word.ID)
-	if agreeing >= domain.FluencyContextsPerWord {
-		return nil
-	}
 	if word.IsIdiom() {
+		if agreeing >= domain.FluencyContextsPerWord {
+			return nil
+		}
 		return w.workIdiom(ctx, owner, word, assessed, agreeing, scannedAt)
+	}
+	added, err := w.prepareWord(ctx, owner, word, assessed, agreeing, scannedAt)
+	if seedErr := w.queueSeeding(ctx, owner, word.ID, agreeing+added); seedErr != nil {
+		return errors.Join(err, seedErr)
+	}
+	// A snooze is returned as it is.
+	return err
+}
+
+// prepareWord asks about a word's ranked candidates until it has its agreeing
+// contexts, and returns how many agreeing contexts it stored.
+func (w *FluencyWorker) prepareWord(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool, agreeing int, scannedAt time.Time) (int, error) {
+	if agreeing >= domain.FluencyContextsPerWord {
+		return 0, nil
 	}
 	// A job the gate will snooze reads nothing: it would retry, and rescan up to
 	// maxFluencyPages of the concordance, every notConfiguredDelay. Otherwise
@@ -226,33 +240,31 @@ func (w *FluencyWorker) Work(ctx context.Context, job *river.Job[PrepareFluencyA
 	// does not depend on a provider assessment, so it is recorded either way.
 	evidence, proceed, err := w.wordGate(ctx, word)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	ranked, complete, err := w.rankedCandidates(ctx, owner, word, assessed)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	// A read the page cap stopped may have left occurrences unread, so it is
 	// not exhausted.
 	if len(ranked) == 0 && complete {
-		return w.Store.RecordStudyFluencyExhausted(ctx, owner, word.ID, scannedAt)
+		return 0, w.Store.RecordStudyFluencyExhausted(ctx, owner, word.ID, scannedAt)
 	}
 	if !proceed {
-		return nil
+		return 0, nil
 	}
-	added, err := w.askAbout(ctx, owner, word, ranked, agreeing, evidence)
-	if seedErr := w.queueSeeding(ctx, owner, word.ID, added); seedErr != nil {
-		return errors.Join(err, seedErr)
-	}
-	// A snooze is returned as it is.
-	return err
+	return w.askAbout(ctx, owner, word, ranked, agreeing, evidence)
 }
 
-// queueSeeding queues the Review-context seed pass for the word when this job
-// stored an agreeing context, even one that then stopped on a provider failure,
-// so the context is copied before D2 drops the Fluency tables (#3438).
-func (w *FluencyWorker) queueSeeding(ctx context.Context, owner, progressID string, added int) error {
-	if added == 0 || w.Seeding == nil {
+// queueSeeding queues the Review-context seed pass for a word that has an
+// agreeing Fluency context, so it is copied before D2 drops the Fluency tables
+// (#3438). The pass is queued on every run of such a word, not only one that
+// stored a context: the store commits each context before the queue insert,
+// so a run whose insert failed is retried and queues it then. The pass is
+// idempotent, and a live pass absorbs a second insert.
+func (w *FluencyWorker) queueSeeding(ctx context.Context, owner, progressID string, agreeing int) error {
+	if agreeing == 0 || w.Seeding == nil {
 		return nil
 	}
 	return w.Seeding.EnqueueReviewContextSeeding(ctx, owner, progressID)

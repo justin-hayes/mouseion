@@ -231,21 +231,11 @@ func (w *ReviewContextSeedWorker) newSeedPass(ctx context.Context, owner, langua
 // rerun's, is refused by the store and the rest still store.
 func (p *seedPass) seedWord(ctx context.Context, word domain.StudyProgress, fluency []domain.FluencyContext) error {
 	assessed, _ := reviewContextState(p.contexts, word.ID)
-	var seeds []domain.FluencyContext
-	for _, item := range fluency {
-		if p.seeded[item.ID] || !seedCandidate(item, word, assessed) {
-			continue
-		}
-		readable, err := p.prep.seedInReadText(ctx, p.owner, item, p.read)
-		if err != nil {
-			return err
-		}
-		if readable {
-			seeds = append(seeds, item)
-		}
-	}
-	if len(seeds) == 0 {
-		return nil
+	seeds, err := p.prep.eligibleSeeds(ctx, p.owner, word, fluency, assessed, p.seeded, func(context.Context) (readText, error) {
+		return p.read, nil
+	})
+	if err != nil || len(seeds) == 0 {
+		return err
 	}
 	introduced := p.prep.introducedForm(ctx, p.owner, word)
 	lookup := encounterIdentityOf(word.StudyItem)

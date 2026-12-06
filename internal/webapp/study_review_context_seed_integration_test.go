@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -10,7 +11,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -49,6 +49,16 @@ func (s *studyHarness) waitForIdleStudyJobs() {
 	})
 }
 
+// onceEach is the copy count expected when every named Fluency context is
+// copied exactly once.
+func onceEach(ids []string) map[string]int {
+	copies := make(map[string]int, len(ids))
+	for _, id := range ids {
+		copies[id] = 1
+	}
+	return copies
+}
+
 func TestStudyReviewContextSeedPassCopiesEveryAgreeingFluencyContextOnce(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -65,34 +75,35 @@ func TestStudyReviewContextSeedPassCopiesEveryAgreeingFluencyContextOnce(t *test
 
 	worker := &study.ReviewContextSeedWorker{Store: s.store}
 	require.NoError(t, worker.Work(s.ctx, &river.Job[study.SeedReviewContextsArgs]{}))
-	assert.Len(t, s.provider.fluencyRequests(), asked, "the pass makes no provider call")
-	copies := s.seededCopies()
-	assert.Len(t, copies, len(agreeing), "only the agreeing contexts are copied")
-	for _, id := range agreeing {
-		assert.Equal(t, 1, copies[id], "every agreeing Fluency context has exactly one copy")
-	}
-	assert.Len(t, s.reviewContexts(), len(agreeing))
-
-	// A rerun, by learner or by word, copies nothing.
+	afterFirst := s.seededCopies()
 	require.NoError(t, worker.Work(s.ctx, &river.Job[study.SeedReviewContextsArgs]{}))
 	require.NoError(t, worker.Work(s.ctx, &river.Job[study.SeedReviewContextsArgs]{Args: study.SeedReviewContextsArgs{OwnerID: s.owner.ID, ProgressID: word.ID}}))
-	assert.Len(t, s.reviewContexts(), len(agreeing), "a rerun inserts nothing")
-
-	// The word's Mature reviews use the copies in rank order.
 	contexts := s.reviewContexts()
-	best := contexts[0]
-	for _, item := range contexts[1:] {
-		best = minRankedContext(best, item)
-	}
-	s.makeReviewDue(word.ID)
-	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
-	require.NoError(t, err)
-	require.NotNil(t, card.Context)
-	assert.Equal(t, best.ID, card.Context.ID, "the lowest step, then the tie-breaks, is used first")
+
+	t.Run("every agreeing Fluency context, and only those, is copied once", func(t *testing.T) {
+		require.Equal(t, onceEach(agreeing), afterFirst)
+	})
+	t.Run("a rerun by learner or by word inserts nothing", func(t *testing.T) {
+		require.Len(t, contexts, len(agreeing))
+	})
+	t.Run("the pass makes no provider call", func(t *testing.T) {
+		require.Len(t, s.provider.fluencyRequests(), asked)
+	})
+	t.Run("the word's Mature review uses the copies in rank order", func(t *testing.T) {
+		best := contexts[0]
+		for _, item := range contexts[1:] {
+			best = minRankedContext(best, item)
+		}
+		s.makeReviewDue(word.ID)
+		card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+		require.NoError(t, err)
+		require.NotNil(t, card.Context)
+		require.Equal(t, best.ID, card.Context.ID)
+	})
 }
 
-// minRankedContext is the context of the two used first: by step, then age,
-// then occurrence.
+// minRankedContext is the context of the two used first: by step, then
+// occurrence.
 func minRankedContext(a, b domain.ReviewContext) domain.ReviewContext {
 	next, _ := domain.NextReadyReviewContext([]domain.ReviewContext{a, b}, []domain.StudyBookReadText{
 		{BookID: a.BookID, Ranges: []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}}},
@@ -101,27 +112,43 @@ func minRankedContext(a, b domain.ReviewContext) domain.ReviewContext {
 	return next
 }
 
+// copyableFluencyIDs names the agreeing Fluency contexts a seed may still copy:
+// those whose occurrence no provider-assessed Review context of the word holds.
+func (s *studyHarness) copyableFluencyIDs() []string {
+	s.t.Helper()
+	assessed := map[string]bool{}
+	for _, item := range s.reviewContexts() {
+		if item.SeededFromFluencyContextID == "" {
+			assessed[fmt.Sprintf("%s/%d/%d", item.AnalysisRunID, item.SentenceOrdinal, item.TokenOrdinal)] = true
+		}
+	}
+	var ids []string
+	for _, item := range s.fluencyContexts() {
+		if item.Agreement == domain.FluencyAgrees && !assessed[fmt.Sprintf("%s/%d/%d", item.AnalysisRunID, item.SentenceOrdinal, item.TokenOrdinal)] {
+			ids = append(ids, item.ID)
+		}
+	}
+	return ids
+}
+
 func TestStudyFluencyPreparationQueuesTheSeedPassBesideOneAheadPreparation(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true, seedPass: true})
-	s.matureHaus()
-	asked := len(s.provider.fluencyRequests())
+	word := s.matureHaus()
+	// Due now, so opening Today queues one-ahead preparation for the word
+	// beside the Fluency preparation that queues the pass.
+	s.makeReviewDue(word.ID)
 	s.openFluency()
-
-	// Fluency preparation queues the pass, and one-ahead preparation runs
-	// beside it; between them every agreeing context is copied exactly once.
-	testutil.Eventually(t, 60*time.Second, "every agreeing Fluency context copied", func() (bool, string) {
-		copies := s.seededCopies()
-		for _, id := range s.agreeingFluencyIDs() {
-			if copies[id] == 0 {
-				return false, "a Fluency context is not copied yet"
-			}
-		}
-		return true, ""
-	})
 	s.waitForIdleStudyJobs()
-	for id, count := range s.seededCopies() {
-		assert.Equal(t, 1, count, "Fluency context %s is copied once", id)
-	}
-	assert.Greater(t, len(s.provider.fluencyRequests()), asked, "Fluency itself asked the provider")
+	copyable := s.copyableFluencyIDs()
+	require.NotEmpty(t, copyable)
+	var oneAheadJobs int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM river_job WHERE kind = $1`, (study.PrepareReviewContextArgs{}).Kind()).Scan(&oneAheadJobs))
+
+	t.Run("one-ahead preparation ran", func(t *testing.T) {
+		require.Positive(t, oneAheadJobs)
+	})
+	t.Run("between them every copyable Fluency context is copied exactly once", func(t *testing.T) {
+		require.Equal(t, onceEach(copyable), s.seededCopies())
+	})
 }

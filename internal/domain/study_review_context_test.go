@@ -154,13 +154,13 @@ func TestNextReadyReviewContextUsesCopiesInRankOrder(t *testing.T) {
 	require.False(t, ok, "a used context is never shown again")
 }
 
-func TestNextReadyReviewContextKeepsTheOldestFirstWithinAStep(t *testing.T) {
+func TestNextReadyReviewContextNeverComparesCreationTimes(t *testing.T) {
 	at := reviewContextNow()
 	older := ReviewContext{ID: "b", ProgressID: "p1", Agreement: FluencyAgrees, BookID: "book", RankingStep: 3, SentenceOrdinal: 9, CreatedAt: at}
 	newer := ReviewContext{ID: "a", ProgressID: "p1", Agreement: FluencyAgrees, BookID: "book", RankingStep: 3, SentenceOrdinal: 1, CreatedAt: at.Add(time.Second)}
-	next, ok := NextReadyReviewContext([]ReviewContext{newer, older}, reviewContextReadBook())
+	next, ok := NextReadyReviewContext([]ReviewContext{older, newer}, reviewContextReadBook())
 	require.True(t, ok)
-	require.Equal(t, "b", next.ID)
+	require.Equal(t, "a", next.ID, "within a step the occurrence order decides")
 }
 
 func TestNextReadyReviewContextSkipsContextsThatCannotBeShown(t *testing.T) {

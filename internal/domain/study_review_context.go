@@ -176,10 +176,11 @@ func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, sc
 // NextReadyReviewContext returns the Review context a word's Mature review uses
 // next: one that is ready and whose sentence is in its Book's Read text now
 // (ADR 0157 §3 and §5, spec #3349). A word's contexts are used in rank order
-// (ADR 0157 §8, amended 2026-12-06): the lowest ranking step first; within a
-// step the oldest, so one-ahead preparation keeps its order; and for copies
-// that share a creation time, as those seeded in one pass may, the ranking's own
-// deterministic occurrence order, then the id. ok is false when none is usable.
+// (ADR 0157 §8, amended 2026-12-06): the lowest stored ranking step first, then
+// the ranking's own deterministic occurrence order, then the id. The creation
+// time is never compared: copies seeded in one transaction share it. One-ahead
+// preparation keeps one context ready, so the order matters only for a word
+// with several copies. ok is false when none is usable.
 func NextReadyReviewContext(contexts []ReviewContext, readText []StudyBookReadText) (ReviewContext, bool) {
 	var next ReviewContext
 	found := false
@@ -195,13 +196,10 @@ func NextReadyReviewContext(contexts []ReviewContext, readText []StudyBookReadTe
 }
 
 // reviewContextUsedBefore reports whether a is used before b: by ranking step,
-// then creation time, then occurrence, then id.
+// then occurrence, then id.
 func reviewContextUsedBefore(a, b ReviewContext) bool {
 	if a.RankingStep != b.RankingStep {
 		return a.RankingStep < b.RankingStep
-	}
-	if !a.CreatedAt.Equal(b.CreatedAt) {
-		return a.CreatedAt.Before(b.CreatedAt)
 	}
 	if a.AnalysisRunID != b.AnalysisRunID {
 		return a.AnalysisRunID < b.AnalysisRunID
