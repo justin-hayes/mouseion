@@ -20,7 +20,7 @@ test.describe('Study Already known', () => {
     };
 
     // The answer is offered with the others once the answer side is shown.
-    await expect(page.getByRole('button', { name: 'Already known' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Already known' })).not.toBeVisible();
     await page.getByRole('button', { name: 'Show answer' }).click();
     const alreadyKnown = page.getByRole('button', { name: 'Already known' });
     await expect(alreadyKnown).toBeVisible();
@@ -30,7 +30,7 @@ test.describe('Study Already known', () => {
 
     // The word is answered, so the next introduction is the next card.
     await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
-    await expect(page.locator('#study-gloss')).toHaveCount(0);
+    await expect(page.locator('#study-gloss')).toBeHidden();
     await page.getByRole('button', { name: 'Show answer' }).click();
 
     // Again is a grade: it keeps the word in learning. Its repeat is a later

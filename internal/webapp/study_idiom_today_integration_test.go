@@ -97,8 +97,9 @@ func TestStudyTodayIntroducesAnIdiomAndShowsItsIdiomCard(t *testing.T) {
 	for _, word := range []string{"mit", "dem", "haus"} {
 		assert.Contains(t, front, `<mark class="study-card__target"><strong>`+word+`</strong></mark>`, "every matched word is marked")
 	}
-	assert.NotContains(t, front, "study-kind", "the idiom label is on the answer side")
-	assert.NotContains(t, front, "study-gloss")
+	assert.Contains(t, front, "study-kind", "the idiom label is rendered hidden on the answer side")
+	assert.Contains(t, front, "study-gloss")
+	assert.Contains(t, front, `<div class="study-card__back" data-study-answer hidden>`)
 
 	back := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.Contains(t, back, `id="study-headword"`)

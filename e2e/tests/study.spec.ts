@@ -58,7 +58,7 @@ test.describe('Study', () => {
     // hidden until Show answer, and Got it moves on.
     await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
     await expect(page.locator('.study-card__target')).toBeVisible();
-    await expect(page.locator('#study-gloss')).toHaveCount(0);
+    await expect(page.locator('#study-gloss')).toBeHidden();
     await expect(page.getByRole('button', { name: 'Got it' })).toHaveCount(0);
     await noOverflow();
     await page.getByRole('button', { name: 'Show answer' }).click();
@@ -72,7 +72,7 @@ test.describe('Study', () => {
 
     // Second word: Again keeps it in learning to come back later today.
     await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
-    await expect(page.locator('#study-gloss')).toHaveCount(0);
+    await expect(page.locator('#study-gloss')).toBeHidden();
     await page.getByRole('button', { name: 'Show answer' }).click();
     await page.getByRole('button', { name: 'Again' }).click();
 

@@ -10,7 +10,7 @@ test('Study card shows Met N× in your reading only after the answer', async ({ 
 
   let found = false;
   for (let i = 0; i < 4; i++) {
-    await expect(page.locator('[data-study-encounters]')).toHaveCount(0);
+    await expect(page.locator('[data-study-encounters]')).not.toBeVisible();
     await page.getByRole('button', { name: 'Show answer' }).click();
     if ((await page.locator('#study-headword').innerText()) === 'Haus') {
       await expect(page.locator('[data-study-encounters]')).toHaveText('Met 3× in your reading · last 2 days ago');

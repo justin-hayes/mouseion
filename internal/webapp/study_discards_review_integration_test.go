@@ -23,7 +23,9 @@ func TestStudyDiscardingAWordOnItsReviewHoldsItWithoutGrading(t *testing.T) {
 	logs := len(s.reviewLog(card.ID))
 
 	// Discard is offered beside Report, once the answer is shown.
-	assert.NotContains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), `id="study-discard"`, "Discard follows Show answer, as Report does")
+	question := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Contains(t, question, `id="study-discard"`, "Discard is rendered hidden until Show answer, as Report is")
+	assert.Contains(t, question, `<div class="study-session__actions" data-study-answer hidden>`)
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.Contains(t, page, `id="study-discard"`)
 	assert.Contains(t, page, `<span>Never study <strong lang="de">`+lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)+"</strong> (noun)<span class=\"sr-only\"> everywhere</span>")
