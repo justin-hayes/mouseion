@@ -62,17 +62,72 @@ type Input struct {
 	ConstituentBooks int
 }
 
-// Generate renders the EPUB bytes for one cut.
-func Generate(in Input) ([]byte, error) {
+// TextRange is the unit rune span one text spine file holds. SpineIndex is the
+// file's zero-based position in the package spine: the title page and imprint
+// come before the text files and the colophon after them.
+type TextRange struct {
+	SpineIndex  int
+	StartOffset uint64
+	EndOffset   uint64
+}
+
+// Generate renders the EPUB bytes for one cut and reports the range of the
+// unit's text each text spine file holds.
+func Generate(in Input) ([]byte, []TextRange, error) {
 	if err := validate(in); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	spine, err := buildSpine(in)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return render(in, spine)
+	ranges, err := spineTextRanges(spine, unitTextEnd(in.Unit))
+	if err != nil {
+		return nil, nil, err
+	}
+	data, err := render(in, spine)
+	return data, ranges, err
 }
+
+// unitTextEnd is the unit's text end, the end offset of its last sentence.
+func unitTextEnd(unit ancientgreek.PreparedUnit) uint64 {
+	sentences := unit.Result.Sentences
+	if len(sentences) == 0 {
+		return 0
+	}
+	return sentences[len(sentences)-1].Location.EndOffset
+}
+
+// spineTextRanges maps the text spine files to the contiguous unit ranges they
+// hold. The first file starts at the unit's start; each later file starts at its
+// first token; the last ends at the unit's text end. The front and back matter
+// have no range.
+func spineTextRanges(spine []*spineDocument, unitEnd uint64) ([]TextRange, error) {
+	ranges := make([]TextRange, len(spine))
+	for index, document := range spine {
+		start := document.startOffset
+		if index == 0 {
+			start = 0
+		}
+		end := unitEnd
+		if index+1 < len(spine) {
+			end = spine[index+1].startOffset
+		}
+		if start >= end {
+			return nil, fmt.Errorf("classicalepub: spine file %d holds no text", index+1)
+		}
+		ranges[index] = TextRange{
+			SpineIndex:  frontMatterSpineFiles + index,
+			StartOffset: start,
+			EndOffset:   end,
+		}
+	}
+	return ranges, nil
+}
+
+// frontMatterSpineFiles is how many files precede the text files in the spine:
+// the title page and the imprint.
+const frontMatterSpineFiles = 2
 
 // validate refuses an input that cannot make the edition the contract names.
 func validate(in Input) error {

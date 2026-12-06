@@ -53,10 +53,11 @@ func (s *PostgresStore) ListUnitSentenceTexts(ctx context.Context, owner, analys
 }
 
 // StoreGeneratedLibraryFile makes a generated file the Book's current Library
-// file and joins its Document digest to the content revision's set with the
-// library_file origin, in one transaction. It returns the SHA-256 of the
-// replaced current file, or "" when there was none; the caller owns deleting
-// those bytes once no Library file row references them.
+// file, records the unit range each text spine file holds, and joins its
+// Document digest to the content revision's set with the library_file origin,
+// in one transaction. It returns the SHA-256 of the replaced current file, or
+// "" when there was none; the caller owns deleting those bytes once no Library
+// file row references them.
 func (s *PostgresStore) StoreGeneratedLibraryFile(ctx context.Context, file domain.GeneratedLibraryFile) (superseded string, err error) {
 	if err := validateGeneratedLibraryFile(file); err != nil {
 		return "", err
@@ -71,12 +72,21 @@ func (s *PostgresStore) StoreGeneratedLibraryFile(ctx context.Context, file doma
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("delete current Library file: %w", err)
 	}
-	if err := q.InsertGeneratedCurrentLibraryFile(ctx, sqlcgen.InsertGeneratedCurrentLibraryFileParams{
+	id, err := q.InsertGeneratedCurrentLibraryFile(ctx, sqlcgen.InsertGeneratedCurrentLibraryFileParams{
 		Owner: file.OwnerID, Book: file.BookID, Sha256: file.SHA256,
 		DocumentDigest: file.DocumentDigest, SizeBytes: file.Size,
 		GeneratorVersion: textArg(file.GeneratorVersion), Revision: uuidArg(file.ContentRevisionID),
-	}); err != nil {
+	})
+	if err != nil {
 		return "", fmt.Errorf("insert generated Library file: %w", err)
+	}
+	for _, textRange := range file.TextRanges {
+		if err := q.InsertLibraryFileTextRange(ctx, sqlcgen.InsertLibraryFileTextRangeParams{
+			LibraryFileID: id, SpineIndex: textRange.SpineIndex,
+			StartOffset: textRange.StartOffset, EndOffset: textRange.EndOffset,
+		}); err != nil {
+			return "", fmt.Errorf("insert Library file text range: %w", err)
+		}
 	}
 	if err := recordRevisionDocumentDigest(ctx, q, file.OwnerID, file.ContentRevisionID, file.DocumentDigest, domain.DocumentDigestOriginLibraryFile); err != nil {
 		return "", err
@@ -100,6 +110,16 @@ func validateGeneratedLibraryFile(file domain.GeneratedLibraryFile) error {
 		return errors.New("persistence: generated Library file content revision must be a UUID")
 	case file.GeneratorVersion == "":
 		return errors.New("persistence: generated Library file generator version is required")
+	}
+	previousSpine := -1
+	for _, textRange := range file.TextRanges {
+		switch {
+		case textRange.SpineIndex <= previousSpine:
+			return errors.New("persistence: generated Library file text ranges need unique, ascending spine indexes")
+		case textRange.StartOffset < 0 || textRange.EndOffset <= textRange.StartOffset:
+			return errors.New("persistence: generated Library file text range start and end must be non-negative with start before end")
+		}
+		previousSpine = textRange.SpineIndex
 	}
 	return nil
 }

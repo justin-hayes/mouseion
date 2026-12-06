@@ -142,6 +142,19 @@ type GeneratedLibraryFile struct {
 	ContentRevisionID string
 	// GeneratorVersion is the generator code that made the bytes.
 	GeneratorVersion string
+	// TextRanges is the unit rune span each text spine file holds, keyed by
+	// the file's actual package spine index.
+	TextRanges []LibraryFileTextRange
+}
+
+// LibraryFileTextRange is one text spine file's half-open rune span into the
+// unit text a generated Library file renders. SpineIndex is the file's
+// zero-based position in the package spine; the title page and imprint precede
+// the text files and the colophon follows them.
+type LibraryFileTextRange struct {
+	SpineIndex  int
+	StartOffset int64
+	EndOffset   int64
 }
 
 // ClassicalSourceConversion rewrites one pre-upgrade Book's whole-file source

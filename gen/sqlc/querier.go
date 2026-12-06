@@ -489,8 +489,12 @@ type Querier interface {
 	InsertDocumentLink(ctx context.Context, arg InsertDocumentLinkParams) (int64, error)
 	// Records a generated classical file as the Book's current Library file for the
 	// content revision its analysis was published in. A generated file has no
-	// Calibre library and names the generator version that made its bytes.
-	InsertGeneratedCurrentLibraryFile(ctx context.Context, arg InsertGeneratedCurrentLibraryFileParams) error
+	// Calibre library and names the generator version that made its bytes. The id
+	// keys the text ranges the generator reported for its text spine files.
+	InsertGeneratedCurrentLibraryFile(ctx context.Context, arg InsertGeneratedCurrentLibraryFileParams) (string, error)
+	// Records one text spine file's half-open unit rune span for a generated
+	// Library file. A pushed Library file has no rows here.
+	InsertLibraryFileTextRange(ctx context.Context, arg InsertLibraryFileTextRangeParams) error
 	// Lookups (ADR 0143, spec #2882): the log of dictionary lookups the KOReader
 	// plugin sends, keyed by Document digest. Every query is scoped to the owner.
 	// Stores one Lookup. The same owner, digest, word and looked-up time is a

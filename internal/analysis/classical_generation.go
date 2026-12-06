@@ -277,7 +277,7 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 	if !cutMatchesPublished(unit, published) {
 		return ErrClassicalGenerationTextMismatch
 	}
-	data, err := w.generateBytes(target, unit)
+	data, textRanges, err := w.generateBytes(target, unit)
 	if err != nil {
 		return err
 	}
@@ -294,6 +294,7 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 		Size:              int64(len(data)),
 		ContentRevisionID: current.ContentRevisionID,
 		GeneratorVersion:  classicalepub.GeneratorVersion,
+		TextRanges:        libraryFileTextRanges(textRanges),
 	})
 	if err != nil {
 		return err
@@ -309,14 +310,14 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 }
 
 // generateBytes renders the EPUB from the cut the job verified and the source
-// layer's credit.
-func (w *ClassicalGenerationWorker) generateBytes(target domain.ClassicalPreparationTarget, unit ancientgreek.PreparedUnit) ([]byte, error) {
+// layer's credit, with the unit range each text spine file holds.
+func (w *ClassicalGenerationWorker) generateBytes(target domain.ClassicalPreparationTarget, unit ancientgreek.PreparedUnit) ([]byte, []classicalepub.TextRange, error) {
 	credit, ok := w.Config.Layers.TextCredit(target.SourceLayer)
 	if !ok {
-		return nil, fmt.Errorf("generate classical EPUB: source layer %q declares no imprint credit", target.SourceLayer)
+		return nil, nil, fmt.Errorf("generate classical EPUB: source layer %q declares no imprint credit", target.SourceLayer)
 	}
 	definition := targetDefinition(target)
-	data, err := classicalepub.Generate(classicalepub.Input{
+	data, textRanges, err := classicalepub.Generate(classicalepub.Input{
 		Unit:                  unit,
 		Key:                   target.ReadingUnitKey,
 		Language:              definition.Language,
@@ -331,9 +332,23 @@ func (w *ClassicalGenerationWorker) generateBytes(target domain.ClassicalPrepara
 		ConstituentBooks:      target.ConstituentBooks,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("generate classical EPUB: %w", err)
+		return nil, nil, fmt.Errorf("generate classical EPUB: %w", err)
 	}
-	return data, nil
+	return data, textRanges, nil
+}
+
+// libraryFileTextRanges converts the generator's ranges to the record the store
+// writes with the Library file row.
+func libraryFileTextRanges(ranges []classicalepub.TextRange) []domain.LibraryFileTextRange {
+	stored := make([]domain.LibraryFileTextRange, len(ranges))
+	for index, textRange := range ranges {
+		stored[index] = domain.LibraryFileTextRange{
+			SpineIndex:  textRange.SpineIndex,
+			StartOffset: int64(textRange.StartOffset), //nolint:gosec // a unit's rune offsets are far below int64's maximum.
+			EndOffset:   int64(textRange.EndOffset),   //nolint:gosec // a unit's rune offsets are far below int64's maximum.
+		}
+	}
+	return stored
 }
 
 // cut acquires and cuts through the preparation path.

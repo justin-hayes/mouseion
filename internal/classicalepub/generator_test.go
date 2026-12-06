@@ -100,6 +100,60 @@ func TestGeneratedEPUBBreaksASpineFileInsideAFusedSentence(t *testing.T) {
 	assert.Equal(t, collapsed(sentenceTexts(input)...), collapsed(bodyText(t, container[spine[0]])+" "+bodyText(t, container[spine[1]])))
 }
 
+// TestGeneratedEPUBReportsEachTextSpineFilesRange proves every text spine file
+// declares the unit rune span it holds, keyed by its actual spine index after
+// the front matter. The ranges are contiguous and together cover the unit, and
+// the split is the next Constituent book's first token.
+func TestGeneratedEPUBReportsEachTextSpineFilesRange(t *testing.T) {
+	t.Parallel()
+	input := greekInput(t)
+	data, ranges := generateWithRanges(t, input)
+	container := readContainer(t, data)
+	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
+	spine := spineEntries(t, container, packageDocument)
+	require.Len(t, ranges, 2)
+
+	indexes := textSpineIndexes(spine)
+	require.Equal(t, []int{2, 3}, indexes, "the text files follow the title page and imprint")
+	assert.Equal(t, indexes[0], ranges[0].SpineIndex)
+	assert.Equal(t, indexes[1], ranges[1].SpineIndex)
+	assert.Equal(t, uint64(0), ranges[0].StartOffset)
+	assert.Equal(t, ranges[0].EndOffset, ranges[1].StartOffset, "the ranges are contiguous")
+	assert.Equal(t, inputTextEnd(input), ranges[1].EndOffset, "the last range ends with the unit's text")
+	assert.Equal(t, firstTokenOffsetOfBook(t, input, "2"), ranges[1].StartOffset, "the split is the next book's first token")
+}
+
+// TestGeneratedEPUBRangeSplitsInsideAFusedSentence proves a book boundary that
+// starts mid-sentence splits the range at that book's first token, not at the
+// sentence start.
+func TestGeneratedEPUBRangeSplitsInsideAFusedSentence(t *testing.T) {
+	t.Parallel()
+	input := fusedSentenceInput(t)
+	_, ranges := generateWithRanges(t, input)
+	require.Len(t, ranges, 2)
+	assert.Equal(t, uint64(0), ranges[0].StartOffset)
+	assert.Equal(t, ranges[0].EndOffset, ranges[1].StartOffset, "the ranges are contiguous")
+	assert.Equal(t, firstTokenOffsetOfBook(t, input, "2"), ranges[1].StartOffset, "the split is the next book's first token")
+	assert.Equal(t, inputTextEnd(input), ranges[1].EndOffset)
+}
+
+// TestGeneratedEPUBReportsOneRangeForAWorkWithoutConstituentBooks proves the
+// single text spine file covers the whole unit and the front and back matter
+// carry no range.
+func TestGeneratedEPUBReportsOneRangeForAWorkWithoutConstituentBooks(t *testing.T) {
+	t.Parallel()
+	input := latinInput(t)
+	data, ranges := generateWithRanges(t, input)
+	container := readContainer(t, data)
+	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
+	spine := spineEntries(t, container, packageDocument)
+	require.Len(t, ranges, 1)
+	assert.Equal(t, []int{ranges[0].SpineIndex}, textSpineIndexes(spine))
+	assert.Equal(t, 2, ranges[0].SpineIndex, "the text file follows the title page and imprint")
+	assert.Equal(t, uint64(0), ranges[0].StartOffset)
+	assert.Equal(t, inputTextEnd(input), ranges[0].EndOffset)
+}
+
 // TestGeneratedEPUBLaysOutBooksChaptersAndSections proves the edition layout:
 // a Book h2 and Chapter h3 at a file start, one paragraph per citation section,
 // and an empty margin-number anchor at each section start.
@@ -679,7 +733,7 @@ func TestGeneratedEPUBRefusesAMissingCredit(t *testing.T) {
 			t.Parallel()
 			input := greekInput(t)
 			test.mutate(&input)
-			_, err := Generate(input)
+			_, _, err := Generate(input)
 			require.ErrorContains(t, err, test.want)
 		})
 	}
@@ -903,9 +957,48 @@ func manualSentence(text string, words []string, base int) analyzer.Sentence {
 
 func generate(t *testing.T, input Input) []byte {
 	t.Helper()
-	bytes, err := Generate(input)
-	require.NoError(t, err)
+	bytes, _ := generateWithRanges(t, input)
 	return bytes
+}
+
+func generateWithRanges(t *testing.T, input Input) ([]byte, []TextRange) {
+	t.Helper()
+	bytes, ranges, err := Generate(input)
+	require.NoError(t, err)
+	return bytes, ranges
+}
+
+// textSpineIndexes returns the spine positions of the body text files.
+func textSpineIndexes(spine []string) []int {
+	var indexes []int
+	for index, entry := range spine {
+		if strings.HasPrefix(entry, "OEBPS/text/book-") {
+			indexes = append(indexes, index)
+		}
+	}
+	return indexes
+}
+
+// firstTokenOffsetOfBook returns the absolute unit rune offset of the first
+// printed token whose outermost citation component is book.
+func firstTokenOffsetOfBook(t *testing.T, input Input, book string) uint64 {
+	t.Helper()
+	for sentenceIndex, sentence := range input.Unit.Result.Sentences {
+		for tokenIndex, token := range sentence.Tokens {
+			citation, ok := classical.ParseCitation(input.Unit.TokenCitations[sentenceIndex][tokenIndex])
+			require.True(t, ok, "fixture citation %q is not a citation", input.Unit.TokenCitations[sentenceIndex][tokenIndex])
+			if citation[0].String() == book {
+				return token.Location.StartOffset
+			}
+		}
+	}
+	t.Fatalf("the cut has no token in book %s", book)
+	return 0
+}
+
+// unitTextEnd is the end offset of the unit's text.
+func inputTextEnd(input Input) uint64 {
+	return input.Unit.Result.Sentences[len(input.Unit.Result.Sentences)-1].Location.EndOffset
 }
 
 func readContainer(t *testing.T, data []byte) map[string][]byte {

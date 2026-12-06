@@ -549,6 +549,13 @@ type LibraryFile struct {
 	GeneratorVersion  pgtype.Text
 }
 
+type LibraryFileTextRange struct {
+	LibraryFileID string
+	SpineIndex    int
+	StartOffset   int64
+	EndOffset     int64
+}
+
 type Lookup struct {
 	ID             string
 	OwnerID        string
