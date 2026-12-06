@@ -208,7 +208,7 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 // cut acquires and cuts through the preparation path.
 func (w *ClassicalGenerationWorker) cut(ctx context.Context, target domain.ClassicalPreparationTarget) (ancientgreek.PreparedUnit, error) {
 	if w.source.Store == nil {
-		w.source = ClassicalPreparationWorker{Store: w.Store, Config: w.Config}
+		return ancientgreek.PreparedUnit{}, errors.New("analysis: classical generation cut source is not configured")
 	}
 	parsed, err := w.source.parsedWork(ctx, target)
 	if err != nil {

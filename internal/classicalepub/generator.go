@@ -79,6 +79,16 @@ func validate(in Input) error {
 		return errors.New("classicalepub: interpretation version is required")
 	case len(in.Unit.Result.Sentences) == 0:
 		return errors.New("classicalepub: the cut has no sentences")
+	case len(in.Unit.TokenCitations) != len(in.Unit.Result.Sentences):
+		return fmt.Errorf("classicalepub: the cut has %d sentences and %d citation lists", len(in.Unit.Result.Sentences), len(in.Unit.TokenCitations))
+	}
+	for index, sentence := range in.Unit.Result.Sentences {
+		if len(sentence.Tokens) == 0 {
+			return fmt.Errorf("classicalepub: sentence %d has no tokens", index)
+		}
+		if len(in.Unit.TokenCitations[index]) != len(sentence.Tokens) {
+			return fmt.Errorf("classicalepub: sentence %d has %d tokens and %d citations", index, len(sentence.Tokens), len(in.Unit.TokenCitations[index]))
+		}
 	}
 	return nil
 }
@@ -128,7 +138,7 @@ func appendSentence(documents *[]spineDocument, sentenceIndex int, sentence anal
 		return fmt.Errorf("classicalepub: sentence %d has %d tokens and %d citations", sentenceIndex, len(sentence.Tokens), len(citations))
 	}
 	if len(sentence.Tokens) == 0 {
-		return nil
+		return fmt.Errorf("classicalepub: sentence %d has no tokens", sentenceIndex)
 	}
 	runes := []rune(sentence.Text)
 	paragraphStart := 0

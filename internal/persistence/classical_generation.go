@@ -21,8 +21,6 @@ func (s *PostgresStore) LoadClassicalGenerationTarget(ctx context.Context, owner
 	}
 	return domain.ClassicalGenerationTarget{
 		AnalysisRunID:     row.AnalysisRunID,
-		SourceMaterialID:  row.SourceMaterialID,
-		SnapshotID:        row.SnapshotID,
 		CorpusID:          row.CorpusID,
 		ContentRevisionID: row.ContentRevisionID,
 	}, nil

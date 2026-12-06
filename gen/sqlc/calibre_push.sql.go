@@ -52,8 +52,7 @@ func (q *Queries) DeletePendingLibraryFile(ctx context.Context, arg DeletePendin
 }
 
 const getBookCurrentAnalysisForGeneration = `-- name: GetBookCurrentAnalysisForGeneration :one
-SELECT analysis_run_id::text AS analysis_run_id, source_material_id::text AS source_material_id,
-       snapshot_id::text AS snapshot_id, corpus_id::text AS corpus_id,
+SELECT analysis_run_id::text AS analysis_run_id, corpus_id::text AS corpus_id,
        content_revision_id::text AS content_revision_id
   FROM current_analysis_identity
  WHERE owner_id = $1::uuid AND book_id = $2::uuid
@@ -66,8 +65,6 @@ type GetBookCurrentAnalysisForGenerationParams struct {
 
 type GetBookCurrentAnalysisForGenerationRow struct {
 	AnalysisRunID     string
-	SourceMaterialID  string
-	SnapshotID        string
 	CorpusID          string
 	ContentRevisionID string
 }
@@ -77,13 +74,7 @@ type GetBookCurrentAnalysisForGenerationRow struct {
 func (q *Queries) GetBookCurrentAnalysisForGeneration(ctx context.Context, arg GetBookCurrentAnalysisForGenerationParams) (GetBookCurrentAnalysisForGenerationRow, error) {
 	row := q.db.QueryRow(ctx, getBookCurrentAnalysisForGeneration, arg.Owner, arg.Book)
 	var i GetBookCurrentAnalysisForGenerationRow
-	err := row.Scan(
-		&i.AnalysisRunID,
-		&i.SourceMaterialID,
-		&i.SnapshotID,
-		&i.CorpusID,
-		&i.ContentRevisionID,
-	)
+	err := row.Scan(&i.AnalysisRunID, &i.CorpusID, &i.ContentRevisionID)
 	return i, err
 }
 

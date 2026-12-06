@@ -54,8 +54,7 @@ VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc
 -- name: GetBookCurrentAnalysisForGeneration :one
 -- The Book's current completed analysis and the content revision its classical
 -- Library file is generated into.
-SELECT analysis_run_id::text AS analysis_run_id, source_material_id::text AS source_material_id,
-       snapshot_id::text AS snapshot_id, corpus_id::text AS corpus_id,
+SELECT analysis_run_id::text AS analysis_run_id, corpus_id::text AS corpus_id,
        content_revision_id::text AS content_revision_id
   FROM current_analysis_identity
  WHERE owner_id = sqlc.arg('owner')::uuid AND book_id = sqlc.arg('book')::uuid;

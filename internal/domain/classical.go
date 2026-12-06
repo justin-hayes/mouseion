@@ -122,8 +122,6 @@ type ClassicalPreparedDefinition struct {
 // Book and the content revision a generated Library file belongs to.
 type ClassicalGenerationTarget struct {
 	AnalysisRunID     string
-	SourceMaterialID  string
-	SnapshotID        string
 	CorpusID          string
 	ContentRevisionID string
 }

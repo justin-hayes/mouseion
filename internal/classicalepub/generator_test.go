@@ -76,6 +76,35 @@ func TestGeneratedEPUBBreaksASpineFileInsideAFusedSentence(t *testing.T) {
 	assert.Equal(t, collapsed(sentenceTexts(input)...), collapsed(bodyText(t, container[spine[0]])+" "+bodyText(t, container[spine[1]])))
 }
 
+// TestGeneratedEPUBBreaksALatinBookBoundaryInsideASentence proves the Caesar
+// IV→V shape: Latin tokens crossing a book boundary start the next spine file
+// mid-sentence.
+func TestGeneratedEPUBBreaksALatinBookBoundaryInsideASentence(t *testing.T) {
+	t.Parallel()
+	text := "Gallia est omnis diuisa."
+	unit := ancientgreek.PreparedUnit{
+		UnitKey: "caes-gal",
+		Result: analyzer.Result{
+			Language:  classical.LanguageLatin,
+			Sentences: []analyzer.Sentence{manualSentence(text, []string{"Gallia", "est", "omnis", "diuisa", "."}, 0)},
+		},
+		TokenCitations: [][]string{{"4.1.1", "4.1.1", "5.1.1", "5.1.1", "5.1.1"}},
+	}
+	input := Input{
+		Unit: unit, Key: "caes-gal", Language: classical.LanguageLatin,
+		WorkTitle: "The Gallic War", WorkAuthor: "Caesar",
+		SourceFileSHA256: strings.Repeat("a", 64), InterpretationVersion: "ola/1",
+		ConstituentBooks: 2,
+	}
+	container := readContainer(t, generate(t, input))
+	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
+	spine := spineEntries(t, container, packageDocument)
+	require.Len(t, spine, 2)
+	assert.Equal(t, "Gallia est", strings.TrimSpace(bodyText(t, container[spine[0]])))
+	assert.Equal(t, "omnis diuisa.", strings.TrimSpace(bodyText(t, container[spine[1]])))
+	assert.Equal(t, collapsed(sentenceTexts(input)...), collapsed(bodyText(t, container[spine[0]])+" "+bodyText(t, container[spine[1]])))
+}
+
 // TestGeneratedEPUBReadsLatinMetadata proves the OPF carries the bare Latin tag
 // and the Work's identifier without a revision.
 func TestGeneratedEPUBReadsLatinMetadata(t *testing.T) {
@@ -93,9 +122,9 @@ func TestGeneratedEPUBReadsLatinMetadata(t *testing.T) {
 	assert.Equal(t, collapsed(sentenceTexts(input)...), collapsed(bodyText(t, container[spine[0]])))
 }
 
-// TestGeneratedEPUBIsDeterministic proves two runs give identical bytes and
-// that the generator reads no Definition revision or Book identity, which are
-// not inputs.
+// TestGeneratedEPUBIsDeterministic proves two runs give identical bytes. The
+// Definition revision and Book identity cannot change the bytes because Input
+// carries neither: they are structural non-inputs, not test cases.
 func TestGeneratedEPUBIsDeterministic(t *testing.T) {
 	t.Parallel()
 	input := greekInput(t)
