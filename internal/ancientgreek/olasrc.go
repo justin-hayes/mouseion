@@ -6,8 +6,10 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -248,9 +250,6 @@ type sourceDialect struct {
 	// the previous and next printed token. The spacing context carries the facts
 	// the one pass over the whole Reading unit gathered.
 	spaceBetween func(previous, next sourceToken, spacing unitSpacing) bool
-	// joins is the Latin enclitic data of #3393. No decision reads it at the
-	// current interpretation version.
-	joins latinJoinRules
 }
 
 var (
@@ -271,14 +270,11 @@ var (
 			return mapFeaturesWith(postag, latinFeatureMappings)
 		},
 		spaceBetween: latinSpaceBetween,
-		joins:        latinJoins,
 	}
 )
 
 // latinJoinRules is the reviewable Latin enclitic data of #3393: the surfaces
-// that join the previous token, and the previous surfaces they may join. The
-// enclitic ticket wires these lists into the spacing decision and decides
-// whether matching is case-sensitive.
+// that join the previous token, and the previous surfaces they may join.
 type latinJoinRules struct {
 	// afterAnyWord lists the enclitics that join the previous token unless it
 	// is punctuation.
@@ -289,7 +285,6 @@ type latinJoinRules struct {
 }
 
 // latinJoins is the Latin dialect's enclitic data, restating the spec's lists.
-// It is not a decision used today.
 var latinJoins = latinJoinRules{
 	afterAnyWord: []string{"que", "ve", "ue"},
 	afterPrevious: map[string][]string{
@@ -298,11 +293,32 @@ var latinJoins = latinJoinRules{
 	},
 }
 
-// latinSpaceBetween keeps the Latin punctuation rule: no space before the marks
-// the OLA source writes attached to the preceding word, no space inside a
-// bracket or curly quote, and no space inside a paired straight quotation.
+// joinsPrevious reports whether the enclitic next is written joined to the
+// printed token before it. Matching is case-sensitive on both surfaces, so the
+// only possible failure is a missed join. In the pinned OLA corpus every
+// capitalised Que, Ne or Cum opens a sentence or follows punctuation, where a
+// join would be wrong, and capitalised hosts (An ne) are knowingly left spaced.
+// The host must end in a letter, so punctuation never hosts a join.
+func (r latinJoinRules) joinsPrevious(previous, next sourceToken) bool {
+	last, _ := utf8.DecodeLastRuneInString(previous.surface)
+	if !unicode.IsLetter(last) {
+		return false
+	}
+	if slices.Contains(r.afterAnyWord, next.surface) {
+		return true
+	}
+	return slices.Contains(r.afterPrevious[next.surface], previous.surface)
+}
+
+// latinSpaceBetween keeps the Latin rules: an enclitic joins its host, there is
+// no space before the marks the OLA source writes attached to the preceding
+// word, no space inside a bracket or curly quote, and no space inside a paired
+// straight quotation.
 func latinSpaceBetween(previous, next sourceToken, spacing unitSpacing) bool {
 	if closesUp(previous, next) {
+		return false
+	}
+	if latinJoins.joinsPrevious(previous, next) {
 		return false
 	}
 	if pairedStraightQuote(previous, next, spacing) {
