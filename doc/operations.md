@@ -158,6 +158,10 @@ covered language until the provider payload assessment and the language review
 report are recorded (ADR 0114). Italian (`it`) is recorded by the
 [passing review](reviews/idiom-review-v3-gate2-2026-11-08.md); run it with
 `MOUSEION_LLM_IDIOM_REASONING_EFFORT=medium`, the setting that review used.
+German (`de`) stays off until a German `idiom-review-v4` run passes and its
+idiom-card provider assessment is recorded (ADR 0158). The German run uses the
+same command with `-language de`, and its report pins the German matcher
+version.
 
 The review command draws its 30-card sample from one analyzed Book's stored
 Idiom candidate counts:

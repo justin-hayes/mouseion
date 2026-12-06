@@ -249,13 +249,16 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 			return err
 		}
 	}
+	// The report pins the requested language's matching rules: a German run
+	// records the German matcher version the review approves.
+	parameters := idiom.ParametersForLanguage(options.Language)
 	report := reviewIdiom(ctx, idiomReviewOptions{
 		Now:                    options.Now,
 		Cases:                  cases,
 		Client:                 environment.Client,
 		Provider:               environment.Provider,
-		MatcherVersion:         idiom.MatcherVersion,
-		GapBound:               idiom.DefaultGapBound,
+		MatcherVersion:         parameters.Version,
+		GapBound:               parameters.GapBound,
 		DictionaryIndexVersion: index.Version(),
 		IdiomIndexVersion:      persistence.IdiomIndexVersion(index.Version(), digest),
 		Sample:                 sample,
