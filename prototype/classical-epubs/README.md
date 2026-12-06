@@ -37,3 +37,11 @@ gaps. Shots `anabasis-*-01.png`:
   the embedded `xml:lang="grc"` on `<html>` wins.
 - `anabasis-nolang-patch`: same patch, body XHTML without `xml:lang` (OPF `dc:language` stays `grc`). Hyphenated;
   epubcheck clean.
+
+## Livy scale task (#3384)
+
+- `cmd/classicalepub-prototype/livypin`: pins Livy's two OLA members by Range and prints a scratch Definition
+  (`livy/livy-definition.json`); `-def` adds it to the generator. Livy is not in the catalog.
+- Books now split mid-sentence when OLA segmentation runs across a Constituent book boundary (6 times in Livy,
+  once in Caesar IV→V; before this fix those books were silently merged into the previous file).
+- `livy/`: Livy, the Republic and the fixed Caesar. `tools/timing.{lua,sh}`: crengine timing probe (cold, warm).

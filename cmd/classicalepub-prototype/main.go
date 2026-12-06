@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"html"
@@ -36,9 +37,17 @@ func main() {
 	cache := flag.String("cache", "", "source cache directory")
 	numbers := flag.Bool("numbers", true, "visible citation numbers")
 	suffix := flag.String("suffix", "", "file name suffix")
+	extra := flag.String("def", "", "scratch Definition JSON (one object) added to the manifest")
 	flag.Parse()
 	defs, err := classical.ParseDefinitions(classical.ManifestJSONL)
 	check(err)
+	if *extra != "" {
+		raw, err := os.ReadFile(*extra)
+		check(err)
+		var d classical.Definition
+		check(json.Unmarshal(raw, &d))
+		defs = append(defs, d)
+	}
 	layers, err := classical.ParseLayers(classical.LayersJSON)
 	check(err)
 	for _, key := range flag.Args() {
@@ -64,6 +73,17 @@ func main() {
 		}
 		sentences, err := parsed.PrototypeCut(rud)
 		check(err)
+		if os.Getenv("CROSS") != "" {
+			for si, s := range sentences {
+				first := strings.Split(s.Tokens[0].Citation, ".")[0]
+				for ti, t := range s.Tokens {
+					if b := strings.Split(t.Citation, ".")[0]; b != first {
+						log.Printf("cross: sentence %d of %d, %s -> %s at token %d of %d", si, len(sentences), s.Tokens[0].Citation, t.Citation, ti, len(s.Tokens))
+						break
+					}
+				}
+			}
+		}
 		data := build(def, layer, sentences, *numbers)
 		name := filepath.Join(*out, def.Key+*suffix+".epub")
 		check(os.WriteFile(name, data, 0o644))
@@ -152,14 +172,21 @@ type navItem struct {
 	children    []navItem
 }
 
-var romans = []string{"", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"}
-
 func roman(n string) string {
 	i, err := strconv.Atoi(n)
-	if err == nil && i > 0 && i < len(romans) {
-		return romans[i]
+	if err != nil || i <= 0 || i >= 4000 {
+		return n
 	}
-	return n
+	vals := []int{1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1}
+	syms := []string{"M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"}
+	var b strings.Builder
+	for k, v := range vals {
+		for i >= v {
+			b.WriteString(syms[k])
+			i -= v
+		}
+	}
+	return b.String()
 }
 
 type layout struct {
@@ -209,6 +236,13 @@ func (l *layout) sentence(s ancientgreek.ProtoSentence, multiBook bool) {
 		if changed >= 0 {
 			if i == 0 {
 				l.boundary(comps, changed, multiBook, s.SpeakerLabel)
+			} else if multiBook && changed == 0 {
+				// A Constituent book starts mid-sentence (OLA segmentation
+				// ran across it): split the file inside the sentence.
+				l.cur.write(esc(string(text[pos:tok.Start])))
+				pos = tok.Start
+				l.cur.closePara()
+				l.boundary(comps, changed, multiBook, false)
 			} else {
 				l.cur.write(esc(string(text[pos:tok.Start])))
 				pos = tok.Start
