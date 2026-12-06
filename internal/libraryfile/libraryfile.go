@@ -111,30 +111,12 @@ func (d Dir) RemoveUnreferenced(ctx context.Context, sha256 string, referenced f
 	return nil
 }
 
-// Keep copies the file at source to its place under its SHA-256. It writes a
-// temporary name beside the destination and renames it into place, so a reader
-// never sees a partial file; a file already there is left as it is, because the
-// name is its content.
+// Keep copies the file at source to its place under its SHA-256. A file
+// already there is left as it is, because the name is its content.
 func (d Dir) Keep(source, sha256 string) error {
-	dest, err := d.Path(sha256)
-	if err != nil {
-		return err
-	}
-	if _, statErr := os.Stat(dest); statErr == nil {
-		return nil
-	}
-	shard := filepath.Dir(dest)
-	if err := os.MkdirAll(shard, 0o750); err != nil {
-		return fmt.Errorf("libraryfile: create shard: %w", err)
-	}
-	tmp, err := copyToTemp(source, shard)
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, dest); err != nil {
-		return errors.Join(fmt.Errorf("libraryfile: place file: %w", err), os.Remove(tmp))
-	}
-	return nil
+	return d.place(sha256, func(shard string) (string, error) {
+		return copyToTemp(source, shard)
+	})
 }
 
 // KeepBytes writes data to the file's place under its SHA-256. It is the
@@ -142,6 +124,15 @@ func (d Dir) Keep(source, sha256 string) error {
 // no source file to copy. A file already there is left as it is, because the
 // name is its content.
 func (d Dir) KeepBytes(data []byte, sha256 string) error {
+	return d.place(sha256, func(shard string) (string, error) {
+		return writeTempBytes(data, shard)
+	})
+}
+
+// place writes one file atomically under its SHA-256. writeTemp writes the new
+// bytes to a temporary name inside the shard; place renames it into position,
+// so a reader never sees a partial file.
+func (d Dir) place(sha256 string, writeTemp func(shard string) (string, error)) error {
 	dest, err := d.Path(sha256)
 	if err != nil {
 		return err
@@ -153,7 +144,7 @@ func (d Dir) KeepBytes(data []byte, sha256 string) error {
 	if err := os.MkdirAll(shard, 0o750); err != nil {
 		return fmt.Errorf("libraryfile: create shard: %w", err)
 	}
-	tmp, err := writeTempBytes(data, shard)
+	tmp, err := writeTemp(shard)
 	if err != nil {
 		return err
 	}
