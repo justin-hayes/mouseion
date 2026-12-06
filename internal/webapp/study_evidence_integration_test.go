@@ -259,12 +259,17 @@ UPDATE study_material SET target_word='Winde'
 
 // TestStudyEvidencePageCountsWordsWaitingForAReadSentence holds the line the
 // page shows: a new word whose only passing sentences lie outside Read text is
-// counted, hidden once it is in study (spec #3349).
+// counted, hidden once it is in study (spec #3349). A waiting word below the
+// Study frequency floor is not counted, since Study would not offer it
+// (ADR 0160).
 func TestStudyEvidencePageCountsWordsWaitingForAReadSentence(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	book := s.seedBook("evidence-waiting", testutil.CorpusWord{Lemma: "wartet", UPOS: "NOUN", Occurrences: 1})
-	// The Book has no Read text, so the word's only sentence lies outside it.
+	book := s.seedBook("evidence-waiting",
+		testutil.CorpusWord{Lemma: "wartet", UPOS: "NOUN", Occurrences: 1},
+		// Absent from the German frequency table, so it is below the floor.
+		testutil.CorpusWord{Lemma: "zzyzx", UPOS: "NOUN", Occurrences: 1})
+	// The Book has no Read text, so the words' only sentences lie outside it.
 	s.clearBookReadText(t, book)
 
 	readText, err := s.store.StudyReadText(s.ctx, s.owner.ID, "de")
@@ -272,14 +277,20 @@ func TestStudyEvidencePageCountsWordsWaitingForAReadSentence(t *testing.T) {
 	analyses, err := s.store.StudyCurrentAnalyses(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
 	evidence := domain.StudyReadingEvidenceFingerprint(readText, analyses)
-	materialID, created, err := s.store.ReserveStudyMaterial(s.ctx, s.owner.ID, domain.WordItem("de", "wartet", "NOUN", ""))
-	require.NoError(t, err)
-	require.True(t, created)
-	require.NoError(t, s.store.SetStudyMaterialReadingEvidence(s.ctx, s.owner.ID, materialID, evidence))
+	reserve := func(lemma string) string {
+		id, created, err := s.store.ReserveStudyMaterial(s.ctx, s.owner.ID, domain.WordItem("de", lemma, "NOUN", ""))
+		require.NoError(t, err)
+		require.True(t, created)
+		require.NoError(t, s.store.SetStudyMaterialReadingEvidence(s.ctx, s.owner.ID, id, evidence))
+		return id
+	}
+	materialID := reserve("wartet")
+	reserve("zzyzx")
 
 	page := getAs(t, s.h, "/de/study/evidence", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
-	assert.Contains(t, page.Body.String(), "1 new word is waiting for a sentence you've read.")
+	assert.Contains(t, page.Body.String(), "1 new word is waiting for a sentence you've read.",
+		"the common word counts and the word below the floor does not")
 
 	// The word's progress takes it out of the count.
 	_, err = s.store.Pool().Exec(s.ctx, `

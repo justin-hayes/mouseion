@@ -608,6 +608,13 @@ always agrees with the learner's Devices and analyses. It is not a Study report:
 that is a learner's Wrong-word or Unsuitable-context report (see
 [Study reports](#study-reports)).
 
+Above the tables it says how many new words are waiting for a sentence the
+learner has read: words whose only passing sentences lie outside Read text and
+that Study would still prepare. A word below the [Study frequency
+floor](#where-new-words-come-from) is not counted, because Study would not offer
+it; neither is a word already in study, a Discarded word, a word held by an open
+report, or an Idiom.
+
 Its first table, **Lookups per 100 Encounters**, has one row per state of the
 word at the moment the learner met it:
 
