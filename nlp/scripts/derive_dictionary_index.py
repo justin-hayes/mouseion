@@ -1046,6 +1046,27 @@ def german_entry_has_content_word(
     )
 
 
+def idiom_entry_candidate(
+    item: dict,
+    german_function_words: GermanFunctionWords,
+    german_verb_lemmas: frozenset[str],
+) -> tuple[str, str, list[str]] | None:
+    """Return the language, headword and words of an item that is an Idiom."""
+    key = indexed_key(item)
+    if key is None:
+        return None
+    language = key[0]
+    word = item.get("word")
+    if not isinstance(word, str) or not word.strip():
+        return None
+    words = idiom_headword_words(word)
+    if not IDIOM_MIN_WORDS <= len(german_matching_words(language, words)) <= IDIOM_MAX_WORDS:
+        return None
+    if german_idiom_filters_drop(language, words, german_function_words, german_verb_lemmas):
+        return None
+    return language, " ".join(words), words
+
+
 def collect_idiom_entries(
     input_path: Path,
     provider_version: str,
@@ -1066,19 +1087,10 @@ def collect_idiom_entries(
     accumulator = IdiomAccumulator()
     excluded = reviewed.exclude if reviewed is not None else {}
     for item in parsed_items(input_path):
-        key = indexed_key(item)
-        if key is None:
+        candidate = idiom_entry_candidate(item, german_function_words, german_verb_lemmas)
+        if candidate is None:
             continue
-        language = key[0]
-        word = item.get("word")
-        if not isinstance(word, str) or not word.strip():
-            continue
-        words = idiom_headword_words(word)
-        if not IDIOM_MIN_WORDS <= len(german_matching_words(language, words)) <= IDIOM_MAX_WORDS:
-            continue
-        if german_idiom_filters_drop(language, words, german_function_words, german_verb_lemmas):
-            continue
-        headword = " ".join(words)
+        language, headword, words = candidate
         if headword in excluded.get(language, frozenset()):
             continue
         grouped: dict[str, list[dict]] = {}
