@@ -676,11 +676,7 @@ templ StudyReportsPage(user domain.User, csrf string, view studyReportsView) {
 					<li class="study-report-entry" id={ "study-report-" + report.ID }>
 						<h2 lang={ view.Language }>{ report.Word }</h2>
 						<p class="study-card__sentence" lang={ view.Language }>
-							{ report.Before }
-							if report.Marked {
-								<mark class="study-card__target">{ report.Target }</mark>
-							}
-							{ report.After }
+							@sourceTextLinesView(sourceTextLines(reportSourceSegments(report)...), "study-card__source-line", studyCardSourceTarget)
 						</p>
 						<dl>
 							<dt>Book</dt>

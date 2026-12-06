@@ -175,14 +175,7 @@ func newCardFace(language string, progress domain.StudyProgress, sentence, targe
 // cardSourceSegments is a card's sentence split around its target for the
 // shared source-line view. An unmarked card is its whole sentence.
 func cardSourceSegments(face cardFace) []sourceTextSegment {
-	if !face.Marked {
-		return []sourceTextSegment{{Text: face.Before}}
-	}
-	return []sourceTextSegment{
-		{Text: face.Before},
-		{Text: face.Target, Target: true},
-		{Text: face.After},
-	}
+	return sourceSentenceSegments(face.Before, face.Target, face.After, face.Marked)
 }
 
 // fluencyCardView is one Fluency card: another sentence for a mature word.
