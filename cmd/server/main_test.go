@@ -324,12 +324,16 @@ func TestAttachEPUBAcquisitionAnalysisSuppliesTheSubmission(t *testing.T) {
 
 func TestRegisterStudyWorkerRegistersTheJobKind(t *testing.T) {
 	workers := river.NewWorkers()
-	registerStudyWorker(workers, nil, enrichment.DisabledTranslationProvider{}, nil, nil, nil)
+	registered := registerStudyWorker(workers, nil, enrichment.DisabledTranslationProvider{}, nil, nil, nil)
 
 	require.Error(t, river.AddWorkerSafely(workers, &study.MaterialWorker{}), "worker kind must already be registered")
 	require.Error(t, river.AddWorkerSafely(workers, &study.FluencyWorker{}), "worker kind must already be registered")
 	require.Error(t, river.AddWorkerSafely(workers, &study.PlanWorker{}), "worker kind must already be registered")
 	require.Error(t, river.AddWorkerSafely(workers, &study.DayRolloverWorker{}), "worker kind must already be registered")
+	require.Error(t, river.AddWorkerSafely(workers, &study.ReviewContextSeedWorker{}), "worker kind must already be registered")
+	assert.NotNil(t, registered.plan)
+	assert.NotNil(t, registered.rollover)
+	assert.NotNil(t, registered.fluency, "the seed pass's queue is attached to the Fluency worker later")
 }
 
 func TestStudyDictionaryPinIsEmptyWithoutAnIndexOrADictionary(t *testing.T) {

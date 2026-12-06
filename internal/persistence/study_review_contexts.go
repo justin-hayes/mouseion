@@ -267,9 +267,10 @@ func (s *PostgresStore) RelocateStudyReviewContext(ctx context.Context, owner, c
 	return nil
 }
 
-// NextStudyReviewContext returns the oldest usable Review context of a word:
+// NextStudyReviewContext returns the next usable Review context of a word:
 // ready (agreeing, unused, not stale, not retired) and in Read text now
-// (ADR 0157 §5, spec #3349). ok is false when the word has none.
+// (ADR 0157 §5, spec #3349), in rank order (domain.NextReadyReviewContext). ok
+// is false when the word has none.
 func (s *PostgresStore) NextStudyReviewContext(ctx context.Context, owner, progressID, language string) (domain.ReviewContext, bool, error) {
 	contexts, err := s.ListStudyReviewContexts(ctx, owner, "", progressID)
 	if err != nil {
@@ -279,12 +280,8 @@ func (s *PostgresStore) NextStudyReviewContext(ctx context.Context, owner, progr
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
-	for _, item := range contexts {
-		if item.Ready() && domain.InStudyReadText(read, item.BookID, item.BookStartOffset) {
-			return item, true, nil
-		}
-	}
-	return domain.ReviewContext{}, false, nil
+	next, ok := domain.NextReadyReviewContext(contexts, read)
+	return next, ok, nil
 }
 
 // RecordStudyReviewContextExhausted records that a scan of the word, begun at

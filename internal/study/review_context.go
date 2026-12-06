@@ -403,17 +403,8 @@ func (w *ReviewContextWorker) seed(ctx context.Context, owner string, word domai
 	if err != nil {
 		return false, err
 	}
-	byKey := make(map[string]domain.FluencyContext, len(seeds))
-	candidates := make([]domain.ReviewContextCandidate, 0, len(seeds))
-	for _, item := range seeds {
-		key := fmt.Sprintf("%s/%d/%d", item.AnalysisRunID, item.SentenceOrdinal, item.TokenOrdinal)
-		byKey[key] = item
-		candidates = append(candidates, domain.ReviewContextCandidate{Key: key, Form: item.Form})
-	}
-	ranked := domain.RankReviewContextCandidates(introduced, candidates, met, shown, upcoming)
-	for _, candidate := range ranked {
-		item := byKey[candidate.Key]
-		stored, err := w.recordSeed(ctx, owner, word, item, domain.ReviewContextRankingStep(introduced, item.Form, met, shown, upcoming))
+	for _, ranked := range rankSeeds(introduced, seeds, met, shown, upcoming) {
+		stored, err := w.recordSeed(ctx, owner, word, ranked.item, ranked.step)
 		if err != nil {
 			return false, err
 		}
@@ -422,6 +413,33 @@ func (w *ReviewContextWorker) seed(ctx context.Context, owner string, word domai
 		}
 	}
 	return false, nil
+}
+
+// rankedSeed is an eligible Fluency context with the ranking step its copy
+// keeps.
+type rankedSeed struct {
+	item domain.FluencyContext
+	step int
+}
+
+// rankSeeds orders a word's eligible Fluency contexts with the same four steps
+// and within-step order as Corpus candidates (ADR 0157 §4 and §8). A seed
+// carries no per-occurrence Encounter time, so within step 1 the form's latest
+// Encounter and the shared tie-breaks decide.
+func rankSeeds(introduced domain.FluencyForm, seeds []domain.FluencyContext, met, shown domain.ReviewContextFormTimes, upcoming domain.ReviewContextUpcomingForms) []rankedSeed {
+	byKey := make(map[string]domain.FluencyContext, len(seeds))
+	candidates := make([]domain.ReviewContextCandidate, 0, len(seeds))
+	for _, item := range seeds {
+		key := fmt.Sprintf("%s/%d/%d", item.AnalysisRunID, item.SentenceOrdinal, item.TokenOrdinal)
+		byKey[key] = item
+		candidates = append(candidates, domain.ReviewContextCandidate{Key: key, Form: item.Form})
+	}
+	ranked := make([]rankedSeed, 0, len(seeds))
+	for _, candidate := range domain.RankReviewContextCandidates(introduced, candidates, met, shown, upcoming) {
+		item := byKey[candidate.Key]
+		ranked = append(ranked, rankedSeed{item: item, step: domain.ReviewContextRankingStep(introduced, item.Form, met, shown, upcoming)})
+	}
+	return ranked
 }
 
 // seedMeaningCurrent reports whether a Fluency context was judged against the

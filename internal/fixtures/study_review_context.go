@@ -126,9 +126,10 @@ func (s *Store) reviewContextMeaningStaleLocked(owner string, item domain.Review
 	return !changedAt.IsZero() && item.CreatedAt.Before(changedAt)
 }
 
-// NextStudyReviewContext returns the oldest usable Review context of a word:
+// NextStudyReviewContext returns the next usable Review context of a word:
 // ready (agreeing, unused, not stale, not retired) and in Read text now
-// (ADR 0157 §5, spec #3349). ok is false when the word has none.
+// (ADR 0157 §5, spec #3349), in rank order (domain.NextReadyReviewContext). ok
+// is false when the word has none.
 func (s *Store) NextStudyReviewContext(ctx context.Context, owner, progressID, language string) (domain.ReviewContext, bool, error) {
 	contexts, err := s.ListStudyReviewContexts(ctx, owner, "", progressID)
 	if err != nil {
@@ -138,12 +139,8 @@ func (s *Store) NextStudyReviewContext(ctx context.Context, owner, progressID, l
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
-	for _, item := range contexts {
-		if item.Ready() && domain.InStudyReadText(read, item.BookID, item.BookStartOffset) {
-			return item, true, nil
-		}
-	}
-	return domain.ReviewContext{}, false, nil
+	next, ok := domain.NextReadyReviewContext(contexts, read)
+	return next, ok, nil
 }
 
 // RecordStudyReviewContext stores one assessed occurrence of a word.
@@ -165,8 +162,7 @@ func (s *Store) RecordStudyReviewContext(_ context.Context, owner string, record
 		return errNotFound
 	}
 	for _, item := range s.studyReviewContexts {
-		if item.OwnerID == owner && item.ProgressID == record.ProgressID &&
-			item.AnalysisRunID == record.AnalysisRunID && item.SentenceOrdinal == record.SentenceOrdinal && item.TokenOrdinal == record.TokenOrdinal {
+		if item.OwnerID == owner && reviewContextConflicts(item, record) {
 			return domain.ErrReviewContextNotStored
 		}
 	}
@@ -181,6 +177,17 @@ func (s *Store) RecordStudyReviewContext(_ context.Context, owner string, record
 		Cited: record.Cited.Clone(), CreatedAt: time.Now().UTC(),
 	})
 	return nil
+}
+
+// reviewContextConflicts reports whether a stored context of the learner keeps
+// the record from being stored: the word's occurrence is assessed once, and one
+// Fluency context seeds at most one Review context.
+func reviewContextConflicts(item domain.ReviewContext, record domain.ReviewContextRecord) bool {
+	if item.ProgressID == record.ProgressID &&
+		item.AnalysisRunID == record.AnalysisRunID && item.SentenceOrdinal == record.SentenceOrdinal && item.TokenOrdinal == record.TokenOrdinal {
+		return true
+	}
+	return record.SeededFromFluencyContextID != "" && item.SeededFromFluencyContextID == record.SeededFromFluencyContextID
 }
 
 // usedReviewContextsLocked names the contexts a graded review has shown. The

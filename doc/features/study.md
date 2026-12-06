@@ -183,8 +183,13 @@ them. The hour is a pilot constant, not a learner setting.
   Fluency uses; a disagreement is kept with its reason as evidence and never
   shown. Review contexts are prepared one ahead, shortly before the review is
   due, in every Study status, and an agreeing Fluency context seeds one without
-  a provider call. A word whose Corpus is exhausted is not scanned again until
-  the Corpus changes or the word lapses and re-matures.
+  a provider call. Before Fluency's tables are dropped, a seed pass copies every
+  agreeing Fluency context that could seed one and whose sentence is in Read
+  text, each with the step it ranks at; it runs at server start and after
+  Fluency stores a context, and copies each Fluency context at most once. A
+  word's ready contexts are used in rank order: the lowest step first, then the
+  oldest, then a fixed occurrence order. A word whose Corpus is exhausted is not
+  scanned again until the Corpus changes or the word lapses and re-matures.
 - **After the answer.** A Review context card shows that context's Gloss,
   translation and citation headword. Beside "Met N× in your reading · last
   <age>" it says "From *Title*", the source Book's title carrying its language,

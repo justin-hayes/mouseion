@@ -556,7 +556,9 @@ type Querier interface {
 	// word's limit, and an occurrence already assessed, return no row.
 	InsertStudyFluencyContext(ctx context.Context, arg InsertStudyFluencyContextParams) (string, error)
 	// Stores one assessed occurrence of a word. An occurrence already assessed for
-	// the word returns no row.
+	// the word, or a Fluency context that already seeded one, returns no row: the
+	// conflict names no index, so a seed pass running beside one-ahead preparation
+	// stores nothing twice.
 	InsertStudyReviewContext(ctx context.Context, arg InsertStudyReviewContextParams) (string, error)
 	// Introduces a word from its ready, current Study material: the word enters
 	// study new and due now, with the material's Gloss, citations and dictionary

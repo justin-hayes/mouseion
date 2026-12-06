@@ -132,7 +132,9 @@ DELETE FROM study_review_context c
 
 -- name: InsertStudyReviewContext :one
 -- Stores one assessed occurrence of a word. An occurrence already assessed for
--- the word returns no row.
+-- the word, or a Fluency context that already seeded one, returns no row: the
+-- conflict names no index, so a seed pass running beside one-ahead preparation
+-- stores nothing twice.
 INSERT INTO study_review_context (owner_id, progress_id, agreement, reason,
                                   book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
                                   sentence, target_word, gloss, sentence_translation, sentence_translation_targets,
@@ -148,5 +150,5 @@ SELECT p.owner_id, p.id, sqlc.arg('agreement'), sqlc.arg('reason'),
        sqlc.narg('seeded_from_fluency_context_id')::uuid
   FROM study_progress p
  WHERE p.owner_id = sqlc.arg('owner') AND p.id = sqlc.arg('progress')
-ON CONFLICT (owner_id, progress_id, analysis_run_id, sentence_ordinal, token_ordinal) DO NOTHING
+ON CONFLICT DO NOTHING
 RETURNING id::text AS id;
