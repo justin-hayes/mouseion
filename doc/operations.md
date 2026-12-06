@@ -353,7 +353,12 @@ German demonym entries, and entries whose only sense is Wiktionary's literal-use
 marker. A German entry whose every word is a function word (determiner, pronoun,
 preposition, conjunction, particle, or *sein*, *haben* or *werden*) is not an
 idiom and is dropped; the reviewed list is `nlp/german_function_words.json`, and
-the index records the list's version in its metadata. It also loads Mouseion's
+the index records the list's version in its metadata. German Idiom placeholders
+(*jemanden*, *jemandem*, *jemand*, *jemandes*, *etwas*, *sich*, *einen*,
+*einem*) are kept in the headword for display but do not count toward the
+two-to-four-word limit or matching, and a German verb entry needs at least one
+content word besides its verb, so *zu etwas kommen* is not an idiom. The rule is
+German-only. It also loads Mouseion's
 reviewed idiom list from `nlp/reviewed_idioms.json`. The reviewed list records
 its own source and version, and its per-language `exclude` list drops matching
 Wiktionary entries by headword; the German list excludes *ich bin Jude* and

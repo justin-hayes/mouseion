@@ -81,9 +81,11 @@ func inGamba() idiom.Entry {
 	}
 }
 
-// armPlaceholder is the German entry as the index actually stores it: five
-// words, including the placeholder "jemanden", so the matcher never indexes a
-// candidate (ADR 0158, out of scope here).
+// armPlaceholder is the German entry as the index stores it: all five words,
+// including the placeholder "jemanden", which matching leaves out. Its PHRASE
+// part of speech keeps ordered matching, so the frozen v3 case's verb-second
+// sentence still yields no candidate; German verb matching is v4's (ADR 0158,
+// out of scope for v3).
 func armPlaceholder() idiom.Entry {
 	return idiom.Entry{
 		Language: "de", Headword: "jemanden auf den Arm nehmen", UPOS: "PHRASE",

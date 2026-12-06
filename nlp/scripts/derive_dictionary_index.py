@@ -65,6 +65,12 @@ DEFAULT_REVIEWED_IDIOM_VERSION = "reviewed-idioms/1"
 # in the index metadata; only German is filtered.
 GERMAN_LANGUAGE = "de"
 DEFAULT_GERMAN_FUNCTION_WORD_VERSION = "german-function-words/1"
+# ADR 0158 §3: a German headword word that stands for whatever fills its place
+# in a sentence. The sentence may fill it with any word or leave it out, so the
+# entry keeps it for display but matching and the 2-4 word limit ignore it.
+GERMAN_IDIOM_PLACEHOLDERS = frozenset(
+    {"jemand", "jemandem", "jemanden", "jemandes", "etwas", "sich", "einen", "einem"}
+)
 # Wiktionary's part of speech for proper nouns. Such entries are never idioms.
 WIKTIONARY_NAME_POS = "name"
 # ADR 0158 §4: German demonym entries are nouns that match ordinary text.
@@ -753,7 +759,8 @@ def _reviewed_idiom_rows(language: str, value: object) -> tuple[ReviewedIdiom, .
             isinstance(word, str) and word.strip() for word in words
         ):
             raise ValueError(f"reviewed idiom {headword!r} needs non-empty words")
-        if not IDIOM_MIN_WORDS <= len(words) <= IDIOM_MAX_WORDS:
+        matching = german_matching_words(language, words)
+        if not IDIOM_MIN_WORDS <= len(matching) <= IDIOM_MAX_WORDS:
             raise ValueError(
                 f"reviewed idiom {headword!r} must have {IDIOM_MIN_WORDS}-{IDIOM_MAX_WORDS} words"
             )
@@ -915,6 +922,52 @@ def is_german_function_word_entry(
     )
 
 
+def is_german_placeholder(language: str, word: str) -> bool:
+    """Report whether a headword word is a German Idiom placeholder."""
+    return language == GERMAN_LANGUAGE and normalize(language, word) in GERMAN_IDIOM_PLACEHOLDERS
+
+
+def german_matching_words(language: str, words: list[str]) -> list[str]:
+    """Return the words matching reads: a German entry without its placeholders."""
+    return [word for word in words if not is_german_placeholder(language, word)]
+
+
+def is_german_verb_entry(item: dict) -> bool:
+    """Report whether a German entry's last word is its verb (ADR 0158 §2)."""
+    return (
+        item.get("lang_code") == GERMAN_LANGUAGE
+        and POS.get(str(item.get("pos", "")).casefold()) == "VERB"
+    )
+
+
+def german_idiom_filters_drop(
+    language: str, item: dict, words: list[str], german_function_words: GermanFunctionWords
+) -> bool:
+    """Report whether a German-only rule drops the entry (ADR 0158 §3-4)."""
+    return is_german_function_word_entry(
+        language, words, german_function_words
+    ) or not german_verb_entry_has_content_word(item, words, german_function_words)
+
+
+def german_verb_entry_has_content_word(
+    item: dict, words: list[str], german_function_words: GermanFunctionWords
+) -> bool:
+    """Report whether a German verb entry has a content word besides its verb.
+
+    ADR 0158 §3: placeholders and function words do not count, so *zu etwas
+    kommen* is not an Idiom. Other entries keep their existing rules.
+    """
+    if not is_german_verb_entry(item):
+        return True
+    matching = german_matching_words(GERMAN_LANGUAGE, words)
+    # The last matching word is the entry's verb; the words before it are what
+    # makes the entry more than a function-word frame around a verb.
+    return any(
+        not german_function_words.contains(normalize(GERMAN_LANGUAGE, word))
+        for word in matching[:-1]
+    )
+
+
 def collect_idiom_entries(
     input_path: Path,
     provider_version: str,
@@ -924,8 +977,10 @@ def collect_idiom_entries(
     """Collect the two-to-four-word dictionary entries that contain a word.
 
     A reviewed exclusion drops a Wiktionary entry by headword for its language
-    only, and a German entry made only of function words is not an Idiom.
-    Another language indexes the same headword unless its own rules drop it.
+    only, and a German entry made only of function words is not an Idiom. German
+    placeholders do not count toward the word bound, and a German verb entry
+    needs a content word besides its verb. Another language indexes the same
+    headword unless its own rules drop it.
     """
     if german_function_words is None:
         german_function_words = GermanFunctionWords()
@@ -940,9 +995,9 @@ def collect_idiom_entries(
         if not isinstance(word, str) or not word.strip():
             continue
         words = idiom_headword_words(word)
-        if not IDIOM_MIN_WORDS <= len(words) <= IDIOM_MAX_WORDS:
+        if not IDIOM_MIN_WORDS <= len(german_matching_words(language, words)) <= IDIOM_MAX_WORDS:
             continue
-        if is_german_function_word_entry(language, words, german_function_words):
+        if german_idiom_filters_drop(language, item, words, german_function_words):
             continue
         headword = " ".join(words)
         if headword in excluded.get(language, frozenset()):

@@ -75,10 +75,10 @@ func TestLemmaCardControlFailsWhenStudyDoesNotPreferTheIdiomFreeSentence(t *test
 }
 
 // TestGermanLemmaCardControlIsInconclusive records the ticket's honest outcome:
-// the real German entry carries the placeholder "jemanden" and five words, so
-// the current matcher never sees a candidate in either sentence. The control is
-// inconclusive rather than a failure, and ADR 0158's German matching is out of
-// scope here.
+// the frozen v3 control predates the German verb rule, and the fixture keeps
+// ordered matching, so the matcher finds no candidate in either sentence. The
+// control is inconclusive rather than a failure; ADR 0158's German matching is
+// v4's (out of scope here).
 func TestGermanLemmaCardControlIsInconclusive(t *testing.T) {
 	reviewCase := embeddedIdiomCase(t, "de-arm-lemma-card")
 	check := lemmaCardControlCheck(t.Context(), reviewCase, switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{armPlaceholder()}}))

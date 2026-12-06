@@ -258,7 +258,8 @@ func TestMatchUnanchoredMatchesGermanVerbIdiomsThroughTheVerbsDependents(t *test
 		testToken(4, "nicht", "nicht", tokenSyntax{upos: "PART", dependency: "advmod", head: 5}),
 		testToken(5, "abgeben", "abgeben", tokenSyntax{upos: "VERB", dependency: "xcomp", head: 1}),
 	}
-	// Er stattete ihr einen Besuch ab: the particle is split from abstatten.
+	// Er stattete ihr einen Besuch ab: the particle is split from abstatten,
+	// and einen is a placeholder the sentence fills.
 	separable := []Token{
 		testToken(0, "Er", "er", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
 		testToken(1, "stattete", "abstatten", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
@@ -266,6 +267,43 @@ func TestMatchUnanchoredMatchesGermanVerbIdiomsThroughTheVerbsDependents(t *test
 		testToken(3, "einen", "ein", tokenSyntax{upos: "DET", dependency: "det", head: 4}),
 		testToken(4, "Besuch", "besuch", tokenSyntax{upos: "NOUN", dependency: "obj", head: 1}),
 		testToken(5, "ab", "ab", tokenSyntax{upos: "ADV", dependency: "compound:prt", head: 1}),
+	}
+	// Sie fiel ihm in den Rücken: ihm fills jemandem, so the placeholder is
+	// not one of the matched words.
+	filledPlaceholder := []Token{
+		testToken(0, "Sie", "sie", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
+		testToken(1, "fiel", "fallen", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+		testToken(2, "ihm", "ihm", tokenSyntax{upos: "PRON", dependency: "iobj", head: 1}),
+		testToken(3, "in", "in", tokenSyntax{upos: "ADP", dependency: "case", head: 5}),
+		testToken(4, "den", "der", tokenSyntax{upos: "DET", dependency: "det", head: 5}),
+		testToken(5, "Rücken", "rücken", tokenSyntax{upos: "NOUN", dependency: "obl", head: 1}),
+	}
+	// The sentence leaves the placeholder out entirely.
+	omittedPlaceholder := []Token{
+		testToken(0, "Sie", "sie", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
+		testToken(1, "fiel", "fallen", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+		testToken(2, "in", "in", tokenSyntax{upos: "ADP", dependency: "case", head: 4}),
+		testToken(3, "den", "der", tokenSyntax{upos: "DET", dependency: "det", head: 4}),
+		testToken(4, "Rücken", "rücken", tokenSyntax{upos: "NOUN", dependency: "obl", head: 1}),
+	}
+	// The sentence uses the placeholder word itself, which must not be the
+	// token that makes the headword match.
+	literalPlaceholder := []Token{
+		testToken(0, "Sie", "sie", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
+		testToken(1, "fiel", "fallen", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+		testToken(2, "jemandem", "jemandem", tokenSyntax{upos: "PRON", dependency: "iobj", head: 1}),
+		testToken(3, "in", "in", tokenSyntax{upos: "ADP", dependency: "case", head: 5}),
+		testToken(4, "den", "der", tokenSyntax{upos: "DET", dependency: "det", head: 5}),
+		testToken(5, "Rücken", "rücken", tokenSyntax{upos: "NOUN", dependency: "obl", head: 1}),
+	}
+	// Sie nimmt ihn auf den Arm: ihn fills jemanden in a five-word headword.
+	armPlaceholder := []Token{
+		testToken(0, "Sie", "sie", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
+		testToken(1, "nimmt", "nehmen", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+		testToken(2, "ihn", "ihn", tokenSyntax{upos: "PRON", dependency: "obj", head: 1}),
+		testToken(3, "auf", "auf", tokenSyntax{upos: "ADP", dependency: "case", head: 5}),
+		testToken(4, "den", "der", tokenSyntax{upos: "DET", dependency: "det", head: 5}),
+		testToken(5, "Arm", "arm", tokenSyntax{upos: "NOUN", dependency: "obl", head: 1}),
 	}
 	// The second clause's verb is a dependent of the first. Its object must not
 	// combine with the first clause's abgeben.
@@ -333,7 +371,31 @@ func TestMatchUnanchoredMatchesGermanVerbIdiomsThroughTheVerbsDependents(t *test
 			name:    "separable verb with a reordered object",
 			tokens:  separable,
 			entries: []Entry{germanVerbEntry("einen Besuch abstatten", "einen", "besuch", "abstatten")},
-			want:    []wantCandidate{{headword: "einen Besuch abstatten", matched: []int{1, 3, 4}}},
+			want:    []wantCandidate{{headword: "einen Besuch abstatten", matched: []int{1, 4}}},
+		},
+		{
+			name:    "a filled placeholder is not a matched word",
+			tokens:  filledPlaceholder,
+			entries: []Entry{germanVerbEntry("jemandem in den Rücken fallen", "jemandem", "in", "den", "rücken", "fallen")},
+			want:    []wantCandidate{{headword: "jemandem in den Rücken fallen", matched: []int{1, 3, 4, 5}}},
+		},
+		{
+			name:    "an omitted placeholder does not block a match",
+			tokens:  omittedPlaceholder,
+			entries: []Entry{germanVerbEntry("jemandem in den Rücken fallen", "jemandem", "in", "den", "rücken", "fallen")},
+			want:    []wantCandidate{{headword: "jemandem in den Rücken fallen", matched: []int{1, 2, 3, 4}}},
+		},
+		{
+			name:    "the placeholder word itself never matches",
+			tokens:  literalPlaceholder,
+			entries: []Entry{germanVerbEntry("jemandem in den Rücken fallen", "jemandem", "in", "den", "rücken", "fallen")},
+			want:    []wantCandidate{{headword: "jemandem in den Rücken fallen", matched: []int{1, 3, 4, 5}}},
+		},
+		{
+			name:    "a five-word headword with a placeholder is inside the bound",
+			tokens:  armPlaceholder,
+			entries: []Entry{germanVerbEntry("jemanden auf den Arm nehmen", "jemanden", "auf", "den", "arm", "nehmen")},
+			want:    []wantCandidate{{headword: "jemanden auf den Arm nehmen", matched: []int{1, 3, 4, 5}}},
 		},
 		{
 			name:    "cross-clause words never form a candidate",
@@ -389,6 +451,16 @@ func TestMatchUnanchoredIgnoresEntriesOutsideTheTwoToFourWordBound(t *testing.T)
 
 	t.Run("too many words", func(t *testing.T) {
 		assert.Empty(t, MatchUnanchored(DefaultParameters(), tokens, []Entry{testEntry("a b c d e", "a", "b", "c", "d", "e")}))
+	})
+
+	t.Run("a German placeholder does not count", func(t *testing.T) {
+		entry := Entry{Language: "de", Headword: "a b jemanden", UPOS: "ADV", Words: []string{"a", "b", "jemanden"}, Source: "test", Version: "1"}
+		assert.NotEmpty(t, MatchUnanchored(DefaultParameters(), tokens, []Entry{entry}))
+	})
+
+	t.Run("five German matching words are too many", func(t *testing.T) {
+		entry := Entry{Language: "de", Headword: "a b c d e", UPOS: "ADV", Words: []string{"a", "b", "c", "d", "e"}, Source: "test", Version: "1"}
+		assert.Empty(t, MatchUnanchored(DefaultParameters(), tokens, []Entry{entry}))
 	})
 }
 

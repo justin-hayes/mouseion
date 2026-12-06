@@ -28,6 +28,11 @@ const (
 	maxWords = 4
 )
 
+// germanPlaceholders are the German headword words that stand for whatever
+// fills their place in a sentence (ADR 0158 §3). They are never matched and
+// count toward neither the word bound nor a matched form.
+var germanPlaceholders = []string{"jemand", "jemandem", "jemanden", "jemandes", "etwas", "sich", "einen", "einem"}
+
 // Parameters are the named, versioned matching rules a candidate records.
 type Parameters struct {
 	Version  string
@@ -54,6 +59,31 @@ func ParametersForLanguage(language string) Parameters {
 	return DefaultParameters()
 }
 
+// MatchingWords returns the headword words matching reads: every word of a
+// non-German entry, and a German entry's words without its Idiom placeholders.
+// The headword keeps its placeholders for display; matching, the word bound and
+// Study's candidate-sentence lookup use this list instead, so a sentence may
+// fill a placeholder with any word or leave it out (ADR 0158 §3).
+func MatchingWords(language string, words []string) []string {
+	if language != "de" || len(words) == 0 {
+		return words
+	}
+	matching := make([]string, 0, len(words))
+	for _, word := range words {
+		if !isGermanPlaceholder(word) {
+			matching = append(matching, word)
+		}
+	}
+	return matching
+}
+
+func isGermanPlaceholder(word string) bool {
+	word = norm.NFC.String(word)
+	return slices.ContainsFunc(germanPlaceholders, func(placeholder string) bool {
+		return strings.EqualFold(word, placeholder)
+	})
+}
+
 // Token is one analyzed sentence token. Ordinal is its position in the
 // sentence. CanonicalLemma is the analyzer's normalized lemma. UPOS,
 // Dependency and Head are the analyzed syntax the language's rules may read;
@@ -68,8 +98,10 @@ type Token struct {
 }
 
 // Entry is one multi-word dictionary or reviewed-list entry that could be an
-// idiom. Words are the language-normalized component words used for matching;
-// Headword keeps the source's display form.
+// idiom. Words are the language-normalized component words; a German entry's
+// Idiom placeholders stay in the list (they are part of the headword) but
+// MatchingWords leaves them out of matching. Headword keeps the source's
+// display form.
 type Entry struct {
 	Language string
 	Headword string
@@ -100,7 +132,9 @@ type Candidate struct {
 // MatchUnanchored returns the idiom candidates in tokens. By default every word
 // of an entry's headword must match a token by case-folded surface form or
 // canonical lemma, in headword order, with at most parameters.GapBound other
-// tokens between consecutive words; an entry must have two to four words. When
+// tokens between consecutive words; an entry must have two to four words. A
+// German entry's Idiom placeholders never match and do not count toward the
+// bound. When
 // parameters anchor verb entries and the entry is a VERB headword, its last word
 // is the verb and matches a verb or auxiliary token in any position while the
 // entry's other words match tokens that reach it through their heads. Entries
@@ -172,13 +206,14 @@ func poolEntries(entries []Entry) []Entry {
 }
 
 func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, bool) {
-	if len(entry.Words) < minWords || len(entry.Words) > maxWords {
+	words := MatchingWords(entry.Language, entry.Words)
+	if len(words) < minWords || len(words) > maxWords {
 		return Candidate{}, false
 	}
 	var ordinals []int
 	if parameters.VerbAnchored && verbEntry(entry.UPOS) {
-		ordinals = matchVerbDependents(tokens, entry.Words)
-	} else if positions, found := searchWords(parameters.GapBound, tokens, entry.Words, 0, 0, -1, nil); found {
+		ordinals = matchVerbDependents(tokens, words)
+	} else if positions, found := searchWords(parameters.GapBound, tokens, words, 0, 0, -1, nil); found {
 		ordinals = make([]int, len(positions))
 		for index, position := range positions {
 			ordinals[index] = tokens[position].Ordinal
@@ -339,7 +374,8 @@ func tokenMatches(word string, token Token) bool {
 
 func resolveOverlaps(candidates []Candidate) []Candidate {
 	sort.SliceStable(candidates, func(left, right int) bool {
-		leftLength, rightLength := len(candidates[left].Entry.Words), len(candidates[right].Entry.Words)
+		leftLength := len(MatchingWords(candidates[left].Entry.Language, candidates[left].Entry.Words))
+		rightLength := len(MatchingWords(candidates[right].Entry.Language, candidates[right].Entry.Words))
 		if leftLength != rightLength {
 			return leftLength > rightLength
 		}
