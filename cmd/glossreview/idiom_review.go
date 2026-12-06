@@ -299,7 +299,7 @@ func lemmaCardControlCheck(ctx context.Context, testCase idiomReviewCase, idioms
 // for the control's headword in the sentence, so a control the matcher cannot
 // see can be reported as inconclusive rather than failed.
 func idiomHeadwordCandidate(ctx context.Context, idioms *study.IdiomAvoidance, language string, tokens []analyzer.Token, headword string) (bool, error) {
-	candidates, err := idiom.CandidatesInSentence(ctx, idioms.Index, idioms.Parameters, language, tokens)
+	candidates, err := idiom.CandidatesInSentence(ctx, idioms.Index, language, tokens)
 	if err != nil {
 		return false, err
 	}

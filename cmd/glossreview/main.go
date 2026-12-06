@@ -260,9 +260,8 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 		IdiomIndexVersion:      persistence.IdiomIndexVersion(index.Version(), digest),
 		Sample:                 sample,
 		Idioms: &study.IdiomAvoidance{
-			Index:      index,
-			Enabled:    func(string) bool { return true },
-			Parameters: idiom.DefaultParameters(),
+			Index:   index,
+			Enabled: func(string) bool { return true },
 		},
 	})
 	if err := ctx.Err(); err != nil {

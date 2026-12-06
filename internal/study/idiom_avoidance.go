@@ -20,8 +20,6 @@ type IdiomAvoidance struct {
 	// Enabled reports whether a language's idiom switch is on: the operator
 	// enabled it and its idiom-card payload assessment is recorded.
 	Enabled func(language string) bool
-	// Parameters are the matching rules; zero means idiom.DefaultParameters.
-	Parameters idiom.Parameters
 	// IndexVersion stamps the Idiom candidate counts Study reads to rank
 	// Idioms (persistence.IdiomIndexVersion): counts built against another
 	// version are not used.
@@ -86,7 +84,7 @@ func (r *idiomReader) inCandidate(ctx context.Context, tokens []analyzer.Token, 
 	if r == nil || ordinal < 0 || ordinal >= int64(len(tokens)) {
 		return false, nil
 	}
-	candidates, err := idiom.CandidatesInSentence(ctx, r.index, r.avoidance.Parameters, r.language, tokens)
+	candidates, err := idiom.CandidatesInSentence(ctx, r.index, r.language, tokens)
 	if err != nil {
 		return false, fmt.Errorf("study: idiom candidates: %w", err)
 	}
