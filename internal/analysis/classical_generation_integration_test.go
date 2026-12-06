@@ -162,6 +162,31 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 		WHERE owner_id = $1 AND revision_id = $2 AND document_digest = $3`, seed.ownerID, revision, digest).Scan(&origin))
 	assert.Equal(t, string(domain.DocumentDigestOriginLibraryFile), origin)
 
+	// The job stores the range of the unit each text spine file holds, keyed by
+	// the file's actual package spine index: after the title page and imprint,
+	// before the colophon.
+	rangeRows, err := pool.Query(ctx, `SELECT spine_index, start_offset, end_offset
+		FROM library_file_text_ranges
+		WHERE library_file_id = (SELECT id FROM library_files
+			WHERE owner_id = $1 AND book_id = $2 AND state = 'current' AND provenance = 'generated')
+		ORDER BY spine_index`, seed.ownerID, seed.bookID)
+	require.NoError(t, err)
+	var ranges []domain.LibraryFileTextRange
+	for rangeRows.Next() {
+		var textRange domain.LibraryFileTextRange
+		require.NoError(t, rangeRows.Scan(&textRange.SpineIndex, &textRange.StartOffset, &textRange.EndOffset))
+		ranges = append(ranges, textRange)
+	}
+	require.NoError(t, rangeRows.Err())
+	rangeRows.Close()
+	require.Len(t, ranges, 2, "one range per constituent book")
+	assert.Equal(t, []int{2, 3}, []int{ranges[0].SpineIndex, ranges[1].SpineIndex})
+	assert.Zero(t, ranges[0].StartOffset)
+	assert.Equal(t, ranges[0].EndOffset, ranges[1].StartOffset, "the ranges are contiguous")
+	assert.Equal(t, int64(len([]rune(seed.unit.FullText))), ranges[1].EndOffset)
+	assert.Equal(t, ranges[0].EndOffset, int64(firstGenerationTokenOffset(t, seed.unit, "2")), //nolint:gosec // a fixture's rune offsets fit int64.
+		"the split is the next book's first token")
+
 	path, err := files.Path(sha)
 	require.NoError(t, err)
 	generated, err := os.ReadFile(path) //nolint:gosec // a test reads the file it just wrote
@@ -292,6 +317,23 @@ func TestClassicalGenerationRefusesACutThatDiffersFromThePublishedAnalysis(t *te
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM library_files WHERE owner_id = $1 AND book_id = $2`,
 		seed.ownerID, seed.bookID).Scan(&rows))
 	assert.Zero(t, rows, "a mismatched cut writes no file")
+}
+
+// firstGenerationTokenOffset returns the absolute unit rune offset of the first
+// printed token whose outermost citation component is book.
+func firstGenerationTokenOffset(t *testing.T, unit ancientgreek.PreparedUnit, book string) uint64 {
+	t.Helper()
+	for sentenceIndex, sentence := range unit.Result.Sentences {
+		for tokenIndex, token := range sentence.Tokens {
+			citation, ok := classical.ParseCitation(unit.TokenCitations[sentenceIndex][tokenIndex])
+			require.True(t, ok, "fixture citation %q is not a citation", unit.TokenCitations[sentenceIndex][tokenIndex])
+			if citation[0].String() == book {
+				return token.Location.StartOffset
+			}
+		}
+	}
+	t.Fatalf("the cut has no token in book %s", book)
+	return 0
 }
 
 type generationFeed struct {

@@ -547,6 +547,14 @@ type LibraryFile struct {
 	BecameCurrentAt   pgtype.Timestamptz
 	Provenance        string
 	GeneratorVersion  pgtype.Text
+	ReplacedPrevious  bool
+}
+
+type LibraryFileTextRange struct {
+	LibraryFileID string
+	SpineIndex    int
+	StartOffset   int64
+	EndOffset     int64
 }
 
 type Lookup struct {

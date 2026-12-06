@@ -250,6 +250,10 @@ type Querier interface {
 	// The Book's current completed analysis, which Lookups resolve against.
 	GetBookCurrentAnalysisForLookups(ctx context.Context, arg GetBookCurrentAnalysisForLookupsParams) (GetBookCurrentAnalysisForLookupsRow, error)
 	GetBookForUpdate(ctx context.Context, arg GetBookForUpdateParams) (string, error)
+	// Whether the Book's current generated Library file replaced an earlier
+	// generated file after a confirmed Analysis update, which Book detail reports
+	// as the replace-on-Device notice (ticket #3413).
+	GetBookGeneratedFileReplacement(ctx context.Context, arg GetBookGeneratedFileReplacementParams) (bool, error)
 	// Whether one Book's Idiom candidate counts are ready for its current analysis
 	// at the builder and idiom index versions. A Book that is not in Reading, has
 	// no current analysis in the language, or whose counts were built against
@@ -322,6 +326,10 @@ type Querier interface {
 	// Book is served only when its current file is generated (spec #3392). The
 	// feed's labels come from the reading state projection, not from SQL.
 	GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error)
+	// The Book's current Library file, locked while a generated replacement decides
+	// whether its bytes differ. An absent row means generation makes the first
+	// file.
+	GetCurrentLibraryFileForGeneration(ctx context.Context, arg GetCurrentLibraryFileForGenerationParams) (GetCurrentLibraryFileForGenerationRow, error)
 	GetCurrentSourceEvidenceForUpdate(ctx context.Context, arg GetCurrentSourceEvidenceForUpdateParams) (GetCurrentSourceEvidenceForUpdateRow, error)
 	GetCurrentSourceMaterialContent(ctx context.Context, arg GetCurrentSourceMaterialContentParams) (GetCurrentSourceMaterialContentRow, error)
 	// Any Device with the username, revoked ones included; the auth service decides.
@@ -489,8 +497,14 @@ type Querier interface {
 	InsertDocumentLink(ctx context.Context, arg InsertDocumentLinkParams) (int64, error)
 	// Records a generated classical file as the Book's current Library file for the
 	// content revision its analysis was published in. A generated file has no
-	// Calibre library and names the generator version that made its bytes.
-	InsertGeneratedCurrentLibraryFile(ctx context.Context, arg InsertGeneratedCurrentLibraryFileParams) error
+	// Calibre library and names the generator version that made its bytes. The id
+	// keys the text ranges the generator reported for its text spine files.
+	// replaced_previous marks a file that replaced an earlier generated one, which
+	// Book detail reports as the replace-on-Device notice (ticket #3413).
+	InsertGeneratedCurrentLibraryFile(ctx context.Context, arg InsertGeneratedCurrentLibraryFileParams) (string, error)
+	// Records one text spine file's half-open unit rune span for a generated
+	// Library file. A pushed Library file has no rows here.
+	InsertLibraryFileTextRange(ctx context.Context, arg InsertLibraryFileTextRangeParams) error
 	// Lookups (ADR 0143, spec #2882): the log of dictionary lookups the KOReader
 	// plugin sends, keyed by Document digest. Every query is scoped to the owner.
 	// Stores one Lookup. The same owner, digest, word and looked-up time is a

@@ -78,6 +78,30 @@ func (q *Queries) GetBookCurrentAnalysisForGeneration(ctx context.Context, arg G
 	return i, err
 }
 
+const getBookGeneratedFileReplacement = `-- name: GetBookGeneratedFileReplacement :one
+SELECT COALESCE((
+    SELECT replaced_previous
+      FROM library_files
+     WHERE owner_id = $1::uuid AND book_id = $2::uuid
+       AND state = 'current' AND provenance = 'generated'
+), false)::boolean AS replaced_previous
+`
+
+type GetBookGeneratedFileReplacementParams struct {
+	Owner string
+	Book  string
+}
+
+// Whether the Book's current generated Library file replaced an earlier
+// generated file after a confirmed Analysis update, which Book detail reports
+// as the replace-on-Device notice (ticket #3413).
+func (q *Queries) GetBookGeneratedFileReplacement(ctx context.Context, arg GetBookGeneratedFileReplacementParams) (bool, error) {
+	row := q.db.QueryRow(ctx, getBookGeneratedFileReplacement, arg.Owner, arg.Book)
+	var replaced_previous bool
+	err := row.Scan(&replaced_previous)
+	return replaced_previous, err
+}
+
 const getBookLibraryFileStateBySHA256 = `-- name: GetBookLibraryFileStateBySHA256 :one
 SELECT state
   FROM library_files
@@ -164,6 +188,33 @@ func (q *Queries) GetCalibreBookAliasForUpdate(ctx context.Context, arg GetCalib
 	var book_id string
 	err := row.Scan(&book_id)
 	return book_id, err
+}
+
+const getCurrentLibraryFileForGeneration = `-- name: GetCurrentLibraryFileForGeneration :one
+SELECT sha256, provenance
+  FROM library_files
+ WHERE owner_id = $1 AND book_id = $2 AND state = 'current'
+ FOR UPDATE
+`
+
+type GetCurrentLibraryFileForGenerationParams struct {
+	Owner string
+	Book  string
+}
+
+type GetCurrentLibraryFileForGenerationRow struct {
+	Sha256     string
+	Provenance string
+}
+
+// The Book's current Library file, locked while a generated replacement decides
+// whether its bytes differ. An absent row means generation makes the first
+// file.
+func (q *Queries) GetCurrentLibraryFileForGeneration(ctx context.Context, arg GetCurrentLibraryFileForGenerationParams) (GetCurrentLibraryFileForGenerationRow, error) {
+	row := q.db.QueryRow(ctx, getCurrentLibraryFileForGeneration, arg.Owner, arg.Book)
+	var i GetCurrentLibraryFileForGenerationRow
+	err := row.Scan(&i.Sha256, &i.Provenance)
+	return i, err
 }
 
 const getPendingLibraryFile = `-- name: GetPendingLibraryFile :one
@@ -285,10 +336,11 @@ func (q *Queries) InsertCurrentLibraryFile(ctx context.Context, arg InsertCurren
 	return err
 }
 
-const insertGeneratedCurrentLibraryFile = `-- name: InsertGeneratedCurrentLibraryFile :exec
-INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, provenance, generator_version, content_revision_id)
+const insertGeneratedCurrentLibraryFile = `-- name: InsertGeneratedCurrentLibraryFile :one
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, provenance, generator_version, content_revision_id, replaced_previous)
 VALUES ($1, $2, 'current', $3, $4, $5,
-        now(), now(), 'generated', $6, $7)
+        now(), now(), 'generated', $6, $7, $8)
+RETURNING id::text AS id
 `
 
 type InsertGeneratedCurrentLibraryFileParams struct {
@@ -299,13 +351,17 @@ type InsertGeneratedCurrentLibraryFileParams struct {
 	SizeBytes        int64
 	GeneratorVersion pgtype.Text
 	Revision         pgtype.UUID
+	ReplacedPrevious bool
 }
 
 // Records a generated classical file as the Book's current Library file for the
 // content revision its analysis was published in. A generated file has no
-// Calibre library and names the generator version that made its bytes.
-func (q *Queries) InsertGeneratedCurrentLibraryFile(ctx context.Context, arg InsertGeneratedCurrentLibraryFileParams) error {
-	_, err := q.db.Exec(ctx, insertGeneratedCurrentLibraryFile,
+// Calibre library and names the generator version that made its bytes. The id
+// keys the text ranges the generator reported for its text spine files.
+// replaced_previous marks a file that replaced an earlier generated one, which
+// Book detail reports as the replace-on-Device notice (ticket #3413).
+func (q *Queries) InsertGeneratedCurrentLibraryFile(ctx context.Context, arg InsertGeneratedCurrentLibraryFileParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertGeneratedCurrentLibraryFile,
 		arg.Owner,
 		arg.Book,
 		arg.Sha256,
@@ -313,6 +369,33 @@ func (q *Queries) InsertGeneratedCurrentLibraryFile(ctx context.Context, arg Ins
 		arg.SizeBytes,
 		arg.GeneratorVersion,
 		arg.Revision,
+		arg.ReplacedPrevious,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertLibraryFileTextRange = `-- name: InsertLibraryFileTextRange :exec
+INSERT INTO library_file_text_ranges(library_file_id, spine_index, start_offset, end_offset)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertLibraryFileTextRangeParams struct {
+	LibraryFileID string
+	SpineIndex    int
+	StartOffset   int64
+	EndOffset     int64
+}
+
+// Records one text spine file's half-open unit rune span for a generated
+// Library file. A pushed Library file has no rows here.
+func (q *Queries) InsertLibraryFileTextRange(ctx context.Context, arg InsertLibraryFileTextRangeParams) error {
+	_, err := q.db.Exec(ctx, insertLibraryFileTextRange,
+		arg.LibraryFileID,
+		arg.SpineIndex,
+		arg.StartOffset,
+		arg.EndOffset,
 	)
 	return err
 }
