@@ -18,15 +18,27 @@ func TestClassicalGenerationFailureCodeIsStable(t *testing.T) {
 	assert.Equal(t, domain.BookPreparationCodeClassicalGenerationFailed, ClassicalGenerationFailureCode(errors.New("cut failed")))
 }
 
+// generationSubmissionStoreStub adds the ensure-once reads to the preparation
+// stub so Retry can load a target without a database.
+type generationSubmissionStoreStub struct{ *preparationStoreStub }
+
+func (s generationSubmissionStoreStub) LoadClassicalGenerationTarget(context.Context, string, string) (domain.ClassicalGenerationTarget, error) {
+	return domain.ClassicalGenerationTarget{}, nil
+}
+
+func (s generationSubmissionStoreStub) HasCurrentGeneratedLibraryFile(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
 // TestRetryClassicalGenerationRefusesAWithdrawnDefinition proves Retry returns
 // the stable definition_withdrawn code before it touches the pool or enqueues
 // anything.
 func TestRetryClassicalGenerationRefusesAWithdrawnDefinition(t *testing.T) {
 	t.Parallel()
-	store := &preparationStoreStub{target: domain.ClassicalPreparationTarget{
+	store := generationSubmissionStoreStub{&preparationStoreStub{target: domain.ClassicalPreparationTarget{
 		OwnerID: "owner-1", BookID: "book-1", Withdrawn: true,
-	}}
-	service := &Service{pool: &pgxpool.Pool{}, classicalStore: store}
+	}}}
+	service := &Service{pool: &pgxpool.Pool{}, classicalGenerationStore: store}
 
 	_, err := service.RetryClassicalGeneration(context.Background(), "owner-1", "book-1")
 

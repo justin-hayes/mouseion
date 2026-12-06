@@ -16,7 +16,7 @@ import (
 func (s *PostgresStore) LoadClassicalPreparationTarget(ctx context.Context, owner, bookID string) (domain.ClassicalPreparationTarget, error) {
 	var target domain.ClassicalPreparationTarget
 	err := s.pool.QueryRow(ctx, `
-		SELECT b.owner_id::text, b.id::text, ru.definition_key, w.title, w.author, e.label,
+		SELECT b.owner_id::text, b.id::text, ru.definition_key, w.title, w.author, COALESCE(w.greek_title, ''), e.label,
 		       ru.citation_start, ru.citation_end,
 		       ru.source_layer, ru.source_file_name, ru.source_file_size, ru.source_file_sha256,
 		       ru.source_format, ru.interpretation_version, ru.constituent_books, ru.revision, ru.withdrawn,
@@ -29,7 +29,7 @@ func (s *PostgresStore) LoadClassicalPreparationTarget(ctx context.Context, owne
 		JOIN editions e ON e.id = ru.edition_id
 		JOIN works w ON w.id = e.work_id
 		WHERE b.owner_id = $1 AND b.id = $2`, owner, bookID).
-		Scan(&target.OwnerID, &target.BookID, &target.ReadingUnitKey, &target.WorkTitle, &target.WorkAuthor, &target.EditionLabel,
+		Scan(&target.OwnerID, &target.BookID, &target.ReadingUnitKey, &target.WorkTitle, &target.WorkAuthor, &target.OriginalTitle, &target.EditionLabel,
 			&target.CitationStart, &target.CitationEnd,
 			&target.SourceLayer, &target.SourceFileName, &target.SourceFileSize, &target.SourceFileSHA256,
 			&target.SourceFormat, &target.InterpretationVersion, &target.ConstituentBooks, &target.DefinitionRevision, &target.Withdrawn,

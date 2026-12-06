@@ -157,6 +157,24 @@ func TestLayerValidateAcceptsAdmissibleLayers(t *testing.T) {
 	analysis.Restriction = RestrictionUnclear
 	analysis.Files = nil
 	require.NoError(t, analysis.Validate())
+	credited := validLayer()
+	credited.Record = "10.5281/zenodo.15199546"
+	credited.Credit = validCredit()
+	require.NoError(t, credited.Validate())
+	credit, ok := credited.TextCredit()
+	require.True(t, ok)
+	assert.Equal(t, "v1", credit.Release)
+	assert.Equal(t, "10.5281/zenodo.15199546", credit.DOI)
+	assert.Equal(t, "https://doi.org/10.5281/zenodo.15199546", credit.DOILink())
+}
+
+// validCredit is a complete imprint credit.
+func validCredit() *Credit {
+	return &Credit{
+		ReleaseName: "Opera Graeca Adnotata", Abbreviation: "OGA",
+		RepositoryURL: "https://github.com/mgbilby/oga_src",
+		Licence:       "CC BY-SA 4.0", LicenceURL: "https://creativecommons.org/licenses/by-sa/4.0/",
+	}
 }
 
 func TestLayerValidateRefusesInadmissibleLayers(t *testing.T) {
@@ -187,6 +205,28 @@ func TestLayerValidateRefusesInadmissibleLayers(t *testing.T) {
 			l.Files[0].Size, l.Files[0].SHA256 = 0, ""
 			l.Files[0].PassageLabel, l.Files[0].DeckNotice = "Label", "Notice"
 		}, "without a SHA-256 pin"},
+		{"credit release name", func(l *Layer) {
+			l.Credit = validCredit()
+			l.Credit.ReleaseName = ""
+		}, "release name is required"},
+		{"credit abbreviation", func(l *Layer) {
+			l.Credit = validCredit()
+			l.Credit.Abbreviation = ""
+		}, "release abbreviation is required"},
+		{"credit repository", func(l *Layer) {
+			l.Credit = validCredit()
+			l.Credit.RepositoryURL = "mgbilby/oga_src"
+		}, "repository URL must be an absolute HTTP URL"},
+		{"credit licence", func(l *Layer) {
+			l.Credit = validCredit()
+			l.Credit.Licence = ""
+		}, "licence name is required"},
+		{"credit licence URL", func(l *Layer) {
+			l.Credit = validCredit()
+			l.Credit.LicenceURL = ""
+		}, "licence URL must be an absolute HTTP URL"},
+		{"credit record", func(l *Layer) { l.Credit = validCredit() }, "credit needs a DOI record"},
+		{"credit bad record", func(l *Layer) { l.Credit = validCredit(); l.Record = "zenodo" }, "credit needs a DOI record"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

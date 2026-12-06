@@ -86,9 +86,6 @@ type ClassicalPreparationHandle struct {
 // worker need. *persistence.PostgresStore implements it.
 type ClassicalPreparationStore interface {
 	LoadClassicalPreparationTarget(context.Context, string, string) (domain.ClassicalPreparationTarget, error)
-	// LoadClassicalGenerationTarget is the current completed analysis a Retry
-	// re-enqueues generation for.
-	LoadClassicalGenerationTarget(context.Context, string, string) (domain.ClassicalGenerationTarget, error)
 	ClassicalPreparationComplete(context.Context, domain.ClassicalPreparationTarget) (bool, error)
 	GetClassicalPreparationFailure(context.Context, string, string) (domain.ClassicalPreparationFailureRecord, bool, error)
 	PutClassicalPreparationFailure(context.Context, domain.ClassicalPreparationFailureRecord) error
@@ -131,6 +128,16 @@ type ClassicalPreparationConfig struct {
 func (s *Service) WithClassicalPreparationStore(store ClassicalPreparationStore) *Service {
 	if s != nil {
 		s.classicalStore = store
+	}
+	return s
+}
+
+// WithClassicalGenerationStore supplies the reads the ensure-once generation
+// submission uses. They are separate from preparation so the preparation seam
+// keeps its one store dependency.
+func (s *Service) WithClassicalGenerationStore(store ClassicalGenerationSubmissionStore) *Service {
+	if s != nil {
+		s.classicalGenerationStore = store
 	}
 	return s
 }
@@ -783,6 +790,7 @@ func targetDefinition(target domain.ClassicalPreparationTarget) domain.ReadingUn
 		Language:              targetLanguage(target),
 		WorkTitle:             target.WorkTitle,
 		WorkAuthor:            target.WorkAuthor,
+		OriginalTitle:         target.OriginalTitle,
 		EditionLabel:          target.EditionLabel,
 		CitationStart:         target.CitationStart,
 		CitationEnd:           target.CitationEnd,

@@ -58,6 +58,11 @@ type preparationStoreStub struct {
 	translationExists bool
 	translationErr    error
 
+	generationTarget    domain.ClassicalGenerationTarget
+	generationTargetErr error
+	hasGenerated        bool
+	hasGeneratedErr     error
+
 	legacyRows []domain.LegacyLanguageRows
 	legacyErr  error
 
@@ -75,12 +80,16 @@ func (s *preparationStoreStub) LoadClassicalPreparationTarget(context.Context, s
 	return s.target, s.loadErr
 }
 
-func (s *preparationStoreStub) LoadClassicalGenerationTarget(context.Context, string, string) (domain.ClassicalGenerationTarget, error) {
-	return domain.ClassicalGenerationTarget{}, nil
-}
-
 func (s *preparationStoreStub) ClassicalPreparationComplete(context.Context, domain.ClassicalPreparationTarget) (bool, error) {
 	return s.complete, s.completeErr
+}
+
+func (s *preparationStoreStub) LoadClassicalGenerationTarget(context.Context, string, string) (domain.ClassicalGenerationTarget, error) {
+	return s.generationTarget, s.generationTargetErr
+}
+
+func (s *preparationStoreStub) HasCurrentGeneratedLibraryFile(context.Context, string, string) (bool, error) {
+	return s.hasGenerated, s.hasGeneratedErr
 }
 
 func (s *preparationStoreStub) GetClassicalSource(context.Context, string) (domain.ClassicalSource, bool, error) {
@@ -206,6 +215,64 @@ func TestSubmitClassicalPreparationPreTransactionOutcomes(t *testing.T) {
 func withWithdrawn(target domain.ClassicalPreparationTarget) domain.ClassicalPreparationTarget {
 	target.Withdrawn = true
 	return target
+}
+
+func TestSubmitClassicalGenerationPreTransactionOutcomes(t *testing.T) {
+	t.Parallel()
+	target, _ := preparationFixture(t)
+	cases := map[string]struct {
+		service  *Service
+		owner    string
+		bookID   string
+		wantErr  string
+		notReady bool
+		current  bool
+	}{
+		"not configured": {service: &Service{}, wantErr: "not configured"},
+		"missing owner": {
+			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target}},
+			wantErr: "owner and Book are required",
+		},
+		"load error": {
+			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{loadErr: errors.New("load failed")}},
+			owner:   "owner-1", bookID: "book-1", wantErr: "load failed",
+		},
+		"withdrawn": {
+			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: withWithdrawn(target)}},
+			owner:   "owner-1", bookID: "book-1", wantErr: ErrWithdrawnClassicalDefinition.Error(),
+		},
+		"complete check error": {
+			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target, completeErr: errors.New("check failed")}},
+			owner:   "owner-1", bookID: "book-1", wantErr: "check failed",
+		},
+		"not ready": {
+			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target}},
+			owner:   "owner-1", bookID: "book-1", notReady: true,
+		},
+		"generated check error": {
+			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target, complete: true, hasGeneratedErr: errors.New("check failed")}},
+			owner:   "owner-1", bookID: "book-1", wantErr: "check failed",
+		},
+		"already current": {
+			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target, complete: true, hasGenerated: true}},
+			owner:   "owner-1", bookID: "book-1", current: true,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			handle, err := tc.service.SubmitClassicalGeneration(context.Background(), tc.owner, tc.bookID)
+			if tc.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.notReady, handle.NotReady)
+			assert.Equal(t, tc.current, handle.Current)
+			assert.False(t, handle.Queued, "a settled submission queues no job")
+		})
+	}
 }
 
 func TestClassicalPreparationFailureClassification(t *testing.T) {

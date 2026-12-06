@@ -27,6 +27,16 @@ func (s *PostgresStore) LoadClassicalGenerationTarget(ctx context.Context, owner
 	}, nil
 }
 
+// HasCurrentGeneratedLibraryFile reports whether the Book's current content
+// revision already has a generated Library file.
+func (s *PostgresStore) HasCurrentGeneratedLibraryFile(ctx context.Context, owner, bookID string) (bool, error) {
+	has, err := s.queries().HasCurrentGeneratedLibraryFile(ctx, sqlcgen.HasCurrentGeneratedLibraryFileParams{Owner: owner, Book: bookID})
+	if err != nil {
+		return false, fmt.Errorf("check generated Library file: %w", err)
+	}
+	return has, nil
+}
+
 // ListUnitSentenceTexts returns one unit's published sentence texts in text
 // order. The generator compares its cut against them before writing a file.
 func (s *PostgresStore) ListUnitSentenceTexts(ctx context.Context, owner, analysisRunID, corpusID, unitID string) ([]string, error) {

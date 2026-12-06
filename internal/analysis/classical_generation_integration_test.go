@@ -3,10 +3,13 @@
 package analysis
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -39,6 +42,22 @@ type generationSeed struct {
 	unit            ancientgreek.PreparedUnit
 }
 
+// generationConfig supplies the source layer the seed pins, so the generator
+// can render its imprint credit.
+func generationConfig() ClassicalPreparationConfig {
+	return ClassicalPreparationConfig{Layers: classical.Layers{Layers: []classical.Layer{{
+		Key: "oga-src-v0.2.0-text", Release: "v0.2.0", BaseURL: "https://example.test/data/",
+		Record:       "10.5281/zenodo.15199546",
+		LicenceClass: classical.LicenceClassSourceContent, Restriction: classical.RestrictionShareAlike,
+		DeployerRegisterRow: "Fixture OGA text layer.",
+		Credit: &classical.Credit{
+			ReleaseName: "Opera Graeca Adnotata", Abbreviation: "OGA",
+			RepositoryURL: "https://github.com/mgbilby/oga_src",
+			Licence:       "CC BY-SA 4.0", LicenceURL: "https://creativecommons.org/licenses/by-sa/4.0/",
+		},
+	}}}}
+}
+
 // seedGenerationBook registers a classical Book in Reading and stores the
 // source the generation job cuts.
 func seedGenerationBook(t *testing.T, ctx context.Context, store *persistence.PostgresStore, pool *pgxpool.Pool) generationSeed {
@@ -49,7 +68,7 @@ func seedGenerationBook(t *testing.T, ctx context.Context, store *persistence.Po
 	seed := generationSeed{data: data, definition: domain.ReadingUnitDefinition{
 		Key: "xen-anab-generation", Language: classical.Language, WorkTitle: "Anabasis", WorkAuthor: "Xenophon",
 		EditionLabel: "Marchant 1904", CitationStart: "1.1.1", CitationEnd: "2.1.1",
-		SourceFileName: "xen-anab.conllu", SourceFileSize: int64(len(data)),
+		SourceFileName: "tlg0032.tlg006.perseus-grc2_oga020_src.conllu", SourceFileSize: int64(len(data)),
 		SourceFileSHA256: hex.EncodeToString(sum[:]), InterpretationVersion: "oga/1",
 	}}
 	owner, err := store.CreateUser(ctx, "generation-owner")
@@ -58,9 +77,13 @@ func seedGenerationBook(t *testing.T, ctx context.Context, store *persistence.Po
 	require.NoError(t, err)
 	seed.ownerID, seed.bookID = owner.ID, registration.BookID
 	// Startup reconciliation normally supplies these reviewed catalog facts.
-	// The fixture spans two constituent books, so the generator must split it.
-	_, err = pool.Exec(ctx, `UPDATE reading_units SET constituent_books = 2, source_format = 'oga-conllu'
+	// The fixture spans two constituent books, so the generator must split it,
+	// and the text layer supplies the imprint credit the generator renders.
+	_, err = pool.Exec(ctx, `UPDATE reading_units SET constituent_books = 2, source_format = 'oga-conllu',
+		source_layer = 'oga-src-v0.2.0-text'
 		WHERE definition_key = $1`, seed.definition.Key)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE works SET greek_title = 'Ἀνάβασις' WHERE definition_key = $1`, seed.definition.Key)
 	require.NoError(t, err)
 	require.NoError(t, store.PutClassicalSource(ctx, domain.ClassicalSource{
 		SHA256: seed.definition.SourceFileSHA256, Layer: "oga", FileName: seed.definition.SourceFileName,
@@ -101,8 +124,9 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 
 	files := libraryfile.NewDir(t.TempDir())
 	workers := river.NewWorkers()
-	preparation := AddClassicalPreparationWorker(workers, store, ClassicalPreparationConfig{})
-	AddClassicalGenerationWorker(workers, store, ClassicalPreparationConfig{}, files)
+	config := generationConfig()
+	preparation := AddClassicalPreparationWorker(workers, store, config)
+	AddClassicalGenerationWorker(workers, store, config, files)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
@@ -145,6 +169,16 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	sum := sha256.Sum256(generated)
 	assert.Equal(t, sha, hex.EncodeToString(sum[:]))
 	assert.Equal(t, digest, download.PartialMD5Of(generated))
+	cover := string(readEPUBEntry(t, generated, "OEBPS/cover.svg"))
+	assert.Contains(t, cover, "Greek", "the cover names the Definition language")
+	assert.Contains(t, cover, "Ἀνάβασις", "the cover shows the original title")
+	assert.Contains(t, cover, "Xenophon")
+	titlePage := string(readEPUBEntry(t, generated, "OEBPS/text/titlepage.xhtml"))
+	assert.Contains(t, titlePage, `lang="grc"`, "the title page sets the original title's language")
+	assert.Contains(t, titlePage, "Ἀνάβασις", "the target's original title reaches the title page")
+	imprint := string(readEPUBEntry(t, generated, "OEBPS/text/imprint.xhtml"))
+	assert.Contains(t, imprint, "Marchant 1904")
+	assert.Contains(t, imprint, "10.5281/zenodo.15199546", "the source layer's DOI reaches the imprint")
 
 	devices := auth.NewDeviceService(store)
 	device, err := devices.IssueDevice(ctx, seed.ownerID, "Palma")
@@ -168,6 +202,10 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 		assert.NotEqual(t, "http://opds-spec.org/image", link.Rel, "a generated classical Book has no cover link")
 		assert.NotEqual(t, "http://opds-spec.org/image/thumbnail", link.Rel)
 	}
+	var coverState string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT state FROM book_cover_states WHERE owner_id = $1 AND book_id = $2`,
+		seed.ownerID, seed.bookID).Scan(&coverState))
+	assert.Equal(t, domain.BookCoverNone, coverState, "the generated cover is not stored as the Book's cover")
 
 	file := get("/opds/books/" + seed.bookID + "/file")
 	require.Equal(t, http.StatusOK, file.Code)
@@ -266,6 +304,25 @@ type generationFeed struct {
 			Href string `xml:"href,attr"`
 		} `xml:"link"`
 	} `xml:"entry"`
+}
+
+func readEPUBEntry(t *testing.T, data []byte, name string) []byte {
+	t.Helper()
+	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	require.NoError(t, err)
+	for _, entry := range reader.File {
+		if entry.Name != name {
+			continue
+		}
+		content, err := entry.Open()
+		require.NoError(t, err)
+		body, err := io.ReadAll(content)
+		require.NoError(t, err)
+		require.NoError(t, content.Close())
+		return body
+	}
+	t.Fatalf("EPUB has no %s entry", name)
+	return nil
 }
 
 func feedFor(t *testing.T, response *httptest.ResponseRecorder) generationFeed {

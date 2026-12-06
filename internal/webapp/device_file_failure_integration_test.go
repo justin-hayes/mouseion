@@ -70,13 +70,14 @@ func newDeviceFileFailureHarness(t *testing.T) *deviceFileFailureHarness {
 	definition := domain.ReadingUnitDefinition{
 		Key: generationFailureUnitKey, Language: classical.Language, WorkTitle: "Anabasis", WorkAuthor: "Xenophon",
 		EditionLabel: "Marchant 1904", CitationStart: "1.1.1", CitationEnd: "2.1.1",
-		SourceFileName: "xen-anab.conllu", SourceFileSize: int64(len(data)),
+		SourceFileName: "tlg0032.tlg006.perseus-grc2_oga020_src.conllu", SourceFileSize: int64(len(data)),
 		SourceFileSHA256: hex.EncodeToString(sum[:]), InterpretationVersion: "oga/1",
 	}
 	owner := createAccount(t, ctx, store, "device-file-failure", "learner-password")
 	registration, err := store.RegisterReadingUnitBook(ctx, owner.ID, definition)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `UPDATE reading_units SET constituent_books = 2, source_format = 'oga-conllu'
+	_, err = pool.Exec(ctx, `UPDATE reading_units SET constituent_books = 2, source_format = 'oga-conllu',
+		source_layer = 'test-oga-text'
 		WHERE definition_key = $1`, definition.Key)
 	require.NoError(t, err)
 	require.NoError(t, store.PutClassicalSource(ctx, domain.ClassicalSource{
@@ -97,14 +98,27 @@ func newDeviceFileFailureHarness(t *testing.T) *deviceFileFailureHarness {
 
 	files := libraryfile.NewDir(t.TempDir())
 	workers := river.NewWorkers()
-	analysis.AddClassicalGenerationWorker(workers, store, analysis.ClassicalPreparationConfig{}, files)
+	config := analysis.ClassicalPreparationConfig{Layers: classical.Layers{Layers: []classical.Layer{{
+		Key: "test-oga-text", Release: "v1", BaseURL: "https://example.test/data/",
+		Record:       "10.5281/zenodo.15199546",
+		LicenceClass: classical.LicenceClassSourceContent, Restriction: classical.RestrictionShareAlike,
+		DeployerRegisterRow: "Fixture OGA text layer.",
+		Credit: &classical.Credit{
+			ReleaseName: "Opera Graeca Adnotata", Abbreviation: "OGA",
+			RepositoryURL: "https://github.com/mgbilby/oga_src",
+			Licence:       "CC BY-SA 4.0", LicenceURL: "https://creativecommons.org/licenses/by-sa/4.0/",
+		},
+	}}}}
+	analysis.AddClassicalGenerationWorker(workers, store, config, files)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{analysis.ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
 	})
 	require.NoError(t, err)
 	testutil.StopOnCleanup(t, "device file failure client", client.Stop)
-	service := analysis.NewService(store.Pool(), client).WithClassicalPreparationStore(store)
+	service := analysis.NewService(store.Pool(), client).
+		WithClassicalPreparationStore(store).
+		WithClassicalGenerationStore(store)
 	authService := auth.New(store, time.Hour)
 	h := New(Services{
 		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),

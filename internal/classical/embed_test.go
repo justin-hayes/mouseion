@@ -108,6 +108,27 @@ func TestEmbeddedInputsParse(t *testing.T) {
 	assert.True(t, ok)
 }
 
+func TestEveryTextLayerCarriesItsImprintCredit(t *testing.T) {
+	definitions, err := classical.ParseDefinitions(classical.ManifestJSONL)
+	require.NoError(t, err)
+	layers, err := classical.ParseLayers(classical.LayersJSON)
+	require.NoError(t, err)
+	for _, definition := range definitions {
+		if definition.Withdrawn {
+			continue
+		}
+		credit, ok := layers.TextCredit(definition.Source.Layer)
+		require.True(t, ok, "%s: the source layer declares no imprint credit", definition.Key)
+		assert.NotEmpty(t, credit.ReleaseName, definition.Key)
+		assert.NotEmpty(t, credit.Abbreviation, definition.Key)
+		assert.NotEmpty(t, credit.Release, definition.Key)
+		assert.NotEmpty(t, credit.DOI, definition.Key)
+		assert.NotEmpty(t, credit.RepositoryURL, definition.Key)
+		assert.Equal(t, "CC BY-SA 4.0", credit.Licence, definition.Key)
+		assert.Equal(t, "https://creativecommons.org/licenses/by-sa/4.0/", credit.LicenceURL, definition.Key)
+	}
+}
+
 func TestEmbeddedManifestIsSortedByKey(t *testing.T) {
 	definitions, err := classical.ParseDefinitions(classical.ManifestJSONL)
 	require.NoError(t, err)
