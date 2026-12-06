@@ -31,7 +31,7 @@ Measured on 2026-12-06 with one Book in Reading per language (101,595 German and
   wordfreq are lemmatizer errors (*alzarmiare*, *dirmare*, *noscere*).
 
 ADR 0134 §4, after ADRs 0018 and 0090, used no external frequency list. That
-stays true for ordering (`.out-of-scope/study-external-frequency.md`); deciding
+stays true for ordering ([#3356](https://github.com/justin-hayes/mouseion/issues/3356)); deciding
 whether a word is worth studying at all is a question about the language, not
 about the learner's library.
 
