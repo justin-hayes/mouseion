@@ -1254,10 +1254,19 @@ func (q *Queries) ReserveStudyMaterial(ctx context.Context, arg ReserveStudyMate
 const reserveStudyRefresh = `-- name: ReserveStudyRefresh :one
 INSERT INTO study_material (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state,
                             refresh_of_id, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal)
-VALUES ($1, $2, $3, $4, $5,
-        $6, 'pending', $7::uuid, $8::uuid,
-        $9::uuid, $10::uuid, $11::bigint,
-        $12::bigint)
+SELECT $1::uuid, $2::text, $3::text, $4::text,
+       $5::text, $6::text, 'pending', $7::uuid,
+       $8::uuid, $9::uuid, $10::uuid,
+       $11::bigint, $12::bigint
+ WHERE NOT EXISTS (SELECT 1 FROM study_report w
+                    WHERE w.owner_id = $1::uuid AND w.item_kind = $2::text
+                      AND w.language = $3::text AND w.canonical_lemma = $4::text
+                      AND w.upos = $5::text AND w.lexical_discriminator = $6::text
+                      AND w.kind = 'wrong_word' AND w.ended_at IS NULL)
+   AND NOT EXISTS (SELECT 1 FROM study_discard d
+                    WHERE d.owner_id = $1::uuid AND d.item_kind = $2::text
+                      AND d.language = $3::text AND d.canonical_lemma = $4::text
+                      AND d.upos = $5::text AND d.lexical_discriminator = $6::text)
 ON CONFLICT (owner_id, refresh_of_id) WHERE refresh_of_id IS NOT NULL DO NOTHING
 RETURNING id::text AS id
 `
@@ -1280,7 +1289,10 @@ type ReserveStudyRefreshParams struct {
 // Starts a replacement for a word's current material: the pending record points
 // at the material it refreshes and carries the pinned occurrence it is prepared
 // from (ADR 0154). A second refresh of the same material returns no row. The
-// earlier material stays current until completion.
+// earlier material stays current until completion. A held word (an open
+// Wrong-word report or a discard, ADR 0146 §5) returns no row either: the hold
+// is checked here, not only in planning's earlier read of Study progress, so a
+// report made while planning runs starts no refresh (issue #3390).
 func (q *Queries) ReserveStudyRefresh(ctx context.Context, arg ReserveStudyRefreshParams) (string, error) {
 	row := q.db.QueryRow(ctx, reserveStudyRefresh,
 		arg.Owner,

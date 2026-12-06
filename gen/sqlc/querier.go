@@ -1289,7 +1289,10 @@ type Querier interface {
 	// Starts a replacement for a word's current material: the pending record points
 	// at the material it refreshes and carries the pinned occurrence it is prepared
 	// from (ADR 0154). A second refresh of the same material returns no row. The
-	// earlier material stays current until completion.
+	// earlier material stays current until completion. A held word (an open
+	// Wrong-word report or a discard, ADR 0146 §5) returns no row either: the hold
+	// is checked here, not only in planning's earlier read of Study progress, so a
+	// report made while planning runs starts no refresh (issue #3390).
 	ReserveStudyRefresh(ctx context.Context, arg ReserveStudyRefreshParams) (string, error)
 	ResolveLinkedSourceBook(ctx context.Context, arg ResolveLinkedSourceBookParams) (string, error)
 	// Undo of a discard that removed a never-graded word's progress: the word
