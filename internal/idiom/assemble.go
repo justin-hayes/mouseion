@@ -14,11 +14,19 @@ type Index interface {
 }
 
 // TokensOf converts analyzed sentence tokens to matcher tokens. Each token's
-// Ordinal is its position in the sentence.
+// Ordinal is its position in the sentence; the analyzed syntax is copied so a
+// language's rules can read it.
 func TokensOf(tokens []analyzer.Token) []Token {
 	result := make([]Token, len(tokens))
 	for index, token := range tokens {
-		result[index] = Token{Ordinal: index, Surface: token.Surface, CanonicalLemma: token.CanonicalLemma}
+		result[index] = Token{
+			Ordinal:        index,
+			Surface:        token.Surface,
+			CanonicalLemma: token.CanonicalLemma,
+			UPOS:           token.UPOS,
+			Dependency:     token.Dependency,
+			Head:           token.Head,
+		}
 	}
 	return result
 }
@@ -49,9 +57,9 @@ func SentenceEntries(ctx context.Context, index Index, language string, tokens [
 }
 
 // CandidatesInSentence assembles a sentence's idiom candidates with no
-// anchor: it looks up the entries of its tokens and matches them with
-// MatchUnanchored. The tokens' CanonicalLemma should be the effective lemma.
-func CandidatesInSentence(ctx context.Context, index Index, parameters Parameters, language string, tokens []analyzer.Token) ([]Candidate, error) {
+// anchor: it looks up the entries of its tokens and matches them with the
+// language's rules. The tokens' CanonicalLemma should be the effective lemma.
+func CandidatesInSentence(ctx context.Context, index Index, language string, tokens []analyzer.Token) ([]Candidate, error) {
 	matcherTokens := TokensOf(tokens)
 	if len(matcherTokens) == 0 {
 		return nil, nil
@@ -60,7 +68,7 @@ func CandidatesInSentence(ctx context.Context, index Index, parameters Parameter
 	if err != nil {
 		return nil, err
 	}
-	return MatchUnanchored(parameters, matcherTokens, entries), nil
+	return MatchUnanchored(ParametersForLanguage(language), matcherTokens, entries), nil
 }
 
 // CachedIndex remembers each word's idiom entries. Common words such as

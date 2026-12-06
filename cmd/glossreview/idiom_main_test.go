@@ -22,7 +22,7 @@ func TestEmbeddedIdiomCaseSetCoversEveryKindAndLanguage(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("version is pinned", func(t *testing.T) {
-		require.Equal(t, "idiom-review-v3", cases.Version)
+		require.Equal(t, "idiom-review-v4", cases.Version)
 	})
 	t.Run("every supported language is present", func(t *testing.T) {
 		seen := map[string]bool{}
@@ -50,6 +50,9 @@ func TestEmbeddedIdiomCaseSetCoversEveryKindAndLanguage(t *testing.T) {
 			"de-jemanden-auf-den-arm-nehmen-literal", "it-gamba-lemma-card", "de-arm-lemma-card",
 			"it-di-fronte", "it-rispetto-a-comparative", "it-fare-bene-literal",
 			"it-in-giro", "it-casa-isolata-remote",
+			"de-loeffel-abgeben-verb-second", "de-besuch-abstatten-separable",
+			"de-ruecken-fallen-filled-placeholder", "de-loeffel-cross-clause-negative",
+			"de-mund-halten-literal",
 		} {
 			require.Contains(t, ids, want)
 		}
@@ -318,7 +321,7 @@ func TestClassifyIdiomOutcomeAppliesStudyAcceptance(t *testing.T) {
 // lemma-card controls read. The Book sample is #3365.
 func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 	t.Parallel()
-	indexPath := writeIdiomReviewIndex(t, inGamba(), armPlaceholder())
+	indexPath := writeIdiomReviewIndex(t, inGamba(), armPlaceholder(), spoonAbgeben())
 	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
 		return idiomStubAnswer{translation: "review", gloss: "review"}
 	})
@@ -337,7 +340,7 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 	for name, fragment := range map[string]string{
 		"report title":  "# Idiom card review — `idiom-card-v3`",
 		"report date":   "- Date: 2026-12-05",
-		"full case set": "- Case set: `idiom-review-v3` (13 cases)",
+		"full case set": "- Case set: `idiom-review-v4` (18 cases)",
 		"matcher":       "- Matcher version: `idiom-matcher/2`",
 		"index version": "- Dictionary index version: `fixture-v1`",
 		"sample absent": "- Sample: not requested; the rollout gate cannot pass without one",
@@ -354,7 +357,7 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 	})
 	t.Run("stdout", func(t *testing.T) {
 		t.Parallel()
-		require.Equal(t, "idiom review report written: path="+path+" cases=13 sample=0\n", output.String())
+		require.Equal(t, "idiom review report written: path="+path+" cases=18 sample=0\n", output.String())
 	})
 }
 
@@ -416,29 +419,177 @@ func TestOpenIdiomReviewEnvironmentRecordsTheIdiomCardReasoningEffort(t *testing
 	require.Equal(t, "low", gloss.Provider.ReasoningEffort, "the Gloss review keeps the global effort")
 }
 
-func TestIdiomCaseSetKeepsEveryV1CaseUnchanged(t *testing.T) {
-	v1Bytes, err := os.ReadFile(filepath.Join("testdata", "idiom_review_cases_v1.json"))
+// assertFrozenIdiomCasesUnchanged checks that every case in a frozen snapshot
+// still appears unchanged in the embedded set. The snapshots are decoded
+// without the current coverage validation (v1 predates the ambiguous-control
+// class; v2 and v3 predate the cross-clause negative), because validating them
+// against today's kind list would reject a faithful snapshot.
+func assertFrozenIdiomCasesUnchanged(t *testing.T, version, file string, count int) {
+	t.Helper()
+	snapshotBytes, err := os.ReadFile(filepath.Join("testdata", file)) //nolint:gosec // the caller names one committed snapshot.
 	require.NoError(t, err)
-	// v1 predates the ambiguous-control class, so it is decoded without the
-	// current coverage validation.
-	var v1 idiomReviewCaseSet
-	require.NoError(t, json.Unmarshal(v1Bytes, &v1))
-	require.Equal(t, "idiom-review-v1", v1.Version)
-	require.Len(t, v1.Cases, 8)
+	var frozen idiomReviewCaseSet
+	require.NoError(t, json.Unmarshal(snapshotBytes, &frozen))
+	require.Equal(t, version, frozen.Version)
+	require.Len(t, frozen.Cases, count)
 	current, err := loadIdiomCaseSet(bytes.NewReader(idiomReviewCases))
 	require.NoError(t, err)
-
 	byID := map[string]idiomReviewCase{}
 	for _, reviewCase := range current.Cases {
 		byID[reviewCase.ID] = reviewCase
 	}
-	for _, v1Case := range v1.Cases {
-		t.Run(v1Case.ID, func(t *testing.T) {
-			currentCase, ok := byID[v1Case.ID]
-			require.True(t, ok, "the current set dropped the v1 case")
-			require.Equal(t, v1Case, currentCase)
+	for _, frozenCase := range frozen.Cases {
+		t.Run(frozenCase.ID, func(t *testing.T) {
+			currentCase, ok := byID[frozenCase.ID]
+			require.True(t, ok, "the current set dropped the %s case", version)
+			require.Equal(t, frozenCase, currentCase)
 		})
 	}
+}
+
+func TestIdiomCaseSetKeepsEveryV1CaseUnchanged(t *testing.T) {
+	assertFrozenIdiomCasesUnchanged(t, "idiom-review-v1", "idiom_review_cases_v1.json", 8)
+}
+
+func TestIdiomCaseSetKeepsEveryV2CaseUnchanged(t *testing.T) {
+	assertFrozenIdiomCasesUnchanged(t, "idiom-review-v2", "idiom_review_cases_v2.json", 11)
+}
+
+func TestIdiomCaseSetKeepsEveryV3CaseUnchanged(t *testing.T) {
+	assertFrozenIdiomCasesUnchanged(t, "idiom-review-v3", "idiom_review_cases_v3.json", 13)
+}
+
+// A cross-clause negative is checked by the matcher alone: it makes no provider
+// call and passes only when the headword's words stay in their own clauses
+// (ADR 0158 §2).
+func TestCrossClauseNegativeMakesNoProviderCall(t *testing.T) {
+	reviewCase := embeddedIdiomCase(t, "de-loeffel-cross-clause-negative")
+	var calls int
+	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
+		calls++
+		return idiomStubAnswer{translation: "joined", gloss: "joined"}
+	})
+	report := reviewIdiom(context.Background(), idiomReviewOptions{
+		Now:    time.Now(),
+		Cases:  idiomReviewCaseSet{Version: "idiom-review-test", Cases: []idiomReviewCase{reviewCase}},
+		Client: client, Provider: idiomTestProviderMetadata(),
+		Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{spoonAbgeben()}}),
+	})
+
+	result := report.Cases[0]
+	check, found := idiomCheck(result, checkNameIdiomCrossClause)
+	t.Run("a cross-clause negative needs no provider call", func(t *testing.T) {
+		require.Zero(t, calls)
+	})
+	t.Run("it is classified and passes", func(t *testing.T) {
+		require.Equal(t, idiomOutcomeCrossClause, result.Outcome)
+		require.True(t, found)
+		require.Equal(t, checkPass, check.Status)
+	})
+}
+
+// A cross-clause negative proves nothing when the index does not carry its
+// headword: no candidate could appear for a reason unrelated to clause
+// boundaries.
+func TestCrossClauseNegativeIsInconclusiveWithoutTheHeadwordEntry(t *testing.T) {
+	reviewCase := embeddedIdiomCase(t, "de-loeffel-cross-clause-negative")
+	report := reviewIdiom(context.Background(), idiomReviewOptions{
+		Now:    time.Now(),
+		Cases:  idiomReviewCaseSet{Version: "idiom-review-test", Cases: []idiomReviewCase{reviewCase}},
+		Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba()}}),
+	})
+
+	check, ok := idiomCheck(report.Cases[0], checkNameIdiomCrossClause)
+	require.True(t, ok)
+	require.Equal(t, checkInconclusive, check.Status)
+	require.Contains(t, check.Detail, "no entry for")
+	require.Contains(t, check.Detail, reviewCase.Headword)
+}
+
+// A cross-clause negative also proves nothing when the analysis does not carry
+// one of the headword's matching words: the words can never meet, in one clause
+// or two.
+func TestCrossClauseNegativeIsInconclusiveWhenTheAnalysisLacksAWord(t *testing.T) {
+	reviewCase := embeddedIdiomCase(t, "de-loeffel-cross-clause-negative")
+	for index, token := range reviewCase.Analysis {
+		if token.Lemma == "löffel" {
+			reviewCase.Analysis[index].Surface = "Löffelchen"
+			reviewCase.Analysis[index].Lemma = "löffelchen"
+		}
+	}
+	report := reviewIdiom(context.Background(), idiomReviewOptions{
+		Now:    time.Now(),
+		Cases:  idiomReviewCaseSet{Version: "idiom-review-test", Cases: []idiomReviewCase{reviewCase}},
+		Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{spoonAbgeben()}}),
+	})
+
+	check, ok := idiomCheck(report.Cases[0], checkNameIdiomCrossClause)
+	require.True(t, ok)
+	require.Equal(t, checkInconclusive, check.Status)
+	require.Contains(t, check.Detail, "does not carry")
+}
+
+func TestCrossClauseNegativeFailsWhenTheMatcherJoinsClauses(t *testing.T) {
+	reviewCase := embeddedIdiomCase(t, "de-loeffel-cross-clause-negative")
+	// Pointing the second clause's object at the first clause's verb is the
+	// dependency a token window would use to join the words.
+	for index, token := range reviewCase.Analysis {
+		if token.Lemma == "löffel" {
+			reviewCase.Analysis[index].Head = 1
+		}
+	}
+	report := reviewIdiom(context.Background(), idiomReviewOptions{
+		Now:    time.Now(),
+		Cases:  idiomReviewCaseSet{Version: "idiom-review-test", Cases: []idiomReviewCase{reviewCase}},
+		Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{spoonAbgeben()}}),
+	})
+
+	check, ok := idiomCheck(report.Cases[0], checkNameIdiomCrossClause)
+	require.True(t, ok)
+	require.Equal(t, checkFail, check.Status)
+	require.Contains(t, check.Detail, "joined words from different clauses")
+}
+
+func TestIdiomCaseValidationRejectsAnIncompleteCrossClauseNegative(t *testing.T) {
+	valid := embeddedIdiomCase(t, "de-loeffel-cross-clause-negative")
+	require.NoError(t, valid.validate())
+
+	t.Run("a cross-clause negative without analyzed tokens", func(t *testing.T) {
+		missingTokens := valid
+		missingTokens.Analysis = nil
+		require.ErrorContains(t, missingTokens.validate(), "analyzed tokens are required")
+	})
+	t.Run("a cross-clause negative with an expected Gloss", func(t *testing.T) {
+		withGloss := valid
+		withGloss.ExpectedGloss = "to visit"
+		require.ErrorContains(t, withGloss.validate(), "no expected Gloss")
+	})
+	t.Run("a cross-clause negative with evidence", func(t *testing.T) {
+		withEvidence := valid
+		withEvidence.Evidence = []enrichment.LexicalSense{{EvidenceID: "e1", Gloss: "to visit"}}
+		require.ErrorContains(t, withEvidence.validate(), "carries no evidence")
+	})
+}
+
+// A German report pins the German matching rules, so the operator approves the
+// rules a German run used (ADR 0158 §5).
+func TestExecuteIdiomCommandPinsTheGermanMatcherVersion(t *testing.T) {
+	t.Parallel()
+	indexPath := writeIdiomReviewIndex(t, inGamba(), armPlaceholder(), spoonAbgeben())
+	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
+		return idiomStubAnswer{translation: "review", gloss: "review"}
+	})
+	path := filepath.Join(t.TempDir(), "idiom-review.md")
+	options, err := parseReviewCommand([]string{"-review", "idiom", "-language", "de", "-out", path, "-date", "2026-12-05"})
+	require.NoError(t, err)
+	options.DictionaryIndexPath = indexPath
+	require.NoError(t, executeIdiomCommand(context.Background(), options, new(bytes.Buffer), func() (reviewEnvironment, error) {
+		return reviewEnvironment{Client: client, Provider: idiomTestProviderMetadata()}, nil
+	}, openNoIdiomSampleSource))
+
+	rendered, err := os.ReadFile(path) //nolint:gosec // path is inside t.TempDir().
+	require.NoError(t, err)
+	require.Contains(t, string(rendered), "- Matcher version: `"+idiom.GermanMatcherVersion+"`")
 }
 
 func TestIdiomCaseValidationRejectsAnAmbiguousControlWithAnExpectedGloss(t *testing.T) {
@@ -453,10 +604,11 @@ func TestIdiomCaseValidationRejectsAnAmbiguousControlWithAnExpectedGloss(t *test
 	require.Equal(t, "ambiguous control", idiomCaseAmbiguous.label())
 }
 
-// The embedded set's v2 cases come from the failed 2026-11-08 Italian review
-// and its v3 cases from the failed v2 re-run. A provider that confirms every
-// idiom must fail the rispetto a, fare bene and casa isolata controls and the
-// in giro exclusion; one that answers as v3 asks passes them.
+// The embedded set's v2 cases come from the failed 2026-11-08 Italian review,
+// its v3 cases from the failed v2 re-run, and its v4 cases from the German
+// matcher rules. A provider that confirms every idiom must fail the rispetto a,
+// fare bene and casa isolata controls and the in giro exclusion; one that
+// answers as v4 asks passes them.
 func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 	cases, err := loadIdiomCaseSet(bytes.NewReader(idiomReviewCases))
 	require.NoError(t, err)
@@ -470,7 +622,7 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 		})
 		report := reviewIdiom(context.Background(), idiomReviewOptions{
 			Now: time.Now(), Cases: cases, Client: confirmAll, Provider: idiomTestProviderMetadata(),
-			Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba(), armPlaceholder()}}),
+			Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba(), armPlaceholder(), spoonAbgeben()}}),
 		})
 		byID := idiomResultsByCaseID(report.Cases)
 		t.Run("rispetto a", func(t *testing.T) {
@@ -478,6 +630,9 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 		})
 		t.Run("fare bene", func(t *testing.T) {
 			require.Equal(t, checkFail, idiomCheckStatus(byID["it-fare-bene-literal"], checkNameIdiomOmitted))
+		})
+		t.Run("the German literal-use control", func(t *testing.T) {
+			require.Equal(t, checkFail, idiomCheckStatus(byID["de-mund-halten-literal"], checkNameIdiomOmitted))
 		})
 		t.Run("di fronte", func(t *testing.T) {
 			require.Equal(t, checkPass, idiomCheckStatus(byID["it-di-fronte"], checkNameIdiomConfirmed))
@@ -490,8 +645,8 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 		})
 	})
 
-	t.Run("a provider that answers as v3 asks passes every case", func(t *testing.T) {
-		answerAsV3 := stubIdiomClient(t, func(payload idiomProviderRequestPayload) idiomStubAnswer {
+	t.Run("a provider that answers as v4 asks passes every case", func(t *testing.T) {
+		answerAsV4 := stubIdiomClient(t, func(payload idiomProviderRequestPayload) idiomStubAnswer {
 			switch payload.Headword {
 			case "in giro":
 				return idiomStubAnswer{translation: "around", gloss: "around, about"}
@@ -499,15 +654,21 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 				return idiomStubAnswer{translation: "remote house", unresolvedKind: string(enrichment.ContextualGlossUnresolvedAmbiguous), reason: "No candidate sense means a remote house."}
 			case "rispetto a":
 				return idiomStubAnswer{translation: "compared with", unresolvedKind: string(enrichment.ContextualGlossUnresolvedAmbiguous), reason: "No candidate sense is comparative."}
-			case "fare bene", "tagliare la corda", "jemanden auf den Arm nehmen":
+			case "fare bene", "tagliare la corda", "jemanden auf den Arm nehmen", "den Mund halten":
 				return idiomStubAnswer{translation: "to do properly", unresolvedKind: string(enrichment.ContextualGlossUnresolvedLiteralUse), reason: "The words are literal here."}
+			case "den Löffel abgeben":
+				return idiomStubAnswer{translation: "to kick the bucket", gloss: "to kick the bucket"}
+			case "einen Besuch abstatten":
+				return idiomStubAnswer{translation: "to pay a visit", gloss: "to pay a visit"}
+			case "jemandem in den Rücken fallen":
+				return idiomStubAnswer{translation: "to stab in the back", gloss: "to stab in the back"}
 			default:
 				return idiomStubAnswer{translation: "in front", gloss: "in front"}
 			}
 		})
 		report := reviewIdiom(context.Background(), idiomReviewOptions{
-			Now: time.Now(), Cases: cases, Client: answerAsV3, Provider: idiomTestProviderMetadata(),
-			Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba(), armPlaceholder()}}),
+			Now: time.Now(), Cases: cases, Client: answerAsV4, Provider: idiomTestProviderMetadata(),
+			Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba(), armPlaceholder(), spoonAbgeben()}}),
 		})
 		byID := idiomResultsByCaseID(report.Cases)
 		t.Run("rispetto a is ambiguous", func(t *testing.T) {
@@ -517,14 +678,28 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 		t.Run("fare bene is literal use", func(t *testing.T) {
 			require.Equal(t, checkPass, idiomCheckStatus(byID["it-fare-bene-literal"], checkNameIdiomOmitted))
 		})
-		t.Run("every provider case and the Italian control pass", func(t *testing.T) {
-			require.Equal(t, checkPass, idiomCheckStatus(byID["it-gamba-lemma-card"], checkNameIdiomLemmaCard))
-			require.Equal(t, report.Summary.Total, report.Summary.ChecksPass, "in giro adds its exclusion check and the German control is inconclusive")
+		t.Run("the German positives are confirmed", func(t *testing.T) {
+			for _, id := range []string{
+				"de-loeffel-abgeben-verb-second", "de-besuch-abstatten-separable",
+				"de-ruecken-fallen-filled-placeholder",
+			} {
+				require.Equal(t, checkPass, idiomCheckStatus(byID[id], checkNameIdiomConfirmed), id)
+			}
 		})
-		t.Run("the German lemma control is inconclusive", func(t *testing.T) {
+		t.Run("the German literal-use control is omitted", func(t *testing.T) {
+			require.Equal(t, checkPass, idiomCheckStatus(byID["de-mund-halten-literal"], checkNameIdiomOmitted))
+		})
+		t.Run("the cross-clause negative stays negative", func(t *testing.T) {
+			require.Equal(t, checkPass, idiomCheckStatus(byID["de-loeffel-cross-clause-negative"], checkNameIdiomCrossClause))
+		})
+		t.Run("every case passes", func(t *testing.T) {
+			require.Equal(t, checkPass, idiomCheckStatus(byID["it-gamba-lemma-card"], checkNameIdiomLemmaCard))
+			require.Equal(t, report.Summary.Total+1, report.Summary.ChecksPass, "in giro adds its exclusion check and every case passes")
 			require.Zero(t, report.Summary.ChecksFail)
-			require.Equal(t, 1, report.Summary.ChecksInconclusive)
-			require.Equal(t, checkInconclusive, idiomCheckStatus(byID["de-arm-lemma-card"], checkNameIdiomLemmaCard))
+		})
+		t.Run("the German lemma control passes", func(t *testing.T) {
+			require.Zero(t, report.Summary.ChecksInconclusive)
+			require.Equal(t, checkPass, idiomCheckStatus(byID["de-arm-lemma-card"], checkNameIdiomLemmaCard))
 		})
 
 		var output bytes.Buffer
@@ -606,29 +781,6 @@ func TestIdiomCaseValidationAllowsGlossExclusionsOnPositiveCasesOnly(t *testing.
 	control := positive
 	control.Kind, control.ExpectedGloss = idiomCaseAmbiguous, ""
 	require.ErrorContains(t, control.validate(), "only a positive case lists Gloss exclusions")
-}
-
-func TestIdiomCaseSetKeepsEveryV2CaseUnchanged(t *testing.T) {
-	v2Bytes, err := os.ReadFile(filepath.Join("testdata", "idiom_review_cases_v2.json"))
-	require.NoError(t, err)
-	v2, err := loadIdiomCaseSet(bytes.NewReader(v2Bytes))
-	require.NoError(t, err)
-	require.Equal(t, "idiom-review-v2", v2.Version)
-	require.Len(t, v2.Cases, 11)
-	current, err := loadIdiomCaseSet(bytes.NewReader(idiomReviewCases))
-	require.NoError(t, err)
-
-	byID := map[string]idiomReviewCase{}
-	for _, reviewCase := range current.Cases {
-		byID[reviewCase.ID] = reviewCase
-	}
-	for _, v2Case := range v2.Cases {
-		t.Run(v2Case.ID, func(t *testing.T) {
-			currentCase, ok := byID[v2Case.ID]
-			require.True(t, ok, "the current set dropped the v2 case")
-			require.Equal(t, v2Case, currentCase)
-		})
-	}
 }
 
 // A control passes whenever its card is omitted: literal_use and ambiguous both

@@ -28,9 +28,29 @@ type bookLookupsView struct {
 	Number int
 	// BookID builds the previous and next links.
 	BookID string
+	// Language is the Book's language, which the frequency floor reads.
+	Language string
+	// TooRare lists the resolved identities on the page that are below the Study
+	// frequency floor and not in study (ADR 0160).
+	TooRare map[domain.StudyItem]bool
 	// Failed is set when the Lookups could not be read, so the section says so
 	// instead of the whole Book page failing.
 	Failed bool
+}
+
+// tooRare reports whether the resolved identity is below the Study frequency
+// floor and not in study, so the Lookups list marks it (ADR 0160).
+func (v bookLookupsView) tooRare(identity *domain.LookupIdentity) bool {
+	if identity == nil {
+		return false
+	}
+	return v.TooRare[domain.WordItem(v.Language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)]
+}
+
+// bookLookupTooRareTitle is the badge's title, naming the Book's language: the
+// floor is a language-wide frequency (ADR 0160).
+func bookLookupTooRareTitle(language string) string {
+	return "Used less than about once per million words of " + englishLanguageName(language)
 }
 
 // maxBookLookupsPage bounds the page number so its offset cannot overflow.
@@ -52,7 +72,7 @@ func bookLookupsPageNumber(value string) int {
 // has no Lookups, so the section shows nothing. A failed read is logged and
 // marks the view Failed: the Lookups are a signal, and the Book page still
 // serves.
-func (h *Handler) loadBookLookups(r *http.Request, owner, bookID string) bookLookupsView {
+func (h *Handler) loadBookLookups(r *http.Request, owner, bookID, language string) bookLookupsView {
 	if h.services.Store.Lookups == nil {
 		return bookLookupsView{}
 	}
@@ -62,7 +82,80 @@ func (h *Handler) loadBookLookups(r *http.Request, owner, bookID string) bookLoo
 		log.Printf("mouseion: list Lookups of Book %s: %v", bookID, err)
 		return bookLookupsView{BookID: bookID, Failed: true}
 	}
-	return bookLookupsView{Page: page, Number: number, BookID: bookID}
+	view := bookLookupsView{Page: page, Number: number, BookID: bookID, Language: language}
+	h.markTooRareLookups(r.Context(), owner, language, &view)
+	return view
+}
+
+// markTooRareLookups marks the resolved words below the Study frequency floor
+// that are not in study (ADR 0160). It reads Corpus forms only for the page's
+// identities, and the learner's progress only when some word is below the floor;
+// a failed read leaves the section serving without the marks.
+func (h *Handler) markTooRareLookups(ctx context.Context, owner, language string, view *bookLookupsView) {
+	table := h.studyFrequencyTable(language)
+	if table == nil || h.services.Store.Study == nil {
+		return
+	}
+	identities := bookLookupIdentities(view.Page.Lookups, language)
+	if len(identities) == 0 {
+		return
+	}
+	forms, err := h.services.Store.Study.ListStudyFrequencyForms(ctx, owner, language, identities)
+	if err != nil {
+		log.Printf("mouseion: read the Study frequency forms of Book %s Lookups: %v", view.BookID, err)
+		return
+	}
+	tooRare := make([]domain.StudyItem, 0, len(identities))
+	for _, identity := range identities {
+		if domain.StudyFrequencyBelowFloor(identity, forms[identity], table) {
+			tooRare = append(tooRare, identity)
+		}
+	}
+	if len(tooRare) == 0 {
+		return
+	}
+	inStudy, err := h.services.Store.Study.StudyWordsInStudy(ctx, owner, language, tooRare)
+	if err != nil {
+		log.Printf("mouseion: read the Study progress of Book %s Lookups: %v", view.BookID, err)
+		return
+	}
+	view.TooRare = make(map[domain.StudyItem]bool, len(tooRare))
+	for _, identity := range tooRare {
+		if !inStudy[identity] {
+			view.TooRare[identity] = true
+		}
+	}
+}
+
+// bookLookupIdentities lists the resolved words of the page, once each, as the
+// Book's language identity: every word of a multiword Lookup is its own.
+func bookLookupIdentities(lookups []domain.BookLookup, language string) []domain.StudyItem {
+	identities := make([]domain.StudyItem, 0, len(lookups))
+	seen := make(map[domain.StudyItem]bool, len(lookups))
+	add := func(identity *domain.LookupIdentity) {
+		if identity == nil || identity.CanonicalLemma == "" {
+			return
+		}
+		item := domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)
+		if seen[item] {
+			return
+		}
+		seen[item] = true
+		identities = append(identities, item)
+	}
+	for _, lookup := range lookups {
+		if !lookup.Resolution.Resolved {
+			continue
+		}
+		if len(lookup.Resolution.Words) > 0 {
+			for _, word := range lookup.Resolution.Words {
+				add(word.Identity)
+			}
+			continue
+		}
+		add(lookup.Resolution.Identity)
+	}
+	return identities
 }
 
 // bookLookupsPageURL is the Book detail address that shows the Lookups page.

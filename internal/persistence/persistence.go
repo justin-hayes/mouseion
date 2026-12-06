@@ -71,6 +71,10 @@ type PostgresStore struct {
 	// the transaction of the write that stored or linked them. Nil queues
 	// nothing.
 	enqueueReadSpanPlacements ReadSpanPlacementEnqueuer
+	// studyFrequencies supplies the Study frequency tables; nil reads the
+	// committed, embedded ones. A test sets a small table so its fixtures state
+	// their own numbers (spec #3375 Testing Decisions).
+	studyFrequencies domain.StudyFrequencySource
 }
 
 // Pool exposes the shared pgx pool to infrastructure packages that need to

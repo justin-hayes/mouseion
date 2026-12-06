@@ -1,6 +1,10 @@
 package webapp
 
-import "time"
+import (
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
 
 // BookLookups lists the Book's Lookups, newest first, as quote cards: each
 // dictionary lookup KOReader sent for one of the Book's linked documents, the
@@ -36,7 +40,7 @@ templ BookLookups(view bookLookupsView, language string) {
 											}
 											<span data-lookup-multiword-word>
 												if word.Identity != nil {
-													<a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*word.Identity)) }>{ word.Surface }</a>
+													<a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*word.Identity)) }>{ word.Surface }</a>@lookupTooRareBadge(view, word.Identity, language)
 												} else {
 													{ word.Surface }
 												}
@@ -44,7 +48,7 @@ templ BookLookups(view bookLookupsView, language string) {
 										}
 									</span>
 								} else if lookup.Resolution.Identity != nil {
-									<span class="book-quote__word" data-lookup-resolved-word lang={ language }><a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*lookup.Resolution.Identity)) }>{ lookupWordText(*lookup.Resolution.Identity) }</a></span>
+									<span class="book-quote__word" data-lookup-resolved-word lang={ language }><a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*lookup.Resolution.Identity)) }>{ lookupWordText(*lookup.Resolution.Identity) }</a>@lookupTooRareBadge(view, lookup.Resolution.Identity, language)</span>
 								} else {
 									<span class="book-quote__word book-quote__word--none" data-lookup-no-word>no word</span>
 								}
@@ -77,5 +81,14 @@ templ BookLookups(view bookLookupsView, language string) {
 				</nav>
 			}
 		</section>
+	}
+}
+
+// lookupTooRareBadge marks one resolved word that is below the Study frequency
+// floor and not in study, beside the word it belongs to (ADR 0160).
+templ lookupTooRareBadge(view bookLookupsView, identity *domain.LookupIdentity, language string) {
+	if view.tooRare(identity) {
+		{ " " }
+		<span data-lookup-too-rare title={ bookLookupTooRareTitle(language) }>@StatusBadge("Too rare to study", StatusNeutral)</span>
 	}
 }

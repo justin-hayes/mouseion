@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -206,6 +207,31 @@ const (
 	// newScaleWorkStudyHarness.
 	scaleWorkDeadline = 5 * time.Minute
 )
+
+// studyFrequencySource is a small table a test writes, language by language, so
+// its fixtures state their own numbers instead of reading the real wordfreq
+// data (spec #3375 Testing Decisions). A language the test does not name has no
+// table, so it has no floor.
+func studyFrequencySource(tables map[string]domain.StudyFrequencyTable) domain.StudyFrequencySource {
+	return func(language string) domain.StudyFrequencyTable { return tables[language] }
+}
+
+// aboveFloor is a table holding each word well above the Study frequency floor,
+// so a fixture says its words pass without naming every score.
+func aboveFloor(words ...string) domain.StudyFrequencyTable {
+	table := make(domain.StudyFrequencyTable, len(words))
+	for _, word := range words {
+		table[strings.ToLower(word)] = domain.StudyFrequencyFloor + 2
+	}
+	return table
+}
+
+// useFrequencies gives the harness's store a small frequency table, so the page,
+// the planner and the store all decide the floor from numbers the test states
+// (spec #3375 Testing Decisions).
+func (s *studyHarness) useFrequencies(source domain.StudyFrequencySource) {
+	s.store.WithStudyFrequencies(source)
+}
 
 // studyHarnessOptions say what a Study harness serves beyond German.
 type studyHarnessOptions struct {
@@ -645,6 +671,16 @@ func (s *studyHarness) currentCard() domain.StudyProgress {
 	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(s.t, err)
 	return card.Progress
+}
+
+// shownCard is the card Today would show now, with the frequency floor applied
+// as the page applies it: a taken-but-not-introduced word below the floor is
+// left out (ADR 0160). It errors with domain.ErrNotFound when no card is due.
+func (s *studyHarness) shownCard() (domain.StudyCard, error) {
+	s.t.Helper()
+	progress, err := s.h.unintroducedAboveStudyFrequencyFloor(s.ctx, s.owner.ID, "de", s.progress())
+	require.NoError(s.t, err)
+	return s.store.NextStudyCardAmong(s.ctx, s.owner.ID, "de", progress, s.clock.Now())
 }
 
 func TestStudyActionsAreProtected(t *testing.T) {

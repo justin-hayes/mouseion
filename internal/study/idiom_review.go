@@ -213,7 +213,7 @@ func introducingSentenceMatches(ctx context.Context, store idiomReviewStore, avo
 // idiomCandidateHoldsAnchor reports whether the sentence has a candidate of the
 // headword that holds the token ordinal.
 func idiomCandidateHoldsAnchor(ctx context.Context, reader *idiomReader, headword string, sentence []analyzer.Token, anchor int64) (bool, error) {
-	candidates, err := idiom.CandidatesInSentence(ctx, reader.index, reader.avoidance.Parameters, reader.language, sentence)
+	candidates, err := idiom.CandidatesInSentence(ctx, reader.index, reader.language, sentence)
 	if err != nil {
 		return false, fmt.Errorf("study: idiom candidates: %w", err)
 	}
@@ -229,7 +229,7 @@ func idiomCandidateHoldsAnchor(ctx context.Context, reader *idiomReader, headwor
 // the Idiom's candidate sentences in a current analysis of a Book in My Books in
 // the language.
 func idiomSentenceInLibrary(ctx context.Context, store idiomReviewStore, owner, language string, entry idiom.Entry, occurrence domain.StudyOccurrenceRef) (bool, error) {
-	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, language, entry.Headword, entry.Words)
+	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, language, entry.Headword, entry.MatchingWords())
 	if err != nil {
 		return false, err
 	}
@@ -250,7 +250,7 @@ func idiomEvidence(ctx context.Context, store interface {
 	if err != nil || !found {
 		return nil, err
 	}
-	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.Words)
+	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.MatchingWords())
 	if err != nil {
 		return nil, err
 	}

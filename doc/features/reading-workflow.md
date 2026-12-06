@@ -355,6 +355,14 @@ display only: it never changes Study, an order or a bucket.
   speaker label of the snapshot's recorded structure is such an occurrence: it
   is listed, resolved to its sentence, but is no word and is not counted. An
   imported classical word shows its citation headword, as the word list does.
+- **Too rare to study.** A resolved word below the Study frequency floor
+  (ADR 0160) that is not in study shows the neutral status badge "Too rare to
+  study" beside it, titled "Used less than about once per million words of
+  <the Book's language>". Each word of a multiword Lookup is judged on its
+  own. A word already in study, a word above the floor, an unresolved Lookup
+  and a Book in a language with no frequency data show nothing. The list reads
+  the page's Corpus forms and the learner's progress when it renders; the badge
+  changes nothing.
 - **When it runs.** A River job resolves one Book's Lookups, in its own queue
   and never inside the plugin's request. The write that makes a Lookup
   resolvable queues the job in its own transaction, so a crash cannot store the

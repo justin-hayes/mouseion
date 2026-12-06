@@ -203,7 +203,8 @@ type StudyEvidenceFacts struct {
 	Forms     StudyEvidenceForms
 	// WaitingWords is how many new words wait on the current reading evidence:
 	// every passing sentence lies outside Read text, and the word is not in
-	// study, discarded or held (spec #3349).
+	// study, discarded or held, nor below the Study frequency floor (spec #3349,
+	// ADR 0160).
 	WaitingWords int
 }
 

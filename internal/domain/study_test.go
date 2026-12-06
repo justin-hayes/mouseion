@@ -146,6 +146,9 @@ func TestStudyWaitingWordsCountsOnlyWordsStudyWouldPrepare(t *testing.T) {
 	idiom := StudyMaterial{StudyItem: IdiomItem("de", "mit dem haus"), State: StudyMaterialPending, ReadingEvidenceFingerprint: evidence}
 	progress := []StudyProgress{{StudyItem: WordItem("de", "gelernt", "NOUN", "")}}
 	unoffered := []StudyItem{WordItem("de", "verworfen", "NOUN", "")}
+	// The frequency table is written here; the rule's inputs never read wordfreq.
+	frequency := frequencyTable(map[string]float64{"haeufig": 4.0, "selten": 1.0})
+	tooRare := func(item StudyItem) bool { return StudyFrequencyBelowFloor(item, nil, frequency) }
 
 	t.Run("waiting words that Study would still prepare count", func(t *testing.T) {
 		material := []StudyMaterial{
@@ -155,16 +158,26 @@ func TestStudyWaitingWordsCountsOnlyWordsStudyWouldPrepare(t *testing.T) {
 			{StudyItem: WordItem("de", "andere", "NOUN", ""), State: StudyMaterialPending, ReadingEvidenceFingerprint: "older evidence"},
 			{StudyItem: WordItem("de", "nie", "NOUN", ""), State: StudyMaterialPending},
 		}
-		require.Equal(t, 2, StudyWaitingWords(material, evidence, nil, nil))
+		require.Equal(t, 2, StudyWaitingWords(material, evidence, nil, nil, nil))
+	})
+	t.Run("a waiting word below the floor is not counted", func(t *testing.T) {
+		require.Equal(t, 0, StudyWaitingWords([]StudyMaterial{waiting("selten")}, evidence, nil, nil, tooRare))
+	})
+	t.Run("a waiting word above the floor is counted", func(t *testing.T) {
+		require.Equal(t, 1, StudyWaitingWords([]StudyMaterial{waiting("haeufig")}, evidence, nil, nil, tooRare))
+	})
+	t.Run("a waiting word in a language without a table is counted", func(t *testing.T) {
+		latin := StudyMaterial{StudyItem: WordItem("la", "amo", "VERB", ""), State: StudyMaterialPending, ReadingEvidenceFingerprint: evidence}
+		require.Equal(t, 1, StudyWaitingWords([]StudyMaterial{latin}, evidence, nil, nil, nil))
 	})
 	t.Run("an Idiom is not a word", func(t *testing.T) {
-		require.Equal(t, 0, StudyWaitingWords([]StudyMaterial{idiom}, evidence, nil, nil))
+		require.Equal(t, 0, StudyWaitingWords([]StudyMaterial{idiom}, evidence, nil, nil, tooRare))
 	})
 	t.Run("a word already in study is not waiting", func(t *testing.T) {
-		require.Equal(t, 0, StudyWaitingWords([]StudyMaterial{waiting("gelernt")}, evidence, progress, nil))
+		require.Equal(t, 0, StudyWaitingWords([]StudyMaterial{waiting("gelernt")}, evidence, progress, nil, nil))
 	})
 	t.Run("a discarded or held word is not waiting", func(t *testing.T) {
-		require.Equal(t, 0, StudyWaitingWords([]StudyMaterial{waiting("verworfen")}, evidence, nil, unoffered))
+		require.Equal(t, 0, StudyWaitingWords([]StudyMaterial{waiting("verworfen")}, evidence, nil, unoffered, nil))
 	})
 }
 

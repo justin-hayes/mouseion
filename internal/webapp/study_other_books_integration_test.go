@@ -41,6 +41,9 @@ func (s *studyHarness) markStarted(t *testing.T, book domain.Book) {
 func TestAnotherStartedBooksUpcomingWordsFollowTheCurrentReading(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{
+		"de": aboveFloor(append([]string{"anfang", "zukunft"}, libraryLemmas...)...),
+	}))
 	current := s.seedBook("reading", testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3})
 	other := s.seedBook("other", testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 2})
 	// Neither Started Book can supply an introducing sentence (the reading is at
@@ -58,7 +61,7 @@ func TestAnotherStartedBooksUpcomingWordsFollowTheCurrentReading(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
-	assert.Equal(t, []string{"anfang", "zukunft", "lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07"}, s.nextBatch(t),
+	assert.Equal(t, append([]string{"anfang", "zukunft"}, libraryLemmas[:8]...), s.nextBatch(t),
 		"the Current reading's word leads, then the other Started Book's, then frequency decides")
 
 	s.page()
@@ -87,6 +90,9 @@ func TestAnotherStartedBooksUpcomingWordsFollowTheCurrentReading(t *testing.T) {
 func TestACurrentReadingInAnotherLanguageLeavesTheStartedBooksInTierThree(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{
+		"de": aboveFloor(append([]string{"zukunft"}, libraryLemmas...)...),
+	}))
 	italian := s.seedBookIn("it", "lettura", testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3})
 	started := s.seedBook("started", testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 2})
 	// The Started Book has no anchor, so its words have no sentence already
@@ -112,7 +118,7 @@ func TestACurrentReadingInAnotherLanguageLeavesTheStartedBooksInTierThree(t *tes
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
-	assert.Equal(t, []string{"zukunft", "lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07", "lib08"}, s.nextBatch(t),
+	assert.Equal(t, append([]string{"zukunft"}, libraryLemmas[:9]...), s.nextBatch(t),
 		"the Started Book's upcoming word leads, then frequency decides")
 
 	s.page()

@@ -36,6 +36,38 @@ func (s *PostgresStore) ListStudyProgress(ctx context.Context, owner, language s
 	return progress, nil
 }
 
+// StudyWordsInStudy reports which of the given words the learner has Study
+// progress in, without reading the language's other words. An Idiom has no
+// word identity here, so it is not asked for.
+func (s *PostgresStore) StudyWordsInStudy(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	lemmas := make([]string, 0, len(identities))
+	uposes := make([]string, 0, len(identities))
+	discriminators := make([]string, 0, len(identities))
+	for _, identity := range identities {
+		if identity.IsIdiom() {
+			continue
+		}
+		lemmas = append(lemmas, identity.CanonicalLemma)
+		uposes = append(uposes, identity.UPOS)
+		discriminators = append(discriminators, identity.LexicalDiscriminator)
+	}
+	inStudy := make(map[domain.StudyItem]bool, len(lemmas))
+	if len(lemmas) == 0 {
+		return inStudy, nil
+	}
+	rows, err := sqlcgen.New(s.pool).StudyWordsInStudy(ctx, sqlcgen.StudyWordsInStudyParams{
+		Owner: owner, Language: language, Lemmas: lemmas, Uposes: uposes, Discriminators: discriminators,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list study words in study: %w", err)
+	}
+	for _, row := range rows {
+		inStudy[domain.WordItem(language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)] = true
+	}
+	return inStudy, nil
+}
+
 // StudyPlanningTarget is one learner and Study language with progress. The
 // Study-day rollover plans each one.
 type StudyPlanningTarget struct {
@@ -223,6 +255,14 @@ func (s *PostgresStore) NextStudyCard(ctx context.Context, owner, language strin
 	if err != nil {
 		return domain.StudyCard{}, err
 	}
+	return s.NextStudyCardAmong(ctx, owner, language, all, now)
+}
+
+// NextStudyCardAmong is NextStudyCard choosing only among the given words, so
+// Today can leave out a word it does not show (a not-yet-introduced one below
+// the Study frequency floor, ADR 0160 decision 2) without hiding a later due
+// word. What is due is decided by the domain.
+func (s *PostgresStore) NextStudyCardAmong(ctx context.Context, owner, language string, all []domain.StudyProgress, now time.Time) (domain.StudyCard, error) {
 	progress, ok := domain.NextStudyReview(all, now)
 	if !ok {
 		return domain.StudyCard{}, ErrNotFound

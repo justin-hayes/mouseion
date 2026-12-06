@@ -11,7 +11,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
-	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/study"
 )
@@ -195,7 +194,6 @@ func (s *databaseIdiomSampleSource) sample(ctx context.Context, store *persisten
 		Enricher: s.enricher,
 		Idioms: &study.IdiomAvoidance{
 			Index:        s.index,
-			Parameters:   idiom.DefaultParameters(),
 			IndexVersion: s.indexVersion,
 		},
 	}
@@ -238,6 +236,10 @@ func openIdiomSampleSource(ctx context.Context, databaseURL string, environment 
 	if err != nil {
 		return nil, fmt.Errorf("glossreview: fingerprint idiom entries: %w", err)
 	}
+	functionWordsVersion, err := index.IdiomFunctionWordsVersion(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("glossreview: read idiom function-word version: %w", err)
+	}
 	store, err := persistence.Open(ctx, databaseURL)
 	if err != nil {
 		return nil, err
@@ -249,7 +251,7 @@ func openIdiomSampleSource(ctx context.Context, databaseURL string, environment 
 	return &databaseIdiomSampleSource{
 		store:        store,
 		index:        index,
-		indexVersion: persistence.IdiomIndexVersion(index.Version(), digest),
+		indexVersion: persistence.IdiomIndexVersion(index.Version(), functionWordsVersion, digest),
 		enricher:     enrichment.NewService(enrichment.Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, provider),
 	}, nil
 }

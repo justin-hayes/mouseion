@@ -49,6 +49,27 @@ func (s *Store) ListStudyProgress(_ context.Context, owner, language string) ([]
 	return progress, nil
 }
 
+// StudyWordsInStudy reports which of the given words the learner has Study
+// progress in, without reading the language's other words.
+func (s *Store) StudyWordsInStudy(_ context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	wanted := make(map[domain.StudyItem]bool, len(identities))
+	for _, identity := range identities {
+		if identity.IsIdiom() {
+			continue
+		}
+		wanted[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)] = true
+	}
+	inStudy := make(map[domain.StudyItem]bool, len(wanted))
+	for _, item := range s.studyProgress {
+		if item.OwnerID == owner && item.Language == language && wanted[item.StudyItem] {
+			inStudy[item.StudyItem] = true
+		}
+	}
+	return inStudy, nil
+}
+
 // SeedDueStudyReviews puts count German words in study whose reviews fell due
 // the day before now and were not answered since, for a browser fixture that
 // needs a due count.
@@ -215,6 +236,12 @@ func (s *Store) NextStudyCard(ctx context.Context, owner, language string, now t
 	if err != nil {
 		return domain.StudyCard{}, err
 	}
+	return s.NextStudyCardAmong(ctx, owner, language, all, now)
+}
+
+// NextStudyCardAmong is NextStudyCard choosing only among the given words, so
+// Today can leave out a word it does not show (ADR 0160).
+func (s *Store) NextStudyCardAmong(ctx context.Context, owner, language string, all []domain.StudyProgress, now time.Time) (domain.StudyCard, error) {
 	progress, ok := domain.NextStudyReview(all, now)
 	if !ok {
 		return domain.StudyCard{}, errNotFound

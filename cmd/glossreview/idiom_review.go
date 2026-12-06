@@ -51,17 +51,18 @@ type idiomReviewReport struct {
 }
 
 type idiomReviewSummary struct {
-	Total              int
-	Confirmed          int
-	LiteralUse         int
-	Ambiguous          int
-	Unresolved         int
-	InvalidResponse    int
-	ProviderError      int
-	LemmaCardControls  int
-	ChecksPass         int
-	ChecksFail         int
-	ChecksInconclusive int
+	Total                int
+	Confirmed            int
+	LiteralUse           int
+	Ambiguous            int
+	Unresolved           int
+	InvalidResponse      int
+	ProviderError        int
+	LemmaCardControls    int
+	CrossClauseNegatives int
+	ChecksPass           int
+	ChecksFail           int
+	ChecksInconclusive   int
 }
 
 type idiomCaseResult struct {
@@ -83,6 +84,7 @@ const (
 	idiomOutcomeInvalid          idiomOutcomeKind = "invalid response"
 	idiomOutcomeProviderError    idiomOutcomeKind = "provider error"
 	idiomOutcomeLemmaCardControl idiomOutcomeKind = "lemma-card control"
+	idiomOutcomeCrossClause      idiomOutcomeKind = "cross-clause negative"
 )
 
 const (
@@ -93,6 +95,9 @@ const (
 	checkNameIdiomOmitted   = "card is omitted"
 	checkNameIdiomLemmaCard = "lemma card moves off the idiom sentence"
 	checkNameIdiomKnownKind = "case kind is known"
+	// checkNameIdiomCrossClause is the check a cross-clause negative gets: the
+	// matcher must not join its headword's words across a clause boundary.
+	checkNameIdiomCrossClause = "words from different clauses do not form a candidate"
 	// checkNameIdiomGlossExcludes is the check a positive case with Gloss
 	// exclusions adds: its confirmed Gloss contains none of them.
 	checkNameIdiomGlossExcludes = "Gloss leaves out the excluded sentence words"
@@ -116,14 +121,17 @@ func reviewIdiom(ctx context.Context, options idiomReviewOptions) idiomReviewRep
 	}
 	for _, testCase := range options.Cases.Cases {
 		result := idiomCaseResult{Case: testCase}
-		if testCase.Kind == idiomCaseLemmaCard {
+		switch testCase.Kind {
+		case idiomCaseLemmaCard:
 			result.Outcome = idiomOutcomeLemmaCardControl
-		} else {
+		case idiomCaseCrossClause:
+			result.Outcome = idiomOutcomeCrossClause
+		default:
 			result.Request = testCase.request()
 			result.Response, result.Err = options.Client.Translate(ctx, result.Request)
 			result.Outcome = classifyIdiomOutcome(result)
 		}
-		result.Checks = []automaticCheck{idiomCaseCheck(ctx, testCase, result, options.Idioms)}
+		result.Checks = []automaticCheck{idiomCaseCheck(ctx, testCase, options.Cases.LemmaCardAnalyses[testCase.ID], result, options.Idioms)}
 		if len(testCase.GlossExcludes) > 0 {
 			result.Checks = append(result.Checks, glossExcludesCheck(testCase, result))
 		}
@@ -170,17 +178,114 @@ func classifyIdiomOutcome(result idiomCaseResult) idiomOutcomeKind {
 // be omitted as either literal_use or ambiguous (ADR 0115); a lemma-card control
 // passes when Study's avoidance rule prefers its lemma-card sentence for the
 // anchor (ADR 0137 §3).
-func idiomCaseCheck(ctx context.Context, testCase idiomReviewCase, result idiomCaseResult, idioms *study.IdiomAvoidance) automaticCheck {
+func idiomCaseCheck(ctx context.Context, testCase idiomReviewCase, analysis idiomLemmaCardAnalysis, result idiomCaseResult, idioms *study.IdiomAvoidance) automaticCheck {
 	switch testCase.Kind {
 	case idiomCasePositive:
 		return expectedIdiomOutcomeCheck(checkNameIdiomConfirmed, idiomOutcomeConfirmed, result)
 	case idiomCaseLiteralUse, idiomCaseAmbiguous:
 		return omittedIdiomCheck(result)
 	case idiomCaseLemmaCard:
-		return lemmaCardControlCheck(ctx, testCase, idioms)
+		return lemmaCardControlCheck(ctx, testCase, analysis, idioms)
+	case idiomCaseCrossClause:
+		return crossClauseNegativeCheck(ctx, testCase, idioms)
 	default:
 		return automaticCheck{Name: checkNameIdiomKnownKind, Status: checkFail, Detail: fmt.Sprintf("unknown case kind %q", testCase.Kind)}
 	}
+}
+
+// crossClauseNegativeCheck runs the matcher over a case's recorded analyzed
+// tokens and passes only when it yields no candidate for the headword. Words
+// from different clauses must never join through a token window (ADR 0158 §2).
+// It makes no provider call.
+func crossClauseNegativeCheck(ctx context.Context, testCase idiomReviewCase, idioms *study.IdiomAvoidance) automaticCheck {
+	check := automaticCheck{Name: checkNameIdiomCrossClause, Status: checkFail}
+	if err := testCase.validateCrossClauseNegative(); err != nil {
+		check.Detail = err.Error()
+		return check
+	}
+	if idioms == nil || idioms.Index == nil {
+		check.Detail = "Study's avoidance rule needs a dictionary index; set MOUSEION_DICTIONARY_INDEX"
+		return check
+	}
+	matched, err := idiomHeadwordCandidate(ctx, idioms, testCase.Language, analyzedIdiomCaseTokens(testCase.Analysis), testCase.Headword)
+	if err != nil {
+		check.Detail = fmt.Sprintf("Study's idiom matcher failed: %v", err)
+		return check
+	}
+	if matched {
+		check.Detail = "the matcher joined words from different clauses into " + codeSpan(testCase.Headword)
+		return check
+	}
+	// The check proves nothing unless the index carries the headword and the
+	// analysis carries its words: with neither, no candidate could appear for
+	// reasons that have nothing to do with clause boundaries.
+	analyzed := analyzedIdiomCaseTokens(testCase.Analysis)
+	entry, found, err := idiomHeadwordEntry(ctx, idioms, testCase.Language, analyzed, testCase.Headword)
+	if err != nil {
+		check.Detail = fmt.Sprintf("Study's dictionary lookup failed: %v", err)
+		return check
+	}
+	if !found {
+		check.Status = checkInconclusive
+		check.Detail = "the dictionary index has no entry for " + codeSpan(testCase.Headword) + ", so the check proves nothing either way"
+		return check
+	}
+	for _, word := range entry.MatchingWords() {
+		if !sentenceCarriesWord(analyzed, word) {
+			check.Status = checkInconclusive
+			check.Detail = fmt.Sprintf("the analysis does not carry %s, so the check proves nothing either way", codeSpan(word))
+			return check
+		}
+	}
+	check.Status = checkPass
+	return check
+}
+
+// idiomHeadwordEntry finds the index entry for a headword through the words of
+// a recorded analysis, so a matcher-only check can tell a missing entry from a
+// clause boundary.
+func idiomHeadwordEntry(ctx context.Context, idioms *study.IdiomAvoidance, language string, tokens []analyzer.Token, headword string) (idiom.Entry, bool, error) {
+	entries, err := idiom.SentenceEntries(ctx, idioms.Index, language, tokens)
+	if err != nil {
+		return idiom.Entry{}, false, err
+	}
+	headword = strings.TrimSpace(headword)
+	for _, entry := range entries {
+		if strings.EqualFold(strings.TrimSpace(entry.Headword), headword) {
+			return entry, true, nil
+		}
+	}
+	return idiom.Entry{}, false, nil
+}
+
+// sentenceCarriesWord reports whether a token's surface form or lemma is word,
+// ignoring case.
+func sentenceCarriesWord(tokens []analyzer.Token, word string) bool {
+	word = strings.TrimSpace(word)
+	for _, token := range tokens {
+		if strings.EqualFold(strings.TrimSpace(token.Surface), word) ||
+			strings.EqualFold(strings.TrimSpace(token.CanonicalLemma), word) {
+			return true
+		}
+	}
+	return false
+}
+
+// analyzedIdiomCaseTokens turns a case's recorded analyzed tokens into the
+// analyzer tokens the matcher reads. The token's position in the case is its
+// ordinal.
+func analyzedIdiomCaseTokens(tokens []idiomCaseToken) []analyzer.Token {
+	result := make([]analyzer.Token, len(tokens))
+	for index, token := range tokens {
+		result[index] = analyzer.Token{
+			Surface:        token.Surface,
+			CanonicalLemma: token.Lemma,
+			UPOS:           token.UPOS,
+			Dependency:     token.Dependency,
+			Head:           token.Head,
+		}
+	}
+	return result
 }
 
 func expectedIdiomOutcomeCheck(name string, want idiomOutcomeKind, result idiomCaseResult) automaticCheck {
@@ -233,10 +338,10 @@ func glossExcludesCheck(testCase idiomReviewCase, result idiomCaseResult) automa
 // control passes only when the idiom sentence is a candidate and the lemma-card
 // sentence is not. A tie fails: a sentence no candidate reaches is not evidence
 // that the rule moved the card. A control whose idiom sentence carries no
-// candidate for its headword is inconclusive instead, because the current
-// matcher cannot see the Idiom at all (German placeholders, ADR 0158), so the
-// control proves nothing either way. It makes no provider call.
-func lemmaCardControlCheck(ctx context.Context, testCase idiomReviewCase, idioms *study.IdiomAvoidance) automaticCheck {
+// candidate for its headword is inconclusive instead, because the matcher
+// cannot see the Idiom at all, so the control proves nothing either way. It
+// makes no provider call.
+func lemmaCardControlCheck(ctx context.Context, testCase idiomReviewCase, analysis idiomLemmaCardAnalysis, idioms *study.IdiomAvoidance) automaticCheck {
 	check := automaticCheck{Name: checkNameIdiomLemmaCard, Status: checkFail}
 	if problem := lemmaCardControlProblem(testCase); problem != "" {
 		check.Detail = problem
@@ -246,8 +351,8 @@ func lemmaCardControlCheck(ctx context.Context, testCase idiomReviewCase, idioms
 		check.Detail = "Study's avoidance rule needs a dictionary index; set MOUSEION_DICTIONARY_INDEX"
 		return check
 	}
-	idiomTokens := lemmaControlTokens(testCase.IdiomSentence)
-	lemmaTokens := lemmaControlTokens(testCase.LemmaCardSentence)
+	idiomTokens := lemmaControlTokens(testCase.IdiomSentence, analysis.Idiom)
+	lemmaTokens := lemmaControlTokens(testCase.LemmaCardSentence, analysis.LemmaCard)
 	idiomAnchor, ok := anchorOrdinal(idiomTokens, testCase.AnchorForm)
 	if !ok {
 		check.Detail = "idiom sentence does not carry the anchor form " + codeSpan(testCase.AnchorForm)
@@ -299,7 +404,7 @@ func lemmaCardControlCheck(ctx context.Context, testCase idiomReviewCase, idioms
 // for the control's headword in the sentence, so a control the matcher cannot
 // see can be reported as inconclusive rather than failed.
 func idiomHeadwordCandidate(ctx context.Context, idioms *study.IdiomAvoidance, language string, tokens []analyzer.Token, headword string) (bool, error) {
-	candidates, err := idiom.CandidatesInSentence(ctx, idioms.Index, idioms.Parameters, language, tokens)
+	candidates, err := idiom.CandidatesInSentence(ctx, idioms.Index, language, tokens)
 	if err != nil {
 		return false, err
 	}
@@ -313,12 +418,15 @@ func idiomHeadwordCandidate(ctx context.Context, idioms *study.IdiomAvoidance, l
 }
 
 // lemmaControlTokens turns a raw case sentence into analyzed tokens the idiom
-// matcher reads. The frozen v3 case set records sentences rather than analyzer
-// output, so each run of letters, digits, apostrophes and hyphens becomes one
-// token carrying the same surface form and a lower-cased lemma. Punctuation
-// separates tokens and is dropped, which is enough for the two lemma-card
-// controls; the case set schema stays frozen.
-func lemmaControlTokens(sentence string) []analyzer.Token {
+// matcher reads. A case that records an analysis uses it, because a raw split
+// carries no parts of speech or heads and a German verb entry cannot match.
+// Otherwise each run of letters, digits, apostrophes and hyphens becomes one
+// token carrying the same surface form and a lower-cased lemma, which is enough
+// for a control whose language matches in order.
+func lemmaControlTokens(sentence string, analysis []idiomCaseToken) []analyzer.Token {
+	if len(analysis) > 0 {
+		return analyzedIdiomCaseTokens(analysis)
+	}
 	fields := strings.FieldsFunc(sentence, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' && r != '-'
 	})
@@ -381,6 +489,8 @@ func summarizeIdiom(cases []idiomCaseResult) idiomReviewSummary {
 			summary.ProviderError++
 		case idiomOutcomeLemmaCardControl:
 			summary.LemmaCardControls++
+		case idiomOutcomeCrossClause:
+			summary.CrossClauseNegatives++
 		}
 		for _, check := range result.Checks {
 			switch check.Status {

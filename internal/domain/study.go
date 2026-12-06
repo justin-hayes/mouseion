@@ -227,7 +227,7 @@ const (
 func StudyPreparationTargets(ordered []StudyCandidate, states map[StudyItem]StudyMaterialState, waiting map[StudyItem]bool) []StudyCandidate {
 	targets := make([]StudyCandidate, 0, StudyPreparationWindow)
 	for _, candidate := range ordered {
-		if waiting[candidate.StudyItem] || states[candidate.StudyItem] == StudyMaterialUnpreparable {
+		if !StudyTakesPreparationPlace(candidate.StudyItem, states, waiting) {
 			continue
 		}
 		targets = append(targets, candidate)
@@ -236,6 +236,14 @@ func StudyPreparationTargets(ordered []StudyCandidate, states map[StudyItem]Stud
 		}
 	}
 	return targets
+}
+
+// StudyTakesPreparationPlace reports whether a word takes a place in the
+// preparation window: it is neither waiting on unchanged reading evidence nor
+// unpreparable, so it counts towards StudyPreparationWindow (issue #3315).
+// Planning stops once enough words that take a place have passed.
+func StudyTakesPreparationPlace(item StudyItem, states map[StudyItem]StudyMaterialState, waiting map[StudyItem]bool) bool {
+	return !waiting[item] && states[item] != StudyMaterialUnpreparable
 }
 
 // StudyWaitingOnReading names the items whose material waits on exactly this
@@ -255,17 +263,24 @@ func StudyWaitingOnReading(material []StudyMaterial, readingEvidence string) map
 // StudyWaitingWords counts the words whose material waits on exactly this
 // reading evidence and that Study would still prepare: not in study, not
 // discarded and not held by an open report. An Idiom is not a word and does not
-// count (spec #3349). The evidence page shows the count.
-func StudyWaitingWords(material []StudyMaterial, readingEvidence string, progress []StudyProgress, unoffered []StudyItem) int {
+// count (spec #3349). A word below the Study frequency floor is not one Study
+// would offer, so it does not count either (ADR 0160); the caller supplies that
+// decision, and a nil tooRare excludes nothing (a language without frequency
+// data). The evidence page shows the count.
+func StudyWaitingWords(material []StudyMaterial, readingEvidence string, progress []StudyProgress, unoffered []StudyItem, tooRare func(StudyItem) bool) int {
 	blocked := studyIdentitySet(progress, unoffered)
 	count := 0
 	for _, item := range material {
 		if item.IsIdiom() || blocked[item.StudyItem] {
 			continue
 		}
-		if item.WaitingOnReading(readingEvidence) {
-			count++
+		if !item.WaitingOnReading(readingEvidence) {
+			continue
 		}
+		if tooRare != nil && tooRare(item.StudyItem) {
+			continue
+		}
+		count++
 	}
 	return count
 }
