@@ -58,7 +58,7 @@ func lifecycleScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			first, firstDevice := linkedReadingBook(t, h)
-			second, secondDevice := linkedReadingBookDigest(t, h, otherKosyncDigest)
+			second, secondDevice := linkedOtherReadingBook(t, h)
 			at := bookStatusObservedAt(t)
 			recordBookStatuses(t, h, owner, firstDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
 			recordBookStatuses(t, h, owner, secondDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
@@ -75,7 +75,7 @@ func lifecycleScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			_, firstDevice := linkedReadingBook(t, h)
-			second, secondDevice := linkedReadingBookDigest(t, h, otherKosyncDigest)
+			second, secondDevice := linkedOtherReadingBook(t, h)
 			at := bookStatusObservedAt(t)
 			recordBookStatuses(t, h, owner, firstDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
 			recordBookStatuses(t, h, owner, secondDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
@@ -91,7 +91,7 @@ func lifecycleScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			first, firstDevice := linkedReadingBook(t, h)
-			second, secondDevice := linkedReadingBookDigest(t, h, otherKosyncDigest)
+			second, secondDevice := linkedOtherReadingBook(t, h)
 			at := bookStatusObservedAt(t)
 			recordBookStatuses(t, h, owner, firstDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
 			recordReadingVisits(t, h, owner, firstDevice, kosyncDigest, at.Add(time.Hour))
@@ -177,14 +177,14 @@ func lifecycleScenarios() []Scenario {
 	}}
 }
 
-// linkedReadingBookDigest seeds a To Read Book, links digest to it, and returns
+// linkedOtherReadingBook seeds a To Read Book, links otherKosyncDigest to it, and returns
 // the Book and the Device that linked it.
-func linkedReadingBookDigest(t *testing.T, h Harness, digest string) (string, string) {
+func linkedOtherReadingBook(t *testing.T, h Harness) (string, string) {
 	t.Helper()
 	owner := h.Seeds().Owner()
 	device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 	bookID := seedBook(t, h, BookSeed{})
-	confirmDocumentLink(t, h, owner, device, bookID, digest, 0.5, positionEpoch)
+	confirmDocumentLink(t, h, owner, device, bookID, otherKosyncDigest, 0.5, positionEpoch)
 	return bookID, device
 }
 
