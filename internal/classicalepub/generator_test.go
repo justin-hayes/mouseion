@@ -60,6 +60,21 @@ func TestGeneratedEPUBReadsBackAsThePublishedSentences(t *testing.T) {
 	assert.Equal(t, collapsed(sentenceTexts(input)...), collapsed(bodyText(t, container[spine[0]])+" "+bodyText(t, container[spine[1]])))
 }
 
+// TestGeneratedEPUBMimetypeCarriesNoExtraField proves the mimetype entry is a
+// bare stored entry, as the OCF container requires; EPUBCheck rejects a ZIP
+// extra field on it.
+func TestGeneratedEPUBMimetypeCarriesNoExtraField(t *testing.T) {
+	t.Parallel()
+	data := generate(t, greekInput(t))
+	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	require.NoError(t, err)
+	require.NotEmpty(t, reader.File)
+	mimetype := reader.File[0]
+	require.Equal(t, "mimetype", mimetype.Name)
+	assert.Equal(t, zip.Store, mimetype.Method)
+	assert.Empty(t, mimetype.Extra, "OCF forbids extra fields on mimetype")
+}
+
 // TestGeneratedEPUBBreaksASpineFileInsideAFusedSentence proves the book boundary
 // is the first token of the next constituent book, even when the sentence still
 // runs.
@@ -103,6 +118,112 @@ func TestGeneratedEPUBBreaksALatinBookBoundaryInsideASentence(t *testing.T) {
 	assert.Equal(t, "Gallia est", strings.TrimSpace(bodyText(t, container[spine[0]])))
 	assert.Equal(t, "omnis diuisa.", strings.TrimSpace(bodyText(t, container[spine[1]])))
 	assert.Equal(t, collapsed(sentenceTexts(input)...), collapsed(bodyText(t, container[spine[0]])+" "+bodyText(t, container[spine[1]])))
+}
+
+// TestGeneratedEPUBPackagesACoverImageOutsideTheSpine proves the cover is one
+// deterministic SVG in the manifest, marked as the cover image and never read in
+// the spine.
+func TestGeneratedEPUBPackagesACoverImageOutsideTheSpine(t *testing.T) {
+	t.Parallel()
+	container := readContainer(t, generate(t, greekInput(t)))
+	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
+
+	covers := 0
+	for _, item := range packageDocument.Manifest.Items {
+		if item.Properties != "cover-image" {
+			continue
+		}
+		covers++
+		assert.Equal(t, "cover-image", item.ID)
+		assert.Equal(t, "cover.svg", item.Href)
+		assert.Equal(t, "image/svg+xml", item.MediaType)
+	}
+	require.Equal(t, 1, covers, "exactly one cover-image item")
+	_, ok := container["OEBPS/cover.svg"]
+	require.True(t, ok, "the manifest references a cover file in the container")
+
+	for _, entry := range spineEntries(t, container, packageDocument) {
+		assert.NotEqual(t, "OEBPS/cover.svg", entry, "the cover is not in the spine")
+	}
+}
+
+// TestGeneratedEPUBCoverMirrorsTheGeneratedCover proves the SVG carries the
+// same values and title sizing steps as the web GeneratedCover.
+func TestGeneratedEPUBCoverMirrorsTheGeneratedCover(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, language, title, original, author string
+		wantLabel, wantTitle, wantLang          string
+		wantFontSize                            int
+	}{
+		{"Greek original title", "grc", "Anabasis", "Ἀνάβασις", "Xenophon", "Greek", "Ἀνάβασις", "grc", 42},
+		{"Latin original title", "la", "On Old Age", "Cato Maior De Senectute", "Cicero", "Latin", "Cato Maior De Senectute", "la", 34},
+		{"repeated original title shows the English title once", "la", "Germania", "germania", "Tacitus", "Latin", "Germania", "en", 42},
+		{"no original title shows the English title", "la", "Aeneid", "", "Virgil", "Latin", "Aeneid", "en", 42},
+		{"long Greek title is set smaller", "grc", "Apology", "Ἀπολογία Σωκράτους πρὸς τοὺς δικαστὰς καὶ τὴν πόλιν", "Plato", "Greek", "Ἀπολογία Σωκράτους πρὸς τοὺς δικαστὰς καὶ τὴν πόλιν", "grc", 28},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			input := latinInput(t)
+			input.Language = tt.language
+			input.WorkTitle = tt.title
+			input.OriginalTitle = tt.original
+			input.WorkAuthor = tt.author
+			document := parseCover(t, readContainer(t, generate(t, input))["OEBPS/cover.svg"])
+
+			var labels, titles, authors []string
+			for _, text := range document.Texts {
+				switch text.Class {
+				case "cover__language":
+					labels = append(labels, text.Value)
+				case "cover__title":
+					titles = append(titles, text.Value)
+					assert.Equal(t, tt.wantFontSize, text.FontSize, "title sizing step")
+					assert.Equal(t, tt.wantLang, text.Lang, "title language")
+				case "cover__author":
+					authors = append(authors, text.Value)
+				}
+			}
+			assert.Equal(t, []string{tt.wantLabel}, labels)
+			assert.Equal(t, tt.wantTitle, strings.Join(titles, " "))
+			assert.Equal(t, []string{tt.author}, authors)
+		})
+	}
+}
+
+// TestGeneratedEPUBCoverEmbedsNoFont proves the cover uses generic font
+// families and no font file or web font reference.
+func TestGeneratedEPUBCoverEmbedsNoFont(t *testing.T) {
+	t.Parallel()
+	svg := string(readContainer(t, generate(t, greekInput(t)))["OEBPS/cover.svg"])
+	assert.NotContains(t, svg, "@font-face")
+	assert.NotContains(t, svg, "url(")
+	document := parseCover(t, []byte(svg))
+	require.NotEmpty(t, document.Texts)
+	for _, text := range document.Texts {
+		assert.Contains(t, []string{"serif", "sans-serif"}, text.FontFamily)
+	}
+}
+
+// coverText is the parsed text element of the generated cover.
+type coverText struct {
+	Class      string `xml:"class,attr"`
+	Lang       string `xml:"http://www.w3.org/XML/1998/namespace lang,attr"`
+	FontFamily string `xml:"font-family,attr"`
+	FontSize   int    `xml:"font-size,attr"`
+	Value      string `xml:",chardata"`
+}
+
+type coverDocument struct {
+	Texts []coverText `xml:"text"`
+}
+
+func parseCover(t *testing.T, data []byte) coverDocument {
+	t.Helper()
+	var document coverDocument
+	require.NoError(t, xml.Unmarshal(data, &document))
+	return document
 }
 
 // TestGeneratedEPUBReadsLatinMetadata proves the OPF carries the bare Latin tag
@@ -150,8 +271,8 @@ func TestGoldenFixture(t *testing.T) {
 	require.Equal(t, want, got, "the generated bytes changed; update the fixture and goldens, and bump the version off the shared branch")
 
 	assert.Equal(t, "classical-epub/1", GeneratorVersion, "golden values belong to the generator version")
-	assert.Equal(t, "sha256:7e0fe8cf9cbe21fc508f95efac4b20f7d96c8d2bab657a1692b408ed11945a65", domain.EPUBContentDigest(got))
-	assert.Equal(t, "e0d2666333e7bf8bba54871086c5eeb3", download.PartialMD5Of(got))
+	assert.Equal(t, "sha256:53ef5604a70cebda4087a3bf4760745760dfafda497b66e54015965250c8cdec", domain.EPUBContentDigest(got))
+	assert.Equal(t, "7eedaca8daabbbb3f9613b7bddc4fd45", download.PartialMD5Of(got))
 }
 
 // greekInput builds the golden cut from the Anabasis fixture, whose sentences
@@ -174,6 +295,7 @@ func greekInput(t *testing.T) Input {
 	return Input{
 		Unit: unit, Key: definition.Key, Language: definition.Language,
 		WorkTitle: definition.WorkTitle, WorkAuthor: definition.WorkAuthor,
+		OriginalTitle:    "Ἀνάβασις",
 		SourceFileSHA256: definition.SourceFileSHA256, InterpretationVersion: definition.InterpretationVersion,
 		ConstituentBooks: 2,
 	}
