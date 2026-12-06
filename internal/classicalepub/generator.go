@@ -40,6 +40,9 @@ type Input struct {
 	WorkTitle string
 	// WorkAuthor is the Work's Latinised author.
 	WorkAuthor string
+	// OriginalTitle is the Work's title in its own language, empty when the
+	// Work has none. The cover shows it only when it differs from WorkTitle.
+	OriginalTitle string
 	// SourceFileSHA256 pins the source file the cut came from.
 	SourceFileSHA256 string
 	// InterpretationVersion is the cut's interpretation recipe.

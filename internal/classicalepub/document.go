@@ -105,6 +105,7 @@ func packageDocument(in Input, spine []*spineDocument) []byte {
 	fmt.Fprintf(&opf, "<dc:language>%s</dc:language>\n", xmlText(in.Language))
 	fmt.Fprintf(&opf, `<meta property="dcterms:modified">%s</meta>`+"\n", modifiedDate)
 	opf.WriteString("</metadata>\n<manifest>\n")
+	opf.WriteString(`<item id="cover-image" href="cover.svg" media-type="image/svg+xml" properties="cover-image"/>` + "\n")
 	opf.WriteString(`<item id="css" href="css/core.css" media-type="text/css"/>` + "\n")
 	opf.WriteString(`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>` + "\n")
 	for index := range spine {

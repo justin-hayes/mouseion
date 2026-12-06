@@ -171,6 +171,7 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 		Language:              targetLanguage(target),
 		WorkTitle:             target.WorkTitle,
 		WorkAuthor:            target.WorkAuthor,
+		OriginalTitle:         target.OriginalTitle,
 		SourceFileSHA256:      target.SourceFileSHA256,
 		InterpretationVersion: target.InterpretationVersion,
 		ConstituentBooks:      target.ConstituentBooks,
