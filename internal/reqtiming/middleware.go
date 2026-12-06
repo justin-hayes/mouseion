@@ -70,7 +70,8 @@ func (w *statusWriter) status() int {
 }
 
 func (w *statusWriter) WriteHeader(code int) {
-	if w.code == 0 {
+	// 1xx responses are interim; the final status follows (101 is final).
+	if w.code == 0 && (code >= http.StatusOK || code == http.StatusSwitchingProtocols) {
 		w.code = code
 	}
 	w.ResponseWriter.WriteHeader(code)

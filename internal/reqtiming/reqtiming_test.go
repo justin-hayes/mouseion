@@ -113,3 +113,15 @@ func sprintf(format string, args ...any) string { return fmt.Sprintf(format, arg
 func newRequest(method, target string) *http.Request {
 	return httptest.NewRequestWithContext(context.Background(), method, target, nil)
 }
+
+func TestMiddlewareIgnoresInterimStatus(t *testing.T) {
+	t.Parallel()
+	var lines []string
+	logf := func(format string, args ...any) { lines = append(lines, sprintf(format, args...)) }
+	h := Middleware(Summary, logf, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusEarlyHints)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	h.ServeHTTP(httptest.NewRecorder(), newRequest(http.MethodGet, "/x"))
+	require.Contains(t, lines[0], "status=404")
+}
