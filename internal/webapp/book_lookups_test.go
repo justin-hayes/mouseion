@@ -89,10 +89,31 @@ func bookLookupOf(word, selection, before, after string, resolution domain.Looku
 	return lookup
 }
 
+// bookLookupFrequencyTable is the small table the Lookup badge tests write, so
+// their fixtures state their own numbers instead of reading the real wordfreq
+// data (spec #3375 Testing Decisions).
+var bookLookupFrequencyTable = domain.StudyFrequencyTable{
+	"ablaßhändler": 2.6, // below the Zipf 3.0 floor
+	"theologie":    5.0,
+	"zu":           6.0,
+	"der":          7.0,
+	"eingehen":     4.0,
+}
+
+// bookLookupFrequencies is that table for German; every other language has no
+// table.
+func bookLookupFrequencies(language string) domain.StudyFrequencyTable {
+	if language == "de" {
+		return bookLookupFrequencyTable
+	}
+	return nil
+}
+
 func lookupBodyFor(t *testing.T, lookups ...domain.BookLookup) string {
 	t.Helper()
 	stub := &lookupsStub{page: domain.BookLookupsPage{Lookups: lookups}}
-	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Lookups = stub })
+	store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(s *Services) { s.Store.Lookups = stub })
 	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	return response.Body.String()
@@ -128,7 +149,7 @@ func TestBookLookupsDoNotMarkAWordAlreadyInStudy(t *testing.T) {
 		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "Er liest über ", Surface: "Ablaßhändler", After: "."},
 		Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "ablaßhändler", UPOS: "NOUN"},
 	})}}}
-	h, cookies, _, store := readingFixtureSessionWith(t, func(s *Services) { s.Store.Lookups = stub })
+	h, cookies, _, store := fixtureSessionWithStore(t, fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies), func(s *Services) { s.Store.Lookups = stub })
 	store.SeedMatureStudyWord(fixtures.OwnerID, domain.WordItem("de", "ablaßhändler", "NOUN", ""), domain.StudyMaterialReadyContent{}, time.Now())
 
 	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)

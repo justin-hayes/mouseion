@@ -288,6 +288,7 @@ var studyWindowWords = []string{
 func TestStudyTakingABatchPreparesTheNextWordsAhead(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor(studyWindowWords...)}))
 	words := make([]testutil.CorpusWord, 0, len(studyWindowWords))
 	for i, lemma := range studyWindowWords {
 		words = append(words, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: len(studyWindowWords) - i})

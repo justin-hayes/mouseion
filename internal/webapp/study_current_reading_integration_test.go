@@ -73,8 +73,11 @@ VALUES($1,$2,$3,$4,$5,$6,$7,'exact',now())`, report, s.owner.ID, runID, corpusID
 // nextBatch is the New-word batch Today would offer now, in stream order.
 func (s *studyHarness) nextBatch(t *testing.T) []string {
 	t.Helper()
-	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/de/study", nil)
-	batch, err := s.h.nextStudyBatch(request, s.owner.ID, "de", s.progress(), s.clock.Now())
+	ctx := context.Background()
+	progress, err := s.h.unintroducedAboveStudyFrequencyFloor(ctx, s.owner.ID, "de", s.progress())
+	require.NoError(t, err)
+	request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/de/study", nil)
+	batch, err := s.h.nextStudyBatch(request, s.owner.ID, "de", progress, s.clock.Now())
 	require.NoError(t, err)
 	lemmas := make([]string, len(batch))
 	for i, item := range batch {
@@ -83,26 +86,27 @@ func (s *studyHarness) nextBatch(t *testing.T) []string {
 	return lemmas
 }
 
-// libraryWords are ten common German nouns above the Study frequency floor
+// libraryLemmas are ten common German nouns above the Study frequency floor
 // (ADR 0160), all with the same library count, so their stream order is
 // alphabetical.
+var libraryLemmas = []string{"baum", "berg", "blume", "brot", "dorf", "fisch", "frau", "garten", "herz", "jahr"}
+
 func libraryWords() []testutil.CorpusWord {
-	lemmas := []string{"baum", "berg", "blume", "brot", "dorf", "fisch", "frau", "garten", "herz", "jahr"}
-	words := make([]testutil.CorpusWord, 0, len(lemmas))
-	for _, lemma := range lemmas {
+	words := make([]testutil.CorpusWord, 0, len(libraryLemmas))
+	for _, lemma := range libraryLemmas {
 		words = append(words, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 100})
 	}
 	return words
 }
-
-// libraryLemmas is libraryWords' lemmas in stream order.
-var libraryLemmas = []string{"baum", "berg", "blume", "brot", "dorf", "fisch", "frau", "garten", "herz", "jahr"}
 
 // The Current reading's upcoming words lead the batch before the library's far
 // more frequent words, and the introduction card says why (spec #3261).
 func TestTheCurrentReadingOrdersNewWordsAndExplainsTheIntroduction(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{
+		"de": aboveFloor(append([]string{"alt", "anfang", "beginn", "einmal", "affe"}, libraryLemmas...)...),
+	}))
 	reading := s.seedBook("reading",
 		// Read past: their frequency would lead today's order.
 		testutil.CorpusWord{Lemma: "alt", UPOS: "NOUN", Occurrences: 10},
@@ -143,6 +147,9 @@ func TestTheCurrentReadingOrdersNewWordsAndExplainsTheIntroduction(t *testing.T)
 func TestTheCurrentReadingLeadsWithALookedUpUpcomingWordAndExplainsWhy(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{
+		"de": aboveFloor(append([]string{"alt", "anfang", "affe"}, libraryLemmas...)...),
+	}))
 	reading := s.seedBook("reading",
 		// Read past: their frequency would lead today's order.
 		testutil.CorpusWord{Lemma: "alt", UPOS: "NOUN", Occurrences: 10},

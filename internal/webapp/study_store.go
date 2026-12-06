@@ -24,6 +24,9 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// ListStudyFrequencyForms reads the distinct Corpus surface forms of the
 	// given identities for the Study frequency floor (ADR 0160).
 	ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
+	// StudyFrequencyTable is the language's frequency table for the floor: the
+	// embedded tables unless the store was given a test's small one.
+	StudyFrequencyTable(language string) domain.StudyFrequencyTable
 	// StudyReadingSignals is the reading facts that place new words in tiers: the
 	// language-wide resolved Lookup counts, the Current reading's upcoming counts
 	// and every Book's Read text.
@@ -90,6 +93,9 @@ type StudyEvidenceStore interface {
 type StudyGradeStore interface {
 	// NextStudyCard is the earliest due word, or domain.ErrNotFound.
 	NextStudyCard(ctx context.Context, owner, language string, now time.Time) (domain.StudyCard, error)
+	// NextStudyCardAmong is NextStudyCard choosing only among the given words,
+	// so Today can leave out a word it does not show.
+	NextStudyCardAmong(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) (domain.StudyCard, error)
 	// RecordStudyGrade appends the review-log row and updates the word's
 	// state; a card already graded is domain.ErrStudyStale.
 	RecordStudyGrade(ctx context.Context, owner string, record domain.StudyGradeRecord) error

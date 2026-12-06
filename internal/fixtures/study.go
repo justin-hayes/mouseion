@@ -70,6 +70,24 @@ func (s *Store) GetStudyStreamAmong(ctx context.Context, owner, language string,
 	return domain.StudyStream{Candidates: candidates}, nil
 }
 
+// StudyFrequencyTable returns the language's frequency table from the store's
+// source: the committed, embedded tables unless a test supplied a small one
+// (spec #3375 Testing Decisions).
+func (s *Store) StudyFrequencyTable(language string) domain.StudyFrequencyTable {
+	if s.studyFrequencies != nil {
+		return s.studyFrequencies(language)
+	}
+	return domain.StudyFrequencyTableFor(language)
+}
+
+// WithStudyFrequencies supplies the source of the Study frequency tables,
+// defaulting to the embedded ones. A test supplies a small table so its
+// fixtures state their own numbers (spec #3375 Testing Decisions).
+func (s *Store) WithStudyFrequencies(source domain.StudyFrequencySource) *Store {
+	s.studyFrequencies = source
+	return s
+}
+
 // ListStudyFrequencyForms returns the seeded surface forms of the given
 // identities in the fixture's analyzed Books, applying the learner's lemma
 // corrections and exclusions. It mirrors the PostgreSQL read behind the Study

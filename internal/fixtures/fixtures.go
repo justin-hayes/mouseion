@@ -179,6 +179,10 @@ type Store struct {
 	// fixture store has no analysed reading to derive Encounters or Lookups
 	// from.
 	studyEvidence []fixtureStudyEvidence
+	// studyFrequencies supplies the Study frequency tables; nil reads the
+	// committed, embedded ones. A test sets a small table so its fixtures state
+	// their own numbers (spec #3375 Testing Decisions).
+	studyFrequencies domain.StudyFrequencySource
 	// classicalDefinitions is the release the fixture's Add resolves Reading
 	// units from. Tests may install the shared contract's release.
 	classicalDefinitions map[string]classical.Definition

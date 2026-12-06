@@ -227,7 +227,7 @@ const (
 func StudyPreparationTargets(ordered []StudyCandidate, states map[StudyItem]StudyMaterialState, waiting map[StudyItem]bool) []StudyCandidate {
 	targets := make([]StudyCandidate, 0, StudyPreparationWindow)
 	for _, candidate := range ordered {
-		if waiting[candidate.StudyItem] || states[candidate.StudyItem] == StudyMaterialUnpreparable {
+		if !StudyTakesPreparationPlace(candidate.StudyItem, states, waiting) {
 			continue
 		}
 		targets = append(targets, candidate)
@@ -236,6 +236,14 @@ func StudyPreparationTargets(ordered []StudyCandidate, states map[StudyItem]Stud
 		}
 	}
 	return targets
+}
+
+// StudyTakesPreparationPlace reports whether a word takes a place in the
+// preparation window: it is neither waiting on unchanged reading evidence nor
+// unpreparable, so it counts towards StudyPreparationWindow (issue #3315).
+// Planning stops once enough words that take a place have passed.
+func StudyTakesPreparationPlace(item StudyItem, states map[StudyItem]StudyMaterialState, waiting map[StudyItem]bool) bool {
+	return !waiting[item] && states[item] != StudyMaterialUnpreparable
 }
 
 // StudyWaitingOnReading names the items whose material waits on exactly this

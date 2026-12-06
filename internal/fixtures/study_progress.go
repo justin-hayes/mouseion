@@ -236,6 +236,12 @@ func (s *Store) NextStudyCard(ctx context.Context, owner, language string, now t
 	if err != nil {
 		return domain.StudyCard{}, err
 	}
+	return s.NextStudyCardAmong(ctx, owner, language, all, now)
+}
+
+// NextStudyCardAmong is NextStudyCard choosing only among the given words, so
+// Today can leave out a word it does not show (ADR 0160).
+func (s *Store) NextStudyCardAmong(ctx context.Context, owner, language string, all []domain.StudyProgress, now time.Time) (domain.StudyCard, error) {
 	progress, ok := domain.NextStudyReview(all, now)
 	if !ok {
 		return domain.StudyCard{}, errNotFound

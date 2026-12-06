@@ -92,7 +92,7 @@ func (h *Handler) loadBookLookups(r *http.Request, owner, bookID, language strin
 // identities, and the learner's progress only when some word is below the floor;
 // a failed read leaves the section serving without the marks.
 func (h *Handler) markTooRareLookups(ctx context.Context, owner, language string, view *bookLookupsView) {
-	table := domain.StudyFrequencyTableFor(language)
+	table := h.studyFrequencyTable(language)
 	if table == nil || h.services.Store.Study == nil {
 		return
 	}

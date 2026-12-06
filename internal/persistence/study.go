@@ -14,6 +14,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
 // ListStudyCandidates returns the effective vocabulary identities Study could
@@ -75,11 +76,34 @@ func (s *PostgresStore) ListStudyCandidatesAmong(ctx context.Context, owner, lan
 	return candidates, nil
 }
 
+// StudyFrequencyTable returns the language's frequency table from the store's
+// source: the committed, embedded tables unless a caller supplied a small one
+// (spec #3375 Testing Decisions). A language the source does not cover has no
+// table, so it has no floor.
+func (s *PostgresStore) StudyFrequencyTable(language string) domain.StudyFrequencyTable {
+	if s.studyFrequencies != nil {
+		return s.studyFrequencies(language)
+	}
+	return domain.StudyFrequencyTableFor(language)
+}
+
+// WithStudyFrequencies supplies the source of the Study frequency tables,
+// defaulting to the embedded ones. A test supplies a small table so its
+// fixtures state their own numbers instead of reading real wordfreq data
+// (spec #3375 Testing Decisions).
+func (s *PostgresStore) WithStudyFrequencies(source domain.StudyFrequencySource) *PostgresStore {
+	s.studyFrequencies = source
+	return s
+}
+
 // ListStudyFrequencyForms returns the distinct Corpus surface forms of each
 // given effective vocabulary identity, so the Study frequency floor can sum
 // them with the canonical lemma (ADR 0160). It reads only the identities asked
-// for, and its eligibility is the candidates' eligible Corpus. An Idiom has no
-// forms to read here.
+// for, and its eligibility is the candidates' eligible Corpus. Only vocabulary
+// evidence counts: a speaker label and an uncorrected person-entity word are
+// excluded in SQL, and selection.OccurrenceEligible applies here so a separable
+// particle, an inadmissible lemma or a function word contributes no surface
+// (ADR 0087). An Idiom has no forms to read here.
 func (s *PostgresStore) ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	wanted := make(map[domain.StudyItem]bool, len(identities))
@@ -109,11 +133,16 @@ func (s *PostgresStore) ListStudyFrequencyForms(ctx context.Context, owner, lang
 	if err != nil {
 		return nil, fmt.Errorf("list study frequency forms: %w", err)
 	}
+	cfg := selection.DefaultConfig("")
 	for _, row := range rows {
 		identity := domain.WordItem(language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
-		if wanted[identity] {
-			forms[identity] = append(forms[identity], row.Surface)
+		if !wanted[identity] {
+			continue
 		}
+		if !selection.OccurrenceEligible(cfg, language, row.CanonicalLemma, row.Upos, row.Dependency) {
+			continue // not vocabulary evidence: a separable particle or a function word
+		}
+		forms[identity] = append(forms[identity], row.Surface)
 	}
 	return forms, nil
 }

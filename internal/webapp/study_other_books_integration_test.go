@@ -41,6 +41,9 @@ func (s *studyHarness) markStarted(t *testing.T, book domain.Book) {
 func TestAnotherStartedBooksUpcomingWordsFollowTheCurrentReading(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{
+		"de": aboveFloor(append([]string{"anfang", "zukunft"}, libraryLemmas...)...),
+	}))
 	current := s.seedBook("reading", testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3})
 	other := s.seedBook("other", testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 2})
 	// Neither Started Book can supply an introducing sentence (the reading is at
@@ -87,6 +90,9 @@ func TestAnotherStartedBooksUpcomingWordsFollowTheCurrentReading(t *testing.T) {
 func TestACurrentReadingInAnotherLanguageLeavesTheStartedBooksInTierThree(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{
+		"de": aboveFloor(append([]string{"zukunft"}, libraryLemmas...)...),
+	}))
 	italian := s.seedBookIn("it", "lettura", testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3})
 	started := s.seedBook("started", testutil.CorpusWord{Lemma: "zukunft", UPOS: "NOUN", Occurrences: 2})
 	// The Started Book has no anchor, so its words have no sentence already
