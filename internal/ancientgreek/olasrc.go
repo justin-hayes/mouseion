@@ -299,12 +299,16 @@ var latinJoins = latinJoinRules{
 }
 
 // latinSpaceBetween keeps the Latin punctuation rule: no space before the marks
-// the OLA source writes attached to the preceding word. The unit-wide spacing
-// facts are unused until the straight-quote rule of #3393 reads them.
-func latinSpaceBetween(_, next sourceToken, _ unitSpacing) bool {
+// the OLA source writes attached to the preceding word, and no space inside a
+// bracket or curly quote. The unit-wide spacing facts are unused until the
+// straight-quote rule of #3393 reads them.
+func latinSpaceBetween(previous, next sourceToken, _ unitSpacing) bool {
+	if closesUp(previous, next) {
+		return false
+	}
 	first, _ := utf8.DecodeRuneInString(next.surface)
 	switch first {
-	case ',', '.', ';', ':', '!', '?', ')', ']':
+	case ',', '.', ';', ':', '!', '?':
 		return false
 	default:
 		return true

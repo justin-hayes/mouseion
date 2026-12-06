@@ -374,12 +374,56 @@ func TestImportRejectsUnrecoverableHeaders(t *testing.T) {
 
 func TestGreekSpaceBetween(t *testing.T) {
 	preceding := sourceToken{surface: "λέγει"}
-	for _, surface := range []string{",", ".", ";", "\u00b7", "\u037e", "\u0387"} {
-		assert.False(t, greekDialect.spaceBetween(preceding, sourceToken{surface: surface}, unitSpacing{}), "%q", surface)
+	for _, surface := range []string{",", ".", ";", "\u00b7", "\u037e", "\u0387", ")", "]", "’", "”"} {
+		assert.False(t, greekDialect.spaceBetween(preceding, sourceToken{surface: surface}, unitSpacing{}), "no space before %q", surface)
 	}
-	for _, surface := range []string{"λέγει", "("} {
-		assert.True(t, greekDialect.spaceBetween(preceding, sourceToken{surface: surface}, unitSpacing{}), "%q", surface)
+	for _, surface := range []string{"λέγει", "(", "[", "‘", "“"} {
+		assert.True(t, greekDialect.spaceBetween(preceding, sourceToken{surface: surface}, unitSpacing{}), "space before %q", surface)
 	}
+	for _, opening := range []string{"(", "[", "‘", "“"} {
+		assert.False(t, greekDialect.spaceBetween(sourceToken{surface: opening}, sourceToken{surface: "λέγει"}, unitSpacing{}), "no space after %q", opening)
+	}
+	for _, closing := range []string{")", "]", "’", "”"} {
+		assert.True(t, greekDialect.spaceBetween(sourceToken{surface: closing}, sourceToken{surface: "λέγει"}, unitSpacing{}), "space after %q", closing)
+	}
+}
+
+// assertTokenSurfacesLemmasAndSpans checks the printed tokens kept their order,
+// surfaces and source lemmas, and that each stored span covers exactly its
+// surface in the rebuilt full text.
+func assertTokenSurfacesLemmasAndSpans(t *testing.T, fullText string, sentences []analyzer.Sentence, wantSurfaces, wantLemmas []string) {
+	t.Helper()
+	text := []rune(fullText)
+	var surfaces, lemmas []string
+	for _, sentence := range sentences {
+		for _, token := range sentence.Tokens {
+			start, end := token.Location.StartOffset, token.Location.EndOffset
+			require.LessOrEqual(t, end, uint64(len(text)), "token span leaves the text")
+			assert.Equal(t, token.Surface, string(text[start:end]), "the span covers exactly the token surface")
+			surfaces = append(surfaces, token.Surface)
+			lemmas = append(lemmas, token.RawLemma)
+		}
+	}
+	assert.Equal(t, wantSurfaces, surfaces)
+	assert.Equal(t, wantLemmas, lemmas)
+}
+
+func TestImportClosesUpBracketsAndCurlyQuotes(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "oga-src-spacing.conllu"))
+	require.NoError(t, err)
+	definition := definitionForBytes(data)
+	definition.CitationStart, definition.CitationEnd = "1.1.1", "2.1.1"
+	unit, err := cutFixture(data, definition)
+	require.NoError(t, err)
+
+	assert.Equal(t, 2, unit.Report.Sentences)
+	assert.Equal(t, 14, unit.Report.Tokens)
+	assert.Equal(t, "(ἀλλ’ ἔφη) ‘λόγος’\n[λόγος] “λόγος”", unit.FullText)
+	assert.Equal(t, "(ἀλλ’ ἔφη) ‘λόγος’", unit.Result.Sentences[0].Text)
+	assert.Equal(t, "[λόγος] “λόγος”", unit.Result.Sentences[1].Text)
+	assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+		[]string{"(", "ἀλλ", "’", "ἔφη", ")", "‘", "λόγος", "’", "[", "λόγος", "]", "“", "λόγος", "”"},
+		[]string{"(", "ἀλλά", "’", "φημί", ")", "‘", "λόγος", "’", "[", "λόγος", "]", "“", "λόγος", "”"})
 }
 
 func TestMeasureSpacingNumbersStraightQuotesAcrossTheUnit(t *testing.T) {

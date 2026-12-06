@@ -768,10 +768,28 @@ func isEllipsis(pos string) bool {
 }
 
 // greekSpaceBetween keeps the Greek punctuation rule: no space before a mark
-// the source writes attached to the preceding word. The unit-wide spacing
-// facts are unused until the crasis rule of #3393 reads them.
-func greekSpaceBetween(_, next sourceToken, _ unitSpacing) bool {
+// the source writes attached to the preceding word, and no space inside a
+// bracket or curly quote. The unit-wide spacing facts are unused until the
+// crasis rule of #3393 reads them.
+func greekSpaceBetween(previous, next sourceToken, _ unitSpacing) bool {
+	if closesUp(previous, next) {
+		return false
+	}
 	return !noSpaceBefore(next.surface)
+}
+
+// closesUp reports whether the rebuilt sentence puts no space between the
+// previous and next printed token because a bracket or curly quote closes up
+// against its neighbour: no space after an opening mark and no space before a
+// closing one. Both classical dialects share the rule (#3393). A token's whole
+// surface is not required: a mark attached to a word is still a boundary.
+func closesUp(previous, next sourceToken) bool {
+	last, _ := utf8.DecodeLastRuneInString(previous.surface)
+	if strings.ContainsRune("([‘“", last) {
+		return true
+	}
+	first, _ := utf8.DecodeRuneInString(next.surface)
+	return strings.ContainsRune(")]’”", first)
 }
 
 // noSpaceBefore reports whether a token whose surface starts with rune must not

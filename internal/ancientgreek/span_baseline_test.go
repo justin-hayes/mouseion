@@ -76,9 +76,12 @@ func baselineOfUnit(unit PreparedUnit) spanBaselineUnit {
 // baseline is the output of the interpretation before native AGDT syntax
 // (oga-agdt-upos/5), captured by running this same test file against commit
 // 3391cc7b with MOUSEION_UPDATE_SPAN_BASELINE=1; sentence and token ordinals,
-// offsets, surfaces, raw and canonical lemmas are compared. A new interpretation version must leave every printed
-// ordinal, offset, surface and lemma exactly as it was. Set
-// MOUSEION_UPDATE_SPAN_BASELINE=1 only to recapture it deliberately.
+// offsets, surfaces, raw and canonical lemmas are compared. It was recaptured
+// once for the #3393 spacing correction (ADR 0161), the deliberate exception to
+// ADR 0122 decision 5, and gained the spacing fixture. A new interpretation
+// version must leave every printed ordinal, offset, surface and lemma exactly
+// as it was. Set MOUSEION_UPDATE_SPAN_BASELINE=1 only to recapture it
+// deliberately.
 func TestInterpretationKeepsSpansAndLemmasOfEveryFixture(t *testing.T) {
 	paths, err := filepath.Glob(filepath.Join("testdata", "oga-src-*.conllu"))
 	require.NoError(t, err)

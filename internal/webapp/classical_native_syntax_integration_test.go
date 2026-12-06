@@ -242,11 +242,62 @@ func (w *legacyGreekWriter) WriteImportedAnalysis(ctx context.Context, request a
 	return w.next.WriteImportedAnalysis(ctx, request)
 }
 
+// legacySpacingWriter publishes the text an earlier interpretation version
+// wrote: every printed token separated by one space (the /2 spacing), then
+// passes requests through.
+type legacySpacingWriter struct {
+	next   ancientgreek.ImportWriter
+	legacy atomic.Bool
+}
+
+func (w *legacySpacingWriter) WriteImportedAnalysis(ctx context.Context, request ancientgreek.ImportWriteRequest) (ancientgreek.ImportWriteResult, error) {
+	if w.legacy.Load() {
+		request.FullText, request.Result.Sentences = spaceEveryPrintedToken(request.Result.Sentences)
+	}
+	return w.next.WriteImportedAnalysis(ctx, request)
+}
+
+// spaceEveryPrintedToken rebuilds each sentence from its printed tokens with
+// the earlier version's single-space separator, and returns the unit text the
+// request carries.
+func spaceEveryPrintedToken(sentences []analyzer.Sentence) (string, []analyzer.Sentence) {
+	out := make([]analyzer.Sentence, len(sentences))
+	var fullText []rune
+	for i, sentence := range sentences {
+		rebuilt := sentence
+		rebuilt.Tokens = append([]analyzer.Token(nil), sentence.Tokens...)
+		var text []rune
+		for j := range rebuilt.Tokens {
+			if j > 0 {
+				text = append(text, ' ')
+			}
+			start := len(text)
+			text = append(text, []rune(rebuilt.Tokens[j].Surface)...)
+			rebuilt.Tokens[j].Location.StartOffset = uint64(start)
+			rebuilt.Tokens[j].Location.EndOffset = uint64(len(text))
+		}
+		if len(fullText) > 0 {
+			fullText = append(fullText, '\n')
+		}
+		sentenceStart := len(fullText)
+		fullText = append(fullText, text...)
+		rebuilt.Text = string(text)
+		rebuilt.Location.StartOffset = uint64(sentenceStart)
+		rebuilt.Location.EndOffset = uint64(len(fullText))
+		for j := range rebuilt.Tokens {
+			rebuilt.Tokens[j].Location.StartOffset += uint64(sentenceStart)
+			rebuilt.Tokens[j].Location.EndOffset += uint64(sentenceStart)
+		}
+		out[i] = rebuilt
+	}
+	return string(fullText), out
+}
+
 // TestClassicalBookPreparedBeforeNativeSyntaxIsOfferedTheNewAnalysis proves the
 // migration path from a real old run: a Book prepared under oga-agdt-upos/5
 // (syntax absent) with a correction and an exclusion is offered "A newer
 // analysis is available" once the catalog's interpretation version moves to
-// oga-agdt-syntax/2; confirming publishes a native_agdt run and carries both
+// oga-agdt-syntax/3; confirming publishes a native_agdt run and carries both
 // decisions onto its identical tokens.
 func TestClassicalBookPreparedBeforeNativeSyntaxIsOfferedTheNewAnalysis(t *testing.T) {
 	t.Parallel()
@@ -343,7 +394,7 @@ func TestClassicalBookPreparedBeforeNativeSyntaxIsOfferedTheNewAnalysis(t *testi
 // TestClassicalBookPreparedBeforeNativeTagsIsOfferedTheNewAnalysis proves the
 // migration path from a real oga-agdt-syntax/1 run: a Book prepared under that
 // version keeps the source's syntax but records no Native tag scheme and no
-// token tag, and once the catalog moves to oga-agdt-syntax/2 it is offered "A
+// token tag, and once the catalog moves to oga-agdt-syntax/3 it is offered "A
 // newer analysis is available" like any other version raise.
 func TestClassicalBookPreparedBeforeNativeTagsIsOfferedTheNewAnalysis(t *testing.T) {
 	t.Parallel()
@@ -393,4 +444,72 @@ func TestClassicalBookPreparedBeforeNativeTagsIsOfferedTheNewAnalysis(t *testing
 		require.Equal(t, ancientgreek.InterpretationVersionNativeAGDT, candidate.Target.AnalyzerVersion)
 		require.Equal(t, preparedRunID(t, pool, learner.ID, id), candidate.PublishedRunID)
 	}
+}
+
+// TestClassicalBookPreparedBeforeTheSpacingCorrectionIsOfferedTheNewAnalysis
+// proves the migration path from a real oga-agdt-syntax/2 run: a Book prepared
+// under that version holds the previous spacing, and once the catalog moves to
+// oga-agdt-syntax/3 it is offered "A newer analysis is available" with the new
+// change note; confirming publishes the corrected unit text in a new run.
+func TestClassicalBookPreparedBeforeTheSpacingCorrectionIsOfferedTheNewAnalysis(t *testing.T) {
+	t.Parallel()
+	legacy := &legacySpacingWriter{}
+	legacy.legacy.Store(true)
+	ctx, store, pool, h, service, client, _, fixture := preparationHarnessForSource(t, preparationSource{
+		file: "oga-src-spacing.conllu", firstStart: "1.1.1", firstEnd: "1.1.1", firstWords: 3, secondStart: "2.1.1", secondEnd: "2.1.1", secondWords: 2,
+		interpretation: "oga-agdt-syntax/2",
+		wrapWriter:     func(next ancientgreek.ImportWriter) ancientgreek.ImportWriter { legacy.next = next; return legacy },
+	}, nil)
+	learner := createAccount(t, ctx, store, "spacing-update", "learner-password")
+	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
+	addClassicalTestUnits(t, h, cookies, csrf, "synthetic-work-1", "synthetic-work-2")
+	require.NoError(t, client.Start(ctx))
+	testutil.StopOnCleanup(t, "spacing update client", client.Stop)
+	waitForPreparedBooks(t, pool, learner.ID, 2)
+	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, classical.Language))
+	h.services.AnalysisUpdates = service
+	legacy.legacy.Store(false)
+
+	owned := booksByReadingUnit(t, store, learner.ID)
+	firstID, secondID := owned[fixture.unitOneKey], owned[fixture.unitTwoKey]
+	require.NotEmpty(t, firstID)
+	require.NotEmpty(t, secondID)
+	oldRun := preparedRunID(t, pool, learner.ID, firstID)
+	var oldText string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT sentence_text FROM corpus_sentences WHERE analysis_run_id=$1 AND sentence_ordinal=0`, oldRun).Scan(&oldText))
+	require.Equal(t, "( ἀλλ ’ ἔφη ) ‘ λόγος ’", oldText, "the old run holds the previous spacing")
+	require.NotContains(t, readingGet(t, h, "/reading", cookies), analysisUpdateNotice, "a prepared Book starts current")
+
+	bumpInterpretation(t, pool, ancientgreek.InterpretationVersionNativeAGDT, fixture.unitOneKey, fixture.unitTwoKey)
+	offer := readingGet(t, h, "/reading", cookies)
+	require.Contains(t, offer, analysisUpdateNotice)
+	require.Contains(t, offer, "Corrects the spacing of the text.", "the offer shows the /3 change note")
+
+	harness := workUpdateHarness{
+		ctx: ctx, store: store, pool: pool, h: h, updates: service,
+		learnerID: learner.ID, cookies: cookies, csrf: csrf, fixture: fixture,
+		firstID: firstID, secondID: secondID,
+	}
+	for _, id := range []string{firstID, secondID} {
+		submitted := submitBookAnalysisUpdate(t, harness, harness.book(t, id))
+		require.Equal(t, http.StatusSeeOther, submitted.Code, submitted.Body.String())
+	}
+
+	require.Eventually(t, func() bool {
+		var count int
+		if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM classical_prepared_definitions
+			WHERE owner_id=$1 AND interpretation_version=$2`, learner.ID, ancientgreek.InterpretationVersionNativeAGDT).Scan(&count); err != nil {
+			return false
+		}
+		return count == 2
+	}, 60*time.Second, 50*time.Millisecond, "both updates publish the new interpretation")
+
+	newRun := preparedRunID(t, pool, learner.ID, firstID)
+	assert.NotEqual(t, oldRun, newRun)
+	var published string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, learner.ID, firstID).Scan(&published))
+	assert.Equal(t, newRun, published, "the update publishes the new analysis")
+	var newText string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT sentence_text FROM corpus_sentences WHERE analysis_run_id=$1 AND sentence_ordinal=0`, newRun).Scan(&newText))
+	assert.Equal(t, "(ἀλλ’ ἔφη) ‘λόγος’", newText, "the new revision carries the corrected text")
 }
