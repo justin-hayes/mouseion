@@ -232,11 +232,18 @@ separately.
     file, Book detail says the Device will offer to replace it
     ([#3413](https://github.com/justin-hayes/mouseion/issues/3413)).
 
-15. **Catch-up and leaving Reading.** The existing startup preparation
-    catch-up also enqueues generation for every classical Book in Reading whose
-    preparation is complete, whose definition is not withdrawn, and whose
-    current content revision has no generated Library file. This is both the
-    backfill and the recovery of a crash between publishing and generating. A
+15. **Catch-up and leaving Reading.** A generation sweep runs at every
+    startup, separate from the once-per-settled-row preparation catch-up. It
+    enqueues generation for every classical Book in Reading whose preparation
+    is complete, whose definition is not withdrawn, and whose current content
+    revision has no generated Library file. Eligibility reads the published
+    analysis, not the definition revision: a translation-pin-only revision
+    keeps a prepared Book eligible, and a pending Analysis update is cut with
+    the source pin and interpretation version that produced the published
+    analysis. The sweep is both the backfill and the recovery of a crash between
+    publishing and generating; it is unique only while it is live, so each
+    start runs it again. A Book re-added to Reading after its preparation
+    completed asks for the missing file then, without waiting for a restart. A
     running job finishes; if the Book left Reading meanwhile, its file is kept
     but not served, and a Book that returns rejoins the feed with the same
     file.
@@ -293,11 +300,20 @@ separately.
 
 ### Schema
 
-21. **One successor migration.** It adds a provenance marker and the generator
-    version to `library_files`, relaxes the Calibre library requirement to
-    pushed rows, and adds the per-spine-file offset ranges keyed to a Library
-    file. The immutable baseline is untouched. The migration needs the human
-    review [ADR 0038](0038-schema-change-governance.md) and
+21. **One successor migration.** `000138_library_file_generation` adds, in one
+    pair:
+    - a provenance marker (`pushed` or `generated`) and the generator version
+      to `library_files`, and relaxes the Calibre library requirement to pushed
+      rows only;
+    - `replaced_previous` on `library_files`, marking a current generated row
+      that replaced an earlier generated file, which Book detail shows as the
+      replace-on-Device notice (story 38);
+    - the `classical_file` reason on `read_span_placements`, for a Read span
+      from a generated file that is kept but not placed (story 34);
+    - the per-spine-file offset ranges keyed to a Library file.
+
+    The immutable baseline is untouched. The migration needs the human review
+    [ADR 0038](0038-schema-change-governance.md) and
     [ADR 0070](0070-migration-and-documentation-reboot.md) describe.
 
 ## Consequences
