@@ -768,14 +768,26 @@ func isEllipsis(pos string) bool {
 }
 
 // greekSpaceBetween keeps the Greek punctuation rule: no space before a mark
-// the source writes attached to the preceding word, and no space inside a
-// bracket or curly quote. The unit-wide spacing facts are unused until the
-// crasis rule of #3393 reads them.
+// the source writes attached to the preceding word, no space inside a bracket
+// or curly quote, and no space after the split first letter of a crasis. The
+// unit-wide spacing facts are not read by a Greek rule.
 func greekSpaceBetween(previous, next sourceToken, _ unitSpacing) bool {
+	if splitCrasis(previous) {
+		return false
+	}
 	if closesUp(previous, next) {
 		return false
 	}
 	return !noSpaceBefore(next.surface)
+}
+
+// splitCrasis reports whether a printed token's whole surface is the first
+// letter of a Greek crasis, which the pinned source splits from the rest of the
+// word and leaves without its coronis. The token keeps its own lemma and span;
+// only the space after it goes (#3401). A sentence never crosses this rule,
+// because reconstructFor rebuilds one sentence at a time.
+func splitCrasis(token sourceToken) bool {
+	return token.surface == "τ" || token.surface == "κ"
 }
 
 // closesUp reports whether the rebuilt sentence puts no space between the
