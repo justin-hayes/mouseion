@@ -136,6 +136,14 @@ of the learner's analyzed Books. It is not personal analyzed-Book occurrences or
 evidence of learner knowledge.
 _Avoid_: personal corpus counts, universal Greek frequency.
 
+**Study frequency floor**:
+The least External frequency evidence a word needs before Study offers it as a
+new word. A word below it is *too rare to study*, however often it occurs in the
+learner's Books or has been looked up: it is never offered as a new word, while
+a word already in study keeps its progress. Idioms have no floor, and neither
+has a study language without External frequency evidence (ADR 0160).
+_Avoid_: rare word list, minimum frequency, cutoff.
+
 **Reserved vocabulary** (retired):
 Retired by ADR 0136 with the Current-reading vocabulary snapshot it was frozen
 from. Starting, switching, ending or finishing a Book reserves and releases

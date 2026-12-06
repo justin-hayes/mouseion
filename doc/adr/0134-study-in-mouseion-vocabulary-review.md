@@ -1,6 +1,6 @@
 # ADR 0134: Study is in-Mouseion vocabulary review, separate from Known
 
-Status: **Accepted; implemented (#2704, #2803); amended by ADR 0135 (§5, §6), ADR 0136 (Known separation, card policies, new-word order), ADR 0137 (Idioms), ADR 0138 (§1, §6), ADR 0154 (§6), ADR 0157 (§6, §7)** · Date: 2026-11-25 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2704, #2803); amended by ADR 0135 (§5, §6), ADR 0136 (Known separation, card policies, new-word order), ADR 0137 (Idioms), ADR 0138 (§1, §6), ADR 0154 (§6), ADR 0157 (§6, §7), ADR 0160 (§4)** · Date: 2026-11-25 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Justin decided it in a grilling
 session that shaped the pilot, and in the prototype that followed it
@@ -89,6 +89,10 @@ Study ranks words only by the learner's own analysed library.
 [ADR 0018](0018-remove-dwds-frequency.md) and
 [ADR 0090](0090-library-total-book-vocabulary-selection.md) stand: no
 external frequency list is used.
+
+> Amended by [ADR 0160](0160-study-frequency-floor.md): ordering still uses
+> only the learner's library, but a word below the Study frequency floor, a
+> language-wide frequency from External frequency evidence, is never offered.
 
 ### 5. Scheduling uses FSRS through `go-fsrs`
 
