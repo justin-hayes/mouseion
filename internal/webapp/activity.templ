@@ -53,7 +53,7 @@ templ ActivityPage(user domain.User, csrf string, view activityView, message, pa
 				</section>
 			}
 			if len(view.Done) > 0 || view.DoneHidden > 0 || (view.DoneAll && !view.Empty()) {
-				@activityDoneSection(view)
+				@activityDoneSection(view, csrf)
 			}
 		</div>
 	}
@@ -122,7 +122,7 @@ templ activityAttentionCard(csrf string, entry activityBook, now time.Time) {
 					@activityStepProgress(entry, now)
 				}
 				if len(entry.Jobs) > 0 {
-					@activityTimelineList(entry, now)
+					@activityTimelineList(entry, now, csrf)
 				}
 				@activityTechnical(entry)
 			</div>
@@ -151,7 +151,7 @@ templ activityProgressCard(csrf string, entry activityBook, now time.Time) {
 		</div>
 		@activityStepProgress(entry, now)
 		if len(entry.Jobs) > 0 {
-			@activityTimelineList(entry, now)
+			@activityTimelineList(entry, now, csrf)
 		}
 		<div class="activity-card__footer">
 			<p class="activity-card__leave">{ activityLeaveNote(entry) }</p>
@@ -200,7 +200,7 @@ templ activityStepProgress(entry activityBook, now time.Time) {
 
 // activityDoneSection lists the Books whose preparation finished, newest
 // first, within the last seven days or all of them.
-templ activityDoneSection(view activityView) {
+templ activityDoneSection(view activityView, csrf string) {
 	<section id="activity-done" class="activity-section activity-section--done" aria-labelledby="activity-done-heading">
 		<div class="activity-section__bar">
 			<h2 id="activity-done-heading" class="activity-section__heading">Done</h2>
@@ -213,7 +213,7 @@ templ activityDoneSection(view activityView) {
 			<p class="activity-section__empty">{ activityDoneEmptyText(view) }</p>
 		}
 		for _, entry := range view.Done {
-			@activityDoneCard(entry, view.Now)
+			@activityDoneCard(entry, view.Now, csrf)
 		}
 		if view.DoneHidden > 0 {
 			<p class="activity-section__more"><a href={ templ.SafeURL(activityDoneURL(true)) }>{ "Show " + activityDoneHiddenText(view.DoneHidden) }</a></p>
@@ -223,7 +223,7 @@ templ activityDoneSection(view activityView) {
 
 // activityDoneCard is a Book whose preparation finished: ready to read, or no
 // longer in Reading, with its timeline.
-templ activityDoneCard(entry activityBook, now time.Time) {
+templ activityDoneCard(entry activityBook, now time.Time, csrf string) {
 	<article id={ activityBookAnchor(entry.Key) } class="activity-card activity-card--done" aria-labelledby={ activityBookAnchor(entry.Key) + "-title" }>
 		<div class="activity-card__head">
 			@activityCover(entry)
@@ -240,14 +240,14 @@ templ activityDoneCard(entry activityBook, now time.Time) {
 				</span>
 			}
 		</div>
-		@activityTimelineList(entry, now)
+		@activityTimelineList(entry, now, csrf)
 		@activityTechnical(entry)
 	</article>
 }
 
 // activityTimelineList is a Book's jobs as events, oldest first, in local
-// time.
-templ activityTimelineList(entry activityBook, now time.Time) {
+// time. A failed device file carries its own Retry form.
+templ activityTimelineList(entry activityBook, now time.Time, csrf string) {
 	<ol class="activity-timeline" aria-label={ "Timeline for " + entry.Title }>
 		for _, event := range activityTimeline(entry, now) {
 			<li class={ "activity-event activity-event--" + string(event.Tone) }>
@@ -256,6 +256,13 @@ templ activityTimelineList(entry activityBook, now time.Time) {
 					<span class="activity-event__title">{ event.Title }</span>
 					if event.Detail != "" {
 						<span class="activity-event__detail">{ event.Detail }</span>
+					}
+					if event.Action != nil && entry.InReading() {
+						<form method="post" action={ templ.SafeURL(event.Action.URL) }>
+							<input type="hidden" name="csrf_token" value={ csrf }/>
+							<input type="hidden" name="return_to" value={ activityPath }/>
+							<button class="button--quiet" type="submit" aria-label={ event.Action.AriaLabel }>{ event.Action.Label }</button>
+						</form>
 					}
 				</span>
 				<span class="activity-event__when">{ event.When }</span>

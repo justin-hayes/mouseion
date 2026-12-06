@@ -157,7 +157,11 @@ type MyBook struct {
 	ReadingUnit          *BookReadingUnit
 	ClassicalPreparation *ClassicalPreparationStatus
 	EPUBAcquisition      *EPUBAcquisitionStatus
-	Acquired             *SourceMaterialSummary
+	// ClassicalGeneration is the latest failed device-file generation, nil when
+	// none failed or a newer generation has not settled. Only the Book detail
+	// read carries it.
+	ClassicalGeneration *ClassicalGenerationFailure
+	Acquired            *SourceMaterialSummary
 	// HasPendingLibraryFile reports a pushed Library file waiting to be
 	// imported. The Reading browse and the Book detail read carry it.
 	HasPendingLibraryFile bool

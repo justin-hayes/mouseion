@@ -168,7 +168,13 @@ func fixturePreparationJobs(now time.Time) []domain.BookPreparationJob {
 	download.Stage, download.Code = domain.BookPreparationStageFetch, domain.BookPreparationCodeSourceDownloadFailed
 	left := acquisition(73, "fixture-left-reading", "Ausgelesener Roman", domain.JobLifecycleCompleted, now.Add(-2*24*time.Hour))
 	left.BookInMyBooks = false
-	return []domain.BookPreparationJob{running, unusable, download, left}
+	generation := domain.BookPreparationJob{
+		Kind: domain.BookPreparationKindClassicalGeneration, JobID: 74, BookID: fixtureRunningSourceID, BookTitle: "Analyse läuft",
+		BookInMyBooks: true, Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-40 * time.Minute),
+		FinishedAt: settled(now.Add(-40*time.Minute), time.Second), Attempt: 1,
+		Code: domain.BookPreparationCodeClassicalGenerationMismatch,
+	}
+	return []domain.BookPreparationJob{running, unusable, download, left, generation}
 }
 
 // FinishFixturePreparation completes a Book's running fixture analysis now:
@@ -227,6 +233,12 @@ func (a Analysis) Get(ctx context.Context, owner string, id int64) (analysis.Sta
 
 func (Analysis) Retry(context.Context, string, int64) (analysis.Handle, error) {
 	return analysis.Handle{ID: 43, DisplayNumber: 2}, nil
+}
+
+// RetryClassicalGeneration is a deliberate no-op: the fixture binds no River
+// queue, so Activity and Book detail only show the retry form.
+func (Analysis) RetryClassicalGeneration(context.Context, string, string) (analysis.ClassicalGenerationHandle, error) {
+	return analysis.ClassicalGenerationHandle{}, nil
 }
 
 // Reconcile has nothing to reconcile without River; it reports the fixed status.

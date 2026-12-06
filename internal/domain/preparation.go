@@ -31,6 +31,11 @@ const (
 	BookPreparationKindClassical       BookPreparationKind = "classical_preparation"
 	BookPreparationKindEPUBAcquisition BookPreparationKind = "epub_acquisition"
 	BookPreparationKindAnalysis        BookPreparationKind = "analysis"
+	// BookPreparationKindClassicalGeneration is the device-file generation job
+	// a published classical analysis queues. It is listed beside the preparation
+	// kinds so a failure has its own Activity entry, but it is not a preparation
+	// step: the Book stays readable whether or not it has a device file.
+	BookPreparationKindClassicalGeneration BookPreparationKind = "classical_generation"
 )
 
 // BookPreparationCode is a stable Book preparation failure code. Classical
@@ -58,6 +63,14 @@ const (
 	// file whose sentences differ from the published analysis. The file would
 	// break Highlight and Lookup matching, so nothing is written.
 	BookPreparationCodeClassicalGenerationMismatch BookPreparationCode = "classical_generation_text_mismatch"
+	// BookPreparationCodeClassicalGenerationFailed is any other device-file
+	// generation failure. It never fails the Book's preparation.
+	BookPreparationCodeClassicalGenerationFailed BookPreparationCode = "classical_generation_failed"
+	// BookPreparationCodeDefinitionWithdrawn refuses device-file generation for
+	// a definition the running release no longer carries. It is separate from
+	// the Classical preparation withdrawal code because generation fails on its
+	// own Activity entry and never touches preparation state.
+	BookPreparationCodeDefinitionWithdrawn BookPreparationCode = "definition_withdrawn"
 	// Analysis failure codes stay on the analysis run and its attempt; they
 	// are not written to the Book preparation failure record.
 	BookPreparationCodeAnalysisFailed               BookPreparationCode = "analysis_failed"
