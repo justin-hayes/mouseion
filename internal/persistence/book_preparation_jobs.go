@@ -437,7 +437,8 @@ func (s *PostgresStore) listClassicalGenerationJobs(ctx context.Context, owner s
 	return s.queryPreparationJobs(ctx, domain.BookPreparationKindClassicalGeneration, "classical generation jobs", `
 		SELECT job.id, book.id::text, book.title, job.state::text, '',
 		       CASE WHEN job.state = 'discarded'
-		            THEN COALESCE(job.metadata->'output'->>'code', '') ELSE '' END,
+		            THEN COALESCE(NULLIF(job.metadata->'output'->>'code', ''), 'classical_generation_failed')
+		            ELSE '' END,
 		       job.created_at, job.finalized_at, job.attempt
 		FROM river_job job
 		JOIN books book ON book.owner_id = $1::uuid AND book.id::text = job.args->>'book_id'

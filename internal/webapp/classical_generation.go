@@ -19,6 +19,9 @@ const (
 	// classicalGenerationRetryFailedMessage refuses a retry without a known
 	// cause, as Retry does for analysis.
 	classicalGenerationRetryFailedMessage = "The device file could not be retried."
+	// classicalGenerationNotInReadingMessage reports a race where the Book left
+	// Reading before its retry was submitted, so nothing was queued.
+	classicalGenerationNotInReadingMessage = "This Book is no longer in Reading, so no device file was queued."
 	// classicalGenerationWithdrawnMessage reports the withdrawal code, which the
 	// ticket names as the outcome of Retry on a withdrawn definition.
 	classicalGenerationWithdrawnMessage = "No device file can be made: the definition was withdrawn (definition_withdrawn)."
@@ -52,10 +55,12 @@ func (h *Handler) retryDeviceFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bookID := r.PathValue("id")
-	_, err := h.services.Analysis.RetryClassicalGeneration(r.Context(), user(r).ID, bookID)
+	handle, err := h.services.Analysis.RetryClassicalGeneration(r.Context(), user(r).ID, bookID)
 	switch {
-	case err == nil:
+	case err == nil && handle.Queued:
 		bookActionRedirect(w, r, bookID, "message", classicalGenerationRetrySubmittedMessage)
+	case err == nil:
+		bookActionRedirect(w, r, bookID, "error", classicalGenerationNotInReadingMessage)
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
 	case errors.Is(err, analysis.ErrWithdrawnClassicalDefinition):

@@ -389,6 +389,19 @@ func TestBookActionsFromActivityReturnThere(t *testing.T) {
 	})
 }
 
+// TestDeviceFileRetrySaysWhenNothingWasQueued covers the race where the Book
+// left Reading after the Retry form rendered: nothing is queued and the page
+// says so instead of claiming a submission.
+func TestDeviceFileRetrySaysWhenNothingWasQueued(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, _ := readingFixtureSession(t)
+	response := performReadingRequest(t, h, http.MethodPost, "/reading/books/fixture-running/retry-device-file", url.Values{
+		"csrf_token": {csrf}, "return_to": {activityPath},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, activityPath+"?error="+url.QueryEscape(classicalGenerationNotInReadingMessage), response.Header().Get("Location"))
+}
+
 func TestActivityPagePrimesTheHeaderAttentionCount(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := activityFixtureSession(t)

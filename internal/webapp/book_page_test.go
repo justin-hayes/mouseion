@@ -312,6 +312,10 @@ func TestBookAnalysisCardShowsADeviceFileFailureNoticeOnlyWhileItFailed(t *testi
 	withdrawn := book
 	withdrawn.ClassicalGeneration = &domain.ClassicalGenerationFailure{Code: domain.BookPreparationCodeDefinitionWithdrawn}
 	assert.Contains(t, render(withdrawn), "definition was withdrawn")
+
+	unrecorded := book
+	unrecorded.ClassicalGeneration = &domain.ClassicalGenerationFailure{}
+	assert.Contains(t, render(unrecorded), "The device file could not be made.", "an unrecorded code still explains the failure")
 }
 
 func TestBookAnalysisTechnicalDetailsShowTheActiveJobInUTC(t *testing.T) {

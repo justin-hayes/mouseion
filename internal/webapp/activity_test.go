@@ -501,6 +501,21 @@ func TestActivityKeepsAReadableBookWhoseOnlyLiveJobMakesItsDeviceFileOutOfPrepar
 	assert.Equal(t, -1, activityCurrentStep(entry), "the Book is not on a preparation step")
 }
 
+func TestActivityTimelineOffersRetryOnlyForTheNewestGeneration(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 3, 10, 0, 0, 0, time.UTC)
+	book := domain.MyBook{Book: domain.Book{ID: "book-1"}}
+	jobs := []domain.BookPreparationJob{
+		{Kind: domain.BookPreparationKindClassicalGeneration, JobID: 3, BookID: "book-1", Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-2 * time.Hour)},
+		{Kind: domain.BookPreparationKindAnalysis, JobID: 2, BookID: "book-1", Lifecycle: domain.JobLifecycleCompleted, CreatedAt: now.Add(-3 * time.Hour)},
+		{Kind: domain.BookPreparationKindClassicalGeneration, JobID: 1, BookID: "book-1", Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-4 * time.Hour)},
+	}
+	events := activityTimeline(activityBook{Key: "book-1", Title: "Anabasis", Book: &book, Jobs: jobs}, now)
+	require.Len(t, events, 3)
+	assert.Nil(t, events[0].Action, "an older failed generation is history")
+	assert.NotNil(t, events[2].Action, "the newest failed generation carries Retry")
+}
+
 func TestActivityCoverGeneratesACoverForABookWithoutAnImage(t *testing.T) {
 	t.Parallel()
 	bare := activityBook{

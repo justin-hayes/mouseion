@@ -96,7 +96,13 @@ func (s *PostgresStore) populateClassicalGenerationFailure(ctx context.Context, 
 		return fmt.Errorf("read classical generation failure: %w", err)
 	}
 	if state == "discarded" {
-		book.ClassicalGeneration = &domain.ClassicalGenerationFailure{Code: domain.BookPreparationCode(code)}
+		code := domain.BookPreparationCode(code)
+		if code == domain.BookPreparationCodeNone {
+			// A job can fail before its deferred code write reaches the row, or
+			// that write can fail. It is still a failure, never a blank code.
+			code = domain.BookPreparationCodeClassicalGenerationFailed
+		}
+		book.ClassicalGeneration = &domain.ClassicalGenerationFailure{Code: code}
 	}
 	return nil
 }

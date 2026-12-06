@@ -508,9 +508,22 @@ const activityTimelineLimit = 5
 // what happened, its outcome in learner words, and when, in local time.
 func activityTimeline(entry activityBook, now time.Time) []activityEvent {
 	latest := entry.Jobs[:min(len(entry.Jobs), activityTimelineLimit)]
+	// Only the Book's newest generation can be retried; an older failed one is
+	// history, as Book detail's latest-only notice is.
+	newestGeneration := -1
+	for i, job := range latest {
+		if job.Kind == domain.BookPreparationKindClassicalGeneration {
+			newestGeneration = i
+			break
+		}
+	}
 	events := make([]activityEvent, 0, len(latest))
-	for _, job := range slices.Backward(latest) {
-		events = append(events, activityJobEvent(job, now))
+	for i, job := range slices.Backward(latest) {
+		event := activityJobEvent(job, now)
+		if job.Kind == domain.BookPreparationKindClassicalGeneration && i != newestGeneration {
+			event.Action = nil
+		}
+		events = append(events, event)
 	}
 	return events
 }
