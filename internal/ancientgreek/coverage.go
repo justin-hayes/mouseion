@@ -252,33 +252,11 @@ func summarizeDocumentUnit(doc *sourceDocument, start, end string) (UnitSummary,
 	if words == 0 {
 		return UnitSummary{}, &ImportError{Code: CodeEmptyCitationRange, Detail: "unit citation range has no words"}
 	}
-	opening, err := unitOpening(doc, startCitation, endCitation)
-	if err != nil {
-		return UnitSummary{}, err
+	opening := reading.opening()
+	if strings.TrimSpace(opening) == "" {
+		return UnitSummary{}, &ImportError{Code: CodeOpeningMissing, Detail: "unit has no sentence after speaker labels"}
 	}
 	return UnitSummary{WordCount: words, Opening: opening}, nil
-}
-
-// unitOpening returns the reconstructed first sentence the unit owns that is not
-// a speaker label. It measures the whole unit first, so a straight quotation in
-// the Opening is spaced with the unit's quote parity, not its own sentence's.
-func unitOpening(doc *sourceDocument, start, end classical.Citation) (string, error) {
-	included, err := selectSentences(doc, start, end)
-	if err != nil {
-		return "", err
-	}
-	spacing := measureSpacing(included)
-	for sentenceIndex, selected := range included {
-		sentence := selected.sentence
-		if isSpeakerLabel(sentence) {
-			continue
-		}
-		opening := reconstructFor(sentence, sentenceIndex, dialectFor(doc.latin), spacing).text
-		if strings.TrimSpace(opening) != "" {
-			return opening, nil
-		}
-	}
-	return "", &ImportError{Code: CodeOpeningMissing, Detail: "unit has no sentence after speaker labels"}
 }
 
 // isSpeakerLabel reports whether a sentence is only a dialogue speaker's

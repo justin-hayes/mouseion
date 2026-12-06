@@ -107,16 +107,23 @@ func TestMatchLookupSpansAreRuneOffsetsIntoTheOriginalText(t *testing.T) {
 	assert.Equal(t, LookupSpan{Start: runeOffset, End: runeOffset + 4}, span)
 }
 
-// A Latin enclitic joins its host in the rebuilt text (#3393), so a Lookup of
-// the joined form is found as one surface and starts at the host token. Lookup
-// resolution picks the occurrence by the span's start, so it resolves to the
-// host word.
+// A Latin enclitic joins its host in the rebuilt text (#3393), so the analysed
+// tokens minime and que read as one surface. Lookup resolution picks the
+// occurrence whose token span contains the matched span's start, so a Lookup of
+// minimeque resolves to the host token. Find the host through the same matcher
+// rather than restating its offset.
 func TestLookupOfAJoinedEncliticStartsAtItsHostToken(t *testing.T) {
-	const text = "minimeque deceat"
-	span, found := NewLookupText(text).Find("", "minimeque", "deceat")
-
+	const text = "ut minimeque deceat"
+	host, found := NewLookupText(text).FindSurface("minime")
 	require.Equal(t, LookupOneMatch, found)
-	assert.Equal(t, LookupSpan{Start: 0, End: 9}, span, "the span starts where minime [0,6) starts")
+
+	joined, found := NewLookupText(text).Find("ut", "minimeque", "deceat")
+	require.Equal(t, LookupOneMatch, found)
+
+	runes := []rune(text)
+	require.Equal(t, "minime", string(runes[host.Start:host.End]))
+	require.Equal(t, "minimeque", string(runes[joined.Start:joined.End]))
+	require.Equal(t, host.Start, joined.Start, "the joined span starts at the host token")
 }
 
 func TestLookupTextFindsNoSpanWhenTheContextIsFoundTwice(t *testing.T) {
