@@ -101,7 +101,8 @@ per-language addresses redirect there permanently, the language prefix becoming
 the `?language=` filter. It opens with the **Current reading** hero (cover,
 title, author and "reading since", the Comprehension bar and figures, Book
 details and the Reading position). The hero is the Started Book
-with the latest qualifying Reading day in its current run, across all
+with the latest qualifying Reading day in its current run (the one read
+most recently, ADR 0162), across all
 languages; while no Started Book qualifies, the most recently read Started Book
 stands in, shown the same way and dated from its run's first Reading day; and
 while none has been read on a Device, the most recently reported Started Book

@@ -155,7 +155,7 @@ The human-reviewed rules are also recorded in
 - One-line Concordance summaries replace each authorial break with a muted
   ` / ` mark. A literal source slash is an accepted ambiguity; expansion resolves
   it. Existing boundary-space handling remains.
-- Expanded context and sentence-study text render actual source
+- Expanded context, sentence-study text and the Study card render actual source
   lines. Soft wraps hang indented, distinct from authorial breaks. No-break prose
   retains its current layout. Do not show containing-group orientation or line
   numbers.

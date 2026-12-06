@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -196,6 +197,97 @@ func TestStudySessionIsAFocusLayoutWithTheBatchProgressAndThreeGrades(t *testing
 	assert.Contains(t, page, `data-study-report-cancel hidden`, "Cancel needs the script, so it starts hidden")
 	assert.Contains(t, page, `<dd class="study-card__pos">Noun</dd>`)
 	assert.Contains(t, page, `src="/static/study.js"`)
+}
+
+func TestStudyWordCardShowsItsSentenceAsSourceLines(t *testing.T) {
+	t.Parallel()
+	for _, showAnswer := range []bool{false, true} {
+		t.Run(fmt.Sprintf("show answer %t", showAnswer), func(t *testing.T) {
+			t.Parallel()
+
+			t.Run("one block per source line", func(t *testing.T) {
+				t.Parallel()
+				page := studyWordCardPage(t, "Der Geist\nist leicht.", "Geist", showAnswer)
+				require.Equal(t, 2, strings.Count(page, `class="study-card__source-line"`), "one block per source line")
+			})
+
+			t.Run("the target keeps its own source line", func(t *testing.T) {
+				t.Parallel()
+				page := studyWordCardPage(t, "Der Geist\nist leicht.", "Geist", showAnswer)
+				require.Contains(t, page, `<span class="study-card__source-line">Der <mark class="study-card__target">Geist</mark></span>`)
+				require.Contains(t, page, `<span class="study-card__source-line">ist leicht.</span>`)
+				require.Equal(t, 1, strings.Count(page, `<mark class="study-card__target">Geist</mark>`), "one highlighted target on the correct line")
+			})
+		})
+	}
+
+	t.Run("an unmarked multi-line card renders its whole sentence as source lines", func(t *testing.T) {
+		t.Parallel()
+		page := studyWordCardPage(t, "Der Geist\nist leicht.", "", true)
+
+		require.Equal(t, 2, strings.Count(page, `class="study-card__source-line"`))
+		require.Contains(t, page, `<span class="study-card__source-line">Der Geist</span>`)
+		require.Contains(t, page, `<span class="study-card__source-line">ist leicht.</span>`)
+		require.NotContains(t, page, `class="study-card__target"`)
+	})
+
+	t.Run("a no-break card with a target keeps the shipped inline markup exactly", func(t *testing.T) {
+		t.Parallel()
+		page := studyWordCardPage(t, "Die Männer fielen im Krieg.", "Krieg", true)
+
+		requireSentenceMarkup(t, page, `<p class="study-card__sentence" lang="de">Die Männer fielen im <mark class="study-card__target">Krieg</mark>.</p>`)
+		require.NotContains(t, page, `class="study-card__source-line"`)
+	})
+
+	t.Run("a no-break card without a target keeps the shipped inline markup exactly", func(t *testing.T) {
+		t.Parallel()
+		page := studyWordCardPage(t, "Die Männer fielen im Krieg.", "", true)
+
+		requireSentenceMarkup(t, page, `<p class="study-card__sentence" lang="de">Die Männer fielen im Krieg.</p>`)
+		require.NotContains(t, page, `class="study-card__source-line"`)
+	})
+}
+
+// studyWordCardPage renders Today's word card with the given sentence and
+// target.
+func studyWordCardPage(t *testing.T, sentence, target string, showAnswer bool) string {
+	t.Helper()
+	view := studySessionCardView()
+	view.Card.Before, view.Card.Target, view.Card.After, view.Card.Marked = markTarget(sentence, target)
+	view.Card.ShowAnswer = showAnswer
+	return renderStudyPage(t, view)
+}
+
+// requireSentenceMarkup requires the page's first card sentence paragraph to
+// equal want exactly, so leading whitespace inside the element cannot pass.
+func requireSentenceMarkup(t *testing.T, page, want string) {
+	t.Helper()
+	const open = `<p class="study-card__sentence"`
+	start := strings.Index(page, open)
+	require.GreaterOrEqual(t, start, 0, "the card sentence paragraph is present")
+	end := strings.Index(page[start:], "</p>")
+	require.GreaterOrEqual(t, end, 0, "the card sentence paragraph is closed")
+	require.Equal(t, want, page[start:start+end+len("</p>")])
+}
+
+func TestFluencyCardShowsItsSentenceAsSourceLines(t *testing.T) {
+	t.Parallel()
+	for _, showAnswer := range []bool{false, true} {
+		t.Run(fmt.Sprintf("show answer %t", showAnswer), func(t *testing.T) {
+			t.Parallel()
+			face := cardFace{
+				Before: "Der ", Target: "Geist", After: "\nist leicht.", Marked: true,
+				ShowAnswer: showAnswer, Headword: "Geist", Gloss: "spirit", PartOfSpeech: "Noun",
+			}
+			view := studyPageView{Language: "de", LanguageLabel: "German", Available: true,
+				Fluency: &fluencyCardView{cardFace: face, ContextID: "context-1"}}
+			page := renderStudyPage(t, view)
+
+			require.Equal(t, 2, strings.Count(page, `class="study-card__source-line"`), "one block per source line")
+			require.Contains(t, page, `<span class="study-card__source-line">Der <mark class="study-card__target">Geist</mark></span>`)
+			require.Contains(t, page, `<span class="study-card__source-line">ist leicht.</span>`)
+		})
+	}
 }
 
 func TestStudySessionShowsTheRemainingReviewsOnAReview(t *testing.T) {

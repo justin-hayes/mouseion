@@ -11,6 +11,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
+	"github.com/justin-hayes/mouseion/internal/reqtiming"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -26,7 +27,7 @@ func TestBuildWebHandlerAssemblesTheWebApplication(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := migrateAndOpenStore(ctx, url)
+	store, err := migrateAndOpenStore(ctx, url, reqtiming.Off)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 	// An insert-only client: the test checks what startup queues, not its work.

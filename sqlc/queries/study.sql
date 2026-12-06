@@ -207,13 +207,25 @@ RETURNING id::text AS id;
 -- Starts a replacement for a word's current material: the pending record points
 -- at the material it refreshes and carries the pinned occurrence it is prepared
 -- from (ADR 0154). A second refresh of the same material returns no row. The
--- earlier material stays current until completion.
+-- earlier material stays current until completion. A held word (an open
+-- Wrong-word report or a discard, ADR 0146 §5) returns no row either: the hold
+-- is checked here, not only in planning's earlier read of Study progress, so a
+-- report made while planning runs starts no refresh (issue #3390).
 INSERT INTO study_material (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state,
                             refresh_of_id, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal)
-VALUES (sqlc.arg('owner'), sqlc.arg('item_kind'), sqlc.arg('language'), sqlc.arg('canonical_lemma'), sqlc.arg('upos'),
-        sqlc.arg('lexical_discriminator'), 'pending', sqlc.arg('refresh_of')::uuid, sqlc.arg('book')::uuid,
-        sqlc.arg('analysis_run')::uuid, sqlc.arg('corpus')::uuid, sqlc.arg('sentence_ordinal')::bigint,
-        sqlc.arg('token_ordinal')::bigint)
+SELECT sqlc.arg('owner')::uuid, sqlc.arg('item_kind')::text, sqlc.arg('language')::text, sqlc.arg('canonical_lemma')::text,
+       sqlc.arg('upos')::text, sqlc.arg('lexical_discriminator')::text, 'pending', sqlc.arg('refresh_of')::uuid,
+       sqlc.arg('book')::uuid, sqlc.arg('analysis_run')::uuid, sqlc.arg('corpus')::uuid,
+       sqlc.arg('sentence_ordinal')::bigint, sqlc.arg('token_ordinal')::bigint
+ WHERE NOT EXISTS (SELECT 1 FROM study_report w
+                    WHERE w.owner_id = sqlc.arg('owner')::uuid AND w.item_kind = sqlc.arg('item_kind')::text
+                      AND w.language = sqlc.arg('language')::text AND w.canonical_lemma = sqlc.arg('canonical_lemma')::text
+                      AND w.upos = sqlc.arg('upos')::text AND w.lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+                      AND w.kind = 'wrong_word' AND w.ended_at IS NULL)
+   AND NOT EXISTS (SELECT 1 FROM study_discard d
+                    WHERE d.owner_id = sqlc.arg('owner')::uuid AND d.item_kind = sqlc.arg('item_kind')::text
+                      AND d.language = sqlc.arg('language')::text AND d.canonical_lemma = sqlc.arg('canonical_lemma')::text
+                      AND d.upos = sqlc.arg('upos')::text AND d.lexical_discriminator = sqlc.arg('lexical_discriminator')::text)
 ON CONFLICT (owner_id, refresh_of_id) WHERE refresh_of_id IS NOT NULL DO NOTHING
 RETURNING id::text AS id;
 

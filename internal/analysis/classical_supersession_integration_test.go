@@ -107,8 +107,12 @@ func newSupersessionHarness(t *testing.T) *supersessionHarness {
 	for _, book := range []generationSeed{first, second} {
 		_, err := service.SubmitClassicalPreparation(ctx, h.ownerID, book.bookID)
 		require.NoError(t, err)
-		h.waitForPrepared(t, book.bookID)
+		runID := h.waitForPrepared(t, book.bookID)
 		h.waitForFile(t, book.bookID)
+		// The file row lands before River's batch completer marks the job
+		// completed. A test that deletes the file and resubmits while the job
+		// still reads as running would reuse that job, which writes nothing.
+		h.waitForGenerationJob(t, book.bookID, runID)
 	}
 
 	devices := auth.NewDeviceService(store)
@@ -207,7 +211,14 @@ func (h *supersessionHarness) waitForUpdatePublishes(t *testing.T, bookID, oldRu
 		}
 		return runID != oldRun, "the prepared definition still names the old run"
 	})
-	testutil.Eventually(t, 60*time.Second, "the update's generation job completes", func() (bool, string) {
+	h.waitForGenerationJob(t, bookID, runID)
+}
+
+// waitForGenerationJob waits for the latest generation job of the Book's run
+// to complete.
+func (h *supersessionHarness) waitForGenerationJob(t *testing.T, bookID, runID string) {
+	t.Helper()
+	testutil.Eventually(t, 60*time.Second, "the generation job completes", func() (bool, string) {
 		var state string
 		err := h.pool.QueryRow(h.ctx, `
 			SELECT state FROM river_job
@@ -436,17 +447,7 @@ func TestClassicalGenerationUsesThePublishedPinDuringAPendingUpdate(t *testing.T
 	handle, err := h.service.SubmitClassicalGeneration(h.ctx, h.ownerID, h.first.bookID)
 	require.NoError(t, err)
 	require.True(t, handle.Queued)
-	testutil.Eventually(t, 30*time.Second, "the published pin's device file", func() (bool, string) {
-		var state string
-		if err := h.pool.QueryRow(h.ctx, `
-			SELECT state FROM river_job
-			 WHERE kind = 'generate_classical_library_file'
-			   AND args->>'book_id' = $1 AND args->>'run_id' = $2
-			 ORDER BY id DESC LIMIT 1`, h.first.bookID, oldRun).Scan(&state); err != nil {
-			return false, err.Error()
-		}
-		return state == "completed", state
-	})
+	h.waitForGenerationJob(t, h.first.bookID, oldRun)
 
 	after := h.fileState(t, h.first.bookID)
 	assert.Equal(t, before.Revision, after.Revision, "the file stays in the published analysis's revision")

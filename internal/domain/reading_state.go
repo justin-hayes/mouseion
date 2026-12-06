@@ -376,12 +376,11 @@ func readingLastRead(spans []ReadingDaySpan) *time.Time {
 }
 
 // readingRunDays are the qualifying Reading days in a Book's run: the earliest,
-// and the latest with that day's Reading time and latest visit end.
+// and the end of the latest qualifying day's latest visit.
 type readingRunDays struct {
-	earliest    string
-	latest      string
-	latestTotal time.Duration
-	latestEnd   time.Time
+	earliest  string
+	latest    string
+	latestEnd time.Time
 }
 
 // readingRunQualifyingDays keeps the spans whose visits started at or after
@@ -411,7 +410,6 @@ func readingRunQualifyingDays(spans []ReadingDaySpan, runStart string) (readingR
 		}
 		if !found || day > days.latest {
 			days.latest = day
-			days.latestTotal = total
 			days.latestEnd = ends[day]
 		}
 		found = true
@@ -455,22 +453,16 @@ type currentReadingCandidate struct {
 }
 
 // leads reports whether c wins the Current reading over other: a lower tier
-// first, then the tier's rule (the latest qualifying day, that day's larger
-// Reading time, then that day's latest visit end for tier 1; the latest Page
-// visit end for tier 2; the latest run-starting report's status date for tier
-// 3). Remaining ties fall to the Book identifier.
+// first, then the tier's rule (the end of the latest qualifying Reading day's
+// latest visit for tier 1, ADR 0162; the latest Page visit end for tier 2; the
+// latest run-starting report's status date for tier 3). Remaining ties fall to
+// the Book identifier.
 func (c currentReadingCandidate) leads(other currentReadingCandidate) bool {
 	if c.tier != other.tier {
 		return c.tier < other.tier
 	}
 	switch c.tier {
 	case 1:
-		if c.days.latest != other.days.latest {
-			return c.days.latest > other.days.latest
-		}
-		if c.days.latestTotal != other.days.latestTotal {
-			return c.days.latestTotal > other.days.latestTotal
-		}
 		if !c.days.latestEnd.Equal(other.days.latestEnd) {
 			return c.days.latestEnd.After(other.days.latestEnd)
 		}
