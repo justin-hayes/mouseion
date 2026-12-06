@@ -454,7 +454,7 @@ type currentReadingCandidate struct {
 
 // leads reports whether c wins the Current reading over other: a lower tier
 // first, then the tier's rule (the end of the latest qualifying Reading day's
-// latest visit for tier 1, ADR 0161; the latest Page visit end for tier 2; the
+// latest visit for tier 1, ADR 0162; the latest Page visit end for tier 2; the
 // latest run-starting report's status date for tier 3). Remaining ties fall to
 // the Book identifier.
 func (c currentReadingCandidate) leads(other currentReadingCandidate) bool {

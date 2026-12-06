@@ -71,6 +71,22 @@ func lifecycleScenarios() []Scenario {
 			requireCurrent(t, h, first)
 		},
 	}, {
+		Name: "a brief look on a day a Book did not qualify does not displace a Book that qualified earlier today",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			_, firstDevice := linkedReadingBook(t, h)
+			second, secondDevice := linkedReadingBookDigest(t, h, otherKosyncDigest)
+			at := bookStatusObservedAt(t)
+			recordBookStatuses(t, h, owner, firstDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+			recordBookStatuses(t, h, owner, secondDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
+
+			recordReadingVisitFor(t, h, owner, firstDevice, kosyncDigest, at.Add(time.Hour), 10*time.Minute)
+			recordReadingVisitFor(t, h, owner, secondDevice, otherKosyncDigest, at.Add(25*time.Hour), 10*time.Minute)
+			recordReadingVisitFor(t, h, owner, firstDevice, kosyncDigest, at.Add(28*time.Hour), 2*time.Minute)
+
+			requireCurrent(t, h, second)
+		},
+	}, {
 		Name: "a Device Finished makes it Read, and the next Book becomes current",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
