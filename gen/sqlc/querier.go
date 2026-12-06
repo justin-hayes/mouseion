@@ -577,11 +577,12 @@ type Querier interface {
 	// it was pushed, oldest link first.
 	ListBookDocumentLinks(ctx context.Context, arg ListBookDocumentLinksParams) ([]ListBookDocumentLinksRow, error)
 	// The Document digests of the owner's Book that belong to Library files Mouseion
-	// generated, current or superseded. A current generated file names its
-	// provenance. A superseded one has no row left: a classical Book's content
-	// revision keeps its digest in the accepted set, and every digest a classical
-	// Book's revision accepts is generated, because a classical Book's Library file
-	// is generated rather than pushed. A Book with no Reading unit sees only the
+	// generated, current or superseded, including a file from an older content
+	// revision after a source-pin change. A current generated file names its
+	// provenance. An older one has no row left: a classical Book's content revisions
+	// keep their digests in their accepted sets, and every digest a classical Book's
+	// revision accepts is generated, because a classical Book's Library file is
+	// generated rather than pushed. A Book with no Reading unit sees only the
 	// provenance rows, so a pushed file that shares a Book is never mistaken for a
 	// generated one.
 	ListBookGeneratedLibraryFileDocumentDigests(ctx context.Context, arg ListBookGeneratedLibraryFileDocumentDigestsParams) ([]string, error)

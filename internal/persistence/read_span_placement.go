@@ -36,9 +36,10 @@ type ReadSpanPlacer func(data []byte, spineIndex uint64, xpointer string, contra
 // start at or after its end as ends out of order. A span whose digest the
 // analysis's content revision does not accept is recorded as another file (ADR
 // 0149), a span from a classical Book's generated Library file is kept and
-// recorded as a classical file, and a Book with no analysis records no analysis. Every linked span
-// records a placement or a reason once the job has run; placing twice changes
-// nothing, and when the Book's analysis changes while it runs it stores nothing,
+// recorded as a classical file, and a Book with no analysis records no analysis.
+// Every linked span records a placement or a reason once the job has run;
+// placing twice changes nothing, and when the Book's analysis changes while it
+// runs it stores nothing,
 // since the new analysis queues its own run. Read text comes only from placed
 // spans, so a placed span that changes it must plan again; planning is queued in
 // the same transaction after the placements when enqueue is not nil, and a crash

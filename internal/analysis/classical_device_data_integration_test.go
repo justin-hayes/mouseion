@@ -82,6 +82,29 @@ func (f *classicalDeviceFixture) link(t *testing.T, digest string) {
 	require.NoError(t, err)
 }
 
+// addOlderRevisionDigest stores a digest in an older content revision of the
+// fixture's source, as a generated file made before a source-pin change. The
+// current analysis stays on the newer revision, so only the classical Book's
+// source revisions identify the old digest as generated.
+func (f *classicalDeviceFixture) addOlderRevisionDigest(t *testing.T) string {
+	t.Helper()
+	var olderRevision string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `INSERT INTO source_content_revisions(
+			owner_id, source_material_id, digest_version, content_digest, content, full_text)
+		SELECT owner_id, source_material_id, 0, 'legacy:older-revision', content, full_text
+		  FROM source_content_revisions
+		 WHERE owner_id = $1 AND revision_id = (
+		       SELECT current_content_revision_id FROM source_materials
+		        WHERE owner_id = $1 AND book_id = $2)
+		RETURNING revision_id::text`, f.seed.ownerID, f.seed.bookID).Scan(&olderRevision))
+	digest := strings.Repeat("3", 32)
+	_, err := f.pool.Exec(f.ctx, `INSERT INTO source_content_revision_document_digests(owner_id, revision_id, document_digest, origin)
+		VALUES($1, $2, $3, 'library_file')`, f.seed.ownerID, olderRevision, digest)
+	require.NoError(t, err)
+	f.link(t, digest)
+	return digest
+}
+
 // uniqueSentence is a sentence of the published unit that occurs exactly once in
 // its text, and its ordinal.
 func (f *classicalDeviceFixture) uniqueSentence(t *testing.T) (string, int64) {
@@ -123,7 +146,8 @@ func (f *classicalDeviceFixture) runID(t *testing.T) string {
 }
 
 // storeHighlights records one Highlight per key on a Device, all naming spine 2
-// of the generated file, which the imported unit has no spine index for.
+// of the generated file. The imported unit is spine 0, so the spine path finds
+// no unit for them and only the whole-unit match can resolve them.
 func (f *classicalDeviceFixture) storeHighlights(t *testing.T, highlights map[string]domain.Highlight) {
 	t.Helper()
 	now := time.Unix(1790000000, 0)
@@ -159,14 +183,16 @@ func TestClassicalHighlightsResolveAcrossTheWholeUnit(t *testing.T) {
 	f := newClassicalDeviceFixture(t)
 	unique, ordinal := f.uniqueSentence(t)
 	repeated := f.repeatedWord(t)
-	imprint := "Colophon of Mouseion"
-	require.NotContains(t, f.seed.unit.FullText, imprint)
+	// The generator writes "Chapter 1" as a real heading between sentences; it is
+	// not the published analysis text.
+	heading := "Chapter 1"
+	require.NotContains(t, f.seed.unit.FullText, heading)
 
 	f.storeHighlights(t, map[string]domain.Highlight{
 		"current":    {Digest: f.currentDigest, Text: unique},
 		"superseded": {Digest: f.supersededDigest, Text: unique},
 		"repeated":   {Digest: f.currentDigest, Text: repeated},
-		"imprint":    {Digest: f.currentDigest, Text: imprint},
+		"heading":    {Digest: f.currentDigest, Text: heading},
 	})
 
 	require.NoError(t, f.store.ResolveBookHighlights(f.ctx, f.seed.ownerID, f.seed.bookID))
@@ -178,7 +204,22 @@ func TestClassicalHighlightsResolveAcrossTheWholeUnit(t *testing.T) {
 		assert.Equal(t, []int64{ordinal}, resolution.Sentences)
 	}
 	assert.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightAmbiguous}, f.resolution(t, "repeated"))
-	assert.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightNotFound}, f.resolution(t, "imprint"))
+	assert.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightNotFound}, f.resolution(t, "heading"))
+}
+
+func TestAClassicalHighlightFromAnOlderRevisionResolvesAcrossTheWholeUnit(t *testing.T) {
+	t.Parallel()
+	f := newClassicalDeviceFixture(t)
+	unique, ordinal := f.uniqueSentence(t)
+	older := f.addOlderRevisionDigest(t)
+	f.storeHighlights(t, map[string]domain.Highlight{"older": {Digest: older, Text: unique}})
+
+	require.NoError(t, f.store.ResolveBookHighlights(f.ctx, f.seed.ownerID, f.seed.bookID))
+
+	resolution := f.resolution(t, "older")
+	assert.True(t, resolution.Resolved, "a file from an older revision resolves across the whole unit")
+	assert.Equal(t, f.seed.unit.UnitID, resolution.Unit)
+	assert.Equal(t, []int64{ordinal}, resolution.Sentences)
 }
 
 func TestAClassicalLookupResolvesToItsOccurrence(t *testing.T) {
@@ -213,19 +254,24 @@ func TestAClassicalLookupResolvesToItsOccurrence(t *testing.T) {
 	assert.True(t, page.Lookups[0].Resolution.Resolved)
 	assert.Equal(t, word, page.Lookups[0].Resolution.Sentence.Surface)
 
-	var unit string
+	var gotUnit string
+	var gotOrdinal, gotToken int64
 	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT r.unit_id, r.sentence_ordinal, r.token_ordinal
 		FROM lookup_resolutions r JOIN lookups l ON l.id = r.lookup_id
 		WHERE l.owner_id = $1 AND l.document_digest = $2`,
-		f.seed.ownerID, f.currentDigest).Scan(&unit, &ordinal, &tokenOrdinal))
-	assert.Equal(t, f.seed.unit.UnitID, unit)
+		f.seed.ownerID, f.currentDigest).Scan(&gotUnit, &gotOrdinal, &gotToken))
+	assert.Equal(t, f.seed.unit.UnitID, gotUnit)
+	assert.Equal(t, ordinal, gotOrdinal)
+	assert.Equal(t, tokenOrdinal, gotToken)
 }
 
 func TestAClassicalPositionReportKeepsItsFractionAndIsNotAnchored(t *testing.T) {
 	t.Parallel()
 	f := newClassicalDeviceFixture(t)
+	// Spine 1 is the imported unit, so the old spine path would anchor this
+	// report wrongly instead of leaving it unplaced.
 	_, err := f.pool.Exec(f.ctx, `INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, progress)
-		VALUES($1, $2, 'progress_sync', 0.42, now(), $3, $4, '/body/DocFragment[2]/body/p[1]/text().0')`,
+		VALUES($1, $2, 'progress_sync', 0.42, now(), $3, $4, '/body/DocFragment[1]/body/p[1]/text().0')`,
 		f.seed.ownerID, f.seed.bookID, f.device, f.currentDigest)
 	require.NoError(t, err)
 
@@ -250,9 +296,11 @@ func TestAClassicalReadSpanIsKeptAndNotPlaced(t *testing.T) {
 	start := time.Unix(1790000000, 0)
 	_, err := f.store.RecordReadSpans(f.ctx, f.seed.ownerID, f.device, domain.ReadSpanBatch{
 		Documents: []domain.ReadSpanDocument{{Digest: f.currentDigest, Title: "Anabasis", Authors: "Xenophon"}},
+		// Spine 1 is the imported unit, so the old spine path would place this
+		// span instead of leaving it unplaced.
 		Spans: []domain.ReadSpan{{
-			Digest: f.currentDigest, StartXPointer: "/body/DocFragment[2]/body/p[1]/text().0",
-			EndXPointer: "/body/DocFragment[2]/body/p[1]/text().5", Start: start, Duration: 30,
+			Digest: f.currentDigest, StartXPointer: "/body/DocFragment[1]/body/p[1]/text().0",
+			EndXPointer: "/body/DocFragment[1]/body/p[1]/text().5", Start: start, Duration: 30,
 		}},
 	}, start.Add(time.Minute))
 	require.NoError(t, err)
