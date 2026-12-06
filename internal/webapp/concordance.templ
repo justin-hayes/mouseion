@@ -395,38 +395,45 @@ templ concordanceSummaryContext(text string) {
 // layout; a target stays emphasized inside the correct line.
 templ concordanceContextText(before, target, after, sentenceText string) {
 	if target == "" {
-		@sourceTextLinesView(sourceTextLines(sourceTextSegment{Text: sentenceText}), "concordance-context-line", "")
+		@sourceTextLinesView(sourceTextLines(sourceTextSegment{Text: sentenceText}), "concordance-context-line", sourceStrongTarget(""))
 	} else {
-		@sourceTextLinesView(sourceTextLines(sourceTextSegment{Text: before}, sourceTextSegment{Text: target, Target: true}, sourceTextSegment{Text: after}), "concordance-context-line", "concordance-observed-target")
+		@sourceTextLinesView(sourceTextLines(sourceTextSegment{Text: before}, sourceTextSegment{Text: target, Target: true}, sourceTextSegment{Text: after}), "concordance-context-line", sourceStrongTarget("concordance-observed-target"))
 	}
 }
 
 // sentenceStudySourceText renders the complete study sentence as its actual
 // source lines. No-break prose renders exactly as it did before.
 templ sentenceStudySourceText(text string) {
-	@sourceTextLinesView(sourceTextLines(sourceTextSegment{Text: text}), "sentence-study-source-line", "")
+	@sourceTextLinesView(sourceTextLines(sourceTextSegment{Text: text}), "sentence-study-source-line", sourceStrongTarget(""))
 }
 
 // sourceTextLinesView keeps one source line per block when a sentence has
 // authorial breaks; a single source line stays inline so prose is unchanged.
-templ sourceTextLinesView(lines []sourceTextLine, lineClass, targetClass string) {
+// target renders each target segment, so every surface keeps its own markup.
+templ sourceTextLinesView(lines []sourceTextLine, lineClass string, target sourceTargetView) {
 	if len(lines) > 1 {
 		for _, line := range lines {
-			<span class={ lineClass }>@sourceTextSegments(line.Segments, targetClass)</span>
+			<span class={ lineClass }>@sourceTextSegments(line.Segments, target)</span>
 		}
 	} else {
-		@sourceTextSegments(lines[0].Segments, targetClass)
+		@sourceTextSegments(lines[0].Segments, target)
 	}
 }
 
-templ sourceTextSegments(segments []sourceTextSegment, targetClass string) {
+templ sourceTextSegments(segments []sourceTextSegment, target sourceTargetView) {
 	for _, segment := range segments {
 		if segment.Target {
-			<strong class={ targetClass }>{ segment.Text }</strong>
+			@target(segment.Text)
 		} else {
 			{ segment.Text }
 		}
 	}
+}
+
+// sourceTextStrongTarget is the shared view's strong-emphasis target markup,
+// with the caller's class.
+templ sourceTextStrongTarget(class, text string) {
+	<strong class={ class }>{ text }</strong>
 }
 
 // sentenceStudyLineSegments renders one morphology row's aligned words and

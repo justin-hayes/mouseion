@@ -252,7 +252,7 @@ everywhere else wrap.
 
 ### Accepted source-line typography target
 
-**Accepted, not implemented:** [Basic poetry support](../features/basic-poetry-support.md)
+**Implemented:** [Basic poetry support](../features/basic-poetry-support.md)
 and the [component target](components.md#accepted-source-line-presentation-target)
 extend source reading typography to meaningful authorial lines. Use the
 existing Literata reading role, measure, line height and themes. Render each

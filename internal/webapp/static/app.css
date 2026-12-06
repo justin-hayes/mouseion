@@ -5324,7 +5324,7 @@
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }
-  body.corpus-shell .concordance-context-line, body.corpus-shell .sentence-study-source-line, body.corpus-shell .sentence-study-line-row {
+  body.corpus-shell .concordance-context-line, body.corpus-shell .sentence-study-source-line, body.corpus-shell .sentence-study-line-row, .study-card__source-line {
     display: block;
     padding-inline-start: 1.5em;
     text-indent: -1.5em;
