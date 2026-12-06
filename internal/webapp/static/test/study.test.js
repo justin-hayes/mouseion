@@ -250,6 +250,21 @@ test("the reveal form's history entry is the address it would have loaded", () =
   assert.deepEqual(history.pushed, []);
 });
 
+test("a Fluency reveal keeps the context that pins its card", () => {
+  const history = fakeHistory();
+  const form = fakeRevealForm({
+    fields: [
+      { name: 'answer', value: '1' },
+      { name: 'context', value: 'ctx-1' },
+    ],
+  });
+  const doc = fakeDocument({ answers: [{ hidden: true }] });
+  install(doc, history);
+  doc.listeners.submit(submit(form));
+  assert.deepEqual(history.replaced, [[null, '', '/de/study?answer=1&context=ctx-1']]);
+  assert.deepEqual(history.pushed, []);
+});
+
 test('a reveal form with no hidden answer side submits normally', () => {
   const actions = { removed: 0, remove() { this.removed += 1; } };
   const history = fakeHistory();

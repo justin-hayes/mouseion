@@ -660,11 +660,8 @@ func (h *Handler) loadFluencyView(r *http.Request, owner string, view *studyPage
 		return nil
 	}
 	view.Fluency = newFluencyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
-	// Fluency keeps its answer-side reads until its own in-place reveal (#3430).
-	if view.Fluency.ShowAnswer {
-		h.loadCardEncounters(r.Context(), owner, view.Language, card.Progress, &view.Fluency.cardFace)
-		h.loadCardSource(r.Context(), owner, view.Language, card.Context.BookID, &view.Fluency.cardFace)
-	}
+	h.loadCardEncounters(r.Context(), owner, view.Language, card.Progress, &view.Fluency.cardFace)
+	h.loadCardSource(r.Context(), owner, view.Language, card.Context.BookID, &view.Fluency.cardFace)
 	return h.markMultiwordCard(r.Context(), owner, card.Progress, card.Context.CorpusID, card.Context.SentenceOrdinal, card.Context.TokenOrdinal, &view.Fluency.cardFace)
 }
 

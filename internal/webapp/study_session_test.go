@@ -390,6 +390,43 @@ func TestStudyFluencyKeepsTheOfferAndStatusInTheFocusLayout(t *testing.T) {
 	assert.Contains(t, page, `name="answer" value="1"`, "Show answer stays a form")
 }
 
+func TestStudyFluencyQuestionPageRendersTheAnswerSideHidden(t *testing.T) {
+	t.Parallel()
+	view := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, Finished: true, FluencyUnlocked: true,
+		Fluency: &fluencyCardView{
+			ContextID: "ctx-1", Before: "Ein ", Target: "Haus", After: ".", Marked: true,
+			Headword: "Haus", Gloss: "house", Translation: "A house.",
+			EncounterLine: "Met 3× in your reading · last 2 days ago", FromTitle: "Study reading", FromLanguage: "de",
+		},
+	}
+	page := renderStudyPage(t, view)
+
+	require.Contains(t, page, `<div class="study-card__back" data-study-answer hidden>`, "the card's back is rendered hidden")
+	require.Contains(t, page, `<div class="study-session__actions" data-study-answer hidden>`, "the responses are rendered hidden")
+	require.Contains(t, page, `data-study-encounters>Met 3× in your reading · last 2 days ago`, "the encounter line is rendered hidden")
+	require.Contains(t, page, `data-study-context-source>From <em lang="de">Study reading</em>`, "the source Book line is rendered hidden")
+	require.Contains(t, page, `data-study-reveal-form`)
+	require.Contains(t, page, `name="answer" value="1"`)
+	require.Contains(t, page, `name="context" value="ctx-1"`, "Show answer keeps the card it revealed")
+	require.Contains(t, page, "Show answer")
+}
+
+func TestStudyFluencyAnswerPageRevealsTheSameAnswerSideWithoutTheRevealForm(t *testing.T) {
+	t.Parallel()
+	view := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, Finished: true, FluencyUnlocked: true,
+		Fluency: &fluencyCardView{ContextID: "ctx-1", Before: "Ein ", Target: "Haus", After: ".", Marked: true, ShowAnswer: true, Headword: "Haus", Gloss: "house"},
+	}
+	page := renderStudyPage(t, view)
+
+	require.Contains(t, page, `<div class="study-card__back" data-study-answer>`)
+	require.Contains(t, page, `<div class="study-session__actions" data-study-answer>`)
+	require.NotContains(t, page, "data-study-answer hidden")
+	require.NotContains(t, page, "data-study-reveal-form")
+	require.NotContains(t, page, "Show answer")
+}
+
 func TestStudyOfferOnlyTakesTheFocusLayout(t *testing.T) {
 	t.Parallel()
 	offer := studyPageView{Available: true, Finished: true, Offer: 10}
