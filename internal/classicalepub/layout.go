@@ -26,7 +26,9 @@ type spineDocument struct {
 	Book string
 	// Label names the file in the navigation.
 	Label string
-	// startOffset is the absolute unit rune offset of the file's first token.
+	// startOffset is the absolute unit rune offset where the file's content
+	// starts: the split token's start inside a sentence, or the sentence start
+	// when the Book starts between sentences.
 	startOffset uint64
 	// Body is the rendered XHTML inside <body>.
 	Body strings.Builder
@@ -81,7 +83,8 @@ func (l *layout) addSentence(index int, sentence analyzer.Sentence) error {
 		if err != nil {
 			return err
 		}
-		paragraphStart = l.placeToken(tokenIndex, components, paragraphStart, start, runes, sentence.Tokens[tokenIndex].Location.StartOffset)
+		paragraphStart = l.placeToken(tokenIndex, components, paragraphStart, start, runes,
+			sentence.Location.StartOffset, sentence.Tokens[tokenIndex].Location.StartOffset)
 		l.previous = components
 	}
 	l.writeSentenceRest(index, string(runes[paragraphStart:]))
@@ -103,7 +106,7 @@ func tokenDivision(sentence analyzer.Sentence, tokenIndex int, citation string, 
 
 // placeToken lays out one token's division and returns the start offset of the
 // text still to be written after it.
-func (l *layout) placeToken(tokenIndex int, components []string, paragraphStart, start int, runes []rune, tokenStart uint64) int {
+func (l *layout) placeToken(tokenIndex int, components []string, paragraphStart, start int, runes []rune, sentenceStart, tokenStart uint64) int {
 	changed := l.changedLevel(components)
 	switch {
 	case changed < 0:
@@ -112,7 +115,7 @@ func (l *layout) placeToken(tokenIndex int, components []string, paragraphStart,
 		}
 		return paragraphStart
 	case tokenIndex == 0:
-		l.divisionAtSentenceStart(components, changed, tokenStart)
+		l.divisionAtSentenceStart(components, changed, sentenceStart)
 		return paragraphStart
 	case l.multiBook && changed == 0:
 		l.writeText(string(runes[paragraphStart:start]))
@@ -140,13 +143,13 @@ func (l *layout) writeSentenceRest(index int, text string) {
 
 // divisionAtSentenceStart starts a division where the citation changes between
 // sentences: a Book change starts its file, and Chapter changes get headings.
-func (l *layout) divisionAtSentenceStart(components []string, changed int, tokenStart uint64) {
+func (l *layout) divisionAtSentenceStart(components []string, changed int, sentenceStart uint64) {
 	last := len(components) - 1
 	if l.multiBook && changed == 0 {
 		if l.current != nil {
 			l.current.closeParagraph()
 		}
-		l.startBook(components, tokenStart)
+		l.startBook(components, sentenceStart)
 		l.writeFirstChapter(components)
 		l.openSection(components, false)
 		return

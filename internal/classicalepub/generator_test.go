@@ -137,6 +137,34 @@ func TestGeneratedEPUBRangeSplitsInsideAFusedSentence(t *testing.T) {
 	assert.Equal(t, inputTextEnd(input), ranges[1].EndOffset)
 }
 
+// TestGeneratedEPUBRangeSplitsAtASentenceStart proves a book that starts at a
+// sentence boundary splits at that sentence's start, so the range matches the
+// file's content even when the sentence carries text before its first token.
+func TestGeneratedEPUBRangeSplitsAtASentenceStart(t *testing.T) {
+	t.Parallel()
+	input := latinInput(t)
+	first := "Gallia est."
+	second := " Omnis diuisa."
+	sentenceStart := len([]rune(first)) + 1
+	input.Unit = ancientgreek.PreparedUnit{
+		Result: analyzer.Result{Sentences: []analyzer.Sentence{
+			manualSentence(first, []string{"Gallia", "est", "."}, 0),
+			manualSentence(second, []string{"Omnis", "diuisa", "."}, sentenceStart),
+		}},
+		TokenCitations: [][]string{
+			{"1.1", "1.1", "1.1"},
+			{"2.1", "2.1", "2.1"},
+		},
+	}
+	input.ConstituentBooks = 2
+
+	_, ranges := generateWithRanges(t, input)
+	require.Len(t, ranges, 2)
+	assert.Equal(t, uint64(sentenceStart), ranges[1].StartOffset,
+		"the split is the sentence start, where the new file's content begins")
+	assert.Equal(t, ranges[0].EndOffset, ranges[1].StartOffset)
+}
+
 // TestGeneratedEPUBReportsOneRangeForAWorkWithoutConstituentBooks proves the
 // single text spine file covers the whole unit and the front and back matter
 // carry no range.

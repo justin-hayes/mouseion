@@ -99,9 +99,9 @@ func unitTextEnd(unit ancientgreek.PreparedUnit) uint64 {
 }
 
 // spineTextRanges maps the text spine files to the contiguous unit ranges they
-// hold. The first file starts at the unit's start; each later file starts at its
-// first token; the last ends at the unit's text end. The front and back matter
-// have no range.
+// hold. The first file starts at the unit's start, each later file starts where
+// its content starts, and the last ends at the unit's text end. The front and
+// back matter have no range.
 func spineTextRanges(spine []*spineDocument, unitEnd uint64) ([]TextRange, error) {
 	ranges := make([]TextRange, len(spine))
 	for index, document := range spine {
