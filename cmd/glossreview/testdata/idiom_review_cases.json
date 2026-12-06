@@ -1,5 +1,5 @@
 {
-  "version": "idiom-review-v3",
+  "version": "idiom-review-v4",
   "cases": [
     {
       "id": "it-in-gamba",
@@ -270,6 +270,165 @@
       "idiom_sentence": "Sie nimmt das Kind auf den Arm.",
       "lemma_card_sentence": "Er hat sich den Arm gebrochen.",
       "notes": "The anchor's own card must use the broken-arm sentence."
+    },
+    {
+      "id": "de-loeffel-abgeben-verb-second",
+      "language": "de",
+      "kind": "positive",
+      "headword": "den Löffel abgeben",
+      "matched_forms": [
+        "gab",
+        "den",
+        "Löffel"
+      ],
+      "sentence": "Er gab den Löffel ab.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:den Löffel abgeben:1",
+          "gloss": "to kick the bucket"
+        }
+      ],
+      "expected_gloss": "to kick the bucket",
+      "notes": "The separable verb is split as gab … ab, so the object matches through the verb's dependents (ADR 0158 §2)."
+    },
+    {
+      "id": "de-besuch-abstatten-separable",
+      "language": "de",
+      "kind": "positive",
+      "headword": "einen Besuch abstatten",
+      "matched_forms": [
+        "stattete",
+        "Besuch"
+      ],
+      "sentence": "Er stattete ihr einen Besuch ab.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:einen Besuch abstatten:1",
+          "gloss": "to pay a visit"
+        }
+      ],
+      "expected_gloss": "to pay a visit",
+      "notes": "einen is a placeholder the sentence fills; the reordered object reaches the split verb."
+    },
+    {
+      "id": "de-ruecken-fallen-filled-placeholder",
+      "language": "de",
+      "kind": "positive",
+      "headword": "jemandem in den Rücken fallen",
+      "matched_forms": [
+        "fiel",
+        "in",
+        "den",
+        "Rücken"
+      ],
+      "sentence": "Sie fiel ihm in den Rücken.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:jemandem in den Rücken fallen:1",
+          "gloss": "to stab someone in the back"
+        }
+      ],
+      "expected_gloss": "to stab in the back",
+      "notes": "ihm fills the placeholder jemandem, so the placeholder is not a matched word."
+    },
+    {
+      "id": "de-loeffel-cross-clause-negative",
+      "language": "de",
+      "kind": "cross_clause_negative",
+      "headword": "den Löffel abgeben",
+      "sentence": "Er gab den Auftrag ab, weil sie den Löffel ablegte.",
+      "analysis": [
+        {
+          "surface": "Er",
+          "lemma": "er",
+          "upos": "PRON",
+          "dependency": "nsubj",
+          "head": 1
+        },
+        {
+          "surface": "gab",
+          "lemma": "abgeben",
+          "upos": "VERB",
+          "dependency": "root",
+          "head": 1
+        },
+        {
+          "surface": "den",
+          "lemma": "der",
+          "upos": "DET",
+          "dependency": "det",
+          "head": 3
+        },
+        {
+          "surface": "Auftrag",
+          "lemma": "auftrag",
+          "upos": "NOUN",
+          "dependency": "obj",
+          "head": 1
+        },
+        {
+          "surface": "ab",
+          "lemma": "ab",
+          "upos": "ADV",
+          "dependency": "compound:prt",
+          "head": 1
+        },
+        {
+          "surface": "weil",
+          "lemma": "weil",
+          "upos": "SCONJ",
+          "dependency": "mark",
+          "head": 9
+        },
+        {
+          "surface": "sie",
+          "lemma": "sie",
+          "upos": "PRON",
+          "dependency": "nsubj",
+          "head": 9
+        },
+        {
+          "surface": "den",
+          "lemma": "der",
+          "upos": "DET",
+          "dependency": "det",
+          "head": 8
+        },
+        {
+          "surface": "Löffel",
+          "lemma": "löffel",
+          "upos": "NOUN",
+          "dependency": "obj",
+          "head": 9
+        },
+        {
+          "surface": "ablegte",
+          "lemma": "ablegen",
+          "upos": "VERB",
+          "dependency": "advcl:weil",
+          "head": 1
+        }
+      ],
+      "notes": "The second clause's Löffel belongs to ablegen, so it must not combine with the first clause's abgeben; the dependency chain stops at the clause-heading verb (ADR 0158 §2)."
+    },
+    {
+      "id": "de-mund-halten-literal",
+      "language": "de",
+      "kind": "literal_use_control",
+      "headword": "den Mund halten",
+      "matched_forms": [
+        "hielt",
+        "den",
+        "Mund"
+      ],
+      "sentence": "Er hielt den Mund des Kindes zu.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:den Mund halten:1",
+          "gloss": "to keep quiet"
+        }
+      ],
+      "notes": "The mouth belongs to the child and is being closed, so the words are literal."
     }
   ]
 }

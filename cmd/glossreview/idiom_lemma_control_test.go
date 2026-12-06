@@ -203,7 +203,7 @@ func TestExecuteIdiomCommandRequiresADictionaryIndex(t *testing.T) {
 // reports the one the current matcher cannot see as inconclusive.
 func TestExecuteIdiomCommandScoresTheLemmaCardControls(t *testing.T) {
 	t.Parallel()
-	indexPath := writeIdiomReviewIndex(t, inGamba(), armPlaceholder())
+	indexPath := writeIdiomReviewIndex(t, inGamba(), armPlaceholder(), spoonAbgeben())
 	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
 		return idiomStubAnswer{translation: "review", gloss: "review"}
 	})

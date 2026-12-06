@@ -49,8 +49,8 @@ func writeIdiomSummary(builder *strings.Builder, report idiomReviewReport) {
 	summary := report.Summary
 	builder.WriteString("## Summary\n\n")
 	writef(builder, "- Cases run: %d\n", summary.Total)
-	writef(builder, "- Outcomes: confirmed=%d, literal_use=%d, ambiguous=%d, unresolved=%d, invalid response=%d, provider error=%d, lemma-card controls=%d\n",
-		summary.Confirmed, summary.LiteralUse, summary.Ambiguous, summary.Unresolved, summary.InvalidResponse, summary.ProviderError, summary.LemmaCardControls)
+	writef(builder, "- Outcomes: confirmed=%d, literal_use=%d, ambiguous=%d, unresolved=%d, invalid response=%d, provider error=%d, lemma-card controls=%d, cross-clause negatives=%d\n",
+		summary.Confirmed, summary.LiteralUse, summary.Ambiguous, summary.Unresolved, summary.InvalidResponse, summary.ProviderError, summary.LemmaCardControls, summary.CrossClauseNegatives)
 	writef(builder, "- Automatic checks: %d passed, %d failed, %d inconclusive\n\n", summary.ChecksPass, summary.ChecksFail, summary.ChecksInconclusive)
 }
 
@@ -87,6 +87,10 @@ func writeIdiomCaseReport(builder *strings.Builder, result idiomCaseResult) {
 	}
 	if testCase.Kind == idiomCaseLemmaCard {
 		writeIdiomLemmaControl(builder, testCase, result)
+		return
+	}
+	if testCase.Kind == idiomCaseCrossClause {
+		writeIdiomChecks(builder, result)
 		return
 	}
 	writeIdiomRequest(builder, testCase, result)

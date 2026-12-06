@@ -51,17 +51,18 @@ type idiomReviewReport struct {
 }
 
 type idiomReviewSummary struct {
-	Total              int
-	Confirmed          int
-	LiteralUse         int
-	Ambiguous          int
-	Unresolved         int
-	InvalidResponse    int
-	ProviderError      int
-	LemmaCardControls  int
-	ChecksPass         int
-	ChecksFail         int
-	ChecksInconclusive int
+	Total                int
+	Confirmed            int
+	LiteralUse           int
+	Ambiguous            int
+	Unresolved           int
+	InvalidResponse      int
+	ProviderError        int
+	LemmaCardControls    int
+	CrossClauseNegatives int
+	ChecksPass           int
+	ChecksFail           int
+	ChecksInconclusive   int
 }
 
 type idiomCaseResult struct {
@@ -83,6 +84,7 @@ const (
 	idiomOutcomeInvalid          idiomOutcomeKind = "invalid response"
 	idiomOutcomeProviderError    idiomOutcomeKind = "provider error"
 	idiomOutcomeLemmaCardControl idiomOutcomeKind = "lemma-card control"
+	idiomOutcomeCrossClause      idiomOutcomeKind = "cross-clause negative"
 )
 
 const (
@@ -93,6 +95,9 @@ const (
 	checkNameIdiomOmitted   = "card is omitted"
 	checkNameIdiomLemmaCard = "lemma card moves off the idiom sentence"
 	checkNameIdiomKnownKind = "case kind is known"
+	// checkNameIdiomCrossClause is the check a cross-clause negative gets: the
+	// matcher must not join its headword's words across a clause boundary.
+	checkNameIdiomCrossClause = "words from different clauses do not form a candidate"
 	// checkNameIdiomGlossExcludes is the check a positive case with Gloss
 	// exclusions adds: its confirmed Gloss contains none of them.
 	checkNameIdiomGlossExcludes = "Gloss leaves out the excluded sentence words"
@@ -116,9 +121,12 @@ func reviewIdiom(ctx context.Context, options idiomReviewOptions) idiomReviewRep
 	}
 	for _, testCase := range options.Cases.Cases {
 		result := idiomCaseResult{Case: testCase}
-		if testCase.Kind == idiomCaseLemmaCard {
+		switch testCase.Kind {
+		case idiomCaseLemmaCard:
 			result.Outcome = idiomOutcomeLemmaCardControl
-		} else {
+		case idiomCaseCrossClause:
+			result.Outcome = idiomOutcomeCrossClause
+		default:
 			result.Request = testCase.request()
 			result.Response, result.Err = options.Client.Translate(ctx, result.Request)
 			result.Outcome = classifyIdiomOutcome(result)
@@ -178,9 +186,55 @@ func idiomCaseCheck(ctx context.Context, testCase idiomReviewCase, result idiomC
 		return omittedIdiomCheck(result)
 	case idiomCaseLemmaCard:
 		return lemmaCardControlCheck(ctx, testCase, idioms)
+	case idiomCaseCrossClause:
+		return crossClauseNegativeCheck(ctx, testCase, idioms)
 	default:
 		return automaticCheck{Name: checkNameIdiomKnownKind, Status: checkFail, Detail: fmt.Sprintf("unknown case kind %q", testCase.Kind)}
 	}
+}
+
+// crossClauseNegativeCheck runs the matcher over a case's recorded analyzed
+// tokens and passes only when it yields no candidate for the headword. Words
+// from different clauses must never join through a token window (ADR 0158 §2).
+// It makes no provider call.
+func crossClauseNegativeCheck(ctx context.Context, testCase idiomReviewCase, idioms *study.IdiomAvoidance) automaticCheck {
+	check := automaticCheck{Name: checkNameIdiomCrossClause, Status: checkFail}
+	if err := testCase.validateCrossClauseNegative(); err != nil {
+		check.Detail = err.Error()
+		return check
+	}
+	if idioms == nil || idioms.Index == nil {
+		check.Detail = "Study's avoidance rule needs a dictionary index; set MOUSEION_DICTIONARY_INDEX"
+		return check
+	}
+	matched, err := idiomHeadwordCandidate(ctx, idioms, testCase.Language, analyzedIdiomCaseTokens(testCase.Analysis), testCase.Headword)
+	if err != nil {
+		check.Detail = fmt.Sprintf("Study's idiom matcher failed: %v", err)
+		return check
+	}
+	if matched {
+		check.Detail = "the matcher joined words from different clauses into " + codeSpan(testCase.Headword)
+		return check
+	}
+	check.Status = checkPass
+	return check
+}
+
+// analyzedIdiomCaseTokens turns a case's recorded analyzed tokens into the
+// analyzer tokens the matcher reads. The token's position in the case is its
+// ordinal.
+func analyzedIdiomCaseTokens(tokens []idiomCaseToken) []analyzer.Token {
+	result := make([]analyzer.Token, len(tokens))
+	for index, token := range tokens {
+		result[index] = analyzer.Token{
+			Surface:        token.Surface,
+			CanonicalLemma: token.Lemma,
+			UPOS:           token.UPOS,
+			Dependency:     token.Dependency,
+			Head:           token.Head,
+		}
+	}
+	return result
 }
 
 func expectedIdiomOutcomeCheck(name string, want idiomOutcomeKind, result idiomCaseResult) automaticCheck {
@@ -381,6 +435,8 @@ func summarizeIdiom(cases []idiomCaseResult) idiomReviewSummary {
 			summary.ProviderError++
 		case idiomOutcomeLemmaCardControl:
 			summary.LemmaCardControls++
+		case idiomOutcomeCrossClause:
+			summary.CrossClauseNegatives++
 		}
 		for _, check := range result.Checks {
 			switch check.Status {

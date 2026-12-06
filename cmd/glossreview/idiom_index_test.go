@@ -93,6 +93,15 @@ func armPlaceholder() idiom.Entry {
 	}
 }
 
+// spoonAbgeben is the cross-clause negative's entry. Its words appear in two
+// clauses of the case's sentence; the matcher must never join them.
+func spoonAbgeben() idiom.Entry {
+	return idiom.Entry{
+		Language: "de", Headword: "den Löffel abgeben", UPOS: "VERB",
+		Words: []string{"den", "löffel", "abgeben"}, Source: "test", Version: "1",
+	}
+}
+
 // diFronte is the Italian sample fixture's adverb Idiom, matched by "di" and
 // "fronte" in order.
 func diFronte() idiom.Entry {

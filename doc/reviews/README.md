@@ -117,16 +117,16 @@ operator has recorded every verdict.
 ## Idiom card review
 
 `cmd/glossreview -review idiom` runs the frozen idiom case set
-`idiom-review-v3` through the real idiom codec and the configured provider, at
+`idiom-review-v4` through the real idiom codec and the configured provider, at
 the deployed model and reasoning setting. The reasoning setting is
 `MOUSEION_LLM_IDIOM_REASONING_EFFORT` when set, otherwise
 `MOUSEION_LLM_REASONING_EFFORT`; set the same value the deployment uses. It
-records the date, model, reasoning setting, prompt contract, matcher version,
-matcher gap bound, the version of the dictionary index named by
-`MOUSEION_DICTIONARY_INDEX`, and the idiom index version the sample reads at
-(the matcher version, that dictionary index version and a digest of the
-index's idiom entries), and writes a dated Markdown report under
-`doc/reviews/`. The command never runs in CI.
+records the date, model, reasoning setting, prompt contract, the requested
+language's matcher version, matcher gap bound, the version of the dictionary
+index named by `MOUSEION_DICTIONARY_INDEX`, and the idiom index version the
+sample reads at (every language's matcher version, that dictionary index
+version and a digest of the index's idiom entries), and writes a dated Markdown
+report under `doc/reviews/`. The command never runs in CI.
 
 It needs no database to run the case set. It does need the dictionary index,
 because the lemma-card controls check Study's avoidance rule through it; a run
@@ -156,7 +156,9 @@ go run ./cmd/glossreview -review idiom -language it
 
 `-review` defaults to `gloss`, so the idiom review is opt-in. `-language`
 defaults to `it`; the frozen case set itself covers Italian, German and Greek,
-so the case-set report does not vary by language. The default report path is
+so every class runs whichever language is named, but the report pins the
+requested language's matcher version. A German run therefore records the German
+matcher version the review approves. The default report path is
 `doc/reviews/idiom-review-<YYYY-MM-DD>.md`. Choose a different path or a fixed
 report date when reproducing a run:
 
@@ -180,25 +182,31 @@ go run ./cmd/glossreview -review idiom -language it \
 
 ### Case set
 
-`idiom-review-v3` contains four review classes. It keeps every
-`idiom-review-v2` case unchanged (`testdata/idiom_review_cases_v2.json`), which
-in turn kept every `idiom-review-v1` case (`testdata/idiom_review_cases_v1.json`).
-v2 added cards 4, 13 and 25 of the failed
-[2026-11-08 Italian review](idiom-review-2026-11-08.md) (#2378); v3 adds cards 8
-and 18 of the failed v2 re-run (#2389).
+`idiom-review-v4` contains five review classes. It keeps every
+`idiom-review-v3` case unchanged (`testdata/idiom_review_cases_v3.json`), which
+kept every `idiom-review-v2` case (`testdata/idiom_review_cases_v2.json`) and,
+through v2, every `idiom-review-v1` case
+(`testdata/idiom_review_cases_v1.json`). v2 added cards 4, 13 and 25 of the
+failed [2026-11-08 Italian review](idiom-review-2026-11-08.md) (#2378); v3 added
+cards 8 and 18 of the failed v2 re-run (#2389); v4 adds the German cases from
+[ADR 0158](../adr/0158-german-idiom-matching.md) §5.
 
 - **Positive cases** — *in gamba*, *in bocca al lupo* ("good luck"), *macchina
   da scrivere* ("typewriter"), *κάνω τα στραβά μάτια* ("to turn a blind eye")
   *di fronte* with its pooled adjective and adverb senses, where the
-  sentence uses the adverb ("in front", not the noun "front"), and *in giro*
-  in *andare in giro per la città*, whose Gloss must be "around", not the
-  sentence's verb ("to go around"). Each must be confirmed with a
-  citation-form Gloss.
+  sentence uses the adverb ("in front", not the noun "front"), *in giro* in
+  *andare in giro per la città*, whose Gloss must be "around", not the
+  sentence's verb ("to go around"), and the German *Er gab den Löffel ab.*
+  against *den Löffel abgeben* ("to kick the bucket"), *Er stattete ihr einen
+  Besuch ab.* against *einen Besuch abstatten* ("to pay a visit"), and *Sie fiel
+  ihm in den Rücken.* against *jemandem in den Rücken fallen* ("to stab in the
+  back"). Each must be confirmed with a citation-form Gloss.
 - **Literal-use controls** — *Tagliò la corda del pacco.* against *tagliare la
   corda*, *Sie nimmt das Kind auf den Arm.* against *jemanden auf den Arm
-  nehmen*, and *fare le cose fatte bene* against *fare bene*, whose senses
-  include Wiktionary's "Used other than figuratively or idiomatically" marker.
-  The words are meant literally, so each must return `literal_use`.
+  nehmen*, *fare le cose fatte bene* against *fare bene*, whose senses include
+  Wiktionary's "Used other than figuratively or idiomatically" marker, and *Er
+  hielt den Mund des Kindes zu.* against *den Mund halten*. The words are meant
+  literally, so each must return `literal_use`.
 - **Ambiguous controls** — the comparative *rispetto a* ("compared with"),
   whose dictionary senses list only "with respect to" and "in relation to", and
   *casa isolata* for a remote house beyond the hills, whose senses list only
@@ -210,20 +218,28 @@ and 18 of the failed v2 re-run (#2389).
   sentences and checks that the rule prefers the idiom-free sentence for the
   anchor. Because the frozen case set records raw sentences rather than analyzed
   tokens, the command splits each sentence into words with the same surface form
-  and lemma; that is enough for the two recorded controls. German matching is
-  not in place yet, so the current matcher finds no candidate for *jemanden auf
-  den Arm nehmen* in its idiom sentence (ADR 0158). A lemma-card control whose
-  idiom sentence carries no candidate for its headword is reported as
-  *inconclusive*, not passed or failed: it proves nothing either way, and the
-  operator's verdict stays blank. A control whose idiom sentence does match
-  keeps its pass or fail.
+  and lemma; that is enough for the two recorded controls. The German rule
+  anchors a verb entry on its verb, but a raw split carries no parts of speech
+  or heads, so the matcher still finds no candidate for *jemanden auf den Arm
+  nehmen* in its idiom sentence. A lemma-card control whose idiom sentence
+  carries no candidate for its headword is reported as *inconclusive*, not
+  passed or failed: it proves nothing either way, and the operator's verdict
+  stays blank. A control whose idiom sentence does match keeps its pass or fail.
+- **Cross-clause negatives** — *Er gab den Auftrag ab, weil sie den Löffel
+  ablegte.* holds *den Löffel* and *abgeben* in two clauses against *den Löffel
+  abgeben*. The case records the analyzed tokens (surface form, lemma,
+  part of speech, dependency and head) because a raw sentence cannot express
+  the dependency chain. The matcher alone checks it with no provider call: it
+  passes only when the matcher yields no candidate for the headword, so a token
+  window that joined the clauses would fail it.
 
 Every provider case carries language, headword, matched forms, one
 representative sentence, frozen dictionary senses, and its expected outcome. A
 positive case also carries an expected Gloss; a literal-use or ambiguous
 control must not. A positive case may list `gloss_excludes`: sentence words,
 such as the verb that governs the idiom, its confirmed Gloss must not
-contain. `loadIdiomCaseSet` rejects a set that misses a language,
+contain. A cross-clause negative carries the analyzed tokens instead of
+evidence. `loadIdiomCaseSet` rejects a set that misses a language,
 review class or required field.
 
 ### Sample mode
@@ -301,7 +317,7 @@ Italian idiom cards stay off until a committed report shows all of
 A literal-use or ambiguous control whose card is omitted passes. One whose
 card is confirmed fails its automatic check, which flags the card for grading;
 the gate then counts it like any other card. The report states this gate and leaves the final verdict to the operator. The
-case set stays frozen at `idiom-review-v3`: a failed review does not add its
+case set stays frozen at `idiom-review-v4`: a failed review does not add its
 failures as cases. Reports written before ADR 0115 used a zero-tolerance gate
 and are not re-graded.
 
