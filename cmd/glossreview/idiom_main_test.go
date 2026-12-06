@@ -317,13 +317,15 @@ func TestClassifyIdiomOutcomeAppliesStudyAcceptance(t *testing.T) {
 // executeIdiomCommand runs the case set with no database and pins the index the
 // lemma-card controls read. The Book sample is #3365.
 func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
-	t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t, inGamba(), armPlaceholder()))
+	t.Parallel()
+	indexPath := writeIdiomReviewIndex(t, inGamba(), armPlaceholder())
 	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
 		return idiomStubAnswer{translation: "review", gloss: "review"}
 	})
 	path := filepath.Join(t.TempDir(), "idiom-review.md")
 	options, err := parseReviewCommand([]string{"-review", "idiom", "-out", path, "-date", "2026-12-05"})
 	require.NoError(t, err)
+	options.DictionaryIndexPath = indexPath
 	var output bytes.Buffer
 	require.NoError(t, executeIdiomCommand(context.Background(), options, &output,
 		func() (reviewEnvironment, error) {
@@ -341,14 +343,17 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 		"sample absent": "- Sample: not requested; the rollout gate cannot pass without one",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			require.Contains(t, string(rendered), fragment)
 		})
 	}
 	t.Run("no sample requested", func(t *testing.T) {
+		t.Parallel()
 		require.Contains(t, string(rendered), "## Sample\n\nNo sample was requested. Run with `-book <id>` before evaluating the gate.")
 		require.Contains(t, string(rendered), "the rollout gate cannot pass without one")
 	})
 	t.Run("stdout", func(t *testing.T) {
+		t.Parallel()
 		require.Equal(t, "idiom review report written: path="+path+" cases=13 sample=0\n", output.String())
 	})
 }
@@ -356,7 +361,8 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 // A canceled run must not leave a report with every case recorded as a
 // provider error.
 func TestAnInterruptedIdiomReviewWritesNoReport(t *testing.T) {
-	t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t, inGamba()))
+	t.Parallel()
+	indexPath := writeIdiomReviewIndex(t, inGamba())
 	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
 		return idiomStubAnswer{translation: "review", gloss: "review"}
 	})
@@ -365,6 +371,7 @@ func TestAnInterruptedIdiomReviewWritesNoReport(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "idiom-review.md")
 	options, err := parseReviewCommand([]string{"-review", "idiom", "-out", path})
 	require.NoError(t, err)
+	options.DictionaryIndexPath = indexPath
 
 	err = executeIdiomCommand(ctx, options, io.Discard, func() (reviewEnvironment, error) {
 		return reviewEnvironment{Client: client, Provider: idiomTestProviderMetadata()}, nil

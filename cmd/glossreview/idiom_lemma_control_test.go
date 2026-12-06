@@ -160,26 +160,27 @@ func embeddedIdiomCase(t *testing.T, id string) idiomReviewCase {
 }
 
 func TestOpenIdiomDictionaryIndex(t *testing.T) {
+	t.Parallel()
 	t.Run("no configured index", func(t *testing.T) {
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", "")
-		_, err := openIdiomDictionaryIndex(t.Context())
+		t.Parallel()
+		_, err := openIdiomDictionaryIndex(t.Context(), "")
 		require.ErrorContains(t, err, "MOUSEION_DICTIONARY_INDEX")
 	})
 	t.Run("configured index", func(t *testing.T) {
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t, inGamba()))
-		index, err := openIdiomDictionaryIndex(t.Context())
+		t.Parallel()
+		index, err := openIdiomDictionaryIndex(t.Context(), writeIdiomReviewIndex(t, inGamba()))
 		require.NoError(t, err)
 		require.Equal(t, "fixture-v1", index.Version())
 		require.NoError(t, index.Close())
 	})
 	t.Run("missing index", func(t *testing.T) {
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", filepath.Join(t.TempDir(), "absent.sqlite"))
-		_, err := openIdiomDictionaryIndex(t.Context())
+		t.Parallel()
+		_, err := openIdiomDictionaryIndex(t.Context(), filepath.Join(t.TempDir(), "absent.sqlite"))
 		require.ErrorContains(t, err, "open dictionary index")
 	})
 	t.Run("index without idiom lookup", func(t *testing.T) {
-		t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIndexWithoutIdioms(t))
-		_, err := openIdiomDictionaryIndex(t.Context())
+		t.Parallel()
+		_, err := openIdiomDictionaryIndex(t.Context(), writeIndexWithoutIdioms(t))
 		require.ErrorContains(t, err, "no idiom lookup")
 	})
 }
@@ -187,7 +188,7 @@ func TestOpenIdiomDictionaryIndex(t *testing.T) {
 // The command's case-set report now needs a dictionary index: the lemma-card
 // controls read Study's avoidance rule through it.
 func TestExecuteIdiomCommandRequiresADictionaryIndex(t *testing.T) {
-	t.Setenv("MOUSEION_DICTIONARY_INDEX", "")
+	t.Parallel()
 	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
 		return idiomStubAnswer{translation: "review", gloss: "review"}
 	})
@@ -202,13 +203,15 @@ func TestExecuteIdiomCommandRequiresADictionaryIndex(t *testing.T) {
 // A case-set report with a real index passes the Italian lemma-card control and
 // reports the one the current matcher cannot see as inconclusive.
 func TestExecuteIdiomCommandScoresTheLemmaCardControls(t *testing.T) {
-	t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t, inGamba(), armPlaceholder()))
+	t.Parallel()
+	indexPath := writeIdiomReviewIndex(t, inGamba(), armPlaceholder())
 	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
 		return idiomStubAnswer{translation: "review", gloss: "review"}
 	})
 	path := filepath.Join(t.TempDir(), "idiom-review.md")
 	options, err := parseReviewCommand([]string{"-review", "idiom", "-out", path, "-date", "2026-12-05"})
 	require.NoError(t, err)
+	options.DictionaryIndexPath = indexPath
 	require.NoError(t, executeIdiomCommand(context.Background(), options, new(bytes.Buffer), func() (reviewEnvironment, error) {
 		return reviewEnvironment{Client: client, Provider: idiomTestProviderMetadata()}, nil
 	}, openNoIdiomSampleSource))

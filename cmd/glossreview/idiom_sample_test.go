@@ -17,7 +17,7 @@ import (
 
 // openNoIdiomSampleSource is the opener a test that requests no sample passes:
 // opening a sample source without -book would be a bug.
-func openNoIdiomSampleSource(context.Context, reviewEnvironment, *dictionary.Index) (idiomSampleSource, error) {
+func openNoIdiomSampleSource(context.Context, string, reviewEnvironment, *dictionary.Index) (idiomSampleSource, error) {
 	return nil, errors.New("glossreview: no sample source should open without -book")
 }
 
@@ -244,21 +244,22 @@ func TestParseReviewCommandRejectsIdiomFlagsWithoutTheIdiomReview(t *testing.T) 
 }
 
 func TestOpenIdiomSampleSourceRefusesMissingConfiguration(t *testing.T) {
+	t.Parallel()
 	environment := reviewEnvironment{Provider: idiomTestProviderMetadata(), ProviderClient: &enrichment.OpenAITranslationClient{}}
 	index := openIdiomSampleTestIndex(t)
 	t.Run("missing database", func(t *testing.T) {
-		t.Setenv("MOUSEION_DATABASE_URL", "")
-		_, err := openIdiomSampleSource(context.Background(), environment, index)
+		t.Parallel()
+		_, err := openIdiomSampleSource(context.Background(), "", environment, index)
 		require.ErrorContains(t, err, "MOUSEION_DATABASE_URL is required when -book is set")
 	})
 	t.Run("missing index", func(t *testing.T) {
-		t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
-		_, err := openIdiomSampleSource(context.Background(), environment, nil)
+		t.Parallel()
+		_, err := openIdiomSampleSource(context.Background(), "postgres://unused", environment, nil)
 		require.ErrorContains(t, err, "needs the opened dictionary index")
 	})
 	t.Run("missing provider client", func(t *testing.T) {
-		t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
-		_, err := openIdiomSampleSource(context.Background(), reviewEnvironment{Provider: idiomTestProviderMetadata()}, index)
+		t.Parallel()
+		_, err := openIdiomSampleSource(context.Background(), "postgres://unused", reviewEnvironment{Provider: idiomTestProviderMetadata()}, index)
 		require.ErrorContains(t, err, "needs the configured provider client")
 	})
 }
@@ -278,7 +279,8 @@ func openIdiomSampleTestIndex(t *testing.T) *dictionary.Index {
 }
 
 func TestExecuteIdiomCommandWritesTheSampleThroughAStubbedSource(t *testing.T) {
-	t.Setenv("MOUSEION_DICTIONARY_INDEX", writeIdiomReviewIndex(t, inGamba()))
+	t.Parallel()
+	indexPath := writeIdiomReviewIndex(t, inGamba())
 	client := stubIdiomClient(t, func(idiomProviderRequestPayload) idiomStubAnswer {
 		return idiomStubAnswer{translation: "review", gloss: "review"}
 	})
@@ -298,11 +300,12 @@ func TestExecuteIdiomCommandWritesTheSampleThroughAStubbedSource(t *testing.T) {
 	path := t.TempDir() + "/idiom-sample.md"
 	options, err := parseReviewCommand([]string{"-review", "idiom", "-book", "book-a", "-language", "it", "-seed", "seed-1", "-date", "2026-12-05", "-out", path})
 	require.NoError(t, err)
+	options.DictionaryIndexPath = indexPath
 	var output strings.Builder
 	require.NoError(t, executeIdiomCommand(context.Background(), options, &output,
 		func() (reviewEnvironment, error) {
 			return reviewEnvironment{Client: client, Provider: idiomTestProviderMetadata()}, nil
-		}, func(context.Context, reviewEnvironment, *dictionary.Index) (idiomSampleSource, error) {
+		}, func(context.Context, string, reviewEnvironment, *dictionary.Index) (idiomSampleSource, error) {
 			return source, nil
 		}))
 	rendered, err := os.ReadFile(path) //nolint:gosec // path is inside t.TempDir().
@@ -310,15 +313,19 @@ func TestExecuteIdiomCommandWritesTheSampleThroughAStubbedSource(t *testing.T) {
 	reportText := string(rendered)
 
 	t.Run("the summary names the sample size", func(t *testing.T) {
+		t.Parallel()
 		require.Contains(t, output.String(), "sample=1")
 	})
 	t.Run("the report states the sample counts", func(t *testing.T) {
+		t.Parallel()
 		require.Contains(t, reportText, "- Sample: 30 confirmed idiom cards requested from Book `book-a` in `it` (seed `seed-1`); 2 Idiom candidates found, 2 sent, 1 confirmed")
 	})
 	t.Run("the unconfirmed item shows its outcome", func(t *testing.T) {
+		t.Parallel()
 		require.Contains(t, reportText, "- Outcome: `ambiguous`")
 	})
 	t.Run("the report states the shortfall", func(t *testing.T) {
+		t.Parallel()
 		require.Contains(t, reportText, "Only 1 idiom items were confirmed; the gate requires 30.")
 	})
 }

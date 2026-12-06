@@ -26,6 +26,8 @@ import (
 // shared dictionary fixture's Idioms, without its candidate counts built yet.
 type idiomSampleFixture struct {
 	ctx          context.Context
+	databaseURL  string
+	indexPath    string
 	pool         *pgxpool.Pool
 	owner        string
 	book         string
@@ -43,10 +45,8 @@ func newIdiomSampleFixture(t *testing.T) *idiomSampleFixture {
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "glossreview store", store.Close)
-	t.Setenv("MOUSEION_DATABASE_URL", databaseURL)
 
 	indexPath := writeIdiomReviewIndex(t, inGamba(), diFronte(), inGiro())
-	t.Setenv("MOUSEION_DICTIONARY_INDEX", indexPath)
 	index, err := dictionary.OpenIndex(ctx, indexPath)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "dictionary index", index.Close)
@@ -95,7 +95,7 @@ func newIdiomSampleFixture(t *testing.T) *idiomSampleFixture {
 	digest, err := index.IdiomDigest(ctx)
 	require.NoError(t, err)
 	return &idiomSampleFixture{
-		ctx: ctx, pool: pool, owner: owner.ID, book: book.ID,
+		ctx: ctx, databaseURL: databaseURL, indexPath: indexPath, pool: pool, owner: owner.ID, book: book.ID,
 		index: index, indexVersion: persistence.IdiomIndexVersion(index.Version(), digest),
 	}
 }
@@ -151,8 +151,8 @@ func (f *idiomSampleFixture) databaseDigest(t *testing.T) []string {
 	return digests
 }
 
-//nolint:paralleltest // it sets process-wide environment for the command's own sample opener.
 func TestExecuteIdiomCommandSamplesAReadyBookAndWritesNothing(t *testing.T) {
+	t.Parallel()
 	f := newIdiomSampleFixture(t)
 	client := stubIdiomClient(t, func(payload idiomProviderRequestPayload) idiomStubAnswer {
 		if payload.Headword == "di fronte" {
@@ -168,6 +168,8 @@ func TestExecuteIdiomCommandSamplesAReadyBookAndWritesNothing(t *testing.T) {
 		t.Helper()
 		options, err := parseReviewCommand([]string{"-review", "idiom", "-book", f.book, "-language", "it", "-seed", "seed-1", "-date", "2026-12-05", "-out", path})
 		require.NoError(t, err)
+		options.DictionaryIndexPath = f.indexPath
+		options.DatabaseURL = f.databaseURL
 		return options
 	}
 

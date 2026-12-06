@@ -54,6 +54,11 @@ type reviewCommandOptions struct {
 	BookID   string
 	Language string
 	Seed     string
+	// DictionaryIndexPath and DatabaseURL come from the deployment environment
+	// (MOUSEION_DICTIONARY_INDEX, MOUSEION_DATABASE_URL). run reads them once so
+	// the rest of the command never consults process-wide state.
+	DictionaryIndexPath string
+	DatabaseURL         string
 }
 
 func main() {
@@ -85,6 +90,8 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	if err != nil {
 		return err
 	}
+	options.DictionaryIndexPath = strings.TrimSpace(os.Getenv("MOUSEION_DICTIONARY_INDEX"))
+	options.DatabaseURL = strings.TrimSpace(os.Getenv("MOUSEION_DATABASE_URL"))
 	if options.Kind == reviewKindIdiom {
 		return executeIdiomCommand(ctx, options, output, openIdiomReviewEnvironment, openIdiomSampleSource)
 	}
@@ -215,7 +222,7 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 	if err != nil {
 		return err
 	}
-	index, err := openIdiomDictionaryIndex(ctx)
+	index, err := openIdiomDictionaryIndex(ctx, options.DictionaryIndexPath)
 	if err != nil {
 		return err
 	}
@@ -232,7 +239,7 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 	}
 	var sample idiomSampleReport
 	if sampleOptions.Requested {
-		source, sourceErr := openSample(ctx, environment, index)
+		source, sourceErr := openSample(ctx, options.DatabaseURL, environment, index)
 		if sourceErr != nil {
 			return sourceErr
 		}
@@ -272,8 +279,8 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 // openIdiomDictionaryIndex opens the dictionary index the lemma-card controls
 // read. The controls check Study's avoidance rule, so a missing or unreadable
 // index is a hard error: without one the gate can never pass.
-func openIdiomDictionaryIndex(ctx context.Context) (*dictionary.Index, error) {
-	path := strings.TrimSpace(os.Getenv("MOUSEION_DICTIONARY_INDEX"))
+func openIdiomDictionaryIndex(ctx context.Context, path string) (*dictionary.Index, error) {
+	path = strings.TrimSpace(path)
 	if path == "" {
 		return nil, errors.New("glossreview: the idiom review needs MOUSEION_DICTIONARY_INDEX to check Study's avoidance rule on the lemma-card controls")
 	}

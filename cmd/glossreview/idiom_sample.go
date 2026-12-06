@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -147,7 +146,7 @@ type idiomSampleSource interface {
 	Close() error
 }
 
-type idiomSampleSourceOpener func(context.Context, reviewEnvironment, *dictionary.Index) (idiomSampleSource, error)
+type idiomSampleSourceOpener func(ctx context.Context, databaseURL string, environment reviewEnvironment, index *dictionary.Index) (idiomSampleSource, error)
 
 // databaseIdiomSampleSource is the installation database, dictionary index and
 // provider one sample reads. None of them is written, and the caller owns the
@@ -224,8 +223,8 @@ func idiomSampleOwner(ctx context.Context, store *persistence.PostgresStore, boo
 // openIdiomSampleSource opens the installation database for a Book sample. The
 // caller's open dictionary index is used for matching and its version, so the
 // sample reads the same idiom evidence the report pins.
-func openIdiomSampleSource(ctx context.Context, environment reviewEnvironment, index *dictionary.Index) (idiomSampleSource, error) {
-	databaseURL := strings.TrimSpace(os.Getenv("MOUSEION_DATABASE_URL"))
+func openIdiomSampleSource(ctx context.Context, databaseURL string, environment reviewEnvironment, index *dictionary.Index) (idiomSampleSource, error) {
+	databaseURL = strings.TrimSpace(databaseURL)
 	if databaseURL == "" {
 		return nil, errors.New("glossreview: MOUSEION_DATABASE_URL is required when -book is set")
 	}
