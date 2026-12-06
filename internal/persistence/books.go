@@ -466,6 +466,9 @@ func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row
 	if err := s.populateClassicalPreparationStatuses(ctx, owner, page); err != nil {
 		return domain.MyBook{}, err
 	}
+	if err := s.populateClassicalGenerationFailure(ctx, owner, &page[0]); err != nil {
+		return domain.MyBook{}, err
+	}
 	if err := s.populateEPUBAcquisitionStatuses(ctx, owner, []*domain.MyBook{&page[0]}); err != nil {
 		return domain.MyBook{}, err
 	}

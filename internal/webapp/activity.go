@@ -274,6 +274,10 @@ func activityCurrentStep(entry activityBook) int {
 	}
 	if row := activityActiveRow(entry.Jobs); row != nil {
 		switch {
+		case row.Kind == domain.BookPreparationKindClassicalGeneration:
+			// Making a device file is not one of the three preparation steps.
+			// The Book is readable whether or not the file exists.
+			return -1
 		case row.Kind != domain.BookPreparationKindAnalysis:
 			return 0
 		case row.Stage == domain.BookPreparationStageFinalize:
@@ -294,11 +298,13 @@ var activityConditionSteps = map[domain.BookCondition]int{
 	domain.ConditionPublishing:  2,
 }
 
-// activityActiveRow is the Book's newest queued or running job row, nil when
-// none is live.
+// activityActiveRow is the Book's newest queued or running preparation job
+// row, nil when none is live. Device-file generation is excluded: it is not a
+// preparation step, so a readable Book whose only live job makes its file
+// stays Done rather than reading as "Get book file" in progress.
 func activityActiveRow(jobs []domain.BookPreparationJob) *domain.BookPreparationJob {
 	for i := range jobs {
-		if jobs[i].Lifecycle.Active() {
+		if jobs[i].Lifecycle.Active() && jobs[i].Kind != domain.BookPreparationKindClassicalGeneration {
 			return &jobs[i]
 		}
 	}
@@ -481,6 +487,17 @@ type activityEvent struct {
 	Detail string
 	When   string
 	Tone   activityTone
+	// Action is the one recovery the entry itself offers, nil when it offers
+	// none. Only a failed device-file generation has one today.
+	Action *activityEventAction
+}
+
+// activityEventAction is a per-event POST action, rendered as its own form so
+// it carries the page's CSRF token.
+type activityEventAction struct {
+	URL       string
+	Label     string
+	AriaLabel string
 }
 
 // activityTimelineLimit is how many of a Book's latest jobs its timeline
@@ -533,6 +550,15 @@ func activityJobEvent(job domain.BookPreparationJob, now time.Time) activityEven
 	// A job that published an Analysis update's run carried its decisions
 	// over whatever happened to it afterwards.
 	event.Detail = joinDetail(event.Detail, activityCarriedOver(job))
+	// A failed device file is retried from its own entry; the Book's
+	// preparation is untouched and offers no recovery.
+	if job.Kind == domain.BookPreparationKindClassicalGeneration && job.Lifecycle == domain.JobLifecycleFailed && job.BookID != "" {
+		event.Action = &activityEventAction{
+			URL:       classicalGenerationRetryURL(job.BookID),
+			Label:     "Retry",
+			AriaLabel: "Retry making the device file",
+		}
+	}
 	return event
 }
 
@@ -549,6 +575,8 @@ func activityEventTitles(job domain.BookPreparationJob) [5]string {
 			return [5]string{"Text analysed", "Couldn't save the analysis", "Saving the analysis was cancelled", "Saving the analysis", "Saving the analysis"}
 		}
 		return [5]string{"Text analysed", "Analysis failed", "Analysis cancelled", "Waiting to analyse the text", "Analysing text"}
+	case domain.BookPreparationKindClassicalGeneration:
+		return [5]string{"Made the device file", classicalGenerationFailedTitle, "Making the device file was cancelled", "Waiting to make the device file", "Making the device file"}
 	}
 	return [5]string{"Preparation finished", "Preparation failed", "Preparation cancelled", "Preparation queued", "Preparing"}
 }

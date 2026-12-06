@@ -86,6 +86,9 @@ type ClassicalPreparationHandle struct {
 // worker need. *persistence.PostgresStore implements it.
 type ClassicalPreparationStore interface {
 	LoadClassicalPreparationTarget(context.Context, string, string) (domain.ClassicalPreparationTarget, error)
+	// LoadClassicalGenerationTarget is the current completed analysis a Retry
+	// re-enqueues generation for.
+	LoadClassicalGenerationTarget(context.Context, string, string) (domain.ClassicalGenerationTarget, error)
 	ClassicalPreparationComplete(context.Context, domain.ClassicalPreparationTarget) (bool, error)
 	GetClassicalPreparationFailure(context.Context, string, string) (domain.ClassicalPreparationFailureRecord, bool, error)
 	PutClassicalPreparationFailure(context.Context, domain.ClassicalPreparationFailureRecord) error

@@ -205,6 +205,8 @@ type Analysis interface {
 	Get(context.Context, string, int64) (analysis.Status, error)
 	Reconcile(context.Context, string, int64) (analysis.Status, error)
 	Retry(context.Context, string, int64) (analysis.Handle, error)
+	// RetryClassicalGeneration re-enqueues a failed device-file generation.
+	RetryClassicalGeneration(context.Context, string, string) (analysis.ClassicalGenerationHandle, error)
 	Cancel(context.Context, string, int64) (analysis.Status, error)
 	EnqueueBrowseCountRebuild(context.Context, string, string) error
 	GetCompletedAnalysis(context.Context, string, string, string) (analysis.CompletedAnalysis, error)
@@ -381,6 +383,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("POST /study/discards/{id}/undo", h.user(http.HandlerFunc(h.undoStudyDiscard)))
 	h.mux.Handle("POST /study/fluency/responses", h.user(http.HandlerFunc(h.recordFluencyResponse)))
 	h.mux.Handle("POST /reading/books/{id}/reanalyze", h.user(http.HandlerFunc(h.reanalyzeToReadBook)))
+	h.mux.Handle("POST /reading/books/{id}/retry-device-file", h.user(http.HandlerFunc(h.retryDeviceFile)))
 	h.mux.Handle("POST /reading/books/{id}/analysis-update", h.user(http.HandlerFunc(h.updateToReadBookAnalysis)))
 	h.mux.Handle("POST /reading/books/{id}/source-structure-update", h.user(http.HandlerFunc(h.updateBookSourceStructure)))
 	h.mux.Handle("GET /books/{id}", h.user(http.HandlerFunc(h.bookDetailPage)))

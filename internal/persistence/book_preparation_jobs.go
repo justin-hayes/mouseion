@@ -36,9 +36,14 @@ func (s *PostgresStore) ListBookPreparationJobs(ctx context.Context, owner strin
 	if err != nil {
 		return nil, err
 	}
-	jobs := make([]domain.BookPreparationJob, 0, len(analysisJobs)+len(classicalJobs)+len(acquisitionJobs))
+	generationJobs, err := s.listClassicalGenerationJobs(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	jobs := make([]domain.BookPreparationJob, 0, len(analysisJobs)+len(classicalJobs)+len(acquisitionJobs)+len(generationJobs))
 	jobs = append(jobs, classicalJobs...)
 	jobs = append(jobs, acquisitionJobs...)
+	jobs = append(jobs, generationJobs...)
 	for _, job := range analysisJobs {
 		progress := job.Progress
 		jobs = append(jobs, domain.BookPreparationJob{
@@ -420,6 +425,25 @@ func (s *PostgresStore) listEPUBAcquisitionJobs(ctx context.Context, owner strin
 		return nil, err
 	}
 	return jobs, nil
+}
+
+// listClassicalGenerationJobs returns the owner's device-file generation rows,
+// newest first. Generation records no stage; its stable failure code lives on
+// its own River job metadata because the ticket forbids adding a stage to
+// book_preparation_failures. A job that has not settled discarded reports no
+// code. Book ids are compared as text, so malformed job args can never abort
+// the page. The query is parameterized by the owner's uuid ($1).
+func (s *PostgresStore) listClassicalGenerationJobs(ctx context.Context, owner string) ([]domain.BookPreparationJob, error) {
+	return s.queryPreparationJobs(ctx, domain.BookPreparationKindClassicalGeneration, "classical generation jobs", `
+		SELECT job.id, book.id::text, book.title, job.state::text, '',
+		       CASE WHEN job.state = 'discarded'
+		            THEN COALESCE(job.metadata->'output'->>'code', '') ELSE '' END,
+		       job.created_at, job.finalized_at, job.attempt
+		FROM river_job job
+		JOIN books book ON book.owner_id = $1::uuid AND book.id::text = job.args->>'book_id'
+		WHERE job.kind = 'generate_classical_library_file' AND job.args->>'owner_id' = $1::text
+		ORDER BY job.created_at DESC, job.id DESC
+		LIMIT 100`, owner)
 }
 
 // RecordEPUBAcquisitionOutput writes an acquisition job's result to its River

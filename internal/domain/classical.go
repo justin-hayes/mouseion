@@ -126,6 +126,14 @@ type ClassicalGenerationTarget struct {
 	ContentRevisionID string
 }
 
+// ClassicalGenerationFailure is the latest failed device-file generation for a
+// Book. Book detail shows it as a quiet notice with Retry; nil means the latest
+// generation did not fail.
+type ClassicalGenerationFailure struct {
+	// Code is the stable generation failure code recorded on the job.
+	Code BookPreparationCode
+}
+
 // GeneratedLibraryFile is a Library file the classical EPUB generator made for
 // a Book. It is stored as the Book's current file in the content revision the
 // generating analysis published.

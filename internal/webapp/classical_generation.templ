@@ -1,0 +1,21 @@
+package webapp
+
+import "github.com/justin-hayes/mouseion/internal/domain"
+
+// ClassicalGenerationNotice is Book detail's quiet notice while the latest
+// device-file generation failed. Retry re-enqueues generation; the Book's
+// preparation and reading state stay as they are.
+templ ClassicalGenerationNotice(book domain.MyBook, csrf, returnTo string) {
+	if failure := book.ClassicalGeneration; failure != nil {
+		<div class="analysis-update" data-classical-generation-failed>
+			<p><strong>{ classicalGenerationFailedTitle }.</strong> { classicalGenerationFailureReason(failure.Code) }</p>
+			<form method="post" action={ templ.SafeURL(classicalGenerationRetryURL(book.Book.ID)) }>
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				if returnTo != "" {
+					<input type="hidden" name="return_to" value={ returnTo }/>
+				}
+				<button class="button--quiet" type="submit" aria-label={ "Retry making the device file for " + myBookDisplayTitle(book) }>Retry</button>
+			</form>
+		</div>
+	}
+}

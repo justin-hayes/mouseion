@@ -75,6 +75,10 @@ func (s *preparationStoreStub) LoadClassicalPreparationTarget(context.Context, s
 	return s.target, s.loadErr
 }
 
+func (s *preparationStoreStub) LoadClassicalGenerationTarget(context.Context, string, string) (domain.ClassicalGenerationTarget, error) {
+	return domain.ClassicalGenerationTarget{}, nil
+}
+
 func (s *preparationStoreStub) ClassicalPreparationComplete(context.Context, domain.ClassicalPreparationTarget) (bool, error) {
 	return s.complete, s.completeErr
 }
