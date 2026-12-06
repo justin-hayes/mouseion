@@ -1449,6 +1449,69 @@ def test_idiom_lookup_excludes_entries_with_only_the_literal_use_marker(tmp_path
     assert {headword for _word, headword, _source in words} == {"al proprio posto"}
 
 
+def test_german_demonym_entries_are_not_indexed(tmp_path: Path):
+    module = load_script()
+
+    entries, words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            # Most German demonyms carry Wiktionary's `demonym` tag.
+            {
+                "word": "Bad Kissingerin",
+                "lang_code": "de",
+                "pos": "noun",
+                "senses": [
+                    {
+                        "tags": ["demonym", "feminine"],
+                        "categories": ["German feminine nouns", "de:Demonyms"],
+                        "glosses": ["a female native or inhabitant of Bad Kissingen"],
+                    }
+                ],
+            },
+            # Others, such as `New Yorker`, carry only the `de:Demonyms` category.
+            {
+                "word": "New Yorker",
+                "lang_code": "de",
+                "pos": "noun",
+                "senses": [
+                    {
+                        "tags": ["masculine", "strong"],
+                        "categories": ["German masculine nouns", "de:Demonyms"],
+                        "glosses": ["New Yorker"],
+                    }
+                ],
+            },
+            # A German noun that is not a demonym stays.
+            {
+                "word": "alter Hase",
+                "lang_code": "de",
+                "pos": "noun",
+                "senses": [{"glosses": ["old hand"]}],
+            },
+            # The rule is German-only: an Italian demonym stays indexed.
+            {
+                "word": "New Yorker",
+                "lang_code": "it",
+                "pos": "noun",
+                "senses": [
+                    {
+                        "tags": ["demonym"],
+                        "categories": ["it:Demonyms"],
+                        "glosses": ["newyorkese"],
+                    }
+                ],
+            },
+        ],
+    )
+
+    assert entries == [
+        ("it", "New Yorker", "NOUN", ["newyorkese"], "wiktionary"),
+        ("de", "alter Hase", "NOUN", ["old hand"], "wiktionary"),
+    ]
+    assert {headword for _word, headword, _source in words} == {"New Yorker", "alter Hase"}
+
+
 def test_reviewed_idiom_is_indexed_even_when_wiktionary_lists_it_as_a_name(tmp_path: Path):
     module = load_script()
     reviewed_path = tmp_path / "reviewed_idioms.json"
@@ -1572,7 +1635,9 @@ def test_committed_reviewed_idiom_list_loads_every_launch_language():
     assert "it" in reviewed.languages
     assert "de" in reviewed.languages
     assert "el" in reviewed.languages
-    assert {"ich bin Jude", "just for fun", "Bad Kissingerin"} <= reviewed.exclude["de"]
+    assert {"ich bin Jude", "just for fun"} <= reviewed.exclude["de"]
+    # German demonyms are dropped by Wiktionary's tag or category, not listed here.
+    assert "Bad Kissingerin" not in reviewed.exclude["de"]
 
 
 def test_reviewed_exclude_drops_a_wiktionary_entry_only_for_its_language(tmp_path: Path):

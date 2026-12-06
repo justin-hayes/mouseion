@@ -62,6 +62,14 @@ REVIEWED_IDIOM_SOURCE = "reviewed-idioms"
 DEFAULT_REVIEWED_IDIOM_VERSION = "reviewed-idioms/1"
 # Wiktionary's part of speech for proper nouns. Such entries are never idioms.
 WIKTIONARY_NAME_POS = "name"
+# ADR 0158 §4: German demonym entries are nouns that match ordinary text.
+# Wiktionary marks most with the `demonym` tag and files the rest under this
+# category; no other language drops them. The rule is code, not reviewed data,
+# so removing an entry here moves the index's idiom digest like any other
+# derivation change.
+DEMONYM_LANGUAGES = frozenset({"de"})
+DEMONYM_TAG = "demonym"
+DEMONYM_CATEGORY = "de:demonyms"
 # Wiktionary's gloss for a sense that only points at the literal reading of a
 # multi-word entry, as in "Used other than figuratively or idiomatically: see …".
 LITERAL_USE_MARKER = re.compile(r"used other than figuratively or idiomatically", re.IGNORECASE)
@@ -660,15 +668,38 @@ def sense_is_form_or_alt_of(item: dict, raw_sense: dict) -> bool:
     )
 
 
+def is_demonym(item: dict) -> bool:
+    """Report whether a German entry is a demonym.
+
+    Most German demonyms carry Wiktionary's `demonym` tag; others such as
+    *New Yorker* carry only the `de:Demonyms` category on their sense.
+    """
+    if item.get("lang_code") not in DEMONYM_LANGUAGES:
+        return False
+    for raw_sense in item.get("senses", []):
+        if not isinstance(raw_sense, dict):
+            continue
+        if DEMONYM_TAG in {tag.casefold() for tag in tags_for(item, raw_sense)}:
+            return True
+        categories = values(item.get("categories")) + values(raw_sense.get("categories"))
+        if any(category.casefold().strip() == DEMONYM_CATEGORY for category in categories):
+            return True
+    return False
+
+
 def idiom_senses_for_item(item: dict):
     """Yield only the ordinary senses that make a multi-word entry an idiom.
 
-    Yields nothing for an entry that is not an idiom at all: a proper name, or
-    an entry whose only senses are references or the literal-use marker.
+    Yields nothing for an entry that is not an idiom at all: a proper name, a
+    German demonym, or an entry whose only senses are references or the
+    literal-use marker.
     """
     # A proper name (surname, place, institution) is never an idiom, and its
     # case-folded words would match ordinary text (#2380).
     if str(item.get("pos", "")).casefold() == WIKTIONARY_NAME_POS:
+        return
+    # A German demonym is a noun with the same problem (#3369).
+    if is_demonym(item):
         return
     senses = []
     for raw_sense in item.get("senses", []):
