@@ -51,6 +51,42 @@ func (q *Queries) DeletePendingLibraryFile(ctx context.Context, arg DeletePendin
 	return sha256, err
 }
 
+const getBookCurrentAnalysisForGeneration = `-- name: GetBookCurrentAnalysisForGeneration :one
+SELECT analysis_run_id::text AS analysis_run_id, source_material_id::text AS source_material_id,
+       snapshot_id::text AS snapshot_id, corpus_id::text AS corpus_id,
+       content_revision_id::text AS content_revision_id
+  FROM current_analysis_identity
+ WHERE owner_id = $1::uuid AND book_id = $2::uuid
+`
+
+type GetBookCurrentAnalysisForGenerationParams struct {
+	Owner string
+	Book  string
+}
+
+type GetBookCurrentAnalysisForGenerationRow struct {
+	AnalysisRunID     string
+	SourceMaterialID  string
+	SnapshotID        string
+	CorpusID          string
+	ContentRevisionID string
+}
+
+// The Book's current completed analysis and the content revision its classical
+// Library file is generated into.
+func (q *Queries) GetBookCurrentAnalysisForGeneration(ctx context.Context, arg GetBookCurrentAnalysisForGenerationParams) (GetBookCurrentAnalysisForGenerationRow, error) {
+	row := q.db.QueryRow(ctx, getBookCurrentAnalysisForGeneration, arg.Owner, arg.Book)
+	var i GetBookCurrentAnalysisForGenerationRow
+	err := row.Scan(
+		&i.AnalysisRunID,
+		&i.SourceMaterialID,
+		&i.SnapshotID,
+		&i.CorpusID,
+		&i.ContentRevisionID,
+	)
+	return i, err
+}
+
 const getBookLibraryFileStateBySHA256 = `-- name: GetBookLibraryFileStateBySHA256 :one
 SELECT state
   FROM library_files
@@ -210,7 +246,7 @@ type InsertCurrentLibraryFileParams struct {
 	DocumentDigest string
 	SizeBytes      int64
 	ReceivedAt     time.Time
-	CalibreLibrary string
+	CalibreLibrary pgtype.UUID
 	Revision       pgtype.UUID
 }
 
@@ -230,6 +266,38 @@ func (q *Queries) InsertCurrentLibraryFile(ctx context.Context, arg InsertCurren
 	return err
 }
 
+const insertGeneratedCurrentLibraryFile = `-- name: InsertGeneratedCurrentLibraryFile :exec
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, provenance, generator_version, content_revision_id)
+VALUES ($1, $2, 'current', $3, $4, $5,
+        now(), now(), 'generated', $6, $7)
+`
+
+type InsertGeneratedCurrentLibraryFileParams struct {
+	Owner            string
+	Book             string
+	Sha256           string
+	DocumentDigest   string
+	SizeBytes        int64
+	GeneratorVersion pgtype.Text
+	Revision         pgtype.UUID
+}
+
+// Records a generated classical file as the Book's current Library file for the
+// content revision its analysis was published in. A generated file has no
+// Calibre library and names the generator version that made its bytes.
+func (q *Queries) InsertGeneratedCurrentLibraryFile(ctx context.Context, arg InsertGeneratedCurrentLibraryFileParams) error {
+	_, err := q.db.Exec(ctx, insertGeneratedCurrentLibraryFile,
+		arg.Owner,
+		arg.Book,
+		arg.Sha256,
+		arg.DocumentDigest,
+		arg.SizeBytes,
+		arg.GeneratorVersion,
+		arg.Revision,
+	)
+	return err
+}
+
 const insertPendingLibraryFile = `-- name: InsertPendingLibraryFile :one
 INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id)
 VALUES ($1, $2, 'pending', $3, $4, $5, $6)
@@ -242,7 +310,7 @@ type InsertPendingLibraryFileParams struct {
 	Sha256         string
 	DocumentDigest string
 	SizeBytes      int64
-	CalibreLibrary string
+	CalibreLibrary pgtype.UUID
 }
 
 func (q *Queries) InsertPendingLibraryFile(ctx context.Context, arg InsertPendingLibraryFileParams) (string, error) {

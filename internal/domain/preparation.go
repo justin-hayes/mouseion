@@ -54,6 +54,10 @@ const (
 	BookPreparationCodeClassicalWithdrawn         BookPreparationCode = "classical_definition_withdrawn"
 	BookPreparationCodeClassicalCatalogLegacyRows BookPreparationCode = "classical_catalog_legacy_rows"
 	BookPreparationCodeClassicalFailed            BookPreparationCode = "classical_preparation_failed"
+	// BookPreparationCodeClassicalGenerationMismatch refuses to write a device
+	// file whose sentences differ from the published analysis. The file would
+	// break Highlight and Lookup matching, so nothing is written.
+	BookPreparationCodeClassicalGenerationMismatch BookPreparationCode = "classical_generation_text_mismatch"
 	// Analysis failure codes stay on the analysis run and its attempt; they
 	// are not written to the Book preparation failure record.
 	BookPreparationCodeAnalysisFailed               BookPreparationCode = "analysis_failed"

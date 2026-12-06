@@ -244,6 +244,9 @@ type Querier interface {
 	// The Book's own cover row: a pushed image, or the image copied from the
 	// Catalog entry it selected (ADR 0147). No Catalog-entry lookup remains.
 	GetBookCoverResource(ctx context.Context, arg GetBookCoverResourceParams) (GetBookCoverResourceRow, error)
+	// The Book's current completed analysis and the content revision its classical
+	// Library file is generated into.
+	GetBookCurrentAnalysisForGeneration(ctx context.Context, arg GetBookCurrentAnalysisForGenerationParams) (GetBookCurrentAnalysisForGenerationRow, error)
 	// The Book's current completed analysis, which Lookups resolve against.
 	GetBookCurrentAnalysisForLookups(ctx context.Context, arg GetBookCurrentAnalysisForLookupsParams) (GetBookCurrentAnalysisForLookupsRow, error)
 	GetBookForUpdate(ctx context.Context, arg GetBookForUpdateParams) (string, error)
@@ -315,8 +318,9 @@ type Querier interface {
 	// Reading feed queries (ADR 0144). Every read is owner-scoped.
 	// The Book's current Library file, joined to its metadata for the download
 	// filename. Only a Book the feed lists has a row: a Book in Reading with a
-	// current Library file that is not Classical. The feed's labels come from the
-	// reading state projection, not from SQL.
+	// current Library file. A modern Book's file comes from a push; a Classical
+	// Book is served only when its current file is generated (spec #3392). The
+	// feed's labels come from the reading state projection, not from SQL.
 	GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error)
 	GetCurrentSourceEvidenceForUpdate(ctx context.Context, arg GetCurrentSourceEvidenceForUpdateParams) (GetCurrentSourceEvidenceForUpdateRow, error)
 	GetCurrentSourceMaterialContent(ctx context.Context, arg GetCurrentSourceMaterialContentParams) (GetCurrentSourceMaterialContentRow, error)
@@ -479,6 +483,10 @@ type Querier interface {
 	InsertDeviceReadingCompletion(ctx context.Context, arg InsertDeviceReadingCompletionParams) (int64, error)
 	// Links the digest to the Book. A digest already linked keeps its link.
 	InsertDocumentLink(ctx context.Context, arg InsertDocumentLinkParams) (int64, error)
+	// Records a generated classical file as the Book's current Library file for the
+	// content revision its analysis was published in. A generated file has no
+	// Calibre library and names the generator version that made its bytes.
+	InsertGeneratedCurrentLibraryFile(ctx context.Context, arg InsertGeneratedCurrentLibraryFileParams) error
 	// Lookups (ADR 0143, spec #2882): the log of dictionary lookups the KOReader
 	// plugin sends, keyed by Document digest. Every query is scoped to the owner.
 	// Stores one Lookup. The same owner, digest, word and looked-up time is a
@@ -817,9 +825,10 @@ type Querier interface {
 	// whatever its bucket. A Book joins the feed when the later of its membership
 	// activation (its creation when it was never activated) and its current file's
 	// becoming current (its receipt, for a file without that time) happened.
-	// Classical Books (those with a reading unit) are left out. The feed labels
-	// each Book from the reading state projection, so this query reads no reading
-	// state and orders by nothing but the join.
+	// Classical Books (those with a reading unit) are listed only when their
+	// current Library file is generated (spec #3392). The feed labels each Book from
+	// the reading state projection, so this query reads no reading state and orders
+	// by nothing but the join.
 	ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error)
 	// Reading state projection facts (ADR 0153). Every query is owner-scoped and
 	// reads only Books in Reading: active My Books membership, alone.

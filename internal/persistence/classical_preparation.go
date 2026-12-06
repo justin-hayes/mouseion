@@ -19,7 +19,7 @@ func (s *PostgresStore) LoadClassicalPreparationTarget(ctx context.Context, owne
 		SELECT b.owner_id::text, b.id::text, ru.definition_key, w.title, w.author, e.label,
 		       ru.citation_start, ru.citation_end,
 		       ru.source_layer, ru.source_file_name, ru.source_file_size, ru.source_file_sha256,
-		       ru.source_format, ru.interpretation_version, ru.revision, ru.withdrawn,
+		       ru.source_format, ru.interpretation_version, ru.constituent_books, ru.revision, ru.withdrawn,
 		       COALESCE(ru.translation_layer, ''), COALESCE(ru.translation_file_name, ''),
 		       COALESCE(ru.translation_file_size, 0), COALESCE(ru.translation_file_sha256, ''),
 		       COALESCE(ru.translation_citation_start, ''), COALESCE(ru.translation_citation_end, '')
@@ -32,7 +32,7 @@ func (s *PostgresStore) LoadClassicalPreparationTarget(ctx context.Context, owne
 		Scan(&target.OwnerID, &target.BookID, &target.ReadingUnitKey, &target.WorkTitle, &target.WorkAuthor, &target.EditionLabel,
 			&target.CitationStart, &target.CitationEnd,
 			&target.SourceLayer, &target.SourceFileName, &target.SourceFileSize, &target.SourceFileSHA256,
-			&target.SourceFormat, &target.InterpretationVersion, &target.DefinitionRevision, &target.Withdrawn,
+			&target.SourceFormat, &target.InterpretationVersion, &target.ConstituentBooks, &target.DefinitionRevision, &target.Withdrawn,
 			&target.TranslationLayer, &target.TranslationFileName, &target.TranslationFileSize, &target.TranslationFileSHA256,
 			&target.TranslationCitationStart, &target.TranslationCitationEnd)
 	if err != nil {

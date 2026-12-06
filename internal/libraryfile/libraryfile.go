@@ -137,6 +137,61 @@ func (d Dir) Keep(source, sha256 string) error {
 	return nil
 }
 
+// KeepBytes writes data to the file's place under its SHA-256. It is the
+// generator's counterpart to Keep: the bytes are already in memory, so there is
+// no source file to copy. A file already there is left as it is, because the
+// name is its content.
+func (d Dir) KeepBytes(data []byte, sha256 string) error {
+	dest, err := d.Path(sha256)
+	if err != nil {
+		return err
+	}
+	if _, statErr := os.Stat(dest); statErr == nil {
+		return nil
+	}
+	shard := filepath.Dir(dest)
+	if err := os.MkdirAll(shard, 0o750); err != nil {
+		return fmt.Errorf("libraryfile: create shard: %w", err)
+	}
+	tmp, err := writeTempBytes(data, shard)
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, dest); err != nil {
+		return errors.Join(fmt.Errorf("libraryfile: place file: %w", err), os.Remove(tmp))
+	}
+	return nil
+}
+
+// writeTempBytes writes data to a new temporary file in dir and returns its
+// path. A failure removes the partial file.
+func writeTempBytes(data []byte, dir string) (name string, err error) {
+	out, err := os.CreateTemp(dir, ".incoming-*")
+	if err != nil {
+		return "", fmt.Errorf("libraryfile: create temporary file: %w", err)
+	}
+	name = out.Name()
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, os.Remove(name))
+			name = ""
+		}
+	}()
+	if _, err = out.Write(data); err == nil {
+		err = out.Sync()
+	}
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Chmod(name, 0o600)
+	}
+	if err != nil {
+		return name, fmt.Errorf("libraryfile: write file: %w", err)
+	}
+	return name, nil
+}
+
 // copyToTemp copies source to a new temporary file in dir and returns its path.
 // A failure removes the partial file.
 func copyToTemp(source, dir string) (name string, err error) {

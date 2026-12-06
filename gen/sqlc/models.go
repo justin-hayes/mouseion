@@ -542,9 +542,11 @@ type LibraryFile struct {
 	DocumentDigest    string
 	SizeBytes         int64
 	ReceivedAt        time.Time
-	CalibreLibraryID  string
+	CalibreLibraryID  pgtype.UUID
 	ContentRevisionID pgtype.UUID
 	BecameCurrentAt   pgtype.Timestamptz
+	Provenance        string
+	GeneratorVersion  pgtype.Text
 }
 
 type Lookup struct {
