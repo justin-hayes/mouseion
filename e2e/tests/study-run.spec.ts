@@ -44,7 +44,21 @@ test.describe('Study run', () => {
     await page.getByRole('link', { name: 'Continue to Italian' }).click();
     await expect(page).toHaveURL(url => url.pathname === '/it/study' && url.searchParams.get('run') === '1');
     await expect(page.locator('#study-run')).toHaveText('Start all: Italian');
-    await page.getByRole('button', { name: 'Not today' }).click();
+
+    // Revealing in place keeps the run: the answer page keeps run=1, and
+    // grading the revealed cards stays in Italian until the batch is done.
+    await page.getByRole('button', { name: 'Learn these words' }).click();
+    await expect(page).toHaveURL(url => url.pathname === '/it/study' && url.searchParams.get('run') === '1');
+    await page.keyboard.press('Space');
+    await expect(page.locator('#study-gloss')).toBeVisible();
+    await expect(page).toHaveURL(url => url.pathname === '/it/study' && url.searchParams.get('answer') === '1' && url.searchParams.get('run') === '1');
+    await page.keyboard.press('2');
+    await expect(page).toHaveURL(url => url.pathname === '/it/study' && url.searchParams.get('run') === '1' && !url.searchParams.has('answer'));
+    await expect(page.locator('#study-run')).toHaveText('Start all: Italian');
+    await page.keyboard.press('Space');
+    await page.keyboard.press('2');
+    await expect(page).toHaveURL(url => url.pathname === '/it/study' && url.searchParams.get('run') === '1' && url.searchParams.get('batch') === 'done');
+    await page.getByRole('link', { name: 'Continue' }).click();
 
     await expect(page.getByRole('heading', { name: 'All done for today' })).toBeVisible();
     await page.getByRole('link', { name: 'Back to Study' }).click();

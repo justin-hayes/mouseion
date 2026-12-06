@@ -1,14 +1,19 @@
 // Keyboard shortcuts for the Study card flow, as progressive enhancement: Space
 // is Show answer and 1–3 are the grades, each the button carrying the key in
-// data-study-key. Every control is an ordinary form button that works without
-// this script; the key hints on the buttons are shown only once it runs.
+// data-study-key. Show answer also reveals the card in place: the script takes
+// over the reveal form's submit, so a click, Enter or Space shows the answer
+// without a request and replaces the history entry with the address the form
+// would have loaded. Every control is an ordinary form that works without this
+// script; the key hints on the buttons are shown only once it runs.
 //
 // The script is a plain browser script. When loaded by Node (the unit tests in
 // internal/webapp/static/test), it exports install so a fake document can drive it.
-(function (browserDocument) {
+(function (browserDocument, browserHistory) {
   'use strict';
 
   var TYPING_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+  var REVEAL_FORM_SELECTOR = 'form[data-study-reveal-form]';
+  var ANSWER_SELECTOR = '[data-study-answer]';
 
   // A shortcut never fires while the learner types or uses another control's
   // own keys, or with a modifier held, so browser and assistive-technology
@@ -21,7 +26,53 @@
     return evt.key === ' ' ? 'Space' : evt.key;
   }
 
-  function install(doc) {
+  // formAddress is the address the reveal form would have loaded: its action
+  // with its fields appended in order. Repeated run and skip fields stay
+  // repeated, so a Study run survives a reload of the revealed card.
+  function formAddress(form) {
+    var params = new URLSearchParams();
+    form.querySelectorAll('[name]').forEach(function (field) {
+      if (!field.name) return;
+      if (field.type === 'checkbox' || field.type === 'radio') {
+        if (!field.checked) return;
+      } else if (field.disabled) {
+        return;
+      }
+      params.append(field.name, field.value);
+    });
+    var action = form.getAttribute?.('action') || '';
+    var base = action.split('?')[0].split('#')[0];
+    var query = params.toString();
+    return query ? base + '?' + query : base;
+  }
+
+  // revealAnswer shows the answer side in place. It returns false when the
+  // page has no hidden answer regions, so a form that is not a reveal form (or
+  // a page without the answer side) still submits normally.
+  function revealAnswer(doc, history, form) {
+    var answers = doc.querySelectorAll(ANSWER_SELECTOR);
+    var hidden = 0;
+    answers.forEach(function (answer) {
+      if (answer.hidden) hidden += 1;
+      answer.hidden = false;
+    });
+    if (hidden === 0) return false;
+    var actions = form.closest?.('.study-session__actions--reveal');
+    if (actions?.remove) {
+      actions.remove();
+    } else {
+      form.remove?.();
+    }
+    history?.replaceState?.(null, '', formAddress(form));
+    var back = doc.querySelector('.study-card__back');
+    if (back) {
+      back.setAttribute('tabindex', '-1');
+      back.focus?.();
+    }
+    return true;
+  }
+
+  function install(doc, history) {
     function shortcutButtons() {
       return doc.querySelectorAll('button[data-study-key]');
     }
@@ -62,6 +113,13 @@
       }
     });
 
+    doc.addEventListener('submit', function (evt) {
+      var form = evt.target;
+      if (!form?.matches?.(REVEAL_FORM_SELECTOR)) return;
+      if (!revealAnswer(doc, history, form)) return;
+      evt.preventDefault();
+    });
+
     doc.addEventListener('click', function (evt) {
       var cancel = evt.target?.closest?.('[data-study-report-cancel]');
       if (!cancel) return;
@@ -78,6 +136,8 @@
     }
   }
 
-  if (browserDocument) install(browserDocument);
-  if (typeof module !== 'undefined' && module.exports) module.exports = { install: install, typing: typing, keyName: keyName };
-})(typeof document === 'undefined' ? null : document);
+  if (browserDocument) install(browserDocument, browserHistory);
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { install: install, typing: typing, keyName: keyName, formAddress: formAddress };
+  }
+})(typeof document === 'undefined' ? null : document, typeof history === 'undefined' ? null : history);

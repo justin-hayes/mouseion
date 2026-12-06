@@ -145,11 +145,12 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
   "Done". No figure is invented.
 - **Card:** the kind as a pill (New word, Review, Reported, Fluency), the
   sentence large in Literata (`--font-serif`) with the studied word marked in
-  the In-study tint and underline, and, once revealed, the answer panel: the
-  headword in Literata with its part of speech, the Meaning, the sentence
-  translation in italic Literata, the encounter line, a "From *Book*" line
-  beside it whenever the sentence comes from a Book (D1, ADR 0157), and any
-  source sections.
+  the In-study tint and underline, and the answer panel, rendered hidden until
+  **Show answer** reveals it in place: the headword in Literata with its part
+  of speech, the Meaning, the sentence translation in italic Literata, the
+  encounter line, a "From *Book*" line beside it whenever the sentence comes
+  from a Book (D1, ADR 0157), and any source sections. Without JavaScript Show
+  answer loads the `?answer=1` answer page instead.
 - **Grades:** equal buttons in one row, `role="group"` named "How did it go?":
   the two grades **Again** (danger outline) and **Got it** (primary) and, on an
   introduction, the **Already known** answer (mature outline; an answer, never
@@ -161,16 +162,22 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
   card. Every control is a
   CSRF form that works without JavaScript.
 - **Keyboard shortcuts** are progressive enhancement (`static/study.js`): Space
-  is Show answer, 1 and 2 are Again and Got it (or the two Fluency responses)
-  and 3 is Already known, from each button's `data-study-key`.
-  The script sets `aria-keyshortcuts` and reveals the `kbd` key hints, which
-  then join the buttons' accessible names; without it neither shows. A shortcut
-  never fires while focus is in a text field or with a modifier held, and Space
-  leaves a focused link, button or summary to its native action.
+  is Show answer, revealing the card in place without a request, and 1 and 2
+  are Again and Got it (or the two Fluency responses) and 3 is Already known,
+  from each button's `data-study-key`. Once the answer is shown Space does
+  nothing more. The script takes over the Show answer form's submit, so a
+  click, Enter and Space all reveal in place, and it replaces the history entry
+  with the answer page's address, so a reload shows the revealed card and Back
+  adds no question/answer pair. The script sets `aria-keyshortcuts` and reveals
+  the `kbd` key hints, which then join the buttons' accessible names; without
+  it neither shows and Show answer loads `?answer=1`. A shortcut never fires
+  while focus is in a text field or with a modifier held, and Space leaves a
+  focused link, button or summary to its native action.
 - **Compact widths:** the grades, or Show answer, are a bar fixed at the foot of
   the screen within thumb reach (`StudySessionMobile`); the page keeps room
   under its content for it, and while Report is open the grades step back into
-  the page so the bar never covers the form.
+  the page so the bar never covers the form. Revealing in place swaps the Show
+  answer bar for the grades bar without moving it.
 - **Batch summary:** the answer that completes the current batch (a grade, an
   Already-known answer or a discard of its last unanswered word) returns to
   Today with `batch=done`, which shows the summary once: "Batch done", how many
