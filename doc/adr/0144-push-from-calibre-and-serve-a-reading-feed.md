@@ -1,6 +1,6 @@
 # ADR 0144: Push from a Calibre library and serve a Reading feed
 
-Status: **Accepted; implemented (#2974, #2980, #3077); amended by ADR 0147 (decision 10 settled), ADR 0149 (decisions 5 and 7), ADR 0161 (decisions 7 and 8: a generated Library file)** · Date: 2026-11-28 ·
+Status: **Accepted; implemented (#2974, #2980, #3077); amended by ADR 0147 (decision 10 settled), ADR 0149 (decisions 5 and 7), ADR 0162 (decisions 7 and 8: a generated Library file)** · Date: 2026-11-28 ·
 Author: Justin + OpenCode
 
 Tracked by [#2932](https://github.com/justin-hayes/mouseion/issues/2932)

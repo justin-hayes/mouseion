@@ -6,8 +6,10 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -238,17 +240,20 @@ func olaPostag(pos, feats string, lineNo int) (string, error) {
 }
 
 // sourceDialect is the set of language rules a source document is read with:
-// how a lemma splits, how a postag maps to features, and which tokens take no
-// space before them. A document selects one dialect once; the Greek oga_src
-// dialect is the zero document's.
+// how a lemma splits, how a postag maps to features, and whether the rebuilt
+// sentence puts a space between two neighbouring printed tokens. A document
+// selects one dialect once; the Greek oga_src dialect is the zero document's.
 type sourceDialect struct {
-	decodeLemma   func(lemma string) (headword, discriminator string)
-	mapFeatures   func(postag string) (map[string]string, []FeatureValueCount)
-	noSpaceBefore func(surface string) bool
+	decodeLemma func(lemma string) (headword, discriminator string)
+	mapFeatures func(postag string) (map[string]string, []FeatureValueCount)
+	// spaceBetween reports whether the rebuilt sentence puts one space between
+	// the previous and next printed token. The spacing context carries the facts
+	// the one pass over the whole Reading unit gathered.
+	spaceBetween func(previous, next sourceToken, spacing unitSpacing) bool
 }
 
 var (
-	greekDialect = sourceDialect{decodeLemma: decodeLemma, mapFeatures: mapFeatures, noSpaceBefore: noSpaceBefore}
+	greekDialect = sourceDialect{decodeLemma: decodeLemma, mapFeatures: mapFeatures, spaceBetween: greekSpaceBetween}
 	// latinDialect reads an OLA lemma's one trailing digit as a source artefact
 	// (et1, ut1), not a homograph number: it is stripped and no discriminator is
 	// recorded (ADR 0132). A lemma that still has a digit (rex12 -> rex1) keeps
@@ -264,17 +269,101 @@ var (
 		mapFeatures: func(postag string) (map[string]string, []FeatureValueCount) {
 			return mapFeaturesWith(postag, latinFeatureMappings)
 		},
-		noSpaceBefore: func(surface string) bool {
-			first, _ := utf8.DecodeRuneInString(surface)
-			switch first {
-			case ',', '.', ';', ':', '!', '?', ')', ']':
-				return true
-			default:
-				return false
-			}
-		},
+		spaceBetween: latinSpaceBetween,
 	}
 )
+
+// latinJoinRules is the reviewable Latin enclitic data of #3393: the surfaces
+// that join the previous token, and the previous surfaces they may join.
+type latinJoinRules struct {
+	// afterAnyWord lists the enclitics that join the previous token unless it
+	// is punctuation.
+	afterAnyWord []string
+	// afterPrevious lists, for an enclitic surface, the hosts it may join.
+	afterPrevious map[string]latinJoinHosts
+}
+
+// latinJoinHosts is one enclitic's allowed hosts. An enclitic that is two words
+// under one spelling also names the native AGDT part of speech and relation it
+// must carry; cum, for example, joins as the preposition but not as the
+// conjunction.
+type latinJoinHosts struct {
+	surfaces      []string
+	pos, relation string
+}
+
+// latinJoins is the Latin dialect's enclitic data, restating the spec's lists.
+var latinJoins = latinJoinRules{
+	afterAnyWord: []string{"que", "ve", "ue"},
+	afterPrevious: map[string]latinJoinHosts{
+		"ne":  {surfaces: []string{"an", "num"}},
+		"cum": {surfaces: []string{"me", "te", "se", "nobis", "vobis"}, pos: "r", relation: "AuxP"},
+	},
+}
+
+// joinsPrevious reports whether the enclitic next is written joined to the
+// printed token before it. Matching is case-sensitive on both surfaces, so the
+// only possible failure is a missed join. In the pinned OLA corpus every
+// capitalised Que, Ne or Cum opens a sentence or follows punctuation, where a
+// join would be wrong, and capitalised hosts (An ne) are knowingly left spaced.
+// The host must end in a letter, so punctuation never hosts a join. An enclitic
+// that is also another word joins only in the listed part of speech: cum after
+// me is the preposition, not the conjunction.
+func (r latinJoinRules) joinsPrevious(previous, next sourceToken) bool {
+	last, _ := utf8.DecodeLastRuneInString(previous.surface)
+	if !unicode.IsLetter(last) {
+		return false
+	}
+	if slices.Contains(r.afterAnyWord, next.surface) {
+		return true
+	}
+	hosts, ok := r.afterPrevious[next.surface]
+	if !ok || (hosts.pos != "" && next.pos != hosts.pos) || (hosts.relation != "" && next.relation != hosts.relation) {
+		return false
+	}
+	return slices.Contains(hosts.surfaces, previous.surface)
+}
+
+// latinSpaceBetween keeps the Latin rules: an enclitic joins its host, there is
+// no space before the marks the OLA source writes attached to the preceding
+// word, no space inside a bracket or curly quote, and no space inside a paired
+// straight quotation.
+func latinSpaceBetween(previous, next sourceToken, spacing unitSpacing) bool {
+	if closesUp(previous, next) {
+		return false
+	}
+	if latinJoins.joinsPrevious(previous, next) {
+		return false
+	}
+	if pairedStraightQuote(previous, next, spacing) {
+		return false
+	}
+	first, _ := utf8.DecodeRuneInString(next.surface)
+	switch first {
+	case ',', '.', ';', ':', '!', '?':
+		return false
+	default:
+		return true
+	}
+}
+
+// pairedStraightQuote reports whether the boundary is inside a paired straight
+// quotation. Each character is paired separately over the whole Reading unit:
+// with an even count, its 1st, 3rd… occurrences open (no space after) and its
+// 2nd, 4th… occurrences close (no space before). An odd count keeps today's
+// spacing for every occurrence of that character, so an unpaired quote is never
+// closed up on the wrong side.
+func pairedStraightQuote(previous, next sourceToken, spacing unitSpacing) bool {
+	if character, ok := straightQuote(previous); ok &&
+		spacing.previousQuote > 0 && spacing.quoteTotals[character]%2 == 0 && spacing.previousQuote%2 == 1 {
+		return true
+	}
+	if character, ok := straightQuote(next); ok &&
+		spacing.nextQuote > 0 && spacing.quoteTotals[character]%2 == 0 && spacing.nextQuote%2 == 0 {
+		return true
+	}
+	return false
+}
 
 // dialectFor selects the dialect of a document's language.
 func dialectFor(latin bool) sourceDialect {

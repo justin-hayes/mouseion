@@ -1,0 +1,21 @@
+# source = Xenophon, Xen. Anab._1.1.1
+# text = ( ἀλλ ’ ἔφη ) ‘ λόγος ’
+# sent_id = spacing-1
+1	(	(	u	u--------	_	0	AuxG	_	t_1|0|ref=Xen. Anab._1.1.1
+2	ἀλλ	ἀλλά	c	c--------	_	0	AuxY	_	t_2|0|ref=Xen. Anab._1.1.1
+3	’	’	u	u--------	_	0	AuxG	_	t_3|0|ref=Xen. Anab._1.1.1
+4	ἔφη	φημί	v	v3siia---	_	0	PRED	_	t_4|0|ref=Xen. Anab._1.1.1
+5	)	)	u	u--------	_	0	AuxG	_	t_5|0|ref=Xen. Anab._1.1.1
+6	‘	‘	u	u--------	_	0	AuxG	_	t_6|0|ref=Xen. Anab._1.1.1
+7	λόγος	λόγος	n	n-s---mn-	Case=n|Gender=m|Number=s	0	PRED	_	t_7|0|ref=Xen. Anab._1.1.1
+8	’	’	u	u--------	_	0	AuxG	_	t_8|0|ref=Xen. Anab._1.1.1
+
+# source = Xenophon, Xen. Anab._2.1.1
+# text = [ λόγος ] “ λόγος ”
+# sent_id = spacing-2
+1	[	[	u	u--------	_	0	AuxG	_	t_9|0|ref=Xen. Anab._2.1.1
+2	λόγος	λόγος	n	n-s---mn-	Case=n|Gender=m|Number=s	0	PRED	_	t_10|0|ref=Xen. Anab._2.1.1
+3	]	]	u	u--------	_	0	AuxG	_	t_11|0|ref=Xen. Anab._2.1.1
+4	“	“	u	u--------	_	0	AuxG	_	t_12|0|ref=Xen. Anab._2.1.1
+5	λόγος	λόγος	n	n-s---mn-	Case=n|Gender=m|Number=s	0	PRED	_	t_13|0|ref=Xen. Anab._2.1.1
+6	”	”	u	u--------	_	0	AuxG	_	t_14|0|ref=Xen. Anab._2.1.1

@@ -32,7 +32,7 @@ func TestCutUnitStoresNativeAGDTSyntax(t *testing.T) {
 		assert.Contains(t, unit.ConfigIdentity, string(SyntaxStateNativeAGDT))
 		assert.NotContains(t, unit.ConfigIdentity, string(SyntaxStateAbsent))
 		assert.Equal(t, FeatsMappingVersion, "oga-agdt-feats/2")
-		assert.Equal(t, "oga-agdt-syntax/2", InterpretationVersionNativeAGDT)
+		assert.Equal(t, "oga-agdt-syntax/3", InterpretationVersionNativeAGDT)
 		assert.Equal(t, NativeTagSchemeAGDT, unit.NativeTagScheme)
 	})
 
