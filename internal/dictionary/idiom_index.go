@@ -22,12 +22,6 @@ import (
 // format-6 LSJ index has a number at or above the threshold but no tables.
 const indexFormatWithIdiomEntries = 5
 
-// indexFormatWithIdiomPlaceholders is the first non-LSJ index format that
-// records which German headword words are Idiom placeholders (spec #3361,
-// ticket #3370). An older index has no such column, so the lookup leaves every
-// word in the matching list.
-const indexFormatWithIdiomPlaceholders = 6
-
 // loadIdiomAvailability records whether the index carries both idiom lookup
 // tables. A missing table or an older format reports no idiom candidates
 // rather than failing the whole index.
@@ -39,15 +33,19 @@ func (i *Index) loadIdiomAvailability(ctx context.Context) error {
 	if !ok || version < indexFormatWithIdiomEntries {
 		return nil
 	}
-	var available bool
+	var available, placeholders bool
 	err = i.db.QueryRowContext(ctx, `SELECT
 		EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'idiom_entries')
-		AND EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'idiom_words')`).Scan(&available)
+		AND EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'idiom_words'),
+		EXISTS(SELECT 1 FROM pragma_table_info('idiom_entries') WHERE name = 'placeholder_positions_json')`).Scan(&available, &placeholders)
 	if err != nil {
 		return fmt.Errorf("%w: idiom schema: %w", ErrInvalidIndex, err)
 	}
 	i.idiomAvailable = available
-	i.idiomPlaceholders = available && version >= indexFormatWithIdiomPlaceholders
+	// The column itself, not the format number: an LSJ index numbers its
+	// formats on a separate, higher scale, so an LSJ index from before the
+	// column (format 8) would otherwise pass for non-LSJ format 6.
+	i.idiomPlaceholders = available && placeholders
 	return nil
 }
 
