@@ -7,6 +7,8 @@ import (
 )
 
 // AttributionNotice is retained wherever dictionary-derived data is surfaced.
+// Study shows it under Sources for a language with Idioms, while the language's
+// Idiom switch is on or the learner still holds an Idiom item.
 const AttributionNotice = "Dictionary data is derived from Wiktionary, extracted by Wiktextract and published by Kaikki.org. It is licensed under CC BY-SA 4.0 / GFDL; derived data remains share-alike."
 
 // AncientGreekSourceNotice is retained wherever imported Ancient Greek text or
