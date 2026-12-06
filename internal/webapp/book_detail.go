@@ -68,7 +68,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 			view.Pushed = &provenance
 		}
 	}
-	view.Lookups = h.loadBookLookups(r, owner.ID, detail.Book.ID)
+	view.Lookups = h.loadBookLookups(r, owner.ID, detail.Book.ID, bookStudyLanguage(detail))
 	highlightsLanguage := ""
 	if bookLanguage := bookStudyLanguage(detail); detail.Book.LanguageState == domain.LanguageChosen {
 		highlightsLanguage = bookLanguage

@@ -29,7 +29,13 @@ const lookupResolutionText = "Über die Brücke ging er nicht darauf ein. Das Ha
 // analyzer's are.
 func seedTextBook(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, suffix, text string, proper ...string) (domain.Book, domain.SourceMaterial, string) {
 	t.Helper()
-	book, source, corpus := seedAnalyzedBookIn(t, ctx, store, "de", owner, suffix, "Buch "+suffix, nil)
+	return seedTextBookIn(t, ctx, store, "de", owner, suffix, text, proper...)
+}
+
+// seedTextBookIn is seedTextBook for a Book in any language.
+func seedTextBookIn(t *testing.T, ctx context.Context, store *persistence.PostgresStore, language, owner, suffix, text string, proper ...string) (domain.Book, domain.SourceMaterial, string) {
+	t.Helper()
+	book, source, corpus := seedAnalyzedBookIn(t, ctx, store, language, owner, suffix, "Buch "+suffix, nil)
 	unitID := domain.EPUBUnitID(0, suffix)
 	pool := store.Pool()
 	var runID string
@@ -87,8 +93,8 @@ func seedTextBook(t *testing.T, ctx context.Context, store *persistence.Postgres
 		}
 	}
 	for _, token := range tokens {
-		_, err := pool.Exec(ctx, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset) VALUES($1,'de',$2,$3,$4,$5,$6,$7,$7,$8,'dep',0,'{}',$9,$10)`,
-			owner, runID, corpus.ID, token.sentence, token.ordinal, token.surface, strings.ToLower(token.surface), token.upos, token.start, token.end)
+		_, err := pool.Exec(ctx, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset) VALUES($1,$11,$2,$3,$4,$5,$6,$7,$7,$8,'dep',0,'{}',$9,$10)`,
+			owner, runID, corpus.ID, token.sentence, token.ordinal, token.surface, strings.ToLower(token.surface), token.upos, token.start, token.end, language)
 		require.NoError(t, err)
 	}
 	return book, source, runID

@@ -32,6 +32,9 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// Book was Started is not offered from outside it (spec #3261, #3349).
 	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
 	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+	// StudyWordsInStudy reports which of the given words the learner has Study
+	// progress in, without reading the language's other words.
+	StudyWordsInStudy(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error)
 	// StudyLanguageStatuses is the Study status the learner chose per language;
 	// a language with none is absent and is Acquiring. SetStudyLanguageStatus
 	// records one and changes nothing else (ADR 0145).
