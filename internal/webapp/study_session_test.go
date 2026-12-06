@@ -105,24 +105,60 @@ func TestStudyQuestionPageRendersTheAnswerSideHidden(t *testing.T) {
 	view.Card.FromLanguage = "de"
 	page := renderStudyPage(t, view)
 
-	require.Contains(t, page, `<div class="study-card__back" data-study-answer hidden>`, "the card's back is rendered hidden")
-	require.Contains(t, page, `<div class="study-session__actions" data-study-answer hidden>`, "the answer-side actions are rendered hidden")
-	require.Contains(t, page, `data-study-encounters>Met 3× in your reading · last 2 days ago`, "the encounter line is rendered hidden")
-	require.Contains(t, page, `data-study-context-source>From <em lang="de">Study reading</em>`, "the source Book line is rendered hidden")
-	require.Contains(t, page, `data-study-reveal-form`)
-	require.Contains(t, page, `name="answer" value="1"`)
-	require.Contains(t, page, "Show answer")
+	t.Run("the card's back is rendered hidden", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<div class="study-card__back" data-study-answer hidden>`)
+	})
+	t.Run("the answer-side actions are rendered hidden", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<div class="study-session__actions" data-study-answer hidden>`)
+	})
+	t.Run("the encounter line is rendered hidden", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `data-study-encounters>Met 3× in your reading · last 2 days ago`)
+	})
+	t.Run("the source Book line is rendered hidden", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `data-study-context-source>From <em lang="de">Study reading</em>`)
+	})
+	t.Run("the reveal form is marked for the script", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `data-study-reveal-form`)
+	})
+	t.Run("the reveal form requests the answer side", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `name="answer" value="1"`)
+	})
+	t.Run("the reveal form offers Show answer", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, "Show answer")
+	})
 }
 
 func TestStudyAnswerPageRevealsTheSameAnswerSideWithoutTheRevealForm(t *testing.T) {
 	t.Parallel()
 	page := renderStudyPage(t, studySessionCardView())
 
-	require.Contains(t, page, `<div class="study-card__back" data-study-answer>`)
-	require.Contains(t, page, `<div class="study-session__actions" data-study-answer>`)
-	require.NotContains(t, page, "data-study-answer hidden")
-	require.NotContains(t, page, "data-study-reveal-form")
-	require.NotContains(t, page, "Show answer")
+	t.Run("the card's back is revealed", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<div class="study-card__back" data-study-answer>`)
+	})
+	t.Run("the answer-side actions are revealed", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<div class="study-session__actions" data-study-answer>`)
+	})
+	t.Run("no answer region stays hidden", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, "data-study-answer hidden")
+	})
+	t.Run("there is no reveal form", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, "data-study-reveal-form")
+	})
+	t.Run("no Show answer form is offered", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, "Show answer")
+	})
 }
 
 func TestStudyCardShowsASourceLineOnlyWhenTheBookIsKnown(t *testing.T) {
@@ -402,14 +438,38 @@ func TestStudyFluencyQuestionPageRendersTheAnswerSideHidden(t *testing.T) {
 	}
 	page := renderStudyPage(t, view)
 
-	require.Contains(t, page, `<div class="study-card__back" data-study-answer hidden>`, "the card's back is rendered hidden")
-	require.Contains(t, page, `<div class="study-session__actions" data-study-answer hidden>`, "the responses are rendered hidden")
-	require.Contains(t, page, `data-study-encounters>Met 3× in your reading · last 2 days ago`, "the encounter line is rendered hidden")
-	require.Contains(t, page, `data-study-context-source>From <em lang="de">Study reading</em>`, "the source Book line is rendered hidden")
-	require.Contains(t, page, `data-study-reveal-form`)
-	require.Contains(t, page, `name="answer" value="1"`)
-	require.Contains(t, page, `name="context" value="ctx-1"`, "Show answer keeps the card it revealed")
-	require.Contains(t, page, "Show answer")
+	t.Run("the card's back is rendered hidden", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<div class="study-card__back" data-study-answer hidden>`)
+	})
+	t.Run("the responses are rendered hidden", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<div class="study-session__actions" data-study-answer hidden>`)
+	})
+	t.Run("the encounter line is rendered hidden", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `data-study-encounters>Met 3× in your reading · last 2 days ago`)
+	})
+	t.Run("the source Book line is rendered hidden", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `data-study-context-source>From <em lang="de">Study reading</em>`)
+	})
+	t.Run("the reveal form is marked for the script", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `data-study-reveal-form`)
+	})
+	t.Run("the reveal form requests the answer side", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `name="answer" value="1"`)
+	})
+	t.Run("the reveal form keeps the card it revealed", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `name="context" value="ctx-1"`)
+	})
+	t.Run("the reveal form offers Show answer", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, "Show answer")
+	})
 }
 
 func TestStudyFluencyAnswerPageRevealsTheSameAnswerSideWithoutTheRevealForm(t *testing.T) {
@@ -420,11 +480,26 @@ func TestStudyFluencyAnswerPageRevealsTheSameAnswerSideWithoutTheRevealForm(t *t
 	}
 	page := renderStudyPage(t, view)
 
-	require.Contains(t, page, `<div class="study-card__back" data-study-answer>`)
-	require.Contains(t, page, `<div class="study-session__actions" data-study-answer>`)
-	require.NotContains(t, page, "data-study-answer hidden")
-	require.NotContains(t, page, "data-study-reveal-form")
-	require.NotContains(t, page, "Show answer")
+	t.Run("the card's back is revealed", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<div class="study-card__back" data-study-answer>`)
+	})
+	t.Run("the answer-side actions are revealed", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<div class="study-session__actions" data-study-answer>`)
+	})
+	t.Run("no answer region stays hidden", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, "data-study-answer hidden")
+	})
+	t.Run("there is no reveal form", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, "data-study-reveal-form")
+	})
+	t.Run("no Show answer form is offered", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, "Show answer")
+	})
 }
 
 func TestStudyOfferOnlyTakesTheFocusLayout(t *testing.T) {

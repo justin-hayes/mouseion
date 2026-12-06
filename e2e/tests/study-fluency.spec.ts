@@ -1,5 +1,6 @@
 import { expect, Locator, Page, test } from '../support/test';
 import { renderedTextContrast } from '../support/contrast';
+import { revealInPlace } from '../support/study';
 
 const contrast = (element: Locator) => element.evaluate(renderedTextContrast);
 const isCompact = () => test.info().project.name.startsWith('compact');
@@ -68,19 +69,9 @@ test.describe('Study Fluency', () => {
     // entry with the answer page's address, which pins the card by its context.
     const showAnswer = page.getByRole('button', { name: /Show answer/ });
     await expect(showAnswer).toHaveAttribute('aria-keyshortcuts', 'Space');
-    await page.evaluate(() => document.documentElement.setAttribute('data-reveal-marker', 'kept'));
-    let documentRequests = 0;
-    page.on('request', request => {
-      if (request.isNavigationRequest()) documentRequests++;
-    });
-    const historyLength = await page.evaluate(() => history.length);
-    await showAnswer.click();
+    await revealInPlace(page, () => showAnswer.click());
     await expect(page.locator('#fluency-gloss')).toHaveText('to go');
-    expect(documentRequests).toBe(0);
-    await expect(page.locator('html')).toHaveAttribute('data-reveal-marker', 'kept');
-    await expect(page.locator('.study-card__back')).toBeFocused();
     await expect(page).toHaveURL(url => url.pathname === '/de/study' && url.searchParams.get('answer') === '1' && url.searchParams.has('context'));
-    expect(await page.evaluate(() => history.length)).toBe(historyLength);
 
     // A reload asks the server for the revealed card and shows it revealed,
     // pinned by the context in the address, with no Show answer form.

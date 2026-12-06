@@ -32,12 +32,7 @@
   function formAddress(form) {
     var params = new URLSearchParams();
     form.querySelectorAll('[name]').forEach(function (field) {
-      if (!field.name) return;
-      if (field.type === 'checkbox' || field.type === 'radio') {
-        if (!field.checked) return;
-      } else if (field.disabled) {
-        return;
-      }
+      if (!field.name || field.disabled) return;
       params.append(field.name, field.value);
     });
     var action = form.getAttribute?.('action') || '';
