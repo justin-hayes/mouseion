@@ -168,7 +168,9 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
   nothing more. The script takes over the Show answer form's submit, so a
   click, Enter and Space all reveal in place, and it replaces the history entry
   with the answer page's address, so a reload shows the revealed card and Back
-  adds no question/answer pair. The script sets `aria-keyshortcuts` and reveals
+  adds no question/answer pair. Revealing in place moves focus to the revealed
+  card back, which takes `tabindex="-1"`, so the answer is read and the grades
+  follow it in tab order. The script sets `aria-keyshortcuts` and reveals
   the `kbd` key hints, which then join the buttons' accessible names; without
   it neither shows and Show answer loads `?answer=1`. A shortcut never fires
   while focus is in a text field or with a modifier held, and Space leaves a

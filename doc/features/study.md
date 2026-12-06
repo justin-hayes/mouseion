@@ -563,10 +563,11 @@ is unchanged until D2, which retires it once the Review-context gate is met
   context keeps its reason (a different meaning, an idiomatic use, not this
   lemma, or no defensible answer), its Gloss and its translation as evidence
   of the word's other meanings.
-- **Responses.** Each card has **Show answer**, then **Recognised** or **Didn't
-  recognise it**. A context marked Didn't recognise it returns later in the
-  same sitting and more often afterwards; Recognised lowers its weight again
-  over time.
+- **Responses.** Each card has **Show answer**, which reveals the answer in
+  place, with no page load, when JavaScript runs; without JavaScript it loads
+  the answer page (`?answer=1`). Then **Recognised** or **Didn't recognise
+  it**. A context marked Didn't recognise it returns later in the same sitting
+  and more often afterwards; Recognised lowers its weight again over time.
 - **Rotation, not a schedule.** The weighted rotation prefers forms not seen
   recently and words the learner finds hard in Today. Fluency continues for as
   long as the learner likes.
