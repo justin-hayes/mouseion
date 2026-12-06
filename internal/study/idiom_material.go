@@ -29,13 +29,17 @@ const (
 // idiomChoicesOf returns the Idiom's usable sentences, best first, from any
 // store of Idiom sentences. A choice that skip accepts is left out before it
 // counts towards the bound, so Fluency can set aside the sentences it has no use
-// for. Sentences outside Read text are left out; outsideRead counts the ones
-// that otherwise passed, so new material can wait instead of recording an
-// omission (spec #3261, #3349).
-func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string, reader *idiomReader, entry idiom.Entry, retired []domain.StudyOccurrenceRef, read *readText, skip func(idiomChoice) bool) ([]idiomChoice, int, error) {
+// for. A non-empty bookID considers only that Book's sentences. Sentences
+// outside Read text are left out; outsideRead counts the ones that otherwise
+// passed, so new material can wait instead of recording an omission (spec
+// #3261, #3349).
+func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string, reader *idiomReader, entry idiom.Entry, retired []domain.StudyOccurrenceRef, read *readText, bookID string, skip func(idiomChoice) bool) ([]idiomChoice, int, error) {
 	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.Words)
 	if err != nil {
 		return nil, 0, err
+	}
+	if bookID != "" {
+		refs = slices.DeleteFunc(refs, func(ref persistence.StudyIdiomSentenceRef) bool { return ref.BookID != bookID })
 	}
 	var choices []idiomChoice
 	outsideRead := 0
@@ -77,46 +81,32 @@ func (w *MaterialWorker) workIdiom(ctx context.Context, owner string, material d
 	if material.IsRefresh() {
 		return w.workIdiomRefresh(ctx, owner, material, reader)
 	}
-	entry, found, err := reader.entry(ctx, headword)
+	confirmation, err := (&IdiomConfirmer{Store: w.Store, Enricher: w.Enricher, Idioms: w.Idioms}).Confirm(ctx, owner, material.Language, headword, "")
 	if err != nil {
-		return err
+		return idiomConfirmationFailure(err)
 	}
-	if !found {
+	switch confirmation.Outcome {
+	case IdiomNoDictionaryEntry:
 		// The Idiom is a candidate only while the dictionary index lists it, so
 		// this is the index changing under the job. It is recorded against the
 		// index's version and tried again when that changes.
 		return w.unpreparableNoDictionaryEntry(ctx, owner, material.ID, material.StudyItem, w.Idioms.IndexVersion)
-	}
-	retired, err := w.Store.ListRetiredStudyOccurrencesOfWord(ctx, owner, material.StudyItem)
-	if err != nil {
-		return err
-	}
-	reading, err := readReadingEvidence(ctx, w.Store, owner, material.Language)
-	if err != nil {
-		return err
-	}
-	choices, outsideRead, err := idiomChoicesOf(ctx, w.Store, owner, reader, entry, retired, &reading.readText, nil)
-	if err != nil {
-		return err
-	}
-	if len(choices) == 0 {
-		if outsideRead > 0 {
-			// Every usable sentence is outside Read text: the Idiom waits for
-			// the reading evidence to change, and is not recorded unpreparable
-			// (spec #3261, #3349). The evidence the search used is recorded, so
-			// later plans skip it until it changes (#3314).
-			return w.recordReadingEvidence(ctx, owner, material, reading)
+	case IdiomAwaitingRead:
+		// Every usable sentence is outside Read text: the Idiom waits for the
+		// reading evidence to change, and is not recorded unpreparable (spec
+		// #3261, #3349). The evidence the search used is recorded, so later
+		// plans skip it until it changes (#3314).
+		return w.recordReadingEvidence(ctx, owner, material, confirmation.reading)
+	case IdiomNoUsableSentence:
+		return w.unpreparable(ctx, owner, material.ID, material.StudyItem, confirmation.Reason)
+	default:
+		// A provider failure is returned with its error above. Every other
+		// outcome is either a confirmed card or a provider omission reason.
+		if confirmation.Reason != "" {
+			return w.unpreparable(ctx, owner, material.ID, material.StudyItem, confirmation.Reason)
 		}
-		return w.unpreparable(ctx, owner, material.ID, material.StudyItem, domain.StudyOmissionSentenceQuality)
+		return w.recordIdiomReady(ctx, owner, material.ID, confirmation.choice, confirmation.Meaning)
 	}
-	choice, meaning, reason, err := w.confirmIdiom(ctx, material, choices)
-	if err != nil {
-		return err
-	}
-	if reason != "" {
-		return w.unpreparable(ctx, owner, material.ID, material.StudyItem, reason)
-	}
-	return w.recordIdiomReady(ctx, owner, material.ID, choice, meaning)
 }
 
 // workIdiomRefresh prepares an Idiom's replacement from the sentence its pinned
@@ -164,14 +154,14 @@ func (w *MaterialWorker) workIdiomRefresh(ctx context.Context, owner string, mat
 		// learner met: keep the earlier card.
 		return w.unpreparableFor(ctx, owner, material, occurrence, domain.StudyOmissionSentenceQuality, "")
 	}
-	_, meaning, reason, err := w.confirmIdiom(ctx, material, []idiomChoice{choice})
+	confirmation, err := (&IdiomConfirmer{Store: w.Store, Enricher: w.Enricher, Idioms: w.Idioms}).confirm(ctx, material.Language, headword, []idiomChoice{choice})
 	if err != nil {
-		return err
+		return idiomConfirmationFailure(err)
 	}
-	if reason != "" {
-		return w.unpreparableFor(ctx, owner, material, occurrence, reason, "")
+	if confirmation.Reason != "" {
+		return w.unpreparableFor(ctx, owner, material, occurrence, confirmation.Reason, "")
 	}
-	return w.recordIdiomReady(ctx, owner, material.ID, choice, meaning)
+	return w.recordIdiomReady(ctx, owner, material.ID, confirmation.choice, confirmation.Meaning)
 }
 
 // idiomRefreshPinned reads the occurrence a refresh was pinned to and reports
@@ -280,44 +270,18 @@ func (w *MaterialWorker) idiomPinnedSentence(ctx context.Context, owner string, 
 	}, true, nil
 }
 
-// confirmIdiom asks the provider about each candidate sentence, best first,
-// until one confirms the Idiom. When none does it returns the omission reason
-// of the last answer: literal use or no defensible meaning. The Idiom is given
-// up on only when every sentence tried came back literal or ambiguous
-// (bounded by maxIdiomAttempts).
-func (w *MaterialWorker) confirmIdiom(ctx context.Context, material domain.StudyMaterial, choices []idiomChoice) (idiomChoice, enrichment.ContextualMeaning, string, error) {
-	headword, _ := material.Headword()
-	reason := domain.StudyOmissionMeaning
-	for _, choice := range choices[:min(len(choices), maxIdiomAttempts)] {
-		meaning, err := w.Enricher.EnrichIdiomCard(ctx, enrichment.IdiomCard{
-			Language: material.Language, Headword: headword, MatchedForms: choice.forms,
-			Sentence: choice.sentence, Senses: boundedIdiomSenses(choice.senses),
-		})
-		if errors.Is(err, enrichment.ErrExternalNotConfigured) {
-			return idiomChoice{}, meaning, "", river.JobSnooze(notConfiguredDelay)
-		}
-		if errors.Is(err, enrichment.ErrInvalidEvidenceCitation) {
-			reason = domain.StudyOmissionMeaning // an answer the evidence cannot defend
-			continue
-		}
-		if err != nil {
-			return idiomChoice{}, meaning, "", err
-		}
-		// A confirmed Gloss cites the dictionary sense it rests on (ADR 0137 §1).
-		if meaning.Resolved() && strings.TrimSpace(meaning.SentenceTranslation) != "" && len(meaning.CitedSenseIDs) > 0 {
-			return choice, meaning, "", nil
-		}
-		reason = domain.StudyOmissionMeaning
-		if meaning.UnresolvedKind == enrichment.ContextualGlossUnresolvedLiteralUse {
-			reason = domain.StudyOmissionLiteralUse
-		}
-	}
-	return idiomChoice{}, enrichment.ContextualMeaning{}, reason, nil
-}
-
 // maxIdiomAttempts bounds how many candidate sentences one Idiom's preparation
 // sends before giving up on it.
 const maxIdiomAttempts = 3
+
+// idiomConfirmationFailure waits when no provider is configured; every other
+// failure is returned so River retries it.
+func idiomConfirmationFailure(err error) error {
+	if errors.Is(err, enrichment.ErrExternalNotConfigured) {
+		return river.JobSnooze(notConfiguredDelay)
+	}
+	return err
+}
 
 func (w *MaterialWorker) recordIdiomReady(ctx context.Context, owner, id string, choice idiomChoice, meaning enrichment.ContextualMeaning) error {
 	return w.Store.RecordStudyMaterialReady(ctx, owner, id, domain.StudyMaterialReadyContent{

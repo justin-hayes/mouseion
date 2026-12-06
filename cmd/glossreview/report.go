@@ -103,6 +103,10 @@ func checkDisplayName(name string) string {
 	switch name {
 	case checkNameLemmaMismatch:
 		return "outcome is `lemma_mismatch`"
+	case checkNameIdiomConfirmed:
+		return "outcome is `confirmed`"
+	case checkNameIdiomOmitted:
+		return "card is omitted (`literal_use` or `ambiguous`)"
 	default:
 		return name
 	}
@@ -115,6 +119,8 @@ func checkResult(check automaticCheck) string {
 		label = "PASS"
 	case checkFail:
 		label = "FAIL"
+	case checkInconclusive:
+		label = "INCONCLUSIVE"
 	case checkNotApplicable:
 		label = "not applicable"
 	}

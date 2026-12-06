@@ -84,6 +84,7 @@ type checkStatus string
 const (
 	checkPass          checkStatus = "pass"
 	checkFail          checkStatus = "fail"
+	checkInconclusive  checkStatus = "inconclusive"
 	checkNotApplicable checkStatus = "not applicable"
 
 	checkNameGlossEqualsTranslation = "Gloss equals translation"

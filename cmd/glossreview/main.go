@@ -1,6 +1,6 @@
-// Command glossreview runs a frozen contextual-Gloss review case set
+// Command glossreview runs a frozen contextual-Gloss or idiom-card review case
 //
-//	through the real codec and the configured OpenAI-compatible provider. It
+//	set through the real codec and the configured OpenAI-compatible provider. It
 //
 // writes a dated Markdown report under doc/reviews/ and never runs in CI.
 package main
@@ -19,22 +19,46 @@ import (
 	"strings"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
+	"github.com/justin-hayes/mouseion/internal/idiom"
+	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/study"
 )
 
-const usage = "usage: glossreview [-out <report.md>] [-date YYYY-MM-DD]"
+const usage = "usage: glossreview [-review gloss|idiom] [-language <code>] [-book <book-id>] [-seed <value>] [-out <report.md>] [-date YYYY-MM-DD]"
 
-// glossReviewCases is the versioned repository case set.
+// glossReviewCases and idiomReviewCases are the versioned repository case sets.
 // Embedding them keeps a review tied to the code that produced it and makes the
 // command independent of the caller's working directory outside the repository.
 //
 //go:embed testdata/gloss_review_cases.json
 var glossReviewCases []byte
 
+//go:embed testdata/idiom_review_cases.json
+var idiomReviewCases []byte
+
+// reviewKind selects the frozen case set and provider contract one run uses.
+type reviewKind string
+
+const (
+	reviewKindGloss reviewKind = "gloss"
+	reviewKindIdiom reviewKind = "idiom"
+)
+
 // reviewCommandOptions is the parsed command line one review run uses.
 type reviewCommandOptions struct {
-	Now     time.Time
-	OutPath string
+	Kind     reviewKind
+	Now      time.Time
+	OutPath  string
+	BookID   string
+	Language string
+	Seed     string
+	// DictionaryIndexPath and DatabaseURL come from the deployment environment
+	// (MOUSEION_DICTIONARY_INDEX, MOUSEION_DATABASE_URL). run reads them once so
+	// the rest of the command never consults process-wide state.
+	DictionaryIndexPath string
+	DatabaseURL         string
 }
 
 func main() {
@@ -51,6 +75,10 @@ type reviewEnvironment struct {
 	Client   translationClient
 	Provider providerMetadata
 	Codec    *enrichment.TranslationCodec
+	// ProviderClient is the concrete configured client the idiom sample builds
+	// Study's provider service from. It is nil when a test supplies only the
+	// narrow review client.
+	ProviderClient *enrichment.OpenAITranslationClient
 }
 
 type reviewEnvironmentOpener func() (reviewEnvironment, error)
@@ -61,6 +89,11 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	options, err := parseReviewCommand(args)
 	if err != nil {
 		return err
+	}
+	options.DictionaryIndexPath = strings.TrimSpace(os.Getenv("MOUSEION_DICTIONARY_INDEX"))
+	options.DatabaseURL = strings.TrimSpace(os.Getenv("MOUSEION_DATABASE_URL"))
+	if options.Kind == reviewKindIdiom {
+		return executeIdiomCommand(ctx, options, output, openIdiomReviewEnvironment, openIdiomSampleSource)
 	}
 	return executeGlossCommand(ctx, options, output, openReviewEnvironment)
 }
@@ -76,11 +109,23 @@ func openReviewEnvironment() (reviewEnvironment, error) {
 	return newReviewEnvironment(cfg.Model, cfg.ReasoningEffort, codec, client, codec.ContextualGlossProviderVersion(), codec.ContextualGlossPromptContract()), nil
 }
 
+// openIdiomReviewEnvironment reads the same configured provider and pins the
+// idiom-card contract and its reasoning effort instead of the lemma Gloss
+// contract.
+func openIdiomReviewEnvironment() (reviewEnvironment, error) {
+	cfg, codec, client, err := openProvider()
+	if err != nil {
+		return reviewEnvironment{}, err
+	}
+	return newReviewEnvironment(cfg.Model, codec.IdiomCardReasoningEffort(), codec, client, codec.IdiomCardProviderVersion(), codec.IdiomCardPromptContract()), nil
+}
+
 // newReviewEnvironment builds the client and pinned metadata one report records.
 func newReviewEnvironment(model, reasoningEffort string, codec *enrichment.TranslationCodec, client *enrichment.OpenAITranslationClient, providerVersion, promptContract string) reviewEnvironment {
 	return reviewEnvironment{
-		Client: client,
-		Codec:  codec,
+		Client:         client,
+		ProviderClient: client,
+		Codec:          codec,
 		Provider: providerMetadata{
 			Model:           model,
 			ReasoningEffort: reasoningEffort,
@@ -117,19 +162,139 @@ func openProvider() (enrichment.LLMConfig, *enrichment.TranslationCodec, *enrich
 func parseReviewCommand(args []string) (reviewCommandOptions, error) {
 	flags := flag.NewFlagSet("glossreview", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	outPath := flags.String("out", "", "report path under doc/reviews (default: dated report)")
+	kindValue := flags.String("review", string(reviewKindGloss), "review to run: gloss or idiom")
+	outPath := flags.String("out", "", "report path under doc/reviews (default: dated report for the chosen review)")
 	dateValue := flags.String("date", "", "report date in YYYY-MM-DD (default: today)")
+	bookID := flags.String("book", "", "Book ID whose Idiom candidate counts the idiom sample draws from")
+	language := flags.String("language", "it", "language the idiom review is run for")
+	seed := flags.String("seed", "", "deterministic idiom sample seed (default: report date)")
 	if err := flags.Parse(args); err != nil {
 		return reviewCommandOptions{}, fmt.Errorf("%s: %w", usage, err)
 	}
 	if flags.NArg() != 0 {
 		return reviewCommandOptions{}, errors.New(usage)
 	}
+	set := make(map[string]bool, 3)
+	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	now, err := reportTime(*dateValue)
 	if err != nil {
 		return reviewCommandOptions{}, err
 	}
-	return reviewCommandOptions{Now: now, OutPath: strings.TrimSpace(*outPath)}, nil
+	kind := reviewKind(strings.TrimSpace(*kindValue))
+	if kind != reviewKindGloss && kind != reviewKindIdiom {
+		return reviewCommandOptions{}, fmt.Errorf("%s: unknown review %q", usage, *kindValue)
+	}
+	if kind != reviewKindIdiom {
+		for _, name := range []string{"book", "language", "seed"} {
+			if set[name] {
+				return reviewCommandOptions{}, fmt.Errorf("%s: -%s applies only to -review idiom", usage, name)
+			}
+		}
+	}
+	options := reviewCommandOptions{
+		Kind:     kind,
+		Now:      now,
+		OutPath:  strings.TrimSpace(*outPath),
+		BookID:   strings.TrimSpace(*bookID),
+		Language: strings.TrimSpace(*language),
+		Seed:     strings.TrimSpace(*seed),
+	}
+	if options.Seed == "" {
+		options.Seed = now.Format("2006-01-02")
+	}
+	if kind == reviewKindIdiom && options.BookID != "" && options.Language == "" {
+		return reviewCommandOptions{}, errors.New("glossreview: -language is required with -book")
+	}
+	return options, nil
+}
+
+// executeIdiomCommand runs the idiom-card review case set, checking the
+// lemma-card controls through Study's avoidance rule, and, when a Book is
+// named, appends the deterministic sample from that Book's Idiom candidates.
+// The sample reads through Study's own confirmation operation in one read-only
+// transaction and writes nothing.
+func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, output io.Writer, open reviewEnvironmentOpener, openSample idiomSampleSourceOpener) (err error) {
+	environment, err := open()
+	if err != nil {
+		return err
+	}
+	cases, err := loadIdiomCaseSet(bytes.NewReader(idiomReviewCases))
+	if err != nil {
+		return err
+	}
+	index, err := openIdiomDictionaryIndex(ctx, options.DictionaryIndexPath)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, index.Close()) }()
+	digest, err := index.IdiomDigest(ctx)
+	if err != nil {
+		return fmt.Errorf("glossreview: fingerprint idiom entries: %w", err)
+	}
+	sampleOptions := idiomSampleOptions{
+		Requested: options.BookID != "",
+		BookID:    options.BookID,
+		Language:  options.Language,
+		Seed:      options.Seed,
+	}
+	var sample idiomSampleReport
+	if sampleOptions.Requested {
+		source, sourceErr := openSample(ctx, options.DatabaseURL, environment, index)
+		if sourceErr != nil {
+			return sourceErr
+		}
+		defer func() { err = errors.Join(err, source.Close()) }()
+		sample, err = source.Sample(ctx, sampleOptions)
+		if err != nil {
+			return err
+		}
+	}
+	report := reviewIdiom(ctx, idiomReviewOptions{
+		Now:                    options.Now,
+		Cases:                  cases,
+		Client:                 environment.Client,
+		Provider:               environment.Provider,
+		MatcherVersion:         idiom.MatcherVersion,
+		GapBound:               idiom.DefaultGapBound,
+		DictionaryIndexVersion: index.Version(),
+		IdiomIndexVersion:      persistence.IdiomIndexVersion(index.Version(), digest),
+		Sample:                 sample,
+		Idioms: &study.IdiomAvoidance{
+			Index:      index,
+			Enabled:    func(string) bool { return true },
+			Parameters: idiom.DefaultParameters(),
+		},
+	})
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("glossreview: idiom review interrupted; no report written: %w", err)
+	}
+	path := options.OutPath
+	if path == "" {
+		path = filepath.Join("doc", "reviews", fmt.Sprintf("idiom-review-%s.md", options.Now.Format("2006-01-02")))
+	}
+	return writeReviewFile(output, path, func(writer io.Writer) error { return writeIdiomReport(writer, report) },
+		fmt.Sprintf("idiom review report written: path=%s cases=%d sample=%d\n", path, len(report.Cases), len(report.Sample.Cards)))
+}
+
+// openIdiomDictionaryIndex opens the dictionary index the lemma-card controls
+// read. The controls check Study's avoidance rule, so a missing or unreadable
+// index is a hard error: without one the gate can never pass.
+func openIdiomDictionaryIndex(ctx context.Context, path string) (*dictionary.Index, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return nil, errors.New("glossreview: the idiom review needs MOUSEION_DICTIONARY_INDEX to check Study's avoidance rule on the lemma-card controls")
+	}
+	index, err := dictionary.OpenIndex(ctx, path)
+	if err != nil {
+		return nil, fmt.Errorf("glossreview: open dictionary index %s: %w", path, err)
+	}
+	if !index.HasIdiomEntries() {
+		return nil, errors.Join(
+			fmt.Errorf("glossreview: dictionary index %s has no idiom lookup; rebuild it with idiom entries", path),
+			index.Close(),
+		)
+	}
+	return index, nil
 }
 
 // executeGlossCommand runs the contextual Gloss review.

@@ -159,6 +159,27 @@ report are recorded (ADR 0114). Italian (`it`) is recorded by the
 [passing review](reviews/idiom-review-v3-gate2-2026-11-08.md); run it with
 `MOUSEION_LLM_IDIOM_REASONING_EFFORT=medium`, the setting that review used.
 
+The review command draws its 30-card sample from one analyzed Book's stored
+Idiom candidate counts:
+
+```sh
+MOUSEION_DATABASE_URL=postgres://... \
+MOUSEION_DICTIONARY_INDEX=dictionary/dictionary-index.sqlite \
+MOUSEION_LLM_IDIOM_REASONING_EFFORT=medium \
+go run ./cmd/glossreview -review idiom -language it -book <Book-ID>
+```
+
+The Book must be active in Reading and its Idiom candidate counts must be ready
+at the current idiom index version (the builder version, the dictionary index
+version and a digest of its idiom entries). If they are not, the command stops
+and says so; wait for the rebuild rather than counting on the fly. The sample
+orders the Book's candidate headwords by a SHA-256 of the Book ID, seed (default:
+the report date) and headword, and confirms each through Study's own sentence
+choice and provider request until 30 are confirmed. Every read runs in one
+read-only transaction that is always rolled back. The review records no provider
+assessment and changes no Study state; record the assessment only after the
+report passes the gate (ADR 0114/0115).
+
 ## KOReader
 
 KOReader reaches Mouseion over three interfaces, all under the Mouseion address
