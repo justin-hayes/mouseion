@@ -4,6 +4,7 @@ local BookStatus = require("mouseion_bookstatus")
 local Client = require("mouseion_client")
 local Highlights = require("mouseion_highlights")
 local HighlightsBackfill = require("mouseion_highlights_backfill")
+local Language = require("mouseion_language")
 local Limits = require("mouseion_limits")
 local DataStorage = require("datastorage")
 local InfoMessage = require("ui/widget/infomessage")
@@ -37,6 +38,8 @@ local STATISTICS_BATCH_SIZE = 500
 local READ_SPAN_BATCH_SIZE = 200
 --- Book statuses go out in batches of this many, the server's most per batch.
 local BOOK_STATUS_BATCH_SIZE = 200
+
+Language.registerGreekAlias()
 
 --- The clock, in Unix seconds. Specs replace it.
 Mouseion.now = os.time

@@ -641,6 +641,23 @@ server and Device, so an unchanged status is not queued again at every trigger.
 A report waits in the plugin's offline queue until Mouseion accepts it; a
 resend of a report Mouseion already holds counts as a duplicate.
 
+### Ancient Greek hyphenation
+
+KOReader chooses hyphenation patterns from a Book's language tag. Its `el`
+entry loads the Ancient Greek patterns, but `grc` maps to nothing, so Greek
+falls back to English patterns and stays unhyphenated, with wide word gaps in
+justified text. Plugin 0.7.0 or later adds `grc` → `el` to KOReader's language
+aliases when it loads (leaving any `grc` mapping KOReader already has), so a
+Book whose `dc:language` is `grc` opens with the Greek typography rules and
+the Ancient Greek hyphenation patterns. No other alias changes.
+
+This works only when the Book's body XHTML carries no `xml:lang`, because an
+embedded `xml:lang="grc"` overrides the Book's language. A Book opened before
+the alias existed keeps the language KOReader saved for it, which stays
+unhyphenated; the learner can choose Greek typography for that Book in
+KOReader. Without the plugin, Greek stays unhyphenated, and the same per-Book
+choice works.
+
 ### Statuses set from the file browser
 
 KOReader's file browser can change a book's status without opening it, and
