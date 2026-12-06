@@ -238,17 +238,23 @@ func olaPostag(pos, feats string, lineNo int) (string, error) {
 }
 
 // sourceDialect is the set of language rules a source document is read with:
-// how a lemma splits, how a postag maps to features, and which tokens take no
-// space before them. A document selects one dialect once; the Greek oga_src
-// dialect is the zero document's.
+// how a lemma splits, how a postag maps to features, and whether the rebuilt
+// sentence puts a space between two neighbouring printed tokens. A document
+// selects one dialect once; the Greek oga_src dialect is the zero document's.
 type sourceDialect struct {
-	decodeLemma   func(lemma string) (headword, discriminator string)
-	mapFeatures   func(postag string) (map[string]string, []FeatureValueCount)
-	noSpaceBefore func(surface string) bool
+	decodeLemma func(lemma string) (headword, discriminator string)
+	mapFeatures func(postag string) (map[string]string, []FeatureValueCount)
+	// spaceBetween reports whether the rebuilt sentence puts one space between
+	// the previous and next printed token. The spacing context carries the facts
+	// the one pass over the whole Reading unit gathered.
+	spaceBetween func(previous, next sourceToken, spacing unitSpacing) bool
+	// joins is the Latin enclitic data of #3393. No decision reads it at the
+	// current interpretation version.
+	joins latinJoinRules
 }
 
 var (
-	greekDialect = sourceDialect{decodeLemma: decodeLemma, mapFeatures: mapFeatures, noSpaceBefore: noSpaceBefore}
+	greekDialect = sourceDialect{decodeLemma: decodeLemma, mapFeatures: mapFeatures, spaceBetween: greekSpaceBetween}
 	// latinDialect reads an OLA lemma's one trailing digit as a source artefact
 	// (et1, ut1), not a homograph number: it is stripped and no discriminator is
 	// recorded (ADR 0132). A lemma that still has a digit (rex12 -> rex1) keeps
@@ -264,17 +270,46 @@ var (
 		mapFeatures: func(postag string) (map[string]string, []FeatureValueCount) {
 			return mapFeaturesWith(postag, latinFeatureMappings)
 		},
-		noSpaceBefore: func(surface string) bool {
-			first, _ := utf8.DecodeRuneInString(surface)
-			switch first {
-			case ',', '.', ';', ':', '!', '?', ')', ']':
-				return true
-			default:
-				return false
-			}
-		},
+		spaceBetween: latinSpaceBetween,
+		joins:        latinJoins,
 	}
 )
+
+// latinJoinRules is the reviewable Latin enclitic data of #3393: the surfaces
+// that join the previous token, and the previous surfaces they may join. The
+// enclitic ticket wires these lists into the spacing decision and decides
+// whether matching is case-sensitive.
+type latinJoinRules struct {
+	// afterAnyWord lists the enclitics that join the previous token unless it
+	// is punctuation.
+	afterAnyWord []string
+	// afterPrevious lists, for an enclitic surface, the previous surfaces it
+	// may join.
+	afterPrevious map[string][]string
+}
+
+// latinJoins is the Latin dialect's enclitic data, restating the spec's lists.
+// It is not a decision used today.
+var latinJoins = latinJoinRules{
+	afterAnyWord: []string{"que", "ve", "ue"},
+	afterPrevious: map[string][]string{
+		"ne":  {"an", "num"},
+		"cum": {"me", "te", "se", "nobis", "vobis"},
+	},
+}
+
+// latinSpaceBetween keeps the Latin punctuation rule: no space before the marks
+// the OLA source writes attached to the preceding word. The unit-wide spacing
+// facts are unused until the straight-quote rule of #3393 reads them.
+func latinSpaceBetween(_, next sourceToken, _ unitSpacing) bool {
+	first, _ := utf8.DecodeRuneInString(next.surface)
+	switch first {
+	case ',', '.', ';', ':', '!', '?', ')', ']':
+		return false
+	default:
+		return true
+	}
+}
 
 // dialectFor selects the dialect of a document's language.
 func dialectFor(latin bool) sourceDialect {
