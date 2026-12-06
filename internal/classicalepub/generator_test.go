@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -47,13 +48,20 @@ func TestGeneratedEPUBReadsBackAsThePublishedSentences(t *testing.T) {
 	assert.Equal(t, "pub-id", packageDocument.Metadata.Identifiers[0].ID)
 	assert.Equal(t, "en", packageDocument.Language)
 	assert.Empty(t, packageDocument.Metadata.Publishers)
+	require.Len(t, packageDocument.Metadata.Rights, 1)
+	assert.Equal(t, "This ebook is licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).", packageDocument.Metadata.Rights[0])
+	// The two source URIs are the Perseus CTS edition and the release's DOI.
+	assert.Equal(t, []string{
+		"urn:cts:greekLit:tlg0032.tlg006.perseus-grc2",
+		"https://doi.org/10.5281/zenodo.15199546",
+	}, packageDocument.Metadata.Sources)
 	assert.Empty(t, packageDocument.Spine.TOC, "no NCX")
 	assert.False(t, hasNCX(packageDocument), "no NCX manifest item")
 	modified := parseMeta(packageDocument, "dcterms:modified")
 	require.NotNil(t, modified, "the generator version declares its modified date")
 	assert.Equal(t, modifiedDate, *modified)
 
-	spine := spineEntries(t, container, packageDocument)
+	spine := bodyEntries(t, container, packageDocument)
 	require.Len(t, spine, 2, "one spine file per constituent book")
 	for _, entry := range spine {
 		assert.NotContains(t, string(container[entry]), "xml:lang", "body XHTML carries no language")
@@ -85,7 +93,7 @@ func TestGeneratedEPUBBreaksASpineFileInsideAFusedSentence(t *testing.T) {
 	bytes := generate(t, input)
 	container := readContainer(t, bytes)
 	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
-	spine := spineEntries(t, container, packageDocument)
+	spine := bodyEntries(t, container, packageDocument)
 	require.Len(t, spine, 2)
 	assert.Equal(t, "λέγει", strings.TrimSpace(bodyText(t, container[spine[0]])))
 	assert.Equal(t, "λέγει", strings.TrimSpace(bodyText(t, container[spine[1]])))
@@ -100,7 +108,7 @@ func TestGeneratedEPUBLaysOutBooksChaptersAndSections(t *testing.T) {
 	input := greekInput(t)
 	container := readContainer(t, generate(t, input))
 	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
-	spine := spineEntries(t, container, packageDocument)
+	spine := bodyEntries(t, container, packageDocument)
 	require.Len(t, spine, 2)
 
 	first := parseXHTML(t, container[spine[0]])
@@ -150,12 +158,15 @@ func TestGeneratedEPUBAnchorsADivisionThatStartsMidSentence(t *testing.T) {
 		},
 		Key: "caes-gal", Language: classical.LanguageLatin,
 		WorkTitle: "The Gallic War", WorkAuthor: "Caesar",
+		OriginalTitle: "De Bello Gallico", EditionLabel: "Holmes 1914",
+		SourceFileName:   "conllu/sentence-seg.ola.phi0448.phi001.perseus-lat2.tok01_sentence-seg01.predicted.conllu",
 		SourceFileSHA256: strings.Repeat("a", 64), InterpretationVersion: "ola/1",
+		Credit:           latinCredit(),
 		ConstituentBooks: 2,
 	}
 	container := readContainer(t, generate(t, input))
 	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
-	spine := spineEntries(t, container, packageDocument)
+	spine := bodyEntries(t, container, packageDocument)
 	require.Len(t, spine, 1)
 
 	body := parseXHTML(t, container[spine[0]])
@@ -186,7 +197,7 @@ func TestGeneratedEPUBMarksSpeakerLabels(t *testing.T) {
 	input := dialogueInput(t)
 	container := readContainer(t, generate(t, input))
 	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
-	spine := spineEntries(t, container, packageDocument)
+	spine := bodyEntries(t, container, packageDocument)
 	require.Len(t, spine, 1)
 
 	body := parseXHTML(t, container[spine[0]])
@@ -203,7 +214,7 @@ func TestGeneratedEPUBOneLevelWorkHasAFlatNavigation(t *testing.T) {
 	input := oneLevelInput(t)
 	container := readContainer(t, generate(t, input))
 	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
-	spine := spineEntries(t, container, packageDocument)
+	spine := bodyEntries(t, container, packageDocument)
 	require.Len(t, spine, 1)
 
 	body := parseXHTML(t, container[spine[0]])
@@ -308,12 +319,14 @@ func TestGeneratedEPUBBreaksALatinBookBoundaryInsideASentence(t *testing.T) {
 	input := Input{
 		Unit: unit, Key: "caes-gal", Language: classical.LanguageLatin,
 		WorkTitle: "The Gallic War", WorkAuthor: "Caesar",
+		OriginalTitle: "De Bello Gallico", EditionLabel: "Holmes 1914",
+		SourceFileName:   "conllu/sentence-seg.ola.phi0448.phi001.perseus-lat2.tok01_sentence-seg01.predicted.conllu",
 		SourceFileSHA256: strings.Repeat("a", 64), InterpretationVersion: "ola/1",
-		ConstituentBooks: 2,
+		Credit: latinCredit(), ConstituentBooks: 2,
 	}
 	container := readContainer(t, generate(t, input))
 	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
-	spine := spineEntries(t, container, packageDocument)
+	spine := bodyEntries(t, container, packageDocument)
 	require.Len(t, spine, 2)
 	assert.Equal(t, "Gallia est", strings.TrimSpace(bodyText(t, container[spine[0]])))
 	assert.Equal(t, "omnis diuisa.", strings.TrimSpace(bodyText(t, container[spine[1]])))
@@ -349,12 +362,15 @@ func TestGeneratedEPUBWritesAChapterHeadingBetweenSentences(t *testing.T) {
 		},
 		Key: "caes-gal", Language: classical.LanguageLatin,
 		WorkTitle: "The Gallic War", WorkAuthor: "Caesar",
+		OriginalTitle: "De Bello Gallico", EditionLabel: "Holmes 1914",
+		SourceFileName:   "conllu/sentence-seg.ola.phi0448.phi001.perseus-lat2.tok01_sentence-seg01.predicted.conllu",
 		SourceFileSHA256: strings.Repeat("a", 64), InterpretationVersion: "ola/1",
+		Credit:           latinCredit(),
 		ConstituentBooks: 2,
 	}
 	container := readContainer(t, generate(t, input))
 	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
-	spine := spineEntries(t, container, packageDocument)
+	spine := bodyEntries(t, container, packageDocument)
 	require.Len(t, spine, 1)
 
 	body := parseXHTML(t, container[spine[0]])
@@ -390,12 +406,14 @@ func TestGeneratedEPUBAppliesNFCToThePublishedText(t *testing.T) {
 		},
 		Key: "xen-anab", Language: classical.Language,
 		WorkTitle: "Anabasis", WorkAuthor: "Xenophon",
+		OriginalTitle: "Ἀνάβασις", EditionLabel: "Marchant 1904",
+		SourceFileName:   "tlg0032.tlg006.perseus-grc2_oga020_src.conllu",
 		SourceFileSHA256: strings.Repeat("a", 64), InterpretationVersion: "oga/1",
-		ConstituentBooks: 1,
+		Credit: greekCredit(), ConstituentBooks: 1,
 	}
 	container := readContainer(t, generate(t, input))
 	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
-	spine := spineEntries(t, container, packageDocument)
+	spine := bodyEntries(t, container, packageDocument)
 	assert.Equal(t, norm.NFC.String(decomposed), strings.TrimSpace(bodyText(t, container[spine[0]])))
 }
 
@@ -516,10 +534,155 @@ func TestGeneratedEPUBReadsLatinMetadata(t *testing.T) {
 	assert.Equal(t, []string{"la"}, packageDocument.Metadata.Languages)
 	assert.Equal(t, []string{"Caesar"}, packageDocument.Metadata.Creators)
 	assert.Equal(t, "urn:mouseion:classical:caes-gal", packageDocument.Metadata.Identifiers[0].Value)
-	spine := spineEntries(t, container, packageDocument)
+	spine := bodyEntries(t, container, packageDocument)
 	require.Len(t, spine, 1, "a Work without constituent books is one file")
 	assert.NotContains(t, string(container[spine[0]]), "xml:lang")
 	assert.Equal(t, collapsed(sentenceTexts(input)...), collapsed(bodyText(t, container[spine[0]])))
+}
+
+// TestGeneratedEPUBRunsTitlePageImprintAndColophon proves the spine visits the
+// title page, the imprint, every constituent book and the colophon, and that
+// each matter page carries exactly the values the edition declares.
+func TestGeneratedEPUBRunsTitlePageImprintAndColophon(t *testing.T) {
+	t.Parallel()
+	input := greekInput(t)
+	container := readContainer(t, generate(t, input))
+	document := parsePackage(t, container["OEBPS/package.opf"])
+
+	assert.Equal(t, []string{
+		"OEBPS/text/titlepage.xhtml",
+		"OEBPS/text/imprint.xhtml",
+		"OEBPS/text/book-1.xhtml",
+		"OEBPS/text/book-2.xhtml",
+		"OEBPS/text/colophon.xhtml",
+	}, spineEntries(t, container, document))
+
+	titlePage := string(container["OEBPS/text/titlepage.xhtml"])
+	for _, want := range []string{"Anabasis", "Xenophon", "Ἀνάβασις", `lang="grc"`, `xml:lang="grc"`} {
+		assert.Contains(t, titlePage, want)
+	}
+
+	imprintFile := string(container["OEBPS/text/imprint.xhtml"])
+	imprint := collapsed(bodyText(t, container["OEBPS/text/imprint.xhtml"]))
+	for _, want := range []string{
+		"Marchant 1904",
+		"Perseus Digital Library",
+		"Opera Graeca Adnotata (OGA) v0.2.0",
+		"10.5281/zenodo.15199546",
+		"https://github.com/mgbilby/oga_src",
+		"lemmas and other annotations of the OGA release are not included",
+		"normalised the text's Unicode and spacing",
+		"ano teleia",
+		"words and their order are unchanged",
+	} {
+		assert.Contains(t, imprint, want)
+	}
+	assert.NotContains(t, imprint, "question mark", "the Greek spacing rule joins no question mark")
+	assert.Contains(t, imprintFile, `href="https://creativecommons.org/licenses/by-sa/4.0/"`, "the imprint links the licence deed")
+
+	colophon := collapsed(bodyText(t, container["OEBPS/text/colophon.xhtml"]))
+	assert.Equal(t, collapsed(
+		"Reading unit: xen-anab",
+		"Source file: tlg0032.tlg006.perseus-grc2_oga020_src.conllu",
+		"Source file SHA-256: "+input.SourceFileSHA256,
+		"Interpretation version: oga/1",
+		"Generator: classical-epub/1"), colophon)
+
+	// Nothing learner-, Book-, revision- or deployment-specific may appear
+	// anywhere in the file, including the OPF and the matter pages. The
+	// package's dcterms:modified is the generator version's declared date, not
+	// the clock, so it is the one permitted date; the colophon's exact
+	// equality above already shows it carries none.
+	uuid := regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	for name, content := range container {
+		text := string(content)
+		for _, absent := range []string{"Revision", "revision", "owner", "Book id", "deployment"} {
+			assert.NotContains(t, text, absent, name)
+		}
+		assert.NotRegexp(t, uuid, text, name)
+	}
+}
+
+// TestGeneratedEPUBReadsLatinMatter proves the Latin fixture sets the original
+// title in Latin and credits the OLA release.
+func TestGeneratedEPUBReadsLatinMatter(t *testing.T) {
+	t.Parallel()
+	input := latinInput(t)
+	container := readContainer(t, generate(t, input))
+	document := parsePackage(t, container["OEBPS/package.opf"])
+
+	titlePage := string(container["OEBPS/text/titlepage.xhtml"])
+	for _, want := range []string{"The Gallic War", "Caesar", "De Bello Gallico", `lang="la"`, `xml:lang="la"`} {
+		assert.Contains(t, titlePage, want)
+	}
+
+	imprint := collapsed(bodyText(t, container["OEBPS/text/imprint.xhtml"]))
+	for _, want := range []string{
+		"Holmes 1914",
+		"Opera Latina Adnotata (OLA) v0.2.0",
+		"10.5281/zenodo.15183688",
+		"https://github.com/OperaLatinaAdnotata/OLA",
+		"question mark",
+		"words and their order are unchanged",
+	} {
+		assert.Contains(t, imprint, want)
+	}
+	assert.NotContains(t, imprint, "ano teleia", "the Latin spacing rule is stated in its own terms")
+
+	assert.Equal(t, []string{
+		"urn:cts:latinLit:phi0448.phi001.perseus-lat2",
+		"https://doi.org/10.5281/zenodo.15183688",
+	}, document.Metadata.Sources)
+	assert.Equal(t, []string{"la"}, document.Metadata.Languages)
+}
+
+// TestPerseusCTSURN proves the CTS URN is derived from the pinned file name's
+// work and edition token, not from splitting on a separator.
+func TestPerseusCTSURN(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, want string
+	}{
+		{"tlg0032.tlg006.perseus-grc2_oga020_src.conllu", "urn:cts:greekLit:tlg0032.tlg006.perseus-grc2"},
+		{"tlg0059.tlg003.perseus-grc2_oga020_src.conllu", "urn:cts:greekLit:tlg0059.tlg003.perseus-grc2"},
+		{"conllu/sentence-seg.ola.phi0448.phi001.perseus-lat2.tok01_sentence-seg01.predicted.conllu", "urn:cts:latinLit:phi0448.phi001.perseus-lat2"},
+		{"xen-anab.conllu", ""},
+		{"tlg0032.tlg006.perseus-grc2x.conllu", ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := perseusCTSURN(test.name)
+			assert.Equal(t, test.want != "", ok)
+			assert.Equal(t, test.want, got)
+		})
+	}
+}
+
+// TestGeneratedEPUBRefusesAMissingCredit proves a source file name without a
+// Perseus CTS edition and an incomplete credit are refused before any bytes are
+// made.
+func TestGeneratedEPUBRefusesAMissingCredit(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		mutate func(*Input)
+		want   string
+	}{
+		{"credit", func(in *Input) { in.Credit = classical.TextCredit{} }, "source layer credit is required"},
+		{"edition", func(in *Input) { in.EditionLabel = "" }, "Edition label is required"},
+		{"source file", func(in *Input) { in.SourceFileName = "" }, "source file name is required"},
+		{"cts", func(in *Input) { in.SourceFileName = "xen-anab.conllu" }, "names no Perseus CTS edition"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			input := greekInput(t)
+			test.mutate(&input)
+			_, err := Generate(input)
+			require.ErrorContains(t, err, test.want)
+		})
+	}
 }
 
 // TestGeneratedEPUBIsDeterministic proves two runs give identical bytes. The
@@ -550,8 +713,8 @@ func TestGoldenFixture(t *testing.T) {
 	require.Equal(t, want, got, "the generated bytes changed; update the fixture and goldens, and bump the version off the shared branch")
 
 	assert.Equal(t, "classical-epub/1", GeneratorVersion, "golden values belong to the generator version")
-	assert.Equal(t, "sha256:44d1de3c7d4a9359b1f6e7bbeadb7886f81904af61568bc74434034e369fb021", domain.EPUBContentDigest(got))
-	assert.Equal(t, "aac7a6eb16b0fdbb0b4e6e3c46743100", download.PartialMD5Of(got))
+	assert.Equal(t, "sha256:93b7a7058cbf8499f5046ee5a818a10d060c11df690a3e7021c98b59d85ecce4", domain.EPUBContentDigest(got))
+	assert.Equal(t, "f3c89590878ddbb9152beb56c3007145", download.PartialMD5Of(got))
 }
 
 // greekInput builds the golden cut from the Anabasis fixture, whose sentences
@@ -579,8 +742,8 @@ func ogaInput(t *testing.T, data []byte, key, title, start, end string, constitu
 	sum := sha256.Sum256(data)
 	definition := domain.ReadingUnitDefinition{
 		Key: key, Language: classical.Language, WorkTitle: title, WorkAuthor: "Xenophon",
-		EditionLabel: "Marchant 1904", CitationStart: start, CitationEnd: end,
-		SourceFileName: key + ".conllu", SourceFileSize: int64(len(data)),
+		OriginalTitle: "Ἀνάβασις", EditionLabel: "Marchant 1904", CitationStart: start, CitationEnd: end,
+		SourceFileName: "tlg0032.tlg006.perseus-grc2_oga020_src.conllu", SourceFileSize: int64(len(data)),
 		SourceFileSHA256: hex.EncodeToString(sum[:]), InterpretationVersion: "oga/1",
 	}
 	parsed, err := ancientgreek.ParseOgaSource(data)
@@ -590,9 +753,10 @@ func ogaInput(t *testing.T, data []byte, key, title, start, end string, constitu
 	return Input{
 		Unit: unit, Key: definition.Key, Language: definition.Language,
 		WorkTitle: definition.WorkTitle, WorkAuthor: definition.WorkAuthor,
-		OriginalTitle:    "Ἀνάβασις",
+		OriginalTitle: definition.OriginalTitle, EditionLabel: definition.EditionLabel,
+		SourceFileName:   definition.SourceFileName,
 		SourceFileSHA256: definition.SourceFileSHA256, InterpretationVersion: definition.InterpretationVersion,
-		ConstituentBooks: constituentBooks,
+		Credit: greekCredit(), ConstituentBooks: constituentBooks,
 	}
 }
 
@@ -632,8 +796,10 @@ func oneLevelInput(t *testing.T) Input {
 	return Input{
 		Unit: unit, Key: "plato-crito", Language: classical.LanguageLatin,
 		WorkTitle: "Crito", WorkAuthor: "Plato",
+		EditionLabel:     "Holmes 1914",
+		SourceFileName:   "conllu/sentence-seg.ola.phi0448.phi001.perseus-lat2.tok01_sentence-seg01.predicted.conllu",
 		SourceFileSHA256: strings.Repeat("a", 64), InterpretationVersion: "ola/1",
-		ConstituentBooks: 1,
+		Credit: latinCredit(), ConstituentBooks: 1,
 	}
 }
 
@@ -651,8 +817,8 @@ func fusedSentenceInput(t *testing.T) Input {
 	sum := sha256.Sum256(data)
 	definition := domain.ReadingUnitDefinition{
 		Key: "xen-fused", Language: classical.Language, WorkTitle: "Anabasis", WorkAuthor: "Xenophon",
-		EditionLabel: "Marchant 1904", CitationStart: "1.10.19", CitationEnd: "2.1.1",
-		SourceFileName: "xen-fused.conllu", SourceFileSize: int64(len(data)),
+		OriginalTitle: "Ἀνάβασις", EditionLabel: "Marchant 1904", CitationStart: "1.10.19", CitationEnd: "2.1.1",
+		SourceFileName: "tlg0032.tlg006.perseus-grc2_oga020_src.conllu", SourceFileSize: int64(len(data)),
 		SourceFileSHA256: hex.EncodeToString(sum[:]), InterpretationVersion: "oga/1",
 	}
 	parsed, err := ancientgreek.ParseOgaSource(data)
@@ -662,8 +828,10 @@ func fusedSentenceInput(t *testing.T) Input {
 	return Input{
 		Unit: unit, Key: definition.Key, Language: definition.Language,
 		WorkTitle: definition.WorkTitle, WorkAuthor: definition.WorkAuthor,
+		OriginalTitle: definition.OriginalTitle, EditionLabel: definition.EditionLabel,
+		SourceFileName:   definition.SourceFileName,
 		SourceFileSHA256: definition.SourceFileSHA256, InterpretationVersion: definition.InterpretationVersion,
-		ConstituentBooks: 2,
+		Credit: greekCredit(), ConstituentBooks: 2,
 	}
 }
 
@@ -689,8 +857,30 @@ func latinInput(t *testing.T) Input {
 	return Input{
 		Unit: unit, Key: "caes-gal", Language: classical.LanguageLatin,
 		WorkTitle: "The Gallic War", WorkAuthor: "Caesar",
+		OriginalTitle: "De Bello Gallico", EditionLabel: "Holmes 1914",
+		SourceFileName:   "conllu/sentence-seg.ola.phi0448.phi001.perseus-lat2.tok01_sentence-seg01.predicted.conllu",
 		SourceFileSHA256: strings.Repeat("a", 64), InterpretationVersion: "ola/1",
-		ConstituentBooks: 1,
+		Credit: latinCredit(), ConstituentBooks: 1,
+	}
+}
+
+// greekCredit is the OGA text layer's imprint credit.
+func greekCredit() classical.TextCredit {
+	return classical.TextCredit{
+		ReleaseName: "Opera Graeca Adnotata", Abbreviation: "OGA", Release: "v0.2.0",
+		DOI: "10.5281/zenodo.15199546", RepositoryURL: "https://github.com/mgbilby/oga_src",
+		Licence:    "CC BY-SA 4.0",
+		LicenceURL: "https://creativecommons.org/licenses/by-sa/4.0/",
+	}
+}
+
+// latinCredit is the OLA text layer's imprint credit.
+func latinCredit() classical.TextCredit {
+	return classical.TextCredit{
+		ReleaseName: "Opera Latina Adnotata", Abbreviation: "OLA", Release: "v0.2.0",
+		DOI: "10.5281/zenodo.15183688", RepositoryURL: "https://github.com/OperaLatinaAdnotata/OLA",
+		Licence:    "CC BY-SA 4.0",
+		LicenceURL: "https://creativecommons.org/licenses/by-sa/4.0/",
 	}
 }
 
@@ -746,6 +936,8 @@ type packageOPF struct {
 		Creators   []string `xml:"http://purl.org/dc/elements/1.1/ creator"`
 		Languages  []string `xml:"http://purl.org/dc/elements/1.1/ language"`
 		Publishers []string `xml:"http://purl.org/dc/elements/1.1/ publisher"`
+		Rights     []string `xml:"http://purl.org/dc/elements/1.1/ rights"`
+		Sources    []string `xml:"http://purl.org/dc/elements/1.1/ source"`
 		Metas      []struct {
 			Property string `xml:"property,attr"`
 			Value    string `xml:",chardata"`
@@ -790,6 +982,18 @@ func hasNCX(document packageOPF) bool {
 		}
 	}
 	return false
+}
+
+// bodyEntries resolves the spine's itemrefs to the body files, in spine order.
+func bodyEntries(t *testing.T, container map[string][]byte, document packageOPF) []string {
+	t.Helper()
+	var entries []string
+	for _, entry := range spineEntries(t, container, document) {
+		if strings.HasPrefix(entry, "OEBPS/text/book-") {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
 }
 
 // spineEntries resolves the spine's itemrefs to container entries.
