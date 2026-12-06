@@ -25,5 +25,5 @@ test('the Study session reveals and grades a card without JavaScript', async ({ 
 
   await gotIt.click();
   await expect(progress).toHaveAttribute('aria-valuenow', '1');
-  await expect(page.locator('#study-gloss')).toHaveCount(0);
+  await expect(page.locator('#study-gloss')).toBeHidden();
 });

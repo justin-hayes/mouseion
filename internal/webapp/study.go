@@ -126,7 +126,9 @@ type studyPageView struct {
 }
 
 // cardFace is what a graded card and a Fluency card present alike: the
-// sentence with the target word marked, and the answer revealed by Show answer.
+// sentence with the target word marked, and the answer. ShowAnswer says whether
+// the answer starts revealed; a card that reveals in place carries it hidden
+// until then.
 type cardFace struct {
 	// Before, Target and After are the sentence split around the marked word.
 	Before, Target, After string
@@ -145,7 +147,8 @@ type cardFace struct {
 	// empty for an Idiom.
 	PartOfSpeech string
 	// EncounterLine is the answer-side "Met N× in your reading · last <age>"
-	// line, empty when the word was never met or the card is an Idiom.
+	// line, hidden until the answer is revealed, and empty when the word was
+	// never met or the card is an Idiom.
 	EncounterLine string
 	// FromTitle and FromLanguage name the Book the card's sentence comes from,
 	// shown answer-side beside the encounter line. They are empty when the
@@ -541,15 +544,13 @@ func (h *Handler) loadStudyCard(r *http.Request, owner string, card domain.Study
 	view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
 	h.loadCardEncounters(ctx, owner, view.Language, card.Progress, &view.Card.cardFace)
 	// A Review context's sentence comes from its own Book; every other card's
-	// comes from the material's source occurrence. The line shows only on the
-	// answer side, so the question page pays no read for it.
-	if view.Card.ShowAnswer {
-		bookID := card.Material.BookID
-		if card.Context != nil {
-			bookID = card.Context.BookID
-		}
-		h.loadCardSource(ctx, owner, view.Language, bookID, &view.Card.cardFace)
+	// comes from the material's source occurrence. The line is hidden until the
+	// answer is revealed, but it is rendered with every card.
+	bookID := card.Material.BookID
+	if card.Context != nil {
+		bookID = card.Context.BookID
 	}
+	h.loadCardSource(ctx, owner, view.Language, bookID, &view.Card.cardFace)
 	attachSourceEvidence(ctx, h.services.Dictionary, view.Language, card, view.Card)
 	if view.Card.Introduction {
 		if err := h.loadNewWordReason(ctx, owner, view.Language, card.Progress, view.Card); err != nil {
@@ -560,7 +561,8 @@ func (h *Handler) loadStudyCard(r *http.Request, owner string, card domain.Study
 }
 
 // loadCardSource names the Book a card's sentence comes from, so the answer can
-// say "From Title" in the Book's language. A card with no source Book, one that
+// say "From Title" in the Book's language. The line is hidden until the answer
+// is revealed, so it is read with every card. A card with no source Book, one that
 // has left the library, or a failed read also leaves the line off: the title is
 // display only and never blocks the card.
 func (h *Handler) loadCardSource(ctx context.Context, owner, language, bookID string, face *cardFace) {
@@ -658,8 +660,9 @@ func (h *Handler) loadFluencyView(r *http.Request, owner string, view *studyPage
 		return nil
 	}
 	view.Fluency = newFluencyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
-	h.loadCardEncounters(r.Context(), owner, view.Language, card.Progress, &view.Fluency.cardFace)
+	// Fluency keeps its answer-side reads until its own in-place reveal (#3430).
 	if view.Fluency.ShowAnswer {
+		h.loadCardEncounters(r.Context(), owner, view.Language, card.Progress, &view.Fluency.cardFace)
 		h.loadCardSource(r.Context(), owner, view.Language, card.Context.BookID, &view.Fluency.cardFace)
 	}
 	return h.markMultiwordCard(r.Context(), owner, card.Progress, card.Context.CorpusID, card.Context.SentenceOrdinal, card.Context.TokenOrdinal, &view.Fluency.cardFace)

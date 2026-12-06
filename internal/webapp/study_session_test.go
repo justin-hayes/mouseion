@@ -96,6 +96,35 @@ func studySessionCardView() studyPageView {
 	}
 }
 
+func TestStudyQuestionPageRendersTheAnswerSideHidden(t *testing.T) {
+	t.Parallel()
+	view := studySessionCardView()
+	view.Card.ShowAnswer = false
+	view.Card.EncounterLine = "Met 3× in your reading · last 2 days ago"
+	view.Card.FromTitle = "Study reading"
+	view.Card.FromLanguage = "de"
+	page := renderStudyPage(t, view)
+
+	require.Contains(t, page, `<div class="study-card__back" data-study-answer hidden>`, "the card's back is rendered hidden")
+	require.Contains(t, page, `<div class="study-session__actions" data-study-answer hidden>`, "the answer-side actions are rendered hidden")
+	require.Contains(t, page, `data-study-encounters>Met 3× in your reading · last 2 days ago`, "the encounter line is rendered hidden")
+	require.Contains(t, page, `data-study-context-source>From <em lang="de">Study reading</em>`, "the source Book line is rendered hidden")
+	require.Contains(t, page, `data-study-reveal-form`)
+	require.Contains(t, page, `name="answer" value="1"`)
+	require.Contains(t, page, "Show answer")
+}
+
+func TestStudyAnswerPageRevealsTheSameAnswerSideWithoutTheRevealForm(t *testing.T) {
+	t.Parallel()
+	page := renderStudyPage(t, studySessionCardView())
+
+	require.Contains(t, page, `<div class="study-card__back" data-study-answer>`)
+	require.Contains(t, page, `<div class="study-session__actions" data-study-answer>`)
+	require.NotContains(t, page, "data-study-answer hidden")
+	require.NotContains(t, page, "data-study-reveal-form")
+	require.NotContains(t, page, "Show answer")
+}
+
 func TestStudyCardShowsASourceLineOnlyWhenTheBookIsKnown(t *testing.T) {
 	t.Parallel()
 	t.Run("a card without a source Book shows no From line", func(t *testing.T) {
@@ -301,7 +330,8 @@ func TestStudySessionShowsTheRemainingReviewsOnAReview(t *testing.T) {
 	assert.Contains(t, page, `<span id="study-remaining">7 reviews left today.</span>`)
 	assert.Contains(t, page, `data-study-key="Space"`)
 	assert.Contains(t, page, "Show answer")
-	assert.NotContains(t, page, `data-study-key="1"`, "the grades wait for Show answer")
+	assert.Contains(t, page, `<div class="study-session__actions" data-study-answer hidden>`)
+	assert.Contains(t, page, `data-study-key="1"`, "the grades are rendered hidden until Show answer")
 }
 
 func TestStudySessionSummaryCountsTheBatchsFirstAnswers(t *testing.T) {

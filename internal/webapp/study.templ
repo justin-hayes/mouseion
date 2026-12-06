@@ -156,7 +156,7 @@ templ studySourceNotices(notices []string) {
 
 templ StudyCard(csrf string, view studyPageView) {
 	<section class="study-card" aria-labelledby="study-card-heading">
-		@cardFaceView(view.Language, "study", view.Card.cardFace) {
+		@cardFaceView(view.Language, "study", view.Card.cardFace, true) {
 			<h2 id="study-card-heading" class={ studyCardKindClass(view.Card.Introduction) }>
 				if view.Card.Introduction {
 					New word
@@ -183,32 +183,31 @@ templ StudyCard(csrf string, view studyPageView) {
 				</p>
 			}
 		}
-		if view.Card.ShowAnswer {
-			<div class="study-session__actions">
-				<div class="study-grades" role="group" aria-label="How did it go?">
-					@studyGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
-					@studyGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
-					if view.Card.AlreadyKnown {
-						@studyAlreadyKnownForm(csrf, view)
-					}
-				</div>
-				if view.Card.DiscardLabel != "" || !view.Card.NoReport {
-					<div class="study-session__more">
-						if view.Card.DiscardLabel != "" {
-							@studyDiscardForm(csrf, view)
-						}
-						if view.Card.DiscardLabel != "" && !view.Card.NoReport {
-							<span class="study-session__separator" aria-hidden="true">·</span>
-						}
-						if !view.Card.NoReport {
-							@studyReportForm(csrf, view)
-						}
-					</div>
+		<div class="study-session__actions" data-study-answer hidden?={ !view.Card.ShowAnswer }>
+			<div class="study-grades" role="group" aria-label="How did it go?">
+				@studyGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
+				@studyGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
+				if view.Card.AlreadyKnown {
+					@studyAlreadyKnownForm(csrf, view)
 				}
 			</div>
-		} else {
+			if view.Card.DiscardLabel != "" || !view.Card.NoReport {
+				<div class="study-session__more">
+					if view.Card.DiscardLabel != "" {
+						@studyDiscardForm(csrf, view)
+					}
+					if view.Card.DiscardLabel != "" && !view.Card.NoReport {
+						<span class="study-session__separator" aria-hidden="true">·</span>
+					}
+					if !view.Card.NoReport {
+						@studyReportForm(csrf, view)
+					}
+				</div>
+			}
+		</div>
+		if !view.Card.ShowAnswer {
 			<div class="study-session__actions study-session__actions--reveal">
-				<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>
+				<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) } data-study-reveal-form>
 					<input type="hidden" name="answer" value="1"/>
 					@studyRunFields(view)
 					@studyRevealButton()
@@ -239,7 +238,7 @@ templ studyRevealButton() {
 // other Study action has followed; moving on ends the offer.
 templ StudyReportedCard(csrf string, view studyPageView) {
 	<section class="study-card study-card--reported" aria-labelledby="study-reported-heading">
-		@cardFaceView(view.Language, "study", view.Reported.cardFace) {
+		@cardFaceView(view.Language, "study", view.Reported.cardFace, true) {
 			<h2 id="study-reported-heading" class="study-card__kind study-card__kind--reported">Reported</h2>
 			<p id="study-reported" class="study-status study-card__note">
 				if view.Reported.ReviewContext {
@@ -270,7 +269,7 @@ templ StudyReportedCard(csrf string, view studyPageView) {
 
 templ FluencyCard(csrf string, view studyPageView) {
 	<section class="study-card study-card--fluency" aria-labelledby="fluency-card-heading">
-		@cardFaceView(view.Language, "fluency", view.Fluency.cardFace) {
+		@cardFaceView(view.Language, "fluency", view.Fluency.cardFace, view.Fluency.ShowAnswer) {
 			<h2 id="fluency-card-heading" class="study-card__kind study-card__kind--fluency">Fluency</h2>
 		}
 		if view.Fluency.ShowAnswer {
@@ -316,17 +315,18 @@ templ cardSentenceView(face cardFace) {
 }
 
 // cardFaceView is the card itself: the sentence with the target word marked
-// and, once revealed, the answer. Graded, reported and Fluency cards share it;
-// its children are the card's kind and notes above the sentence, and prefix
-// keeps the ids of the cards apart.
-templ cardFaceView(language, prefix string, face cardFace) {
+// and the answer. renderAnswer gives the answer side to a card that reveals in
+// place; it starts hidden unless face.ShowAnswer is set. Graded, reported and
+// Fluency cards share it; its children are the card's kind and notes above the
+// sentence, and prefix keeps the ids of the cards apart.
+templ cardFaceView(language, prefix string, face cardFace, renderAnswer bool) {
 	<div class="study-card__face">
 		<div class="study-card__front">
 			{ children... }
 			<p class="study-card__sentence" lang={ language }>@cardSentenceView(face)</p>
 		</div>
-		if face.ShowAnswer {
-			<div class="study-card__back">
+		if renderAnswer {
+			<div class="study-card__back" data-study-answer hidden?={ !face.ShowAnswer }>
 				if face.Idiom {
 					<dl class="study-card__answer study-card__answer--idiom">
 						<div class="study-card__answer-word">
