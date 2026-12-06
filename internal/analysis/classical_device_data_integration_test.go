@@ -45,7 +45,7 @@ func newClassicalDeviceFixture(t *testing.T) *classicalDeviceFixture {
 	publishSeed(t, ctx, store, seed)
 
 	f := &classicalDeviceFixture{ctx: ctx, pool: pool, store: store, seed: seed}
-	worker := newClassicalGenerationWorker(store, ClassicalPreparationConfig{}, libraryfile.NewDir(t.TempDir()))
+	worker := newClassicalGenerationWorker(store, generationConfig(), libraryfile.NewDir(t.TempDir()))
 	require.NoError(t, worker.Work(ctx, &river.Job[ClassicalGenerationArgs]{Args: ClassicalGenerationArgs{
 		OwnerID: seed.ownerID, BookID: seed.bookID, RunID: seed.unit.UnitID,
 	}}))
@@ -183,16 +183,16 @@ func TestClassicalHighlightsResolveAcrossTheWholeUnit(t *testing.T) {
 	f := newClassicalDeviceFixture(t)
 	unique, ordinal := f.uniqueSentence(t)
 	repeated := f.repeatedWord(t)
-	// The generator writes "Chapter 1" as a real heading between sentences; it is
-	// not the published analysis text.
-	heading := "Chapter 1"
-	require.NotContains(t, f.seed.unit.FullText, heading)
+	// The generator's real imprint opens with this line; it is not the published
+	// analysis text.
+	imprint := "This ebook was produced by Mouseion."
+	require.NotContains(t, f.seed.unit.FullText, imprint)
 
 	f.storeHighlights(t, map[string]domain.Highlight{
 		"current":    {Digest: f.currentDigest, Text: unique},
 		"superseded": {Digest: f.supersededDigest, Text: unique},
 		"repeated":   {Digest: f.currentDigest, Text: repeated},
-		"heading":    {Digest: f.currentDigest, Text: heading},
+		"imprint":    {Digest: f.currentDigest, Text: imprint},
 	})
 
 	require.NoError(t, f.store.ResolveBookHighlights(f.ctx, f.seed.ownerID, f.seed.bookID))
@@ -204,7 +204,7 @@ func TestClassicalHighlightsResolveAcrossTheWholeUnit(t *testing.T) {
 		assert.Equal(t, []int64{ordinal}, resolution.Sentences)
 	}
 	assert.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightAmbiguous}, f.resolution(t, "repeated"))
-	assert.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightNotFound}, f.resolution(t, "heading"))
+	assert.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightNotFound}, f.resolution(t, "imprint"))
 }
 
 func TestAClassicalHighlightFromAnOlderRevisionResolvesAcrossTheWholeUnit(t *testing.T) {
