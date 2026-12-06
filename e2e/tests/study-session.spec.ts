@@ -1,5 +1,6 @@
 import { expect, Locator, Page, signIn, test } from '../support/test';
 import { renderedTextContrast } from '../support/contrast';
+import { revealInPlace } from '../support/study';
 
 // The fixture offers one batch of three new words, so the journey runs once
 // per project: the card flow in its focus layout, the batch progress, the
@@ -50,23 +51,21 @@ test('the Study session grades a batch with keyboard shortcuts and ends with its
   await expect(page.locator('#study-gloss')).toBeHidden();
   await expect(page.getByRole('button', { name: /^Again/ })).not.toBeVisible();
 
+  // A grade key on the question side does nothing: 1 must not answer a card
+  // the learner has not checked.
+  await page.evaluate(() => document.documentElement.setAttribute('data-grade-marker', 'kept'));
+  await page.keyboard.press('1');
+  await expect(page.locator('html')).toHaveAttribute('data-grade-marker', 'kept');
+  await expect(page.locator('#study-gloss')).toBeHidden();
+  await expect(progress).toHaveAttribute('aria-valuenow', '0');
+
   // Show answer reveals the answer in place, with no document request, keeps
   // the page's identity, moves focus to the answer and replaces the history
   // entry with the answer page's address.
   await expect(page.getByRole('button', { name: /Show answer/ })).toHaveAttribute('aria-keyshortcuts', 'Space');
-  await page.evaluate(() => document.documentElement.setAttribute('data-reveal-marker', 'kept'));
-  let documentRequests = 0;
-  page.on('request', request => {
-    if (request.isNavigationRequest()) documentRequests++;
-  });
-  const historyLength = await page.evaluate(() => history.length);
-  await page.getByRole('button', { name: /Show answer/ }).click();
+  await revealInPlace(page, () => page.getByRole('button', { name: /Show answer/ }).click());
   await expect(page.locator('#study-gloss')).toBeVisible();
-  expect(documentRequests).toBe(0);
-  await expect(page.locator('html')).toHaveAttribute('data-reveal-marker', 'kept');
-  await expect(page.locator('.study-card__back')).toBeFocused();
   await expect(page).toHaveURL(url => url.pathname === '/de/study' && url.searchParams.get('answer') === '1' && !url.searchParams.has('run'));
-  expect(await page.evaluate(() => history.length)).toBe(historyLength);
 
   // Space does nothing more once the answer is shown.
   await page.keyboard.press('Space');

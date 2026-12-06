@@ -290,6 +290,18 @@ test('formAddress keeps a form without fields at its action', () => {
   assert.equal(formAddress(fakeRevealForm()), '/de/study');
 });
 
+test('formAddress keeps every repeated field in order', () => {
+  const form = fakeRevealForm({
+    fields: [
+      { name: 'answer', value: '1' },
+      { name: 'run', value: '1' },
+      { name: 'skip', value: 'fr' },
+      { name: 'skip', value: 'it' },
+    ],
+  });
+  assert.equal(formAddress(form), '/de/study?answer=1&run=1&skip=fr&skip=it');
+});
+
 test('a shortcut Space does nothing once the reveal removes the Show answer actions', () => {
   const reveal = fakeButton('Space');
   const buttons = [reveal];
