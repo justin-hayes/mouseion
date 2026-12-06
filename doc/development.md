@@ -170,6 +170,8 @@ build tag is not analysed.
   are isolated and packages run in parallel. Without Docker, set
   `MOUSEION_TEST_DATABASE_URL` to a PostgreSQL role with `CREATEDB`. Remove the
   reusable container and its data volume with `docker rm -fv mouseion-test-postgres`.
+  A reused container keeps the settings it was created with, so recreate it the
+  same way after its configuration changes (for example, its 1 GB `/dev/shm`).
   `make test-integration-shared` runs the shared-database runner. CI's
   "Integration tests" job runs the suite under the race detector with
   `make test-integration RACE=1 GO_COVERAGE=1`, the same switch a developer
