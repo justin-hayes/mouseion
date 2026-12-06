@@ -214,9 +214,9 @@ func TestClassicalLatinAdmissionKeepsTokensOutOfVocabulary(t *testing.T) {
 }
 
 // TestLatinBookPreparedBeforeNativeTagsIsOfferedTheNewAnalysis proves an OLA
-// Book prepared under ola-agdt-syntax/1 is offered ola-agdt-syntax/2, the
-// interpretation version that adds the Native tag, through the ordinary
-// Classical Analysis update path.
+// Book prepared under ola-agdt-syntax/1 is offered the current interpretation
+// version, which adds the Native tag and corrects the spacing, through the
+// ordinary Classical Analysis update path.
 func TestLatinBookPreparedBeforeNativeTagsIsOfferedTheNewAnalysis(t *testing.T) {
 	t.Parallel()
 	fixture := newLatinAdmissionHarness(t, "ola-agdt-syntax/1")

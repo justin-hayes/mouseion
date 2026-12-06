@@ -372,13 +372,179 @@ func TestImportRejectsUnrecoverableHeaders(t *testing.T) {
 	}
 }
 
-func TestNoSpaceBefore(t *testing.T) {
-	for _, surface := range []string{",", ".", ";", "\u00b7", "\u037e", "\u0387"} {
-		assert.True(t, noSpaceBefore(surface), "%q", surface)
+func TestGreekSpaceBetween(t *testing.T) {
+	preceding := sourceToken{surface: "λέγει"}
+	t.Run("no space before a closing mark or Greek punctuation", func(t *testing.T) {
+		for _, surface := range []string{",", ".", ";", "\u00b7", "\u037e", "\u0387", ")", "]", "’", "”"} {
+			require.False(t, greekDialect.spaceBetween(preceding, sourceToken{surface: surface}, unitSpacing{}), "no space before %q", surface)
+		}
+	})
+	t.Run("space before a word or opening mark", func(t *testing.T) {
+		for _, surface := range []string{"λέγει", "(", "[", "‘", "“"} {
+			require.True(t, greekDialect.spaceBetween(preceding, sourceToken{surface: surface}, unitSpacing{}), "space before %q", surface)
+		}
+	})
+	t.Run("no space after an opening mark", func(t *testing.T) {
+		for _, opening := range []string{"(", "[", "‘", "“"} {
+			require.False(t, greekDialect.spaceBetween(sourceToken{surface: opening}, sourceToken{surface: "λέγει"}, unitSpacing{}), "no space after %q", opening)
+		}
+	})
+	t.Run("space after a closing mark", func(t *testing.T) {
+		for _, closing := range []string{")", "]", "’", "”"} {
+			require.True(t, greekDialect.spaceBetween(sourceToken{surface: closing}, sourceToken{surface: "λέγει"}, unitSpacing{}), "space after %q", closing)
+		}
+	})
+	t.Run("no space after a crasis letter", func(t *testing.T) {
+		for _, crasis := range []string{"τ", "κ"} {
+			require.False(t, greekDialect.spaceBetween(sourceToken{surface: crasis}, sourceToken{surface: "ἆλλα"}, unitSpacing{}), "no space after crasis %q", crasis)
+		}
+	})
+}
+
+func TestImportJoinsGreekCrasisToTheFollowingWord(t *testing.T) {
+	data := []byte(strings.Join([]string{
+		"# source = Xenophon, Xen. Anab._1.1.1",
+		"# text = x",
+		"# sent_id = crasis-1",
+		"1\tτ\tὁ\tl\tl-p---na-\t_\t0\tOBJ\t_\tt_1|0|ref=Xen. Anab._1.1.1",
+		"2\tἆλλα\tἄλλος\ta\ta-p---na-\tCase=a|Degree=c|Gender=n|Number=p\t0\tOBJ\t_\tt_2|0|ref=Xen. Anab._1.1.1",
+		"3\tκ\tκαί\td\td--------\t_\t0\tAuxY\t_\tt_3|0|ref=Xen. Anab._1.1.1",
+		"4\tἂν\tἄν\tc\tc--------\t_\t0\tAuxC\t_\tt_4|0|ref=Xen. Anab._1.1.1",
+		"",
+		"# source = Xenophon, Xen. Anab._1.1.2",
+		"# text = x",
+		"# sent_id = crasis-2",
+		"1\tλόγος\tλόγος\tn\tn-s---mn-\tCase=n|Gender=m|Number=s\t0\tPRED\t_\tt_5|0|ref=Xen. Anab._1.1.2",
+		"2\tτ\tὁ\tl\tl-s---na-\t_\t0\tOBJ\t_\tt_6|0|ref=Xen. Anab._1.1.2",
+		"",
+		"# source = Xenophon, Xen. Anab._1.1.3",
+		"# text = x",
+		"# sent_id = crasis-3",
+		"1\tλόγος\tλόγος\tn\tn-s---mn-\tCase=n|Gender=m|Number=s\t0\tPRED\t_\tt_7|0|ref=Xen. Anab._1.1.3",
+		"2\tτ\tὁ\tl\tl-s---na-\t_\t0\tOBJ\t_\tt_8|0|ref=Xen. Anab._1.1.3",
+		"3\t,\t,\tu\tu--------\t_\t0\tAuxG\t_\tt_9|0|ref=Xen. Anab._1.1.3",
+		"",
+	}, "\n"))
+	unit, err := cutFixture(data, definitionForBytes(data))
+	require.NoError(t, err)
+
+	// The two crasis prefixes join their following word; a sentence-final τ has
+	// nothing to join, so the newline stays a boundary, and the punctuation
+	// keeps its ordinary spacing.
+	t.Run("the crasis prefixes join the following word", func(t *testing.T) {
+		require.Equal(t, "τἆλλα κἂν\nλόγος τ\nλόγος τ,", unit.FullText)
+	})
+	t.Run("the unit keeps its sentences and tokens", func(t *testing.T) {
+		require.Equal(t, 3, unit.Report.Sentences)
+		require.Equal(t, 9, unit.Report.Tokens)
+	})
+	t.Run("a crasis span ends where the following token begins", func(t *testing.T) {
+		require.Len(t, unit.Result.Sentences, 3)
+		first := unit.Result.Sentences[0]
+		require.Len(t, first.Tokens, 4)
+		require.Equal(t, first.Tokens[0].Location.EndOffset, first.Tokens[1].Location.StartOffset, "the τ span ends where the next token begins")
+		require.Equal(t, first.Tokens[2].Location.EndOffset, first.Tokens[3].Location.StartOffset, "the κ span ends where the next token begins")
+	})
+	t.Run("every token keeps its surface, lemma and span", func(t *testing.T) {
+		assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+			[]string{"τ", "ἆλλα", "κ", "ἂν", "λόγος", "τ", "λόγος", "τ", ","},
+			[]string{"ὁ", "ἄλλος", "καί", "ἄν", "λόγος", "ὁ", "λόγος", "ὁ", ","})
+	})
+}
+
+// assertTokenSurfacesLemmasAndSpans checks the printed tokens kept their
+// ordinals, surfaces and source lemmas, and that each stored span covers
+// exactly its surface in the rebuilt full text. wantSurfaces and wantLemmas are
+// in token-ordinal order across the sentences.
+func assertTokenSurfacesLemmasAndSpans(t *testing.T, fullText string, sentences []analyzer.Sentence, wantSurfaces, wantLemmas []string) {
+	t.Helper()
+	text := []rune(fullText)
+	ordinal := 0
+	for sentenceIndex, sentence := range sentences {
+		for tokenIndex, token := range sentence.Tokens {
+			require.Less(t, ordinal, len(wantSurfaces), "sentence %d has more tokens than expected", sentenceIndex)
+			require.Equal(t, wantSurfaces[ordinal], token.Surface, "sentence %d, token ordinal %d", sentenceIndex, tokenIndex)
+			require.Equal(t, wantLemmas[ordinal], token.RawLemma, "sentence %d, token ordinal %d", sentenceIndex, tokenIndex)
+			start, end := token.Location.StartOffset, token.Location.EndOffset
+			require.LessOrEqual(t, end, uint64(len(text)), "token span leaves the text")
+			require.Equal(t, token.Surface, string(text[start:end]), "the span covers exactly the token surface")
+			ordinal++
+		}
 	}
-	for _, surface := range []string{"λέγει", "("} {
-		assert.False(t, noSpaceBefore(surface), "%q", surface)
+	require.Len(t, wantSurfaces, ordinal, "every printed token kept its ordinal")
+}
+
+func TestImportClosesUpBracketsAndCurlyQuotes(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "oga-src-spacing.conllu"))
+	require.NoError(t, err)
+	definition := definitionForBytes(data)
+	definition.CitationStart, definition.CitationEnd = "1.1.1", "2.1.1"
+	unit, err := cutFixture(data, definition)
+	require.NoError(t, err)
+
+	t.Run("the unit keeps its sentences and tokens", func(t *testing.T) {
+		require.Equal(t, 2, unit.Report.Sentences)
+		require.Equal(t, 14, unit.Report.Tokens)
+	})
+	t.Run("brackets and curly quotes close up against their neighbours", func(t *testing.T) {
+		require.Equal(t, "(ἀλλ’ ἔφη) ‘λόγος’\n[λόγος] “λόγος”", unit.FullText)
+	})
+	t.Run("each sentence keeps its own text", func(t *testing.T) {
+		require.Len(t, unit.Result.Sentences, 2)
+		require.Equal(t, "(ἀλλ’ ἔφη) ‘λόγος’", unit.Result.Sentences[0].Text)
+		require.Equal(t, "[λόγος] “λόγος”", unit.Result.Sentences[1].Text)
+	})
+	t.Run("every token keeps its surface, lemma and span", func(t *testing.T) {
+		assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+			[]string{"(", "ἀλλ", "’", "ἔφη", ")", "‘", "λόγος", "’", "[", "λόγος", "]", "“", "λόγος", "”"},
+			[]string{"(", "ἀλλά", "’", "φημί", ")", "‘", "λόγος", "’", "[", "λόγος", "]", "“", "λόγος", "”"})
+	})
+}
+
+func TestMeasureSpacingNumbersStraightQuotesAcrossTheUnit(t *testing.T) {
+	included := []includedSentence{
+		{sentence: sourceSentence{tokens: []sourceToken{
+			{surface: "minime", pos: "d", ref: "t_1"},
+			{surface: "'", pos: "u", ref: "t_2"},
+			{surface: "-", pos: "-", ref: "t_3"}, // an ellipsis token is not printed
+			{surface: "‘", pos: "u", ref: "t_4"}, // a curly quote is not a straight one
+		}}},
+		{sentence: sourceSentence{tokens: []sourceToken{
+			{surface: "'", pos: "u", ref: "t_5"},
+			{surface: "\"", pos: "u", ref: "t_6"},
+		}}},
 	}
+	spacing := measureSpacing(included)
+	t.Run("only the straight quote characters are counted", func(t *testing.T) {
+		require.Len(t, spacing.quoteTotals, 2)
+		require.Equal(t, 2, spacing.quoteTotals['\''])
+		require.Equal(t, 1, spacing.quoteTotals['"'])
+	})
+	t.Run("ordinals index the sentence's tokens, skipping ellipses and curly quotes", func(t *testing.T) {
+		require.Len(t, spacing.quoteOrdinals, 2)
+		require.Equal(t, []int{0, 1, 0, 0}, spacing.quoteOrdinals[0])
+	})
+	t.Run("the ordinal counts across the whole unit and each character is numbered separately", func(t *testing.T) {
+		require.Len(t, spacing.quoteOrdinals, 2)
+		require.Equal(t, []int{2, 1}, spacing.quoteOrdinals[1])
+	})
+}
+
+func TestMeasureSpacingNumbersQuotesIndependentlyOfTokenReferences(t *testing.T) {
+	// The same reference twice must not collide: numbering is positional, so a
+	// source whose references repeat still pairs each quote by its place in the
+	// unit, not by its reference.
+	included := []includedSentence{
+		{sentence: sourceSentence{sentID: "a", tokens: []sourceToken{
+			{surface: "'", pos: "u", ref: "t_1"},
+		}}},
+		{sentence: sourceSentence{sentID: "b", tokens: []sourceToken{
+			{surface: "'", pos: "u", ref: "t_1"},
+		}}},
+	}
+	spacing := measureSpacing(included)
+	assert.Equal(t, []int{1}, spacing.quoteOrdinals[0])
+	assert.Equal(t, []int{2}, spacing.quoteOrdinals[1])
 }
 
 func TestDecodeLemma(t *testing.T) {

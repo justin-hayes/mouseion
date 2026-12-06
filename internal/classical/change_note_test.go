@@ -27,6 +27,16 @@ func TestChangeNoteOfTheNativeSyntaxVersionNamesSentenceConstructions(t *testing
 	assert.Equal(t, "Adds sentence constructions in Sentence study.", note)
 }
 
+func TestChangeNoteOfTheSpacingVersionsNamesTheSpacingCorrection(t *testing.T) {
+	for _, version := range []string{"oga-agdt-syntax/3", "ola-agdt-syntax/3"} {
+		t.Run(version, func(t *testing.T) {
+			note, ok := ChangeNote(version)
+			require.True(t, ok)
+			require.Equal(t, "Corrects the spacing of the text.", note)
+		})
+	}
+}
+
 func TestChangeNoteOfTheNativeTagVersionsNamesTheTagsetInSentenceStudy(t *testing.T) {
 	cases := map[string]string{
 		"oga-agdt-syntax/2": "Adds the Greek Native tag and its AGDT tagset name in Sentence study.",

@@ -62,7 +62,7 @@ const SourceFormatOLACoNLLU = "ola-conllu"
 // format: native AGDT syntax stored verbatim, with OLA's _CO, _AP and _ExD
 // relation suffixes read at read time (ADR 0122), and each token's rebuilt
 // AGDT postag stored as its Native tag.
-const InterpretationVersionOLA = "ola-agdt-syntax/2"
+const InterpretationVersionOLA = "ola-agdt-syntax/3"
 
 // FetchKindArchiveRange is the layer fetch kind that reads individual members
 // of one pinned archive with HTTP Range requests instead of fetching a whole

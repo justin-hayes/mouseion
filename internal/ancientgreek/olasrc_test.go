@@ -112,6 +112,365 @@ func TestParseOlaSourceCutsALatinUnitWithNativeSyntax(t *testing.T) {
 	assert.Equal(t, []string{"t_6", "t_7", "t_8", "t_9", "t_10", "t_11", "t_12", "t_13", "t_14"}, unit.Sources[1].TokenRefs)
 }
 
+func TestParseOlaSourceClosesUpBracketsAndCurlyQuotes(t *testing.T) {
+	conllu, paula := olaFixture([][]olaToken{{
+		{form: "(", lemma: "(", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: "Gallia", lemma: "Gallia", pos: "n", feats: "Case=n|Gender=f|Number=s", relation: "SBJ", citation: "1.pr.1"},
+		{form: "[", lemma: "[", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: "est", lemma: "sum", pos: "v", feats: "Mood=i|Number=s|Person=3|Tense=p|Voice=a", relation: "PRED", citation: "1.pr.1"},
+		{form: "]", lemma: "]", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: ")", lemma: ")", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: "‘", lemma: "‘", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: "omnis", lemma: "omnis", pos: "a", feats: "Case=n|Gender=f|Number=s", relation: "ATR", citation: "1.pr.1"},
+		{form: "’", lemma: "’", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: "“", lemma: "“", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: "diuisa", lemma: "diuido", pos: "v", feats: "Case=n|Gender=f|Mood=p|Number=s|Tense=r|Voice=p", relation: "PNOM", citation: "1.pr.1"},
+		{form: "”", lemma: "”", pos: "u", feats: "_", relation: "AuxG", citation: "1.pr.1"},
+		{form: ".", lemma: ".", pos: "u", feats: "_", relation: "AuxK", citation: "1.pr.1"},
+	}})
+	parsed, err := ParseOlaSource(conllu, paula)
+	require.NoError(t, err)
+	unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
+	require.NoError(t, err)
+
+	require.Len(t, unit.Result.Sentences, 1)
+	assert.Equal(t, "(Gallia [est]) ‘omnis’ “diuisa”.", unit.FullText)
+	assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+		[]string{"(", "Gallia", "[", "est", "]", ")", "‘", "omnis", "’", "“", "diuisa", "”", "."},
+		[]string{"(", "Gallia", "[", "sum", "]", ")", "‘", "omnis", "’", "“", "diuido", "”", "."})
+}
+
+// TestParseOlaSourceJoinsLatinEnclitics covers the reviewable enclitic lists:
+// que, ue and ve join a preceding word but never punctuation; ne joins only
+// after an and num; cum joins only after the five pronouns. Every case also
+// holds token count, order, surfaces, lemmas and spans unchanged.
+func TestParseOlaSourceJoinsLatinEnclitics(t *testing.T) {
+	word := func(form, lemma, pos, relation string) olaToken {
+		return olaToken{form: form, lemma: lemma, pos: pos, feats: "_", relation: relation, citation: "1.pr.1"}
+	}
+	tests := map[string]struct {
+		tokens []olaToken
+		want   string
+	}{
+		"que joins its host": {
+			tokens: []olaToken{word("minime", "parvus", "d", "ADV"), word("que", "que", "c", "COORD"), word(".", ".", "u", "AuxK")},
+			want:   "minimeque.",
+		},
+		"ue and ve join their hosts": {
+			tokens: []olaToken{
+				word("arma", "arma", "n", "SBJ"), word("ue", "ue", "c", "COORD"),
+				word("et", "et", "c", "COORD"), word("terra", "terra", "n", "SBJ"), word("ve", "ve", "c", "COORD"),
+				word(".", ".", "u", "AuxK"),
+			},
+			want: "armaue et terrave.",
+		},
+		"an enclitic after punctuation stays spaced": {
+			tokens: []olaToken{
+				word("minime", "parvus", "d", "ADV"), word(",", ",", "u", "AuxX"), word("que", "que", "c", "COORD"),
+				word("arma", "arma", "n", "SBJ"), word(".", ".", "u", "AuxK"), word("ve", "ve", "c", "COORD"),
+				word(".", ".", "u", "AuxK"),
+			},
+			want: "minime, que arma. ve.",
+		},
+		"ne joins after an and num": {
+			tokens: []olaToken{
+				word("an", "an", "c", "AuxC"), word("ne", "ne", "c", "AuxY"),
+				word("num", "num", "c", "AuxC"), word("ne", "ne", "c", "AuxY"), word(".", ".", "u", "AuxK"),
+			},
+			want: "anne numne.",
+		},
+		"ne stays spaced elsewhere": {
+			tokens: []olaToken{word("videtis", "video", "v", "PRED"), word("ne", "ne", "c", "AuxY"), word(".", ".", "u", "AuxK")},
+			want:   "videtis ne.",
+		},
+		"cum joins the five pronouns": {
+			tokens: []olaToken{
+				word("me", "ego", "p", "OBJ"), word("cum", "cum", "r", "AuxP"),
+				word("te", "tu", "p", "OBJ"), word("cum", "cum", "r", "AuxP"),
+				word("se", "se", "p", "OBJ"), word("cum", "cum", "r", "AuxP"),
+				word("nobis", "nos", "p", "OBJ"), word("cum", "cum", "r", "AuxP"),
+				word("vobis", "vos", "p", "OBJ"), word("cum", "cum", "r", "AuxP"),
+				word(".", ".", "u", "AuxK"),
+			},
+			want: "mecum tecum secum nobiscum vobiscum.",
+		},
+		"cum stays spaced after other words": {
+			tokens: []olaToken{
+				word("quo", "qui", "p", "ADV"), word("cum", "cum", "r", "AuxP"),
+				word("quibus", "qui", "p", "ADV"), word("cum", "cum", "r", "AuxP"), word(".", ".", "u", "AuxK"),
+			},
+			want: "quo cum quibus cum.",
+		},
+		"the conjunction cum stays spaced": {
+			tokens: []olaToken{
+				word("se", "se", "p", "OBJ"), word("cum", "cum", "c", "AuxC"),
+				word("nobis", "nos", "p", "OBJ"), word("cum", "cum", "c", "AuxP"),
+				word(".", ".", "u", "AuxK"),
+			},
+			want: "se cum nobis cum.",
+		},
+		"matching is case-sensitive": {
+			tokens: []olaToken{
+				word("minime", "parvus", "d", "ADV"), word("Que", "que", "c", "COORD"),
+				word("An", "an", "c", "AuxC"), word("ne", "ne", "c", "AuxY"),
+				word("Num", "num", "c", "AuxC"), word("Ne", "ne", "c", "AuxY"), word(".", ".", "u", "AuxK"),
+			},
+			want: "minime Que An ne Num Ne.",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			conllu, paula := olaFixture([][]olaToken{tt.tokens})
+			parsed, err := ParseOlaSource(conllu, paula)
+			require.NoError(t, err)
+			unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
+			require.NoError(t, err)
+
+			t.Run("the enclitic joins or stays spaced", func(t *testing.T) {
+				require.Equal(t, tt.want, unit.FullText)
+			})
+			t.Run("the unit keeps its sentence and token count", func(t *testing.T) {
+				require.Len(t, unit.Result.Sentences, 1)
+				require.Equal(t, len(tt.tokens), unit.Report.Tokens)
+			})
+			t.Run("every token keeps its surface, lemma and span", func(t *testing.T) {
+				surfaces := make([]string, 0, len(tt.tokens))
+				lemmas := make([]string, 0, len(tt.tokens))
+				for _, token := range tt.tokens {
+					surfaces = append(surfaces, token.form)
+					lemmas = append(lemmas, token.lemma)
+				}
+				assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences, surfaces, lemmas)
+			})
+		})
+	}
+}
+
+func TestLatinEncliticDoesNotJoinAcrossASentenceBoundary(t *testing.T) {
+	conllu, paula := olaFixture([][]olaToken{
+		{
+			{form: "Gallia", lemma: "Gallia", pos: "n", feats: "Case=n|Gender=f|Number=s", relation: "SBJ", citation: "1.pr.1"},
+			{form: "est", lemma: "sum", pos: "v", feats: "Mood=i|Number=s|Person=3|Tense=p|Voice=a", relation: "PRED", citation: "1.pr.1"},
+			{form: ".", lemma: ".", pos: "u", feats: "_", relation: "AuxK", citation: "1.pr.1"},
+		},
+		{
+			{form: "que", lemma: "que", pos: "c", feats: "_", relation: "COORD", citation: "1.1a"},
+			{form: "proximi", lemma: "propior", pos: "a", feats: "Case=n|Degree=s|Gender=m|Number=p", relation: "PNOM", citation: "1.1a"},
+			{form: ".", lemma: ".", pos: "u", feats: "_", relation: "AuxK", citation: "1.1a"},
+		},
+	})
+	parsed, err := ParseOlaSource(conllu, paula)
+	require.NoError(t, err)
+	unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
+	require.NoError(t, err)
+
+	require.Len(t, unit.Result.Sentences, 2)
+	assert.Equal(t, "Gallia est.\nque proximi.", unit.FullText, "a sentence-initial enclitic keeps its boundary space")
+	assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+		[]string{"Gallia", "est", ".", "que", "proximi", "."},
+		[]string{"Gallia", "sum", ".", "que", "propior", "."})
+}
+
+// olaQuote is one straight-quote punctuation token.
+func olaQuote(form, citation string) olaToken {
+	return olaToken{form: form, lemma: form, pos: "u", feats: "_", relation: "AuxG", citation: citation}
+}
+
+func TestParseOlaSourcePairsStraightQuotesWithinASentence(t *testing.T) {
+	conllu, paula := olaFixture([][]olaToken{{
+		olaQuote("'", "1.pr.1"),
+		{form: "Gallia", lemma: "Gallia", pos: "n", feats: "Case=n|Gender=f|Number=s", relation: "SBJ", citation: "1.pr.1"},
+		{form: "est", lemma: "sum", pos: "v", feats: "Mood=i|Number=s|Person=3|Tense=p|Voice=a", relation: "PRED", citation: "1.pr.1"},
+		{form: "omnis", lemma: "omnis", pos: "a", feats: "Case=n|Gender=f|Number=s", relation: "ATR", citation: "1.pr.1"},
+		olaQuote("'", "1.pr.1"),
+		olaQuote("\"", "1.pr.1"),
+		{form: "diuisa", lemma: "diuido", pos: "v", feats: "Case=n|Gender=f|Mood=p|Number=s|Tense=r|Voice=p", relation: "PNOM", citation: "1.pr.1"},
+		olaQuote("\"", "1.pr.1"),
+		{form: ".", lemma: ".", pos: "u", feats: "_", relation: "AuxK", citation: "1.pr.1"},
+	}})
+	parsed, err := ParseOlaSource(conllu, paula)
+	require.NoError(t, err)
+	unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
+	require.NoError(t, err)
+
+	t.Run("the paired quotes close up around the quotation", func(t *testing.T) {
+		require.Equal(t, "'Gallia est omnis' \"diuisa\".", unit.FullText)
+	})
+	t.Run("the unit keeps its sentence and token count", func(t *testing.T) {
+		require.Len(t, unit.Result.Sentences, 1)
+		require.Equal(t, 9, unit.Report.Tokens)
+	})
+	t.Run("every token keeps its surface, lemma and span", func(t *testing.T) {
+		assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+			[]string{"'", "Gallia", "est", "omnis", "'", "\"", "diuisa", "\"", "."},
+			[]string{"'", "Gallia", "sum", "omnis", "'", "\"", "diuido", "\"", "."})
+	})
+}
+
+func TestParseOlaSourcePairsAStraightQuotationAcrossSentences(t *testing.T) {
+	conllu, paula := olaFixture([][]olaToken{
+		{
+			olaQuote("'", "1.pr.1"),
+			{form: "Gallia", lemma: "Gallia", pos: "n", feats: "Case=n|Gender=f|Number=s", relation: "SBJ", citation: "1.pr.1"},
+			{form: "est", lemma: "sum", pos: "v", feats: "Mood=i|Number=s|Person=3|Tense=p|Voice=a", relation: "PRED", citation: "1.pr.1"},
+			{form: "omnis", lemma: "omnis", pos: "a", feats: "Case=n|Gender=f|Number=s", relation: "ATR", citation: "1.pr.1"},
+			{form: "diuisa", lemma: "diuido", pos: "v", feats: "Case=n|Gender=f|Mood=p|Number=s|Tense=r|Voice=p", relation: "PNOM", citation: "1.pr.1"},
+			{form: ".", lemma: ".", pos: "u", feats: "_", relation: "AuxK", citation: "1.pr.1"},
+		},
+		{
+			{form: "Quarum", lemma: "qui", pos: "p", feats: "Case=g|Gender=f|Number=p", relation: "ATR", citation: "1.1a"},
+			{form: "unam", lemma: "unus", pos: "m", feats: "Case=a|Gender=f|Number=s", relation: "ATR_CO", citation: "1.1a"},
+			{form: "incolunt", lemma: "incolo", pos: "v", feats: "Mood=i|Number=p|Person=3|Tense=p|Voice=a", relation: "PRED", citation: "1.1a"},
+			{form: "Belgae", lemma: "Belgae", pos: "n", feats: "Case=n|Gender=m|Number=p", relation: "SBJ", citation: "1.1a"},
+			{form: "ab", lemma: "ab", pos: "r", feats: "_", relation: "AuxP", citation: "1.1a"},
+			{form: "hoste", lemma: "hostis", pos: "n", feats: "Case=b|Gender=m|Number=s|Degree=p", relation: "ADV", citation: "1.1a"},
+			{form: ",", lemma: ",", pos: "u", feats: "_", relation: "AuxX", citation: "1.2"},
+			{form: "Aquitani", lemma: "Aquitani", pos: "n", feats: "Case=n|Gender=m|Number=p", relation: "SBJ", citation: "1.2"},
+			olaQuote("'", "1.2"),
+			{form: "?", lemma: "?", pos: "u", feats: "_", relation: "AuxK", citation: "1.2"},
+		},
+	})
+	parsed, err := ParseOlaSource(conllu, paula)
+	require.NoError(t, err)
+	unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
+	require.NoError(t, err)
+
+	t.Run("the quotation closes up across the sentence boundary", func(t *testing.T) {
+		require.Equal(t, "'Gallia est omnis diuisa.\nQuarum unam incolunt Belgae ab hoste, Aquitani'?", unit.FullText)
+	})
+	t.Run("the unit keeps its sentences and tokens", func(t *testing.T) {
+		require.Len(t, unit.Result.Sentences, 2)
+		require.Equal(t, 16, unit.Report.Tokens)
+	})
+	t.Run("every token keeps its surface, lemma and span", func(t *testing.T) {
+		assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+			[]string{"'", "Gallia", "est", "omnis", "diuisa", ".", "Quarum", "unam", "incolunt", "Belgae", "ab", "hoste", ",", "Aquitani", "'", "?"},
+			[]string{"'", "Gallia", "sum", "omnis", "diuido", ".", "qui", "unus", "incolo", "Belgae", "ab", "hostis", ",", "Aquitani", "'", "?"})
+	})
+}
+
+func TestParseOlaSourceLeavesAnUnpairedStraightQuoteSpaced(t *testing.T) {
+	conllu, paula := olaFixture([][]olaToken{{
+		olaQuote("'", "1.pr.1"),
+		{form: "Gallia", lemma: "Gallia", pos: "n", feats: "Case=n|Gender=f|Number=s", relation: "SBJ", citation: "1.pr.1"},
+		olaQuote("'", "1.pr.1"),
+		{form: "est", lemma: "sum", pos: "v", feats: "Mood=i|Number=s|Person=3|Tense=p|Voice=a", relation: "PRED", citation: "1.pr.1"},
+		olaQuote("'", "1.pr.1"),
+		olaQuote("\"", "1.pr.1"),
+		{form: "omnis", lemma: "omnis", pos: "a", feats: "Case=n|Gender=f|Number=s", relation: "ATR", citation: "1.pr.1"},
+		olaQuote("\"", "1.pr.1"),
+		{form: ".", lemma: ".", pos: "u", feats: "_", relation: "AuxK", citation: "1.pr.1"},
+	}})
+	parsed, err := ParseOlaSource(conllu, paula)
+	require.NoError(t, err)
+	unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
+	require.NoError(t, err)
+
+	t.Run("an odd count keeps today's spacing for every apostrophe", func(t *testing.T) {
+		require.Equal(t, `' Gallia ' est ' "omnis".`, unit.FullText)
+	})
+	t.Run("the unit keeps its sentence and token count", func(t *testing.T) {
+		require.Len(t, unit.Result.Sentences, 1)
+		require.Equal(t, 9, unit.Report.Tokens)
+	})
+	t.Run("every token keeps its surface, lemma and span", func(t *testing.T) {
+		assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+			[]string{"'", "Gallia", "'", "est", "'", "\"", "omnis", "\"", "."},
+			[]string{"'", "Gallia", "'", "sum", "'", "\"", "omnis", "\"", "."})
+	})
+}
+
+func TestOlaStraightQuotePairingIsPerReadingUnit(t *testing.T) {
+	conllu, paula := olaFixture([][]olaToken{
+		{
+			olaQuote("'", "1.pr.1"),
+			{form: "Gallia", lemma: "Gallia", pos: "n", feats: "Case=n|Gender=f|Number=s", relation: "SBJ", citation: "1.pr.1"},
+			{form: "est", lemma: "sum", pos: "v", feats: "Mood=i|Number=s|Person=3|Tense=p|Voice=a", relation: "PRED", citation: "1.pr.1"},
+			{form: "omnis", lemma: "omnis", pos: "a", feats: "Case=n|Gender=f|Number=s", relation: "ATR", citation: "1.pr.1"},
+			{form: "diuisa", lemma: "diuido", pos: "v", feats: "Case=n|Gender=f|Mood=p|Number=s|Tense=r|Voice=p", relation: "PNOM", citation: "1.pr.1"},
+			{form: ".", lemma: ".", pos: "u", feats: "_", relation: "AuxK", citation: "1.pr.1"},
+		},
+		{
+			olaQuote("'", "1.1a"),
+			{form: "Quarum", lemma: "qui", pos: "p", feats: "Case=g|Gender=f|Number=p", relation: "ATR", citation: "1.1a"},
+			{form: "unam", lemma: "unus", pos: "m", feats: "Case=a|Gender=f|Number=s", relation: "ATR_CO", citation: "1.1a"},
+			{form: "incolunt", lemma: "incolo", pos: "v", feats: "Mood=i|Number=p|Person=3|Tense=p|Voice=a", relation: "PRED", citation: "1.1a"},
+			{form: "Belgae", lemma: "Belgae", pos: "n", feats: "Case=n|Gender=m|Number=p", relation: "SBJ", citation: "1.1a"},
+			{form: ".", lemma: ".", pos: "u", feats: "_", relation: "AuxK", citation: "1.1a"},
+		},
+		{
+			{form: "Aquitani", lemma: "Aquitani", pos: "n", feats: "Case=n|Gender=m|Number=p", relation: "SBJ", citation: "1.2"},
+			olaQuote("'", "1.2"),
+			olaQuote("\"", "1.2"),
+			{form: "hoste", lemma: "hostis", pos: "n", feats: "Case=b|Gender=m|Number=s|Degree=p", relation: "ADV", citation: "1.2"},
+			olaQuote("\"", "1.2"),
+			{form: "?", lemma: "?", pos: "u", feats: "_", relation: "AuxK", citation: "1.2"},
+		},
+	})
+	parsed, err := ParseOlaSource(conllu, paula)
+	require.NoError(t, err)
+
+	first := latinDefinition("1.pr.1")
+	first.CitationEnd = "1.pr.1"
+	firstUnit, err := parsed.CutUnit(first)
+	require.NoError(t, err)
+	assert.Equal(t, "' Gallia est omnis diuisa.", firstUnit.FullText, "one apostrophe is unpaired in this unit")
+	assert.Equal(t, 6, firstUnit.Report.Tokens)
+	assertTokenSurfacesLemmasAndSpans(t, firstUnit.FullText, firstUnit.Result.Sentences,
+		[]string{"'", "Gallia", "est", "omnis", "diuisa", "."},
+		[]string{"'", "Gallia", "sum", "omnis", "diuido", "."})
+
+	secondUnit, err := parsed.CutUnit(latinDefinition("1.1a"))
+	require.NoError(t, err)
+	assert.Equal(t, "'Quarum unam incolunt Belgae.\nAquitani' \"hoste\"?", secondUnit.FullText, "the same Work's later apostrophes pair within their own unit")
+	assertTokenSurfacesLemmasAndSpans(t, secondUnit.FullText, secondUnit.Result.Sentences,
+		[]string{"'", "Quarum", "unam", "incolunt", "Belgae", ".", "Aquitani", "'", "\"", "hoste", "\"", "?"},
+		[]string{"'", "qui", "unus", "incolo", "Belgae", ".", "Aquitani", "'", "\"", "hostis", "\"", "?"})
+}
+
+func TestLatinUnitOpeningUsesTheUnitsStraightQuoteParity(t *testing.T) {
+	paired, pairedPaula := olaFixture([][]olaToken{
+		{
+			olaQuote("'", "1.pr.1"),
+			{form: "Gallia", lemma: "Gallia", pos: "n", feats: "Case=n|Gender=f|Number=s", relation: "SBJ", citation: "1.pr.1"},
+			{form: "est", lemma: "sum", pos: "v", feats: "Mood=i|Number=s|Person=3|Tense=p|Voice=a", relation: "PRED", citation: "1.pr.1"},
+			{form: "omnis", lemma: "omnis", pos: "a", feats: "Case=n|Gender=f|Number=s", relation: "ATR", citation: "1.pr.1"},
+			{form: "diuisa", lemma: "diuido", pos: "v", feats: "Case=n|Gender=f|Mood=p|Number=s|Tense=r|Voice=p", relation: "PNOM", citation: "1.pr.1"},
+			{form: ".", lemma: ".", pos: "u", feats: "_", relation: "AuxK", citation: "1.pr.1"},
+		},
+		{
+			{form: "Aquitani", lemma: "Aquitani", pos: "n", feats: "Case=n|Gender=m|Number=p", relation: "SBJ", citation: "1.1a"},
+			olaQuote("'", "1.1a"),
+			{form: "sunt", lemma: "sum", pos: "v", feats: "Mood=i|Number=p|Person=3|Tense=p|Voice=a", relation: "PRED", citation: "1.1a"},
+			{form: ".", lemma: ".", pos: "u", feats: "_", relation: "AuxK", citation: "1.1a"},
+		},
+	})
+	pairedWork, err := ParseOlaSource(paired, pairedPaula)
+	require.NoError(t, err)
+	summary, err := summarizeDocumentUnit(pairedWork.doc, "1.pr.1", "1.1a")
+	require.NoError(t, err)
+	t.Run("the Opening pairs with the later sentence's quote", func(t *testing.T) {
+		require.Equal(t, "'Gallia est omnis diuisa.", summary.Opening)
+	})
+	t.Run("the word count covers the whole unit", func(t *testing.T) {
+		require.Equal(t, 6, summary.WordCount)
+	})
+
+	odd, oddPaula := olaFixture([][]olaToken{{
+		olaQuote("'", "1.pr.1"),
+		{form: "Gallia", lemma: "Gallia", pos: "n", feats: "Case=n|Gender=f|Number=s", relation: "SBJ", citation: "1.pr.1"},
+		{form: "est", lemma: "sum", pos: "v", feats: "Mood=i|Number=s|Person=3|Tense=p|Voice=a", relation: "PRED", citation: "1.pr.1"},
+		{form: "omnis", lemma: "omnis", pos: "a", feats: "Case=n|Gender=f|Number=s", relation: "ATR", citation: "1.pr.1"},
+		{form: "diuisa", lemma: "diuido", pos: "v", feats: "Case=n|Gender=f|Mood=p|Number=s|Tense=r|Voice=p", relation: "PNOM", citation: "1.pr.1"},
+		{form: ".", lemma: ".", pos: "u", feats: "_", relation: "AuxK", citation: "1.pr.1"},
+	}})
+	oddWork, err := ParseOlaSource(odd, oddPaula)
+	require.NoError(t, err)
+	oddSummary, err := summarizeDocumentUnit(oddWork.doc, "1.pr.1", "1.pr.1")
+	require.NoError(t, err)
+	assert.Equal(t, "' Gallia est omnis diuisa.", oddSummary.Opening, "an odd count keeps today's spacing in the Opening")
+}
+
 func TestOlaCitationRangeSelectsSentencesByCitationOrder(t *testing.T) {
 	conllu, paula := olaFixture(latinSentences())
 	parsed, err := ParseOlaSource(conllu, paula)
@@ -177,9 +536,9 @@ func TestLatinHelpersLeaveGreekRulesAlone(t *testing.T) {
 	headword, discriminator = greekDialect.decodeLemma("λόγος2")
 	assert.Equal(t, "λόγος", headword)
 	assert.Equal(t, "morpheus:2", discriminator)
-	assert.True(t, latinDialect.noSpaceBefore("?"))
-	assert.False(t, greekDialect.noSpaceBefore("?"), "a Latin question mark is not Greek punctuation")
-	assert.True(t, greekDialect.noSpaceBefore(";"))
+	assert.False(t, latinDialect.spaceBetween(sourceToken{}, sourceToken{surface: "?"}, unitSpacing{}))
+	assert.True(t, greekDialect.spaceBetween(sourceToken{}, sourceToken{surface: "?"}, unitSpacing{}), "a Latin question mark is not Greek punctuation")
+	assert.False(t, greekDialect.spaceBetween(sourceToken{}, sourceToken{surface: ";"}, unitSpacing{}))
 }
 
 // underscoredSentences is latinSentences with OLA's PAULA spelling of a

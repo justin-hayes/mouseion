@@ -48,7 +48,7 @@ const (
 	// (ADR 0122) and each token's AGDT postag as its Native tag. It supersedes
 	// PosMappingVersion as the compiled manifest's default interpretation
 	// version.
-	InterpretationVersionNativeAGDT = "oga-agdt-syntax/2"
+	InterpretationVersionNativeAGDT = "oga-agdt-syntax/3"
 	FeatsMappingVersion             = "oga-agdt-feats/2"
 	NormalizationVersion            = "ancient-greek/1"
 	ProperNameRuleVersion           = "oga-anabasis-proper-name/1"

@@ -1,6 +1,6 @@
 # ADR 0122: Ancient Greek syntax is stored as native AGDT behind a construction interface
 
-Status: **Accepted; implemented** · Date: 2026-11-24 · Author: Justin + OpenCode
+Status: **Accepted; implemented; decision 5's unchanged-text invariant is amended for the two `/3` interpretation versions by [ADR 0161](0161-classical-spacing-correction-is-a-one-time-exception.md)** · Date: 2026-11-24 · Author: Justin + OpenCode
 
 Amends [ADR 0099](0099-ancient-greek-imported-analyses.md)'s decision that
 "syntax is recorded as absent, not stored as UD". Decided by Justin in
