@@ -350,28 +350,19 @@ Ancient Greek entries are stored one row per source entry with no normalization
 key; the server derives their keys when it opens the index, and an index older
 than the Ancient Greek format reports `grc` as unavailable.
 
-Idiom detection reads a word-to-multi-word-entry lookup from the index. The
-derivation keeps two-to-four-word entries that have at least one ordinary sense,
-excluding entries made up only of form-of or alt-of senses, proper-name entries,
-German demonym entries, and entries whose only sense is Wiktionary's literal-use
-marker. A German entry whose every word is a function word (determiner, pronoun,
-preposition, conjunction, particle, or *sein*, *haben* or *werden*) is not an
-idiom and is dropped; the reviewed list is `nlp/german_function_words.json`, and
-the index records the list's version in its metadata. German Idiom placeholders
-(*jemanden*, *jemandem*, *jemand*, *jemandes*, *etwas*, *sich*, *einen*,
-*einem*) are kept in the headword for display but do not count toward the
-two-to-four-word limit or matching, and a German verb entry needs at least one
-content word besides its verb, so *zu etwas kommen* is not an idiom. The rule is
-German-only. It also loads Mouseion's
-reviewed idiom list from `nlp/reviewed_idioms.json`. The reviewed list records
+Idiom detection reads a word-to-multi-word-entry lookup from the index. Which
+dictionary entries become Idioms, including the German function-word and
+placeholder rules and the reviewed denylist, is described in
+[Linguistics §5](linguistics.md#5-choosing-vocabulary). The index records the
+reviewed function-word list's version and content fingerprint and the reviewed
+denylist's content fingerprint in its metadata, and the idiom index digest folds
+them in, so a reviewed-data change rebuilds the Idiom candidate counts even when
+it changes no entry row. The rule is German-only. It also loads Mouseion's
+reviewed idiom list from `nlp/reviewed_idioms.json`; the reviewed list records
 its own source and version, and its per-language `exclude` list drops matching
-Wiktionary entries by headword; the German list excludes *ich bin Jude* and
-*just for fun*. German demonyms such as *Bad Kissingerin* are dropped by
-Wiktionary's `demonym` tag or `de:Demonyms` category rather than listed one by
-one. The reviewed entry lists themselves start empty for Italian, German and
-Greek. Re-derive the index after upgrading; an older index reports no idiom
-candidates rather than failing. Study uses the lookup only for languages whose
-Idiom switch is on (`MOUSEION_IDIOM_CARD_LANGUAGES`).
+Wiktionary entries by headword. Re-derive the index after upgrading; an older
+index reports no idiom candidates rather than failing. Study uses the lookup
+only for languages whose Idiom switch is on (`MOUSEION_IDIOM_CARD_LANGUAGES`).
 
 Rebuild the index whenever a deployed change touches
 `nlp/scripts/derive_dictionary_index.py`, `nlp/reviewed_idioms.json` or

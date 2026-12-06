@@ -1,5 +1,26 @@
 {
   "version": "idiom-review-v4",
+  "lemma_card_analyses": {
+    "de-arm-lemma-card": {
+      "idiom": [
+        {"surface": "Sie", "lemma": "sie", "upos": "PRON", "dependency": "nsubj", "head": 1},
+        {"surface": "nimmt", "lemma": "nehmen", "upos": "VERB", "dependency": "root", "head": 1},
+        {"surface": "das", "lemma": "der", "upos": "DET", "dependency": "det", "head": 3},
+        {"surface": "Kind", "lemma": "kind", "upos": "NOUN", "dependency": "obj", "head": 1},
+        {"surface": "auf", "lemma": "auf", "upos": "ADP", "dependency": "case", "head": 6},
+        {"surface": "den", "lemma": "der", "upos": "DET", "dependency": "det", "head": 6},
+        {"surface": "Arm", "lemma": "arm", "upos": "NOUN", "dependency": "obl", "head": 1}
+      ],
+      "lemma_card": [
+        {"surface": "Er", "lemma": "er", "upos": "PRON", "dependency": "nsubj", "head": 5},
+        {"surface": "hat", "lemma": "haben", "upos": "AUX", "dependency": "aux", "head": 5},
+        {"surface": "sich", "lemma": "sich", "upos": "PRON", "dependency": "iobj", "head": 5},
+        {"surface": "den", "lemma": "der", "upos": "DET", "dependency": "det", "head": 4},
+        {"surface": "Arm", "lemma": "arm", "upos": "NOUN", "dependency": "obj", "head": 5},
+        {"surface": "gebrochen", "lemma": "brechen", "upos": "VERB", "dependency": "root", "head": 5}
+      ]
+    }
+  },
   "cases": [
     {
       "id": "it-in-gamba",

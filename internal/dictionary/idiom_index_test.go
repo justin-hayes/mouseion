@@ -26,10 +26,32 @@ INSERT INTO metadata VALUES ('index_format', '5')`
 
 func newIdiomTestIndex(t *testing.T, seedStatements ...string) *Index {
 	t.Helper()
+	return openIdiomTestIndex(t, dictionaryIdiomFixtureSchema, seedStatements...)
+}
+
+// dictionaryIdiomPlaceholderFixtureSchema is the format that records each
+// German entry's Idiom placeholder positions (spec #3361, ticket #3370).
+const dictionaryIdiomPlaceholderFixtureSchema = `
+CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, PRIMARY KEY(language, lemma, upos));
+CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL, forms_json TEXT NOT NULL);
+CREATE TABLE idiom_entries (language TEXT NOT NULL, headword TEXT NOT NULL, upos TEXT NOT NULL, words_json TEXT NOT NULL, placeholder_positions_json TEXT NOT NULL, senses_json TEXT NOT NULL, source TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY(language, headword, upos, source));
+CREATE TABLE idiom_words (language TEXT NOT NULL, word TEXT NOT NULL, headword TEXT NOT NULL, upos TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY(language, word, headword, upos, source));
+CREATE INDEX idiom_words_lookup ON idiom_words(language, word);
+INSERT INTO metadata VALUES ('provider_version', 'fixture-v1');
+INSERT INTO metadata VALUES ('index_format', '6')`
+
+func newIdiomPlaceholderTestIndex(t *testing.T, seedStatements ...string) *Index {
+	t.Helper()
+	return openIdiomTestIndex(t, dictionaryIdiomPlaceholderFixtureSchema, seedStatements...)
+}
+
+func openIdiomTestIndex(t *testing.T, schema string, seedStatements ...string) *Index {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "dictionary.sqlite")
 	db, err := sql.Open("sqlite", path)
 	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), dictionaryIdiomFixtureSchema)
+	_, err = db.ExecContext(t.Context(), schema)
 	require.NoError(t, err)
 	for _, statement := range seedStatements {
 		_, err = db.ExecContext(t.Context(), statement)
@@ -85,6 +107,34 @@ func TestIndexIdiomEntriesKeepsTheReviewedListSource(t *testing.T) {
 	assert.Empty(t, entries[0].Senses)
 	assert.Equal(t, "reviewed-idioms", entries[0].Source)
 	assert.Equal(t, "reviewed-idioms/1", entries[0].Version)
+}
+
+func TestIndexIdiomEntriesReadsGermanPlaceholderPositions(t *testing.T) {
+	index := newIdiomPlaceholderTestIndex(t,
+		`INSERT INTO idiom_entries VALUES ('de', 'jemanden auf den Arm nehmen', 'VERB', '["jemanden","auf","den","arm","nehmen"]', '[0]', '[]', 'wiktionary', 'fixture-v1')`,
+		`INSERT INTO idiom_words VALUES ('de', 'nehmen', 'jemanden auf den Arm nehmen', 'VERB', 'wiktionary')`,
+	)
+
+	entries, err := index.IdiomEntries(t.Context(), "de", "nehmen")
+
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, []int{0}, entries[0].Placeholders)
+	require.Equal(t, []string{"auf", "den", "arm", "nehmen"}, entries[0].MatchingWords())
+}
+
+func TestIndexIdiomEntriesKeepsAnOlderIndexWithoutPlaceholderPositions(t *testing.T) {
+	index := newIdiomTestIndex(t,
+		`INSERT INTO idiom_entries VALUES ('de', 'vor allem', 'ADV', '["vor","allem"]', '[]', 'wiktionary', 'fixture-v1')`,
+		`INSERT INTO idiom_words VALUES ('de', 'vor', 'vor allem', 'ADV', 'wiktionary')`,
+	)
+
+	entries, err := index.IdiomEntries(t.Context(), "de", "vor")
+
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Empty(t, entries[0].Placeholders)
+	require.Equal(t, []string{"vor", "allem"}, entries[0].MatchingWords())
 }
 
 func TestIndexIdiomEntriesRejectsMalformedJSON(t *testing.T) {
@@ -314,6 +364,54 @@ func TestIndexIdiomDigestChangesWithTheGermanFunctionWordListVersion(t *testing.
 	t.Run("the list version is part of the evidence identity", func(t *testing.T) {
 		require.NotEqual(t, first, absent)
 	})
+}
+
+func TestIndexIdiomDigestChangesWithTheReviewedFilterContents(t *testing.T) {
+	const entry = `INSERT INTO idiom_entries VALUES ('de', 'vor allem', '', '["vor","allem"]', '[]', 'wiktionary', 'fixture-v1')`
+	digest := func(t *testing.T, metadata ...string) string {
+		t.Helper()
+		value, err := newIdiomTestIndex(t, append([]string{entry}, metadata...)...).IdiomDigest(t.Context())
+		require.NoError(t, err)
+		return value
+	}
+	first := digest(t,
+		`INSERT INTO metadata VALUES ('german_function_words_version', 'german-function-words/1')`,
+		`INSERT INTO metadata VALUES ('german_function_words_sha256', 'words-a')`,
+		`INSERT INTO metadata VALUES ('reviewed_idioms_exclude_sha256', 'exclude-a')`)
+	same := digest(t,
+		`INSERT INTO metadata VALUES ('german_function_words_version', 'german-function-words/1')`,
+		`INSERT INTO metadata VALUES ('german_function_words_sha256', 'words-a')`,
+		`INSERT INTO metadata VALUES ('reviewed_idioms_exclude_sha256', 'exclude-a')`)
+	changedWords := digest(t,
+		`INSERT INTO metadata VALUES ('german_function_words_version', 'german-function-words/1')`,
+		`INSERT INTO metadata VALUES ('german_function_words_sha256', 'words-b')`,
+		`INSERT INTO metadata VALUES ('reviewed_idioms_exclude_sha256', 'exclude-a')`)
+	changedExcludes := digest(t,
+		`INSERT INTO metadata VALUES ('german_function_words_version', 'german-function-words/1')`,
+		`INSERT INTO metadata VALUES ('german_function_words_sha256', 'words-a')`,
+		`INSERT INTO metadata VALUES ('reviewed_idioms_exclude_sha256', 'exclude-b')`)
+
+	t.Run("the same filter contents have one digest", func(t *testing.T) {
+		require.Equal(t, first, same)
+	})
+	t.Run("a function-word list content change moves the digest", func(t *testing.T) {
+		require.NotEqual(t, first, changedWords)
+	})
+	t.Run("a denylist content change moves the digest", func(t *testing.T) {
+		require.NotEqual(t, first, changedExcludes)
+	})
+}
+
+func TestIndexIdiomDigestChangesWithPlaceholderPositions(t *testing.T) {
+	entry := func(placeholders string) string {
+		return `INSERT INTO idiom_entries VALUES ('de', 'jemanden auf den Arm nehmen', 'VERB', '["jemanden","auf","den","arm","nehmen"]', '` + placeholders + `', '[]', 'wiktionary', 'fixture-v1')`
+	}
+	first, err := newIdiomPlaceholderTestIndex(t, entry("[0]")).IdiomDigest(t.Context())
+	require.NoError(t, err)
+	changed, err := newIdiomPlaceholderTestIndex(t, entry("[]")).IdiomDigest(t.Context())
+	require.NoError(t, err)
+
+	require.NotEqual(t, first, changed, "placeholder positions are part of the idiom evidence")
 }
 
 func TestIndexIdiomDigestReportsAnUnreadableTable(t *testing.T) {

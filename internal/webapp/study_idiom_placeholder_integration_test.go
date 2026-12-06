@@ -14,19 +14,19 @@ import (
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // germanArmIdiom is the German entry whose placeholder the seeded sentence
-// leaves out: it stores all five headword words, and matching ignores
-// "jemanden" (ADR 0158 §3).
+// leaves out: it stores all five headword words and records "jemanden" as a
+// placeholder, so matching ignores it (ADR 0158 §3).
 func germanArmIdiom() idiom.Entry {
 	return idiom.Entry{
 		Language: "de", Headword: "jemanden auf den Arm nehmen", UPOS: "VERB",
-		Words:  []string{"jemanden", "auf", "den", "arm", "nehmen"},
-		Senses: []enrichment.LexicalSense{{EvidenceID: "test-idiom/jemanden auf den Arm nehmen/1", Gloss: "to pull someone's leg"}},
-		Source: "test-dictionary", Version: "1",
+		Words:        []string{"jemanden", "auf", "den", "arm", "nehmen"},
+		Placeholders: []int{0},
+		Senses:       []enrichment.LexicalSense{{EvidenceID: "test-idiom/jemanden auf den Arm nehmen/1", Gloss: "to pull someone's leg"}},
+		Source:       "test-dictionary", Version: "1",
 	}
 }
 
@@ -100,7 +100,13 @@ func TestStudyPreparesGermanIdiomMaterialWhenTheSentenceOmitsThePlaceholder(t *t
 
 	item, ok := s.idiomMaterialFor(entry.Headword)
 	require.True(t, ok)
-	assert.Equal(t, "nimmt auf den Arm", item.TargetWord, "the matched form leaves the placeholder out")
-	assert.Equal(t, "Er nimmt das Kind auf den Arm.", item.Sentence)
-	assert.Equal(t, []int{1, 4, 5, 6}, item.MatchedTokenOrdinals, "the placeholder is absent from the matched words")
+	t.Run("the matched form leaves the placeholder out", func(t *testing.T) {
+		require.Equal(t, "nimmt auf den Arm", item.TargetWord)
+	})
+	t.Run("the sentence is the one that omits the placeholder", func(t *testing.T) {
+		require.Equal(t, "Er nimmt das Kind auf den Arm.", item.Sentence)
+	})
+	t.Run("the placeholder is absent from the matched words", func(t *testing.T) {
+		require.Equal(t, []int{1, 4, 5, 6}, item.MatchedTokenOrdinals)
+	})
 }

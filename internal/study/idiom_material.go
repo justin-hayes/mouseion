@@ -34,7 +34,7 @@ const (
 // passed, so new material can wait instead of recording an omission (spec
 // #3261, #3349).
 func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string, reader *idiomReader, entry idiom.Entry, retired []domain.StudyOccurrenceRef, read *readText, bookID string, skip func(idiomChoice) bool) ([]idiomChoice, int, error) {
-	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.Words)
+	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.MatchingWords())
 	if err != nil {
 		return nil, 0, err
 	}

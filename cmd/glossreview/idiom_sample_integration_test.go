@@ -100,9 +100,11 @@ func newIdiomSampleFixture(t *testing.T) *idiomSampleFixture {
 	testutil.SeedBookReadSpan(t, ctx, pool, owner.ID, device.ID, book.ID, runID, corpus.ID, unitID, 0, offset, time.Now())
 	digest, err := index.IdiomDigest(ctx)
 	require.NoError(t, err)
+	functionWordsVersion, err := index.IdiomFunctionWordsVersion(ctx)
+	require.NoError(t, err)
 	return &idiomSampleFixture{
 		ctx: ctx, databaseURL: databaseURL, indexPath: indexPath, pool: pool, owner: owner.ID, book: book.ID,
-		index: index, indexVersion: persistence.IdiomIndexVersion(index.Version(), digest),
+		index: index, indexVersion: persistence.IdiomIndexVersion(index.Version(), functionWordsVersion, digest),
 	}
 }
 

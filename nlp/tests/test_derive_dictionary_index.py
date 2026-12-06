@@ -49,7 +49,7 @@ def test_fixture_derives_filtered_entries_and_metadata(tmp_path: Path):
     ).fetchone() == ("Wiktionary contributors; CC BY-SA 4.0 / GFDL",)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("5",)
+    ).fetchone() == ("6",)
     row = connection.execute(
         "SELECT language, lemma, upos, senses_json, gender, article, plural FROM entries WHERE lemma = 'haus'"
     ).fetchone()
@@ -507,7 +507,7 @@ def test_french_derivation_records_form_of_links_and_headwords(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("5",)
+    ).fetchone() == ("6",)
     headwords = set(connection.execute("SELECT lemma, upos FROM french_headwords").fetchall())
     assert headwords == {
         ("voile", "NOUN"),
@@ -975,7 +975,7 @@ def test_lsj_entries_preserve_identity_hierarchy_and_xenophon_citations(tmp_path
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("8",)
+    ).fetchone() == ("9",)
     assert connection.execute("SELECT value FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         "pin123",
     )
@@ -1195,7 +1195,7 @@ def test_without_lsj_dir_the_index_stays_at_the_french_format(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("5",)
+    ).fetchone() == ("6",)
     assert connection.execute("SELECT count(*) FROM lsj_entries").fetchone() == (0,)
     assert connection.execute("SELECT count(*) FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         0,
@@ -1773,6 +1773,174 @@ def test_german_function_word_version_is_recorded_in_the_index(tmp_path: Path):
     assert version == ("german-test/2",)
 
 
+def test_german_placeholder_positions_are_recorded_per_entry(tmp_path: Path):
+    module = load_script()
+    function_words = module.load_german_function_words(module.default_german_function_words_path())
+
+    derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            {
+                "word": "jemanden auf den Arm nehmen",
+                "lang_code": "de",
+                "pos": "verb",
+                "senses": [{"glosses": ["to pull someone's leg"]}],
+            },
+            # The placeholder rule is German-only: the same words in an Italian
+            # entry keep every position a matched word.
+            {
+                "word": "etwas sich",
+                "lang_code": "it",
+                "pos": "phrase",
+                "senses": [{"glosses": ["someone themselves"]}],
+            },
+        ],
+        german_function_words=function_words,
+    )
+
+    connection = sqlite3.connect(tmp_path / "dictionary.sqlite")
+    rows = connection.execute(
+        "SELECT language, headword, placeholder_positions_json FROM idiom_entries "
+        "ORDER BY language, headword"
+    ).fetchall()
+    connection.close()
+    assert rows == [
+        ("de", "jemanden auf den Arm nehmen", "[0]"),
+        ("it", "etwas sich", "[]"),
+    ]
+
+
+def test_german_verb_frame_labelled_phrase_is_not_an_idiom(tmp_path: Path):
+    module = load_script()
+    function_words = module.load_german_function_words(module.default_german_function_words_path())
+
+    entries, _words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            # The same frame Wiktionary also lists as a verb: the label does
+            # not decide whether the content-word rule applies.
+            {
+                "word": "zu etwas kommen",
+                "lang_code": "de",
+                "pos": "phrase",
+                "senses": [{"glosses": ["to come to something"]}],
+            },
+            # A verb entry gives the rule the verb lemma *kommen*.
+            {
+                "word": "kommen",
+                "lang_code": "de",
+                "pos": "verb",
+                "senses": [{"glosses": ["to come"]}],
+            },
+            # One content word that is not a verb keeps the entry.
+            {
+                "word": "vor allem",
+                "lang_code": "de",
+                "pos": "phrase",
+                "senses": [{"glosses": ["above all"]}],
+            },
+        ],
+        german_function_words=function_words,
+    )
+
+    assert entries == [("de", "vor allem", "", ["above all"], "wiktionary")]
+
+
+def test_reviewed_german_verb_frame_is_rejected(tmp_path: Path):
+    module = load_script()
+    source = tmp_path / "kaikki.jsonl"
+    source.write_text(
+        json.dumps(
+            {
+                "word": "kommen",
+                "lang_code": "de",
+                "pos": "verb",
+                "senses": [{"glosses": ["to come"]}],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    reviewed_path = tmp_path / "reviewed_idioms.json"
+    reviewed_path.write_text(
+        json.dumps(
+            {
+                "languages": {
+                    "de": [
+                        {
+                            "headword": "zu etwas kommen",
+                            "words": ["zu", "etwas", "kommen"],
+                        }
+                    ]
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="not an Idiom"):
+        module.derive(
+            source,
+            tmp_path / "dictionary.sqlite",
+            "fixture-v1",
+            reviewed_idioms=module.load_reviewed_idioms(reviewed_path),
+            german_function_words=module.load_german_function_words(
+                module.default_german_function_words_path()
+            ),
+        )
+
+
+def test_reviewed_filter_fingerprints_change_with_their_contents(tmp_path: Path):
+    module = load_script()
+    source = tmp_path / "kaikki.jsonl"
+    source.write_text("", encoding="utf-8")
+
+    def fingerprints(function_words, exclude):
+        module.derive(
+            source,
+            tmp_path / "dictionary.sqlite",
+            "fixture-v1",
+            reviewed_idioms=module.ReviewedIdioms(version="reviewed-idioms/2", exclude=exclude),
+            german_function_words=function_words,
+        )
+        connection = sqlite3.connect(tmp_path / "dictionary.sqlite")
+        rows = dict(
+            connection.execute(
+                "SELECT key, value FROM metadata WHERE key IN "
+                "('german_function_words_sha256', 'reviewed_idioms_exclude_sha256')"
+            ).fetchall()
+        )
+        connection.close()
+        return rows
+
+    first = fingerprints(
+        module.GermanFunctionWords(version="german-function-words/1", words=frozenset({"der"})),
+        {"de": frozenset({"just for fun"})},
+    )
+    same = fingerprints(
+        module.GermanFunctionWords(version="german-function-words/1", words=frozenset({"der"})),
+        {"de": frozenset({"just for fun"})},
+    )
+    changed_words = fingerprints(
+        module.GermanFunctionWords(
+            version="german-function-words/1", words=frozenset({"der", "und"})
+        ),
+        {"de": frozenset({"just for fun"})},
+    )
+    changed_exclude = fingerprints(
+        module.GermanFunctionWords(version="german-function-words/1", words=frozenset({"der"})),
+        {"de": frozenset({"just for fun", "ich bin Jude"})},
+    )
+
+    assert first == same
+    assert first["german_function_words_sha256"] != changed_words["german_function_words_sha256"]
+    assert (
+        first["reviewed_idioms_exclude_sha256"] != changed_exclude["reviewed_idioms_exclude_sha256"]
+    )
+
+
 def test_reviewed_idiom_is_indexed_even_when_wiktionary_lists_it_as_a_name(tmp_path: Path):
     module = load_script()
     reviewed_path = tmp_path / "reviewed_idioms.json"
@@ -2031,7 +2199,7 @@ def ls_index(tmp_path: Path, module, xml: str = SYNTHETIC_LS) -> list:
         )
         assert connection.execute(
             "SELECT value FROM metadata WHERE key = 'index_format'"
-        ).fetchone() == ("8",)
+        ).fetchone() == ("9",)
         return connection.execute(
             "SELECT entry_id, headword, orth, senses_json, homograph FROM ls_entries"
         ).fetchall()

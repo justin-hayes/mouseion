@@ -190,7 +190,7 @@ func TestIdiomCountsMatchAGermanVerbSecondIdiom(t *testing.T) {
 		idiomFixtureToken{surface: "Löffel", lemma: "löffel", upos: "NOUN", dependency: "obj", head: 1},
 		idiomFixtureToken{surface: "ab", lemma: "ab", upos: "ADV", dependency: "compound:prt", head: 1},
 	)
-	version := persistence.IdiomIndexVersion("dictionary-v1", "digest")
+	version := persistence.IdiomIndexVersion("dictionary-v1", "german-function-words/1", "digest")
 	f.rebuild(t, spoon, version)
 	require.Equal(t, map[string]int64{"den Löffel abgeben": 1}, f.corpusCountsAt(t, version))
 }

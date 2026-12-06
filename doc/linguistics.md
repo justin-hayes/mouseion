@@ -235,6 +235,29 @@ learner can also answer Already known when Study introduces a word, which
 enters it as Mature; nothing else, finishing a Book included, marks a word as
 known, and having been shown a word is not evidence of knowing it.
 
+### Idiom entries
+
+An Idiom is selected from dictionary evidence rather than from the Corpus
+alone. The index keeps two-to-four-word entries that have at least one ordinary
+sense, and drops entries made up only of form-of or alt-of senses, proper names,
+and entries whose only sense is Wiktionary's literal-use marker. German adds
+two selection rules (ADR 0158 §3-4), both German-only:
+
+- A German entry whose every word is a function word (a determiner, pronoun,
+  preposition, conjunction, particle, or *sein*, *haben* or *werden*) is a
+  frame, not an Idiom. The reviewed list is `nlp/german_function_words.json`.
+- German Idiom placeholders (*jemanden*, *jemandem*, *jemand*, *jemandes*,
+  *etwas*, *sich*, *einen*, *einem*) are part of the headword for display but
+  are never matched and do not count toward the two-to-four-word limit. An
+  entry needs at least one content word besides its verb, so *zu etwas kommen*
+  is not an Idiom whatever label Wiktionary gives it.
+
+A reviewed denylist in `nlp/reviewed_idioms.json` removes matching Wiktionary
+entries by headword and language; the German list starts with *ich bin Jude*
+and *just for fun*. German demonyms such as *Bad Kissingerin* are dropped by
+Wiktionary's `demonym` tag or `de:Demonyms` category instead. Italian, Greek and
+French keep their entries unchanged.
+
 ## 6. Choosing example sentences
 
 Each Study card shows one complete sentence from the book with the target word

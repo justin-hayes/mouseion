@@ -35,13 +35,16 @@ func TestTokensOfCopiesTheAnalyzedSyntax(t *testing.T) {
 		{Surface: "Löffel", CanonicalLemma: "löffel", UPOS: "NOUN", Dependency: "obj", Head: 0},
 	})
 
-	require.Len(t, tokens, 2)
-	assert.Equal(t, Token{
-		Ordinal: 0, Surface: "gab", CanonicalLemma: "geben", UPOS: "VERB", Dependency: "root", Head: 0,
-	}, tokens[0])
-	assert.Equal(t, Token{
-		Ordinal: 1, Surface: "Löffel", CanonicalLemma: "löffel", UPOS: "NOUN", Dependency: "obj", Head: 0,
-	}, tokens[1])
+	t.Run("the first token", func(t *testing.T) {
+		require.Equal(t, Token{
+			Ordinal: 0, Surface: "gab", CanonicalLemma: "geben", UPOS: "VERB", Dependency: "root", Head: 0,
+		}, tokens[0])
+	})
+	t.Run("the second token", func(t *testing.T) {
+		require.Equal(t, Token{
+			Ordinal: 1, Surface: "Löffel", CanonicalLemma: "löffel", UPOS: "NOUN", Dependency: "obj", Head: 0,
+		}, tokens[1])
+	})
 }
 
 func TestCandidatesInSentenceAssemblesWithoutAnAnchor(t *testing.T) {
