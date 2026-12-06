@@ -125,7 +125,8 @@ records the date, model, reasoning setting, prompt contract, the requested
 language's matcher version, matcher gap bound, the version of the dictionary
 index named by `MOUSEION_DICTIONARY_INDEX`, and the idiom index version the
 sample reads at (every language's matcher version, that dictionary index
-version and a digest of the index's idiom entries), and writes a dated Markdown
+version, the reviewed German function-word list version and a digest of the
+index's idiom entries and reviewed filters), and writes a dated Markdown
 report under `doc/reviews/`. The command never runs in CI.
 
 It needs no database to run the case set. It does need the dictionary index,
@@ -216,22 +217,24 @@ cards 8 and 18 of the failed v2 re-run (#2389); v4 adds the German cases from
   and the idiom-free sentence the anchor's own card must use instead. With the
   language's Idiom switch on, the command runs Study's avoidance rule over both
   sentences and checks that the rule prefers the idiom-free sentence for the
-  anchor. Because the frozen case set records raw sentences rather than analyzed
-  tokens, the command splits each sentence into words with the same surface form
-  and lemma; that is enough for the two recorded controls. The German rule
-  anchors a verb entry on its verb, but a raw split carries no parts of speech
-  or heads, so the matcher still finds no candidate for *jemanden auf den Arm
-  nehmen* in its idiom sentence. A lemma-card control whose idiom sentence
-  carries no candidate for its headword is reported as *inconclusive*, not
-  passed or failed: it proves nothing either way, and the operator's verdict
-  stays blank. A control whose idiom sentence does match keeps its pass or fail.
+  anchor. A control whose language needs syntax records the analyzed tokens of
+  both sentences in the case set's `lemma_card_analyses`, keyed by case ID; a
+  control without them is split into words with the same surface form and lemma,
+  which is enough for an ordered-match language. The German rule anchors a verb
+  entry on its verb, so *Arm* records the nouns, parts of speech and heads of
+  both sentences. A lemma-card control whose idiom sentence carries no candidate
+  for its headword is reported as *inconclusive*, not passed or failed: it proves
+  nothing either way, and the operator's verdict stays blank. A control whose
+  idiom sentence does match keeps its pass or fail.
 - **Cross-clause negatives** — *Er gab den Auftrag ab, weil sie den Löffel
   ablegte.* holds *den Löffel* and *abgeben* in two clauses against *den Löffel
   abgeben*. The case records the analyzed tokens (surface form, lemma,
   part of speech, dependency and head) because a raw sentence cannot express
   the dependency chain. The matcher alone checks it with no provider call: it
-  passes only when the matcher yields no candidate for the headword, so a token
-  window that joined the clauses would fail it.
+  passes only when the dictionary index carries the headword, the analysis
+  carries its matching words, and the matcher yields no candidate for it, so a
+  token window that joined the clauses would fail it. Missing the entry or a
+  word makes the check *inconclusive* rather than a false pass.
 
 Every provider case carries language, headword, matched forms, one
 representative sentence, frozen dictionary senses, and its expected outcome. A
@@ -239,7 +242,9 @@ positive case also carries an expected Gloss; a literal-use or ambiguous
 control must not. A positive case may list `gloss_excludes`: sentence words,
 such as the verb that governs the idiom, its confirmed Gloss must not
 contain. A cross-clause negative carries the analyzed tokens instead of
-evidence. `loadIdiomCaseSet` rejects a set that misses a language,
+evidence; a lemma-card control whose language needs syntax records the analyzed
+tokens of both sentences in the case set's `lemma_card_analyses`, keyed by case
+ID. `loadIdiomCaseSet` rejects a set that misses a language,
 review class or required field.
 
 ### Sample mode

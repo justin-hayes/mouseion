@@ -52,7 +52,7 @@ func switchOnAvoidance(index idiom.Index) *study.IdiomAvoidance {
 
 func TestLemmaCardControlPassesWhenStudyPrefersTheIdiomFreeSentence(t *testing.T) {
 	reviewCase := embeddedIdiomCase(t, "it-gamba-lemma-card")
-	check := lemmaCardControlCheck(t.Context(), reviewCase, switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba()}}))
+	check := lemmaCardControlCheck(t.Context(), reviewCase, idiomLemmaCardAnalysis{}, switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba()}}))
 
 	t.Run("it is the lemma-card check", func(t *testing.T) {
 		require.Equal(t, checkNameIdiomLemmaCard, check.Name)
@@ -68,24 +68,22 @@ func TestLemmaCardControlPassesWhenStudyPrefersTheIdiomFreeSentence(t *testing.T
 func TestLemmaCardControlFailsWhenStudyDoesNotPreferTheIdiomFreeSentence(t *testing.T) {
 	reviewCase := embeddedIdiomCase(t, "it-gamba-lemma-card")
 	reviewCase.LemmaCardSentence = "Anche lui è un ragazzo in gamba."
-	check := lemmaCardControlCheck(t.Context(), reviewCase, switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba()}}))
+	check := lemmaCardControlCheck(t.Context(), reviewCase, idiomLemmaCardAnalysis{}, switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba()}}))
 
 	require.Equal(t, checkFail, check.Status)
 	require.Contains(t, check.Detail, reviewCase.LemmaCardSentence, "the failure names the observed lemma-card sentence")
 }
 
-// TestGermanLemmaCardControlIsInconclusive records the ticket's honest outcome:
-// the frozen v3 control predates the German verb rule, and the fixture keeps
-// ordered matching, so the matcher finds no candidate in either sentence. The
-// control is inconclusive rather than a failure; ADR 0158's German matching is
-// v4's (out of scope here).
-func TestGermanLemmaCardControlIsInconclusive(t *testing.T) {
+// TestGermanLemmaCardControlPasses proves the recorded analysis gives the
+// German verb rule what a raw split cannot: parts of speech and heads. The
+// control passes when Study prefers the broken-arm sentence for *Arm* (ADR
+// 0115 requires every lemma-card control to pass).
+func TestGermanLemmaCardControlPasses(t *testing.T) {
 	reviewCase := embeddedIdiomCase(t, "de-arm-lemma-card")
-	check := lemmaCardControlCheck(t.Context(), reviewCase, switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{armPlaceholder()}}))
+	check := lemmaCardControlCheck(t.Context(), reviewCase, embeddedLemmaCardAnalysis(t, reviewCase.ID), switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{armPlaceholder()}}))
 
-	require.Equal(t, checkInconclusive, check.Status)
-	require.Contains(t, check.Detail, "no Idiom candidate")
-	require.Contains(t, check.Detail, reviewCase.IdiomSentence)
+	require.Equal(t, checkPass, check.Status)
+	require.Empty(t, check.Detail)
 }
 
 func TestLemmaCardControlMakesNoProviderCall(t *testing.T) {
@@ -139,7 +137,7 @@ func TestLemmaCardControlReportKeepsTheOperatorVerdictBlank(t *testing.T) {
 }
 
 func TestLemmaCardControlCheckRequiresADictionaryIndex(t *testing.T) {
-	check := lemmaCardControlCheck(t.Context(), embeddedIdiomCase(t, "it-gamba-lemma-card"), nil)
+	check := lemmaCardControlCheck(t.Context(), embeddedIdiomCase(t, "it-gamba-lemma-card"), idiomLemmaCardAnalysis{}, nil)
 	require.Equal(t, checkFail, check.Status)
 	require.Contains(t, check.Detail, "MOUSEION_DICTIONARY_INDEX")
 }
@@ -156,6 +154,14 @@ func embeddedIdiomCase(t *testing.T, id string) idiomReviewCase {
 	}
 	t.Fatalf("embedded idiom case %q not found", id)
 	return idiomReviewCase{}
+}
+
+// embeddedLemmaCardAnalysis loads one control's recorded analysis.
+func embeddedLemmaCardAnalysis(t *testing.T, id string) idiomLemmaCardAnalysis {
+	t.Helper()
+	cases, err := loadIdiomCaseSet(bytes.NewReader(idiomReviewCases))
+	require.NoError(t, err)
+	return cases.LemmaCardAnalyses[id]
 }
 
 func TestOpenIdiomDictionaryIndex(t *testing.T) {
@@ -199,8 +205,7 @@ func TestExecuteIdiomCommandRequiresADictionaryIndex(t *testing.T) {
 	require.ErrorContains(t, err, "MOUSEION_DICTIONARY_INDEX")
 }
 
-// A case-set report with a real index passes the Italian lemma-card control and
-// reports the one the current matcher cannot see as inconclusive.
+// A case-set report with a real index passes both lemma-card controls.
 func TestExecuteIdiomCommandScoresTheLemmaCardControls(t *testing.T) {
 	t.Parallel()
 	indexPath := writeIdiomReviewIndex(t, inGamba(), armPlaceholder(), spoonAbgeben())
@@ -222,5 +227,5 @@ func TestExecuteIdiomCommandScoresTheLemmaCardControls(t *testing.T) {
 	require.Contains(t, report, "## `it-gamba-lemma-card` — it `in gamba` (lemma-card control)")
 	require.Contains(t, report, "| lemma card moves off the idiom sentence | **PASS** |")
 	require.Contains(t, report, "## `de-arm-lemma-card` — de `jemanden auf den Arm nehmen` (lemma-card control)")
-	require.Contains(t, report, "| lemma card moves off the idiom sentence | **INCONCLUSIVE**")
+	require.Contains(t, report, "| lemma card moves off the idiom sentence | **PASS**")
 }

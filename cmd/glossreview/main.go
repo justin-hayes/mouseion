@@ -231,6 +231,10 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 	if err != nil {
 		return fmt.Errorf("glossreview: fingerprint idiom entries: %w", err)
 	}
+	functionWordsVersion, err := index.IdiomFunctionWordsVersion(ctx)
+	if err != nil {
+		return fmt.Errorf("glossreview: read idiom function-word version: %w", err)
+	}
 	sampleOptions := idiomSampleOptions{
 		Requested: options.BookID != "",
 		BookID:    options.BookID,
@@ -260,7 +264,7 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 		MatcherVersion:         parameters.Version,
 		GapBound:               parameters.GapBound,
 		DictionaryIndexVersion: index.Version(),
-		IdiomIndexVersion:      persistence.IdiomIndexVersion(index.Version(), digest),
+		IdiomIndexVersion:      persistence.IdiomIndexVersion(index.Version(), functionWordsVersion, digest),
 		Sample:                 sample,
 		Idioms: &study.IdiomAvoidance{
 			Index:   index,

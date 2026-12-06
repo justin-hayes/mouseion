@@ -21,13 +21,14 @@ import (
 const IdiomCountBuilderVersion = 1
 
 // IdiomIndexVersion names the idiom evidence the counts were derived against:
-// the matching rules of every language, the dictionary index version, and a
-// digest of the idiom entries (dictionary and reviewed list) the index carries.
-// A count built against another value is stale, so a change to any of them
+// the matching rules of every language, the dictionary index version, the
+// reviewed German function-word list version, and a digest of the idiom entries
+// (dictionary and reviewed list) and reviewed filters the index carries. A
+// count built against another value is stale, so a change to any of them
 // rebuilds the counts.
-func IdiomIndexVersion(dictionaryVersion, idiomDigest string) string {
+func IdiomIndexVersion(dictionaryVersion, functionWordsVersion, idiomDigest string) string {
 	return idiom.MatcherVersion + "+" + idiom.GermanMatcherVersion + "|" +
-		strings.TrimSpace(dictionaryVersion) + "|" + idiomDigest
+		strings.TrimSpace(dictionaryVersion) + "|" + strings.TrimSpace(functionWordsVersion) + "|" + idiomDigest
 }
 
 // ListCorpusIdiomCandidateCounts sums each Idiom headword's candidates across
@@ -238,7 +239,8 @@ ORDER BY t.sentence_ordinal,t.token_ordinal`,
 			}
 			current = ordinal
 		}
-		counter.sentence = append(counter.sentence, effectiveIdiomToken(surface, lemma, correction, excluded, upos, dependency, headOrdinal))
+		token := analyzer.Token{Surface: surface, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: headOrdinal}
+		counter.sentence = append(counter.sentence, effectiveIdiomToken(token, correction, excluded))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read Idiom count tokens: %w", err)
@@ -278,12 +280,13 @@ func (c *idiomSentenceCounter) flush() error {
 // Occurrence keeps its position but matches nothing, and a confirmed correction
 // replaces the lemma. The analyzed syntax is carried through so a language's
 // matching rules can read it.
-func effectiveIdiomToken(surface, lemma string, correction *string, excluded bool, upos, dependency string, head uint32) analyzer.Token {
+func effectiveIdiomToken(token analyzer.Token, correction *string, excluded bool) analyzer.Token {
 	if excluded {
 		return analyzer.Token{}
 	}
 	if correction != nil && strings.TrimSpace(*correction) != "" {
-		lemma = *correction
+		token.CanonicalLemma = *correction
 	}
-	return analyzer.Token{Surface: surface, CanonicalLemma: strings.TrimSpace(lemma), UPOS: upos, Dependency: dependency, Head: head}
+	token.CanonicalLemma = strings.TrimSpace(token.CanonicalLemma)
+	return token
 }

@@ -9,7 +9,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/idiom"
 )
 
 // StudyIdiomSentence is one sentence of the Corpus that contains every word of
@@ -62,7 +61,7 @@ type StudyIdiomSentenceRef struct {
 // LoadStudyIdiomSentences reads them in batches.
 func (s *PostgresStore) ListStudyIdiomSentenceRefs(ctx context.Context, owner, language, headword string, words []string) ([]StudyIdiomSentenceRef, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	distinct := distinctLowerWords(idiom.MatchingWords(language, words))
+	distinct := distinctLowerWords(words)
 	if len(distinct) == 0 {
 		return nil, nil
 	}

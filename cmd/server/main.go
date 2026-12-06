@@ -453,14 +453,19 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 }
 
 // idiomIndexVersion stamps Idiom candidate counts with the matching rules, the
-// dictionary index version and a digest of its idiom entries (which carry the
-// reviewed idiom list), so a change to any of them rebuilds the counts.
+// dictionary index version, the reviewed German function-word list version and
+// a digest of its idiom entries and filters (which carry the reviewed idiom
+// list), so a change to any of them rebuilds the counts.
 func idiomIndexVersion(ctx context.Context, dictionaryIndex *dictionary.Index) (string, error) {
 	digest, err := dictionaryIndex.IdiomDigest(ctx)
 	if err != nil {
 		return "", fmt.Errorf("fingerprint idiom entries: %w", err)
 	}
-	return persistence.IdiomIndexVersion(dictionaryIndex.Version(), digest), nil
+	functionWords, err := dictionaryIndex.IdiomFunctionWordsVersion(ctx)
+	if err != nil {
+		return "", fmt.Errorf("read idiom function-word version: %w", err)
+	}
+	return persistence.IdiomIndexVersion(dictionaryIndex.Version(), functionWords, digest), nil
 }
 
 // newRiverClient registers the Idiom candidate count rebuild, which derives

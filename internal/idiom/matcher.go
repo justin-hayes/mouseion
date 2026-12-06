@@ -28,11 +28,6 @@ const (
 	maxWords = 4
 )
 
-// germanPlaceholders are the German headword words that stand for whatever
-// fills their place in a sentence (ADR 0158 §3). They are never matched and
-// count toward neither the word bound nor a matched form.
-var germanPlaceholders = []string{"jemand", "jemandem", "jemanden", "jemandes", "etwas", "sich", "einen", "einem"}
-
 // Parameters are the named, versioned matching rules a candidate records.
 type Parameters struct {
 	Version  string
@@ -59,29 +54,24 @@ func ParametersForLanguage(language string) Parameters {
 	return DefaultParameters()
 }
 
-// MatchingWords returns the headword words matching reads: every word of a
-// non-German entry, and a German entry's words without its Idiom placeholders.
-// The headword keeps its placeholders for display; matching, the word bound and
-// Study's candidate-sentence lookup use this list instead, so a sentence may
-// fill a placeholder with any word or leave it out (ADR 0158 §3).
-func MatchingWords(language string, words []string) []string {
-	if language != "de" || len(words) == 0 {
-		return words
+// MatchingWords returns the headword words matching reads. A German entry's
+// Idiom placeholders, named by their positions in Placeholders, are left out;
+// every other entry returns all its words. The headword keeps its placeholders
+// for display; matching, the word bound and Study's candidate-sentence lookup
+// use this list instead, so a sentence may fill a placeholder with any word or
+// leave it out (ADR 0158 §3). The derivation records the positions in the
+// index, so no language word list is duplicated here.
+func (e Entry) MatchingWords() []string {
+	if len(e.Placeholders) == 0 {
+		return e.Words
 	}
-	matching := make([]string, 0, len(words))
-	for _, word := range words {
-		if !isGermanPlaceholder(word) {
+	matching := make([]string, 0, len(e.Words))
+	for index, word := range e.Words {
+		if !slices.Contains(e.Placeholders, index) {
 			matching = append(matching, word)
 		}
 	}
 	return matching
-}
-
-func isGermanPlaceholder(word string) bool {
-	word = norm.NFC.String(word)
-	return slices.ContainsFunc(germanPlaceholders, func(placeholder string) bool {
-		return strings.EqualFold(word, placeholder)
-	})
 }
 
 // Token is one analyzed sentence token. Ordinal is its position in the
@@ -100,16 +90,17 @@ type Token struct {
 // Entry is one multi-word dictionary or reviewed-list entry that could be an
 // idiom. Words are the language-normalized component words; a German entry's
 // Idiom placeholders stay in the list (they are part of the headword) but
-// MatchingWords leaves them out of matching. Headword keeps the source's
-// display form.
+// Placeholders names their positions so MatchingWords leaves them out of
+// matching. Headword keeps the source's display form.
 type Entry struct {
-	Language string
-	Headword string
-	UPOS     string
-	Words    []string
-	Senses   []enrichment.LexicalSense
-	Source   string
-	Version  string
+	Language     string
+	Headword     string
+	UPOS         string
+	Words        []string
+	Placeholders []int
+	Senses       []enrichment.LexicalSense
+	Source       string
+	Version      string
 }
 
 // Provenance records why a candidate exists: the matching rules and the entry's
@@ -206,7 +197,7 @@ func poolEntries(entries []Entry) []Entry {
 }
 
 func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, bool) {
-	words := MatchingWords(entry.Language, entry.Words)
+	words := entry.MatchingWords()
 	if len(words) < minWords || len(words) > maxWords {
 		return Candidate{}, false
 	}
@@ -297,8 +288,11 @@ func matchVerbWords(tokens []Token, positions map[int]int, words []string, verbP
 }
 
 // headReachesVerb reports whether token start's head chain reaches the verb
-// within maxVerbHeadSteps hops. A verb that heads another clause ends the walk;
-// an auxiliary or modal does not.
+// within maxVerbHeadSteps hops. A VERB or AUX token that heads another clause
+// ends the walk, and a token with no surface form or lemma (an excluded
+// occurrence, which carries no syntax) ends it too, so its zero head never
+// becomes a false edge. An auxiliary or modal attached to the verb does not
+// break the chain.
 func headReachesVerb(tokens []Token, positions map[int]int, start, verbPosition int) bool {
 	current := start
 	for range maxVerbHeadSteps {
@@ -310,20 +304,31 @@ func headReachesVerb(tokens []Token, positions map[int]int, start, verbPosition 
 		if current == verbPosition {
 			return true
 		}
-		if tokens[current].UPOS == "VERB" && headsClause(tokens[current].Dependency) {
+		if excludedToken(tokens[current]) {
+			return false
+		}
+		if (tokens[current].UPOS == "VERB" || tokens[current].UPOS == "AUX") && headsClause(tokens[current].Dependency) {
 			return false
 		}
 	}
 	return false
 }
 
-// headsClause reports whether a verb with dependency heads its own clause, so a
-// head-chain walk that reaches it has left the verb's clause. A Universal
+// excludedToken reports whether a token carries no analyzed word. An excluded
+// Occurrence keeps its sentence position but matches nothing and has no head of
+// its own, so a head-chain walk must not pass through it.
+func excludedToken(token Token) bool {
+	return strings.TrimSpace(token.Surface) == "" && strings.TrimSpace(token.CanonicalLemma) == ""
+}
+
+// headsClause reports whether a verb or auxiliary with dependency heads its own
+// clause, so a head-chain walk that reaches it has left the verb's clause. An
+// open clausal complement (xcomp) heads its own clause too. A Universal
 // Dependencies relation may carry a subtype, which does not change the clause
 // it heads.
 func headsClause(dependency string) bool {
 	switch base, _, _ := strings.Cut(dependency, ":"); base {
-	case "root", "advcl", "ccomp", "acl", "conj", "parataxis", "csubj":
+	case "root", "advcl", "ccomp", "xcomp", "acl", "conj", "parataxis", "csubj":
 		return true
 	}
 	return false
@@ -374,8 +379,8 @@ func tokenMatches(word string, token Token) bool {
 
 func resolveOverlaps(candidates []Candidate) []Candidate {
 	sort.SliceStable(candidates, func(left, right int) bool {
-		leftLength := len(MatchingWords(candidates[left].Entry.Language, candidates[left].Entry.Words))
-		rightLength := len(MatchingWords(candidates[right].Entry.Language, candidates[right].Entry.Words))
+		leftLength := len(candidates[left].Entry.MatchingWords())
+		rightLength := len(candidates[right].Entry.MatchingWords())
 		if leftLength != rightLength {
 			return leftLength > rightLength
 		}

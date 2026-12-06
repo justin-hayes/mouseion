@@ -476,8 +476,57 @@ func TestCrossClauseNegativeMakesNoProviderCall(t *testing.T) {
 		Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{spoonAbgeben()}}),
 	})
 
-	require.Zero(t, calls, "a cross-clause negative needs no provider call")
-	require.Equal(t, checkPass, idiomCheckStatus(report.Cases[0], checkNameIdiomCrossClause))
+	result := report.Cases[0]
+	check, found := idiomCheck(result, checkNameIdiomCrossClause)
+	t.Run("a cross-clause negative needs no provider call", func(t *testing.T) {
+		require.Zero(t, calls)
+	})
+	t.Run("it is classified and passes", func(t *testing.T) {
+		require.Equal(t, idiomOutcomeCrossClause, result.Outcome)
+		require.True(t, found)
+		require.Equal(t, checkPass, check.Status)
+	})
+}
+
+// A cross-clause negative proves nothing when the index does not carry its
+// headword: no candidate could appear for a reason unrelated to clause
+// boundaries.
+func TestCrossClauseNegativeIsInconclusiveWithoutTheHeadwordEntry(t *testing.T) {
+	reviewCase := embeddedIdiomCase(t, "de-loeffel-cross-clause-negative")
+	report := reviewIdiom(context.Background(), idiomReviewOptions{
+		Now:    time.Now(),
+		Cases:  idiomReviewCaseSet{Version: "idiom-review-test", Cases: []idiomReviewCase{reviewCase}},
+		Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{inGamba()}}),
+	})
+
+	check, ok := idiomCheck(report.Cases[0], checkNameIdiomCrossClause)
+	require.True(t, ok)
+	require.Equal(t, checkInconclusive, check.Status)
+	require.Contains(t, check.Detail, "no entry for")
+	require.Contains(t, check.Detail, reviewCase.Headword)
+}
+
+// A cross-clause negative also proves nothing when the analysis does not carry
+// one of the headword's matching words: the words can never meet, in one clause
+// or two.
+func TestCrossClauseNegativeIsInconclusiveWhenTheAnalysisLacksAWord(t *testing.T) {
+	reviewCase := embeddedIdiomCase(t, "de-loeffel-cross-clause-negative")
+	for index, token := range reviewCase.Analysis {
+		if token.Lemma == "löffel" {
+			reviewCase.Analysis[index].Surface = "Löffelchen"
+			reviewCase.Analysis[index].Lemma = "löffelchen"
+		}
+	}
+	report := reviewIdiom(context.Background(), idiomReviewOptions{
+		Now:    time.Now(),
+		Cases:  idiomReviewCaseSet{Version: "idiom-review-test", Cases: []idiomReviewCase{reviewCase}},
+		Idioms: switchOnAvoidance(lemmaControlIndex{entries: []idiom.Entry{spoonAbgeben()}}),
+	})
+
+	check, ok := idiomCheck(report.Cases[0], checkNameIdiomCrossClause)
+	require.True(t, ok)
+	require.Equal(t, checkInconclusive, check.Status)
+	require.Contains(t, check.Detail, "does not carry")
 }
 
 func TestCrossClauseNegativeFailsWhenTheMatcherJoinsClauses(t *testing.T) {
@@ -505,17 +554,21 @@ func TestIdiomCaseValidationRejectsAnIncompleteCrossClauseNegative(t *testing.T)
 	valid := embeddedIdiomCase(t, "de-loeffel-cross-clause-negative")
 	require.NoError(t, valid.validate())
 
-	missingTokens := valid
-	missingTokens.Analysis = nil
-	require.ErrorContains(t, missingTokens.validate(), "analyzed tokens are required")
-
-	withGloss := valid
-	withGloss.ExpectedGloss = "to visit"
-	require.ErrorContains(t, withGloss.validate(), "no expected Gloss")
-
-	withEvidence := valid
-	withEvidence.Evidence = []enrichment.LexicalSense{{EvidenceID: "e1", Gloss: "to visit"}}
-	require.ErrorContains(t, withEvidence.validate(), "carries no evidence")
+	t.Run("a cross-clause negative without analyzed tokens", func(t *testing.T) {
+		missingTokens := valid
+		missingTokens.Analysis = nil
+		require.ErrorContains(t, missingTokens.validate(), "analyzed tokens are required")
+	})
+	t.Run("a cross-clause negative with an expected Gloss", func(t *testing.T) {
+		withGloss := valid
+		withGloss.ExpectedGloss = "to visit"
+		require.ErrorContains(t, withGloss.validate(), "no expected Gloss")
+	})
+	t.Run("a cross-clause negative with evidence", func(t *testing.T) {
+		withEvidence := valid
+		withEvidence.Evidence = []enrichment.LexicalSense{{EvidenceID: "e1", Gloss: "to visit"}}
+		require.ErrorContains(t, withEvidence.validate(), "carries no evidence")
+	})
 }
 
 // A German report pins the German matching rules, so the operator approves the
@@ -639,14 +692,14 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 		t.Run("the cross-clause negative stays negative", func(t *testing.T) {
 			require.Equal(t, checkPass, idiomCheckStatus(byID["de-loeffel-cross-clause-negative"], checkNameIdiomCrossClause))
 		})
-		t.Run("every provider case and the Italian control pass", func(t *testing.T) {
+		t.Run("every case passes", func(t *testing.T) {
 			require.Equal(t, checkPass, idiomCheckStatus(byID["it-gamba-lemma-card"], checkNameIdiomLemmaCard))
-			require.Equal(t, report.Summary.Total, report.Summary.ChecksPass, "in giro adds its exclusion check and the German control is inconclusive")
-		})
-		t.Run("the German lemma control is inconclusive", func(t *testing.T) {
+			require.Equal(t, report.Summary.Total+1, report.Summary.ChecksPass, "in giro adds its exclusion check and every case passes")
 			require.Zero(t, report.Summary.ChecksFail)
-			require.Equal(t, 1, report.Summary.ChecksInconclusive)
-			require.Equal(t, checkInconclusive, idiomCheckStatus(byID["de-arm-lemma-card"], checkNameIdiomLemmaCard))
+		})
+		t.Run("the German lemma control passes", func(t *testing.T) {
+			require.Zero(t, report.Summary.ChecksInconclusive)
+			require.Equal(t, checkPass, idiomCheckStatus(byID["de-arm-lemma-card"], checkNameIdiomLemmaCard))
 		})
 
 		var output bytes.Buffer
