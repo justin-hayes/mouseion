@@ -347,13 +347,16 @@ type Layer struct {
 	// ArchiveURL, ArchiveSize and Record describe the pinned archive of an
 	// archive-range layer: the URL its members are requested from, its total
 	// size in bytes and the Zenodo record it comes from.
-	ArchiveURL          string      `json:"archiveURL,omitempty"`
-	ArchiveSize         int64       `json:"archiveSize,omitempty"`
-	Record              string      `json:"record,omitempty"`
-	LicenceClass        string      `json:"licenceClass"`
-	Restriction         string      `json:"restriction"`
-	DeployerRegisterRow string      `json:"deployerRegisterRow"`
-	Files               []LayerFile `json:"files,omitempty"`
+	ArchiveURL          string `json:"archiveURL,omitempty"`
+	ArchiveSize         int64  `json:"archiveSize,omitempty"`
+	Record              string `json:"record,omitempty"`
+	LicenceClass        string `json:"licenceClass"`
+	Restriction         string `json:"restriction"`
+	DeployerRegisterRow string `json:"deployerRegisterRow"`
+	// Credit is the structured imprint credit for a layer that supplies a
+	// classical text. Layers that never supply text leave it empty.
+	Credit *Credit     `json:"credit,omitempty"`
+	Files  []LayerFile `json:"files,omitempty"`
 }
 
 // LayerFile records upstream metadata for one file in a layer. The curatorial
@@ -411,7 +414,26 @@ func (l Layer) Validate() error {
 	if err := l.validateLicence(); err != nil {
 		return err
 	}
+	if err := l.validateCredit(); err != nil {
+		return err
+	}
 	return l.validateFiles()
+}
+
+// validateCredit checks a layer's optional imprint credit. A crediting layer
+// must also record the DOI its release is published under, because the imprint
+// and the package's dc:source name it.
+func (l Layer) validateCredit() error {
+	if l.Credit == nil {
+		return nil
+	}
+	if err := l.Credit.Validate(); err != nil {
+		return fmt.Errorf("classical: layer %q credit: %w", l.Key, err)
+	}
+	if !isDOI(l.Record) {
+		return fmt.Errorf("classical: layer %q credit needs a DOI record", l.Key)
+	}
+	return nil
 }
 
 // validateHeader checks the layer's identity and URL.

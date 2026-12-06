@@ -163,7 +163,7 @@ func replacePendingLibraryFile(ctx context.Context, q *sqlcgen.Queries, owner, b
 func insertPendingLibraryFile(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) error {
 	_, err := q.InsertPendingLibraryFile(ctx, sqlcgen.InsertPendingLibraryFileParams{
 		Owner: owner, Book: bookID, Sha256: push.File.SHA256, DocumentDigest: push.File.DocumentDigest,
-		SizeBytes: push.File.Size, CalibreLibrary: push.CalibreLibraryID,
+		SizeBytes: push.File.Size, CalibreLibrary: uuidArg(push.CalibreLibraryID),
 	})
 	return err
 }
@@ -360,7 +360,7 @@ func completeLibraryFile(ctx context.Context, q *sqlcgen.Queries, owner, bookID 
 	if rows == 0 {
 		if err := q.InsertCurrentLibraryFile(ctx, sqlcgen.InsertCurrentLibraryFileParams{
 			Owner: owner, Book: bookID, Sha256: file.SHA256, DocumentDigest: file.DocumentDigest, SizeBytes: file.Size,
-			ReceivedAt: file.ReceivedAt, CalibreLibrary: file.CalibreLibraryID, Revision: uuidArg(revisionID),
+			ReceivedAt: file.ReceivedAt, CalibreLibrary: uuidArg(file.CalibreLibraryID), Revision: uuidArg(revisionID),
 		}); err != nil {
 			return "", err
 		}

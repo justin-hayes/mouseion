@@ -100,12 +100,13 @@ type serverConfig struct {
 // instances, so requests and workers share one capability cache and one River
 // client.
 type serverDependencies struct {
-	authService   *auth.Service
-	authHandler   *webauth.Handler
-	capabilities  analyzer.CapabilityProvider
-	riverClient   *river.Client[pgx.Tx]
-	studyService  *study.Service
-	catchUpWorker *readingintent.CatchUpWorker
+	authService             *auth.Service
+	authHandler             *webauth.Handler
+	capabilities            analyzer.CapabilityProvider
+	riverClient             *river.Client[pgx.Tx]
+	studyService            *study.Service
+	catchUpWorker           *readingintent.CatchUpWorker
+	generationCatchUpWorker *readingintent.GenerationCatchUpWorker
 }
 
 func run() (err error) {
@@ -363,10 +364,10 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string, timing reqtimi
 	return store, nil
 }
 
-// registerClassicalWorkers registers the Classical preparation and translation
-// workers over the embedded catalog layers and manifest, and returns the
-// preparation worker so its River client can be attached later.
-func registerClassicalWorkers(workers *river.Workers, store *persistence.PostgresStore, tempDir string) (*analysis.ClassicalPreparationWorker, error) {
+// registerClassicalWorkers registers the Classical preparation, generation and
+// translation workers over the embedded catalog layers and manifest, and
+// returns the preparation worker so its River client can be attached later.
+func registerClassicalWorkers(workers *river.Workers, store *persistence.PostgresStore, tempDir string, libraryFiles libraryfile.Dir) (*analysis.ClassicalPreparationWorker, error) {
 	layers, err := classical.ParseLayers(classical.LayersJSON)
 	if err != nil {
 		return nil, fmt.Errorf("parse Classical catalog layers: %w", err)
@@ -384,6 +385,11 @@ func registerClassicalWorkers(workers *river.Workers, store *persistence.Postgre
 		Layers:  layers,
 		TempDir: tempDir,
 	})
+	analysis.AddClassicalGenerationWorker(workers, store, analysis.ClassicalPreparationConfig{
+		Layers:      layers,
+		Definitions: classicalDefinitions,
+		TempDir:     tempDir,
+	}, libraryFiles)
 	return worker, nil
 }
 
@@ -410,9 +416,11 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 		}
 	}
 	workers := river.NewWorkers()
+	libraryFiles := libraryfile.NewDir(cfg.libraryFileDir)
 	catchUpWorker := readingintent.AddCatchUpWorker(workers)
+	generationCatchUpWorker := readingintent.AddGenerationCatchUpWorker(workers)
 	sourcecheck.AddWorker(workers, store)
-	classicalWorker, err := registerClassicalWorkers(workers, store, cfg.acquisitionTempDir)
+	classicalWorker, err := registerClassicalWorkers(workers, store, cfg.acquisitionTempDir, libraryFiles)
 	if err != nil {
 		return nil, err
 	}
@@ -426,7 +434,6 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	if err != nil {
 		return nil, err
 	}
-	libraryFiles := libraryfile.NewDir(cfg.libraryFileDir)
 	acquisitionWorker.WithLibraryFiles(analysis.LibraryFileAcquisition{
 		Files: store,
 		Path:  libraryFiles.Path,
@@ -456,12 +463,13 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 		return nil, err
 	}
 	return &serverDependencies{
-		authService:   authService,
-		authHandler:   authHandler,
-		capabilities:  capabilities,
-		riverClient:   riverClient,
-		studyService:  studyService,
-		catchUpWorker: catchUpWorker,
+		authService:             authService,
+		authHandler:             authHandler,
+		capabilities:            capabilities,
+		riverClient:             riverClient,
+		studyService:            studyService,
+		catchUpWorker:           catchUpWorker,
+		generationCatchUpWorker: generationCatchUpWorker,
 	}, nil
 }
 
@@ -597,7 +605,7 @@ func attachEPUBAcquisitionAnalysis(worker *analysis.EPUBAcquisitionWorker, pool 
 // buildWebHandler assembles the web
 // application from the dependencies the workers share.
 func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, dictionaryIndex *dictionary.Index, hasDictionaryIndex bool, deps *serverDependencies) (*webapp.Handler, readingintent.Preparation, error) {
-	analysisService := analysis.NewService(store.Pool(), deps.riverClient).WithCapabilities(deps.capabilities).WithClassicalPreparationStore(store)
+	analysisService := analysis.NewService(store.Pool(), deps.riverClient).WithCapabilities(deps.capabilities).WithClassicalPreparationStore(store).WithClassicalGenerationStore(store)
 	if err := analysisService.EnqueueMissingBrowseCountRebuilds(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Vocabulary Browse counts: %w", err)
 	}
@@ -636,13 +644,21 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	// The switchover catch-up prepares every Book in Reading whose analysis is
 	// not in effect. It is one durable job: a restart reuses the settled job
 	// instead of scanning again.
-	deps.catchUpWorker.CatchUp = readingintent.NewCatchUp(store, preparation)
+	catchUp := readingintent.NewCatchUp(store, preparation, analysisService)
+	deps.catchUpWorker.CatchUp = catchUp
 	if err := readingintent.EnqueueCatchUp(ctx, deps.riverClient); err != nil {
 		return nil, nil, fmt.Errorf("schedule preparation catch-up: %w", err)
+	}
+	// The Device-file sweep is its own job and runs at every startup. It is
+	// unique only while live, so a settled sweep never hides a later start.
+	deps.generationCatchUpWorker.CatchUp = catchUp
+	if err := readingintent.EnqueueGenerationCatchUp(ctx, deps.riverClient); err != nil {
+		return nil, nil, fmt.Errorf("schedule generation catch-up: %w", err)
 	}
 	readingIntent, err := readingintent.New(readingintent.Config{
 		Books:       store,
 		Preparation: preparation,
+		Generation:  analysisService,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("initialize reading intent: %w", err)

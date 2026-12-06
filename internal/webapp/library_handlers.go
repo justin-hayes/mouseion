@@ -352,9 +352,14 @@ func (h *Handler) readingIntentModule() (*readingintent.Module, error) {
 	if err != nil {
 		return nil, err
 	}
+	var generation readingintent.ClassicalGeneration
+	if submitter, ok := h.services.Analysis.(readingintent.ClassicalGeneration); ok {
+		generation = submitter
+	}
 	return readingintent.New(readingintent.Config{
 		Books:       h.services.Store.MyBooks,
 		Preparation: preparation,
+		Generation:  generation,
 	})
 }
 

@@ -67,6 +67,8 @@ func readSpanReasonLabel(reason domain.ReadSpanUnplacedReason) string {
 	switch reason {
 	case domain.ReadSpanAnotherFile:
 		return "another file"
+	case domain.ReadSpanClassicalFile:
+		return "classical file"
 	case domain.ReadSpanNoAnalysis:
 		return "no analysis yet"
 	case domain.ReadSpanOutsideAnalysedText:

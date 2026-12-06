@@ -437,6 +437,9 @@ func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row
 	if book.DocumentLinks, err = s.bookDocumentLinks(ctx, owner, book.Book.ID); err != nil {
 		return domain.MyBook{}, err
 	}
+	if book.DeviceFileReplaced, err = s.BookDeviceFileReplaced(ctx, owner, book.Book.ID); err != nil {
+		return domain.MyBook{}, err
+	}
 	if err := s.attachAnalysisFailureCode(ctx, owner, &book); err != nil {
 		return domain.MyBook{}, err
 	}
@@ -464,6 +467,9 @@ func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row
 		return domain.MyBook{}, err
 	}
 	if err := s.populateClassicalPreparationStatuses(ctx, owner, page); err != nil {
+		return domain.MyBook{}, err
+	}
+	if err := s.populateClassicalGenerationFailure(ctx, owner, &page[0]); err != nil {
 		return domain.MyBook{}, err
 	}
 	if err := s.populateEPUBAcquisitionStatuses(ctx, owner, []*domain.MyBook{&page[0]}); err != nil {

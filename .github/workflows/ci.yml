@@ -141,6 +141,14 @@ jobs:
         if: needs.changes.outputs.go == 'true'
         run: make verify-classical-manifest
 
+      # The generator's committed golden fixtures must be valid EPUB 3; the
+      # runner image provides Java for the pinned EPUBCheck release.
+      - name: Check classical EPUB golden fixtures
+        if: needs.changes.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: make check-classical-epub
+
       # ------------------------------------------------------------------
       # Python
       # ------------------------------------------------------------------

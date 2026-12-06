@@ -1,0 +1,14 @@
+package webapp
+
+import "github.com/justin-hayes/mouseion/internal/domain"
+
+// DeviceFileReplacementNotice tells the learner, after a confirmed Analysis
+// update changed a classical Book's generated Library file, that the Device
+// will offer the replacement under the same download name (spec #3392, ticket
+// #3413). It says nothing for a first file, an unchanged update, or a withdrawn
+// Book. Reading recorded on the old file stays with the Book.
+templ DeviceFileReplacementNotice(book domain.MyBook) {
+	if book.DeviceFileReplaced {
+		<p class="book-analysis__device-file" data-device-file-replacement>Your Device will offer to replace this Book's file. What you already read from the old file stays with the Book.</p>
+	}
+}

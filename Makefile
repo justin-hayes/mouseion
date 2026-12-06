@@ -46,7 +46,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-integration-shared test-budget coverage coverage-python coverage-js coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-integration-shared test-budget coverage coverage-python coverage-js coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -315,6 +315,13 @@ check-frontend-css:
 	$(MAKE) check-frontend-css-sources
 	tools/build-frontend-css.sh
 	git diff --exit-code -- internal/webapp/static/app.css
+
+# Validate the classical generator's golden EPUB fixtures with pinned EPUBCheck
+# 5.3.0, failing on any error or warning. Needs Java; tools/epubcheck.sh
+# downloads and verifies the release under .tmp and checks every .epub under
+# internal/classicalepub.
+check-classical-epub:
+	tools/epubcheck.sh
 
 # The Dockerfile's golang image must satisfy go.mod's go directive; CI's Go
 # jobs read go.mod and would not notice an image left behind.

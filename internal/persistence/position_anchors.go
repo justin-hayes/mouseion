@@ -20,8 +20,9 @@ import (
 // xpointer is matched to a character (exact or unwrapped), or to the start of an
 // element of its path, gets the sentence there; any other report that names a
 // unit keeps that unit alone. A report that anchors to no
-// unit, as one for another file or a non-linear item, has no anchor: a stale one
-// from an earlier analysis is deleted.
+// unit, as one for another file, a non-linear item, or a classical Book's
+// generated Library file, has no anchor: a stale one from an earlier analysis is
+// deleted and the report keeps its stored fraction.
 // Anchoring twice changes nothing, so a retry after a failure repeats only what
 // was not stored; and when the Book's analysis changes while it runs, it stores
 // nothing, since the new analysis queues its own run. In the same transaction
@@ -84,13 +85,14 @@ type PositionPlacer func(data []byte, spineIndex uint64, xpointer string, contra
 // analysis, the revision's bytes and the chapter units, once, and each unit's
 // text and sentences the first time a report needs them.
 type positionAnchoring struct {
-	q       *sqlcgen.Queries
-	owner   string
-	current sqlcgen.GetBookCurrentAnalysisForLookupsRow
-	source  sqlcgen.GetBookPositionAnchorSourceRow
-	text    domain.ChapterText
-	units   map[string]unitAnchorText
-	place   PositionPlacer
+	q         *sqlcgen.Queries
+	owner     string
+	current   sqlcgen.GetBookCurrentAnalysisForLookupsRow
+	source    sqlcgen.GetBookPositionAnchorSourceRow
+	generated map[string]bool // Document digests of generated classical Library files
+	text      domain.ChapterText
+	units     map[string]unitAnchorText
+	place     PositionPlacer
 }
 
 // unitAnchorText is a unit's stored text and its analysed sentences.
@@ -116,8 +118,12 @@ func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, owner, bookID
 	if err != nil {
 		return nil, err
 	}
+	generated, err := generatedLibraryFileDocumentDigests(ctx, q, owner, bookID)
+	if err != nil {
+		return nil, err
+	}
 	return &positionAnchoring{
-		q: q, owner: owner, current: current, source: source,
+		q: q, owner: owner, current: current, source: source, generated: generated,
 		text:  domain.ChapterText{Analysed: true, DocumentDigests: digests, Units: units},
 		units: map[string]unitAnchorText{}, place: place,
 	}, nil
@@ -144,6 +150,13 @@ func (a *positionAnchoring) anchorAll(ctx context.Context, reports []sqlcgen.Lis
 // anchor is the anchor of one report, and false when the report names no unit.
 // The report's own fields are left to the caller.
 func (a *positionAnchoring) anchor(ctx context.Context, report sqlcgen.ListBookReportsToAnchorRow) (sqlcgen.PutPositionAnchorParams, bool, error) {
+	// A classical Book's generated Library file spreads one Reading unit over
+	// many spine files, so its xpointer cannot anchor to the unit. The report
+	// keeps its stored fraction and is left unplaced until per-file matching
+	// (#3395).
+	if a.generated[report.DocumentDigest] {
+		return sqlcgen.PutPositionAnchorParams{}, false, nil
+	}
 	chapter, err := domain.AnchorChapter(domain.ChapterReport{Source: domain.PositionSourceProgressSync, Digest: report.DocumentDigest, Progress: report.Progress}, &a.text)
 	if domain.IsChapterRefusal(err) {
 		return sqlcgen.PutPositionAnchorParams{}, false, nil

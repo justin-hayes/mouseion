@@ -244,9 +244,19 @@ type Querier interface {
 	// The Book's own cover row: a pushed image, or the image copied from the
 	// Catalog entry it selected (ADR 0147). No Catalog-entry lookup remains.
 	GetBookCoverResource(ctx context.Context, arg GetBookCoverResourceParams) (GetBookCoverResourceRow, error)
+	// The Book's current completed analysis, the content revision its classical
+	// Library file is generated into, and the prepared definition's own source pin
+	// and interpretation version. A prepared row for the published run is required:
+	// a pending Analysis update's newer pin must never be cut against the
+	// published sentences.
+	GetBookCurrentAnalysisForGeneration(ctx context.Context, arg GetBookCurrentAnalysisForGenerationParams) (GetBookCurrentAnalysisForGenerationRow, error)
 	// The Book's current completed analysis, which Lookups resolve against.
 	GetBookCurrentAnalysisForLookups(ctx context.Context, arg GetBookCurrentAnalysisForLookupsParams) (GetBookCurrentAnalysisForLookupsRow, error)
 	GetBookForUpdate(ctx context.Context, arg GetBookForUpdateParams) (string, error)
+	// Whether the Book's current generated Library file replaced an earlier
+	// generated file after a confirmed Analysis update, which Book detail reports
+	// as the replace-on-Device notice (ticket #3413).
+	GetBookGeneratedFileReplacement(ctx context.Context, arg GetBookGeneratedFileReplacementParams) (bool, error)
 	// Whether one Book's Idiom candidate counts are ready for its current analysis
 	// at the builder and idiom index versions. A Book that is not in Reading, has
 	// no current analysis in the language, or whose counts were built against
@@ -315,9 +325,14 @@ type Querier interface {
 	// Reading feed queries (ADR 0144). Every read is owner-scoped.
 	// The Book's current Library file, joined to its metadata for the download
 	// filename. Only a Book the feed lists has a row: a Book in Reading with a
-	// current Library file that is not Classical. The feed's labels come from the
-	// reading state projection, not from SQL.
+	// current Library file. A modern Book's file comes from a push; a Classical
+	// Book is served only when its current file is generated (spec #3392). The
+	// feed's labels come from the reading state projection, not from SQL.
 	GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error)
+	// The Book's current Library file, locked while a generated replacement decides
+	// whether its bytes differ. An absent row means generation makes the first
+	// file.
+	GetCurrentLibraryFileForGeneration(ctx context.Context, arg GetCurrentLibraryFileForGenerationParams) (GetCurrentLibraryFileForGenerationRow, error)
 	GetCurrentSourceEvidenceForUpdate(ctx context.Context, arg GetCurrentSourceEvidenceForUpdateParams) (GetCurrentSourceEvidenceForUpdateRow, error)
 	GetCurrentSourceMaterialContent(ctx context.Context, arg GetCurrentSourceMaterialContentParams) (GetCurrentSourceMaterialContentRow, error)
 	// Any Device with the username, revoked ones included; the auth service decides.
@@ -441,6 +456,10 @@ type Querier interface {
 	// joined here: the caller attributes them only after proving uniqueness over
 	// every persisted word the decision addresses (GetSentenceStudyDecisions).
 	GetVocabularySentenceStudy(ctx context.Context, arg GetVocabularySentenceStudyParams) ([]GetVocabularySentenceStudyRow, error)
+	// Whether the Book's current content revision already has a generated Library
+	// file. A generated file belongs to the revision it was made in, so a file for
+	// an older revision does not cover the current one.
+	HasCurrentGeneratedLibraryFile(ctx context.Context, arg HasCurrentGeneratedLibraryFileParams) (bool, error)
 	HasReferenceTranslations(ctx context.Context, translationPinSha256 string) (bool, error)
 	// Core persistence queries: users, sessions, supported languages, analysis
 	// jobs, catalogue sync, source materials, artifacts, corpora, vocabulary
@@ -479,6 +498,16 @@ type Querier interface {
 	InsertDeviceReadingCompletion(ctx context.Context, arg InsertDeviceReadingCompletionParams) (int64, error)
 	// Links the digest to the Book. A digest already linked keeps its link.
 	InsertDocumentLink(ctx context.Context, arg InsertDocumentLinkParams) (int64, error)
+	// Records a generated classical file as the Book's current Library file for the
+	// content revision its analysis was published in. A generated file has no
+	// Calibre library and names the generator version that made its bytes. The id
+	// keys the text ranges the generator reported for its text spine files.
+	// replaced_previous marks a file that replaced an earlier generated one, which
+	// Book detail reports as the replace-on-Device notice (ticket #3413).
+	InsertGeneratedCurrentLibraryFile(ctx context.Context, arg InsertGeneratedCurrentLibraryFileParams) (string, error)
+	// Records one text spine file's half-open unit rune span for a generated
+	// Library file. A pushed Library file has no rows here.
+	InsertLibraryFileTextRange(ctx context.Context, arg InsertLibraryFileTextRangeParams) error
 	// Lookups (ADR 0143, spec #2882): the log of dictionary lookups the KOReader
 	// plugin sends, keyed by Document digest. Every query is scoped to the owner.
 	// Stores one Lookup. The same owner, digest, word and looked-up time is a
@@ -564,6 +593,16 @@ type Querier interface {
 	// The Book's Document links with the Device of the digest's last push and when
 	// it was pushed, oldest link first.
 	ListBookDocumentLinks(ctx context.Context, arg ListBookDocumentLinksParams) ([]ListBookDocumentLinksRow, error)
+	// The Document digests of the owner's Book that belong to Library files Mouseion
+	// generated, current or superseded, including a file from an older content
+	// revision after a source-pin change. A current generated file names its
+	// provenance. An older one has no row left: a classical Book's content revisions
+	// keep their digests in their accepted sets, and every digest a classical Book's
+	// revision accepts is generated, because a classical Book's Library file is
+	// generated rather than pushed. A Book with no Reading unit sees only the
+	// provenance rows, so a pushed file that shares a Book is never mistaken for a
+	// generated one.
+	ListBookGeneratedLibraryFileDocumentDigests(ctx context.Context, arg ListBookGeneratedLibraryFileDocumentDigestsParams) ([]string, error)
 	// The Highlights of the Book's linked digests with the sending Device's name and
 	// the resolution made against the Book's current analysis. A resolution made
 	// against another analysis is stale and is not joined, so its Highlight reads
@@ -817,9 +856,10 @@ type Querier interface {
 	// whatever its bucket. A Book joins the feed when the later of its membership
 	// activation (its creation when it was never activated) and its current file's
 	// becoming current (its receipt, for a file without that time) happened.
-	// Classical Books (those with a reading unit) are left out. The feed labels
-	// each Book from the reading state projection, so this query reads no reading
-	// state and orders by nothing but the join.
+	// Classical Books (those with a reading unit) are listed only when their
+	// current Library file is generated (spec #3392). The feed labels each Book from
+	// the reading state projection, so this query reads no reading state and orders
+	// by nothing but the join.
 	ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error)
 	// Reading state projection facts (ADR 0153). Every query is owner-scoped and
 	// reads only Books in Reading: active My Books membership, alone.

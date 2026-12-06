@@ -22,7 +22,7 @@ import (
 
 // TestBuildWebHandlerAssemblesTheWebApplication builds the web application the
 // way a start does, with no dictionary index, and checks it serves and that
-// the startup catch-up is queued and wired.
+// the startup catch-ups are queued and wired.
 func TestBuildWebHandlerAssemblesTheWebApplication(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -36,11 +36,12 @@ func TestBuildWebHandlerAssemblesTheWebApplication(t *testing.T) {
 	cfg := serverConfig{sessionLifetime: auth.DefaultSessionLifetime}
 	authService := auth.New(store, cfg.sessionLifetime)
 	deps := &serverDependencies{
-		authService:   authService,
-		authHandler:   webauth.New(authService, cfg.secureCookies, cfg.sessionLifetime),
-		riverClient:   client,
-		studyService:  study.NewService(store, client),
-		catchUpWorker: &readingintent.CatchUpWorker{},
+		authService:             authService,
+		authHandler:             webauth.New(authService, cfg.secureCookies, cfg.sessionLifetime),
+		riverClient:             client,
+		studyService:            study.NewService(store, client),
+		catchUpWorker:           &readingintent.CatchUpWorker{},
+		generationCatchUpWorker: &readingintent.GenerationCatchUpWorker{},
 	}
 
 	handler, preparation, err := buildWebHandler(ctx, cfg, store, nil, false, deps)
@@ -48,9 +49,13 @@ func TestBuildWebHandlerAssemblesTheWebApplication(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, preparation)
 	require.NotNil(t, deps.catchUpWorker.CatchUp, "the catch-up worker gets its preparation")
+	require.NotNil(t, deps.generationCatchUpWorker.CatchUp, "the generation catch-up worker gets its catch-up")
 	var catchUps int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1`, readingintent.CatchUpArgs{}.Kind()).Scan(&catchUps))
 	require.Equal(t, 1, catchUps)
+	var generationCatchUps int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1`, readingintent.GenerationCatchUpArgs{}.Kind()).Scan(&generationCatchUps))
+	require.Equal(t, 1, generationCatchUps)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil))
 	require.NotEqual(t, http.StatusInternalServerError, recorder.Code)

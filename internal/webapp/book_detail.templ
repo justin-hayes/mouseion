@@ -284,7 +284,9 @@ templ BookDetailActions(book domain.MyBook, csrf string, canExport bool, now tim
 		<div class="book-analysis__actions">
 			@MyBookEvidenceRecovery(book, csrf, bookDetailURL(book.Book.ID))
 			@AnalysisUpdateNotice(book, csrf, bookDetailURL(book.Book.ID), "button--outline")
+			@DeviceFileReplacementNotice(book)
 			@SourceStructureUpdateNotice(book, csrf, bookDetailURL(book.Book.ID), "button--outline")
+			@ClassicalGenerationNotice(book, csrf, bookDetailURL(book.Book.ID))
 		</div>
 		<form class="book-analysis__remove" method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
 			<input type="hidden" name="csrf_token" value={ csrf }/>

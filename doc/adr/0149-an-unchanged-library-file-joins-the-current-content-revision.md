@@ -1,6 +1,6 @@
 # ADR 0149: An unchanged Library file joins the current content revision
 
-Status: **Accepted; implemented (#3081, #3082)** · Date: 2026-11-30 ·
+Status: **Accepted; implemented (#3081, #3082); decision 5 extended by ADR 0163** · Date: 2026-11-30 ·
 Author: Justin + OpenCode
 
 Amends [ADR 0144](0144-push-from-calibre-and-serve-a-reading-feed.md)

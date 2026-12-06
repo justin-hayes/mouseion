@@ -259,10 +259,13 @@ type interpretation struct {
 	Result   analyzer.Result
 	Report   ImportReport
 	Sources  []SentenceSource
-	// speakerLabels marks, for each sentence in Result.Sentences, whether the
+	// TokenCitations carries, for each sentence in Result.Sentences, every
+	// kept token's own full citation in token order.
+	TokenCitations [][]string
+	// SpeakerLabels marks, for each sentence in Result.Sentences, whether the
 	// source sentence is only a dialogue speaker's abbreviation. The Opening
 	// skips them.
-	speakerLabels []bool
+	SpeakerLabels []bool
 }
 
 // opening is the reconstructed text of the first sentence the unit owns that is
@@ -271,7 +274,7 @@ type interpretation struct {
 // It is empty when every sentence is a speaker label or reconstructs to nothing.
 func (i interpretation) opening() string {
 	for index, sentence := range i.Result.Sentences {
-		if index < len(i.speakerLabels) && i.speakerLabels[index] {
+		if index < len(i.SpeakerLabels) && i.SpeakerLabels[index] {
 			continue
 		}
 		if strings.TrimSpace(sentence.Text) != "" {
@@ -348,16 +351,17 @@ func selectSentences(doc *sourceDocument, start, end classical.Citation) ([]incl
 
 // interpretState accumulates the cut, rebuilt sentences and report counts.
 type interpretState struct {
-	unitID      string
-	dialect     sourceDialect
-	full        []rune
-	result      analyzer.Result
-	report      ImportReport
-	unmapped    map[FeatureValueCount]int
-	numbered    map[string]struct{}
-	hasBare     map[string]struct{}
-	hasNumbered map[string]struct{}
-	sources     []SentenceSource
+	unitID         string
+	dialect        sourceDialect
+	full           []rune
+	result         analyzer.Result
+	report         ImportReport
+	unmapped       map[FeatureValueCount]int
+	numbered       map[string]struct{}
+	hasBare        map[string]struct{}
+	hasNumbered    map[string]struct{}
+	sources        []SentenceSource
+	tokenCitations [][]string
 	// speakerLabels marks, for each appended sentence, whether it is a dialogue
 	// speaker's abbreviation.
 	speakerLabels []bool
@@ -428,10 +432,13 @@ func (s *interpretState) addSentence(sentenceIndex int, selected includedSentenc
 		tokens = append(tokens, built)
 	}
 	source := SentenceSource{SentID: sentence.sentID, TokenRefs: make([]string, len(relative.kept))}
+	tokenCitations := make([]string, len(relative.kept))
 	for index, token := range relative.kept {
 		source.TokenRefs[index] = token.ref
+		tokenCitations[index] = token.citation
 	}
 	s.sources = append(s.sources, source)
+	s.tokenCitations = append(s.tokenCitations, tokenCitations)
 	s.speakerLabels = append(s.speakerLabels, isSpeakerLabel(sentence))
 	sentenceEnd := uint64(sentenceStart + len([]rune(relative.text)))
 	s.result.Sentences = append(s.result.Sentences, analyzer.Sentence{
@@ -504,7 +511,14 @@ func (s *interpretState) interpretation() interpretation {
 		}
 	}
 	s.report.UnmappedFeatureValues = sortedFeatureCounts(s.unmapped)
-	return interpretation{FullText: string(s.full), Result: s.result, Report: s.report, Sources: s.sources, speakerLabels: s.speakerLabels}
+	return interpretation{
+		FullText:       string(s.full),
+		Result:         s.result,
+		Report:         s.report,
+		Sources:        s.sources,
+		TokenCitations: s.tokenCitations,
+		SpeakerLabels:  s.speakerLabels,
+	}
 }
 
 // locationDecision is the citation-cut decision for one sentence.

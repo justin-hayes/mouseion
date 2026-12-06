@@ -253,6 +253,19 @@ func TestActivityLinesNameTheBooksMomentsInLocalTime(t *testing.T) {
 	})
 	assert.Regexp(t, `^Mara Weiss, .* · ready since today, \d\d:\d\d$`, activityReadyLine(view.Done[0], now))
 	assert.Equal(t, "no longer in Reading", activityReadyLine(view.Done[1], now))
+	t.Run("a later device-file job never moves ready since", func(t *testing.T) {
+		readyAt := now.Add(-2 * time.Hour)
+		generationAt := now.Add(-time.Hour)
+		entry := activityBook{
+			Book: &domain.MyBook{Book: domain.Book{Author: "Mara Weiss"}},
+			Jobs: []domain.BookPreparationJob{
+				{Kind: domain.BookPreparationKindClassicalGeneration, Lifecycle: domain.JobLifecycleCompleted, FinishedAt: &generationAt},
+				{Kind: domain.BookPreparationKindClassical, Lifecycle: domain.JobLifecycleCompleted, FinishedAt: &readyAt},
+			},
+		}
+		assert.Regexp(t, `^Mara Weiss · ready since today, \d\d:\d\d$`, activityReadyLine(entry, now))
+		assert.Contains(t, activityReadyLine(entry, now), activityWhen(readyAt, now), "the preparation finish is the ready date")
+	})
 	assert.Equal(t, "You can leave this page. We'll show a notice when Analyse läuft is ready to read.", activityLeaveNote(activityEntry(t, view.InProgress, "fixture-running")))
 	assert.Equal(t, "Analysis failed", activityStatePhrase(domain.ConditionAnalysisFailed))
 	assert.Empty(t, activityStatePhrase(domain.ConditionReadable))
@@ -352,6 +365,31 @@ func TestActivityTimelineTellsEachJobInLearnerWords(t *testing.T) {
 		job.Lifecycle = lifecycle
 		assert.NotEmpty(t, event(job).Title)
 	}
+
+	generation := domain.BookPreparationJob{Kind: domain.BookPreparationKindClassicalGeneration, BookID: "book-1"}
+	for lifecycle, title := range map[domain.JobLifecycleState]string{
+		domain.JobLifecycleCompleted: "Made the device file",
+		domain.JobLifecycleFailed:    "Couldn't make the device file",
+		domain.JobLifecycleCancelled: "Making the device file was cancelled",
+		domain.JobLifecycleQueued:    "Waiting to make the device file",
+		domain.JobLifecycleRunning:   "Making the device file",
+	} {
+		job := generation
+		job.Lifecycle = lifecycle
+		assert.Equal(t, title, event(job).Title)
+	}
+	mismatch := generation
+	mismatch.Lifecycle, mismatch.Code = domain.JobLifecycleFailed, domain.BookPreparationCodeClassicalGenerationMismatch
+	assert.Equal(t, activityEvent{
+		Title:  "Couldn't make the device file",
+		Detail: "The text no longer matches the published analysis, so no device file was made.",
+		When:   "09:00", Tone: activityToneFailed,
+		Action: &activityEventAction{URL: "/reading/books/book-1/retry-device-file", Label: "Retry", AriaLabel: "Retry making the device file"},
+	}, event(mismatch))
+	withdrawn := generation
+	withdrawn.Lifecycle, withdrawn.Code = domain.JobLifecycleFailed, domain.BookPreparationCodeDefinitionWithdrawn
+	assert.Contains(t, event(withdrawn).Detail, "withdrawn")
+	assert.Nil(t, event(generation).Action, "a succeeded generation offers no Retry")
 }
 
 func TestActivityTimelineShowsTheLatestJobsOldestFirst(t *testing.T) {
@@ -457,6 +495,38 @@ func TestActivityListsAReadableBookWithALiveJobInProgress(t *testing.T) {
 		assert.Equal(t, row.want, steps[row.step].Detail)
 		assert.NotContains(t, activityKeys(view.Done), fixtures.BookID)
 	}
+}
+
+func TestActivityKeepsAReadableBookWhoseOnlyLiveJobMakesItsDeviceFileOutOfPreparation(t *testing.T) {
+	t.Parallel()
+	now := activityTestNow
+	store := fixtures.NewStoreAt(now)
+	books, err := store.ListMyBooksWithEvidence(t.Context(), fixtures.OwnerID)
+	require.NoError(t, err)
+	generation := domain.BookPreparationJob{
+		Kind: domain.BookPreparationKindClassicalGeneration, BookID: fixtures.BookID,
+		BookTitle: "Der lange Weg nach Hause", CreatedAt: now.Add(-7 * time.Minute), Lifecycle: domain.JobLifecycleRunning,
+	}
+	view := newActivityView(books, []domain.BookPreparationJob{generation}, now, false)
+	assert.NotContains(t, activityKeys(view.InProgress), fixtures.BookID, "making a device file is not preparation")
+	assert.Contains(t, activityKeys(view.Done), fixtures.BookID)
+	entry := activityEntry(t, view.Done, fixtures.BookID)
+	assert.Equal(t, -1, activityCurrentStep(entry), "the Book is not on a preparation step")
+}
+
+func TestActivityTimelineOffersRetryOnlyForTheNewestGeneration(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 3, 10, 0, 0, 0, time.UTC)
+	book := domain.MyBook{Book: domain.Book{ID: "book-1"}}
+	jobs := []domain.BookPreparationJob{
+		{Kind: domain.BookPreparationKindClassicalGeneration, JobID: 3, BookID: "book-1", Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-2 * time.Hour)},
+		{Kind: domain.BookPreparationKindAnalysis, JobID: 2, BookID: "book-1", Lifecycle: domain.JobLifecycleCompleted, CreatedAt: now.Add(-3 * time.Hour)},
+		{Kind: domain.BookPreparationKindClassicalGeneration, JobID: 1, BookID: "book-1", Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-4 * time.Hour)},
+	}
+	events := activityTimeline(activityBook{Key: "book-1", Title: "Anabasis", Book: &book, Jobs: jobs}, now)
+	require.Len(t, events, 3)
+	assert.Nil(t, events[0].Action, "an older failed generation is history")
+	assert.NotNil(t, events[2].Action, "the newest failed generation carries Retry")
 }
 
 func TestActivityCoverGeneratesACoverForABookWithoutAnImage(t *testing.T) {

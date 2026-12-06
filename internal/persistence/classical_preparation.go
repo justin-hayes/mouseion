@@ -16,10 +16,10 @@ import (
 func (s *PostgresStore) LoadClassicalPreparationTarget(ctx context.Context, owner, bookID string) (domain.ClassicalPreparationTarget, error) {
 	var target domain.ClassicalPreparationTarget
 	err := s.pool.QueryRow(ctx, `
-		SELECT b.owner_id::text, b.id::text, ru.definition_key, w.title, w.author, e.label,
+		SELECT b.owner_id::text, b.id::text, ru.definition_key, w.title, w.author, COALESCE(w.greek_title, ''), e.label,
 		       ru.citation_start, ru.citation_end,
 		       ru.source_layer, ru.source_file_name, ru.source_file_size, ru.source_file_sha256,
-		       ru.source_format, ru.interpretation_version, ru.revision, ru.withdrawn,
+		       ru.source_format, ru.interpretation_version, ru.constituent_books, ru.revision, ru.withdrawn,
 		       COALESCE(ru.translation_layer, ''), COALESCE(ru.translation_file_name, ''),
 		       COALESCE(ru.translation_file_size, 0), COALESCE(ru.translation_file_sha256, ''),
 		       COALESCE(ru.translation_citation_start, ''), COALESCE(ru.translation_citation_end, '')
@@ -29,10 +29,10 @@ func (s *PostgresStore) LoadClassicalPreparationTarget(ctx context.Context, owne
 		JOIN editions e ON e.id = ru.edition_id
 		JOIN works w ON w.id = e.work_id
 		WHERE b.owner_id = $1 AND b.id = $2`, owner, bookID).
-		Scan(&target.OwnerID, &target.BookID, &target.ReadingUnitKey, &target.WorkTitle, &target.WorkAuthor, &target.EditionLabel,
+		Scan(&target.OwnerID, &target.BookID, &target.ReadingUnitKey, &target.WorkTitle, &target.WorkAuthor, &target.OriginalTitle, &target.EditionLabel,
 			&target.CitationStart, &target.CitationEnd,
 			&target.SourceLayer, &target.SourceFileName, &target.SourceFileSize, &target.SourceFileSHA256,
-			&target.SourceFormat, &target.InterpretationVersion, &target.DefinitionRevision, &target.Withdrawn,
+			&target.SourceFormat, &target.InterpretationVersion, &target.ConstituentBooks, &target.DefinitionRevision, &target.Withdrawn,
 			&target.TranslationLayer, &target.TranslationFileName, &target.TranslationFileSize, &target.TranslationFileSHA256,
 			&target.TranslationCitationStart, &target.TranslationCitationEnd)
 	if err != nil {
@@ -43,8 +43,11 @@ func (s *PostgresStore) LoadClassicalPreparationTarget(ctx context.Context, owne
 }
 
 // ClassicalPreparationComplete reports whether the Book already published an
-// analysis for exactly this definition revision, source pin and interpretation
-// version. It is the ensure-once check.
+// analysis for the current source pin and interpretation version. It is the
+// ensure-once check for preparation. The definition revision is deliberately
+// not compared: a revision that changes only
+// curatorial metadata or the translation pin is not content-bearing and must
+// not make a prepared Book stale (ADR 0116).
 func (s *PostgresStore) ClassicalPreparationComplete(ctx context.Context, target domain.ClassicalPreparationTarget) (bool, error) {
 	var complete bool
 	err := s.pool.QueryRow(ctx, `
@@ -54,10 +57,9 @@ func (s *PostgresStore) ClassicalPreparationComplete(ctx context.Context, target
 			JOIN analysis_runs r ON r.owner_id = p.owner_id AND r.id = p.analysis_run_id AND r.state = 'completed'
 			WHERE p.owner_id = $1 AND p.book_id = $2
 			  AND p.reading_unit_key = $3
-			  AND p.definition_revision = $4
-			  AND p.source_file_sha256 = $5
-			  AND p.interpretation_version = $6
-		)`, target.OwnerID, target.BookID, target.ReadingUnitKey, target.DefinitionRevision, target.SourceFileSHA256, target.InterpretationVersion).Scan(&complete)
+			  AND p.source_file_sha256 = $4
+			  AND p.interpretation_version = $5
+		)`, target.OwnerID, target.BookID, target.ReadingUnitKey, target.SourceFileSHA256, target.InterpretationVersion).Scan(&complete)
 	if err != nil {
 		return false, fmt.Errorf("check classical prepared definition: %w", err)
 	}

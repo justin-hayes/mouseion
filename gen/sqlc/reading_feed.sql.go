@@ -17,7 +17,8 @@ SELECT lf.sha256, b.title, COALESCE(b.author, '')::text AS author
   JOIN books b ON b.owner_id = lf.owner_id AND b.id = lf.book_id
   JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
  WHERE lf.owner_id = $1 AND lf.book_id = $2 AND lf.state = 'current'
-   AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
+   AND (NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
+        OR lf.provenance = 'generated')
 `
 
 type GetCurrentLibraryFileParams struct {
@@ -34,8 +35,9 @@ type GetCurrentLibraryFileRow struct {
 // Reading feed queries (ADR 0144). Every read is owner-scoped.
 // The Book's current Library file, joined to its metadata for the download
 // filename. Only a Book the feed lists has a row: a Book in Reading with a
-// current Library file that is not Classical. The feed's labels come from the
-// reading state projection, not from SQL.
+// current Library file. A modern Book's file comes from a push; a Classical
+// Book is served only when its current file is generated (spec #3392). The
+// feed's labels come from the reading state projection, not from SQL.
 func (q *Queries) GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error) {
 	row := q.db.QueryRow(ctx, getCurrentLibraryFile, arg.Owner, arg.Book)
 	var i GetCurrentLibraryFileRow
@@ -54,7 +56,8 @@ SELECT b.id::text AS book_id, b.title, COALESCE(b.author, '')::text AS author,
   JOIN library_files lf ON lf.owner_id = b.owner_id AND lf.book_id = b.id AND lf.state = 'current'
   LEFT JOIN book_cover_states bcs ON bcs.owner_id = b.owner_id AND bcs.book_id = b.id
  WHERE b.owner_id = $1
-   AND NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
+   AND (NOT EXISTS (SELECT 1 FROM book_reading_units bru WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id)
+        OR lf.provenance = 'generated')
  ORDER BY joined_at DESC, b.id DESC
  LIMIT $3 OFFSET $2
 `
@@ -79,9 +82,10 @@ type ListReadingFeedBooksRow struct {
 // whatever its bucket. A Book joins the feed when the later of its membership
 // activation (its creation when it was never activated) and its current file's
 // becoming current (its receipt, for a file without that time) happened.
-// Classical Books (those with a reading unit) are left out. The feed labels
-// each Book from the reading state projection, so this query reads no reading
-// state and orders by nothing but the join.
+// Classical Books (those with a reading unit) are listed only when their
+// current Library file is generated (spec #3392). The feed labels each Book from
+// the reading state projection, so this query reads no reading state and orders
+// by nothing but the join.
 func (q *Queries) ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error) {
 	rows, err := q.db.Query(ctx, listReadingFeedBooks, arg.Owner, arg.Offset, arg.Limit)
 	if err != nil {

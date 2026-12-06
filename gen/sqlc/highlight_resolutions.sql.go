@@ -138,7 +138,7 @@ func (q *Queries) IsSentenceHighlighted(ctx context.Context, arg IsSentenceHighl
 
 const listBookHighlightsToResolve = `-- name: ListBookHighlightsToResolve :many
 
-SELECT h.id::text AS id, h.pos0, h.pos1, h.text, h.text_edited
+SELECT h.id::text AS id, h.document_digest::text AS document_digest, h.pos0, h.pos1, h.text, h.text_edited
   FROM highlights_to_resolve p
   JOIN highlights h ON h.id = p.highlight_id
  WHERE p.owner_id = $1::uuid AND p.book_id = $2::uuid
@@ -152,11 +152,12 @@ type ListBookHighlightsToResolveParams struct {
 }
 
 type ListBookHighlightsToResolveRow struct {
-	ID         string
-	Pos0       string
-	Pos1       string
-	Text       string
-	TextEdited bool
+	ID             string
+	DocumentDigest string
+	Pos0           string
+	Pos1           string
+	Text           string
+	TextEdited     bool
 }
 
 // Highlight resolutions (#2903, spec #2896, ADR 0143): where each Highlight sits
@@ -177,6 +178,7 @@ func (q *Queries) ListBookHighlightsToResolve(ctx context.Context, arg ListBookH
 		var i ListBookHighlightsToResolveRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.DocumentDigest,
 			&i.Pos0,
 			&i.Pos1,
 			&i.Text,

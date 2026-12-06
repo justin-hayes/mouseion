@@ -157,11 +157,20 @@ type MyBook struct {
 	ReadingUnit          *BookReadingUnit
 	ClassicalPreparation *ClassicalPreparationStatus
 	EPUBAcquisition      *EPUBAcquisitionStatus
-	Acquired             *SourceMaterialSummary
+	// ClassicalGeneration is the latest failed device-file generation, nil when
+	// none failed or a newer generation has not settled. Only the Book detail
+	// read carries it.
+	ClassicalGeneration *ClassicalGenerationFailure
+	Acquired            *SourceMaterialSummary
 	// HasPendingLibraryFile reports a pushed Library file waiting to be
 	// imported. The Reading browse and the Book detail read carry it.
 	HasPendingLibraryFile bool
-	IsCurrentReading      bool
+	// DeviceFileReplaced reports that the Book's current generated Library file
+	// replaced an earlier generated one after a confirmed Analysis update, so
+	// Book detail tells the learner the Device will offer the replacement
+	// (spec #3392, ticket #3413). Only the Book detail read carries it.
+	DeviceFileReplaced bool
+	IsCurrentReading   bool
 	// ReadingBucket is the bucket the reading state projection gives the Book.
 	// It is empty for a MyBook that was not read through a store projection.
 	ReadingBucket ReadingBucket

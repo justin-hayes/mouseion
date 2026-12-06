@@ -8,6 +8,11 @@ const (
 	// ReadSpanAnotherFile: the analysis's content revision does not accept the
 	// span's Document digest (ADR 0149).
 	ReadSpanAnotherFile ReadSpanUnplacedReason = "another_file"
+	// ReadSpanClassicalFile: the span's Document digest belongs to a classical
+	// Library file Mouseion generated. Its spine files do not map to the Book's
+	// one Reading unit until per-file matching (#3395), so the span is kept and
+	// left unplaced.
+	ReadSpanClassicalFile ReadSpanUnplacedReason = "classical_file"
 	// ReadSpanNoAnalysis: the Book has no completed analysis in effect.
 	ReadSpanNoAnalysis ReadSpanUnplacedReason = "no_analysis"
 	// ReadSpanOutsideAnalysedText: the span falls in text the analysis leaves

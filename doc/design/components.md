@@ -535,11 +535,16 @@ The **timeline** lists a Book's five latest jobs, oldest first, in learner words
 ("Book file received", "Text analysed · Took 1 h 20 min · succeeded on the 2nd
 try", "Couldn't get the book file" with the reason Reading explains), with a
 dot in the outcome's colour and Europe/Berlin times; older jobs are left to
-Technical details. **Technical details** is a native `details` disclosure per
-Book holding the operational table (kind, status, stage, code, attempt,
-created and finished in UTC) inside a labelled, keyboard-focusable overflow
-region. Codes, stages and UTC appear nowhere else. A blocked Classical catalog
-shows as its own attention card with its code behind the same disclosure.
+Technical details. A failed device-file generation is its own entry,
+"Couldn't make the device file", with the plain reason and a **Retry** form on
+that entry; only the newest generation offers it. A device-file job is not one
+of the three preparation steps and never changes a Done Book's "ready since",
+which comes from its newest completed preparation job. **Technical details** is
+a native `details` disclosure per Book holding the operational table (kind,
+status, stage, code, attempt, created and finished in UTC) inside a labelled,
+keyboard-focusable overflow region. Codes, stages and UTC appear nowhere else.
+A blocked Classical catalog shows as its own attention card with its code
+behind the same disclosure.
 
 Compact screens (≤ 40rem) keep one column with 36 px covers, the timeline
 under the title, and the card's actions as equal-width buttons side by side.
@@ -1303,11 +1308,17 @@ optional enhancements in `static/book.js`. Design:
   documents (digest shortened to its first and last eight characters, Device,
   how linked, last push; Unlink on links made by the learner), and Analysis
   (the evidence sentence with a dot: red when the Book needs action, blue while
-  a job runs, green once analysed; recovery, updates and the CoNLL-U download;
-  codes and UTC times only behind **Technical details**), then **Remove from
-  Reading** as a red text button (the same action as in the compact **More
-  actions** disclosure, which wide screens hide; each width shows it once). On
-  compact screens the side column follows the main column.
+  a job runs, green once analysed; recovery, updates, the quiet device-file
+  notices and the CoNLL-U download; codes and UTC times only behind
+  **Technical details**), then **Remove from Reading** as a red text button (the
+  same action as in the compact **More actions** disclosure, which wide screens
+  hide; each width shows it once). On compact screens the side column follows
+  the main column. A failed device-file generation shows a quiet notice,
+  "Couldn't make the device file." with its plain reason and **Retry**; stable
+  codes stay behind Technical details. After a generated file replaced an
+  earlier one, a quiet notice says "Your Device will offer to replace this
+  Book's file. What you already read from the old file stays with the Book."
+  Neither notice otherwise appears.
 
 ### Study overview (Lesepult)
 

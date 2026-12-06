@@ -132,6 +132,16 @@ func (s *Service) WithClassicalPreparationStore(store ClassicalPreparationStore)
 	return s
 }
 
+// WithClassicalGenerationStore supplies the reads the ensure-once generation
+// submission uses. They are separate from preparation so the preparation seam
+// keeps its one store dependency.
+func (s *Service) WithClassicalGenerationStore(store ClassicalGenerationSubmissionStore) *Service {
+	if s != nil {
+		s.classicalGenerationStore = store
+	}
+	return s
+}
+
 // SubmitClassicalPreparation enqueues one ensure-once preparation job for a
 // classical Book. A published analysis for the same definition revision,
 // source pin and interpretation version is a no-op. A live duplicate reuses its
@@ -554,7 +564,10 @@ func (w *ClassicalPreparationWorker) sourceBytes(ctx context.Context, target dom
 		return nil, err
 	}
 	if found {
-		if err := verifyClassicalSource(stored.Content, target.SourceFileSize, target.SourceFileSHA256); err != nil {
+		// The stored row's own size is the published file's size. A pending
+		// Analysis update may already have put a newer size on the Reading unit,
+		// while generation must still cut the stored published bytes.
+		if err := verifyClassicalSource(stored.Content, stored.Size, target.SourceFileSHA256); err != nil {
 			return nil, err
 		}
 		return stored.Content, nil
@@ -780,6 +793,7 @@ func targetDefinition(target domain.ClassicalPreparationTarget) domain.ReadingUn
 		Language:              targetLanguage(target),
 		WorkTitle:             target.WorkTitle,
 		WorkAuthor:            target.WorkAuthor,
+		OriginalTitle:         target.OriginalTitle,
 		EditionLabel:          target.EditionLabel,
 		CitationStart:         target.CitationStart,
 		CitationEnd:           target.CitationEnd,

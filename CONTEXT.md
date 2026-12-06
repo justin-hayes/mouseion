@@ -540,11 +540,13 @@ pushes alone change its title, author and cover.
 _Avoid_: upload, import, sync.
 
 **Library file**:
-The EPUB exactly as a push sent it. Mouseion keeps the current content
+The EPUB Mouseion keeps and serves for a Book: the one a push sent, or the one
+Mouseion generated for a classical Book. Mouseion keeps the current content
 revision's Library file, serves it to the learner's Devices, and records its
-Document digest; the Retained EPUB derived from it, or from the file it matched
-when it is an Unchanged Library file, is what analysis reads. A superseded
-Library file is not kept, but its Document digest is.
+Document digest; the Retained EPUB derived from a pushed file, or from the file
+it matched when it is an Unchanged Library file, is what analysis reads, while a
+generated file is never analysed. A superseded Library file is not kept, but
+its Document digest is.
 _Avoid_: original EPUB, Catalog file (a file Mouseion fetches and does not keep).
 
 **Unchanged Library file**:
@@ -759,9 +761,11 @@ _Avoid_: cover art, thumbnail (a presentation size, not the Book metadata).
 
 **Title plate**:
 The image Mouseion composes from a text's own title and author where no Book
-cover exists, such as for every Classical catalog Reading unit. It is
-presentation, not Book metadata: it is never retained, never supplied by a
-catalog, and never called a cover.
+cover exists, such as for every Classical catalog Reading unit. It appears in
+the web surfaces and inside a classical Book's Library file (the EPUB
+manifest's `cover-image`), drawn in the Device's fonts. It is presentation, not
+Book metadata: it is never stored in the cover store, never supplied by a
+catalog, and never called a Book cover.
 _Avoid_: generated cover, placeholder cover, cover (when no catalog supplied one).
 
 **Book disposition** (retired):

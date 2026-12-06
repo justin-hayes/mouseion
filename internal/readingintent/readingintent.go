@@ -7,6 +7,8 @@ package readingintent
 import (
 	"context"
 	"errors"
+	"log"
+	"strconv"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -26,16 +28,19 @@ type BookReader interface {
 }
 
 // Config supplies Retry's collaborators. Books and Preparation are required; a
-// missing one is a wiring mistake.
+// missing one is a wiring mistake. Generation is optional: a deployment without
+// it still prepares Books and simply queues no Device file.
 type Config struct {
 	Books       BookReader
 	Preparation Preparation
+	Generation  ClassicalGeneration
 }
 
 // Module carries out reading intent for one Book.
 type Module struct {
 	books       BookReader
 	preparation Preparation
+	generation  ClassicalGeneration
 }
 
 // New validates the required collaborators and returns the module.
@@ -49,6 +54,7 @@ func New(cfg Config) (*Module, error) {
 	return &Module{
 		books:       cfg.Books,
 		preparation: cfg.Preparation,
+		generation:  cfg.Generation,
 	}, nil
 }
 
@@ -64,7 +70,33 @@ func (m *Module) Retry(ctx context.Context, owner, bookID string) (Outcome, erro
 	if err != nil {
 		return Outcome{}, err
 	}
-	return m.route(ctx, owner, book), nil
+	outcome := m.route(ctx, owner, book)
+	m.ensureGeneration(ctx, owner, bookID, outcome)
+	return outcome, nil
+}
+
+// ensureGeneration asks for the Device file a prepared classical Book lacks
+// when it enters Reading again. Preparation already being current is exactly
+// the re-add case: the Book was removed while its preparation finished, so the
+// publication's generation job may have been skipped. The submission is
+// ensure-once and queues nothing when a file or a live job exists.
+func (m *Module) ensureGeneration(ctx context.Context, owner, bookID string, outcome Outcome) {
+	if m.generation == nil || outcome.Kind != OutcomeAlreadyCurrent {
+		return
+	}
+	if outcome.Book.ReadingUnit == nil || outcome.Book.ReadingUnit.Withdrawn {
+		return
+	}
+	handle, err := m.generation.SubmitClassicalGeneration(ctx, owner, bookID)
+	if err != nil {
+		log.Printf("mouseion: classical generation submission failed for owner %s book %s: %s",
+			strconv.Quote(owner), strconv.Quote(bookID), strconv.Quote(err.Error()))
+		return
+	}
+	if !handle.Queued {
+		log.Printf("mouseion: classical generation did not queue for owner %s book %s current=%t not_ready=%t",
+			strconv.Quote(owner), strconv.Quote(bookID), handle.Current, handle.NotReady)
+	}
 }
 
 // route prepares the Book through the one seam and classifies its submission.

@@ -43,6 +43,111 @@ INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, siz
 VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'),
         sqlc.arg('received_at'), now(), sqlc.arg('calibre_library'), sqlc.arg('revision'));
 
+-- name: InsertGeneratedCurrentLibraryFile :one
+-- Records a generated classical file as the Book's current Library file for the
+-- content revision its analysis was published in. A generated file has no
+-- Calibre library and names the generator version that made its bytes. The id
+-- keys the text ranges the generator reported for its text spine files.
+-- replaced_previous marks a file that replaced an earlier generated one, which
+-- Book detail reports as the replace-on-Device notice (ticket #3413).
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, provenance, generator_version, content_revision_id, replaced_previous)
+VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'),
+        now(), now(), 'generated', sqlc.arg('generator_version'), sqlc.arg('revision'), sqlc.arg('replaced_previous'))
+RETURNING id::text AS id;
+
+-- name: InsertLibraryFileTextRange :exec
+-- Records one text spine file's half-open unit rune span for a generated
+-- Library file. A pushed Library file has no rows here.
+INSERT INTO library_file_text_ranges(library_file_id, spine_index, start_offset, end_offset)
+VALUES (sqlc.arg('library_file_id'), sqlc.arg('spine_index'), sqlc.arg('start_offset'), sqlc.arg('end_offset'));
+
+-- name: GetCurrentLibraryFileForGeneration :one
+-- The Book's current Library file, locked while a generated replacement decides
+-- whether its bytes differ. An absent row means generation makes the first
+-- file.
+SELECT sha256, provenance
+  FROM library_files
+ WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'current'
+ FOR UPDATE;
+
+-- name: GetBookGeneratedFileReplacement :one
+-- Whether the Book's current generated Library file replaced an earlier
+-- generated file after a confirmed Analysis update, which Book detail reports
+-- as the replace-on-Device notice (ticket #3413).
+SELECT COALESCE((
+    SELECT replaced_previous
+      FROM library_files
+     WHERE owner_id = sqlc.arg('owner')::uuid AND book_id = sqlc.arg('book')::uuid
+       AND state = 'current' AND provenance = 'generated'
+), false)::boolean AS replaced_previous;
+
+-- name: ListBookGeneratedLibraryFileDocumentDigests :many
+-- The Document digests of the owner's Book that belong to Library files Mouseion
+-- generated, current or superseded, including a file from an older content
+-- revision after a source-pin change. A current generated file names its
+-- provenance. An older one has no row left: a classical Book's content revisions
+-- keep their digests in their accepted sets, and every digest a classical Book's
+-- revision accepts is generated, because a classical Book's Library file is
+-- generated rather than pushed. A Book with no Reading unit sees only the
+-- provenance rows, so a pushed file that shares a Book is never mistaken for a
+-- generated one.
+SELECT digests.document_digest::text AS document_digest
+  FROM (
+        SELECT f.document_digest
+          FROM library_files f
+         WHERE f.owner_id = sqlc.arg('owner')::uuid
+           AND f.book_id = sqlc.arg('book')::uuid
+           AND f.provenance = 'generated'
+        UNION
+        SELECT d.document_digest
+          FROM source_materials s
+          JOIN source_content_revisions r
+            ON r.owner_id = s.owner_id AND r.source_material_id = s.id
+          JOIN source_content_revision_document_digests d
+            ON d.owner_id = r.owner_id AND d.revision_id = r.revision_id
+         WHERE s.owner_id = sqlc.arg('owner')::uuid
+           AND s.book_id = sqlc.arg('book')::uuid
+           AND EXISTS (
+               SELECT 1
+                 FROM book_reading_units bru
+                WHERE bru.owner_id = s.owner_id AND bru.book_id = s.book_id)
+       ) digests
+ ORDER BY digests.document_digest;
+
+-- name: GetBookCurrentAnalysisForGeneration :one
+-- The Book's current completed analysis, the content revision its classical
+-- Library file is generated into, and the prepared definition's own source pin
+-- and interpretation version. A prepared row for the published run is required:
+-- a pending Analysis update's newer pin must never be cut against the
+-- published sentences.
+SELECT cai.analysis_run_id::text AS analysis_run_id, cai.corpus_id::text AS corpus_id,
+       cai.content_revision_id::text AS content_revision_id,
+       prepared.source_file_sha256 AS source_file_sha256,
+       prepared.interpretation_version AS interpretation_version,
+       prepared.definition_revision AS definition_revision,
+       COALESCE(source.file_name, '') AS source_file_name
+  FROM current_analysis_identity cai
+  JOIN classical_prepared_definitions prepared
+    ON prepared.owner_id = cai.owner_id AND prepared.book_id = cai.book_id
+   AND prepared.analysis_run_id = cai.analysis_run_id
+  LEFT JOIN classical_sources source ON source.sha256 = prepared.source_file_sha256
+ WHERE cai.owner_id = sqlc.arg('owner')::uuid AND cai.book_id = sqlc.arg('book')::uuid;
+
+-- name: HasCurrentGeneratedLibraryFile :one
+-- Whether the Book's current content revision already has a generated Library
+-- file. A generated file belongs to the revision it was made in, so a file for
+-- an older revision does not cover the current one.
+SELECT EXISTS(
+    SELECT 1
+      FROM current_analysis_identity cai
+      JOIN library_files lf
+        ON lf.owner_id = cai.owner_id AND lf.book_id = cai.book_id
+       AND lf.state = 'current' AND lf.provenance = 'generated'
+       AND lf.content_revision_id = cai.content_revision_id
+     WHERE cai.owner_id = sqlc.arg('owner')::uuid
+       AND cai.book_id = sqlc.arg('book')::uuid
+);
+
 -- name: PromoteLibraryFile :execrows
 -- Makes the Book's pending Library file current, recording the content revision
 -- imported from it and when it became current. A file already current, or replaced, matches nothing.

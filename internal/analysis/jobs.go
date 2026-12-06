@@ -38,8 +38,11 @@ const (
 	// PreparationCatchUpQueue is the one durable switchover job that prepares
 	// every Book in Reading without a current analysis.
 	PreparationCatchUpQueue = "prepare_books_in_reading"
-	jobTimeoutEnv           = "MOUSEION_ANALYSIS_JOB_TIMEOUT"
-	defaultJobTimeout       = 30 * time.Minute
+	// ClassicalGenerationCatchUpKind is the Device-file sweep that runs at
+	// every startup. It shares the serial classical queue with preparation.
+	ClassicalGenerationCatchUpKind = "generate_classical_library_files_in_reading"
+	jobTimeoutEnv                  = "MOUSEION_ANALYSIS_JOB_TIMEOUT"
+	defaultJobTimeout              = 30 * time.Minute
 )
 
 var ErrNotFound = errors.New("analysis job: not found")
@@ -125,12 +128,13 @@ const (
 )
 
 type Service struct {
-	pool                *pgxpool.Pool
-	client              riverClient
-	acquisitionInserter jobInserter
-	findLiveJob         func(context.Context, string, string) (int64, error)
-	capabilities        analyzer.CapabilityProvider
-	classicalStore      ClassicalPreparationStore
+	pool                     *pgxpool.Pool
+	client                   riverClient
+	acquisitionInserter      jobInserter
+	findLiveJob              func(context.Context, string, string) (int64, error)
+	capabilities             analyzer.CapabilityProvider
+	classicalStore           ClassicalPreparationStore
+	classicalGenerationStore ClassicalGenerationSubmissionStore
 }
 
 type riverClient interface {
@@ -1845,6 +1849,11 @@ func publishEligibleAnalysis(ctx context.Context, tx pgx.Tx, a JobArgs, bookID s
 	// Read spans that arrived before this analysis, or that an earlier one
 	// placed, are placed in it by their own durable job.
 	if err := EnqueueReadSpanPlacementsTx(ctx, tx, a.OwnerID, bookID); err != nil {
+		return err
+	}
+	// A classical Book in Reading gets its device file from the cut that
+	// published this analysis. The job is durable exactly when the analysis is.
+	if err := EnqueueClassicalGenerationTx(ctx, tx, a.OwnerID, bookID, a.RunID); err != nil {
 		return err
 	}
 	// Study material is prepared as soon as the analysis is published, so the

@@ -120,6 +120,10 @@ func TestActivityPageShowsEachSectionGroupedByBook(t *testing.T) {
 			`<li class="activity-step activity-step--waiting" data-step-state="waiting">`,
 			`aria-label="Timeline for Analyse läuft"`,
 			`<span class="activity-event__title">Book file received</span>`,
+			`<span class="activity-event__title">Couldn&#39;t make the device file</span>`,
+			`The text no longer matches the published analysis, so no device file was made.`,
+			`action="/reading/books/fixture-running/retry-device-file"`,
+			`aria-label="Retry making the device file">Retry</button>`,
 			`You can leave this page. We&#39;ll show a notice when Analyse läuft is ready to read.`,
 			`action="/jobs/59/cancel"`,
 			`aria-label="Cancel analysis of Analyse läuft">Cancel analysis</button>`,
@@ -383,6 +387,19 @@ func TestBookActionsFromActivityReturnThere(t *testing.T) {
 		require.Equal(t, activityPath, myBooksReturnURL("/activity"))
 		require.Equal(t, "/reading", myBooksReturnURL("/activity?x=1"))
 	})
+}
+
+// TestDeviceFileRetrySaysWhenNothingWasQueued covers the race where the Book
+// left Reading after the Retry form rendered: nothing is queued and the page
+// says so instead of claiming a submission.
+func TestDeviceFileRetrySaysWhenNothingWasQueued(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, _ := readingFixtureSession(t)
+	response := performReadingRequest(t, h, http.MethodPost, "/reading/books/fixture-running/retry-device-file", url.Values{
+		"csrf_token": {csrf}, "return_to": {activityPath},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, activityPath+"?error="+url.QueryEscape(classicalGenerationNotInReadingMessage), response.Header().Get("Location"))
 }
 
 func TestActivityPagePrimesTheHeaderAttentionCount(t *testing.T) {

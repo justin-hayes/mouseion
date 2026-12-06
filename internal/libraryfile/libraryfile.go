@@ -111,11 +111,28 @@ func (d Dir) RemoveUnreferenced(ctx context.Context, sha256 string, referenced f
 	return nil
 }
 
-// Keep copies the file at source to its place under its SHA-256. It writes a
-// temporary name beside the destination and renames it into place, so a reader
-// never sees a partial file; a file already there is left as it is, because the
-// name is its content.
+// Keep copies the file at source to its place under its SHA-256. A file
+// already there is left as it is, because the name is its content.
 func (d Dir) Keep(source, sha256 string) error {
+	return d.place(sha256, func(shard string) (string, error) {
+		return copyToTemp(source, shard)
+	})
+}
+
+// KeepBytes writes data to the file's place under its SHA-256. It is the
+// generator's counterpart to Keep: the bytes are already in memory, so there is
+// no source file to copy. A file already there is left as it is, because the
+// name is its content.
+func (d Dir) KeepBytes(data []byte, sha256 string) error {
+	return d.place(sha256, func(shard string) (string, error) {
+		return writeTempBytes(data, shard)
+	})
+}
+
+// place writes one file atomically under its SHA-256. writeTemp writes the new
+// bytes to a temporary name inside the shard; place renames it into position,
+// so a reader never sees a partial file.
+func (d Dir) place(sha256 string, writeTemp func(shard string) (string, error)) error {
 	dest, err := d.Path(sha256)
 	if err != nil {
 		return err
@@ -127,7 +144,7 @@ func (d Dir) Keep(source, sha256 string) error {
 	if err := os.MkdirAll(shard, 0o750); err != nil {
 		return fmt.Errorf("libraryfile: create shard: %w", err)
 	}
-	tmp, err := copyToTemp(source, shard)
+	tmp, err := writeTemp(shard)
 	if err != nil {
 		return err
 	}
@@ -135,6 +152,35 @@ func (d Dir) Keep(source, sha256 string) error {
 		return errors.Join(fmt.Errorf("libraryfile: place file: %w", err), os.Remove(tmp))
 	}
 	return nil
+}
+
+// writeTempBytes writes data to a new temporary file in dir and returns its
+// path. A failure removes the partial file.
+func writeTempBytes(data []byte, dir string) (name string, err error) {
+	out, err := os.CreateTemp(dir, ".incoming-*")
+	if err != nil {
+		return "", fmt.Errorf("libraryfile: create temporary file: %w", err)
+	}
+	name = out.Name()
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, os.Remove(name))
+			name = ""
+		}
+	}()
+	if _, err = out.Write(data); err == nil {
+		err = out.Sync()
+	}
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Chmod(name, 0o600)
+	}
+	if err != nil {
+		return name, fmt.Errorf("libraryfile: write file: %w", err)
+	}
+	return name, nil
 }
 
 // copyToTemp copies source to a new temporary file in dir and returns its path.

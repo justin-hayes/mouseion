@@ -17,7 +17,10 @@ import (
 // resolution against the Book's current completed analysis to the sentences it
 // covers. A Highlight resolves when its text is found exactly once in the unit
 // its xpointers name, and an analysed sentence overlaps the match; otherwise it
-// is unresolved with a reason. It looks at no other Book and not at the Corpus.
+// is unresolved with a reason. A Highlight from a classical Book's generated
+// Library file, current or superseded, is matched across the Book's whole
+// Reading unit instead, because the file spreads that unit over many spine
+// files. It looks at no other Book and not at the Corpus.
 // A Highlight that already has a resolution against the current analysis is left
 // alone, so running it again changes nothing. It holds the Book's row shared, so
 // the analysis cannot be published, nor a Document unlinked, while it runs: a
@@ -61,7 +64,7 @@ func ResolveBookHighlights(ctx context.Context, pool *pgxpool.Pool, owner, bookI
 // current analysis, or without one.
 func highlightResults(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, hasAnalysis bool, highlights []sqlcgen.ListBookHighlightsToResolveRow) ([]highlightResult, error) {
 	if hasAnalysis {
-		return resolveHighlightsAgainstAnalysis(ctx, q, owner, current, highlights)
+		return resolveHighlightsAgainstAnalysis(ctx, q, owner, bookID, current, highlights)
 	}
 	return unresolvedHighlightsWithoutAnalysis(ctx, q, owner, bookID, highlights)
 }
@@ -118,18 +121,28 @@ type highlightResolver struct {
 	q         *sqlcgen.Queries
 	owner     string
 	current   sqlcgen.GetBookCurrentAnalysisForLookupsRow
+	units     []sqlcgen.ListSnapshotUnitsForHighlightsRow
 	bySpine   map[int64]sqlcgen.ListSnapshotUnitsForHighlightsRow
+	generated map[string]bool                           // Document digests of generated Library files
 	sentences map[string][]domain.HighlightSentenceSpan // by unit
 }
 
 // resolveHighlightsAgainstAnalysis finds each Highlight in the unit of the
-// analysis its xpointers name.
-func resolveHighlightsAgainstAnalysis(ctx context.Context, q *sqlcgen.Queries, owner string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, highlights []sqlcgen.ListBookHighlightsToResolveRow) ([]highlightResult, error) {
+// analysis its xpointers name, or across the Book's whole unit for a generated
+// classical Library file.
+func resolveHighlightsAgainstAnalysis(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, highlights []sqlcgen.ListBookHighlightsToResolveRow) ([]highlightResult, error) {
 	units, err := q.ListSnapshotUnitsForHighlights(ctx, sqlcgen.ListSnapshotUnitsForHighlightsParams{Owner: owner, Source: current.SourceMaterialID, Snapshot: current.SnapshotID})
 	if err != nil {
 		return nil, fmt.Errorf("load the units of analysis %s: %w", current.AnalysisRunID, err)
 	}
-	r := &highlightResolver{q: q, owner: owner, current: current, bySpine: map[int64]sqlcgen.ListSnapshotUnitsForHighlightsRow{}, sentences: map[string][]domain.HighlightSentenceSpan{}}
+	generated, err := generatedLibraryFileDocumentDigests(ctx, q, owner, bookID)
+	if err != nil {
+		return nil, err
+	}
+	r := &highlightResolver{q: q, owner: owner, current: current, units: units,
+		bySpine:   map[int64]sqlcgen.ListSnapshotUnitsForHighlightsRow{},
+		generated: generated,
+		sentences: map[string][]domain.HighlightSentenceSpan{}}
 	for _, u := range units {
 		if _, seen := r.bySpine[u.SpineIndex]; !seen {
 			r.bySpine[u.SpineIndex] = u
@@ -146,25 +159,43 @@ func resolveHighlightsAgainstAnalysis(ctx context.Context, q *sqlcgen.Queries, o
 
 // resolve is the resolution of one Highlight: the checks that need no text
 // first (an edit on the device, the xpointers), then the unit's, then the match
-// and the sentences it overlaps.
+// and the sentences it overlaps. A Highlight from a generated classical Library
+// file skips the xpointer check and matches across the Book's whole unit.
 func (r *highlightResolver) resolve(ctx context.Context, h sqlcgen.ListBookHighlightsToResolveRow) (highlightResult, error) {
-	unresolved := func(reason domain.HighlightUnresolvedReason) (highlightResult, error) {
-		return unresolvedHighlight(r.owner, h.ID, r.current.AnalysisRunID, reason), nil
-	}
 	if h.TextEdited {
-		return unresolved(domain.HighlightTextEdited)
+		return r.unresolved(h, domain.HighlightTextEdited), nil
+	}
+	if r.generated[h.DocumentDigest] {
+		return r.resolveAcrossWholeUnit(ctx, h)
 	}
 	spine, reason := domain.HighlightSpineIndex(h.Pos0, h.Pos1)
 	if reason != "" {
-		return unresolved(reason)
+		return r.unresolved(h, reason), nil
 	}
 	unit, ok := r.bySpine[int64(spine)] //nolint:gosec // a spine index has at most nine digits
 	if !ok || !unit.Selected {
-		return unresolved(domain.HighlightOutsideAnalysedText)
+		return r.unresolved(h, domain.HighlightOutsideAnalysedText), nil
 	}
+	return r.resolveInUnit(ctx, h, unit)
+}
+
+// resolveAcrossWholeUnit matches a Highlight from a generated classical Library
+// file against the Book's one Reading unit, whatever spine file its xpointers
+// name: the file spreads the unit over many spine files, so no spine index
+// selects the unit.
+func (r *highlightResolver) resolveAcrossWholeUnit(ctx context.Context, h sqlcgen.ListBookHighlightsToResolveRow) (highlightResult, error) {
+	if len(r.units) != 1 || !r.units[0].Selected {
+		return r.unresolved(h, domain.HighlightOutsideAnalysedText), nil
+	}
+	return r.resolveInUnit(ctx, h, r.units[0])
+}
+
+// resolveInUnit matches the Highlight in one unit and maps it to the sentences
+// it covers.
+func (r *highlightResolver) resolveInUnit(ctx context.Context, h sqlcgen.ListBookHighlightsToResolveRow, unit sqlcgen.ListSnapshotUnitsForHighlightsRow) (highlightResult, error) {
 	span, reason := domain.MatchHighlight(unit.Text, h.Text)
 	if reason != "" {
-		return unresolved(reason)
+		return r.unresolved(h, reason), nil
 	}
 	spans, err := r.unitSentences(ctx, unit.UnitID)
 	if err != nil {
@@ -172,7 +203,7 @@ func (r *highlightResolver) resolve(ctx context.Context, h sqlcgen.ListBookHighl
 	}
 	covered := domain.CoveredSentences(span, spans)
 	if len(covered) == 0 {
-		return unresolved(domain.HighlightOutsideAnalysedText) // text with no analysed sentence, such as trimmed front matter
+		return r.unresolved(h, domain.HighlightOutsideAnalysedText), nil // text with no analysed sentence, such as trimmed front matter
 	}
 	result := resolvedHighlight(r.owner, h.ID, r.current.AnalysisRunID)
 	result.put.Corpus = nullableUUIDArg(r.current.CorpusID)
@@ -181,6 +212,11 @@ func (r *highlightResolver) resolve(ctx context.Context, h sqlcgen.ListBookHighl
 	result.put.SpanEnd = pgtype.Int8{Valid: true, Int64: int64(span.End)}
 	result.sentences = covered
 	return result, nil
+}
+
+// unresolved is the Highlight's resolution without a span, for a reason.
+func (r *highlightResolver) unresolved(h sqlcgen.ListBookHighlightsToResolveRow, reason domain.HighlightUnresolvedReason) highlightResult {
+	return unresolvedHighlight(r.owner, h.ID, r.current.AnalysisRunID, reason)
 }
 
 // unitSentences is the analysed sentences of the unit, read once.

@@ -5,6 +5,14 @@
       "release": "v0.2.0",
       "commit": "223d2258745ecf35e7659191080f93640fe900c1",
       "baseURL": "https://raw.githubusercontent.com/mgbilby/oga_src/v0.2.0/data/",
+      "record": "10.5281/zenodo.15199546",
+      "credit": {
+        "releaseName": "Opera Graeca Adnotata",
+        "abbreviation": "OGA",
+        "repositoryURL": "https://github.com/mgbilby/oga_src",
+        "licence": "CC BY-SA 4.0",
+        "licenceURL": "https://creativecommons.org/licenses/by-sa/4.0/"
+      },
       "licenceClass": "source-content",
       "restriction": "share-alike",
       "deployerRegisterRow": "OGA oga_src v0.2.0 Greek text (Perseus canonical-greekLit, CC BY-SA 4.0).",
@@ -419,6 +427,13 @@
       "archiveURL": "https://zenodo.org/records/15183688/files/opera_latina_adnotata_v0.2.0.zip",
       "archiveSize": 3857914226,
       "record": "10.5281/zenodo.15183688",
+      "credit": {
+        "releaseName": "Opera Latina Adnotata",
+        "abbreviation": "OLA",
+        "repositoryURL": "https://github.com/OperaLatinaAdnotata/OLA",
+        "licence": "CC BY-SA 4.0",
+        "licenceURL": "https://creativecommons.org/licenses/by-sa/4.0/"
+      },
       "licenceClass": "analysis-resource",
       "restriction": "unclear",
       "deployerRegisterRow": "Opera Latina Adnotata v0.2.0 (Zenodo 10.5281/zenodo.15183688): LatinPipe-predicted lemmas, parts of speech, morphology and syntax over the Perseus canonical-latinLit text, fetched member by member with Range requests when a learner prepares a Book.",
