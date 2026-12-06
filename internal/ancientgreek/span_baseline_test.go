@@ -79,8 +79,8 @@ func baselineOfUnit(unit PreparedUnit) spanBaselineUnit {
 // offsets, surfaces, raw and canonical lemmas are compared. It was recaptured
 // once in b691cda2 for the #3393 spacing correction (ADR 0161), the deliberate
 // exception to ADR 0122 decision 5, and gained the spacing fixture; #3401
-// recaptured it again after adding the Greek crasis join, which leaves every
-// committed fixture unchanged because none prints a split crasis. A new
+// recaptured it again for the Greek crasis join, which reproduced the committed
+// file unchanged because no fixture prints a split crasis. A new
 // interpretation version must leave every printed ordinal, offset, surface and
 // lemma exactly as it was. Set MOUSEION_UPDATE_SPAN_BASELINE=1 only to recapture
 // it deliberately.
