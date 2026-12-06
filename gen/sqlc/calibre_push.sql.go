@@ -336,10 +336,11 @@ func (q *Queries) InsertCurrentLibraryFile(ctx context.Context, arg InsertCurren
 	return err
 }
 
-const insertGeneratedCurrentLibraryFile = `-- name: InsertGeneratedCurrentLibraryFile :exec
+const insertGeneratedCurrentLibraryFile = `-- name: InsertGeneratedCurrentLibraryFile :one
 INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, provenance, generator_version, content_revision_id, replaced_previous)
 VALUES ($1, $2, 'current', $3, $4, $5,
         now(), now(), 'generated', $6, $7, $8)
+RETURNING id::text AS id
 `
 
 type InsertGeneratedCurrentLibraryFileParams struct {
@@ -355,11 +356,12 @@ type InsertGeneratedCurrentLibraryFileParams struct {
 
 // Records a generated classical file as the Book's current Library file for the
 // content revision its analysis was published in. A generated file has no
-// Calibre library and names the generator version that made its bytes.
+// Calibre library and names the generator version that made its bytes. The id
+// keys the text ranges the generator reported for its text spine files.
 // replaced_previous marks a file that replaced an earlier generated one, which
 // Book detail reports as the replace-on-Device notice (ticket #3413).
-func (q *Queries) InsertGeneratedCurrentLibraryFile(ctx context.Context, arg InsertGeneratedCurrentLibraryFileParams) error {
-	_, err := q.db.Exec(ctx, insertGeneratedCurrentLibraryFile,
+func (q *Queries) InsertGeneratedCurrentLibraryFile(ctx context.Context, arg InsertGeneratedCurrentLibraryFileParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertGeneratedCurrentLibraryFile,
 		arg.Owner,
 		arg.Book,
 		arg.Sha256,
@@ -368,6 +370,32 @@ func (q *Queries) InsertGeneratedCurrentLibraryFile(ctx context.Context, arg Ins
 		arg.GeneratorVersion,
 		arg.Revision,
 		arg.ReplacedPrevious,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertLibraryFileTextRange = `-- name: InsertLibraryFileTextRange :exec
+INSERT INTO library_file_text_ranges(library_file_id, spine_index, start_offset, end_offset)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertLibraryFileTextRangeParams struct {
+	LibraryFileID string
+	SpineIndex    int
+	StartOffset   int64
+	EndOffset     int64
+}
+
+// Records one text spine file's half-open unit rune span for a generated
+// Library file. A pushed Library file has no rows here.
+func (q *Queries) InsertLibraryFileTextRange(ctx context.Context, arg InsertLibraryFileTextRangeParams) error {
+	_, err := q.db.Exec(ctx, insertLibraryFileTextRange,
+		arg.LibraryFileID,
+		arg.SpineIndex,
+		arg.StartOffset,
+		arg.EndOffset,
 	)
 	return err
 }

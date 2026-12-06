@@ -43,15 +43,23 @@ INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, siz
 VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'),
         sqlc.arg('received_at'), now(), sqlc.arg('calibre_library'), sqlc.arg('revision'));
 
--- name: InsertGeneratedCurrentLibraryFile :exec
+-- name: InsertGeneratedCurrentLibraryFile :one
 -- Records a generated classical file as the Book's current Library file for the
 -- content revision its analysis was published in. A generated file has no
--- Calibre library and names the generator version that made its bytes.
+-- Calibre library and names the generator version that made its bytes. The id
+-- keys the text ranges the generator reported for its text spine files.
 -- replaced_previous marks a file that replaced an earlier generated one, which
 -- Book detail reports as the replace-on-Device notice (ticket #3413).
 INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, provenance, generator_version, content_revision_id, replaced_previous)
 VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'),
-        now(), now(), 'generated', sqlc.arg('generator_version'), sqlc.arg('revision'), sqlc.arg('replaced_previous'));
+        now(), now(), 'generated', sqlc.arg('generator_version'), sqlc.arg('revision'), sqlc.arg('replaced_previous'))
+RETURNING id::text AS id;
+
+-- name: InsertLibraryFileTextRange :exec
+-- Records one text spine file's half-open unit rune span for a generated
+-- Library file. A pushed Library file has no rows here.
+INSERT INTO library_file_text_ranges(library_file_id, spine_index, start_offset, end_offset)
+VALUES (sqlc.arg('library_file_id'), sqlc.arg('spine_index'), sqlc.arg('start_offset'), sqlc.arg('end_offset'));
 
 -- name: GetCurrentLibraryFileForGeneration :one
 -- The Book's current Library file, locked while a generated replacement decides
