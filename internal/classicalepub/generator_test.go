@@ -144,6 +144,7 @@ func TestGeneratedEPUBCoverMirrorsTheGeneratedCover(t *testing.T) {
 		{"Greek original title", "grc", "Anabasis", "Ἀνάβασις", "Xenophon", "Greek", "Ἀνάβασις", "grc", 42},
 		{"Latin original title", "la", "On Old Age", "Cato Maior De Senectute", "Cicero", "Latin", "Cato Maior De Senectute", "la", 34},
 		{"repeated original title shows the English title once", "la", "Germania", "germania", "Tacitus", "Latin", "Germania", "en", 42},
+		{"no original title shows the English title", "la", "Aeneid", "", "Virgil", "Latin", "Aeneid", "en", 42},
 		{"long Greek title is set smaller", "grc", "Apology", "Ἀπολογία Σωκράτους πρὸς τοὺς δικαστὰς καὶ τὴν πόλιν", "Plato", "Greek", "Ἀπολογία Σωκράτους πρὸς τοὺς δικαστὰς καὶ τὴν πόλιν", "grc", 28},
 	}
 	for _, tt := range tests {
