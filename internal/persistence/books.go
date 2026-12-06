@@ -437,6 +437,9 @@ func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row
 	if book.DocumentLinks, err = s.bookDocumentLinks(ctx, owner, book.Book.ID); err != nil {
 		return domain.MyBook{}, err
 	}
+	if book.DeviceFileReplaced, err = s.BookDeviceFileReplaced(ctx, owner, book.Book.ID); err != nil {
+		return domain.MyBook{}, err
+	}
 	if err := s.attachAnalysisFailureCode(ctx, owner, &book); err != nil {
 		return domain.MyBook{}, err
 	}
