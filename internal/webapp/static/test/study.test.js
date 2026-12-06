@@ -14,8 +14,18 @@ function fakeButton(key, extra) {
     form: null,
     setAttribute(name, value) { this.attrs[name] = value; },
     click() { this.clicked += 1; },
+    closest: () => null,
   };
   return Object.assign(button, extra);
+}
+
+// A button the browser would not paint because it, or an ancestor, carries the
+// hidden attribute — the actions region on the question side of a card.
+function fakeHiddenButton(key, extra) {
+  return fakeButton(key, {
+    closest: (selector) => (selector === '[hidden]' ? { hidden: true } : null),
+    ...extra,
+  });
 }
 
 function fakeDocument({ buttons = [], cancels = [], readyState = 'complete' } = {}) {
@@ -138,6 +148,26 @@ test('only the first matching button is used', () => {
   doc.listeners.keydown(keydown({ key: '1' }));
   assert.equal(first.clicked, 1);
   assert.equal(second.clicked, 0);
+});
+
+test('a key whose only button is inside a hidden region does nothing', () => {
+  const button = fakeHiddenButton('1');
+  const doc = fakeDocument({ buttons: [button] });
+  install(doc);
+  const evt = keydown({ key: '1' });
+  doc.listeners.keydown(evt);
+  assert.equal(evt.prevented, false);
+  assert.equal(button.clicked, 0);
+});
+
+test('a visible button wins over a hidden one carrying the same key', () => {
+  const hidden = fakeHiddenButton('1');
+  const visible = fakeButton('1');
+  const doc = fakeDocument({ buttons: [hidden, visible] });
+  install(doc);
+  doc.listeners.keydown(keydown({ key: '1' }));
+  assert.equal(hidden.clicked, 0);
+  assert.equal(visible.clicked, 1);
 });
 
 test('Cancel closes the report disclosure and refocuses its summary', () => {

@@ -46,7 +46,11 @@
       if (key === 'Space' && evt.target?.closest?.('a, button, summary')) return;
       var button = null;
       shortcutButtons().forEach(function (candidate) {
-        if (!button && candidate.dataset.studyKey === key && !candidate.disabled) button = candidate;
+        if (button || candidate.dataset.studyKey !== key || candidate.disabled) return;
+        // Skip a control in a hidden region: the learner cannot see it, so its
+        // key must do nothing rather than submit an answer they have not read.
+        if (candidate.closest?.('[hidden]')) return;
+        button = candidate;
       });
       if (!button) return;
       evt.preventDefault();
