@@ -8,6 +8,8 @@ package reqtiming
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
@@ -46,10 +48,12 @@ func ParseMode(value string) (Mode, error) {
 
 // Query is one finished database query.
 type Query struct {
+	// Seq is the order the query started in, from Recorder.Begin.
+	Seq      int64
 	Name     string
 	Duration time.Duration
 	// Rows is the rows affected or returned, as pgx reports it; -1 when the
-	// command failed.
+	// command reports no row count (BEGIN, COMMIT, SET) or failed.
 	Rows int64
 }
 
@@ -58,13 +62,23 @@ type recorderKey struct{}
 // Recorder accumulates the queries of one request. It is safe for concurrent
 // use.
 type Recorder struct {
+	// ID is a short random identifier that tells concurrent requests' log
+	// lines apart.
+	ID      string
 	mu      sync.Mutex
+	seq     int64
 	queries []Query
+}
+
+func newID() string {
+	var b [4]byte
+	_, _ = rand.Read(b[:]) // never fails in Go 1.24+
+	return hex.EncodeToString(b[:])
 }
 
 // NewContext returns ctx carrying a new Recorder, and that Recorder.
 func NewContext(ctx context.Context) (context.Context, *Recorder) {
-	r := &Recorder{}
+	r := &Recorder{ID: newID()}
 	return context.WithValue(ctx, recorderKey{}, r), r
 }
 
@@ -76,6 +90,15 @@ func FromContext(ctx context.Context) *Recorder {
 	return nil
 }
 
+// Begin returns the next sequence number; call it when a query starts and
+// carry it to Add in Query.Seq.
+func (r *Recorder) Begin() int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.seq++
+	return r.seq
+}
+
 // Add records one query.
 func (r *Recorder) Add(q Query) {
 	r.mu.Lock()
@@ -83,11 +106,13 @@ func (r *Recorder) Add(q Query) {
 	r.mu.Unlock()
 }
 
-// Queries returns a copy of the recorded queries in completion order.
+// Queries returns a copy of the recorded queries in the order they started.
 func (r *Recorder) Queries() []Query {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]Query(nil), r.queries...)
+	qs := append([]Query(nil), r.queries...)
+	r.mu.Unlock()
+	sort.SliceStable(qs, func(i, j int) bool { return qs[i].Seq < qs[j].Seq })
+	return qs
 }
 
 const (
@@ -143,7 +168,7 @@ func (r *Recorder) Summary() string {
 }
 
 func slowestQueries(qs []Query) string {
-	slow := append([]Query(nil), qs...)
+	slow := qs // a snapshot from Queries, so sorting it in place is safe
 	sort.SliceStable(slow, func(i, j int) bool { return slow[i].Duration > slow[j].Duration })
 	if len(slow) > slowestShown {
 		slow = slow[:slowestShown]

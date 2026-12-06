@@ -93,22 +93,29 @@ func TestLoadServerConfigReadsAcquisitionTempDir(t *testing.T) {
 }
 
 func TestLoadServerConfigReadsRequestTiming(t *testing.T) {
-	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
-	useLibraryFileDir(t)
-
-	t.Setenv("MOUSEION_REQUEST_TIMING", "")
-	cfg, err := loadServerConfig()
-	require.NoError(t, err)
-	assert.Equal(t, reqtiming.Off, cfg.requestTiming)
-
-	t.Setenv("MOUSEION_REQUEST_TIMING", "queries")
-	cfg, err = loadServerConfig()
-	require.NoError(t, err)
-	assert.Equal(t, reqtiming.Queries, cfg.requestTiming)
-
-	t.Setenv("MOUSEION_REQUEST_TIMING", "loud")
-	_, err = loadServerConfig()
-	require.ErrorContains(t, err, "MOUSEION_REQUEST_TIMING")
+	for _, tc := range []struct {
+		name    string
+		value   string
+		want    reqtiming.Mode
+		wantErr string
+	}{
+		{name: "empty is off", value: "", want: reqtiming.Off},
+		{name: "queries", value: "queries", want: reqtiming.Queries},
+		{name: "an invalid value stops startup", value: "loud", wantErr: "MOUSEION_REQUEST_TIMING"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+			useLibraryFileDir(t)
+			t.Setenv("MOUSEION_REQUEST_TIMING", tc.value)
+			cfg, err := loadServerConfig()
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, cfg.requestTiming)
+		})
+	}
 }
 
 func TestLoadServerConfigDefaultsAcquisitionTempDirToSystemTemp(t *testing.T) {

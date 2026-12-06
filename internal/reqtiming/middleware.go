@@ -1,6 +1,7 @@
 package reqtiming
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -30,12 +31,16 @@ func Middleware(mode Mode, logf func(format string, args ...any), next http.Hand
 		sw := &statusWriter{ResponseWriter: w}
 		began := time.Now()
 		defer func() {
-			logf("mouseion: request %s %s status=%d total=%s %s", r.Method, loggedPath(r.URL), sw.status(), FormatDuration(time.Since(began)), rec.Summary())
+			logf("mouseion: request %s %s id=%s status=%d total=%s %s", r.Method, loggedPath(r.URL), rec.ID, sw.status(), FormatDuration(time.Since(began)), rec.Summary())
 			if mode != Queries {
 				return
 			}
 			for i, q := range rec.Queries() {
-				logf("mouseion:   query %d %s %s rows=%d", i+1, q.Name, FormatDuration(q.Duration), q.Rows)
+				line := fmt.Sprintf("mouseion:   query %d id=%s %s %s", i+1, rec.ID, q.Name, FormatDuration(q.Duration))
+				if q.Rows >= 0 {
+					line += fmt.Sprintf(" rows=%d", q.Rows)
+				}
+				logf("%s", line)
 			}
 		}()
 		next.ServeHTTP(sw, r.WithContext(ctx))
@@ -78,14 +83,21 @@ func (w *statusWriter) WriteHeader(code int) {
 }
 
 func (w *statusWriter) Write(b []byte) (int, error) {
+	w.commit()
+	return w.ResponseWriter.Write(b)
+}
+
+// commit records the implicit 200 a Write or Flush sends, so a later
+// WriteHeader, which net/http ignores, cannot change the logged status.
+func (w *statusWriter) commit() {
 	if w.code == 0 {
 		w.code = http.StatusOK
 	}
-	return w.ResponseWriter.Write(b)
 }
 
 // Flush keeps streaming responses working.
 func (w *statusWriter) Flush() {
+	w.commit()
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
 	}

@@ -32,9 +32,21 @@ func TestQueryTracerCountsOnlyInstrumentedContexts(t *testing.T) {
 	require.NoError(t, err)
 
 	queries := rec.Queries()
-	require.Len(t, queries, 2)
-	require.Equal(t, "TimedOne", queries[0].Name)
-	require.Equal(t, "SELECT 2", queries[1].Name)
-	require.EqualValues(t, 1, queries[0].Rows)
-	require.Positive(t, queries[0].Duration)
+	t.Run("only the instrumented context is counted", func(t *testing.T) {
+		t.Parallel()
+		require.Len(t, queries, 2)
+	})
+	t.Run("a sqlc comment names the query", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "TimedOne", queries[0].Name)
+	})
+	t.Run("hand-written SQL is named by a collapsed prefix", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "SELECT 2", queries[1].Name)
+	})
+	t.Run("a query records its rows and duration", func(t *testing.T) {
+		t.Parallel()
+		require.EqualValues(t, 1, queries[0].Rows)
+		require.Positive(t, queries[0].Duration)
+	})
 }
