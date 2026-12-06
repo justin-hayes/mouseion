@@ -3,8 +3,10 @@ package reqtiming
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -268,4 +270,28 @@ func TestMiddlewareStatusCapture(t *testing.T) {
 		}, newRequest(http.MethodGet, "/x"))
 		require.NoError(t, flushErr)
 	})
+}
+
+func TestStatusWriterUnwrap(t *testing.T) {
+	t.Parallel()
+	inner := httptest.NewRecorder()
+	require.Same(t, inner, (&statusWriter{ResponseWriter: inner}).Unwrap())
+}
+
+func TestSummaryRepeats(t *testing.T) {
+	t.Parallel()
+	rec := &Recorder{}
+	for _, name := range []string{"A", "A", "B", "B", "C", "C", "D", "D"} {
+		rec.Add(Query{Name: name, Duration: time.Millisecond})
+	}
+	require.Equal(t, "db=8.0ms queries=8 slowest=A:1.0ms,A:1.0ms,B:1.0ms repeats=A x2:2.0ms,B x2:2.0ms,C x2:2.0ms", rec.Summary())
+}
+
+func TestMiddlewareLogsThroughStandardLogByDefault(t *testing.T) {
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	h := Middleware(Summary, nil, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	h.ServeHTTP(httptest.NewRecorder(), newRequest(http.MethodGet, "/x"))
+	require.Contains(t, buf.String(), "mouseion: request GET /x")
 }
