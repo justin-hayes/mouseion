@@ -277,7 +277,7 @@ func TestMatchUnanchoredMatchesGermanVerbIdiomsThroughTheVerbsDependents(t *test
 		testToken(4, "ab", "ab", tokenSyntax{upos: "ADV", dependency: "compound:prt", head: 1}),
 		testToken(5, "weil", "weil", tokenSyntax{upos: "SCONJ", dependency: "mark", head: 6}),
 		testToken(6, "sie", "sie", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 7}),
-		testToken(7, "abstattete", "abstatten", tokenSyntax{upos: "VERB", dependency: "advcl", head: 1}),
+		testToken(7, "abstattete", "abstatten", tokenSyntax{upos: "VERB", dependency: "advcl:weil", head: 1}),
 		testToken(8, "den", "der", tokenSyntax{upos: "DET", dependency: "det", head: 9}),
 		testToken(9, "Besuch", "besuch", tokenSyntax{upos: "NOUN", dependency: "obj", head: 7}),
 	}
@@ -295,6 +295,9 @@ func TestMatchUnanchoredMatchesGermanVerbIdiomsThroughTheVerbsDependents(t *test
 		testToken(3, "c", "c", tokenSyntax{upos: "NOUN", dependency: "dep", head: 2}),
 		testToken(4, "Löffel", "löffel", tokenSyntax{upos: "NOUN", dependency: "dep", head: 3}),
 	}
+	// A pooled headword keeps the rule: poolEntries joins its parts of speech.
+	pooledVerb := germanVerbEntry("den Löffel abgeben", "den", "löffel", "abgeben")
+	pooledVerb.UPOS = "NOUN+VERB"
 
 	tests := []struct {
 		name    string
@@ -347,6 +350,12 @@ func TestMatchUnanchoredMatchesGermanVerbIdiomsThroughTheVerbsDependents(t *test
 			name:    "a word four head steps from the verb does not",
 			tokens:  fourSteps,
 			entries: []Entry{germanVerbEntry("löffel abgeben", "löffel", "abgeben")},
+		},
+		{
+			name:    "a pooled headword that includes VERB keeps the verb rule",
+			tokens:  verbSecond,
+			entries: []Entry{pooledVerb},
+			want:    []wantCandidate{{headword: "den Löffel abgeben", matched: []int{1, 2, 3}}},
 		},
 		{
 			name:    "matched ordinals are in sentence order, not headword order",

@@ -176,7 +176,7 @@ func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, 
 		return Candidate{}, false
 	}
 	var ordinals []int
-	if parameters.VerbAnchored && entry.UPOS == "VERB" {
+	if parameters.VerbAnchored && verbEntry(entry.UPOS) {
 		ordinals = matchVerbDependents(tokens, entry.Words)
 	} else if positions, found := searchWords(parameters.GapBound, tokens, entry.Words, 0, 0, -1, nil); found {
 		ordinals = make([]int, len(positions))
@@ -283,13 +283,21 @@ func headReachesVerb(tokens []Token, positions map[int]int, start, verbPosition 
 }
 
 // headsClause reports whether a verb with dependency heads its own clause, so a
-// head-chain walk that reaches it has left the verb's clause.
+// head-chain walk that reaches it has left the verb's clause. A Universal
+// Dependencies relation may carry a subtype, which does not change the clause
+// it heads.
 func headsClause(dependency string) bool {
-	switch dependency {
+	switch base, _, _ := strings.Cut(dependency, ":"); base {
 	case "root", "advcl", "ccomp", "acl", "conj", "parataxis", "csubj":
 		return true
 	}
-	return strings.HasPrefix(dependency, "acl:") || strings.HasPrefix(dependency, "advcl:")
+	return false
+}
+
+// verbEntry reports whether a headword's (possibly pooled) part of speech
+// includes VERB, whose last word is the entry's verb.
+func verbEntry(upos string) bool {
+	return slices.Contains(strings.Split(upos, "+"), "VERB")
 }
 
 // searchWords finds the earliest token sequence that matches every headword
