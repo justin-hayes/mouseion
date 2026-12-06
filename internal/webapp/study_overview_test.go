@@ -14,8 +14,13 @@ import (
 
 func renderStudyOverview(t *testing.T, rows []studyOverviewRow, startAll bool) string {
 	t.Helper()
+	return renderStudyOverviewWithHero(t, nil, rows, startAll)
+}
+
+func renderStudyOverviewWithHero(t *testing.T, hero *studyOverviewHeroView, rows []studyOverviewRow, startAll bool) string {
+	t.Helper()
 	var page bytes.Buffer
-	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", startAll, false, rows, "", "", false).Render(context.Background(), &page))
+	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", startAll, false, hero, rows, "", "", false).Render(context.Background(), &page))
 	return page.String()
 }
 
@@ -201,6 +206,115 @@ func TestStudyOverviewAllDone(t *testing.T) {
 			assert.Equal(t, tc.want, studyOverviewAllDone(tc.rows))
 		})
 	}
+}
+
+func TestStudyOverviewHeroPicksTheFirstLanguageWithWorkLeft(t *testing.T) {
+	t.Parallel()
+	active := func(language string) domain.StudyPriorityLanguage {
+		return domain.StudyPriorityLanguage{Language: language, Name: language, Served: true}
+	}
+	paused := func(language string) domain.StudyPriorityLanguage {
+		return domain.StudyPriorityLanguage{Language: language, Name: language, Served: true, Status: domain.StudyStatusPaused}
+	}
+	unserved := func(language string) domain.StudyPriorityLanguage {
+		return domain.StudyPriorityLanguage{Language: language, Name: language}
+	}
+	rows := []studyOverviewRow{
+		{Language: "de", Label: "German", Available: true, Due: 1, BatchesLeft: 2, Status: domain.StudyStatusAcquiring},
+		{Language: "it", Label: "Italian", Available: true, Due: 3, BatchesLeft: 0, Status: domain.StudyStatusAcquiring},
+		{Language: "fr", Label: "French", Available: true, Due: 2, Status: domain.StudyStatusPaused},
+		{Language: "xx", Label: "Xx", Group: domain.StudyPriorityUnserved},
+	}
+	cases := map[string]struct {
+		plan studyRunPlan
+		want string
+	}{
+		"priority order picks the first": {
+			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{active("it"), active("de")}, Due: map[string]int{"de": 1, "it": 3}, WorkLeft: map[string]bool{"de": true, "it": true}},
+			want: "it",
+		},
+		"a language with no work is passed over": {
+			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{active("de"), active("it")}, Due: map[string]int{"de": 1, "it": 3}, WorkLeft: map[string]bool{"de": false, "it": true}},
+			want: "it",
+		},
+		"a Paused language is never chosen": {
+			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{paused("fr"), active("de")}, Due: map[string]int{"de": 1, "fr": 2}, WorkLeft: map[string]bool{"de": true, "fr": true}},
+			want: "de",
+		},
+		"an unserved language is never chosen": {
+			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{unserved("xx"), active("de")}, Due: map[string]int{"de": 1}, WorkLeft: map[string]bool{"de": true, "xx": true}},
+			want: "de",
+		},
+		"no language with work left": {
+			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{active("de")}, Due: map[string]int{"de": 0}, WorkLeft: map[string]bool{"de": false}},
+			want: "",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			hero := studyOverviewHero(rows, tc.plan)
+			if tc.want == "" {
+				require.Nil(t, hero)
+				return
+			}
+			require.NotNil(t, hero)
+			assert.Equal(t, tc.want, hero.Language)
+			assert.Equal(t, tc.plan.Due[tc.want], hero.Due)
+		})
+	}
+}
+
+func TestStudyOverviewHeroShowsTheReviewState(t *testing.T) {
+	t.Parallel()
+	hero := &studyOverviewHeroView{Language: "de", Label: "German", Due: 2}
+	page := renderStudyOverviewWithHero(t, hero, []studyOverviewRow{{Language: "de", Label: "German", Available: true, Due: 2, Status: domain.StudyStatusAcquiring}}, true)
+
+	assert.Contains(t, page, `id="study-hero"`)
+	assert.Contains(t, page, `data-language="de"`)
+	assert.Contains(t, page, `<span class="study-hero__count">2</span>`)
+	assert.Contains(t, page, "reviews due")
+	assert.Contains(t, page, "Review 2 words")
+	assert.NotContains(t, page, "Reviews done")
+	assert.NotContains(t, page, "Learn new words")
+}
+
+func TestStudyOverviewHeroShowsTheNewWordState(t *testing.T) {
+	t.Parallel()
+	hero := &studyOverviewHeroView{Language: "de", Label: "German", BatchesLeft: 3}
+	page := renderStudyOverviewWithHero(t, hero, []studyOverviewRow{{Language: "de", Label: "German", Available: true, BatchesLeft: 3, Status: domain.StudyStatusAcquiring}}, true)
+
+	assert.Contains(t, page, "Reviews done")
+	assert.Contains(t, page, `<span class="study-hero__count">3</span>`)
+	assert.Contains(t, page, "new-word batches left")
+	assert.Contains(t, page, "Learn new words")
+	assert.NotContains(t, page, "Review 3 words")
+}
+
+func TestStudyOverviewHeroSingularFigures(t *testing.T) {
+	t.Parallel()
+	page := renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "de", Label: "German", Due: 1}, nil, true)
+	assert.Contains(t, page, "review due")
+	assert.Contains(t, page, "Review 1 word")
+
+	page = renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "de", Label: "German", BatchesLeft: 1}, nil, true)
+	assert.Contains(t, page, "new-word batch left")
+}
+
+func TestStudyOverviewHeroShowsTheLanguageReadingOnlyWhenItIsCurrent(t *testing.T) {
+	t.Parallel()
+	reading := &studyOverviewHeroView{Language: "de", Label: "German", BatchesLeft: 3, Reading: "Der lange Weg nach Hause"}
+	page := renderStudyOverviewWithHero(t, reading, nil, true)
+	assert.Contains(t, page, `Reading: <span class="study-hero__book">Der lange Weg nach Hause</span>`)
+
+	page = renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "de", Label: "German", BatchesLeft: 3}, nil, true)
+	assert.NotContains(t, page, "Reading:")
+}
+
+func TestStudyOverviewHeroLinksToTheLanguagesTodayInTheRun(t *testing.T) {
+	t.Parallel()
+	page := renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "it", Label: "Italian", Due: 2}, nil, true)
+	assert.Contains(t, page, `class="button study-hero__action" href="/it/study?run=1"`)
 }
 
 func TestStudyOverviewBadge(t *testing.T) {

@@ -12,6 +12,22 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
+// studyOverviewHeroView is the compact-width focus card at the top of the Study
+// overview (StudyMobile): the language the Study run would start with, what
+// work is left there, and the line into its Today inside a run. The page
+// renders it at every width and study.css shows it only at compact widths.
+type studyOverviewHeroView struct {
+	Language, Label string
+	// Due is the reviews still due today; zero means they are done.
+	Due int
+	// BatchesLeft is the New-word batches still on offer. Only an Acquiring
+	// language's are shown; another status never has work left on new words.
+	BatchesLeft int
+	// Reading is the title of the language's Current reading, empty when the
+	// learner's one Current reading is in another language or there is none.
+	Reading string
+}
+
 // studyOverviewRow is one language on the Study overview.
 type studyOverviewRow struct {
 	Language string
@@ -93,7 +109,89 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	studyOverviewPlaces(rows)
 	query := r.URL.Query()
 	_, startAll := plan.next("", nil)
-	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), startAll, plan.DueErr != nil && len(rows) > 0, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
+	hero := studyOverviewHero(rows, plan)
+	if hero != nil {
+		h.studyOverviewHeroReading(r.Context(), owner, hero)
+	}
+	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), startAll, plan.DueErr != nil && len(rows) > 0, hero, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
+}
+
+// studyOverviewHero picks the focus card's language and figures: the first
+// language the Study run's next would pick with nothing passed over. That
+// leaves out Paused languages and languages Study does not serve, since only an
+// Active language's work is in the plan. Nil means no language has work left.
+func studyOverviewHero(rows []studyOverviewRow, plan studyRunPlan) *studyOverviewHeroView {
+	turn, ok := plan.next("", nil)
+	if !ok {
+		return nil
+	}
+	for _, row := range rows {
+		if row.Language != turn.Language {
+			continue
+		}
+		return &studyOverviewHeroView{
+			Language: row.Language, Label: row.Label,
+			Due: row.Due, BatchesLeft: row.BatchesLeft,
+		}
+	}
+	return nil
+}
+
+// studyOverviewHeroReading fills in the hero language's Current reading title.
+// The learner has one Current reading across every language, so a reading in
+// another language is not this language's and leaves the line out. A failed
+// read is a degraded capability: the line is left out and the page keeps
+// serving.
+func (h *Handler) studyOverviewHeroReading(ctx context.Context, owner string, hero *studyOverviewHeroView) {
+	current, err := h.services.Store.Reading.GetCurrentReadingAcrossLanguages(ctx, owner)
+	if err != nil {
+		log.Printf("mouseion: read the Current reading for the Study overview: %v", err)
+		return
+	}
+	if !current.IsActive() || current.Language != hero.Language {
+		return
+	}
+	book, err := h.services.Store.Reading.GetBookDetail(ctx, owner, current.BookID)
+	if err != nil {
+		log.Printf("mouseion: read the Current reading's Book for the Study overview: %v", err)
+		return
+	}
+	hero.Reading = book.Book.Title
+}
+
+// studyOverviewHeroCount is the hero figure's number: its reviews due, or the
+// New-word batches left.
+func studyOverviewHeroCount(hero *studyOverviewHeroView) string {
+	if hero.Due > 0 {
+		return strconv.Itoa(hero.Due)
+	}
+	return strconv.Itoa(hero.BatchesLeft)
+}
+
+// studyOverviewHeroFigure names the hero's count.
+func studyOverviewHeroFigure(hero *studyOverviewHeroView) string {
+	if hero.Due > 0 {
+		if hero.Due == 1 {
+			return "review due"
+		}
+		return "reviews due"
+	}
+	if hero.BatchesLeft == 1 {
+		return "new-word batch left"
+	}
+	return "new-word batches left"
+}
+
+// studyOverviewHeroAction is the hero's action: the due count, or "Learn new
+// words" with no number because a batch is built only on Today.
+func studyOverviewHeroAction(hero *studyOverviewHeroView) string {
+	if hero.Due > 0 {
+		if hero.Due == 1 {
+			return "Review 1 word"
+		}
+		return "Review " + strconv.Itoa(hero.Due) + " words"
+	}
+	return "Learn new words"
 }
 
 // studyOverviewDiscarded fills in how many items the learner discarded in the

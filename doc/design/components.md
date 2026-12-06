@@ -1364,10 +1364,17 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
 - **No languages.** `EmptyState` "Nothing to study yet" ("Study picks words
   from the books you read. Add a book first, then come back here.") with a
   primary **Browse the Catalog** link.
-- **Not built.** The mobile artboard's dark hero card, "Learn 10 new words"
-  button, the "Reading: <book>" line and the "N more new words are ready"
-  line are left out: the first two have no real source on this page, and the
-  rest repeat figures Today shows.
+- **Compact focus card.** Below 48rem the page opens with the one focus card
+  (the dark hero from `StudyMobile.dc.html`) above the language cards: the
+  first language in Study priority order with work left, named as a small
+  uppercase label on `--focus`. It shows the reviews due with **Review N
+  words**, or "Reviews done" with a check in `--on-focus-mature`, the New-word
+  batches left and **Learn new words** with no number. The action opens that
+  language's Today inside a Study run, so the run continues, and "Reading:
+  <book>" follows when the learner's Current reading is in that language. Start
+  all is hidden at compact widths while the card shows. Only the `--on-focus*`
+  tokens colour the card's text. **Not built:** the "N more new words are
+  ready" line from the artboard.
 
 ### Devices & sync (Lesepult)
 

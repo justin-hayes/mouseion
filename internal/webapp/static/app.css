@@ -6832,6 +6832,86 @@
     font-size: 1rem;
     font-weight: 600;
   }
+  .study-hero {
+    display: none;
+  }
+  .study-hero__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .study-hero__language {
+    margin: 0;
+    color: var(--on-focus-muted);
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .study-hero__done {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--on-focus-mature);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .study-hero__figure {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin: 0;
+    color: var(--on-focus);
+  }
+  .study-hero__count {
+    font-family: var(--font-serif);
+    font-size: 2.75rem;
+    font-weight: 600;
+    line-height: 1;
+  }
+  .study-hero__figure-label {
+    font-size: 0.9375rem;
+  }
+  .study-hero .study-hero__action {
+    min-height: 50px;
+    border: 1px solid var(--on-focus-accent);
+    background: transparent;
+    color: var(--on-focus);
+    font-weight: 600;
+  }
+  .study-hero .study-hero__action:hover {
+    background: transparent;
+    color: var(--on-focus);
+    text-decoration: underline;
+  }
+  .study-hero .study-hero__action:focus-visible {
+    outline-color: var(--on-focus);
+  }
+  .study-hero__reading {
+    margin: 0;
+    color: var(--on-focus-muted);
+    font-size: 0.875rem;
+  }
+  .study-hero__book {
+    color: var(--on-focus);
+    font-family: var(--font-serif);
+  }
+  @media (max-width: 47.99rem) {
+    .study-hero {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      border-radius: var(--radius-lg);
+      padding: var(--space-6);
+      background: var(--focus);
+      color: var(--on-focus);
+    }
+    body:has(#study-hero) #study-run-start {
+      display: none;
+    }
+  }
   .study-overview__row {
     overflow: hidden;
     border: 1px solid var(--line);

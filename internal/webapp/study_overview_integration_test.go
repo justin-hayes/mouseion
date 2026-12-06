@@ -18,6 +18,21 @@ import (
 
 var studyOverviewRowPattern = regexp.MustCompile(`(?s)<li class="study-overview__row" id="[^"]*" data-language="([^"]+)">(.*?)</li>`)
 
+var studyHeroPattern = regexp.MustCompile(`(?s)<section id="study-hero"[^>]*data-language="([^"]+)"[^>]*>(.*?)</section>`)
+
+// overviewHero is the focus card the Study overview serves, or false when it
+// serves none.
+func (s *studyHarness) overviewHero() (language, card string, ok bool) {
+	s.t.Helper()
+	response := getAs(s.t, s.h, "/study", s.cookies)
+	require.Equal(s.t, http.StatusOK, response.Code)
+	match := studyHeroPattern.FindStringSubmatch(response.Body.String())
+	if match == nil {
+		return "", "", false
+	}
+	return match[1], match[2], true
+}
+
 // overviewRows is the languages the Study overview lists, in page order.
 func (s *studyHarness) overviewRows() (languages []string, rows map[string]string) {
 	s.t.Helper()
@@ -55,6 +70,57 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	assert.Contains(t, rows["xx"], "Study not available yet")
 	assert.NotContains(t, rows["xx"], "review", "an unserved language has no count")
 	assert.NotContains(t, rows["xx"], `href="/xx/study"`, "and no link to Today")
+}
+
+func TestStudyOverviewHeroIsTheRunsFirstLanguageWithWorkLeft(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+	s.seedWord("de", "de-due", "review", berlinTime(t, 26, 8, 0), nil)
+	s.seedWord("it", "it-due", "review", berlinTime(t, 26, 8, 0), nil)
+
+	language, card, ok := s.overviewHero()
+	require.True(t, ok)
+	assert.Equal(t, "de", language, "German comes first by name")
+	assert.Contains(t, card, `<span class="study-hero__count">1</span>`)
+	assert.Contains(t, card, "review due")
+	assert.Contains(t, card, "Review 1 word")
+
+	// The learner's priority order decides, as the run's does.
+	require.NoError(t, s.store.SetStudyLanguagePriorities(s.ctx, s.owner.ID, map[string]int{"it": 1, "de": 2}, s.clock.Now()))
+	language, _, ok = s.overviewHero()
+	require.True(t, ok)
+	assert.Equal(t, "it", language)
+
+	// A Paused language is never chosen, though its reviews still fall due.
+	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "it", domain.StudyStatusPaused, s.clock.Now()))
+	language, _, ok = s.overviewHero()
+	require.True(t, ok)
+	assert.Equal(t, "de", language)
+
+	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusPaused, s.clock.Now()))
+	_, _, ok = s.overviewHero()
+	assert.False(t, ok, "no Active language with work left means no card")
+}
+
+func TestStudyOverviewHeroNamesTheLanguagesCurrentReading(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	book := s.prepared()
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+	s.seedWord("de", "de-due", "review", berlinTime(t, 26, 8, 0), nil)
+
+	language, card, ok := s.overviewHero()
+	require.True(t, ok)
+	assert.Equal(t, "de", language)
+	assert.NotContains(t, card, "Reading:", "the learner has no Current reading yet")
+
+	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, book.ID)
+
+	_, card, ok = s.overviewHero()
+	require.True(t, ok)
+	assert.Contains(t, card, `Reading: <span class="study-hero__book">Study reading</span>`)
 }
 
 func TestStudyOverviewPutsPausedLanguagesInACollapsedGroupBeforeUnserved(t *testing.T) {
