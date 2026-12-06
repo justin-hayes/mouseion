@@ -211,7 +211,7 @@ func TestStudyEvidenceCountsWordsWaitingOnTheCurrentReadingEvidence(t *testing.T
 	}
 	waiting := reserve("wartet")
 	require.NoError(t, store.SetStudyMaterialReadingEvidence(ctx, owner.ID, waiting, evidence))
-	stale := reserve("frueher")
+	stale := reserve("warten") // above the floor, so only its stale evidence excludes it
 	require.NoError(t, store.SetStudyMaterialReadingEvidence(ctx, owner.ID, stale, "older evidence"))
 	// A word absent from the language's frequency table is below the floor, so
 	// Study would not offer it and the page does not wait on it (ADR 0160).

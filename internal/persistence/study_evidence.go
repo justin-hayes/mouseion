@@ -65,9 +65,9 @@ func (s *PostgresStore) StudyEvidenceForms(ctx context.Context, owner, language 
 // addStudyEvidenceWaitingWords counts the words that wait on exactly the
 // language's current reading evidence: pending material that recorded an
 // attempt, not in study, discarded or held, and not below the Study frequency
-// floor (spec #3349, ADR 0160). It reads the reading
-// evidence and the exclusions only when a pending item recorded an attempt, so a
-// learner with nothing waiting pays one small read.
+// floor (spec #3349, ADR 0160). It reads the reading evidence and the
+// exclusions only when a pending item recorded an attempt, so a learner with
+// nothing waiting pays one small read.
 func (s *PostgresStore) addStudyEvidenceWaitingWords(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
 	rows, err := sqlcgen.New(s.pool).ListStudyWaitingMaterial(ctx, sqlcgen.ListStudyWaitingMaterialParams{Owner: owner, Language: language})
 	if err != nil {
