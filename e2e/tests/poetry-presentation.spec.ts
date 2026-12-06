@@ -136,6 +136,12 @@ test('A Study card keeps source lines distinct from soft wraps', async ({ page }
   await expectNoHorizontalOverflow(page);
 
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  const wrapped = await lines.first().evaluate(element => {
+    const style = getComputedStyle(element);
+    return { height: element.getBoundingClientRect().height, lineHeight: Number.parseFloat(style.lineHeight) };
+  });
+  expect(wrapped.height).toBeGreaterThan(wrapped.lineHeight * 1.5);
+  await expect(sentence.locator('.study-card__target')).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
 
