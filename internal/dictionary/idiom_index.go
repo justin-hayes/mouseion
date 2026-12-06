@@ -3,9 +3,13 @@ package dictionary
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"hash"
+	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
@@ -17,6 +21,12 @@ import (
 // 7. The table probe, not the version alone, is authoritative: a historical
 // format-6 LSJ index has a number at or above the threshold but no tables.
 const indexFormatWithIdiomEntries = 5
+
+// indexFormatWithIdiomPlaceholders is the first non-LSJ index format that
+// records which German headword words are Idiom placeholders (spec #3361,
+// ticket #3370). An older index has no such column, so the lookup leaves every
+// word in the matching list.
+const indexFormatWithIdiomPlaceholders = 6
 
 // loadIdiomAvailability records whether the index carries both idiom lookup
 // tables. A missing table or an older format reports no idiom candidates
@@ -37,6 +47,7 @@ func (i *Index) loadIdiomAvailability(ctx context.Context) error {
 		return fmt.Errorf("%w: idiom schema: %w", ErrInvalidIndex, err)
 	}
 	i.idiomAvailable = available
+	i.idiomPlaceholders = available && version >= indexFormatWithIdiomPlaceholders
 	return nil
 }
 
@@ -73,7 +84,70 @@ func (i *Index) IdiomEntries(ctx context.Context, language, word string) ([]idio
 	if language == "" || word == "" {
 		return nil, nil
 	}
-	rows, err := i.db.QueryContext(ctx, `SELECT e.headword, e.upos, e.words_json, e.senses_json, e.source, e.version
+	rows, err := i.idiomEntryRows(ctx, language, word)
+	if err != nil {
+		return nil, fmt.Errorf("dictionary idiom lookup: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck // Rows.Err below reports actionable lookup failures.
+	entries := make([]idiom.Entry, 0, 2)
+	for rows.Next() {
+		entry, err := scanIdiomEntry(rows, language, i.idiomPlaceholders)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, entry)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("dictionary idiom rows: %w", err)
+	}
+	return entries, nil
+}
+
+// scanIdiomEntry reads one entry row, including its placeholder positions when
+// the index records them.
+func scanIdiomEntry(rows *sql.Rows, language string, withPlaceholders bool) (idiom.Entry, error) {
+	var headword, upos, wordsJSON, sensesJSON, source, version, placeholdersJSON string
+	destinations := []any{&headword, &upos, &wordsJSON, &sensesJSON, &source, &version}
+	if withPlaceholders {
+		destinations = append(destinations, &placeholdersJSON)
+	}
+	if err := rows.Scan(destinations...); err != nil {
+		return idiom.Entry{}, fmt.Errorf("dictionary idiom row: %w", err)
+	}
+	var words []string
+	if err := json.Unmarshal([]byte(wordsJSON), &words); err != nil {
+		return idiom.Entry{}, fmt.Errorf("dictionary idiom words: %w", err)
+	}
+	var senses []enrichment.LexicalSense
+	if err := json.Unmarshal([]byte(sensesJSON), &senses); err != nil {
+		return idiom.Entry{}, fmt.Errorf("dictionary idiom senses: %w", err)
+	}
+	placeholders, err := decodeIdiomPlaceholders(placeholdersJSON)
+	if err != nil {
+		return idiom.Entry{}, err
+	}
+	if senses, err = finalizeIdiomSenses(senses, language, headword, upos, source, version); err != nil {
+		return idiom.Entry{}, err
+	}
+	return idiom.Entry{
+		Language:     language,
+		Headword:     headword,
+		UPOS:         upos,
+		Words:        words,
+		Placeholders: placeholders,
+		Senses:       senses,
+		Source:       source,
+		Version:      version,
+	}, nil
+}
+
+// idiomEntryRows reads the raw entry rows for one word. Two complete constant
+// queries rather than one assembled column list: the placeholder column exists
+// only in the newer index format, and each statement is a single literal, so
+// the lookup builds no SQL dynamically.
+func (i *Index) idiomEntryRows(ctx context.Context, language, word string) (*sql.Rows, error) {
+	if i.idiomPlaceholders {
+		return i.db.QueryContext(ctx, `SELECT e.headword, e.upos, e.words_json, e.senses_json, e.source, e.version, e.placeholder_positions_json
 		FROM idiom_words AS w
 		JOIN idiom_entries AS e
 		  ON e.language = w.language
@@ -82,48 +156,43 @@ func (i *Index) IdiomEntries(ctx context.Context, language, word string) ([]idio
 		 AND e.source = w.source
 		WHERE w.language = ? AND w.word = ?
 		ORDER BY e.headword, e.upos, e.source`, language, word)
-	if err != nil {
-		return nil, fmt.Errorf("dictionary idiom lookup: %w", err)
 	}
-	defer rows.Close() //nolint:errcheck // Rows.Err below reports actionable lookup failures.
-	entries := make([]idiom.Entry, 0, 2)
-	for rows.Next() {
-		var headword, upos, wordsJSON, sensesJSON, source, version string
-		if err = rows.Scan(&headword, &upos, &wordsJSON, &sensesJSON, &source, &version); err != nil {
-			return nil, fmt.Errorf("dictionary idiom row: %w", err)
-		}
-		var words []string
-		if err = json.Unmarshal([]byte(wordsJSON), &words); err != nil {
-			return nil, fmt.Errorf("dictionary idiom words: %w", err)
-		}
-		var senses []enrichment.LexicalSense
-		if err = json.Unmarshal([]byte(sensesJSON), &senses); err != nil {
-			return nil, fmt.Errorf("dictionary idiom senses: %w", err)
-		}
-		if senses, err = finalizeIdiomSenses(senses, language, headword, upos, source, version); err != nil {
-			return nil, err
-		}
-		entries = append(entries, idiom.Entry{
-			Language: language,
-			Headword: headword,
-			UPOS:     upos,
-			Words:    words,
-			Senses:   senses,
-			Source:   source,
-			Version:  version,
-		})
+	return i.db.QueryContext(ctx, `SELECT e.headword, e.upos, e.words_json, e.senses_json, e.source, e.version
+		FROM idiom_words AS w
+		JOIN idiom_entries AS e
+		  ON e.language = w.language
+		 AND e.headword = w.headword
+		 AND e.upos = w.upos
+		 AND e.source = w.source
+		WHERE w.language = ? AND w.word = ?
+		ORDER BY e.headword, e.upos, e.source`, language, word)
+}
+
+// decodeIdiomPlaceholders reads the stored placeholder positions. An empty
+// value (an index from before the column) leaves every word matching.
+func decodeIdiomPlaceholders(raw string) ([]int, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
 	}
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("dictionary idiom rows: %w", err)
+	var positions []int
+	if err := json.Unmarshal([]byte(raw), &positions); err != nil {
+		return nil, fmt.Errorf("dictionary idiom placeholders: %w", err)
 	}
-	return entries, nil
+	for _, position := range positions {
+		if position < 0 {
+			return nil, fmt.Errorf("dictionary idiom placeholders: negative position %d", position)
+		}
+	}
+	return positions, nil
 }
 
 // IdiomDigest fingerprints the idiom evidence matching reads: every entry's
-// language, headword, part of speech, source, version and component words. The
-// index's provider version names its dump, not its derivation, so an index
-// rebuilt with a changed reviewed idiom list can keep it; the digest changes
-// whenever an entry does. An index without idiom lookup has the empty digest.
+// language, headword, part of speech, source, version and component words, and
+// the reviewed German function-word list's version, which decides which
+// entries the derivation kept. The index's provider version names its dump, not
+// its derivation, so an index rebuilt with a changed reviewed list can keep it;
+// the digest changes whenever an entry or the function-word list does. An index
+// without idiom lookup has the empty digest.
 //
 // The digest is computed once and remembered: the index is read-only.
 func (i *Index) IdiomDigest(ctx context.Context) (string, error) {
@@ -135,45 +204,124 @@ func (i *Index) IdiomDigest(ctx context.Context) (string, error) {
 }
 
 func (i *Index) computeIdiomDigest(ctx context.Context) (string, error) {
-	rows, err := i.db.QueryContext(ctx, `SELECT language, headword, upos, source, version, words_json
-		FROM idiom_entries ORDER BY language, headword, upos, source`)
+	digest := sha256.New()
+	if err := i.writeIdiomEntryDigest(ctx, digest); err != nil {
+		return "", err
+	}
+	// Matching finds entries through the word lookup, so it is part of the evidence.
+	if err := i.writeIdiomWordDigest(ctx, digest); err != nil {
+		return "", err
+	}
+	// The reviewed filters decide which German entries survived derivation, so
+	// their versions and contents identify the evidence too: a changed denylist
+	// or function-word list moves the digest even when no entry row changes. An
+	// index from before a filter existed has no row and keeps the digest it had.
+	for _, key := range idiomEvidenceMetadataKeys {
+		value, err := i.idiomMetadataValue(ctx, key)
+		if err != nil {
+			return "", err
+		}
+		if value != "" {
+			writeIdiomDigestFields(digest, key, value)
+		}
+	}
+	return hex.EncodeToString(digest.Sum(nil)), nil
+}
+
+// idiomEvidenceMetadataKeys are the metadata rows the derivation records for
+// the reviewed German filters. The order is fixed so the digest is stable.
+var idiomEvidenceMetadataKeys = []string{
+	"german_function_words_version",
+	"german_function_words_sha256",
+	"reviewed_idioms_exclude_sha256",
+}
+
+func (i *Index) writeIdiomEntryDigest(ctx context.Context, digest hash.Hash) error {
+	var rows *sql.Rows
+	var err error
+	if i.idiomPlaceholders {
+		rows, err = i.db.QueryContext(ctx, `SELECT language, headword, upos, source, version, words_json, placeholder_positions_json
+			FROM idiom_entries ORDER BY language, headword, upos, source`)
+	} else {
+		rows, err = i.db.QueryContext(ctx, `SELECT language, headword, upos, source, version, words_json
+			FROM idiom_entries ORDER BY language, headword, upos, source`)
+	}
 	if err != nil {
-		return "", fmt.Errorf("dictionary idiom digest: %w", err)
+		return fmt.Errorf("dictionary idiom digest: %w", err)
 	}
 	defer rows.Close() //nolint:errcheck // Rows.Err below reports actionable failures.
-	hash := sha256.New()
 	for rows.Next() {
 		var fields [6]string
-		if err = rows.Scan(&fields[0], &fields[1], &fields[2], &fields[3], &fields[4], &fields[5]); err != nil {
-			return "", fmt.Errorf("dictionary idiom digest row: %w", err)
+		destinations := make([]any, 0, len(fields)+1)
+		for index := range fields {
+			destinations = append(destinations, &fields[index])
 		}
-		for _, field := range fields {
-			hash.Write([]byte(field))
-			hash.Write([]byte{0})
+		var placeholders string
+		if i.idiomPlaceholders {
+			destinations = append(destinations, &placeholders)
+		}
+		if err = rows.Scan(destinations...); err != nil {
+			return fmt.Errorf("dictionary idiom digest row: %w", err)
+		}
+		writeIdiomDigestFields(digest, fields[:]...)
+		if i.idiomPlaceholders {
+			writeIdiomDigestFields(digest, placeholders)
 		}
 	}
 	if err = rows.Err(); err != nil {
-		return "", fmt.Errorf("dictionary idiom digest rows: %w", err)
+		return fmt.Errorf("dictionary idiom digest rows: %w", err)
 	}
-	// Matching finds entries through the word lookup, so it is part of the evidence.
-	words, err := i.db.QueryContext(ctx, `SELECT language, word, headword, upos, source FROM idiom_words
+	return nil
+}
+
+func (i *Index) writeIdiomWordDigest(ctx context.Context, digest hash.Hash) error {
+	rows, err := i.db.QueryContext(ctx, `SELECT language, word, headword, upos, source FROM idiom_words
 		ORDER BY language, word, headword, upos, source`)
 	if err != nil {
-		return "", fmt.Errorf("dictionary idiom word digest: %w", err)
+		return fmt.Errorf("dictionary idiom word digest: %w", err)
 	}
-	defer words.Close() //nolint:errcheck // Rows.Err below reports actionable failures.
-	for words.Next() {
+	defer rows.Close() //nolint:errcheck // Rows.Err below reports actionable failures.
+	for rows.Next() {
 		var fields [5]string
-		if err = words.Scan(&fields[0], &fields[1], &fields[2], &fields[3], &fields[4]); err != nil {
-			return "", fmt.Errorf("dictionary idiom word digest row: %w", err)
+		if err = rows.Scan(&fields[0], &fields[1], &fields[2], &fields[3], &fields[4]); err != nil {
+			return fmt.Errorf("dictionary idiom word digest row: %w", err)
 		}
-		for _, field := range fields {
-			hash.Write([]byte(field))
-			hash.Write([]byte{0})
-		}
+		writeIdiomDigestFields(digest, fields[:]...)
 	}
-	if err = words.Err(); err != nil {
-		return "", fmt.Errorf("dictionary idiom word digest rows: %w", err)
+	if err = rows.Err(); err != nil {
+		return fmt.Errorf("dictionary idiom word digest rows: %w", err)
 	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
+	return nil
+}
+
+func writeIdiomDigestFields(digest hash.Hash, fields ...string) {
+	for _, field := range fields {
+		digest.Write([]byte(field))
+		digest.Write([]byte{0})
+	}
+}
+
+// IdiomFunctionWordsVersion reads the reviewed German function-word list
+// version the derivation recorded, or empty for an index built before the list.
+// It names the filter an operator can see and is part of the index version
+// string the counts are stamped with.
+func (i *Index) IdiomFunctionWordsVersion(ctx context.Context) (string, error) {
+	if i == nil || i.db == nil || !i.idiomAvailable {
+		return "", nil
+	}
+	return i.idiomMetadataValue(ctx, "german_function_words_version")
+}
+
+// idiomMetadataValue reads one metadata row, or empty when the row is absent.
+func (i *Index) idiomMetadataValue(ctx context.Context, key string) (string, error) {
+	var value string
+	err := i.db.QueryRowContext(ctx,
+		`SELECT value FROM metadata WHERE key = ?`, key).Scan(&value)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("dictionary idiom metadata %s: %w", key, err)
+	}
+	return value, nil
 }

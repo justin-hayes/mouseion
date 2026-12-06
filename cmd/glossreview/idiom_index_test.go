@@ -20,7 +20,7 @@ const idiomReviewIndexSchema = `
 CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, PRIMARY KEY(language, lemma, upos));
 CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL, forms_json TEXT NOT NULL);
-CREATE TABLE idiom_entries (language TEXT NOT NULL, headword TEXT NOT NULL, upos TEXT NOT NULL, words_json TEXT NOT NULL, senses_json TEXT NOT NULL, source TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY(language, headword, upos, source));
+CREATE TABLE idiom_entries (language TEXT NOT NULL, headword TEXT NOT NULL, upos TEXT NOT NULL, words_json TEXT NOT NULL, senses_json TEXT NOT NULL, source TEXT NOT NULL, version TEXT NOT NULL, placeholder_positions_json TEXT NOT NULL, PRIMARY KEY(language, headword, upos, source));
 CREATE TABLE idiom_words (language TEXT NOT NULL, word TEXT NOT NULL, headword TEXT NOT NULL, upos TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY(language, word, headword, upos, source));
 CREATE INDEX idiom_words_lookup ON idiom_words(language, word);`
 
@@ -33,16 +33,18 @@ func writeIdiomReviewIndex(t *testing.T, entries ...idiom.Entry) string {
 	require.NoError(t, err)
 	_, err = db.ExecContext(t.Context(), idiomReviewIndexSchema)
 	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'), ('index_format', '5')`)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'), ('index_format', '6')`)
 	require.NoError(t, err)
 	for _, entry := range entries {
 		wordsJSON, err := json.Marshal(entry.Words)
 		require.NoError(t, err)
 		sensesJSON, err := json.Marshal(entry.Senses)
 		require.NoError(t, err)
+		placeholdersJSON, err := json.Marshal(entry.Placeholders)
+		require.NoError(t, err)
 		_, err = db.ExecContext(t.Context(),
-			`INSERT INTO idiom_entries VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			entry.Language, entry.Headword, entry.UPOS, string(wordsJSON), string(sensesJSON), entry.Source, entry.Version)
+			`INSERT INTO idiom_entries VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			entry.Language, entry.Headword, entry.UPOS, string(wordsJSON), string(sensesJSON), entry.Source, entry.Version, string(placeholdersJSON))
 		require.NoError(t, err)
 		for _, word := range entry.Words {
 			_, err = db.ExecContext(t.Context(),
@@ -66,7 +68,7 @@ func writeIndexWithoutIdioms(t *testing.T) string {
 DROP TABLE idiom_entries;
 DROP TABLE idiom_words;`)
 	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'), ('index_format', '5')`)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'), ('index_format', '6')`)
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 	return path
@@ -81,13 +83,24 @@ func inGamba() idiom.Entry {
 	}
 }
 
-// armPlaceholder is the German entry as the index actually stores it: five
-// words, including the placeholder "jemanden", so the matcher never indexes a
-// candidate (ADR 0158, out of scope here).
+// armPlaceholder is the German entry as the index stores it: all five words,
+// including the placeholder "jemanden", whose position the index records so
+// matching leaves it out. Its VERB part of speech anchors the German rule on
+// "nehmen", so the frozen v4 case's verb-second idiom sentence yields a
+// candidate.
 func armPlaceholder() idiom.Entry {
 	return idiom.Entry{
-		Language: "de", Headword: "jemanden auf den Arm nehmen", UPOS: "PHRASE",
-		Words: []string{"jemanden", "auf", "den", "arm", "nehmen"}, Source: "test", Version: "1",
+		Language: "de", Headword: "jemanden auf den Arm nehmen", UPOS: "VERB",
+		Words: []string{"jemanden", "auf", "den", "arm", "nehmen"}, Placeholders: []int{0}, Source: "test", Version: "1",
+	}
+}
+
+// spoonAbgeben is the cross-clause negative's entry. Its words appear in two
+// clauses of the case's sentence; the matcher must never join them.
+func spoonAbgeben() idiom.Entry {
+	return idiom.Entry{
+		Language: "de", Headword: "den Löffel abgeben", UPOS: "VERB",
+		Words: []string{"den", "löffel", "abgeben"}, Source: "test", Version: "1",
 	}
 }
 

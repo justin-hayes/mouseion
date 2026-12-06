@@ -29,10 +29,28 @@ func sentence(lemmas ...string) []analyzer.Token {
 	return tokens
 }
 
+func TestTokensOfCopiesTheAnalyzedSyntax(t *testing.T) {
+	tokens := TokensOf([]analyzer.Token{
+		{Surface: "gab", CanonicalLemma: "geben", UPOS: "VERB", Dependency: "root", Head: 0},
+		{Surface: "Löffel", CanonicalLemma: "löffel", UPOS: "NOUN", Dependency: "obj", Head: 0},
+	})
+
+	t.Run("the first token", func(t *testing.T) {
+		require.Equal(t, Token{
+			Ordinal: 0, Surface: "gab", CanonicalLemma: "geben", UPOS: "VERB", Dependency: "root", Head: 0,
+		}, tokens[0])
+	})
+	t.Run("the second token", func(t *testing.T) {
+		require.Equal(t, Token{
+			Ordinal: 1, Surface: "Löffel", CanonicalLemma: "löffel", UPOS: "NOUN", Dependency: "obj", Head: 0,
+		}, tokens[1])
+	})
+}
+
 func TestCandidatesInSentenceAssemblesWithoutAnAnchor(t *testing.T) {
 	inGamba := testEntry("in gamba", "in", "gamba")
 	stub := &lookupStub{entries: map[string][]Entry{"in": {inGamba}, "gamba": {inGamba}}}
-	candidates, err := CandidatesInSentence(t.Context(), stub, DefaultParameters(), "it", sentence("un", "ragazzo", "in", "gamba"))
+	candidates, err := CandidatesInSentence(t.Context(), stub, "it", sentence("un", "ragazzo", "in", "gamba"))
 	require.NoError(t, err)
 	require.Len(t, candidates, 1)
 	assert.Equal(t, "in gamba", candidates[0].Entry.Headword)
@@ -42,18 +60,18 @@ func TestCandidatesInSentenceAssemblesWithoutAnAnchor(t *testing.T) {
 
 func TestCandidatesInSentenceEdgeCases(t *testing.T) {
 	stub := &lookupStub{}
-	candidates, err := CandidatesInSentence(t.Context(), stub, DefaultParameters(), "it", nil)
+	candidates, err := CandidatesInSentence(t.Context(), stub, "it", nil)
 	require.NoError(t, err)
 	assert.Empty(t, candidates)
 	assert.Empty(t, stub.calls)
 
 	blank := []analyzer.Token{{Surface: " ", CanonicalLemma: ""}}
-	candidates, err = CandidatesInSentence(t.Context(), stub, DefaultParameters(), "it", blank)
+	candidates, err = CandidatesInSentence(t.Context(), stub, "it", blank)
 	require.NoError(t, err)
 	assert.Empty(t, candidates)
 
 	failing := &lookupStub{err: errors.New("index closed")}
-	_, err = CandidatesInSentence(t.Context(), failing, DefaultParameters(), "it", sentence("in"))
+	_, err = CandidatesInSentence(t.Context(), failing, "it", sentence("in"))
 	require.ErrorContains(t, err, "index closed")
 }
 

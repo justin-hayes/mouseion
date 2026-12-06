@@ -75,27 +75,55 @@ func newIdiomCountFixture(t *testing.T) *idiomCountFixture {
 	return f
 }
 
-// sentence stores one analysed sentence; every word is both its surface and its lemma.
-func (f *idiomCountFixture) sentence(t *testing.T, words ...string) {
-	t.Helper()
-	f.sentenceIn(t, f.book, f.run, f.corpus, f.unit, words...)
+// idiomFixtureToken is one token a test sentence seeds with the analyzed syntax
+// the German matching rules read.
+type idiomFixtureToken struct {
+	surface    string
+	lemma      string
+	upos       string
+	dependency string
+	head       int
 }
 
-func (f *idiomCountFixture) sentenceIn(t *testing.T, _, run, corpus, unit string, words ...string) {
+// sentence stores one analysed sentence. Its last word is the finite verb (the
+// root, its own head) and every other word is a noun attached to it, so a
+// German verb headword's other words are the verb's dependents. A test that
+// needs a different parse seeds its tokens with sentenceTokens.
+func (f *idiomCountFixture) sentence(t *testing.T, words ...string) {
+	t.Helper()
+	tokens := make([]idiomFixtureToken, len(words))
+	for index, word := range words {
+		tokens[index] = idiomFixtureToken{
+			surface: word, lemma: strings.ToLower(word), upos: "NOUN", dependency: "dep", head: len(words) - 1,
+		}
+		if index == len(words)-1 {
+			tokens[index].upos = "VERB"
+			tokens[index].dependency = "root"
+			tokens[index].head = index
+		}
+	}
+	f.sentenceTokens(t, tokens...)
+}
+
+func (f *idiomCountFixture) sentenceTokens(t *testing.T, tokens ...idiomFixtureToken) {
 	t.Helper()
 	ordinal := f.next
 	f.next++
+	words := make([]string, len(tokens))
+	for index, token := range tokens {
+		words[index] = token.surface
+	}
 	if f.words == nil {
 		f.words = map[int][]string{}
 	}
 	f.words[ordinal] = words
 	_, err := f.pool.Exec(f.ctx, `INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, f.owner, run, corpus, unit, ordinal, strings.Join(words, " "), ordinal*1000, ordinal*1000+999)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, f.owner, f.run, f.corpus, f.unit, ordinal, strings.Join(words, " "), ordinal*1000, ordinal*1000+999)
 	require.NoError(t, err)
 	offset := ordinal * 1000
-	for i, word := range words {
+	for index, token := range tokens {
 		_, err = f.pool.Exec(f.ctx, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset)
-			VALUES($1,'de',$2,$3,$4,$5,$6,$6,$6,'VERB','root',0,'{}',$7,$8)`, f.owner, run, corpus, ordinal, i, word, offset+i*10, offset+i*10+5)
+			VALUES($1,'de',$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,'{}',$11,$12)`, f.owner, f.run, f.corpus, ordinal, index, token.surface, token.lemma, token.upos, token.dependency, token.head, offset+index*10, offset+index*10+5)
 		require.NoError(t, err)
 	}
 }
@@ -150,6 +178,23 @@ func TestIdiomCountsRecordEachHeadwordsCandidates(t *testing.T) {
 	require.Equal(t, map[string]int64{"den Löffel abgeben": 2}, f.corpusCounts(t))
 }
 
+func TestIdiomCountsMatchAGermanVerbSecondIdiom(t *testing.T) {
+	t.Parallel()
+	f := newIdiomCountFixture(t)
+	// Er gab den Löffel ab. The analyzer gives the finite separable verb its
+	// whole lemma; the particle is one of its components, not a headword word.
+	f.sentenceTokens(t,
+		idiomFixtureToken{surface: "Er", lemma: "er", upos: "PRON", dependency: "nsubj", head: 1},
+		idiomFixtureToken{surface: "gab", lemma: "abgeben", upos: "VERB", dependency: "root", head: 1},
+		idiomFixtureToken{surface: "den", lemma: "der", upos: "DET", dependency: "det", head: 3},
+		idiomFixtureToken{surface: "Löffel", lemma: "löffel", upos: "NOUN", dependency: "obj", head: 1},
+		idiomFixtureToken{surface: "ab", lemma: "ab", upos: "ADV", dependency: "compound:prt", head: 1},
+	)
+	version := persistence.IdiomIndexVersion("dictionary-v1", "german-function-words/1", "digest")
+	f.rebuild(t, spoon, version)
+	require.Equal(t, map[string]int64{"den Löffel abgeben": 1}, f.corpusCountsAt(t, version))
+}
+
 func TestIdiomCountsRecordNothingForABookWithoutCandidates(t *testing.T) {
 	t.Parallel()
 	f := newIdiomCountFixture(t)
@@ -165,7 +210,7 @@ func TestIdiomCountsFollowLemmaCorrectionsAndExclusions(t *testing.T) {
 	t.Parallel()
 	f := newIdiomCountFixture(t)
 	f.sentence(t, "er", "wird", "den", "löffel", "abgeben")
-	f.sentence(t, "er", "gab", "den", "löffel", "ab", "gabe")
+	f.sentence(t, "er", "wird", "den", "löffel", "abgebe")
 	f.rebuild(t, spoon, "v1")
 	require.Equal(t, map[string]int64{"den Löffel abgeben": 1}, f.corpusCounts(t))
 
@@ -181,7 +226,8 @@ func TestIdiomCountsFollowLemmaCorrectionsAndExclusions(t *testing.T) {
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $9 THEN NULL ELSE 'de' END,CASE WHEN $9 THEN NULL ELSE '1' END,$9)`, f.owner, f.book, f.corpus, f.run, f.unit, start, end, lemmaArg, excluded)
 		require.NoError(t, err)
 	}
-	// Correcting "ab" in the second sentence to "abgeben" makes it a match.
+	// Correcting the second sentence's inflected verb to the idiom's lemma makes
+	// it a match.
 	decide(1, 4, "abgeben", false)
 	f.rebuild(t, spoon, "v1")
 	require.Equal(t, map[string]int64{"den Löffel abgeben": 2}, f.corpusCounts(t))

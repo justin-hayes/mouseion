@@ -10,6 +10,7 @@ import (
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
+	"github.com/justin-hayes/mouseion/internal/checked"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
@@ -20,11 +21,14 @@ import (
 const IdiomCountBuilderVersion = 1
 
 // IdiomIndexVersion names the idiom evidence the counts were derived against:
-// the matching rules, the dictionary index version, and a digest of the idiom
-// entries (dictionary and reviewed list) the index carries. A count built
-// against another value is stale, so a change to any of them rebuilds the counts.
-func IdiomIndexVersion(dictionaryVersion, idiomDigest string) string {
-	return idiom.MatcherVersion + "|" + strings.TrimSpace(dictionaryVersion) + "|" + idiomDigest
+// the matching rules of every language, the dictionary index version, the
+// reviewed German function-word list version, and a digest of the idiom entries
+// (dictionary and reviewed list) and reviewed filters the index carries. A
+// count built against another value is stale, so a change to any of them
+// rebuilds the counts.
+func IdiomIndexVersion(dictionaryVersion, functionWordsVersion, idiomDigest string) string {
+	return idiom.MatcherVersion + "+" + idiom.GermanMatcherVersion + "|" +
+		strings.TrimSpace(dictionaryVersion) + "|" + strings.TrimSpace(functionWordsVersion) + "|" + idiomDigest
 }
 
 // ListCorpusIdiomCandidateCounts sums each Idiom headword's candidates across
@@ -198,7 +202,7 @@ func deriveIdiomCandidateCounts(ctx context.Context, tx pgx.Tx, scope idiomCount
 		return map[string]int64{}, nil // nothing can match: skip the scan
 	}
 	rows, err := tx.Query(ctx, `
-SELECT t.sentence_ordinal,t.surface,t.canonical_lemma,d.canonical_lemma,COALESCE(d.excluded,false)
+SELECT t.sentence_ordinal,t.surface,t.canonical_lemma,d.canonical_lemma,COALESCE(d.excluded,false),t.upos,t.dependency,t.head
 FROM corpus_tokens t
 JOIN corpus_sentences s ON s.owner_id=t.owner_id AND s.analysis_run_id=t.analysis_run_id
  AND s.corpus_id=t.corpus_id AND s.sentence_ordinal=t.sentence_ordinal
@@ -218,12 +222,16 @@ ORDER BY t.sentence_ordinal,t.token_ordinal`,
 	counter := &idiomSentenceCounter{ctx: ctx, index: idiom.NewCachedIndex(index), language: scope.language, counts: make(map[string]int64)}
 	current := int64(-1)
 	for rows.Next() {
-		var ordinal int64
-		var surface, lemma string
+		var ordinal, head int64
+		var surface, lemma, upos, dependency string
 		var correction *string
 		var excluded bool
-		if err := rows.Scan(&ordinal, &surface, &lemma, &correction, &excluded); err != nil {
+		if err := rows.Scan(&ordinal, &surface, &lemma, &correction, &excluded, &upos, &dependency, &head); err != nil {
 			return nil, fmt.Errorf("scan Idiom count tokens: %w", err)
+		}
+		headOrdinal, err := checked.Uint32FromInt64(head)
+		if err != nil {
+			return nil, fmt.Errorf("decode head ordinal for Idiom count token: %w", err)
 		}
 		if ordinal != current {
 			if err := counter.flush(); err != nil {
@@ -231,7 +239,8 @@ ORDER BY t.sentence_ordinal,t.token_ordinal`,
 			}
 			current = ordinal
 		}
-		counter.sentence = append(counter.sentence, effectiveIdiomToken(surface, lemma, correction, excluded))
+		token := analyzer.Token{Surface: surface, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: headOrdinal}
+		counter.sentence = append(counter.sentence, effectiveIdiomToken(token, correction, excluded))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read Idiom count tokens: %w", err)
@@ -256,7 +265,7 @@ func (c *idiomSentenceCounter) flush() error {
 	if len(c.sentence) == 0 {
 		return nil
 	}
-	candidates, err := idiom.CandidatesInSentence(c.ctx, c.index, idiom.DefaultParameters(), c.language, c.sentence)
+	candidates, err := idiom.CandidatesInSentence(c.ctx, c.index, c.language, c.sentence)
 	if err != nil {
 		return fmt.Errorf("match Idiom candidates: %w", err)
 	}
@@ -269,13 +278,15 @@ func (c *idiomSentenceCounter) flush() error {
 
 // effectiveIdiomToken applies the Book's decisions to one token: an excluded
 // Occurrence keeps its position but matches nothing, and a confirmed correction
-// replaces the lemma.
-func effectiveIdiomToken(surface, lemma string, correction *string, excluded bool) analyzer.Token {
+// replaces the lemma. The analyzed syntax is carried through so a language's
+// matching rules can read it.
+func effectiveIdiomToken(token analyzer.Token, correction *string, excluded bool) analyzer.Token {
 	if excluded {
 		return analyzer.Token{}
 	}
 	if correction != nil && strings.TrimSpace(*correction) != "" {
-		lemma = *correction
+		token.CanonicalLemma = *correction
 	}
-	return analyzer.Token{Surface: surface, CanonicalLemma: strings.TrimSpace(lemma)}
+	token.CanonicalLemma = strings.TrimSpace(token.CanonicalLemma)
+	return token
 }

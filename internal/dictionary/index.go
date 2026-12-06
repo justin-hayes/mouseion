@@ -77,6 +77,10 @@ type Index struct {
 	// idiom lookup. An older index reports no idiom candidates rather than
 	// failing the whole index.
 	idiomAvailable bool
+	// idiomPlaceholders is true when the index records which German headword
+	// words are Idiom placeholders. An index from before the column treats
+	// every word as a matched word.
+	idiomPlaceholders bool
 	// digestOnce guards the remembered idiom digest.
 	digestOnce sync.Once
 	digest     string

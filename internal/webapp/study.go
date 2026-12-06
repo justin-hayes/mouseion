@@ -15,6 +15,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
+	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 	"github.com/justin-hayes/mouseion/internal/sentencequality"
@@ -26,10 +27,16 @@ type studyPageView struct {
 	Language, LanguageLabel string
 	// Available is whether Study serves the language.
 	Available bool
-	// SourceNotices are a source-evidence language's imported-source notices,
-	// each with its pin and licence (ADR 0138 §3).
+	// SourceNotices are the imported-source notices the page shows, each with
+	// its pin and licence (ADR 0138 §3), followed by the Wiktionary notice when
+	// the language shows Wiktionary-derived data.
 	SourceNotices []string
 	Counts        domain.StudyMaterialCounts
+	// IdiomsInStudy is true when the learner still holds an Idiom item in the
+	// language that Study can offer: an Idiom already in study keeps being
+	// reviewed after an operator turns the switch off, and its card still shows
+	// a Wiktionary headword. A discarded Idiom is held and left out.
+	IdiomsInStudy bool
 	// IdiomCounts is the part of Counts that is Idioms, so the page can count
 	// words and Idioms each by name.
 	IdiomCounts domain.StudyMaterialCounts
@@ -254,7 +261,8 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 }
 
 // pageSourceNotices are the notices of a source-evidence language's Study page,
-// each with its pin and licence (ADR 0138 §3). The dictionary's pin is the
+// each with its pin and licence (ADR 0138 §3), and the Wiktionary notice when
+// the language shows Wiktionary-derived data. The dictionary's pin is the
 // loaded index's own, and the translation pins are those of the passages the
 // learner's Study material carries and the card shows, so an idle page credits
 // what a card would, with no card to read them from.
@@ -276,7 +284,20 @@ func (h *Handler) pageSourceNotices(ctx context.Context, owner string, view stud
 		log.Printf("mouseion: list study material for source notices: %v", err)
 	}
 	slices.Sort(passagePins)
-	return sourceNotices(policy, pin, passagePins...)
+	notices := sourceNotices(policy, pin, passagePins...)
+	if h.studyShowsWiktionary(view) {
+		notices = append(notices, dictionary.AttributionNotice)
+	}
+	return notices
+}
+
+// studyShowsWiktionary reports whether a Study page may show Wiktionary-derived
+// data: the language's Idiom switch is on, or the learner still holds an Idiom
+// item, whose card still shows its Wiktionary headword. It follows the language,
+// never the current card, so a page credits Wiktionary even when the card is a
+// word.
+func (h *Handler) studyShowsWiktionary(view studyPageView) bool {
+	return view.IdiomsInStudy || (h.services.Study != nil && h.services.Study.IdiomsActive(view.Language))
 }
 
 // prepareStudyView reconciles the learner's Study reports and corrections,
@@ -437,6 +458,7 @@ func (h *Handler) loadStudyCounts(r *http.Request, owner string, view *studyPage
 	if err != nil {
 		return nil, counts, err
 	}
+	view.IdiomsInStudy = studyHoldsIdioms(progress)
 	if counts, view.IdiomCounts, err = h.idiomMaterialCounts(r, owner, view.Language, counts, progress); err != nil {
 		return nil, counts, err
 	}
@@ -981,6 +1003,19 @@ func (h *Handler) unintroducedAboveStudyFrequencyFloor(ctx context.Context, owne
 		kept = append(kept, item)
 	}
 	return kept, nil
+}
+
+// studyHoldsIdioms reports whether the learner's Study progress holds an Idiom
+// item Study can still offer. A discarded Idiom is held: it keeps the progress
+// row of a graded item but stops being reviewed, so its page shows no
+// Wiktionary headword.
+func studyHoldsIdioms(progress []domain.StudyProgress) bool {
+	for _, item := range progress {
+		if item.IsIdiom() && !item.Held {
+			return true
+		}
+	}
+	return false
 }
 
 // idiomMaterialCounts splits the Idioms out of the counts, so the page can
