@@ -259,6 +259,26 @@ type interpretation struct {
 	Result   analyzer.Result
 	Report   ImportReport
 	Sources  []SentenceSource
+	// speakerLabels marks, for each sentence in Result.Sentences, whether the
+	// source sentence is only a dialogue speaker's abbreviation. The Opening
+	// skips them.
+	speakerLabels []bool
+}
+
+// opening is the reconstructed text of the first sentence the unit owns that is
+// not a speaker label. It reads the reconstruction interpret already produced,
+// so a straight quotation in the Opening is spaced with the unit's quote parity.
+// It is empty when every sentence is a speaker label or reconstructs to nothing.
+func (i interpretation) opening() string {
+	for index, sentence := range i.Result.Sentences {
+		if index < len(i.speakerLabels) && i.speakerLabels[index] {
+			continue
+		}
+		if strings.TrimSpace(sentence.Text) != "" {
+			return sentence.Text
+		}
+	}
+	return ""
 }
 
 // uposProperName is the one mapped part of speech the report counts.
@@ -338,6 +358,9 @@ type interpretState struct {
 	hasBare     map[string]struct{}
 	hasNumbered map[string]struct{}
 	sources     []SentenceSource
+	// speakerLabels marks, for each appended sentence, whether it is a dialogue
+	// speaker's abbreviation.
+	speakerLabels []bool
 }
 
 func newInterpretState(definition domain.ReadingUnitDefinition, unitID string, latin bool, profile canonicalization.Profile) *interpretState {
@@ -409,6 +432,7 @@ func (s *interpretState) addSentence(sentenceIndex int, selected includedSentenc
 		source.TokenRefs[index] = token.ref
 	}
 	s.sources = append(s.sources, source)
+	s.speakerLabels = append(s.speakerLabels, isSpeakerLabel(sentence))
 	sentenceEnd := uint64(sentenceStart + len([]rune(relative.text)))
 	s.result.Sentences = append(s.result.Sentences, analyzer.Sentence{
 		Text:     relative.text,
@@ -480,7 +504,7 @@ func (s *interpretState) interpretation() interpretation {
 		}
 	}
 	s.report.UnmappedFeatureValues = sortedFeatureCounts(s.unmapped)
-	return interpretation{FullText: string(s.full), Result: s.result, Report: s.report, Sources: s.sources}
+	return interpretation{FullText: string(s.full), Result: s.result, Report: s.report, Sources: s.sources, speakerLabels: s.speakerLabels}
 }
 
 // locationDecision is the citation-cut decision for one sentence.
@@ -547,9 +571,10 @@ type unitSpacing struct {
 	previousQuote, nextQuote int
 }
 
-// at returns the unit spacing with the ordinals of one token boundary set, so
-// a dialect decision can pair straight quotes without seeing token positions.
-func (s unitSpacing) at(previous, next int) unitSpacing {
+// withBoundaryQuoteOrdinals returns the unit spacing with the ordinals of one
+// token boundary set, so a dialect decision can pair straight quotes without
+// seeing token positions.
+func (s unitSpacing) withBoundaryQuoteOrdinals(previous, next int) unitSpacing {
 	s.previousQuote, s.nextQuote = previous, next
 	return s
 }
@@ -626,7 +651,7 @@ func reconstructFor(sentence sourceSentence, sentenceIndex int, dialect sourceDi
 	var text []rune
 	spans := make([][2]int, len(kept))
 	for index, token := range kept {
-		if index > 0 && dialect.spaceBetween(kept[index-1], token, spacing.at(ordinals[index-1], ordinals[index])) {
+		if index > 0 && dialect.spaceBetween(kept[index-1], token, spacing.withBoundaryQuoteOrdinals(ordinals[index-1], ordinals[index])) {
 			text = append(text, ' ')
 		}
 		spans[index][0] = len(text)

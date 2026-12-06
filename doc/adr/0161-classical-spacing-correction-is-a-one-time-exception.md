@@ -45,11 +45,13 @@ Highlights, Lookups and Reading positions — re-resolves by text.
    not in a renderer, and both dialects read it from the same place:
    - **Both dialects:** no space after `(`, `[`, `‘` or `“`; no space before
      `)`, `]`, `’` or `”`. The spaces outside the pair are kept.
-   - **Latin enclitics:** `que`, `ve` and `ue` join the previous token unless
-     it is punctuation; `ne` joins only after `an` or `num`; the preposition
-     `cum` joins only after `me`, `te`, `se`, `nobis` or `vobis`. Everything
-     else stays spaced, because a missed join reads acceptably while a wrong
-     join corrupts the text.
+   - **Latin enclitics:** matching is case-sensitive on the exact surfaces,
+     and the previous token must end in a letter, so punctuation never hosts a
+     join. `que`, `ve` and `ue` join the previous token; `ne` joins only after
+     `an` or `num`; `cum` joins only when it is the preposition (native part of
+     speech `r`, relation `AuxP`), not the conjunction, and only after `me`,
+     `te`, `se`, `nobis` or `vobis`. Everything else stays spaced, because a
+     missed join reads acceptably while a wrong join corrupts the text.
    - **Latin straight quotes:** for each of `'` and `"` separately, the
      occurrences across the whole Reading unit are counted; with an even count
      the odd-numbered occurrences open and the even-numbered ones close, and
@@ -69,10 +71,15 @@ Highlights, Lookups and Reading positions — re-resolves by text.
 ## Consequences
 
 - A classical Book prepared before the correction is offered the usual
-  Analysis update and gets a new content revision. Under ADR 0126 the update
-  matches decisions by source offset, so no Lemma correction or Occurrence
-  exclusion is carried over. Study material locators stop resolving. This
-  one-time loss is accepted because no classical Book has been prepared.
+  Analysis update and gets a new content revision: the corrected text is
+  different bytes, and unchanged bytes would reuse the revision. Under
+  [ADR 0126](0126-analysis-updates-carry-decisions-onto-identical-tokens.md)
+  and [ADR 0127](0127-decision-carry-over-requires-the-same-extracted-unit-snapshot.md)
+  the update matches decisions only when the replaced and new runs share a
+  content revision and snapshot, so the new revision blocks carry-over before
+  any offsets are compared. No Lemma correction or Occurrence exclusion is
+  carried over. Study material locators stop resolving. This one-time loss is
+  accepted because no classical Book has been prepared.
 - Highlights, Lookups and Reading positions re-resolve by text against the new
   revision.
 - The Openings derived from the reconstruction change wherever they contain one

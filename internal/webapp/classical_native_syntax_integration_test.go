@@ -507,14 +507,19 @@ func TestClassicalBookPreparedBeforeTheSpacingCorrectionIsOfferedTheNewAnalysis(
 		return count == 2
 	}, 60*time.Second, 50*time.Millisecond, "both updates publish the new interpretation")
 
-	newRun := preparedRunID(t, pool, learner.ID, firstID)
-	assert.NotEqual(t, oldRun, newRun)
-	var published string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, learner.ID, firstID).Scan(&published))
-	assert.Equal(t, newRun, published, "the update publishes the new analysis")
-	var newText, newRevision string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT sentence_text FROM corpus_sentences WHERE analysis_run_id=$1 AND sentence_ordinal=0`, newRun).Scan(&newText))
-	assert.Equal(t, "(ἀλλ’ ἔφη) ‘λόγος’", newText, "the new revision carries the corrected text")
-	require.NoError(t, pool.QueryRow(ctx, `SELECT current_content_revision_id::text FROM source_materials WHERE owner_id=$1 AND book_id=$2`, learner.ID, firstID).Scan(&newRevision))
-	assert.NotEqual(t, oldRevision, newRevision, "the corrected text is a new content revision")
+	t.Run("the update publishes a new analysis run", func(t *testing.T) {
+		newRun := preparedRunID(t, pool, learner.ID, firstID)
+		require.NotEqual(t, oldRun, newRun)
+		var published string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, learner.ID, firstID).Scan(&published))
+		require.Equal(t, newRun, published, "the update publishes the new analysis")
+	})
+	t.Run("the corrected text is a new content revision", func(t *testing.T) {
+		newRun := preparedRunID(t, pool, learner.ID, firstID)
+		var newText, newRevision string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT sentence_text FROM corpus_sentences WHERE analysis_run_id=$1 AND sentence_ordinal=0`, newRun).Scan(&newText))
+		require.Equal(t, "(ἀλλ’ ἔφη) ‘λόγος’", newText, "the new revision carries the corrected text")
+		require.NoError(t, pool.QueryRow(ctx, `SELECT current_content_revision_id::text FROM source_materials WHERE owner_id=$1 AND book_id=$2`, learner.ID, firstID).Scan(&newRevision))
+		require.NotEqual(t, oldRevision, newRevision, "the corrected text is a new content revision")
+	})
 }

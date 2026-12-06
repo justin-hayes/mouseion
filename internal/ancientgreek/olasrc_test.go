@@ -201,6 +201,14 @@ func TestParseOlaSourceJoinsLatinEnclitics(t *testing.T) {
 			},
 			want: "quo cum quibus cum.",
 		},
+		"the conjunction cum stays spaced": {
+			tokens: []olaToken{
+				word("se", "se", "p", "OBJ"), word("cum", "cum", "c", "AuxC"),
+				word("nobis", "nos", "p", "OBJ"), word("cum", "cum", "c", "AuxP"),
+				word(".", ".", "u", "AuxK"),
+			},
+			want: "se cum nobis cum.",
+		},
 		"matching is case-sensitive": {
 			tokens: []olaToken{
 				word("minime", "parvus", "d", "ADV"), word("Que", "que", "c", "COORD"),
@@ -218,16 +226,22 @@ func TestParseOlaSourceJoinsLatinEnclitics(t *testing.T) {
 			unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
 			require.NoError(t, err)
 
-			assert.Equal(t, tt.want, unit.FullText)
-			require.Len(t, unit.Result.Sentences, 1)
-			assert.Equal(t, len(tt.tokens), unit.Report.Tokens)
-			surfaces := make([]string, 0, len(tt.tokens))
-			lemmas := make([]string, 0, len(tt.tokens))
-			for _, token := range tt.tokens {
-				surfaces = append(surfaces, token.form)
-				lemmas = append(lemmas, token.lemma)
-			}
-			assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences, surfaces, lemmas)
+			t.Run("the enclitic joins or stays spaced", func(t *testing.T) {
+				require.Equal(t, tt.want, unit.FullText)
+			})
+			t.Run("the unit keeps its sentence and token count", func(t *testing.T) {
+				require.Len(t, unit.Result.Sentences, 1)
+				require.Equal(t, len(tt.tokens), unit.Report.Tokens)
+			})
+			t.Run("every token keeps its surface, lemma and span", func(t *testing.T) {
+				surfaces := make([]string, 0, len(tt.tokens))
+				lemmas := make([]string, 0, len(tt.tokens))
+				for _, token := range tt.tokens {
+					surfaces = append(surfaces, token.form)
+					lemmas = append(lemmas, token.lemma)
+				}
+				assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences, surfaces, lemmas)
+			})
 		})
 	}
 }
@@ -279,12 +293,18 @@ func TestParseOlaSourcePairsStraightQuotesWithinASentence(t *testing.T) {
 	unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
 	require.NoError(t, err)
 
-	require.Len(t, unit.Result.Sentences, 1)
-	assert.Equal(t, "'Gallia est omnis' \"diuisa\".", unit.FullText)
-	assert.Equal(t, 9, unit.Report.Tokens)
-	assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
-		[]string{"'", "Gallia", "est", "omnis", "'", "\"", "diuisa", "\"", "."},
-		[]string{"'", "Gallia", "sum", "omnis", "'", "\"", "diuido", "\"", "."})
+	t.Run("the paired quotes close up around the quotation", func(t *testing.T) {
+		require.Equal(t, "'Gallia est omnis' \"diuisa\".", unit.FullText)
+	})
+	t.Run("the unit keeps its sentence and token count", func(t *testing.T) {
+		require.Len(t, unit.Result.Sentences, 1)
+		require.Equal(t, 9, unit.Report.Tokens)
+	})
+	t.Run("every token keeps its surface, lemma and span", func(t *testing.T) {
+		assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+			[]string{"'", "Gallia", "est", "omnis", "'", "\"", "diuisa", "\"", "."},
+			[]string{"'", "Gallia", "sum", "omnis", "'", "\"", "diuido", "\"", "."})
+	})
 }
 
 func TestParseOlaSourcePairsAStraightQuotationAcrossSentences(t *testing.T) {
@@ -315,12 +335,18 @@ func TestParseOlaSourcePairsAStraightQuotationAcrossSentences(t *testing.T) {
 	unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
 	require.NoError(t, err)
 
-	require.Len(t, unit.Result.Sentences, 2)
-	assert.Equal(t, "'Gallia est omnis diuisa.\nQuarum unam incolunt Belgae ab hoste, Aquitani'?", unit.FullText)
-	assert.Equal(t, 16, unit.Report.Tokens)
-	assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
-		[]string{"'", "Gallia", "est", "omnis", "diuisa", ".", "Quarum", "unam", "incolunt", "Belgae", "ab", "hoste", ",", "Aquitani", "'", "?"},
-		[]string{"'", "Gallia", "sum", "omnis", "diuido", ".", "qui", "unus", "incolo", "Belgae", "ab", "hostis", ",", "Aquitani", "'", "?"})
+	t.Run("the quotation closes up across the sentence boundary", func(t *testing.T) {
+		require.Equal(t, "'Gallia est omnis diuisa.\nQuarum unam incolunt Belgae ab hoste, Aquitani'?", unit.FullText)
+	})
+	t.Run("the unit keeps its sentences and tokens", func(t *testing.T) {
+		require.Len(t, unit.Result.Sentences, 2)
+		require.Equal(t, 16, unit.Report.Tokens)
+	})
+	t.Run("every token keeps its surface, lemma and span", func(t *testing.T) {
+		assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+			[]string{"'", "Gallia", "est", "omnis", "diuisa", ".", "Quarum", "unam", "incolunt", "Belgae", "ab", "hoste", ",", "Aquitani", "'", "?"},
+			[]string{"'", "Gallia", "sum", "omnis", "diuido", ".", "qui", "unus", "incolo", "Belgae", "ab", "hostis", ",", "Aquitani", "'", "?"})
+	})
 }
 
 func TestParseOlaSourceLeavesAnUnpairedStraightQuoteSpaced(t *testing.T) {
@@ -340,12 +366,18 @@ func TestParseOlaSourceLeavesAnUnpairedStraightQuoteSpaced(t *testing.T) {
 	unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
 	require.NoError(t, err)
 
-	require.Len(t, unit.Result.Sentences, 1)
-	assert.Equal(t, `' Gallia ' est ' "omnis".`, unit.FullText, "an odd count keeps today's spacing for every apostrophe")
-	assert.Equal(t, 9, unit.Report.Tokens)
-	assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
-		[]string{"'", "Gallia", "'", "est", "'", "\"", "omnis", "\"", "."},
-		[]string{"'", "Gallia", "'", "sum", "'", "\"", "omnis", "\"", "."})
+	t.Run("an odd count keeps today's spacing for every apostrophe", func(t *testing.T) {
+		require.Equal(t, `' Gallia ' est ' "omnis".`, unit.FullText)
+	})
+	t.Run("the unit keeps its sentence and token count", func(t *testing.T) {
+		require.Len(t, unit.Result.Sentences, 1)
+		require.Equal(t, 9, unit.Report.Tokens)
+	})
+	t.Run("every token keeps its surface, lemma and span", func(t *testing.T) {
+		assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+			[]string{"'", "Gallia", "'", "est", "'", "\"", "omnis", "\"", "."},
+			[]string{"'", "Gallia", "'", "sum", "'", "\"", "omnis", "\"", "."})
+	})
 }
 
 func TestOlaStraightQuotePairingIsPerReadingUnit(t *testing.T) {
@@ -417,8 +449,12 @@ func TestLatinUnitOpeningUsesTheUnitsStraightQuoteParity(t *testing.T) {
 	require.NoError(t, err)
 	summary, err := summarizeDocumentUnit(pairedWork.doc, "1.pr.1", "1.1a")
 	require.NoError(t, err)
-	assert.Equal(t, "'Gallia est omnis diuisa.", summary.Opening, "the Opening pairs with the later sentence's quote")
-	assert.Equal(t, 6, summary.WordCount)
+	t.Run("the Opening pairs with the later sentence's quote", func(t *testing.T) {
+		require.Equal(t, "'Gallia est omnis diuisa.", summary.Opening)
+	})
+	t.Run("the word count covers the whole unit", func(t *testing.T) {
+		require.Equal(t, 6, summary.WordCount)
+	})
 
 	odd, oddPaula := olaFixture([][]olaToken{{
 		olaQuote("'", "1.pr.1"),

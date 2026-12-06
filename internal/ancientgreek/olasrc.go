@@ -279,17 +279,25 @@ type latinJoinRules struct {
 	// afterAnyWord lists the enclitics that join the previous token unless it
 	// is punctuation.
 	afterAnyWord []string
-	// afterPrevious lists, for an enclitic surface, the previous surfaces it
-	// may join.
-	afterPrevious map[string][]string
+	// afterPrevious lists, for an enclitic surface, the hosts it may join.
+	afterPrevious map[string]latinJoinHosts
+}
+
+// latinJoinHosts is one enclitic's allowed hosts. An enclitic that is two words
+// under one spelling also names the native AGDT part of speech and relation it
+// must carry; cum, for example, joins as the preposition but not as the
+// conjunction.
+type latinJoinHosts struct {
+	surfaces      []string
+	pos, relation string
 }
 
 // latinJoins is the Latin dialect's enclitic data, restating the spec's lists.
 var latinJoins = latinJoinRules{
 	afterAnyWord: []string{"que", "ve", "ue"},
-	afterPrevious: map[string][]string{
-		"ne":  {"an", "num"},
-		"cum": {"me", "te", "se", "nobis", "vobis"},
+	afterPrevious: map[string]latinJoinHosts{
+		"ne":  {surfaces: []string{"an", "num"}},
+		"cum": {surfaces: []string{"me", "te", "se", "nobis", "vobis"}, pos: "r", relation: "AuxP"},
 	},
 }
 
@@ -298,7 +306,9 @@ var latinJoins = latinJoinRules{
 // only possible failure is a missed join. In the pinned OLA corpus every
 // capitalised Que, Ne or Cum opens a sentence or follows punctuation, where a
 // join would be wrong, and capitalised hosts (An ne) are knowingly left spaced.
-// The host must end in a letter, so punctuation never hosts a join.
+// The host must end in a letter, so punctuation never hosts a join. An enclitic
+// that is also another word joins only in the listed part of speech: cum after
+// me is the preposition, not the conjunction.
 func (r latinJoinRules) joinsPrevious(previous, next sourceToken) bool {
 	last, _ := utf8.DecodeLastRuneInString(previous.surface)
 	if !unicode.IsLetter(last) {
@@ -307,7 +317,11 @@ func (r latinJoinRules) joinsPrevious(previous, next sourceToken) bool {
 	if slices.Contains(r.afterAnyWord, next.surface) {
 		return true
 	}
-	return slices.Contains(r.afterPrevious[next.surface], previous.surface)
+	hosts, ok := r.afterPrevious[next.surface]
+	if !ok || (hosts.pos != "" && next.pos != hosts.pos) || (hosts.relation != "" && next.relation != hosts.relation) {
+		return false
+	}
+	return slices.Contains(hosts.surfaces, previous.surface)
 }
 
 // latinSpaceBetween keeps the Latin rules: an enclitic joins its host, there is
