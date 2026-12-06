@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -97,6 +99,144 @@ func TestParsedWorkCutUnitRefusesInvalidInput(t *testing.T) {
 	var importErr *ImportError
 	require.ErrorAs(t, err, &importErr)
 	assert.Equal(t, CodeUnknownInterpret, importErr.Code)
+}
+
+// TestCutUnitExposesEachPrintedTokensCitation proves the read-only accessor the
+// classical EPUB generator lays its spine and divisions out from: every printed
+// token, in order, carries its own full citation, and the unprinted ellipsis
+// token carries no position.
+func TestCutUnitExposesEachPrintedTokensCitation(t *testing.T) {
+	t.Parallel()
+	data, definition := ogaFixture(t)
+	parsed, err := ParseOgaSource(data)
+	require.NoError(t, err)
+	unit, err := parsed.CutUnit(definition)
+	require.NoError(t, err)
+
+	require.Len(t, unit.TokenCitations, len(unit.Result.Sentences))
+	for index, citations := range unit.TokenCitations {
+		require.Len(t, citations, len(unit.Result.Sentences[index].Tokens), "sentence %d", index)
+	}
+	assert.Equal(t, []string{"1.1.1", "1.1.1", "1.1.1", "1.1.1", "1.1.1", "1.1.1"}, unit.TokenCitations[0])
+	assert.Equal(t, []string{"1.1.2", "1.1.2", "1.1.2", "1.1.2"}, unit.TokenCitations[1],
+		"the ellipsis token is not printed, so it has no ordinal")
+}
+
+// TestCutUnitExposesEachLatinTokensCitation proves the OLA dialect fills the
+// same per-token accessor, including a sentence whose tokens cite two sections.
+func TestCutUnitExposesEachLatinTokensCitation(t *testing.T) {
+	t.Parallel()
+	conllu, paula := olaFixture(latinSentences())
+	parsed, err := ParseOlaSource(conllu, paula)
+	require.NoError(t, err)
+	unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
+	require.NoError(t, err)
+
+	require.Len(t, unit.TokenCitations, len(unit.Result.Sentences))
+	assert.Equal(t, []string{"1.pr.1", "1.pr.1", "1.pr.1", "1.pr.1", "1.pr.1"}, unit.TokenCitations[0])
+	assert.Equal(t, []string{"1.1a", "1.1a", "1.1a", "1.1a", "1.1a", "1.1a", "1.2", "1.2", "1.2"}, unit.TokenCitations[1])
+}
+
+// TestTokenCitationsAgreeWithEachSentencesCitationList proves the per-token
+// accessor and the published sentence list describe the same citations over
+// every cut fixture.
+func TestTokenCitationsAgreeWithEachSentencesCitationList(t *testing.T) {
+	t.Parallel()
+	paths, err := filepath.Glob(filepath.Join("testdata", "oga-src-*.conllu"))
+	require.NoError(t, err)
+	require.NotEmpty(t, paths)
+	for _, path := range paths {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			t.Parallel()
+			data, err := os.ReadFile(filepath.Clean(path))
+			require.NoError(t, err)
+			definition := definitionForBytes(data)
+			definition.CitationStart, definition.CitationEnd = "0.0.0", "999.999.999"
+			unit, err := cutFixture(data, definition)
+			require.NoError(t, err)
+
+			require.Len(t, unit.TokenCitations, len(unit.Result.Sentences))
+			for index, sentence := range unit.Result.Sentences {
+				require.Len(t, unit.TokenCitations[index], len(sentence.Tokens), "sentence %d", index)
+				assert.Equal(t, sentence.Citations, distinctCitations(unit.TokenCitations[index]), "sentence %d", index)
+			}
+		})
+	}
+	// The OLA dialect's fixture is synthetic, so it is not in the glob: check
+	// it too, including the sentence whose tokens cite two sections.
+	t.Run("ola", func(t *testing.T) {
+		t.Parallel()
+		conllu, paula := olaFixture(latinSentences())
+		parsed, err := ParseOlaSource(conllu, paula)
+		require.NoError(t, err)
+		unit, err := parsed.CutUnit(latinDefinition("1.pr.1"))
+		require.NoError(t, err)
+
+		require.Len(t, unit.TokenCitations, len(unit.Result.Sentences))
+		for index, sentence := range unit.Result.Sentences {
+			require.Len(t, unit.TokenCitations[index], len(sentence.Tokens), "sentence %d", index)
+			assert.Equal(t, sentence.Citations, distinctCitations(unit.TokenCitations[index]), "sentence %d", index)
+		}
+	})
+}
+
+// distinctCitations is the test's independent reduction of one sentence's
+// token citations to its combined list: distinct values in citation order.
+func distinctCitations(citations []string) []string {
+	seen := make(map[string]struct{}, len(citations))
+	combined := make([]string, 0, len(citations))
+	for _, citation := range citations {
+		if _, duplicate := seen[citation]; duplicate {
+			continue
+		}
+		seen[citation] = struct{}{}
+		combined = append(combined, citation)
+	}
+	sort.SliceStable(combined, func(i, j int) bool {
+		left, leftOK := parseCitation(combined[i])
+		right, rightOK := parseCitation(combined[j])
+		if !leftOK || !rightOK {
+			return combined[i] < combined[j]
+		}
+		return compareCitation(left, right) < 0
+	})
+	return combined
+}
+
+// TestCutUnitShowsTheTokenWhereTheConstituentBookCitationChanges proves the
+// generator's spine break: one sentence crossing a book boundary keeps every
+// token, and the token ordinal where the outermost citation component changes
+// is visible from the per-token accessor.
+func TestCutUnitShowsTheTokenWhereTheConstituentBookCitationChanges(t *testing.T) {
+	t.Parallel()
+	data := []byte(strings.Join([]string{
+		"# source = Xenophon, Xen. Anab._1.10.19",
+		"# text = x",
+		"# sent_id = 1",
+		"1\tλέγει\tλέγω\tv\tv3spia---\t_\t0\tPRED\t_\tt_1|0|ref=Xen. Anab._1.10.19",
+		"2\tλέγει\tλέγω\tv\tv3spia---\t_\t0\tPRED\t_\tt_2|0|ref=Xen. Anab._2.1.1",
+		"",
+	}, "\n"))
+	definition := definitionForBytes(data)
+	definition.CitationStart, definition.CitationEnd = "1.10.19", "2.1.1"
+	unit, err := cutFixture(data, definition)
+	require.NoError(t, err)
+
+	require.Len(t, unit.Result.Sentences, 1, "the book boundary does not split the sentence")
+	require.Len(t, unit.TokenCitations, 1)
+	require.Equal(t, []string{"1.10.19", "2.1.1"}, unit.TokenCitations[0])
+	first, ok := parseCitation(unit.TokenCitations[0][0])
+	require.True(t, ok)
+	change := -1
+	for index, citation := range unit.TokenCitations[0] {
+		parsed, ok := parseCitation(citation)
+		require.True(t, ok)
+		if parsed[0].Number != first[0].Number {
+			change = index
+			break
+		}
+	}
+	assert.Equal(t, 1, change, "the outermost citation component changes at token ordinal 1")
 }
 
 // TestCutUnitExposesEachSentenceSourceIdentity proves the read-only accessor

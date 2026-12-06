@@ -41,6 +41,10 @@ type PreparedUnit struct {
 	// construction release check. It is read-only and parallel to
 	// Result.Sentences.
 	Sources []SentenceSource
+	// TokenCitations carries every printed token's own full citation, one
+	// entry per token in ordinal order. It is read-only, parallel to
+	// Result.Sentences and to each sentence's Tokens, and never persisted.
+	TokenCitations [][]string
 }
 
 // SentenceSource is one imported sentence's identity in the pinned OGA file:
@@ -91,5 +95,6 @@ func (p *ParsedWork) CutUnit(definition domain.ReadingUnitDefinition) (PreparedU
 		ConfigIdentity:  ImportConfigIdentity(definition, SyntaxStateNativeAGDT),
 		Report:          reading.Report,
 		Sources:         reading.Sources,
+		TokenCitations:  reading.TokenCitations,
 	}, nil
 }
