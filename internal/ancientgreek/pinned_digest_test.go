@@ -43,19 +43,28 @@ func readLocalPinnedFile(t *testing.T, dir string, definition classical.Definiti
 	return data
 }
 
-// TestPinnedFilesKeepEveryPrintedSpanAndLemma shows, for all compiled
+// TestPinnedFilesKeepEveryPrintedSpanAndLemma shows, for all compiled Greek
 // definitions, that cutting the pinned file gives exactly the sentence and token
 // ordinals, offsets, surfaces, raw and canonical lemmas the previous
 // interpretation version gave (A2). The expected digests were captured by
 // running this test against commit 3391cc7b (oga-agdt-upos/5) with
-// MOUSEION_UPDATE_SPAN_BASELINE=1.
+// MOUSEION_UPDATE_SPAN_BASELINE=1; #3397 added the two whole-Work definitions
+// after confirming every committed digest still reproduced.
 func TestPinnedFilesKeepEveryPrintedSpanAndLemma(t *testing.T) {
 	dir := os.Getenv(pinnedDirEnv)
 	if dir == "" {
 		t.Skip(pinnedDirEnv + " is not set")
 	}
-	definitions, err := classical.ParseDefinitions(classical.ManifestJSONL)
+	all, err := classical.ParseDefinitions(classical.ManifestJSONL)
 	require.NoError(t, err)
+	// The OGA directory holds the Greek pins; Latin Works are OLA archive
+	// members and are checked by the manifest generator.
+	definitions := make([]classical.Definition, 0, len(all))
+	for _, definition := range all {
+		if definition.Language == classical.Language {
+			definitions = append(definitions, definition)
+		}
+	}
 	update := os.Getenv("MOUSEION_UPDATE_SPAN_BASELINE") == "1"
 	expected := map[string]string{}
 	if !update {
