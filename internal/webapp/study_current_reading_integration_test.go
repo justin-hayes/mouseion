@@ -83,13 +83,20 @@ func (s *studyHarness) nextBatch(t *testing.T) []string {
 	return lemmas
 }
 
+// libraryWords are ten common German nouns above the Study frequency floor
+// (ADR 0160), all with the same library count, so their stream order is
+// alphabetical.
 func libraryWords() []testutil.CorpusWord {
-	words := make([]testutil.CorpusWord, 0, 10)
-	for i := range 10 {
-		words = append(words, testutil.CorpusWord{Lemma: fmt.Sprintf("lib%02d", i), UPOS: "NOUN", Occurrences: 100})
+	lemmas := []string{"baum", "berg", "blume", "brot", "dorf", "fisch", "frau", "garten", "herz", "jahr"}
+	words := make([]testutil.CorpusWord, 0, len(lemmas))
+	for _, lemma := range lemmas {
+		words = append(words, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 100})
 	}
 	return words
 }
+
+// libraryLemmas is libraryWords' lemmas in stream order.
+var libraryLemmas = []string{"baum", "berg", "blume", "brot", "dorf", "fisch", "frau", "garten", "herz", "jahr"}
 
 // The Current reading's upcoming words lead the batch before the library's far
 // more frequent words, and the introduction card says why (spec #3261).
@@ -117,7 +124,7 @@ func TestTheCurrentReadingOrdersNewWordsAndExplainsTheIntroduction(t *testing.T)
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
-	assert.Equal(t, []string{"anfang", "beginn", "lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07"}, s.nextBatch(t),
+	assert.Equal(t, append([]string{"anfang", "beginn"}, libraryLemmas[:8]...), s.nextBatch(t),
 		"the upcoming words lead by count, then frequency decides; one upcoming once does not")
 
 	s.page()
@@ -156,7 +163,7 @@ func TestTheCurrentReadingLeadsWithALookedUpUpcomingWordAndExplainsWhy(t *testin
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
-	assert.Equal(t, []string{"affe", "anfang", "lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07"}, s.nextBatch(t),
+	assert.Equal(t, append([]string{"affe", "anfang"}, libraryLemmas[:8]...), s.nextBatch(t),
 		"one upcoming occurrence plus one Lookup leads a word upcoming three times")
 
 	s.page()

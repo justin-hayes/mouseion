@@ -58,7 +58,7 @@ func TestAnotherStartedBooksUpcomingWordsFollowTheCurrentReading(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
-	assert.Equal(t, []string{"anfang", "zukunft", "lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07"}, s.nextBatch(t),
+	assert.Equal(t, append([]string{"anfang", "zukunft"}, libraryLemmas[:8]...), s.nextBatch(t),
 		"the Current reading's word leads, then the other Started Book's, then frequency decides")
 
 	s.page()
@@ -112,7 +112,7 @@ func TestACurrentReadingInAnotherLanguageLeavesTheStartedBooksInTierThree(t *tes
 	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
-	assert.Equal(t, []string{"zukunft", "lib00", "lib01", "lib02", "lib03", "lib04", "lib05", "lib06", "lib07", "lib08"}, s.nextBatch(t),
+	assert.Equal(t, append([]string{"zukunft"}, libraryLemmas[:9]...), s.nextBatch(t),
 		"the Started Book's upcoming word leads, then frequency decides")
 
 	s.page()

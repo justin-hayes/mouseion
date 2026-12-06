@@ -276,13 +276,21 @@ func TestStudyAStaleDeclineIsIgnored(t *testing.T) {
 	assert.Equal(t, 1, s.ledger().Declined, "a decline once Today has stopped offering changes nothing")
 }
 
+// studyWindowWords are 35 common German nouns above the Study frequency floor
+// (ADR 0160), so a preparation window of them passes unchanged.
+var studyWindowWords = []string{
+	"abend", "arbeit", "auge", "baum", "berg", "blume", "brot", "dorf", "fisch", "frau",
+	"freund", "garten", "gesicht", "hand", "haus", "herz", "woche", "jahr", "kind", "kopf",
+	"land", "leben", "licht", "mann", "mensch", "mond", "mutter", "nacht", "platz", "schule",
+	"see", "sonne", "stadt", "tag", "tisch",
+}
+
 func TestStudyTakingABatchPreparesTheNextWordsAhead(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	words := make([]testutil.CorpusWord, 0, 35)
-	for i := range 35 {
-		lemma := "wort" + string(rune('a'+i/26)) + string(rune('a'+i%26))
-		words = append(words, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 35 - i})
+	words := make([]testutil.CorpusWord, 0, len(studyWindowWords))
+	for i, lemma := range studyWindowWords {
+		words = append(words, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: len(studyWindowWords) - i})
 	}
 	s.seedBook("reading", words...)
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)

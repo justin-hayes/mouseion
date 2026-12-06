@@ -75,6 +75,49 @@ func (s *PostgresStore) ListStudyCandidatesAmong(ctx context.Context, owner, lan
 	return candidates, nil
 }
 
+// ListStudyFrequencyForms returns the distinct Corpus surface forms of each
+// given effective vocabulary identity, so the Study frequency floor can sum
+// them with the canonical lemma (ADR 0160). It reads only the identities asked
+// for, and its eligibility is the candidates' eligible Corpus. An Idiom has no
+// forms to read here.
+func (s *PostgresStore) ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	wanted := make(map[domain.StudyItem]bool, len(identities))
+	lemmas := make([]string, 0, len(identities))
+	uposes := make([]string, 0, len(identities))
+	discriminators := make([]string, 0, len(identities))
+	for _, identity := range identities {
+		if identity.IsIdiom() {
+			continue
+		}
+		identity.Language = language
+		if wanted[identity] {
+			continue
+		}
+		wanted[identity] = true
+		lemmas = append(lemmas, identity.CanonicalLemma)
+		uposes = append(uposes, identity.UPOS)
+		discriminators = append(discriminators, identity.LexicalDiscriminator)
+	}
+	forms := make(map[domain.StudyItem][]string, len(wanted))
+	if len(lemmas) == 0 {
+		return forms, nil
+	}
+	rows, err := sqlcgen.New(s.pool).ListStudyFrequencyForms(ctx, sqlcgen.ListStudyFrequencyFormsParams{
+		Owner: owner, Language: language, Lemmas: lemmas, Uposes: uposes, Discriminators: discriminators,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list study frequency forms: %w", err)
+	}
+	for _, row := range rows {
+		identity := domain.WordItem(language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
+		if wanted[identity] {
+			forms[identity] = append(forms[identity], row.Surface)
+		}
+	}
+	return forms, nil
+}
+
 // GetStudyStream is what orders the Study stream for the language: every
 // candidate and the reading signals.
 func (s *PostgresStore) GetStudyStream(ctx context.Context, owner, language string) (domain.StudyStream, error) {

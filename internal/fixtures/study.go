@@ -70,6 +70,36 @@ func (s *Store) GetStudyStreamAmong(ctx context.Context, owner, language string,
 	return domain.StudyStream{Candidates: candidates}, nil
 }
 
+// ListStudyFrequencyForms returns the seeded surface forms of the given
+// identities in the fixture's analyzed Books, applying the learner's lemma
+// corrections and exclusions. It mirrors the PostgreSQL read behind the Study
+// frequency floor (ADR 0088, ADR 0160).
+func (s *Store) ListStudyFrequencyForms(_ context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	wanted := make(map[domain.StudyItem]bool, len(identities))
+	for _, identity := range identities {
+		if identity.IsIdiom() {
+			continue
+		}
+		identity.Language = language
+		wanted[identity] = true
+	}
+	forms := make(map[domain.StudyItem][]string)
+	for _, book := range s.books {
+		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" || !s.fixtureBookActiveLocked(owner, book.BookID) {
+			continue
+		}
+		for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, book.BookID)] {
+			identity, counts := s.effectiveStudyIdentityLocked(owner, book.BookID, language, occurrence)
+			if counts && wanted[identity] && occurrence.Surface != "" {
+				forms[identity] = append(forms[identity], occurrence.Surface)
+			}
+		}
+	}
+	return forms, nil
+}
+
 // studyStream pairs the candidates just read, the one place a stream's ordering
 // input is assembled.
 func studyStream(candidates []domain.StudyCandidate, err error) (domain.StudyStream, error) {
