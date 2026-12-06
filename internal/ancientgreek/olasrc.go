@@ -312,13 +312,16 @@ func (r latinJoinRules) joinsPrevious(previous, next sourceToken) bool {
 
 // latinSpaceBetween keeps the Latin rules: an enclitic joins its host, there is
 // no space before the marks the OLA source writes attached to the preceding
-// word, and no space inside a bracket or curly quote. The unit-wide spacing
-// facts are unused until the straight-quote rule of #3393 reads them.
-func latinSpaceBetween(previous, next sourceToken, _ unitSpacing) bool {
+// word, no space inside a bracket or curly quote, and no space inside a paired
+// straight quotation.
+func latinSpaceBetween(previous, next sourceToken, spacing unitSpacing) bool {
 	if closesUp(previous, next) {
 		return false
 	}
 	if latinJoins.joinsPrevious(previous, next) {
+		return false
+	}
+	if pairedStraightQuote(previous, next, spacing) {
 		return false
 	}
 	first, _ := utf8.DecodeRuneInString(next.surface)
@@ -328,6 +331,24 @@ func latinSpaceBetween(previous, next sourceToken, _ unitSpacing) bool {
 	default:
 		return true
 	}
+}
+
+// pairedStraightQuote reports whether the boundary is inside a paired straight
+// quotation. Each character is paired separately over the whole Reading unit:
+// with an even count, its 1st, 3rd… occurrences open (no space after) and its
+// 2nd, 4th… occurrences close (no space before). An odd count keeps today's
+// spacing for every occurrence of that character, so an unpaired quote is never
+// closed up on the wrong side.
+func pairedStraightQuote(previous, next sourceToken, spacing unitSpacing) bool {
+	if character, ok := straightQuote(previous); ok &&
+		spacing.previousQuote > 0 && spacing.quoteTotals[character]%2 == 0 && spacing.previousQuote%2 == 1 {
+		return true
+	}
+	if character, ok := straightQuote(next); ok &&
+		spacing.nextQuote > 0 && spacing.quoteTotals[character]%2 == 0 && spacing.nextQuote%2 == 0 {
+		return true
+	}
+	return false
 }
 
 // dialectFor selects the dialect of a document's language.

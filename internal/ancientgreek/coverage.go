@@ -260,20 +260,20 @@ func summarizeDocumentUnit(doc *sourceDocument, start, end string) (UnitSummary,
 }
 
 // unitOpening returns the reconstructed first sentence the unit owns that is not
-// a speaker label.
+// a speaker label. It measures the whole unit first, so a straight quotation in
+// the Opening is spaced with the unit's quote parity, not its own sentence's.
 func unitOpening(doc *sourceDocument, start, end classical.Citation) (string, error) {
-	for _, sentence := range doc.sentences {
-		if len(sentence.tokens) == 0 {
+	included, err := selectSentences(doc, start, end)
+	if err != nil {
+		return "", err
+	}
+	spacing := measureSpacing(included)
+	for sentenceIndex, selected := range included {
+		sentence := selected.sentence
+		if isSpeakerLabel(sentence) {
 			continue
 		}
-		located, _, err := sentenceLocation(sentence, start, end)
-		if err != nil {
-			return "", err
-		}
-		if located != locationInside || isSpeakerLabel(sentence) {
-			continue
-		}
-		opening := reconstructFor(sentence, dialectFor(doc.latin), unitSpacing{}).text
+		opening := reconstructFor(sentence, sentenceIndex, dialectFor(doc.latin), spacing).text
 		if strings.TrimSpace(opening) != "" {
 			return opening, nil
 		}

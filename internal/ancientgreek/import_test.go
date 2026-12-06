@@ -490,11 +490,25 @@ func TestMeasureSpacingNumbersStraightQuotesAcrossTheUnit(t *testing.T) {
 	assert.Len(t, spacing.quoteTotals, 2, "only the straight quote characters are counted")
 	assert.Equal(t, 2, spacing.quoteTotals['\''])
 	assert.Equal(t, 1, spacing.quoteTotals['"'])
-	assert.Equal(t, 1, spacing.quoteOrdinals["t_2"])
-	assert.Equal(t, 2, spacing.quoteOrdinals["t_5"], "the ordinal counts across the whole unit")
-	assert.Equal(t, 1, spacing.quoteOrdinals["t_6"], "each character is numbered separately")
-	assert.NotContains(t, spacing.quoteOrdinals, "t_3")
-	assert.NotContains(t, spacing.quoteOrdinals, "t_4")
+	assert.Equal(t, []int{0, 1, 0, 0}, spacing.quoteOrdinals[0], "ordinals index the sentence's tokens, skipping ellipses and curly quotes")
+	assert.Equal(t, []int{2, 1}, spacing.quoteOrdinals[1], "the ordinal counts across the whole unit and each character is numbered separately")
+}
+
+func TestMeasureSpacingNumbersQuotesIndependentlyOfTokenReferences(t *testing.T) {
+	// The same reference twice must not collide: numbering is positional, so a
+	// source whose references repeat still pairs each quote by its place in the
+	// unit, not by its reference.
+	included := []includedSentence{
+		{sentence: sourceSentence{sentID: "a", tokens: []sourceToken{
+			{surface: "'", pos: "u", ref: "t_1"},
+		}}},
+		{sentence: sourceSentence{sentID: "b", tokens: []sourceToken{
+			{surface: "'", pos: "u", ref: "t_1"},
+		}}},
+	}
+	spacing := measureSpacing(included)
+	assert.Equal(t, []int{1}, spacing.quoteOrdinals[0])
+	assert.Equal(t, []int{2}, spacing.quoteOrdinals[1])
 }
 
 func TestDecodeLemma(t *testing.T) {

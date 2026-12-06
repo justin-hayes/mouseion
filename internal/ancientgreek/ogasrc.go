@@ -290,8 +290,8 @@ func interpret(doc *sourceDocument, definition domain.ReadingUnitDefinition, uni
 		return interpretation{}, err
 	}
 	spacing := measureSpacing(included)
-	for _, selected := range included {
-		if err := state.addSentence(selected, spacing, profile, names); err != nil {
+	for index, selected := range included {
+		if err := state.addSentence(index, selected, spacing, profile, names); err != nil {
 			return interpretation{}, err
 		}
 	}
@@ -368,12 +368,14 @@ func newInterpretState(definition domain.ReadingUnitDefinition, unitID string, l
 
 // addSentence rebuilds one sentence selected for the unit. Inclusion was
 // already decided by selectSentences, before the unit-wide spacing pass ran.
-func (s *interpretState) addSentence(selected includedSentence, spacing unitSpacing, profile canonicalization.Profile, names map[string]nameStat) error {
+// sentenceIndex is the sentence's position in the unit, which indexes the
+// spacing facts measureSpacing gathered.
+func (s *interpretState) addSentence(sentenceIndex int, selected includedSentence, spacing unitSpacing, profile canonicalization.Profile, names map[string]nameStat) error {
 	sentence := selected.sentence
 	if selected.crossing {
 		s.report.Crossings = append(s.report.Crossings, SentenceCrossing{UnitKey: s.unitID, Citations: sentenceCitations(sentence)})
 	}
-	relative := reconstructFor(sentence, s.dialect, spacing)
+	relative := reconstructFor(sentence, sentenceIndex, s.dialect, spacing)
 	if len(s.full) > 0 {
 		s.full = append(s.full, '\n')
 	}
@@ -527,31 +529,47 @@ func sentenceLocation(sentence sourceSentence, start, end classical.Citation) (l
 // unitSpacing is the Reading-unit-wide spacing state: the facts the spacing
 // decision needs beyond the two neighbouring tokens, gathered in one pass over
 // the included sentences before any of them is rebuilt. Today it numbers and
-// counts the straight ASCII quote tokens, which the Latin quote rule of #3393
-// will read. A unit without straight quotes carries empty maps.
+// counts the straight ASCII quote tokens, which the Latin quote rule reads. A
+// unit without straight quotes carries empty facts.
 type unitSpacing struct {
-	// quoteOrdinals numbers each printed token whose surface is exactly one
-	// straight quote character (' or "), keyed by source reference, by its
-	// 1-based occurrence in the unit.
-	quoteOrdinals map[string]int
+	// quoteOrdinals holds, for each included sentence in unit order, the
+	// 1-based ordinal of every printed token whose surface is exactly one
+	// straight quote character (' or "); zero means not a straight quote. It is
+	// indexed by the sentence's position in the unit and then by the token's
+	// position, so numbering never depends on a source reference being unique.
+	quoteOrdinals [][]int
 	// quoteTotals counts each straight quote character over the whole unit.
 	quoteTotals map[byte]int
+	// previousQuote and nextQuote are the ordinals of the two tokens the
+	// current decision is made for. reconstructFor sets them per boundary; a
+	// zero ordinal means the token is not a straight quote, so a rule never
+	// mistakes an untracked token for a closing quote.
+	previousQuote, nextQuote int
+}
+
+// at returns the unit spacing with the ordinals of one token boundary set, so
+// a dialect decision can pair straight quotes without seeing token positions.
+func (s unitSpacing) at(previous, next int) unitSpacing {
+	s.previousQuote, s.nextQuote = previous, next
+	return s
 }
 
 // measureSpacing makes the one unit-wide pass: it walks the sentences the unit
 // includes, in order, and records what a decision cannot learn from a pair of
 // tokens alone. Ellipsis tokens are not printed and are not counted.
 func measureSpacing(sentences []includedSentence) unitSpacing {
-	spacing := unitSpacing{quoteOrdinals: map[string]int{}, quoteTotals: map[byte]int{}}
-	for _, included := range sentences {
-		for _, token := range included.sentence.tokens {
+	spacing := unitSpacing{quoteOrdinals: make([][]int, len(sentences)), quoteTotals: map[byte]int{}}
+	for sentenceIndex, included := range sentences {
+		ordinals := make([]int, len(included.sentence.tokens))
+		for tokenIndex, token := range included.sentence.tokens {
 			character, ok := straightQuote(token)
 			if !ok {
 				continue
 			}
 			spacing.quoteTotals[character]++
-			spacing.quoteOrdinals[token.ref] = spacing.quoteTotals[character]
+			ordinals[tokenIndex] = spacing.quoteTotals[character]
 		}
+		spacing.quoteOrdinals[sentenceIndex] = ordinals
 	}
 	return spacing
 }
@@ -582,21 +600,33 @@ type reconstructed struct {
 // reconstructFor joins a sentence's printed tokens with single spaces, dropping
 // ellipsis tokens and leaving out a space wherever the dialect's decision for
 // the previous and next token says so. Rebuilding a whole unit passes the facts
-// measureSpacing gathered; a single-sentence caller passes the zero value.
-func reconstructFor(sentence sourceSentence, dialect sourceDialect, spacing unitSpacing) reconstructed {
+// measureSpacing gathered and the sentence's position in that unit; a
+// single-sentence caller passes the zero value and a sentence index outside the
+// measured unit.
+func reconstructFor(sentence sourceSentence, sentenceIndex int, dialect sourceDialect, spacing unitSpacing) reconstructed {
 	kept := make([]sourceToken, 0, len(sentence.tokens))
+	ordinals := make([]int, 0, len(sentence.tokens))
 	ellipsis := 0
-	for _, token := range sentence.tokens {
+	var sentenceQuotes []int
+	if sentenceIndex >= 0 && sentenceIndex < len(spacing.quoteOrdinals) {
+		sentenceQuotes = spacing.quoteOrdinals[sentenceIndex]
+	}
+	for tokenIndex, token := range sentence.tokens {
 		if isEllipsis(token.pos) {
 			ellipsis++
 			continue
 		}
 		kept = append(kept, token)
+		ordinal := 0
+		if tokenIndex < len(sentenceQuotes) {
+			ordinal = sentenceQuotes[tokenIndex]
+		}
+		ordinals = append(ordinals, ordinal)
 	}
 	var text []rune
 	spans := make([][2]int, len(kept))
 	for index, token := range kept {
-		if index > 0 && dialect.spaceBetween(kept[index-1], token, spacing) {
+		if index > 0 && dialect.spaceBetween(kept[index-1], token, spacing.at(ordinals[index-1], ordinals[index])) {
 			text = append(text, ' ')
 		}
 		spans[index][0] = len(text)

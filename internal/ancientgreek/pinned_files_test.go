@@ -64,8 +64,8 @@ func countUnprintedNodes(unit PreparedUnit) int {
 func assertPrintedWordsMatchSource(t *testing.T, doc *sourceDocument, unit PreparedUnit) {
 	t.Helper()
 	var printed [][]sourceToken
-	for _, sentence := range doc.sentences {
-		kept := reconstructFor(sentence, greekDialect, unitSpacing{}).kept
+	for index, sentence := range doc.sentences {
+		kept := reconstructFor(sentence, index, greekDialect, unitSpacing{}).kept
 		if len(kept) > 0 {
 			printed = append(printed, kept)
 		}
