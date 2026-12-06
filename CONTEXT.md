@@ -1244,8 +1244,7 @@ _Avoid_: hub, dashboard, shared Today, Today (for the overview).
 
 **Study run**:
 One pass through the day's Study across languages, started with **Start all**
-(the compact focus card's action stands in for it below 48rem) from the Study
-overview: each Acquiring or Maintaining language with work left
+from the Study overview: each Acquiring or Maintaining language with work left
 takes its turn in Study priority order, ending where Fluency would open. The
 learner may skip a language or stop between turns. It keeps no state, so
 starting again resumes at the first language with work left.
