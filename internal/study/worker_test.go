@@ -72,6 +72,26 @@ type fakeStore struct {
 	readTextErr, analysesErr, readingEvidenceErr error
 	// metExtra are met occurrence keys no current-analysis occurrence matches.
 	metExtra []domain.EncounterOccurrenceKey
+	// materialErr fails reading the job's record.
+	materialErr error
+	// held is whether the item is held now; heldErr fails reading it.
+	held    bool
+	heldErr error
+	// deleted are the refreshes discarded; deleteErr fails discarding one.
+	deleted   []string
+	deleteErr error
+}
+
+func (s *fakeStore) StudyItemHeld(context.Context, string, domain.StudyItem) (bool, error) {
+	return s.held, s.heldErr
+}
+
+func (s *fakeStore) DeleteStudyRefresh(_ context.Context, _, id string) error {
+	if s.deleteErr != nil {
+		return s.deleteErr
+	}
+	s.deleted = append(s.deleted, id)
+	return nil
 }
 
 func (s *fakeStore) StudyReadText(context.Context, string, string) ([]domain.StudyBookReadText, error) {
@@ -162,6 +182,9 @@ func (s *fakeStore) ListRetiredStudyOccurrences(context.Context, string, string)
 }
 
 func (s *fakeStore) GetStudyMaterial(_ context.Context, _, id string) (domain.StudyMaterial, error) {
+	if s.materialErr != nil {
+		return domain.StudyMaterial{}, s.materialErr
+	}
 	if item, ok := s.materials[id]; ok {
 		return item, nil
 	}

@@ -317,7 +317,8 @@ func (s *Store) ReserveStudyMaterial(_ context.Context, owner string, identity d
 }
 
 // ReserveStudyRefresh starts a replacement for a word's current material,
-// reporting false when one is already in flight (ADR 0154).
+// reporting false when one is already in flight or the word is held (ADR 0154,
+// ADR 0146 §5).
 func (s *Store) ReserveStudyRefresh(_ context.Context, owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error) {
 	identity.CanonicalLemma = strings.TrimSpace(identity.CanonicalLemma)
 	identity.UPOS = strings.ToUpper(strings.TrimSpace(identity.UPOS))
@@ -337,6 +338,9 @@ func (s *Store) ReserveStudyRefresh(_ context.Context, owner string, identity do
 	}
 	if !found {
 		return "", false, errNotFound
+	}
+	if s.studyHeldLocked(owner, identity) {
+		return "", false, nil
 	}
 	for _, item := range s.studyMaterial {
 		if item.OwnerID == owner && item.RefreshOfID == refreshOf && !s.studySuperseded[item.ID] {

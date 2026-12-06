@@ -301,8 +301,9 @@ func reserveStudyMaterial(ctx context.Context, q *sqlcgen.Queries, owner string,
 
 // ReserveStudyRefresh starts a replacement for a word's current material,
 // pinned to the occurrence it is prepared from. It reports false with no ID when
-// the material already has a refresh in flight. The earlier material stays
-// current (ADR 0154).
+// the material already has a refresh in flight, or when the word is held by an
+// open Wrong-word report or a discard at the moment of the reservation. The
+// earlier material stays current (ADR 0154).
 func (s *PostgresStore) ReserveStudyRefresh(ctx context.Context, owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error) {
 	return reserveStudyRefresh(ctx, sqlcgen.New(s.pool), owner, identity, refreshOf, ref)
 }
@@ -335,6 +336,21 @@ func reserveStudyRefresh(ctx context.Context, q *sqlcgen.Queries, owner string, 
 		return "", false, fmt.Errorf("reserve study refresh: %w", err)
 	}
 	return id, true, nil
+}
+
+// StudyItemHeld reports whether the Word or Idiom is held by an open Wrong-word
+// report or a discard (ADR 0146 §5), read now rather than from an earlier read
+// of Study progress, so a refresh job queued before the hold prepares nothing.
+func (s *PostgresStore) StudyItemHeld(ctx context.Context, owner string, identity domain.StudyItem) (bool, error) {
+	identity = normalizedStudyIdentity(identity)
+	held, err := sqlcgen.New(s.pool).IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
+		Owner: owner, ItemKind: identity.ItemKind.String(), Language: identity.Language, CanonicalLemma: identity.CanonicalLemma,
+		Upos: identity.UPOS, LexicalDiscriminator: identity.LexicalDiscriminator,
+	})
+	if err != nil {
+		return false, fmt.Errorf("check study hold: %w", err)
+	}
+	return held, nil
 }
 
 // ListStudyRefreshes returns the in-flight replacements of the learner's Study

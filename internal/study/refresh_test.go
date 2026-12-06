@@ -1,6 +1,7 @@
 package study
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -95,6 +96,71 @@ func TestWorkDiscardsARefreshWhoseOccurrenceNoLongerIdentifiesTheWord(t *testing
 			assert.Empty(t, enricher.requests, "no provider is asked")
 		})
 	}
+}
+
+// A word reported or discarded after its refresh was reserved keeps its earlier
+// material: the job asks no provider and discards the refresh (issue #3390).
+func TestWorkDiscardsARefreshOfAWordHeldSinceItWasReserved(t *testing.T) {
+	pinned := occurrence(otherBook, goodText, 1)
+	store := &fakeStore{pinned: pinned, occurrences: []domain.ConcordanceResultOccurrence{pinned}, held: true}
+	enricher := &fakeEnricher{meaning: resolved()}
+	worker := refreshWorker(store)
+	worker.Enricher = enricher
+
+	require.NoError(t, work(worker))
+	assert.Equal(t, []string{"m2"}, store.deleted, "the refresh is discarded")
+	assert.Empty(t, enricher.requests, "no provider is asked for a held word")
+	assert.Nil(t, store.ready)
+	assert.Empty(t, store.unpreparable, "a held refresh records no outcome")
+}
+
+func TestWorkDiscardsAHeldRefreshAlreadyGone(t *testing.T) {
+	store := &fakeStore{held: true, deleteErr: domain.ErrNotFound}
+	enricher := &fakeEnricher{meaning: resolved()}
+	worker := refreshWorker(store)
+	worker.Enricher = enricher
+
+	require.NoError(t, work(worker), "a refresh discarded meanwhile is not an error")
+	assert.Empty(t, enricher.requests)
+}
+
+func TestWorkRetriesAHeldRefreshItCouldNotCheckOrDiscard(t *testing.T) {
+	cases := map[string]*fakeStore{
+		"the hold cannot be read":       {heldErr: errors.New("hold unavailable")},
+		"the refresh cannot be dropped": {held: true, deleteErr: errors.New("delete unavailable")},
+	}
+	for name, store := range cases {
+		t.Run(name, func(t *testing.T) {
+			enricher := &fakeEnricher{meaning: resolved()}
+			worker := refreshWorker(store)
+			worker.Enricher = enricher
+			require.Error(t, work(worker), "River retries the job")
+			assert.Empty(t, enricher.requests, "no provider is asked")
+			assert.Nil(t, store.ready)
+		})
+	}
+}
+
+func TestWorkPreparesNothingForAMissingRecordAndRetriesAFailedRead(t *testing.T) {
+	enricher := &fakeEnricher{meaning: resolved()}
+	missing := &fakeStore{materialErr: domain.ErrNotFound, held: true}
+	worker := refreshWorker(missing)
+	worker.Enricher = enricher
+	require.NoError(t, work(worker), "a record discarded meanwhile needs nothing")
+	assert.Empty(t, missing.deleted)
+
+	failing := &fakeStore{materialErr: errors.New("store unavailable")}
+	worker = refreshWorker(failing)
+	worker.Enricher = enricher
+	require.Error(t, work(worker), "River retries the job")
+	assert.Empty(t, enricher.requests, "no provider is asked")
+}
+
+func TestWorkNeverDiscardsOrdinaryMaterialForAHold(t *testing.T) {
+	store := &fakeStore{occurrences: []domain.ConcordanceResultOccurrence{occurrence(otherBook, goodText, 1)}, held: true}
+	enricher := &fakeEnricher{meaning: resolved()}
+	require.NoError(t, work(newWorker(store, enricher)))
+	assert.Empty(t, store.deleted, "only a refresh is discarded for a hold")
 }
 
 func TestRefreshAllowedSkipsARetiredSentence(t *testing.T) {

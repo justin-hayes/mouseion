@@ -292,6 +292,29 @@ templ FluencyCard(csrf string, view studyPageView) {
 	</section>
 }
 
+// studyCardSourceTarget marks a word card's target with the card's own
+// highlight, without the shared view's strong emphasis.
+templ studyCardSourceTarget(text string) {
+	<mark class="study-card__target">{ text }</mark>
+}
+
+// studyCardIdiomSourceTarget marks an Idiom card's matched word with the card's
+// own highlight and the emphasis the Idiom layout has always carried.
+templ studyCardIdiomSourceTarget(text string) {
+	<mark class="study-card__target"><strong>{ text }</strong></mark>
+}
+
+// cardSentenceView is a card's sentence with its target marked. A sentence
+// with authorial breaks renders one block per source line; no-break prose keeps
+// the shipped inline markup, where the segments are adjacent and add no space.
+templ cardSentenceView(face cardFace) {
+	if face.Idiom {
+		@sourceTextLinesView(sourceTextLines(idiomSourceSegments(face.Segments)...), "study-card__source-line", studyCardIdiomSourceTarget)
+	} else {
+		@sourceTextLinesView(sourceTextLines(sourceSentenceSegments(face.Before, face.Target, face.After, face.Marked)...), "study-card__source-line", studyCardSourceTarget)
+	}
+}
+
 // cardFaceView is the card itself: the sentence with the target word marked
 // and, once revealed, the answer. Graded, reported and Fluency cards share it;
 // its children are the card's kind and notes above the sentence, and prefix
@@ -300,22 +323,7 @@ templ cardFaceView(language, prefix string, face cardFace) {
 	<div class="study-card__face">
 		<div class="study-card__front">
 			{ children... }
-			<p class="study-card__sentence" lang={ language }>
-				if face.Idiom {
-					for _, segment := range face.Segments {
-						if segment.Marked {
-							<mark class="study-card__target"><strong>{ segment.Text }</strong></mark>
-						} else {
-							{ segment.Text }
-						}
-					}
-				} else if face.Marked {
-					// One line, so no space is added around the marked word.
-					{ face.Before }<mark class="study-card__target">{ face.Target }</mark>{ face.After }
-				} else {
-					{ face.Before }
-				}
-			</p>
+			<p class="study-card__sentence" lang={ language }>@cardSentenceView(face)</p>
 		</div>
 		if face.ShowAnswer {
 			<div class="study-card__back">
@@ -671,11 +679,7 @@ templ StudyReportsPage(user domain.User, csrf string, view studyReportsView) {
 					<li class="study-report-entry" id={ "study-report-" + report.ID }>
 						<h2 lang={ view.Language }>{ report.Word }</h2>
 						<p class="study-card__sentence" lang={ view.Language }>
-							{ report.Before }
-							if report.Marked {
-								<mark class="study-card__target">{ report.Target }</mark>
-							}
-							{ report.After }
+							@sourceTextLinesView(sourceTextLines(sourceSentenceSegments(report.Before, report.Target, report.After, report.Marked)...), "study-card__source-line", studyCardSourceTarget)
 						</p>
 						<dl>
 							<dt>Book</dt>

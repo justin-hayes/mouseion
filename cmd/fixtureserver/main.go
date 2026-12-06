@@ -89,6 +89,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedReadingStandInIfRequested(store)
 	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
+	seedPoetryStudyCardIfRequested(store)
 	seedRunLanguagesIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
@@ -333,6 +334,15 @@ func seedDueReviewsIfRequested(store *fixtures.Store) {
 		if count, err := strconv.Atoi(os.Getenv(variable)); err == nil {
 			store.SeedDueStudyReviewsIn(fixtures.OwnerID, language, count, time.Now())
 		}
+	}
+}
+
+// seedPoetryStudyCardIfRequested seeds a review due now whose sentence has
+// authorial breaks when the browser spec asks for it, so every other spec keeps
+// its usual Study state.
+func seedPoetryStudyCardIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_POETRY") == "1" {
+		store.SeedPoetryStudyCard(fixtures.OwnerID, time.Now())
 	}
 }
 

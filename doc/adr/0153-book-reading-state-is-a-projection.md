@@ -1,6 +1,6 @@
 # ADR 0153: Book reading state is a projection of learner assertions and Device signals
 
-Status: **Accepted; implemented (#3135, #3146); amended by ADR 0155 (decision 2: one Current reading across all languages, with stand-ins), ADR 0156 (decision 7: reading may order new words) and ADR 0162 (decision 6: its "until Classical EPUBs are served" condition ends)** · Date: 2026-12-01 ·
+Status: **Accepted; implemented (#3135, #3146); amended by ADR 0155 (decision 2: one Current reading across all languages, with stand-ins), ADR 0156 (decision 7: reading may order new words), ADR 0162 (decision 2: tier 1 ranks by when the latest qualifying day last ended) and ADR 0163 (decision 6: its "until Classical EPUBs are served" condition ends)** · Date: 2026-12-01 ·
 Author: Justin + OpenCode
 
 Tracked by [#3110](https://github.com/justin-hayes/mouseion/issues/3110) (spec

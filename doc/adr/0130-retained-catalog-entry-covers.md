@@ -1,6 +1,6 @@
 # ADR 0130: Retain covers for Catalog entries, and compose Title plates
 
-Status: **Accepted; implemented (#2642); amended by ADR 0147 (Catalog-entry covers retired; Title plates stay) and ADR 0162 (a Title plate may be rendered inside a classical Library file)** · Date: 2026-11-24 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2642); amended by ADR 0147 (Catalog-entry covers retired; Title plates stay) and ADR 0163 (a Title plate may be rendered inside a classical Library file)** · Date: 2026-11-24 · Author: Justin + OpenCode
 
 Decided by Justin in a grilling session on 2026-11-24. Amends
 [ADR 0077](0077-catalog-supplied-book-covers.md). Supports
