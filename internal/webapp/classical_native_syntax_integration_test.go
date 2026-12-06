@@ -448,10 +448,11 @@ func TestClassicalBookPreparedBeforeNativeTagsIsOfferedTheNewAnalysis(t *testing
 }
 
 // TestClassicalBookPreparedBeforeTheSpacingCorrectionIsOfferedTheNewAnalysis
-// proves the migration path from a real oga-agdt-syntax/2 run: a Book prepared
-// under that version holds the previous spacing, and once the catalog moves to
-// oga-agdt-syntax/3 it is offered "A newer analysis is available" with the new
-// change note; confirming publishes the corrected unit text in a new run.
+// proves the migration path from an oga-agdt-syntax/2 run: legacySpacingWriter
+// reproduces the text that version wrote, and once the catalog moves to
+// oga-agdt-syntax/3 the Book is offered "A newer analysis is available" with
+// the new change note; confirming publishes the corrected unit text in a new
+// run and a new content revision.
 func TestClassicalBookPreparedBeforeTheSpacingCorrectionIsOfferedTheNewAnalysis(t *testing.T) {
 	t.Parallel()
 	legacy := &legacySpacingWriter{}
