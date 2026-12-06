@@ -3,9 +3,12 @@ package dictionary
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"hash"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
@@ -120,10 +123,12 @@ func (i *Index) IdiomEntries(ctx context.Context, language, word string) ([]idio
 }
 
 // IdiomDigest fingerprints the idiom evidence matching reads: every entry's
-// language, headword, part of speech, source, version and component words. The
-// index's provider version names its dump, not its derivation, so an index
-// rebuilt with a changed reviewed idiom list can keep it; the digest changes
-// whenever an entry does. An index without idiom lookup has the empty digest.
+// language, headword, part of speech, source, version and component words, and
+// the reviewed German function-word list's version, which decides which
+// entries the derivation kept. The index's provider version names its dump, not
+// its derivation, so an index rebuilt with a changed reviewed list can keep it;
+// the digest changes whenever an entry or the function-word list does. An index
+// without idiom lookup has the empty digest.
 //
 // The digest is computed once and remembered: the index is read-only.
 func (i *Index) IdiomDigest(ctx context.Context) (string, error) {
@@ -135,45 +140,85 @@ func (i *Index) IdiomDigest(ctx context.Context) (string, error) {
 }
 
 func (i *Index) computeIdiomDigest(ctx context.Context) (string, error) {
+	digest := sha256.New()
+	if err := i.writeIdiomEntryDigest(ctx, digest); err != nil {
+		return "", err
+	}
+	// Matching finds entries through the word lookup, so it is part of the evidence.
+	if err := i.writeIdiomWordDigest(ctx, digest); err != nil {
+		return "", err
+	}
+	// The reviewed function-word list decides which German entries survived
+	// derivation, so its version identifies the evidence too. An index from
+	// before the list existed has no row and keeps the digest it had.
+	functionWordsVersion, err := i.idiomFunctionWordsVersion(ctx)
+	if err != nil {
+		return "", err
+	}
+	if functionWordsVersion != "" {
+		writeIdiomDigestFields(digest, "german-function-words", functionWordsVersion)
+	}
+	return hex.EncodeToString(digest.Sum(nil)), nil
+}
+
+func (i *Index) writeIdiomEntryDigest(ctx context.Context, digest hash.Hash) error {
 	rows, err := i.db.QueryContext(ctx, `SELECT language, headword, upos, source, version, words_json
 		FROM idiom_entries ORDER BY language, headword, upos, source`)
 	if err != nil {
-		return "", fmt.Errorf("dictionary idiom digest: %w", err)
+		return fmt.Errorf("dictionary idiom digest: %w", err)
 	}
 	defer rows.Close() //nolint:errcheck // Rows.Err below reports actionable failures.
-	hash := sha256.New()
 	for rows.Next() {
 		var fields [6]string
 		if err = rows.Scan(&fields[0], &fields[1], &fields[2], &fields[3], &fields[4], &fields[5]); err != nil {
-			return "", fmt.Errorf("dictionary idiom digest row: %w", err)
+			return fmt.Errorf("dictionary idiom digest row: %w", err)
 		}
-		for _, field := range fields {
-			hash.Write([]byte(field))
-			hash.Write([]byte{0})
-		}
+		writeIdiomDigestFields(digest, fields[:]...)
 	}
 	if err = rows.Err(); err != nil {
-		return "", fmt.Errorf("dictionary idiom digest rows: %w", err)
+		return fmt.Errorf("dictionary idiom digest rows: %w", err)
 	}
-	// Matching finds entries through the word lookup, so it is part of the evidence.
-	words, err := i.db.QueryContext(ctx, `SELECT language, word, headword, upos, source FROM idiom_words
+	return nil
+}
+
+func (i *Index) writeIdiomWordDigest(ctx context.Context, digest hash.Hash) error {
+	rows, err := i.db.QueryContext(ctx, `SELECT language, word, headword, upos, source FROM idiom_words
 		ORDER BY language, word, headword, upos, source`)
 	if err != nil {
-		return "", fmt.Errorf("dictionary idiom word digest: %w", err)
+		return fmt.Errorf("dictionary idiom word digest: %w", err)
 	}
-	defer words.Close() //nolint:errcheck // Rows.Err below reports actionable failures.
-	for words.Next() {
+	defer rows.Close() //nolint:errcheck // Rows.Err below reports actionable failures.
+	for rows.Next() {
 		var fields [5]string
-		if err = words.Scan(&fields[0], &fields[1], &fields[2], &fields[3], &fields[4]); err != nil {
-			return "", fmt.Errorf("dictionary idiom word digest row: %w", err)
+		if err = rows.Scan(&fields[0], &fields[1], &fields[2], &fields[3], &fields[4]); err != nil {
+			return fmt.Errorf("dictionary idiom word digest row: %w", err)
 		}
-		for _, field := range fields {
-			hash.Write([]byte(field))
-			hash.Write([]byte{0})
-		}
+		writeIdiomDigestFields(digest, fields[:]...)
 	}
-	if err = words.Err(); err != nil {
-		return "", fmt.Errorf("dictionary idiom word digest rows: %w", err)
+	if err = rows.Err(); err != nil {
+		return fmt.Errorf("dictionary idiom word digest rows: %w", err)
 	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
+	return nil
+}
+
+func writeIdiomDigestFields(digest hash.Hash, fields ...string) {
+	for _, field := range fields {
+		digest.Write([]byte(field))
+		digest.Write([]byte{0})
+	}
+}
+
+// idiomFunctionWordsVersion reads the reviewed German function-word list
+// version the derivation recorded, or empty for an index built before the list.
+func (i *Index) idiomFunctionWordsVersion(ctx context.Context) (string, error) {
+	var version string
+	err := i.db.QueryRowContext(ctx,
+		`SELECT value FROM metadata WHERE key = 'german_function_words_version'`).Scan(&version)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("dictionary idiom function-word version: %w", err)
+	}
+	return version, nil
 }

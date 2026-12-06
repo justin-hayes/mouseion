@@ -1,7 +1,15 @@
 {
-  "version": "reviewed-idioms/1",
+  "version": "reviewed-idioms/2",
   "languages": {
     "de": [],
+    "el": [],
+    "it": []
+  },
+  "exclude": {
+    "de": [
+      "ich bin Jude",
+      "just for fun"
+    ],
     "el": [],
     "it": []
   }
