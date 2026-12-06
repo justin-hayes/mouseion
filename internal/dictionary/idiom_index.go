@@ -141,23 +141,31 @@ func scanIdiomEntry(rows *sql.Rows, language string, withPlaceholders bool) (idi
 	}, nil
 }
 
-// idiomEntryRows reads the raw entry rows for one word. Two constant queries
-// rather than one assembled column list: the placeholder column exists only in
-// the newer index format, and a literal statement keeps the lookup free of any
-// dynamically built SQL.
+// idiomEntryRows reads the raw entry rows for one word. Two complete constant
+// queries rather than one assembled column list: the placeholder column exists
+// only in the newer index format, and each statement is a single literal, so
+// the lookup builds no SQL dynamically.
 func (i *Index) idiomEntryRows(ctx context.Context, language, word string) (*sql.Rows, error) {
-	const join = `FROM idiom_words AS w
+	if i.idiomPlaceholders {
+		return i.db.QueryContext(ctx, `SELECT e.headword, e.upos, e.words_json, e.senses_json, e.source, e.version, e.placeholder_positions_json
+		FROM idiom_words AS w
 		JOIN idiom_entries AS e
 		  ON e.language = w.language
 		 AND e.headword = w.headword
 		 AND e.upos = w.upos
 		 AND e.source = w.source
 		WHERE w.language = ? AND w.word = ?
-		ORDER BY e.headword, e.upos, e.source`
-	if i.idiomPlaceholders {
-		return i.db.QueryContext(ctx, `SELECT e.headword, e.upos, e.words_json, e.senses_json, e.source, e.version, e.placeholder_positions_json `+join, language, word)
+		ORDER BY e.headword, e.upos, e.source`, language, word)
 	}
-	return i.db.QueryContext(ctx, `SELECT e.headword, e.upos, e.words_json, e.senses_json, e.source, e.version `+join, language, word)
+	return i.db.QueryContext(ctx, `SELECT e.headword, e.upos, e.words_json, e.senses_json, e.source, e.version
+		FROM idiom_words AS w
+		JOIN idiom_entries AS e
+		  ON e.language = w.language
+		 AND e.headword = w.headword
+		 AND e.upos = w.upos
+		 AND e.source = w.source
+		WHERE w.language = ? AND w.word = ?
+		ORDER BY e.headword, e.upos, e.source`, language, word)
 }
 
 // decodeIdiomPlaceholders reads the stored placeholder positions. An empty
