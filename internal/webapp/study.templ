@@ -298,6 +298,12 @@ templ studyCardSourceTarget(text string) {
 	<mark class="study-card__target">{ text }</mark>
 }
 
+// studyCardIdiomSourceTarget marks an Idiom card's matched word with the card's
+// own highlight and the emphasis the Idiom layout has always carried.
+templ studyCardIdiomSourceTarget(text string) {
+	<mark class="study-card__target"><strong>{ text }</strong></mark>
+}
+
 // cardFaceView is the card itself: the sentence with the target word marked
 // and, once revealed, the answer. Graded, reported and Fluency cards share it;
 // its children are the card's kind and notes above the sentence, and prefix
@@ -308,13 +314,7 @@ templ cardFaceView(language, prefix string, face cardFace) {
 			{ children... }
 			<p class="study-card__sentence" lang={ language }>
 				if face.Idiom {
-					for _, segment := range face.Segments {
-						if segment.Marked {
-							<mark class="study-card__target"><strong>{ segment.Text }</strong></mark>
-						} else {
-							{ segment.Text }
-						}
-					}
+					@sourceTextLinesView(sourceTextLines(idiomSourceSegments(face.Segments)...), "study-card__source-line", studyCardIdiomSourceTarget)
 				} else {
 					// Before, Target and After are adjacent, so no space is added
 					// around the marked word on a single line.
