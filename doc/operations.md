@@ -74,6 +74,7 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `MOUSEION_DB_PASSWORD` | Compose only, required: the PostgreSQL password shared by `db` and `web`. Compose refuses to start when it is unset or empty. |
 | `MOUSEION_HTTP_ADDR` | Web listen address; defaults to `:8080`. |
 | `MOUSEION_COOKIE_SECURE` | `true` only when serving HTTPS (for example through a TLS reverse proxy); defaults to `false`. |
+| `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. Any other value stops startup. |
 | `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical source download or a Calibre push streams its EPUB file before ingest; must already exist. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
 | `MOUSEION_LIBRARY_FILE_DIR` | Directory where Library files, the EPUBs Calibre pushes, are kept (required). It must exist and be writable, or the server refuses to start. Compose sets it to the `library-files` named volume; back that volume up (see below). |
 | `MOUSEION_NLP_ADDR` | Address of the NLP gRPC service; defaults to `localhost:50051`. |

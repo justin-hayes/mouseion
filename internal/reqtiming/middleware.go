@@ -1,0 +1,95 @@
+package reqtiming
+
+import (
+	"log"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// keptParams are the only query-string parameters logged: they change what
+// Study does.
+var keptParams = []string{"answer", "run"}
+
+// Middleware times every request outside /static/ and logs it through logf
+// (log.Printf when nil). Off returns next unchanged.
+func Middleware(mode Mode, logf func(format string, args ...any), next http.Handler) http.Handler {
+	if mode == Off {
+		return next
+	}
+	if logf == nil {
+		logf = log.Printf
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/static/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		ctx, rec := NewContext(r.Context())
+		sw := &statusWriter{ResponseWriter: w}
+		began := time.Now()
+		defer func() {
+			logf("mouseion: request %s %s status=%d total=%s %s", r.Method, loggedPath(r.URL), sw.status(), FormatDuration(time.Since(began)), rec.Summary())
+			if mode != Queries {
+				return
+			}
+			for i, q := range rec.Queries() {
+				logf("mouseion:   query %d %s %s rows=%d", i+1, q.Name, FormatDuration(q.Duration), q.Rows)
+			}
+		}()
+		next.ServeHTTP(sw, r.WithContext(ctx))
+	})
+}
+
+func loggedPath(u *url.URL) string {
+	p := u.EscapedPath()
+	kept := url.Values{}
+	query := u.Query()
+	for _, k := range keptParams {
+		if v, ok := query[k]; ok {
+			kept[k] = v
+		}
+	}
+	if len(kept) > 0 {
+		p += "?" + kept.Encode()
+	}
+	return p
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	code int
+}
+
+func (w *statusWriter) status() int {
+	if w.code == 0 {
+		return http.StatusOK
+	}
+	return w.code
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.code == 0 {
+		w.code = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.code == 0 {
+		w.code = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+// Flush keeps streaming responses working.
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer (Hijack,
+// deadlines).
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

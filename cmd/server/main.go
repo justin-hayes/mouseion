@@ -33,6 +33,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
+	"github.com/justin-hayes/mouseion/internal/reqtiming"
 	"github.com/justin-hayes/mouseion/internal/sourcecheck"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/webapp"
@@ -89,6 +90,9 @@ type serverConfig struct {
 	// libraryFileDir keeps the Library files Calibre pushes (ADR 0144). It is
 	// required and must be writable.
 	libraryFileDir string
+	// requestTiming selects the opt-in per-request timing log
+	// (MOUSEION_REQUEST_TIMING); Off installs nothing.
+	requestTiming reqtiming.Mode
 }
 
 // serverDependencies holds the clients and providers built after the store
@@ -117,7 +121,7 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	store, err := migrateAndOpenStore(signalCtx, cfg.databaseURL)
+	store, err := migrateAndOpenStore(signalCtx, cfg.databaseURL, cfg.requestTiming)
 	if err != nil {
 		return err
 	}
@@ -191,7 +195,7 @@ func run() (err error) {
 		return err
 	}
 	log.Print("mouseion web server listening")
-	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, mux), listener)
+	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, reqtiming.Middleware(cfg.requestTiming, nil, mux)), listener)
 }
 
 // startupResult turns a startup step cancelled by a shutdown signal into a
@@ -283,7 +287,12 @@ func loadServerConfig() (serverConfig, error) {
 	if err != nil {
 		return serverConfig{}, err
 	}
+	requestTiming, err := reqtiming.ParseMode(os.Getenv(reqtiming.EnvVar))
+	if err != nil {
+		return serverConfig{}, err
+	}
 	return serverConfig{
+		requestTiming:      requestTiming,
 		databaseURL:        databaseURL,
 		addr:               addr,
 		secureCookies:      strings.EqualFold(os.Getenv("MOUSEION_COOKIE_SECURE"), "true"),
@@ -328,11 +337,15 @@ func acquisitionTempDirFromEnv() (string, error) {
 
 // migrateAndOpenStore migrates before opening, so the shared store only ever
 // talks to the current schema.
-func migrateAndOpenStore(ctx context.Context, databaseURL string) (*persistence.PostgresStore, error) {
+func migrateAndOpenStore(ctx context.Context, databaseURL string, timing reqtiming.Mode) (*persistence.PostgresStore, error) {
 	if err := persistence.Migrate(databaseURL); err != nil {
 		return nil, err
 	}
-	store, err := persistence.Open(ctx, databaseURL)
+	var opts []persistence.OpenOption
+	if timing != reqtiming.Off {
+		opts = append(opts, persistence.WithRequestTiming())
+	}
+	store, err := persistence.Open(ctx, databaseURL, opts...)
 	if err != nil {
 		return nil, err
 	}

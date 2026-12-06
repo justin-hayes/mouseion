@@ -13,6 +13,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
+	"github.com/justin-hayes/mouseion/internal/reqtiming"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
@@ -89,6 +90,25 @@ func TestLoadServerConfigReadsAcquisitionTempDir(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, dir, cfg.acquisitionTempDir)
 	assert.True(t, cfg.secureCookies)
+}
+
+func TestLoadServerConfigReadsRequestTiming(t *testing.T) {
+	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+	useLibraryFileDir(t)
+
+	t.Setenv("MOUSEION_REQUEST_TIMING", "")
+	cfg, err := loadServerConfig()
+	require.NoError(t, err)
+	assert.Equal(t, reqtiming.Off, cfg.requestTiming)
+
+	t.Setenv("MOUSEION_REQUEST_TIMING", "queries")
+	cfg, err = loadServerConfig()
+	require.NoError(t, err)
+	assert.Equal(t, reqtiming.Queries, cfg.requestTiming)
+
+	t.Setenv("MOUSEION_REQUEST_TIMING", "loud")
+	_, err = loadServerConfig()
+	require.ErrorContains(t, err, "MOUSEION_REQUEST_TIMING")
 }
 
 func TestLoadServerConfigDefaultsAcquisitionTempDirToSystemTemp(t *testing.T) {
