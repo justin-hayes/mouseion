@@ -3,6 +3,7 @@ package dictionary
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/enrichment"
@@ -135,6 +136,35 @@ func TestIndexIdiomEntriesKeepsAnOlderIndexWithoutPlaceholderPositions(t *testin
 	require.Len(t, entries, 1)
 	require.Empty(t, entries[0].Placeholders)
 	require.Equal(t, []string{"vor", "allem"}, entries[0].MatchingWords())
+}
+
+// An LSJ index numbers its formats on a separate, higher scale: format 8 is the
+// LSJ index from before the placeholder column (#3380). Its number must not
+// pass for the non-LSJ format that added the column, or startup fails reading
+// a column the index lacks.
+func TestIndexIdiomReadsAnOlderLSJIndexWithoutPlaceholderPositions(t *testing.T) {
+	schema := strings.Replace(dictionaryIdiomFixtureSchema,
+		`INSERT INTO metadata VALUES ('index_format', '5')`,
+		`INSERT INTO metadata VALUES ('index_format', '8')`, 1)
+	require.NotEqual(t, dictionaryIdiomFixtureSchema, schema)
+	index := openIdiomTestIndex(t, schema,
+		`INSERT INTO idiom_entries VALUES ('de', 'vor allem', 'ADV', '["vor","allem"]', '[]', 'wiktionary', 'fixture-v1')`,
+		`INSERT INTO idiom_words VALUES ('de', 'vor', 'vor allem', 'ADV', 'wiktionary')`,
+	)
+
+	t.Run("entries", func(t *testing.T) {
+		entries, err := index.IdiomEntries(t.Context(), "de", "vor")
+
+		require.NoError(t, err)
+		require.Len(t, entries, 1)
+		require.Empty(t, entries[0].Placeholders)
+	})
+	t.Run("digest", func(t *testing.T) {
+		digest, err := index.IdiomDigest(t.Context())
+
+		require.NoError(t, err)
+		require.NotEmpty(t, digest)
+	})
 }
 
 func TestIndexIdiomEntriesRejectsMalformedJSON(t *testing.T) {
