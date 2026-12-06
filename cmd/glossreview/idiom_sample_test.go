@@ -172,7 +172,7 @@ func TestWriteIdiomSampleReportsTheCountsAndEveryNotConfirmedReason(t *testing.T
 		"literal outcome":      "- Outcome: `literal_use`",
 		"literal reason":       "- Reason: `the sentence uses the words literally`",
 		"awaiting outcome":     "- Outcome: `awaiting_read`",
-		"awaiting reason":      "- Reason: `every usable sentence lies in the unread part of a Started Book`",
+		"awaiting reason":      "- Reason: `every usable sentence lies outside the Book's Read text`",
 		"blank verdict":        "- [ ] Meaning in context (correct, near-miss or misleading) — verdict: __________",
 	} {
 		t.Run(name, func(t *testing.T) {

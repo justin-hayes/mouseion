@@ -252,6 +252,24 @@ func StudyWaitingOnReading(material []StudyMaterial, readingEvidence string) map
 	return waiting
 }
 
+// StudyWaitingWords counts the words whose material waits on exactly this
+// reading evidence and that Study would still prepare: not in study, not
+// discarded and not held by an open report. An Idiom is not a word and does not
+// count (spec #3349). The evidence page shows the count.
+func StudyWaitingWords(material []StudyMaterial, readingEvidence string, progress []StudyProgress, unoffered []StudyItem) int {
+	blocked := studyIdentitySet(progress, unoffered)
+	count := 0
+	for _, item := range material {
+		if item.IsIdiom() || blocked[item.StudyItem] {
+			continue
+		}
+		if item.WaitingOnReading(readingEvidence) {
+			count++
+		}
+	}
+	return count
+}
+
 // StudyMaterial is one word's Study material: the introducing study context
 // (its Representative sentence and source occurrence), the contextual Gloss,
 // the sentence translation and any English target alignment. The evidence
@@ -331,8 +349,8 @@ func (m StudyMaterial) RetriesAgainstDictionary(currentPin string) bool {
 }
 
 // WaitingOnReading reports whether a pending item was tried against exactly
-// this reading evidence: its only passing sentences lay in a Started Book's
-// unread part, and nothing that could supply another has changed since. A later
+// this reading evidence: its only passing sentences lay outside Read text, and
+// nothing that could supply another has changed since. A later
 // plan then asks for the same sentences again, so the item is skipped until the
 // evidence changes (spec #3261, issue #3314). An item with no recorded attempt
 // is never skipped.

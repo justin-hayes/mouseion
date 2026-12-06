@@ -122,6 +122,33 @@ func TestStudyEvidencePageRendersTheAgainRateTable(t *testing.T) {
 	})
 }
 
+func TestStudyEvidencePageShowsWordsWaitingForAReadSentence(t *testing.T) {
+	t.Parallel()
+	t.Run("the count is named in the page's words", func(t *testing.T) {
+		t.Parallel()
+		view := populatedStudyEvidenceView()
+		view.WaitingWords = 2
+		page := renderStudyEvidence(t, view)
+		require.Contains(t, page, `data-study-evidence-waiting`)
+		require.Contains(t, page, "2 new words are waiting for a sentence you've read.")
+	})
+	t.Run("one waiting word reads in the singular", func(t *testing.T) {
+		t.Parallel()
+		view := populatedStudyEvidenceView()
+		view.WaitingWords = 1
+		require.Contains(t, renderStudyEvidence(t, view), "1 new word is waiting for a sentence you've read.")
+	})
+	t.Run("no waiting words hides the line", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, renderStudyEvidence(t, populatedStudyEvidenceView()), `data-study-evidence-waiting`)
+	})
+	t.Run("the line renders without any Device events or reviews", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyEvidence(t, studyEvidenceView{Language: "de", WaitingWords: 3})
+		require.Contains(t, page, "3 new words are waiting for a sentence you've read.")
+	})
+}
+
 func TestStudyEvidenceRateIsADashWithoutReviews(t *testing.T) {
 	t.Parallel()
 	page := renderStudyEvidence(t, studyEvidenceView{

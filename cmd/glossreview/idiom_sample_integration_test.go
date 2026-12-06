@@ -35,8 +35,9 @@ type idiomSampleFixture struct {
 	indexVersion string
 }
 
-// newIdiomSampleFixture publishes one analyzed Italian Book whose sentences
-// contain three dictionary Idioms, without building its candidate counts yet.
+// newIdiomSampleFixture publishes one analyzed, read Italian Book whose
+// sentences contain three dictionary Idioms, without building its candidate
+// counts yet.
 func newIdiomSampleFixture(t *testing.T) *idiomSampleFixture {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -92,6 +93,11 @@ func newIdiomSampleFixture(t *testing.T) *idiomSampleFixture {
 	for _, headword := range []string{"in gamba", "di fronte", "in giro"} {
 		ordinal, offset = testutil.SeedCorpusSentence(t, ctx, pool, owner.ID, corpus.ID, "it", runID, unitID, ordinal, offset, idiomSampleSentence(strings.Fields(headword)[1]))
 	}
+	// Study quotes only Read text (spec #3349), so the learner has read every
+	// sentence of the Book.
+	device, err := store.CreateDevice(ctx, owner.ID, "Idiom sample", "idiom-sample-device", "keyhash")
+	require.NoError(t, err)
+	testutil.SeedBookReadSpan(t, ctx, pool, owner.ID, device.ID, book.ID, runID, corpus.ID, unitID, 0, offset, time.Now())
 	digest, err := index.IdiomDigest(ctx)
 	require.NoError(t, err)
 	return &idiomSampleFixture{

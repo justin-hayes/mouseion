@@ -208,6 +208,14 @@ func (s *studyHarness) republishIn(language, bookID string, relemma string, sent
 	require.NoError(s.t, err)
 	require.NoError(s.t, persistence.BuildVocabularyBrowseCountsTx(s.ctx, tx, s.owner.ID, bookID, sourceID, newRun, newCorpus, language))
 	require.NoError(s.t, tx.Commit(s.ctx))
+	// The new analysis has no placements from the Book's Read spans yet; place
+	// them over the copied sentences as the placement job would, so Read text
+	// follows the analysis.
+	var unitID string
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `
+SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 LIMIT 1`,
+		s.owner.ID, newRun, newCorpus).Scan(&unitID))
+	s.seedWholeBookReadText(s.t, bookID, newRun, newCorpus, unitID)
 	return newRun
 }
 

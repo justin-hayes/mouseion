@@ -213,7 +213,7 @@ func idiomSampleReason(result idiomSampleResult) string {
 	}
 	switch result.Outcome {
 	case study.IdiomAwaitingRead:
-		return "every usable sentence lies in the unread part of a Started Book"
+		return "every usable sentence lies outside the Book's Read text"
 	case study.IdiomNoUsableSentence:
 		return "no sentence passes the matching and sentence-quality gates"
 	case study.IdiomNoDictionaryEntry:

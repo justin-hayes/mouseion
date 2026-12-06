@@ -29,11 +29,11 @@ const (
 // idiomChoicesOf returns the Idiom's usable sentences, best first, from any
 // store of Idiom sentences. A choice that skip accepts is left out before it
 // counts towards the bound, so Fluency can set aside the sentences it has no use
-// for. A non-empty bookID considers only that Book's sentences. Sentences in a
-// Started Book's unread part are left out; unreadOnly counts the ones that
-// otherwise passed, so new material can wait instead of recording an omission
-// (spec #3261).
-func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string, reader *idiomReader, entry idiom.Entry, retired []domain.StudyOccurrenceRef, unread unreadParts, bookID string, skip func(idiomChoice) bool) ([]idiomChoice, int, error) {
+// for. A non-empty bookID considers only that Book's sentences. Sentences
+// outside Read text are left out; outsideRead counts the ones that otherwise
+// passed, so new material can wait instead of recording an omission (spec
+// #3261, #3349).
+func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string, reader *idiomReader, entry idiom.Entry, retired []domain.StudyOccurrenceRef, read *readText, bookID string, skip func(idiomChoice) bool) ([]idiomChoice, int, error) {
 	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.Words)
 	if err != nil {
 		return nil, 0, err
@@ -42,17 +42,17 @@ func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string,
 		refs = slices.DeleteFunc(refs, func(ref persistence.StudyIdiomSentenceRef) bool { return ref.BookID != bookID })
 	}
 	var choices []idiomChoice
-	unreadOnly := 0
+	outsideRead := 0
 	for start := 0; start < len(refs) && len(choices) < maxIdiomChoices; start += idiomBatch {
 		batch, err := store.LoadStudyIdiomSentences(ctx, owner, refs[start:min(start+idiomBatch, len(refs))])
 		if err != nil {
 			return nil, 0, err
 		}
-		usable, skippedUnread, err := reader.usableSentences(ctx, entry, batch, retired, unread)
+		usable, skippedOutsideRead, err := reader.usableSentences(ctx, entry, batch, retired, read)
 		if err != nil {
 			return nil, 0, err
 		}
-		unreadOnly += skippedUnread
+		outsideRead += skippedOutsideRead
 		for _, choice := range usable {
 			if skip == nil || !skip(choice) {
 				choices = append(choices, choice)
@@ -60,7 +60,7 @@ func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string,
 		}
 	}
 	sort.SliceStable(choices, func(i, j int) bool { return betterIdiomChoice(choices[i], choices[j]) })
-	return choices, unreadOnly, nil
+	return choices, outsideRead, nil
 }
 
 // workIdiom prepares one Idiom's Study material (ADR 0137 "Idiom Study
@@ -92,10 +92,10 @@ func (w *MaterialWorker) workIdiom(ctx context.Context, owner string, material d
 		// index's version and tried again when that changes.
 		return w.unpreparableNoDictionaryEntry(ctx, owner, material.ID, material.StudyItem, w.Idioms.IndexVersion)
 	case IdiomAwaitingRead:
-		// Every usable sentence is in the unread part of a Started Book: the
-		// Idiom waits for the Reading position to move, and is not recorded
-		// unpreparable (spec #3261). The reading evidence the search used is
-		// recorded, so later plans skip it until it changes (#3314).
+		// Every usable sentence is outside Read text: the Idiom waits for the
+		// reading evidence to change, and is not recorded unpreparable (spec
+		// #3261, #3349). The evidence the search used is recorded, so later
+		// plans skip it until it changes (#3314).
 		return w.recordReadingEvidence(ctx, owner, material, confirmation.reading)
 	case IdiomNoUsableSentence:
 		return w.unpreparable(ctx, owner, material.ID, material.StudyItem, confirmation.Reason)
@@ -342,11 +342,12 @@ func (r *idiomReader) entry(ctx context.Context, headword string) (idiom.Entry, 
 
 // usableSentences returns the sentences where the matcher finds the headword on
 // the effective lemmas, that are not retired, that pass the sentence-quality
-// gate and that lie outside every Started Book's unread part, in the order
-// given. skippedUnread counts the sentences that only the unread part excluded.
-func (r *idiomReader) usableSentences(ctx context.Context, entry idiom.Entry, sentences []persistence.StudyIdiomSentence, retired []domain.StudyOccurrenceRef, unread unreadParts) ([]idiomChoice, int, error) {
+// gate and that lie in Read text, in the order given. skippedOutsideRead counts
+// the sentences that only Read text excluded. A nil read applies no Read text
+// restriction, for Fluency only: it was never a Today card.
+func (r *idiomReader) usableSentences(ctx context.Context, entry idiom.Entry, sentences []persistence.StudyIdiomSentence, retired []domain.StudyOccurrenceRef, read *readText) ([]idiomChoice, int, error) {
 	var usable []idiomChoice
-	skippedUnread := 0
+	skippedOutsideRead := 0
 	for _, sentence := range sentences {
 		ref := domain.StudyOccurrenceRef{BookID: sentence.BookID, AnalysisRunID: sentence.AnalysisRunID, CorpusID: sentence.CorpusID, SentenceOrdinal: sentence.SentenceOrdinal}
 		if domain.RetiredStudyOccurrence(retired, ref) {
@@ -359,13 +360,13 @@ func (r *idiomReader) usableSentences(ctx context.Context, entry idiom.Entry, se
 		if !ok {
 			continue
 		}
-		if unread.unreadAt(choice.sentenceRef.BookID, choice.offset) {
-			skippedUnread++
+		if read != nil && !read.inReadText(choice.sentenceRef.BookID, choice.offset) {
+			skippedOutsideRead++
 			continue
 		}
 		usable = append(usable, choice)
 	}
-	return usable, skippedUnread, nil
+	return usable, skippedOutsideRead, nil
 }
 
 // choose reads the sentence's Idiom candidates on its effective tokens and

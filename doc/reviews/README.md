@@ -241,8 +241,8 @@ language's switch treated as on. It stops at 30 confirmed. An item counts as
 confirmed only when Study accepts the Gloss: it cites a dictionary sense and
 carries the sentence translation. Items returned as `literal_use`, `ambiguous`,
 unresolved, an invalid response or a provider error, and items whose usable
-sentences lie only in the unread part of a Started Book, are listed under "Not
-confirmed" with their reason. Every read runs in one read-only transaction that
+sentences lie only outside the Book's Read text, are listed under "Not
+confirmed" with their reason; a Book with no Read text confirms nothing. Every read runs in one read-only transaction that
 is always rolled back. Nothing is written and no assessment is recorded.
 
 The report quotes each sampled item's representative sentence; commit it under

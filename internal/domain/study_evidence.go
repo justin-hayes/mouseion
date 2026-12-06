@@ -201,6 +201,10 @@ type StudyEvidenceFacts struct {
 	Events    []StudyEvidenceEvent
 	Histories map[StudyItem]StudyEvidenceHistory
 	Forms     StudyEvidenceForms
+	// WaitingWords is how many new words wait on the current reading evidence:
+	// every passing sentence lies outside Read text, and the word is not in
+	// study, discarded or held (spec #3349).
+	WaitingWords int
 }
 
 // HasData reports whether any Device reading signal exists. A page with Study

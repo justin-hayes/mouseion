@@ -41,8 +41,8 @@ const (
 	// IdiomNoUsableSentence is an Idiom with no sentence that passes the
 	// matching, quality and reading gates.
 	IdiomNoUsableSentence IdiomConfirmationOutcome = "no_usable_sentence"
-	// IdiomAwaitingRead is an Idiom whose only usable sentences lie in the
-	// unread part of a Started Book.
+	// IdiomAwaitingRead is an Idiom whose only usable sentences lie outside
+	// Read text (spec #3349).
 	IdiomAwaitingRead IdiomConfirmationOutcome = "awaiting_read"
 )
 
@@ -52,7 +52,7 @@ type IdiomConfirmationStore interface {
 	ListStudyIdiomSentenceRefs(ctx context.Context, owner, language, headword string, words []string) ([]persistence.StudyIdiomSentenceRef, error)
 	LoadStudyIdiomSentences(ctx context.Context, owner string, refs []persistence.StudyIdiomSentenceRef) ([]persistence.StudyIdiomSentence, error)
 	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
-	StudyUnreadParts(ctx context.Context, owner, language string) ([]domain.StudyUnreadPart, error)
+	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
 	StudyCurrentAnalyses(ctx context.Context, owner, language string) ([]domain.StudyAnalysisRef, error)
 }
 
@@ -144,12 +144,12 @@ func (c *IdiomConfirmer) Confirm(ctx context.Context, owner, language, headword,
 	if err != nil {
 		return IdiomConfirmation{}, err
 	}
-	choices, unreadOnly, err := idiomChoicesOf(ctx, c.Store, owner, reader, entry, retired, reading.unread, bookID, nil)
+	choices, outsideRead, err := idiomChoicesOf(ctx, c.Store, owner, reader, entry, retired, &reading.readText, bookID, nil)
 	if err != nil {
 		return IdiomConfirmation{}, err
 	}
 	if len(choices) == 0 {
-		if unreadOnly > 0 {
+		if outsideRead > 0 {
 			return IdiomConfirmation{Headword: headword, Outcome: IdiomAwaitingRead, reading: reading}, nil
 		}
 		return IdiomConfirmation{Headword: headword, Outcome: IdiomNoUsableSentence, Reason: domain.StudyOmissionSentenceQuality}, nil

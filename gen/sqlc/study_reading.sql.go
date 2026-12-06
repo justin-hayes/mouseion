@@ -143,8 +143,8 @@ type ListStudyReadingStartsRow struct {
 // a unit-precision one at the unit's start, and a Book with no placed anchor at
 // all starts at its beginning. A newer report whose anchor is not placed yet is
 // skipped, so it cannot make the whole Book look unread. Only a Book with a
-// current completed analysis and ready Browse counts contributes. The unread
-// part starts at the same offset (there is no horizon on it).
+// current completed analysis and ready Browse counts contributes. This start
+// orders upcoming text only; Read text comes from Read spans, with no horizon.
 func (q *Queries) ListStudyReadingStarts(ctx context.Context, arg ListStudyReadingStartsParams) ([]ListStudyReadingStartsRow, error) {
 	rows, err := q.db.Query(ctx, listStudyReadingStarts, arg.Language, arg.Owner, arg.Books)
 	if err != nil {
