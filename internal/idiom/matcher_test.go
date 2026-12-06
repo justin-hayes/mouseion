@@ -8,8 +8,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func testToken(ordinal int, surface, lemma string) Token {
-	return Token{Ordinal: ordinal, Surface: surface, CanonicalLemma: lemma}
+// tokenSyntax is the analyzed syntax a matching-rule table sets on a test
+// token.
+type tokenSyntax struct {
+	upos       string
+	dependency string
+	head       uint32
+}
+
+func testToken(ordinal int, surface, lemma string, syntax ...tokenSyntax) Token {
+	token := Token{Ordinal: ordinal, Surface: surface, CanonicalLemma: lemma}
+	if len(syntax) > 0 {
+		token.UPOS = syntax[0].upos
+		token.Dependency = syntax[0].dependency
+		token.Head = syntax[0].head
+	}
+	return token
 }
 
 func testEntry(headword string, words ...string) Entry {
@@ -170,6 +184,24 @@ func TestMatchUnanchoredRecordsProvenanceForInGamba(t *testing.T) {
 	assert.Equal(t, DefaultGapBound, got[0].Provenance.GapBound)
 	assert.Equal(t, "wiktionary", got[0].Provenance.Source)
 	assert.Equal(t, "fixture-v1", got[0].Provenance.Version)
+}
+
+func TestMatchUnanchoredKeepsTheReviewedRulesForEveryLanguage(t *testing.T) {
+	tokens := []Token{
+		testToken(0, "in", "in", tokenSyntax{upos: "ADP", dependency: "case", head: 1}),
+		testToken(1, "gamba", "gamba", tokenSyntax{upos: "NOUN", dependency: "root", head: 1}),
+	}
+	entry := testEntry("in gamba", "in", "gamba")
+
+	for _, language := range []string{"it", "de", "el", "fr"} {
+		t.Run(language, func(t *testing.T) {
+			got := MatchUnanchored(ParametersForLanguage(language), tokens, []Entry{entry})
+
+			require.Len(t, got, 1)
+			assert.Equal(t, MatcherVersion, got[0].Provenance.MatcherVersion)
+			assert.Equal(t, DefaultGapBound, got[0].Provenance.GapBound)
+		})
+	}
 }
 
 func TestMatchUnanchoredIgnoresEntriesOutsideTheTwoToFourWordBound(t *testing.T) {

@@ -374,7 +374,7 @@ func (r *idiomReader) usableSentences(ctx context.Context, entry idiom.Entry, se
 // the choice to a candidate that holds that token ordinal, as a refresh re-finds
 // its own occurrence and not another use of the Idiom in the sentence.
 func (r *idiomReader) choose(ctx context.Context, entry idiom.Entry, sentence persistence.StudyIdiomSentence, ref domain.StudyOccurrenceRef, anchor int64) (idiomChoice, bool, error) {
-	candidates, err := idiom.CandidatesInSentence(ctx, r.index, r.avoidance.Parameters, r.language, sentence.Effective)
+	candidates, err := idiom.CandidatesInSentence(ctx, r.index, r.language, sentence.Effective)
 	if err != nil {
 		return idiomChoice{}, false, fmt.Errorf("study: idiom candidates: %w", err)
 	}

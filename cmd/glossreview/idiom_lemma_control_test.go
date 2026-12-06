@@ -45,9 +45,8 @@ func (f lemmaControlIndex) IdiomEntries(_ context.Context, language, word string
 // switch is on and the index is the one under test.
 func switchOnAvoidance(index idiom.Index) *study.IdiomAvoidance {
 	return &study.IdiomAvoidance{
-		Index:      index,
-		Enabled:    func(string) bool { return true },
-		Parameters: idiom.DefaultParameters(),
+		Index:   index,
+		Enabled: func(string) bool { return true },
 	}
 }
 
