@@ -122,6 +122,26 @@ func TestCutUnitExposesEachPrintedTokensCitation(t *testing.T) {
 		"the ellipsis token is not printed, so it has no ordinal")
 }
 
+// TestCutUnitExposesSpeakerLabels proves the generator can style dialogue
+// speaker labels without duplicating the rule: the cut marks exactly the
+// sentences the existing detection recognises, in order.
+func TestCutUnitExposesSpeakerLabels(t *testing.T) {
+	t.Parallel()
+	data, definition := ogaFixture(t)
+	labeled := append(sourceSentenceBytes("ΣΩ", "σω", false), data...)
+	parsed, err := ParseOgaSource(labeled)
+	require.NoError(t, err)
+	unit, err := parsed.CutUnit(definition)
+	require.NoError(t, err)
+
+	require.Len(t, unit.SpeakerLabels, len(unit.Result.Sentences))
+	require.NotEmpty(t, unit.SpeakerLabels)
+	assert.True(t, unit.SpeakerLabels[0], "the uppercase abbreviation is a speaker label")
+	for index, label := range unit.SpeakerLabels[1:] {
+		assert.False(t, label, "sentence %d is running text", index+1)
+	}
+}
+
 // TestCutUnitExposesEachLatinTokensCitation proves the OLA dialect fills the
 // same per-token accessor, including a sentence whose tokens cite two sections.
 func TestCutUnitExposesEachLatinTokensCitation(t *testing.T) {
