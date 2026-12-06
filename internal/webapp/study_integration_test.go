@@ -520,15 +520,16 @@ func TestStudyIsNotAvailableForALanguageWithItsSwitchOff(t *testing.T) {
 
 // prepared seeds a Book with two words, opens the page so their material is
 // enqueued and waits until both are ready.
-func (s *studyHarness) prepared() {
+func (s *studyHarness) prepared() domain.Book {
 	s.t.Helper()
-	s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
+	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
 	require.NoError(s.t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(s.t, "study River client", s.client.Stop)
 	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) {
 		return s.settled()
 	})
+	return book
 }
 
 func (s *studyHarness) post(path string, form url.Values) *httptest.ResponseRecorder {

@@ -2,7 +2,7 @@ package webapp
 
 import "github.com/justin-hayes/mouseion/internal/domain"
 
-templ StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavailable bool, rows []studyOverviewRow, notice string, priorityNotice string, pausedOpen bool) {
+templ StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavailable bool, hero *studyOverviewHeroView, rows []studyOverviewRow, notice string, priorityNotice string, pausedOpen bool) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
 		@PageHeader("Study", "Your languages and what's due in each today.", nil) {
 			if startAll {
@@ -23,6 +23,9 @@ templ StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavail
 		}
 		if startAllUnavailable {
 			<p id="study-run-unavailable" class="study-status" role="status">Start all is unavailable because today's review counts could not be read. Reload to try again.</p>
+		}
+		if hero != nil {
+			@studyOverviewHeroCard(hero)
 		}
 		if len(rows) == 0 {
 			<div id="study-overview-empty">
@@ -65,6 +68,35 @@ templ StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavail
 			</p>
 		}
 	}
+}
+
+// studyOverviewHeroCard is the one focus card on compact widths: the next
+// language in the Study run, its reviews due or the New-word batches left, the
+// action that enters that language's Today in the run, and its Current reading
+// when the learner has one there. study.css shows it only below 48rem and hides
+// Start all there, since the card's action is the run's entry point.
+templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
+	<section id="study-hero" class="study-hero" data-language={ hero.Language } aria-labelledby="study-hero-language">
+		<div class="study-hero__head">
+			<h2 id="study-hero-language" class="study-hero__language">{ hero.Label }</h2>
+			if hero.Due == 0 {
+				<span class="study-hero__done">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+					Reviews done
+				</span>
+			}
+		</div>
+		if figure := studyOverviewHeroFigure(hero); figure != "" {
+			<p class="study-hero__figure">
+				<span class="study-hero__count">{ studyOverviewHeroCount(hero) }</span>
+				<span class="study-hero__figure-label">{ figure }</span>
+			</p>
+		}
+		<a class="button study-hero__action" href={ templ.SafeURL(studyRun{On: true}.todayPath(hero.Language)) }>{ studyOverviewHeroAction(hero) }</a>
+		if hero.Reading != "" {
+			<p class="study-hero__reading">Reading: <span class="study-hero__book">{ hero.Reading }</span></p>
+		}
+	</section>
 }
 
 // studyOverviewItem is one language's card: its identity and figures, the

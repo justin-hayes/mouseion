@@ -15,7 +15,13 @@ test.describe('Study run', () => {
   test('Start all walks German then Italian and ends on All done for today', async ({ page }) => {
     await prepare(page);
     await page.goto('/study');
-    await page.getByRole('button', { name: 'Start all' }).click();
+    // Below 48rem the focus card's action is the run's entry point; Start all
+    // is hidden there.
+    if (test.info().project.name.startsWith('compact')) {
+      await page.getByRole('link', { name: 'Learn new words' }).click();
+    } else {
+      await page.getByRole('button', { name: 'Start all' }).click();
+    }
 
     await expect(page).toHaveURL(url => url.pathname === '/de/study' && url.searchParams.get('run') === '1');
     await expect(page.locator('#study-run')).toHaveText('Start all: German, then Italian');
