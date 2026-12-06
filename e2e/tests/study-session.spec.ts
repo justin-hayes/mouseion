@@ -46,9 +46,41 @@ test('the Study session grades a batch with keyboard shortcuts and ends with its
   await expectReadable(page);
   await expectNoOverflow(page);
 
-  // Space is Show answer.
+  // Before Show answer the answer side and the grades are rendered but hidden.
+  await expect(page.locator('#study-gloss')).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Again/ })).not.toBeVisible();
+
+  // Show answer reveals the answer in place, with no document request, keeps
+  // the page's identity, moves focus to the answer and replaces the history
+  // entry with the answer page's address.
   await expect(page.getByRole('button', { name: /Show answer/ })).toHaveAttribute('aria-keyshortcuts', 'Space');
+  await page.evaluate(() => document.documentElement.setAttribute('data-reveal-marker', 'kept'));
+  let documentRequests = 0;
+  page.on('request', request => {
+    if (request.isNavigationRequest()) documentRequests++;
+  });
+  const historyLength = await page.evaluate(() => history.length);
+  await page.getByRole('button', { name: /Show answer/ }).click();
+  await expect(page.locator('#study-gloss')).toBeVisible();
+  expect(documentRequests).toBe(0);
+  await expect(page.locator('html')).toHaveAttribute('data-reveal-marker', 'kept');
+  await expect(page.locator('.study-card__back')).toBeFocused();
+  await expect(page).toHaveURL(url => url.pathname === '/de/study' && url.searchParams.get('answer') === '1' && !url.searchParams.has('run'));
+  expect(await page.evaluate(() => history.length)).toBe(historyLength);
+
+  // Space does nothing more once the answer is shown.
   await page.keyboard.press('Space');
+  await expect(page.locator('#study-gloss')).toBeVisible();
+  await expect(progress).toHaveAttribute('aria-valuenow', '0');
+
+  // A reload asks the server for the revealed card and shows it revealed, and
+  // Back leaves the answer page rather than keeping an extra entry.
+  await page.reload();
+  await expect(page.locator('#study-gloss')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show answer' })).toHaveCount(0);
+  await page.goBack();
+  await expect(page).not.toHaveURL(url => url.searchParams.has('answer'));
+  await page.goForward();
   await expect(page.locator('#study-gloss')).toBeVisible();
   const again = page.getByRole('button', { name: /^Again/ });
   const gotIt = page.getByRole('button', { name: /^Got it/ });

@@ -159,7 +159,9 @@ them. The hour is a pilot constant, not a learner setting.
 
 - Each card shows the sentence with the target word marked. **Show answer**
   reveals the Gloss, the sentence translation and the word's citation
-  headword.
+  headword in place, with no page load, when JavaScript runs. Without
+  JavaScript it loads the answer page (`?answer=1`), and revealing adds no
+  history entry: Back leaves the card as it does for any other page.
 - **Mature reviews rotate contexts.** A review rotates when the word is Mature
   before it, with an interval of at least 21 days. It shows the word's oldest
   ready, unused, still-valid **Review context**: a study context other than its
@@ -188,13 +190,15 @@ them. The hour is a pilot constant, not a learner setting.
 - **After the answer.** A Review context card shows that context's Gloss,
   translation and citation headword. Beside "Met N× in your reading · last
   <age>" it says "From *Title*", the source Book's title carrying its language,
-  for the introducing sentence, a Review context and a Fluency card alike. A
-  card whose sentence has no Book to name omits the line, and nothing marks a
-  form as new.
+  for the introducing sentence, a Review context and a Fluency card alike. The
+  answer side, both lines included, is rendered with the question and hidden
+  until the answer is shown. A card whose sentence has no Book to name omits
+  the line, and nothing marks a form as new.
 - Once the answer is shown, a graded or Fluency word card also says "Met N× in
   your reading · last <age>": how often the learner met the word's effective
-  vocabulary identity across all Books, and when they last did. It is absent
-  before the answer, on an Idiom's card, and for a word the learner never met.
+  vocabulary identity across all Books, and when they last did. It is hidden
+  before the answer, and absent on an Idiom's card and for a word the learner
+  never met.
   It is display only and changes nothing in scheduling, ordering or grading; the
   counting rules are the [Encounters](devices.md#encounters) rules.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
