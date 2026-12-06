@@ -57,7 +57,9 @@ study language, showing the others in neutral title order.
 5. The one **Current reading** across every study language is chosen in tiers,
    the first tier that yields a Book winning. The Started Book with the most
    recent qualifying Reading day in its current run wins first; a day qualifies
-   at 5 minutes or more, and a tie goes to the larger Reading time that day.
+   at 5 minutes or more, and the Book whose latest qualifying day last ended
+   (the end of its latest Page visit) wins, whatever the Reading times
+   (ADR 0162).
    While no Started Book qualifies, the Started Book whose current run has the
    latest Page visit stands in. While none has a Page visit there either, the
    Started Book whose run-starting Reading status report is latest stands in, and

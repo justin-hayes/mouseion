@@ -424,15 +424,15 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 		},
 		{
-			"a tie on the same day goes to the larger Reading time",
+			"two Books qualifying on one day go to the one read later, whatever the Reading time",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-01", visit("2026-01-05", 12, 0, 10*time.Minute)),
 				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 9, 0, 20*time.Minute)),
 			},
-			&CurrentReadingProjection{Language: "de", BookID: "b", ReadingSince: "2026-01-05"},
+			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
 		},
 		{
-			"a tie on day and time goes to the latest visit end",
+			"the latest visit end of the day ranks a Book",
 			[]BookReadingFacts{
 				startedBook("a", "de", "2026-01-01",
 					visit("2026-01-05", 10, 0, 5*time.Minute),
@@ -440,6 +440,16 @@ func TestProjectReadingStateCurrentReading(t *testing.T) {
 				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 9, 0, 10*time.Minute)),
 			},
 			&CurrentReadingProjection{Language: "de", BookID: "a", ReadingSince: "2026-01-05"},
+		},
+		{
+			"a brief look on a non-qualifying day does not displace a Book that qualified earlier today",
+			[]BookReadingFacts{
+				startedBook("a", "de", "2026-01-01",
+					visit("2026-01-04", 12, 0, 10*time.Minute),
+					visit("2026-01-05", 18, 0, 2*time.Minute)),
+				startedBook("b", "de", "2026-01-01", visit("2026-01-05", 9, 0, 10*time.Minute)),
+			},
+			&CurrentReadingProjection{Language: "de", BookID: "b", ReadingSince: "2026-01-05"},
 		},
 		{
 			"the later qualifying day is the one Current reading across languages",
