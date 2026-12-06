@@ -256,6 +256,13 @@ jobs:
         if: needs.changes.outputs.generated == 'true'
         run: git diff --exit-code
 
+      # The Study frequency tables are generated from the pinned wordfreq
+      # release in a throwaway uv environment, never from nlp/uv.lock (ADR 0160);
+      # CI reproduces the committed bytes. uv and Python 3.13 are set up above.
+      - name: Verify Study frequency tables
+        if: needs.changes.outputs.generated == 'true'
+        run: make verify-study-frequency-tables
+
       # Inputs for the SonarQube Cloud job: whichever reports the steps above
       # wrote. overwrite lets a re-run attempt replace them.
       - name: Upload coverage for SonarQube Cloud
