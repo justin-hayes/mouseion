@@ -213,7 +213,7 @@ func introducingSentenceMatches(ctx context.Context, store idiomReviewStore, avo
 // idiomCandidateHoldsAnchor reports whether the sentence has a candidate of the
 // headword that holds the token ordinal.
 func idiomCandidateHoldsAnchor(ctx context.Context, reader *idiomReader, headword string, sentence []analyzer.Token, anchor int64) (bool, error) {
-	candidates, err := idiom.CandidatesInSentence(ctx, reader.index, reader.avoidance.Parameters, reader.language, sentence)
+	candidates, err := idiom.CandidatesInSentence(ctx, reader.index, reader.language, sentence)
 	if err != nil {
 		return false, fmt.Errorf("study: idiom candidates: %w", err)
 	}
