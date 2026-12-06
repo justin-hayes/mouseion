@@ -1847,6 +1847,11 @@ func publishEligibleAnalysis(ctx context.Context, tx pgx.Tx, a JobArgs, bookID s
 	if err := EnqueueReadSpanPlacementsTx(ctx, tx, a.OwnerID, bookID); err != nil {
 		return err
 	}
+	// A classical Book in Reading gets its device file from the cut that
+	// published this analysis. The job is durable exactly when the analysis is.
+	if err := EnqueueClassicalGenerationTx(ctx, tx, a.OwnerID, bookID, a.RunID); err != nil {
+		return err
+	}
 	// Study material is prepared as soon as the analysis is published, so the
 	// first open of Study finds the first words ready.
 	return study.EnqueuePlanningTx(ctx, tx, a.OwnerID, a.Language)

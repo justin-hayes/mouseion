@@ -43,6 +43,22 @@ INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, siz
 VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'),
         sqlc.arg('received_at'), now(), sqlc.arg('calibre_library'), sqlc.arg('revision'));
 
+-- name: InsertGeneratedCurrentLibraryFile :exec
+-- Records a generated classical file as the Book's current Library file for the
+-- content revision its analysis was published in. A generated file has no
+-- Calibre library and names the generator version that made its bytes.
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, provenance, generator_version, content_revision_id)
+VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'),
+        now(), now(), 'generated', sqlc.arg('generator_version'), sqlc.arg('revision'));
+
+-- name: GetBookCurrentAnalysisForGeneration :one
+-- The Book's current completed analysis and the content revision its classical
+-- Library file is generated into.
+SELECT analysis_run_id::text AS analysis_run_id, corpus_id::text AS corpus_id,
+       content_revision_id::text AS content_revision_id
+  FROM current_analysis_identity
+ WHERE owner_id = sqlc.arg('owner')::uuid AND book_id = sqlc.arg('book')::uuid;
+
 -- name: PromoteLibraryFile :execrows
 -- Makes the Book's pending Library file current, recording the content revision
 -- imported from it and when it became current. A file already current, or replaced, matches nothing.

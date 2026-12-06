@@ -113,6 +113,8 @@ type bookSpec struct {
 	title, author, language string
 	file                    string // "current", "pending", "both" or ""
 	classical, removed      bool
+	// generated marks a classical Book whose current file the generator made.
+	generated bool
 }
 
 func (f *fixture) libraryOf(owner string) string {
@@ -157,6 +159,11 @@ func (f *fixture) seed(owner string, spec bookSpec) (string, []byte) {
 		if state == "current" {
 			revision = "gen_random_uuid()"
 			current = content
+		}
+		if spec.generated {
+			exec(`INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, provenance, generator_version, content_revision_id)
+				VALUES ($1, $2, $3, $4, $5, $6, 'generated', 'test-generator', `+revision+`)`, owner, id, state, sha, download.PartialMD5Of(content), len(content))
+			continue
 		}
 		exec(`INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id, content_revision_id)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, `+revision+`)`, owner, id, state, sha, download.PartialMD5Of(content), len(content), f.libraryOf(owner))
@@ -272,6 +279,46 @@ func TestRootListsEveryBookInReadingWithACurrentFileAcrossLanguages(t *testing.T
 	f.seed(other.ID, bookSpec{title: "Someone else", language: "de", file: "current"})
 
 	require.ElementsMatch(t, []string{"To Read DE", "Started DE", "Current IT", "On hold EL", "Read DE"}, f.feed("/opds").titles())
+}
+
+// TestRootServesAGeneratedClassicalBookAndKeepsOtherClassicalBooksOut proves a
+// classical Book is listed only when its current file is generated, and that
+// leaving Reading removes it while keeping the file for its return.
+func TestRootServesAGeneratedClassicalBookAndKeepsOtherClassicalBooksOut(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	generated, content := f.seed(f.owner, bookSpec{title: "Anabasis", author: "Xenophon", language: "grc", file: "current", classical: true, generated: true})
+	f.seed(f.owner, bookSpec{title: "Pushed classical", language: "grc", file: "current", classical: true})
+
+	feed := f.feed("/opds")
+	require.Equal(t, []string{"Anabasis"}, feed.titles())
+	entry := feed.Entries[0]
+	assert.Equal(t, "Xenophon", entry.Author)
+	assert.Equal(t, "grc", entry.Language)
+	for _, link := range entry.Links {
+		assert.NotEqual(t, "http://opds-spec.org/image", link.Rel, "a generated classical Book has no cover link")
+		assert.NotEqual(t, "http://opds-spec.org/image/thumbnail", link.Rel)
+	}
+
+	file := f.as("/opds/books/" + generated + "/file")
+	require.Equal(t, http.StatusOK, file.Code)
+	assert.Equal(t, content, file.Body.Bytes())
+	assert.Equal(t, `attachment; filename="Xenophon - Anabasis.epub"`, file.Header().Get("Content-Disposition"))
+
+	_, err := f.store.Pool().Exec(f.ctx, `UPDATE book_membership SET state = 'removed', removed_at = now(), activated_at = NULL
+		WHERE owner_id = $1 AND book_id = $2`, f.owner, generated)
+	require.NoError(t, err)
+	assert.Empty(t, f.feed("/opds").Entries)
+
+	_, err = f.store.Pool().Exec(f.ctx, `UPDATE book_membership SET state = 'active', removed_at = NULL, activated_at = now()
+		WHERE owner_id = $1 AND book_id = $2`, f.owner, generated)
+	require.NoError(t, err)
+	require.Equal(t, []string{"Anabasis"}, f.feed("/opds").titles())
+	var sha string
+	require.NoError(t, f.store.Pool().QueryRow(f.ctx, `SELECT sha256 FROM library_files
+		WHERE owner_id = $1 AND book_id = $2 AND state = 'current'`, f.owner, generated).Scan(&sha))
+	sum := sha256.Sum256(content)
+	assert.Equal(t, hex.EncodeToString(sum[:]), sha, "the same file rejoins the feed")
 }
 
 func TestRootOrdersByJoinTimeNewestFirstAndStampsEntriesWithIt(t *testing.T) {

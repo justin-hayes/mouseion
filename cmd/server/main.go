@@ -350,10 +350,10 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string) (*persistence.
 	return store, nil
 }
 
-// registerClassicalWorkers registers the Classical preparation and translation
-// workers over the embedded catalog layers and manifest, and returns the
-// preparation worker so its River client can be attached later.
-func registerClassicalWorkers(workers *river.Workers, store *persistence.PostgresStore, tempDir string) (*analysis.ClassicalPreparationWorker, error) {
+// registerClassicalWorkers registers the Classical preparation, generation and
+// translation workers over the embedded catalog layers and manifest, and
+// returns the preparation worker so its River client can be attached later.
+func registerClassicalWorkers(workers *river.Workers, store *persistence.PostgresStore, tempDir string, libraryFiles libraryfile.Dir) (*analysis.ClassicalPreparationWorker, error) {
 	layers, err := classical.ParseLayers(classical.LayersJSON)
 	if err != nil {
 		return nil, fmt.Errorf("parse Classical catalog layers: %w", err)
@@ -371,6 +371,11 @@ func registerClassicalWorkers(workers *river.Workers, store *persistence.Postgre
 		Layers:  layers,
 		TempDir: tempDir,
 	})
+	analysis.AddClassicalGenerationWorker(workers, store, analysis.ClassicalPreparationConfig{
+		Layers:      layers,
+		Definitions: classicalDefinitions,
+		TempDir:     tempDir,
+	}, libraryFiles)
 	return worker, nil
 }
 
@@ -397,9 +402,10 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 		}
 	}
 	workers := river.NewWorkers()
+	libraryFiles := libraryfile.NewDir(cfg.libraryFileDir)
 	catchUpWorker := readingintent.AddCatchUpWorker(workers)
 	sourcecheck.AddWorker(workers, store)
-	classicalWorker, err := registerClassicalWorkers(workers, store, cfg.acquisitionTempDir)
+	classicalWorker, err := registerClassicalWorkers(workers, store, cfg.acquisitionTempDir, libraryFiles)
 	if err != nil {
 		return nil, err
 	}
@@ -413,7 +419,6 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	if err != nil {
 		return nil, err
 	}
-	libraryFiles := libraryfile.NewDir(cfg.libraryFileDir)
 	acquisitionWorker.WithLibraryFiles(analysis.LibraryFileAcquisition{
 		Files: store,
 		Path:  libraryFiles.Path,

@@ -1,0 +1,82 @@
+package classicalepub
+
+import (
+	"encoding/xml"
+	"fmt"
+	"strings"
+)
+
+// bodyDocument renders one spine file. The body carries only the published
+// sentences; it sets no language, because an embedded grc would override a
+// Device's hyphenation alias.
+func bodyDocument(document spineDocument) []byte {
+	var body strings.Builder
+	body.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n")
+	body.WriteString(`<!DOCTYPE html>` + "\n")
+	body.WriteString(`<html xmlns="http://www.w3.org/1999/xhtml">` + "\n")
+	body.WriteString("<head><title>")
+	body.WriteString(xmlText(document.Label))
+	body.WriteString("</title></head>\n<body>\n")
+	for _, paragraph := range document.Paragraphs {
+		body.WriteString("<p>")
+		body.WriteString(xmlText(paragraph))
+		body.WriteString("</p>\n")
+	}
+	body.WriteString("</body>\n</html>\n")
+	return []byte(body.String())
+}
+
+// navigationDocument lists the constituent books. The navigation is the only
+// reader-facing structure in the tracer; later tickets nest chapters under it.
+func navigationDocument(spine []spineDocument) []byte {
+	var nav strings.Builder
+	nav.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n")
+	nav.WriteString(`<!DOCTYPE html>` + "\n")
+	nav.WriteString(`<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">` + "\n")
+	nav.WriteString("<head><title>Contents</title></head>\n<body>\n")
+	nav.WriteString(`<nav epub:type="toc" id="toc">` + "\n<h1>Contents</h1>\n<ol>\n")
+	for index, document := range spine {
+		fmt.Fprintf(&nav, `<li><a href="%s">%s</a></li>`+"\n", xmlText(strings.TrimPrefix(spinePath(index), "OEBPS/")), xmlText(document.Label))
+	}
+	nav.WriteString("</ol>\n</nav>\n")
+	nav.WriteString(`<nav epub:type="landmarks" id="landmarks" hidden="hidden">` + "\n<ol>\n")
+	fmt.Fprintf(&nav, `<li><a epub:type="bodymatter" href="%s">%s</a></li>`+"\n", xmlText(strings.TrimPrefix(spinePath(0), "OEBPS/")), xmlText(spine[0].Label))
+	nav.WriteString("</ol>\n</nav>\n</body>\n</html>\n")
+	return []byte(nav.String())
+}
+
+// packageDocument renders the OPF with exactly one title, the creator, the
+// bare language, the revision-free urn identifier and the generator version's
+// modified date.
+func packageDocument(in Input, spine []spineDocument) []byte {
+	var opf strings.Builder
+	opf.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n")
+	opf.WriteString(`<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="en">` + "\n")
+	opf.WriteString(`<metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">` + "\n")
+	fmt.Fprintf(&opf, `<dc:identifier id="pub-id">%s</dc:identifier>`+"\n", xmlText("urn:mouseion:classical:"+in.Key))
+	fmt.Fprintf(&opf, "<dc:title>%s</dc:title>\n", xmlText(in.WorkTitle))
+	fmt.Fprintf(&opf, "<dc:creator>%s</dc:creator>\n", xmlText(in.WorkAuthor))
+	fmt.Fprintf(&opf, "<dc:language>%s</dc:language>\n", xmlText(in.Language))
+	fmt.Fprintf(&opf, `<meta property="dcterms:modified">%s</meta>`+"\n", modifiedDate)
+	opf.WriteString("</metadata>\n<manifest>\n")
+	opf.WriteString(`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>` + "\n")
+	for index := range spine {
+		fmt.Fprintf(&opf, `<item id="book-%d" href="%s" media-type="application/xhtml+xml"/>`+"\n",
+			index+1, xmlText(strings.TrimPrefix(spinePath(index), "OEBPS/")))
+	}
+	opf.WriteString("</manifest>\n<spine>\n")
+	for index := range spine {
+		fmt.Fprintf(&opf, `<itemref idref="book-%d"/>`+"\n", index+1)
+	}
+	opf.WriteString("</spine>\n</package>\n")
+	return []byte(opf.String())
+}
+
+// xmlText escapes text for XHTML and OPF content.
+func xmlText(value string) string {
+	var escaped strings.Builder
+	if err := xml.EscapeText(&escaped, []byte(value)); err != nil {
+		return ""
+	}
+	return escaped.String()
+}

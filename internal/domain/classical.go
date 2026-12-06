@@ -81,8 +81,12 @@ type ClassicalPreparationTarget struct {
 	SourceFileSHA256      string
 	SourceFormat          string
 	InterpretationVersion string
-	DefinitionRevision    int
-	Withdrawn             bool
+	// ConstituentBooks is how many books the Work's citation scheme names; one
+	// for a Work without them. The EPUB generator gives each book its own spine
+	// file.
+	ConstituentBooks   int
+	DefinitionRevision int
+	Withdrawn          bool
 	// Translation* describe the reviewed reference translation the definition
 	// pins. They are all empty when the definition carries no translation.
 	TranslationLayer         string
@@ -112,6 +116,28 @@ type ClassicalPreparedDefinition struct {
 	SourceFileSHA256      string
 	InterpretationVersion string
 	AnalysisRunID         string
+}
+
+// ClassicalGenerationTarget is the current completed analysis of a classical
+// Book and the content revision a generated Library file belongs to.
+type ClassicalGenerationTarget struct {
+	AnalysisRunID     string
+	CorpusID          string
+	ContentRevisionID string
+}
+
+// GeneratedLibraryFile is a Library file the classical EPUB generator made for
+// a Book. It is stored as the Book's current file in the content revision the
+// generating analysis published.
+type GeneratedLibraryFile struct {
+	OwnerID           string
+	BookID            string
+	SHA256            string
+	DocumentDigest    string
+	Size              int64
+	ContentRevisionID string
+	// GeneratorVersion is the generator code that made the bytes.
+	GeneratorVersion string
 }
 
 // ClassicalSourceConversion rewrites one pre-upgrade Book's whole-file source
