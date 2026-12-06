@@ -8,8 +8,8 @@ import (
 )
 
 // TestIdiomIndexVersionPinsTheCurrentRules pins the index identity today's
-// counts are stamped with: every language matches with idiom-matcher/2, so a
-// refactor of how the rules are selected must not change the string.
+// counts are stamped with: Italian, Greek and French match with
+// idiom-matcher/2 and German with idiom-matcher/3, so the string names both.
 func TestIdiomIndexVersionPinsTheCurrentRules(t *testing.T) {
 	for name, test := range map[string]struct {
 		dictionaryVersion string
@@ -19,12 +19,12 @@ func TestIdiomIndexVersionPinsTheCurrentRules(t *testing.T) {
 		"plain": {
 			dictionaryVersion: "dictionary-v1",
 			idiomDigest:       "digest",
-			want:              "idiom-matcher/2|dictionary-v1|digest",
+			want:              "idiom-matcher/2+idiom-matcher/3|dictionary-v1|digest",
 		},
 		"dictionary version is trimmed": {
 			dictionaryVersion: " dictionary-v1 ",
 			idiomDigest:       "digest",
-			want:              "idiom-matcher/2|dictionary-v1|digest",
+			want:              "idiom-matcher/2+idiom-matcher/3|dictionary-v1|digest",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
