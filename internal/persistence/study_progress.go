@@ -255,6 +255,14 @@ func (s *PostgresStore) NextStudyCard(ctx context.Context, owner, language strin
 	if err != nil {
 		return domain.StudyCard{}, err
 	}
+	return s.NextStudyCardAmong(ctx, owner, language, all, now)
+}
+
+// NextStudyCardAmong is NextStudyCard choosing only among the given words, so
+// Today can leave out a word it does not show (a not-yet-introduced one below
+// the Study frequency floor, ADR 0160 decision 2) without hiding a later due
+// word. What is due is decided by the domain.
+func (s *PostgresStore) NextStudyCardAmong(ctx context.Context, owner, language string, all []domain.StudyProgress, now time.Time) (domain.StudyCard, error) {
 	progress, ok := domain.NextStudyReview(all, now)
 	if !ok {
 		return domain.StudyCard{}, ErrNotFound

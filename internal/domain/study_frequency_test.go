@@ -72,3 +72,16 @@ func TestStudyFrequencyTableForFindsACommonWord(t *testing.T) {
 	assert.GreaterOrEqual(t, StudyFrequencyTableFor("de")["haus"], StudyFrequencyFloor,
 		"the committed German table holds Haus")
 }
+
+func TestStudyFrequencyNoticeKeepsTheAttributionTheLicenceRequires(t *testing.T) {
+	for _, want := range []string{
+		"wordfreq",
+		"Creative Commons Attribution-ShareAlike 4.0",
+		"Google Books Ngrams",
+		"OpenSubtitles",
+		"SUBTLEX",
+	} {
+		assert.Contains(t, StudyFrequencyNotice, want,
+			"the notice embedded with the tables keeps the credit wordfreq's terms require")
+	}
+}

@@ -246,6 +246,10 @@ func (h *Handler) studyRunWorkLeft(r *http.Request, owner string, l domain.Study
 	if err != nil {
 		return false, err
 	}
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), owner, l.Language, progress)
+	if err != nil {
+		return false, err
+	}
 	offer, err := h.studyBatchOffer(r, owner, l.Language, l.Status, progress, now)
 	if err != nil {
 		return false, err

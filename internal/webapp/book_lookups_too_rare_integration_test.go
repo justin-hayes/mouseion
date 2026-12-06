@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -17,13 +18,30 @@ import (
 // frequency floor, so a Lookup of each proves the badge follows the rule.
 const tooRareLookupText = "Er liest über Theologie und Ablaßhändler."
 
+// tooRareFrequencyTable is the small frequency table these tests write, so no
+// test here reads the real wordfreq data (spec #3375 Testing Decisions).
+var tooRareFrequencyTable = domain.StudyFrequencyTable{
+	"ablaßhändler": 2.6, // below the Zipf 3.0 floor
+	"theologie":    5.0,
+	"zirbelfarn":   1.0, // below the floor
+	"haus":         5.0,
+}
+
+// useLookupFrequencyTable gives the harness's store that table for German and
+// no table for another language.
+func (s *resolutionSetup) useLookupFrequencyTable() {
+	s.store.WithStudyFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": tooRareFrequencyTable}))
+}
+
 // newTextLookupSetup analyses a Book of the language from text and stores its
 // Lookups through the plugin surface.
 func newTextLookupSetup(t *testing.T, language, suffix, text string) *resolutionSetup {
 	t.Helper()
 	s := newLookupsSetup(t)
 	book, source, runID := seedTextBookIn(t, t.Context(), s.store, language, s.alice.ID, suffix, text)
-	return &resolutionSetup{lookupsSetup: s, book: book, source: source, runID: runID}
+	setup := &resolutionSetup{lookupsSetup: s, book: book, source: source, runID: runID}
+	setup.useLookupFrequencyTable()
+	return setup
 }
 
 func (s *resolutionSetup) postAndResolve(t *testing.T, lookups ...lookupJSON) {
@@ -44,16 +62,27 @@ func TestBookDetailMarksAWordTooRareToStudy(t *testing.T) {
 	)
 	detail := s.detail(t)
 
-	rare := lookupItem(detail, "Ablaßhändler")
-	require.NotEmpty(t, rare)
-	assert.Contains(t, rare, "data-lookup-too-rare")
-	assert.Contains(t, rare, "Too rare to study")
-	assert.Contains(t, rare, `title="Used less than about once per million words of German"`)
-	assert.Contains(t, rare, `class="status-badge__shape status-badge__shape--ring" aria-hidden="true"`, "the established neutral mark")
-
-	assert.NotContains(t, lookupItem(detail, "Theologie"), "data-lookup-too-rare", "a common word passes the floor")
-	assert.NotContains(t, lookupItem(detail, "Hund"), "data-lookup-too-rare", "an unresolved Lookup shows nothing")
-	assert.Equal(t, 1, strings.Count(detail, "data-lookup-too-rare"), "only the rare word is marked")
+	t.Run("the rare word carries the neutral badge", func(t *testing.T) {
+		rare := lookupItem(detail, "Ablaßhändler")
+		require.NotEmpty(t, rare, "the rare Lookup is listed")
+		require.Contains(t, rare, "data-lookup-too-rare")
+		require.Contains(t, rare, "Too rare to study")
+		require.Contains(t, rare, `title="Used less than about once per million words of German"`)
+		require.Contains(t, rare, `class="status-badge__shape status-badge__shape--ring" aria-hidden="true"`, "the established neutral mark")
+	})
+	t.Run("a common word passes the floor", func(t *testing.T) {
+		common := lookupItem(detail, "Theologie")
+		require.NotEmpty(t, common, "the common Lookup is listed")
+		require.NotContains(t, common, "data-lookup-too-rare")
+	})
+	t.Run("an unresolved Lookup shows nothing", func(t *testing.T) {
+		unresolved := lookupItem(detail, "Hund")
+		require.NotEmpty(t, unresolved, "the unresolved Lookup is listed")
+		require.NotContains(t, unresolved, "data-lookup-too-rare")
+	})
+	t.Run("only the rare word is marked", func(t *testing.T) {
+		require.Equal(t, 1, strings.Count(detail, "data-lookup-too-rare"))
+	})
 }
 
 func TestBookDetailDoesNotMarkAWordTooRareToStudyThatIsInStudy(t *testing.T) {
@@ -85,6 +114,7 @@ func TestBookDetailMarksEachWordOfAMultiwordLookupOnItsOwn(t *testing.T) {
 	t.Parallel()
 	const text = "Er geht Zirbelfarnhaus."
 	s := newLookupsSetup(t)
+	s.store.WithStudyFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": tooRareFrequencyTable}))
 	fixture := analyzeBook(t, s, "too-rare-multiword", "de", "Rare multiword", text, func(unitID string, req analyzer.AnalyzeRequest) analyzer.Result {
 		at := func(start, end uint64) analyzer.SourceLocation {
 			return analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: start, EndOffset: end}

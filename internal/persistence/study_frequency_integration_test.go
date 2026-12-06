@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -66,9 +65,72 @@ VALUES ($1,$2,$3,$4,$5,20,28,true)`, owner.ID, book.ID, corpusID, runID, unitID)
 	require.NoError(t, err)
 
 	haus := domain.WordItem("de", "haus", "NOUN", "")
-	assert.ElementsMatch(t, []string{"Haus", "Hauser"}, forms[haus],
-		"the corrected token reads under its decision's lemma and the excluded one contributes nothing")
-	assert.ElementsMatch(t, []string{"Gebaude"}, forms[domain.WordItem("de", "gebaude", "NOUN", "")],
-		"a corrected token's form belongs to the corrected identity")
-	assert.Empty(t, forms[domain.WordItem("de", "katze", "NOUN", "")], "an identity the Corpus does not hold has no forms")
+	t.Run("a stored lemma's tokens are its forms", func(t *testing.T) {
+		require.ElementsMatch(t, []string{"Haus", "Hauser"}, forms[haus],
+			"the corrected token reads under its decision's lemma and the excluded one contributes nothing")
+	})
+	t.Run("a corrected token's form belongs to the corrected identity", func(t *testing.T) {
+		require.ElementsMatch(t, []string{"Gebaude"}, forms[domain.WordItem("de", "gebaude", "NOUN", "")])
+	})
+	t.Run("an identity the Corpus does not hold has no forms", func(t *testing.T) {
+		require.Empty(t, forms[domain.WordItem("de", "katze", "NOUN", "")])
+	})
+}
+
+// TestListStudyFrequencyFormsCountsOnlyVocabularyEvidence holds the floor's
+// inputs to the candidate projection: a person-entity word without a correction
+// and a separable verb particle contribute no surface, so their forms cannot
+// lift the word over the floor (ADR 0148, ADR 0087).
+func TestListStudyFrequencyFormsCountsOnlyVocabularyEvidence(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-frequency-evidence")
+	require.NoError(t, err)
+
+	const text = "Das ist Zirbelfarnhaus und Zirbelfarnwort."
+	unitID := "epub-unit-v1:0:chapter"
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Frequency evidence", "study-frequency-evidence", []domain.ExtractedUnit{
+		concordanceUnit(0, "chapter", text, 0, uint64(len(text))),
+	})
+	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
+		UnitID: unitID, Ordinal: 0, Text: text, Start: 0, End: int64(len(text)),
+		Tokens: []concordanceToken{
+			{Surface: "Das", Lemma: "der", Upos: "DET", Start: 0, End: 3},
+			{Surface: "ist", Lemma: "sein", Upos: "AUX", Start: 4, End: 7},
+			// Inside a person entity, so not vocabulary evidence (ADR 0148).
+			{Surface: "Zirbelfarnhaus", Lemma: "zirbelfarn", Upos: "NOUN", Dependency: "obj", Start: 8, End: 22},
+			{Surface: "und", Lemma: "und", Upos: "CCONJ", Start: 23, End: 26},
+			// A separable verb particle, so not vocabulary evidence (ADR 0087).
+			{Surface: "Zirbelfarnwort", Lemma: "zirbelfarn", Upos: "NOUN", Dependency: "compound:prt", Start: 27, End: 41},
+		},
+	}})
+	var runID, corpusID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+SELECT r.id::text, r.corpus_id::text FROM analysis_runs r
+ WHERE r.owner_id=$1 AND r.source_material_id=$2`, owner.ID, source.ID).Scan(&runID, &corpusID))
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO corpus_named_entities(owner_id, analysis_run_id, corpus_id, sentence_ordinal, first_word_ordinal, last_word_ordinal, type)
+VALUES ($1,$2,$3,0,2,2,'person')`, owner.ID, runID, corpusID)
+	require.NoError(t, err)
+	tx, err := store.Pool().Begin(ctx)
+	require.NoError(t, err)
+	require.NoError(t, BuildVocabularyBrowseCountsTx(ctx, tx, owner.ID, book.ID, source.ID, runID, corpusID, "de"))
+	require.NoError(t, tx.Commit(ctx))
+
+	identity := domain.WordItem("de", "zirbelfarn", "NOUN", "")
+	forms, err := store.ListStudyFrequencyForms(ctx, owner.ID, "de", []domain.StudyItem{identity})
+	require.NoError(t, err)
+	require.Empty(t, forms[identity], "an ineligible occurrence contributes no surface")
+
+	// The ineligible surfaces are common in the table, so either one would lift
+	// the word over the floor if the read returned it (spec #3375 Testing
+	// Decisions: the test states its own numbers).
+	table := domain.StudyFrequencyTable{
+		"zirbelfarn":     2.7,
+		"zirbelfarnhaus": 6.0,
+		"zirbelfarnwort": 6.0,
+	}
+	require.True(t, domain.StudyFrequencyBelowFloor(identity, forms[identity], table),
+		"only vocabulary evidence counts, so the ineligible surfaces cannot lift the word")
 }

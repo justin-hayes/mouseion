@@ -214,6 +214,7 @@ func TestStudyDoesNotRetryAWaitingIdiomWhileTheReadingEvidenceIsUnchanged(t *tes
 func TestStudyPreparesNewWordsWhileTheHeadOfTheStreamWaits(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor(studyWindowWords...)}))
 	// The read part holds words whose sentences are usable now.
 	read := make([]testutil.CorpusWord, 0, 5)
 	for _, lemma := range studyWindowWords[:5] {

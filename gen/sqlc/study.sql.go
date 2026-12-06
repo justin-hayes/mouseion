@@ -495,7 +495,8 @@ func (q *Queries) ListStudyCandidates(ctx context.Context, arg ListStudyCandidat
 
 const listStudyFrequencyForms = `-- name: ListStudyFrequencyForms :many
 WITH eligible AS MATERIALIZED (
-  SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id
+  SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id,
+         cai.source_material_id, cai.snapshot_id
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
      AND b.language_state = 'chosen' AND b.language_tag = $1::text
@@ -512,12 +513,12 @@ wanted AS MATERIALIZED (
     FROM generate_subscripts($3::text[], 1) AS i
 ),
 raw_forms AS (
-  SELECT w.canonical_lemma, w.upos, w.lexical_discriminator, tokens.surface
+  SELECT w.canonical_lemma, w.upos, w.lexical_discriminator, tokens.surface, tokens.dependency
     FROM wanted w
     JOIN eligible e ON e.owner_id = $2
     JOIN LATERAL (
       SELECT t.surface, t.analysis_run_id, t.corpus_id, t.sentence_ordinal,
-             t.start_offset, t.end_offset, t.token_ordinal
+             t.start_offset, t.end_offset, t.token_ordinal, t.dependency::text AS dependency
         FROM corpus_tokens t
        WHERE t.owner_id = e.owner_id
          AND t.analysis_run_id = e.analysis_run_id AND t.corpus_id = e.corpus_id
@@ -538,9 +539,18 @@ raw_forms AS (
          AND dw.token_ordinal < tokens.token_ordinal)
    WHERE NOT COALESCE(d.excluded, false)
      AND (d.canonical_lemma IS NULL OR d.canonical_lemma = w.canonical_lemma)
+     AND NOT EXISTS (SELECT 1 FROM corpus_named_entities pe
+       WHERE pe.owner_id = e.owner_id AND pe.analysis_run_id = tokens.analysis_run_id
+         AND pe.corpus_id = tokens.corpus_id AND pe.sentence_ordinal = tokens.sentence_ordinal
+         AND pe.type = 'person'
+         AND pe.first_word_ordinal <= tokens.token_ordinal AND pe.last_word_ordinal >= tokens.token_ordinal)
+     AND NOT EXISTS (SELECT 1 FROM source_material_unit_role_spans rs
+       WHERE rs.owner_id = e.owner_id AND rs.source_material_id = e.source_material_id
+         AND rs.snapshot_id = e.snapshot_id AND rs.unit_id = s.unit_id AND rs.role = 'speaker'
+         AND rs.start_offset < tokens.end_offset AND rs.end_offset > tokens.start_offset)
 ),
 corrected_forms AS (
-  SELECT w.canonical_lemma, w.upos, w.lexical_discriminator, t.surface
+  SELECT w.canonical_lemma, w.upos, w.lexical_discriminator, t.surface, t.dependency::text AS dependency
     FROM wanted w
     JOIN occurrence_lemma_corrections d ON d.owner_id = $2::uuid
      AND d.canonical_lemma = w.canonical_lemma AND NOT d.excluded
@@ -557,9 +567,20 @@ corrected_forms AS (
        AND dw.sentence_ordinal = t.sentence_ordinal
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
+     AND NOT (
+       t.canonical_lemma = w.canonical_lemma
+       AND EXISTS (SELECT 1 FROM corpus_named_entities pe
+         WHERE pe.owner_id = e.owner_id AND pe.analysis_run_id = t.analysis_run_id
+           AND pe.corpus_id = t.corpus_id AND pe.sentence_ordinal = t.sentence_ordinal
+           AND pe.type = 'person'
+           AND pe.first_word_ordinal <= t.token_ordinal AND pe.last_word_ordinal >= t.token_ordinal))
+     AND NOT EXISTS (SELECT 1 FROM source_material_unit_role_spans rs
+       WHERE rs.owner_id = e.owner_id AND rs.source_material_id = e.source_material_id
+         AND rs.snapshot_id = e.snapshot_id AND rs.unit_id = s.unit_id AND rs.role = 'speaker'
+         AND rs.start_offset < t.end_offset AND rs.end_offset > t.start_offset)
 )
-SELECT DISTINCT canonical_lemma, upos, lexical_discriminator, surface
-  FROM (SELECT canonical_lemma, upos, lexical_discriminator, surface FROM raw_forms UNION ALL SELECT canonical_lemma, upos, lexical_discriminator, surface FROM corrected_forms) forms
+SELECT DISTINCT canonical_lemma, upos, lexical_discriminator, surface, dependency
+  FROM (SELECT canonical_lemma, upos, lexical_discriminator, surface, dependency FROM raw_forms UNION ALL SELECT canonical_lemma, upos, lexical_discriminator, surface, dependency FROM corrected_forms) forms
  ORDER BY canonical_lemma, upos, lexical_discriminator, surface
 `
 
@@ -576,13 +597,17 @@ type ListStudyFrequencyFormsRow struct {
 	Upos                 string
 	LexicalDiscriminator string
 	Surface              string
+	Dependency           string
 }
 
 // The distinct Corpus surface forms of the given effective vocabulary
 // identities, so the Study frequency floor can sum each form with the lemma
-// (ADR 0160). The eligibility is ListStudyCandidates': an active Book in My
-// Books, its chosen language, the current analysis, and Browse counts ready at
-// the builder version this file reads. A shared span's occurrence decision
+// (ADR 0160). The eligibility is ListStudyCandidates': a Book in Reading, its
+// chosen language, the current analysis, and Browse counts ready at the
+// builder version this file reads. Only vocabulary evidence counts: a token on
+// a speaker label, one inside a person entity without a learner correction
+// naming it, and a separable verb particle contribute no surface, as the
+// candidate projection excludes them. A shared span's occurrence decision
 // applies to its first word only (ADR 0150), and an excluded occurrence
 // contributes nothing. A corrected token is read under its decision's lemma;
 // every other token under its stored lemma.
@@ -606,6 +631,7 @@ func (q *Queries) ListStudyFrequencyForms(ctx context.Context, arg ListStudyFreq
 			&i.Upos,
 			&i.LexicalDiscriminator,
 			&i.Surface,
+			&i.Dependency,
 		); err != nil {
 			return nil, err
 		}

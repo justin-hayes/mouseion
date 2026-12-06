@@ -129,6 +129,9 @@ classify() {
     internal/canonicalization/german_post1996.json)
       mark go browser
       echo "embedded data: $path" >&2 ;;
+    internal/domain/studyfrequency/*)
+      mark go browser
+      echo "embedded Study frequency data and its notice: $path" >&2 ;;
 
     # Generated code is committed, so each output is checked against its generator.
     gen/go/* | gen/sqlc/* | internal/webapp/*_templ.go)

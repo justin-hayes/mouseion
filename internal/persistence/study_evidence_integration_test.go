@@ -187,6 +187,14 @@ func TestStudyEvidenceCountsWordsWaitingOnTheCurrentReadingEvidence(t *testing.T
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	// The test's own table, so its numbers are stated here rather than read from
+	// the real wordfreq data (spec #3375 Testing Decisions).
+	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+		if language == "de" {
+			return domain.StudyFrequencyTable{"wartet": 5.0, "warten": 5.0}
+		}
+		return nil
+	})
 	owner, err := store.CreateUser(ctx, "study-evidence-waiting")
 	require.NoError(t, err)
 	unit := concordanceUnit(0, "chapter", "Das Haus steht.", 0, 15)
@@ -213,8 +221,8 @@ func TestStudyEvidenceCountsWordsWaitingOnTheCurrentReadingEvidence(t *testing.T
 	require.NoError(t, store.SetStudyMaterialReadingEvidence(ctx, owner.ID, waiting, evidence))
 	stale := reserve("warten") // above the floor, so only its stale evidence excludes it
 	require.NoError(t, store.SetStudyMaterialReadingEvidence(ctx, owner.ID, stale, "older evidence"))
-	// A word absent from the language's frequency table is below the floor, so
-	// Study would not offer it and the page does not wait on it (ADR 0160).
+	// A word absent from the test table is below the floor, so Study would not
+	// offer it and the page does not wait on it (ADR 0160).
 	rare := reserve("zzyzx")
 	require.NoError(t, store.SetStudyMaterialReadingEvidence(ctx, owner.ID, rare, evidence))
 

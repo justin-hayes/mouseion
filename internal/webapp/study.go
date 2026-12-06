@@ -453,6 +453,13 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 	if err != nil {
 		return err
 	}
+	// A taken-but-not-introduced word below the floor is dropped from Today
+	// before it can be introduced as a card, lead a batch or hold one back
+	// (ADR 0160 decision 2). It keeps its progress and material.
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(ctx, owner, view.Language, progress)
+	if err != nil {
+		return err
+	}
 	today, err := h.studyFinishLine(ctx, owner, view.Language, progress, now)
 	if err != nil {
 		return err
@@ -471,7 +478,7 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 	if err := h.loadStudyBatchSummary(r, owner, progress, now, view); err != nil {
 		return err
 	}
-	card, err := store.NextStudyCard(ctx, owner, view.Language, now)
+	card, err := store.NextStudyCardAmong(ctx, owner, view.Language, progress, now)
 	switch {
 	case err == nil:
 		return h.loadStudyCard(r, owner, card, progress, now, view)
@@ -880,13 +887,10 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 	if err != nil {
 		return nil, err
 	}
-	// A taken-but-not-introduced word below the floor is dropped at the next
-	// plan (ADR 0160 decision 2): it neither fills nor leads the batch. A word
-	// already introduced keeps its progress and reviews.
-	progress, err = h.carriedOverAboveStudyFrequencyFloor(r.Context(), owner, language, progress, now)
-	if err != nil {
-		return nil, err
-	}
+	// progress is already the words Today may show: a taken-but-not-introduced
+	// word below the floor is dropped before it can lead or fill the batch
+	// (ADR 0160 decision 2). A word already introduced keeps its progress and
+	// reviews.
 	if !domain.StudyBatchNeedsStream(lookup, progress, now) {
 		// No ready word to order, or the carried-over words fill the batch:
 		// the stream would change nothing, and its reading signals are the
@@ -908,7 +912,7 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 // (ADR 0160), reading only their Corpus forms. A language without frequency
 // data keeps every identity, and an Idiom has no floor.
 func (h *Handler) aboveStudyFrequencyFloorItems(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyItem, error) {
-	table := domain.StudyFrequencyTableFor(language)
+	table := h.studyFrequencyTable(language)
 	if table == nil || len(identities) == 0 {
 		return identities, nil
 	}
@@ -926,27 +930,44 @@ func (h *Handler) aboveStudyFrequencyFloorItems(ctx context.Context, owner, lang
 	return kept, nil
 }
 
-// carriedOverAboveStudyFrequencyFloor drops the taken-but-not-introduced words
-// below the Study frequency floor, so the next batch neither leads with nor
-// fills from them (ADR 0160 decision 2). It reads only those words' forms.
-func (h *Handler) carriedOverAboveStudyFrequencyFloor(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyProgress, error) {
-	carried := domain.StudyCarryOver(progress, now)
-	table := domain.StudyFrequencyTableFor(language)
-	if table == nil || len(carried) == 0 {
+// studyFrequencyTable is the language's frequency table from the store's
+// source, which the server reads from the embedded tables and a test from its
+// own small one (ADR 0160, spec #3375 Testing Decisions).
+func (h *Handler) studyFrequencyTable(language string) domain.StudyFrequencyTable {
+	if h.services.Store.Study == nil {
+		return nil
+	}
+	return h.services.Store.Study.StudyFrequencyTable(language)
+}
+
+// unintroducedAboveStudyFrequencyFloor drops every taken-but-not-introduced word
+// below the Study frequency floor, whichever Study day's batch it came from, so
+// Today neither leads with, fills from, introduces nor counts it (ADR 0160
+// decision 2). The dropped word keeps its progress and prepared material: it
+// returns to Today if current evidence ever lifts it over the floor. It reads
+// only those words' forms, and a language without frequency data keeps them all.
+func (h *Handler) unintroducedAboveStudyFrequencyFloor(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyProgress, error) {
+	table := h.studyFrequencyTable(language)
+	if table == nil || len(progress) == 0 {
 		return progress, nil
 	}
-	identities := make([]domain.StudyItem, len(carried))
-	for i, item := range carried {
-		identities[i] = item.StudyItem
+	identities := make([]domain.StudyItem, 0, len(progress))
+	for _, item := range progress {
+		if domain.StudyNotYetIntroduced(item) {
+			identities = append(identities, item.StudyItem)
+		}
+	}
+	if len(identities) == 0 {
+		return progress, nil
 	}
 	forms, err := h.services.Store.Study.ListStudyFrequencyForms(ctx, owner, language, identities)
 	if err != nil {
 		return nil, err
 	}
-	dropped := make(map[domain.StudyItem]bool, len(carried))
-	for _, item := range carried {
-		if domain.StudyFrequencyBelowFloor(item.StudyItem, forms[item.StudyItem], table) {
-			dropped[item.StudyItem] = true
+	dropped := make(map[domain.StudyItem]bool, len(identities))
+	for _, identity := range identities {
+		if domain.StudyFrequencyBelowFloor(identity, forms[identity], table) {
+			dropped[identity] = true
 		}
 	}
 	if len(dropped) == 0 {
@@ -1126,6 +1147,11 @@ func (h *Handler) takeStudyBatch(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), owner, language, progress)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	status, err := h.studyStatus(r.Context(), owner, language)
 	if err != nil {
 		fail(w, err)
@@ -1174,6 +1200,11 @@ func (h *Handler) declineStudyBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	owner, now := user(r).ID, h.now()
 	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), owner, language, progress)
 	if err != nil {
 		fail(w, err)
 		return
@@ -1232,6 +1263,11 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 	}
 	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
 	progress, err := store.ListStudyProgress(r.Context(), owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), owner, language, progress)
 	if err != nil {
 		fail(w, err)
 		return
@@ -1309,6 +1345,11 @@ func (h *Handler) alreadyKnownStudyCard(w http.ResponseWriter, r *http.Request) 
 		fail(w, err)
 		return
 	}
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), owner, language, progress)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	current := findStudyProgress(progress, progressID)
 	if current == nil {
 		http.NotFound(w, r)
@@ -1348,6 +1389,11 @@ func (h *Handler) recordFluencyResponse(w http.ResponseWriter, r *http.Request) 
 	}
 	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
 	progress, err := store.ListStudyProgress(r.Context(), owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), owner, language, progress)
 	if err != nil {
 		fail(w, err)
 		return

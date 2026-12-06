@@ -121,7 +121,7 @@ func (s *PostgresStore) addStudyEvidenceWaitingWords(ctx context.Context, facts 
 // yields a decision that excludes nothing, so every waiting word counts there.
 func (s *PostgresStore) studyWaitingWordsTooRare(ctx context.Context, owner, language string, waiting []domain.StudyMaterial, evidence string) (func(domain.StudyItem) bool, error) {
 	neverTooRare := func(domain.StudyItem) bool { return false }
-	table := domain.StudyFrequencyTableFor(language)
+	table := s.StudyFrequencyTable(language)
 	if table == nil {
 		return neverTooRare, nil
 	}

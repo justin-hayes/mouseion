@@ -370,7 +370,7 @@ func (s *Service) planNewWords(ctx context.Context, owner, language string, stre
 // unpreparable words ahead still take no place (issue #3315). A language with
 // no table keeps every word.
 func (s *Service) newWordsAboveFrequencyFloor(ctx context.Context, owner, language string, ordered []domain.StudyCandidate, states map[domain.StudyItem]domain.StudyMaterialState, waiting map[domain.StudyItem]bool) ([]domain.StudyCandidate, error) {
-	table := domain.StudyFrequencyTableFor(language)
+	table := s.store.StudyFrequencyTable(language)
 	if table == nil {
 		return ordered, nil
 	}
@@ -387,7 +387,7 @@ func (s *Service) newWordsAboveFrequencyFloor(ctx context.Context, owner, langua
 				continue
 			}
 			passing = append(passing, candidate)
-			if !waiting[candidate.StudyItem] && states[candidate.StudyItem] != domain.StudyMaterialUnpreparable {
+			if domain.StudyTakesPreparationPlace(candidate.StudyItem, states, waiting) {
 				targets++
 			}
 		}

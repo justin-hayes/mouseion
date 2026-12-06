@@ -265,9 +265,14 @@ UPDATE study_material SET target_word='Winde'
 func TestStudyEvidencePageCountsWordsWaitingForAReadSentence(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
+	// The test's own table, so its numbers are stated here rather than read from
+	// the real wordfreq data (spec #3375 Testing Decisions).
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{
+		"de": {"wartet": 5.0},
+	}))
 	book := s.seedBook("evidence-waiting",
 		testutil.CorpusWord{Lemma: "wartet", UPOS: "NOUN", Occurrences: 1},
-		// Absent from the German frequency table, so it is below the floor.
+		// Absent from the test table, so it is below the floor.
 		testutil.CorpusWord{Lemma: "zzyzx", UPOS: "NOUN", Occurrences: 1})
 	// The Book has no Read text, so the words' only sentences lie outside it.
 	s.clearBookReadText(t, book)

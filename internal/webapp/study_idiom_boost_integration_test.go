@@ -50,11 +50,15 @@ func TestStudyAlreadyKnownOnAnIdiomEntersItMatureUntilALapse(t *testing.T) {
 func TestStudyDoesNotBoostTheCurrentReadingsIdiom(t *testing.T) {
 	t.Parallel()
 	s, _ := idiomTodayHarness(t)
-	library := make([]testutil.CorpusWord, 0, 20)
-	for _, lemma := range []string{
+	libraryLemmas := []string{
 		"abend", "arbeit", "auge", "baum", "berg", "blume", "brot", "dorf", "fisch", "frau",
 		"freund", "garten", "gesicht", "hand", "herz", "hund", "jahr", "kind", "land", "leben",
-	} {
+	}
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{
+		"de": aboveFloor(append(libraryLemmas, "haus", "buch")...),
+	}))
+	library := make([]testutil.CorpusWord, 0, len(libraryLemmas))
+	for _, lemma := range libraryLemmas {
 		library = append(library, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 50})
 	}
 	s.seedBook("library", library...)

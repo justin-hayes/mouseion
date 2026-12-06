@@ -132,6 +132,14 @@ func StudyUnintroduced(progress []StudyProgress, now time.Time) []StudyProgress 
 	return pending
 }
 
+// StudyNotYetIntroduced reports whether the word was taken in a New-word batch
+// and the learner has not answered it yet, whether the batch was taken earlier
+// or on the current Study day. A held, withdrawn or answered word is not: it
+// has no introduction still to come.
+func StudyNotYetIntroduced(p StudyProgress) bool {
+	return !p.Withdrawn && !p.Held && !p.Graded() && p.Memory.State == StudyStateNew
+}
+
 func studyIntroducedBefore(a, b StudyProgress) bool {
 	if !a.IntroducedAt.Equal(b.IntroducedAt) {
 		return a.IntroducedAt.Before(b.IntroducedAt)
