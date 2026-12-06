@@ -128,7 +128,8 @@ func TestStudyFluencyShowsAnIdiomContextInTheIdiomLayoutAndNeverChangesProgress(
 	for _, word := range []string{"mit", "dem"} {
 		assert.Contains(t, page, `<mark class="study-card__target"><strong>`+word+`</strong></mark>`, "every matched word is marked")
 	}
-	assert.NotContains(t, page, `id="fluency-kind"`, "the idiom label is on the answer side")
+	assert.Contains(t, page, `<div class="study-card__back" data-study-answer hidden>`, "the idiom answer is rendered with the question")
+	assert.Contains(t, page, `id="fluency-kind"`, "the idiom label is rendered hidden with the answer")
 	back := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.Contains(t, back, `id="fluency-kind"`)
 	assert.Contains(t, back, `id="fluency-headword"`)

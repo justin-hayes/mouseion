@@ -44,7 +44,7 @@ test.describe('Study Fluency', () => {
     // A Fluency card: the sentence with the word marked, and the answer hidden.
     await expect(page.getByRole('heading', { level: 2, name: 'Fluency' })).toBeVisible();
     await expect(page.locator('.study-card--fluency .study-card__target')).toBeVisible();
-    await expect(page.locator('#fluency-gloss')).toHaveCount(0);
+    await expect(page.locator('#fluency-gloss')).toBeHidden();
 
     // The Study session's focus layout: no main navigation, a way out to
     // Study, the sentence large in Literata, readable in either scheme.
@@ -63,8 +63,32 @@ test.describe('Study Fluency', () => {
     await expect(page.getByRole('button', { name: /^Recognised( 2)?$/ })).toHaveCount(0);
     await noOverflow();
 
-    await page.getByRole('button', { name: 'Show answer' }).click();
+    // Show answer reveals the answer in place, with no document request, keeps
+    // the page's identity, moves focus to the answer and replaces the history
+    // entry with the answer page's address, which pins the card by its context.
+    const showAnswer = page.getByRole('button', { name: /Show answer/ });
+    await expect(showAnswer).toHaveAttribute('aria-keyshortcuts', 'Space');
+    await page.evaluate(() => document.documentElement.setAttribute('data-reveal-marker', 'kept'));
+    let documentRequests = 0;
+    page.on('request', request => {
+      if (request.isNavigationRequest()) documentRequests++;
+    });
+    const historyLength = await page.evaluate(() => history.length);
+    await showAnswer.click();
     await expect(page.locator('#fluency-gloss')).toHaveText('to go');
+    expect(documentRequests).toBe(0);
+    await expect(page.locator('html')).toHaveAttribute('data-reveal-marker', 'kept');
+    await expect(page.locator('.study-card__back')).toBeFocused();
+    await expect(page).toHaveURL(url => url.pathname === '/de/study' && url.searchParams.get('answer') === '1' && url.searchParams.has('context'));
+    expect(await page.evaluate(() => history.length)).toBe(historyLength);
+
+    // A reload asks the server for the revealed card and shows it revealed,
+    // pinned by the context in the address, with no Show answer form.
+    const context = new URL(page.url()).searchParams.get('context');
+    await page.reload();
+    await expect(page.locator('#fluency-gloss')).toHaveText('to go');
+    await expect(page.getByRole('button', { name: 'Show answer' })).toHaveCount(0);
+    await expect(page).toHaveURL(url => url.searchParams.get('answer') === '1' && url.searchParams.get('context') === context);
     await expect(page.locator('#fluency-translation')).toBeVisible();
     await expect(page.locator('#fluency-headword')).toBeVisible();
     // Ungraded: two answers about recognition, and no Again or Got it.
@@ -87,7 +111,7 @@ test.describe('Study Fluency', () => {
 
     // The next card is another context of the word.
     await expect(page.getByRole('heading', { level: 2, name: 'Fluency' })).toBeVisible();
-    await expect(page.locator('#fluency-gloss')).toHaveCount(0);
+    await expect(page.locator('#fluency-gloss')).toBeHidden();
     const second = await page.locator('.study-card--fluency .study-card__sentence').innerText();
     expect(second).not.toEqual(first);
     await page.getByRole('button', { name: 'Show answer' }).click();
@@ -113,7 +137,7 @@ test.describe('Study Fluency', () => {
     await expect(page.locator('#fluency-gloss')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Recognised/ })).toHaveAttribute('aria-keyshortcuts', '2');
     await page.keyboard.press('2');
-    await expect(page.locator('#fluency-gloss')).toHaveCount(0);
+    await expect(page.locator('#fluency-gloss')).toBeHidden();
   });
 });
 
@@ -129,7 +153,7 @@ test.describe('Study Fluency without JavaScript', () => {
     const recognised = page.getByRole('button', { name: /^Recognised/ });
     await expect(recognised.locator('.study-key')).toBeHidden();
     await recognised.click();
-    await expect(page.locator('#fluency-gloss')).toHaveCount(0);
+    await expect(page.locator('#fluency-gloss')).toBeHidden();
     await expect(page.locator('.study-card--fluency')).toBeVisible();
   });
 });
