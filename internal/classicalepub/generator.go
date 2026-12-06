@@ -14,7 +14,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/classical"
-	"golang.org/x/text/unicode/norm"
 )
 
 // GeneratorVersion names the generator code that made a file's bytes. Bump it
@@ -84,6 +83,8 @@ func validate(in Input) error {
 		return errors.New("classicalepub: the cut has no sentences")
 	case len(in.Unit.TokenCitations) != len(in.Unit.Result.Sentences):
 		return fmt.Errorf("classicalepub: the cut has %d sentences and %d citation lists", len(in.Unit.Result.Sentences), len(in.Unit.TokenCitations))
+	case len(in.Unit.SpeakerLabels) != 0 && len(in.Unit.SpeakerLabels) != len(in.Unit.Result.Sentences):
+		return fmt.Errorf("classicalepub: the cut has %d sentences and %d speaker labels", len(in.Unit.Result.Sentences), len(in.Unit.SpeakerLabels))
 	}
 	for index, sentence := range in.Unit.Result.Sentences {
 		if len(sentence.Tokens) == 0 {
@@ -94,105 +95,6 @@ func validate(in Input) error {
 		}
 	}
 	return nil
-}
-
-// spineDocument is one XHTML file of the body. Book is empty for a Work
-// without constituent books.
-type spineDocument struct {
-	Book       string
-	Label      string
-	Paragraphs []string
-}
-
-// buildSpine groups the published sentences into spine files. A Work without
-// constituent books is one file; a multi-book Work breaks at the first token
-// whose outermost citation component names a new book, even inside a sentence.
-func buildSpine(in Input) ([]spineDocument, error) {
-	if in.ConstituentBooks <= 1 {
-		document := spineDocument{Label: in.WorkTitle}
-		for _, sentence := range in.Unit.Result.Sentences {
-			document.Paragraphs = append(document.Paragraphs, norm.NFC.String(sentence.Text))
-		}
-		return []spineDocument{document}, nil
-	}
-	return buildBookSpine(in)
-}
-
-// buildBookSpine walks every printed token in order and starts a new file at
-// each new outermost citation component. Sentences are never otherwise merged
-// or split.
-func buildBookSpine(in Input) ([]spineDocument, error) {
-	var documents []spineDocument
-	for sentenceIndex, sentence := range in.Unit.Result.Sentences {
-		if err := appendSentence(&documents, sentenceIndex, sentence, in.Unit.TokenCitations[sentenceIndex]); err != nil {
-			return nil, err
-		}
-	}
-	if len(documents) == 0 {
-		return nil, errors.New("classicalepub: the cut has no body")
-	}
-	return documents, nil
-}
-
-// appendSentence adds one sentence's token runs to the open and following
-// files, starting a new file at each new outermost citation component.
-func appendSentence(documents *[]spineDocument, sentenceIndex int, sentence analyzer.Sentence, citations []string) error {
-	if len(citations) != len(sentence.Tokens) {
-		return fmt.Errorf("classicalepub: sentence %d has %d tokens and %d citations", sentenceIndex, len(sentence.Tokens), len(citations))
-	}
-	if len(sentence.Tokens) == 0 {
-		return fmt.Errorf("classicalepub: sentence %d has no tokens", sentenceIndex)
-	}
-	runes := []rune(sentence.Text)
-	paragraphStart := 0
-	previousBook := ""
-	for tokenIndex := range sentence.Tokens {
-		book, ok := outermostComponent(citations[tokenIndex])
-		if !ok {
-			return fmt.Errorf("classicalepub: sentence %d token %d citation %q is not a citation", sentenceIndex, tokenIndex, citations[tokenIndex])
-		}
-		start, err := tokenStart(sentence, tokenIndex, len(runes))
-		if err != nil {
-			return err
-		}
-		if tokenIndex == 0 {
-			startBook(documents, book)
-			previousBook = book
-			continue
-		}
-		if book == previousBook {
-			continue
-		}
-		appendParagraph(documents, string(runes[paragraphStart:start]))
-		startBook(documents, book)
-		paragraphStart = start
-		previousBook = book
-	}
-	appendParagraph(documents, string(runes[paragraphStart:]))
-	return nil
-}
-
-// startBook adds the first spine file for a book, or keeps the open one when it
-// is already that book.
-func startBook(documents *[]spineDocument, book string) {
-	if len(*documents) == 0 {
-		*documents = append(*documents, spineDocument{Book: book, Label: bookLabel(book)})
-		return
-	}
-	last := &(*documents)[len(*documents)-1]
-	if last.Book == book {
-		return
-	}
-	*documents = append(*documents, spineDocument{Book: book, Label: bookLabel(book)})
-}
-
-// appendParagraph adds a non-empty segment to the open file.
-func appendParagraph(documents *[]spineDocument, text string) {
-	if text == "" {
-		return
-	}
-	last := &(*documents)[len(*documents)-1]
-	last.Paragraphs = append(last.Paragraphs, norm.NFC.String(text))
 }
 
 // tokenStart is a token's start offset relative to its sentence, in runes.
@@ -208,18 +110,4 @@ func tokenStart(sentence analyzer.Sentence, tokenIndex, sentenceLength int) (int
 	}
 	//nolint:gosec // start is bounded by sentenceLength, a non-negative int.
 	return int(start), nil
-}
-
-// outermostComponent returns the citation's first component as written.
-func outermostComponent(value string) (string, bool) {
-	parsed, ok := classical.ParseCitation(value)
-	if !ok || len(parsed) == 0 {
-		return "", false
-	}
-	return parsed[0].String(), true
-}
-
-// bookLabel names a constituent book in the navigation.
-func bookLabel(book string) string {
-	return "Book " + book
 }

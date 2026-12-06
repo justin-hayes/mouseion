@@ -27,7 +27,7 @@ func msDosTime(value time.Time) (date, clock uint16) {
 // render assembles the container from the body and writes the fixed entry
 // order: mimetype (stored, first), container, package, navigation, then the
 // spine files in order.
-func render(in Input, spine []spineDocument) ([]byte, error) {
+func render(in Input, spine []*spineDocument) ([]byte, error) {
 	var out bytes.Buffer
 	writer := zip.NewWriter(&out)
 	if err := writeEntry(writer, "mimetype", []byte("application/epub+zip"), zip.Store); err != nil {
@@ -40,7 +40,8 @@ func render(in Input, spine []spineDocument) ([]byte, error) {
 		{"META-INF/container.xml", containerXML()},
 		{"OEBPS/package.opf", packageDocument(in, spine)},
 		{"OEBPS/cover.svg", coverSVG(in)},
-		{"OEBPS/nav.xhtml", navigationDocument(spine)},
+		{"OEBPS/css/core.css", []byte(styleSheet)},
+		{"OEBPS/nav.xhtml", navigationDocument(in, spine)},
 	}
 	for index, document := range spine {
 		entries = append(entries, struct {

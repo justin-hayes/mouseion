@@ -260,6 +260,7 @@ type interpretation struct {
 	Report         ImportReport
 	Sources        []SentenceSource
 	TokenCitations [][]string
+	SpeakerLabels  []bool
 }
 
 // uposProperName is the one mapped part of speech the report counts.
@@ -307,6 +308,7 @@ type interpretState struct {
 	hasNumbered    map[string]struct{}
 	sources        []SentenceSource
 	tokenCitations [][]string
+	speakerLabels  []bool
 }
 
 func newInterpretState(definition domain.ReadingUnitDefinition, unitID string, latin bool, profile canonicalization.Profile) *interpretState {
@@ -389,6 +391,7 @@ func (s *interpretState) addSentence(sentence sourceSentence, profile canonicali
 	}
 	s.sources = append(s.sources, source)
 	s.tokenCitations = append(s.tokenCitations, tokenCitations)
+	s.speakerLabels = append(s.speakerLabels, isSpeakerLabel(sentence))
 	sentenceEnd := uint64(sentenceStart + len([]rune(relative.text)))
 	s.result.Sentences = append(s.result.Sentences, analyzer.Sentence{
 		Text:     relative.text,
@@ -466,6 +469,7 @@ func (s *interpretState) interpretation() interpretation {
 		Report:         s.report,
 		Sources:        s.sources,
 		TokenCitations: s.tokenCitations,
+		SpeakerLabels:  s.speakerLabels,
 	}
 }
 
