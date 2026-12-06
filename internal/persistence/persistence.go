@@ -81,8 +81,21 @@ type PostgresStore struct {
 // participate in the same transaction (notably River job insertion).
 func (s *PostgresStore) Pool() *pgxpool.Pool { return s.pool }
 
-func Open(ctx context.Context, databaseURL string) (*PostgresStore, error) {
-	pool, err := pgxpool.New(ctx, databaseURL)
+// OpenOption adjusts the pool Open creates. Callers can only use the options
+// this package defines, such as WithRequestTiming.
+type OpenOption struct{ apply func(*pgxpool.Config) }
+
+func Open(ctx context.Context, databaseURL string, opts ...OpenOption) (*PostgresStore, error) {
+	cfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("open postgres: %w", err)
+	}
+	for _, opt := range opts {
+		if opt.apply != nil {
+			opt.apply(cfg)
+		}
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
