@@ -29,6 +29,20 @@ func sourceStrongTarget(class string) sourceTargetView {
 	}
 }
 
+// sourceSentenceSegments is one sentence split around its target for the shared
+// source-line view. An unmarked sentence is its whole text, with no segment to
+// mark.
+func sourceSentenceSegments(before, target, after string, marked bool) []sourceTextSegment {
+	if !marked {
+		return []sourceTextSegment{{Text: before}}
+	}
+	return []sourceTextSegment{
+		{Text: before},
+		{Text: target, Target: true},
+		{Text: after},
+	}
+}
+
 // sourceTextLine is one authorial source line. A source line break is structure,
 // not text: it starts a new line and is never rendered as a character.
 type sourceTextLine struct {
