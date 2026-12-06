@@ -38,8 +38,11 @@ const (
 	// PreparationCatchUpQueue is the one durable switchover job that prepares
 	// every Book in Reading without a current analysis.
 	PreparationCatchUpQueue = "prepare_books_in_reading"
-	jobTimeoutEnv           = "MOUSEION_ANALYSIS_JOB_TIMEOUT"
-	defaultJobTimeout       = 30 * time.Minute
+	// ClassicalGenerationCatchUpKind is the Device-file sweep that runs at
+	// every startup. It shares the serial classical queue with preparation.
+	ClassicalGenerationCatchUpKind = "generate_classical_library_files_in_reading"
+	jobTimeoutEnv                  = "MOUSEION_ANALYSIS_JOB_TIMEOUT"
+	defaultJobTimeout              = 30 * time.Minute
 )
 
 var ErrNotFound = errors.New("analysis job: not found")

@@ -45,14 +45,46 @@ func NewCatchUp(books CatchUpStore, preparation Preparation, generation Classica
 	return &CatchUp{books: books, preparation: preparation, generation: generation}
 }
 
-// Run prepares every Book in Reading without a current analysis, then backfills
-// a Device file for every prepared classical Book that has none. A Book removed
-// while the catch-up runs is skipped. A per-Book failure is logged and never
+// Run prepares every Book in Reading without a current analysis. It is the
+// switchover sweep and keeps its once-per-settled-row scheduling. A Book
+// removed while it runs is skipped. A per-Book failure is logged and never
 // stops the rest; only reading the Book index fails the run.
 func (c *CatchUp) Run(ctx context.Context) error {
-	if c == nil || c.books == nil || c.preparation == nil || c.generation == nil {
+	if c == nil || c.books == nil || c.preparation == nil {
 		return errors.New("reading intent: preparation catch-up is not configured")
 	}
+	return c.eachBookInReading(ctx, func(book domain.Book, detail domain.MyBook) {
+		if detail.Classification().AnalysisInEffect() {
+			return
+		}
+		submission := c.preparation.Prepare(ctx, book.OwnerID, detail)
+		switch submission.Kind {
+		case SubmissionQueued, SubmissionAlreadyCurrent:
+		default:
+			logCatchUpSubmission(book.OwnerID, book.ID, submission)
+		}
+	})
+}
+
+// RunGeneration asks for the Device file every prepared classical Book in
+// Reading lacks. Its own startup job runs it every start, so a lost job or a
+// Book re-added after its preparation finished does not wait for a restart.
+func (c *CatchUp) RunGeneration(ctx context.Context) error {
+	if c == nil || c.books == nil || c.generation == nil {
+		return errors.New("reading intent: generation catch-up is not configured")
+	}
+	return c.eachBookInReading(ctx, func(book domain.Book, detail domain.MyBook) {
+		if !detail.Classification().AnalysisInEffect() {
+			return
+		}
+		c.catchUpGeneration(ctx, book, detail)
+	})
+}
+
+// eachBookInReading visits every Book in Reading with its loaded detail. A Book
+// removed while the sweep runs is skipped, and a per-Book load failure is
+// logged and never stops the rest.
+func (c *CatchUp) eachBookInReading(ctx context.Context, visit func(domain.Book, domain.MyBook)) error {
 	books, err := c.books.ListBooksInReading(ctx)
 	if err != nil {
 		return fmt.Errorf("reading intent: list Books in Reading: %w", err)
@@ -66,23 +98,13 @@ func (c *CatchUp) Run(ctx context.Context) error {
 		}
 		detail, err := c.books.GetBookDetailInProjection(ctx, book.OwnerID, book.ID, projection)
 		if errors.Is(err, domain.ErrNotFound) {
-			// The Book left Reading while the catch-up ran.
 			continue
 		}
 		if err != nil {
 			logCatchUpFailure(book.OwnerID, book.ID, "load", err)
 			continue
 		}
-		if detail.Classification().AnalysisInEffect() {
-			c.catchUpGeneration(ctx, book, detail)
-			continue
-		}
-		submission := c.preparation.Prepare(ctx, book.OwnerID, detail)
-		switch submission.Kind {
-		case SubmissionQueued, SubmissionAlreadyCurrent:
-		default:
-			logCatchUpSubmission(book.OwnerID, book.ID, submission)
-		}
+		visit(book, detail)
 	}
 	return nil
 }
@@ -199,6 +221,80 @@ func AddCatchUpWorker(workers *river.Workers) *CatchUpWorker {
 	worker := &CatchUpWorker{}
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register preparation catch-up worker: %v", err)
+	}
+	return worker
+}
+
+// GenerationCatchUpArgs is the Device-file sweep that runs at every startup.
+// River uniqueness holds only while a sweep is live, so a start after one
+// settled inserts a fresh sweep; running again is idempotent and queues only
+// Books that still lack a file. It is deliberately separate from the
+// once-per-settled-row preparation switchover.
+type GenerationCatchUpArgs struct{}
+
+// Kind implements river.JobArgs.
+func (GenerationCatchUpArgs) Kind() string { return analysis.ClassicalGenerationCatchUpKind }
+
+// InsertOpts keeps the sweep unique only while it is live. A completed,
+// discarded or cancelled sweep never blocks the next startup's sweep.
+func (GenerationCatchUpArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{
+		Queue:       analysis.ClassicalGenerationQueue,
+		MaxAttempts: 3,
+		UniqueOpts:  river.UniqueOpts{ByArgs: true, ByQueue: true, ByState: liveCatchUpJobStates},
+	}
+}
+
+// liveCatchUpJobStates are the River states in which a generation sweep is
+// still pending work. A settled sweep is not reused.
+var liveCatchUpJobStates = []rivertype.JobState{
+	rivertype.JobStateAvailable,
+	rivertype.JobStatePending,
+	rivertype.JobStateRunning,
+	rivertype.JobStateRetryable,
+	rivertype.JobStateScheduled,
+}
+
+// GenerationCatchUpInserter is the River enqueue seam that schedules the
+// startup Device-file sweep.
+type GenerationCatchUpInserter interface {
+	Insert(context.Context, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error)
+}
+
+// EnqueueGenerationCatchUp schedules the Device-file sweep. It is called on
+// every startup; a live sweep is reused, while a settled one is replaced by a
+// new sweep.
+func EnqueueGenerationCatchUp(ctx context.Context, client GenerationCatchUpInserter) error {
+	if client == nil {
+		return errors.New("reading intent: generation catch-up enqueue is not configured")
+	}
+	if _, err := client.Insert(ctx, GenerationCatchUpArgs{}, nil); err != nil {
+		return fmt.Errorf("enqueue generation catch-up: %w", err)
+	}
+	return nil
+}
+
+// GenerationCatchUpWorker runs the startup Device-file sweep on the shared
+// River client.
+type GenerationCatchUpWorker struct {
+	river.WorkerDefaults[GenerationCatchUpArgs]
+	CatchUp *CatchUp
+}
+
+// Work implements river.Worker.
+func (w *GenerationCatchUpWorker) Work(ctx context.Context, _ *river.Job[GenerationCatchUpArgs]) error {
+	if w == nil || w.CatchUp == nil {
+		return errors.New("reading intent: generation catch-up worker is not configured")
+	}
+	return w.CatchUp.RunGeneration(ctx)
+}
+
+// AddGenerationCatchUpWorker registers the Device-file sweep worker on a River
+// worker set.
+func AddGenerationCatchUpWorker(workers *river.Workers) *GenerationCatchUpWorker {
+	worker := &GenerationCatchUpWorker{}
+	if err := river.AddWorkerSafely(workers, worker); err != nil {
+		log.Printf("mouseion: register generation catch-up worker: %v", err)
 	}
 	return worker
 }

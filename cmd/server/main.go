@@ -96,12 +96,13 @@ type serverConfig struct {
 // instances, so requests and workers share one capability cache and one River
 // client.
 type serverDependencies struct {
-	authService   *auth.Service
-	authHandler   *webauth.Handler
-	capabilities  analyzer.CapabilityProvider
-	riverClient   *river.Client[pgx.Tx]
-	studyService  *study.Service
-	catchUpWorker *readingintent.CatchUpWorker
+	authService             *auth.Service
+	authHandler             *webauth.Handler
+	capabilities            analyzer.CapabilityProvider
+	riverClient             *river.Client[pgx.Tx]
+	studyService            *study.Service
+	catchUpWorker           *readingintent.CatchUpWorker
+	generationCatchUpWorker *readingintent.GenerationCatchUpWorker
 }
 
 func run() (err error) {
@@ -404,6 +405,7 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	workers := river.NewWorkers()
 	libraryFiles := libraryfile.NewDir(cfg.libraryFileDir)
 	catchUpWorker := readingintent.AddCatchUpWorker(workers)
+	generationCatchUpWorker := readingintent.AddGenerationCatchUpWorker(workers)
 	sourcecheck.AddWorker(workers, store)
 	classicalWorker, err := registerClassicalWorkers(workers, store, cfg.acquisitionTempDir, libraryFiles)
 	if err != nil {
@@ -448,12 +450,13 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 		return nil, err
 	}
 	return &serverDependencies{
-		authService:   authService,
-		authHandler:   authHandler,
-		capabilities:  capabilities,
-		riverClient:   riverClient,
-		studyService:  studyService,
-		catchUpWorker: catchUpWorker,
+		authService:             authService,
+		authHandler:             authHandler,
+		capabilities:            capabilities,
+		riverClient:             riverClient,
+		studyService:            studyService,
+		catchUpWorker:           catchUpWorker,
+		generationCatchUpWorker: generationCatchUpWorker,
 	}, nil
 }
 
@@ -628,13 +631,21 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	// The switchover catch-up prepares every Book in Reading whose analysis is
 	// not in effect. It is one durable job: a restart reuses the settled job
 	// instead of scanning again.
-	deps.catchUpWorker.CatchUp = readingintent.NewCatchUp(store, preparation, analysisService)
+	catchUp := readingintent.NewCatchUp(store, preparation, analysisService)
+	deps.catchUpWorker.CatchUp = catchUp
 	if err := readingintent.EnqueueCatchUp(ctx, deps.riverClient); err != nil {
 		return nil, nil, fmt.Errorf("schedule preparation catch-up: %w", err)
+	}
+	// The Device-file sweep is its own job and runs at every startup. It is
+	// unique only while live, so a settled sweep never hides a later start.
+	deps.generationCatchUpWorker.CatchUp = catchUp
+	if err := readingintent.EnqueueGenerationCatchUp(ctx, deps.riverClient); err != nil {
+		return nil, nil, fmt.Errorf("schedule generation catch-up: %w", err)
 	}
 	readingIntent, err := readingintent.New(readingintent.Config{
 		Books:       store,
 		Preparation: preparation,
+		Generation:  analysisService,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("initialize reading intent: %w", err)

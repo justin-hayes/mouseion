@@ -94,12 +94,14 @@ func TestCatchUpPreparesOnlyBooksWithoutCurrentAnalysis(t *testing.T) {
 	catchUp := NewCatchUp(store, preparation, generation)
 
 	require.NoError(t, catchUp.Run(context.Background()))
+	require.NoError(t, catchUp.RunGeneration(context.Background()))
 
 	require.Len(t, preparation.books, 1, "only the unprepared Book reaches preparation")
 	assert.Equal(t, "prepared", preparation.books[0].Book.ID)
 	assert.Equal(t, []string{"analysed"}, generation.books, "the prepared Book with an analysis in effect gets generation")
-	assert.Equal(t, []string{"owner/prepared", "owner/analysed", "owner/removed"}, store.loaded, "every indexed Book is loaded, including a removed one")
-	assert.Equal(t, []string{"owner"}, store.projected, "the owner's reading state is loaded once for all their Books")
+	assert.Equal(t, []string{"owner/prepared", "owner/analysed", "owner/removed", "owner/prepared", "owner/analysed", "owner/removed"}, store.loaded,
+		"each sweep loads every indexed Book, including a removed one")
+	assert.Equal(t, []string{"owner", "owner"}, store.projected, "each sweep loads the owner's reading state once for all their Books")
 }
 
 func TestCatchUpQueuesGenerationForAPreparedClassicalBook(t *testing.T) {
@@ -113,7 +115,7 @@ func TestCatchUpQueuesGenerationForAPreparedClassicalBook(t *testing.T) {
 	generation := &catchUpGeneration{handle: analysis.ClassicalGenerationHandle{JobID: 11, Queued: true}}
 	catchUp := NewCatchUp(store, &catchUpPreparation{}, generation)
 
-	require.NoError(t, catchUp.Run(context.Background()))
+	require.NoError(t, catchUp.RunGeneration(context.Background()))
 
 	assert.Equal(t, []string{"prepared"}, generation.books, "a prepared classical Book gets a generation submission")
 	assert.Equal(t, []string{"owner/prepared"}, store.generatedCalls, "the catch-up checks for an existing generated file first")
@@ -142,7 +144,7 @@ func TestCatchUpSkipsGenerationWhenTheBookIsNotEligible(t *testing.T) {
 	generation := &catchUpGeneration{handle: analysis.ClassicalGenerationHandle{JobID: 1, Queued: true}}
 	catchUp := NewCatchUp(store, &catchUpPreparation{}, generation)
 
-	require.NoError(t, catchUp.Run(context.Background()))
+	require.NoError(t, catchUp.RunGeneration(context.Background()))
 
 	assert.Empty(t, generation.books, "a withdrawn, EPUB, already-generated, or unprepared Book queues no generation")
 }
@@ -158,7 +160,7 @@ func TestCatchUpSkipsGenerationWhenAJobIsAlreadyQueued(t *testing.T) {
 	generation := &catchUpGeneration{handle: analysis.ClassicalGenerationHandle{JobID: 9, Queued: true}}
 	catchUp := NewCatchUp(store, &catchUpPreparation{}, generation)
 
-	require.NoError(t, catchUp.Run(context.Background()))
+	require.NoError(t, catchUp.RunGeneration(context.Background()))
 
 	require.Len(t, generation.books, 1, "the catch-up submits once; River's ensure-once reuses the live job")
 }
@@ -174,7 +176,7 @@ func TestCatchUpKeepsGoingAfterAGenerationFailure(t *testing.T) {
 	generation := &failingGeneration{err: errors.New("database unavailable")}
 	catchUp := NewCatchUp(store, &catchUpPreparation{}, generation)
 
-	require.NoError(t, catchUp.Run(context.Background()), "one Book's generation failure never stops the rest")
+	require.NoError(t, catchUp.RunGeneration(context.Background()), "one Book's generation failure never stops the rest")
 	assert.Equal(t, []string{"broken", "ready"}, generation.books)
 }
 
@@ -205,7 +207,7 @@ func TestCatchUpKeepsGoingAfterAGeneratedFileReadFailure(t *testing.T) {
 	generation := &catchUpGeneration{handle: analysis.ClassicalGenerationHandle{JobID: 2, Queued: true}}
 	catchUp := NewCatchUp(&failingGeneratedFileStore{store: store, err: errors.New("database unavailable")}, &catchUpPreparation{}, generation)
 
-	require.NoError(t, catchUp.Run(context.Background()))
+	require.NoError(t, catchUp.RunGeneration(context.Background()))
 	assert.Equal(t, []string{"ready"}, generation.books, "one Book's generated-file read failure never stops the rest")
 }
 
@@ -294,5 +296,6 @@ func TestCatchUpRequiresItsCollaborators(t *testing.T) {
 	t.Parallel()
 	require.Error(t, (&CatchUp{}).Run(context.Background()))
 	require.Error(t, NewCatchUp(&fakeCatchUpStore{}, nil, &catchUpGeneration{}).Run(context.Background()))
-	require.Error(t, NewCatchUp(&fakeCatchUpStore{}, &catchUpPreparation{}, nil).Run(context.Background()))
+	require.Error(t, (&CatchUp{}).RunGeneration(context.Background()))
+	require.Error(t, NewCatchUp(&fakeCatchUpStore{}, &catchUpPreparation{}, nil).RunGeneration(context.Background()))
 }

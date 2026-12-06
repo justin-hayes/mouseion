@@ -92,9 +92,10 @@ func TestCatchUpQueuesPreparationOnceForUnpreparedBooksInReading(t *testing.T) {
 	assert.Equal(t, domain.MyBookBucketToRead, mustDetail(t, ctx, store, owner.ID, epubBook.ID).WorkflowBucket())
 }
 
-// TestEnqueueCatchUpIsDurableAndOneTime pins the switchover scheduling: the
-// catch-up is one job, and once it settles a restart inserts nothing.
-func TestEnqueueCatchUpIsDurableAndOneTime(t *testing.T) {
+// TestCatchUpEnqueueScheduling pins both sweeps: the preparation switchover is
+// one durable job and a settled one is never inserted again, while the
+// Device-file sweep is unique only while live and runs at every startup.
+func TestCatchUpEnqueueScheduling(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -105,16 +106,30 @@ func TestEnqueueCatchUpIsDurableAndOneTime(t *testing.T) {
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
 	require.NoError(t, err)
 	testutil.StopOnCleanup(t, "catch-up enqueue client", client.Stop)
-	kind := (CatchUpArgs{}).Kind()
 
-	require.NoError(t, EnqueueCatchUp(ctx, client))
-	require.NoError(t, EnqueueCatchUp(ctx, client))
-	assert.Equal(t, 1, countCatchUpJobs(t, pool, kind), "a live catch-up is not duplicated")
+	t.Run("preparation switchover is never enqueued again", func(t *testing.T) {
+		kind := (CatchUpArgs{}).Kind()
+		require.NoError(t, EnqueueCatchUp(ctx, client))
+		require.NoError(t, EnqueueCatchUp(ctx, client))
+		assert.Equal(t, 1, countCatchUpJobs(t, pool, kind), "a live catch-up is not duplicated")
 
-	_, err = pool.Exec(ctx, `UPDATE river_job SET state='completed', finalized_at=now() WHERE kind=$1`, kind)
-	require.NoError(t, err)
-	require.NoError(t, EnqueueCatchUp(ctx, client))
-	assert.Equal(t, 1, countCatchUpJobs(t, pool, kind), "a settled catch-up is never enqueued again")
+		_, err = pool.Exec(ctx, `UPDATE river_job SET state='completed', finalized_at=now() WHERE kind=$1`, kind)
+		require.NoError(t, err)
+		require.NoError(t, EnqueueCatchUp(ctx, client))
+		assert.Equal(t, 1, countCatchUpJobs(t, pool, kind), "a settled catch-up is never enqueued again")
+	})
+
+	t.Run("device-file sweep runs every startup", func(t *testing.T) {
+		kind := (GenerationCatchUpArgs{}).Kind()
+		require.NoError(t, EnqueueGenerationCatchUp(ctx, client))
+		require.NoError(t, EnqueueGenerationCatchUp(ctx, client))
+		assert.Equal(t, 1, countCatchUpJobs(t, pool, kind), "a live generation sweep is not duplicated")
+
+		_, err = pool.Exec(ctx, `UPDATE river_job SET state='completed', finalized_at=now() WHERE kind=$1`, kind)
+		require.NoError(t, err)
+		require.NoError(t, EnqueueGenerationCatchUp(ctx, client))
+		assert.Equal(t, 2, countCatchUpJobs(t, pool, kind), "each startup after a settled sweep inserts a new one")
+	})
 }
 
 // TestCatchUpQueuesGenerationOnceForPreparedClassicalBooks pins the backfill
@@ -169,7 +184,7 @@ func TestCatchUpQueuesGenerationOnceForPreparedClassicalBooks(t *testing.T) {
 	require.NoError(t, err)
 	catchUp := NewCatchUp(store, preparation, service)
 
-	require.NoError(t, catchUp.Run(ctx))
+	require.NoError(t, catchUp.RunGeneration(ctx))
 
 	assert.Equal(t, 1, countCatchUpJobsForBook(t, pool, kind, owner.ID, backfill.bookID), "a prepared Book backfills a device file")
 	assert.Equal(t, 1, countCatchUpJobsForBook(t, pool, kind, owner.ID, neverRan.bookID), "a lost generation job is recovered")
@@ -181,9 +196,51 @@ func TestCatchUpQueuesGenerationOnceForPreparedClassicalBooks(t *testing.T) {
 	}
 
 	// A second run converges on the live jobs and queues nothing.
-	require.NoError(t, catchUp.Run(ctx))
+	require.NoError(t, catchUp.RunGeneration(ctx))
 	assert.Equal(t, 1, countCatchUpJobsForBook(t, pool, kind, owner.ID, backfill.bookID))
 	assert.Equal(t, 1, countCatchUpJobsForBook(t, pool, kind, owner.ID, neverRan.bookID))
+}
+
+// TestReAddingAPreparedClassicalBookQueuesItsDeviceFile proves a Book removed
+// while preparation finished and added back asks for the missing file then: its
+// preparation is already current, so the ordinary reading-intent route must
+// submit generation without waiting for a restart.
+func TestReAddingAPreparedClassicalBookQueuesItsDeviceFile(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, databaseURL)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "generation re-add store", store.Close)
+	owner, err := store.CreateUser(ctx, "generation-readd")
+	require.NoError(t, err)
+	kind := (analysis.ClassicalGenerationArgs{}).Kind()
+
+	// The Book's preparation published and finished, but its generation job
+	// never ran, as when it was removed during preparation.
+	seed := seedCatchUpClassicalBook(t, ctx, store, pool, owner.ID, "catch-up-readd")
+	clearCatchUpGenerationJobs(t, pool, owner.ID, seed.bookID)
+	require.NoError(t, store.RemoveBookFromMyBooks(ctx, owner.ID, seed.bookID))
+
+	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	require.NoError(t, err)
+	testutil.StopOnCleanup(t, "generation re-add client", client.Stop)
+	service := analysis.NewService(pool, client).WithClassicalPreparationStore(store).WithClassicalGenerationStore(store)
+	preparation, err := NewPreparation(PreparationConfig{Classical: service, Analysis: service, EPUBAcquisition: service})
+	require.NoError(t, err)
+	module, err := New(Config{Books: store, Preparation: preparation, Generation: service})
+	require.NoError(t, err)
+
+	report, err := store.AddClassicalReadingUnits(ctx, owner.ID, []string{seed.key})
+	require.NoError(t, err)
+	require.Len(t, report.Books, 1)
+	require.Equal(t, seed.bookID, report.Books[0].BookID)
+
+	outcome, err := module.Retry(ctx, owner.ID, seed.bookID)
+	require.NoError(t, err)
+	assert.Equal(t, OutcomeAlreadyCurrent, outcome.Kind, "the re-added Book's preparation is already current")
+	assert.Equal(t, 1, countCatchUpJobsForBook(t, pool, kind, owner.ID, seed.bookID), "re-adding submits the missing device file")
 }
 
 // TestCatchUpBackfillJoinsTheReadingFeedAtTheTop proves the generation job sets
@@ -229,7 +286,7 @@ func TestCatchUpBackfillJoinsTheReadingFeedAtTheTop(t *testing.T) {
 	require.NoError(t, err)
 	catchUp := NewCatchUp(store, preparation, service)
 
-	require.NoError(t, catchUp.Run(ctx))
+	require.NoError(t, catchUp.RunGeneration(ctx))
 	testutil.Eventually(t, 30*time.Second, "the backfilled device file", func() (bool, string) {
 		var count int
 		err := pool.QueryRow(ctx, `SELECT count(*) FROM library_files
@@ -251,7 +308,7 @@ func TestCatchUpBackfillJoinsTheReadingFeedAtTheTop(t *testing.T) {
 // catchUpClassicalSeed is one prepared classical Book the generation catch-up
 // can backfill.
 type catchUpClassicalSeed struct {
-	bookID, runID string
+	bookID, runID, key string
 }
 
 // catchUpGenerationConfig supplies the source layer the seed pins, so the
@@ -314,7 +371,7 @@ func seedCatchUpClassicalBook(t *testing.T, ctx context.Context, store *persiste
 		DefinitionRevision: target.DefinitionRevision, SourceFileSHA256: target.SourceFileSHA256,
 		InterpretationVersion: target.InterpretationVersion, AnalysisRunID: written.RunID,
 	}))
-	return catchUpClassicalSeed{bookID: registration.BookID, runID: written.RunID}
+	return catchUpClassicalSeed{bookID: registration.BookID, runID: written.RunID, key: key}
 }
 
 // clearCatchUpGenerationJobs removes a Book's queued generation work, modelling
