@@ -125,12 +125,13 @@ const (
 )
 
 type Service struct {
-	pool                *pgxpool.Pool
-	client              riverClient
-	acquisitionInserter jobInserter
-	findLiveJob         func(context.Context, string, string) (int64, error)
-	capabilities        analyzer.CapabilityProvider
-	classicalStore      ClassicalPreparationStore
+	pool                     *pgxpool.Pool
+	client                   riverClient
+	acquisitionInserter      jobInserter
+	findLiveJob              func(context.Context, string, string) (int64, error)
+	capabilities             analyzer.CapabilityProvider
+	classicalStore           ClassicalPreparationStore
+	classicalGenerationStore ClassicalGenerationSubmissionStore
 }
 
 type riverClient interface {
