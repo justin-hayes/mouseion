@@ -11,7 +11,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
-	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/study"
 )
@@ -195,7 +194,6 @@ func (s *databaseIdiomSampleSource) sample(ctx context.Context, store *persisten
 		Enricher: s.enricher,
 		Idioms: &study.IdiomAvoidance{
 			Index:        s.index,
-			Parameters:   idiom.DefaultParameters(),
 			IndexVersion: s.indexVersion,
 		},
 	}

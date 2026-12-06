@@ -33,12 +33,24 @@ func DefaultParameters() Parameters {
 	return Parameters{Version: MatcherVersion, GapBound: DefaultGapBound}
 }
 
+// ParametersForLanguage returns the matching rules for language. Every
+// language currently shares the reviewed defaults; a language with its own
+// rules returns them under its own matcher version.
+func ParametersForLanguage(_ string) Parameters {
+	return DefaultParameters()
+}
+
 // Token is one analyzed sentence token. Ordinal is its position in the
-// sentence. CanonicalLemma is the analyzer's normalized lemma.
+// sentence. CanonicalLemma is the analyzer's normalized lemma. UPOS,
+// Dependency and Head are the analyzed syntax the language's rules may read;
+// Head is the ordinal of the token's head within its sentence.
 type Token struct {
 	Ordinal        int
 	Surface        string
 	CanonicalLemma string
+	UPOS           string
+	Dependency     string
+	Head           uint32
 }
 
 // Entry is one multi-word dictionary or reviewed-list entry that could be an

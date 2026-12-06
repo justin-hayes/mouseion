@@ -284,6 +284,38 @@ func TestIndexIdiomDigestChangesWithTheReviewedListAndNotTheProviderVersion(t *t
 	})
 }
 
+func TestIndexIdiomDigestChangesWithTheGermanFunctionWordListVersion(t *testing.T) {
+	const (
+		entry = `INSERT INTO idiom_entries VALUES ('de', 'vor allem', '', '["vor","allem"]', '[]', 'wiktionary', 'fixture-v1')`
+		words = `INSERT INTO idiom_words VALUES ('de', 'vor', 'vor allem', '', 'wiktionary')`
+	)
+	digest := func(t *testing.T, version string) string {
+		t.Helper()
+		statements := []string{entry, words}
+		if version != "" {
+			statements = append(statements,
+				`INSERT INTO metadata VALUES ('german_function_words_version', '`+version+`')`)
+		}
+		value, err := newIdiomTestIndex(t, statements...).IdiomDigest(t.Context())
+		require.NoError(t, err)
+		return value
+	}
+	first := digest(t, "german-function-words/1")
+	same := digest(t, "german-function-words/1")
+	changed := digest(t, "german-function-words/2")
+	absent := digest(t, "")
+
+	t.Run("the same list version and entries have one digest", func(t *testing.T) {
+		require.Equal(t, first, same)
+	})
+	t.Run("a new function-word list version moves the digest", func(t *testing.T) {
+		require.NotEqual(t, first, changed)
+	})
+	t.Run("the list version is part of the evidence identity", func(t *testing.T) {
+		require.NotEqual(t, first, absent)
+	})
+}
+
 func TestIndexIdiomDigestReportsAnUnreadableTable(t *testing.T) {
 	for _, table := range []string{"idiom_entries", "idiom_words"} {
 		t.Run(table, func(t *testing.T) {

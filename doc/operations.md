@@ -350,23 +350,27 @@ Idiom detection reads a word-to-multi-word-entry lookup from the index. The
 derivation keeps two-to-four-word entries that have at least one ordinary sense,
 excluding entries made up only of form-of or alt-of senses, proper-name entries,
 German demonym entries, and entries whose only sense is Wiktionary's literal-use
-marker. It also loads Mouseion's reviewed idiom list from
-`nlp/reviewed_idioms.json`. The reviewed list records its own source and
-version, and its per-language `exclude` list drops matching Wiktionary entries
-by headword; the German list excludes *ich bin Jude* and *just for fun*. German
-demonyms such as *Bad Kissingerin* are dropped by Wiktionary's `demonym` tag or
-`de:Demonyms` category rather than listed one by one. The reviewed entry lists
-themselves start empty for Italian, German and Greek. Re-derive the index after
-upgrading; an older index reports no idiom candidates rather than failing.
-Study uses the lookup only for
-languages whose Idiom switch is on (`MOUSEION_IDIOM_CARD_LANGUAGES`).
+marker. A German entry whose every word is a function word (determiner, pronoun,
+preposition, conjunction, particle, or *sein*, *haben* or *werden*) is not an
+idiom and is dropped; the reviewed list is `nlp/german_function_words.json`, and
+the index records the list's version in its metadata. It also loads Mouseion's
+reviewed idiom list from `nlp/reviewed_idioms.json`. The reviewed list records
+its own source and version, and its per-language `exclude` list drops matching
+Wiktionary entries by headword; the German list excludes *ich bin Jude* and
+*just for fun*. German demonyms such as *Bad Kissingerin* are dropped by
+Wiktionary's `demonym` tag or `de:Demonyms` category rather than listed one by
+one. The reviewed entry lists themselves start empty for Italian, German and
+Greek. Re-derive the index after upgrading; an older index reports no idiom
+candidates rather than failing. Study uses the lookup only for languages whose
+Idiom switch is on (`MOUSEION_IDIOM_CARD_LANGUAGES`).
 
 Rebuild the index whenever a deployed change touches
-`nlp/scripts/derive_dictionary_index.py` or `nlp/reviewed_idioms.json`, even
-when the index format is unchanged. The server and review tools only refuse an
-index that lacks a table they need; an index from an older derivation loads
-without warning and keeps the old filtering. Check with
-`git log <deployed-before>..<deployed-after> -- nlp/scripts/derive_dictionary_index.py nlp/reviewed_idioms.json`.
+`nlp/scripts/derive_dictionary_index.py`, `nlp/reviewed_idioms.json` or
+`nlp/german_function_words.json`, even when the index format is unchanged. The
+server and review tools only refuse an index that lacks a table they need; an
+index from an older derivation loads without warning and keeps the old
+filtering. Check with
+`git log <deployed-before>..<deployed-after> -- nlp/scripts/derive_dictionary_index.py nlp/reviewed_idioms.json nlp/german_function_words.json`.
 To change only the derivation, rebuild from the same dump (`KAIKKI_INPUT`, the
 same `DICTIONARY_DUMP_DATE`, and the same `DICTIONARY_LSJ_DIR`); the index
 metadata records the previous dump date, source sha256 and LSJ pin.
