@@ -69,13 +69,8 @@ type layout struct {
 // addSentence lays out one published sentence. Citations decide the divisions;
 // sentence boundaries decide where a heading may go.
 func (l *layout) addSentence(index int, sentence analyzer.Sentence) error {
+	// Generate validates the cut shape once before buildSpine runs.
 	citations := l.input.Unit.TokenCitations[index]
-	if len(citations) != len(sentence.Tokens) {
-		return fmt.Errorf("classicalepub: sentence %d has %d tokens and %d citations", index, len(sentence.Tokens), len(citations))
-	}
-	if len(sentence.Tokens) == 0 {
-		return fmt.Errorf("classicalepub: sentence %d has no tokens", index)
-	}
 	runes := []rune(sentence.Text)
 	paragraphStart := 0
 	for tokenIndex := range sentence.Tokens {
@@ -174,6 +169,10 @@ func (l *layout) divisionInsideSentence(components []string, changed int) {
 	}
 	l.writeAnchor(chapterID(components, changed), components[changed], true)
 	l.addChapterNav(components, changed)
+	// The same token also starts the Chapter's first lower-level section
+	// division, which gets the anchor and margin number a mid-sentence division
+	// always carries. Without this, its first section would have no anchor.
+	l.openSection(components, true)
 }
 
 // startWork opens the single file of a Work without constituent books.

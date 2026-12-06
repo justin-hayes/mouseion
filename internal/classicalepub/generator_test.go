@@ -260,10 +260,13 @@ func TestGeneratedEPUBAnchorsADivisionThatStartsMidSentence(t *testing.T) {
 	assertSectionAnchor(t, paragraphs[0], "s-1-1-1", "1")
 
 	mid := paragraphs[0].findClass("span", "mid")
-	require.Len(t, mid, 1)
+	require.Len(t, mid, 2, "the mid-sentence Chapter and its first section both get an anchor")
 	assert.Equal(t, "c-1-2", mid[0].Attrs["id"])
 	assert.Equal(t, "2", mid[0].Attrs["data-n"])
 	assert.Equal(t, "cite mid", mid[0].Attrs["class"])
+	assert.Equal(t, "s-1-2-1", mid[1].Attrs["id"], "the Chapter's first lower-level section is anchored too")
+	assert.Equal(t, "1", mid[1].Attrs["data-n"])
+	assert.Equal(t, "cite mid", mid[1].Attrs["class"])
 	assert.Equal(t, collapsed(sentenceTexts(input)...), collapsed(bodyText(t, container[spine[0]])))
 
 	nav := parseXHTML(t, container["OEBPS/nav.xhtml"])
@@ -631,58 +634,77 @@ func TestGeneratedEPUBRunsTitlePageImprintAndColophon(t *testing.T) {
 	container := readContainer(t, generate(t, input))
 	document := parsePackage(t, container["OEBPS/package.opf"])
 
-	assert.Equal(t, []string{
-		"OEBPS/text/titlepage.xhtml",
-		"OEBPS/text/imprint.xhtml",
-		"OEBPS/text/book-1.xhtml",
-		"OEBPS/text/book-2.xhtml",
-		"OEBPS/text/colophon.xhtml",
-	}, spineEntries(t, container, document))
+	t.Run("spine order", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, []string{
+			"OEBPS/text/titlepage.xhtml",
+			"OEBPS/text/imprint.xhtml",
+			"OEBPS/text/book-1.xhtml",
+			"OEBPS/text/book-2.xhtml",
+			"OEBPS/text/colophon.xhtml",
+		}, spineEntries(t, container, document))
+	})
 
-	titlePage := string(container["OEBPS/text/titlepage.xhtml"])
-	for _, want := range []string{"Anabasis", "Xenophon", "Ἀνάβασις", `lang="grc"`, `xml:lang="grc"`} {
-		assert.Contains(t, titlePage, want)
-	}
+	t.Run("title page", func(t *testing.T) {
+		t.Parallel()
+		titlePage := string(container["OEBPS/text/titlepage.xhtml"])
+		for _, want := range []string{"Anabasis", "Xenophon", "Ἀνάβασις", `lang="grc"`, `xml:lang="grc"`} {
+			require.Contains(t, titlePage, want)
+		}
+	})
 
-	imprintFile := string(container["OEBPS/text/imprint.xhtml"])
-	imprint := collapsed(bodyText(t, container["OEBPS/text/imprint.xhtml"]))
-	for _, want := range []string{
-		"Marchant 1904",
-		"Perseus Digital Library",
-		"Opera Graeca Adnotata (OGA) v0.2.0",
-		"10.5281/zenodo.15199546",
-		"https://github.com/mgbilby/oga_src",
-		"lemmas and other annotations of the OGA release are not included",
-		"normalised the text's Unicode and spacing",
-		"ano teleia",
-		"words and their order are unchanged",
-	} {
-		assert.Contains(t, imprint, want)
-	}
-	assert.NotContains(t, imprint, "question mark", "the Greek spacing rule joins no question mark")
-	assert.Contains(t, imprintFile, `href="https://creativecommons.org/licenses/by-sa/4.0/"`, "the imprint links the licence deed")
+	t.Run("imprint", func(t *testing.T) {
+		t.Parallel()
+		imprint := collapsed(bodyText(t, container["OEBPS/text/imprint.xhtml"]))
+		for _, want := range []string{
+			"Marchant 1904",
+			"Perseus Digital Library",
+			"Opera Graeca Adnotata (OGA) v0.2.0",
+			"10.5281/zenodo.15199546",
+			"https://github.com/mgbilby/oga_src",
+			"lemmas and other annotations of the OGA release are not included",
+			"normalised the text's Unicode and spacing",
+			"ano teleia",
+			"words and their order are unchanged",
+		} {
+			require.Contains(t, imprint, want)
+		}
+		require.NotContains(t, imprint, "question mark", "the Greek spacing rule joins no question mark")
+	})
 
-	colophon := collapsed(bodyText(t, container["OEBPS/text/colophon.xhtml"]))
-	assert.Equal(t, collapsed(
-		"Reading unit: xen-anab",
-		"Source file: tlg0032.tlg006.perseus-grc2_oga020_src.conllu",
-		"Source file SHA-256: "+input.SourceFileSHA256,
-		"Interpretation version: oga/1",
-		"Generator: classical-epub/1"), colophon)
+	t.Run("licence", func(t *testing.T) {
+		t.Parallel()
+		imprintFile := string(container["OEBPS/text/imprint.xhtml"])
+		require.Contains(t, imprintFile, `href="https://creativecommons.org/licenses/by-sa/4.0/"`, "the imprint links the licence deed")
+	})
+
+	t.Run("colophon", func(t *testing.T) {
+		t.Parallel()
+		colophon := collapsed(bodyText(t, container["OEBPS/text/colophon.xhtml"]))
+		require.Equal(t, collapsed(
+			"Reading unit: xen-anab",
+			"Source file: tlg0032.tlg006.perseus-grc2_oga020_src.conllu",
+			"Source file SHA-256: "+input.SourceFileSHA256,
+			"Interpretation version: oga/1",
+			"Generator: classical-epub/1"), colophon)
+	})
 
 	// Nothing learner-, Book-, revision- or deployment-specific may appear
 	// anywhere in the file, including the OPF and the matter pages. The
 	// package's dcterms:modified is the generator version's declared date, not
 	// the clock, so it is the one permitted date; the colophon's exact
 	// equality above already shows it carries none.
-	uuid := regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
-	for name, content := range container {
-		text := string(content)
-		for _, absent := range []string{"Revision", "revision", "owner", "Book id", "deployment"} {
-			assert.NotContains(t, text, absent, name)
+	t.Run("portable bytes", func(t *testing.T) {
+		t.Parallel()
+		uuid := regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+		for name, content := range container {
+			text := string(content)
+			for _, absent := range []string{"Revision", "revision", "owner", "Book id", "deployment"} {
+				require.NotContains(t, text, absent, name)
+			}
+			require.NotRegexp(t, uuid, text, name)
 		}
-		assert.NotRegexp(t, uuid, text, name)
-	}
+	})
 }
 
 // TestGeneratedEPUBReadsLatinMatter proves the Latin fixture sets the original
@@ -693,29 +715,38 @@ func TestGeneratedEPUBReadsLatinMatter(t *testing.T) {
 	container := readContainer(t, generate(t, input))
 	document := parsePackage(t, container["OEBPS/package.opf"])
 
-	titlePage := string(container["OEBPS/text/titlepage.xhtml"])
-	for _, want := range []string{"The Gallic War", "Caesar", "De Bello Gallico", `lang="la"`, `xml:lang="la"`} {
-		assert.Contains(t, titlePage, want)
-	}
+	t.Run("title page", func(t *testing.T) {
+		t.Parallel()
+		titlePage := string(container["OEBPS/text/titlepage.xhtml"])
+		for _, want := range []string{"The Gallic War", "Caesar", "De Bello Gallico", `lang="la"`, `xml:lang="la"`} {
+			require.Contains(t, titlePage, want)
+		}
+	})
 
-	imprint := collapsed(bodyText(t, container["OEBPS/text/imprint.xhtml"]))
-	for _, want := range []string{
-		"Holmes 1914",
-		"Opera Latina Adnotata (OLA) v0.2.0",
-		"10.5281/zenodo.15183688",
-		"https://github.com/OperaLatinaAdnotata/OLA",
-		"question mark",
-		"words and their order are unchanged",
-	} {
-		assert.Contains(t, imprint, want)
-	}
-	assert.NotContains(t, imprint, "ano teleia", "the Latin spacing rule is stated in its own terms")
+	t.Run("imprint", func(t *testing.T) {
+		t.Parallel()
+		imprint := collapsed(bodyText(t, container["OEBPS/text/imprint.xhtml"]))
+		for _, want := range []string{
+			"Holmes 1914",
+			"Opera Latina Adnotata (OLA) v0.2.0",
+			"10.5281/zenodo.15183688",
+			"https://github.com/OperaLatinaAdnotata/OLA",
+			"question mark",
+			"words and their order are unchanged",
+		} {
+			require.Contains(t, imprint, want)
+		}
+		require.NotContains(t, imprint, "ano teleia", "the Latin spacing rule is stated in its own terms")
+	})
 
-	assert.Equal(t, []string{
-		"urn:cts:latinLit:phi0448.phi001.perseus-lat2",
-		"https://doi.org/10.5281/zenodo.15183688",
-	}, document.Metadata.Sources)
-	assert.Equal(t, []string{"la"}, document.Metadata.Languages)
+	t.Run("package sources", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, []string{
+			"urn:cts:latinLit:phi0448.phi001.perseus-lat2",
+			"https://doi.org/10.5281/zenodo.15183688",
+		}, document.Metadata.Sources)
+		require.Equal(t, []string{"la"}, document.Metadata.Languages)
+	})
 }
 
 // TestPerseusCTSURN proves the CTS URN is derived from the pinned file name's
