@@ -173,6 +173,12 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	assert.Contains(t, cover, "Greek", "the cover names the Definition language")
 	assert.Contains(t, cover, "Ἀνάβασις", "the cover shows the original title")
 	assert.Contains(t, cover, "Xenophon")
+	titlePage := string(readEPUBEntry(t, generated, "OEBPS/text/titlepage.xhtml"))
+	assert.Contains(t, titlePage, `lang="grc"`, "the title page sets the original title's language")
+	assert.Contains(t, titlePage, "Ἀνάβασις", "the target's original title reaches the title page")
+	imprint := string(readEPUBEntry(t, generated, "OEBPS/text/imprint.xhtml"))
+	assert.Contains(t, imprint, "Marchant 1904")
+	assert.Contains(t, imprint, "10.5281/zenodo.15199546", "the source layer's DOI reaches the imprint")
 
 	devices := auth.NewDeviceService(store)
 	device, err := devices.IssueDevice(ctx, seed.ownerID, "Palma")

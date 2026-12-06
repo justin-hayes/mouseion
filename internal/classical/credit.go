@@ -16,8 +16,7 @@ type Credit struct {
 	Abbreviation string `json:"abbreviation"`
 	// RepositoryURL is the upstream repository the release is published from.
 	RepositoryURL string `json:"repositoryURL"`
-	// Licence is the licence's name, such as "Creative Commons
-	// Attribution-ShareAlike 4.0 International".
+	// Licence is the licence's name, such as "CC BY-SA 4.0".
 	Licence string `json:"licence"`
 	// LicenceURL is the licence deed's URL.
 	LicenceURL string `json:"licenceURL"`

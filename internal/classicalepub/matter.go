@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/justin-hayes/mouseion/internal/classical"
 )
 
 // matterDocument renders one front- or back-matter page. Matter is English
@@ -38,6 +40,14 @@ func titlePageDocument(in Input) []byte {
 	return matterDocument("Title Page", page.String())
 }
 
+// The EPUB is released under CC BY-SA 4.0 as a whole, Mouseion's own pages
+// included. That is the generator's own licence, not a source layer's, so a
+// differently licensed text can never make the file claim the wrong terms.
+const (
+	editionLicenceName = "CC BY-SA 4.0"
+	editionLicenceURL  = "https://creativecommons.org/licenses/by-sa/4.0/"
+)
+
 // imprintDocument renders the generator's credit template, filled from the
 // definition and the source layer's structured credit: the edition, the Perseus
 // transcription, the release with its DOI, the upstream repository and licence,
@@ -54,10 +64,24 @@ func imprintDocument(in Input) []byte {
 		xmlText(credit.ReleaseName), xmlText(credit.Abbreviation), xmlText(credit.Release),
 		xmlText(credit.DOI), xmlText(credit.RepositoryURL), xmlText(credit.RepositoryURL), xmlText(credit.Licence))
 	fmt.Fprintf(&page, "<p>The lemmas and other annotations of the %s release are not included; this ebook carries the text alone.</p>\n", xmlText(credit.Abbreviation))
-	page.WriteString("<p>Mouseion normalised the text's Unicode and spacing and added citation numbers and headings; the words and their order are unchanged.</p>\n")
-	fmt.Fprintf(&page, "<p>This ebook is released under the <a href=\"%s\">%s</a> licence.</p>\n", xmlText(credit.LicenceURL), xmlText(credit.Licence))
+	fmt.Fprintf(&page, "<p>%s</p>\n", xmlText(modificationsStatement(in.Language)))
+	fmt.Fprintf(&page, "<p>This ebook is released under the <a href=\"%s\">%s</a> licence.</p>\n", editionLicenceURL, editionLicenceName)
 	page.WriteString("</section>\n")
 	return matterDocument("Imprint", page.String())
+}
+
+// modificationsStatement is the share-alike modification notice. Its wording
+// differs by language only where the spacing rule does: the Greek rule joins
+// the comma, the full stop, the semicolon and the ano teleia to the word before
+// them, while the Latin rule also joins the colon, the question mark, the
+// exclamation mark and closing brackets.
+func modificationsStatement(language string) string {
+	punctuation := "the comma, the full stop, the semicolon and the ano teleia"
+	if language == classical.LanguageLatin {
+		punctuation = "the comma, the full stop, the semicolon, the colon, the question mark, the exclamation mark and closing brackets"
+	}
+	return "Mouseion normalised the text's Unicode and spacing, joining " + punctuation +
+		" to the word before them, and added citation numbers and headings; the words and their order are unchanged."
 }
 
 // colophonDocument renders the provenance colophon. It names only what produced

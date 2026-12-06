@@ -4,8 +4,6 @@ import (
 	"encoding/xml"
 	"fmt"
 	"strings"
-
-	"github.com/justin-hayes/mouseion/internal/classical"
 )
 
 // bodyDocument renders one spine file. The body carries only the published
@@ -64,7 +62,7 @@ func packageDocument(in Input, spine []spineDocument) []byte {
 		fmt.Fprintf(&opf, "<dc:source>%s</dc:source>\n", xmlText(cts))
 	}
 	fmt.Fprintf(&opf, "<dc:source>%s</dc:source>\n", xmlText(in.Credit.DOILink()))
-	fmt.Fprintf(&opf, "<dc:rights>%s</dc:rights>\n", xmlText(rightsStatement(in.Credit)))
+	fmt.Fprintf(&opf, "<dc:rights>%s</dc:rights>\n", xmlText(rightsStatement()))
 	fmt.Fprintf(&opf, `<meta property="dcterms:modified">%s</meta>`+"\n", modifiedDate)
 	opf.WriteString("</metadata>\n<manifest>\n")
 	opf.WriteString(`<item id="cover-image" href="cover.svg" media-type="image/svg+xml" properties="cover-image"/>` + "\n")
@@ -87,10 +85,10 @@ func packageDocument(in Input, spine []spineDocument) []byte {
 	return []byte(opf.String())
 }
 
-// rightsStatement is the package's dc:rights sentence: the licence's name and
-// the URL of its deed.
-func rightsStatement(credit classical.TextCredit) string {
-	return "This ebook is licensed under " + credit.Licence + " (" + credit.LicenceURL + ")."
+// rightsStatement is the package's dc:rights sentence: the licence the EPUB is
+// released under and the URL of its deed.
+func rightsStatement() string {
+	return "This ebook is licensed under " + editionLicenceName + " (" + editionLicenceURL + ")."
 }
 
 // xmlText escapes text for XHTML and OPF content.
