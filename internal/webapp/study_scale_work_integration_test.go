@@ -58,13 +58,17 @@ func TestStudyFluencyWorkOnTheScaleLibrary(t *testing.T) {
 	s.settle()
 	s.quiesce()
 
-	card := s.shownFluencyContext()
-	require.NotEmpty(t, card)
+	require.NotEmpty(t, s.shownFluencyContext())
 
 	// measured 192-257 blocks; the full candidate scan measured 6,639
 	s.workPage("the Fluency page", 780, "/de/study")
-	s.clock.Advance(time.Minute)
 	// measured 43-49 blocks; the injected full scan measured 7,791 when the
-	// response's own batch check read the stream
-	s.workPost("answering a Fluency card", 150, "/study/fluency/responses", url.Values{"language": {"de"}, "context": {card}, "response": {"recognised"}})
+	// response's own batch check read the stream. Each attempt answers the card
+	// shown then, so a repeat is an equivalent answer.
+	s.workRepeatablePost("answering a Fluency card", 150, "/study/fluency/responses", func() url.Values {
+		s.clock.Advance(time.Minute)
+		card := s.shownFluencyContext()
+		require.NotEmpty(t, card)
+		return url.Values{"language": {"de"}, "context": {card}, "response": {"recognised"}}
+	})
 }

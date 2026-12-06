@@ -25,7 +25,7 @@ import (
 // selective cases, which is what fails here.
 //
 // Unlike the wall-clock twin, this counterpart measures with statistics
-// collected: MeasureDatabaseWork vacuums and analyzes the database before each
+// collected: the measurement vacuums and analyzes the database before each
 // lookup. Plans then don't depend on whether autovacuum happened to analyze a
 // table midway through the subtest loop, and dropping a lookup index raises the
 // measured work instead of lowering it. The twin keeps the no-statistics claim
@@ -71,7 +71,7 @@ func TestConcordanceLookupWorkOnALargeLibrary(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var result domain.ConcordanceResult
 			var lookupErr error
-			work := testutil.MeasureDatabaseWork(t, ctx, store.Pool(), func() {
+			work := testutil.MeasureDatabaseWorkWithin(t, ctx, store.Pool(), tc.budget, nil, func() {
 				result, lookupErr = store.ListVocabularyConcordance(ctx, owner.ID, "de", tc.lookup)
 			})
 			require.NoError(t, lookupErr)

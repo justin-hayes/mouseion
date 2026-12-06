@@ -53,3 +53,22 @@ func (s *studyHarness) workPost(what string, budget int64, path string, form url
 	s.t.Helper()
 	_, _ = s.workWithin(what, budget, func() *httptest.ResponseRecorder { return s.post(path, form) }, http.StatusSeeOther)
 }
+
+// workRepeatablePost measures a form post up to three times and holds the
+// first measurement within budget, or the lightest, to it, so a one-off spike
+// on a loaded server does not fail the test (testutil.MeasureDatabaseWorkWithin).
+// form runs before each attempt, outside the measurement, and must set up a
+// fresh request whose work is comparable to the last one's.
+func (s *studyHarness) workRepeatablePost(what string, budget int64, path string, form func() url.Values) {
+	s.t.Helper()
+	var values url.Values
+	work := testutil.MeasureDatabaseWorkWithin(s.t, s.ctx, s.store.Pool(), budget,
+		func() { values = form() },
+		func() {
+			response := s.post(path, values)
+			require.Equal(s.t, http.StatusSeeOther, response.Code, "%s answers %d", what, http.StatusSeeOther)
+		})
+	s.t.Run(what+" stays within the work budget", func(t *testing.T) {
+		work.RequireWithin(t, what, budget)
+	})
+}

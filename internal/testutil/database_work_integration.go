@@ -66,6 +66,59 @@ func MeasureDatabaseWork(t *testing.T, ctx context.Context, pool *pgxpool.Pool, 
 	return work
 }
 
+// databaseWorkAttempts is how many times MeasureDatabaseWorkWithin measures a
+// call before it settles for the lightest measurement.
+const databaseWorkAttempts = 3
+
+// MeasureDatabaseWorkWithin measures call like MeasureDatabaseWork, up to three
+// times, and returns the first measurement within budget, or the lightest when
+// none is. Hold the result to the same budget with RequireWithin.
+//
+// One measurement of a small call occasionally spikes on a loaded test server:
+// an answer that measures 43-49 blocks once measured 206, 158 of them from a
+// single-row INSERT (#3435). The best of a few measurements tolerates such a
+// spike, as the wall-clock budget tests do, while a regression stays over
+// budget every time and still fails with the lightest measurement's report.
+//
+// Repeating is only sound when every attempt does comparable work, so use it
+// for reads, or for a write whose prepare sets up a fresh, equivalent request
+// (such as answering the next card). A call whose first run does work a repeat
+// would skip, such as a page that enqueues its jobs once, must keep
+// MeasureDatabaseWork. prepare, which may be nil, runs before each attempt,
+// outside the measurement.
+func MeasureDatabaseWorkWithin(t *testing.T, ctx context.Context, pool *pgxpool.Pool, budget int64, prepare, call func()) DatabaseWork {
+	t.Helper()
+	work, err := measureWithin(budget, func() (DatabaseWork, error) {
+		if prepare != nil {
+			prepare()
+		}
+		return measureDatabaseWork(ctx, pool, call)
+	})
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+	return work
+}
+
+// measureWithin calls measure up to databaseWorkAttempts times and returns the first
+// measurement within budget, or the lightest. A failed measurement ends it.
+func measureWithin(budget int64, measure func() (DatabaseWork, error)) (DatabaseWork, error) {
+	var lightest DatabaseWork
+	for attempt := range databaseWorkAttempts {
+		work, err := measure()
+		if err != nil {
+			return DatabaseWork{}, err
+		}
+		if work.Total <= budget {
+			return work, nil
+		}
+		if attempt == 0 || work.Total < lightest.Total {
+			lightest = work
+		}
+	}
+	return lightest, nil
+}
+
 // RequireWithin fails t when the measured work exceeds budget. The failure
 // names the call, the work measured, the budget, and the heaviest statements,
 // so a regression can be found without reproducing it.
