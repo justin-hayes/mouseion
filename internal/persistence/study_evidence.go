@@ -64,9 +64,10 @@ func (s *PostgresStore) StudyEvidenceForms(ctx context.Context, owner, language 
 
 // addStudyEvidenceWaitingWords counts the words that wait on exactly the
 // language's current reading evidence: pending material that recorded an
-// attempt, not in study, discarded or held (spec #3349). It reads the reading
-// evidence and the exclusions only when a pending item recorded an attempt, so a
-// learner with nothing waiting pays one small read.
+// attempt, not in study, discarded or held, and not below the Study frequency
+// floor (spec #3349, ADR 0160). It reads the reading evidence and the
+// exclusions only when a pending item recorded an attempt, so a learner with
+// nothing waiting pays one small read.
 func (s *PostgresStore) addStudyEvidenceWaitingWords(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
 	rows, err := sqlcgen.New(s.pool).ListStudyWaitingMaterial(ctx, sqlcgen.ListStudyWaitingMaterialParams{Owner: owner, Language: language})
 	if err != nil {
@@ -106,8 +107,41 @@ func (s *PostgresStore) addStudyEvidenceWaitingWords(ctx context.Context, facts 
 	if err != nil {
 		return err
 	}
-	facts.WaitingWords = domain.StudyWaitingWords(waiting, evidence, progress, domain.StudyUnofferedIdentities(reports, discards))
+	tooRare, err := s.studyWaitingWordsTooRare(ctx, owner, language, waiting, evidence)
+	if err != nil {
+		return err
+	}
+	facts.WaitingWords = domain.StudyWaitingWords(waiting, evidence, progress, domain.StudyUnofferedIdentities(reports, discards), tooRare)
 	return nil
+}
+
+// studyWaitingWordsTooRare builds the Study frequency floor decision for the
+// words waiting on the current reading evidence (ADR 0160). It reads only those
+// words' Corpus forms, in one batched read. A language without frequency data
+// yields a decision that excludes nothing, so every waiting word counts there.
+func (s *PostgresStore) studyWaitingWordsTooRare(ctx context.Context, owner, language string, waiting []domain.StudyMaterial, evidence string) (func(domain.StudyItem) bool, error) {
+	neverTooRare := func(domain.StudyItem) bool { return false }
+	table := domain.StudyFrequencyTableFor(language)
+	if table == nil {
+		return neverTooRare, nil
+	}
+	identities := make([]domain.StudyItem, 0, len(waiting))
+	for _, item := range waiting {
+		if item.IsIdiom() || !item.WaitingOnReading(evidence) {
+			continue
+		}
+		identities = append(identities, item.StudyItem)
+	}
+	if len(identities) == 0 {
+		return neverTooRare, nil
+	}
+	forms, err := s.ListStudyFrequencyForms(ctx, owner, language, identities)
+	if err != nil {
+		return nil, err
+	}
+	return func(item domain.StudyItem) bool {
+		return domain.StudyFrequencyBelowFloor(item, forms[item], table)
+	}, nil
 }
 
 // addStudyEvidenceEncounters derives every Encounter of the language from the
