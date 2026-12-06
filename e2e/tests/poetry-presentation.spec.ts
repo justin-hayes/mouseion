@@ -133,14 +133,38 @@ test('A Study card keeps source lines distinct from soft wraps', async ({ page }
   expect(lineStyle.display).toBe('block');
   expect(lineStyle.padding).toBeGreaterThan(0);
   expect(lineStyle.indent).toBeLessThan(0);
+
+  const overflow = await lines.first().evaluate(element => {
+    const sentenceElement = element.closest('.study-card__sentence')!;
+    const face = element.closest('.study-card__face')!;
+    return {
+      line: element.scrollWidth - element.clientWidth,
+      sentence: sentenceElement.scrollWidth - sentenceElement.clientWidth,
+      face: face.scrollWidth - face.clientWidth,
+    };
+  });
+  expect(overflow.line).toBeLessThanOrEqual(0);
+  expect(overflow.sentence).toBeLessThanOrEqual(0);
+  expect(overflow.face).toBeLessThanOrEqual(0);
   await expectNoHorizontalOverflow(page);
 
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
   const wrapped = await lines.first().evaluate(element => {
     const style = getComputedStyle(element);
-    return { height: element.getBoundingClientRect().height, lineHeight: Number.parseFloat(style.lineHeight) };
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const rects = Array.from(range.getClientRects()).filter(rect => rect.width > 0);
+    return {
+      height: element.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(style.lineHeight),
+      firstStart: rects[0]?.left,
+      continuationStart: rects[1]?.left,
+    };
   });
   expect(wrapped.height).toBeGreaterThan(wrapped.lineHeight * 1.5);
+  expect(wrapped.firstStart).toBeDefined();
+  expect(wrapped.continuationStart).toBeDefined();
+  expect(wrapped.continuationStart!).toBeGreaterThan(wrapped.firstStart!);
   await expect(sentence.locator('.study-card__target')).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
@@ -163,6 +187,12 @@ test('Source-line disclosures and sentence study work without JavaScript', async
     const alternative = noScriptPage.locator('#sentence-study-text-alternative');
     await alternative.locator('summary').click();
     await expect(alternative.locator('.sentence-study-line-end')).toHaveCount(3);
+    await expectNoHorizontalOverflow(noScriptPage);
+
+    await noScriptPage.goto('/de/study');
+    const card = noScriptPage.locator('.study-card__sentence');
+    await expect(card.locator('.study-card__source-line')).toHaveCount(4);
+    await expect(card.locator('.study-card__source-line').first().locator('.study-card__target')).toHaveText('Geist');
     await expectNoHorizontalOverflow(noScriptPage);
   } finally {
     await noScriptContext.close();

@@ -219,14 +219,6 @@ body.focus-shell {
   overflow-wrap: anywhere;
 }
 
-/* A card's source lines are structure. A soft wrap hangs under its line so
- * the two can never look alike; no-break prose receives no line block. */
-.study-card__source-line {
-  display: block;
-  padding-inline-start: 1.5em;
-  text-indent: -1.5em;
-}
-
 /* The studied word, marked as In study. */
 .study-card__target {
   border-radius: 4px;

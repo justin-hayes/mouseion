@@ -31,12 +31,6 @@ type studyReportEntry struct {
 	RemediationPath string
 }
 
-// reportSourceSegments is a reported sentence split around its target for the
-// shared card source-line view, exactly as a card's sentence.
-func reportSourceSegments(report studyReportEntry) []sourceTextSegment {
-	return sourceSentenceSegments(report.Before, report.Target, report.After, report.Marked)
-}
-
 // studyReports serves /{language}/study/reports: the learner's open Wrong-word
 // reports in the study language, oldest first (ADR 0135 §2).
 func (h *Handler) studyReports(w http.ResponseWriter, r *http.Request) {

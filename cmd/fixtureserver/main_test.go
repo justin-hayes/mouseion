@@ -295,19 +295,19 @@ func TestSeedStudyCandidate(t *testing.T) {
 }
 
 func TestSeedPoetryStudyCardIfRequested(t *testing.T) {
-	t.Run("seeds a review due now with a multi-line sentence", func(t *testing.T) {
-		t.Setenv("MOUSEION_FIXTURE_STUDY_POETRY", "1")
-		store := fixtures.NewStore()
-
-		seedPoetryStudyCardIfRequested(store)
-
-		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
-		require.NoError(t, err)
+	t.Run("seeds a review due now", func(t *testing.T) {
+		progress, _ := seedPoetryStudyCard(t)
 		require.Len(t, progress, 1)
 		require.False(t, progress[0].Memory.Due.After(time.Now()), "the card is due")
-		material, err := store.GetStudyMaterial(t.Context(), fixtures.OwnerID, progress[0].MaterialID)
-		require.NoError(t, err)
+	})
+
+	t.Run("the seeded card's sentence carries an authorial break", func(t *testing.T) {
+		_, material := seedPoetryStudyCard(t)
 		require.Contains(t, material.Sentence, "\n", "the card's sentence carries an authorial break")
+	})
+
+	t.Run("the seeded card's target is Geist", func(t *testing.T) {
+		_, material := seedPoetryStudyCard(t)
 		require.Equal(t, "Geist", material.TargetWord)
 	})
 
@@ -320,6 +320,23 @@ func TestSeedPoetryStudyCardIfRequested(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, progress)
 	})
+}
+
+// seedPoetryStudyCard seeds the requested poetry card and returns its only
+// progress and material.
+func seedPoetryStudyCard(t *testing.T) ([]domain.StudyProgress, domain.StudyMaterial) {
+	t.Helper()
+	t.Setenv("MOUSEION_FIXTURE_STUDY_POETRY", "1")
+	store := fixtures.NewStore()
+
+	seedPoetryStudyCardIfRequested(store)
+
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1)
+	material, err := store.GetStudyMaterial(t.Context(), fixtures.OwnerID, progress[0].MaterialID)
+	require.NoError(t, err)
+	return progress, material
 }
 
 func TestSeedDeviceCompletion(t *testing.T) {

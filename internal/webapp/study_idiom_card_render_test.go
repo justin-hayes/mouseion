@@ -8,7 +8,7 @@ import (
 )
 
 // idiomStudyPage renders an Idiom card whose front is the given sentence and
-// matched forms, the way the deck builds one.
+// matched forms, the way Study builds one.
 func idiomStudyPage(sentence string, forms []string) studyPageView {
 	face := cardFace{}
 	face.markIdiom(sentence, forms, "the idiom's translation", nil)
@@ -60,11 +60,11 @@ func TestStudyIdiomCardShowsItsSentenceAsSourceLines(t *testing.T) {
 		require.NotContains(t, page, "<mark class=\"study-card__target\"><strong>mit\ndem</strong></mark>", "no break inside the emphasis markup")
 	})
 
-	t.Run("a no-break Idiom card keeps the shipped inline markup", func(t *testing.T) {
+	t.Run("a no-break Idiom card keeps the shipped inline markup exactly", func(t *testing.T) {
 		t.Parallel()
 		page := renderStudyPage(t, idiomStudyPage("Er geht mit dem Haus.", []string{"mit", "dem", "Haus"}))
 
+		requireSentenceMarkup(t, page, `<p class="study-card__sentence" lang="de">Er geht <mark class="study-card__target"><strong>mit</strong></mark> <mark class="study-card__target"><strong>dem</strong></mark> <mark class="study-card__target"><strong>Haus</strong></mark>.</p>`)
 		require.NotContains(t, page, `class="study-card__source-line"`)
-		require.Contains(t, page, `<mark class="study-card__target"><strong>mit</strong></mark> <mark class="study-card__target"><strong>dem</strong></mark> <mark class="study-card__target"><strong>Haus</strong></mark>.`)
 	})
 }

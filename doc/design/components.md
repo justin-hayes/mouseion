@@ -4,8 +4,9 @@ Status: **Shipped.** These are the reusable server-rendered patterns of the
 Lesepult design as implemented; the dated handoff they came from is in
 [`redesign/`](redesign/README.md) (`designs/Components.dc.html` holds the
 shared blocks). The explicitly marked
-[source-line target](#accepted-source-line-presentation-target) is accepted but
-not implemented.
+[source-line target](#accepted-source-line-presentation-target) ships for the
+Concordance and sentence-study surfaces, the Study card and the Reported words
+list.
 
 This document is the contract between product design, Templ markup, shared CSS
 and accessibility tests. It complements the tokens and responsive rules in
@@ -595,7 +596,11 @@ slice.
 
 ### Accepted source-line presentation target
 
-Status: **Accepted — implementation pending.** Promoted from the human-reviewed
+Status: **Implemented** for the Concordance one-line summary and expanded
+context, sentence-study source text and morphology, the Study card (Today,
+Fluency and the reported state), the Reported words list and structural speaker
+metadata. The Anki front is retired with the Anki export (ADR 0136). Promoted
+from the human-reviewed
 [Prototype: line-aware Faust excerpts in sentence study and Anki](https://github.com/justin-hayes/mouseion/issues/2149#issuecomment-6239826608),
 variant A at `d01dfe62`, through
 [Decision: accept the Faust I poetry specification and handoff](https://github.com/justin-hayes/mouseion/issues/2151).
@@ -612,10 +617,10 @@ unit:
   break; retain existing boundary-space handling. Literal source `/` remains
   ambiguous until expansion.
 - Expanded context, sentence-study source text, the Study card (Today, Fluency
-  and the reported state), the Reported words list and the Anki front show
-  actual source lines, with hanging indentation for viewport soft wraps.
-  No-break prose keeps its shipped layout. Do not show containing-group
-  orientation, surrounding lines or line numbers.
+  and the reported state) and the Reported words list show actual source lines,
+  with hanging indentation for viewport soft wraps. No-break prose keeps its
+  shipped layout. Do not show containing-group orientation, surrounding lines or
+  line numbers.
 - Sentence-study morphology uses one row of aligned word units per source line
   at every width, with hanging wraps. Preserve gaps, punctuation and existing
   local/whole-line alignment fallback. Its complete text alternative says
@@ -630,11 +635,11 @@ unit:
   An entire sentence overlapping a speaker label has no Study action, even when
   some direction words are eligible vocabulary. Do not visually remove a label
   to make a sentence appear studyable; server-side access follows the same rule.
-- Anki puts frozen attribution on the front in its separate appended
-  `Attribution` field. `Text` uses explicit per-source-line markup, escaping
-  segments before adding markup; raw LF collapses in HTML. Keep target and
-  separable-particle emphasis within the correct source lines. Old manifests
-  have no attribution and never fetch it from newer evidence.
+- The Anki front is retired with the Anki export (ADR 0136). It formerly put
+  frozen attribution on the front in a separate appended `Attribution` field
+  and rendered `Text` with explicit per-source-line markup, escaping segments
+  before adding markup; raw LF collapses in HTML. Old manifests have no
+  attribution and never fetch it from newer evidence.
 - Translation stays one complete English prose paragraph, without line pairing.
   No attribution, source notice or orientation enters the provider payload.
 
