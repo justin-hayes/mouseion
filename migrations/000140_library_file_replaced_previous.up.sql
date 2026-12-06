@@ -4,8 +4,8 @@
 -- A generated file is replaced only after the learner confirms an Analysis
 -- update that changes its bytes. Book detail then tells the learner the Device
 -- will offer the replacement. `replaced_previous` marks a current generated row
--- that replaced an earlier generated file, so the notice survives a restart and
--- needs no change to the write path.
+-- that replaced an earlier generated file, so the notice survives a restart;
+-- the generated-file write sets it and Book detail reads it.
 --
 -- A pushed row never carries the marker: a push supersedes a file in its own
 -- way and shows no classical Device notice. Additive and non-destructive;

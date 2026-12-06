@@ -246,24 +246,20 @@ func (h *supersessionHarness) feedFile(t *testing.T, bookID string) *httptest.Re
 	return response
 }
 
-// TestClassicalIdenticalUpdateKeepsTheDeviceFile proves a confirmed update that
+// TestClassicalRepeatedGenerationKeepsTheDeviceFile proves generation that
 // reproduces the same bytes writes nothing: no row, no digest, no feed move.
-func TestClassicalIdenticalUpdateKeepsTheDeviceFile(t *testing.T) {
+// A second run of the same analysis is what a retried or duplicate job does;
+// the path does not depend on what the generator puts in the file.
+func TestClassicalRepeatedGenerationKeepsTheDeviceFile(t *testing.T) {
 	t.Parallel()
 	h := newSupersessionHarness(t)
 	before := h.fileState(t, h.first.bookID)
-	oldRun := h.preparedRun(t, h.first.bookID)
 	require.Equal(t, []string{"Anabasis Early", "Anabasis"}, h.feedTitles(t))
 
-	// An interpretation-version-only revision changes the definition the
-	// learner confirms but not the cut's text, so the generator makes identical
-	// bytes.
-	_, err := h.pool.Exec(h.ctx, `UPDATE reading_units
-		SET interpretation_version = 'oga/2', revision = revision + 1
-		WHERE definition_key = $1`, h.first.definition.Key)
-	require.NoError(t, err)
-	h.confirmUpdate(t, h.first.bookID)
-	h.waitForUpdatePublishes(t, h.first.bookID, oldRun)
+	worker := newClassicalGenerationWorker(h.store, ClassicalPreparationConfig{}, h.files)
+	require.NoError(t, worker.Work(h.ctx, &river.Job[ClassicalGenerationArgs]{Args: ClassicalGenerationArgs{
+		OwnerID: h.ownerID, BookID: h.first.bookID, RunID: h.preparedRun(t, h.first.bookID),
+	}}))
 
 	after := h.fileState(t, h.first.bookID)
 	assert.Equal(t, before.SHA256, after.SHA256, "identical bytes create no new file")

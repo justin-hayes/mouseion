@@ -99,6 +99,17 @@ func TestBookDetailShowsTheDeviceFileReplacementNotice(t *testing.T) {
 	assert.Contains(t, detail(), "Your Device will offer to replace this Book's file",
 		"a superseding file tells the learner the Device offers the replacement")
 
+	// Both writes land in the same content revision, and the replaced file's
+	// digest stays in the revision's insert-only set.
+	var revision string
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT content_revision_id::text FROM library_files
+		WHERE owner_id = $1 AND book_id = $2 AND state = 'current'`, owner.ID, registration.BookID).Scan(&revision))
+	assert.Equal(t, current.ContentRevisionID, revision)
+	var digests int
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM source_content_revision_document_digests
+		WHERE owner_id = $1 AND revision_id = $2 AND origin = 'library_file'`, owner.ID, revision).Scan(&digests))
+	assert.Equal(t, 2, digests, "the same revision keeps both files' digests")
+
 	// The identical bytes already current change nothing and keep the notice.
 	written, err = store.StoreGeneratedLibraryFile(ctx, second)
 	require.NoError(t, err)
