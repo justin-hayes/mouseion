@@ -167,12 +167,14 @@ func (s *Service) insertClassicalGeneration(ctx context.Context, owner, bookID s
 
 // ClassicalGenerationStore is the persistence the generation job needs: the
 // preparation target and source path, the current analysis, the published
-// sentences and the Library file write.
+// sentences, the Library file write and the failure code it records on its own
+// River job.
 type ClassicalGenerationStore interface {
 	ClassicalPreparationStore
 	LoadClassicalGenerationTarget(context.Context, string, string) (domain.ClassicalGenerationTarget, error)
 	ListUnitSentenceTexts(context.Context, string, string, string, string) ([]string, error)
 	StoreGeneratedLibraryFile(context.Context, domain.GeneratedLibraryFile) (string, error)
+	RecordClassicalGenerationFailure(context.Context, int64, domain.BookPreparationCode) error
 }
 
 // classicalGenerationInserter is the insert-only River client that queues a
@@ -186,25 +188,69 @@ var classicalGenerationInserter = sync.OnceValues(func() (*river.Client[pgx.Tx],
 // Reading in the caller's transaction, so it is durable exactly when the
 // analysis publishes. A Book that is not in Reading queues nothing.
 func EnqueueClassicalGenerationTx(ctx context.Context, tx pgx.Tx, owner, book, run string) error {
+	_, err := enqueueClassicalGenerationTx(ctx, tx, owner, book, run)
+	return err
+}
+
+// enqueueClassicalGenerationTx inserts the job and reports its id, zero when
+// the Book is not in Reading.
+func enqueueClassicalGenerationTx(ctx context.Context, tx pgx.Tx, owner, book, run string) (int64, error) {
 	var eligible bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(
 		SELECT 1
 		FROM book_reading_units bru
 		JOIN book_membership m ON m.owner_id = bru.owner_id AND m.book_id = bru.book_id AND m.state = 'active'
 		WHERE bru.owner_id = $1 AND bru.book_id = $2)`, owner, book).Scan(&eligible); err != nil {
-		return fmt.Errorf("check Book in Reading for classical generation: %w", err)
+		return 0, fmt.Errorf("check Book in Reading for classical generation: %w", err)
 	}
 	if !eligible {
-		return nil
+		return 0, nil
 	}
 	client, err := classicalGenerationInserter()
 	if err != nil {
-		return fmt.Errorf("create classical generation inserter: %w", err)
+		return 0, fmt.Errorf("create classical generation inserter: %w", err)
 	}
-	if _, err := client.InsertTx(ctx, tx, ClassicalGenerationArgs{OwnerID: owner, BookID: book, RunID: run}, nil); err != nil {
-		return fmt.Errorf("enqueue classical generation for Book %s: %w", book, err)
+	inserted, err := client.InsertTx(ctx, tx, ClassicalGenerationArgs{OwnerID: owner, BookID: book, RunID: run}, nil)
+	if err != nil {
+		return 0, fmt.Errorf("enqueue classical generation for Book %s: %w", book, err)
 	}
-	return nil
+	return inserted.Job.ID, nil
+}
+
+// RetryClassicalGeneration re-enqueues generation for a failed device file. It
+// loads the Book, re-checks the definition, and writes nothing when the
+// definition is withdrawn: the caller reports the stable definition_withdrawn
+// code instead.
+func (s *Service) RetryClassicalGeneration(ctx context.Context, owner, bookID string) (result ClassicalGenerationHandle, err error) {
+	if s == nil || s.pool == nil || s.classicalGenerationStore == nil {
+		return result, errors.New("analysis: classical generation retry is not configured")
+	}
+	target, err := s.classicalGenerationStore.LoadClassicalPreparationTarget(ctx, owner, bookID)
+	if err != nil {
+		return result, err
+	}
+	if target.Withdrawn {
+		return result, ErrWithdrawnClassicalDefinition
+	}
+	current, err := s.classicalGenerationStore.LoadClassicalGenerationTarget(ctx, owner, bookID)
+	if err != nil {
+		return result, err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return result, fmt.Errorf("begin classical generation retry: %w", err)
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	jobID, err := enqueueClassicalGenerationTx(ctx, tx, owner, bookID, current.AnalysisRunID)
+	if err != nil {
+		return result, err
+	}
+	if jobID == 0 {
+		// The Book is no longer in Reading; there is nothing to make a device
+		// file for. A queued job already waiting is left to run.
+		return result, tx.Commit(ctx)
+	}
+	return ClassicalGenerationHandle{JobID: jobID, Queued: true}, tx.Commit(ctx)
 }
 
 // ClassicalGenerationWorker generates and stores one classical Book's device
@@ -249,9 +295,7 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 	}
 	defer func() {
 		if err != nil {
-			// Identifiers and the stable code only: never error or source text.
-			log.Printf("mouseion: classical generation failed owner=%s book=%s code=%s",
-				job.Args.OwnerID, job.Args.BookID, ClassicalGenerationFailureCode(err))
+			w.recordFailure(ctx, job, err)
 		}
 	}()
 	target, err := w.Store.LoadClassicalPreparationTarget(ctx, job.Args.OwnerID, job.Args.BookID)
@@ -277,19 +321,9 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 	if !cutMatchesPublished(unit, published) {
 		return ErrClassicalGenerationTextMismatch
 	}
-	data, err := classicalepub.Generate(classicalepub.Input{
-		Unit:                  unit,
-		Key:                   target.ReadingUnitKey,
-		Language:              targetLanguage(target),
-		WorkTitle:             target.WorkTitle,
-		WorkAuthor:            target.WorkAuthor,
-		OriginalTitle:         target.OriginalTitle,
-		SourceFileSHA256:      target.SourceFileSHA256,
-		InterpretationVersion: target.InterpretationVersion,
-		ConstituentBooks:      target.ConstituentBooks,
-	})
+	data, err := w.generateBytes(target, unit)
 	if err != nil {
-		return fmt.Errorf("generate classical EPUB: %w", err)
+		return err
 	}
 	sum := sha256.Sum256(data)
 	sha := hex.EncodeToString(sum[:])
@@ -316,6 +350,52 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 	log.Printf("mouseion: classical generation stored owner=%s book=%s unit=%s revision=%d size=%d generator=%s",
 		target.OwnerID, target.BookID, target.ReadingUnitKey, target.DefinitionRevision, len(data), classicalepub.GeneratorVersion)
 	return nil
+}
+
+// recordFailure writes the stable code to the job and logs identifiers only.
+// The Book's preparation state is never touched: a failed device file must not
+// fail the Book.
+func (w *ClassicalGenerationWorker) recordFailure(ctx context.Context, job *river.Job[ClassicalGenerationArgs], err error) {
+	code := ClassicalGenerationFailureCode(err)
+	// A synthetic job in a unit test carries no River row, so there is nowhere
+	// to record the code.
+	if job.JobRow != nil {
+		if recordErr := w.Store.RecordClassicalGenerationFailure(context.WithoutCancel(ctx), job.ID, code); recordErr != nil {
+			log.Printf("mouseion: record classical generation failure owner=%s book=%s: %v",
+				job.Args.OwnerID, job.Args.BookID, recordErr)
+		}
+	}
+	// Never error or source text.
+	log.Printf("mouseion: classical generation failed owner=%s book=%s code=%s",
+		job.Args.OwnerID, job.Args.BookID, code)
+}
+
+// generateBytes renders the EPUB from the cut the job verified and the source
+// layer's credit.
+func (w *ClassicalGenerationWorker) generateBytes(target domain.ClassicalPreparationTarget, unit ancientgreek.PreparedUnit) ([]byte, error) {
+	credit, ok := w.Config.Layers.TextCredit(target.SourceLayer)
+	if !ok {
+		return nil, fmt.Errorf("generate classical EPUB: source layer %q declares no imprint credit", target.SourceLayer)
+	}
+	definition := targetDefinition(target)
+	data, err := classicalepub.Generate(classicalepub.Input{
+		Unit:                  unit,
+		Key:                   target.ReadingUnitKey,
+		Language:              definition.Language,
+		WorkTitle:             target.WorkTitle,
+		WorkAuthor:            target.WorkAuthor,
+		OriginalTitle:         target.OriginalTitle,
+		EditionLabel:          target.EditionLabel,
+		SourceFileName:        target.SourceFileName,
+		SourceFileSHA256:      target.SourceFileSHA256,
+		InterpretationVersion: target.InterpretationVersion,
+		Credit:                credit,
+		ConstituentBooks:      target.ConstituentBooks,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("generate classical EPUB: %w", err)
+	}
+	return data, nil
 }
 
 // cut acquires and cuts through the preparation path.
@@ -351,8 +431,8 @@ func ClassicalGenerationFailureCode(err error) domain.BookPreparationCode {
 	case errors.Is(err, ErrClassicalGenerationTextMismatch):
 		return domain.BookPreparationCodeClassicalGenerationMismatch
 	case errors.Is(err, ErrWithdrawnClassicalDefinition):
-		return domain.BookPreparationCodeClassicalWithdrawn
+		return domain.BookPreparationCodeDefinitionWithdrawn
 	default:
-		return domain.BookPreparationCodeClassicalFailed
+		return domain.BookPreparationCodeClassicalGenerationFailed
 	}
 }

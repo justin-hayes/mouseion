@@ -790,6 +790,7 @@ func targetDefinition(target domain.ClassicalPreparationTarget) domain.ReadingUn
 		Language:              targetLanguage(target),
 		WorkTitle:             target.WorkTitle,
 		WorkAuthor:            target.WorkAuthor,
+		OriginalTitle:         target.OriginalTitle,
 		EditionLabel:          target.EditionLabel,
 		CitationStart:         target.CitationStart,
 		CitationEnd:           target.CitationEnd,

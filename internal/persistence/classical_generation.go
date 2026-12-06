@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -50,6 +51,60 @@ func (s *PostgresStore) ListUnitSentenceTexts(ctx context.Context, owner, analys
 		texts[i] = row.SentenceText
 	}
 	return texts, nil
+}
+
+// RecordClassicalGenerationFailure writes a generation job's stable failure
+// code to its River job metadata, the key river.RecordOutput uses and the
+// EPUB acquisition result already reads. It never writes a Book preparation
+// failure: a device file that could not be made leaves the Book readable.
+func (s *PostgresStore) RecordClassicalGenerationFailure(ctx context.Context, jobID int64, code domain.BookPreparationCode) error {
+	encoded, err := json.Marshal(struct {
+		Code domain.BookPreparationCode `json:"code"`
+	}{Code: code})
+	if err != nil {
+		return fmt.Errorf("encode classical generation failure: %w", err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE river_job
+		SET metadata = jsonb_set(metadata, '{output}', $2::jsonb)
+		WHERE id = $1 AND kind = 'generate_classical_library_file'`, jobID, encoded); err != nil {
+		return fmt.Errorf("record classical generation failure: %w", err)
+	}
+	return nil
+}
+
+// populateClassicalGenerationFailure attaches the latest generation job's
+// failure to a classical Book. A newer queued, running or completed generation
+// supersedes it, so Book detail offers Retry only while the latest generation
+// failed.
+func (s *PostgresStore) populateClassicalGenerationFailure(ctx context.Context, owner string, book *domain.MyBook) error {
+	if book.ReadingUnit == nil {
+		return nil
+	}
+	var state, code string
+	err := s.pool.QueryRow(ctx, `
+		SELECT job.state::text, COALESCE(job.metadata->'output'->>'code', '')
+		FROM river_job job
+		WHERE job.kind = 'generate_classical_library_file'
+		  AND job.args->>'owner_id' = $1
+		  AND job.args->>'book_id' = $2
+		ORDER BY job.id DESC
+		LIMIT 1`, owner, book.Book.ID).Scan(&state, &code)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read classical generation failure: %w", err)
+	}
+	if state == "discarded" {
+		code := domain.BookPreparationCode(code)
+		if code == domain.BookPreparationCodeNone {
+			// A job can fail before its deferred code write reaches the row, or
+			// that write can fail. It is still a failure, never a blank code.
+			code = domain.BookPreparationCodeClassicalGenerationFailed
+		}
+		book.ClassicalGeneration = &domain.ClassicalGenerationFailure{Code: code}
+	}
+	return nil
 }
 
 // StoreGeneratedLibraryFile makes a generated file the Book's current Library

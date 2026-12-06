@@ -16,7 +16,7 @@ import (
 func (s *PostgresStore) LoadClassicalPreparationTarget(ctx context.Context, owner, bookID string) (domain.ClassicalPreparationTarget, error) {
 	var target domain.ClassicalPreparationTarget
 	err := s.pool.QueryRow(ctx, `
-		SELECT b.owner_id::text, b.id::text, ru.definition_key, w.title, w.author, w.greek_title, e.label,
+		SELECT b.owner_id::text, b.id::text, ru.definition_key, w.title, w.author, COALESCE(w.greek_title, ''), e.label,
 		       ru.citation_start, ru.citation_end,
 		       ru.source_layer, ru.source_file_name, ru.source_file_size, ru.source_file_sha256,
 		       ru.source_format, ru.interpretation_version, ru.constituent_books, ru.revision, ru.withdrawn,
