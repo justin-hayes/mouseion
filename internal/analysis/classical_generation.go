@@ -277,19 +277,9 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 	if !cutMatchesPublished(unit, published) {
 		return ErrClassicalGenerationTextMismatch
 	}
-	data, err := classicalepub.Generate(classicalepub.Input{
-		Unit:                  unit,
-		Key:                   target.ReadingUnitKey,
-		Language:              targetLanguage(target),
-		WorkTitle:             target.WorkTitle,
-		WorkAuthor:            target.WorkAuthor,
-		OriginalTitle:         target.OriginalTitle,
-		SourceFileSHA256:      target.SourceFileSHA256,
-		InterpretationVersion: target.InterpretationVersion,
-		ConstituentBooks:      target.ConstituentBooks,
-	})
+	data, err := w.generateBytes(target, unit)
 	if err != nil {
-		return fmt.Errorf("generate classical EPUB: %w", err)
+		return err
 	}
 	sum := sha256.Sum256(data)
 	sha := hex.EncodeToString(sum[:])
@@ -316,6 +306,34 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 	log.Printf("mouseion: classical generation stored owner=%s book=%s unit=%s revision=%d size=%d generator=%s",
 		target.OwnerID, target.BookID, target.ReadingUnitKey, target.DefinitionRevision, len(data), classicalepub.GeneratorVersion)
 	return nil
+}
+
+// generateBytes renders the EPUB from the cut the job verified and the source
+// layer's credit.
+func (w *ClassicalGenerationWorker) generateBytes(target domain.ClassicalPreparationTarget, unit ancientgreek.PreparedUnit) ([]byte, error) {
+	credit, ok := w.Config.Layers.TextCredit(target.SourceLayer)
+	if !ok {
+		return nil, fmt.Errorf("generate classical EPUB: source layer %q declares no imprint credit", target.SourceLayer)
+	}
+	definition := targetDefinition(target)
+	data, err := classicalepub.Generate(classicalepub.Input{
+		Unit:                  unit,
+		Key:                   target.ReadingUnitKey,
+		Language:              definition.Language,
+		WorkTitle:             target.WorkTitle,
+		WorkAuthor:            target.WorkAuthor,
+		OriginalTitle:         target.OriginalTitle,
+		EditionLabel:          target.EditionLabel,
+		SourceFileName:        target.SourceFileName,
+		SourceFileSHA256:      target.SourceFileSHA256,
+		InterpretationVersion: target.InterpretationVersion,
+		Credit:                credit,
+		ConstituentBooks:      target.ConstituentBooks,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("generate classical EPUB: %w", err)
+	}
+	return data, nil
 }
 
 // cut acquires and cuts through the preparation path.

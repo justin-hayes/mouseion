@@ -73,8 +73,8 @@ type ClassicalPreparationTarget struct {
 	WorkTitle  string
 	WorkAuthor string
 	// OriginalTitle is the Work's title in its own language, empty when the
-	// store has none. The generated cover shows it when it differs from the
-	// English title.
+	// store has none. The title page sets it in its own language and the
+	// generated cover shows it when it differs from the English title.
 	OriginalTitle         string
 	EditionLabel          string
 	CitationStart         string
@@ -316,6 +316,9 @@ type ReadingUnitDefinition struct {
 	// WorkTitle and WorkAuthor are the Work's title and author.
 	WorkTitle  string
 	WorkAuthor string
+	// OriginalTitle is the Work's Greek or Latin title. It is empty when the
+	// original title equals the English one.
+	OriginalTitle string
 	// EditionLabel names the editor and year, for example "Marchant 1904".
 	EditionLabel string
 	// CitationStart and CitationEnd are the inclusive citation range of the
