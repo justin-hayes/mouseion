@@ -85,3 +85,10 @@ func TestStudyFrequencyNoticeKeepsTheAttributionTheLicenceRequires(t *testing.T)
 			"the notice embedded with the tables keeps the credit wordfreq's terms require")
 	}
 }
+
+func TestParseStudyFrequencyTablePanicsOnMalformedData(t *testing.T) {
+	assert.Panics(t, func() { parseStudyFrequencyTable("de", "haus") },
+		"a line without a tab cannot be read")
+	assert.Panics(t, func() { parseStudyFrequencyTable("de", "haus\tnot-a-number") },
+		"a score that is not a number cannot be read")
+}

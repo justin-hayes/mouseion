@@ -61,6 +61,7 @@ VALUES ($1,$2,$3,$4,$5,20,28,true)`, owner.ID, book.ID, corpusID, runID, unitID)
 		domain.WordItem("de", "haus", "NOUN", ""),
 		domain.WordItem("de", "gebaude", "NOUN", ""),
 		domain.WordItem("de", "katze", "NOUN", ""),
+		domain.WordItem("de", "haus", "NOUN", ""), // asked for twice, read once
 	})
 	require.NoError(t, err)
 
