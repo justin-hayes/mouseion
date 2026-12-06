@@ -60,6 +60,11 @@ IDIOM_MAX_WORDS = 4
 WIKTIONARY_IDIOM_SOURCE = "wiktionary"
 REVIEWED_IDIOM_SOURCE = "reviewed-idioms"
 DEFAULT_REVIEWED_IDIOM_VERSION = "reviewed-idioms/1"
+# ADR 0158 §4: a German entry whose every word is a function word is not an
+# Idiom. The list is reviewed data, versioned with the derivation and recorded
+# in the index metadata; only German is filtered.
+GERMAN_LANGUAGE = "de"
+DEFAULT_GERMAN_FUNCTION_WORD_VERSION = "german-function-words/1"
 # Wiktionary's part of speech for proper nouns. Such entries are never idioms.
 WIKTIONARY_NAME_POS = "name"
 # Wiktionary's gloss for a sense that only points at the literal reading of a
@@ -755,6 +760,50 @@ def load_reviewed_idioms(path: Path) -> ReviewedIdioms:
     return ReviewedIdioms(version=version.strip(), languages=reviewed)
 
 
+@dataclass(frozen=True)
+class GermanFunctionWords:
+    """The reviewed German function words an Idiom entry may not consist of."""
+
+    version: str = DEFAULT_GERMAN_FUNCTION_WORD_VERSION
+    words: frozenset[str] = frozenset()
+
+    def contains(self, word: str) -> bool:
+        return word in self.words
+
+
+def default_german_function_words_path() -> Path:
+    return Path(__file__).resolve().parents[1] / "german_function_words.json"
+
+
+def load_german_function_words(path: Path) -> GermanFunctionWords:
+    """Load the reviewed German function-word list.
+
+    The list is reviewed data, not dictionary input: malformed rows fail the
+    derivation instead of silently letting function-word entries into the index.
+    Entries are normalized the way a German headword word is, so the list
+    matches without repeating every surface form.
+    """
+    with path.open(encoding="utf-8") as source:
+        data = json.load(source)
+    if not isinstance(data, dict):
+        raise ValueError("german function words must be an object")
+    version = data.get("version")
+    if not isinstance(version, str) or not version.strip():
+        version = DEFAULT_GERMAN_FUNCTION_WORD_VERSION
+    raw_words = data.get("words")
+    if not isinstance(raw_words, list):
+        raise ValueError("german function words must be a list")
+    words: set[str] = set()
+    for raw_word in raw_words:
+        if not isinstance(raw_word, str) or not raw_word.strip():
+            raise ValueError("german function words must be non-empty strings")
+        word = normalize(GERMAN_LANGUAGE, raw_word)
+        if not word:
+            raise ValueError(f"german function word {raw_word!r} has no normalized form")
+        words.add(word)
+    return GermanFunctionWords(version=version.strip(), words=frozenset(words))
+
+
 @dataclass
 class IdiomAccumulator:
     """The deduplicated idiom entries and their word lookup rows."""
@@ -800,8 +849,27 @@ class IdiomAccumulator:
         return entries, words
 
 
-def collect_idiom_entries(input_path: Path, provider_version: str) -> IdiomAccumulator:
+def is_german_function_word_entry(
+    language: str, words: list[str], german_function_words: GermanFunctionWords
+) -> bool:
+    """Report whether every word of a German entry is a reviewed function word.
+
+    ADR 0158 §4: such an entry is not an Idiom, and it would match ordinary
+    sentences everywhere. Other languages keep their entries unchanged.
+    """
+    return language == GERMAN_LANGUAGE and all(
+        german_function_words.contains(normalize(language, word)) for word in words
+    )
+
+
+def collect_idiom_entries(
+    input_path: Path,
+    provider_version: str,
+    german_function_words: GermanFunctionWords | None = None,
+) -> IdiomAccumulator:
     """Collect the two-to-four-word dictionary entries that contain a word."""
+    if german_function_words is None:
+        german_function_words = GermanFunctionWords()
     accumulator = IdiomAccumulator()
     for item in parsed_items(input_path):
         key = indexed_key(item)
@@ -813,6 +881,8 @@ def collect_idiom_entries(input_path: Path, provider_version: str) -> IdiomAccum
             continue
         words = idiom_headword_words(word)
         if not IDIOM_MIN_WORDS <= len(words) <= IDIOM_MAX_WORDS:
+            continue
+        if is_german_function_word_entry(language, words, german_function_words):
             continue
         headword = " ".join(words)
         grouped: dict[str, list[dict]] = {}
@@ -2073,7 +2143,11 @@ class DerivedRows:
 
 
 def metadata_rows(
-    provider_version: str, source: SourceMetadata, lsj_pin: str, ls_pin: str = ""
+    provider_version: str,
+    source: SourceMetadata,
+    lsj_pin: str,
+    ls_pin: str = "",
+    german_function_words_version: str = "",
 ) -> dict[str, str]:
     rows = {
         "index_format": str(
@@ -2093,6 +2167,10 @@ def metadata_rows(
         rows["lsj_pin"] = lsj_pin
     if ls_pin:
         rows["ls_pin"] = ls_pin
+    # The reviewed function-word list decides which German entries exist, so
+    # the index records which version of it it was built with.
+    if german_function_words_version:
+        rows["german_function_words_version"] = german_function_words_version
     return rows
 
 
@@ -2119,6 +2197,7 @@ def write_index(  # noqa: PLR0913 - one pin per derived dictionary source
     source: SourceMetadata,
     lsj_pin: str,
     ls_pin: str = "",
+    german_function_words_version: str = "",
 ) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
@@ -2130,7 +2209,9 @@ def write_index(  # noqa: PLR0913 - one pin per derived dictionary source
         connection.executescript(SCHEMA)
         connection.executemany(
             "INSERT INTO metadata(key, value) VALUES (?, ?)",
-            metadata_rows(provider_version, source, lsj_pin, ls_pin).items(),
+            metadata_rows(
+                provider_version, source, lsj_pin, ls_pin, german_function_words_version
+            ).items(),
         )
         connection.executemany(INSERT_ENTRIES_SQL, entry_rows(rows.entries))
         connection.executemany(INSERT_GREEK_ENTRIES_SQL, rows.greek_entries)
@@ -2157,14 +2238,17 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
     lsj: LsjSource | None = None,
     reviewed_idioms: ReviewedIdioms | None = None,
     ls: LsSource | None = None,
+    german_function_words: GermanFunctionWords | None = None,
 ) -> None:
     source = source or SourceMetadata()
     if not source.source_sha256:
         source = replace(source, source_sha256=file_sha256(input_path))
     if reviewed_idioms is None:
         reviewed_idioms = load_reviewed_idioms(default_reviewed_idioms_path())
+    if german_function_words is None:
+        german_function_words = load_german_function_words(default_german_function_words_path())
     french_forms, french_headwords = collect_french_form_data(input_path)
-    idioms = collect_idiom_entries(input_path, provider_version)
+    idioms = collect_idiom_entries(input_path, provider_version, german_function_words)
     add_reviewed_idioms(idioms, reviewed_idioms)
     idiom_entries, idiom_words = idioms.rows()
     rows = DerivedRows(
@@ -2184,6 +2268,7 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
         source,
         lsj.pin if lsj else "",
         ls.pin if ls else "",
+        german_function_words.version,
     )
 
 
@@ -2241,6 +2326,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     except (OSError, ValueError) as error:
         parser.error(f"could not load reviewed idioms: {error}")
+    try:
+        german_function_words = load_german_function_words(default_german_function_words_path())
+    except (OSError, ValueError) as error:
+        parser.error(f"could not load German function words: {error}")
     derive(
         input_path,
         args.output,
@@ -2253,6 +2342,7 @@ def main(argv: list[str] | None = None) -> int:
         LsjSource(directory=args.lsj_dir, pin=args.lsj_pin) if args.lsj_dir else None,
         reviewed_idioms,
         LsSource(directory=args.ls_dir, pin=args.ls_pin) if args.ls_dir else None,
+        german_function_words,
     )
     print(f"Wrote {args.output}")
     return 0

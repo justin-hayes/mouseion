@@ -1316,11 +1316,15 @@ def test_idiom_lookup_indexes_only_two_to_four_ordinary_word_entries(tmp_path: P
 
 
 def derive_idiom_rows(
-    module, tmp_path: Path, items: list[dict], reviewed_idioms=None
+    module,
+    tmp_path: Path,
+    items: list[dict],
+    reviewed_idioms=None,
+    german_function_words=None,
 ) -> tuple[list[tuple], list[tuple]]:
     """Derive an index from raw items and return its idiom entry and word rows.
 
-    Without explicit reviewed idioms, an empty list keeps the shipped one out.
+    Without explicit reviewed data, empty lists keep the shipped ones out.
     """
     source = tmp_path / "kaikki.jsonl"
     source.write_text(
@@ -1330,7 +1334,15 @@ def derive_idiom_rows(
     output = tmp_path / "dictionary.sqlite"
     if reviewed_idioms is None:
         reviewed_idioms = module.ReviewedIdioms()
-    module.derive(source, output, "fixture-v1", reviewed_idioms=reviewed_idioms)
+    if german_function_words is None:
+        german_function_words = module.GermanFunctionWords()
+    module.derive(
+        source,
+        output,
+        "fixture-v1",
+        reviewed_idioms=reviewed_idioms,
+        german_function_words=german_function_words,
+    )
     connection = sqlite3.connect(output)
     entries = connection.execute(
         "SELECT language, headword, upos, senses_json, source FROM idiom_entries "
@@ -1447,6 +1459,168 @@ def test_idiom_lookup_excludes_entries_with_only_the_literal_use_marker(tmp_path
         )
     ]
     assert {headword for _word, headword, _source in words} == {"al proprio posto"}
+
+
+def test_german_function_word_entries_are_not_indexed(tmp_path: Path):
+    module = load_script()
+    function_words = module.load_german_function_words(module.default_german_function_words_path())
+
+    entries, words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            # ADR 0158 §4: every word is a determiner, preposition, pronoun,
+            # conjunction, particle or auxiliary.
+            {
+                "word": "der und der",
+                "lang_code": "de",
+                "pos": "phrase",
+                "senses": [{"glosses": ["so and so"]}],
+            },
+            {
+                "word": "zu haben",
+                "lang_code": "de",
+                "pos": "phrase",
+                "senses": [{"glosses": ["to have"]}],
+            },
+            {
+                "word": "an sein",
+                "lang_code": "de",
+                "pos": "phrase",
+                "senses": [{"glosses": ["to be on"]}],
+            },
+            {
+                "word": "sein wie",
+                "lang_code": "de",
+                "pos": "phrase",
+                "senses": [{"glosses": ["to be like"]}],
+            },
+            # One content word keeps the entry.
+            {
+                "word": "vor allem",
+                "lang_code": "de",
+                "pos": "phrase",
+                "senses": [{"glosses": ["above all"]}],
+            },
+            {
+                "word": "immer wieder",
+                "lang_code": "de",
+                "pos": "phrase",
+                "senses": [{"glosses": ["again and again"]}],
+            },
+            {
+                "word": "nach Hause",
+                "lang_code": "de",
+                "pos": "phrase",
+                "senses": [{"glosses": ["home"]}],
+            },
+            # The same rule does not touch another language.
+            {
+                "word": "di e",
+                "lang_code": "it",
+                "pos": "phrase",
+                "senses": [{"glosses": ["of and"]}],
+            },
+        ],
+        german_function_words=function_words,
+    )
+
+    assert entries == [
+        ("it", "di e", "", ["of and"], "wiktionary"),
+        ("de", "immer wieder", "", ["again and again"], "wiktionary"),
+        ("de", "nach Hause", "", ["home"], "wiktionary"),
+        ("de", "vor allem", "", ["above all"], "wiktionary"),
+    ]
+    assert {headword for _word, headword, _source in words} == {
+        "di e",
+        "immer wieder",
+        "nach Hause",
+        "vor allem",
+    }
+
+
+def test_german_function_words_normalize_and_keep_their_version(tmp_path: Path):
+    module = load_script()
+    path = tmp_path / "german_function_words.json"
+    path.write_text(
+        json.dumps({"version": "german-test/2", "words": ["Der", "zu", "der"]}),
+        encoding="utf-8",
+    )
+
+    function_words = module.load_german_function_words(path)
+
+    assert function_words.version == "german-test/2"
+    assert function_words.words == frozenset({"der", "zu"})
+
+
+def test_german_function_words_default_version(tmp_path: Path):
+    module = load_script()
+    path = tmp_path / "german_function_words.json"
+    path.write_text(json.dumps({"words": ["der"]}), encoding="utf-8")
+
+    function_words = module.load_german_function_words(path)
+
+    assert function_words.version == module.DEFAULT_GERMAN_FUNCTION_WORD_VERSION
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        [],
+        {},
+        {"words": "der"},
+        {"words": ["der", ""]},
+        {"words": [5]},
+        {"words": ["|"]},
+    ],
+)
+def test_german_function_words_reject_malformed_data(tmp_path: Path, payload):
+    module = load_script()
+    path = tmp_path / "german_function_words.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="german function word"):
+        module.load_german_function_words(path)
+
+
+def test_committed_german_function_word_list_covers_each_category():
+    module = load_script()
+
+    function_words = module.load_german_function_words(module.default_german_function_words_path())
+
+    assert function_words.version == "german-function-words/1"
+    for word in (
+        "der",  # determiner
+        "ich",  # pronoun
+        "an",  # preposition
+        "und",  # conjunction
+        "nicht",  # particle
+        "sein",  # auxiliary
+        "haben",
+        "werden",
+    ):
+        assert function_words.contains(word), word
+    for word in ("allem", "immer", "wieder", "hause"):
+        assert not function_words.contains(word), word
+
+
+def test_german_function_word_version_is_recorded_in_the_index(tmp_path: Path):
+    module = load_script()
+    source = tmp_path / "kaikki.jsonl"
+    source.write_text("", encoding="utf-8")
+    output = tmp_path / "dictionary.sqlite"
+    function_words = module.GermanFunctionWords(
+        version="german-test/2", words=frozenset({"der", "und"})
+    )
+
+    module.derive(source, output, "fixture-v1", german_function_words=function_words)
+
+    connection = sqlite3.connect(output)
+    version = connection.execute(
+        "SELECT value FROM metadata WHERE key = 'german_function_words_version'"
+    ).fetchone()
+    connection.close()
+    assert version == ("german-test/2",)
 
 
 def test_reviewed_idiom_is_indexed_even_when_wiktionary_lists_it_as_a_name(tmp_path: Path):
