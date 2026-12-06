@@ -92,9 +92,9 @@ expect "shared Go package used by fixture server runs browser and Go" "browser b
   internal/domain/books.go
 expect "embedded Go data runs browser and Go" "browser build go" \
   internal/canonicalization/german_post1996.json
-expect "embedded Study frequency data runs browser and Go" "browser build go" \
+expect "embedded Study frequency data runs browser, Go, and regeneration" "browser build generated go" \
   internal/domain/studyfrequency/de.txt
-expect "the Study frequency notice runs browser and Go" "browser build go" \
+expect "the Study frequency notice runs browser, Go, and regeneration" "browser build generated go" \
   internal/domain/studyfrequency/NOTICE.txt
 expect "Go-only test runs Go only" "build go" \
   internal/domain/books_test.go
