@@ -572,6 +572,15 @@ type Querier interface {
 	// The Book's Document links with the Device of the digest's last push and when
 	// it was pushed, oldest link first.
 	ListBookDocumentLinks(ctx context.Context, arg ListBookDocumentLinksParams) ([]ListBookDocumentLinksRow, error)
+	// The Document digests of the owner's Book that belong to Library files Mouseion
+	// generated, current or superseded. A current generated file names its
+	// provenance. A superseded one has no row left: a classical Book's content
+	// revision keeps its digest in the accepted set, and every digest a classical
+	// Book's revision accepts is generated, because a classical Book's Library file
+	// is generated rather than pushed. A Book with no Reading unit sees only the
+	// provenance rows, so a pushed file that shares a Book is never mistaken for a
+	// generated one.
+	ListBookGeneratedLibraryFileDocumentDigests(ctx context.Context, arg ListBookGeneratedLibraryFileDocumentDigestsParams) ([]string, error)
 	// The Highlights of the Book's linked digests with the sending Device's name and
 	// the resolution made against the Book's current analysis. A resolution made
 	// against another analysis is stale and is not joined, so its Highlight reads

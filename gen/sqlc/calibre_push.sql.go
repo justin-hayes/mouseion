@@ -329,6 +329,62 @@ func (q *Queries) LibraryFileSHA256Referenced(ctx context.Context, sha256 string
 	return exists, err
 }
 
+const listBookGeneratedLibraryFileDocumentDigests = `-- name: ListBookGeneratedLibraryFileDocumentDigests :many
+SELECT digests.document_digest::text AS document_digest
+  FROM (
+        SELECT f.document_digest
+          FROM library_files f
+         WHERE f.owner_id = $1::uuid
+           AND f.book_id = $2::uuid
+           AND f.provenance = 'generated'
+        UNION
+        SELECT d.document_digest
+          FROM current_analysis_identity ca
+          JOIN source_content_revision_document_digests d
+            ON d.owner_id = ca.owner_id AND d.revision_id = ca.content_revision_id
+         WHERE ca.owner_id = $1::uuid
+           AND ca.book_id = $2::uuid
+           AND EXISTS (
+               SELECT 1
+                 FROM book_reading_units bru
+                WHERE bru.owner_id = ca.owner_id AND bru.book_id = ca.book_id)
+       ) digests
+ ORDER BY digests.document_digest
+`
+
+type ListBookGeneratedLibraryFileDocumentDigestsParams struct {
+	Owner string
+	Book  string
+}
+
+// The Document digests of the owner's Book that belong to Library files Mouseion
+// generated, current or superseded. A current generated file names its
+// provenance. A superseded one has no row left: a classical Book's content
+// revision keeps its digest in the accepted set, and every digest a classical
+// Book's revision accepts is generated, because a classical Book's Library file
+// is generated rather than pushed. A Book with no Reading unit sees only the
+// provenance rows, so a pushed file that shares a Book is never mistaken for a
+// generated one.
+func (q *Queries) ListBookGeneratedLibraryFileDocumentDigests(ctx context.Context, arg ListBookGeneratedLibraryFileDocumentDigestsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listBookGeneratedLibraryFileDocumentDigests, arg.Owner, arg.Book)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var document_digest string
+		if err := rows.Scan(&document_digest); err != nil {
+			return nil, err
+		}
+		items = append(items, document_digest)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const promoteLibraryFile = `-- name: PromoteLibraryFile :execrows
 UPDATE library_files
    SET state = 'current', content_revision_id = $1, became_current_at = now()

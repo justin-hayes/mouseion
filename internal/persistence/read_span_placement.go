@@ -35,7 +35,8 @@ type ReadSpanPlacer func(data []byte, spineIndex uint64, xpointer string, contra
 // end placed only to its unit is recorded as too coarse, with no pieces, and a
 // start at or after its end as ends out of order. A span whose digest the
 // analysis's content revision does not accept is recorded as another file (ADR
-// 0149), and a Book with no analysis records no analysis. Every linked span
+// 0149), a span from a classical Book's generated Library file is kept and
+// recorded as a classical file, and a Book with no analysis records no analysis. Every linked span
 // records a placement or a reason once the job has run; placing twice changes
 // nothing, and when the Book's analysis changes while it runs it stores nothing,
 // since the new analysis queues its own run. Read text comes only from placed
@@ -105,10 +106,11 @@ func readSpansWithoutAnalysis(owner string, spans []sqlcgen.ListBookReadSpansToP
 // analysis, the revision's bytes and extraction contract, the digests it
 // accepts, and the snapshot's units in reading order.
 type readSpanPlacing struct {
-	owner   string
-	current sqlcgen.GetBookCurrentAnalysisForLookupsRow
-	source  sqlcgen.GetBookPositionAnchorSourceRow
-	digests map[string]bool
+	owner     string
+	current   sqlcgen.GetBookCurrentAnalysisForLookupsRow
+	source    sqlcgen.GetBookPositionAnchorSourceRow
+	digests   map[string]bool
+	generated map[string]bool // Document digests of generated classical Library files
 	// units is the snapshot's units in reading order, so a span's pieces follow
 	// the text, and bySpine is each unit's place in it.
 	units   []readSpanUnit
@@ -129,12 +131,17 @@ func newReadSpanPlacing(ctx context.Context, q *sqlcgen.Queries, owner, bookID s
 	if err != nil {
 		return nil, fmt.Errorf("list the units of analysis %s: %w", current.AnalysisRunID, err)
 	}
+	generated, err := generatedLibraryFileDocumentDigests(ctx, q, owner, bookID)
+	if err != nil {
+		return nil, err
+	}
 	placing := &readSpanPlacing{
 		owner: owner, current: current, source: source,
-		digests: make(map[string]bool, len(digests)),
-		units:   rows,
-		bySpine: make(map[int64]int, len(rows)),
-		place:   place,
+		digests:   make(map[string]bool, len(digests)),
+		generated: generated,
+		units:     rows,
+		bySpine:   make(map[int64]int, len(rows)),
+		place:     place,
 	}
 	for _, digest := range digests {
 		placing.digests[digest] = true
@@ -162,6 +169,12 @@ func (p *readSpanPlacing) placeAll(spans []sqlcgen.ListBookReadSpansToPlaceRow) 
 
 // placeSpan is the rows of one span.
 func (p *readSpanPlacing) placeSpan(span sqlcgen.ListBookReadSpansToPlaceRow) (readSpanPlacement, error) {
+	// A classical Book's generated Library file spreads one Reading unit over
+	// many spine files, so its xpointers cannot be placed until per-file
+	// matching (#3395). The span is kept and not placed.
+	if p.generated[span.DocumentDigest] {
+		return readSpanPlacement{spanID: span.ID, puts: []sqlcgen.PutReadSpanPlacementParams{p.unplacedParams(span.ID, "", domain.ReadSpanClassicalFile)}}, nil
+	}
 	// another_file is a reason of the current run: the revision is fixed until
 	// the analysis is replaced.
 	if !p.digests[span.DocumentDigest] {
@@ -444,7 +457,7 @@ func (p *readSpanPlacing) unplacedParams(spanID, unit string, reason domain.Read
 		Owner: p.owner, Span: spanID, AnalysisRun: nullableUUIDArg(p.current.AnalysisRunID),
 		Reason: pgtype.Text{Valid: true, String: string(reason)},
 	}
-	if reason == domain.ReadSpanAnotherFile {
+	if reason == domain.ReadSpanAnotherFile || reason == domain.ReadSpanClassicalFile {
 		return put
 	}
 	put.Corpus = nullableUUIDArg(p.current.CorpusID)

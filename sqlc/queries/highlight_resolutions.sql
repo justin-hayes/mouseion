@@ -7,7 +7,7 @@
 -- yet, stale, or waiting for a link, the text or an analysis that may have
 -- arrived. The rows are locked, so an edit that arrives while the job runs
 -- waits for it and then clears what the job stored, never the other way round.
-SELECT h.id::text AS id, h.pos0, h.pos1, h.text, h.text_edited
+SELECT h.id::text AS id, h.document_digest::text AS document_digest, h.pos0, h.pos1, h.text, h.text_edited
   FROM highlights_to_resolve p
   JOIN highlights h ON h.id = p.highlight_id
  WHERE p.owner_id = sqlc.arg('owner')::uuid AND p.book_id = sqlc.arg('book')::uuid
