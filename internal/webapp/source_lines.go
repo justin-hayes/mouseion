@@ -4,6 +4,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/a-h/templ"
 )
 
 // sourceTextSegment is one exact run of authoritative source text and whether
@@ -12,6 +14,19 @@ import (
 type sourceTextSegment struct {
 	Text   string
 	Target bool
+}
+
+// sourceTargetView renders one target segment. Each surface supplies its own
+// emphasis element and class, so the shared source-line layout keeps the
+// caller's target markup.
+type sourceTargetView func(text string) templ.Component
+
+// sourceStrongTarget is the shared view's default target markup: strong
+// emphasis with the given class.
+func sourceStrongTarget(class string) sourceTargetView {
+	return func(text string) templ.Component {
+		return sourceTextStrongTarget(class, text)
+	}
 }
 
 // sourceTextLine is one authorial source line. A source line break is structure,

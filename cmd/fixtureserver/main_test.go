@@ -294,6 +294,34 @@ func TestSeedStudyCandidate(t *testing.T) {
 	}}, candidates)
 }
 
+func TestSeedPoetryStudyCardIfRequested(t *testing.T) {
+	t.Run("seeds a review due now with a multi-line sentence", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_POETRY", "1")
+		store := fixtures.NewStore()
+
+		seedPoetryStudyCardIfRequested(store)
+
+		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, progress, 1)
+		require.False(t, progress[0].Memory.Due.After(time.Now()), "the card is due")
+		material, err := store.GetStudyMaterial(t.Context(), fixtures.OwnerID, progress[0].MaterialID)
+		require.NoError(t, err)
+		require.Contains(t, material.Sentence, "\n", "the card's sentence carries an authorial break")
+		require.Equal(t, "Geist", material.TargetWord)
+	})
+
+	t.Run("seeds nothing without the request", func(t *testing.T) {
+		store := fixtures.NewStore()
+
+		seedPoetryStudyCardIfRequested(store)
+
+		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Empty(t, progress)
+	})
+}
+
 func TestSeedDeviceCompletion(t *testing.T) {
 	t.Run("seeds a Device completion for a To Read Book", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_DEVICE_COMPLETION", "1")

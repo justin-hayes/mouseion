@@ -97,6 +97,29 @@ func (s *Store) SeedDueStudyReviewsIn(owner, language string, count int, now tim
 	}
 }
 
+// SeedPoetryStudyCard puts a German word in study with a review due now and a
+// multi-line source sentence, so browser acceptance can see a Study card's
+// source lines.
+func (s *Store) SeedPoetryStudyCard(owner string, now time.Time) {
+	identity := domain.StudyItem{Language: "de", CanonicalLemma: "geist", UPOS: "NOUN"}
+	s.SeedStudyCandidate(owner, domain.StudyCandidate{StudyItem: identity, Occurrences: 1})
+	id := s.SeedMatureStudyWord(owner, identity, domain.StudyMaterialReadyContent{
+		BookID: fixtureStudyDefaultSource.BookID, AnalysisRunID: fixtureStudyDefaultSource.AnalysisRunID, CorpusID: fixtureStudyDefaultSource.CorpusID,
+		SentenceOrdinal: fixtureStudyDefaultSource.SentenceOrdinal, TokenOrdinal: fixtureStudyDefaultSource.TokenOrdinal,
+		Sentence: fixturePoetrySentence, TargetWord: "Geist",
+		Gloss: "spirit", SentenceTranslation: "The spirit of medicine is easy to grasp.",
+		SentenceTranslationTargets: []string{"spirit"},
+	}, now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.studyProgress {
+		if s.studyProgress[i].ID == id {
+			s.studyProgress[i].Memory.Due = now.Add(-time.Hour)
+			s.studyProgress[i].Memory.LastReview = now.Add(-72 * time.Hour)
+		}
+	}
+}
+
 // CountStudyReviewsDue counts the reviews still due on the Study day containing
 // now: Today's finish line over the language's progress.
 func (s *Store) CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error) {

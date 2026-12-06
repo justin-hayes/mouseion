@@ -6223,6 +6223,11 @@
     line-height: 1.45;
     overflow-wrap: anywhere;
   }
+  .study-card__source-line {
+    display: block;
+    padding-inline-start: 1.5em;
+    text-indent: -1.5em;
+  }
   .study-card__target {
     border-radius: 4px;
     padding: 0 var(--space-1);
