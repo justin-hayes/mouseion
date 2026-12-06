@@ -11,6 +11,19 @@ import (
 // the deterministic container, not a record of when the file was made.
 var entryModified = time.Date(2026, time.December, 6, 0, 0, 0, 0, time.UTC)
 
+// entryModifiedDate and entryModifiedTime are entryModified as the zip format's
+// MS-DOS fields. Setting them instead of FileHeader.Modified stops Go writing an
+// extended-timestamp extra field, which OCF forbids on the mimetype entry.
+var entryModifiedDate, entryModifiedTime = msDosTime(entryModified)
+
+// msDosTime encodes a time as the zip format's MS-DOS date and time fields.
+func msDosTime(value time.Time) (date, clock uint16) {
+	value = value.UTC()
+	date = uint16((value.Year()-1980)<<9 | int(value.Month())<<5 | value.Day()) //nolint:gosec // fixed timestamp with small fields
+	clock = uint16(value.Hour()<<11 | value.Minute()<<5 | value.Second()/2)     //nolint:gosec // fixed timestamp with small fields
+	return date, clock
+}
+
 // render assembles the container from the body and writes the fixed entry
 // order: mimetype (stored, first), container, package, navigation, then the
 // spine files in order.
@@ -48,7 +61,9 @@ func render(in Input, spine []spineDocument) ([]byte, error) {
 // writeEntry writes one fixed-name entry with the generator's timestamp and no
 // extra fields, so the same bytes always produce the same container.
 func writeEntry(writer *zip.Writer, name string, data []byte, method uint16) error {
-	header := &zip.FileHeader{Name: name, Method: method, Modified: entryModified}
+	// The deprecated MS-DOS fields are how a fixed timestamp avoids the
+	// extended-timestamp extra field Go writes for FileHeader.Modified.
+	header := &zip.FileHeader{Name: name, Method: method, ModifiedDate: entryModifiedDate, ModifiedTime: entryModifiedTime} //nolint:staticcheck // see above
 	entry, err := writer.CreateHeader(header)
 	if err != nil {
 		return fmt.Errorf("classicalepub: create entry %s: %w", name, err)
