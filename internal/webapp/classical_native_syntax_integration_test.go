@@ -253,6 +253,7 @@ type legacySpacingWriter struct {
 func (w *legacySpacingWriter) WriteImportedAnalysis(ctx context.Context, request ancientgreek.ImportWriteRequest) (ancientgreek.ImportWriteResult, error) {
 	if w.legacy.Load() {
 		request.FullText, request.Result.Sentences = spaceEveryPrintedToken(request.Result.Sentences)
+		request.SourceBytes = []byte(request.FullText)
 	}
 	return w.next.WriteImportedAnalysis(ctx, request)
 }
@@ -475,9 +476,10 @@ func TestClassicalBookPreparedBeforeTheSpacingCorrectionIsOfferedTheNewAnalysis(
 	require.NotEmpty(t, firstID)
 	require.NotEmpty(t, secondID)
 	oldRun := preparedRunID(t, pool, learner.ID, firstID)
-	var oldText string
+	var oldText, oldRevision string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT sentence_text FROM corpus_sentences WHERE analysis_run_id=$1 AND sentence_ordinal=0`, oldRun).Scan(&oldText))
 	require.Equal(t, "( ἀλλ ’ ἔφη ) ‘ λόγος ’", oldText, "the old run holds the previous spacing")
+	require.NoError(t, pool.QueryRow(ctx, `SELECT current_content_revision_id::text FROM source_materials WHERE owner_id=$1 AND book_id=$2`, learner.ID, firstID).Scan(&oldRevision))
 	require.NotContains(t, readingGet(t, h, "/reading", cookies), analysisUpdateNotice, "a prepared Book starts current")
 
 	bumpInterpretation(t, pool, ancientgreek.InterpretationVersionNativeAGDT, fixture.unitOneKey, fixture.unitTwoKey)
@@ -509,7 +511,9 @@ func TestClassicalBookPreparedBeforeTheSpacingCorrectionIsOfferedTheNewAnalysis(
 	var published string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, learner.ID, firstID).Scan(&published))
 	assert.Equal(t, newRun, published, "the update publishes the new analysis")
-	var newText string
+	var newText, newRevision string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT sentence_text FROM corpus_sentences WHERE analysis_run_id=$1 AND sentence_ordinal=0`, newRun).Scan(&newText))
 	assert.Equal(t, "(ἀλλ’ ἔφη) ‘λόγος’", newText, "the new revision carries the corrected text")
+	require.NoError(t, pool.QueryRow(ctx, `SELECT current_content_revision_id::text FROM source_materials WHERE owner_id=$1 AND book_id=$2`, learner.ID, firstID).Scan(&newRevision))
+	assert.NotEqual(t, oldRevision, newRevision, "the corrected text is a new content revision")
 }
