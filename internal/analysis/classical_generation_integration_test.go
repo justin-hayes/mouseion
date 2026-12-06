@@ -3,10 +3,13 @@
 package analysis
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -79,6 +82,8 @@ func seedGenerationBook(t *testing.T, ctx context.Context, store *persistence.Po
 	_, err = pool.Exec(ctx, `UPDATE reading_units SET constituent_books = 2, source_format = 'oga-conllu',
 		source_layer = 'oga-src-v0.2.0-text'
 		WHERE definition_key = $1`, seed.definition.Key)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE works SET greek_title = 'Ἀνάβασις' WHERE definition_key = $1`, seed.definition.Key)
 	require.NoError(t, err)
 	require.NoError(t, store.PutClassicalSource(ctx, domain.ClassicalSource{
 		SHA256: seed.definition.SourceFileSHA256, Layer: "oga", FileName: seed.definition.SourceFileName,
@@ -164,6 +169,10 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	sum := sha256.Sum256(generated)
 	assert.Equal(t, sha, hex.EncodeToString(sum[:]))
 	assert.Equal(t, digest, download.PartialMD5Of(generated))
+	cover := string(readEPUBEntry(t, generated, "OEBPS/cover.svg"))
+	assert.Contains(t, cover, "Greek", "the cover names the Definition language")
+	assert.Contains(t, cover, "Ἀνάβασις", "the cover shows the original title")
+	assert.Contains(t, cover, "Xenophon")
 
 	devices := auth.NewDeviceService(store)
 	device, err := devices.IssueDevice(ctx, seed.ownerID, "Palma")
@@ -187,6 +196,10 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 		assert.NotEqual(t, "http://opds-spec.org/image", link.Rel, "a generated classical Book has no cover link")
 		assert.NotEqual(t, "http://opds-spec.org/image/thumbnail", link.Rel)
 	}
+	var coverState string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT state FROM book_cover_states WHERE owner_id = $1 AND book_id = $2`,
+		seed.ownerID, seed.bookID).Scan(&coverState))
+	assert.Equal(t, domain.BookCoverNone, coverState, "the generated cover is not stored as the Book's cover")
 
 	file := get("/opds/books/" + seed.bookID + "/file")
 	require.Equal(t, http.StatusOK, file.Code)
@@ -285,6 +298,25 @@ type generationFeed struct {
 			Href string `xml:"href,attr"`
 		} `xml:"link"`
 	} `xml:"entry"`
+}
+
+func readEPUBEntry(t *testing.T, data []byte, name string) []byte {
+	t.Helper()
+	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	require.NoError(t, err)
+	for _, entry := range reader.File {
+		if entry.Name != name {
+			continue
+		}
+		content, err := entry.Open()
+		require.NoError(t, err)
+		body, err := io.ReadAll(content)
+		require.NoError(t, err)
+		require.NoError(t, content.Close())
+		return body
+	}
+	t.Fatalf("EPUB has no %s entry", name)
+	return nil
 }
 
 func feedFor(t *testing.T, response *httptest.ResponseRecorder) generationFeed {

@@ -67,6 +67,7 @@ func packageDocument(in Input, spine []spineDocument) []byte {
 	fmt.Fprintf(&opf, "<dc:rights>%s</dc:rights>\n", xmlText(rightsStatement(in.Credit)))
 	fmt.Fprintf(&opf, `<meta property="dcterms:modified">%s</meta>`+"\n", modifiedDate)
 	opf.WriteString("</metadata>\n<manifest>\n")
+	opf.WriteString(`<item id="cover-image" href="cover.svg" media-type="image/svg+xml" properties="cover-image"/>` + "\n")
 	opf.WriteString(`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>` + "\n")
 	opf.WriteString(`<item id="titlepage" href="text/titlepage.xhtml" media-type="application/xhtml+xml"/>` + "\n")
 	opf.WriteString(`<item id="imprint" href="text/imprint.xhtml" media-type="application/xhtml+xml"/>` + "\n")

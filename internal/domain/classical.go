@@ -72,8 +72,9 @@ type ClassicalPreparationTarget struct {
 	Language   string
 	WorkTitle  string
 	WorkAuthor string
-	// OriginalTitle is the Work's Greek or Latin title. It is empty when the
-	// original title equals the English one.
+	// OriginalTitle is the Work's title in its own language, empty when the
+	// store has none. The title page sets it in its own language and the
+	// generated cover shows it when it differs from the English title.
 	OriginalTitle         string
 	EditionLabel          string
 	CitationStart         string

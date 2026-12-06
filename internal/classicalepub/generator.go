@@ -41,9 +41,9 @@ type Input struct {
 	WorkTitle string
 	// WorkAuthor is the Work's Latinised author.
 	WorkAuthor string
-	// OriginalTitle is the Work's Greek or Latin title, which the title page
-	// sets in its own language. It is empty when the original title equals the
-	// English one.
+	// OriginalTitle is the Work's title in its own language, empty when the
+	// Work has none. The title page sets it in its own language and the cover
+	// shows it only when it differs from WorkTitle.
 	OriginalTitle string
 	// EditionLabel names the edition the text comes from, such as
 	// "Marchant 1904".
