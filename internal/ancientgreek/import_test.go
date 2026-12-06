@@ -490,11 +490,8 @@ func TestMeasureSpacingNumbersStraightQuotesAcrossTheUnit(t *testing.T) {
 	assert.Len(t, spacing.quoteTotals, 2, "only the straight quote characters are counted")
 	assert.Equal(t, 2, spacing.quoteTotals['\''])
 	assert.Equal(t, 1, spacing.quoteTotals['"'])
-	assert.Equal(t, 1, spacing.quoteOrdinals["t_2"])
-	assert.Equal(t, 2, spacing.quoteOrdinals["t_5"], "the ordinal counts across the whole unit")
-	assert.Equal(t, 1, spacing.quoteOrdinals["t_6"], "each character is numbered separately")
-	assert.NotContains(t, spacing.quoteOrdinals, "t_3")
-	assert.NotContains(t, spacing.quoteOrdinals, "t_4")
+	assert.Equal(t, []int{0, 1, 0, 0}, spacing.quoteOrdinals[0], "ordinals index the sentence's tokens, skipping ellipses and curly quotes")
+	assert.Equal(t, []int{2, 1}, spacing.quoteOrdinals[1], "the ordinal counts across the whole unit and each character is numbered separately")
 }
 
 func TestDecodeLemma(t *testing.T) {
