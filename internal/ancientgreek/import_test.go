@@ -386,6 +386,53 @@ func TestGreekSpaceBetween(t *testing.T) {
 	for _, closing := range []string{")", "]", "’", "”"} {
 		assert.True(t, greekDialect.spaceBetween(sourceToken{surface: closing}, sourceToken{surface: "λέγει"}, unitSpacing{}), "space after %q", closing)
 	}
+	for _, crasis := range []string{"τ", "κ"} {
+		assert.False(t, greekDialect.spaceBetween(sourceToken{surface: crasis}, sourceToken{surface: "ἆλλα"}, unitSpacing{}), "no space after crasis %q", crasis)
+	}
+}
+
+func TestImportJoinsGreekCrasisToTheFollowingWord(t *testing.T) {
+	data := []byte(strings.Join([]string{
+		"# source = Xenophon, Xen. Anab._1.1.1",
+		"# text = x",
+		"# sent_id = crasis-1",
+		"1\tτ\tὁ\tl\tl-p---na-\t_\t0\tOBJ\t_\tt_1|0|ref=Xen. Anab._1.1.1",
+		"2\tἆλλα\tἄλλος\ta\ta-p---na-\tCase=a|Degree=c|Gender=n|Number=p\t0\tOBJ\t_\tt_2|0|ref=Xen. Anab._1.1.1",
+		"3\tκ\tκαί\td\td--------\t_\t0\tAuxY\t_\tt_3|0|ref=Xen. Anab._1.1.1",
+		"4\tἂν\tἄν\tc\tc--------\t_\t0\tAuxC\t_\tt_4|0|ref=Xen. Anab._1.1.1",
+		"",
+		"# source = Xenophon, Xen. Anab._1.1.2",
+		"# text = x",
+		"# sent_id = crasis-2",
+		"1\tλόγος\tλόγος\tn\tn-s---mn-\tCase=n|Gender=m|Number=s\t0\tPRED\t_\tt_5|0|ref=Xen. Anab._1.1.2",
+		"2\tτ\tὁ\tl\tl-s---na-\t_\t0\tOBJ\t_\tt_6|0|ref=Xen. Anab._1.1.2",
+		"",
+		"# source = Xenophon, Xen. Anab._1.1.3",
+		"# text = x",
+		"# sent_id = crasis-3",
+		"1\tλόγος\tλόγος\tn\tn-s---mn-\tCase=n|Gender=m|Number=s\t0\tPRED\t_\tt_7|0|ref=Xen. Anab._1.1.3",
+		"2\tτ\tὁ\tl\tl-s---na-\t_\t0\tOBJ\t_\tt_8|0|ref=Xen. Anab._1.1.3",
+		"3\t,\t,\tu\tu--------\t_\t0\tAuxG\t_\tt_9|0|ref=Xen. Anab._1.1.3",
+		"",
+	}, "\n"))
+	unit, err := cutFixture(data, definitionForBytes(data))
+	require.NoError(t, err)
+
+	// The two crasis prefixes join their following word; a sentence-final τ has
+	// nothing to join, so the newline stays a boundary, and the punctuation
+	// keeps its ordinary spacing.
+	assert.Equal(t, "τἆλλα κἂν\nλόγος τ\nλόγος τ,", unit.FullText)
+	assert.Equal(t, 3, unit.Report.Sentences)
+	assert.Equal(t, 9, unit.Report.Tokens)
+
+	first := unit.Result.Sentences[0]
+	require.Len(t, first.Tokens, 4)
+	assert.Equal(t, first.Tokens[0].Location.EndOffset, first.Tokens[1].Location.StartOffset, "the τ span ends where the next token begins")
+	assert.Equal(t, first.Tokens[2].Location.EndOffset, first.Tokens[3].Location.StartOffset, "the κ span ends where the next token begins")
+
+	assertTokenSurfacesLemmasAndSpans(t, unit.FullText, unit.Result.Sentences,
+		[]string{"τ", "ἆλλα", "κ", "ἂν", "λόγος", "τ", "λόγος", "τ", ","},
+		[]string{"ὁ", "ἄλλος", "καί", "ἄν", "λόγος", "ὁ", "λόγος", "ὁ", ","})
 }
 
 // assertTokenSurfacesLemmasAndSpans checks the printed tokens kept their order,
