@@ -38,7 +38,9 @@ func (s *studyHarness) seedCurrentReadingPosition(t *testing.T, book domain.Book
 }
 
 // anchorReadingPosition gives the Book a progress_sync Reading position
-// anchored at the sentence, without making it the Current reading.
+// anchored at the sentence, without making it the Current reading. It replaces
+// the Book's Read text with the sentences before the position, as the old rule
+// did, so tests that used the position to bound Read text keep their meaning.
 func (s *studyHarness) anchorReadingPosition(t *testing.T, book domain.Book, sentence int64) {
 	t.Helper()
 	var runID, corpusID, unitID string
@@ -50,6 +52,10 @@ SELECT cai.analysis_run_id::text, cai.corpus_id::text, cs.unit_id, cs.start_offs
    AND cs.corpus_id=cai.corpus_id
  WHERE cai.owner_id=$1 AND cai.book_id=$2 AND cs.sentence_ordinal=$3`,
 		s.owner.ID, book.ID, sentence).Scan(&runID, &corpusID, &unitID, &sentenceStart))
+	s.clearBookReadText(t, book)
+	if sentence > 0 && sentenceStart > 0 {
+		s.seedBookReadSpan(t, book.ID, runID, corpusID, unitID, 0, sentenceStart)
+	}
 	device, err := s.store.CreateDevice(s.ctx, s.owner.ID, "Palma", "reading-position-"+uuid.NewString(), "keyhash")
 	require.NoError(t, err)
 	digest := fmt.Sprintf("readingposition%032x", time.Now().UnixNano())

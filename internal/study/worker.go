@@ -50,10 +50,10 @@ type MaterialStore interface { //nolint:interfacebloat // one seam over the read
 	// decisions applied, so an Idiom's refresh re-matches its words on the same
 	// tokens (ADR 0154 §7).
 	ListStudyEffectiveTokens(ctx context.Context, owner, book, run, corpus string, ordinals []int64) (map[int64][]analyzer.Token, error)
-	// StudyUnreadParts reads every Started Book's unread-part start in the
-	// language, so a new word or Idiom never takes its introducing sentence from
-	// text the learner has not read (spec #3261).
-	StudyUnreadParts(ctx context.Context, owner, language string) ([]domain.StudyUnreadPart, error)
+	// StudyReadText reads every Book's Read text in the language, so a new word
+	// or Idiom never takes its introducing sentence from outside it (spec
+	// #3261, #3349).
+	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
 	// IdentityEncounters reads what the learner's reading gave a word, so its
 	// Representative sentence prefers a sentence the learner has met (#3270).
 	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
@@ -77,7 +77,7 @@ type seenEvidenceStore interface {
 }
 
 // readingEvidenceStore records the reading evidence an attempt was made against
-// when an item waits for a Started Book's unread part, so planning skips it
+// when an item waits for text outside Read text, so planning skips it
 // while the evidence is unchanged (spec #3261, issue #3314).
 type readingEvidenceStore interface {
 	StudyCurrentAnalyses(ctx context.Context, owner, language string) ([]domain.StudyAnalysisRef, error)
@@ -155,10 +155,10 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 		return err
 	}
 	if outcome == sentenceAwaitingRead {
-		// Every passing sentence lies in the unread part of a Started Book: the
-		// word waits for the Reading position to move, and is not recorded
-		// unpreparable (spec #3261). The reading evidence the search used is
-		// recorded, so later plans skip it until that evidence changes (#3314).
+		// Every passing sentence lies outside Read text: the word waits for the
+		// reading evidence to change, and is not recorded unpreparable (spec
+		// #3261, #3349). The evidence the search used is recorded, so later
+		// plans skip it until it changes (#3314).
 		return w.recordReadingEvidence(ctx, owner, material, reading)
 	}
 	if outcome == sentenceUnavailable {
@@ -208,7 +208,7 @@ func (w *MaterialWorker) sentenceFor(ctx context.Context, owner string, material
 	if err != nil {
 		return sentenceChoice{}, domain.ConcordanceResultOccurrence{}, sentenceUnavailable, readingEvidence{}, err
 	}
-	choice, outcome, err := w.representativeSentence(ctx, owner, material.StudyItem, reading.unread)
+	choice, outcome, err := w.representativeSentence(ctx, owner, material.StudyItem, reading.readText)
 	return choice, domain.ConcordanceResultOccurrence{}, outcome, reading, err
 }
 
@@ -218,13 +218,13 @@ func (w *MaterialWorker) sentenceFor(ctx context.Context, owner string, material
 type sentenceOutcome int
 
 const (
-	// sentenceFound is an accepted sentence outside every unread part.
+	// sentenceFound is an accepted sentence in Read text.
 	sentenceFound sentenceOutcome = iota
 	// sentenceUnavailable is no sentence that passes the gate.
 	sentenceUnavailable
-	// sentenceAwaitingRead is every passing sentence lying in a Started Book's
-	// unread part: the word waits for the Reading position to move instead of
-	// being recorded unpreparable.
+	// sentenceAwaitingRead is every passing sentence lying outside Read text:
+	// the word waits for the reading evidence to change instead of being
+	// recorded unpreparable.
 	sentenceAwaitingRead
 )
 
@@ -313,9 +313,9 @@ func (w *MaterialWorker) unpreparableNoDictionaryEntry(ctx context.Context, owne
 }
 
 // recordReadingEvidence remembers the reading evidence a waiting item was tried
-// against: the language's unread-part starts and current analyses at the moment
-// the search decided. Planning skips the item while that evidence is unchanged
-// (spec #3261, issue #3314).
+// against: every Book's Read text and the language's current analyses at the
+// moment the search decided. Planning skips the item while that evidence is
+// unchanged (spec #3261, issue #3314).
 func (w *MaterialWorker) recordReadingEvidence(ctx context.Context, owner string, material domain.StudyMaterial, evidence readingEvidence) error {
 	if err := w.Store.SetStudyMaterialReadingEvidence(ctx, owner, material.ID, evidence.fingerprint()); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return err
@@ -369,12 +369,12 @@ type sentenceChoice struct {
 // straight through to the Corpus. The concordance lists the preferred Book's
 // occurrences first and is read page by page until the choice is settled or the
 // evidence is exhausted. A met sentence can appear later, so the search reads on
-// until every met occurrence has been seen. Sentences in the unread part of a
-// Started Book are filtered out before the search decides a page settled, so an
-// eligible read sentence later in the concordance is still found (spec #3261).
+// until every met occurrence has been seen. Sentences outside Read text are
+// filtered out before the search decides a page settled, so an eligible read
+// sentence later in the concordance is still found (spec #3261, #3349).
 // sentenceUnavailable is reported only when every occurrence fails the gate;
-// sentenceAwaitingRead when every passing sentence is unread.
-func (w *MaterialWorker) representativeSentence(ctx context.Context, owner string, identity domain.StudyItem, unread unreadParts) (sentenceChoice, sentenceOutcome, error) {
+// sentenceAwaitingRead when every passing sentence is outside Read text.
+func (w *MaterialWorker) representativeSentence(ctx context.Context, owner string, identity domain.StudyItem, read readText) (sentenceChoice, sentenceOutcome, error) {
 	priority, err := w.Store.StudyTierBook(ctx, owner, identity)
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err
@@ -389,7 +389,7 @@ func (w *MaterialWorker) representativeSentence(ctx context.Context, owner strin
 	}
 	reader := w.Idioms.reader(identity.Language)
 	search := newSearch(priority, reader != nil)
-	unreadOnly, err := w.scanConcordance(ctx, owner, identity, priority, retired, unread, reader, search, met)
+	outsideRead, err := w.scanConcordance(ctx, owner, identity, priority, retired, read, reader, search, met)
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err
 	}
@@ -400,7 +400,7 @@ func (w *MaterialWorker) representativeSentence(ctx context.Context, owner strin
 	if found {
 		return choice, sentenceFound, nil
 	}
-	if unreadOnly > 0 {
+	if outsideRead > 0 {
 		return sentenceChoice{}, sentenceAwaitingRead, nil
 	}
 	return sentenceChoice{}, sentenceUnavailable, nil
@@ -408,14 +408,14 @@ func (w *MaterialWorker) representativeSentence(ctx context.Context, owner strin
 
 // scanConcordance reads the word's concordance page by page into search until
 // the choice is settled and every met occurrence has been seen, or the evidence
-// is exhausted. It returns how many gate-passing occurrences lay in an unread
-// part.
-func (w *MaterialWorker) scanConcordance(ctx context.Context, owner string, identity domain.StudyItem, priority string, retired []domain.StudyOccurrenceRef, unread unreadParts, reader *idiomReader, search *search, met metScan) (int, error) {
+// is exhausted. It returns how many gate-passing occurrences lay outside Read
+// text.
+func (w *MaterialWorker) scanConcordance(ctx context.Context, owner string, identity domain.StudyItem, priority string, retired []domain.StudyOccurrenceRef, read readText, reader *idiomReader, search *search, met metScan) (int, error) {
 	lookupPriority := priority
 	if lookupPriority == "" {
 		lookupPriority = domain.ConcordancePriorityNone
 	}
-	unreadOnly := 0
+	outsideRead := 0
 	for page := 1; ; page++ {
 		result, err := w.Store.ListVocabularyConcordance(ctx, owner, identity.Language, domain.ConcordanceLookup{
 			Language: identity.Language, Term: identity.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
@@ -424,15 +424,15 @@ func (w *MaterialWorker) scanConcordance(ctx context.Context, owner string, iden
 		if err != nil {
 			return 0, err
 		}
-		choices, skippedUnread, err := w.scoreOccurrences(ctx, owner, identity, result.Occurrences, retired, reader, unread)
+		choices, skippedOutsideRead, err := w.scoreOccurrences(ctx, owner, identity, result.Occurrences, retired, reader, &read)
 		if err != nil {
 			return 0, err
 		}
-		unreadOnly += skippedUnread
+		outsideRead += skippedOutsideRead
 		search.add(result.Occurrences, choices)
 		met.see(result.Occurrences)
 		if (search.settled() && met.complete()) || !result.HasNext {
-			return unreadOnly, nil
+			return outsideRead, nil
 		}
 	}
 }
@@ -651,11 +651,11 @@ func (s *sentenceSearch) best() (sentenceChoice, bool, error) {
 // sentence the gate accepts. An occurrence belongs to the identity only when
 // its effective lexical discriminator matches: a corrected occurrence carries
 // none, and any other carries its token's. A retired occurrence is skipped.
-// An occurrence in a Started Book's unread part is skipped too, and counted as
-// skippedUnread so the caller can tell a word waiting for its position to move
-// from one with no passing sentence (spec #3261).
-func (w *MaterialWorker) scoreOccurrences(ctx context.Context, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, unread unreadParts) ([]sentenceChoice, int, error) {
-	return scoreOccurrences(ctx, w.Store, owner, identity, occurrences, retired, reader, unread)
+// An occurrence outside Read text is skipped too, and counted as skippedOutsideRead
+// so the caller can tell a word waiting for the reading evidence to change from
+// one with no passing sentence (spec #3261, #3349).
+func (w *MaterialWorker) scoreOccurrences(ctx context.Context, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, read *readText) ([]sentenceChoice, int, error) {
+	return scoreOccurrences(ctx, w.Store, owner, identity, occurrences, retired, reader, read)
 }
 
 // sentenceReader is what scoring occurrences needs of the store.
@@ -676,11 +676,12 @@ type occurrenceScanStore interface {
 // otherScoredOccurrences reads the word's concordance page by page and keeps
 // the occurrences the sentence-quality gate accepts, leaving out the
 // occurrences already assessed, the word's own introducing sentence, wherever
-// else the library repeats that text, and every sentence in a Started Book's
-// unread part. complete reports whether the read reached the end of the
-// concordance; skippedUnread counts the passing occurrences left in an unread
-// part.
-func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader, unread unreadParts, maxPages int) (kept []sentenceChoice, complete bool, skippedUnread int, err error) {
+// else the library repeats that text, and every sentence outside Read text.
+// complete reports whether the read reached the end of the concordance;
+// skippedOutsideRead counts the passing occurrences left outside Read text. A
+// nil read applies no Read text restriction: only Fluency passes nil, since it
+// was never a Today card.
+func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader, read *readText, maxPages int) (kept []sentenceChoice, complete bool, skippedOutsideRead int, err error) {
 	introducing := strings.TrimSpace(material.Sentence)
 	for page := 1; page <= maxPages; page++ {
 		result, err := store.ListVocabularyConcordance(ctx, owner, word.Language, domain.ConcordanceLookup{
@@ -690,11 +691,11 @@ func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owne
 		if err != nil {
 			return nil, false, 0, err
 		}
-		choices, skipped, err := scoreOccurrences(ctx, store, owner, word.StudyItem, result.Occurrences, retired, reader, unread)
+		choices, skipped, err := scoreOccurrences(ctx, store, owner, word.StudyItem, result.Occurrences, retired, reader, read)
 		if err != nil {
 			return nil, false, 0, err
 		}
-		skippedUnread += skipped
+		skippedOutsideRead += skipped
 		for _, choice := range choices {
 			occurrence := choice.occurrence
 			if !assessed[occurrenceKey{occurrence.AnalysisRunID, occurrence.SentenceOrdinal, occurrence.TokenOrdinal}] && choice.sentence != introducing {
@@ -702,14 +703,14 @@ func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owne
 			}
 		}
 		if !result.HasNext {
-			return kept, true, skippedUnread, nil
+			return kept, true, skippedOutsideRead, nil
 		}
 	}
 	// The page cap stopped the read: occurrences may remain beyond it.
-	return kept, false, skippedUnread, nil
+	return kept, false, skippedOutsideRead, nil
 }
 
-func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, unread unreadParts) ([]sentenceChoice, int, error) {
+func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, read *readText) ([]sentenceChoice, int, error) {
 	usable := make([]domain.ConcordanceResultOccurrence, 0, len(occurrences))
 	ordinals := map[string][]int64{}
 	scopes := map[string]domain.ConcordanceResultOccurrence{}
@@ -726,43 +727,44 @@ func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, i
 		return nil, 0, err
 	}
 	choices := make([]sentenceChoice, 0, len(usable))
-	skippedUnread := 0
+	skippedOutsideRead := 0
 	for _, occurrence := range usable {
 		sentence, ok := sentences[occurrence.CorpusID][occurrence.SentenceOrdinal]
 		if !ok {
 			continue
 		}
-		choice, scored, err := scoreOccurrence(ctx, identity, occurrence, sentence, effective[occurrence.CorpusID][occurrence.SentenceOrdinal], reader, unread)
+		choice, scored, err := scoreOccurrence(ctx, identity, occurrence, sentence, effective[occurrence.CorpusID][occurrence.SentenceOrdinal], reader, read)
 		if err != nil {
 			return nil, 0, err
 		}
 		switch scored {
 		case scoredAccepted:
 			choices = append(choices, choice)
-		case scoredUnread:
-			skippedUnread++
+		case scoredOutsideRead:
+			skippedOutsideRead++
 		case scoredSkipped:
 		}
 	}
-	return choices, skippedUnread, nil
+	return choices, skippedOutsideRead, nil
 }
 
 // scoredOccurrence is one occurrence's place in a word's sentence search.
 type scoredOccurrence int
 
 const (
-	// scoredAccepted is a gate-passing occurrence outside every unread part.
+	// scoredAccepted is a gate-passing occurrence in Read text.
 	scoredAccepted scoredOccurrence = iota
 	// scoredSkipped is an occurrence that is not this word's, or whose sentence
 	// the gate rejects.
 	scoredSkipped
-	// scoredUnread is a gate-passing occurrence in a Started Book's unread part.
-	scoredUnread
+	// scoredOutsideRead is a gate-passing occurrence outside Read text.
+	scoredOutsideRead
 )
 
 // scoreOccurrence applies the full-identity check, the named-entity veto, the
-// sentence-quality gate and the no-spoiler rule to one occurrence.
-func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence, effective []analyzer.Token, reader *idiomReader, unread unreadParts) (sentenceChoice, scoredOccurrence, error) {
+// sentence-quality gate and the no-spoiler rule to one occurrence. A nil read
+// applies no Read text restriction, for Fluency only.
+func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence, effective []analyzer.Token, reader *idiomReader, read *readText) (sentenceChoice, scoredOccurrence, error) {
 	if effectiveDiscriminator(occurrence, sentence) != identity.LexicalDiscriminator || targetInsideNamedEntity(sentence, occurrence) {
 		return sentenceChoice{}, scoredSkipped, nil
 	}
@@ -770,8 +772,8 @@ func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence 
 	if !quality.Accepted {
 		return sentenceChoice{}, scoredSkipped, nil
 	}
-	if unread.unreadAt(occurrence.BookID, occurrence.BookStartOffset) {
-		return sentenceChoice{}, scoredUnread, nil
+	if read != nil && !read.inReadText(occurrence.BookID, occurrence.BookStartOffset) {
+		return sentenceChoice{}, scoredOutsideRead, nil
 	}
 	inIdiom, err := reader.inCandidate(ctx, effectiveOrRaw(effective, sentence.Tokens), occurrence.TokenOrdinal)
 	if err != nil {

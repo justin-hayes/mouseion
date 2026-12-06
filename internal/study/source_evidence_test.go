@@ -182,20 +182,20 @@ func TestSourceEvidenceWordWaitsWhenNoDictionaryIsConfigured(t *testing.T) {
 	assert.Empty(t, f.store.unpreparable)
 }
 
-// A source-evidence word whose only passing sentences lie in an unread part
+// A source-evidence word whose only passing sentences lie outside Read text
 // waits and records the reading evidence the search used, so a later plan tries
 // it again only when that evidence changes (spec #3261, issue #3314).
-func TestSourceEvidenceWordWaitsWhenOnlyUnreadSentencesPass(t *testing.T) {
+func TestSourceEvidenceWordWaitsWhenOnlySentencesOutsideReadTextPass(t *testing.T) {
 	f := newGreekFixture(t)
-	f.store.unread = []domain.StudyUnreadPart{{BookID: otherBook, StartBookOffset: 0}}
+	f.store.readText = []domain.StudyBookReadText{{BookID: otherBook}}
 	f.store.analyses = []domain.StudyAnalysisRef{{BookID: otherBook, AnalysisRunID: "run-1", CorpusID: "corpus-1"}}
 	require.NoError(t, work(f.worker))
 	t.Run("the word is ready for neither a card nor an omission", func(t *testing.T) {
 		require.Nil(t, f.store.ready)
-		require.Empty(t, f.store.unpreparable, "unread text is not an omission")
+		require.Empty(t, f.store.unpreparable, "text outside Read text is not an omission")
 	})
 	t.Run("the reading evidence the search used is recorded", func(t *testing.T) {
-		require.Equal(t, domain.StudyReadingEvidenceFingerprint(f.store.unread, f.store.analyses), f.store.readingEvidence)
+		require.Equal(t, domain.StudyReadingEvidenceFingerprint(f.store.readText, f.store.analyses), f.store.readingEvidence)
 	})
 	t.Run("no provider is asked", func(t *testing.T) {
 		require.Empty(t, f.enricher.passRequests)

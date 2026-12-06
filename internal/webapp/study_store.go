@@ -23,12 +23,11 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
 	// StudyReadingSignals is the reading facts that place new words in tiers: the
 	// language-wide resolved Lookup counts, the Current reading's upcoming counts
-	// and every Started Book's unread start.
+	// and every Book's Read text.
 	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
-	// StudyUnreadParts is where every Started Book's unread part starts, so
-	// material prepared before a Book was Started is not offered from text the
-	// learner has not read (spec #3261).
-	StudyUnreadParts(ctx context.Context, owner, language string) ([]domain.StudyUnreadPart, error)
+	// StudyReadText is every Book's Read text, so material prepared before a
+	// Book was Started is not offered from outside it (spec #3261, #3349).
+	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
 	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
 	// StudyLanguageStatuses is the Study status the learner chose per language;
 	// a language with none is absent and is Acquiring. SetStudyLanguageStatus
@@ -68,9 +67,8 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 }
 
 // StudyMaterialPlacementStore is where each current ready material's
-// introducing occurrence sits in its Book's reading order, so the page can keep
-// material prepared before its Book was Started out of the unread part (spec
-// #3261).
+// introducing occurrence sits in its Book's reading order, so the page can check
+// it against Read text (spec #3261, #3349).
 type StudyMaterialPlacementStore interface {
 	ListStudyMaterialPositions(ctx context.Context, owner, language string) (map[string]domain.StudyMaterialPosition, error)
 }

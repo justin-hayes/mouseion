@@ -54,8 +54,8 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 		signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
 	})
 	require.NoError(t, err)
-	t.Run("every Started Book contributes an unread start", func(t *testing.T) {
-		require.Len(t, signals.Unread, len(books))
+	t.Run("every Book contributes Read text", func(t *testing.T) {
+		require.Len(t, signals.ReadText, len(books))
 	})
 	t.Run("every other Started Book contributes upcoming words", func(t *testing.T) {
 		require.Len(t, signals.UpcomingOther, len(books)-1)

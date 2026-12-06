@@ -104,7 +104,7 @@ type reviewContextFormStore interface {
 	// language, so Review-context preparation and the evidence page agree.
 	StudyEvidenceForms(ctx context.Context, owner, language string) (domain.StudyEvidenceForms, error)
 	// StudyReadingSignals gives the forms in the Started Books' upcoming text
-	// (step 2) and the unread-part starts no Review context may quote.
+	// (step 2) and the Read text no Review context may quote outside.
 	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
 }
 
@@ -124,9 +124,9 @@ type ReviewContextStore interface { //nolint:interfacebloat // one seam over the
 	// RecordStudyReviewContextExhausted records that a scan begun at scannedAt
 	// found no unassessed candidate for the word (#3289).
 	RecordStudyReviewContextExhausted(ctx context.Context, owner, progressID string, scannedAt time.Time) error
-	// unreadPartStore reads the Started Books' unread-part starts, so a Review
-	// context never comes from text the learner has not read (spec #3261).
-	unreadPartStore
+	// readTextStore reads every Book's Read text, so a Review context never
+	// comes from text outside it (spec #3261, #3349).
+	readTextStore
 	// StudyBookInCorpus reports whether the Book is still an active member of
 	// Reading, so a removed Book never supplies a Review context.
 	StudyBookInCorpus(ctx context.Context, owner, book string) (bool, error)
@@ -227,21 +227,21 @@ func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareRe
 		// before any provider gate or Corpus scan.
 		return nil
 	}
-	ranked, complete, skippedUnread, err := w.rankedCandidates(ctx, owner, word, assessed, upcoming)
+	ranked, complete, skippedOutsideRead, err := w.rankedCandidates(ctx, owner, word, assessed, upcoming)
 	if err != nil {
 		return err
 	}
-	return w.prepareRanked(ctx, owner, word, ranked, complete, skippedUnread, scannedAt)
+	return w.prepareRanked(ctx, owner, word, ranked, complete, skippedOutsideRead, scannedAt)
 }
 
 // prepareRanked records exhaustion or asks the provider about the ranked
 // candidates. A read the page cap stopped may have left occurrences unread, so
-// it is not exhausted. Neither is a word whose passing sentences all lie in a
-// Started Book's unread part: reading on frees them (spec #3261). That nothing
+// it is not exhausted. Neither is a word whose passing sentences all lie outside
+// Read text: reading on frees them (spec #3261, #3349). That nothing
 // is left to ask does not depend on a provider assessment, so it is recorded
 // either way.
-func (w *ReviewContextWorker) prepareRanked(ctx context.Context, owner string, word domain.StudyProgress, ranked []reviewContextChoice, complete bool, skippedUnread int, scannedAt time.Time) error {
-	if len(ranked) == 0 && complete && skippedUnread == 0 {
+func (w *ReviewContextWorker) prepareRanked(ctx context.Context, owner string, word domain.StudyProgress, ranked []reviewContextChoice, complete bool, skippedOutsideRead int, scannedAt time.Time) error {
+	if len(ranked) == 0 && complete && skippedOutsideRead == 0 {
 		return w.Store.RecordStudyReviewContextExhausted(ctx, owner, word.ID, scannedAt)
 	}
 	evidence, proceed, err := w.wordGate(ctx, word)
@@ -316,9 +316,9 @@ func (w *ReviewContextWorker) takeSeed(ctx context.Context, owner string, word d
 // a retired occurrence, a sentence an Analysis update changed and an agreement
 // judged against a meaning a refresh replaced. It does not know about a
 // corrected re-introduction, so the meaning is checked here too (ADR 0157 §8
-// and §10). A seed never comes from a Started Book's unread part, the same
-// no-spoiler rule #3287 applies to Corpus candidates. The store's unique indexes
-// keep a source from seeding twice.
+// and §10). A seed never comes from outside Read text, the same no-spoiler rule
+// #3287 applies to Corpus candidates. The store's unique indexes keep a source
+// from seeding twice.
 func (w *ReviewContextWorker) seedCandidates(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool) ([]domain.FluencyContext, error) {
 	existing, err := w.Store.ListStudyFluencyContexts(ctx, owner, word.Language)
 	if err != nil {
@@ -333,13 +333,13 @@ func (w *ReviewContextWorker) seedCandidates(ctx context.Context, owner string, 
 	if len(candidates) == 0 {
 		return nil, nil
 	}
-	unread, err := readUnreadParts(ctx, w.Store, owner, word.Language)
+	read, err := readReadText(ctx, w.Store, owner, word.Language)
 	if err != nil {
 		return nil, err
 	}
 	seeds := candidates[:0:0]
 	for _, item := range candidates {
-		readable, err := w.seedOutsideUnread(ctx, owner, item, unread)
+		readable, err := w.seedInReadText(ctx, owner, item, read)
 		if err != nil {
 			return nil, err
 		}
@@ -363,19 +363,12 @@ func seedCandidate(item domain.FluencyContext, word domain.StudyProgress, assess
 	return !assessed[occurrenceKey{item.AnalysisRunID, item.SentenceOrdinal, item.TokenOrdinal}]
 }
 
-// seedOutsideUnread reports whether the Fluency context's occurrence lies
-// before its Started Book's unread part. It reads the target token's
-// Book-absolute offset from the sentence the context names, the same bound
-// #3287 applies to Corpus candidates.
-func (w *ReviewContextWorker) seedOutsideUnread(ctx context.Context, owner string, seed domain.FluencyContext, unread unreadParts) (bool, error) {
-	restricted := false
-	for _, part := range unread {
-		if part.BookID == seed.BookID {
-			restricted = true
-			break
-		}
-	}
-	if !restricted {
+// seedInReadText reports whether the Fluency context's occurrence lies in its
+// Book's Read text. It reads the target token's Book-absolute offset from the
+// sentence the context names, the same bound #3287 applies to Corpus
+// candidates.
+func (w *ReviewContextWorker) seedInReadText(ctx context.Context, owner string, seed domain.FluencyContext, read readText) (bool, error) {
+	if !domain.StudyReadTextRestrictsBook(read, seed.BookID) {
 		return true, nil
 	}
 	sentences, err := w.Store.ListCorpusSentences(ctx, owner, seed.CorpusID, []int64{seed.SentenceOrdinal})
@@ -384,15 +377,15 @@ func (w *ReviewContextWorker) seedOutsideUnread(ctx context.Context, owner strin
 	}
 	sentence, ok := sentences[seed.SentenceOrdinal]
 	if !ok || seed.TokenOrdinal < 0 || seed.TokenOrdinal >= int64(len(sentence.Tokens)) {
-		// The occurrence cannot be placed in a restricted Book: never risk a
-		// sentence from its unread part.
+		// The occurrence cannot be placed: never risk a sentence from outside
+		// Read text.
 		return false, nil
 	}
 	offset, err := checked.Int64FromUint64(sentence.Tokens[seed.TokenOrdinal].Location.StartOffset)
 	if err != nil {
 		return false, err
 	}
-	return !unread.unreadAt(seed.BookID, offset), nil
+	return read.inReadText(seed.BookID, offset), nil
 }
 
 // seed copies the highest-step eligible Fluency context that stores, and
@@ -552,8 +545,8 @@ func (w *ReviewContextWorker) record(ctx context.Context, owner string, word dom
 // shown, the sentence of its latest Encounter first, then a form in a Started
 // Book's upcoming text that Study has not shown, then any other form, then
 // another sentence of the introducing form. complete reports whether the read
-// reached the end of the concordance; skippedUnread counts the passing
-// occurrences left in a Started Book's unread part.
+// reached the end of the concordance; skippedOutsideRead counts the passing
+// occurrences left outside Read text.
 func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool, upcoming domain.ReviewContextUpcomingForms) ([]reviewContextChoice, bool, int, error) {
 	material, err := w.Store.GetStudyMaterial(ctx, owner, word.MaterialID)
 	if err != nil {
@@ -567,7 +560,7 @@ func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string
 	if err != nil {
 		return nil, false, 0, err
 	}
-	choices, complete, skippedUnread, err := w.otherOccurrences(ctx, owner, word, material, assessed, retired, w.Idioms.reader(word.Language))
+	choices, complete, skippedOutsideRead, err := w.otherOccurrences(ctx, owner, word, material, assessed, retired, w.Idioms.reader(word.Language))
 	if err != nil {
 		return nil, false, 0, err
 	}
@@ -590,7 +583,7 @@ func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string
 			step:           domain.ReviewContextRankingStep(introduced, candidate.Form, met, shown, upcoming),
 		})
 	}
-	return ordered, complete, skippedUnread, nil
+	return ordered, complete, skippedOutsideRead, nil
 }
 
 // upcomingForms reads the forms the word takes in the Started Books' upcoming
@@ -621,15 +614,15 @@ func (w *ReviewContextWorker) reviewContextForms(ctx context.Context, owner stri
 }
 
 // otherOccurrences reads the word's other occurrences for a Review context. No
-// sentence comes from a Started Book's unread part, so a form taken from
-// upcoming text is shown in a sentence from elsewhere (ADR 0157 §4-5). It also
-// counts the passing occurrences it skipped because they lie in such a part.
+// sentence comes from outside Read text, so a form taken from upcoming text is
+// shown in a sentence from within it (ADR 0157 §4-5). It also counts the passing
+// occurrences it skipped because they lie outside Read text.
 func (w *ReviewContextWorker) otherOccurrences(ctx context.Context, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader) ([]sentenceChoice, bool, int, error) {
-	unread, err := readUnreadParts(ctx, w.Store, owner, word.Language)
+	read, err := readReadText(ctx, w.Store, owner, word.Language)
 	if err != nil {
 		return nil, false, 0, err
 	}
-	return otherScoredOccurrences(ctx, w.Store, owner, word, material, assessed, retired, reader, unread, maxReviewContextPages)
+	return otherScoredOccurrences(ctx, w.Store, owner, word, material, assessed, retired, reader, &read, maxReviewContextPages)
 }
 
 // introducedForm is the form the word took in its introducing sentence. It is

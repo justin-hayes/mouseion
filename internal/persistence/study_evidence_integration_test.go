@@ -178,3 +178,54 @@ VALUES ($1, $2, $3, 0, 3, 3, 'person')`, owner.ID, run, corpus)
 	}
 	require.Equal(t, "laut", identities[domain.WordItem("de", "lautstärke", "ADV", "")])
 }
+
+// TestStudyEvidenceCountsWordsWaitingOnTheCurrentReadingEvidence holds the
+// language-wide count the evidence page shows: a pending word whose attempt saw
+// the current reading evidence counts, while a stale attempt and a word already
+// in study do not (spec #3349).
+func TestStudyEvidenceCountsWordsWaitingOnTheCurrentReadingEvidence(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-evidence-waiting")
+	require.NoError(t, err)
+	unit := concordanceUnit(0, "chapter", "Das Haus steht.", 0, 15)
+	sentences := []concordanceSentence{
+		upcomingSentence("epub-unit-v1:0:chapter", 0, 0, "Das Haus steht.", noun("haus", 4, 8)),
+	}
+	reading := newUpcomingBook(t, ctx, store, owner.ID, "waiting", "", []domain.ExtractedUnit{unit}, sentences)
+	unitID, start, end := reading.sentenceBounds(t, 0)
+	reading.placeReadSpan(t, unitID, start, end, 30, time.Now().UTC().Add(-time.Hour))
+
+	readText, err := store.StudyReadText(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	analyses, err := store.StudyCurrentAnalyses(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	evidence := domain.StudyReadingEvidenceFingerprint(readText, analyses)
+
+	reserve := func(lemma string) string {
+		id, created, err := store.ReserveStudyMaterial(ctx, owner.ID, domain.WordItem("de", lemma, "NOUN", ""))
+		require.NoError(t, err)
+		require.True(t, created)
+		return id
+	}
+	waiting := reserve("wartet")
+	require.NoError(t, store.SetStudyMaterialReadingEvidence(ctx, owner.ID, waiting, evidence))
+	stale := reserve("frueher")
+	require.NoError(t, store.SetStudyMaterialReadingEvidence(ctx, owner.ID, stale, "older evidence"))
+
+	facts, err := store.StudyEvidence(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Equal(t, 1, facts.WaitingWords, "only the attempt against the current evidence waits")
+
+	// A word already in study is passed over, even with the same evidence.
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO study_progress (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
+	material_id, introduced_at, learned_meaning, state, due, scheduled_days, reps)
+VALUES ($1, 'word', 'de', 'wartet', 'NOUN', '', $2, now(), 'the waiting', 'learning', now(), 0, 0)`,
+		owner.ID, waiting)
+	require.NoError(t, err)
+	facts, err = store.StudyEvidence(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Zero(t, facts.WaitingWords, "a word already in study is not waiting for a sentence")
+}

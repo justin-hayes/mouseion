@@ -83,8 +83,7 @@ type ReviewContext struct {
 	Stale bool
 	// BookStartOffset is where the context's token sits in its Book's reading
 	// order, read from the current analysis. It is derived on read, kept out of
-	// storage, and lets the card avoid a Started Book's unread part (ADR 0157
-	// §5).
+	// storage, and lets the card check it against Read text (ADR 0157 §5).
 	BookStartOffset int64
 	CreatedAt       time.Time
 }

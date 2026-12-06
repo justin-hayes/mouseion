@@ -43,7 +43,7 @@ func (s *reviewContextFakeStore) StudyReadingSignals(context.Context, string, st
 	if s.failSignals {
 		return domain.StudyReadingSignals{}, errReviewContextStore
 	}
-	return domain.StudyReadingSignals{UpcomingForms: s.upcomingForms, Unread: s.unread}, nil
+	return domain.StudyReadingSignals{UpcomingForms: s.upcomingForms, ReadText: s.readText}, nil
 }
 
 func (s *reviewContextFakeStore) GetStudyProgress(context.Context, string, string) (domain.StudyProgress, error) {
@@ -336,19 +336,19 @@ func TestReviewContextWorkerSeedsTheHighestStepFluencyContext(t *testing.T) {
 	assert.Equal(t, 1, store.recorded[0].RankingStep)
 }
 
-func TestReviewContextWorkerNeverSeedsFromTheUnreadPart(t *testing.T) {
+func TestReviewContextWorkerNeverSeedsFromOutsideReadText(t *testing.T) {
 	worker, store, _ := newReviewContextFixture()
 	sentence := store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
 	seed := fluencyContextForSeed(2)
 	seed.Sentence = sentence
 	seed.TokenOrdinal = store.occurrences[1].TokenOrdinal
 	store.tokens[2][seed.TokenOrdinal].Location.StartOffset = 900
-	store.unread = []domain.StudyUnreadPart{{BookID: otherBook, StartBookOffset: 900}}
+	store.readText = []domain.StudyBookReadText{readUntil(otherBook, 900)}
 	store.existing = []domain.FluencyContext{seed}
 
 	require.NoError(t, reviewContextWork(worker))
 	for _, record := range store.recorded {
-		assert.NotEqual(t, seed.ID, record.SeededFromFluencyContextID, "a seed from the unread part is never taken")
+		assert.NotEqual(t, seed.ID, record.SeededFromFluencyContextID, "a seed from outside Read text is never taken")
 	}
 }
 
@@ -525,11 +525,11 @@ func TestReviewContextWorkerRecordsAnotherSentenceInTheSameForm(t *testing.T) {
 	assert.NotEqual(t, store.material.Sentence, enricher.requests[0].ExampleSentence)
 }
 
-// A better-ranked form after the Started Book's Reading position is never
-// chosen; the read sentence supplies the Review context instead (spec #3261).
-func TestReviewContextWorkerPassesOverAnUnreadSentence(t *testing.T) {
+// A better-ranked form outside Read text is never chosen; the sentence within
+// Read text supplies the Review context instead (spec #3261, #3349).
+func TestReviewContextWorkerPassesOverASentenceOutsideReadText(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
-	// A different form ranks first, but it lies in the Book's unread part.
+	// A different form ranks first, but it lies outside Read text.
 	store.addOccurrence(2, "haeuser", map[string]string{"Case": "Nom", "Number": "Plur"})
 	store.occurrences[1].BookStartOffset = 300
 	// A later same-form sentence is already read, with different text from the
@@ -537,52 +537,51 @@ func TestReviewContextWorkerPassesOverAnUnreadSentence(t *testing.T) {
 	sentence := store.addOccurrence(3, "haus", nominative())
 	store.occurrences[2].SentenceText = strings.Replace(sentence, "Anna", "Emma", 1)
 	store.occurrences[2].BookStartOffset = 200
-	store.unread = []domain.StudyUnreadPart{{BookID: otherBook, StartBookOffset: 250}}
+	store.readText = []domain.StudyBookReadText{readUntil(otherBook, 250)}
 
 	require.NoError(t, reviewContextWork(worker))
 	require.Len(t, store.recorded, 1)
-	assert.Equal(t, "haus", enricher.requests[0].TargetWord, "the unread different form is passed over")
+	assert.Equal(t, "haus", enricher.requests[0].TargetWord, "the different form outside Read text is passed over")
 	assert.Equal(t, int64(3), store.recorded[0].SentenceOrdinal, "the read sentence is used")
 	assert.NotContains(t, enricher.requests[0].ExampleSentence, "haeuser")
 }
 
-// A Started Book with no placed anchor starts at offset zero, so none of its
-// sentences supplies a Review context (spec #3261).
-func TestReviewContextWorkerTreatsAStartedBookWithNoAnchorAsUnreadInFull(t *testing.T) {
+// A Book with no Read text supplies no Review context (spec #3261, #3349).
+func TestReviewContextWorkerTreatsABookWithNoReadTextAsHavingNoSentence(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Case": "Nom", "Number": "Plur"})
-	store.unread = []domain.StudyUnreadPart{{BookID: otherBook, StartBookOffset: 0}}
+	store.readText = []domain.StudyBookReadText{{BookID: otherBook}}
 
 	require.NoError(t, reviewContextWork(worker))
-	assert.Empty(t, enricher.requests, "the whole Book is unread")
+	assert.Empty(t, enricher.requests, "the whole Book is outside Read text")
 	assert.Empty(t, store.recorded, "the word is not marked exhausted")
-	assert.Empty(t, store.exhausted, "reading on frees the unread sentences")
+	assert.Empty(t, store.exhausted, "reading on frees the sentences")
 }
 
-// A word whose only passing candidates lie in an unread part gets no Review
+// A word whose only passing candidates lie outside Read text gets no Review
 // context and is reviewed in its introducing sentence; nothing is recorded
-// against it, so a later job tries again once the Reading position moves.
-func TestReviewContextWorkerLeavesAWordWithoutAContextWhenOnlyUnreadCandidatesPass(t *testing.T) {
+// against it, so a later job tries again once the reading evidence changes.
+func TestReviewContextWorkerLeavesAWordWithoutAContextWhenOnlyCandidatesOutsideReadTextPass(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Case": "Nom", "Number": "Plur"})
-	store.unread = []domain.StudyUnreadPart{{BookID: otherBook, StartBookOffset: 150}}
+	store.readText = []domain.StudyBookReadText{readUntil(otherBook, 150)}
 
 	require.NoError(t, reviewContextWork(worker))
-	assert.Empty(t, enricher.requests, "no provider is asked about an unread sentence")
+	assert.Empty(t, enricher.requests, "no provider is asked about a sentence outside Read text")
 	assert.Empty(t, store.recorded, "nothing is stored, so the word is not exhausted")
-	assert.Empty(t, store.exhausted, "reading on frees the unread sentence")
+	assert.Empty(t, store.exhausted, "reading on frees the sentence")
 }
 
-// Only a Started Book is restricted: a Book absent from the unread parts
-// supplies a Review context as before (spec #3261).
-func TestReviewContextWorkerRestrictsOnlyStartedBooks(t *testing.T) {
+// A Book with Read text supplies a Review context; a Book without any does not
+// (spec #3261, #3349).
+func TestReviewContextWorkerQuotesOnlyReadText(t *testing.T) {
 	worker, store, _ := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Case": "Nom", "Number": "Plur"})
-	store.unread = []domain.StudyUnreadPart{{BookID: readingBook, StartBookOffset: 0}}
+	store.readText = []domain.StudyBookReadText{{BookID: readingBook}, wholeBook(otherBook)}
 
 	require.NoError(t, reviewContextWork(worker))
 	require.Len(t, store.recorded, 1)
-	assert.Equal(t, otherBook, store.recorded[0].BookID, "a Book not listed as unread is unrestricted")
+	assert.Equal(t, otherBook, store.recorded[0].BookID, "a Book with Read text is unrestricted")
 }
 
 func TestReviewContextWorkerPrefersAFormMetInReading(t *testing.T) {
@@ -662,7 +661,7 @@ func TestReviewContextWorkerTreatsAShownUpcomingFormAsAnyOtherForm(t *testing.T)
 	assert.Equal(t, 3, store.recorded[0].RankingStep, "a form Study has shown is no longer step 2")
 }
 
-func TestReviewContextWorkerNeverShowsTheUnreadPartForAnUpcomingForm(t *testing.T) {
+func TestReviewContextWorkerNeverShowsASentenceOutsideReadTextForAnUpcomingForm(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	// The upcoming form's only occurrence is ahead of the Reading position; a
 	// different form's sentence is already read.
@@ -671,12 +670,12 @@ func TestReviewContextWorkerNeverShowsTheUnreadPartForAnUpcomingForm(t *testing.
 	store.occurrences[2].BookID = readingBook
 	store.upcomingForms = reviewContextUpcomingForms(store.progress.StudyItem,
 		domain.NewFluencyForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
-	store.unread = []domain.StudyUnreadPart{{BookID: otherBook, StartBookOffset: 100}}
+	store.readText = []domain.StudyBookReadText{readUntil(otherBook, 100), wholeBook(readingBook)}
 
 	require.NoError(t, reviewContextWork(worker))
 	require.Len(t, enricher.requests, 1)
-	assert.Equal(t, "hauses", enricher.requests[0].TargetWord, "the unread sentence of the upcoming form is passed over")
-	assert.NotEqual(t, store.occurrences[1].SentenceText, enricher.requests[0].ExampleSentence, "the provider never sees the unread sentence")
+	assert.Equal(t, "hauses", enricher.requests[0].TargetWord, "the sentence outside Read text of the upcoming form is passed over")
+	assert.NotEqual(t, store.occurrences[1].SentenceText, enricher.requests[0].ExampleSentence, "the provider never sees the sentence outside Read text")
 	require.Len(t, store.recorded, 1)
 	assert.Equal(t, 3, store.recorded[0].RankingStep, "the read sentence falls through to step 3")
 }

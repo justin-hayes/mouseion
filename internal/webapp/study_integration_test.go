@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analysisinsights"
@@ -312,7 +313,69 @@ func (s *studyHarness) seedBookIn(language, key string, words ...testutil.Corpus
 	testutil.Cleanup(s.t, "transaction", func() error { return txcleanup.Rollback(s.ctx, tx) })
 	require.NoError(s.t, persistence.BuildVocabularyBrowseCountsTx(s.ctx, tx, s.owner.ID, book.ID, source.ID, runID, corpus.ID, language))
 	require.NoError(s.t, tx.Commit(s.ctx))
+	s.seedWholeBookReadText(s.t, book.ID, runID, corpus.ID, unitID)
 	return book
+}
+
+// seedWholeBookReadText gives the seeded Book a counting Read span over all its
+// sentences, so Study may quote any of them as it could before Read text came
+// from spans. A test that needs a partial Read text clears it and seeds the
+// sentences it wants read.
+func (s *studyHarness) seedWholeBookReadText(t *testing.T, bookID, runID, corpusID, unitID string) {
+	t.Helper()
+	var end int64
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+SELECT COALESCE(max(end_offset), 0) FROM corpus_sentences
+ WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 AND unit_id=$4`,
+		s.owner.ID, runID, corpusID, unitID).Scan(&end))
+	if end == 0 {
+		return
+	}
+	s.seedBookReadSpan(t, bookID, runID, corpusID, unitID, 0, end)
+}
+
+// seedBookReadSpan stores one counting Read span of the Book's digest over the
+// unit's half-open offsets, started now.
+func (s *studyHarness) seedBookReadSpan(t *testing.T, bookID, runID, corpusID, unitID string, start, end int64) {
+	t.Helper()
+	s.seedBookReadSpanAt(t, bookID, runID, corpusID, unitID, start, end, s.clock.Now())
+}
+
+// seedBookReadSpanAt is seedBookReadSpan started at a given time. A test that
+// appends a sentence after its Book's introducing sentence starts that span
+// earlier, so the introducing sentence keeps the latest Encounter and stays the
+// sentence Study introduces from.
+func (s *studyHarness) seedBookReadSpanAt(t *testing.T, bookID, runID, corpusID, unitID string, start, end int64, startedAt time.Time) {
+	t.Helper()
+	device, err := s.store.CreateDevice(s.ctx, s.owner.ID, "Study Read", "study-read-"+uuid.NewString(), "keyhash")
+	require.NoError(t, err)
+	testutil.SeedBookReadSpan(t, s.ctx, s.store.Pool(), s.owner.ID, device.ID, bookID, runID, corpusID, unitID, start, end, startedAt)
+}
+
+// readWholeBook gives the Book a counting Read span over every sentence of its
+// current analysis.
+func (s *studyHarness) readWholeBook(t *testing.T, book domain.Book) {
+	t.Helper()
+	var runID, corpusID, unitID string
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+SELECT cai.analysis_run_id::text, cai.corpus_id::text, cs.unit_id
+  FROM current_analysis_identity cai
+  JOIN corpus_sentences cs ON cs.owner_id=cai.owner_id AND cs.analysis_run_id=cai.analysis_run_id
+   AND cs.corpus_id=cai.corpus_id
+ WHERE cai.owner_id=$1 AND cai.book_id=$2 LIMIT 1`, s.owner.ID, book.ID).Scan(&runID, &corpusID, &unitID))
+	s.seedWholeBookReadText(t, book.ID, runID, corpusID, unitID)
+}
+
+// clearBookReadText removes every Read span linked to the Book, so a test can
+// start from no Read text.
+func (s *studyHarness) clearBookReadText(t *testing.T, book domain.Book) {
+	t.Helper()
+	_, err := s.store.Pool().Exec(s.ctx, `
+DELETE FROM read_spans s
+ USING document_links k
+ WHERE s.owner_id=$1 AND k.owner_id=s.owner_id AND k.document_digest=s.document_digest AND k.book_id=$2`,
+		s.owner.ID, book.ID)
+	require.NoError(t, err)
 }
 
 func (s *studyHarness) lemmasByReservation() []string {

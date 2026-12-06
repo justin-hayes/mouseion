@@ -7,6 +7,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
@@ -235,5 +237,8 @@ func (s *studyHarness) appendSentence(key string, sentence testutil.SeededSenten
 	var ordinal, offset int64
 	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `SELECT analysis_run_id::text, corpus_id::text, max(sentence_ordinal)+1, max(end_offset)+1 FROM corpus_sentences WHERE owner_id=$1 GROUP BY analysis_run_id, corpus_id ORDER BY max(sentence_ordinal) DESC LIMIT 1`, s.owner.ID).Scan(&runID, &corpusID, &ordinal, &offset))
 	testutil.SeedCorpusSentence(s.t, s.ctx, s.store.Pool(), s.owner.ID, corpusID, "de", runID, domain.EPUBUnitID(0, key), ordinal, offset, sentence)
+	var bookID string
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `SELECT id::text FROM books WHERE owner_id=$1 AND title=$2`, s.owner.ID, "Study "+key).Scan(&bookID))
+	s.seedBookReadSpanAt(s.t, bookID, runID, corpusID, domain.EPUBUnitID(0, key), offset, offset+int64(utf8.RuneCountInString(sentence.Text)), s.clock.Now().Add(-time.Hour))
 	return sentence.Text
 }

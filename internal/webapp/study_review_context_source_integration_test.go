@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -76,4 +77,7 @@ func (g *greekStudyHarness) addGreekSentence() {
 	var ordinal, offset int64
 	require.NoError(g.t, g.store.Pool().QueryRow(g.ctx, `SELECT analysis_run_id::text, corpus_id::text, max(sentence_ordinal)+1, max(end_offset)+1 FROM corpus_sentences WHERE owner_id=$1 GROUP BY analysis_run_id, corpus_id ORDER BY max(sentence_ordinal) DESC LIMIT 1`, g.owner.ID).Scan(&runID, &corpusID, &ordinal, &offset))
 	testutil.SeedCorpusSentence(g.t, g.ctx, g.store.Pool(), g.owner.ID, corpusID, "grc", runID, domain.EPUBUnitID(0, "anabasis"), ordinal, offset, sentence)
+	var bookID string
+	require.NoError(g.t, g.store.Pool().QueryRow(g.ctx, `SELECT id::text FROM books WHERE owner_id=$1 AND title=$2`, g.owner.ID, "Study anabasis").Scan(&bookID))
+	g.seedBookReadSpanAt(g.t, bookID, runID, corpusID, domain.EPUBUnitID(0, "anabasis"), offset, offset+int64(utf8.RuneCountInString(sentence.Text)), g.clock.Now().Add(-time.Hour))
 }

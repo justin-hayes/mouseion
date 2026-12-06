@@ -68,18 +68,21 @@ func (s *studyHarness) unreadWaitingSettled() (bool, string) {
 }
 
 // moveCurrentReadingPosition moves the Book's Reading position to the sentence,
-// as a later progress_sync report and its anchor would.
+// as a later progress_sync report and its anchor would, and replaces the Book's
+// Read text with the sentences before the new position. The Read text change is
+// what makes a waiting word eligible to try again; the position itself still
+// starts Upcoming text.
 func (s *studyHarness) moveCurrentReadingPosition(t *testing.T, book domain.Book, sentence int64) {
 	t.Helper()
-	var unitID string
+	var runID, corpusID, unitID string
 	var sentenceStart int64
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
-SELECT cs.unit_id, cs.start_offset
+SELECT cai.analysis_run_id::text, cai.corpus_id::text, cs.unit_id, cs.start_offset
   FROM current_analysis_identity cai
   JOIN corpus_sentences cs ON cs.owner_id=cai.owner_id AND cs.analysis_run_id=cai.analysis_run_id
    AND cs.corpus_id=cai.corpus_id
  WHERE cai.owner_id=$1 AND cai.book_id=$2 AND cs.sentence_ordinal=$3`,
-		s.owner.ID, book.ID, sentence).Scan(&unitID, &sentenceStart))
+		s.owner.ID, book.ID, sentence).Scan(&runID, &corpusID, &unitID, &sentenceStart))
 	_, err := s.store.Pool().Exec(s.ctx, `
 UPDATE reading_position_anchors a
    SET unit_id=$3, unit_offset=$4, sentence_ordinal=$5, precision='exact', resolved_at=now()
@@ -87,12 +90,16 @@ UPDATE reading_position_anchors a
  WHERE r.id=a.report_id AND r.owner_id=$1 AND r.book_id=$2`,
 		s.owner.ID, book.ID, unitID, sentenceStart, sentence)
 	require.NoError(t, err)
+	s.clearBookReadText(t, book)
+	if sentence > 0 && sentenceStart > 0 {
+		s.seedBookReadSpan(t, book.ID, runID, corpusID, unitID, 0, sentenceStart)
+	}
 }
 
-// A word is introduced from the read part of a Started Book, never from its
-// unread part. A word whose only passing sentences are unread waits, and is
-// prepared once the Reading position moves past a passing sentence (spec #3261).
-func TestStudyNeverIntroducesAWordFromTheUnreadPartOfAStartedBook(t *testing.T) {
+// A word is introduced from Read text, never from outside it. A word whose only
+// passing sentences are outside Read text waits, and is prepared once a counting
+// span covers a passing sentence (spec #3261, #3349).
+func TestStudyNeverIntroducesAWordFromOutsideReadText(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	reading := s.seedBook("reading",
@@ -129,9 +136,9 @@ func TestStudyNeverIntroducesAWordFromTheUnreadPartOfAStartedBook(t *testing.T) 
 	assert.Contains(t, page.Body.String(), "being prepared", "a waiting word is being prepared, not skipped")
 }
 
-// A waiting word is not queued again while the language's unread parts and
-// current analyses are unchanged; moving the Reading position past a passing
-// sentence queues it exactly once more (spec #3261, issue #3314).
+// A waiting word is not queued again while the language's Read text and current
+// analyses are unchanged; a counting span over a passing sentence queues it
+// exactly once more (spec #3261, issue #3314, #3349).
 func TestStudyDoesNotRetryAWaitingWordWhileTheReadingEvidenceIsUnchanged(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -213,8 +220,8 @@ func TestStudyPreparesNewWordsWhileTheHeadOfTheStreamWaits(t *testing.T) {
 	for i := range 5 {
 		read = append(read, testutil.CorpusWord{Lemma: fmt.Sprintf("gelesen%02d", i), UPOS: "NOUN", Occurrences: 1})
 	}
-	// The unread part holds a whole window of words, each upcoming twice in the
-	// Current reading, so they lead the stream and all of them wait.
+	// The text outside Read text holds a whole window of words, each upcoming
+	// twice in the Current reading, so they lead the stream and all of them wait.
 	waiting := make([]testutil.CorpusWord, 0, domain.StudyPreparationWindow)
 	for i := range domain.StudyPreparationWindow {
 		waiting = append(waiting, testutil.CorpusWord{
