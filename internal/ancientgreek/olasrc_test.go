@@ -201,6 +201,14 @@ func TestParseOlaSourceJoinsLatinEnclitics(t *testing.T) {
 			},
 			want: "quo cum quibus cum.",
 		},
+		"matching is case-sensitive": {
+			tokens: []olaToken{
+				word("minime", "parvus", "d", "ADV"), word("Que", "que", "c", "COORD"),
+				word("An", "an", "c", "AuxC"), word("ne", "ne", "c", "AuxY"),
+				word("Num", "num", "c", "AuxC"), word("Ne", "ne", "c", "AuxY"), word(".", ".", "u", "AuxK"),
+			},
+			want: "minime Que An ne Num Ne.",
+		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

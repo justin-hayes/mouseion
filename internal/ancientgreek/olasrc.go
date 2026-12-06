@@ -294,10 +294,11 @@ var latinJoins = latinJoinRules{
 }
 
 // joinsPrevious reports whether the enclitic next is written joined to the
-// printed token before it. Matching is case-sensitive on the source surfaces:
-// the pinned OLA corpus prints every enclitic lowercase, so a capitalised
-// surface is a word of its own, not an enclitic. The token must end in a letter:
-// punctuation never hosts a join, and a missed join is the acceptable failure.
+// printed token before it. Matching is case-sensitive on both surfaces, so the
+// only possible failure is a missed join. In the pinned OLA corpus every
+// capitalised Que, Ne or Cum opens a sentence or follows punctuation, where a
+// join would be wrong, and capitalised hosts (An ne) are knowingly left spaced.
+// The host must end in a letter, so punctuation never hosts a join.
 func (r latinJoinRules) joinsPrevious(previous, next sourceToken) bool {
 	last, _ := utf8.DecodeLastRuneInString(previous.surface)
 	if !unicode.IsLetter(last) {
