@@ -566,6 +566,57 @@ func studyCorrectionsScenarios() []Scenario {
 			assert.Equal(t, id, listed[0].MaterialID)
 			assert.True(t, listed[0].Reintroducing, "the word waits for material from another context")
 		}},
+		{Name: "a held word starts no refresh until its hold ends", Run: func(t *testing.T, h Harness) {
+			// Planning decides a refresh from an earlier read of Study progress,
+			// so the reservation itself refuses a word held since (issue #3390).
+			owner, material, progressStore, corrections := h.Seeds().Owner(), h.Study(), h.StudyProgress(), h.StudyCorrections()
+			bookID := seedReviewBook(t, h)
+			weg := studyNoun("weg")
+			occurrences, err := corrections.ListStudyOccurrences(owner, weg)
+			require.NoError(t, err)
+			require.NotEmpty(t, occurrences)
+			id := studyCorrectionMaterial(t, material, owner, weg, occurrences[0])
+			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: weg, MaterialID: id}})
+			require.NoError(t, err)
+			currentWord := func() domain.StudyProgress {
+				t.Helper()
+				listed, err := progressStore.ListStudyProgress(owner, Language)
+				require.NoError(t, err)
+				require.Len(t, listed, 1)
+				return listed[0]
+			}
+			after := domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(72 * time.Hour), Stability: 4.2, Difficulty: 5.1, ScheduledDays: 3, Reps: 1, LastReview: now}
+			require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: currentWord().ID, Grade: domain.StudyGradeGotIt, ReviewedAt: now, StudyDay: "2026-11-25", After: after}))
+			h.Seeds().SeedStudySentenceChange(t, owner, bookID, occurrences[0].SentenceOrdinal, "Die Zeitgenossen des Wegs sind heute da.")
+			moved, err := corrections.StudyOccurrenceSentence(owner, occurrences[0])
+			require.NoError(t, err)
+			requireNoRefresh := func(because string) {
+				t.Helper()
+				refresh, created, err := corrections.ReserveStudyRefresh(owner, weg, id, moved.Occurrence)
+				require.NoError(t, err)
+				assert.False(t, created, because)
+				assert.Empty(t, refresh)
+				refreshes, err := corrections.ListStudyRefreshes(owner, Language)
+				require.NoError(t, err)
+				assert.Empty(t, refreshes, because)
+			}
+
+			report, err := h.StudyReports().CreateStudyReport(owner, reportRecord(currentWord(), domain.StudyReportWrongWord, ""))
+			require.NoError(t, err)
+			requireNoRefresh("an open Wrong-word report holds the word")
+			require.NoError(t, h.StudyReports().DismissStudyReport(owner, report.ID, now.Add(time.Hour)))
+
+			discard, err := h.StudyDiscards().DiscardStudyItem(owner, discardRecord(currentWord()))
+			require.NoError(t, err)
+			requireNoRefresh("a discard holds the word")
+			require.NoError(t, h.StudyDiscards().RestoreStudyDiscard(owner, discard.ID, now.Add(2*time.Hour)))
+
+			refresh, created, err := corrections.ReserveStudyRefresh(owner, weg, id, moved.Occurrence)
+			require.NoError(t, err)
+			assert.True(t, created, "once the hold ends the word is refreshed as usual")
+			assert.NotEmpty(t, refresh)
+		}},
 		{Name: "a refresh replaces an Idiom's material from the same matched tokens and keeps its schedule", Run: func(t *testing.T, h Harness) {
 			owner, material, progressStore, corrections := h.Seeds().Owner(), h.Study(), h.StudyProgress(), h.StudyCorrections()
 			bookID := seedReviewBook(t, h)

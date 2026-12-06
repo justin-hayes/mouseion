@@ -46,6 +46,11 @@ type MaterialStore interface { //nolint:interfacebloat // one seam over the read
 	// refresh is prepared from the same token instead of choosing a new
 	// Representative sentence.
 	GetStudyPinnedOccurrence(ctx context.Context, owner, language string, source domain.StudyOccurrenceRef) (domain.ConcordanceResultOccurrence, error)
+	// StudyItemHeld reads now whether the item is held by an open Wrong-word
+	// report or a discard (ADR 0146 §5), and DeleteStudyRefresh discards a
+	// refresh, so a refresh queued before the hold asks no provider.
+	StudyItemHeld(ctx context.Context, owner string, identity domain.StudyItem) (bool, error)
+	DeleteStudyRefresh(ctx context.Context, owner, id string) error
 	// ListStudyEffectiveTokens returns a sentence's tokens with the learner's
 	// decisions applied, so an Idiom's refresh re-matches its words on the same
 	// tokens (ADR 0154 §7).
@@ -134,15 +139,9 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 		return errors.New("study: material worker is not configured")
 	}
 	owner, id := job.Args.OwnerID, job.Args.MaterialID
-	material, err := w.Store.GetStudyMaterial(ctx, owner, id)
-	if errors.Is(err, domain.ErrNotFound) {
-		return nil
-	}
-	if err != nil {
+	material, ok, err := w.materialToPrepare(ctx, owner, id)
+	if !ok || err != nil {
 		return err
-	}
-	if material.State != domain.StudyMaterialPending {
-		return nil
 	}
 	if material.IsIdiom() {
 		return w.workIdiom(ctx, owner, material)
@@ -185,6 +184,46 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 		Gloss: meaning.Gloss, SentenceTranslation: meaning.SentenceTranslation,
 		SentenceTranslationTargets: meaning.SentenceTranslationTargets,
 	})
+}
+
+// materialToPrepare reads the job's record and reports whether it still needs
+// preparing: a missing or settled record needs nothing, and a refresh of a word
+// held since it was reserved is discarded instead.
+func (w *MaterialWorker) materialToPrepare(ctx context.Context, owner, id string) (domain.StudyMaterial, bool, error) {
+	material, err := w.Store.GetStudyMaterial(ctx, owner, id)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.StudyMaterial{}, false, nil
+	}
+	if err != nil {
+		return domain.StudyMaterial{}, false, err
+	}
+	if material.State != domain.StudyMaterialPending {
+		return domain.StudyMaterial{}, false, nil
+	}
+	discarded, err := w.discardHeldRefresh(ctx, owner, material)
+	if discarded || err != nil {
+		return domain.StudyMaterial{}, false, err
+	}
+	return material, true, nil
+}
+
+// discardHeldRefresh discards a refresh whose word became held after it was
+// reserved (issue #3390): a held word's material is left as the report or
+// discard found it, and no provider is asked for it. The earlier material stays
+// current; once the hold ends, the next plan starts the refresh again if the
+// sentence still differs. Ordinary material is never discarded here.
+func (w *MaterialWorker) discardHeldRefresh(ctx context.Context, owner string, material domain.StudyMaterial) (bool, error) {
+	if !material.IsRefresh() {
+		return false, nil
+	}
+	held, err := w.Store.StudyItemHeld(ctx, owner, material.StudyItem)
+	if err != nil || !held {
+		return false, err
+	}
+	if err := w.Store.DeleteStudyRefresh(ctx, owner, material.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return false, err
+	}
+	return true, nil
 }
 
 // sentenceFor finds the sentence a word's material is prepared from: the
