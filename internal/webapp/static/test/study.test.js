@@ -275,14 +275,19 @@ test('formAddress keeps a form without fields at its action', () => {
   assert.equal(formAddress(fakeRevealForm()), '/de/study');
 });
 
-test('a shortcut Space does nothing once the answer is revealed', () => {
-  const again = fakeButton('1');
-  const doc = fakeDocument({ buttons: [again] });
+test('a shortcut Space does nothing once the reveal removes the Show answer actions', () => {
+  const reveal = fakeButton('Space');
+  const buttons = [reveal];
+  const actions = { removed: 0, remove() { this.removed += 1; buttons.length = 0; } };
+  const form = fakeRevealForm({ actions });
+  const doc = fakeDocument({ buttons, answers: [{ hidden: true }] });
   install(doc);
+  doc.listeners.submit(submit(form));
+
   const evt = keydown({ key: ' ' });
   doc.listeners.keydown(evt);
   assert.equal(evt.prevented, false);
-  assert.equal(again.clicked, 0);
+  assert.equal(reveal.clicked, 0);
 });
 
 test('Cancel closes the report disclosure and refocuses its summary', () => {

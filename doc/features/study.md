@@ -160,8 +160,9 @@ them. The hour is a pilot constant, not a learner setting.
 - Each card shows the sentence with the target word marked. **Show answer**
   reveals the Gloss, the sentence translation and the word's citation
   headword in place, with no page load, when JavaScript runs. Without
-  JavaScript it loads the answer page (`?answer=1`), and revealing adds no
-  history entry: Back leaves the card as it does for any other page.
+  JavaScript it loads the answer page (`?answer=1`). With JavaScript,
+  revealing adds no history entry: Back leaves the card as it does for any
+  other page.
 - **Mature reviews rotate contexts.** A review rotates when the word is Mature
   before it, with an interval of at least 21 days. It shows the word's oldest
   ready, unused, still-valid **Review context**: a study context other than its
