@@ -327,6 +327,54 @@ func TestGeneratedEPUBBreaksALatinBookBoundaryInsideASentence(t *testing.T) {
 	assert.Equal(t, "Chapter 1", second.find("h3")[0].text())
 }
 
+// TestGeneratedEPUBWritesAChapterHeadingBetweenSentences proves a Chapter that
+// begins at a sentence boundary inside a file gets its own h3 and nav entry.
+func TestGeneratedEPUBWritesAChapterHeadingBetweenSentences(t *testing.T) {
+	t.Parallel()
+	first := "Gallia est."
+	second := "Omnis diuisa."
+	input := Input{
+		Unit: ancientgreek.PreparedUnit{
+			Result: analyzer.Result{
+				Language: classical.LanguageLatin,
+				Sentences: []analyzer.Sentence{
+					manualSentence(first, []string{"Gallia", "est", "."}, 0),
+					manualSentence(second, []string{"Omnis", "diuisa", "."}, len([]rune(first))+1),
+				},
+			},
+			TokenCitations: [][]string{
+				{"1.1.1", "1.1.1", "1.1.1"},
+				{"1.2.1", "1.2.1", "1.2.1"},
+			},
+		},
+		Key: "caes-gal", Language: classical.LanguageLatin,
+		WorkTitle: "The Gallic War", WorkAuthor: "Caesar",
+		SourceFileSHA256: strings.Repeat("a", 64), InterpretationVersion: "ola/1",
+		ConstituentBooks: 2,
+	}
+	container := readContainer(t, generate(t, input))
+	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
+	spine := spineEntries(t, container, packageDocument)
+	require.Len(t, spine, 1)
+
+	body := parseXHTML(t, container[spine[0]])
+	chapters := body.find("h3")
+	require.Len(t, chapters, 2, "the second Chapter begins between sentences")
+	assert.Equal(t, "c-1-1", chapters[0].Attrs["id"])
+	assert.Equal(t, "Chapter 1", chapters[0].text())
+	assert.Equal(t, "c-1-2", chapters[1].Attrs["id"])
+	assert.Equal(t, "Chapter 2", chapters[1].text())
+	assert.Len(t, body.find("p"), 2, "one paragraph per citation section")
+
+	nav := parseXHTML(t, container["OEBPS/nav.xhtml"])
+	toc := nav.findNav("toc")
+	require.NotNil(t, toc)
+	children := toc.direct("ol")[0].direct("li")[0].direct("ol")[0].direct("li")
+	require.Len(t, children, 2)
+	assert.Equal(t, "text/book-1.xhtml#c-1-1", children[0].direct("a")[0].Attrs["href"])
+	assert.Equal(t, "text/book-1.xhtml#c-1-2", children[1].direct("a")[0].Attrs["href"])
+}
+
 // TestGeneratedEPUBAppliesNFCToThePublishedText proves the edition normalises
 // the body text with NFC only, so Device text and the analysis agree.
 func TestGeneratedEPUBAppliesNFCToThePublishedText(t *testing.T) {
