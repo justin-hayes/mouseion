@@ -26,6 +26,7 @@ func render(in Input, spine []spineDocument) ([]byte, error) {
 	}{
 		{"META-INF/container.xml", containerXML()},
 		{"OEBPS/package.opf", packageDocument(in, spine)},
+		{"OEBPS/cover.svg", coverSVG(in)},
 		{"OEBPS/nav.xhtml", navigationDocument(spine)},
 	}
 	for index, document := range spine {
