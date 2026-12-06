@@ -452,8 +452,9 @@ func activityFoundLine(entry activityBook, now time.Time) string {
 }
 
 // activityReadyLine is a Done Book's line: its author, then since when it is
-// ready to read, from its newest completed job. A Book that left Reading
-// says so instead.
+// ready to read, from its newest completed preparation job. A device-file
+// generation job runs after the Book is readable, so it never changes that
+// date. A Book that left Reading says so instead.
 func activityReadyLine(entry activityBook, now time.Time) string {
 	var parts []string
 	if author := entry.Author(); author != "" {
@@ -463,6 +464,9 @@ func activityReadyLine(entry activityBook, now time.Time) string {
 		return strings.Join(append(parts, "no longer in Reading"), " · ")
 	}
 	for _, job := range entry.Jobs {
+		if job.Kind == domain.BookPreparationKindClassicalGeneration {
+			continue
+		}
 		if job.Lifecycle == domain.JobLifecycleCompleted && job.FinishedAt != nil {
 			parts = append(parts, "ready since "+activityWhen(*job.FinishedAt, now))
 			break

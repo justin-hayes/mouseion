@@ -253,6 +253,19 @@ func TestActivityLinesNameTheBooksMomentsInLocalTime(t *testing.T) {
 	})
 	assert.Regexp(t, `^Mara Weiss, .* · ready since today, \d\d:\d\d$`, activityReadyLine(view.Done[0], now))
 	assert.Equal(t, "no longer in Reading", activityReadyLine(view.Done[1], now))
+	t.Run("a later device-file job never moves ready since", func(t *testing.T) {
+		readyAt := now.Add(-2 * time.Hour)
+		generationAt := now.Add(-time.Hour)
+		entry := activityBook{
+			Book: &domain.MyBook{Book: domain.Book{Author: "Mara Weiss"}},
+			Jobs: []domain.BookPreparationJob{
+				{Kind: domain.BookPreparationKindClassicalGeneration, Lifecycle: domain.JobLifecycleCompleted, FinishedAt: &generationAt},
+				{Kind: domain.BookPreparationKindClassical, Lifecycle: domain.JobLifecycleCompleted, FinishedAt: &readyAt},
+			},
+		}
+		assert.Regexp(t, `^Mara Weiss · ready since today, \d\d:\d\d$`, activityReadyLine(entry, now))
+		assert.Contains(t, activityReadyLine(entry, now), activityWhen(readyAt, now), "the preparation finish is the ready date")
+	})
 	assert.Equal(t, "You can leave this page. We'll show a notice when Analyse läuft is ready to read.", activityLeaveNote(activityEntry(t, view.InProgress, "fixture-running")))
 	assert.Equal(t, "Analysis failed", activityStatePhrase(domain.ConditionAnalysisFailed))
 	assert.Empty(t, activityStatePhrase(domain.ConditionReadable))

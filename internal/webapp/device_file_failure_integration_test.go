@@ -88,13 +88,22 @@ func newDeviceFileFailureHarness(t *testing.T) *deviceFileFailureHarness {
 	require.NoError(t, err)
 	unit, err := parsed.CutUnit(definition)
 	require.NoError(t, err)
-	_, err = analysis.NewGreekImportWriter(store).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
+	written, err := analysis.NewGreekImportWriter(store).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
 		OwnerID: owner.ID, BookID: registration.BookID, Definition: definition,
 		SourceBytes: data, FullText: unit.FullText, UnitID: unit.UnitID, UnitTitle: definition.WorkTitle,
 		Result: unit.Result, SyntaxState: unit.SyntaxState, NativeTagScheme: unit.NativeTagScheme,
 		AnalyzerName: unit.AnalyzerName, AnalyzerVersion: unit.AnalyzerVersion, ConfigIdentity: unit.ConfigIdentity,
 	})
 	require.NoError(t, err)
+	// The production preparation worker records the prepared definition after
+	// the import publishes; this harness writes the import directly.
+	target, err := store.LoadClassicalPreparationTarget(ctx, owner.ID, registration.BookID)
+	require.NoError(t, err)
+	require.NoError(t, store.PutClassicalPreparedDefinition(ctx, domain.ClassicalPreparedDefinition{
+		OwnerID: target.OwnerID, BookID: target.BookID, ReadingUnitKey: target.ReadingUnitKey,
+		DefinitionRevision: target.DefinitionRevision, SourceFileSHA256: target.SourceFileSHA256,
+		InterpretationVersion: target.InterpretationVersion, AnalysisRunID: written.RunID,
+	}))
 
 	files := libraryfile.NewDir(t.TempDir())
 	workers := river.NewWorkers()
@@ -146,6 +155,12 @@ func (h *deviceFileFailureHarness) useMismatchedCut(t *testing.T) {
 		source_file_size = $2, source_file_sha256 = $3 WHERE definition_key = $1`,
 		h.definition.Key, len(other), hex.EncodeToString(sum[:]))
 	require.NoError(t, err)
+	// A published analysis may name a pin whose cut no longer equals the
+	// published sentences; that is the mismatch the stable code reports.
+	_, err = h.pool.Exec(h.ctx, `UPDATE classical_prepared_definitions
+		SET source_file_sha256 = $3 WHERE owner_id = $1 AND book_id = $2`,
+		h.owner.ID, h.bookID, hex.EncodeToString(sum[:]))
+	require.NoError(t, err)
 }
 
 // restoreCut points the Reading unit back at the published analysis's source.
@@ -154,6 +169,10 @@ func (h *deviceFileFailureHarness) restoreCut(t *testing.T) {
 	_, err := h.pool.Exec(h.ctx, `UPDATE reading_units SET source_file_name = $2,
 		source_file_size = $3, source_file_sha256 = $4 WHERE definition_key = $1`,
 		h.definition.Key, h.definition.SourceFileName, h.definition.SourceFileSize, h.definition.SourceFileSHA256)
+	require.NoError(t, err)
+	_, err = h.pool.Exec(h.ctx, `UPDATE classical_prepared_definitions
+		SET source_file_sha256 = $3 WHERE owner_id = $1 AND book_id = $2`,
+		h.owner.ID, h.bookID, h.definition.SourceFileSHA256)
 	require.NoError(t, err)
 }
 
@@ -274,9 +293,37 @@ func TestClassicalGenerationFailureShowsInActivityAndBookDetailWithRetry(t *test
 	assert.NotContains(t, after, "data-classical-generation-failed", "a success clears the notice")
 }
 
+// TestClassicalGenerationRetryKeepsACurrentFile proves Retry only recovers a
+// failure: when the published analysis already has its current file, nothing is
+// enqueued and no replacement may appear outside a confirmed Analysis update.
+func TestClassicalGenerationRetryKeepsACurrentFile(t *testing.T) {
+	t.Parallel()
+	h := newDeviceFileFailureHarness(t)
+	h.startClient(t)
+
+	var sha string
+	require.Eventually(t, func() bool {
+		return h.pool.QueryRow(h.ctx, `SELECT sha256 FROM library_files
+			WHERE owner_id = $1 AND book_id = $2 AND state = 'current' AND provenance = 'generated'`,
+			h.owner.ID, h.bookID).Scan(&sha) == nil
+	}, 30*time.Second, 50*time.Millisecond, "the initial device file was not stored")
+	jobsBefore := countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind = 'generate_classical_library_file'`)
+
+	retried := h.retry(t, bookDetailURL(h.bookID))
+	require.Equal(t, http.StatusSeeOther, retried.Code)
+	assert.Contains(t, retried.Header().Get("Location"), url.QueryEscape(classicalGenerationAlreadyCurrentMessage))
+	assert.Equal(t, jobsBefore, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind = 'generate_classical_library_file'`),
+		"Retry enqueues nothing when the file is current")
+	var after string
+	require.NoError(t, h.pool.QueryRow(h.ctx, `SELECT sha256 FROM library_files
+		WHERE owner_id = $1 AND book_id = $2 AND state = 'current' AND provenance = 'generated'`,
+		h.owner.ID, h.bookID).Scan(&after))
+	assert.Equal(t, sha, after, "the current file stays")
+}
+
 // TestClassicalGenerationRetryOnAWithdrawnDefinitionFailsWithItsCode proves a
-// withdrawn definition refuses Retry before enqueueing anything and reports the
-// stable definition_withdrawn code.
+// withdrawn definition refuses Retry before enqueueing anything, reports the
+// withdrawal in plain words, and keeps the stable code out of the feedback.
 func TestClassicalGenerationRetryOnAWithdrawnDefinitionFailsWithItsCode(t *testing.T) {
 	t.Parallel()
 	h := newDeviceFileFailureHarness(t)
@@ -291,7 +338,8 @@ func TestClassicalGenerationRetryOnAWithdrawnDefinitionFailsWithItsCode(t *testi
 	require.Equal(t, http.StatusSeeOther, retried.Code)
 	location := retried.Header().Get("Location")
 	assert.Contains(t, location, "error=")
-	assert.Contains(t, location, "definition_withdrawn")
+	assert.Contains(t, location, "withdrawn")
+	assert.NotContains(t, location, "definition_withdrawn", "the stable code stays under Technical details")
 	assert.Equal(t, before, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind = 'generate_classical_library_file'`),
 		"a withdrawn retry enqueues nothing")
 	assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM library_files`), "a withdrawn retry writes no file")

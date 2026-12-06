@@ -22,9 +22,12 @@ const (
 	// classicalGenerationNotInReadingMessage reports a race where the Book left
 	// Reading before its retry was submitted, so nothing was queued.
 	classicalGenerationNotInReadingMessage = "This Book is no longer in Reading, so no device file was queued."
-	// classicalGenerationWithdrawnMessage reports the withdrawal code, which the
-	// ticket names as the outcome of Retry on a withdrawn definition.
-	classicalGenerationWithdrawnMessage = "No device file can be made: the definition was withdrawn (definition_withdrawn)."
+	// classicalGenerationAlreadyCurrentMessage reports that Retry found the
+	// published analysis's file already current, so nothing was replaced.
+	classicalGenerationAlreadyCurrentMessage = "The device file is already current."
+	// classicalGenerationWithdrawnMessage reports the withdrawn definition in
+	// plain words. The stable code stays under Technical details.
+	classicalGenerationWithdrawnMessage = "No device file can be made: the definition was withdrawn."
 )
 
 // classicalGenerationRetryURL re-enqueues a failed device-file generation. It
@@ -59,6 +62,8 @@ func (h *Handler) retryDeviceFile(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil && handle.Queued:
 		bookActionRedirect(w, r, bookID, "message", classicalGenerationRetrySubmittedMessage)
+	case err == nil && handle.Current:
+		bookActionRedirect(w, r, bookID, "message", classicalGenerationAlreadyCurrentMessage)
 	case err == nil:
 		bookActionRedirect(w, r, bookID, "error", classicalGenerationNotInReadingMessage)
 	case errors.Is(err, domain.ErrNotFound):
