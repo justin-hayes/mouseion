@@ -109,6 +109,42 @@ test('Sentence study names a direction sentence and keeps prose inline', async (
   await expect(page.locator('.reading-text.sentence-study-text')).toHaveText('Das Haus sieht gut aus.');
 });
 
+test('A Study card keeps source lines distinct from soft wraps', async ({ page }) => {
+  await signIn(page);
+  await acceptanceViewport(page);
+  await page.goto('/de/study');
+
+  const sentence = page.locator('.study-card__sentence');
+  const lines = sentence.locator('.study-card__source-line');
+  await expect(lines).toHaveCount(4);
+  await expect(lines.first()).toContainText('Der Geist der Medicin ist leicht zu fassen;');
+  await expect(lines.first().locator('.study-card__target')).toHaveText('Geist');
+  await expect(lines.nth(1).locator('.study-card__target')).toHaveCount(0);
+  await expect(sentence.locator('.study-card__target')).toBeVisible();
+
+  const lineStyle = await lines.first().evaluate(element => {
+    const style = getComputedStyle(element);
+    return {
+      display: style.display,
+      padding: Number.parseFloat(style.paddingInlineStart),
+      indent: Number.parseFloat(style.textIndent),
+    };
+  });
+  expect(lineStyle.display).toBe('block');
+  expect(lineStyle.padding).toBeGreaterThan(0);
+  expect(lineStyle.indent).toBeLessThan(0);
+  await expectNoHorizontalOverflow(page);
+
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  const wrapped = await lines.first().evaluate(element => {
+    const style = getComputedStyle(element);
+    return { height: element.getBoundingClientRect().height, lineHeight: Number.parseFloat(style.lineHeight) };
+  });
+  expect(wrapped.height).toBeGreaterThan(wrapped.lineHeight * 1.5);
+  await expect(sentence.locator('.study-card__target')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
 test('Source-line disclosures and sentence study work without JavaScript', async ({ page, browser, baseURL }) => {
   const noScriptContext = await browser.newContext({ baseURL, javaScriptEnabled: false });
   const noScriptPage = await noScriptContext.newPage();

@@ -611,10 +611,11 @@ unit:
 - A one-line Concordance summary substitutes a muted ` / ` for each authorial
   break; retain existing boundary-space handling. Literal source `/` remains
   ambiguous until expansion.
-- Expanded context, sentence-study source text and the Anki front show actual
-  source lines, with hanging indentation for viewport soft wraps. No-break prose
-  keeps its shipped layout. Do not show containing-group orientation, surrounding
-  lines or line numbers.
+- Expanded context, sentence-study source text, the Study card (Today, Fluency
+  and the reported state) and the Anki front show actual source lines, with
+  hanging indentation for viewport soft wraps. No-break prose keeps its shipped
+  layout. Do not show containing-group orientation, surrounding lines or line
+  numbers.
 - Sentence-study morphology uses one row of aligned word units per source line
   at every width, with hanging wraps. Preserve gaps, punctuation and existing
   local/whole-line alignment fallback. Its complete text alternative says
