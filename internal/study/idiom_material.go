@@ -34,7 +34,7 @@ const (
 // passed, so new material can wait instead of recording an omission (spec
 // #3261, #3349).
 func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string, reader *idiomReader, entry idiom.Entry, retired []domain.StudyOccurrenceRef, read *readText, bookID string, skip func(idiomChoice) bool) ([]idiomChoice, int, error) {
-	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.Words)
+	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.MatchingWords())
 	if err != nil {
 		return nil, 0, err
 	}
@@ -374,7 +374,7 @@ func (r *idiomReader) usableSentences(ctx context.Context, entry idiom.Entry, se
 // the choice to a candidate that holds that token ordinal, as a refresh re-finds
 // its own occurrence and not another use of the Idiom in the sentence.
 func (r *idiomReader) choose(ctx context.Context, entry idiom.Entry, sentence persistence.StudyIdiomSentence, ref domain.StudyOccurrenceRef, anchor int64) (idiomChoice, bool, error) {
-	candidates, err := idiom.CandidatesInSentence(ctx, r.index, r.avoidance.Parameters, r.language, sentence.Effective)
+	candidates, err := idiom.CandidatesInSentence(ctx, r.index, r.language, sentence.Effective)
 	if err != nil {
 		return idiomChoice{}, false, fmt.Errorf("study: idiom candidates: %w", err)
 	}

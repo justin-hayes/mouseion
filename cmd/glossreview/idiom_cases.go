@@ -14,15 +14,17 @@ import (
 // idiomCaseKind names the review class of one idiom case. Positive cases must
 // be confirmed, literal-use controls must be rejected as literal use,
 // ambiguous controls (the sentence uses a sense no candidate lists) must be
-// rejected as ambiguous, and lemma-card controls prove the anchor's own card
-// moved away from the idiom sentence.
+// rejected as ambiguous, lemma-card controls prove the anchor's own card moved
+// away from the idiom sentence, and a cross-clause negative proves the matcher
+// never joins words from different clauses.
 type idiomCaseKind string
 
 const (
-	idiomCasePositive   idiomCaseKind = "positive"
-	idiomCaseLiteralUse idiomCaseKind = "literal_use_control"
-	idiomCaseAmbiguous  idiomCaseKind = "ambiguous_control"
-	idiomCaseLemmaCard  idiomCaseKind = "lemma_card_control"
+	idiomCasePositive    idiomCaseKind = "positive"
+	idiomCaseLiteralUse  idiomCaseKind = "literal_use_control"
+	idiomCaseAmbiguous   idiomCaseKind = "ambiguous_control"
+	idiomCaseLemmaCard   idiomCaseKind = "lemma_card_control"
+	idiomCaseCrossClause idiomCaseKind = "cross_clause_negative"
 )
 
 var idiomCaseKinds = []idiomCaseKind{
@@ -30,6 +32,7 @@ var idiomCaseKinds = []idiomCaseKind{
 	idiomCaseLiteralUse,
 	idiomCaseAmbiguous,
 	idiomCaseLemmaCard,
+	idiomCaseCrossClause,
 }
 
 // idiomReviewCaseSet is the versioned repository test data one idiom review
@@ -38,6 +41,18 @@ var idiomCaseKinds = []idiomCaseKind{
 type idiomReviewCaseSet struct {
 	Version string            `json:"version"`
 	Cases   []idiomReviewCase `json:"cases"`
+	// LemmaCardAnalyses records the analyzed tokens a lemma-card control's
+	// matcher reads, keyed by case ID. It lives outside the cases so a later
+	// case set can add the syntax a language's rules need without changing a
+	// frozen case from an earlier set.
+	LemmaCardAnalyses map[string]idiomLemmaCardAnalysis `json:"lemma_card_analyses,omitempty"`
+}
+
+// idiomLemmaCardAnalysis is the recorded syntax of one lemma-card control's two
+// sentences.
+type idiomLemmaCardAnalysis struct {
+	Idiom     []idiomCaseToken `json:"idiom,omitempty"`
+	LemmaCard []idiomCaseToken `json:"lemma_card,omitempty"`
 }
 
 type idiomReviewCase struct {
@@ -57,7 +72,22 @@ type idiomReviewCase struct {
 	AnchorForm        string   `json:"anchor_form,omitempty"`
 	IdiomSentence     string   `json:"idiom_sentence,omitempty"`
 	LemmaCardSentence string   `json:"lemma_card_sentence,omitempty"`
-	Notes             string   `json:"notes,omitempty"`
+	// Analysis records the analyzed tokens a matcher-only negative reads. The
+	// rest of the frozen set records raw sentences, from which the dependency
+	// chains a cross-clause negative needs cannot be reconstructed.
+	Analysis []idiomCaseToken `json:"analysis,omitempty"`
+	Notes    string           `json:"notes,omitempty"`
+}
+
+// idiomCaseToken is one recorded analyzed token of a matcher-only case. Head is
+// the ordinal of the token's head within the sentence; a token's ordinal is its
+// position in Analysis.
+type idiomCaseToken struct {
+	Surface    string `json:"surface"`
+	Lemma      string `json:"lemma"`
+	UPOS       string `json:"upos,omitempty"`
+	Dependency string `json:"dependency,omitempty"`
+	Head       uint32 `json:"head"`
 }
 
 // loadIdiomCaseSet decodes and validates one frozen idiom review case set.
@@ -89,11 +119,37 @@ func (s idiomReviewCaseSet) validate() error {
 		}
 		identities = append(identities, reviewClassIdentity{ID: testCase.ID, Language: testCase.Language, Class: string(testCase.Kind)})
 	}
+	if err := s.validateLemmaCardAnalyses(); err != nil {
+		return err
+	}
 	classes := make([]string, 0, len(idiomCaseKinds))
 	for _, kind := range idiomCaseKinds {
 		classes = append(classes, string(kind))
 	}
 	return validateReviewCoverage("idiom", s.Version, identities, reviewLanguages, classes)
+}
+
+// validateLemmaCardAnalyses checks that every recorded analysis names a
+// lemma-card control and carries a surface form and lemma for each token.
+func (s idiomReviewCaseSet) validateLemmaCardAnalyses() error {
+	lemmaCards := make(map[string]struct{}, len(s.Cases))
+	for _, testCase := range s.Cases {
+		if testCase.Kind == idiomCaseLemmaCard {
+			lemmaCards[testCase.ID] = struct{}{}
+		}
+	}
+	for id, analysis := range s.LemmaCardAnalyses {
+		if _, ok := lemmaCards[id]; !ok {
+			return fmt.Errorf("load idiom review cases: lemma-card analysis names %q, which is not a lemma-card control", id)
+		}
+		if err := validateIdiomCaseTokens(id, analysis.Idiom); err != nil {
+			return err
+		}
+		if err := validateIdiomCaseTokens(id, analysis.LemmaCard); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // validate rejects a case missing any field the idiom request or its report
@@ -116,9 +172,40 @@ func (c idiomReviewCase) validate() error {
 		return c.validateProviderCase()
 	case idiomCaseLemmaCard:
 		return c.validateLemmaCardControl()
+	case idiomCaseCrossClause:
+		return c.validateCrossClauseNegative()
 	default:
 		return fmt.Errorf("case %q has unknown kind %q", c.ID, c.Kind)
 	}
+}
+
+// validateCrossClauseNegative requires the analyzed tokens the matcher reads
+// and rejects a provider-only field it would never use.
+func (c idiomReviewCase) validateCrossClauseNegative() error {
+	if strings.TrimSpace(c.Sentence) == "" {
+		return fmt.Errorf("case %q: sentence is required", c.ID)
+	}
+	if len(c.Analysis) == 0 {
+		return fmt.Errorf("case %q: analyzed tokens are required", c.ID)
+	}
+	if strings.TrimSpace(c.ExpectedGloss) != "" {
+		return fmt.Errorf("case %q: a cross-clause negative has no expected Gloss", c.ID)
+	}
+	if len(c.Evidence) > 0 {
+		return fmt.Errorf("case %q: a cross-clause negative makes no provider call and carries no evidence", c.ID)
+	}
+	return validateIdiomCaseTokens(c.ID, c.Analysis)
+}
+
+// validateIdiomCaseTokens requires every recorded analyzed token to name a
+// surface form and lemma.
+func validateIdiomCaseTokens(caseID string, tokens []idiomCaseToken) error {
+	for index, token := range tokens {
+		if strings.TrimSpace(token.Surface) == "" || strings.TrimSpace(token.Lemma) == "" {
+			return fmt.Errorf("case %q: analyzed token %d needs a surface form and lemma", caseID, index)
+		}
+	}
+	return nil
 }
 
 func (c idiomReviewCase) validateProviderCase() error {
@@ -232,6 +319,8 @@ func (kind idiomCaseKind) label() string {
 		return "ambiguous control"
 	case idiomCaseLemmaCard:
 		return "lemma-card control"
+	case idiomCaseCrossClause:
+		return "cross-clause negative"
 	default:
 		return string(kind)
 	}

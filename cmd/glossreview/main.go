@@ -231,6 +231,10 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 	if err != nil {
 		return fmt.Errorf("glossreview: fingerprint idiom entries: %w", err)
 	}
+	functionWordsVersion, err := index.IdiomFunctionWordsVersion(ctx)
+	if err != nil {
+		return fmt.Errorf("glossreview: read idiom function-word version: %w", err)
+	}
 	sampleOptions := idiomSampleOptions{
 		Requested: options.BookID != "",
 		BookID:    options.BookID,
@@ -249,20 +253,22 @@ func executeIdiomCommand(ctx context.Context, options reviewCommandOptions, outp
 			return err
 		}
 	}
+	// The report pins the requested language's matching rules: a German run
+	// records the German matcher version the review approves.
+	parameters := idiom.ParametersForLanguage(options.Language)
 	report := reviewIdiom(ctx, idiomReviewOptions{
 		Now:                    options.Now,
 		Cases:                  cases,
 		Client:                 environment.Client,
 		Provider:               environment.Provider,
-		MatcherVersion:         idiom.MatcherVersion,
-		GapBound:               idiom.DefaultGapBound,
+		MatcherVersion:         parameters.Version,
+		GapBound:               parameters.GapBound,
 		DictionaryIndexVersion: index.Version(),
-		IdiomIndexVersion:      persistence.IdiomIndexVersion(index.Version(), digest),
+		IdiomIndexVersion:      persistence.IdiomIndexVersion(index.Version(), functionWordsVersion, digest),
 		Sample:                 sample,
 		Idioms: &study.IdiomAvoidance{
-			Index:      index,
-			Enabled:    func(string) bool { return true },
-			Parameters: idiom.DefaultParameters(),
+			Index:   index,
+			Enabled: func(string) bool { return true },
 		},
 	})
 	if err := ctx.Err(); err != nil {

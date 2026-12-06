@@ -47,9 +47,11 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 # adds French form-of links and headword membership for lemma-risk review
 # (ticket #2244); format 7 (and non-LSJ format 5) adds the word-to-multi-word
 # idiom lookup (ticket #2361); format 8 (and non-LSJ format 5) adds the source's
-# Lewis & Short homograph number to each ls_entries row (spec #2674 story 44).
-INDEX_FORMAT_VERSION = 5
-LSJ_INDEX_FORMAT_VERSION = 8
+# Lewis & Short homograph number to each ls_entries row (spec #2674 story 44);
+# format 9 (and non-LSJ format 6) adds each German idiom entry's placeholder
+# positions (spec #3361, ticket #3370).
+INDEX_FORMAT_VERSION = 6
+LSJ_INDEX_FORMAT_VERSION = 9
 # Idiom candidates are two to four words. Longer expressions are not idioms for
 # the matcher; shorter ones are a single lemma already.
 IDIOM_MIN_WORDS = 2
@@ -60,8 +62,26 @@ IDIOM_MAX_WORDS = 4
 WIKTIONARY_IDIOM_SOURCE = "wiktionary"
 REVIEWED_IDIOM_SOURCE = "reviewed-idioms"
 DEFAULT_REVIEWED_IDIOM_VERSION = "reviewed-idioms/1"
+# ADR 0158 §4: a German entry whose every word is a function word is not an
+# Idiom. The list is reviewed data, versioned with the derivation and recorded
+# in the index metadata; only German is filtered.
+GERMAN_LANGUAGE = "de"
+DEFAULT_GERMAN_FUNCTION_WORD_VERSION = "german-function-words/1"
+# ADR 0158 §3: a German headword word that stands for whatever fills its place
+# in a sentence. The sentence may fill it with any word or leave it out, so the
+# entry keeps it for display but matching and the 2-4 word limit ignore it.
+GERMAN_IDIOM_PLACEHOLDERS = frozenset(
+    {"jemand", "jemandem", "jemanden", "jemandes", "etwas", "sich", "einen", "einem"}
+)
 # Wiktionary's part of speech for proper nouns. Such entries are never idioms.
 WIKTIONARY_NAME_POS = "name"
+# ADR 0158 §4: German demonym entries are nouns that match ordinary text.
+# Wiktionary marks most with the `demonym` tag and files the rest under this
+# category; no other language drops them. The rule is code, not reviewed data,
+# so removing an entry here moves the index's idiom digest like any other
+# derivation change.
+DEMONYM_TAG = "demonym"
+DEMONYM_CATEGORY = "de:demonyms"
 # Wiktionary's gloss for a sense that only points at the literal reading of a
 # multi-word entry, as in "Used other than figuratively or idiomatically: see …".
 LITERAL_USE_MARKER = re.compile(r"used other than figuratively or idiomatically", re.IGNORECASE)
@@ -175,6 +195,7 @@ CREATE TABLE idiom_entries (
     headword TEXT NOT NULL,
     upos TEXT NOT NULL,
     words_json TEXT NOT NULL,
+    placeholder_positions_json TEXT NOT NULL,
     senses_json TEXT NOT NULL,
     source TEXT NOT NULL,
     version TEXT NOT NULL,
@@ -211,8 +232,8 @@ INSERT_FRENCH_FORMS_SQL = (
 )
 INSERT_FRENCH_HEADWORDS_SQL = "INSERT INTO french_headwords(lemma, upos) VALUES (?, ?)"
 INSERT_IDIOM_ENTRIES_SQL = (
-    "INSERT INTO idiom_entries(language, headword, upos, words_json, senses_json, source, version) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO idiom_entries(language, headword, upos, words_json, placeholder_positions_json, senses_json, source, version) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
 )
 INSERT_IDIOM_WORDS_SQL = (
     "INSERT INTO idiom_words(language, word, headword, upos, source) VALUES (?, ?, ?, ?, ?)"
@@ -660,15 +681,38 @@ def sense_is_form_or_alt_of(item: dict, raw_sense: dict) -> bool:
     )
 
 
+def is_demonym(item: dict) -> bool:
+    """Report whether a German entry is a demonym.
+
+    Most German demonyms carry Wiktionary's `demonym` tag; others such as
+    *New Yorker* carry only the `de:Demonyms` category on their sense.
+    """
+    if item.get("lang_code") != GERMAN_LANGUAGE:
+        return False
+    for raw_sense in item.get("senses", []):
+        if not isinstance(raw_sense, dict):
+            continue
+        if DEMONYM_TAG in {tag.casefold() for tag in tags_for(item, raw_sense)}:
+            return True
+        categories = values(item.get("categories")) + values(raw_sense.get("categories"))
+        if any(category.casefold().strip() == DEMONYM_CATEGORY for category in categories):
+            return True
+    return False
+
+
 def idiom_senses_for_item(item: dict):
     """Yield only the ordinary senses that make a multi-word entry an idiom.
 
-    Yields nothing for an entry that is not an idiom at all: a proper name, or
-    an entry whose only senses are references or the literal-use marker.
+    Yields nothing for an entry that is not an idiom at all: a proper name, a
+    German demonym, or an entry whose only senses are references or the
+    literal-use marker.
     """
     # A proper name (surname, place, institution) is never an idiom, and its
     # case-folded words would match ordinary text (#2380).
     if str(item.get("pos", "")).casefold() == WIKTIONARY_NAME_POS:
+        return
+    # A German demonym is a noun with the same problem (#3369).
+    if is_demonym(item):
         return
     senses = []
     for raw_sense in item.get("senses", []):
@@ -695,6 +739,8 @@ class ReviewedIdiom:
 class ReviewedIdioms:
     version: str = DEFAULT_REVIEWED_IDIOM_VERSION
     languages: dict[str, tuple[ReviewedIdiom, ...]] = field(default_factory=dict)
+    # Normalized Wiktionary headwords the reviewed list drops, per language.
+    exclude: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 def default_reviewed_idioms_path() -> Path:
@@ -716,7 +762,8 @@ def _reviewed_idiom_rows(language: str, value: object) -> tuple[ReviewedIdiom, .
             isinstance(word, str) and word.strip() for word in words
         ):
             raise ValueError(f"reviewed idiom {headword!r} needs non-empty words")
-        if not IDIOM_MIN_WORDS <= len(words) <= IDIOM_MAX_WORDS:
+        matching = german_matching_words(language, words)
+        if not IDIOM_MIN_WORDS <= len(matching) <= IDIOM_MAX_WORDS:
             raise ValueError(
                 f"reviewed idiom {headword!r} must have {IDIOM_MIN_WORDS}-{IDIOM_MAX_WORDS} words"
             )
@@ -728,6 +775,18 @@ def _reviewed_idiom_rows(language: str, value: object) -> tuple[ReviewedIdiom, .
             )
         reviewed.append(ReviewedIdiom(headword=normalized_headword, words=normalized_words))
     return tuple(reviewed)
+
+
+def _reviewed_idiom_excludes(language: str, value: object) -> frozenset[str]:
+    """Return the normalized headwords a language's exclude list drops."""
+    if not isinstance(value, list):
+        raise ValueError(f"reviewed idiom exclude for {language!r} must be a list")
+    excluded: set[str] = set()
+    for headword in value:
+        if not isinstance(headword, str) or not headword.strip():
+            raise ValueError(f"reviewed idiom exclude in {language!r} needs a headword")
+        excluded.add(" ".join(unicodedata.normalize("NFC", headword).split()))
+    return frozenset(excluded)
 
 
 def load_reviewed_idioms(path: Path) -> ReviewedIdioms:
@@ -752,7 +811,78 @@ def load_reviewed_idioms(path: Path) -> ReviewedIdioms:
         if language not in LANGUAGES:
             raise ValueError(f"reviewed idioms name an unsupported language: {raw_language!r}")
         reviewed[language] = _reviewed_idiom_rows(language, rows)
-    return ReviewedIdioms(version=version.strip(), languages=reviewed)
+    raw_excludes = data.get("exclude", {})
+    if not isinstance(raw_excludes, dict):
+        raise ValueError("reviewed idiom exclude must be an object")
+    exclude: dict[str, frozenset[str]] = {}
+    for raw_language, headwords in raw_excludes.items():
+        language = str(raw_language).strip().lower()
+        if language not in LANGUAGES:
+            raise ValueError(f"reviewed idioms name an unsupported language: {raw_language!r}")
+        exclude[language] = _reviewed_idiom_excludes(language, headwords)
+    return ReviewedIdioms(version=version.strip(), languages=reviewed, exclude=exclude)
+
+
+@dataclass(frozen=True)
+class GermanFunctionWords:
+    """The reviewed German function words an Idiom entry may not consist of."""
+
+    version: str = DEFAULT_GERMAN_FUNCTION_WORD_VERSION
+    words: frozenset[str] = frozenset()
+
+    def contains(self, word: str) -> bool:
+        return word in self.words
+
+
+def default_german_function_words_path() -> Path:
+    return Path(__file__).resolve().parents[1] / "german_function_words.json"
+
+
+def load_german_function_words(path: Path) -> GermanFunctionWords:
+    """Load the reviewed German function-word list.
+
+    The list is reviewed data, not dictionary input: malformed rows fail the
+    derivation instead of silently letting function-word entries into the index.
+    Entries are normalized the way a German headword word is, so the list
+    matches without repeating every surface form.
+    """
+    with path.open(encoding="utf-8") as source:
+        data = json.load(source)
+    if not isinstance(data, dict):
+        raise ValueError("german function words must be an object")
+    version = data.get("version")
+    if not isinstance(version, str) or not version.strip():
+        version = DEFAULT_GERMAN_FUNCTION_WORD_VERSION
+    raw_words = data.get("words")
+    if not isinstance(raw_words, list):
+        raise ValueError("german function words must be a list")
+    words: set[str] = set()
+    for raw_word in raw_words:
+        if not isinstance(raw_word, str) or not raw_word.strip():
+            raise ValueError("german function words must be non-empty strings")
+        word = normalize(GERMAN_LANGUAGE, raw_word)
+        if not word:
+            raise ValueError(f"german function word {raw_word!r} has no normalized form")
+        words.add(word)
+    return GermanFunctionWords(version=version.strip(), words=frozenset(words))
+
+
+def german_function_words_fingerprint(german_function_words: GermanFunctionWords) -> str:
+    """Fingerprint the function-word list's contents, not only its version."""
+    payload = "\n".join(sorted(german_function_words.words))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def reviewed_exclude_fingerprint(reviewed: ReviewedIdioms) -> str:
+    """Fingerprint the reviewed denylist's contents, not only the list version."""
+    payload = {
+        language: sorted(headwords) for language, headwords in sorted(reviewed.exclude.items())
+    }
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
+            "utf-8"
+        )
+    ).hexdigest()
 
 
 @dataclass
@@ -777,7 +907,18 @@ class IdiomAccumulator:
         key = (language, headword, upos, source)
         entry = self.entries.setdefault(
             key,
-            {"words": normalized_words, "senses": [], "version": version},
+            {
+                "words": normalized_words,
+                # ADR 0158 §3: record which words are placeholders, so no
+                # consumer has to keep a second copy of the list.
+                "placeholders": [
+                    index
+                    for index, word in enumerate(words)
+                    if is_german_placeholder(language, word)
+                ],
+                "senses": [],
+                "version": version,
+            },
         )
         known = {json.dumps(sense, ensure_ascii=False, sort_keys=True) for sense in entry["senses"]}
         for sense in senses:
@@ -791,30 +932,167 @@ class IdiomAccumulator:
         words = []
         for (language, headword, upos, source), entry in sorted(self.entries.items()):
             words_json = json.dumps(entry["words"], ensure_ascii=False, separators=(",", ":"))
+            placeholders_json = json.dumps(
+                entry["placeholders"], ensure_ascii=False, separators=(",", ":")
+            )
             senses_json = json.dumps(entry["senses"], ensure_ascii=False, separators=(",", ":"))
             entries.append(
-                (language, headword, upos, words_json, senses_json, source, entry["version"])
+                (
+                    language,
+                    headword,
+                    upos,
+                    words_json,
+                    placeholders_json,
+                    senses_json,
+                    source,
+                    entry["version"],
+                )
             )
             for word in dict.fromkeys(entry["words"]):
                 words.append((language, word, headword, upos, source))
         return entries, words
 
 
-def collect_idiom_entries(input_path: Path, provider_version: str) -> IdiomAccumulator:
-    """Collect the two-to-four-word dictionary entries that contain a word."""
-    accumulator = IdiomAccumulator()
+def is_german_function_word_entry(
+    language: str, words: list[str], german_function_words: GermanFunctionWords
+) -> bool:
+    """Report whether every word of a German entry is a reviewed function word.
+
+    ADR 0158 §4: such an entry is not an Idiom, and it would match ordinary
+    sentences everywhere. Other languages keep their entries unchanged.
+    """
+    return language == GERMAN_LANGUAGE and all(
+        german_function_words.contains(normalize(language, word)) for word in words
+    )
+
+
+def is_german_placeholder(language: str, word: str) -> bool:
+    """Report whether a headword word is a German Idiom placeholder."""
+    return language == GERMAN_LANGUAGE and normalize(language, word) in GERMAN_IDIOM_PLACEHOLDERS
+
+
+def german_matching_words(language: str, words: list[str]) -> list[str]:
+    """Return the words matching reads: a German entry without its placeholders."""
+    return [word for word in words if not is_german_placeholder(language, word)]
+
+
+def collect_german_verb_lemmas(input_path: Path) -> frozenset[str]:
+    """Collect the German verb lemmas the dump lists.
+
+    A German headword's last word is its verb, but Wiktionary may label a verb
+    frame as a phrase (*zu etwas kommen*). The verb lemmas let the content-word
+    rule apply to every German entry regardless of its label (ADR 0158 §3).
+    """
+    lemmas: set[str] = set()
     for item in parsed_items(input_path):
-        key = indexed_key(item)
-        if key is None:
+        if item.get("lang_code") != GERMAN_LANGUAGE:
             continue
-        language = key[0]
+        if POS.get(str(item.get("pos", "")).casefold()) != "VERB":
+            continue
         word = item.get("word")
         if not isinstance(word, str) or not word.strip():
             continue
+        # A German headword puts its verb last, so a verb entry's lemma is its
+        # last word (*zu etwas kommen* names *kommen*).
         words = idiom_headword_words(word)
-        if not IDIOM_MIN_WORDS <= len(words) <= IDIOM_MAX_WORDS:
+        if not words:
             continue
-        headword = " ".join(words)
+        lemma = normalize(GERMAN_LANGUAGE, words[-1])
+        if lemma:
+            lemmas.add(lemma)
+    return frozenset(lemmas)
+
+
+def german_idiom_filters_drop(
+    language: str,
+    words: list[str],
+    german_function_words: GermanFunctionWords,
+    german_verb_lemmas: frozenset[str],
+) -> bool:
+    """Report whether a German-only rule drops the entry (ADR 0158 §3-4)."""
+    return is_german_function_word_entry(
+        language, words, german_function_words
+    ) or not german_entry_has_content_word(
+        language, words, german_function_words, german_verb_lemmas
+    )
+
+
+def german_entry_has_content_word(
+    language: str,
+    words: list[str],
+    german_function_words: GermanFunctionWords,
+    german_verb_lemmas: frozenset[str],
+) -> bool:
+    """Report whether a German entry has a content word besides its verb.
+
+    ADR 0158 §3: placeholders and function words do not count, so *zu etwas
+    kommen* is not an Idiom. The rule applies to every German entry, not only
+    one Wiktionary labels a verb: a frame named as a phrase is the same frame.
+    Other languages keep their existing rules.
+    """
+    if language != GERMAN_LANGUAGE:
+        return True
+    matching = german_matching_words(language, words)
+    if not matching:
+        return True
+    # German headwords put the verb last. When the last matching word is a
+    # verb the entry needs another content word to be an Idiom; otherwise the
+    # entry has no verb and the rule does not apply.
+    verb = normalize(language, matching[-1])
+    if verb not in german_verb_lemmas:
+        return True
+    return any(
+        not german_function_words.contains(normalize(language, word)) for word in matching[:-1]
+    )
+
+
+def idiom_entry_candidate(
+    item: dict,
+    german_function_words: GermanFunctionWords,
+    german_verb_lemmas: frozenset[str],
+) -> tuple[str, str, list[str]] | None:
+    """Return the language, headword and words of an item that is an Idiom."""
+    key = indexed_key(item)
+    if key is None:
+        return None
+    language = key[0]
+    word = item.get("word")
+    if not isinstance(word, str) or not word.strip():
+        return None
+    words = idiom_headword_words(word)
+    if not IDIOM_MIN_WORDS <= len(german_matching_words(language, words)) <= IDIOM_MAX_WORDS:
+        return None
+    if german_idiom_filters_drop(language, words, german_function_words, german_verb_lemmas):
+        return None
+    return language, " ".join(words), words
+
+
+def collect_idiom_entries(
+    input_path: Path,
+    provider_version: str,
+    reviewed: ReviewedIdioms | None = None,
+    german_function_words: GermanFunctionWords | None = None,
+    german_verb_lemmas: frozenset[str] = frozenset(),
+) -> IdiomAccumulator:
+    """Collect the two-to-four-word dictionary entries that contain a word.
+
+    A reviewed exclusion drops a Wiktionary entry by headword for its language
+    only, and a German entry made only of function words is not an Idiom. German
+    placeholders do not count toward the word bound, and a German entry needs a
+    content word besides its verb whatever label Wiktionary gives it. Another
+    language indexes the same headword unless its own rules drop it.
+    """
+    if german_function_words is None:
+        german_function_words = GermanFunctionWords()
+    accumulator = IdiomAccumulator()
+    excluded = reviewed.exclude if reviewed is not None else {}
+    for item in parsed_items(input_path):
+        candidate = idiom_entry_candidate(item, german_function_words, german_verb_lemmas)
+        if candidate is None:
+            continue
+        language, headword, words = candidate
+        if headword in excluded.get(language, frozenset()):
+            continue
         grouped: dict[str, list[dict]] = {}
         for upos, sense in idiom_senses_for_item(item):
             grouped.setdefault(upos, []).append(sense)
@@ -831,15 +1109,32 @@ def collect_idiom_entries(input_path: Path, provider_version: str) -> IdiomAccum
     return accumulator
 
 
-def add_reviewed_idioms(accumulator: IdiomAccumulator, reviewed: ReviewedIdioms) -> None:
-    """Add the reviewed list's rows under their own source and version."""
+def add_reviewed_idioms(
+    accumulator: IdiomAccumulator,
+    reviewed: ReviewedIdioms,
+    german_function_words: GermanFunctionWords | None = None,
+    german_verb_lemmas: frozenset[str] = frozenset(),
+) -> None:
+    """Add the reviewed list's rows under their own source and version.
+
+    A reviewed German row obeys the same content-word rule as dictionary input;
+    a frame the rule rejects fails the derivation rather than becoming an
+    entry silently.
+    """
+    if german_function_words is None:
+        german_function_words = GermanFunctionWords()
     for language, rows in reviewed.languages.items():
         for row in rows:
+            words = list(row.words)
+            if german_idiom_filters_drop(
+                language, words, german_function_words, german_verb_lemmas
+            ):
+                raise ValueError(f"reviewed idiom {row.headword!r} is not an Idiom")
             accumulator.add(
                 language,
                 row.headword,
                 "",
-                list(row.words),
+                words,
                 [],
                 REVIEWED_IDIOM_SOURCE,
                 reviewed.version,
@@ -2068,12 +2363,18 @@ class DerivedRows:
     ls_entries: list[tuple[str, str, str, str, int]]
     french_forms: list[tuple[str, str, str, int, str]]
     french_headwords: list[tuple[str, str]]
-    idiom_entries: list[tuple[str, str, str, str, str, str, str]]
+    idiom_entries: list[tuple[str, str, str, str, str, str, str, str]]
     idiom_words: list[tuple[str, str, str, str, str]]
 
 
-def metadata_rows(
-    provider_version: str, source: SourceMetadata, lsj_pin: str, ls_pin: str = ""
+def metadata_rows(  # noqa: PLR0913 - one pin per derived dictionary source
+    provider_version: str,
+    source: SourceMetadata,
+    lsj_pin: str,
+    ls_pin: str = "",
+    german_function_words_version: str = "",
+    german_function_words_sha256: str = "",
+    reviewed_exclude_sha256: str = "",
 ) -> dict[str, str]:
     rows = {
         "index_format": str(
@@ -2093,6 +2394,16 @@ def metadata_rows(
         rows["lsj_pin"] = lsj_pin
     if ls_pin:
         rows["ls_pin"] = ls_pin
+    # The reviewed function-word list and denylist decide which German entries
+    # exist, so the index records their versions and a fingerprint of their
+    # contents. The idiom digest folds both in, so a reviewed-data change
+    # rebuilds counts even when it changes no entry row.
+    if german_function_words_version:
+        rows["german_function_words_version"] = german_function_words_version
+    if german_function_words_sha256:
+        rows["german_function_words_sha256"] = german_function_words_sha256
+    if reviewed_exclude_sha256:
+        rows["reviewed_idioms_exclude_sha256"] = reviewed_exclude_sha256
     return rows
 
 
@@ -2119,6 +2430,9 @@ def write_index(  # noqa: PLR0913 - one pin per derived dictionary source
     source: SourceMetadata,
     lsj_pin: str,
     ls_pin: str = "",
+    german_function_words_version: str = "",
+    german_function_words_sha256: str = "",
+    reviewed_exclude_sha256: str = "",
 ) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
@@ -2130,7 +2444,15 @@ def write_index(  # noqa: PLR0913 - one pin per derived dictionary source
         connection.executescript(SCHEMA)
         connection.executemany(
             "INSERT INTO metadata(key, value) VALUES (?, ?)",
-            metadata_rows(provider_version, source, lsj_pin, ls_pin).items(),
+            metadata_rows(
+                provider_version,
+                source,
+                lsj_pin,
+                ls_pin,
+                german_function_words_version,
+                german_function_words_sha256,
+                reviewed_exclude_sha256,
+            ).items(),
         )
         connection.executemany(INSERT_ENTRIES_SQL, entry_rows(rows.entries))
         connection.executemany(INSERT_GREEK_ENTRIES_SQL, rows.greek_entries)
@@ -2157,15 +2479,25 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
     lsj: LsjSource | None = None,
     reviewed_idioms: ReviewedIdioms | None = None,
     ls: LsSource | None = None,
+    german_function_words: GermanFunctionWords | None = None,
 ) -> None:
     source = source or SourceMetadata()
     if not source.source_sha256:
         source = replace(source, source_sha256=file_sha256(input_path))
     if reviewed_idioms is None:
         reviewed_idioms = load_reviewed_idioms(default_reviewed_idioms_path())
+    if german_function_words is None:
+        german_function_words = load_german_function_words(default_german_function_words_path())
     french_forms, french_headwords = collect_french_form_data(input_path)
-    idioms = collect_idiom_entries(input_path, provider_version)
-    add_reviewed_idioms(idioms, reviewed_idioms)
+    german_verb_lemmas = collect_german_verb_lemmas(input_path)
+    idioms = collect_idiom_entries(
+        input_path,
+        provider_version,
+        reviewed_idioms,
+        german_function_words,
+        german_verb_lemmas,
+    )
+    add_reviewed_idioms(idioms, reviewed_idioms, german_function_words, german_verb_lemmas)
     idiom_entries, idiom_words = idioms.rows()
     rows = DerivedRows(
         entries=collect_entries(input_path),
@@ -2184,6 +2516,9 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
         source,
         lsj.pin if lsj else "",
         ls.pin if ls else "",
+        german_function_words.version,
+        german_function_words_fingerprint(german_function_words),
+        reviewed_exclude_fingerprint(reviewed_idioms),
     )
 
 
@@ -2241,6 +2576,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     except (OSError, ValueError) as error:
         parser.error(f"could not load reviewed idioms: {error}")
+    try:
+        german_function_words = load_german_function_words(default_german_function_words_path())
+    except (OSError, ValueError) as error:
+        parser.error(f"could not load German function words: {error}")
     derive(
         input_path,
         args.output,
@@ -2253,6 +2592,7 @@ def main(argv: list[str] | None = None) -> int:
         LsjSource(directory=args.lsj_dir, pin=args.lsj_pin) if args.lsj_dir else None,
         reviewed_idioms,
         LsSource(directory=args.ls_dir, pin=args.ls_pin) if args.ls_dir else None,
+        german_function_words,
     )
     print(f"Wrote {args.output}")
     return 0

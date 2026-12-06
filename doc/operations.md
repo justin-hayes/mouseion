@@ -158,6 +158,10 @@ covered language until the provider payload assessment and the language review
 report are recorded (ADR 0114). Italian (`it`) is recorded by the
 [passing review](reviews/idiom-review-v3-gate2-2026-11-08.md); run it with
 `MOUSEION_LLM_IDIOM_REASONING_EFFORT=medium`, the setting that review used.
+German (`de`) stays off until a German `idiom-review-v4` run passes and its
+idiom-card provider assessment is recorded (ADR 0158). The German run uses the
+same command with `-language de`, and its report pins the German matcher
+version.
 
 The review command draws its 30-card sample from one analyzed Book's stored
 Idiom candidate counts:
@@ -346,22 +350,27 @@ Ancient Greek entries are stored one row per source entry with no normalization
 key; the server derives their keys when it opens the index, and an index older
 than the Ancient Greek format reports `grc` as unavailable.
 
-Idiom detection reads a word-to-multi-word-entry lookup from the index. The
-derivation keeps two-to-four-word entries that have at least one ordinary sense,
-excluding entries made up only of form-of or alt-of senses, proper-name entries,
-and entries whose only sense is Wiktionary's literal-use marker. It also loads
-Mouseion's reviewed idiom list from `nlp/reviewed_idioms.json`. The reviewed
-list records its own source and version, and starts empty for Italian and
-German. Re-derive the index after upgrading; an older index reports no idiom
-candidates rather than failing. Study uses the lookup only for
-languages whose Idiom switch is on (`MOUSEION_IDIOM_CARD_LANGUAGES`).
+Idiom detection reads a word-to-multi-word-entry lookup from the index. Which
+dictionary entries become Idioms, including the German function-word and
+placeholder rules and the reviewed denylist, is described in
+[Linguistics §5](linguistics.md#5-choosing-vocabulary). The index records the
+reviewed function-word list's version and content fingerprint and the reviewed
+denylist's content fingerprint in its metadata, and the idiom index digest folds
+them in, so a reviewed-data change rebuilds the Idiom candidate counts even when
+it changes no entry row. The rule is German-only. It also loads Mouseion's
+reviewed idiom list from `nlp/reviewed_idioms.json`; the reviewed list records
+its own source and version, and its per-language `exclude` list drops matching
+Wiktionary entries by headword. Re-derive the index after upgrading; an older
+index reports no idiom candidates rather than failing. Study uses the lookup
+only for languages whose Idiom switch is on (`MOUSEION_IDIOM_CARD_LANGUAGES`).
 
 Rebuild the index whenever a deployed change touches
-`nlp/scripts/derive_dictionary_index.py` or `nlp/reviewed_idioms.json`, even
-when the index format is unchanged. The server and review tools only refuse an
-index that lacks a table they need; an index from an older derivation loads
-without warning and keeps the old filtering. Check with
-`git log <deployed-before>..<deployed-after> -- nlp/scripts/derive_dictionary_index.py nlp/reviewed_idioms.json`.
+`nlp/scripts/derive_dictionary_index.py`, `nlp/reviewed_idioms.json` or
+`nlp/german_function_words.json`, even when the index format is unchanged. The
+server and review tools only refuse an index that lacks a table they need; an
+index from an older derivation loads without warning and keeps the old
+filtering. Check with
+`git log <deployed-before>..<deployed-after> -- nlp/scripts/derive_dictionary_index.py nlp/reviewed_idioms.json nlp/german_function_words.json`.
 To change only the derivation, rebuild from the same dump (`KAIKKI_INPUT`, the
 same `DICTIONARY_DUMP_DATE`, and the same `DICTIONARY_LSJ_DIR`); the index
 metadata records the previous dump date, source sha256 and LSJ pin.
