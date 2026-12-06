@@ -177,9 +177,9 @@ func TestLatinHelpersLeaveGreekRulesAlone(t *testing.T) {
 	headword, discriminator = greekDialect.decodeLemma("λόγος2")
 	assert.Equal(t, "λόγος", headword)
 	assert.Equal(t, "morpheus:2", discriminator)
-	assert.True(t, latinDialect.noSpaceBefore("?"))
-	assert.False(t, greekDialect.noSpaceBefore("?"), "a Latin question mark is not Greek punctuation")
-	assert.True(t, greekDialect.noSpaceBefore(";"))
+	assert.False(t, latinDialect.spaceBetween(sourceToken{}, sourceToken{surface: "?"}, unitSpacing{}))
+	assert.True(t, greekDialect.spaceBetween(sourceToken{}, sourceToken{surface: "?"}, unitSpacing{}), "a Latin question mark is not Greek punctuation")
+	assert.False(t, greekDialect.spaceBetween(sourceToken{}, sourceToken{surface: ";"}, unitSpacing{}))
 }
 
 // underscoredSentences is latinSentences with OLA's PAULA spelling of a

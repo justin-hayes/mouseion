@@ -372,13 +372,38 @@ func TestImportRejectsUnrecoverableHeaders(t *testing.T) {
 	}
 }
 
-func TestNoSpaceBefore(t *testing.T) {
+func TestGreekSpaceBetween(t *testing.T) {
+	preceding := sourceToken{surface: "λέγει"}
 	for _, surface := range []string{",", ".", ";", "\u00b7", "\u037e", "\u0387"} {
-		assert.True(t, noSpaceBefore(surface), "%q", surface)
+		assert.False(t, greekDialect.spaceBetween(preceding, sourceToken{surface: surface}, unitSpacing{}), "%q", surface)
 	}
 	for _, surface := range []string{"λέγει", "("} {
-		assert.False(t, noSpaceBefore(surface), "%q", surface)
+		assert.True(t, greekDialect.spaceBetween(preceding, sourceToken{surface: surface}, unitSpacing{}), "%q", surface)
 	}
+}
+
+func TestMeasureSpacingNumbersStraightQuotesAcrossTheUnit(t *testing.T) {
+	included := []includedSentence{
+		{sentence: sourceSentence{tokens: []sourceToken{
+			{surface: "minime", pos: "d", ref: "t_1"},
+			{surface: "'", pos: "u", ref: "t_2"},
+			{surface: "-", pos: "-", ref: "t_3"}, // an ellipsis token is not printed
+			{surface: "‘", pos: "u", ref: "t_4"}, // a curly quote is not a straight one
+		}}},
+		{sentence: sourceSentence{tokens: []sourceToken{
+			{surface: "'", pos: "u", ref: "t_5"},
+			{surface: "\"", pos: "u", ref: "t_6"},
+		}}},
+	}
+	spacing := measureSpacing(included)
+	assert.Len(t, spacing.quoteTotals, 2, "only the straight quote characters are counted")
+	assert.Equal(t, 2, spacing.quoteTotals['\''])
+	assert.Equal(t, 1, spacing.quoteTotals['"'])
+	assert.Equal(t, 1, spacing.quoteOrdinals["t_2"])
+	assert.Equal(t, 2, spacing.quoteOrdinals["t_5"], "the ordinal counts across the whole unit")
+	assert.Equal(t, 1, spacing.quoteOrdinals["t_6"], "each character is numbered separately")
+	assert.NotContains(t, spacing.quoteOrdinals, "t_3")
+	assert.NotContains(t, spacing.quoteOrdinals, "t_4")
 }
 
 func TestDecodeLemma(t *testing.T) {

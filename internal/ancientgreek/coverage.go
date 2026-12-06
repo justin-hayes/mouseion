@@ -273,7 +273,7 @@ func unitOpening(doc *sourceDocument, start, end classical.Citation) (string, er
 		if located != locationInside || isSpeakerLabel(sentence) {
 			continue
 		}
-		opening := reconstructFor(sentence, dialectFor(doc.latin)).text
+		opening := reconstructFor(sentence, dialectFor(doc.latin), unitSpacing{}).text
 		if strings.TrimSpace(opening) != "" {
 			return opening, nil
 		}

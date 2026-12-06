@@ -285,12 +285,45 @@ func interpret(doc *sourceDocument, definition domain.ReadingUnitDefinition, uni
 	}
 	names := properNameStats(doc, profile)
 	state := newInterpretState(definition, unitID, doc.latin, profile)
-	for _, sentence := range doc.sentences {
-		if err := state.addSentence(sentence, profile, names, start, end); err != nil {
+	included, err := selectSentences(doc, start, end)
+	if err != nil {
+		return interpretation{}, err
+	}
+	spacing := measureSpacing(included)
+	for _, selected := range included {
+		if err := state.addSentence(selected, spacing, profile, names); err != nil {
 			return interpretation{}, err
 		}
 	}
 	return state.interpretation(), nil
+}
+
+// includedSentence is a parsed sentence that belongs to the unit, with the
+// crossing flag the citation cut reported for it.
+type includedSentence struct {
+	sentence sourceSentence
+	crossing bool
+}
+
+// selectSentences applies the citation cut once to the whole parsed document,
+// before any sentence is rebuilt, so the unit-wide spacing pass sees exactly
+// the sentences the unit will contain. It keeps the document's sentence order.
+func selectSentences(doc *sourceDocument, start, end classical.Citation) ([]includedSentence, error) {
+	included := make([]includedSentence, 0, len(doc.sentences))
+	for _, sentence := range doc.sentences {
+		if len(sentence.tokens) == 0 {
+			continue
+		}
+		located, crossing, err := sentenceLocation(sentence, start, end)
+		if err != nil {
+			return nil, err
+		}
+		if located == locationOutside {
+			continue
+		}
+		included = append(included, includedSentence{sentence: sentence, crossing: crossing})
+	}
+	return included, nil
 }
 
 // interpretState accumulates the cut, rebuilt sentences and report counts.
@@ -333,24 +366,14 @@ func newInterpretState(definition domain.ReadingUnitDefinition, unitID string, l
 	}
 }
 
-// addSentence includes and rebuilds one sentence, or skips it. A sentence
-// belongs to the unit that holds its first printed token; a sentence crossing
-// the unit boundary is included whole and counted as crossing.
-func (s *interpretState) addSentence(sentence sourceSentence, profile canonicalization.Profile, names map[string]nameStat, start, end classical.Citation) error {
-	if len(sentence.tokens) == 0 {
-		return nil
-	}
-	located, crossing, err := sentenceLocation(sentence, start, end)
-	if err != nil {
-		return err
-	}
-	if located == locationOutside {
-		return nil
-	}
-	if crossing {
+// addSentence rebuilds one sentence selected for the unit. Inclusion was
+// already decided by selectSentences, before the unit-wide spacing pass ran.
+func (s *interpretState) addSentence(selected includedSentence, spacing unitSpacing, profile canonicalization.Profile, names map[string]nameStat) error {
+	sentence := selected.sentence
+	if selected.crossing {
 		s.report.Crossings = append(s.report.Crossings, SentenceCrossing{UnitKey: s.unitID, Citations: sentenceCitations(sentence)})
 	}
-	relative := reconstructFor(sentence, s.dialect)
+	relative := reconstructFor(sentence, s.dialect, spacing)
 	if len(s.full) > 0 {
 		s.full = append(s.full, '\n')
 	}
@@ -501,6 +524,52 @@ func sentenceLocation(sentence sourceSentence, start, end classical.Citation) (l
 	return locationInside, crossing, nil
 }
 
+// unitSpacing is the Reading-unit-wide spacing state: the facts the spacing
+// decision needs beyond the two neighbouring tokens, gathered in one pass over
+// the included sentences before any of them is rebuilt. Today it numbers and
+// counts the straight ASCII quote tokens, which the Latin quote rule of #3393
+// will read. A unit without straight quotes carries empty maps.
+type unitSpacing struct {
+	// quoteOrdinals numbers each printed token whose surface is exactly one
+	// straight quote character (' or "), keyed by source reference, by its
+	// 1-based occurrence in the unit.
+	quoteOrdinals map[string]int
+	// quoteTotals counts each straight quote character over the whole unit.
+	quoteTotals map[byte]int
+}
+
+// measureSpacing makes the one unit-wide pass: it walks the sentences the unit
+// includes, in order, and records what a decision cannot learn from a pair of
+// tokens alone. Ellipsis tokens are not printed and are not counted.
+func measureSpacing(sentences []includedSentence) unitSpacing {
+	spacing := unitSpacing{quoteOrdinals: map[string]int{}, quoteTotals: map[byte]int{}}
+	for _, included := range sentences {
+		for _, token := range included.sentence.tokens {
+			character, ok := straightQuote(token)
+			if !ok {
+				continue
+			}
+			spacing.quoteTotals[character]++
+			spacing.quoteOrdinals[token.ref] = spacing.quoteTotals[character]
+		}
+	}
+	return spacing
+}
+
+// straightQuote returns the straight ASCII quote character a printed token's
+// whole surface is, if any.
+func straightQuote(token sourceToken) (byte, bool) {
+	if isEllipsis(token.pos) || len(token.surface) != 1 {
+		return 0, false
+	}
+	switch token.surface[0] {
+	case '\'', '"':
+		return token.surface[0], true
+	default:
+		return 0, false
+	}
+}
+
 // reconstructed is one sentence's reconstructed text and the spans of its
 // printed tokens, relative to that text.
 type reconstructed struct {
@@ -510,10 +579,11 @@ type reconstructed struct {
 	ellipsis int
 }
 
-// reconstructFor joins a sentence's printed tokens with single spaces, omitting
-// the space before a punctuation mark and dropping ellipsis tokens, under the
-// spacing rule of the document's language.
-func reconstructFor(sentence sourceSentence, dialect sourceDialect) reconstructed {
+// reconstructFor joins a sentence's printed tokens with single spaces, dropping
+// ellipsis tokens and leaving out a space wherever the dialect's decision for
+// the previous and next token says so. Rebuilding a whole unit passes the facts
+// measureSpacing gathered; a single-sentence caller passes the zero value.
+func reconstructFor(sentence sourceSentence, dialect sourceDialect, spacing unitSpacing) reconstructed {
 	kept := make([]sourceToken, 0, len(sentence.tokens))
 	ellipsis := 0
 	for _, token := range sentence.tokens {
@@ -526,7 +596,7 @@ func reconstructFor(sentence sourceSentence, dialect sourceDialect) reconstructe
 	var text []rune
 	spans := make([][2]int, len(kept))
 	for index, token := range kept {
-		if index > 0 && !dialect.noSpaceBefore(token.surface) {
+		if index > 0 && dialect.spaceBetween(kept[index-1], token, spacing) {
 			text = append(text, ' ')
 		}
 		spans[index][0] = len(text)
@@ -695,6 +765,13 @@ func decodeLemma(lemma string) (headword, discriminator string) {
 // token and must never be dropped as ellipsis.
 func isEllipsis(pos string) bool {
 	return pos == "-"
+}
+
+// greekSpaceBetween keeps the Greek punctuation rule: no space before a mark
+// the source writes attached to the preceding word. The unit-wide spacing
+// facts are unused until the crasis rule of #3393 reads them.
+func greekSpaceBetween(_, next sourceToken, _ unitSpacing) bool {
+	return !noSpaceBefore(next.surface)
 }
 
 // noSpaceBefore reports whether a token whose surface starts with rune must not
