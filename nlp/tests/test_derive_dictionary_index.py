@@ -1602,6 +1602,93 @@ def test_german_function_word_entries_are_not_indexed(tmp_path: Path):
     }
 
 
+def test_german_placeholder_entries_follow_the_placeholder_rule(tmp_path: Path):
+    module = load_script()
+    function_words = module.load_german_function_words(module.default_german_function_words_path())
+
+    entries, words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            # ADR 0158 §3: the placeholder does not count toward the 2-4 word
+            # bound, so this five-word headword is indexed.
+            {
+                "word": "jemanden auf den Arm nehmen",
+                "lang_code": "de",
+                "pos": "verb",
+                "senses": [{"glosses": ["to pull someone's leg"]}],
+            },
+            # The only words besides the verb are a placeholder and a function
+            # word, so these are not Idioms.
+            {
+                "word": "zu etwas kommen",
+                "lang_code": "de",
+                "pos": "verb",
+                "senses": [{"glosses": ["to come to something"]}],
+            },
+            {
+                "word": "zu sich kommen",
+                "lang_code": "de",
+                "pos": "verb",
+                "senses": [{"glosses": ["to come to oneself"]}],
+            },
+            # The placeholder rule is German-only: an Italian headword made of
+            # the same words stays indexed.
+            {
+                "word": "etwas sich",
+                "lang_code": "it",
+                "pos": "phrase",
+                "senses": [{"glosses": ["someone themselves"]}],
+            },
+        ],
+        german_function_words=function_words,
+    )
+
+    assert entries == [
+        ("it", "etwas sich", "", ["someone themselves"], "wiktionary"),
+        ("de", "jemanden auf den Arm nehmen", "VERB", ["to pull someone's leg"], "wiktionary"),
+    ]
+    assert words == [
+        ("etwas", "etwas sich", "wiktionary"),
+        ("sich", "etwas sich", "wiktionary"),
+        ("arm", "jemanden auf den Arm nehmen", "wiktionary"),
+        ("auf", "jemanden auf den Arm nehmen", "wiktionary"),
+        ("den", "jemanden auf den Arm nehmen", "wiktionary"),
+        ("jemanden", "jemanden auf den Arm nehmen", "wiktionary"),
+        ("nehmen", "jemanden auf den Arm nehmen", "wiktionary"),
+    ]
+
+
+def test_reviewed_german_placeholders_do_not_count_toward_the_word_bound(tmp_path: Path):
+    module = load_script()
+    path = tmp_path / "reviewed_idioms.json"
+    path.write_text(
+        json.dumps(
+            {
+                "languages": {
+                    "de": [
+                        {
+                            "headword": "jemanden auf den Arm nehmen",
+                            "words": ["jemanden", "auf", "den", "Arm", "nehmen"],
+                        }
+                    ]
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    reviewed = module.load_reviewed_idioms(path)
+
+    assert reviewed.languages["de"][0].words == (
+        "jemanden",
+        "auf",
+        "den",
+        "Arm",
+        "nehmen",
+    )
+
+
 def test_german_function_words_normalize_and_keep_their_version(tmp_path: Path):
     module = load_script()
     path = tmp_path / "german_function_words.json"
