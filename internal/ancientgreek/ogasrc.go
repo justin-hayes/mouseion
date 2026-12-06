@@ -255,10 +255,11 @@ func numberedReference(value string) bool {
 // reconstructed full text, the source-neutral analyzer result and the report
 // counts.
 type interpretation struct {
-	FullText string
-	Result   analyzer.Result
-	Report   ImportReport
-	Sources  []SentenceSource
+	FullText       string
+	Result         analyzer.Result
+	Report         ImportReport
+	Sources        []SentenceSource
+	TokenCitations [][]string
 }
 
 // uposProperName is the one mapped part of speech the report counts.
@@ -295,16 +296,17 @@ func interpret(doc *sourceDocument, definition domain.ReadingUnitDefinition, uni
 
 // interpretState accumulates the cut, rebuilt sentences and report counts.
 type interpretState struct {
-	unitID      string
-	dialect     sourceDialect
-	full        []rune
-	result      analyzer.Result
-	report      ImportReport
-	unmapped    map[FeatureValueCount]int
-	numbered    map[string]struct{}
-	hasBare     map[string]struct{}
-	hasNumbered map[string]struct{}
-	sources     []SentenceSource
+	unitID         string
+	dialect        sourceDialect
+	full           []rune
+	result         analyzer.Result
+	report         ImportReport
+	unmapped       map[FeatureValueCount]int
+	numbered       map[string]struct{}
+	hasBare        map[string]struct{}
+	hasNumbered    map[string]struct{}
+	sources        []SentenceSource
+	tokenCitations [][]string
 }
 
 func newInterpretState(definition domain.ReadingUnitDefinition, unitID string, latin bool, profile canonicalization.Profile) *interpretState {
@@ -380,10 +382,13 @@ func (s *interpretState) addSentence(sentence sourceSentence, profile canonicali
 		tokens = append(tokens, built)
 	}
 	source := SentenceSource{SentID: sentence.sentID, TokenRefs: make([]string, len(relative.kept))}
+	tokenCitations := make([]string, len(relative.kept))
 	for index, token := range relative.kept {
 		source.TokenRefs[index] = token.ref
+		tokenCitations[index] = token.citation
 	}
 	s.sources = append(s.sources, source)
+	s.tokenCitations = append(s.tokenCitations, tokenCitations)
 	sentenceEnd := uint64(sentenceStart + len([]rune(relative.text)))
 	s.result.Sentences = append(s.result.Sentences, analyzer.Sentence{
 		Text:     relative.text,
@@ -455,7 +460,13 @@ func (s *interpretState) interpretation() interpretation {
 		}
 	}
 	s.report.UnmappedFeatureValues = sortedFeatureCounts(s.unmapped)
-	return interpretation{FullText: string(s.full), Result: s.result, Report: s.report, Sources: s.sources}
+	return interpretation{
+		FullText:       string(s.full),
+		Result:         s.result,
+		Report:         s.report,
+		Sources:        s.sources,
+		TokenCitations: s.tokenCitations,
+	}
 }
 
 // locationDecision is the citation-cut decision for one sentence.
