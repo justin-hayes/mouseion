@@ -69,9 +69,12 @@ type ClassicalPreparationTarget struct {
 	ReadingUnitKey string
 	// Language is the classical language of the Reading unit. It is empty when
 	// the store does not know it, which reads as Ancient Greek.
-	Language              string
-	WorkTitle             string
-	WorkAuthor            string
+	Language   string
+	WorkTitle  string
+	WorkAuthor string
+	// OriginalTitle is the Work's Greek or Latin title. It is empty when the
+	// original title equals the English one.
+	OriginalTitle         string
 	EditionLabel          string
 	CitationStart         string
 	CitationEnd           string
@@ -312,6 +315,9 @@ type ReadingUnitDefinition struct {
 	// WorkTitle and WorkAuthor are the Work's title and author.
 	WorkTitle  string
 	WorkAuthor string
+	// OriginalTitle is the Work's Greek or Latin title. It is empty when the
+	// original title equals the English one.
+	OriginalTitle string
 	// EditionLabel names the editor and year, for example "Marchant 1904".
 	EditionLabel string
 	// CitationStart and CitationEnd are the inclusive citation range of the

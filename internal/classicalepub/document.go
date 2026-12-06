@@ -4,6 +4,8 @@ import (
 	"encoding/xml"
 	"fmt"
 	"strings"
+
+	"github.com/justin-hayes/mouseion/internal/classical"
 )
 
 // bodyDocument renders one spine file. The body carries only the published
@@ -46,8 +48,9 @@ func navigationDocument(spine []spineDocument) []byte {
 }
 
 // packageDocument renders the OPF with exactly one title, the creator, the
-// bare language, the revision-free urn identifier and the generator version's
-// modified date.
+// bare language, the CC BY-SA 4.0 rights statement, the Perseus and release
+// source URIs, the revision-free urn identifier and the generator version's
+// modified date. There is no publisher.
 func packageDocument(in Input, spine []spineDocument) []byte {
 	var opf strings.Builder
 	opf.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n")
@@ -57,19 +60,36 @@ func packageDocument(in Input, spine []spineDocument) []byte {
 	fmt.Fprintf(&opf, "<dc:title>%s</dc:title>\n", xmlText(in.WorkTitle))
 	fmt.Fprintf(&opf, "<dc:creator>%s</dc:creator>\n", xmlText(in.WorkAuthor))
 	fmt.Fprintf(&opf, "<dc:language>%s</dc:language>\n", xmlText(in.Language))
+	if cts, ok := perseusCTSURN(in.SourceFileName); ok {
+		fmt.Fprintf(&opf, "<dc:source>%s</dc:source>\n", xmlText(cts))
+	}
+	fmt.Fprintf(&opf, "<dc:source>%s</dc:source>\n", xmlText(in.Credit.DOILink()))
+	fmt.Fprintf(&opf, "<dc:rights>%s</dc:rights>\n", xmlText(rightsStatement(in.Credit)))
 	fmt.Fprintf(&opf, `<meta property="dcterms:modified">%s</meta>`+"\n", modifiedDate)
 	opf.WriteString("</metadata>\n<manifest>\n")
 	opf.WriteString(`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>` + "\n")
+	opf.WriteString(`<item id="titlepage" href="text/titlepage.xhtml" media-type="application/xhtml+xml"/>` + "\n")
+	opf.WriteString(`<item id="imprint" href="text/imprint.xhtml" media-type="application/xhtml+xml"/>` + "\n")
 	for index := range spine {
 		fmt.Fprintf(&opf, `<item id="book-%d" href="%s" media-type="application/xhtml+xml"/>`+"\n",
 			index+1, xmlText(strings.TrimPrefix(spinePath(index), "OEBPS/")))
 	}
+	opf.WriteString(`<item id="colophon" href="text/colophon.xhtml" media-type="application/xhtml+xml"/>` + "\n")
 	opf.WriteString("</manifest>\n<spine>\n")
+	opf.WriteString(`<itemref idref="titlepage"/>` + "\n")
+	opf.WriteString(`<itemref idref="imprint"/>` + "\n")
 	for index := range spine {
 		fmt.Fprintf(&opf, `<itemref idref="book-%d"/>`+"\n", index+1)
 	}
+	opf.WriteString(`<itemref idref="colophon"/>` + "\n")
 	opf.WriteString("</spine>\n</package>\n")
 	return []byte(opf.String())
+}
+
+// rightsStatement is the package's dc:rights sentence: the licence's name and
+// the URL of its deed.
+func rightsStatement(credit classical.TextCredit) string {
+	return "This ebook is licensed under " + credit.Licence + " (" + credit.LicenceURL + ")."
 }
 
 // xmlText escapes text for XHTML and OPF content.

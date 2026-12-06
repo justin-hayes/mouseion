@@ -41,10 +41,23 @@ type Input struct {
 	WorkTitle string
 	// WorkAuthor is the Work's Latinised author.
 	WorkAuthor string
+	// OriginalTitle is the Work's Greek or Latin title, which the title page
+	// sets in its own language. It is empty when the original title equals the
+	// English one.
+	OriginalTitle string
+	// EditionLabel names the edition the text comes from, such as
+	// "Marchant 1904".
+	EditionLabel string
+	// SourceFileName pins the file the cut came from. It also names the
+	// Perseus CTS edition the package's dc:source entry points at.
+	SourceFileName string
 	// SourceFileSHA256 pins the source file the cut came from.
 	SourceFileSHA256 string
 	// InterpretationVersion is the cut's interpretation recipe.
 	InterpretationVersion string
+	// Credit is the structured imprint credit of the layer that supplied the
+	// text.
+	Credit classical.TextCredit
 	// ConstituentBooks is how many books the Work's citation scheme names; one
 	// or zero makes a single spine file.
 	ConstituentBooks int
@@ -73,6 +86,12 @@ func validate(in Input) error {
 		return errors.New("classicalepub: Work title is required")
 	case strings.TrimSpace(in.WorkAuthor) == "":
 		return errors.New("classicalepub: Work author is required")
+	case strings.TrimSpace(in.EditionLabel) == "":
+		return errors.New("classicalepub: Edition label is required")
+	case strings.TrimSpace(in.SourceFileName) == "":
+		return errors.New("classicalepub: source file name is required")
+	case !in.Credit.Complete():
+		return errors.New("classicalepub: the source layer credit is required")
 	case strings.TrimSpace(in.SourceFileSHA256) == "":
 		return errors.New("classicalepub: source SHA-256 is required")
 	case strings.TrimSpace(in.InterpretationVersion) == "":
@@ -81,6 +100,9 @@ func validate(in Input) error {
 		return errors.New("classicalepub: the cut has no sentences")
 	case len(in.Unit.TokenCitations) != len(in.Unit.Result.Sentences):
 		return fmt.Errorf("classicalepub: the cut has %d sentences and %d citation lists", len(in.Unit.Result.Sentences), len(in.Unit.TokenCitations))
+	}
+	if _, ok := perseusCTSURN(in.SourceFileName); !ok {
+		return fmt.Errorf("classicalepub: source file %q names no Perseus CTS edition", in.SourceFileName)
 	}
 	for index, sentence := range in.Unit.Result.Sentences {
 		if len(sentence.Tokens) == 0 {

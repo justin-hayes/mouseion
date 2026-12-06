@@ -39,6 +39,22 @@ type generationSeed struct {
 	unit            ancientgreek.PreparedUnit
 }
 
+// generationConfig supplies the source layer the seed pins, so the generator
+// can render its imprint credit.
+func generationConfig() ClassicalPreparationConfig {
+	return ClassicalPreparationConfig{Layers: classical.Layers{Layers: []classical.Layer{{
+		Key: "oga-src-v0.2.0-text", Release: "v0.2.0", BaseURL: "https://example.test/data/",
+		Record:       "10.5281/zenodo.15199546",
+		LicenceClass: classical.LicenceClassSourceContent, Restriction: classical.RestrictionShareAlike,
+		DeployerRegisterRow: "Fixture OGA text layer.",
+		Credit: &classical.Credit{
+			ReleaseName: "Opera Graeca Adnotata", Abbreviation: "OGA",
+			RepositoryURL: "https://github.com/mgbilby/oga_src",
+			Licence:       "CC BY-SA 4.0", LicenceURL: "https://creativecommons.org/licenses/by-sa/4.0/",
+		},
+	}}}}
+}
+
 // seedGenerationBook registers a classical Book in Reading and stores the
 // source the generation job cuts.
 func seedGenerationBook(t *testing.T, ctx context.Context, store *persistence.PostgresStore, pool *pgxpool.Pool) generationSeed {
@@ -49,7 +65,7 @@ func seedGenerationBook(t *testing.T, ctx context.Context, store *persistence.Po
 	seed := generationSeed{data: data, definition: domain.ReadingUnitDefinition{
 		Key: "xen-anab-generation", Language: classical.Language, WorkTitle: "Anabasis", WorkAuthor: "Xenophon",
 		EditionLabel: "Marchant 1904", CitationStart: "1.1.1", CitationEnd: "2.1.1",
-		SourceFileName: "xen-anab.conllu", SourceFileSize: int64(len(data)),
+		SourceFileName: "tlg0032.tlg006.perseus-grc2_oga020_src.conllu", SourceFileSize: int64(len(data)),
 		SourceFileSHA256: hex.EncodeToString(sum[:]), InterpretationVersion: "oga/1",
 	}}
 	owner, err := store.CreateUser(ctx, "generation-owner")
@@ -58,8 +74,10 @@ func seedGenerationBook(t *testing.T, ctx context.Context, store *persistence.Po
 	require.NoError(t, err)
 	seed.ownerID, seed.bookID = owner.ID, registration.BookID
 	// Startup reconciliation normally supplies these reviewed catalog facts.
-	// The fixture spans two constituent books, so the generator must split it.
-	_, err = pool.Exec(ctx, `UPDATE reading_units SET constituent_books = 2, source_format = 'oga-conllu'
+	// The fixture spans two constituent books, so the generator must split it,
+	// and the text layer supplies the imprint credit the generator renders.
+	_, err = pool.Exec(ctx, `UPDATE reading_units SET constituent_books = 2, source_format = 'oga-conllu',
+		source_layer = 'oga-src-v0.2.0-text'
 		WHERE definition_key = $1`, seed.definition.Key)
 	require.NoError(t, err)
 	require.NoError(t, store.PutClassicalSource(ctx, domain.ClassicalSource{
@@ -101,8 +119,9 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 
 	files := libraryfile.NewDir(t.TempDir())
 	workers := river.NewWorkers()
-	preparation := AddClassicalPreparationWorker(workers, store, ClassicalPreparationConfig{})
-	AddClassicalGenerationWorker(workers, store, ClassicalPreparationConfig{}, files)
+	config := generationConfig()
+	preparation := AddClassicalPreparationWorker(workers, store, config)
+	AddClassicalGenerationWorker(workers, store, config, files)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
