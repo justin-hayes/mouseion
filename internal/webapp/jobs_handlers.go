@@ -59,6 +59,8 @@ func bookPreparationKindLabel(kind domain.BookPreparationKind) string {
 		return "EPUB acquisition"
 	case domain.BookPreparationKindAnalysis:
 		return "Analysis"
+	case domain.BookPreparationKindClassicalGeneration:
+		return "Device file"
 	default:
 		return "Book preparation"
 	}
@@ -117,6 +119,9 @@ func analysisFailureReason(code domain.BookPreparationCode) string {
 func bookPreparationFailureReason(job domain.BookPreparationJob) string {
 	if job.Lifecycle != domain.JobLifecycleFailed {
 		return ""
+	}
+	if job.Kind == domain.BookPreparationKindClassicalGeneration {
+		return classicalGenerationFailureReason(job.Code)
 	}
 	signals := domain.AnalysisSignals{}
 	switch job.Kind {

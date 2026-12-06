@@ -282,6 +282,42 @@ func TestBookAnalysisCardSaysTheStateAndKeepsCodesBehindTechnicalDetails(t *test
 	assert.Contains(t, render(domain.MyBook{Book: analysed.Book}), "No analysis evidence for this Book yet.")
 }
 
+func TestBookAnalysisCardShowsADeviceFileFailureNoticeOnlyWhileItFailed(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	book := domain.MyBook{
+		Book:        domain.Book{ID: "book-1", Title: "Anabasis", LanguageState: domain.LanguageChosen, LanguageTag: "grc"},
+		ReadingUnit: &domain.BookReadingUnit{WorkTitle: "Anabasis"},
+	}
+	render := func(book domain.MyBook) string {
+		var output bytes.Buffer
+		require.NoError(t, BookDetailActions(book, "csrf", false, now).Render(context.Background(), &output))
+		return output.String()
+	}
+
+	assert.NotContains(t, render(book), "device file", "nothing failed, so no notice")
+
+	failed := book
+	failed.ClassicalGeneration = &domain.ClassicalGenerationFailure{Code: domain.BookPreparationCodeClassicalGenerationMismatch}
+	html := render(failed)
+	requireMarkup(t, html,
+		`data-classical-generation-failed`,
+		`<strong>Couldn&#39;t make the device file.</strong>`,
+		`The text no longer matches the published analysis, so no device file was made.`,
+		`action="/reading/books/book-1/retry-device-file"`,
+		`<input type="hidden" name="return_to" value="/books/book-1">`,
+		`aria-label="Retry making the device file for Anabasis">Retry</button>`,
+	)
+
+	withdrawn := book
+	withdrawn.ClassicalGeneration = &domain.ClassicalGenerationFailure{Code: domain.BookPreparationCodeDefinitionWithdrawn}
+	assert.Contains(t, render(withdrawn), "definition was withdrawn")
+
+	unrecorded := book
+	unrecorded.ClassicalGeneration = &domain.ClassicalGenerationFailure{}
+	assert.Contains(t, render(unrecorded), "The device file could not be made.", "an unrecorded code still explains the failure")
+}
+
 func TestBookAnalysisTechnicalDetailsShowTheActiveJobInUTC(t *testing.T) {
 	t.Parallel()
 	since := time.Date(2026, 12, 3, 8, 0, 0, 0, time.UTC)
