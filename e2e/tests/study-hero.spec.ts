@@ -1,8 +1,8 @@
-import { expect, Locator, signIn, test } from '../support/test';
+import { expect, isCompactProject, Locator, signIn, test } from '../support/test';
 import { renderedTextContrast } from '../support/contrast';
 
 const contrast = (element: Locator) => element.evaluate(renderedTextContrast);
-const isCompact = () => test.info().project.name.startsWith('compact');
+const isCompact = isCompactProject;
 
 test.describe('Study overview focus card', () => {
   test('shows the next language with its New-word action at compact width only', async ({ page }) => {

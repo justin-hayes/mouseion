@@ -82,26 +82,26 @@ func TestStudyOverviewHeroIsTheRunsFirstLanguageWithWorkLeft(t *testing.T) {
 
 	language, card, ok := s.overviewHero()
 	require.True(t, ok)
-	assert.Equal(t, "de", language, "German comes first by name")
-	assert.Contains(t, card, `<span class="study-hero__count">1</span>`)
-	assert.Contains(t, card, "review due")
-	assert.Contains(t, card, "Review 1 word")
+	require.Equal(t, "de", language, "German comes first by name")
+	require.Contains(t, card, `<span class="study-hero__count">1</span>`)
+	require.Contains(t, card, "review due")
+	require.Contains(t, card, "Review 1")
 
 	// The learner's priority order decides, as the run's does.
 	require.NoError(t, s.store.SetStudyLanguagePriorities(s.ctx, s.owner.ID, map[string]int{"it": 1, "de": 2}, s.clock.Now()))
 	language, _, ok = s.overviewHero()
 	require.True(t, ok)
-	assert.Equal(t, "it", language)
+	require.Equal(t, "it", language)
 
 	// A Paused language is never chosen, though its reviews still fall due.
 	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "it", domain.StudyStatusPaused, s.clock.Now()))
 	language, _, ok = s.overviewHero()
 	require.True(t, ok)
-	assert.Equal(t, "de", language)
+	require.Equal(t, "de", language)
 
 	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusPaused, s.clock.Now()))
 	_, _, ok = s.overviewHero()
-	assert.False(t, ok, "no Active language with work left means no card")
+	require.False(t, ok, "no Active language with work left means no card")
 }
 
 func TestStudyOverviewHeroNamesTheLanguagesCurrentReading(t *testing.T) {
@@ -113,14 +113,14 @@ func TestStudyOverviewHeroNamesTheLanguagesCurrentReading(t *testing.T) {
 
 	language, card, ok := s.overviewHero()
 	require.True(t, ok)
-	assert.Equal(t, "de", language)
-	assert.NotContains(t, card, "Reading:", "the learner has no Current reading yet")
+	require.Equal(t, "de", language)
+	require.NotContains(t, card, "Reading:", "the learner has no Current reading yet")
 
 	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, book.ID)
 
 	_, card, ok = s.overviewHero()
 	require.True(t, ok)
-	assert.Contains(t, card, `Reading: <span class="study-hero__book">Study reading</span>`)
+	require.Contains(t, card, `Reading: <span class="study-hero__book">Study reading</span>`)
 }
 
 func TestStudyOverviewPutsPausedLanguagesInACollapsedGroupBeforeUnserved(t *testing.T) {

@@ -992,7 +992,7 @@ a.study-action--primary:hover {
 .study-hero__done {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   color: var(--on-focus-mature);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -1019,7 +1019,7 @@ a.study-action--primary:hover {
 
 .study-hero .study-hero__action {
   min-height: 50px;
-  border: 1px solid var(--on-focus-accent);
+  border: 1px solid var(--on-focus-muted);
   background: transparent;
   color: var(--on-focus);
   font-weight: 600;
@@ -1051,7 +1051,7 @@ a.study-action--primary:hover {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-xl);
     padding: var(--space-6);
     background: var(--focus);
     color: var(--on-focus);

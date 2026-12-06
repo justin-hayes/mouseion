@@ -117,6 +117,9 @@ export const test = base.extend<{}, { fixtureServer: WorkerFixtureServer }>({
 
 export { expect };
 
+// isCompactProject reports whether the running project uses a compact viewport.
+export const isCompactProject = () => test.info().project.name.startsWith('compact');
+
 // signIn signs the fixture learner in and waits for the Reading page.
 export async function signIn(page: Page) {
   await page.goto('/login');

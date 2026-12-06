@@ -1,8 +1,8 @@
-import { expect, Locator, signIn, test } from '../support/test';
+import { expect, isCompactProject, Locator, signIn, test } from '../support/test';
 import { renderedTextContrast } from '../support/contrast';
 
 const contrast = (element: Locator) => element.evaluate(renderedTextContrast);
-const isCompact = () => test.info().project.name.startsWith('compact');
+const isCompact = isCompactProject;
 
 // The fixture server for this file seeds two German reviews due today.
 test.describe('Study overview focus card with reviews due', () => {
@@ -27,7 +27,7 @@ test.describe('Study overview focus card with reviews due', () => {
     await expect(hero).toContainText('reviews due');
     await expect(hero).not.toContainText('Reviews done');
 
-    const review = hero.getByRole('link', { name: 'Review 2 words' });
+    const review = hero.getByRole('link', { name: 'Review 2' });
     await expect(review).toHaveAttribute('href', '/de/study?run=1');
     await expect(page.locator('#study-run-start')).toBeHidden();
 

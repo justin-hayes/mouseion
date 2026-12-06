@@ -168,7 +168,10 @@ func studyOverviewHeroCount(hero *studyOverviewHeroView) string {
 	return strconv.Itoa(hero.BatchesLeft)
 }
 
-// studyOverviewHeroFigure names the hero's count.
+// studyOverviewHeroFigure names the hero's count. It is empty when the
+// language's only work is a batch taken earlier and not yet introduced: no
+// reviews are due and no batch is left to offer, so the card continues that
+// batch instead of naming a figure.
 func studyOverviewHeroFigure(hero *studyOverviewHeroView) string {
 	if hero.Due > 0 {
 		if hero.Due == 1 {
@@ -176,22 +179,29 @@ func studyOverviewHeroFigure(hero *studyOverviewHeroView) string {
 		}
 		return "reviews due"
 	}
-	if hero.BatchesLeft == 1 {
+	switch hero.BatchesLeft {
+	case 0:
+		return ""
+	case 1:
 		return "new-word batch left"
+	default:
+		return "new-word batches left"
 	}
-	return "new-word batches left"
 }
 
 // studyOverviewHeroAction is the hero's action: the due count, or "Learn new
-// words" with no number because a batch is built only on Today.
+// words" with no number because a batch is built only on Today. A batch taken
+// earlier and not yet introduced has no figure, so the action continues it.
 func studyOverviewHeroAction(hero *studyOverviewHeroView) string {
 	if hero.Due > 0 {
-		if hero.Due == 1 {
-			return "Review 1 word"
-		}
-		return "Review " + strconv.Itoa(hero.Due) + " words"
+		// A due count is a number of reviews, never "words": a due review can
+		// be an Idiom (CONTEXT.md, Study item).
+		return "Review " + strconv.Itoa(hero.Due)
 	}
-	return "Learn new words"
+	if hero.BatchesLeft > 0 {
+		return "Learn new words"
+	}
+	return "Continue"
 }
 
 // studyOverviewDiscarded fills in how many items the learner discarded in the

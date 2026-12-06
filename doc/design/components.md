@@ -1367,14 +1367,18 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
 - **Compact focus card.** Below 48rem the page opens with the one focus card
   (the dark hero from `StudyMobile.dc.html`) above the language cards: the
   first language in Study priority order with work left, named as a small
-  uppercase label on `--focus`. It shows the reviews due with **Review N
-  words**, or "Reviews done" with a check in `--on-focus-mature`, the New-word
-  batches left and **Learn new words** with no number. The action opens that
+  uppercase label on `--focus`. It shows the reviews due with **Review N**
+  (never "words", so an Idiom is not miscalled), or "Reviews done" with a check
+  in `--on-focus-mature`, the New-word batches left and **Learn new words**
+  with no number. A batch taken earlier and not yet introduced has no figure:
+  the card shows "Reviews done" and **Continue**. The action opens that
   language's Today inside a Study run, so the run continues, and "Reading:
   <book>" follows when the learner's Current reading is in that language. Start
-  all is hidden at compact widths while the card shows. Only the `--on-focus*`
-  tokens colour the card's text. **Not built:** the "N more new words are
-  ready" line from the artboard.
+  all is hidden at compact widths while the card shows. Its action border and
+  focus ring use `--on-focus-muted` and `--on-focus`: the focus-card palette is
+  limited to the `--on-focus*` tokens, and `--ink-blue` is only 2.1:1 on the
+  light `--focus` surface, so the usual ring would not be visible. **Not
+  built:** the "N more new words are ready" line from the artboard.
 
 ### Devices & sync (Lesepult)
 

@@ -86,10 +86,12 @@ templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
 				</span>
 			}
 		</div>
-		<p class="study-hero__figure">
-			<span class="study-hero__count">{ studyOverviewHeroCount(hero) }</span>
-			<span class="study-hero__figure-label">{ studyOverviewHeroFigure(hero) }</span>
-		</p>
+		if figure := studyOverviewHeroFigure(hero); figure != "" {
+			<p class="study-hero__figure">
+				<span class="study-hero__count">{ studyOverviewHeroCount(hero) }</span>
+				<span class="study-hero__figure-label">{ figure }</span>
+			</p>
+		}
 		<a class="button study-hero__action" href={ templ.SafeURL(studyRun{On: true}.todayPath(hero.Language)) }>{ studyOverviewHeroAction(hero) }</a>
 		if hero.Reading != "" {
 			<p class="study-hero__reading">Reading: <span class="study-hero__book">{ hero.Reading }</span></p>
