@@ -213,8 +213,8 @@ build tag is not analysed.
   `testutil.MeasureDatabaseWork` resets `pg_stat_statements` for the test's own
   database, runs the call, and returns the work its statements did: shared
   blocks hit plus shared blocks read plus temporary blocks read and written,
-  per statement and in total. Block counts don't depend on CPU speed or
-  concurrent load, so prefer a work budget when a wall-clock budget would flake;
+  per statement and in total. Block counts don't depend on CPU speed, and
+  barely on concurrent load, so prefer a work budget when a wall-clock budget would flake;
   keep a wall-clock twin where elapsed latency itself is the claim. A work
   counterpart carries only the `integration` tag and runs in parallel in the
   ordinary integration suite, so pull-request CI gates on it while the
@@ -226,7 +226,18 @@ build tag is not analysed.
   autovacuum has reached a table yet, and it forgets the statements of dropped
   test databases, so the live ones stay under `pg_stat_statements.max`. A
   measurement during which `pg_stat_statements` evicted entries fails instead
-  of under-counting. The reusable Testcontainers server preloads
+  of under-counting. One measurement of a small call can still spike on a
+  loaded test server (a single-row INSERT once counted 158 blocks, #3435), so
+  `testutil.MeasureDatabaseWorkWithin` measures a call up to three times and
+  keeps the first measurement within budget, or the lightest when none is; a
+  regression stays over budget every time and fails with the lightest
+  measurement's report. Use it only when every attempt does comparable work: a
+  read, or a write whose `prepare` step, run outside the measurement, sets up a
+  fresh equivalent request (such as answering the next card). A call whose
+  first run does work a repeat would skip, such as a page that enqueues its
+  jobs once or a post that changes what the next one does, keeps the
+  single-run `testutil.MeasureDatabaseWork`, and so does a measurement a test
+  compares rather than holds to a budget. The reusable Testcontainers server preloads
   `pg_stat_statements` and sets `pg_stat_statements.track=all`, and the
   template database creates the extension once, outside the application's
   migrations. An external `MOUSEION_TEST_DATABASE_URL` server needs the same

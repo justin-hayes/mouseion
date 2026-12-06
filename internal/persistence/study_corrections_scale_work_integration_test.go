@@ -5,7 +5,6 @@ package persistence
 import (
 	"context"
 	"fmt"
-	"math"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -33,10 +32,6 @@ const studyCorrectionRelocationWorkBudget int64 = 9800
 // the first page of occurrences, so listing every occurrence of "der" (#2705)
 // would run this hundreds of times over.
 const studyCorrectionSearchWorkBudget int64 = 570000
-
-// unbudgeted is the budget of a lookup the test compares rather than holds to
-// a budget: every measurement is within it, so it is measured once.
-const unbudgeted int64 = math.MaxInt64
 
 // TestStudyCorrectionWorkHoweverCommonTheWordIs seeds the 552,000 token
 // library of the concordance scale test, where "der" occurs 55,200 times, and
@@ -68,29 +63,41 @@ func TestStudyCorrectionWorkHoweverCommonTheWordIs(t *testing.T) {
 			UnitID: fmt.Sprintf("epub-unit-v1:%d:scale-%d-%d", unitIndex, bookIndex, unitIndex), StartOffset: start, EndOffset: start + 5,
 		}
 	}
-	// measured finds the occurrences and measures the work, repeating a lookup
-	// over budget (testutil.MeasureDatabaseWorkWithin); unbudgeted measures once.
-	measured := func(t *testing.T, identity domain.StudyItem, source domain.StudyOccurrenceRef, budget int64) ([]domain.StudyOccurrenceRef, testutil.DatabaseWork) {
+	// find is the measured lookup; it leaves the occurrences in found.
+	find := func(t *testing.T, identity domain.StudyItem, source domain.StudyOccurrenceRef, found *[]domain.StudyOccurrenceRef) func() {
+		t.Helper()
+		return func() {
+			var findErr error
+			*found, findErr = store.FindStudyOccurrences(ctx, owner.ID, identity, source)
+			require.NoError(t, findErr)
+		}
+	}
+	// measured measures one lookup, for a comparison between words.
+	measured := func(t *testing.T, identity domain.StudyItem, source domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, testutil.DatabaseWork) {
 		t.Helper()
 		var found []domain.StudyOccurrenceRef
-		work := testutil.MeasureDatabaseWorkWithin(t, ctx, store.Pool(), budget, nil, func() {
-			var findErr error
-			found, findErr = store.FindStudyOccurrences(ctx, owner.ID, identity, source)
-			require.NoError(t, findErr)
-		})
+		work := testutil.MeasureDatabaseWork(t, ctx, store.Pool(), find(t, identity, source, &found))
+		return found, work
+	}
+	// measuredWithin repeats a lookup over budget, so a one-off spike on a
+	// loaded server does not fail it (testutil.MeasureDatabaseWorkWithin).
+	measuredWithin := func(t *testing.T, identity domain.StudyItem, source domain.StudyOccurrenceRef, budget int64) ([]domain.StudyOccurrenceRef, testutil.DatabaseWork) {
+		t.Helper()
+		var found []domain.StudyOccurrenceRef
+		work := testutil.MeasureDatabaseWorkWithin(t, ctx, store.Pool(), budget, nil, find(t, identity, source, &found))
 		return found, work
 	}
 	// Warm the connection and the statement cache with another word.
-	_, _ = measured(t, aufstehen, occurrenceAt(3, 4), unbudgeted)
+	_, _ = measured(t, aufstehen, occurrenceAt(3, 4))
 
 	t.Run("a frequent word whose introducing occurrence still resolves costs what a rare word's does", func(t *testing.T) {
 		source := occurrenceAt(1000, 0)
-		found, frequent := measured(t, der, source, unbudgeted)
+		found, frequent := measured(t, der, source)
 		t.Run("the frequent word resolves at its introducing occurrence", func(t *testing.T) {
 			require.Equal(t, []domain.StudyOccurrenceRef{source}, found)
 		})
 		source = occurrenceAt(53, 4)
-		found, rare := measured(t, aufstehen, source, unbudgeted)
+		found, rare := measured(t, aufstehen, source)
 		t.Run("the rare word resolves at its introducing occurrence", func(t *testing.T) {
 			require.Equal(t, []domain.StudyOccurrenceRef{source}, found)
 		})
@@ -105,7 +112,7 @@ func TestStudyCorrectionWorkHoweverCommonTheWordIs(t *testing.T) {
 		old := current
 		old.AnalysisRunID, old.CorpusID = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
 		old.SentenceOrdinal, old.TokenOrdinal = 7, 3
-		found, work := measured(t, der, old, studyCorrectionRelocationWorkBudget)
+		found, work := measuredWithin(t, der, old, studyCorrectionRelocationWorkBudget)
 		t.Run("the token is found at its locator in the current run", func(t *testing.T) {
 			require.Equal(t, []domain.StudyOccurrenceRef{current}, found)
 		})
@@ -116,7 +123,7 @@ func TestStudyCorrectionWorkHoweverCommonTheWordIs(t *testing.T) {
 	t.Run("a source with no locator that left the current analysis finds another occurrence", func(t *testing.T) {
 		old := occurrenceAt(2000, 0)
 		old.AnalysisRunID, old.CorpusID, old.UnitID, old.StartOffset, old.EndOffset = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "", 0, 0
-		found, work := measured(t, der, old, studyCorrectionSearchWorkBudget)
+		found, work := measuredWithin(t, der, old, studyCorrectionSearchWorkBudget)
 		require.Len(t, found, 1)
 		foundCorpus, foundRun := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, found[0].BookID)
 		t.Run("the occurrence is in its Book's current analysis", func(t *testing.T) {
@@ -131,7 +138,7 @@ func TestStudyCorrectionWorkHoweverCommonTheWordIs(t *testing.T) {
 	t.Run("an excluded source finds another valid occurrence without listing them all", func(t *testing.T) {
 		source := occurrenceAt(1000, 0)
 		insertOccurrenceDecision(t, ctx, store, owner.ID, source.BookID, corpus, run, source.UnitID, source.StartOffset, source.EndOffset, "", true)
-		found, work := measured(t, der, source, studyCorrectionSearchWorkBudget)
+		found, work := measuredWithin(t, der, source, studyCorrectionSearchWorkBudget)
 		require.Len(t, found, 1)
 		t.Run("the occurrence is not the excluded source", func(t *testing.T) {
 			require.NotEqual(t, source, found[0])
