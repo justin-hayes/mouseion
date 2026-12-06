@@ -1,6 +1,7 @@
 # ADR 0157: Mature reviews rotate contexts; Fluency retires
 
-Status: **Accepted; D1 implemented, D2 pending; §5 amended by ADR 0159** · Date: 2026-12-04 ·
+Status: **Accepted; D1 implemented, D2 pending; §5 amended by ADR 0159; §8 and §15
+amended 2026-12-06** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Decided in [#3149](https://github.com/justin-hayes/mouseion/issues/3149),
@@ -326,3 +327,35 @@ step, so a form may still come from Upcoming text but its sentence must come
 from elsewhere. A word whose only passing sentences are outside Read text simply
 has no ready context and uses its introducing sentence until one appears; it is
 not marked exhausted for that reason.
+
+## Amendment (2026-12-06): D2 proceeds without the gate
+
+§15 is amended: D2 retires Fluency without waiting for the readiness gate. The
+gate was agreed before the evidence, and this amendment withdraws it
+deliberately rather than letting it lapse ([#3297](https://github.com/justin-hayes/mouseion/issues/3297)
+records the figures on that date).
+
+The gate guarded one risk: that Review contexts are rarely ready, so Mature
+reviews fall back to the introducing sentence and lose variety. Keeping Fluency
+does not remedy that risk for a learner who does not use Fluency, and the
+learner who agreed the gate does not. A low readiness share is fixed in Review
+context preparation either way. The evidence would also arrive late and say
+little: D1 shipped on 2026-12-05, so the first qualifying window closes in
+January, and most early Mature reviews are words answered Already known, all
+due within a few days of each other. Waiting keeps Fluency's provider calls and
+the Fluency rules in Discard, Study reports and Study material refresh.
+
+The Study evidence page keeps its readiness line and Again-rate table, now as
+measures of Review context preparation, with no decision attached.
+
+§8 is amended so that dropping the Fluency tables loses no context that could
+still be seeded. Before D2 removes seeding, every agreeing Fluency context that
+§8 would accept, with its sentence in Read text (ADR 0159), is copied as a
+Review context in one pass, not one ahead (§7)
+([#3438](https://github.com/justin-hayes/mouseion/issues/3438), released ahead
+of D2). Seeding stays a runtime pass,
+not a data migration. Each copy keeps the ranking step §4 gives it, and a
+word's copies are used in rank order. Copies a later meaning change
+invalidates are removed under §10 as any unused context would be. A Fluency
+context whose sentence is outside Read text when the pass last runs is lost
+with the tables, as an accepted loss.
