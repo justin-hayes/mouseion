@@ -72,6 +72,19 @@ func (d Dir) Has(sha256 string) bool {
 	return statErr == nil
 }
 
+// Read returns the bytes of the kept file with the given SHA-256.
+func (d Dir) Read(sha256 string) ([]byte, error) {
+	path, err := d.Path(sha256)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path) //nolint:gosec // the path is built from a validated hex SHA-256 under the Library file directory
+	if err != nil {
+		return nil, fmt.Errorf("libraryfile: read file: %w", err)
+	}
+	return data, nil
+}
+
 // pushes orders a push against the deletion of a file. A push keeps a file and
 // then records the row that references it; a deletion checks for references and
 // then removes the file. Without this ordering a deletion could remove a file a

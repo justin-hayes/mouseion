@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/epub"
+	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/riverqueue/river"
@@ -51,7 +53,8 @@ func (PositionAnchorArgs) InsertOpts() river.InsertOpts {
 // repeats only what was not stored.
 type PositionAnchorWorker struct {
 	river.WorkerDefaults[PositionAnchorArgs]
-	Pool *pgxpool.Pool
+	Pool  *pgxpool.Pool
+	Files libraryfile.Dir
 }
 
 func (w *PositionAnchorWorker) Work(ctx context.Context, job *river.Job[PositionAnchorArgs]) error {
@@ -61,7 +64,30 @@ func (w *PositionAnchorWorker) Work(ctx context.Context, job *river.Job[Position
 		// never runs before the position it must read (spec #3261).
 		enqueue = study.EnqueueCoalescedPlanningTx
 	}
-	return persistence.ResolveBookPositionAnchorsWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, time.Now(), epub.PlacePosition, enqueue)
+	return persistence.ResolveBookPositionAnchorsWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, time.Now(), w.locators(), enqueue)
+}
+
+// locators are how the job reads a report's file: the EPUB locator, the
+// classical locator over a generated file's bytes, and the Library file volume
+// those bytes come from. A worker with no volume leaves a classical Book's
+// reports at unit precision.
+func (w *PositionAnchorWorker) locators() persistence.PositionAnchoringLocators {
+	return persistence.PositionAnchoringLocators{
+		Place:           epub.PlacePosition,
+		PlaceClassical:  epub.PlaceClassicalPosition,
+		ReadLibraryFile: w.Files.Read,
+	}
+}
+
+// AddPositionAnchorWorker registers the Position anchoring worker with the
+// Library file volume a generated classical file's bytes are read from, and
+// returns it.
+func AddPositionAnchorWorker(workers *river.Workers, pool *pgxpool.Pool, files libraryfile.Dir) *PositionAnchorWorker {
+	worker := &PositionAnchorWorker{Pool: pool, Files: files}
+	if err := river.AddWorkerSafely(workers, worker); err != nil {
+		log.Printf("mouseion: register position anchor worker: %v", err)
+	}
+	return worker
 }
 
 // positionAnchorInserter is the insert-only River client that queues the
