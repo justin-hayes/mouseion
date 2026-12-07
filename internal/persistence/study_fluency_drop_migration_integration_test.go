@@ -45,24 +45,24 @@ func TestStudyFluencyDropMigration(t *testing.T) {
 		INSERT INTO study_review_log(owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after)
 		VALUES($1, $2, $3, 'got-it', now(), current_date, '{}'::jsonb, '{}'::jsonb)`, owner.ID, progressID, materialID)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `
-		INSERT INTO study_review_context(owner_id, progress_id, agreement, reason, book_id, analysis_run_id, corpus_id,
-			sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation, ranking_step)
-		VALUES($1, $2, 'agrees', 'same-meaning', $3, gen_random_uuid(), gen_random_uuid(), 0, 0, 'Das Haus.', 'Haus', 'house', 'The house.', 1)`,
-		owner.ID, progressID, book.ID)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `
-		INSERT INTO study_discard(owner_id, language, canonical_lemma, upos, discarded_at)
-		VALUES($1, 'de', 'weg', 'NOUN', now())`, owner.ID)
-	require.NoError(t, err)
-
-	// One row in each Fluency table, at the shape migrations 72–83 leave.
+	// One row in each Fluency table, at the shape migrations 72–83 leave, and
+	// a Review context seeded from the context, as #3438's pass wrote it.
 	var fluencyContextID string
 	require.NoError(t, pool.QueryRow(ctx, `
 		INSERT INTO study_fluency_context(owner_id, progress_id, agreement, reason, book_id, analysis_run_id, corpus_id,
 			sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation)
 		VALUES($1, $2, 'agrees', 'same-meaning', $3, gen_random_uuid(), gen_random_uuid(), 0, 0, 'Das Haus.', 'Haus', 'house', 'The house.')
 		RETURNING id`, owner.ID, progressID, book.ID).Scan(&fluencyContextID))
+	_, err = pool.Exec(ctx, `
+		INSERT INTO study_review_context(owner_id, progress_id, agreement, reason, book_id, analysis_run_id, corpus_id,
+			sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation, ranking_step, seeded_from_fluency_context_id)
+		VALUES($1, $2, 'agrees', 'same-meaning', $3, gen_random_uuid(), gen_random_uuid(), 0, 0, 'Das Haus.', 'Haus', 'house', 'The house.', 1, $4)`,
+		owner.ID, progressID, book.ID, fluencyContextID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `
+		INSERT INTO study_discard(owner_id, language, canonical_lemma, upos, discarded_at)
+		VALUES($1, 'de', 'weg', 'NOUN', now())`, owner.ID)
+	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 		INSERT INTO study_fluency_response(owner_id, context_id, response, responded_at)
 		VALUES($1, $2, 'recognised', now())`, owner.ID, fluencyContextID)

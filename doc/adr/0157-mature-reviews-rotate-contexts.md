@@ -362,5 +362,6 @@ with the tables, as an accepted loss.
 
 D2 implemented (2026-12-07, [#3305](https://github.com/justin-hayes/mouseion/issues/3305)):
 the §8 seed pass has run (#3438), migration 139 drops the three Fluency tables
-and the Review-context seed reference, and Review contexts replace Fluency in
-Today. The decision above is unchanged.
+and the Review-context seed reference, and Mature reviews now use Review
+contexts, so Today no longer has an ungraded Fluency round. The decision above
+is unchanged.

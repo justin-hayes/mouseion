@@ -1366,14 +1366,15 @@ every time it is read and is stored nowhere. It is not a Study report: that is
 a learner's Wrong-word or Unsuitable-context report (ADR 0135).
 _Avoid_: Study report, learning analytics, dictionary-use report.
 
-**Fluency**: (retired)
+**Fluency** (retired):
 The ungraded, open-ended part of Study that once followed Today's reviews and
 new words, cycling mature words through Fluency contexts. It changed no Study
 progress. ADR 0157's D2 retired it, and #3295 dropped its tables; nothing
-replaces it.
+replaces it, because Review contexts are graded Mature reviews, not an ungraded
+practice.
 _Avoid_: Explore, free review, cram, extra reviews, Fluency Development.
 
-**Fluency context**: (retired)
+**Fluency context** (retired):
 A further study context of a mature word, beyond its Study material, in which
 the word carried its learned meaning, preferably in a different form. It was
 retired with Fluency in ADR 0157's D2, and #3295 dropped its table.

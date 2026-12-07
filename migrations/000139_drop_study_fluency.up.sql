@@ -11,9 +11,10 @@
 -- application versions may run against the schema at the same time.
 --
 -- The seed reference on study_review_context is dropped with the tables it
--- points at. Its column has been always NULL since #3299 stopped seeding, and
--- the column, its index and its foreign key go with this migration; the down
--- script does not restore them.
+-- points at: its column, index and foreign key go with this migration. Rows
+-- the #3438 seed pass copied still name the Fluency context they came from;
+-- dropping the column discards that link but keeps the Review context. The
+-- down script does not restore the column.
 --
 -- Owner: the release operator, through the normal startup migration pass.
 -- Impact: drops three tables, one function and one trigger, and removes one

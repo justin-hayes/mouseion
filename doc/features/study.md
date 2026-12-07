@@ -19,7 +19,7 @@ The terms **Study**, **Study day**, **Today**, **New-word batch**, **In study**,
 **New-word reason** and **Study evidence**. Reading-driven ordering and the
 evidence page are decided by
 [ADR 0156](../adr/0156-reading-driven-new-words.md); Mature reviews rotating
-contexts and the D2 gate are decided by
+contexts and the retirement of Fluency are decided by
 [ADR 0157](../adr/0157-mature-reviews-rotate-contexts.md).
 
 ## Motivation and goal
@@ -535,8 +535,9 @@ on one of its reviews in Today.
 Fluency was the ungraded, open-ended practice that followed Today's reviews and
 new words, cycling mature words through Fluency contexts. It never changed
 Study progress. [ADR 0157](../adr/0157-mature-reviews-rotate-contexts.md)
-retired it in D2: a Mature review now shows a Review context instead, and #3295
-dropped the Fluency tables. Nothing replaces it.
+retired it in D2, and #3295 dropped the Fluency tables. Nothing replaces it: a
+Mature review now shows a Review context, which is a graded review, not an
+ungraded practice.
 
 ### Reading is the practice
 
@@ -544,12 +545,8 @@ Study has two aims in Today: acquiring new words (New-word batches) and
 retaining them (reviews). Recognising a retained word in an unfamiliar context
 is the learner's reading practice, and Today checks it: a Mature review shows
 the word in a **Review context**, and its grade says whether the transfer
-happened. That replaced Fluency's ungraded version of the same practice.
+happened.
 
-- **Retention or transfer.** A Mature review's Again is read against the word's
-  next Today review, the graded test in its familiar sentence. Got it there
-  means a transfer problem: the word is retained but not recognised elsewhere.
-  Again there means a retention problem, which FSRS already handles.
 - **Form or sentence.** A transfer gap on same-form Review contexts means the
   sentence has been memorised; a gap only on different-form contexts means the
   forms have not been learned. The same split explains a Mature review's Again
@@ -596,7 +593,7 @@ introducing sentence. Each row shows reviews, Again and Again rate. Readiness,
 the share of those Mature reviews that used a Review context, is shown with the
 count; the page only shows it. Only reviews since rotation began count: a review with no context
 recorded, which is every review before D1, is left out. The Again rate is shown
-but does not gate D2.
+but decides nothing.
 
 A word is in study from its first graded review or Already-known answer. It is
 Mature while the scheduling state after its latest review before the moment has
