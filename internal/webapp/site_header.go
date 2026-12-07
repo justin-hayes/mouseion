@@ -30,7 +30,13 @@ type headerActivity struct {
 	NeedsAttention int
 	// Ready are the Books that became ready to read since the last poll.
 	Ready []readyBook
+	// Popover is what the pill's Background activity popover lists; nil when
+	// its reads failed, so the pill is a plain link to Activity.
+	Popover *activityPopover
 }
+
+// Visible reports a pill that shows: Books need action or are in preparation.
+func (a headerActivity) Visible() bool { return a.NeedsAttention > 0 || a.Preparing() > 0 }
 
 // Preparing is how many Books are in preparation.
 func (a headerActivity) Preparing() int { return len(a.PreparingBooks) }
@@ -48,9 +54,20 @@ type readyBook struct {
 type activityRead struct {
 	preparing func(ctx context.Context) ([]string, error)
 	attention func(ctx context.Context) (int, error)
-	primed    *int
-	done      bool
-	activity  headerActivity
+	// popover reads what the popover lists, from the page's primed Books when
+	// it has them. It runs only while the pill shows.
+	popover     func(ctx context.Context, primed *primedBooks) (activityView, error)
+	primed      *int
+	primedBooks *primedBooks
+	primedView  *activityView
+	done        bool
+	activity    headerActivity
+}
+
+// primedBooks are Books a page read, and the moment it classified them at.
+type primedBooks struct {
+	books []domain.MyBook
+	now   time.Time
 }
 
 // headerActivity reads the pill's counts, zero for a view without a reader.
@@ -62,6 +79,9 @@ func (v *shellView) headerActivity(ctx context.Context) headerActivity {
 		read := v.activity
 		read.done = true
 		read.activity = readHeaderActivity(ctx, read.preparing, read.attention, read.primed)
+		if read.activity.Visible() {
+			read.activity.Popover = read.loadPopover(ctx)
+		}
 		v.activity = read
 	}
 	return v.activity.activity
@@ -75,6 +95,38 @@ func (v *shellView) primeNeedsAttention(books []domain.MyBook, now time.Time) {
 	}
 	count := domain.CountBookStates(books, now).NeedsAction
 	v.activity.primed = &count
+	v.activity.primedBooks = &primedBooks{books: books, now: now}
+}
+
+// primeActivity primes the pill from the Activity page's own view, so neither
+// the counts nor the popover read the Books or their jobs again.
+func (v *shellView) primeActivity(books []domain.MyBook, view activityView) {
+	if v == nil {
+		return
+	}
+	v.primeNeedsAttention(books, view.Now)
+	v.activity.primedView = &view
+}
+
+// loadPopover reads the popover's rows: the primed view, else the Books (the
+// page's primed ones, if any) and their jobs. A failed read is logged and
+// leaves the pill a plain link.
+func (r activityRead) loadPopover(ctx context.Context) *activityPopover {
+	var view activityView
+	switch {
+	case r.primedView != nil:
+		view = *r.primedView
+	case r.popover != nil:
+		var err error
+		if view, err = r.popover(ctx, r.primedBooks); err != nil {
+			log.Printf("mouseion: read the background activity popover: %v", err)
+			return nil
+		}
+	default:
+		return nil
+	}
+	popover := newActivityPopover(view)
+	return &popover
 }
 
 // readHeaderActivity runs the pill's two reads; a primed attention count
@@ -125,6 +177,30 @@ func (h *Handler) booksNeedingAttentionLoader(owner string) func(context.Context
 	}
 }
 
+// activityPopoverLoader reads one learner's Books with their evidence and
+// jobs for the popover, at the page's clock; Books a page already read are
+// reused, with the moment the page classified them at.
+func (h *Handler) activityPopoverLoader(owner string) func(context.Context, *primedBooks) (activityView, error) {
+	return func(ctx context.Context, primed *primedBooks) (activityView, error) {
+		now := h.now()
+		var books []domain.MyBook
+		switch {
+		case primed != nil:
+			books, now = primed.books, primed.now
+		case h.services.Store.Reading != nil:
+			var err error
+			if books, err = h.services.Store.Reading.ListMyBooksWithEvidence(ctx, owner); err != nil {
+				return activityView{}, err
+			}
+		}
+		jobs, err := h.services.Store.Jobs.ListBookPreparationJobs(ctx, owner)
+		if err != nil {
+			return activityView{}, err
+		}
+		return newActivityView(books, jobs, now, true), nil
+	}
+}
+
 // activityIndicator serves the activity pill fragment the header polls while
 // Books are in preparation. It reads only the pill's counts, not the shell:
 // the Books in preparation, and the learner's Books with their evidence, which
@@ -153,9 +229,15 @@ func (h *Handler) activityIndicator(w http.ResponseWriter, r *http.Request) {
 	activity := readHeaderActivity(r.Context(), func(context.Context) ([]string, error) { return ids, nil }, attention, nil)
 	if booksErr == nil {
 		activity.Ready = readyBooks(books, finishedPreparing(r.URL.Query()[activityPollParam], ids), now)
+		if activity.Visible() {
+			activity.Popover = activityRead{popover: func(ctx context.Context, _ *primedBooks) (activityView, error) {
+				jobs, err := h.services.Store.Jobs.ListBookPreparationJobs(ctx, owner)
+				return newActivityView(books, jobs, now, true), err
+			}}.loadPopover(r.Context())
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	render(w, r, ActivityIndicatorPoll(activity))
+	render(w, r, ActivityIndicatorPoll(activity, h.csrf(w, r)))
 }
 
 // activityPollParam names, on the pill's poll, each Book that was in
@@ -218,6 +300,31 @@ func activityPollAttributes(activity headerActivity) templ.Attributes {
 
 // readyNoticeLabel is the View link's accessible name.
 func readyNoticeLabel(book readyBook) string { return "View " + book.Title }
+
+// activityKind is the pill's kind: "attention" while Books need action,
+// otherwise "preparing".
+func activityKind(activity headerActivity) string {
+	if activity.NeedsAttention > 0 {
+		return "attention"
+	}
+	return "preparing"
+}
+
+// activityPillName is the pill's accessible name.
+func activityPillName(activity headerActivity) string {
+	if activity.NeedsAttention > 0 {
+		return attentionPillLabel(activity.NeedsAttention)
+	}
+	return activityPillLabel(activity.Preparing())
+}
+
+// ariaHiddenAttributes hides an element from assistive technology.
+func ariaHiddenAttributes(hidden bool) templ.Attributes {
+	if !hidden {
+		return nil
+	}
+	return templ.Attributes{"aria-hidden": "true"}
+}
 
 // activityBooks is "1 book" or "N books".
 func activityBooks(count int) string {

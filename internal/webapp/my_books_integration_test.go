@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/classical"
@@ -211,7 +212,10 @@ func TestMyBooksSearchMatchesAuthorEnglishAndOriginalTitlesButNotATrailingBookNu
 		t.Run(query, func(t *testing.T) {
 			page := perform(t, h, http.MethodGet, "/reading?q="+url.QueryEscape(query), nil, cookies)
 			require.Equal(t, http.StatusOK, page.Code, query)
-			body := page.Body.String()
+			// The header's Background activity popover lists the learner's
+			// Books being prepared whatever the search, so read the page below it.
+			_, body, found := strings.Cut(page.Body.String(), "</header>")
+			require.True(t, found, query)
 			require.Contains(t, body, "Iliad", "query %q did not keep the Iliad", query)
 			require.NotContains(t, body, "Hellenica", "query %q kept an unrelated Book", query)
 		})

@@ -463,14 +463,8 @@ func activityReadyLine(entry activityBook, now time.Time) string {
 	if !entry.InReading() {
 		return strings.Join(append(parts, "no longer in Reading"), " · ")
 	}
-	for _, job := range entry.Jobs {
-		if job.Kind == domain.BookPreparationKindClassicalGeneration {
-			continue
-		}
-		if job.Lifecycle == domain.JobLifecycleCompleted && job.FinishedAt != nil {
-			parts = append(parts, "ready since "+activityWhen(*job.FinishedAt, now))
-			break
-		}
+	if at, ok := activityReadyAt(entry); ok {
+		parts = append(parts, "ready since "+activityWhen(at, now))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -803,7 +797,7 @@ func (h *Handler) activity(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	shellViewFromContext(r.Context()).primeNeedsAttention(books, view.Now)
+	shellViewFromContext(r.Context()).primeActivity(books, view)
 	query := r.URL.Query()
 	render(w, r, ActivityPage(user(r), h.csrf(w, r), view, query.Get("message"), query.Get("error")))
 }

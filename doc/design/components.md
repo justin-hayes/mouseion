@@ -939,6 +939,27 @@ are also in preparation. The attention count comes from the same evidence read
 Reading uses; on Reading and Activity the page's own read primes it, elsewhere
 the header reads it once per page.
 
+**Background activity popover.** From 768px the pill is the `<summary>` of a
+native `<details class="activity-popover">`; its 420px panel
+(`ActivityInline.dc.html`) is headed “Background activity” with a “See all”
+link to `/activity`, then up to three groups of compact rows built from the
+Activity page's own view (`newActivityView`), so states, steps and actions
+agree: **Preparing** (cover, title, “Analysing text · step 2 of 3”, and a
+percent and bar only when the job reports real progress), **Needs action**
+(tinted, “Title couldn't be prepared” or the state phrase, the state message,
+the non-destructive action from `bookStatePrimaryActions` and Details, which
+lands on the Book's card on Activity; Remove is never shown) and **Ready**
+(Books that became ready in the last 24 hours, newest first, at most three,
+with their Europe/Berlin time). Below 768px the same pill is rendered as the
+plain link to `/activity` and the popover is hidden by CSS, so both layouts
+work without JavaScript. The page's shared close script handles Escape
+(returning focus to the pill) and a click elsewhere. The poll replaces the
+wrapper `#site-header-activity` (so its `hx-get` and hidden state follow) but
+keeps the `<details>` with `hx-preserve`, and swaps the summary's pill and the
+rows out of band by id, so an open popover stays open and focused across polls.
+The popover is read only while the pill shows; Books or the whole view a page
+already read prime it.
+
 **Ready notice.** Every signed-in page with the site header ends with an empty
 polite live region (`#book-ready-notices`, `role="status"`), fixed bottom left.
 When the pill's poll finds a Book it named has left preparation and is now

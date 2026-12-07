@@ -1,4 +1,4 @@
-import { expect, Locator, Page, signIn, test } from '../support/test';
+import { activityPill, expect, Locator, Page, signIn, test } from '../support/test';
 import { renderedTextContrast } from '../support/contrast';
 
 const contrast = (element: Locator) => element.evaluate(renderedTextContrast);
@@ -138,10 +138,15 @@ test.describe('Book states on Reading', () => {
 
   test('the header says how many Books need attention and links to Activity', async ({ page }) => {
     await openGermanReading(page);
-    const pill = page.getByRole('link', { name: /^Background activity: \d+ books? needs? attention$/ });
+    // Both forms of the pill are in the page: the summary of the popover on
+    // wide screens, the plain link below 768px.
+    const link = page.locator('#site-header-activity a.activity-pill');
+    await expect(link).toHaveAttribute('href', '/activity');
+    const label = (await link.getAttribute('aria-label'))!;
+    expect(label).toMatch(/^Background activity: \d+ books? needs? attention$/);
+    const pill = activityPill(page);
     await expect(pill).toBeVisible();
-    await expect(pill).toHaveAttribute('href', '/activity');
-    const label = (await pill.getAttribute('aria-label'))!;
+    await expect(pill).toHaveAccessibleName(label);
     const total = Number(label.match(/(\d+) book/)![1]);
     // The header counts every language; Reading lists the German Books.
     expect(total).toBeGreaterThanOrEqual(await page.locator('.attention-row').count());
@@ -155,7 +160,7 @@ test.describe('Book states on Reading', () => {
     expect(box.height).toBeGreaterThanOrEqual(44);
 
     await page.goto('/de/corpus');
-    await expect(page.getByRole('link', { name: label })).toBeVisible();
+    await expect(activityPill(page)).toHaveAccessibleName(label);
   });
 
   test('the attention block, notice, filter and header pill meet contrast in the dark theme', async ({ page }) => {
@@ -177,7 +182,7 @@ test.describe('Book states on Reading', () => {
       page.locator('.reading-notice__link'),
       page.locator('#reading-preparing .status-pill').first(),
       ...(await page.locator('.segmented__option').all()),
-      page.locator('.activity-pill--attention').locator(isCompact() ? '.activity-pill__count' : '.activity-pill__text'),
+      activityPill(page).locator(isCompact() ? '.activity-pill__count' : '.activity-pill__text'),
     ];
     for (const text of texts) {
       expect(await contrast(text), await text.innerText()).toBeGreaterThanOrEqual(4.5);

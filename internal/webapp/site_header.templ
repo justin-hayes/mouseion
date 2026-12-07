@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"strconv"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -51,7 +52,7 @@ templ siteHeader(user *domain.User, csrf string, context NavigationContext, opti
 				</ul>
 				<div class="site-header__tools">
 					@ActiveStudyLanguageSwitcher(shellViewFromContext(ctx), context)
-					@ActivityIndicator(shellViewFromContext(ctx).headerActivity(ctx))
+					@ActivityIndicator(shellViewFromContext(ctx).headerActivity(ctx), csrf)
 					@accountMenu(user, csrf, shellViewFromContext(ctx))
 				</div>
 			}
@@ -76,26 +77,43 @@ templ tabIcon(destination NavigationContext) {
 	</svg>
 }
 
-// ActivityIndicator is the header's background activity pill, linking to
-// Activity. It shows "N books need attention" while some of the learner's Books
-// need action, otherwise "Preparing N books" while some are in preparation,
-// and nothing else. While Books are in preparation it refreshes itself every
-// five seconds; a fragment with nothing in preparation stops polling. A
-// failed refresh keeps the pill as it was.
-templ ActivityIndicator(activity headerActivity) {
-	if activity.NeedsAttention > 0 || activity.Preparing() > 0 {
-		<span id="site-header-activity" class="site-header__activity" { activityPollAttributes(activity)... }>
+// ActivityIndicator is the header's background activity pill. It shows "N
+// books need attention" while some of the learner's Books need action,
+// otherwise "Preparing N books" while some are in preparation, and nothing
+// else. On wide screens the pill is the summary of a native disclosure whose
+// panel is the Background activity popover; on compact screens, and when the
+// popover could not be read, it is a plain link to Activity. Both forms are
+// rendered and CSS shows one, so it works without JavaScript.
+//
+// While Books are in preparation the wrapper refreshes itself every five
+// seconds; a fragment with nothing in preparation stops polling. A failed
+// refresh keeps the pill as it was. The disclosure is hx-preserve'd, so a poll
+// never closes it or moves focus off it: the poll replaces the wrapper and
+// updates the disclosure's pill and rows out of band.
+templ ActivityIndicator(activity headerActivity, csrf string) {
+	if activity.Visible() {
+		<span id="site-header-activity" class={ "site-header__activity", templ.KV("site-header__activity--popover", activity.Popover != nil) } { activityPollAttributes(activity)... }>
+			if activity.Popover != nil {
+				<details id="site-header-activity-popover" class="activity-popover" hx-preserve>
+					<summary class="activity-popover__summary">
+						@activityPopoverPill(activity, false)
+					</summary>
+					<section class="activity-popover__panel" aria-labelledby="activity-popover-heading">
+						<div class="activity-popover__head">
+							<h2 id="activity-popover-heading" class="activity-popover__heading">Background activity</h2>
+							<a class="activity-popover__all" href={ templ.SafeURL(activityPath) }>See all</a>
+						</div>
+						@activityPopoverBody(*activity.Popover, csrf, false)
+					</section>
+				</details>
+			}
 			if activity.NeedsAttention > 0 {
 				<a class="activity-pill activity-pill--attention" href={ templ.SafeURL(activityPath) } aria-label={ attentionPillLabel(activity.NeedsAttention) } data-activity="attention">
-					<svg class="activity-pill__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 7.5v5.5M12 16.5v.5"></path></svg>
-					<span class="activity-pill__text">{ attentionPillText(activity.NeedsAttention) }</span>
-					<span class="activity-pill__count" aria-hidden="true">{ strconv.Itoa(activity.NeedsAttention) }</span>
+					@activityPillContent(activity, false)
 				</a>
 			} else {
 				<a class="activity-pill" href={ templ.SafeURL(activityPath) } aria-label={ activityPillLabel(activity.Preparing()) } data-activity="preparing">
-					<svg class="activity-pill__icon activity-pill__icon--spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-6.2-8.56"></path></svg>
-					<span class="activity-pill__text">{ activityPillText(activity.Preparing()) }</span>
-					<span class="activity-pill__count" aria-hidden="true">{ strconv.Itoa(activity.Preparing()) }</span>
+					@activityPillContent(activity, false)
 				</a>
 			}
 		</span>
@@ -104,11 +122,125 @@ templ ActivityIndicator(activity headerActivity) {
 	}
 }
 
-// ActivityIndicatorPoll is the pill's poll response: the pill, then a ready
-// notice for each Book that finished preparing since the last poll, appended
-// out of band to the page's notices.
-templ ActivityIndicatorPoll(activity headerActivity) {
-	@ActivityIndicator(activity)
+// activityPillContent is the pill's icon, text and count. Decorative hides
+// the visible text from assistive technology, where an accessible name is given
+// separately.
+templ activityPillContent(activity headerActivity, decorative bool) {
+	if activity.NeedsAttention > 0 {
+		<svg class="activity-pill__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 7.5v5.5M12 16.5v.5"></path></svg>
+		<span class="activity-pill__text" { ariaHiddenAttributes(decorative)... }>{ attentionPillText(activity.NeedsAttention) }</span>
+		<span class="activity-pill__count" aria-hidden="true">{ strconv.Itoa(activity.NeedsAttention) }</span>
+	} else {
+		<svg class="activity-pill__icon activity-pill__icon--spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-6.2-8.56"></path></svg>
+		<span class="activity-pill__text" { ariaHiddenAttributes(decorative)... }>{ activityPillText(activity.Preparing()) }</span>
+		<span class="activity-pill__count" aria-hidden="true">{ strconv.Itoa(activity.Preparing()) }</span>
+	}
+}
+
+// activityPopoverPill is the pill inside the disclosure's summary: the
+// summary stays put across polls (so focus does), and this is what a poll
+// replaces out of band. Its accessible name is the link form's.
+templ activityPopoverPill(activity headerActivity, outOfBand bool) {
+	<span id="activity-popover-pill" class={ "activity-pill", templ.KV("activity-pill--attention", activity.NeedsAttention > 0) } data-activity={ activityKind(activity) } { myBooksOutOfBandAttributes(outOfBand)... }>
+		<span class="activity-popover__sr">{ activityPillName(activity) }</span>
+		@activityPillContent(activity, true)
+	</span>
+}
+
+// activityPopoverBody is the popover's rows: the Books being prepared, the
+// Books that need action, and the Books that just became ready. A poll swaps
+// it out of band.
+templ activityPopoverBody(popover activityPopover, csrf string, outOfBand bool) {
+	<div id="activity-popover-body" class="activity-popover__body" { myBooksOutOfBandAttributes(outOfBand)... }>
+		for _, entry := range popover.Preparing {
+			@activityPopoverPreparingRow(entry)
+		}
+		for _, entry := range popover.Attention {
+			@activityPopoverAttentionRow(csrf, entry, popover.Now)
+		}
+		for _, ready := range popover.Ready {
+			@activityPopoverReadyRow(ready, popover.Now)
+		}
+		if popover.Empty() {
+			<p class="activity-popover__empty">Nothing is being prepared right now.</p>
+		}
+	</div>
+}
+
+// activityPopoverCover is a Book's cover thumbnail in a popover row.
+templ activityPopoverCover(entry activityBook) {
+	<div class="activity-popover__cover" aria-hidden="true">
+		if entry.Book != nil && entry.Book.Cover.State == domain.BookCoverAvailable && entry.Book.Cover.Width > 0 && entry.Book.Cover.Height > 0 {
+			@CoverImage(bookCoverURL(entry.Book.Book.ID), entry.Book.Cover.Width, entry.Book.Cover.Height)
+		} else {
+			@GeneratedCover(newGeneratedCover(entry.Language(), entry.Title, entry.OriginalTitle(), entry.Author()))
+		}
+	</div>
+}
+
+// activityPopoverPreparingRow is a Book being prepared: its title, its step
+// and, only where the job reports one, its percent and bar.
+templ activityPopoverPreparingRow(entry activityBook) {
+	{{ line, percent := activityPopoverStepLine(entry) }}
+	<div class="activity-popover__row activity-popover__row--preparing" data-book-key={ entry.Key }>
+		@activityPopoverCover(entry)
+		<div class="activity-popover__text">
+			<span class="activity-popover__title">{ entry.Title }</span>
+			<span class="activity-popover__meta">{ line }</span>
+		</div>
+		if percent != nil {
+			<span class="activity-popover__percent">{ activityPopoverPercent(*percent) }</span>
+		}
+		if percent != nil {
+			<span class="activity-popover__bar" aria-hidden="true"><span class="activity-popover__fill" style={ activityPopoverBarFill(*percent) }></span></span>
+		}
+	</div>
+}
+
+// activityPopoverAttentionRow is a Book that needs action: its state and
+// message, its one non-destructive action, and Details on Activity. Remove
+// stays on Activity.
+templ activityPopoverAttentionRow(csrf string, entry activityBook, now time.Time) {
+	<div class="activity-popover__row activity-popover__row--attention" data-book-state={ string(entry.State.Group) } data-book-condition={ string(entry.State.Condition) } data-book-key={ entry.Key }>
+		<svg class="activity-popover__icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 7.5v5.5M12 16.5v.5"></path></svg>
+		<div class="activity-popover__text">
+			<span class="activity-popover__lead">
+				<strong class="activity-popover__title">{ entry.Title }</strong>
+				if !activityPopoverCouldNotPrepare(entry.State) {
+					<span aria-hidden="true">·</span>
+				}
+				{ activityPopoverStatePhrase(entry.State) }
+			</span>
+			if message := bookStateMessage(activityStatedBook(entry), now); message != "" {
+				<span class="activity-popover__meta">{ message }</span>
+			}
+			<div class="activity-popover__actions">
+				@bookStatePrimaryActions(csrf, activityStatedBook(entry), activityPath)
+				<a class="button--quiet attention-row__quiet" href={ templ.SafeURL(activityPath + "#" + activityBookAnchor(entry.Key)) } aria-label={ "Details for " + entry.Title }>Details</a>
+			</div>
+		</div>
+	</div>
+}
+
+// activityPopoverReadyRow is a Book that just became ready, with its local
+// time.
+templ activityPopoverReadyRow(ready activityPopoverReady, now time.Time) {
+	<div class="activity-popover__row activity-popover__row--ready" data-book-key={ ready.Book.Key }>
+		<svg class="activity-popover__icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+		<span class="activity-popover__lead"><strong class="activity-popover__title">{ ready.Book.Title }</strong> is ready</span>
+		<span class="activity-popover__when">{ activityPopoverReadyWhen(ready, now) }</span>
+	</div>
+}
+
+// ActivityIndicatorPoll is the pill's poll response: the pill, the popover's
+// pill and rows out of band, then a ready notice for each Book that finished
+// preparing since the last poll, appended out of band to the page's notices.
+templ ActivityIndicatorPoll(activity headerActivity, csrf string) {
+	@ActivityIndicator(activity, csrf)
+	if activity.Visible() && activity.Popover != nil {
+		@activityPopoverPill(activity, true)
+		@activityPopoverBody(*activity.Popover, csrf, true)
+	}
 	if len(activity.Ready) > 0 {
 		<div hx-swap-oob="beforeend:#book-ready-notices">
 			for _, book := range activity.Ready {

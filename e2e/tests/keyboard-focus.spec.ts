@@ -1,4 +1,4 @@
-import { expect, Page, test } from '../support/test';
+import { activityPill, expect, Page, test } from '../support/test';
 
 async function signIn(page: Page, disableEnhancement = false) {
   if (disableEnhancement) {
@@ -69,7 +69,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     await expect(page.getByLabel('Study language')).toBeFocused();
     // The fixture's running analysis shows the activity pill after the language.
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('link', { name: /^Background activity:/ })).toBeFocused();
+    await expect(activityPill(page)).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('.site-header__account summary')).toBeFocused();
     const focusStyle = await page.evaluate(() => {
@@ -90,7 +90,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
       if (name !== 'Catalog') await page.keyboard.press('Tab');
     }
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('link', { name: /^Background activity:/ })).toBeFocused();
+    await expect(activityPill(page)).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('.site-header__account summary')).toBeFocused();
   });

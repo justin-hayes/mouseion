@@ -456,7 +456,7 @@ func (h *Handler) user(next http.Handler) http.Handler {
 		if view != nil {
 			view.due = dueRead{load: h.studyDueLoader(u.ID), now: h.now()}
 			view.status = statusRead{load: h.studyStatusLoader(u.ID)}
-			view.activity = activityRead{preparing: h.booksInPreparationLoader(u.ID), attention: h.booksNeedingAttentionLoader(u.ID)}
+			view.activity = activityRead{preparing: h.booksInPreparationLoader(u.ID), attention: h.booksNeedingAttentionLoader(u.ID), popover: h.activityPopoverLoader(u.ID)}
 			r = r.WithContext(context.WithValue(r.Context(), shellViewContextKey{}, view))
 		}
 		next.ServeHTTP(w, r)

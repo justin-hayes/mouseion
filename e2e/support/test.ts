@@ -136,3 +136,11 @@ export async function openBookSide(page: Page) {
   if (!(await summary.isVisible())) return;
   if ((await page.locator('#book-side-more').getAttribute('open')) === null) await summary.click();
 }
+
+// activityPill is the header's background activity pill in the layout the page
+// has: the summary of the Background activity popover from 768px, the plain
+// link to Activity below it. Both forms are in the page; CSS shows one.
+export function activityPill(page: Page) {
+  const compact = page.viewportSize()!.width < 768;
+  return page.locator('#site-header-activity').locator(compact ? 'a.activity-pill' : 'summary');
+}

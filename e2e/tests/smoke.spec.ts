@@ -796,7 +796,7 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
     await expect(page.locator('#provisional-journey-heading')).toHaveCount(0);
     await expect(page.locator('#campaign-operations-heading')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Start learning' })).toHaveCount(0);
-    await expect(page.getByText(/Der lange Weg nach Hause/).first()).toBeVisible();
+    await expect(page.locator('main').getByText(/Der lange Weg nach Hause/).first()).toBeVisible();
     await expect(page.getByText('Other To Read books', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Reading coverage forecast' })).toHaveCount(0);
     await expect(page.getByText(/vocabulary-efficient alternative/i)).toHaveCount(0);
@@ -805,7 +805,7 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
     await expect(page.getByText('Highest-impact unknown vocabulary', { exact: true })).toHaveCount(0);
     await page.goto('/reading?disposition=to_read');
     await expect(page.getByText('Route match: familiar German').first()).toBeVisible();
-    await expect(page.getByText('Route evidence pending').first()).toBeVisible();
+    await expect(page.locator('main').getByText('Route evidence pending').first()).toBeVisible();
     await expect(page.getByRole('region', { name: 'Reading coverage forecast' })).toHaveCount(0);
     await page.goto('/books/fixture-book');
     await expect(page.getByRole('heading', { name: 'Words in this book', exact: true })).toBeVisible();

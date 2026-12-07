@@ -1,4 +1,4 @@
-import { expect, Locator, Page, signIn, test } from '../support/test';
+import { activityPill, expect, Locator, Page, signIn, test } from '../support/test';
 import { renderedTextContrast } from '../support/contrast';
 
 const contrast = (element: Locator) => element.evaluate(renderedTextContrast);
@@ -20,7 +20,7 @@ test.describe('Activity', () => {
     const count = Number((await attention.locator('h2').innerText()).match(/(\d+)$/)![1]);
     await expect(attention.locator('article.activity-card')).toHaveCount(count);
     // The header pill and the section count the same Books.
-    await expect(page.getByRole('link', { name: `Background activity: ${count} books need attention` })).toBeVisible();
+    await expect(activityPill(page)).toHaveAccessibleName(`Background activity: ${count} books need attention`);
 
     const deadEnd = attention.locator('#activity-book-fixture-unusable-file');
     await expect(deadEnd.getByRole('heading', { name: 'Unbrauchbare Datei' })).toBeVisible();

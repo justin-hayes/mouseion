@@ -90,7 +90,7 @@ func TestActivityIndicatorShowsOnlyWhileBooksArePreparingOrNeedAttention(t *test
 	render := func(t *testing.T, activity headerActivity) string {
 		t.Helper()
 		var output bytes.Buffer
-		require.NoError(t, ActivityIndicator(activity).Render(context.Background(), &output))
+		require.NoError(t, ActivityIndicator(activity, "csrf").Render(context.Background(), &output))
 		return output.String()
 	}
 	t.Run("one Book preparing", func(t *testing.T) {
