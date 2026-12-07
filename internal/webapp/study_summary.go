@@ -4,8 +4,7 @@ import "github.com/justin-hayes/mouseion/internal/domain"
 
 // studyNextSummary is the one per-language Study summary: the language the
 // Study run would start with and the work left there. The Study overview's
-// focus card and Reading's Study today panel both read it, so they cannot
-// disagree about which language is next or what it has left.
+// focus card reads it to name the next language and what it has left.
 type studyNextSummary struct {
 	Language, Label string
 	Status          domain.StudyStatus
@@ -39,15 +38,4 @@ func (p studyRunPlan) nextSummary(batchesLeft func(language string, status domai
 	}
 	summary.BatchesLeft = left
 	return summary, true, nil
-}
-
-// hasAcquiringOrMaintaining is whether the plan has a language Study serves that is
-// Acquiring or Maintaining (not Paused).
-func (p studyRunPlan) hasAcquiringOrMaintaining() bool {
-	for _, l := range p.Ordered {
-		if l.Group() == domain.StudyPriorityActive {
-			return true
-		}
-	}
-	return false
 }

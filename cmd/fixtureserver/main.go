@@ -100,7 +100,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	}
 	books := fixtureBooksStore{Store: store}
 	activityShift := activityNow.Sub(storeNow)
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: activityReading{ReadingStore: books, shift: activityShift}, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: activityJobs{JobsStore: store, shift: activityShift}, Study: studyStoreFor(store), Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: activityReading{ReadingStore: books, shift: activityShift}, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: activityJobs{JobsStore: store, shift: activityShift}, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -778,23 +778,4 @@ func handleFixtureScenarios(mux *http.ServeMux, store *fixtures.Store) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-}
-
-// dueFailureStudy is a Study store whose grouped due count cannot be read, so a
-// browser spec can see the degraded Study counts.
-type dueFailureStudy struct {
-	webapp.StudyStore
-}
-
-func (dueFailureStudy) CountStudyReviewsDueByLanguage(context.Context, string, time.Time) (map[string]int, error) {
-	return nil, errors.New("fixture: due count unavailable")
-}
-
-// studyStoreFor is the fixture Study store, with its due count failing when the
-// browser spec asks for it (MOUSEION_FIXTURE_STUDY_DUE_FAIL).
-func studyStoreFor(store *fixtures.Store) webapp.StudyStore {
-	if os.Getenv("MOUSEION_FIXTURE_STUDY_DUE_FAIL") == "1" {
-		return dueFailureStudy{StudyStore: store}
-	}
-	return store
 }

@@ -130,4 +130,30 @@ test.describe('the Reading page', () => {
     await expect(page.getByRole('heading', { name: 'Reading time' })).toHaveCount(0);
     await expect(page.locator('.reading-time__bar')).toHaveCount(0);
   });
+
+  test('restores the full-width hero and shows no Study today panel or Today aside', async ({ page }) => {
+    await openGermanReading(page);
+    await expect(page.locator('.current-hero')).toBeVisible();
+
+    const heroWidthMatchesContent = async () => {
+      const widths = await page.evaluate(() => {
+        const main = document.querySelector<HTMLElement>('#main-content')!;
+        const style = getComputedStyle(main);
+        const content = main.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const hero = document.querySelector<HTMLElement>('.current-hero')!;
+        return { hero: hero.getBoundingClientRect().width, content };
+      });
+      expect(widths.hero).toBeCloseTo(widths.content, 0);
+    };
+    await heroWidthMatchesContent();
+
+    await expect(page.locator('#study-today')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Study today' })).toHaveCount(0);
+    await expect(page.getByRole('complementary', { name: 'Today' })).toHaveCount(0);
+
+    await expectNoPageOverflow(page);
+    await page.setViewportSize({ width: 320, height: 812 });
+    await heroWidthMatchesContent();
+    await expectNoPageOverflow(page);
+  });
 });

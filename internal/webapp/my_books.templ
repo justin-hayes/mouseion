@@ -393,20 +393,12 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		}
 		if browse.Onboarding != nil {
 			@OnboardingChecklist(csrf, *browse.Onboarding)
-			// Study reviews outlast the Books, so the Today aside shows beside the
-			// checklist when there is something to study.
-			@ReadingTodayAside(browse.StudyToday)
 		}
 		// The empty Current reading state appears when the page has Books but
 		// none is Started; a page with no Books keeps its own empty state, and
 		// the onboarding checklist takes the empty state's place.
-		if browse.Onboarding == nil && (browse.CurrentReading != nil || browse.ScopeTotal > 0 || browse.StudyToday != nil) {
-			<div class={ "reading-top", templ.KV("reading-top--aside", browse.StudyToday != nil) }>
-				if browse.CurrentReading != nil || browse.ScopeTotal > 0 {
-					@CurrentReadingSection(browse.CurrentReading, csrf, "", "", "", browse.ShowLanguageLabels)
-				}
-				@ReadingTodayAside(browse.StudyToday)
-			</div>
+		if browse.Onboarding == nil && (browse.CurrentReading != nil || browse.ScopeTotal > 0) {
+			@CurrentReadingSection(browse.CurrentReading, csrf, "", "", "", browse.ShowLanguageLabels)
 		}
 		if browse.Onboarding == nil {
 			@AlsoReadingCards(csrf, browse.AlsoReading, browse.ShowLanguageLabels)

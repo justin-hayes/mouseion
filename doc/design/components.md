@@ -1200,31 +1200,13 @@ Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
   author has no author line; a Book without a Last read in the last 14 days is
   never a card. Book details leaves the study language unchanged.
 
-### Study today (Reading page)
+### Study today (Reading page, deliberately absent)
 
-`ReadingStudyToday` is the dark `--focus` panel in Reading's "Today" aside,
-beside the Current reading hero on wide layouts and below it as a strip on
-compact ones (`Main.dc.html`, `ReadingMobile.dc.html`). It names the Study run's
-next language (the one the Study overview's focus card names, from one shared
-summary) with a figure and a one-line status:
-
-- **Reviews due:** "N reviews due".
-- **Reviews done, New words waiting:** the batches left and "Reviews are done
-  for today. New words are waiting."
-- **A taken batch not yet introduced:** no figure; the action continues it.
-- **Nothing left today:** no figure, no action; it says when the next Study day
-  starts.
-- **Counts unavailable:** "Study counts are unavailable right now." and an
-  action to the Study overview. It never says the reviews are done.
-
-**Start studying** opens the language's Today inside a Study run and is at least
-48px tall. The panel is hidden when no Acquiring or
-Maintaining language is served, and when its summary cannot be read; Reading
-keeps serving either way. The aside holds Study today alone and renders only
-when it shows. Text uses only the `--on-focus*` tokens.
-
-`Main.dc.html` also places a Reading time panel in the aside; Reading leaves it
-out on purpose, since Book detail is Reading time's home.
+Reading leaves out the redesign artboards' **Study today** panel and its
+"Today" aside on purpose: the Study overview's focus card is Study today's
+home, and it already names the next language and the work left. Reading shows
+the Current reading hero at the full width of the content column instead
+(`Main.dc.html`, `ReadingMobile.dc.html` keep the panel; they are not edited).
 
 ### Recent lookups (Reading page, deliberately absent)
 

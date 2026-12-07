@@ -376,3 +376,30 @@ func TestStudyOverviewBadge(t *testing.T) {
 	assert.Equal(t, "Gr", studyOverviewBadge("grc"))
 	assert.Empty(t, studyOverviewBadge(""))
 }
+
+func TestNextSummaryReadsTheBatchesOfTheNextLanguageOnly(t *testing.T) {
+	t.Parallel()
+	acquiring := func(language string) domain.StudyPriorityLanguage {
+		return domain.StudyPriorityLanguage{Language: language, Name: language, Served: true, Status: domain.StudyStatusAcquiring}
+	}
+	plan := studyRunPlan{
+		Ordered:  []domain.StudyPriorityLanguage{acquiring("it"), acquiring("de")},
+		Due:      map[string]int{"it": 0, "de": 5},
+		WorkLeft: map[string]bool{"it": false, "de": true},
+	}
+	var read []string
+	summary, ok, err := plan.nextSummary(func(language string, status domain.StudyStatus) (int, error) {
+		read = append(read, language)
+		assert.Equal(t, domain.StudyStatusAcquiring, status)
+		return 2, nil
+	})
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "de", summary.Language)
+	assert.Equal(t, 5, summary.Due)
+	assert.Equal(t, 2, summary.BatchesLeft)
+	assert.Equal(t, []string{"de"}, read)
+
+	_, _, err = plan.nextSummary(func(string, domain.StudyStatus) (int, error) { return 0, errors.New("boom") })
+	require.Error(t, err)
+}
