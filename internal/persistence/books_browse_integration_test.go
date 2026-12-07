@@ -296,6 +296,13 @@ func TestMyBooksBrowseProjectsPopulatedCoverageAndCurrentReading(t *testing.T) {
 		assert.Zero(t, notReady.CoverageInStudyTokens)
 		assert.Zero(t, notReady.CoverageTotalTokens)
 	})
+
+	t.Run("a failing coverage read fails the with-chapter read", func(t *testing.T) {
+		_, err := store.Pool().Exec(ctx, `ALTER TABLE vocabulary_browse_counts RENAME TO vocabulary_browse_counts_gone`)
+		require.NoError(t, err)
+		_, err = store.GetBookDetailWithChapter(ctx, owner.ID, book.ID)
+		require.Error(t, err)
+	})
 }
 
 func TestMyBooksBrowseRejectsInvalidDispositionAndClampsPagination(t *testing.T) {

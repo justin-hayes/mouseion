@@ -183,3 +183,22 @@ func TestFixtureClassicalInsightsSpreadConstituentBooksAcrossBands(t *testing.T)
 		assert.Equal(t, want, domain.CoverageBandFor(coverage.MatureTokenCount, coverage.AnalyzableTokenCount), key)
 	}
 }
+
+func TestFixtureBookDetailCoverageOnlyOnTheChapterRead(t *testing.T) {
+	t.Parallel()
+	store := NewStore()
+	ctx := context.Background()
+
+	lean, err := store.GetBookDetail(ctx, OwnerID, BookID)
+	require.NoError(t, err)
+	require.Zero(t, lean.CoverageTotalTokens, "the generic detail read is lean")
+	require.Zero(t, lean.CoverageMatureTokens)
+
+	withChapter, err := store.GetBookDetailWithChapter(ctx, OwnerID, BookID)
+	require.NoError(t, err)
+	require.Equal(t, int64(1000), withChapter.CoverageTotalTokens)
+	require.Equal(t, int64(974), withChapter.CoverageMatureTokens)
+
+	_, err = store.GetBookDetail(ctx, OwnerID, "not-a-book")
+	require.ErrorIs(t, err, domain.ErrNotFound)
+}
