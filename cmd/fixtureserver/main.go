@@ -123,6 +123,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 		Auth: authService, WebAuth: authHandler, Store: storeDeps,
 		Analysis: fixtures.Analysis{Store: store}, AnalysisInsights: fixtures.ClassicalInsights{},
 		Study: fixtures.Study{Store: store}, StudyScheduler: study.NewScheduler(), Capabilities: fixtures.Capabilities{},
+		Dictionary:           fixtures.Dictionary{},
 		ClassicalPreparation: fixtures.ClassicalPreparation{}, ReadingIntent: readingIntent,
 		Classical:     classicalCatalog,
 		LemmaReview:   lemmaReview,

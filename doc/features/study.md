@@ -218,6 +218,24 @@ them. The hour is a pilot constant, not a learner setting.
   never met.
   It is display only and changes nothing in scheduling, ordering or grading; the
   counting rules are the [Encounters](devices.md#encounters) rules.
+- Once the answer is shown, a word card's part-of-speech line also gives the
+  word's key forms after a middle dot, for example "Noun · der Krieg, die
+  Kriege". They come from the dictionary index (Wiktionary, via Kaikki) only,
+  looked up under the card's Study identity when the card loads; they are
+  never taken from Corpus analysis and never guessed.
+  - A noun in German, Italian or Modern Greek shows its article and headword,
+    then its plural: German's plural article is always *die*, Modern Greek's
+    is *οι* for a masculine or feminine noun and *τα* for a neuter one (none
+    when the gender is unknown), and Italian shows the plural without an
+    article ("il libro, libri").
+  - A German verb shows its principal parts in the dictionary's order
+    ("geht, ging, gegangen").
+  - A missing article or plural is left out ("der Krieg"). With no index, no
+    entry, or nothing left, there is no forms line. Every other language
+    (French, Ancient Greek and Latin included) and part of speech, Italian and
+    Greek verbs, and an Idiom show none.
+  - The forms are Wiktionary content, so a card showing them also shows the
+    Wiktionary notice under Sources.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
   back later the same day. When Study introduces a word, a third answer,
   **Already known**, sits beside them (see the cutover below); it is not a

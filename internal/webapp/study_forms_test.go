@@ -1,0 +1,194 @@
+package webapp
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/justin-hayes/mouseion/internal/dictionary"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/enrichment"
+)
+
+func TestStudyFormsLine(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, language, upos, headword string
+		entry                          enrichment.LexicalEntry
+		want                           string
+	}{
+		{name: "German noun with article and plural", language: "de", upos: "NOUN", headword: "Krieg", entry: enrichment.LexicalEntry{Gender: "Masc", Article: "der", Plural: "Kriege"}, want: "der Krieg, die Kriege"},
+		{name: "German feminine noun's plural article is die", language: "de", upos: "NOUN", headword: "Frau", entry: enrichment.LexicalEntry{Gender: "Fem", Article: "die", Plural: "Frauen"}, want: "die Frau, die Frauen"},
+		{name: "German noun with article only", language: "de", upos: "NOUN", headword: "Krieg", entry: enrichment.LexicalEntry{Article: "der"}, want: "der Krieg"},
+		{name: "German noun with plural only", language: "de", upos: "NOUN", headword: "Krieg", entry: enrichment.LexicalEntry{Plural: "Kriege"}, want: "Krieg, die Kriege"},
+		{name: "German noun with nothing", language: "de", upos: "NOUN", headword: "Krieg", entry: enrichment.LexicalEntry{}, want: ""},
+		{name: "German locale tag", language: "de-DE", upos: "NOUN", headword: "Haus", entry: enrichment.LexicalEntry{Article: "das", Plural: "Häuser"}, want: "das Haus, die Häuser"},
+		{name: "German verb principal parts", language: "de", upos: "VERB", headword: "gehen", entry: enrichment.LexicalEntry{PrincipalParts: "geht · ging · gegangen"}, want: "geht, ging, gegangen"},
+		{name: "German separable verb principal parts", language: "de", upos: "VERB", headword: "aufstehen", entry: enrichment.LexicalEntry{PrincipalParts: "steht auf · stand auf · aufgestanden"}, want: "steht auf, stand auf, aufgestanden"},
+		{name: "German verb without principal parts", language: "de", upos: "VERB", headword: "regnen", entry: enrichment.LexicalEntry{}, want: ""},
+		{name: "German adjective", language: "de", upos: "ADJ", headword: "schnell", entry: enrichment.LexicalEntry{Article: "der", Plural: "x", PrincipalParts: "a · b · c"}, want: ""},
+		{name: "Italian noun has no plural article", language: "it", upos: "NOUN", headword: "libro", entry: enrichment.LexicalEntry{Gender: "Masc", Article: "il", Plural: "libri"}, want: "il libro, libri"},
+		{name: "Italian elided article joins the noun", language: "it", upos: "NOUN", headword: "albero", entry: enrichment.LexicalEntry{Gender: "Masc", Article: "l'", Plural: "alberi"}, want: "l'albero, alberi"},
+		{name: "Italian noun with article only", language: "it", upos: "NOUN", headword: "libro", entry: enrichment.LexicalEntry{Article: "il"}, want: "il libro"},
+		{name: "Italian noun without article", language: "it", upos: "NOUN", headword: "libro", entry: enrichment.LexicalEntry{Plural: "libri"}, want: "libro, libri"},
+		{name: "Italian verb", language: "it", upos: "VERB", headword: "andare", entry: enrichment.LexicalEntry{PrincipalParts: "va · andò · andato"}, want: ""},
+		{name: "Greek masculine noun", language: "el", upos: "NOUN", headword: "πόλεμος", entry: enrichment.LexicalEntry{Gender: "Masc", Article: "ο", Plural: "πόλεμοι"}, want: "ο πόλεμος, οι πόλεμοι"},
+		{name: "Greek feminine noun", language: "el", upos: "NOUN", headword: "οδός", entry: enrichment.LexicalEntry{Gender: "Fem", Article: "η", Plural: "οδοί"}, want: "η οδός, οι οδοί"},
+		{name: "Greek neuter noun", language: "el", upos: "NOUN", headword: "βιβλίο", entry: enrichment.LexicalEntry{Gender: "Neut", Article: "το", Plural: "βιβλία"}, want: "το βιβλίο, τα βιβλία"},
+		{name: "Greek noun of unknown gender", language: "el", upos: "NOUN", headword: "βιβλίο", entry: enrichment.LexicalEntry{Article: "το", Plural: "βιβλία"}, want: "το βιβλίο, βιβλία"},
+		{name: "Greek noun with plural only", language: "el", upos: "NOUN", headword: "βιβλίο", entry: enrichment.LexicalEntry{Gender: "Neut", Plural: "βιβλία"}, want: "βιβλίο, τα βιβλία"},
+		{name: "Greek verb", language: "el", upos: "VERB", headword: "γράφω", entry: enrichment.LexicalEntry{PrincipalParts: "a · b · c"}, want: ""},
+		{name: "French noun", language: "fr", upos: "NOUN", headword: "livre", entry: enrichment.LexicalEntry{Gender: "Masc", Plural: "livres"}, want: ""},
+		{name: "Ancient Greek noun", language: "grc", upos: "NOUN", headword: "λόγος", entry: enrichment.LexicalEntry{Gender: "Masc", Article: "ὁ", Plural: "λόγοι"}, want: ""},
+		{name: "Latin noun", language: "la", upos: "NOUN", headword: "bellum", entry: enrichment.LexicalEntry{Gender: "Neut", Plural: "bella"}, want: ""},
+		{name: "blank fields are missing", language: "de", upos: "NOUN", headword: "Krieg", entry: enrichment.LexicalEntry{Article: "  ", Plural: " "}, want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, studyFormsLine(tt.language, tt.upos, tt.headword, tt.entry))
+		})
+	}
+}
+
+// formsLexicon answers loadCardForms's lookup with one entry, and records the
+// request it was asked.
+type formsLexicon struct {
+	entry   enrichment.LexicalEntry
+	found   bool
+	err     error
+	request *enrichment.LexicalLookupRequest
+}
+
+func (formsLexicon) Name() string    { return "kaikki" }
+func (formsLexicon) Version() string { return "fixture-v1" }
+func (l formsLexicon) Lookup(_ context.Context, request enrichment.LexicalLookupRequest) (enrichment.LexicalEntry, bool, error) {
+	if l.request != nil {
+		*l.request = request
+	}
+	return l.entry, l.found, l.err
+}
+
+func TestLoadCardFormsReadsTheDictionaryIndex(t *testing.T) {
+	t.Parallel()
+	krieg := domain.StudyProgress{StudyItem: domain.WordItem("de", "krieg", "NOUN", "")}
+	entry := enrichment.LexicalEntry{Gender: "Masc", Article: "der", Plural: "Kriege"}
+	load := func(lexical enrichment.LexicalProvider, progress domain.StudyProgress) cardFace {
+		face := newCardFace("de", progress, "Die Männer fielen im Krieg.", "Krieg", "", true)
+		(&Handler{services: Services{Dictionary: lexical}}).loadCardForms(t.Context(), "de", progress, &face)
+		return face
+	}
+
+	t.Run("a found entry gives the forms line under the card's identity", func(t *testing.T) {
+		t.Parallel()
+		var request enrichment.LexicalLookupRequest
+		face := load(formsLexicon{entry: entry, found: true, request: &request}, krieg)
+		require.Equal(t, "der Krieg, die Kriege", face.Forms)
+		require.Equal(t, enrichment.LexicalLookupRequest{Language: "de", CanonicalLemma: "krieg", UPOS: "NOUN", TargetWord: "Krieg", RepresentativeSentence: "Die Männer fielen im Krieg."}, request)
+	})
+	t.Run("no dictionary index leaves the line off", func(t *testing.T) {
+		t.Parallel()
+		require.Empty(t, load(nil, krieg).Forms)
+	})
+	t.Run("no matching entry leaves the line off", func(t *testing.T) {
+		t.Parallel()
+		require.Empty(t, load(formsLexicon{entry: entry}, krieg).Forms)
+	})
+	t.Run("a failed lookup leaves the line off", func(t *testing.T) {
+		t.Parallel()
+		require.Empty(t, load(formsLexicon{entry: entry, found: true, err: errors.New("index gone")}, krieg).Forms)
+	})
+	t.Run("an Idiom is never looked up", func(t *testing.T) {
+		t.Parallel()
+		var request enrichment.LexicalLookupRequest
+		idiom := domain.StudyProgress{}
+		idiom.ItemKind, idiom.Language, idiom.CanonicalLemma = domain.StudyItemIdiom, "de", "ins gras beißen"
+		require.Empty(t, load(formsLexicon{entry: entry, found: true, request: &request}, idiom).Forms)
+		require.Empty(t, request.CanonicalLemma)
+	})
+	t.Run("a part of speech without a rule is never looked up", func(t *testing.T) {
+		t.Parallel()
+		var request enrichment.LexicalLookupRequest
+		adjective := domain.StudyProgress{StudyItem: domain.WordItem("de", "schnell", "ADJ", "")}
+		require.Empty(t, load(formsLexicon{entry: entry, found: true, request: &request}, adjective).Forms)
+		require.Empty(t, request.CanonicalLemma)
+	})
+}
+
+func TestStudyCardShowsTheFormsLineOnTheAnswerSide(t *testing.T) {
+	t.Parallel()
+	const line = `<dd class="study-card__pos">Noun<span aria-hidden="true"> · </span><span class="study-card__forms" data-study-forms lang="de">der Krieg, die Kriege</span></dd>`
+
+	t.Run("after the part of speech once the answer shows", func(t *testing.T) {
+		t.Parallel()
+		view := studySessionCardView()
+		view.Card.Forms = "der Krieg, die Kriege"
+		require.Contains(t, renderStudyPage(t, view), line)
+	})
+	t.Run("inside the hidden answer before it is revealed", func(t *testing.T) {
+		t.Parallel()
+		view := studySessionCardView()
+		view.Card.Forms, view.Card.ShowAnswer = "der Krieg, die Kriege", false
+		page := renderStudyPage(t, view)
+		back := strings.Index(page, `<div class="study-card__back" data-study-answer hidden>`)
+		require.GreaterOrEqual(t, back, 0, "the answer side is hidden")
+		require.Greater(t, strings.Index(page, line), back, "the line sits in the hidden answer side")
+		require.Less(t, strings.Index(page, `class="study-card__front"`), back)
+		require.NotContains(t, page[:back], "data-study-forms", "the question side shows no forms")
+	})
+	t.Run("a card without forms keeps the plain part of speech", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyPage(t, studySessionCardView())
+		require.Contains(t, page, `<dd class="study-card__pos">Noun</dd>`)
+		require.NotContains(t, page, "data-study-forms")
+	})
+}
+
+func TestStudyShowsWiktionaryWhenTheCardShowsForms(t *testing.T) {
+	t.Parallel()
+	h := &Handler{}
+	withForms := studySessionCardView()
+	withForms.Card.Forms = "der Krieg, die Kriege"
+	for _, tc := range []struct {
+		name string
+		view studyPageView
+		want bool
+	}{
+		{"a word card without forms credits no Wiktionary", studySessionCardView(), false},
+		{"a card with forms credits Wiktionary", withForms, true},
+		{"no card and no Idiom credits none", studyPageView{Language: "de"}, false},
+		{"the Idiom condition is unchanged", studyPageView{Language: "de", IdiomsInStudy: true}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, h.studyShowsWiktionary(tc.view))
+		})
+	}
+}
+
+// TestLoadCardFormsFollowsTheSentencesSense holds that a homograph's forms
+// follow the sense the card's sentence favours in the real dictionary index:
+// "Die See ist tief und salzig." is the sea, not the lake.
+func TestLoadCardFormsFollowsTheSentencesSense(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "dictionary.sqlite")
+	db, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, PRIMARY KEY(language, lemma, upos)); INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'); INSERT INTO entries VALUES ('de', 'see', 'NOUN', '[{"Gloss":"lake","Gender":"Masc","Article":"der","Plural":"Seen"},{"Gloss":"sea","Topics":["tief","salzig"],"Gender":"Fem","Article":"die","Plural":"Meere"}]', 'Masc', 'der', 'Seen', '', '')`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	index, err := dictionary.OpenIndex(t.Context(), path)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, index.Close()) })
+
+	progress := domain.StudyProgress{StudyItem: domain.WordItem("de", "see", "NOUN", "")}
+	face := newCardFace("de", progress, "Die See ist tief und salzig.", "See", "", true)
+	(&Handler{services: Services{Dictionary: index}}).loadCardForms(t.Context(), "de", progress, &face)
+	require.Equal(t, "die See, die Meere", face.Forms)
+}
