@@ -576,11 +576,10 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 	if progress.IsIdiom() {
 		return nil
 	}
-	signals, err := h.services.Store.Study.StudyReadingSignals(ctx, owner, language)
+	placement, err := h.services.Store.Study.StudyPlacement(ctx, owner, progress.StudyItem)
 	if err != nil {
 		return err
 	}
-	placement := domain.StudyPlacementOf(progress.StudyItem, signals)
 	switch placement.Tier {
 	case domain.StudyTierUpcomingLookedUp, domain.StudyTierUpcomingCurrent, domain.StudyTierUpcomingOther, domain.StudyTierLookedUp:
 	default:

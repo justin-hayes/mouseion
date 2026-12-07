@@ -31,6 +31,10 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// language-wide resolved Lookup counts, the Current reading's upcoming counts
 	// and every Book's Read text.
 	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
+	// StudyPlacement is the tier the reading signals place one word in, and the
+	// counts that earned it: the same placement StudyReadingSignals gives, read
+	// by counting only that word in the upcoming text.
+	StudyPlacement(ctx context.Context, owner string, item domain.StudyItem) (domain.StudyPlacement, error)
 	// StudyReadText is every Book's Read text, so material prepared before a
 	// Book was Started is not offered from outside it (spec #3261, #3349).
 	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)

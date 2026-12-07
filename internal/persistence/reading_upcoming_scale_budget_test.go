@@ -108,6 +108,24 @@ func TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks(t *testing.T) {
 		require.Less(t, tierElapsed, studyReadingSignalsBudget)
 	})
 
+	placementRuns := make([]time.Duration, repetitions)
+	var placement domain.StudyPlacement
+	for i := range placementRuns {
+		started := time.Now()
+		placement, err = store.StudyPlacement(ctx, owner.ID, item)
+		placementRuns[i] = time.Since(started)
+		t.Log(testutil.BudgetRunLog("StudyPlacement", i+1, repetitions, placementRuns[i]))
+		require.NoError(t, err)
+	}
+	placementElapsed := testutil.FastestRun(placementRuns)
+	t.Log(testutil.BudgetVerdictLog("StudyPlacement", placementElapsed, repetitions, studyReadingSignalsBudget))
+	t.Run("StudyPlacement places the word as the signals do", func(t *testing.T) {
+		require.Equal(t, domain.StudyPlacementOf(item, signals), placement)
+	})
+	t.Run("StudyPlacement stays within the deadline", func(t *testing.T) {
+		require.Less(t, placementElapsed, studyReadingSignalsBudget)
+	})
+
 	candidates, err := store.ListStudyCandidates(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	require.NotEmpty(t, candidates)

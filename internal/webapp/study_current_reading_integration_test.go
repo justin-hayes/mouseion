@@ -18,6 +18,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// signalsSpyStudyStore counts reads of the language-wide reading signals.
+type signalsSpyStudyStore struct {
+	StudyStore
+	signalsReads int
+}
+
+func (s *signalsSpyStudyStore) StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error) {
+	s.signalsReads++
+	return s.StudyStore.StudyReadingSignals(ctx, owner, language)
+}
+
 // introducedLemmas are the lemmas the learner has taken, sorted.
 func (s *studyHarness) introducedLemmas() []string {
 	s.t.Helper()
@@ -133,7 +144,13 @@ func TestTheCurrentReadingOrdersNewWordsAndExplainsTheIntroduction(t *testing.T)
 
 	s.page()
 	s.take()
+	// The card's reason places its one word; it never reads the language-wide
+	// signals, which fetch whole pages of upcoming text.
+	spy := &signalsSpyStudyStore{StudyStore: s.h.services.Store.Study}
+	s.h.services.Store.Study = spy
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	s.h.services.Store.Study = spy.StudyStore
+	assert.Zero(t, spy.signalsReads, "an introduction card reads no language-wide reading signals")
 	assert.Contains(t, page, "Coming up 3× in", "the introduction card says why the word was offered")
 	assert.Contains(t, page, "Study reading", "the reason names the Current reading's Book")
 	assert.Contains(t, page, `<em lang="de">Study reading</em>`, "the title carries the Book's language")
