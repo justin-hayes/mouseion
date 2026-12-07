@@ -343,6 +343,23 @@ func TestActivityTimelineTellsEachJobInLearnerWords(t *testing.T) {
 	received := acquisition
 	received.Lifecycle, received.TextUnchanged, received.Attempt = domain.JobLifecycleCompleted, true, 1
 	assert.Equal(t, activityEvent{Title: "Book file received", Detail: "text unchanged, the analysis stays", When: "09:00", Tone: activityToneDone}, event(received))
+	pushed := received
+	pushed.PushedFromLibrary = "Justin's Library"
+	assert.Equal(t, "From Justin's Library (Calibre) · text unchanged, the analysis stays", event(pushed).Detail)
+	pushed.TextUnchanged = false
+	assert.Equal(t, "From Justin's Library (Calibre)", event(pushed).Detail)
+	for _, lifecycle := range []domain.JobLifecycleState{domain.JobLifecycleQueued, domain.JobLifecycleRunning, domain.JobLifecycleCancelled} {
+		pending := acquisition
+		pending.Lifecycle, pending.PushedFromLibrary = lifecycle, "Justin's Library"
+		assert.NotContains(t, event(pending).Detail, "(Calibre)", "only the received event names the origin")
+	}
+	pushedFailure := acquisition
+	pushedFailure.Lifecycle, pushedFailure.PushedFromLibrary = domain.JobLifecycleFailed, "Justin's Library"
+	pushedFailure.Stage, pushedFailure.Code = domain.BookPreparationStageSource, domain.BookPreparationCodeSourceFormatUnknown
+	assert.NotContains(t, event(pushedFailure).Detail, "From Justin")
+	pushedAnalysis := analysis
+	pushedAnalysis.Lifecycle, pushedAnalysis.PushedFromLibrary = domain.JobLifecycleCompleted, "Justin's Library"
+	assert.NotContains(t, event(pushedAnalysis).Detail, "(Calibre)")
 	unusable := acquisition
 	unusable.Lifecycle, unusable.Stage, unusable.Code = domain.JobLifecycleFailed, domain.BookPreparationStageSource, domain.BookPreparationCodeSourceFormatUnknown
 	assert.Equal(t, "Couldn't get the book file", event(unusable).Title)

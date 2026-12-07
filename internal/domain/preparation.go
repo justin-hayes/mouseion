@@ -133,9 +133,13 @@ type BookPreparationJob struct {
 	// its owner-scoped My Books link resolves. A removed Book keeps its
 	// history row but renders without a link.
 	BookInMyBooks bool
-	Lifecycle     JobLifecycleState
-	Stage         BookPreparationStage
-	Code          BookPreparationCode
+	// PushedFromLibrary is the name of the Calibre library that last pushed
+	// the Book (its push provenance), or empty when the Book was never pushed.
+	// A revoked library still names its origin.
+	PushedFromLibrary string
+	Lifecycle         JobLifecycleState
+	Stage             BookPreparationStage
+	Code              BookPreparationCode
 	// Progress is the run's percent where the kind reports one. Analysis is
 	// the only kind that does, so a nil Progress renders no bar.
 	Progress *int

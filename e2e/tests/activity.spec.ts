@@ -45,6 +45,8 @@ test.describe('Activity', () => {
     const left = done.locator('#activity-book-fixture-left-reading');
     await expect(left).toContainText('no longer in Reading');
     await expect(left.getByRole('link', { name: 'Ausgelesener Roman' })).toHaveCount(0);
+    await expect(left.locator('.activity-event', { hasText: 'Book file received' })).toContainText("From Justin's Library (Calibre)");
+    await expect(ready).not.toContainText('(Calibre)');
 
     for (const action of await page.locator('.activity-card__actions :is(a, button)').all()) {
       const box = (await action.boundingBox())!;
