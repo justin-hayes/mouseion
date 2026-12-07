@@ -16,7 +16,8 @@ test.describe('site header', () => {
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
     const brand = navigation.getByRole('link', { name: 'Mouseion', exact: true });
     await expect(brand).toHaveAttribute('href', '/');
-    await expect(navigation.locator('.site-header__submark')).toHaveText('Μουσεῖον');
+    await expect(navigation.locator('.site-header__wordmark')).toHaveText('Μουσεῖον');
+    await expect(navigation.locator('.site-header__submark')).toHaveText('/muˈsi.on/');
     if (isCompact()) await expect(navigation.locator('.site-header__submark')).toBeHidden();
     else await expect(navigation.locator('.site-header__submark')).toBeVisible();
 

@@ -59,7 +59,7 @@ func TestAuthenticatedShellPreservesKeyboardOrderAndNativeControls(t *testing.T)
 	html := renderShell(t, NavigationReading)
 	navigation := renderedPrimaryNavigation(t, html)
 	ordered := []string{
-		`<a class="site-header__brand" href="/">`,
+		`<a class="site-header__brand" href="/" aria-label="Mouseion">`,
 		`<ul class="site-header__navigation">`,
 		`href="/reading"`,
 		`href="/study"`,
@@ -101,7 +101,7 @@ func TestAuthenticatedNavigationUsesLinksNotButtonControls(t *testing.T) {
 			assert.NotContains(t, navigation, `class="site-nav__link btn`)
 			assert.NotContains(t, navigation, `role="button"`)
 			assert.Equal(t, 4, strings.Count(navigation, `<a href="/`), "four destinations remain native links")
-			assert.Contains(t, navigation, `<a class="site-header__brand" href="/">`)
+			assert.Contains(t, navigation, `<a class="site-header__brand" href="/" aria-label="Mouseion">`)
 		})
 	}
 }
