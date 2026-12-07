@@ -85,7 +85,7 @@ func TestStudyPlanningPreparesNoReplacementForAnIdiomWhileTheSwitchIsOff(t *test
 	}
 }
 
-func TestStudyTodayCountsAnIdiomInStudyLikeAWordWhileTheSwitchIsOff(t *testing.T) {
+func TestStudyTodayDoesNotCountAnIdiomInStudyAsNewWhileTheSwitchIsOff(t *testing.T) {
 	t.Parallel()
 	s, on := idiomTodayHarness(t)
 	s.preparedIdiom()
@@ -97,5 +97,5 @@ func TestStudyTodayCountsAnIdiomInStudyLikeAWordWhileTheSwitchIsOff(t *testing.T
 	require.True(t, ok, "the Idiom is in study")
 	on.Store(false)
 
-	assert.Contains(t, s.page(), "2 new words and 1 idiom are ready.", "an Idiom in study is not subtracted")
+	assert.Contains(t, s.page(), `>0 new words are ready.<`, "words and an Idiom in study are not new")
 }

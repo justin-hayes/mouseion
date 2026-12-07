@@ -438,18 +438,16 @@ func (h *Handler) studyDueIn(ctx context.Context, shell *shellView, owner, langu
 // page shows, Idioms included, and the language's Study status.
 func (h *Handler) loadStudyCounts(r *http.Request, owner string, view *studyPageView) ([]domain.StudyProgress, domain.StudyMaterialCounts, error) {
 	ctx, store := r.Context(), h.services.Store.Study
-	counts, err := store.CountStudyMaterial(ctx, owner, view.Language)
-	if err != nil {
-		return nil, counts, err
-	}
 	progress, err := store.ListStudyProgress(ctx, owner, view.Language)
 	if err != nil {
-		return nil, counts, err
+		return nil, domain.StudyMaterialCounts{}, err
 	}
 	view.IdiomsInStudy = studyHoldsIdioms(progress)
-	if counts, view.IdiomCounts, err = h.idiomMaterialCounts(r, owner, view.Language, counts, progress); err != nil {
+	counts, idiomCounts, err := h.newWordMaterialCounts(r, owner, view.Language, progress)
+	if err != nil {
 		return nil, counts, err
 	}
+	view.IdiomCounts = idiomCounts
 	view.Counts = counts
 	if err := h.loadStudyStatus(r, owner, view); err != nil {
 		return nil, counts, err
@@ -811,15 +809,10 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 	// A word held by a report that left it no Study progress is passed over too,
 	// as is a discarded one; both are few, and their identities are all that is
 	// read.
-	reports, err := store.ListOpenStudyReports(r.Context(), owner, language, domain.StudyReportWrongWord)
+	held, err := h.studyUnoffered(r.Context(), owner, language)
 	if err != nil {
 		return nil, err
 	}
-	discards, err := store.ListStudyDiscards(r.Context(), owner, language)
-	if err != nil {
-		return nil, err
-	}
-	held := domain.StudyUnofferedIdentities(reports, discards)
 	// Only a word whose material is ready can be offered, so only those words
 	// need their place in the stream: the rest of the library's candidates are
 	// never read.
@@ -847,6 +840,22 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 		return nil, err
 	}
 	return domain.NextStudyBatch(stream.Ordered(idioms), material, progress, held, now), nil
+}
+
+// studyUnoffered names the items a batch and the new-word counts pass over: held
+// by an open Wrong-word report, or discarded. Both are few, and only their
+// identities are read.
+func (h *Handler) studyUnoffered(ctx context.Context, owner, language string) ([]domain.StudyItem, error) {
+	store := h.services.Store.Study
+	reports, err := store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	if err != nil {
+		return nil, err
+	}
+	discards, err := store.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	return domain.StudyUnofferedIdentities(reports, discards), nil
 }
 
 // aboveStudyFrequencyFloorItems drops the identities too rare to study
@@ -937,47 +946,46 @@ func studyHoldsIdioms(progress []domain.StudyProgress) bool {
 	return false
 }
 
-// idiomMaterialCounts splits the Idioms out of the counts, so the page can
-// count each kind by name, and returns the counts to show. While the language's
-// idiom switch is off no Idiom is prepared or offered, so an Idiom that is not
-// in study is taken out of the counts: a pending one must not hold the "still
-// being prepared" note up. An Idiom already in study stays counted like a word
-// in study, since it keeps being reviewed.
-func (h *Handler) idiomMaterialCounts(r *http.Request, owner, language string, counts domain.StudyMaterialCounts, progress []domain.StudyProgress) (domain.StudyMaterialCounts, domain.StudyMaterialCounts, error) {
-	var idioms domain.StudyMaterialCounts
-	material, err := h.services.Store.Study.ListCurrentStudyMaterial(r.Context(), owner, language)
+// newWordMaterialCounts counts the new-word candidates by material state, and
+// the Idioms among them separately so the page can name each kind. A candidate
+// is an item a batch could still introduce (domain.StudyNewWordCandidates): not
+// in study, not held by a Wrong-word report, not discarded, at or above the
+// Study frequency floor, and an Idiom only while the language's idiom switch is
+// on. It reads the current material once, as the page always has. It does not
+// test ready material against Read text: that read is the costliest on the page
+// and only a batch offer needs it, so material the offer would drop for lying
+// outside Read text is counted until planning replaces it.
+func (h *Handler) newWordMaterialCounts(r *http.Request, owner, language string, progress []domain.StudyProgress) (domain.StudyMaterialCounts, domain.StudyMaterialCounts, error) {
+	ctx := r.Context()
+	material, err := h.services.Store.Study.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
-		return counts, idioms, err
+		return domain.StudyMaterialCounts{}, domain.StudyMaterialCounts{}, err
+	}
+	held, err := h.studyUnoffered(ctx, owner, language)
+	if err != nil {
+		return domain.StudyMaterialCounts{}, domain.StudyMaterialCounts{}, err
 	}
 	active := h.services.Study != nil && h.services.Study.IdiomsActive(language)
-	inStudy := map[domain.StudyItem]bool{}
-	for _, item := range progress {
-		inStudy[item.StudyItem] = true
+	candidates := domain.StudyNewWordCandidates(material, progress, held, active)
+	identities := make([]domain.StudyItem, len(candidates))
+	for i, item := range candidates {
+		identities[i] = item.StudyItem
 	}
-	for _, item := range material {
-		if !item.IsIdiom() {
-			continue
-		}
-		if !active && !inStudy[item.StudyItem] {
-			switch item.State {
-			case domain.StudyMaterialReady:
-				counts.Ready--
-			case domain.StudyMaterialPending:
-				counts.Preparing--
-			case domain.StudyMaterialUnpreparable:
-				counts.Unpreparable--
-			}
-			continue
-		}
-		switch item.State {
-		case domain.StudyMaterialReady:
-			idioms.Ready++
-		case domain.StudyMaterialPending:
-			idioms.Preparing++
-		case domain.StudyMaterialUnpreparable:
-			idioms.Unpreparable++
+	above, err := h.aboveStudyFrequencyFloorItems(ctx, owner, language, identities)
+	if err != nil {
+		return domain.StudyMaterialCounts{}, domain.StudyMaterialCounts{}, err
+	}
+	kept := make(map[domain.StudyItem]bool, len(above))
+	for _, identity := range above {
+		kept[identity] = true
+	}
+	counted := candidates[:0:0]
+	for _, item := range candidates {
+		if kept[item.StudyItem] {
+			counted = append(counted, item)
 		}
 	}
+	counts, idioms := domain.CountStudyNewWords(counted)
 	return counts, idioms, nil
 }
 
