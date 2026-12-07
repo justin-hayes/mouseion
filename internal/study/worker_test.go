@@ -210,10 +210,7 @@ func (s *fakeStore) ListVocabularyConcordance(_ context.Context, _, _ string, lo
 		s.pagesWithEncounters++
 		occurrences = slices.Clone(occurrences)
 		for index, occurrence := range occurrences {
-			identity := domain.LookupIdentity{Language: lookup.Language, CanonicalLemma: occurrence.EffectiveLemma, UPOS: occurrence.UPOS}
-			occurrences[index].LastMet = lookup.Encounters[identity].OccurrenceLast[domain.EncounterOccurrenceKey{
-				BookID: occurrence.BookID, UnitID: occurrence.UnitID, Start: occurrence.UnitStartOffset, End: occurrence.UnitEndOffset,
-			}]
+			occurrences[index].LastMet = lookup.Encounters[fakeEncounterIdentity(lookup.Language, occurrence)].OccurrenceLast[fakeEncounterKey(occurrence)]
 		}
 	}
 	return domain.ConcordanceResult{Occurrences: occurrences, HasNext: lookup.Page < len(s.occurrences)}, nil

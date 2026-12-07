@@ -189,14 +189,22 @@ func TestConcordanceShowsTheLearnersEncountersAndLookups(t *testing.T) {
 		given, err := s.store.ListVocabularyConcordance(ctx, s.alice.ID, "de", lookup)
 		require.NoError(t, err)
 
-		require.Len(t, given.Occurrences, 2)
-		require.Len(t, read.Occurrences, 2)
-		for index, occurrence := range given.Occurrences {
-			assert.False(t, occurrence.LastMet.IsZero(), "both gehen occurrences were met")
-			assert.True(t, occurrence.LastMet.Equal(read.Occurrences[index].LastMet), "the same last meeting as the page that read the history")
+		lastMet := func(result domain.ConcordanceResult) []time.Time {
+			times := make([]time.Time, 0, len(result.Occurrences))
+			for _, occurrence := range result.Occurrences {
+				times = append(times, occurrence.LastMet.UTC())
+			}
+			return times
 		}
-		assert.Len(t, read.EncounterSummaries, 2, "the page that read the history summarizes it")
-		assert.Empty(t, given.EncounterSummaries, "a page given the Encounters shows no summary")
+		t.Run("both gehen occurrences are marked met, as when the page reads the history", func(t *testing.T) {
+			require.Len(t, read.Occurrences, 2)
+			require.NotContains(t, lastMet(read), time.Time{})
+			require.Equal(t, lastMet(read), lastMet(given))
+		})
+		t.Run("only the page that read the history summarizes it", func(t *testing.T) {
+			require.Len(t, read.EncounterSummaries, 2)
+			require.Empty(t, given.EncounterSummaries)
+		})
 	})
 
 	t.Run("form lookups show no summary but still mark the occurrences met", func(t *testing.T) {

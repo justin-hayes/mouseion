@@ -54,16 +54,22 @@ func TestStudyMaterialWorkOnALibraryOutsideReadText(t *testing.T) {
 	work := testutil.MeasureDatabaseWork(t, s.ctx, s.store.Pool(), func() { workErr = worker.Work(s.ctx, job) })
 	require.NoError(t, workErr)
 
-	var waiting bool
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
-		`SELECT state='pending' AND reading_evidence_fingerprint IS NOT NULL FROM study_material WHERE id=$1`, material).Scan(&waiting))
-	require.True(t, waiting, "every sentence of the word lies outside Read text, so it waits for reading")
-	// measured 17,652 blocks; the per-page Encounter read measured 34,690
-	work.RequireWithin(t, "one material job outside Read text", 25_000)
-	require.GreaterOrEqual(t, statementCalls(work, "ListVocabularyConcordance"), int64(16),
-		"the job reads the word's whole concordance, page by page")
-	require.Equal(t, int64(1), statementCalls(work, "ListReadSpanEncounterOccurrences"),
-		"the job reads the word's Encounter history once, however many pages it reads")
+	t.Run("every sentence of the word lies outside Read text, so it waits for reading", func(t *testing.T) {
+		var waiting bool
+		require.NoError(t, s.store.Pool().QueryRow(s.ctx,
+			`SELECT state='pending' AND reading_evidence_fingerprint IS NOT NULL FROM study_material WHERE id=$1`, material).Scan(&waiting))
+		require.True(t, waiting)
+	})
+	t.Run("the job reads the word's whole concordance, page by page", func(t *testing.T) {
+		require.GreaterOrEqual(t, statementCalls(work, "ListVocabularyConcordance"), int64(16))
+	})
+	t.Run("the job reads the word's Encounter history once, however many pages it reads", func(t *testing.T) {
+		require.Equal(t, int64(1), statementCalls(work, "ListReadSpanEncounterOccurrences"))
+	})
+	t.Run("the job stays within its work budget", func(t *testing.T) {
+		// measured 17,652 blocks; the per-page Encounter read measured 34,690
+		work.RequireWithin(t, "one material job outside Read text", 25_000)
+	})
 }
 
 // statementCalls is how many times the measured call ran the named sqlc query.

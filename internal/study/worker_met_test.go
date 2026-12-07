@@ -21,15 +21,12 @@ func (s *fakeStore) LemmaEncounters(_ context.Context, _, language, term, upos s
 		if occurrence.LastMet.IsZero() || occurrence.EffectiveLemma != term || (upos != "" && occurrence.UPOS != upos) {
 			continue
 		}
-		identity := domain.LookupIdentity{Language: language, CanonicalLemma: occurrence.EffectiveLemma, UPOS: occurrence.UPOS}
+		identity := fakeEncounterIdentity(language, occurrence)
 		stat := stats[identity]
 		if stat.OccurrenceLast == nil {
 			stat.OccurrenceLast = map[domain.EncounterOccurrenceKey]time.Time{}
 		}
-		stat.OccurrenceLast[domain.EncounterOccurrenceKey{
-			BookID: occurrence.BookID, UnitID: occurrence.UnitID,
-			Start: occurrence.UnitStartOffset, End: occurrence.UnitEndOffset,
-		}] = occurrence.LastMet
+		stat.OccurrenceLast[fakeEncounterKey(occurrence)] = occurrence.LastMet
 		stat.Count++
 		stats[identity] = stat
 	}
@@ -63,6 +60,19 @@ func TestMetSentencePastTheEarlyStopIsChosen(t *testing.T) {
 	assert.Equal(t, 2, store.pagesRead, "the search reads past its usual early stop")
 }
 
+// fakeEncounterIdentity and fakeEncounterKey are where the fake keeps an
+// occurrence's Encounters, as the store keys them.
+func fakeEncounterIdentity(language string, occurrence domain.ConcordanceResultOccurrence) domain.LookupIdentity {
+	return domain.LookupIdentity{Language: language, CanonicalLemma: occurrence.EffectiveLemma, UPOS: occurrence.UPOS}
+}
+
+func fakeEncounterKey(occurrence domain.ConcordanceResultOccurrence) domain.EncounterOccurrenceKey {
+	return domain.EncounterOccurrenceKey{
+		BookID: occurrence.BookID, UnitID: occurrence.UnitID,
+		Start: occurrence.UnitStartOffset, End: occurrence.UnitEndOffset,
+	}
+}
+
 // A search that reads several concordance pages reads the word's Encounters
 // once and marks every page from them (#3441).
 func TestASearchReadsTheEncountersOnceAcrossPages(t *testing.T) {
@@ -76,10 +86,16 @@ func TestASearchReadsTheEncountersOnceAcrossPages(t *testing.T) {
 	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
 
 	require.NotNil(t, store.ready)
-	assert.Equal(t, otherBook, store.ready.BookID, "the met sentence on the last page wins")
-	assert.Equal(t, 3, store.pagesRead)
-	assert.Equal(t, 1, store.lemmaEncounterReads, "the Encounters are read once, not once per page")
-	assert.Equal(t, 3, store.pagesWithEncounters, "every page is marked from the Encounters read once")
+	t.Run("the met sentence on the last page wins", func(t *testing.T) {
+		require.Equal(t, otherBook, store.ready.BookID)
+	})
+	t.Run("the Encounters are read once, not once per page", func(t *testing.T) {
+		require.Equal(t, 3, store.pagesRead)
+		require.Equal(t, 1, store.lemmaEncounterReads)
+	})
+	t.Run("every page is marked from the Encounters read once", func(t *testing.T) {
+		require.Equal(t, 3, store.pagesWithEncounters)
+	})
 }
 
 // Among met sentences, the latest Encounter wins, and quality only breaks ties.
