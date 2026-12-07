@@ -76,6 +76,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	browse.StudyToday = h.readingStudyToday(r, u.ID, now)
 	browse.AlsoReading = readingView.AlsoReading
 	browse.Remaining = readingView.Remaining
+	browse.RecentLookups = readingView.RecentLookups
 	browse.ShowLanguageLabels = readingView.ShowLanguageLabels
 	allBooks := read.all
 	// The header counts the same evidence across every language, which the

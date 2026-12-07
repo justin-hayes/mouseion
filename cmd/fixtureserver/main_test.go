@@ -558,3 +558,29 @@ func TestServeFixtureReportsAListenFailure(t *testing.T) {
 
 	require.ErrorContains(t, err, "invalid port")
 }
+
+func TestSeedRecentLookupsIfRequested(t *testing.T) {
+	t.Run("gives the Current reading seven Lookups, the newest resolved", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_RECENT_LOOKUPS", "1")
+		store := fixtures.NewStore()
+
+		seedRecentLookupsIfRequested(store)
+
+		page, err := store.BookLookups(t.Context(), fixtures.OwnerID, fixtures.BookID, 0, 10)
+		require.NoError(t, err)
+		require.Len(t, page.Lookups, 7)
+		require.True(t, page.Lookups[0].Resolution.Resolved)
+		require.False(t, page.Lookups[1].Resolution.Resolved)
+	})
+
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_RECENT_LOOKUPS", "")
+		store := fixtures.NewStore()
+
+		seedRecentLookupsIfRequested(store)
+
+		page, err := store.BookLookups(t.Context(), fixtures.OwnerID, fixtures.BookID, 0, 10)
+		require.NoError(t, err)
+		require.Empty(t, page.Lookups)
+	})
+}

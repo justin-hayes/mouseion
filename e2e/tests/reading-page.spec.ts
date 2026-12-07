@@ -40,6 +40,14 @@ test.describe('the Reading page', () => {
     await expectNoPageOverflow(page);
   });
 
+  test('shows no Recent lookups panel when the Current reading has no Lookups', async ({ page }) => {
+    await openGermanReading(page);
+    await expect(page.locator('.current-hero')).toBeVisible();
+    await expect(page.locator('#reading-recent-lookups')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Recent lookups' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'All lookups' })).toHaveCount(0);
+  });
+
   test('shows the hero Comprehension bar in the theme colours with readable figures', async ({ page }) => {
     await openGermanReading(page);
     const hero = page.getByRole('region', { name: 'Der lange Weg nach Hause' });

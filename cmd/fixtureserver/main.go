@@ -73,6 +73,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	}
 	seedUnlinkedDocuments(store)
 	seedBookLookups(store)
+	seedRecentLookupsIfRequested(store)
 	seedBookHighlights(store)
 	seedBookReadingTime(store)
 	seedBookReadSpans(store)
@@ -513,6 +514,37 @@ func seedBookLookups(store *fixtures.Store) {
 	for i, resolution := range resolutions {
 		store.SeedLookupResolution(fixtures.OwnerID, digest, lookups[i].Word, lookups[i].LookedUpAt, resolution)
 	}
+}
+
+// recentLookupsDocument is the Document digest linked to the Current reading
+// when the browser spec asks for its Lookups.
+const recentLookupsDocument = "5555555555555555555555555555555a"
+
+// seedRecentLookupsIfRequested gives the Current reading seven Lookups when the
+// browser spec asks (MOUSEION_FIXTURE_RECENT_LOOKUPS), so Reading's Recent
+// lookups panel shows its five newest: one resolved to a word, the rest not.
+// Every other spec keeps the Current reading without Lookups.
+func seedRecentLookupsIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_RECENT_LOOKUPS") != "1" {
+		return
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	lookups := make([]domain.Lookup, 0, 7)
+	for i := range 7 {
+		lookups = append(lookups, domain.Lookup{
+			Word:          fmt.Sprintf("Nachschlag%d", i),
+			Selection:     fmt.Sprintf("Nachschläge%d", i),
+			ContextBefore: "Der Weg nach Hause war lang, und er sah viele",
+			ContextAfter:  "auf dem Weg.",
+			LookedUpAt:    now.Add(-time.Duration(i+1) * time.Hour),
+		})
+	}
+	store.SeedBookLookups(fixtures.OwnerID, fixtures.BookID, recentLookupsDocument, "Fixture Boox", lookups)
+	store.SeedLookupResolution(fixtures.OwnerID, recentLookupsDocument, lookups[0].Word, lookups[0].LookedUpAt, domain.LookupResolution{
+		Tried: true, Resolved: true,
+		Sentence: domain.LookupSentence{Before: "Der Weg nach Hause war ", Surface: "lang", After: "."},
+		Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "lang", UPOS: "ADJ"},
+	})
 }
 
 // chapterDocument is the Document digest of the analysed file of the fixture

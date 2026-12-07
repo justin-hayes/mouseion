@@ -87,6 +87,24 @@ func (h *Handler) loadBookLookups(r *http.Request, owner, bookID, language strin
 	return view
 }
 
+// recentLookupsLimit is how many of the Current reading's Lookups Reading shows.
+const recentLookupsLimit = 5
+
+// loadRecentLookups reads the Book's newest Lookups for Reading's panel. It is
+// empty when the store is absent or the Book has none. A failed read is logged
+// and marks the view Failed, so Reading still serves.
+func (h *Handler) loadRecentLookups(ctx context.Context, owner, bookID, language string) bookLookupsView {
+	if h.services.Store.Lookups == nil || bookID == "" {
+		return bookLookupsView{}
+	}
+	page, err := h.services.Store.Lookups.BookLookups(ctx, owner, bookID, 0, recentLookupsLimit)
+	if err != nil {
+		log.Printf("mouseion: list recent Lookups of Book %s: %v", bookID, err)
+		return bookLookupsView{BookID: bookID, Failed: true}
+	}
+	return bookLookupsView{Page: page, Number: 1, BookID: bookID, Language: language}
+}
+
 // markTooRareLookups marks the resolved words below the Study frequency floor
 // that are not in study (ADR 0160). It reads Corpus forms only for the page's
 // identities, and the learner's progress only when some word is below the floor;

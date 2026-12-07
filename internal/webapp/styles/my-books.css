@@ -439,6 +439,66 @@ body.reading-list-shell .library-search__controls :is(input, button) {
   margin-bottom: var(--space-4);
 }
 
+/* Recent lookups: the Current reading's latest Lookups as quote cards in a
+ * responsive grid, with the All lookups link beside the heading. */
+.reading-lookups {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.reading-lookups > p {
+  margin: 0;
+}
+
+.reading-lookups__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.reading-lookups__all {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.reading-lookups .reading-lookups__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 640px) {
+  .reading-lookups .reading-lookups__list {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+}
+
+.reading-lookups__list > li {
+  flex-direction: column;
+}
+
+.reading-lookups__list .vocabulary-lemma-link {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+}
+
+.reading-lookups__list .book-quote__meta {
+  font-size: 0.8125rem;
+}
+
+.reading-lookups__list .book-quote__head,
+.reading-lookups__list .book-quote__text {
+  flex: none;
+}
+
 /* The language filter sits beside the status filter and wraps with it. */
 .reading-books__filters {
   display: flex;
