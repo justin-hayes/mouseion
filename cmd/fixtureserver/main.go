@@ -518,7 +518,7 @@ func seedBookLookups(store *fixtures.Store) {
 
 // recentLookupsDocument is the Document digest linked to the Current reading
 // when the browser spec asks for its Lookups.
-const recentLookupsDocument = "22222222222222222222222222222222"
+const recentLookupsDocument = "5555555555555555555555555555555a"
 
 // seedRecentLookupsIfRequested gives the Current reading seven Lookups when the
 // browser spec asks (MOUSEION_FIXTURE_RECENT_LOOKUPS), so Reading's Recent

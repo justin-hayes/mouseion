@@ -108,6 +108,6 @@ func TestReadingRecentLookupsFailureLeavesTheRestOfReading(t *testing.T) {
 
 	assert.Contains(t, body, "Recent lookups")
 	assert.Contains(t, body, `<p role="alert">The Lookups could not be loaded.`)
-	assert.NotContains(t, body, "All lookups")
+	assert.Contains(t, body, "All lookups", "the way to the Book's Lookups stays")
 	assert.Contains(t, body, "Your books", "the rest of Reading still renders")
 }

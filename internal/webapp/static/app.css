@@ -3530,11 +3530,20 @@
   }
   @media (min-width: 640px) {
     .reading-lookups .reading-lookups__list {
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     }
   }
   .reading-lookups__list > li {
     flex-direction: column;
+  }
+  .reading-lookups__list .vocabulary-lemma-link {
+    display: inline-flex;
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+  }
+  .reading-lookups__list .book-quote__meta {
+    font-size: 0.8125rem;
   }
   .reading-lookups__list .book-quote__head, .reading-lookups__list .book-quote__text {
     flex: none;

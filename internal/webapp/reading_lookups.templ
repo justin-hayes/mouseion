@@ -13,6 +13,7 @@ templ RecentLookups(view bookLookupsView) {
 		<section id="reading-recent-lookups" class="reading-lookups" aria-labelledby="reading-recent-lookups-heading" data-recent-lookups>
 			<div class="reading-lookups__head">
 				<h2 id="reading-recent-lookups-heading" class="reading-books__heading">Recent lookups</h2>
+				<a class="reading-lookups__all" href={ templ.SafeURL(bookLookupsPageURL(view.BookID, 1)) }>All lookups</a>
 			</div>
 			<p role="alert">The Lookups could not be loaded. The rest of Reading is unaffected; reload the page to try again.</p>
 		</section>

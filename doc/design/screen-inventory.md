@@ -119,8 +119,10 @@ metadata, and a new file is prepared and re-analyzed.
 | Book detail: Analysis | The Analysis card in the side column of `GET /books/{id}` | See the state of the Book's analysis in one sentence and act on it: retry or restart, Analysis update, Source structure update, a failed or replaced device file, and Download analysis (CoNLL-U). | The same Book detail page with a message, or the download | A coloured dot (red when the Book needs action, blue while a job runs, green once analysed with coverage) beside the evidence sentence (job time and "Taking longer than usual" copy included) or "Analysed.", or "No analysis evidence for this Book yet."; the recovery button, update confirmations and download link; a quiet "Couldn't make the device file." notice with its plain reason and **Retry** while the latest generation failed, and a quiet "Your Device will offer to replace this Book's file. What you already read from the old file stays with the Book." notice after a replacement, neither otherwise; stable codes (evidence, phase, run, failure code, acquisition and preparation states, job kind and state, job start in UTC, analysis run) only behind a closed **Technical details** disclosure |
 | Read | The Read section of `GET /reading` | Inspect prior completion for Books whose visible bucket is Read. | Reading | Imported vs Mouseion completion, multiple completions, empty history, language scope |
 
-Reading presents the Current reading hero, Needs your attention, the Updates
-notice, then the Preparing, Started, On hold, To Read and Read sections, each
+Reading presents the Current reading hero, Recent lookups (the Current
+reading's five newest Lookups as quote cards, with an **All lookups** link to
+its Lookups on Book detail; absent without a Current reading or Lookups), Needs
+your attention, the Updates notice, then the Preparing, Started, On hold, To Read and Read sections, each
 in neutral title order unless To Read is sorted by **most readable**. A Book is
 one ordinary entry; nothing points to a next Book. Coverage bands label current
 evidence only, and title and author stay authoritative over the cover.
