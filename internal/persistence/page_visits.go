@@ -99,6 +99,24 @@ func (s *PostgresStore) BookReadingDays(ctx context.Context, ownerID, bookID str
 	return days, nil
 }
 
+// LanguageReadingDays is the owner's Reading time in the language, one entry per
+// Reading day with Reading time, oldest first, for the Page visits that started
+// in [since, until). It spans every Book of the language with a linked
+// Document digest, removed Books included.
+func (s *PostgresStore) LanguageReadingDays(ctx context.Context, ownerID, language string, since, until time.Time) ([]domain.ReadingDayTime, error) {
+	rows, err := s.queries().ListLanguageReadingDays(ctx, sqlcgen.ListLanguageReadingDaysParams{
+		Zone: domain.StudyTimeZone, StartHour: domain.StudyDayStartHour, Owner: ownerID, Language: language, Since: since, Until: until,
+	})
+	if err != nil {
+		return nil, err
+	}
+	days := make([]domain.ReadingDayTime, 0, len(rows))
+	for _, row := range rows {
+		days = append(days, domain.ReadingDayTime{Day: row.Day.Time.Format(time.DateOnly), Total: time.Duration(row.Seconds) * time.Second})
+	}
+	return days, nil
+}
+
 // upsertStatisticsDocuments keeps what statistics know of each document, in
 // digest order so two batches that overlap lock rows alike.
 func upsertStatisticsDocuments(ctx context.Context, q *sqlcgen.Queries, owner string, documents []domain.PageVisitDocument, at time.Time) error {
