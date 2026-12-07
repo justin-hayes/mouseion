@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,21 +25,24 @@ import (
 // matches; a report from a superseded generated file keeps its unit alone. A
 // report that anchors to no unit, as one for another file or a non-linear item,
 // has no anchor: a stale one from an earlier analysis is deleted and the report
-// keeps its stored fraction.
+// keeps its stored fraction. catchUp also retries a report from the current
+// generated classical Library file that anchored only to its unit, whose bytes
+// may have been missing, so restoring the file lets the startup catch-up anchor
+// it after all.
 // Anchoring twice changes nothing, so a retry after a failure repeats only what
 // was not stored; and when the Book's analysis changes while it runs, it stores
 // nothing, since the new analysis queues its own run. In the same transaction
 // after the anchors are stored, it queues Study planning for a Started Book when
 // enqueue is not nil. The plan is therefore always inserted after the position it
 // must read, and a crash cannot leave the position stored with no plan.
-func ResolveBookPositionAnchorsWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, now time.Time, locators PositionAnchoringLocators, enqueue StudyPlanningEnqueuer) error {
+func ResolveBookPositionAnchorsWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, catchUp bool, now time.Time, locators PositionAnchoringLocators, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		current, hasAnalysis, err := currentAnalysisForLookups(ctx, q, owner, bookID)
 		if err != nil || !hasAnalysis {
 			return err
 		}
-		reports, err := q.ListBookReportsToAnchor(ctx, sqlcgen.ListBookReportsToAnchorParams{Owner: owner, Book: bookID})
+		reports, err := q.ListBookReportsToAnchor(ctx, sqlcgen.ListBookReportsToAnchorParams{Owner: owner, Book: bookID, CatchUp: catchUp})
 		if err != nil || len(reports) == 0 {
 			return err
 		}
@@ -112,19 +114,16 @@ type PositionAnchoringLocators struct {
 // current generated Library file's spine mapping, so a report from it anchors
 // inside its spine file's slice.
 type positionAnchoring struct {
-	q         *sqlcgen.Queries
-	owner     string
-	current   sqlcgen.GetBookCurrentAnalysisForLookupsRow
-	source    sqlcgen.GetBookPositionAnchorSourceRow
-	generated map[string]bool // Document digests of generated classical Library files
-	spine     spineMapping    // the current generated file's spine slices
-	text      domain.ChapterText
-	units     map[string]unitAnchorText
-	locators  PositionAnchoringLocators
-	// generatedFile is the current generated file's bytes, read at most once.
-	generatedFile     []byte
-	generatedFileRead bool
-	generatedFileErr  error
+	q             *sqlcgen.Queries
+	owner         string
+	current       sqlcgen.GetBookCurrentAnalysisForLookupsRow
+	source        sqlcgen.GetBookPositionAnchorSourceRow
+	generated     map[string]bool // Document digests of generated classical Library files
+	spine         spineMapping    // the current generated file's spine slices
+	text          domain.ChapterText
+	units         map[string]unitAnchorText
+	locators      PositionAnchoringLocators
+	generatedFile generatedFileCache // the current generated file's bytes, read at most once
 }
 
 // unitAnchorText is a unit's stored text and its analysed sentences.
@@ -160,8 +159,10 @@ func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, owner, bookID
 	}
 	return &positionAnchoring{
 		q: q, owner: owner, current: current, source: source, generated: generated, spine: spine,
-		text:  domain.ChapterText{Analysed: true, DocumentDigests: digests, Units: units},
-		units: map[string]unitAnchorText{}, locators: locators,
+		text:          domain.ChapterText{Analysed: true, DocumentDigests: digests, Units: units},
+		units:         map[string]unitAnchorText{},
+		locators:      locators,
+		generatedFile: generatedFileCache{sha256: spine.sha256, reader: locators.ReadLibraryFile},
 	}, nil
 }
 
@@ -255,22 +256,22 @@ func (a *positionAnchoring) anchorClassical(ctx context.Context, report sqlcgen.
 	if !ok {
 		return anchor, true, nil
 	}
-	runes := []rune(unit.text)
-	if textRange.StartOffset < 0 || textRange.EndOffset > int64(len(runes)) || textRange.EndOffset <= textRange.StartOffset {
+	slice, ok := unitTextSlice([]rune(unit.text), textRange)
+	if !ok {
 		// A stored range outside the unit text is a broken file, never a guess.
 		return anchor, true, nil
 	}
 	if a.locators.PlaceClassical == nil {
 		return anchor, true, nil
 	}
-	data, err := a.generatedBytes()
+	data, err := a.generatedFile.bytes()
 	if err != nil {
 		return sqlcgen.PutPositionAnchorParams{}, false, err
 	}
 	if len(data) == 0 {
 		return anchor, true, nil
 	}
-	place, err := a.locators.PlaceClassical(data, spine, report.Progress, string(runes[textRange.StartOffset:textRange.EndOffset]), textRange.StartOffset, unit.sentences)
+	place, err := a.locators.PlaceClassical(data, spine, report.Progress, string(slice), textRange.StartOffset, unit.sentences)
 	if err != nil {
 		return sqlcgen.PutPositionAnchorParams{}, false, fmt.Errorf("locate position %q: %w", report.Progress, err)
 	}
@@ -280,30 +281,6 @@ func (a *positionAnchoring) anchorClassical(ctx context.Context, report sqlcgen.
 		anchor.SentenceOrdinal = pgtype.Int8{Valid: true, Int64: place.Ordinal}
 	}
 	return anchor, true, nil
-}
-
-// generatedBytes is the current generated Library file's bytes, read once. A
-// file the volume no longer holds places nothing, as a file whose text does not
-// reproduce its slice does; any other read failure is returned, so the job
-// retries.
-func (a *positionAnchoring) generatedBytes() ([]byte, error) {
-	if a.generatedFileRead {
-		return a.generatedFile, a.generatedFileErr
-	}
-	a.generatedFileRead = true
-	if a.spine.sha256 == "" || a.locators.ReadLibraryFile == nil {
-		return nil, nil
-	}
-	data, err := a.locators.ReadLibraryFile(a.spine.sha256)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		a.generatedFileErr = fmt.Errorf("read generated Library file %s: %w", a.spine.sha256, err)
-		return nil, a.generatedFileErr
-	}
-	a.generatedFile = data
-	return data, nil
 }
 
 // unit is the stored text and sentences of one unit of the analysed snapshot.
