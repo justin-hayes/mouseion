@@ -54,19 +54,19 @@ func TestStudyTakeBatchIsRefusedWithAMessageUnderMaintainingAndPaused(t *testing
 	}
 }
 
-func TestStudyTakeBatchIsRefusedFromFluencyUnderMaintainingOrPaused(t *testing.T) {
+func TestStudyTakeBatchIsRefusedUnderMaintainingOrPaused(t *testing.T) {
 	t.Parallel()
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
 			s := newStudyHarness(t)
 			s.matureHaus()
-			s.openFluency()
 			s.setStatus(status)
 			before := s.ledger()
 
 			page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-			assert.Contains(t, page, `id="fluency-card-heading"`, "Fluency is open once the reviews are done")
+			assert.Contains(t, page, `id="study-finished"`, "Today finishes after its reviews")
 			assert.Contains(t, page, `id="study-status-line"`)
+			assert.NotContains(t, page, "study-run-handoff")
 			assert.NotContains(t, page, "Learn these words")
 
 			response := s.post("/study/batches/take", url.Values{"language": {"de"}})

@@ -175,7 +175,7 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	s.gradeShown(repeat, "got-it")
 
 	// Re-maturing resumes rotation at the next context.
-	s.makeMature("haus", 30)
+	s.makeMature("haus")
 	s.makeReviewDue(word.ID)
 	card, err = s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
@@ -608,7 +608,7 @@ func (s *studyHarness) introduceHausForReviewContext() domain.StudyProgress {
 	s.clock.Set(berlinTime(s.t, 25, 9, 0))
 	require.Equal(s.t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
 	s.grade(s.currentCard(), "got-it")
-	return s.makeMature("haus", 30)
+	return s.makeMature("haus")
 }
 
 // liveReviewContextJobs counts the Review-context preparation jobs River has

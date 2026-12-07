@@ -574,13 +574,13 @@ func TestStudyDecliningABatchIntroducesNoWord(t *testing.T) {
 	assert.Equal(t, "/de/study", response.Header().Get("Location"))
 	assert.Empty(t, s.progress(), "declining introduces none")
 	page = getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, page, "Nothing is mature yet", "declining the batch opens Fluency")
+	assert.Contains(t, page, `id="study-finished"`, "Today finishes after its reviews")
 	assert.NotContains(t, page, "Not today", "Today offers no further decline")
 
-	// The learner can change their mind inside Fluency while the cap allows.
+	// The learner can change their mind while the cap allows.
 	assert.Contains(t, page, "Learn these words")
 	s.post("/study/batches/take", url.Values{"language": {"de"}})
-	assert.NotEmpty(t, s.progress(), "the declined batch was taken from inside Fluency")
+	assert.NotEmpty(t, s.progress(), "the declined batch was taken")
 
 	// A new Study day offers a batch again.
 	s.clock.Advance(24 * time.Hour)

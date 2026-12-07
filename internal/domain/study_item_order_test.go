@@ -22,21 +22,3 @@ func TestStudyItemKindsAreReadAsStored(t *testing.T) {
 		assert.Equal(t, "mit dem haus", headword)
 	})
 }
-
-func TestStudyItemsAreOrderedByLemmaPartOfSpeechDiscriminatorAndKind(t *testing.T) {
-	cases := []struct {
-		name string
-		a, b StudyItem
-	}{
-		{"by lemma", WordItem("de", "apfel", "NOUN", ""), WordItem("de", "baum", "NOUN", "")},
-		{"by part of speech", WordItem("de", "haus", "ADJ", ""), WordItem("de", "haus", "NOUN", "")},
-		{"by discriminator", WordItem("de", "haus", "NOUN", "a"), WordItem("de", "haus", "NOUN", "b")},
-		{"by kind", WordItem("de", "mit dem haus", "", ""), IdiomItem("de", "mit dem haus")},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			require.True(t, studyIdentityBefore(c.a, c.b))
-			require.False(t, studyIdentityBefore(c.b, c.a))
-		})
-	}
-}

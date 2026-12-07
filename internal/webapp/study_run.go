@@ -192,10 +192,10 @@ func studyRunSkippedOf(shell *shellView, skips []string) []studyRunSkipped {
 	return out
 }
 
-// studyRunPlanFor reads the plan. A language has work left unless its turn is
-// over by the rule Fluency unlocks by (domain.FluencyUnlocked), read here on
-// the same grouped due count Today shows. Without that count no language's
-// work left can be told, so the plan is degraded (DueErr) and has none.
+// studyRunPlanFor reads the plan. A language has work left unless Today is done
+// (domain.TodayDone), read here on the same grouped due count Today shows.
+// Without that count no language's work left can be told, so the plan is
+// degraded (DueErr) and has none.
 func (h *Handler) studyRunPlanFor(r *http.Request, owner string, now time.Time) (studyRunPlan, error) {
 	shell := shellViewFromContext(r.Context())
 	if shell == nil {
@@ -260,7 +260,7 @@ func (h *Handler) studyRunWorkLeft(r *http.Request, owner string, l domain.Study
 	if len(domain.StudyUnintroduced(progress, now)) > 0 {
 		return true, nil
 	}
-	return !domain.FluencyUnlocked(today, offer.Ledger, len(offer.Batch) > 0), nil
+	return !domain.TodayDone(today, offer.Ledger, len(offer.Batch) > 0), nil
 }
 
 // startStudyRun is Start all: it goes to the Today of the first language with

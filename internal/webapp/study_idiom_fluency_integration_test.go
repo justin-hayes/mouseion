@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"net/url"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -43,7 +42,7 @@ func matureIdiomHarness(t *testing.T) (*studyHarness, domain.StudyProgress, *ato
 	idiomWord, ok := s.progressOfIdiom()
 	require.True(t, ok)
 	require.NotEmpty(t, idiomWord.LearnedCitations.SenseIDs, "the Learned meaning cites the sense it was introduced with")
-	matured := s.makeMature("mit dem haus", 30)
+	matured := s.makeMature("mit dem haus")
 	return s, matured, &on
 }
 
@@ -116,46 +115,6 @@ func TestStudyFluencyPreparesUpToFiveContextsForAMatureIdiomAndKeepsDisagreeingO
 		assert.NotContains(t, page, "Mara ist nicht mit dem hauses.")
 		assert.NotContains(t, page, "Nina ist nicht mit dem haeusern.")
 	}
-}
-
-func TestStudyFluencyShowsAnIdiomContextInTheIdiomLayoutAndNeverChangesProgress(t *testing.T) {
-	t.Parallel()
-	s, idiomWord, _ := matureIdiomHarness(t)
-	s.openFluency()
-
-	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	require.Contains(t, page, `id="fluency-card-heading"`)
-	for _, word := range []string{"mit", "dem"} {
-		assert.Contains(t, page, `<mark class="study-card__target"><strong>`+word+`</strong></mark>`, "every matched word is marked")
-	}
-	assert.Contains(t, page, `<div class="study-card__back" data-study-answer hidden>`, "the idiom answer is rendered with the question")
-	assert.Contains(t, page, `id="fluency-kind"`, "the idiom label is rendered hidden with the answer")
-	back := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	assert.Contains(t, back, `id="fluency-kind"`)
-	assert.Contains(t, back, `id="fluency-headword"`)
-	assert.Contains(t, back, idiomWord.LearnedMeaning)
-	assert.Contains(t, back, "<b>mit</b> <b>dem</b>", "the translation is highlighted")
-	assert.Contains(t, back, `value="recognised"`)
-	assert.Contains(t, back, `value="not-recognised"`)
-	assert.NotContains(t, back, `value="got-it"`, "Fluency is ungraded")
-
-	progressBefore, logBefore := s.progress(), s.reviewLog(idiomWord.ID)
-	for i := range domain.FluencyContextsPerWord + 1 {
-		card, ok := domain.NextFluencyCard(domain.FluencyRotation{Contexts: s.fluencyContexts(), Progress: s.progress(), Now: s.clock.Now()})
-		require.True(t, ok)
-		assert.Equal(t, domain.StudyItemIdiom, card.Context.ItemKind)
-		response := "recognised"
-		if i%2 == 0 {
-			response = "not-recognised"
-		}
-		s.clock.Advance(time.Minute)
-		require.Equal(t, 303, s.post("/study/fluency/responses", url.Values{"language": {"de"}, "context": {card.Context.ID}, "response": {response}}).Code)
-	}
-	var responses int
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_fluency_response WHERE owner_id=$1`, s.owner.ID).Scan(&responses))
-	assert.Equal(t, domain.FluencyContextsPerWord+1, responses, "every answer is kept")
-	assert.Equal(t, progressBefore, s.progress(), "Fluency never changes Study progress or the schedule")
-	assert.Equal(t, logBefore, s.reviewLog(idiomWord.ID), "Fluency never writes the review log")
 }
 
 func TestStudyFluencyPreparesNoIdiomContextsWhileTheSwitchIsOff(t *testing.T) {

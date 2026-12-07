@@ -45,6 +45,7 @@ func TestStudyFluencyContextWhoseSentenceChangedIsReplaced(t *testing.T) {
 	newRun := s.republish(bookID, "")
 	s.changeSentenceText(newRun, stale.Sentence, wholeSentence)
 	s.page()
+	require.NoError(t, s.planner.EnqueueFluencyPreparation(s.ctx, s.owner.ID, "de"))
 
 	testutil.Eventually(t, 60*time.Second, "the changed context to be replaced", func() (bool, string) {
 		agreeing := 0

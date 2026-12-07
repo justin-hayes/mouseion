@@ -9,20 +9,22 @@ async function signIn(page: Page) {
 }
 
 test.describe('Study new-word batch', () => {
-  test('declining the batch takes one tap, introduces no word and can be undone from Fluency', async ({ page }) => {
+  test('declining the batch takes one tap, introduces no word and can be undone', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/study');
     await expect(page.locator('#study-offer')).toBeVisible();
 
     await page.getByRole('button', { name: 'Not today' }).click();
 
-    // Declining opens Fluency, which has nothing mature to show yet.
-    await expect(page.locator('#study-nothing-mature')).toBeVisible();
+    // Today finishes after the reviews; the declined batch stays takeable,
+    // with no further decline and no card to answer.
+    await expect(page.locator('#study-finished')).toBeVisible();
+    await expect(page.locator('#study-nothing-mature')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Not today' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Show answer' })).toHaveCount(0);
     await expect(page.locator('#study-ready')).toHaveText('3 new words are ready.');
 
-    // The learner can still change their mind from inside Fluency.
+    // The learner can still change their mind.
     await page.getByRole('button', { name: 'Learn these words' }).click();
     await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
   });

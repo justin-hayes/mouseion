@@ -12,7 +12,7 @@ import (
 // and Study progress, and the writes that take a New-word batch and grade a
 // card. Both the PostgreSQL store and the fixtures store satisfy it
 // (ADR 0088).
-type StudyStore interface { //nolint:interfacebloat // the Study page's store is one seam over progress, batches, grades, corrections, Fluency and reports
+type StudyStore interface { //nolint:interfacebloat // the Study page's store is one seam over progress, batches, grades, corrections and reports
 	CountStudyMaterial(ctx context.Context, owner, language string) (domain.StudyMaterialCounts, error)
 	// GetStudyStream is what orders the stream preparation and batches are chosen
 	// from: the candidates and the Current reading's coverage; the domain orders
@@ -67,7 +67,6 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// card's matched words are taken from.
 	ListCorpusSentences(ctx context.Context, owner, corpusID string, ordinals []int64) (map[int64]analyzer.Sentence, error)
 	StudyGradeStore
-	StudyFluencyStore
 	StudyReportStore
 	StudyDiscardStore
 	StudyDiscardUndoStore
@@ -185,7 +184,7 @@ type StudyReportEndingStore interface {
 
 // StudyReportEvidenceStore is what Study reports leave on the word's evidence
 // and what current evidence says of a reported occurrence: the occurrences open
-// Unsuitable-context reports retired, read when material and Fluency contexts
+// Unsuitable-context reports retired, read when material and Review contexts
 // are chosen, and the state reconciliation ends a report by.
 type StudyReportEvidenceStore interface {
 	// ListRetiredStudyOccurrences names the occurrences the word's
@@ -200,24 +199,11 @@ type StudyReportEvidenceStore interface {
 	StudyOccurrenceState(ctx context.Context, owner, language string, source domain.StudyOccurrenceRef) (domain.StudyOccurrenceState, error)
 }
 
-// StudyFluencyStore is the Fluency part of the Study store: the contexts of the
-// learner's mature words and the answers to them. Fluency never writes Study
-// progress. ListStudyFluencyContexts returns the contexts with when each was
-// last answered. RecordStudyFluencyResponse appends an answer and changes
-// nothing else; a missing or disagreeing context is domain.ErrNotFound.
-type StudyFluencyStore interface {
-	ListStudyFluencyContexts(ctx context.Context, owner, language string) ([]domain.FluencyContext, error)
-	RecordStudyFluencyResponse(ctx context.Context, owner string, record domain.FluencyResponseRecord) error
-}
-
 // Study is the seam through which the page asks for Study material to be
 // prepared ahead. It only enqueues durable work: a page request never calls a
 // provider (ADR 0134 §8).
 type Study interface {
 	EnqueueStudyPreparation(ctx context.Context, owner, language string) error
-	// EnqueueFluencyPreparation asks for Fluency contexts for the mature words
-	// that lack them.
-	EnqueueFluencyPreparation(ctx context.Context, owner, language string) error
 	// EnqueueReviewContextPreparation asks for one Review context ahead for the
 	// mature words whose next review is due by the end of the next Study day.
 	EnqueueReviewContextPreparation(ctx context.Context, owner, language string) error
