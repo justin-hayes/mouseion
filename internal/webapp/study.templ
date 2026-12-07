@@ -330,7 +330,9 @@ templ cardFaceView(language, prefix string, face cardFace) {
 					<div class="study-card__answer-word">
 						<dt class="sr-only">Word</dt>
 						<dd id={ prefix + "-headword" } class="study-card__headword" lang={ language }>{ face.Headword }</dd>
-						if face.PartOfSpeech != "" {
+						if face.PartOfSpeech != "" && face.Forms != "" {
+							<dd class="study-card__pos">{ face.PartOfSpeech }<span aria-hidden="true">{ " · " }</span><span class="study-card__forms" data-study-forms lang={ language }>{ face.Forms }</span></dd>
+						} else if face.PartOfSpeech != "" {
 							<dd class="study-card__pos">{ face.PartOfSpeech }</dd>
 						}
 					</div>

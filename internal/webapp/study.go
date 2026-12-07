@@ -142,6 +142,11 @@ type cardFace struct {
 	// PartOfSpeech names a word's part of speech under its headword; it is
 	// empty for an Idiom.
 	PartOfSpeech string
+	// Forms is the word's key forms from the dictionary index, shown after
+	// the part of speech ("der Krieg, die Kriege"). It is empty when the index
+	// has none for the word, and for every language and part of speech
+	// without a forms rule.
+	Forms string
 	// EncounterLine is the answer-side "Met N× in your reading · last <age>"
 	// line, hidden until the answer is revealed, and empty when the word was
 	// never met or the card is an Idiom.
@@ -286,10 +291,14 @@ func (h *Handler) pageSourceNotices(ctx context.Context, owner string, view stud
 
 // studyShowsWiktionary reports whether a Study page may show Wiktionary-derived
 // data: the language's Idiom switch is on, or the learner still holds an Idiom
-// item, whose card still shows its Wiktionary headword. It follows the language,
-// never the current card, so a page credits Wiktionary even when the card is a
-// word.
+// item, whose card still shows its Wiktionary headword. That part follows the
+// language, never the current card, so a page credits Wiktionary even when the
+// card is a word. A card whose forms line comes from the dictionary index shows
+// Wiktionary-derived data too.
 func (h *Handler) studyShowsWiktionary(view studyPageView) bool {
+	if view.Card != nil && view.Card.Forms != "" {
+		return true
+	}
 	return view.IdiomsInStudy || (h.services.Study != nil && h.services.Study.IdiomsActive(view.Language))
 }
 
@@ -526,6 +535,7 @@ func (h *Handler) loadStudyCard(r *http.Request, owner string, card domain.Study
 	view.Batch = studyBatchProgressOf(progress, card.Progress.ID, now)
 	view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
 	h.loadCardEncounters(ctx, owner, view.Language, card.Progress, &view.Card.cardFace)
+	h.loadCardForms(ctx, view.Language, card.Progress, &view.Card.cardFace)
 	// A Review context's sentence comes from its own Book; every other card's
 	// comes from the material's source occurrence. The line is hidden until the
 	// answer is revealed, but it is rendered with every card.
