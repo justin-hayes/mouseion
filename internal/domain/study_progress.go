@@ -383,6 +383,47 @@ func StudyBatchLookup(material []StudyMaterial, progress []StudyProgress, held [
 	return identities
 }
 
+// StudyNewWordCandidates is the current material of the items a New-word batch
+// could still introduce: not in study, not held by a Wrong-word report and not
+// discarded (held, from StudyUnofferedIdentities). Idioms are candidates only
+// while the language's idiom switch is on. It is the one rule behind the
+// "new words" figures on Today, and the batch's own lookup agrees with it for
+// ready material. The Study frequency floor needs forms and is applied by the
+// caller.
+func StudyNewWordCandidates(material []StudyMaterial, progress []StudyProgress, held []StudyItem, idiomsActive bool) []StudyMaterial {
+	inStudy := studyIdentitySet(progress, held)
+	var candidates []StudyMaterial
+	for _, item := range material {
+		if inStudy[item.StudyItem] || (item.IsIdiom() && !idiomsActive) {
+			continue
+		}
+		candidates = append(candidates, item)
+	}
+	return candidates
+}
+
+// CountStudyNewWords counts candidate material by state, and the Idioms among
+// it separately.
+func CountStudyNewWords(candidates []StudyMaterial) (all, idioms StudyMaterialCounts) {
+	for _, item := range candidates {
+		counts := []*StudyMaterialCounts{&all}
+		if item.IsIdiom() {
+			counts = append(counts, &idioms)
+		}
+		for _, c := range counts {
+			switch item.State {
+			case StudyMaterialReady:
+				c.Ready++
+			case StudyMaterialPending:
+				c.Preparing++
+			case StudyMaterialUnpreparable:
+				c.Unpreparable++
+			}
+		}
+	}
+	return all, idioms
+}
+
 // StudyBatchNeedsStream is whether the stream's order can change the next
 // batch: only when the lookup names a word and the carried-over words leave
 // room for it. Otherwise NextStudyBatch gives the same batch with no ordered

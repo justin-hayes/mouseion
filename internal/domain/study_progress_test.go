@@ -92,3 +92,31 @@ func TestWithoutStudyProgressDropsWordsInStudy(t *testing.T) {
 	assert.Equal(t, []StudyCandidate{{StudyItem: b}}, got)
 	assert.Empty(t, WithoutStudyProgress([]StudyCandidate{{StudyItem: a}, {StudyItem: b}}, []StudyProgress{{StudyItem: a}}, []StudyItem{b}), "a held word is not looked ahead at either")
 }
+
+func TestStudyNewWordCandidatesAndCounts(t *testing.T) {
+	t.Parallel()
+	word := func(lemma string, state StudyMaterialState) StudyMaterial {
+		return StudyMaterial{StudyItem: WordItem("de", lemma, "NOUN", ""), State: state}
+	}
+	idiom := StudyMaterial{StudyItem: IdiomItem("de", "mit dem haus"), State: StudyMaterialReady}
+	material := []StudyMaterial{
+		word("baum", StudyMaterialReady), word("brot", StudyMaterialReady), word("kind", StudyMaterialReady),
+		word("licht", StudyMaterialPending), word("mond", StudyMaterialUnpreparable),
+		word("stadt", StudyMaterialReady), word("wald", StudyMaterialPending), idiom,
+	}
+	progress := []StudyProgress{{StudyItem: WordItem("de", "baum", "NOUN", "")}, {StudyItem: WordItem("de", "mond", "NOUN", "")}}
+	held := []StudyItem{WordItem("de", "kind", "NOUN", ""), WordItem("de", "wald", "NOUN", "")}
+
+	t.Run("words in study and held words are not new", func(t *testing.T) {
+		t.Parallel()
+		all, idioms := CountStudyNewWords(StudyNewWordCandidates(material, progress, held, true))
+		assert.Equal(t, StudyMaterialCounts{Ready: 3, Preparing: 1}, all)
+		assert.Equal(t, StudyMaterialCounts{Ready: 1}, idioms)
+	})
+	t.Run("an Idiom is a candidate only while the switch is on", func(t *testing.T) {
+		t.Parallel()
+		all, idioms := CountStudyNewWords(StudyNewWordCandidates(material, progress, held, false))
+		assert.Equal(t, StudyMaterialCounts{Ready: 2, Preparing: 1}, all)
+		assert.Zero(t, idioms)
+	})
+}

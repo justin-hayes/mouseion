@@ -94,8 +94,10 @@ func TestStudyOffersTwoBatchesFromTwelveWordsAndRecordsThemInTheLedger(t *testin
 
 	s.take()
 	assert.Len(t, s.progress(), 10)
+	assert.Contains(t, s.page(), "2 new words are ready.", "words taken in a batch are no longer new words waiting")
 	s.gradeAll()
 	page = s.page()
+	assert.Contains(t, page, "2 new words are ready.", "words in study stay out of the count once graded")
 	assert.Contains(t, page, "2 new words are ready to learn.", "the next batch holds the words that remain")
 	assert.NotContains(t, page, "study-short-batch", "nothing more is being prepared, so a short batch is not explained")
 	assert.Equal(t, domain.StudyBatchLedger{StudyDay: "2026-11-25", Offered: 2, Taken: 1}, s.ledger())
