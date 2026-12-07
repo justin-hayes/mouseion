@@ -70,7 +70,7 @@ function submit(target) {
   };
 }
 
-function fakeDocument({ buttons = [], cancels = [], answers = [], back = null, readyState = 'complete' } = {}) {
+function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [], back = null, readyState = 'complete' } = {}) {
   const listeners = {};
   const classes = new Set();
   return {
@@ -82,6 +82,7 @@ function fakeDocument({ buttons = [], cancels = [], answers = [], back = null, r
       if (selector === 'button[data-study-key]') return buttons;
       if (selector === '[data-study-report-cancel]') return cancels;
       if (selector === '[data-study-answer]') return answers;
+      if (selector === 'button') return allButtons;
       return [];
     },
     querySelector(selector) {
@@ -338,4 +339,101 @@ test('click handling tolerates other targets, a missing disclosure, and a missin
   const disclosure = { open: true, querySelector: () => null };
   doc.listeners.click({ target: { closest: () => ({ closest: () => disclosure }) } });
   assert.equal(disclosure.open, false);
+});
+
+// A Study form with its submitter and sibling buttons, as the card renders them.
+function fakeForm(submitter) {
+  return {
+    matches: () => false,
+    querySelectorAll: (selector) => (selector === 'button' ? [submitter] : []),
+  };
+}
+
+function pendingButton(name) {
+  const button = {
+    name, disabled: false, attrs: {}, type: 'submit', form: null,
+    setAttribute(n, v) { this.attrs[n] = v; },
+    removeAttribute(n) { delete this.attrs[n]; },
+  };
+  return button;
+}
+
+function pendingPage(count) {
+  const buttons = Array.from({ length: count }, (_, i) => pendingButton('b' + i));
+  const forms = buttons.map((button) => {
+    const form = fakeForm(button);
+    button.form = form;
+    return form;
+  });
+  const doc = fakeDocument({ allButtons: buttons });
+  const winListeners = {};
+  install(doc, fakeHistory(), { addEventListener: (n, fn) => { winListeners[n] = fn; } });
+  return { buttons, forms, doc, winListeners };
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test('a grade marks its button busy and disables the other answers after the submit', async () => {
+  const { buttons, forms, doc } = pendingPage(3);
+  const evt = { ...submit(forms[0]), submitter: buttons[0], defaultPrevented: false };
+  doc.listeners.submit(evt);
+  assert.equal(evt.prevented, false);
+  assert.equal(buttons[0].attrs['aria-busy'], 'true');
+  assert.equal(buttons[1].disabled, false, 'siblings stay enabled while the form data is built');
+  await tick();
+  assert.equal(buttons[0].disabled, false, 'the submitter keeps its own value');
+  assert.equal(buttons[1].disabled, true);
+  assert.equal(buttons[2].disabled, true);
+});
+
+test('Already known and a batch take are marked pending the same way', async () => {
+  for (const index of [1, 0]) {
+    const { buttons, forms, doc } = pendingPage(2);
+    doc.listeners.submit({ ...submit(forms[index]), submitter: buttons[index] });
+    await tick();
+    assert.equal(buttons[index].attrs['aria-busy'], 'true');
+    assert.equal(buttons[1 - index].disabled, true);
+  }
+});
+
+test('a second submit while pending is cancelled', () => {
+  const { buttons, forms, doc } = pendingPage(2);
+  doc.listeners.submit({ ...submit(forms[0]), submitter: buttons[0] });
+  const second = { ...submit(forms[1]), submitter: buttons[1] };
+  doc.listeners.submit(second);
+  assert.equal(second.prevented, true);
+  assert.equal(buttons[1].attrs['aria-busy'], undefined);
+});
+
+test('a cancelled submit is never left pending', async () => {
+  const { buttons, forms, doc } = pendingPage(2);
+  doc.listeners.submit({ ...submit(forms[0]), submitter: buttons[0], defaultPrevented: true });
+  await tick();
+  assert.equal(buttons[0].attrs['aria-busy'], undefined);
+  assert.equal(buttons[1].disabled, false);
+});
+
+test('the reveal form is never shown as pending', async () => {
+  const button = pendingButton('show');
+  const form = fakeRevealForm();
+  button.form = form;
+  const doc = fakeDocument({ allButtons: [button], answers: [{ hidden: true }] });
+  install(doc, fakeHistory());
+  doc.listeners.submit({ ...submit(form), submitter: button });
+  await tick();
+  assert.equal(button.attrs['aria-busy'], undefined);
+});
+
+test('a page restored from the back/forward cache has no pending state', async () => {
+  const { buttons, forms, doc, winListeners } = pendingPage(2);
+  doc.listeners.submit({ ...submit(forms[0]), submitter: buttons[0] });
+  await tick();
+  winListeners.pageshow({ persisted: false });
+  assert.equal(buttons[1].disabled, true, 'a normal load leaves state alone');
+  winListeners.pageshow({ persisted: true });
+  assert.equal(buttons[0].attrs['aria-busy'], undefined);
+  assert.equal(buttons[1].disabled, false);
+  const again = { ...submit(forms[1]), submitter: buttons[1] };
+  doc.listeners.submit(again);
+  assert.equal(again.prevented, false);
 });

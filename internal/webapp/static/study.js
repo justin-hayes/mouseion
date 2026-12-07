@@ -67,7 +67,47 @@
     return true;
   }
 
-  function install(doc, history) {
+  // Pending state. A submitted Study form marks its submitter busy at once and
+  // disables the page's other buttons, so a slow response never leaves the
+  // learner unsure the click registered and a second click cannot send a second
+  // answer. Disabling waits a task: the browser builds the form data after the
+  // submit event, and a disabled submitter would drop its own value.
+  function submitterOf(evt, form) {
+    if (evt.submitter) return evt.submitter;
+    var found = null;
+    form.querySelectorAll?.('button')?.forEach(function (button) {
+      if (!found && button.type !== 'button') found = button;
+    });
+    return found;
+  }
+
+  function install(doc, history, win) {
+    var pending = null;
+
+    function setPending(form, submitter) {
+      pending = { submitter: submitter, disabled: [] };
+      submitter?.setAttribute('aria-busy', 'true');
+      setTimeout(function () {
+        if (!pending) return;
+        doc.querySelectorAll('button').forEach(function (button) {
+          if (button === submitter || button.disabled || button.form === form) return;
+          button.disabled = true;
+          pending.disabled.push(button);
+        });
+      }, 0);
+    }
+
+    function clearPending() {
+      if (!pending) return;
+      pending.disabled.forEach(function (button) { button.disabled = false; });
+      pending.submitter?.removeAttribute?.('aria-busy');
+      pending = null;
+    }
+
+    win?.addEventListener?.('pageshow', function (evt) {
+      if (evt.persisted) clearPending();
+    });
+
     function shortcutButtons() {
       return doc.querySelectorAll('button[data-study-key]');
     }
@@ -110,9 +150,18 @@
 
     doc.addEventListener('submit', function (evt) {
       var form = evt.target;
-      if (!form?.matches?.(REVEAL_FORM_SELECTOR)) return;
-      if (!revealAnswer(doc, history, form)) return;
-      evt.preventDefault();
+      if (!form) return;
+      if (form.matches?.(REVEAL_FORM_SELECTOR)) {
+        if (!revealAnswer(doc, history, form)) return;
+        evt.preventDefault();
+        return;
+      }
+      if (evt.defaultPrevented) return;
+      if (pending) {
+        evt.preventDefault();
+        return;
+      }
+      setPending(form, submitterOf(evt, form));
     });
 
     doc.addEventListener('click', function (evt) {
@@ -131,7 +180,7 @@
     }
   }
 
-  if (browserDocument) install(browserDocument, browserHistory);
+  if (browserDocument) install(browserDocument, browserHistory, typeof window === 'undefined' ? null : window);
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { install: install, typing: typing, keyName: keyName, formAddress: formAddress };
   }

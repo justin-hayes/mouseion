@@ -204,6 +204,17 @@ batch is declined its **Learn these words** stays under Today's finished line.
   exclusive: a refresh never shows the Corrected mark, and when both would
   apply the Corrected mark takes precedence.
 
+## Study pending actions
+
+Once the shortcuts script runs, submitting a Study action (a grade, Already
+known, Send report, the Reported card's Undo and Next, the batch offer's and
+summary's buttons) marks the pressed button `aria-busy="true"` with a dashed,
+dimmed pending style and keeps its label. The page's other buttons are disabled
+a task later, so the submitter's own value is still sent and a second click or
+key does nothing. A page restored from the back/forward cache clears both. Show
+answer reveals in place and is never pending. Without the script every form
+submits as before.
+
 ## Study report controls
 
 The Report control is a quiet native `details` disclosure under the grades of a

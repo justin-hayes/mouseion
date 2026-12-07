@@ -9639,6 +9639,14 @@
   [aria-busy="true"] {
     cursor: progress;
   }
+  button.study-grade[aria-busy="true"],
+  .study-batch button[aria-busy="true"],
+  button.study-action[aria-busy="true"],
+  .study-report__send[aria-busy="true"],
+  .study-run-handoff button[aria-busy="true"] {
+    border-style: dashed;
+    opacity: 0.7;
+  }
   button.button--danger {
     border-color: var(--danger);
     color: var(--ground);
