@@ -262,7 +262,9 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   nothing, and an existing anchor is not rewritten: its precision improves
   only when its report is anchored again (a new analysis, or a new report). The
   quote changes no Study state, bucket, Current reading
-  or Reading history, and the Current reading never shows it.
+  or Reading history. The Current reading shows it only when it has no chapter
+  line to show, as for a classical Book's generated file, whose one unit spreads
+  over many spine files.
 - **Books without text.** A Book with no text at all, as a Previously read
   Book added by its title alone, has nothing to find a chapter in. Book detail
   shows the Book's ordinary analysis status instead of a special hint under the
