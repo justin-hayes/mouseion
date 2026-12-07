@@ -125,13 +125,13 @@ both without JavaScript, and Previous and Next paging links.
 
 ## Study session
 
-Today's card flow (`/{language}/study` while a card, a Fluency card, the card
-just reported or the batch summary is shown) is the **Study session**, in a focus layout
+Today's card flow (`/{language}/study` while a card, the card just reported or
+the batch summary is shown) is the **Study session**, in a focus layout
 (`shellStyleFocus`) without the site header and main navigation
 (`doc/design/redesign/designs/StudySession*.dc.html`). The skip link still
 leads to `main#main-content`. Today with no card to answer (waiting, the
-New-word offer, the Study run handoff, Fluency with no card yet) keeps the ordinary page, with
-the tab bar on compact screens; the New-word offer's **Learn these words** and
+New-word offer, the Study run handoff) keeps the ordinary page, with the tab
+bar on compact screens; the New-word offer's **Learn these words** and
 **Not today** sit side by side, as two equal-width buttons on compact screens.
 
 - **Header:** **End session**, a plain link to the Study overview (icon only,
@@ -143,7 +143,7 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
   `--track`. A review of an earlier day is in no batch, so its header shows the
   reviews left today instead, and the summary shows every segment answered and
   "Done". No figure is invented.
-- **Card:** the kind as a pill (New word, Review, Reported, Fluency), the
+- **Card:** the kind as a pill (New word, Review, Reported), the
   sentence large in Literata (`--font-serif`) with the studied word marked in
   the In-study tint and underline, and the answer panel, rendered hidden until
   **Show answer** reveals it in place: the headword in Literata with its part
@@ -154,16 +154,11 @@ the tab bar on compact screens; the New-word offer's **Learn these words** and
 - **Grades:** equal buttons in one row, `role="group"` named "How did it go?":
   the two grades **Again** (danger outline) and **Got it** (primary) and, on an
   introduction, the **Already known** answer (mature outline; an answer, never
-  a grade), each with a short hint. Fluency uses the
-  same buttons for its two responses (**Didn't recognise it** 1, **Recognised** 2),
-  and Fluency is in the focus layout like any card: its header says "Fluency"
-  where the batch progress would be, the answer bar sits at the foot on compact
-  widths, and a New-word offer or Study status line that applies sits under the
-  card. Every control is a
+  a grade), each with a short hint. Every control is a
   CSRF form that works without JavaScript.
 - **Keyboard shortcuts** are progressive enhancement (`static/study.js`): Space
-  is Show answer, revealing the card in place without a request, and 1 and 2
-  are Again and Got it (or the two Fluency responses) and 3 is Already known,
+  is Show answer, revealing the card in place without a request, 1 and 2 are
+  Again and Got it, and 3 is Already known,
   from each button's `data-study-key`. Once the answer is shown Space does
   nothing more. The script takes over the Show answer form's submit, so a
   click, Enter and Space all reveal in place, and it replaces the history entry
@@ -258,10 +253,9 @@ In run mode Today shows one status line, `study-status` with `role="status"`
 (polite), naming the current language and the next one; in the Study session it
 sits above the card. The handoff is a section
 with a heading, one sentence and an `ActionGroup`: **Continue** is the primary
-link and comes first in document order, **Skip** and **Stop** are outline, and
-"Stay for Fluency in {language}" is a plain text link under them, since it
-leaves the run. Continue, Stop and Stay are links, not forms: they change
-nothing. Skip is a GET form, so it too changes nothing stored: it carries the
+link and comes first in document order, and **Skip** and **Stop** are outline.
+Continue and Stop are links, not forms: they change nothing. Skip is a GET
+form, so it too changes nothing stored: it carries the
 run and the skips so far plus the next language. Its text names the language
 ("Skip Italian"), like the other run controls. The
 "Skipped" list on "All done for today" is a plain list of links to each
@@ -271,15 +265,12 @@ form. See [`screen-inventory.md`](screen-inventory.md).
 
 ## Idiom card face
 
-An Idiom's Study card, in Today and in Fluency alike, uses one face (ADR 0137,
-the deck's idiom card, ADR 0067). The sentence marks every matched word in
-bold, not one target; on Today the words come from the positions the material
-stored, and a Fluency context, which stores its matched surfaces only, marks
-them by surface. The answer side swaps the target rows for a definition list:
-the headword with an **idiom** label, the Meaning, and the sentence translation
-with its aligned excerpts highlighted. Today's Idiom card and Fluency's Idiom
-card are the same markup (`cardFaceView`), and only the grades and responses
-below it differ. The labels "Word" and "Translation" of a card's answer rows
+An Idiom's Study card uses one face (ADR 0137, the deck's idiom card, ADR 0067).
+The sentence marks every matched word in bold, not one target; the words come
+from the positions the material stored. The answer side swaps the target rows
+for a definition list: the headword with an **idiom** label, the Meaning, and
+the sentence translation with its aligned excerpts highlighted. The labels
+"Word" and "Translation" of a card's answer rows
 are visually hidden: the headword and translation read as themselves, as in the
 Study session design, and only "Meaning" is shown.
 
@@ -611,8 +602,8 @@ slice.
 ### Accepted source-line presentation target
 
 Status: **Implemented** for the Concordance one-line summary and expanded
-context, sentence-study source text and morphology, the Study card (Today,
-Fluency and the reported state), the Reported words list and structural speaker
+context, sentence-study source text and morphology, the Study card (Today and
+the reported state), the Reported words list and structural speaker
 metadata. The Anki front is retired with the Anki export (ADR 0136). Promoted
 from the human-reviewed
 [Prototype: line-aware Faust excerpts in sentence study and Anki](https://github.com/justin-hayes/mouseion/issues/2149#issuecomment-6239826608),
@@ -630,8 +621,8 @@ unit:
 - A one-line Concordance summary substitutes a muted ` / ` for each authorial
   break; retain existing boundary-space handling. Literal source `/` remains
   ambiguous until expansion.
-- Expanded context, sentence-study source text, the Study card (Today, Fluency
-  and the reported state) and the Reported words list show actual source lines,
+- Expanded context, sentence-study source text, the Study card (Today and the
+  reported state) and the Reported words list show actual source lines,
   with hanging indentation for viewport soft wraps. No-break prose keeps its
   shipped layout. Do not show containing-group orientation, surrounding lines or
   line numbers.
@@ -1365,7 +1356,8 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   switch spans the card in three equal columns.
 - **What each status means.** Three cards, the chosen one outlined in
   `--ink-blue`, from the glossary: Acquiring "Today offers New-word batches
-  after the reviews."; Maintaining "Reviews and Fluency, no new words."; Paused
+  after the reviews."; Maintaining "Today offers its reviews and finishes; no
+  new words."; Paused
   "No new words, and left out of the counts across languages. Its reviews
   still fall due." On compact screens only the chosen status's meaning shows.
 - **Card footer.** The **Reported words** link (named "Reported words in

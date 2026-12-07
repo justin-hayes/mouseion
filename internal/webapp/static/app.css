@@ -6202,10 +6202,6 @@
     color: var(--in-study-text);
     background: var(--in-study-tint);
   }
-  .study-card__kind--fluency {
-    color: var(--mature);
-    background: var(--mature-tint);
-  }
   .study-card__kind--reported {
     color: var(--text-2);
     background: var(--fill);

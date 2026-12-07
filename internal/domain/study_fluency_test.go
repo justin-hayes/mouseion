@@ -38,7 +38,7 @@ func TestIsStudyMature(t *testing.T) {
 	}
 }
 
-func TestFluencyUnlocked(t *testing.T) {
+func TestTodayDone(t *testing.T) {
 	finished, open := StudyToday{Finished: true}, StudyToday{Remaining: 2}
 	cases := []struct {
 		name   string
@@ -56,7 +56,7 @@ func TestFluencyUnlocked(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, FluencyUnlocked(tc.today, tc.ledger, tc.offer))
+			require.Equal(t, tc.want, TodayDone(tc.today, tc.ledger, tc.offer))
 		})
 	}
 }
@@ -173,22 +173,4 @@ func TestFluencyContextsNeededSkipsAWordWhoseScanStillExhaustsItsCorpus(t *testi
 	assert.Equal(t, []string{"a", "c"}, ids(FluencyContextsNeeded(words, nil, scans, at.Add(-time.Hour))), "a lapse after the scan releases that word only")
 	scans[0].LastLapseAt = at.Add(-time.Minute)
 	assert.Equal(t, []string{"c"}, ids(FluencyContextsNeeded(words, nil, scans, at.Add(-time.Hour))), "a lapse before the scan does not")
-}
-
-func TestFluencyLeavesAHeldWordOut(t *testing.T) {
-	held := matureWord("a", StudyStateReview, 30)
-	held.Held = true
-	words := []StudyProgress{held, matureWord("b", StudyStateReview, 30)}
-	contexts := []FluencyContext{fluencyContext("a", "a"), fluencyContext("b", "b")}
-
-	card, ok := NextFluencyCard(FluencyRotation{Contexts: contexts, Progress: words, Now: rotationNow})
-	if !ok || card.Progress.ID != "b" {
-		t.Fatalf("got %v, %v: only the word that is not held has a card", card, ok)
-	}
-	if _, ok := FluencyCardByID(contexts, words, contexts[0].ID); ok {
-		t.Error("a held word's context is not a candidate")
-	}
-	if needed := FluencyContextsNeeded(words, nil, nil, time.Time{}); len(needed) != 1 || needed[0].ID != "b" {
-		t.Errorf("contexts are prepared for the word that is not held only, got %v", needed)
-	}
 }

@@ -32,17 +32,3 @@ func TestStudyReviewCardNamesTheBookItsSentenceComesFrom(t *testing.T) {
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.Contains(t, page, `From <em lang="de">Study reading</em>`, "the review names its source Book")
 }
-
-func TestStudyFluencyCardNamesTheBookItsSentenceComesFrom(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.matureHaus()
-	s.openFluency()
-	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	t.Run("the page shows a Fluency card", func(t *testing.T) {
-		require.Contains(t, page, "study-card--fluency")
-	})
-	t.Run("the card names its source Book", func(t *testing.T) {
-		require.Contains(t, page, `From <em lang="de">Study reading</em>`)
-	})
-}

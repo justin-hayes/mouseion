@@ -50,7 +50,9 @@ surface, in three phases each Study day:
 
 1. **Today's reviews**, graded.
 2. **New-word batches**, optional.
-3. **Fluency**, ungraded and open-ended (milestone 2).
+
+Today finishes once the reviews are answered and the day's batches are taken
+or declined.
 
 The work has two milestones. Milestone 1 is Today: reviews and New-word
 batches. Milestone 2 is Fluency, built during the pilot's first month, because
@@ -88,8 +90,8 @@ unavailable and to reload, instead of leaving it out silently.
 
 The overview is only a list. Opening it prepares no Study material, reconciles
 nothing, records no batch offer and does not change the Last study language. It
-is not a shared Today: each language's reviews, batches and Fluency stay on its
-own page.
+is not a shared Today: each language's reviews and batches stay on its own
+page.
 
 ### Study status
 
@@ -239,9 +241,9 @@ finish line and are never part of it.
 - **Study status.** Only an Acquiring language is offered batches. Under
   Maintaining or Paused no batch is offered, whatever the cap or brake: Today
   serves the due reviews, then a line naming the status with a link to the
-  overview to change it, then Fluency once the reviews are done. The finish
-  line is unchanged. Taking a batch is refused with a message, from Today and
-  from inside Fluency. A batch already taken that day still introduces its
+  overview to change it. Today finishes after its reviews. The finish line is
+  unchanged. Taking a batch is refused with a message. A batch already taken
+  that day still introduces its
   words; words carried over from earlier days wait at the front of the stream,
   as under the brake; and switching back to Acquiring the same day leaves the
   day's earlier batches counting against the cap.

@@ -68,11 +68,10 @@ func TestStudyRunGoesThroughTheLanguagesInPriorityOrder(t *testing.T) {
 	assert.Contains(t, handoff, ">Continue to Italian</a>", "Continue names the language it goes to")
 	assert.Contains(t, handoff, `id="study-run-handoff-heading" tabindex="-1" autofocus aria-describedby="study-run-next"`, "the handoff takes focus and is described by the next language")
 	assert.Contains(t, handoff, `id="study-run-stop"`)
-	assert.Contains(t, handoff, `id="study-run-stay" href="/de/study"`, "Stay for Fluency leaves the run")
-	assert.NotContains(t, handoff, "Nothing is mature yet", "the handoff replaces Fluency")
+	assert.NotContains(t, handoff, `id="study-run-stay"`, "the handoff ends the turn without leaving to a card")
 
 	plain := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, plain, "Nothing is mature yet", "outside a run Today is as it was")
+	assert.Contains(t, plain, `id="study-finished"`, "outside a run the finished Today is as it was")
 	assert.NotContains(t, plain, "study-run-handoff")
 }
 

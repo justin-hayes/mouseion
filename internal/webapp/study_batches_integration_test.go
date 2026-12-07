@@ -270,7 +270,7 @@ func TestStudyAStaleDeclineIsIgnored(t *testing.T) {
 	assert.Equal(t, 1, s.ledger().Declined)
 	page := s.page()
 	assert.NotContains(t, page, "Not today", "Today offers no further decline")
-	assert.Contains(t, page, "Learn these words", "the batch stays takeable from inside Fluency")
+	assert.Contains(t, page, "Learn these words", "the batch stays takeable")
 
 	s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"3"}})
 	assert.Equal(t, 1, s.ledger().Declined, "a decline once Today has stopped offering changes nothing")
@@ -327,7 +327,7 @@ func TestStudyShortBatchSaysNewWordsAreStillBeingPrepared(t *testing.T) {
 	assert.Contains(t, page, "still being prepared")
 }
 
-func TestStudyADeclinedBatchTakenFromFluencyConsumesNoOtherBatch(t *testing.T) {
+func TestStudyADeclinedBatchStaysTakeableAndConsumesNoOtherBatch(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
@@ -335,7 +335,7 @@ func TestStudyADeclinedBatchTakenFromFluencyConsumesNoOtherBatch(t *testing.T) {
 
 	s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	assert.Equal(t, domain.StudyBatchLedger{StudyDay: domain.StudyDay(s.clock.Now()), Offered: 1, Declined: 1}, s.ledger())
-	assert.Contains(t, s.page(), "Learn these words", "the declined batch is takeable from inside Fluency")
+	assert.Contains(t, s.page(), "Learn these words", "the declined batch stays takeable")
 	s.take()
 	assert.Equal(t, 1, s.ledger().Taken)
 	assert.Zero(t, s.ledger().Declined, "the declined batch was the one taken")

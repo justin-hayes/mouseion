@@ -28,14 +28,13 @@ func IsStudyMature(p StudyProgress) bool {
 	return !p.Withdrawn && p.Memory.State == StudyStateReview && p.Memory.ScheduledDays >= FluencyMaturityDays
 }
 
-// FluencyUnlocked reports whether Fluency is reachable: the finish line is
-// reached and no New-word batch on offer awaits an answer. A batch on offer
-// must be taken or declined, including one offered after an earlier batch was
-// taken. Once the learner has declined, Today offers no more: a batch still
-// takeable then no longer holds Fluency back, and the learner may take it from
-// inside Fluency. It is the one place the page and the Fluency response read
-// the unlock rule.
-func FluencyUnlocked(today StudyToday, ledger StudyBatchLedger, offerOnHand bool) bool {
+// TodayDone reports whether Today has nothing left: the finish line is reached
+// and no New-word batch on offer awaits an answer. A batch on offer must be
+// taken or declined, including one offered after an earlier batch was taken.
+// Once the learner has declined, Today offers no more, and a batch still
+// takeable no longer holds Today open. It is the one place the page, the Study
+// run and the batch rules read the day's end.
+func TodayDone(today StudyToday, ledger StudyBatchLedger, offerOnHand bool) bool {
 	return today.Finished && (!offerOnHand || ledger.Declined > 0)
 }
 
@@ -258,19 +257,6 @@ type FluencyResponseEvent struct {
 type FluencyCard struct {
 	Context  FluencyContext
 	Progress StudyProgress
-}
-
-func studyIdentityBefore(a, b StudyItem) bool {
-	if a.CanonicalLemma != b.CanonicalLemma {
-		return a.CanonicalLemma < b.CanonicalLemma
-	}
-	if a.UPOS != b.UPOS {
-		return a.UPOS < b.UPOS
-	}
-	if a.LexicalDiscriminator != b.LexicalDiscriminator {
-		return a.LexicalDiscriminator < b.LexicalDiscriminator
-	}
-	return a.ItemKind < b.ItemKind
 }
 
 // FluencyResponse is the learner's answer to a Fluency card. Fluency is

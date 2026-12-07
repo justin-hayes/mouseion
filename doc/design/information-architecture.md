@@ -151,7 +151,7 @@ priority order, with its reviews due, New-word batches left, Study status
 (Acquiring, Maintaining, Paused), Continue, Reported words, Discarded words
 (that language's Discarded section on its Corpus page), and Move up/down, and
 **Start all** for a Study run. **Today** (`/{language}/study`) holds the Study
-session, the New-word offer, Fluency and the Study status lines.
+session, the New-word offer and the Study status lines.
 **Reported words** lists words held by Wrong-word reports. **Study evidence**
 (`/{language}/study/evidence`) shows Lookups per 100 Encounters by the word's
 Study state when the learner met it.

@@ -87,7 +87,6 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedNeedsTextPosition(store)
 	seedDocumentTabsIfRequested(store)
 	seedReadingStandInIfRequested(store)
-	seedFluencyWordIfRequested(store)
 	seedDueReviewsIfRequested(store)
 	seedPoetryStudyCardIfRequested(store)
 	seedRunLanguagesIfRequested(store)
@@ -298,14 +297,6 @@ func (s fixtureBooksStore) ListMyBooksBrowse(ctx context.Context, owner, query, 
 	return s.Store.ListMyBooksBrowse(ctx, owner, query, language, disposition, history, offset, limit)
 }
 
-// seedFluencyWordIfRequested seeds the Fluency journey's word when the browser
-// spec asks for it, so every other spec keeps its usual Study state.
-func seedFluencyWordIfRequested(store *fixtures.Store) {
-	if os.Getenv("MOUSEION_FIXTURE_STUDY_FLUENCY") == "1" {
-		seedFluencyWord(store)
-	}
-}
-
 // seedReadingStandInIfRequested gives the browser spec a Started Book whose only
 // Page visit is under five minutes when it asks, so Reading can show a stand-in
 // Current reading. Every other spec keeps its usual Current readings.
@@ -364,44 +355,6 @@ func seedRunLanguagesIfRequested(store *fixtures.Store) {
 	}
 	for i, lemma := range []string{"casa", "cane"} {
 		seedStudyCandidate(store, "it", lemma, i)
-	}
-}
-
-// seedFluencyWord gives the learner a mature German word with two Fluency
-// contexts, so the browser journey can show a Fluency card without weeks of
-// reviews. The fixture server binds no provider or River to prepare them.
-func seedFluencyWord(store *fixtures.Store) {
-	identity := domain.StudyItem{Language: "de", CanonicalLemma: "gehen", UPOS: "VERB"}
-	const sentence = "Ich gehe jeden Morgen zur Arbeit."
-	// The material's occurrence is in the fixture Book's analysis with the same
-	// sentence, so an Analysis-update refresh leaves the word as seeded.
-	store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
-		OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
-		SourceDocumentID: "fixture-unit", StartOffset: 60, EndOffset: 64,
-		SentenceOrdinal: 4, TokenOrdinal: 1, Surface: "gehe", RawLemma: "gehen",
-		CanonicalLemma: "gehen", UPOS: "VERB", SentenceText: sentence,
-	})
-	progressID := store.SeedMatureStudyWord(fixtures.OwnerID, identity, domain.StudyMaterialReadyContent{
-		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
-		SentenceOrdinal: 4, TokenOrdinal: 1,
-		Sentence: sentence, TargetWord: "gehe",
-		Gloss: "to go", SentenceTranslation: "I go to work every morning.", SentenceTranslationTargets: []string{"go"},
-	}, time.Now())
-	for i, context := range []domain.FluencyContextRecord{
-		{Sentence: "Gestern ging er allein nach Hause.", TargetWord: "ging", SentenceTranslation: "Yesterday he went home alone.", SentenceTranslationTargets: []string{"went"}, Form: domain.FluencyForm{Surface: "ging", Features: "Tense=Past"}},
-		{Sentence: "Wir gehen morgen zusammen ins Kino.", TargetWord: "gehen", SentenceTranslation: "Tomorrow we are going to the cinema together.", SentenceTranslationTargets: []string{"going"}, Form: domain.FluencyForm{Surface: "gehen", Features: "Number=Plur"}},
-	} {
-		context.Agreement, context.Reason, context.Gloss = domain.FluencyAgrees, domain.FluencyReasonSameMeaning, "to go"
-		// The source-less spec shows contexts whose sentences name no Book.
-		if os.Getenv("MOUSEION_FIXTURE_STUDY_UNSOURCED") == "1" {
-			context.BookID, context.AnalysisRunID, context.CorpusID = "", "", ""
-		} else {
-			context.BookID, context.AnalysisRunID, context.CorpusID = fixtures.BookID, fixtures.ResultRunID, "fixture-corpus"
-		}
-		context.SentenceOrdinal, context.TokenOrdinal = int64(10+i), 1
-		if err := store.SeedFluencyContext(fixtures.OwnerID, progressID, context); err != nil {
-			log.Fatalf("seed Fluency context: %v", err)
-		}
 	}
 }
 

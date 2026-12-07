@@ -27,20 +27,11 @@ test.describe('Study run', () => {
     await expect(page.locator('#study-run')).toHaveText('Start all: German, then Italian');
     await page.getByRole('button', { name: 'Not today' }).click();
 
-    // The handoff takes Fluency's place.
+    // The handoff ends the turn.
     await expect(page.getByRole('heading', { name: 'German done' })).toBeVisible();
     await expect(page.locator('#study-run-next')).toHaveText('Next: Italian, 0 due');
-    await expect(page.locator('#study-nothing-mature')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Stay for Fluency in German' })).toHaveAttribute('href', '/de/study');
     await expect(page.getByRole('link', { name: 'Stop' })).toHaveAttribute('href', '/study');
 
-    // Stay for Fluency leaves the run: Today is plain, with Fluency.
-    await page.getByRole('link', { name: 'Stay for Fluency in German' }).click();
-    await expect(page).toHaveURL(url => url.pathname === '/de/study' && !url.searchParams.has('run'));
-    await expect(page.locator('#study-run')).toHaveCount(0);
-    await expect(page.locator('#study-nothing-mature')).toBeVisible();
-
-    await page.goBack();
     await page.getByRole('link', { name: 'Continue to Italian' }).click();
     await expect(page).toHaveURL(url => url.pathname === '/it/study' && url.searchParams.get('run') === '1');
     await expect(page.locator('#study-run')).toHaveText('Start all: Italian');

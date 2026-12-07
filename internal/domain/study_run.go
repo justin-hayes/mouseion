@@ -3,9 +3,9 @@ package domain
 import "slices"
 
 // A Study run walks the learner's languages in Study priority order, each
-// language's Today in turn (spec #2966). A language's turn is over by the rule
-// Fluency unlocks by, FluencyUnlocked: the run reads that rule and never
-// restates it. Whether a language still has work left is the negation of it.
+// language's Today in turn (spec #2966). A language's turn is over when Today
+// is done, TodayDone: the run reads that rule and never restates it. Whether a
+// language still has work left is the negation of it.
 
 // NextStudyRunLanguage is the language the run goes to next: the first of
 // ordered, which is OrderStudyPriority's result, that is served, not Paused and
