@@ -103,11 +103,11 @@ func TestReadingTodayAsideRendersOnlyWithAPanel(t *testing.T) {
 
 func TestNextSummaryReadsTheBatchesOfTheNextLanguageOnly(t *testing.T) {
 	t.Parallel()
-	active := func(language string) domain.StudyPriorityLanguage {
+	acquiring := func(language string) domain.StudyPriorityLanguage {
 		return domain.StudyPriorityLanguage{Language: language, Name: language, Served: true, Status: domain.StudyStatusAcquiring}
 	}
 	plan := studyRunPlan{
-		Ordered:  []domain.StudyPriorityLanguage{active("it"), active("de")},
+		Ordered:  []domain.StudyPriorityLanguage{acquiring("it"), acquiring("de")},
 		Due:      map[string]int{"it": 0, "de": 5},
 		WorkLeft: map[string]bool{"it": false, "de": true},
 	}
@@ -128,15 +128,24 @@ func TestNextSummaryReadsTheBatchesOfTheNextLanguageOnly(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestStudyRunPlanHasActiveLanguage(t *testing.T) {
+func TestStudyRunPlanHasAcquiringOrMaintaining(t *testing.T) {
 	t.Parallel()
 	paused := domain.StudyPriorityLanguage{Language: "fr", Served: true, Status: domain.StudyStatusPaused}
 	unserved := domain.StudyPriorityLanguage{Language: "xx", Status: domain.StudyStatusAcquiring}
 	maintaining := domain.StudyPriorityLanguage{Language: "de", Served: true, Status: domain.StudyStatusMaintaining}
 
-	assert.False(t, studyRunPlan{}.hasActiveLanguage())
-	assert.False(t, studyRunPlan{Ordered: []domain.StudyPriorityLanguage{paused, unserved}}.hasActiveLanguage(), "Paused and unserved languages never count")
-	assert.True(t, studyRunPlan{Ordered: []domain.StudyPriorityLanguage{paused, maintaining}}.hasActiveLanguage())
+	t.Run("an empty plan has none", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, studyRunPlan{}.hasAcquiringOrMaintaining())
+	})
+	t.Run("Paused and unserved languages never count", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, studyRunPlan{Ordered: []domain.StudyPriorityLanguage{paused, unserved}}.hasAcquiringOrMaintaining())
+	})
+	t.Run("a Maintaining language counts", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, studyRunPlan{Ordered: []domain.StudyPriorityLanguage{paused, maintaining}}.hasAcquiringOrMaintaining())
+	})
 }
 
 // prioritiesFailure is a Study store whose language priorities cannot be read.

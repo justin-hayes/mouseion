@@ -53,7 +53,7 @@ func (h *Handler) readingStudyToday(r *http.Request, owner string, now time.Time
 		log.Printf("mouseion: read the Study plan for Reading: %v", err)
 		return nil
 	}
-	if !plan.hasActiveLanguage() {
+	if !plan.hasAcquiringOrMaintaining() {
 		return nil
 	}
 	if plan.DueErr != nil {
@@ -112,48 +112,31 @@ func (v readingStudyTodayView) figureLabel() string {
 	}
 }
 
-// status is the panel's one-line status.
-func (v readingStudyTodayView) status() string {
-	switch v.State {
-	case readingStudyReviewsDue:
-		return "Reviews are waiting. New words follow once they are done."
-	case readingStudyNewWords:
-		return "Reviews are done for today. New words are waiting."
-	case readingStudyContinue:
-		return "Reviews are done for today. A batch of new words is waiting to be finished."
-	case readingStudyUnavailable:
-		return "Study counts are unavailable right now."
-	default:
-		return fmt.Sprintf("Nothing is left to study today. The next Study day starts at %d:00.", domain.StudyDayStartHour)
-	}
+// readingStudyTodayText is what the panel says and where it leads, derived in
+// one place so the three never disagree about a state.
+type readingStudyTodayText struct {
+	// Name is a stable name for the state, for the page's markup and tests.
+	Name string
+	// Status is the one-line status.
+	Status string
+	// Href is where Start studying goes: the next language's Today inside a
+	// Study run, or the Study overview when the counts are unavailable. It is
+	// empty when nothing is left, which has no action.
+	Href string
 }
 
-// href is where Start studying goes: the next language's Today inside a Study
-// run, or the Study overview when the counts are unavailable. The done state
-// has no action.
-func (v readingStudyTodayView) href() string {
-	switch v.State {
-	case readingStudyDone:
-		return ""
-	case readingStudyUnavailable:
-		return "/study"
-	default:
-		return studyRun{On: true}.todayPath(v.Language)
-	}
-}
-
-// stateName is a stable name for the state, for tests and the page's markup.
-func (v readingStudyTodayView) stateName() string {
+// text is the panel's name, status line and action for its state.
+func (v readingStudyTodayView) text() readingStudyTodayText {
 	switch v.State {
 	case readingStudyReviewsDue:
-		return "reviews-due"
+		return readingStudyTodayText{"reviews-due", "Reviews are waiting.", studyRun{On: true}.todayPath(v.Language)}
 	case readingStudyNewWords:
-		return "new-words"
+		return readingStudyTodayText{"new-words", "Reviews are done for today. New words are waiting.", studyRun{On: true}.todayPath(v.Language)}
 	case readingStudyContinue:
-		return "continue"
+		return readingStudyTodayText{"continue", "Reviews are done for today. A batch of new words is waiting to be finished.", studyRun{On: true}.todayPath(v.Language)}
 	case readingStudyUnavailable:
-		return "unavailable"
+		return readingStudyTodayText{"unavailable", "Study counts are unavailable right now.", "/study"}
 	default:
-		return "done"
+		return readingStudyTodayText{"done", fmt.Sprintf("Nothing is left to study today. The next Study day starts at %d:00.", domain.StudyDayStartHour), ""}
 	}
 }

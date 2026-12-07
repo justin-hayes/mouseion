@@ -127,7 +127,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 // studyOverviewHero picks the focus card's language and figures: the first
 // language the Study run's next would pick with nothing passed over. That
 // leaves out Paused languages and languages Study does not serve, since only an
-// Active language's work is in the plan. Nil means no language has work left.
+// Acquiring or Maintaining language's work is in the plan. Nil means no language has work left.
 func studyOverviewHero(rows []studyOverviewRow, plan studyRunPlan) *studyOverviewHeroView {
 	// The rows already hold every language's batches left, so the summary reads
 	// no more.

@@ -41,9 +41,9 @@ func (p studyRunPlan) nextSummary(batchesLeft func(language string, status domai
 	return summary, true, nil
 }
 
-// hasActiveLanguage is whether the plan has a language Study serves that is
+// hasAcquiringOrMaintaining is whether the plan has a language Study serves that is
 // Acquiring or Maintaining (not Paused).
-func (p studyRunPlan) hasActiveLanguage() bool {
+func (p studyRunPlan) hasAcquiringOrMaintaining() bool {
 	for _, l := range p.Ordered {
 		if l.Group() == domain.StudyPriorityActive {
 			return true

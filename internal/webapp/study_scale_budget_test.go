@@ -145,6 +145,7 @@ func TestReadingWithTheStudyTodayPanelStaysWithinBudgetOnTheScaleLibrary(t *test
 			started := time.Now()
 			require.Equal(t, http.StatusOK, getAs(t, s.h, "/reading", s.cookies).Code)
 			runs[i] = time.Since(started)
+			t.Log(testutil.BudgetRunLog("Reading", i+1, len(runs), runs[i]))
 		}
 		return testutil.FastestRun(runs)
 	}

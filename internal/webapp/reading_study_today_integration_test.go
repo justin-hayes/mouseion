@@ -82,7 +82,7 @@ func TestReadingStudyTodaySaysWhenNothingIsLeft(t *testing.T) {
 	assert.NotContains(t, panel, "Start studying")
 }
 
-func TestReadingStudyTodayIsHiddenWithoutAnActiveLanguage(t *testing.T) {
+func TestReadingStudyTodayIsHiddenWithoutAnAcquiringOrMaintainingLanguage(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, s.prepared().ID)

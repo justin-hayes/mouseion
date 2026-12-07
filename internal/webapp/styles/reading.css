@@ -1153,8 +1153,8 @@ body:is(.reading-shell, .reading-list-shell) .current-hero__actions button.butto
 }
 
 .study-today__action:focus-visible {
-  outline: 2px solid var(--on-focus);
-  outline-offset: 3px;
+  outline: 3px solid var(--ink-blue);
+  outline-offset: 2px;
 }
 
 /* Compact: the strip of ReadingMobile.dc.html, the figure and status on the
