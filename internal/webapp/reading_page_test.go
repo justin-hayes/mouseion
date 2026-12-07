@@ -36,3 +36,58 @@ func TestReadingRendersNoReadingTimePanelWithPageVisitsInTheCurrentLanguage(t *t
 	assert.NotContains(t, body, "Reading time")
 	assert.NotContains(t, body, "reading-time")
 }
+
+// TestReadingRendersNoStudyTodayPanelOrTodayAside is the Study today slice's
+// acceptance: Reading shows neither the panel nor its "Today" aside, with a
+// Current reading and with the onboarding checklist, even when reviews are due
+// or New words are waiting.
+func TestReadingRendersNoStudyTodayPanelOrTodayAside(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 7, 14, 0, 0, 0, domain.StudyLocation())
+
+	cases := map[string]struct {
+		prepare func(t *testing.T, store *fixtures.Store)
+		page    string
+	}{
+		"with a Current reading and reviews due": {
+			prepare: func(t *testing.T, store *fixtures.Store) {
+				t.Helper()
+				store.SeedDueStudyReviews(fixtures.OwnerID, 3, now)
+			},
+			page: `class="current-hero"`,
+		},
+		"with a Current reading and New words waiting": {
+			prepare: func(t *testing.T, store *fixtures.Store) {
+				t.Helper()
+				require.NoError(t, store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 3))
+			},
+			page: `class="current-hero"`,
+		},
+		"with the onboarding checklist": {
+			prepare: func(t *testing.T, store *fixtures.Store) {
+				t.Helper()
+				store.StartAsNewLearner()
+				store.SeedDueStudyReviews(fixtures.OwnerID, 3, now)
+			},
+			page: `id="onboarding-title"`,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
+				services.Clock = func() time.Time { return now }
+			})
+			tc.prepare(t, store)
+
+			response := performReadingRequest(t, h, http.MethodGet, readingPath(), nil, cookies)
+			require.Equal(t, http.StatusOK, response.Code)
+			body := response.Body.String()
+			assert.Contains(t, body, tc.page)
+			assert.NotContains(t, body, `id="study-today"`)
+			assert.NotContains(t, body, "Study today")
+			assert.NotContains(t, body, `aria-label="Today"`)
+			assert.NotContains(t, body, `class="reading-today"`)
+		})
+	}
+}
