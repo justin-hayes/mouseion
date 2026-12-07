@@ -87,7 +87,7 @@ func (s *PostgresStore) countUpcomingItem(ctx context.Context, owner, language, 
 	tokens, count := 0, 0
 	for tokens < domain.UpcomingHorizon {
 		pageSize := upcomingItemPageSize(domain.UpcomingHorizon - tokens)
-		rows, err := s.queries().ListStudyUpcomingHorizonPage(ctx, sqlcgen.ListStudyUpcomingHorizonPageParams{
+		rows, err := s.queries().ListStudyUpcomingOccurrencePage(ctx, sqlcgen.ListStudyUpcomingOccurrencePageParams{
 			Owner: owner, Book: bookID, Language: language,
 			FromOffset: start.Offset, FromSentence: start.Sentence,
 			AfterSentence: afterSentence, AfterToken: afterToken, PageSize: pageSize,
@@ -116,7 +116,7 @@ func (s *PostgresStore) countUpcomingItem(ctx context.Context, owner, language, 
 
 // countUpcomingItemRows counts a page's effective word tokens from the tokens
 // already counted, and the word's among them, and stops at the horizon.
-func countUpcomingItemRows(structure domain.SnapshotStructure, language string, item domain.StudyItem, rows []sqlcgen.ListStudyUpcomingHorizonPageRow, tokens, count int) (int, int) {
+func countUpcomingItemRows(structure domain.SnapshotStructure, language string, item domain.StudyItem, rows []sqlcgen.ListStudyUpcomingOccurrencePageRow, tokens, count int) (int, int) {
 	for _, row := range rows {
 		if tokens >= domain.UpcomingHorizon {
 			break

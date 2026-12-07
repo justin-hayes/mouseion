@@ -575,7 +575,7 @@ SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,20000+g,'neu','neu','neu','NOUN','root'
 
 	// A word's placement reads a page no longer than the horizon still open, not
 	// a full 20,000-token page.
-	rows, err := store.queries().ListStudyUpcomingHorizonPage(ctx, sqlcgen.ListStudyUpcomingHorizonPageParams{
+	rows, err := store.queries().ListStudyUpcomingOccurrencePage(ctx, sqlcgen.ListStudyUpcomingOccurrencePageParams{
 		Owner: owner.ID, Book: f.book.ID, Language: "de",
 		AfterSentence: -1, AfterToken: -1, PageSize: upcomingItemPageSize(domain.UpcomingHorizon),
 	})
