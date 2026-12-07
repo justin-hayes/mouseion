@@ -379,7 +379,7 @@ def test_french_invariable_reads_head_template_expansions():
     assert not module.french_invariable({"head_templates": [{"expansion": "invariables"}]})
 
 
-def test_french_derivation_records_form_of_links_and_headwords(tmp_path: Path):
+def test_french_derivation_writes_no_form_of_tables(tmp_path: Path):
     module = load_script()
     source = tmp_path / "kaikki.jsonl"
     source.write_text(
