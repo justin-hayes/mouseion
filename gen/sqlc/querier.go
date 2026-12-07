@@ -98,7 +98,9 @@ type Querier interface {
 	CountBookCompletions(ctx context.Context, arg CountBookCompletionsParams) (int64, error)
 	// How many of one Book's Highlights are pending (the highlights_to_resolve
 	// view), and when the latest arrived: the revision a write queues the Book's
-	// resolution under.
+	// resolution under. It reads pending only, never the re-resolution of a current
+	// generated file's Highlights that the startup catch-up adds, so a write queues
+	// work only when it changed what a resolution depends on.
 	CountBookHighlightsToResolve(ctx context.Context, arg CountBookHighlightsToResolveParams) (CountBookHighlightsToResolveRow, error)
 	// How many of one Book's Lookups are pending (the lookups_to_resolve view), and
 	// when the latest arrived: the revision a write queues the Book's resolution
@@ -322,6 +324,11 @@ type Querier interface {
 	// always resolve through the exact snapshot ID. Unit IDs may recur across
 	// snapshots, so the snapshot is part of every reference.
 	GetCurrentExtractedUnitSnapshotIdentity(ctx context.Context, arg GetCurrentExtractedUnitSnapshotIdentityParams) (GetCurrentExtractedUnitSnapshotIdentityRow, error)
+	// The Book's current generated Library file and its Document digest, when that
+	// file belongs to the content revision of the current analysis. A generated
+	// file from another revision is superseded: its ranges place no Device data
+	// (#3395, ADR 0163 decisions 12 and 14).
+	GetCurrentGeneratedLibraryFile(ctx context.Context, arg GetCurrentGeneratedLibraryFileParams) (GetCurrentGeneratedLibraryFileRow, error)
 	// Reading feed queries (ADR 0144). Every read is owner-scoped.
 	// The Book's current Library file, joined to its metadata for the download
 	// filename. Only a Book the feed lists has a row: a Book in Reading with a
@@ -617,10 +624,17 @@ type Querier interface {
 	// Highlight resolutions (#2903, spec #2896, ADR 0143): where each Highlight sits
 	// in its linked Book's current analysis, and the sentences it covers. Every
 	// query is scoped to the owner.
-	// The Book's Highlights that are pending (the highlights_to_resolve view): none
-	// yet, stale, or waiting for a link, the text or an analysis that may have
-	// arrived. The rows are locked, so an edit that arrives while the job runs
-	// waits for it and then clears what the job stored, never the other way round.
+	// The Book's Highlights the resolution job resolves: the pending ones (the
+	// highlights_to_resolve view): none yet, stale, or waiting for a link, the text
+	// or an analysis that may have arrived; and every Highlight of the Book's
+	// current generated Library file, which is resolved inside its spine file's
+	// slice of the unit (#3395). The latter are resolved again on every run, not
+	// only when pending: a resolution recorded under the whole-unit rule that
+	// shipped before slicing cannot be told from a sliced one once stored, so each
+	// classical Book's Highlights are re-resolved like the generation sweep (#3415
+	// catch-up). Re-resolving an unchanged Highlight stores the same result.
+	// The rows are locked, so an edit that arrives while the job runs waits for it
+	// and then clears what the job stored, never the other way round.
 	ListBookHighlightsToResolve(ctx context.Context, arg ListBookHighlightsToResolveParams) ([]ListBookHighlightsToResolveRow, error)
 	// One Book's Idiom headwords that have at least one candidate in its current
 	// analysis, at the builder and idiom index versions the counts were derived
@@ -671,9 +685,12 @@ type Querier interface {
 	// owner then Book order. The startup preparation catch-up reads each Book's
 	// detail and queues preparation for the ones whose analysis is not current.
 	ListBooksInReading(ctx context.Context) ([]ListBooksInReadingRow, error)
-	// The Books with a pending Highlight (the highlights_to_resolve view), with how
-	// many there are and when the latest arrived: a revision that changes when
-	// another Highlight arrives or the Book's analysis changes.
+	// The Books with a Highlight the resolution job resolves: the pending ones (the
+	// highlights_to_resolve view), and every Book with a Highlight of its current
+	// generated Library file, which is resolved inside its spine file's slice
+	// (#3395) and so is re-resolved at each start, like the generation sweep. It
+	// reports how many Highlights there are and when the latest arrived: a revision
+	// that changes when another Highlight arrives or the Book's analysis changes.
 	ListBooksWithHighlightsToResolve(ctx context.Context) ([]ListBooksWithHighlightsToResolveRow, error)
 	// The Books with a pending Lookup (the lookups_to_resolve view), with how many
 	// there are and when the latest arrived: a revision that changes when another
@@ -798,6 +815,9 @@ type Querier interface {
 	ListLegacyLanguageRows(ctx context.Context, languageTag pgtype.Text) ([]ListLegacyLanguageRowsRow, error)
 	// Sentence selection and review queries.
 	ListLemmaReviewOccurrences(ctx context.Context, arg ListLemmaReviewOccurrencesParams) ([]ListLemmaReviewOccurrencesRow, error)
+	// The unit rune span each text spine file of a generated Library file holds, in
+	// spine order (#3395). A pushed Library file has no rows here.
+	ListLibraryFileTextRanges(ctx context.Context, libraryFile string) ([]ListLibraryFileTextRangesRow, error)
 	// The words of one Multiword token a Lookup resolved to, in order, with the
 	// analyzer's facts and any learner decision on each, so the caller applies
 	// confirmed corrections and exclusions as it does for a single word.

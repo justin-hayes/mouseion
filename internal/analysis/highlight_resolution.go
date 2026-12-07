@@ -40,8 +40,10 @@ func (HighlightResolutionArgs) InsertOpts() river.InsertOpts {
 }
 
 // HighlightResolutionWorker resolves a Book's Highlights. It is idempotent: a
-// Highlight already resolved against the Book's current analysis is left alone,
-// and a retry after a failure repeats only what was not stored.
+// pending Highlight already resolved against the Book's current analysis is
+// left alone, every Highlight of a current generated classical Library file is
+// resolved again to the same result, and a retry after a failure repeats only
+// what was not stored.
 type HighlightResolutionWorker struct {
 	river.WorkerDefaults[HighlightResolutionArgs]
 	Pool *pgxpool.Pool
@@ -77,8 +79,11 @@ func EnqueueHighlightResolutionTx(ctx context.Context, tx pgx.Tx, owner, book st
 }
 
 // EnqueueMissingHighlightResolutions queues the resolution of every Book with a
-// linked Highlight that has none against the Book's current analysis. It catches
-// up what no hook queued, such as an enqueue lost to a crash. Repeating it is
+// linked Highlight that has none against the Book's current analysis, and of
+// every Book with a Highlight of its current generated classical Library file,
+// whose Highlights are re-resolved inside their spine file's slice (#3395). It
+// catches up what no hook queued, such as an enqueue lost to a crash, and
+// re-resolves what the whole-unit rule stored before slicing. Repeating it is
 // safe.
 func (s *Service) EnqueueMissingHighlightResolutions(ctx context.Context) error {
 	if s == nil || s.pool == nil || s.client == nil {

@@ -13,18 +13,20 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// ResolveBookHighlights tries to tie each of the Book's Highlights that has no
-// resolution against the Book's current completed analysis to the sentences it
-// covers. A Highlight resolves when its text is found exactly once in the unit
-// its xpointers name, and an analysed sentence overlaps the match; otherwise it
-// is unresolved with a reason. A Highlight from a classical Book's generated
-// Library file, current or superseded, is matched across the Book's whole
-// Reading unit instead, because the file spreads that unit over many spine
-// files. It looks at no other Book and not at the Corpus.
-// A Highlight that already has a resolution against the current analysis is left
-// alone, so running it again changes nothing. It holds the Book's row shared, so
-// the analysis cannot be published, nor a Document unlinked, while it runs: a
-// publication waits and queues its own run.
+// ResolveBookHighlights ties the Book's Highlights to the sentences they cover
+// against the Book's current completed analysis: the ones that have no
+// resolution yet, and, for a classical Book, every Highlight of its current
+// generated Library file. A Highlight resolves when its text is found exactly
+// once in the unit its xpointers name, and an analysed sentence overlaps the
+// match; otherwise it is unresolved with a reason. A Highlight from such a
+// file's digest is matched inside the slice of the Book's Reading unit its
+// spine file holds, because the file spreads that unit over many spine files. A
+// Highlight from a superseded classical Library file is matched across the
+// whole unit instead. It looks at no other Book and not at the Corpus.
+// Re-resolving an unchanged Highlight stores the same result, so running it
+// again changes nothing visible. It holds the Book's row shared, so the analysis
+// cannot be published, nor a Document unlinked, while it runs: a publication
+// waits and queues its own run.
 func (s *PostgresStore) ResolveBookHighlights(ctx context.Context, owner, bookID string) error {
 	return ResolveBookHighlights(ctx, s.pool, owner, bookID)
 }
@@ -124,12 +126,15 @@ type highlightResolver struct {
 	units     []sqlcgen.ListSnapshotUnitsForHighlightsRow
 	bySpine   map[int64]sqlcgen.ListSnapshotUnitsForHighlightsRow
 	generated map[string]bool                           // Document digests of generated Library files
+	spine     spineMapping                              // the current generated file's spine slices
+	runes     map[string][]rune                         // the unit's text as runes, by unit
 	sentences map[string][]domain.HighlightSentenceSpan // by unit
 }
 
 // resolveHighlightsAgainstAnalysis finds each Highlight in the unit of the
-// analysis its xpointers name, or across the Book's whole unit for a generated
-// classical Library file.
+// analysis its xpointers name; for the current generated classical Library file
+// it finds it in the slice of that unit its spine file holds, and for any other
+// generated classical file across the Book's whole unit.
 func resolveHighlightsAgainstAnalysis(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, highlights []sqlcgen.ListBookHighlightsToResolveRow) ([]highlightResult, error) {
 	units, err := q.ListSnapshotUnitsForHighlights(ctx, sqlcgen.ListSnapshotUnitsForHighlightsParams{Owner: owner, Source: current.SourceMaterialID, Snapshot: current.SnapshotID})
 	if err != nil {
@@ -139,9 +144,15 @@ func resolveHighlightsAgainstAnalysis(ctx context.Context, q *sqlcgen.Queries, o
 	if err != nil {
 		return nil, err
 	}
+	spine, err := currentGeneratedSpineMapping(ctx, q, owner, bookID)
+	if err != nil {
+		return nil, err
+	}
 	r := &highlightResolver{q: q, owner: owner, current: current, units: units,
 		bySpine:   map[int64]sqlcgen.ListSnapshotUnitsForHighlightsRow{},
 		generated: generated,
+		spine:     spine,
+		runes:     map[string][]rune{},
 		sentences: map[string][]domain.HighlightSentenceSpan{}}
 	for _, u := range units {
 		if _, seen := r.bySpine[u.SpineIndex]; !seen {
@@ -159,11 +170,17 @@ func resolveHighlightsAgainstAnalysis(ctx context.Context, q *sqlcgen.Queries, o
 
 // resolve is the resolution of one Highlight: the checks that need no text
 // first (an edit on the device, the xpointers), then the unit's, then the match
-// and the sentences it overlaps. A Highlight from a generated classical Library
-// file skips the xpointer check and matches across the Book's whole unit.
+// and the sentences it overlaps. A Highlight from the Book's current generated
+// classical Library file is matched inside its spine file's slice of the unit; a
+// Highlight from any other generated file — a superseded file, or a file from
+// another content revision — skips the xpointer check and matches across the
+// Book's whole unit.
 func (r *highlightResolver) resolve(ctx context.Context, h sqlcgen.ListBookHighlightsToResolveRow) (highlightResult, error) {
 	if h.TextEdited {
 		return r.unresolved(h, domain.HighlightTextEdited), nil
+	}
+	if r.spine.current(h.DocumentDigest) {
+		return r.resolveInSpineSlice(ctx, h)
 	}
 	if r.generated[h.DocumentDigest] {
 		return r.resolveAcrossWholeUnit(ctx, h)
@@ -179,10 +196,48 @@ func (r *highlightResolver) resolve(ctx context.Context, h sqlcgen.ListBookHighl
 	return r.resolveInUnit(ctx, h, unit)
 }
 
+// resolveInSpineSlice matches a Highlight from the Book's current generated
+// Library file inside the slice of the unit text its spine file holds, then
+// shifts the span back to unit offsets. A spine file that holds no unit text —
+// the title page, the imprint, the colophon, or an index no file has — has no
+// slice, so the text is not found rather than guessed from elsewhere in the
+// Work.
+func (r *highlightResolver) resolveInSpineSlice(ctx context.Context, h sqlcgen.ListBookHighlightsToResolveRow) (highlightResult, error) {
+	spine, reason := domain.HighlightSpineIndex(h.Pos0, h.Pos1)
+	if reason != "" {
+		return r.unresolved(h, reason), nil
+	}
+	if len(r.units) != 1 || !r.units[0].Selected {
+		return r.unresolved(h, domain.HighlightOutsideAnalysedText), nil
+	}
+	textRange, ok := r.spine.slice(h.DocumentDigest, int(spine)) //nolint:gosec // a spine index has at most nine digits
+	if !ok {
+		return r.unresolved(h, domain.HighlightNotFound), nil
+	}
+	unit := r.units[0]
+	text := r.unitRunes(unit)
+	if textRange.StartOffset < 0 || textRange.EndOffset > int64(len(text)) || textRange.EndOffset <= textRange.StartOffset {
+		// A stored range outside the unit text is a broken file, never a guess.
+		return r.unresolved(h, domain.HighlightNotFound), nil
+	}
+	return r.resolveMatch(ctx, h, unit, string(text[textRange.StartOffset:textRange.EndOffset]), textRange.StartOffset)
+}
+
+// unitRunes is the unit's text as runes, converted once so re-resolving a
+// Book's Highlights does not rebuild it each time.
+func (r *highlightResolver) unitRunes(unit sqlcgen.ListSnapshotUnitsForHighlightsRow) []rune {
+	if runes, read := r.runes[unit.UnitID]; read {
+		return runes
+	}
+	runes := []rune(unit.Text)
+	r.runes[unit.UnitID] = runes
+	return runes
+}
+
 // resolveAcrossWholeUnit matches a Highlight from a generated classical Library
-// file against the Book's one Reading unit, whatever spine file its xpointers
-// name: the file spreads the unit over many spine files, so no spine index
-// selects the unit.
+// file other than the current one against the Book's one Reading unit, whatever
+// spine file its xpointers name: that file spread the unit over many spine
+// files, so no spine index selects the unit.
 func (r *highlightResolver) resolveAcrossWholeUnit(ctx context.Context, h sqlcgen.ListBookHighlightsToResolveRow) (highlightResult, error) {
 	if len(r.units) != 1 || !r.units[0].Selected {
 		return r.unresolved(h, domain.HighlightOutsideAnalysedText), nil
@@ -190,13 +245,21 @@ func (r *highlightResolver) resolveAcrossWholeUnit(ctx context.Context, h sqlcge
 	return r.resolveInUnit(ctx, h, r.units[0])
 }
 
-// resolveInUnit matches the Highlight in one unit and maps it to the sentences
-// it covers.
+// resolveInUnit matches the Highlight in one unit's whole text and maps it to
+// the sentences it covers.
 func (r *highlightResolver) resolveInUnit(ctx context.Context, h sqlcgen.ListBookHighlightsToResolveRow, unit sqlcgen.ListSnapshotUnitsForHighlightsRow) (highlightResult, error) {
-	span, reason := domain.MatchHighlight(unit.Text, h.Text)
+	return r.resolveMatch(ctx, h, unit, unit.Text, 0)
+}
+
+// resolveMatch matches the Highlight in text, a slice of the unit's text that
+// begins at offset, shifts the span back to unit offsets and maps it to the
+// sentences it covers.
+func (r *highlightResolver) resolveMatch(ctx context.Context, h sqlcgen.ListBookHighlightsToResolveRow, unit sqlcgen.ListSnapshotUnitsForHighlightsRow, text string, offset int64) (highlightResult, error) {
+	span, reason := domain.MatchHighlight(text, h.Text)
 	if reason != "" {
 		return r.unresolved(h, reason), nil
 	}
+	span = domain.LookupSpan{Start: span.Start + int(offset), End: span.End + int(offset)}
 	spans, err := r.unitSentences(ctx, unit.UnitID)
 	if err != nil {
 		return highlightResult{}, err
@@ -301,8 +364,10 @@ func (s *PostgresStore) queueDigestHighlightResolutions(ctx context.Context, tx 
 	return queueDigestBooks(ctx, tx, owner, digests, s.enqueueHighlightResolution)
 }
 
-// ListBooksWithHighlightsToResolve lists every Book with a linked Highlight that
-// has no resolution against the Book's current analysis.
+// ListBooksWithHighlightsToResolve lists every Book with a linked Highlight
+// that has no resolution against the Book's current analysis, and every Book
+// with a Highlight of its current generated classical Library file, whose
+// Highlights are re-resolved inside their spine file's slice.
 func ListBooksWithHighlightsToResolve(ctx context.Context, pool *pgxpool.Pool) ([]HighlightResolutionTarget, error) {
 	rows, err := sqlcgen.New(pool).ListBooksWithHighlightsToResolve(ctx)
 	if err != nil {

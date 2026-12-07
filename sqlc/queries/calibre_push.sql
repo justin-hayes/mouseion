@@ -70,6 +70,29 @@ SELECT sha256, provenance
  WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'current'
  FOR UPDATE;
 
+-- name: GetCurrentGeneratedLibraryFile :one
+-- The Book's current generated Library file and its Document digest, when that
+-- file belongs to the content revision of the current analysis. A generated
+-- file from another revision is superseded: its ranges place no Device data
+-- (#3395, ADR 0163 decisions 12 and 14).
+SELECT lf.id::text AS id, lf.document_digest::text AS document_digest
+  FROM library_files lf
+  JOIN current_analysis_identity cai
+    ON cai.owner_id = lf.owner_id AND cai.book_id = lf.book_id
+   AND cai.content_revision_id = lf.content_revision_id
+ WHERE lf.owner_id = sqlc.arg('owner')::uuid
+   AND lf.book_id = sqlc.arg('book')::uuid
+   AND lf.state = 'current'
+   AND lf.provenance = 'generated';
+
+-- name: ListLibraryFileTextRanges :many
+-- The unit rune span each text spine file of a generated Library file holds, in
+-- spine order (#3395). A pushed Library file has no rows here.
+SELECT spine_index, start_offset, end_offset
+  FROM library_file_text_ranges
+ WHERE library_file_id = sqlc.arg('library_file')::uuid
+ ORDER BY spine_index;
+
 -- name: GetBookGeneratedFileReplacement :one
 -- Whether the Book's current generated Library file replaced an earlier
 -- generated file after a confirmed Analysis update, which Book detail reports
