@@ -3,10 +3,12 @@
 package webapp
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/reqtiming"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -91,9 +93,38 @@ func TestStudyLeadsWithWordsLookedUpRepeatedlyAndExplainsWhy(t *testing.T) {
 
 	s.take()
 	require.Equal(t, "buch", s.currentCard().CanonicalLemma, "the first card offered is the repeatedly looked-up word")
-	page := s.page()
-	assert.Contains(t, page, "You looked this up 2×", "the question card says why before the answer")
-	assert.Contains(t, page, `data-study-reason`)
+	page, queries := s.tracedPage()
+	t.Run("the question card says why before the answer", func(t *testing.T) {
+		require.Contains(t, page, "You looked this up 2×")
+		require.Contains(t, page, `data-study-reason`)
+	})
+	// The reason needs only the Upcoming and Lookup counts; Read text is the
+	// costliest part of the old language-wide read and the card never uses it
+	// (#3452). The placed Read span pieces are not named: the card's encounter
+	// line reads them too.
+	t.Run("an introduction card reads no Read text", func(t *testing.T) {
+		require.NotEmpty(t, queries, "the tracer records the render's queries")
+		for _, readTextQuery := range []string{
+			"ListStudyReadTextBooks", "ListReadSpanSentenceCandidatesForBooks", "ListStudyBookSentenceCounts",
+		} {
+			require.NotContains(t, queries, readTextQuery)
+		}
+	})
+}
+
+// tracedPage renders Today under a request-timing context and returns the page
+// with the names of the queries the render ran.
+func (s *studyHarness) tracedPage() (string, []string) {
+	s.t.Helper()
+	ctx, recorder := reqtiming.NewContext(s.t.Context())
+	response := getAsIn(ctx, s.h, "/de/study", s.cookies)
+	require.Equal(s.t, http.StatusOK, response.Code)
+	recorded := recorder.Queries()
+	names := make([]string, 0, len(recorded))
+	for _, query := range recorded {
+		names = append(names, query.Name)
+	}
+	return response.Body.String(), names
 }
 
 // lemmasOf is the candidates' lemmas in stream order.

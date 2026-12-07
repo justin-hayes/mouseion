@@ -35,7 +35,12 @@ func TestAuthenticatedShellLazilyDefaultsWithoutWritingStoredLanguage(t *testing
 
 func getAs(t *testing.T, h http.Handler, path string, cookies []*http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+	return getAsIn(t.Context(), h, path, cookies)
+}
+
+// getAsIn is getAs under the given request context.
+func getAsIn(ctx context.Context, h http.Handler, path string, cookies []*http.Cookie) *httptest.ResponseRecorder {
+	request := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
 	for _, cookie := range cookies {
 		request.AddCookie(cookie)
 	}

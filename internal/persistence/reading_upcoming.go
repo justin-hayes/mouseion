@@ -14,11 +14,12 @@ import (
 // StudyReadingSignals reads the reading facts that place a language's new words
 // in tiers (spec #3261): every word's resolved Lookup count across the
 // language's Books, the Current reading's upcoming word-token counts by
-// effective vocabulary identity, every other Started Book's counts, and every
-// Book's Read text. It reuses the reading-state projection for the buckets, the
-// Last reads and the Current reading, the resolved Position anchors for the
-// reading position, and the placed Read spans for Read text, all in one call.
-// No Device data changes Study progress or scheduling.
+// effective vocabulary identity, and every other Started Book's counts. It
+// reuses the reading-state projection for the buckets, the Last reads and the
+// Current reading, and the resolved Position anchors for the reading position,
+// all in one call. It reads no Read text: StudyReadText does, for the callers
+// that quote or fingerprint it (#3452). No Device data changes Study progress
+// or scheduling.
 func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	signals := domain.StudyReadingSignals{
@@ -42,11 +43,6 @@ func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language
 	}
 	started, current := studyReadingBooks(projection, language)
 	signals.CurrentBookID = current
-	readText, err := s.studyReadText(ctx, owner, language)
-	if err != nil {
-		return domain.StudyReadingSignals{}, err
-	}
-	signals.ReadText = readText
 	if len(started) == 0 {
 		return signals, nil
 	}

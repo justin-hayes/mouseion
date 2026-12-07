@@ -54,9 +54,6 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 		signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
 	})
 	require.NoError(t, err)
-	t.Run("every Book contributes Read text", func(t *testing.T) {
-		require.Len(t, signals.ReadText, len(books))
-	})
 	t.Run("every other Started Book contributes upcoming words", func(t *testing.T) {
 		require.Len(t, signals.UpcomingOther, len(books)-1)
 	})
@@ -65,6 +62,15 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 	})
 	t.Run("the language-wide read stays within its work budget", func(t *testing.T) {
 		work.RequireWithin(t, "StudyReadingSignals", studyReadingSignalsWorkBudget)
+	})
+
+	// The library has no Read spans, so its Read text read is too small to
+	// hold to a block budget; it is read here only to show every analysed Book
+	// still has an entry now that the signals leave it out (#3452).
+	readText, err := store.StudyReadText(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	t.Run("every analysed Book has a Read text entry", func(t *testing.T) {
+		require.Len(t, readText, len(books))
 	})
 
 	var item domain.StudyItem

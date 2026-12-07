@@ -14,10 +14,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// readTextOf is one Book's Read text in the signals, nil when the signals hold
+// readTextOf is one Book's Read text, nil when the language's Read text holds
 // no entry for it.
-func readTextOf(signals domain.StudyReadingSignals, bookID string) []domain.StudyReadRange {
-	for _, book := range signals.ReadText {
+func readTextOf(t *testing.T, ctx context.Context, store *PostgresStore, owner, bookID string) []domain.StudyReadRange {
+	t.Helper()
+	readText, err := store.StudyReadText(ctx, owner, "de")
+	require.NoError(t, err)
+	for _, book := range readText {
 		if book.BookID == bookID {
 			return book.Ranges
 		}
@@ -230,9 +233,11 @@ func TestStudyReadingSignalsStartsUpcomingTextAtTheReadingPosition(t *testing.T)
 	t.Run("no anchor starts at the Book's beginning", func(t *testing.T) {
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
-		require.Len(t, signals.ReadText, 1)
-		assert.Equal(t, f.book.ID, signals.ReadText[0].BookID)
-		assert.Empty(t, signals.ReadText[0].Ranges, "no placed anchor leaves no Read text")
+		readText, err := store.StudyReadText(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		require.Len(t, readText, 1)
+		assert.Equal(t, f.book.ID, readText[0].BookID)
+		assert.Empty(t, readText[0].Ranges, "no placed anchor leaves no Read text")
 		assert.Equal(t, 2, signals.UpcomingCurrent[f.word("alt")], "the start of the Book is upcoming, with no horizon cut")
 		assert.Equal(t, 3, signals.UpcomingCurrent[f.word("neu")])
 	})
@@ -242,7 +247,7 @@ func TestStudyReadingSignalsStartsUpcomingTextAtTheReadingPosition(t *testing.T)
 		assert.EqualValues(t, 27, start)
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
-		assert.Empty(t, readTextOf(signals, f.book.ID), "no Read span gives no Read text")
+		assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 		assert.Zero(t, signals.UpcomingCurrent[f.word("alt")], "read text is not upcoming")
 		assert.Equal(t, 2, signals.UpcomingCurrent[f.word("neu")], "the anchored sentence and the text after it count")
 	})
@@ -252,7 +257,7 @@ func TestStudyReadingSignalsStartsUpcomingTextAtTheReadingPosition(t *testing.T)
 		assert.EqualValues(t, 0, start)
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
-		assert.Empty(t, readTextOf(signals, f.book.ID), "an anchor at the Book's beginning leaves no Read text")
+		assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "an anchor at the Book's beginning leaves no Read text")
 		assert.Equal(t, 2, signals.UpcomingCurrent[f.word("alt")], "a unit anchor keeps its whole unit")
 		assert.Equal(t, 3, signals.UpcomingCurrent[f.word("neu")])
 	})
@@ -325,7 +330,7 @@ func TestStudyReadingSignalsStartsAtUnitsAfterTheFirst(t *testing.T) {
 		assert.EqualValues(t, 19, start, "the second unit starts after the first")
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
-		assert.Empty(t, readTextOf(signals, f.book.ID), "no Read span gives no Read text")
+		assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 		assert.Equal(t, 2, signals.UpcomingCurrent[f.word("neu")], "the whole unit is upcoming")
 		assert.Zero(t, signals.UpcomingCurrent[f.word("alt")])
 	})
@@ -335,7 +340,7 @@ func TestStudyReadingSignalsStartsAtUnitsAfterTheFirst(t *testing.T) {
 		assert.EqualValues(t, 28, start, "the unit's second sentence is after the first")
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
-		assert.Empty(t, readTextOf(signals, f.book.ID), "no Read span gives no Read text")
+		assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 		assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")], "only the anchored sentence and its following text count")
 	})
 }
@@ -365,7 +370,7 @@ VALUES($1,$2,'progress_sync',0.9,now(),$3,$4,'/body/DocFragment[2]/body/p[1]/tex
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	assert.Empty(t, readTextOf(signals, f.book.ID), "no placed anchor leaves no Read text")
+	assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no placed anchor leaves no Read text")
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("alt")])
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
 
@@ -378,7 +383,7 @@ VALUES($1,$2,'progress_sync',0.9,now() + interval '1 minute',$3,$4,'/body/DocFra
 
 	signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	assert.Empty(t, readTextOf(signals, f.book.ID), "no Read span gives no Read text")
+	assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")])
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
 }
@@ -407,7 +412,7 @@ VALUES($1,$2,'statistics',0.9,now(),$3,$4,current_date)`, owner.ID, f.book.ID, f
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	assert.Empty(t, readTextOf(signals, f.book.ID), "no Read span gives no Read text")
+	assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")], "the position is not the Book's beginning")
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
 }
@@ -432,13 +437,13 @@ func TestStudyReadingSignalsRespectsAnAnchorReplacedInANewCurrentAnalysis(t *tes
 	f.reanalyse()
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	assert.Empty(t, readTextOf(signals, f.book.ID), "no Read span gives no Read text")
+	assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 	assert.Equal(t, 2, signals.UpcomingCurrent[f.word("alt")])
 
 	f.replaceAnchor(3)
 	signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	assert.Empty(t, readTextOf(signals, f.book.ID), "no Read span gives no Read text")
+	assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")])
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
 }
@@ -542,10 +547,15 @@ VALUES($1,$2,$3,$4,$5,5,9,true)`, owner.ID, f.book.ID, f.corpus, f.runID, unit)
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("fertig"), "a Read Book contributes no upcoming text")
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("spaeter"), "a To Read Book contributes no upcoming text")
 	assert.Empty(t, signals.UpcomingOther, "a Book in another bucket is no other Started Book")
-	require.Len(t, signals.ReadText, 4, "every Book in the language contributes Read text")
-	for _, book := range []*upcomingBook{f, onHold, read, toRead} {
-		assert.Empty(t, readTextOf(signals, book.book.ID), "a Book with no counting Read span has no Read text in any bucket")
+	readText, err := store.StudyReadText(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, readText, 4, "every analysed Book in the language has a Read text entry")
+	entries := make([]string, 0, len(readText))
+	for _, book := range readText {
+		entries = append(entries, book.BookID)
+		assert.Empty(t, book.Ranges, "a Book with no counting Read span has no Read text in any bucket")
 	}
+	assert.ElementsMatch(t, []string{f.book.ID, onHold.book.ID, read.book.ID, toRead.book.ID}, entries)
 }
 
 func TestStudyReadingSignalsLeavesOutPersonEntitiesUnlessCorrected(t *testing.T) {
@@ -652,9 +662,11 @@ func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
 
-	require.Len(t, signals.ReadText, 2, "every analysed Book contributes Read text, whether or not its Browse counts are ready")
-	readTextBooks := make([]string, 0, len(signals.ReadText))
-	for _, book := range signals.ReadText {
+	readText, err := store.StudyReadText(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, readText, 2, "every analysed Book has a Read text entry, whether or not its Browse counts are ready")
+	readTextBooks := make([]string, 0, len(readText))
+	for _, book := range readText {
 		readTextBooks = append(readTextBooks, book.BookID)
 		assert.Empty(t, book.Ranges, "a Book with no counting Read span has no Read text")
 	}

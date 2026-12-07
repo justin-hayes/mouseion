@@ -287,7 +287,8 @@ type StudyBookUpcoming struct {
 
 // StudyReadingSignals are the reading facts that place new words in tiers. They
 // are read from the store and order the stream without reading any stored state
-// here.
+// here. Read text is not one of them: a caller that needs it reads it on its
+// own (StudyReadText), so a New-word reason never pays for it (#3452).
 type StudyReadingSignals struct {
 	// CurrentBookID is the Current reading in the Study language, empty when
 	// there is none or it is in another language.
@@ -307,9 +308,6 @@ type StudyReadingSignals struct {
 	// the language, with no time window. An unresolved Lookup, a stale
 	// resolution and one that resolves to another identity count nothing.
 	LookupCounts map[StudyItem]int
-	// ReadText is every Book in the language's Read text, whether or not it has
-	// any.
-	ReadText []StudyBookReadText
 }
 
 // StudyPlacementOf is where the signals place one item: tier 1 when a word comes
