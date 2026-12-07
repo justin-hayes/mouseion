@@ -122,6 +122,12 @@ type Querier interface {
 	// Counts only chosen Books, the same rule BrowseMyBooksEvidence lists by.
 	CountMyBooksAll(ctx context.Context, owner string) (int64, error)
 	CountMyBooksScope(ctx context.Context, arg CountMyBooksScopeParams) (int64, error)
+	// The language's current ready Study material that a future New-word batch
+	// could still offer, by item kind: the word has no Study progress, no open
+	// Wrong-word report and no discard. Idioms count only when the language's
+	// idiom switch is on. One aggregate read; it builds no candidate stream and
+	// reads no Read text, so it stays off the Study frequency floor.
+	CountOfferableStudyMaterial(ctx context.Context, arg CountOfferableStudyMaterialParams) ([]CountOfferableStudyMaterialRow, error)
 	// How many anchors the owner's Book has, over its reports.
 	CountPositionAnchors(ctx context.Context, arg CountPositionAnchorsParams) (int64, error)
 	// The reviews still due on one Study day, per language, for the Study tab's due

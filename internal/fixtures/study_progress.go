@@ -97,6 +97,27 @@ func (s *Store) SeedDueStudyReviewsIn(owner, language string, count int, now tim
 	}
 }
 
+// SeedReadyStudyMaterial gives the language count new words whose Study
+// material is ready and that are not in study, so browser acceptance can see
+// more of them waiting than today's batches take.
+func (s *Store) SeedReadyStudyMaterial(owner, language string, count int) error {
+	ctx := context.Background()
+	for i := range count {
+		identity := domain.StudyItem{Language: language, CanonicalLemma: fmt.Sprintf("fixture-waiting-%d", i), UPOS: "NOUN"}
+		id, created, err := s.ReserveStudyMaterial(ctx, owner, identity)
+		if err != nil {
+			return err
+		}
+		if !created {
+			continue
+		}
+		if err := s.RecordStudyMaterialReady(ctx, owner, id, s.fixtureStudyContent(owner, identity)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // SeedPoetryStudyCard puts a German word in study with a review due now and a
 // multi-line source sentence, so browser acceptance can see a Study card's
 // source lines.

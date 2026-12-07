@@ -1354,7 +1354,8 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   ("De") and the language name as an `h2` (Literata 26px), the **Reviews**
   figure ("Done" with a check in `--mature`, "N reviews due", or "Reviews due
   unavailable"), the **New words** figure ("N batches left", "None today", or
-  "No new words (Maintaining)" for a language that is not Acquiring), and
+  "No new words (Maintaining)" for a language that is not Acquiring) with the
+  waiting line below it (see Waiting line), and
   **Continue**, an outline link to that language's Today named "Continue
   German". A language Study does not serve has its name, "Study not available
   yet" and the Discarded words link, but no Study figure or control. All
@@ -1409,8 +1410,13 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   all is hidden at compact widths while the card shows. Its action border and
   focus ring use `--on-focus-muted` and `--on-focus`: the focus-card palette is
   limited to the `--on-focus*` tokens, and `--ink-blue` is only 2.1:1 on the
-  light `--focus` surface, so the usual ring would not be visible. **Not
-  built:** the "N more new words are ready" line from the artboard.
+  light `--focus` surface, so the usual ring would not be visible.
+- **Waiting line.** An Acquiring card's New words figure is followed by
+  "N more new words are ready" ("1 more new word is ready"; Idioms named as
+  Today's preparation lines do) in 13px `--muted`, a second `dd` of the same
+  figure. It is absent at zero, for Maintaining and Paused cards and when the
+  count cannot be read. The artboard's "· N are being prepared" half is not
+  built: the overview prepares nothing.
 
 ### Devices & sync (Lesepult)
 

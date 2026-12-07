@@ -72,7 +72,18 @@ today, such as "2 batches left", or "None today" when the daily cap is reached
 or the backlog brake allows no more. Batches taken or declined count against
 it, and before the reviews are finished it is the figure on offer after them.
 A Maintaining or Paused language shows "No new words (Maintaining)" or "No new
-words (Paused)" instead. Every served row, Paused included, also links to that
+words (Paused)" instead. An Acquiring row also says how many prepared new words
+wait beyond today's batches, "12 more new words are ready" ("1 more new word is
+ready"), naming Idioms when some wait. It counts words whose current material
+is ready and that a later batch could still offer: not in study (a word taken
+into a batch but not yet introduced is in study), not held by an open
+Wrong-word report, not Discarded, and not an Idiom while the language's idiom
+switch is off. The batches left today take ten each from it, words before
+Idioms, and the line is absent at zero, for Maintaining and Paused languages
+and when the count cannot be read. It is one aggregate read and leaves out the
+Study frequency floor, so it can run above what Today would offer. The "being
+prepared" half of Today's line stays on Today. Every served row, Paused
+included, also links to that
 language's [Study evidence](#study-evidence) page.
 Each served row shows the language's Study status and a control to change it
 (see Study status below); the rows follow the learner's Study priority (see Study priority below), and Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links

@@ -298,6 +298,29 @@ func (s *Store) CountStudyMaterial(_ context.Context, owner, language string) (d
 	return counts, nil
 }
 
+// CountOfferableStudyMaterial reports the ready words and Idioms a future batch
+// could still offer: not in study, not held by an open Wrong-word report and
+// not Discarded. Idioms count only when idioms is true.
+func (s *Store) CountOfferableStudyMaterial(_ context.Context, owner, language string, idioms bool) (domain.StudyWaitingCounts, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var counts domain.StudyWaitingCounts
+	for _, item := range s.studyMaterial {
+		if item.OwnerID != owner || item.Language != language || s.studySuperseded[item.ID] || item.IsRefresh() || item.State != domain.StudyMaterialReady {
+			continue
+		}
+		if (item.IsIdiom() && !idioms) || s.progressIndexLocked(owner, item.StudyItem) >= 0 || s.studyHeldLocked(owner, item.StudyItem) {
+			continue
+		}
+		if item.IsIdiom() {
+			counts.Idioms++
+		} else {
+			counts.Words++
+		}
+	}
+	return counts, nil
+}
+
 // ReserveStudyMaterial starts a word's material as pending, reporting false
 // when the word already has current material.
 func (s *Store) ReserveStudyMaterial(_ context.Context, owner string, identity domain.StudyItem) (string, bool, error) {

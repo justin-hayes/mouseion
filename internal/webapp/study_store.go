@@ -14,6 +14,11 @@ import (
 // (ADR 0088).
 type StudyStore interface { //nolint:interfacebloat // the Study page's store is one seam over progress, batches, grades, corrections and reports
 	CountStudyMaterial(ctx context.Context, owner, language string) (domain.StudyMaterialCounts, error)
+	// CountOfferableStudyMaterial is, by kind, the language's ready new items a
+	// future batch could still offer, in one aggregate read: not in study, not
+	// held by an open Wrong-word report and not Discarded. Idioms count only
+	// when idioms is true.
+	CountOfferableStudyMaterial(ctx context.Context, owner, language string, idioms bool) (domain.StudyWaitingCounts, error)
 	// GetStudyStream is what orders the stream preparation and batches are chosen
 	// from: the candidates and the Current reading's coverage; the domain orders
 	// them. ListCurrentStudyMaterial, with it, is in StudyCorrectionsStore.

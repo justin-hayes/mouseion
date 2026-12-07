@@ -236,7 +236,7 @@ type ClassicalStore interface {
 // StudyStore is the Study stream and Study material surface under test
 // (ADR 0134). Candidates are unordered facts: the domain orders them. Material
 // is owner-scoped and keyed by word; a word has one current record.
-type StudyStore interface {
+type StudyStore interface { //nolint:interfacebloat // the Study stream and Study material surface under test
 	ListStudyCandidates(owner, language string) ([]domain.StudyCandidate, error)
 	ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
 	GetStudyStream(owner, language string) (domain.StudyStream, error)
@@ -244,6 +244,10 @@ type StudyStore interface {
 	ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error)
 	GetStudyMaterial(owner, id string) (domain.StudyMaterial, error)
 	CountStudyMaterial(owner, language string) (domain.StudyMaterialCounts, error)
+	// CountOfferableStudyMaterial counts, by kind, the ready material of words
+	// a future batch could still offer: not in study, not held by an open
+	// Wrong-word report and not Discarded. Idioms count only when idioms is true.
+	CountOfferableStudyMaterial(owner, language string, idioms bool) (domain.StudyWaitingCounts, error)
 	// ReserveStudyMaterial starts a word's material as pending. It reports
 	// false when the word already has current material.
 	ReserveStudyMaterial(owner string, identity domain.StudyItem) (string, bool, error)
@@ -375,6 +379,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, classicalScenarios()...)
 	scenarios = append(scenarios, classicalPreparationFailureScenarios()...)
 	scenarios = append(scenarios, studyScenarios()...)
+	scenarios = append(scenarios, studyOfferableScenarios()...)
 	scenarios = append(scenarios, studyLanguageSettingScenarios()...)
 	scenarios = append(scenarios, studyCorrectionsScenarios()...)
 	scenarios = append(scenarios, studyReportScenarios()...)

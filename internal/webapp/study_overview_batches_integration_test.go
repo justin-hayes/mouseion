@@ -118,3 +118,23 @@ func TestStudyOverviewIgnoresYesterdaysBatches(t *testing.T) {
 	s.seedLedger("2026-11-24", 3)
 	assert.Contains(t, s.overviewDeRow(), "3 batches left")
 }
+
+func TestStudyOverviewCountsTheReadyWordsBeyondTodaysBatches(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.preparedTwelve()
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+	assert.NotContains(t, s.overviewDeRow(), "more new word", "three batches left will take all twelve")
+
+	s.seedLedger("2026-11-25", 2)
+	assert.Contains(t, s.overviewDeRow(), "2 more new words are ready", "one batch of ten is left")
+}
+
+func TestStudyOverviewCountsEveryReadyWordWhenNoBatchIsLeftToday(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.preparedTwelve()
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.seedLedger("2026-11-25", 3)
+	assert.Contains(t, s.overviewDeRow(), "12 more new words are ready")
+}
