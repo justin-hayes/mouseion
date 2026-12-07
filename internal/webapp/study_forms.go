@@ -4,6 +4,8 @@ import (
 	"context"
 	"log"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -39,14 +41,14 @@ func (h *Handler) loadCardForms(ctx context.Context, language string, progress d
 }
 
 // studyFormsApply reports whether a word of the language and part of speech can
-// have a forms line: nouns in German, Italian and Modern Greek, and German
+// have a forms line: nouns in German, Italian, Modern Greek and French, and German
 // verbs. Every other language and part of speech has none.
 func studyFormsApply(language, upos string) bool {
 	upos = strings.ToUpper(strings.TrimSpace(upos))
 	switch canonicalization.NormalizeLanguage(language) {
 	case "de":
 		return upos == "NOUN" || upos == "VERB"
-	case "it", "el":
+	case "it", "el", "fr":
 		return upos == "NOUN"
 	default:
 		return false
@@ -65,6 +67,9 @@ func studyFormsLine(language, upos, headword string, entry enrichment.LexicalEnt
 	if strings.EqualFold(strings.TrimSpace(upos), "VERB") {
 		return germanPrincipalParts(entry.PrincipalParts)
 	}
+	if language == "fr" {
+		return frenchNounForms(strings.TrimSpace(headword), entry)
+	}
 	article, plural := strings.TrimSpace(entry.Article), strings.TrimSpace(entry.Plural)
 	if article == "" && plural == "" {
 		return ""
@@ -75,6 +80,50 @@ func studyFormsLine(language, upos, headword string, entry enrichment.LexicalEnt
 	}
 	return line
 }
+
+// frenchNounForms applies ADR 0102's French article rule to a noun's dictionary
+// entry: le/la before a consonant or an aspirated h; l' with a gender label
+// before a vowel; the bare headword with a label for any other h or an uncertain
+// initial such as y; the bare headword when the gender is missing or conflicting.
+// The plural is always preceded by les, and "invariable" repeats the headword.
+// It is empty when there is no article, label or plural to show.
+func frenchNounForms(headword string, entry enrichment.LexicalEntry) string {
+	var article, label string
+	switch strings.TrimSpace(entry.Gender) {
+	case "Masc":
+		article, label = "le", "(m.)"
+	case "Fem":
+		article, label = "la", "(f.)"
+	}
+	singular := headword
+	if label != "" {
+		first, _ := utf8.DecodeRuneInString(strings.ToLower(headword))
+		switch {
+		case first == 'h' && strings.TrimSpace(entry.HStatus) == "aspirated":
+			singular = withArticle(article, headword)
+		case strings.ContainsRune(frenchElisionVowels, first):
+			singular = withArticle("l'", headword) + " " + label
+		case first == 'h' || first == 'y' || !unicode.IsLetter(first):
+			singular = headword + " " + label
+		default:
+			singular = withArticle(article, headword)
+		}
+	}
+	plural := strings.TrimSpace(entry.Plural)
+	if plural == "invariable" {
+		plural = headword
+	}
+	if plural != "" {
+		return singular + ", " + withArticle("les", plural)
+	}
+	if singular == headword {
+		return ""
+	}
+	return singular
+}
+
+// frenchElisionVowels are the letters before which le and la elide to l'.
+const frenchElisionVowels = "aeiouáàâãäéèêëíìîïóòôõöúùûüæœ"
 
 // germanPrincipalParts lists a German verb's principal parts, comma-separated
 // in the dictionary's order, or nothing when any part is missing.

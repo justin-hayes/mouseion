@@ -246,6 +246,12 @@ Vowel-initial means a, e, i, o or u (accented or not), or the ligatures æ and
 shows the bare headword with gender rather than risk a wrong article. Gender appears only
 on NOUN rows. Lemma capitalization display (`lemmadisplay`) stays German-only.
 
+> **Amended (#3465).** This rule, written for the retired card export, now
+> governs the Study card's forms line (`doc/features/study.md`). The plural is
+> always preceded by `les`, whatever the gender or initial, and the plural
+> `invariable` is rendered as `les` + the headword. Gender and h-status come
+> from the dictionary entry only, never from Corpus analysis.
+
 ### Other surfaces
 
 - **Sentence quality.** French uses the generic non-German rubric, with no GDEX
