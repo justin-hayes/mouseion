@@ -991,13 +991,6 @@ type Querier interface {
 	// the card showed, and the target surface of the material that displayed it.
 	// Superseded material is included: it is kept for exactly this history.
 	ListStudyEvidenceReviews(ctx context.Context, arg ListStudyEvidenceReviewsParams) ([]ListStudyEvidenceReviewsRow, error)
-	// Every stored context of the owner's words in the study language (or of one
-	// word when progress is not empty), with the token it was stored from, the same
-	// token in the Book's current analysis found by its locator, the sentence
-	// holding it there, and the word's meaning-refresh time. A context whose token
-	// the current analysis does not hold has empty current fields. One read decides
-	// every context (ADR 0154 §6).
-	ListStudyFluencyContextCurrentSentences(ctx context.Context, arg ListStudyFluencyContextCurrentSentencesParams) ([]ListStudyFluencyContextCurrentSentencesRow, error)
 	// Every answer to the owner's contexts in the study language, oldest first:
 	// the evidence the weighted rotation reads.
 	ListStudyFluencyContextResponses(ctx context.Context, arg ListStudyFluencyContextResponsesParams) ([]ListStudyFluencyContextResponsesRow, error)
@@ -1306,10 +1299,6 @@ type Querier interface {
 	// (pushed or not) keeps everything and takes the plugin's title or authors only
 	// where kosync sent none.
 	RegisterKosyncDocument(ctx context.Context, arg RegisterKosyncDocumentParams) error
-	// Names the occurrence a Fluency context's unchanged sentence now comes from in
-	// the Book's current analysis. The sentence, Gloss and translation are kept. A
-	// target occurrence the word already has a context for keeps the earlier row.
-	RelocateStudyFluencyContext(ctx context.Context, arg RelocateStudyFluencyContextParams) (int64, error)
 	// An Analysis update re-published the word's introducing occurrence in a new
 	// run: the material keeps its sentence, Gloss and translation and names the
 	// occurrence where it now is.

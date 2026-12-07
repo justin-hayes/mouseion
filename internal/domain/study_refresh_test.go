@@ -6,47 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestFluencyContextNeedsRefresh(t *testing.T) {
-	source := located(StudyOccurrenceRef{BookID: "b", AnalysisRunID: "run-1", CorpusID: "c1", SentenceOrdinal: 4, TokenOrdinal: 2})
-	moved := located(StudyOccurrenceRef{BookID: "b", AnalysisRunID: "run-2", CorpusID: "c2", SentenceOrdinal: 7, TokenOrdinal: 1})
-	tests := []struct {
-		name     string
-		evidence StudySentenceEvidence
-		want     bool
-	}{
-		{
-			"a context still in its own run is shown",
-			StudySentenceEvidence{Source: source, Current: source, Sentence: "a", CurrentSentence: "a"},
-			false,
-		},
-		{
-			"the same token in the same sentence names the new analysis and is shown",
-			StudySentenceEvidence{Source: source, Current: moved, Sentence: "a b", CurrentSentence: "a b"},
-			false,
-		},
-		{
-			"the same token in a changed sentence needs a refresh",
-			StudySentenceEvidence{Source: source, Current: moved, Sentence: "a", CurrentSentence: "a b"},
-			true,
-		},
-		{
-			"whitespace around the sentence does not change it",
-			StudySentenceEvidence{Source: source, Current: moved, Sentence: " a b ", CurrentSentence: "a b"},
-			false,
-		},
-		{
-			"a token the current analysis does not hold is left to the correction check",
-			StudySentenceEvidence{Source: source, Sentence: "a"},
-			false,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.want, FluencyContextNeedsRefresh(test.evidence))
-		})
-	}
-}
-
 func TestStudyOccurrenceIdentifies(t *testing.T) {
 	word := StudyItem{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}
 	idiom := IdiomItem("de", "mit dem haus")
