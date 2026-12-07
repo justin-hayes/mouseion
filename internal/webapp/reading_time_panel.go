@@ -47,7 +47,7 @@ func (h *Handler) readingTimePanel(r *http.Request, owner string, current *readi
 	if h.services.Store.ReadingTime == nil || current == nil {
 		return nil
 	}
-	language := strings.TrimSpace(readingBookLanguage(*current))
+	language := strings.TrimSpace(current.ChosenLanguage)
 	if language == "" {
 		return nil
 	}
@@ -116,10 +116,14 @@ func (d readingTimeDayView) dateLabel() string {
 
 // spoken is the day's Reading time as the screen reader hears it.
 func (d readingTimeDayView) spoken() string {
-	if d.Total <= 0 {
-		return "no reading"
+	text := "no reading"
+	if d.Total > 0 {
+		text = readingDuration(d.Total)
 	}
-	return readingDuration(d.Total)
+	if d.Today {
+		text += ", today"
+	}
+	return text
 }
 
 // barClass is the bar's colour class: today's, another day with Reading time,

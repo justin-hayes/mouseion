@@ -200,12 +200,24 @@ func TestReadingTimeIgnoresTheLanguageFilter(t *testing.T) {
 
 func TestReadingTimePanelNeedsACurrentReadingWithALanguage(t *testing.T) {
 	t.Parallel()
-	h := &Handler{services: Services{Store: StoreDependencies{ReadingTime: &readingTimeStub{languageDays: panelDays(map[string]int{"2026-12-07": 8})}}}}
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "/reading", nil)
-	require.NoError(t, err)
-
-	assert.Nil(t, h.readingTimePanel(request, fixtures.OwnerID, nil, panelNow), "no Current reading")
-	assert.Nil(t, h.readingTimePanel(request, fixtures.OwnerID, &readingBookView{LanguageMissing: true, Book: domain.SourceMaterialSummary{Source: domain.SourceMaterial{Language: "de"}}}, panelNow), "no language")
-	assert.NotNil(t, h.readingTimePanel(request, fixtures.OwnerID, &readingBookView{Book: domain.SourceMaterialSummary{Source: domain.SourceMaterial{Language: "de"}}}, panelNow))
-	assert.Nil(t, (&Handler{}).readingTimePanel(request, fixtures.OwnerID, &readingBookView{}, panelNow), "no store")
+	german := &readingBookView{ChosenLanguage: "de"}
+	unchosen := &readingBookView{LanguageMissing: true}
+	withStore := &Handler{services: Services{Store: StoreDependencies{ReadingTime: &readingTimeStub{languageDays: panelDays(map[string]int{"2026-12-07": 8})}}}}
+	for name, tt := range map[string]struct {
+		h       *Handler
+		current *readingBookView
+		shown   bool
+	}{
+		"no Current reading": {withStore, nil, false},
+		"no language":        {withStore, unchosen, false},
+		"no store":           {&Handler{}, german, false},
+		"a language":         {withStore, german, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "/reading", nil)
+			require.NoError(t, err)
+			assert.Equal(t, tt.shown, tt.h.readingTimePanel(request, fixtures.OwnerID, tt.current, panelNow) != nil)
+		})
+	}
 }

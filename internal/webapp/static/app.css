@@ -5530,7 +5530,6 @@
     display: block;
     width: 100%;
     max-width: 28px;
-    min-height: 4px;
     border-radius: 4px;
   }
   .reading-time__bar--today {

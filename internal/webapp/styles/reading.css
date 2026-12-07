@@ -1240,7 +1240,6 @@ body:is(.reading-shell, .reading-list-shell) .current-hero__actions button.butto
   display: block;
   width: 100%;
   max-width: 28px;
-  min-height: 4px;
   border-radius: 4px;
 }
 

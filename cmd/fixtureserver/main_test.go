@@ -582,6 +582,8 @@ func TestSeedRecentLookupsIfRequested(t *testing.T) {
 		page, err := store.BookLookups(t.Context(), fixtures.OwnerID, fixtures.BookID, 0, 10)
 		require.NoError(t, err)
 		require.Empty(t, page.Lookups)
+	})
+}
 
 func TestSeedReadingTimeIfRequested(t *testing.T) {
 	window := func(store *fixtures.Store) []domain.ReadingDayTime {

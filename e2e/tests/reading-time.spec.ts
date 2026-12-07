@@ -27,7 +27,7 @@ test.describe('Reading time panel', () => {
     // Each day's date and Reading time is text; the bars are hidden from
     // assistive technology.
     const spoken = (await days.allInnerTexts()).map(text => text.replace(/\s+/g, ' ').trim());
-    expect(spoken[5]).toMatch(/^\d\d\.\d\d\. 12 min$/);
+    expect(spoken[5]).toMatch(/^\d\d\.\d\d\. 12 min, today$/);
     expect(spoken[3]).toMatch(/ 10 min$/);
     expect(spoken[1]).toMatch(/ 5 min$/);
     expect(spoken.filter(text => /no reading$/.test(text))).toHaveLength(3);
