@@ -33,14 +33,13 @@ func (s *PostgresStore) StudyEvidence(ctx context.Context, owner, language strin
 }
 
 // addStudyEvidenceForms adds every stored form Study has shown: graded
-// reviews, Already-known answers, responded Fluency contexts and used Review
-// contexts. The evidence page and Review-context preparation share it so their
-// idea of a shown form agrees (ADR 0157 §4).
+// reviews, Already-known answers and used Review contexts. The evidence page and
+// Review-context preparation share it so their idea of a shown form agrees
+// (ADR 0157 §4).
 func (s *PostgresStore) addStudyEvidenceForms(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
 	for _, read := range []func(context.Context, *domain.StudyEvidenceFacts, string, string) error{
 		s.addStudyEvidenceReviews,
 		s.addStudyEvidenceAlreadyKnown,
-		s.addStudyEvidenceFluencyForms,
 		s.addStudyEvidenceReviewContexts,
 	} {
 		if err := read(ctx, facts, owner, language); err != nil {
@@ -454,24 +453,6 @@ func (s *PostgresStore) addStudyEvidenceAlreadyKnown(ctx context.Context, facts 
 		history.AlreadyKnown = append(history.AlreadyKnown, domain.StudyEvidenceAlreadyKnown{At: row.AnsweredAt})
 		facts.Histories[item] = history
 		facts.Forms.Add(item, row.TargetWord, row.AnsweredAt)
-	}
-	return nil
-}
-
-// addStudyEvidenceFluencyForms adds the form of every responded Fluency context,
-// with the time the learner answered it. A form belongs to the word whose
-// context showed it.
-func (s *PostgresStore) addStudyEvidenceFluencyForms(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
-	rows, err := sqlcgen.New(s.pool).ListStudyEvidenceFluencyForms(ctx, sqlcgen.ListStudyEvidenceFluencyFormsParams{Owner: owner, Language: language})
-	if err != nil {
-		return fmt.Errorf("read the responded Fluency forms: %w", err)
-	}
-	for _, row := range rows {
-		item := studyEvidenceItem(row.ItemKind, row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
-		if item.ItemKind != domain.StudyItemWord {
-			continue
-		}
-		facts.Forms.Add(item, row.Surface, row.RespondedAt)
 	}
 	return nil
 }
