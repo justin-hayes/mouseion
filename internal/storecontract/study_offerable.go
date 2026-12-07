@@ -25,12 +25,16 @@ func studyOfferableScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Equal(t, domain.StudyWaitingCounts{Words: 2}, counts, "pending and unpreparable material is not ready")
 
-			other, err := store.CountOfferableStudyMaterial(h.Seeds().OtherOwner(), Language, false)
-			require.NoError(t, err)
-			assert.Zero(t, other.Total(), "another learner's material is not counted")
-			elsewhere, err := store.CountOfferableStudyMaterial(owner, "it", false)
-			require.NoError(t, err)
-			assert.Zero(t, elsewhere.Total(), "another language is not counted")
+			t.Run("another learner's material is not counted", func(t *testing.T) {
+				other, err := store.CountOfferableStudyMaterial(h.Seeds().OtherOwner(), Language, false)
+				require.NoError(t, err)
+				require.Zero(t, other.Total())
+			})
+			t.Run("another language is not counted", func(t *testing.T) {
+				elsewhere, err := store.CountOfferableStudyMaterial(owner, "it", false)
+				require.NoError(t, err)
+				require.Zero(t, elsewhere.Total())
+			})
 		}},
 		{Name: "the offerable count leaves out words in study, held words and Discarded words", Run: func(t *testing.T, h Harness) {
 			owner, store := h.Seeds().Owner(), h.Study()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -31,7 +32,7 @@ func TestStudyOverviewWaitingText(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, studyOverviewWaitingText(tc.row))
+			require.Equal(t, tc.want, studyOverviewWaitingText(tc.row))
 		})
 	}
 }
@@ -45,17 +46,7 @@ func TestStudyOverviewCardShowsTheWaitingLineOnlyWhenWordsWait(t *testing.T) {
 	}, true)
 
 	assert.Contains(t, page, `<dd class="study-overview__waiting">4 more new words are ready</dd>`)
-	assert.Equal(t, 1, countOf(page, "study-overview__waiting"), "only the Acquiring card with waiting words shows the line")
-}
-
-func countOf(page, needle string) int {
-	count := 0
-	for i := 0; i+len(needle) <= len(page); i++ {
-		if page[i:i+len(needle)] == needle {
-			count++
-		}
-	}
-	return count
+	assert.Equal(t, 1, strings.Count(page, "study-overview__waiting"), "only the Acquiring card with waiting words shows the line")
 }
 
 func TestStudyWaitingBeyondToday(t *testing.T) {
@@ -75,7 +66,7 @@ func TestStudyWaitingBeyondToday(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, domain.StudyWaitingBeyondToday(tc.offerable, tc.batchesLeft))
+			require.Equal(t, tc.want, domain.StudyWaitingBeyondToday(tc.offerable, tc.batchesLeft))
 		})
 	}
 }
