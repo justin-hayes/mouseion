@@ -1055,3 +1055,143 @@ body:is(.reading-shell, .reading-list-shell) .current-hero__actions button.butto
   padding-inline-start: var(--mouseion-space-3);
   border-inline-start: 3px solid var(--line);
 }
+
+/* Reading's "Today" aside (Main.dc.html): beside the Current reading hero on
+ * wide layouts, below it on compact ones. Its Study today panel uses only the
+ * --on-focus* tokens on --focus, like the Study overview's focus card. */
+.reading-top--aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+
+.reading-top--aside > .journey-goal {
+  flex: 3 1 36rem;
+  min-width: 0;
+}
+
+.reading-today {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.study-today {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+  background: var(--focus);
+  color: var(--on-focus);
+}
+
+.study-today__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.study-today__heading {
+  margin: 0;
+  color: var(--on-focus-muted);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.study-today__language {
+  color: var(--on-focus-muted);
+  font-size: 0.8125rem;
+}
+
+.study-today__figure {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.study-today__count {
+  font-family: var(--font-serif);
+  font-size: 3rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.study-today__figure-label {
+  font-size: 0.9375rem;
+}
+
+.study-today__status {
+  margin: 0;
+  color: var(--on-focus-muted);
+  font-size: 0.875rem;
+}
+
+.study-today__action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  border-radius: var(--radius-lg);
+  background: var(--on-focus);
+  color: var(--focus);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.study-today__action:hover {
+  text-decoration: underline;
+}
+
+.study-today__action:focus-visible {
+  outline: 3px solid var(--ink-blue);
+  outline-offset: 2px;
+}
+
+/* Compact: the strip of ReadingMobile.dc.html, the figure and status on the
+ * left and the action on the right. */
+@media (max-width: 47.99rem) {
+  .reading-top--aside > .journey-goal,
+  .reading-today {
+    flex-basis: 100%;
+  }
+
+  .study-today {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
+    row-gap: var(--space-1);
+    align-items: center;
+    padding: var(--space-4);
+  }
+
+  .study-today__head,
+  .study-today__figure,
+  .study-today__status {
+    grid-column: 1;
+  }
+
+  .study-today__count {
+    font-size: 1.125rem;
+  }
+
+  .study-today__figure-label {
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+
+  .study-today__action {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    padding-inline: var(--space-4);
+  }
+}

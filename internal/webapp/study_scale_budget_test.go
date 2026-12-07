@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -121,4 +122,46 @@ func TestStudyReportReconciliationIsBoundedByOpenReportsOnTheScaleLibrary(t *tes
 	assert.Len(t, s.openReports(), reported, "the occurrences are unchanged, so every report stays open")
 	s.timedPage("Today again")
 	s.within("the Reported words page", func() int { return getAs(t, s.h, "/de/study/reports", s.cookies).Code }, http.StatusOK)
+}
+
+// TestReadingWithTheStudyTodayPanelStaysWithinBudgetOnTheScaleLibrary holds
+// the Study today panel on Reading to the Study page's budget at the same
+// learner scale (#3196). Reading's own cost at that scale is not the panel's, so
+// the panel is measured by what it adds: Reading with the language Paused (no
+// panel, and the plan prepares no offer) against Reading with it Acquiring.
+//
+//nolint:paralleltest // it holds page requests to wall-clock budgets, which concurrent tests would distort.
+func TestReadingWithTheStudyTodayPanelStaysWithinBudgetOnTheScaleLibrary(t *testing.T) {
+	s := newStudyHarness(t)
+	book := s.preparedTwelve()
+	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, book.ID)
+	s.inflateLibrary(studyScaleIdentities)
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.settle()
+
+	fastestReading := func() time.Duration {
+		runs := make([]time.Duration, s.budgetRuns())
+		for i := range runs {
+			started := time.Now()
+			require.Equal(t, http.StatusOK, getAs(t, s.h, "/reading", s.cookies).Code)
+			runs[i] = time.Since(started)
+			t.Log(testutil.BudgetRunLog("Reading", i+1, len(runs), runs[i]))
+		}
+		return testutil.FastestRun(runs)
+	}
+	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusPaused, s.clock.Now()))
+	_, _, shown := s.readingStudyToday()
+	require.False(t, shown)
+	without := fastestReading()
+
+	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusAcquiring, s.clock.Now()))
+	state, _, shown := s.readingStudyToday()
+	require.True(t, shown, "the panel is present while the budget is measured")
+	assert.Equal(t, "new-words", state)
+	with := fastestReading()
+
+	added := with - without
+	t.Log(testutil.BudgetVerdictLog("the Study today panel on Reading", added, s.budgetRuns(), studyScaleDeadline))
+	t.Logf("Reading took %s without the panel and %s with it", without, with)
+	require.Less(t, added, studyScaleDeadline, "the Study today panel added %s to Reading on the scale library", added)
 }

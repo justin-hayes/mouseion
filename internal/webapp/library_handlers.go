@@ -73,6 +73,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	browse.CurrentReading = readingView.CurrentReading
+	browse.StudyToday = h.readingStudyToday(r, u.ID, now)
 	browse.AlsoReading = readingView.AlsoReading
 	browse.Remaining = readingView.Remaining
 	browse.ShowLanguageLabels = readingView.ShowLanguageLabels

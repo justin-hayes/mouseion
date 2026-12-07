@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -126,23 +127,30 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 // studyOverviewHero picks the focus card's language and figures: the first
 // language the Study run's next would pick with nothing passed over. That
 // leaves out Paused languages and languages Study does not serve, since only an
-// Active language's work is in the plan. Nil means no language has work left.
+// Acquiring or Maintaining language's work is in the plan. Nil means no language has work left.
 func studyOverviewHero(rows []studyOverviewRow, plan studyRunPlan) *studyOverviewHeroView {
-	turn, ok := plan.next("", nil)
-	if !ok {
+	// The rows already hold every language's batches left, so the summary reads
+	// no more.
+	summary, ok, err := plan.nextSummary(func(language string, _ domain.StudyStatus) (int, error) {
+		for _, row := range rows {
+			if row.Language == language {
+				return row.BatchesLeft, nil
+			}
+		}
+		return 0, errStudyRowMissing
+	})
+	if err != nil || !ok {
 		return nil
 	}
-	for _, row := range rows {
-		if row.Language != turn.Language {
-			continue
-		}
-		return &studyOverviewHeroView{
-			Language: row.Language, Label: row.Label,
-			Due: row.Due, BatchesLeft: row.BatchesLeft,
-		}
+	return &studyOverviewHeroView{
+		Language: summary.Language, Label: summary.Label,
+		Due: summary.Due, BatchesLeft: summary.BatchesLeft,
 	}
-	return nil
 }
+
+// errStudyRowMissing is the hero's language having no row: the hero is left
+// out, as it always was.
+var errStudyRowMissing = errors.New("study overview row missing")
 
 // studyOverviewHeroReading fills in the hero language's Current reading title.
 // The learner has one Current reading across every language, so a reading in
