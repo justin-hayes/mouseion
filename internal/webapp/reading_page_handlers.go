@@ -110,9 +110,6 @@ type readingPageView struct {
 	Remaining []domain.MyBook
 	// AllBooks is every Book in Reading in every language, with its evidence.
 	AllBooks []domain.MyBook
-	// RecentLookups are the Current reading's latest Lookups, empty without
-	// one.
-	RecentLookups bookLookupsView
 }
 
 func (h *Handler) annotateMyBooksToRead(_ context.Context, _ string, books []domain.MyBook) error {
@@ -221,7 +218,6 @@ func (h *Handler) buildReadingView(ctx context.Context, owner string, myBooks []
 			return readingPageView{}, err
 		}
 		view.CurrentReading = &book
-		view.RecentLookups = h.loadRecentLookups(ctx, owner, readingBookID(book), bookStudyLanguage(index.myBooks[currentReading.BookID]))
 	}
 	return view, nil
 }
