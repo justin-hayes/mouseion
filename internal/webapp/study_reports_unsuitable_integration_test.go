@@ -202,16 +202,6 @@ func TestStudyRetiredOccurrenceSurvivesAnAnalysisUpdate(t *testing.T) {
 	original := s.material(haus.MaterialID)
 	require.Equal(t, http.StatusSeeOther, s.report(haus, "unsuitable_context", "").Code)
 
-	// Fluency keeps a context on the retired occurrence.
-	fluency := domain.FluencyContextRecord{
-		ProgressID: haus.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
-		BookID: original.BookID, AnalysisRunID: original.AnalysisRunID, CorpusID: original.CorpusID,
-		SentenceOrdinal: original.SentenceOrdinal, TokenOrdinal: original.TokenOrdinal,
-		Sentence: original.Sentence, TargetWord: original.TargetWord, Gloss: original.Gloss, SentenceTranslation: original.SentenceTranslation,
-	}
-	require.NoError(t, s.store.RecordStudyFluencyContext(s.ctx, s.owner.ID, fluency))
-	assert.Empty(t, s.fluencyContexts(), "an existing Fluency context on the sentence is no longer shown")
-
 	// An Analysis update re-publishes the Book: the same token sits in a new
 	// run at other ordinals.
 	newRun := s.republish(bookID, "")
@@ -228,12 +218,6 @@ func TestStudyRetiredOccurrenceSurvivesAnAnalysisUpdate(t *testing.T) {
 	otherSentence := moved
 	otherSentence.SentenceOrdinal++
 	assert.False(t, domain.RetiredStudyOccurrence(retired, otherSentence), "another sentence is not")
-
-	// A context stored in the new run, on another token of the same sentence, is
-	// hidden too, and does not count towards the limit.
-	fluency.AnalysisRunID, fluency.CorpusID, fluency.SentenceOrdinal, fluency.TokenOrdinal = newRun, newCorpus, moved.SentenceOrdinal, original.TokenOrdinal+1
-	require.NoError(t, s.store.RecordStudyFluencyContext(s.ctx, s.owner.ID, fluency))
-	assert.Empty(t, s.fluencyContexts(), "a Fluency context in the relocated sentence is hidden")
 }
 
 // corpusOfRun is the corpus an Analysis run read.

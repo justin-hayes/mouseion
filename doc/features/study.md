@@ -484,7 +484,7 @@ picks one of two kinds and may add a note.
   the word's own meaning, for example `immer` inside the Idiom *immer wieder*,
   or a wrong Gloss or translation.
   - The word is not held. The sentence is never used again as the word's Study
-    material, Fluency context or Review context. On the introducing material the
+    material or Review context. On the introducing material the
     word is re-introduced from another context on the next Study day; on a
     Review context the word's Study material is unaffected, nothing is
     re-introduced, and the next Mature review uses the next Review context.
@@ -497,7 +497,7 @@ picks one of two kinds and may add a note.
   continues to rotate from the next one.
 - **Reported words.** Study lists open Wrong-word reports, each with a link to
   its occurrence and **Dismiss**.
-- Reports are made in Today only, not in Fluency.
+- Reports are made in Today only.
 
 ### Discarding
 
