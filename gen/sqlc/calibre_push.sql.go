@@ -213,6 +213,39 @@ func (q *Queries) GetCalibreBookAliasForUpdate(ctx context.Context, arg GetCalib
 	return book_id, err
 }
 
+const getCurrentGeneratedLibraryFile = `-- name: GetCurrentGeneratedLibraryFile :one
+SELECT lf.id::text AS id, lf.document_digest::text AS document_digest
+  FROM library_files lf
+  JOIN current_analysis_identity cai
+    ON cai.owner_id = lf.owner_id AND cai.book_id = lf.book_id
+   AND cai.content_revision_id = lf.content_revision_id
+ WHERE lf.owner_id = $1::uuid
+   AND lf.book_id = $2::uuid
+   AND lf.state = 'current'
+   AND lf.provenance = 'generated'
+`
+
+type GetCurrentGeneratedLibraryFileParams struct {
+	Owner string
+	Book  string
+}
+
+type GetCurrentGeneratedLibraryFileRow struct {
+	ID             string
+	DocumentDigest string
+}
+
+// The Book's current generated Library file and its Document digest, when that
+// file belongs to the content revision of the current analysis. A generated
+// file from another revision is superseded: its ranges place no Device data
+// (#3395, ADR 0163 decisions 12 and 14).
+func (q *Queries) GetCurrentGeneratedLibraryFile(ctx context.Context, arg GetCurrentGeneratedLibraryFileParams) (GetCurrentGeneratedLibraryFileRow, error) {
+	row := q.db.QueryRow(ctx, getCurrentGeneratedLibraryFile, arg.Owner, arg.Book)
+	var i GetCurrentGeneratedLibraryFileRow
+	err := row.Scan(&i.ID, &i.DocumentDigest)
+	return i, err
+}
+
 const getCurrentLibraryFileForGeneration = `-- name: GetCurrentLibraryFileForGeneration :one
 SELECT sha256, provenance
   FROM library_files
@@ -515,6 +548,41 @@ func (q *Queries) ListBookGeneratedLibraryFileDocumentDigests(ctx context.Contex
 			return nil, err
 		}
 		items = append(items, document_digest)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLibraryFileTextRanges = `-- name: ListLibraryFileTextRanges :many
+SELECT spine_index, start_offset, end_offset
+  FROM library_file_text_ranges
+ WHERE library_file_id = $1::uuid
+ ORDER BY spine_index
+`
+
+type ListLibraryFileTextRangesRow struct {
+	SpineIndex  int
+	StartOffset int64
+	EndOffset   int64
+}
+
+// The unit rune span each text spine file of a generated Library file holds, in
+// spine order (#3395). A pushed Library file has no rows here.
+func (q *Queries) ListLibraryFileTextRanges(ctx context.Context, libraryFile string) ([]ListLibraryFileTextRangesRow, error) {
+	rows, err := q.db.Query(ctx, listLibraryFileTextRanges, libraryFile)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLibraryFileTextRangesRow{}
+	for rows.Next() {
+		var i ListLibraryFileTextRangesRow
+		if err := rows.Scan(&i.SpineIndex, &i.StartOffset, &i.EndOffset); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

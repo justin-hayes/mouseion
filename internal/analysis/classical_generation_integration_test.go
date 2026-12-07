@@ -58,17 +58,47 @@ func generationConfig() ClassicalPreparationConfig {
 	}}}}
 }
 
+// generationBook names the cut fixture and definition one generation seed
+// registers. The fixture file is a test file under ancientgreek's testdata; the
+// definition's source file name stays the pinned Perseus edition the generator
+// names in the package.
+type generationBook struct {
+	cutFile          string
+	key              string
+	workTitle        string
+	sourceFileName   string
+	originalTitle    string
+	constituentBooks int
+}
+
+// generationBook1 is the fixture the generation tests cut: two Constituent
+// books of one Work, each starting at a sentence boundary.
+func generationBook1() generationBook {
+	return generationBook{
+		cutFile: "oga-src-book1.conllu", key: "xen-anab-generation", workTitle: "Anabasis",
+		sourceFileName: "tlg0032.tlg006.perseus-grc2_oga020_src.conllu", originalTitle: "Ἀνάβασις",
+		constituentBooks: 2,
+	}
+}
+
 // seedGenerationBook registers a classical Book in Reading and stores the
 // source the generation job cuts.
 func seedGenerationBook(t *testing.T, ctx context.Context, store *persistence.PostgresStore, pool *pgxpool.Pool) generationSeed {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "ancientgreek", "testdata", "oga-src-book1.conllu"))
+	return seedGenerationBookFrom(t, ctx, store, pool, generationBook1())
+}
+
+// seedGenerationBookFrom registers a classical Book in Reading from the given
+// cut fixture and stores the source the generation job cuts.
+func seedGenerationBookFrom(t *testing.T, ctx context.Context, store *persistence.PostgresStore, pool *pgxpool.Pool, book generationBook) generationSeed {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "ancientgreek", "testdata", book.cutFile))
 	require.NoError(t, err)
 	sum := sha256.Sum256(data)
 	seed := generationSeed{data: data, definition: domain.ReadingUnitDefinition{
-		Key: "xen-anab-generation", Language: classical.Language, WorkTitle: "Anabasis", WorkAuthor: "Xenophon",
+		Key: book.key, Language: classical.Language, WorkTitle: book.workTitle, WorkAuthor: "Xenophon",
 		EditionLabel: "Marchant 1904", CitationStart: "1.1.1", CitationEnd: "2.1.1",
-		SourceFileName: "tlg0032.tlg006.perseus-grc2_oga020_src.conllu", SourceFileSize: int64(len(data)),
+		SourceFileName: book.sourceFileName, SourceFileSize: int64(len(data)),
 		SourceFileSHA256: hex.EncodeToString(sum[:]), InterpretationVersion: "oga/1",
 	}}
 	owner, err := store.CreateUser(ctx, "generation-owner")
@@ -79,11 +109,11 @@ func seedGenerationBook(t *testing.T, ctx context.Context, store *persistence.Po
 	// Startup reconciliation normally supplies these reviewed catalog facts.
 	// The fixture spans two constituent books, so the generator must split it,
 	// and the text layer supplies the imprint credit the generator renders.
-	_, err = pool.Exec(ctx, `UPDATE reading_units SET constituent_books = 2, source_format = 'oga-conllu',
+	_, err = pool.Exec(ctx, `UPDATE reading_units SET constituent_books = $2, source_format = 'oga-conllu',
 		source_layer = 'oga-src-v0.2.0-text'
-		WHERE definition_key = $1`, seed.definition.Key)
+		WHERE definition_key = $1`, seed.definition.Key, book.constituentBooks)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `UPDATE works SET greek_title = 'Ἀνάβασις' WHERE definition_key = $1`, seed.definition.Key)
+	_, err = pool.Exec(ctx, `UPDATE works SET greek_title = $2 WHERE definition_key = $1`, seed.definition.Key, book.originalTitle)
 	require.NoError(t, err)
 	require.NoError(t, store.PutClassicalSource(ctx, domain.ClassicalSource{
 		SHA256: seed.definition.SourceFileSHA256, Layer: "oga", FileName: seed.definition.SourceFileName,
