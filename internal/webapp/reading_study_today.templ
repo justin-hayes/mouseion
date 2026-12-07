@@ -1,17 +1,12 @@
 package webapp
 
 // ReadingTodayAside is the "Today" aside beside the Current reading hero
-// (Main.dc.html). It holds the Study today panel, then the Reading time panel,
-// and renders only when it has a panel to show.
-templ ReadingTodayAside(studyToday *readingStudyTodayView, readingTime *readingTimePanelView) {
-	if studyToday != nil || readingTime != nil {
+// (Main.dc.html). It holds the Study today panel and renders only when it has
+// one to show.
+templ ReadingTodayAside(studyToday *readingStudyTodayView) {
+	if studyToday != nil {
 		<aside class="reading-today" aria-label="Today">
-			if studyToday != nil {
-				@ReadingStudyToday(*studyToday)
-			}
-			if readingTime != nil {
-				@ReadingTimePanel(*readingTime)
-			}
+			@ReadingStudyToday(*studyToday)
 		</aside>
 	}
 }

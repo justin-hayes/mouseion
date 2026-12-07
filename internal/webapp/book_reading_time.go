@@ -22,11 +22,6 @@ type BookReadingTimeStore interface {
 	// BookReadingDays is the owner's Book's Reading days: limit days after
 	// skipping offset, newest first, with the day count and the last day.
 	BookReadingDays(ctx context.Context, owner, bookID string, offset, limit int) (domain.BookReadingDays, error)
-	// LanguageReadingDays is the owner's Reading time in the language, one
-	// entry per Reading day with Reading time, oldest first, for the Page
-	// visits that started in [since, until). It spans every Book of the
-	// language with a linked Document digest, removed Books included.
-	LanguageReadingDays(ctx context.Context, owner, language string, since, until time.Time) ([]domain.ReadingDayTime, error)
 }
 
 // bookReadingDaysPageSize is how many Reading days one page of Book detail

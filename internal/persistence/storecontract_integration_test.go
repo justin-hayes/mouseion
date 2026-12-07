@@ -696,10 +696,6 @@ func (h *postgresHarness) RecordBookStatuses(owner, deviceID string, batch domai
 	return h.store.RecordBookStatuses(h.ctx, owner, deviceID, batch, at)
 }
 
-func (h *postgresHarness) LanguageReadingDays(owner, language string, since, until time.Time) ([]domain.ReadingDayTime, error) {
-	return h.store.LanguageReadingDays(h.ctx, owner, language, since, until)
-}
-
 func (h *postgresHarness) BookReadingTime(owner, bookID string) (domain.BookReadingTime, error) {
 	return h.store.BookReadingTime(h.ctx, owner, bookID)
 }

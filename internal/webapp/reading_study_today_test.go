@@ -16,7 +16,7 @@ import (
 func renderReadingToday(t *testing.T, view *readingStudyTodayView) string {
 	t.Helper()
 	var out bytes.Buffer
-	require.NoError(t, ReadingTodayAside(view, nil).Render(context.Background(), &out))
+	require.NoError(t, ReadingTodayAside(view).Render(context.Background(), &out))
 	return out.String()
 }
 

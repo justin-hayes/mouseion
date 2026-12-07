@@ -23,19 +23,6 @@ type readingTimeStub struct {
 	// paging of the latest Reading days read.
 	daysErr               error
 	lastOffset, lastLimit int
-	// languageDays answer LanguageReadingDays, which fails with languageErr and
-	// records the language and window it was asked for.
-	languageDays         []domain.ReadingDayTime
-	languageErr          error
-	lastLanguage         string
-	lastSince, lastUntil time.Time
-	languageReads        int
-}
-
-func (s *readingTimeStub) LanguageReadingDays(_ context.Context, _, language string, since, until time.Time) ([]domain.ReadingDayTime, error) {
-	s.languageReads++
-	s.lastLanguage, s.lastSince, s.lastUntil = language, since, until
-	return s.languageDays, s.languageErr
 }
 
 func (s *readingTimeStub) BookReadingDays(_ context.Context, _, _ string, offset, limit int) (domain.BookReadingDays, error) {

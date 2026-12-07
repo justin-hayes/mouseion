@@ -4,7 +4,6 @@ package fixtures
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -194,36 +193,6 @@ func (s *Store) BookReadingDays(_ context.Context, owner, bookID string, offset,
 		for _, day := range page {
 			days.Days = append(days.Days, domain.ReadingDayTime{Day: day, Total: totals[day]})
 		}
-	}
-	return days, nil
-}
-
-// LanguageReadingDays is the owner's Reading time in the language per Reading
-// day, oldest first, as the Postgres store reads it: the visits that started in
-// [since, until), of every Book of the chosen language with a linked digest,
-// removed Books included.
-func (s *Store) LanguageReadingDays(_ context.Context, owner, language string, since, until time.Time) ([]domain.ReadingDayTime, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	inLanguage := map[string]bool{}
-	books := append(s.fixtureBooksFromSources(owner), s.fixtureBooksFromMetadata(owner)...)
-	for _, book := range books {
-		if book.Book.LanguageState == domain.LanguageChosen && normalizeFixtureLanguage(book.Book.LanguageTag) == normalizeFixtureLanguage(language) {
-			inLanguage[book.Book.ID] = true
-		}
-	}
-	totals := map[string]time.Duration{}
-	for _, stored := range s.pageVisits {
-		if stored.owner != owner || stored.visit.Start.Before(since) || !stored.visit.Start.Before(until) {
-			continue
-		}
-		if book, linked := s.linkedBookLocked(owner, stored.visit.Digest); linked && inLanguage[book] {
-			totals[domain.ReadingDay(stored.visit.Start)] += domain.ReadingTime([]domain.PageVisit{stored.visit})
-		}
-	}
-	days := make([]domain.ReadingDayTime, 0, len(totals))
-	for _, day := range slices.Sorted(maps.Keys(totals)) {
-		days = append(days, domain.ReadingDayTime{Day: day, Total: totals[day]})
 	}
 	return days, nil
 }
