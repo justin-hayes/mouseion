@@ -1,0 +1,35 @@
+-- Corpus sentences by unit and offset (#3451, parent #3434). The Encounter,
+-- Read text and Study material position reads look up the sentences of one
+-- unit of an analysis run that overlap a placed Read span piece, or that hold
+-- a Study material token. Without an index containing the unit, each probe
+-- scanned the whole run's sentences; with it, each probe reads the unit's
+-- sentences that start before the piece ends, and a Study card render no
+-- longer spends over a second in these reads. The queries' overlap filter and
+-- this index ship together: the filter alone, with the small tables lacking
+-- planner statistics, chose plans that ran for over a minute.
+--
+-- The unit leads, then the analysis run and the sentence's start offset. An
+-- analysis run belongs to one owner and corpus, so neither is repeated. Only a
+-- lookup by unit can use the index: leading with owner, corpus and run, as the
+-- unique key does, let the planner pick it for lookups by sentence ordinal,
+-- where it reads a whole run per probe (ListVocabularyConcordance went from
+-- well under a second to six seconds on the concordance scale fixture).
+--
+-- Structural DDL only, no data backfill.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Impact: one new btree index on corpus_sentences (about 43,000 rows in
+-- production, built in well under a second). CREATE INDEX holds a SHARE lock,
+-- which blocks writes to corpus_sentences, such as a finishing analysis, for
+-- that time; reads continue.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs as one transaction; a failure leaves the schema unchanged
+-- apart from golang-migrate's dirty version. Fix the reported cause and
+-- `migrate force 139` (the migration before 140), then migrate up again.
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration drops the index, which loses no data; the reads stay correct
+-- without it, only slow.
+CREATE INDEX corpus_sentences_unit_offset_idx
+    ON public.corpus_sentences (unit_id, analysis_run_id, start_offset);

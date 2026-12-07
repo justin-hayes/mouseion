@@ -11,7 +11,19 @@ import (
 )
 
 const listReadSpanEncounterOccurrences = `-- name: ListReadSpanEncounterOccurrences :many
-SELECT k.book_id::text AS book_id,
+WITH pieces AS MATERIALIZED (
+  SELECT DISTINCT k.book_id, p.analysis_run_id, p.corpus_id, p.unit_id, p.span_start, p.span_end
+    FROM read_spans s
+    JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
+    JOIN current_analysis_identity cai ON cai.owner_id = k.owner_id AND cai.book_id = k.book_id
+    JOIN read_span_placements p ON p.read_span_id = s.id
+   WHERE s.owner_id = $1::uuid
+     AND p.reason IS NULL
+     AND p.analysis_run_id = cai.analysis_run_id
+     AND p.corpus_id = cai.corpus_id
+     AND (COALESCE(cardinality($7::uuid[]), 0) = 0 OR k.book_id = ANY($7::uuid[]))
+)
+SELECT p.book_id::text AS book_id,
        cs.unit_id::text AS unit_id,
        t.start_offset::bigint AS token_start,
        t.end_offset::bigint AS token_end,
@@ -30,66 +42,62 @@ SELECT k.book_id::text AS book_id,
             AND e.corpus_id = t.corpus_id AND e.sentence_ordinal = t.sentence_ordinal
             AND e.type = 'person'
             AND t.token_ordinal BETWEEN e.first_word_ordinal AND e.last_word_ordinal), false)::boolean AS in_person_entity
-  FROM read_spans s
-  JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
-  JOIN current_analysis_identity cai ON cai.owner_id = k.owner_id AND cai.book_id = k.book_id
-  JOIN read_span_placements p ON p.read_span_id = s.id
-  JOIN corpus_sentences cs ON cs.owner_id = s.owner_id AND cs.analysis_run_id = cai.analysis_run_id
-   AND cs.corpus_id = cai.corpus_id AND cs.unit_id = p.unit_id
-  JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = cs.analysis_run_id
+  FROM pieces p
+  -- Only the sentences that can hold a token starting in the piece: a token
+  -- lies within its sentence's offsets, as the analysis stores it, so the
+  -- sentence starts before the piece ends and ends no earlier than it starts.
+  JOIN corpus_sentences cs ON cs.owner_id = $1::uuid AND cs.analysis_run_id = p.analysis_run_id
+   AND cs.corpus_id = p.corpus_id AND cs.unit_id = p.unit_id
+   AND cs.start_offset < p.span_end AND cs.end_offset >= p.span_start
+  JOIN corpus_tokens t ON t.owner_id = $1::uuid AND t.analysis_run_id = cs.analysis_run_id
    AND t.corpus_id = cs.corpus_id AND t.sentence_ordinal = cs.sentence_ordinal
    AND t.start_offset >= p.span_start AND t.start_offset < p.span_end
-  LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = s.owner_id AND c.book_id = k.book_id
-   AND c.corpus_id = cai.corpus_id AND c.analysis_run_id = cai.analysis_run_id
+  LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = $1::uuid AND c.book_id = p.book_id
+   AND c.corpus_id = p.corpus_id AND c.analysis_run_id = p.analysis_run_id
    AND c.source_document_id = p.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
    AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
      WHERE dw.owner_id = t.owner_id AND dw.analysis_run_id = t.analysis_run_id
        AND dw.corpus_id = t.corpus_id AND dw.sentence_ordinal = t.sentence_ordinal
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
- WHERE s.owner_id = $1::uuid
-   AND p.reason IS NULL
-   AND p.analysis_run_id = cai.analysis_run_id
-   AND p.corpus_id = cai.corpus_id
-   AND (COALESCE(cardinality($2::uuid[]), 0) = 0 OR k.book_id = ANY($2::uuid[]))
-   AND t.language = ANY($3::text[])
+ WHERE t.language = ANY($2::text[])
    AND (
-     $4::boolean
-     OR ($5::text = ''
-       AND (btrim(t.canonical_lemma) = ANY($6::text[])
-         OR btrim(c.canonical_lemma) = ANY($6::text[])))
-     OR ($5::text <> '' AND (
+     $3::boolean
+     OR ($4::text = ''
+       AND (btrim(t.canonical_lemma) = ANY($5::text[])
+         OR btrim(c.canonical_lemma) = ANY($5::text[])))
+     OR ($4::text <> '' AND (
        -- The same written-form rule the Concordance candidates use: a word
        -- inside a Multiword token is not written on its own, and the token's
        -- first word shares the written form.
-       (NOT $7::boolean
+       (NOT $6::boolean
          AND NOT EXISTS (SELECT 1 FROM corpus_multiword_tokens w
            WHERE w.owner_id = t.owner_id AND w.analysis_run_id = t.analysis_run_id
              AND w.corpus_id = t.corpus_id AND w.sentence_ordinal = t.sentence_ordinal
              AND t.token_ordinal BETWEEN w.first_word_ordinal AND w.last_word_ordinal)
-         AND translate(lower(t.surface), 'ς', 'σ') = $5::text)
-       OR ($7::boolean AND t.search_key = $5::text)
-       OR (NOT $7::boolean AND EXISTS (
+         AND translate(lower(t.surface), 'ς', 'σ') = $4::text)
+       OR ($6::boolean AND t.search_key = $4::text)
+       OR (NOT $6::boolean AND EXISTS (
          SELECT 1 FROM corpus_multiword_tokens m
           WHERE m.owner_id = t.owner_id AND m.analysis_run_id = t.analysis_run_id
             AND m.corpus_id = t.corpus_id AND m.sentence_ordinal = t.sentence_ordinal
             AND t.token_ordinal = m.first_word_ordinal
-            AND translate(lower(m.written_form), 'ς', 'σ') = $5::text))
+            AND translate(lower(m.written_form), 'ς', 'σ') = $4::text))
      ))
    )
- GROUP BY k.book_id, cs.unit_id, t.start_offset, t.end_offset, t.surface, t.language, t.canonical_lemma, t.upos,
+ GROUP BY p.book_id, cs.unit_id, t.start_offset, t.end_offset, t.surface, t.language, t.canonical_lemma, t.upos,
           t.dependency, t.lexical_discriminator, t.headword, c.canonical_lemma, c.excluded,
           t.owner_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal
 `
 
 type ListReadSpanEncounterOccurrencesParams struct {
 	Owner     string
-	Books     []string
 	Languages []string
 	AnyTerm   bool
 	Form      string
 	Lemmas    []string
 	FormOnKey bool
+	Books     []string
 }
 
 type ListReadSpanEncounterOccurrencesRow struct {
@@ -119,15 +127,20 @@ type ListReadSpanEncounterOccurrencesRow struct {
 // list does. The correction applies to the first word of a shared span only
 // (ADR 0150), and a person entity is not vocabulary evidence unless corrected
 // (ADR 0148).
+//
+// The placed pieces are read first, each once, and only the sentences a piece
+// overlaps are then read (#3451): matching on unit alone made every piece read
+// its whole unit. The pieces are materialized so the planner always starts
+// from them, whatever statistics the small tables have.
 func (q *Queries) ListReadSpanEncounterOccurrences(ctx context.Context, arg ListReadSpanEncounterOccurrencesParams) ([]ListReadSpanEncounterOccurrencesRow, error) {
 	rows, err := q.db.Query(ctx, listReadSpanEncounterOccurrences,
 		arg.Owner,
-		arg.Books,
 		arg.Languages,
 		arg.AnyTerm,
 		arg.Form,
 		arg.Lemmas,
 		arg.FormOnKey,
+		arg.Books,
 	)
 	if err != nil {
 		return nil, err

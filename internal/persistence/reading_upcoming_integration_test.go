@@ -140,6 +140,39 @@ UPDATE reading_position_anchors
 // sentences and tokens, and makes it current.
 func (f *upcomingBook) reanalyse() {
 	f.t.Helper()
+	oldRun := f.runID
+	f.newCurrentRun()
+	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset)
+SELECT owner_id,$3,$4,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, f.owner, oldRun, f.runID, f.corpus)
+	require.NoError(f.t, err)
+	_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword)
+SELECT owner_id,language,$3,$4,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword FROM corpus_tokens WHERE owner_id=$1 AND analysis_run_id=$2`, f.owner, oldRun, f.runID, f.corpus)
+	require.NoError(f.t, err)
+	f.buildReadiness()
+}
+
+// reanalyseAs gives the Book a new current analysis of the same text that
+// splits it into the given sentences instead of copying the old ones.
+func (f *upcomingBook) reanalyseAs(sentences []concordanceSentence) {
+	f.t.Helper()
+	f.newCurrentRun()
+	for _, sentence := range sentences {
+		_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, f.owner, f.runID, f.corpus, sentence.UnitID, sentence.Ordinal, sentence.Text, sentence.Start, sentence.End)
+		require.NoError(f.t, err)
+		for ordinal, token := range sentence.Tokens {
+			_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset)
+VALUES($1,'de',$2,$3,$4,$5,$6,$7,$7,$8,'root',0,'{}',$9,$10)`, f.owner, f.runID, f.corpus, sentence.Ordinal, ordinal, token.Surface, token.Lemma, token.Upos, token.Start, token.End)
+			require.NoError(f.t, err)
+		}
+	}
+	f.buildReadiness()
+}
+
+// newCurrentRun makes an empty analysis run, with its own corpus, of the same
+// snapshot as the Book's current analysis, and makes it current.
+func (f *upcomingBook) newCurrentRun() {
+	f.t.Helper()
 	oldRun, oldCorpus := f.runID, f.corpus
 	newCorpus, newRun := uuid.NewString(), ""
 	identifier := "upcoming-reanalysis-" + uuid.NewString()
@@ -159,14 +192,7 @@ SELECT $1,owner_id,source_material_id,$3,$4,status,analyzable_token_count,distin
 	require.NoError(f.t, err)
 	_, err = f.store.Pool().Exec(f.ctx, `UPDATE book_current_analyses SET analysis_run_id=$3, promoted_at=now() WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book.ID, newRun)
 	require.NoError(f.t, err)
-	_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset)
-SELECT owner_id,$3,$4,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, f.owner, oldRun, newRun, newCorpus)
-	require.NoError(f.t, err)
-	_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword)
-SELECT owner_id,language,$3,$4,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword FROM corpus_tokens WHERE owner_id=$1 AND analysis_run_id=$2`, f.owner, oldRun, newRun, newCorpus)
-	require.NoError(f.t, err)
 	f.runID, f.corpus = newRun, newCorpus
-	f.buildReadiness()
 }
 
 // visit records one qualifying Page visit, which also gives the Book a Last

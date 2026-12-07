@@ -865,6 +865,11 @@ type Querier interface {
 	// list does. The correction applies to the first word of a shared span only
 	// (ADR 0150), and a person entity is not vocabulary evidence unless corrected
 	// (ADR 0148).
+	//
+	// The placed pieces are read first, each once, and only the sentences a piece
+	// overlaps are then read (#3451): matching on unit alone made every piece read
+	// its whole unit. The pieces are materialized so the planner always starts
+	// from them, whatever statistics the small tables have.
 	ListReadSpanEncounterOccurrences(ctx context.Context, arg ListReadSpanEncounterOccurrencesParams) ([]ListReadSpanEncounterOccurrencesRow, error)
 	// Encounters (#3103, spec #3101, ADR 0152): the words a learner met while
 	// reading a Book, worked out from the placed pieces of its linked Read spans
@@ -878,11 +883,21 @@ type Querier interface {
 	// span's pieces stay together and spans are in start order, as the derivation
 	// requires.
 	ListReadSpanEncounterPiecesForBooks(ctx context.Context, arg ListReadSpanEncounterPiecesForBooksParams) ([]ListReadSpanEncounterPiecesForBooksRow, error)
-	// Every sentence of the asked-for Books' current analyses in a unit one of
-	// their placed Read span pieces touches, with the unit's Book-absolute start so
-	// the rule can turn a covered sentence into a Book-absolute range. A sentence
-	// no placed piece touches cannot be wholly covered, so it is left out. One row
-	// per sentence however many pieces touch its unit.
+	// Every sentence of the asked-for Books' current analyses that one of their
+	// placed Read span pieces touches, with the unit's Book-absolute start so the
+	// rule can turn a covered sentence into a Book-absolute range. A sentence no
+	// piece touches, its ends included, cannot be wholly covered, so it is left
+	// out: the rule covers a sentence only when it lies inside a run of pieces that
+	// overlap or adjoin, and one of those pieces then touches it (an empty sentence
+	// at a piece's end included). One row per sentence however many pieces touch
+	// it.
+	//
+	// The placed pieces are read first, each once with its unit's start, and
+	// materialized so the planner always starts from them, whatever statistics the
+	// small tables have; only the sentences a piece touches are then read (#3451).
+	// The unit's start is looked up per piece rather than joined, which kept the
+	// pieces' own plan fast when those tables lack statistics; a piece whose unit
+	// the snapshot does not hold has none and is left out, as a join would.
 	ListReadSpanSentenceCandidatesForBooks(ctx context.Context, arg ListReadSpanSentenceCandidatesForBooksParams) ([]ListReadSpanSentenceCandidatesForBooksRow, error)
 	// Every Book in Reading with a current Library file, newest join first,
 	// whatever its bucket. A Book joins the feed when the later of its membership
