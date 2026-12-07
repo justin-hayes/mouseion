@@ -22,7 +22,9 @@ func testReadSpanPlacing(place ReadSpanPlacer, units ...readSpanUnit) *readSpanP
 		digests: map[string]bool{readSpanUnitTestDigest: true},
 		units:   units,
 		bySpine: make(map[int64]int, len(units)),
-		place:   place,
+		locators: ReadSpanPlacementLocators{
+			Place: place,
+		},
 	}
 	for i, unit := range units {
 		placing.bySpine[unit.SpineIndex] = i

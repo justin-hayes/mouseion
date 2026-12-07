@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
+	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/riverqueue/river"
@@ -47,17 +49,47 @@ func (ReadSpanPlacementArgs) InsertOpts() river.InsertOpts {
 // after a failure repeats only what was not stored.
 type ReadSpanPlacementWorker struct {
 	river.WorkerDefaults[ReadSpanPlacementArgs]
-	Pool *pgxpool.Pool
+	Pool  *pgxpool.Pool
+	Files libraryfile.Dir
 }
 
 func (w *ReadSpanPlacementWorker) Work(ctx context.Context, job *river.Job[ReadSpanPlacementArgs]) error {
-	return persistence.ResolveBookReadSpansWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, locateReadSpanEnd, study.EnqueueCoalescedPlanningTx)
+	return persistence.ResolveBookReadSpansWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, w.locators(), study.EnqueueCoalescedPlanningTx)
+}
+
+// locators are how the job reads a span's file: the EPUB locator, the classical
+// locator over a generated file's bytes, and the Library file volume those bytes
+// come from. A worker with no volume leaves a classical Book's spans unplaced.
+func (w *ReadSpanPlacementWorker) locators() persistence.ReadSpanPlacementLocators {
+	return persistence.ReadSpanPlacementLocators{
+		Place:           locateReadSpanEnd,
+		PlaceClassical:  locateClassicalReadSpanEnd,
+		ReadLibraryFile: w.Files.Read,
+	}
 }
 
 // locateReadSpanEnd is persistence's Read span placer over the epub locator.
 func locateReadSpanEnd(data []byte, spineIndex uint64, xpointer string, contract int, unitText string) (int, domain.PositionPrecision, error) {
 	location, err := epub.LocatePosition(data, spineIndex, xpointer, contract, unitText)
 	return location.Offset, location.Precision, err
+}
+
+// locateClassicalReadSpanEnd is persistence's classical Read span placer over
+// the generated file locator.
+func locateClassicalReadSpanEnd(data []byte, spineIndex uint64, xpointer, sliceText string) (int, domain.PositionPrecision, error) {
+	location, err := epub.LocateClassicalPosition(data, spineIndex, xpointer, sliceText)
+	return location.Offset, location.Precision, err
+}
+
+// AddReadSpanPlacementWorker registers the Read span placement worker with the
+// Library file volume a generated classical file's bytes are read from, and
+// returns it.
+func AddReadSpanPlacementWorker(workers *river.Workers, pool *pgxpool.Pool, files libraryfile.Dir) *ReadSpanPlacementWorker {
+	worker := &ReadSpanPlacementWorker{Pool: pool, Files: files}
+	if err := river.AddWorkerSafely(workers, worker); err != nil {
+		log.Printf("mouseion: register Read span placement worker: %v", err)
+	}
+	return worker
 }
 
 // readSpanPlacementInserter is the insert-only River client that queues placement
