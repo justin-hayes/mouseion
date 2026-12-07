@@ -74,7 +74,6 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	}
 	browse.CurrentReading = readingView.CurrentReading
 	browse.StudyToday = h.readingStudyToday(r, u.ID, now)
-	browse.ReadingTime = h.readingTimePanel(r, u.ID, readingView.CurrentReading, now)
 	browse.AlsoReading = readingView.AlsoReading
 	browse.Remaining = readingView.Remaining
 	browse.RecentLookups = readingView.RecentLookups

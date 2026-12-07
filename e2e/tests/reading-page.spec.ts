@@ -122,4 +122,12 @@ test.describe('the Reading page', () => {
     await page.locator('#library-page-title').click();
     await expect(menu).not.toHaveAttribute('open', '');
   });
+
+  test('shows no Reading time panel, since Book detail is its home', async ({ page }) => {
+    await openGermanReading(page);
+    await expect(page.locator('.current-hero')).toBeVisible();
+    await expect(page.locator('#reading-time')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Reading time' })).toHaveCount(0);
+    await expect(page.locator('.reading-time__bar')).toHaveCount(0);
+  });
 });

@@ -522,10 +522,6 @@ func (h *contractHarness) RecordBookStatuses(owner, deviceID string, batch domai
 	return h.store.RecordBookStatuses(context.Background(), owner, deviceID, batch, at)
 }
 
-func (h *contractHarness) LanguageReadingDays(owner, language string, since, until time.Time) ([]domain.ReadingDayTime, error) {
-	return h.store.LanguageReadingDays(context.Background(), owner, language, since, until)
-}
-
 func (h *contractHarness) BookReadingTime(owner, bookID string) (domain.BookReadingTime, error) {
 	return h.store.BookReadingTime(context.Background(), owner, bookID)
 }

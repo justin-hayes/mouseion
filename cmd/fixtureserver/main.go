@@ -95,7 +95,6 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
 	seedReadingSixBooksIfRequested(store)
-	seedReadingTimeIfRequested(store)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
 	if err != nil {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
@@ -307,16 +306,6 @@ func (s fixtureBooksStore) ListMyBooksBrowse(ctx context.Context, owner, query, 
 func seedReadingStandInIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_READING_STANDIN") == "1" {
 		store.SeedReadingStandIn(fixtures.OwnerID)
-	}
-}
-
-// seedReadingTimeIfRequested gives the Current reading Page visits on three of
-// the last six Reading days when the browser spec asks, so Reading shows its
-// Reading time panel. Every other spec keeps its usual Reading time, none in
-// the window.
-func seedReadingTimeIfRequested(store *fixtures.Store) {
-	if os.Getenv("MOUSEION_FIXTURE_READING_TIME") == "1" {
-		store.SeedReadingTime(fixtures.OwnerID, time.Now())
 	}
 }
 

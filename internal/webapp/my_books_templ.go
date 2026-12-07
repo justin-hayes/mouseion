@@ -2477,7 +2477,7 @@ func MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message, 
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = ReadingTodayAside(browse.StudyToday, nil).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ReadingTodayAside(browse.StudyToday).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -2486,8 +2486,8 @@ func MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message, 
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if browse.Onboarding == nil && (browse.CurrentReading != nil || browse.ScopeTotal > 0 || browse.StudyToday != nil || browse.ReadingTime != nil) {
-				var templ_7745c5c3_Var121 = []any{"reading-top", templ.KV("reading-top--aside", browse.StudyToday != nil || browse.ReadingTime != nil)}
+			if browse.Onboarding == nil && (browse.CurrentReading != nil || browse.ScopeTotal > 0 || browse.StudyToday != nil) {
+				var templ_7745c5c3_Var121 = []any{"reading-top", templ.KV("reading-top--aside", browse.StudyToday != nil)}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var121...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -2515,7 +2515,7 @@ func MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message, 
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = ReadingTodayAside(browse.StudyToday, browse.ReadingTime).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ReadingTodayAside(browse.StudyToday).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
