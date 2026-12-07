@@ -1,4 +1,4 @@
-import { expect, Page, test } from '../support/test';
+import { expect, openBookSide, Page, test } from '../support/test';
 import { renderedTextContrast } from '../support/contrast';
 
 const detail = '/books/fixture-book';
@@ -46,6 +46,7 @@ test('Book detail hosts the analysis actions and lists the Book words by Study s
     ? page.getByRole('banner').getByRole('link', { name: 'Back to Reading' })
     : page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Reading' });
   await expect(back).toBeVisible();
+  await openBookSide(page);
   await expect(page.locator('#book-detail-analysis').getByRole('heading', { name: 'Analysis', exact: true })).toBeVisible();
 
   const words = page.locator('#vocabulary-workflow');
@@ -138,6 +139,7 @@ test('Book detail shows counts updating with Refresh status and withholds the wo
   await expect(words).not.toContainText('No eligible vocabulary in this analysis');
   expect(await status.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
   await words.getByRole('link', { name: 'Refresh status', exact: true }).click();
+  await openBookSide(page);
   await expect(page.locator('#book-detail-analysis')).toBeVisible();
 
   await setScenario(page, baseURL, 'counts-unavailable');

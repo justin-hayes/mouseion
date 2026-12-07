@@ -128,3 +128,11 @@ export async function signIn(page: Page) {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/reading/);
 }
+
+// Book detail folds Linked documents and Analysis behind a disclosure on compact
+// screens (open already for a Book that needs action); open it where it shows.
+export async function openBookSide(page: Page) {
+  const summary = page.locator('#book-side-more > summary');
+  if (!(await summary.isVisible())) return;
+  if ((await page.locator('#book-side-more').getAttribute('open')) === null) await summary.click();
+}

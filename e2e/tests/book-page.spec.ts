@@ -1,4 +1,4 @@
-import { expect, Page, signIn, test } from '../support/test';
+import { expect, openBookSide, Page, signIn, test } from '../support/test';
 import { renderedTextContrast } from '../support/contrast';
 
 // The Lesepult Book page (doc/design/redesign/designs/Book.dc.html). The fixture
@@ -8,7 +8,7 @@ import { renderedTextContrast } from '../support/contrast';
 const detail = '/books/fixture-book';
 
 function isCompact(projectName: string) {
-  return projectName.startsWith('compact');
+  return projectName.includes('compact');
 }
 
 async function expectNoPageOverflow(page: Page, label: string) {
@@ -208,9 +208,81 @@ test('Remove sits in More actions on compact screens and in the Analysis card on
   await expectNoPageOverflow(page, 'More actions open');
 });
 
+// The side column's Linked documents and Analysis sit behind one native
+// disclosure on compact screens (BookMobile.dc.html) and open on load for a Book
+// that needs action. Wide screens show all three cards with no summary.
+const sideDisclosure = '#book-side-more';
+
+test('compact: Linked documents and Analysis sit in a closed disclosure and Reading time stays visible', async ({ page }) => {
+  test.skip(!isCompact(test.info().project.name), 'the disclosure exists only on compact screens');
+  await signIn(page);
+  await page.goto(detail);
+  const disclosure = page.locator(sideDisclosure);
+  const summary = disclosure.locator('> summary');
+  await expect(summary).toHaveText('Linked documents & analysis');
+  expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await expect(disclosure).not.toHaveAttribute('open', '');
+  await expect(page.locator('#book-detail-reading-time')).toBeVisible();
+  await expect(disclosure.locator('#book-detail-reading-time')).toHaveCount(0);
+  await expect(page.locator('#book-detail-documents')).toBeHidden();
+  await expect(page.locator('#book-detail-analysis')).toBeHidden();
+
+  // Keyboard: Enter opens it and Space closes it again.
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#book-detail-documents')).toBeVisible();
+  await expect(page.locator('#book-detail-analysis')).toBeVisible();
+  await expectNoPageOverflow(page, 'side disclosure open');
+  await page.keyboard.press('Space');
+  await expect(page.locator('#book-detail-analysis')).toBeHidden();
+});
+
+test('compact: the side disclosure works without JavaScript and is the last item on the page', async ({ browser, baseURL }) => {
+  test.skip(!isCompact(test.info().project.name), 'the disclosure exists only on compact screens');
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: { width: 320, height: 667 } });
+  const page = await context.newPage();
+  try {
+    await signIn(page);
+    await page.goto(detail);
+    await expect(page.locator('#book-detail-analysis')).toBeHidden();
+    await page.locator(`${sideDisclosure} > summary`).click();
+    await expect(page.locator('#book-detail-analysis')).toBeVisible();
+    await expectNoPageOverflow(page, '320px side disclosure');
+    const last = await page.locator('.book-page__side').evaluate(side => side.lastElementChild?.id);
+    expect(last).toBe('book-side-more');
+  } finally {
+    await context.close();
+  }
+});
+
+test('compact: a Book that needs action opens the disclosure with its recovery action visible', async ({ page }) => {
+  test.skip(!isCompact(test.info().project.name), 'the disclosure exists only on compact screens');
+  await signIn(page);
+  await page.goto('/books/fixture-acquisition-failed');
+  await expect(page.locator('#book-detail-summary [data-needs-action]')).toBeVisible();
+  await expect(page.locator(sideDisclosure)).toHaveAttribute('open', '');
+  await expect(page.locator('#book-detail-analysis .library-book__recovery')).toBeVisible();
+  await expectNoPageOverflow(page, 'needs-action Book');
+});
+
+test('wide: all three side cards show with no disclosure summary', async ({ page }) => {
+  test.skip(isCompact(test.info().project.name), 'wide screens only');
+  await signIn(page);
+  for (const path of [detail, '/books/fixture-acquisition-failed']) {
+    await page.goto(path);
+    await expect(page.locator(`${sideDisclosure} > summary`)).toBeHidden();
+    await expect(page.locator('#book-detail-analysis')).toBeVisible();
+    if (path === detail) {
+      await expect(page.locator('#book-detail-reading-time')).toBeVisible();
+      await expect(page.locator('#book-detail-documents')).toBeVisible();
+    }
+  }
+});
+
 test('the Book page keeps readable contrast in this colour scheme', async ({ page }) => {
   await signIn(page);
   await page.goto(detail);
+  await openBookSide(page);
   const samples = [
     page.locator('#book-detail-summary [data-feed-hint]'),
     page.locator('#book-detail-summary [data-book-language]'),
@@ -247,6 +319,7 @@ test('the Book page keeps readable contrast in this colour scheme', async ({ pag
 test('Technical details keep codes and UTC behind a closed disclosure', async ({ page }) => {
   await signIn(page);
   await page.goto(detail);
+  await openBookSide(page);
   const analysis = page.locator('#book-detail-analysis');
   await expect(analysis.getByRole('heading', { name: 'Analysis', exact: true })).toBeVisible();
   const technical = analysis.locator('details.book-analysis__technical');

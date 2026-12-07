@@ -17,12 +17,28 @@
     return true;
   }
 
+  // Wide screens show the side column's Linked documents and Analysis in
+  // place. ::details-content forces the closed disclosure's body to show in
+  // engines that implement it, but some report support without honouring it,
+  // so the disclosure is also opened while the screen is wide.
+  function openSideWhenWide(doc, media) {
+    var side = doc.getElementById && doc.getElementById('book-side-more');
+    if (!side || !media) return;
+    var wide = media('(min-width: 768px)');
+    function sync() {
+      if (wide.matches) side.open = true;
+    }
+    sync();
+    if (wide.addEventListener) wide.addEventListener('change', sync);
+  }
+
   function install(doc, style) {
     doc.addEventListener('click', function (evt) {
       toggleRow(evt, style);
     });
+    openSideWhenWide(doc, typeof matchMedia === 'undefined' ? null : matchMedia);
   }
 
   if (browserDocument) install(browserDocument, computedStyle);
-  if (typeof module !== 'undefined' && module.exports) module.exports = { install: install, toggleRow: toggleRow };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { install: install, toggleRow: toggleRow, openSideWhenWide: openSideWhenWide };
 })(typeof document === 'undefined' ? null : document, typeof getComputedStyle === 'undefined' ? null : getComputedStyle);

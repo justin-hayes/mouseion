@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 // including the Current reading over a failed re-analysis, the Book states
 // on Reading and the compact shell (tab bar and back links); the remaining
 // specs run in Chromium only.
-const webkitSpecs = ['**/webkit-native.spec.ts', '**/analysis-evidence.spec.ts', '**/analysis-evidence-current-reading.spec.ts', '**/reading-book-states.spec.ts', '**/shell-mobile.spec.ts'];
+const webkitSpecs = ['**/webkit-native.spec.ts', '**/analysis-evidence.spec.ts', '**/analysis-evidence-current-reading.spec.ts', '**/reading-book-states.spec.ts', '**/shell-mobile.spec.ts', '**/book-page.spec.ts'];
 // The fixture always has a Book in preparation, so a signed-in page can show
 // the header's running pill with its endlessly spinning icon. Headless WebKit
 // repaints each frame of it into Playwright's trace and video screencasts,

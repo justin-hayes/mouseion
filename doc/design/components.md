@@ -1327,7 +1327,11 @@ optional enhancements in `static/book.js`. Design:
   **Technical details**), then **Remove from Reading** as a red text button (the
   same action as in the compact **More actions** disclosure, which wide screens
   hide; each width shows it once). On compact screens the side column follows
-  the main column. A failed device-file generation shows a quiet notice,
+  the main column: Reading time stays in view, and Linked documents and
+  Analysis sit behind one native disclosure, **Linked documents & analysis**
+  (the last item on the page; it works without JavaScript), which opens on
+  load when the Book needs action so the recovery button shows without a tap.
+  Wide screens show all three cards with no summary. A failed device-file generation shows a quiet notice,
   "Couldn't make the device file." with its plain reason and **Retry**; stable
   codes stay behind Technical details. After a generated file replaced an
   earlier one, a quiet notice says "Your Device will offer to replace this
