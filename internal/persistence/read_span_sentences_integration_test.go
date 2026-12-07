@@ -99,7 +99,7 @@ func TestStudyMaterialSentencesFindTheCurrentSentenceHoldingTheToken(t *testing.
 	book := newPieceBook(t, ctx, store, "piecematerial")
 	sourceRun, sourceCorpus := book.runID, book.corpus
 
-	ready := func(lemma string, sentence, token int64, text string) string {
+	seedReadyMaterial := func(lemma string, sentence, token int64, text string) string {
 		t.Helper()
 		id, created, err := store.ReserveStudyMaterial(ctx, book.owner, book.word(lemma))
 		require.NoError(t, err)
@@ -111,8 +111,8 @@ func TestStudyMaterialSentencesFindTheCurrentSentenceHoldingTheToken(t *testing.
 		}))
 		return id
 	}
-	drei := ready("drei", 1, 0, "drei vier")
-	acht := ready("acht", 3, 1, "sieben acht")
+	drei := seedReadyMaterial("drei", 1, 0, "drei vier")
+	acht := seedReadyMaterial("acht", 3, 1, "sieben acht")
 
 	// The current analysis joins sentences 0 and 1 and splits sentence 3.
 	book.reanalyseAs([]concordanceSentence{
@@ -128,21 +128,49 @@ func TestStudyMaterialSentencesFindTheCurrentSentenceHoldingTheToken(t *testing.
 	require.NoError(t, err)
 	require.Len(t, sentences, 2)
 	unitStart, _, _ := book.offsetAt(0)
-	for _, want := range []struct {
-		id, sentence      string
-		ordinal, token    int64
-		start, bookOffset int64
+	cases := []struct {
+		name, id, sentence string
+		ordinal, token     int64
+		start, bookOffset  int64
 	}{
-		{id: drei, sentence: "eins zwei drei vier", ordinal: 0, token: 2, start: 10, bookOffset: unitStart + 10},
-		{id: acht, sentence: "acht", ordinal: 3, token: 0, start: 39, bookOffset: unitStart + 39},
-	} {
-		got, ok := sentences[want.id]
-		require.True(t, ok)
-		assert.Equal(t, book.runID, got.Current.AnalysisRunID)
-		assert.Equal(t, want.sentence, got.CurrentSentence)
-		assert.Equal(t, want.ordinal, got.Current.SentenceOrdinal)
-		assert.Equal(t, want.token, got.Current.TokenOrdinal)
-		assert.Equal(t, want.start, got.Current.StartOffset)
-		assert.Equal(t, want.bookOffset, got.CurrentBookStartOffset)
+		{name: "a token whose sentence the current analysis joined to the one before", id: drei,
+			sentence: "eins zwei drei vier", ordinal: 0, token: 2, start: 10, bookOffset: unitStart + 10},
+		{name: "a token whose sentence the current analysis split", id: acht,
+			sentence: "acht", ordinal: 3, token: 0, start: 39, bookOffset: unitStart + 39},
 	}
+	for _, want := range cases {
+		t.Run(want.name, func(t *testing.T) {
+			got, ok := sentences[want.id]
+			require.True(t, ok)
+			require.Equal(t, book.runID, got.Current.AnalysisRunID)
+			require.Equal(t, want.sentence, got.CurrentSentence)
+			require.Equal(t, want.ordinal, got.Current.SentenceOrdinal)
+			require.Equal(t, want.token, got.Current.TokenOrdinal)
+			require.Equal(t, want.start, got.Current.StartOffset)
+			require.Equal(t, want.bookOffset, got.CurrentBookStartOffset)
+		})
+	}
+}
+
+// A piece touches a sentence at its ends too: an empty sentence where a piece
+// ends lies inside it, so it is Read text, and a Book whose every sentence is
+// read is read whole.
+func TestStudyReadTextKeepsAnEmptySentenceWhereAPieceEnds(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "pieceedge")
+	require.NoError(t, err)
+	unit := concordanceUnit(0, "chapter", "eins", 0, 4)
+	book := newUpcomingBook(t, ctx, store, owner.ID, "pieceedge", "reading", []domain.ExtractedUnit{unit}, []concordanceSentence{
+		upcomingSentence(pieceUnit, 0, 0, "eins", noun("eins", 0, 4)),
+		upcomingSentence(pieceUnit, 1, 4, ""),
+	})
+	book.placeReadSpan(t, pieceUnit, 0, 4, 30, time.Now().UTC().Add(-time.Hour))
+
+	readText, err := store.StudyReadText(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, readText, 1)
+	require.Equal(t, []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}}, readText[0].Ranges,
+		"both sentences are read, the empty one at the piece's end included")
 }

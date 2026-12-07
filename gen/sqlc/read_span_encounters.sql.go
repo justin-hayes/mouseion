@@ -43,9 +43,11 @@ SELECT p.book_id::text AS book_id,
             AND e.type = 'person'
             AND t.token_ordinal BETWEEN e.first_word_ordinal AND e.last_word_ordinal), false)::boolean AS in_person_entity
   FROM pieces p
-  -- Only the sentences that can hold a token starting in the piece: a token
-  -- lies within its sentence's offsets, as the analysis stores it, so the
-  -- sentence starts before the piece ends and ends no earlier than it starts.
+  -- Only the sentences that can hold a token starting in the piece. A token
+  -- lies within its sentence's offsets: the analyzer gives a sentence the
+  -- span from its first token to its last, and the Ancient Greek import
+  -- rejects a token outside its sentence. So the sentence starts before the
+  -- piece ends and ends no earlier than the piece starts.
   JOIN corpus_sentences cs ON cs.owner_id = $1::uuid AND cs.analysis_run_id = p.analysis_run_id
    AND cs.corpus_id = p.corpus_id AND cs.unit_id = p.unit_id
    AND cs.start_offset < p.span_end AND cs.end_offset >= p.span_start

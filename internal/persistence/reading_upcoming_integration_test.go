@@ -156,16 +156,7 @@ SELECT owner_id,language,$3,$4,sentence_ordinal,token_ordinal,surface,raw_lemma,
 func (f *upcomingBook) reanalyseAs(sentences []concordanceSentence) {
 	f.t.Helper()
 	f.newCurrentRun()
-	for _, sentence := range sentences {
-		_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset)
-VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, f.owner, f.runID, f.corpus, sentence.UnitID, sentence.Ordinal, sentence.Text, sentence.Start, sentence.End)
-		require.NoError(f.t, err)
-		for ordinal, token := range sentence.Tokens {
-			_, err = f.store.Pool().Exec(f.ctx, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset)
-VALUES($1,'de',$2,$3,$4,$5,$6,$7,$7,$8,'root',0,'{}',$9,$10)`, f.owner, f.runID, f.corpus, sentence.Ordinal, ordinal, token.Surface, token.Lemma, token.Upos, token.Start, token.End)
-			require.NoError(f.t, err)
-		}
-	}
+	insertConcordanceSentences(f.t, f.ctx, f.store, f.owner, f.runID, f.corpus, sentences)
 	f.buildReadiness()
 }
 
