@@ -1,8 +1,13 @@
 package persistence
 
 import (
+	"context"
+	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/require"
 )
@@ -121,4 +126,73 @@ func TestASpineMappingWithoutRangesHasNoSlices(t *testing.T) {
 	require.True(t, mapping.current(spineMappingDigest))
 	_, ok := mapping.slice(spineMappingDigest, 2)
 	require.False(t, ok, "a file with no text ranges holds no unit text")
+}
+
+// mappingRow is a pgx.Row for the current generated file query: the scan fills
+// the three fields, or reports the scripted error.
+type mappingRow struct {
+	fileID, digest, sha256 string
+	err                    error
+}
+
+func (r mappingRow) Scan(dest ...any) error {
+	if r.err != nil {
+		return r.err
+	}
+	values := []string{r.fileID, r.digest, r.sha256}
+	for index, value := range values {
+		target, ok := dest[index].(*string)
+		if !ok {
+			return errors.New("unexpected scan destination")
+		}
+		*target = value
+	}
+	return nil
+}
+
+// mappingDB is the two queries currentGeneratedSpineMapping runs: the current
+// file's row and the file's text ranges.
+type mappingDB struct {
+	row      pgx.Row
+	queryErr error
+}
+
+func (mappingDB) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
+
+func (d mappingDB) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, d.queryErr
+}
+
+func (d mappingDB) QueryRow(context.Context, string, ...any) pgx.Row {
+	return d.row
+}
+
+func TestCurrentGeneratedSpineMappingReportsAReadFailure(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		db   mappingDB
+		want string
+	}{
+		{
+			"the current file cannot be read",
+			mappingDB{row: mappingRow{err: errors.New("database down")}},
+			"read the current generated Library file of Book book-1",
+		},
+		{
+			"the text ranges cannot be listed",
+			mappingDB{row: mappingRow{fileID: "file-id", digest: "digest", sha256: "sha"}, queryErr: errors.New("database down")},
+			"list the text ranges of Library file file-id",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := currentGeneratedSpineMapping(t.Context(), sqlcgen.New(tc.db), "owner", "book-1")
+			require.ErrorContains(t, err, tc.want)
+			require.ErrorContains(t, err, "database down")
+		})
+	}
 }
