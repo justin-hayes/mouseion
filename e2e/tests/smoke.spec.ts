@@ -1,4 +1,4 @@
-import { expect, Page, test } from '../support/test';
+import { expect, openBookSide, Page, test } from '../support/test';
 
 async function signIn(page: Page) {
   await page.goto('/login');
@@ -758,6 +758,7 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
     expect(response?.status()).toBe(200);
     await expect(page.locator('[data-book-language]')).toHaveAttribute('data-book-language', 'de');
     await expect(page.locator('[data-book-language]')).toHaveText('German');
+    await openBookSide(page);
     await expect(page.locator('#book-detail-analysis')).toBeVisible();
 
     await page.goto('/reading');

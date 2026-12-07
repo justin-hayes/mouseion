@@ -38,7 +38,7 @@ func TestUnlinkFromBookDetailRemovesItsPositionsAndListsTheDocumentAgain(t *test
 	s := newUnlinkedSetup(t)
 	s.confirmTitled(t)
 	detail := getAs(t, s.h, bookDetailURL(s.aliceBook.ID), s.aliceCookies).Body.String()
-	assert.Contains(t, detail, "Linked documents")
+	assert.Contains(t, detail, `id="book-detail-documents"`)
 	assert.Contains(t, detail, "Unlink")
 	assert.Contains(t, detail, unlinkDocumentURL(s.aliceBook.ID, unlinkedTitledDigest))
 
@@ -48,7 +48,7 @@ func TestUnlinkFromBookDetailRemovesItsPositionsAndListsTheDocumentAgain(t *test
 	assert.Contains(t, response.Header().Get("Location"), bookDetailURL(s.aliceBook.ID)+"?message=")
 	after := getAs(t, s.h, response.Header().Get("Location"), s.aliceCookies).Body.String()
 	assert.Contains(t, after, documentUnlinkedNotice)
-	assert.NotContains(t, after, "Linked documents")
+	assert.NotContains(t, after, `id="book-detail-documents"`)
 	assert.Contains(t, after, "No position yet", "the only report was the unlinked digest's")
 	assert.NotContains(t, after, "from Kobo")
 
@@ -97,13 +97,13 @@ func TestUnlinkRefusesAnAutomaticLink(t *testing.T) {
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, source.ContentRevisionID, unlinkedTitledDigest, domain.DocumentDigestOriginCatalogFile))
 	s.push(t, unlinkedTitledDigest, 0.5, domain.KosyncMetadata{})
 	detail := getAs(t, s.h, bookDetailURL(book.ID), s.aliceCookies).Body.String()
-	require.Contains(t, detail, "Linked documents", "the push linked the digest automatically")
+	require.Contains(t, detail, `id="book-detail-documents"`, "the push linked the digest automatically")
 	assert.NotContains(t, detail, unlinkDocumentURL(book.ID, unlinkedTitledDigest), "an automatic link has no Unlink button")
 	assert.NotContains(t, getAs(t, s.h, "/devices", s.aliceCookies).Body.String(), "Linked documents")
 
 	assert.Equal(t, http.StatusNotFound, s.unlink(t, book.ID, s.aliceCSRF, "", s.aliceCookies).Code)
 	after := getAs(t, s.h, bookDetailURL(book.ID), s.aliceCookies).Body.String()
-	assert.Contains(t, after, "Linked documents")
+	assert.Contains(t, after, `id="book-detail-documents"`)
 	assert.Contains(t, after, `data-reading-position="50">50%<`)
 }
 
@@ -114,6 +114,6 @@ func TestUnlinkRefusesAnotherOwnersLinkAndMissingCSRF(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, s.unlink(t, s.aliceBook.ID, s.bobCSRF, "", s.bobCookies).Code)
 	assert.Equal(t, http.StatusForbidden, s.unlink(t, s.aliceBook.ID, "", "", s.aliceCookies).Code)
 	detail := getAs(t, s.h, bookDetailURL(s.aliceBook.ID), s.aliceCookies).Body.String()
-	assert.Contains(t, detail, "Linked documents")
+	assert.Contains(t, detail, `id="book-detail-documents"`)
 	assert.Contains(t, detail, `data-reading-position="42">42%<`)
 }

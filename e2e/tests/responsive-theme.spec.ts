@@ -1,4 +1,4 @@
-import { expect, Locator, Page, test } from '../support/test';
+import { expect, openBookSide, Locator, Page, test } from '../support/test';
 import { renderedTextContrast } from '../support/contrast';
 
 async function signIn(page: Page) {
@@ -812,6 +812,7 @@ test.describe('responsive and theme regression coverage', () => {
     await page.goto('/books/fixture-book');
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await expect(page.locator('#book-detail-summary')).toBeVisible();
+    await openBookSide(page);
     await expect(page.locator('#book-detail-analysis')).toBeVisible();
     await expect(page.locator('#vocabulary-prefix')).toBeVisible();
     await expectNoPageOverflow(page);
@@ -848,6 +849,7 @@ test.describe('responsive and theme regression coverage', () => {
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await expect(page.getByRole('heading', { level: 1, name: 'Der lange Weg nach Hause' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Other To Read books', exact: true })).toHaveCount(0);
+    await openBookSide(page);
     await expect(page.locator('#book-detail-analysis')).toBeVisible();
     await expectNoPageOverflow(page);
   });

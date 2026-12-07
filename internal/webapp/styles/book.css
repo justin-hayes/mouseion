@@ -206,6 +206,24 @@
   gap: 20px;
 }
 
+/* Linked documents and Analysis sit in one disclosure that compact screens
+   fold away; wide screens show its body in place with no summary. */
+body.reading-shell details.book-side-more > summary {
+  display: none;
+}
+
+.book-side-more__body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.book-side-more::details-content {
+  content-visibility: visible;
+  display: block;
+}
+
 .book-card {
   min-width: 0;
   margin: 0;
@@ -1207,5 +1225,28 @@ button.book-words__apply {
 
   .book-side-card {
     padding: 18px;
+  }
+
+  .book-side-more {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+
+  body.reading-shell details.book-side-more > summary {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--space-4);
+    font-weight: 600;
+  }
+
+  .book-side-more:not([open])::details-content {
+    content-visibility: hidden;
+  }
+
+  .book-side-more__body {
+    gap: var(--space-3);
+    border-top: 1px solid var(--line);
+    padding: var(--space-3);
   }
 }

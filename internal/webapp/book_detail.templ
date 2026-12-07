@@ -52,8 +52,14 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 			</div>
 			<aside class="book-page__side" aria-label="Reading time, documents and analysis">
 				@BookReadingTime(view.ReadingTime)
-				@DocumentLinksList(view.Book.Book.ID, view.Book.DocumentLinks, csrf, view.Now)
-				@BookDetailActions(view.Book, csrf, view.CanExportAnalysis, view.Now)
+				{{ _, needsAction := myBookNeedsAction(view.Book, view.Now) }}
+				<details id="book-side-more" class="book-side-more" open?={ needsAction }>
+					<summary class="book-side-more__summary">Linked documents &amp; analysis</summary>
+					<div class="book-side-more__body">
+						@DocumentLinksList(view.Book.Book.ID, view.Book.DocumentLinks, csrf, view.Now)
+						@BookDetailActions(view.Book, csrf, view.CanExportAnalysis, view.Now)
+					</div>
+				</details>
 			</aside>
 		</div>
 		<script src="/static/book.js" defer></script>
