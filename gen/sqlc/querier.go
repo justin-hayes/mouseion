@@ -960,11 +960,6 @@ type Querier interface {
 	// including the rule that a decision on a shared span applies to its first
 	// word only (ADR 0150).
 	ListStudyEvidenceCorrections(ctx context.Context, arg ListStudyEvidenceCorrectionsParams) ([]ListStudyEvidenceCorrectionsRow, error)
-	// Every form a responded Fluency context showed the learner, with the word whose
-	// context showed it and when the learner answered it. The context's written form
-	// is its Form surface, falling back to its target word when the form was not
-	// recorded. A form belongs to the word whose material displayed it.
-	ListStudyEvidenceFluencyForms(ctx context.Context, arg ListStudyEvidenceFluencyFormsParams) ([]ListStudyEvidenceFluencyFormsRow, error)
 	// The occurrences in the units whose placed Read spans the evidence page
 	// derives Encounters from, with the analyzer's facts. The page reads each such
 	// unit once and filters the exact placed pieces in Go: joining every token to

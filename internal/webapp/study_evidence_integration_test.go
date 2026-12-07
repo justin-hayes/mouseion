@@ -45,37 +45,6 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)`, lookupID, runID, unitID, start, end, sente
 	require.NoError(s.t, err)
 }
 
-// recordEvidenceFluency stores a responded Fluency context for one word: the
-// material's occurrence, shown in the given form, answered at the given time.
-func (s *studyHarness) recordEvidenceFluency(word domain.StudyProgress, surface string, respondedAt time.Time) {
-	s.t.Helper()
-	var record domain.FluencyContextRecord
-	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `
-SELECT book_id::text, analysis_run_id::text, corpus_id::text, sentence_ordinal, token_ordinal, sentence
-  FROM study_material WHERE owner_id=$1 AND id=$2`, s.owner.ID, word.MaterialID).Scan(
-		&record.BookID, &record.AnalysisRunID, &record.CorpusID, &record.SentenceOrdinal, &record.TokenOrdinal, &record.Sentence))
-	record.ProgressID = word.ID
-	record.Agreement = domain.FluencyAgrees
-	record.Reason = domain.FluencyReasonSameMeaning
-	record.TargetWord = surface
-	record.Gloss = word.LearnedMeaning
-	record.SentenceTranslation = "The " + surface + " stands."
-	record.Form = domain.FluencyForm{Surface: surface}
-	require.NoError(s.t, s.store.RecordStudyFluencyContext(s.ctx, s.owner.ID, record))
-	contexts, err := s.store.ListStudyFluencyContexts(s.ctx, s.owner.ID, word.Language)
-	require.NoError(s.t, err)
-	for _, context := range contexts {
-		if context.ProgressID != word.ID || context.Form.Surface != surface {
-			continue
-		}
-		require.NoError(s.t, s.store.RecordStudyFluencyResponse(s.ctx, s.owner.ID, domain.FluencyResponseRecord{
-			ContextID: context.ID, Response: domain.FluencyRecognised, RespondedAt: respondedAt,
-		}))
-		return
-	}
-	s.t.Fatalf("no recorded Fluency context for %q", surface)
-}
-
 // seedEvidenceReview stores one graded review row directly, so the two tables
 // read the exact scheduling and context facts the test chose.
 func (s *studyHarness) seedEvidenceReview(word domain.StudyProgress, at time.Time, grade domain.StudyGrade, before, after domain.StudyMemory, kind domain.ReviewContextKind, contextID string) {
@@ -160,9 +129,8 @@ func TestStudyEvidencePageClassifiesEventsByTheirMomentAcrossTheLanguage(t *test
 	require.Contains(t, progress, "wind")
 	s.clearBookReadText(t, formBook)
 
-	// Study has shown wind's form "Winde", which no reading event meets. The
-	// same word is met as "wind" before and after a responded Fluency context
-	// shows that form, so the split is proved by the Fluency response alone.
+	// Study has shown wind's form "Winde", which no reading event meets, so
+	// both of the word's Encounters are in "a form Study has not shown".
 	_, err := s.store.Pool().Exec(s.ctx, `
 UPDATE study_material SET target_word='Winde'
  WHERE owner_id=$1 AND canonical_lemma='wind' AND superseded_at IS NULL`, s.owner.ID)
@@ -182,9 +150,6 @@ UPDATE study_material SET target_word='Winde'
 	// because the review history keeps what was displayed.
 	require.NoError(t, s.store.SupersedeStudyMaterial(s.ctx, s.owner.ID, progress["haus"].MaterialID))
 
-	responseAt := start.Add(time.Minute)
-	s.recordEvidenceFluency(progress["wind"], "wind", responseAt)
-
 	// A word outside Study has its own Book, analysed but never introduced.
 	outside := s.seedBook("evidence-outside", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
 	s.clearBookReadText(t, outside)
@@ -196,7 +161,7 @@ UPDATE study_material SET target_word='Winde'
 	s.seedEvidenceLookup(device, "evid_haus_after", matureBook, "haus", "Haus", after.Add(time.Minute))
 	s.seedEvidenceLookup(device, "evid_buch_after", learningBook, "buch", "Buch", after.Add(time.Hour+time.Minute))
 	s.seedEvidenceLookup(device, "evid_tisch_after", outside, "tisch", "Tisch", after.Add(3*time.Hour+time.Minute))
-	// wind is met before the Fluency response and after it.
+	// wind is met twice after it became Mature, each time in "wind".
 	s.placeBookReadSpan(device, "evid_wind_before", formBook, start.Add(30*time.Second))
 	s.placeBookReadSpan(device, "evid_wind_after", formBook, start.Add(2*time.Minute))
 
@@ -210,7 +175,7 @@ UPDATE study_material SET target_word='Winde'
 	}
 	assert.True(t, shownForms["haus"], "the superseded material's form is still in the shown set")
 	assert.True(t, shownForms["winde"], "the material's displayed form is in the shown set")
-	assert.True(t, shownForms["wind"], "the responded Fluency context's form is in the shown set")
+	assert.False(t, shownForms["wind"], "a responded Fluency context's form is not a shown form")
 
 	page := getAs(t, s.h, "/de/study/evidence", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
@@ -231,13 +196,13 @@ UPDATE study_material SET target_word='Winde'
 	shown := evidenceRow(t, body, "Mature, in a form Study has shown")
 	assert.Contains(t, shown, `<th scope="row">Mature, in a form Study has shown</th>`)
 	shownNumbers := evidenceNumbers(t, shown)
-	assert.Equal(t, []string{"2", "1", "50.0"}, shownNumbers,
-		"the two haus Events and the wind Event after the Fluency response")
+	assert.Equal(t, []string{"1", "1", "100.0"}, shownNumbers,
+		"the haus Event and Lookup after the Already-known answer")
 
 	unshown := evidenceRow(t, body, "Mature, in a form Study has not shown")
 	assert.Contains(t, unshown, `<th scope="row">Mature, in a form Study has not shown</th>`)
 	unshownNumbers := evidenceNumbers(t, unshown)
-	assert.Equal(t, []string{"1", "0", "0.0"}, unshownNumbers, "the wind Event before the Fluency response")
+	assert.Equal(t, []string{"2", "0", "0.0"}, unshownNumbers, "both of the wind Events, in a form Study never showed")
 
 	shownEncounters, err := strconv.ParseInt(shownNumbers[0], 10, 64)
 	require.NoError(t, err)
@@ -347,6 +312,11 @@ UPDATE corpus_tokens SET surface='Häuser'
 	require.NotNil(t, card.Context)
 	require.Equal(t, context.ID, card.Context.ID)
 	s.gradeShown(card, "got-it")
+	// The used Review context's form is in the shared shown set.
+	facts, err := s.store.StudyEvidence(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.True(t, facts.Forms.Shown(word.StudyItem, context.Form.Surface, s.clock.Now()),
+		"a used Review context's form is in the shown set")
 	// ...and it is read again after.
 	s.clock.Set(start.Add(3 * time.Hour))
 	s.placeBookReadSpan(device, "evid_review_context_after", book, s.clock.Now())

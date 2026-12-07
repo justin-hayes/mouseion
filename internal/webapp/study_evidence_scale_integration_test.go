@@ -15,7 +15,7 @@ import (
 // volume of a learner months into several novels: four analysed Books of about
 // 100,000 tokens, 5,000 placed Read spans covering most of their text, 3,000
 // resolved Lookups, and a Study history of 3,000 words with a mix of Mature,
-// lapsed and Already-known states plus responded Fluency contexts.
+// lapsed and Already-known states.
 const (
 	evidenceScaleBooks             = 4
 	evidenceScaleSentencesPerBook  = 10000 // ten tokens each: 100,000 per Book
@@ -26,7 +26,6 @@ const (
 	evidenceScaleSentencesPerSpan = evidenceScaleSentencesPerBook / evidenceScaleSpansPerBook
 	evidenceScaleLookups          = 3000
 	evidenceScaleStudiedWords     = 3000
-	evidenceScaleFluencyForms     = 500
 )
 
 // evidenceScaleBook is a seeded Book's facts the fixture needs.
@@ -80,7 +79,7 @@ SELECT $1, 'de', $2, $3, s, k,
 	_, err := s.store.Pool().Exec(s.ctx, `
 ANALYZE corpus_tokens, corpus_sentences, read_span_placements, read_spans, document_links,
         current_analysis_identity, lookups, lookup_resolutions, study_progress, study_review_log,
-        study_material, study_fluency_context, study_fluency_response`)
+        study_material`)
 	require.NoError(s.t, err)
 }
 
@@ -148,7 +147,7 @@ SELECT l.id, t.analysis_run_id, cs.unit_id, t.start_offset, t.end_offset, t.sent
 
 // seedEvidenceScaleStudy stores 3,000 words in study with review histories that
 // include Mature words, lapsed words, words still below the Mature interval and
-// Already-known answers, plus responded Fluency contexts.
+// Already-known answers.
 func (s *studyHarness) seedEvidenceScaleStudy(base time.Time) {
 	s.t.Helper()
 	_, err := s.store.Pool().Exec(s.ctx, `
@@ -212,25 +211,5 @@ SELECT $1, 'word', 'de', p.canonical_lemma, p.upos, p.lexical_discriminator, p.i
                row_number() OVER (ORDER BY canonical_lemma, upos) AS rn
           FROM study_progress WHERE owner_id = $1 AND language = 'de') AS p
  WHERE p.rn % 7 = 0`, s.owner.ID, base)
-	require.NoError(s.t, err)
-	_, err = s.store.Pool().Exec(s.ctx, `
-INSERT INTO study_fluency_context (owner_id, item_kind, progress_id, agreement, reason, book_id,
-	analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss,
-	sentence_translation, form_surface)
-SELECT $1, 'word', p.id, 'agrees', 'same-meaning', m.book_id, m.analysis_run_id, m.corpus_id,
-       m.sentence_ordinal, m.token_ordinal, m.sentence, m.target_word, m.gloss,
-       m.sentence_translation, m.target_word
-  FROM (SELECT id, material_id, row_number() OVER (ORDER BY canonical_lemma, upos) AS rn
-          FROM study_progress WHERE owner_id = $1 AND language = 'de') AS p
-  JOIN study_material m ON m.owner_id = $1 AND m.id = p.material_id
- WHERE p.rn % 6 = 0
- LIMIT $2`, s.owner.ID, evidenceScaleFluencyForms)
-	require.NoError(s.t, err)
-	_, err = s.store.Pool().Exec(s.ctx, `
-INSERT INTO study_fluency_response (owner_id, context_id, response, responded_at)
-SELECT $1, c.id, 'recognised', $2::timestamptz + (50 * interval '1 day')
-  FROM study_fluency_context c
-  JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
- WHERE c.owner_id = $1 AND p.language = 'de'`, s.owner.ID, base)
 	require.NoError(s.t, err)
 }
