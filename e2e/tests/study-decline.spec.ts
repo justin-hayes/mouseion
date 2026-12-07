@@ -18,7 +18,8 @@ test.describe('Study new-word batch', () => {
 
     // Today finishes after the reviews; the declined batch stays takeable,
     // with no further decline and no card to answer.
-    await expect(page.locator('#study-finished')).toBeVisible();
+    await expect(page.locator('#study-finished')).toContainText('Today is finished');
+    await expect(page.locator('.study-session-header')).toHaveCount(0);
     await expect(page.locator('#study-nothing-mature')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Not today' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Show answer' })).toHaveCount(0);

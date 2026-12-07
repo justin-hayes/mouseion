@@ -73,7 +73,8 @@ func todayRemaining(t *testing.T, page string) int {
 	t.Helper()
 	match := todayRemainingPattern.FindStringSubmatch(page)
 	if match == nil {
-		require.Contains(t, page, `id="study-finished"`, "Today shows a count or is finished")
+		require.True(t, strings.Contains(page, `id="study-finished"`) ||
+			strings.Contains(page, "Reviews done for today"), "Today shows a count or is finished")
 		return 0
 	}
 	count, err := strconv.Atoi(match[1])

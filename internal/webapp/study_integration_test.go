@@ -576,6 +576,8 @@ func TestStudyDecliningABatchIntroducesNoWord(t *testing.T) {
 	assert.Empty(t, s.progress(), "declining introduces none")
 	page = getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	assert.Contains(t, page, `id="study-finished"`, "Today finishes after its reviews")
+	assert.Contains(t, page, "Today is finished.", "the finished page states the day's end")
+	assert.NotContains(t, page, "study-session-header", "a declined batch leaves the ordinary page")
 	assert.NotContains(t, page, "Not today", "Today offers no further decline")
 
 	// The learner can change their mind while the cap allows.

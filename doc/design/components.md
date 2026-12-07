@@ -125,14 +125,16 @@ both without JavaScript, and Previous and Next paging links.
 
 ## Study session
 
-Today's card flow (`/{language}/study` while a card, the card just reported or
-the batch summary is shown) is the **Study session**, in a focus layout
+Today's card flow (`/{language}/study` while a card, the card just reported, the
+batch summary or an undecided New-word batch offer is shown) is the **Study
+session**, in a focus layout
 (`shellStyleFocus`) without the site header and main navigation
 (`doc/design/redesign/designs/StudySession*.dc.html`). The skip link still
 leads to `main#main-content`. Today with no card to answer (waiting, the
-New-word offer, the Study run handoff) keeps the ordinary page, with the tab
-bar on compact screens; the New-word offer's **Learn these words** and
-**Not today** sit side by side, as two equal-width buttons on compact screens.
+Study run handoff, a declined batch) keeps the ordinary page, with the tab bar
+on compact screens; the New-word offer's **Learn these words** and **Not today**
+sit side by side, as two equal-width buttons on compact screens, and once the
+batch is declined its **Learn these words** stays under Today's finished line.
 
 - **Header:** **End session**, a plain link to the Study overview (icon only,
   with the same accessible name, on compact widths); the segmented progress of
