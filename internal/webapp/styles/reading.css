@@ -1055,4 +1055,3 @@ body:is(.reading-shell, .reading-list-shell) .current-hero__actions button.butto
   padding-inline-start: var(--mouseion-space-3);
   border-inline-start: 3px solid var(--line);
 }
-
