@@ -871,3 +871,48 @@ func TestIndexAncientGreekSkipsInadmissibleHeadwords(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, "word", result.CandidateSenses[0].Gloss)
 }
+
+// The formats the derivation emits after the unread forms tables were dropped
+// (7 without LSJ, 10 with it) open and serve every supported language.
+func TestIndexServesEveryLanguageOnCurrentDerivedFormats(t *testing.T) {
+	t.Parallel()
+	const schema = `CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, h_status TEXT NOT NULL, PRIMARY KEY(language, lemma, upos)); CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL); INSERT INTO metadata VALUES ('provider_version', 'fixture-v1')`
+	for _, format := range []string{"7", "10"} {
+		t.Run("format "+format, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "dictionary.sqlite")
+			db, err := sql.Open("sqlite", path)
+			require.NoError(t, err)
+			for _, statement := range []string{
+				schema,
+				`INSERT INTO metadata VALUES ('index_format', '` + format + `')`,
+				`INSERT INTO entries VALUES ('de', 'haus', 'NOUN', '[{"Gloss":"house"}]', 'Neut', 'das', 'Häuser', '', '', '')`,
+				`INSERT INTO entries VALUES ('it', 'casa', 'NOUN', '[{"Gloss":"house"}]', 'Fem', 'la', 'case', '', '', '')`,
+				`INSERT INTO entries VALUES ('el', 'σπίτι', 'NOUN', '[{"Gloss":"house"}]', 'Neut', 'το', '', '', '', '')`,
+				`INSERT INTO entries VALUES ('fr', 'maison', 'NOUN', '[{"Gloss":"house"}]', 'Fem', 'la', 'maisons', '', '', '')`,
+				`INSERT INTO greek_entries VALUES ('οἶκος', 'NOUN', '', '[{"Gloss":"house"}]')`,
+			} {
+				_, err = db.ExecContext(t.Context(), statement)
+				require.NoError(t, err)
+			}
+			require.NoError(t, db.Close())
+			index, err := OpenIndex(t.Context(), path)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, index.Close()) })
+
+			require.True(t, index.AncientGreekAvailable())
+			for _, request := range []enrichment.LexicalLookupRequest{
+				{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN"},
+				{Language: "it", CanonicalLemma: "casa", UPOS: "NOUN"},
+				{Language: "el", CanonicalLemma: "σπίτι", UPOS: "NOUN"},
+				{Language: "fr", CanonicalLemma: "maison", UPOS: "NOUN"},
+				{Language: "grc", CanonicalLemma: "οἶκος", UPOS: "NOUN"},
+			} {
+				result, found, lookupErr := index.Lookup(t.Context(), request)
+				require.NoError(t, lookupErr, request.Language)
+				require.True(t, found, request.Language)
+				assert.Equal(t, "house", result.Senses[0].Gloss, request.Language)
+			}
+		})
+	}
+}

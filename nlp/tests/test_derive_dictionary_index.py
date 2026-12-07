@@ -383,119 +383,20 @@ def test_french_derivation_writes_no_form_of_tables(tmp_path: Path):
     module = load_script()
     source = tmp_path / "kaikki.jsonl"
     source.write_text(
-        "\n".join(
-            json.dumps(item, ensure_ascii=False)
-            for item in [
-                # Form-of-only entry: indexed for lookup, but not a headword.
-                {
-                    "word": "voiles",
-                    "lang_code": "fr",
-                    "pos": "noun",
-                    "senses": [
-                        {
-                            "glosses": ["plural of voile"],
-                            "tags": ["form-of", "plural"],
-                            "form_of": [{"word": "voile"}],
-                        },
-                        # A repeated link and an empty target do not add rows.
-                        {
-                            "glosses": ["plural of voile"],
-                            "tags": ["form-of", "plural"],
-                            "form_of": [{"word": "voile"}],
-                        },
-                        {
-                            "glosses": ["empty form-of target"],
-                            "tags": ["form-of"],
-                            "form_of": [{"word": "  "}],
-                        },
-                    ],
-                },
-                # Non-mapping and gloss-less senses are skipped, and an empty
-                # word never becomes an index key.
-                {
-                    "word": "sensesanormal",
-                    "lang_code": "fr",
-                    "pos": "noun",
-                    "senses": ["not a mapping"],
-                },
-                {
-                    "word": "sansglose",
-                    "lang_code": "fr",
-                    "pos": "noun",
-                    "senses": [{"form_of": [{"word": "rien"}]}],
-                },
-                {
-                    "word": "",
-                    "lang_code": "fr",
-                    "pos": "noun",
-                    "senses": [{"glosses": ["empty"]}],
-                },
-                {
-                    "word": "voile",
-                    "lang_code": "fr",
-                    "pos": "noun",
-                    "senses": [{"glosses": ["sail"]}],
-                },
-                # A mixed entry has an ordinary sense, so it is a headword even
-                # though another sense is a form-of link.
-                {
-                    "word": "portes",
-                    "lang_code": "fr",
-                    "pos": "noun",
-                    "senses": [
-                        {
-                            "glosses": ["plural of porte"],
-                            "tags": ["form-of", "plural"],
-                            "form_of": [{"word": "porte"}],
-                        },
-                        {"glosses": ["doors"]},
-                    ],
-                },
-                {
-                    "word": "porte",
-                    "lang_code": "fr",
-                    "pos": "noun",
-                    "senses": [{"glosses": ["door"]}],
-                },
-                # Participle tags are recorded so a participial adjective can be
-                # treated as the analyzed verb's own form.
-                {
-                    "word": "mouillé",
-                    "lang_code": "fr",
-                    "pos": "verb",
-                    "senses": [
-                        {
-                            "glosses": ["past participle of mouiller"],
-                            "tags": ["form-of", "participle", "past"],
-                            "form_of": [{"word": "mouiller"}],
-                        }
-                    ],
-                },
-                {
-                    "word": "mouiller",
-                    "lang_code": "fr",
-                    "pos": "verb",
-                    "senses": [{"glosses": ["to wet"]}],
-                },
-                {
-                    "word": "tapes",
-                    "lang_code": "fr",
-                    "pos": "verb",
-                    "senses": [
-                        {
-                            "glosses": ["second-person singular present of taper"],
-                            "tags": ["form-of"],
-                            "form_of": [{"word": "taper"}],
-                        }
-                    ],
-                },
-                {
-                    "word": "taper",
-                    "lang_code": "fr",
-                    "pos": "verb",
-                    "senses": [{"glosses": ["to slap"]}],
-                },
-            ]
+        json.dumps(
+            {
+                "word": "voiles",
+                "lang_code": "fr",
+                "pos": "noun",
+                "senses": [
+                    {
+                        "glosses": ["plural of voile"],
+                        "tags": ["form-of", "plural"],
+                        "form_of": [{"word": "voile"}],
+                    }
+                ],
+            },
+            ensure_ascii=False,
         )
         + "\n\n",
         encoding="utf-8",
