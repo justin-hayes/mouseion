@@ -7,7 +7,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,10 +30,15 @@ func TestReadingRendersNoReadingTimePanelWithPageVisitsInTheCurrentLanguage(t *t
 
 	require.Equal(t, http.StatusOK, response.Code)
 	body := response.Body.String()
-	assert.Contains(t, body, "Reading")
-	assert.NotContains(t, body, `id="reading-time"`)
-	assert.NotContains(t, body, "Reading time")
-	assert.NotContains(t, body, "reading-time")
+
+	t.Run("the page renders", func(t *testing.T) {
+		require.Contains(t, body, "Reading")
+	})
+	t.Run("the Reading time panel is absent", func(t *testing.T) {
+		require.NotContains(t, body, `id="reading-time"`)
+		require.NotContains(t, body, "Reading time")
+		require.NotContains(t, body, "reading-time")
+	})
 }
 
 // TestReadingRendersNoStudyTodayPanelOrTodayAside is the Study today slice's
@@ -83,11 +87,16 @@ func TestReadingRendersNoStudyTodayPanelOrTodayAside(t *testing.T) {
 			response := performReadingRequest(t, h, http.MethodGet, readingPath(), nil, cookies)
 			require.Equal(t, http.StatusOK, response.Code)
 			body := response.Body.String()
-			assert.Contains(t, body, tc.page)
-			assert.NotContains(t, body, `id="study-today"`)
-			assert.NotContains(t, body, "Study today")
-			assert.NotContains(t, body, `aria-label="Today"`)
-			assert.NotContains(t, body, `class="reading-today"`)
+
+			t.Run("the page's own content renders", func(t *testing.T) {
+				require.Contains(t, body, tc.page)
+			})
+			t.Run("the Study today panel and Today aside are absent", func(t *testing.T) {
+				require.NotContains(t, body, `id="study-today"`)
+				require.NotContains(t, body, "Study today")
+				require.NotContains(t, body, `aria-label="Today"`)
+				require.NotContains(t, body, `class="reading-today"`)
+			})
 		})
 	}
 }

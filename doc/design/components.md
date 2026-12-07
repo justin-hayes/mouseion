@@ -1203,10 +1203,17 @@ Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
 ### Study today (Reading page, deliberately absent)
 
 Reading leaves out the redesign artboards' **Study today** panel and its
-"Today" aside on purpose: the Study overview's focus card is Study today's
-home, and it already names the next language and the work left. Reading shows
-the Current reading hero at the full width of the content column instead
-(`Main.dc.html`, `ReadingMobile.dc.html` keep the panel; they are not edited).
+"Today" aside on purpose: the Study overview is where the learner sees the
+work left and starts a Study run, and each language's Today stays its own
+page. Reading shows the Current reading hero at the full width of the content
+column instead (`Main.dc.html`, `ReadingMobile.dc.html` keep the panel; they
+are not edited).
+
+### Reading time (Reading page, deliberately absent)
+
+Reading leaves out the redesign artboards' **Reading time** panel on purpose:
+Book detail is Reading time's home. (`Main.dc.html` keeps the panel; it is not
+edited.)
 
 ### Recent lookups (Reading page, deliberately absent)
 

@@ -387,19 +387,22 @@ func TestNextSummaryReadsTheBatchesOfTheNextLanguageOnly(t *testing.T) {
 		Due:      map[string]int{"it": 0, "de": 5},
 		WorkLeft: map[string]bool{"it": false, "de": true},
 	}
-	var read []string
-	summary, ok, err := plan.nextSummary(func(language string, status domain.StudyStatus) (int, error) {
-		read = append(read, language)
-		assert.Equal(t, domain.StudyStatusAcquiring, status)
-		return 2, nil
+	t.Run("reads only the next language's batches", func(t *testing.T) {
+		var read []string
+		summary, ok, err := plan.nextSummary(func(language string) (int, error) {
+			read = append(read, language)
+			return 2, nil
+		})
+		require.NoError(t, err)
+		require.True(t, ok)
+		require.Equal(t, "de", summary.Language)
+		require.Equal(t, 5, summary.Due)
+		require.Equal(t, 2, summary.BatchesLeft)
+		require.Equal(t, []string{"de"}, read)
 	})
-	require.NoError(t, err)
-	require.True(t, ok)
-	assert.Equal(t, "de", summary.Language)
-	assert.Equal(t, 5, summary.Due)
-	assert.Equal(t, 2, summary.BatchesLeft)
-	assert.Equal(t, []string{"de"}, read)
 
-	_, _, err = plan.nextSummary(func(string, domain.StudyStatus) (int, error) { return 0, errors.New("boom") })
-	require.Error(t, err)
+	t.Run("returns the batches read's error", func(t *testing.T) {
+		_, _, err := plan.nextSummary(func(string) (int, error) { return 0, errors.New("boom") })
+		require.Error(t, err)
+	})
 }

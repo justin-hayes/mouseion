@@ -21,7 +21,7 @@ type studyNextSummary struct {
 // the New-word batches left for that one language, so a caller that already
 // has the figure passes it back and a caller that does not reads only this
 // language's.
-func (p studyRunPlan) nextSummary(batchesLeft func(language string, status domain.StudyStatus) (int, error)) (studyNextSummary, bool, error) {
+func (p studyRunPlan) nextSummary(batchesLeft func(language string) (int, error)) (studyNextSummary, bool, error) {
 	turn, ok := p.next("", nil)
 	if !ok {
 		return studyNextSummary{}, false, nil
@@ -32,7 +32,7 @@ func (p studyRunPlan) nextSummary(batchesLeft func(language string, status domai
 			summary.Status = l.Status
 		}
 	}
-	left, err := batchesLeft(turn.Language, summary.Status)
+	left, err := batchesLeft(turn.Language)
 	if err != nil {
 		return studyNextSummary{}, false, err
 	}
