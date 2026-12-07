@@ -49,9 +49,11 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 # idiom lookup (ticket #2361); format 8 (and non-LSJ format 5) adds the source's
 # Lewis & Short homograph number to each ls_entries row (spec #2674 story 44);
 # format 9 (and non-LSJ format 6) adds each German idiom entry's placeholder
-# positions (spec #3361, ticket #3370).
-INDEX_FORMAT_VERSION = 6
-LSJ_INDEX_FORMAT_VERSION = 9
+# positions (spec #3361, ticket #3370); format 10 (and non-LSJ format 7) drops
+# the unread Greek form lists and the French form-of tables
+# (issue #3467).
+INDEX_FORMAT_VERSION = 7
+LSJ_INDEX_FORMAT_VERSION = 10
 # Idiom candidates are two to four words. Longer expressions are not idioms for
 # the matcher; shorter ones are a single lemma already.
 IDIOM_MIN_WORDS = 2
@@ -161,8 +163,7 @@ CREATE TABLE greek_entries (
     headword TEXT NOT NULL,
     upos TEXT NOT NULL,
     etymology_number TEXT NOT NULL,
-    senses_json TEXT NOT NULL,
-    forms_json TEXT NOT NULL
+    senses_json TEXT NOT NULL
 );
 CREATE TABLE lsj_entries (
     entry_id TEXT NOT NULL,
@@ -176,19 +177,6 @@ CREATE TABLE ls_entries (
     orth TEXT NOT NULL,
     senses_json TEXT NOT NULL,
     homograph INTEGER NOT NULL
-);
-CREATE TABLE french_forms (
-    form TEXT NOT NULL,
-    upos TEXT NOT NULL,
-    target TEXT NOT NULL,
-    participle INTEGER NOT NULL,
-    evidence_id TEXT NOT NULL
-);
-CREATE INDEX french_forms_lookup ON french_forms(form, upos);
-CREATE TABLE french_headwords (
-    lemma TEXT NOT NULL,
-    upos TEXT NOT NULL,
-    PRIMARY KEY (lemma, upos)
 );
 CREATE TABLE idiom_entries (
     language TEXT NOT NULL,
@@ -217,8 +205,7 @@ INSERT_ENTRIES_SQL = (
     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 INSERT_GREEK_ENTRIES_SQL = (
-    "INSERT INTO greek_entries(headword, upos, etymology_number, senses_json, forms_json) "
-    "VALUES (?, ?, ?, ?, ?)"
+    "INSERT INTO greek_entries(headword, upos, etymology_number, senses_json) VALUES (?, ?, ?, ?)"
 )
 INSERT_LSJ_ENTRIES_SQL = (
     "INSERT INTO lsj_entries(entry_id, headword, senses_json, subordinate) VALUES (?, ?, ?, ?)"
@@ -227,10 +214,6 @@ INSERT_LS_ENTRIES_SQL = (
     "INSERT INTO ls_entries(entry_id, headword, orth, senses_json, homograph) "
     "VALUES (?, ?, ?, ?, ?)"
 )
-INSERT_FRENCH_FORMS_SQL = (
-    "INSERT INTO french_forms(form, upos, target, participle, evidence_id) VALUES (?, ?, ?, ?, ?)"
-)
-INSERT_FRENCH_HEADWORDS_SQL = "INSERT INTO french_headwords(lemma, upos) VALUES (?, ?)"
 INSERT_IDIOM_ENTRIES_SQL = (
     "INSERT INTO idiom_entries(language, headword, upos, words_json, placeholder_positions_json, senses_json, source, version) "
     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
@@ -1141,105 +1124,6 @@ def add_reviewed_idioms(
             )
 
 
-def french_form_evidence_id(form: str, upos: str, target: str, participle: bool) -> str:
-    """Derive stable provenance for one French form-of link."""
-    identity = json.dumps(
-        {"form": form, "upos": upos, "target": target, "participle": participle},
-        ensure_ascii=False,
-        sort_keys=True,
-    )
-    digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
-    return "wiktionary-form-of:" + digest
-
-
-def french_form_of_targets(raw: dict) -> list[str]:
-    """Return the structured form-of headwords a Kaikki sense records.
-
-    Only the explicit ``form_of`` field is evidence. Gloss text is never parsed.
-    """
-    targets = []
-    for target in raw.get("form_of", []):
-        word = target.get("word") if isinstance(target, dict) else target
-        if isinstance(word, str) and word.strip():
-            targets.append(word.strip())
-    return targets
-
-
-def french_sense_links(item: dict, raw_sense: dict) -> tuple[list[str], bool, bool]:
-    """Return a French sense's form-of targets and whether it is a form.
-
-    The participle flag comes from Wiktionary's structured tags and is what
-    lets a participial adjective match the analyzed verb it belongs to.
-    """
-    targets = french_form_of_targets(raw_sense)
-    tags = tags_for(item, raw_sense)
-    is_form_of = bool(targets) or any(tag.casefold() == "form-of" for tag in tags)
-    participle = any(tag.casefold() == "participle" for tag in tags)
-    return targets, is_form_of, participle
-
-
-@dataclass
-class FrenchFormAccumulator:
-    """The French form-of and headword sets collected during one pass."""
-
-    forms: list[tuple[str, str, str, int, str]] = field(default_factory=list)
-    headwords: set[tuple[str, str]] = field(default_factory=set)
-    seen: set[tuple[str, str, str, bool]] = field(default_factory=set)
-
-
-def record_french_sense(
-    accumulator: FrenchFormAccumulator,
-    item: dict,
-    form: str,
-    raw_sense: object,
-) -> None:
-    if not isinstance(raw_sense, dict):
-        return
-    if not [gloss for gloss in values(raw_sense.get("glosses")) if gloss.strip()]:
-        return
-    targets, is_form_of, participle = french_sense_links(item, raw_sense)
-    for upos in upos_for(item, raw_sense):
-        if not is_form_of:
-            accumulator.headwords.add((form, upos))
-        for target in targets:
-            normalized_target = normalize(FRENCH_LANGUAGE, target)
-            key = (form, upos, normalized_target, participle)
-            if not normalized_target or key in accumulator.seen:
-                continue
-            accumulator.seen.add(key)
-            accumulator.forms.append(
-                (
-                    form,
-                    upos,
-                    normalized_target,
-                    int(participle),
-                    french_form_evidence_id(form, upos, normalized_target, participle),
-                )
-            )
-
-
-def collect_french_form_data(
-    input_path: Path,
-) -> tuple[list[tuple[str, str, str, int, str]], list[tuple[str, str]]]:
-    """Collect French form-of links and the entries that are real headwords.
-
-    A French entry is a headword only when at least one of its indexed senses is
-    not a form-of sense. A form-of-only entry is still in the entries table, but
-    it is not offered as a competing surface headword.
-    """
-    accumulator = FrenchFormAccumulator()
-    for item in parsed_items(input_path):
-        if item.get("lang_code") != FRENCH_LANGUAGE:
-            continue
-        word = item.get("word")
-        if not isinstance(word, str) or not word.strip():
-            continue
-        form = normalize(FRENCH_LANGUAGE, word)
-        for raw_sense in item.get("senses", []):
-            record_french_sense(accumulator, item, form, raw_sense)
-    return accumulator.forms, sorted(accumulator.headwords)
-
-
 def greek_etymology_number(item: dict) -> str:
     value = item.get("etymology_number")
     if isinstance(value, bool):
@@ -1251,16 +1135,7 @@ def greek_etymology_number(item: dict) -> str:
     return ""
 
 
-def greek_forms(item: dict) -> list[str]:
-    forms = []
-    for form in item.get("forms", []):
-        value = form.get("form") if isinstance(form, dict) else form
-        if isinstance(value, str) and value.strip():
-            forms.append(unicodedata.normalize("NFC", value.strip()))
-    return forms
-
-
-def greek_rows_for_item(item: dict) -> list[tuple[str, str, str, str, str]]:
+def greek_rows_for_item(item: dict) -> list[tuple[str, str, str, str]]:
     word = item.get("word")
     if not isinstance(word, str) or not word.strip():
         return []
@@ -1270,19 +1145,18 @@ def greek_rows_for_item(item: dict) -> list[tuple[str, str, str, str, str]]:
         grouped.setdefault(upos, []).append(sense)
     if not grouped:
         return []
-    forms_json = json.dumps(greek_forms(item), ensure_ascii=False, separators=(",", ":"))
     etymology_number = greek_etymology_number(item)
     rows = []
     for upos in sorted(grouped):
         senses_json = json.dumps(grouped[upos], ensure_ascii=False, separators=(",", ":"))
-        rows.append((headword, upos, etymology_number, senses_json, forms_json))
+        rows.append((headword, upos, etymology_number, senses_json))
     return rows
 
 
-def collect_greek_entries(input_path: Path) -> list[tuple[str, str, str, str, str]]:
+def collect_greek_entries(input_path: Path) -> list[tuple[str, str, str, str]]:
     # One row per source entry (never merged by key): two Wiktionary homographs
     # that share a headword and part of speech stay separate rows.
-    rows: list[tuple[str, str, str, str, str]] = []
+    rows: list[tuple[str, str, str, str]] = []
     for item in parsed_items(input_path):
         if item.get("lang_code") != ANCIENT_GREEK_LANGUAGE:
             continue
@@ -2358,11 +2232,9 @@ class DerivedRows:
     """The row sets a derivation collects before writing the index."""
 
     entries: dict[tuple[str, str, str], dict]
-    greek_entries: list[tuple[str, str, str, str, str]]
+    greek_entries: list[tuple[str, str, str, str]]
     lsj_entries: list[tuple[str, str, str, int]]
     ls_entries: list[tuple[str, str, str, str, int]]
-    french_forms: list[tuple[str, str, str, int, str]]
-    french_headwords: list[tuple[str, str]]
     idiom_entries: list[tuple[str, str, str, str, str, str, str, str]]
     idiom_words: list[tuple[str, str, str, str, str]]
 
@@ -2458,8 +2330,6 @@ def write_index(  # noqa: PLR0913 - one pin per derived dictionary source
         connection.executemany(INSERT_GREEK_ENTRIES_SQL, rows.greek_entries)
         connection.executemany(INSERT_LSJ_ENTRIES_SQL, rows.lsj_entries)
         connection.executemany(INSERT_LS_ENTRIES_SQL, rows.ls_entries)
-        connection.executemany(INSERT_FRENCH_FORMS_SQL, rows.french_forms)
-        connection.executemany(INSERT_FRENCH_HEADWORDS_SQL, rows.french_headwords)
         connection.executemany(INSERT_IDIOM_ENTRIES_SQL, rows.idiom_entries)
         connection.executemany(INSERT_IDIOM_WORDS_SQL, rows.idiom_words)
         connection.commit()
@@ -2488,7 +2358,6 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
         reviewed_idioms = load_reviewed_idioms(default_reviewed_idioms_path())
     if german_function_words is None:
         german_function_words = load_german_function_words(default_german_function_words_path())
-    french_forms, french_headwords = collect_french_form_data(input_path)
     german_verb_lemmas = collect_german_verb_lemmas(input_path)
     idioms = collect_idiom_entries(
         input_path,
@@ -2504,8 +2373,6 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
         greek_entries=collect_greek_entries(input_path),
         lsj_entries=collect_lsj_entries(lsj.directory) if lsj else [],
         ls_entries=collect_ls_entries(ls.directory) if ls else [],
-        french_forms=french_forms,
-        french_headwords=french_headwords,
         idiom_entries=idiom_entries,
         idiom_words=idiom_words,
     )

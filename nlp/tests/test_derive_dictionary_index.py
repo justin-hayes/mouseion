@@ -49,7 +49,7 @@ def test_fixture_derives_filtered_entries_and_metadata(tmp_path: Path):
     ).fetchone() == ("Wiktionary contributors; CC BY-SA 4.0 / GFDL",)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("6",)
+    ).fetchone() == ("7",)
     row = connection.execute(
         "SELECT language, lemma, upos, senses_json, gender, article, plural FROM entries WHERE lemma = 'haus'"
     ).fetchone()
@@ -507,29 +507,16 @@ def test_french_derivation_records_form_of_links_and_headwords(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("6",)
-    headwords = set(connection.execute("SELECT lemma, upos FROM french_headwords").fetchall())
-    assert headwords == {
-        ("voile", "NOUN"),
-        ("porte", "NOUN"),
-        ("portes", "NOUN"),
-        ("mouiller", "VERB"),
-        ("taper", "VERB"),
+    ).fetchone() == ("7",)
+    tables = {
+        name
+        for (name,) in connection.execute(
+            "SELECT name FROM sqlite_master WHERE name LIKE 'french_%'"
+        )
     }
-    form_rows = connection.execute(
-        "SELECT form, upos, target, participle, evidence_id FROM french_forms ORDER BY form"
-    ).fetchall()
     connection.close()
 
-    assert [
-        (form, upos, target, participle) for form, upos, target, participle, _ in form_rows
-    ] == [
-        ("mouillé", "VERB", "mouiller", 1),
-        ("portes", "NOUN", "porte", 0),
-        ("tapes", "VERB", "taper", 0),
-        ("voiles", "NOUN", "voile", 0),
-    ]
-    assert all(evidence_id.startswith("wiktionary-form-of:") for *_, evidence_id in form_rows)
+    assert tables == set()
 
 
 def test_sound_ipa_skips_unusable_sounds():
@@ -897,7 +884,7 @@ def test_ancient_greek_entries_keep_source_entries_separate(tmp_path: Path):
 
     connection = sqlite3.connect(output)
     greek = connection.execute(
-        "SELECT headword, upos, etymology_number, senses_json, forms_json "
+        "SELECT headword, upos, etymology_number, senses_json "
         "FROM greek_entries ORDER BY headword, etymology_number"
     ).fetchall()
     modern = connection.execute("SELECT language, lemma, upos FROM entries").fetchall()
@@ -914,8 +901,6 @@ def test_ancient_greek_entries_keep_source_entries_separate(tmp_path: Path):
     assert json.loads(greek[0][3])[0]["Gloss"] == "to bind"
     assert json.loads(greek[1][3])[0]["Gloss"] == "to lack"
     assert json.loads(greek[2][3])[0]["Gloss"] == "human being"
-    assert json.loads(greek[0][4]) == ["δῶ"]
-    assert json.loads(greek[1][4]) == ["δεήσω"]
 
 
 SYNTHETIC_LSJ = """<?xml version="1.0" encoding="UTF-8"?>
@@ -975,7 +960,7 @@ def test_lsj_entries_preserve_identity_hierarchy_and_xenophon_citations(tmp_path
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("9",)
+    ).fetchone() == ("10",)
     assert connection.execute("SELECT value FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         "pin123",
     )
@@ -1195,7 +1180,7 @@ def test_without_lsj_dir_the_index_stays_at_the_french_format(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("6",)
+    ).fetchone() == ("7",)
     assert connection.execute("SELECT count(*) FROM lsj_entries").fetchone() == (0,)
     assert connection.execute("SELECT count(*) FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         0,
@@ -2199,7 +2184,7 @@ def ls_index(tmp_path: Path, module, xml: str = SYNTHETIC_LS) -> list:
         )
         assert connection.execute(
             "SELECT value FROM metadata WHERE key = 'index_format'"
-        ).fetchone() == ("9",)
+        ).fetchone() == ("10",)
         return connection.execute(
             "SELECT entry_id, headword, orth, senses_json, homograph FROM ls_entries"
         ).fetchall()

@@ -13,7 +13,7 @@ import (
 // latinLSFixtureStatements add the Lewis & Short table and its pin to the base
 // fixture schema.
 var latinLSFixtureStatements = []string{
-	`CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL, forms_json TEXT NOT NULL)`,
+	`CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL)`,
 	`CREATE TABLE ls_entries (entry_id TEXT NOT NULL, headword TEXT NOT NULL, orth TEXT NOT NULL, senses_json TEXT NOT NULL)`,
 	`INSERT INTO metadata VALUES ('index_format', '7')`,
 	`INSERT INTO metadata VALUES ('ls_pin', 'lspin')`,
@@ -86,7 +86,7 @@ func TestLatinLSPinWithoutTheTableIsAnInvalidIndex(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "dictionary.sqlite")
 	db, err := sql.Open("sqlite", path)
 	require.NoError(t, err)
-	for _, statement := range []string{dictionaryFixtureSchema, `CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL, forms_json TEXT NOT NULL)`, `INSERT INTO metadata VALUES ('index_format', '7')`, `INSERT INTO metadata VALUES ('ls_pin', 'lspin')`} {
+	for _, statement := range []string{dictionaryFixtureSchema, `CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL)`, `INSERT INTO metadata VALUES ('index_format', '7')`, `INSERT INTO metadata VALUES ('ls_pin', 'lspin')`} {
 		_, err = db.ExecContext(t.Context(), statement)
 		require.NoError(t, err)
 	}
@@ -119,7 +119,7 @@ func TestLatinLSNoticeNamesThePinAndLicence(t *testing.T) {
 
 func TestLatinLSLookupReadsTheSourceHomographNumberFromFormatEight(t *testing.T) {
 	statements := []string{
-		`CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL, forms_json TEXT NOT NULL)`,
+		`CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL)`,
 		`CREATE TABLE ls_entries (entry_id TEXT NOT NULL, headword TEXT NOT NULL, orth TEXT NOT NULL, senses_json TEXT NOT NULL, homograph INTEGER NOT NULL)`,
 		`INSERT INTO metadata VALUES ('index_format', '8')`,
 		`INSERT INTO metadata VALUES ('ls_pin', 'lspin')`,
@@ -134,7 +134,7 @@ func TestLatinLSLookupReadsTheSourceHomographNumberFromFormatEight(t *testing.T)
 
 func TestLatinGenericLookupsNeverEnterTheGreekIndex(t *testing.T) {
 	index := newTestIndex(t, append(latinLSFixtureStatements,
-		`INSERT INTO greek_entries VALUES ('dico', 'VERB', '', '[{"id":"g","glosses":["greek gloss"]}]', '[]')`,
+		`INSERT INTO greek_entries VALUES ('dico', 'VERB', '', '[{"id":"g","glosses":["greek gloss"]}]')`,
 		`INSERT INTO ls_entries VALUES ('n9', 'dico', 'dīco', '[]')`,
 		`INSERT INTO ls_entries VALUES ('n10', 'dico', 'dīco', '[]')`,
 	)...)
