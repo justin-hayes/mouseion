@@ -264,6 +264,14 @@ func TestStudySessionIsAFocusLayoutWithTheBatchProgressAndThreeGrades(t *testing
 	assert.Contains(t, page, `src="/static/study.js"`)
 }
 
+func TestStudyTodayOfferLoadsThePendingScriptBesideItsBatchActions(t *testing.T) {
+	t.Parallel()
+	page := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, Finished: true, Offer: 5, OfferNumber: 1})
+	assert.Contains(t, page, `class="study-batch"`)
+	assert.Contains(t, page, `action="/study/batches/take"`)
+	assert.Contains(t, page, `src="/static/study.js"`, "the offer's buttons show they were pressed only with the script")
+}
+
 func TestStudyWordCardShowsItsSentenceAsSourceLines(t *testing.T) {
 	t.Parallel()
 	for _, showAnswer := range []bool{false, true} {

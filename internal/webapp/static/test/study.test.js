@@ -345,6 +345,8 @@ test('click handling tolerates other targets, a missing disclosure, and a missin
 function fakeForm(submitter) {
   return {
     matches: () => false,
+    scope: null,
+    closest(selector) { return selector.includes('.study-session') ? this.scope : null; },
     querySelectorAll: (selector) => (selector === 'button' ? [submitter] : []),
   };
 }
@@ -360,9 +362,11 @@ function pendingButton(name) {
 
 function pendingPage(count) {
   const buttons = Array.from({ length: count }, (_, i) => pendingButton('b' + i));
+  const scope = { querySelectorAll: (selector) => (selector === 'button' ? buttons : []) };
   const forms = buttons.map((button) => {
     const form = fakeForm(button);
     button.form = form;
+    form.scope = scope;
     return form;
   });
   const doc = fakeDocument({ allButtons: buttons });
@@ -386,14 +390,49 @@ test('a grade marks its button busy and disables the other answers after the sub
   assert.equal(buttons[2].disabled, true);
 });
 
-test('Already known and a batch take are marked pending the same way', async () => {
-  for (const index of [1, 0]) {
-    const { buttons, forms, doc } = pendingPage(2);
-    doc.listeners.submit({ ...submit(forms[index]), submitter: buttons[index] });
-    await tick();
-    assert.equal(buttons[index].attrs['aria-busy'], 'true');
-    assert.equal(buttons[1 - index].disabled, true);
-  }
+test('the submitted request is left as it was: same fields, never cancelled', async () => {
+  const { buttons, forms, doc } = pendingPage(2);
+  const fields = [{ name: 'grade', value: '3', disabled: false }, { name: 'progress', value: 'p1', disabled: false }];
+  forms[0].querySelectorAll = (selector) => (selector === '[name]' ? fields : selector === 'button' ? [buttons[0]] : []);
+  forms[0].getAttribute = (name) => ({ action: '/study/already-known', method: 'post' })[name] ?? null;
+  const evt = { ...submit(forms[0]), submitter: buttons[0] };
+  doc.listeners.submit(evt);
+  await tick();
+  assert.equal(evt.prevented, false);
+  assert.deepEqual(fields.map((f) => [f.name, f.value, f.disabled]), [['grade', '3', false], ['progress', 'p1', false]]);
+  assert.equal(forms[0].getAttribute('action'), '/study/already-known');
+  assert.equal(forms[0].getAttribute('method'), 'post');
+  assert.equal(buttons[0].disabled, false);
+});
+
+test('a form outside the Study card flow is never marked pending', async () => {
+  const { buttons, forms, doc } = pendingPage(2);
+  forms[0].scope = null;
+  doc.listeners.submit({ ...submit(forms[0]), submitter: buttons[0] });
+  await tick();
+  assert.equal(buttons[0].attrs['aria-busy'], undefined);
+  assert.equal(buttons[1].disabled, false);
+});
+
+test('a submit cancelled by a later listener is released', async () => {
+  const { buttons, forms, doc } = pendingPage(2);
+  const evt = { ...submit(forms[0]), submitter: buttons[0], defaultPrevented: false };
+  doc.listeners.submit(evt);
+  evt.defaultPrevented = true;
+  await tick();
+  assert.equal(buttons[0].attrs['aria-busy'], undefined);
+  assert.equal(buttons[1].disabled, false);
+});
+
+test('the Report disclosure stays shut while an answer is pending', () => {
+  const { buttons, forms, doc } = pendingPage(2);
+  const open = { target: { closest: (s) => (s === 'summary' ? {} : null) }, prevented: false, preventDefault() { this.prevented = true; } };
+  doc.listeners.click(open);
+  assert.equal(open.prevented, false);
+  doc.listeners.submit({ ...submit(forms[0]), submitter: buttons[0] });
+  const shut = { ...open, prevented: false };
+  doc.listeners.click(shut);
+  assert.equal(shut.prevented, true);
 });
 
 test('a second submit while pending is cancelled', () => {
