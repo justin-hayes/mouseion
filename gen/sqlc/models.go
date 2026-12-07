@@ -1006,48 +1006,6 @@ type StudyDiscard struct {
 	RecordedAt           time.Time
 }
 
-type StudyFluencyContext struct {
-	ID                         string
-	OwnerID                    string
-	ProgressID                 string
-	Agreement                  string
-	Reason                     string
-	BookID                     string
-	AnalysisRunID              string
-	CorpusID                   string
-	SentenceOrdinal            int64
-	TokenOrdinal               int64
-	Sentence                   string
-	TargetWord                 string
-	Gloss                      string
-	SentenceTranslation        string
-	SentenceTranslationTargets []byte
-	FormSurface                string
-	FormFeatures               string
-	FormSplit                  bool
-	CreatedAt                  time.Time
-	CitedSenseIds              []string
-	CitedEntryIds              []string
-	DictionaryPin              string
-	// Kind of the Study item the context belongs to; equals the progress row's kind
-	ItemKind string
-}
-
-type StudyFluencyResponse struct {
-	ID          string
-	OwnerID     string
-	ContextID   string
-	Response    string
-	RespondedAt time.Time
-	CreatedAt   time.Time
-}
-
-type StudyFluencyScan struct {
-	OwnerID     string
-	ProgressID  string
-	ExhaustedAt time.Time
-}
-
 type StudyLanguageSetting struct {
 	OwnerID          string
 	Language         string
@@ -1184,7 +1142,6 @@ type StudyReviewContext struct {
 	FormFeatures               string
 	FormSplit                  bool
 	RankingStep                int
-	SeededFromFluencyContextID pgtype.UUID
 	CreatedAt                  time.Time
 }
 

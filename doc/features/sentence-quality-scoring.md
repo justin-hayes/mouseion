@@ -6,7 +6,7 @@ Status: Implemented · Date: 2026-09-12 · Updated: 2026-12-04
 
 The sentence-quality gate (the `sentencequality` package, used by
 [Study](study.md) when it prepares Study material for a word or Idiom and when it
-chooses Fluency contexts) scores a candidate sentence from its text, target surface, source location, and,
+chooses Review contexts) scores a candidate sentence from its text, target surface, source location, and,
 for German candidates, persisted dependency data. It can reject fragments
 without a finite verb and subject and rank accepted examples by a deterministic
 GDEX-style score. ADR 0020 deferred sentence-quality scoring; this feature

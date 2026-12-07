@@ -1,6 +1,6 @@
 # Study
 
-Status: **Accepted; implemented, and the only vocabulary workflow since the Study cutover (ADR 0136)** · Date: 2026-11-25 · Updated: 2026-12-04 · Decisions:
+Status: **Accepted; implemented, and the only vocabulary workflow since the Study cutover (ADR 0136)** · Date: 2026-11-25 · Updated: 2026-12-07 · Decisions:
 [ADR 0134](../adr/0134-study-in-mouseion-vocabulary-review.md),
 [ADR 0135](../adr/0135-study-reports.md), [ADR 0133](../adr/0133-per-language-card-policy.md),
 [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)
@@ -14,12 +14,12 @@ Specified in
 [Spec: Study pilot](https://github.com/justin-hayes/mouseion/issues/2691).
 The terms **Study**, **Study day**, **Today**, **New-word batch**, **In study**,
 **Study progress**, **Mature**, **Study material**, **Learned meaning**,
-**Review context**, **Fluency**, **Fluency context** and **Study report** are
-defined in [`CONTEXT.md`](../../CONTEXT.md), together with **Upcoming text**,
+**Review context** and **Study report** are defined in
+[`CONTEXT.md`](../../CONTEXT.md), together with **Upcoming text**,
 **New-word reason** and **Study evidence**. Reading-driven ordering and the
 evidence page are decided by
 [ADR 0156](../adr/0156-reading-driven-new-words.md); Mature reviews rotating
-contexts and the D2 gate are decided by
+contexts and the retirement of Fluency are decided by
 [ADR 0157](../adr/0157-mature-reviews-rotate-contexts.md).
 
 ## Motivation and goal
@@ -54,10 +54,11 @@ surface, in two phases each Study day:
 Today finishes once the reviews are answered and the day's batches are taken
 or declined.
 
-The work has two milestones. Milestone 1 is Today: reviews and New-word
-batches. Milestone 2 is Fluency, built during the pilot's first month, because
-a word that never lapses first becomes mature about four weeks after it is
-introduced. The pilot runs for about eight weeks on German.
+The work was built in two milestones. Milestone 1 is Today: reviews and
+New-word batches. Milestone 2, Fluency, followed during the pilot's first
+month, because a word that never lapses first becomes mature about four weeks
+after it is introduced; it has since been retired (ADR 0157). The pilot runs
+for about eight weeks on German.
 
 ## The Study overview
 
@@ -198,7 +199,7 @@ them. The hour is a pilot constant, not a learner setting.
   answer side, both lines included, is rendered with the question and hidden
   until the answer is shown. A card whose sentence has no Book to name omits
   the line, and nothing marks a form as new.
-- Once the answer is shown, a graded or Fluency word card also says "Met N× in
+- Once the answer is shown, a graded word card also says "Met N× in
   your reading · last <age>": how often the learner met the word's effective
   vocabulary identity across all Books, and when they last did. It is hidden
   before the answer, and absent on an Idiom's card and for a word the learner
@@ -463,7 +464,7 @@ picks one of two kinds and may add a note.
 
 - **Wrong word.** The occurrence belongs to another vocabulary identity, for
   example `kam … umhin` studied as `kommen` rather than `umhinkommen`.
-  - The word is **held**. It gets no reviews or Fluency, is not part of Today's
+  - The word is **held**. It gets no reviews, is not part of Today's
     finish line, and does not fall overdue. Its Study progress is kept. A new word that
     is held is not offered in New-word batches, and the batch takes the next
     candidate.
@@ -529,79 +530,29 @@ on one of its reviews in Today.
   study and not yet introduced, with **Restore**.
 - Discarding is in Today only.
 
-## Fluency (milestone 2)
+## Fluency (retired)
 
-Fluency gives further practice once a word is familiar, without grading it. It
-is unchanged until D2, which retires it once the Review-context gate is met
-([ADR 0157](../adr/0157-mature-reviews-rotate-contexts.md)).
+Fluency was the ungraded, open-ended practice that followed Today's reviews and
+new words, cycling mature words through Fluency contexts. It never changed
+Study progress. [ADR 0157](../adr/0157-mature-reviews-rotate-contexts.md)
+retired it in D2, and #3295 dropped the Fluency tables. Nothing replaces it: a
+Mature review now shows a Review context, which is a graded review, not an
+ungraded practice.
 
-- **When it opens.** Once Today's reviews are done and every offered batch has
-  been taken or declined. A remaining batch can still be taken from inside
-  Fluency. A learner with no mature words yet sees a note at the end of Today
-  that nothing is mature yet.
-- **Which words.** A word is **Mature** when its review interval is at least 21
-  days. A word that lapses below 21 days leaves Fluency until it is mature
-  again.
-- **Fluency contexts.** For each mature word, Fluency shows other sentences
-  from the analysed library that pass the
-  sentence-quality gate. It prefers sentences where the word appears in a
-  different form: another tense, person, case or number, or a separable verb
-  split from its prefix. Different sentences of the same form come after. Up
-  to 5 contexts per word are prepared when the word becomes mature, so
-  preparation is limited to words the learner is keeping. When a scan finds
-  no unassessed sentence left for a word, the word is not scanned again until
-  the language's library changes (a Book added to or removed from Reading, a
-  new completed analysis, a confirmed Lemma correction or exclusion, or the undoing of one) or the
-  word lapses; a scan that stops with sentences
-  still unasked leaves the word to be scanned again.
-- **After an Analysis update.** A context whose stored sentence is no longer
-  the sentence holding its token in the library's current analysis is no longer
-  shown. Its slot is freed, so preparation fills it with a new context, and its
-  earlier responses stay with the dropped context. A context whose sentence is
-  unchanged is kept, naming the new analysis without a provider call. A
-  sentence the learner retired stays retired.
-- **Only the Learned meaning.** A Fluency context is kept only if the word
-  carries its Learned meaning there. Each context has its own Gloss check and
-  translation, and contexts that do not agree are never shown. A disagreeing
-  context keeps its reason (a different meaning, an idiomatic use, not this
-  lemma, or no defensible answer), its Gloss and its translation as evidence
-  of the word's other meanings.
-- **Responses.** Each card has **Show answer**, which reveals the answer in
-  place, with no page load, when JavaScript runs; without JavaScript it loads
-  the answer page (`?answer=1`). Then **Recognised** or **Didn't recognise
-  it**. A context marked Didn't recognise it returns later in the same sitting
-  and more often afterwards; Recognised lowers its weight again over time.
-- **Rotation, not a schedule.** The weighted rotation prefers forms not seen
-  recently and words the learner finds hard in Today. Fluency continues for as
-  long as the learner likes.
-- **Never changes progress.** Nothing in Fluency changes Study progress or the
-  schedule, so a bad Fluency day cannot push a mature word back. Responses are
-  kept as evidence; the decision to rotate Today's Mature reviews is made in
-  ADR 0157, and D2 retires Fluency once the Review-context gate is met.
-
-### Reading is the fluency practice
+### Reading is the practice
 
 Study has two aims in Today: acquiring new words (New-word batches) and
 retaining them (reviews). Recognising a retained word in an unfamiliar context
-is the learner's reading practice, and Today now checks it: a Mature review
-shows the word in a **Review context**, and its grade says whether the transfer
-happened. Fluency is the pilot's older, ungraded version of that practice and
-stays unchanged until D2. What it records is read on the [Study
-evidence](#study-evidence) page beside Today's grades, not on its own.
+is the learner's reading practice, and Today checks it: a Mature review shows
+the word in a **Review context**, and its grade says whether the transfer
+happened.
 
-- **Retention or transfer.** A Didn't recognise it is read against the word's
-  next Today review, the graded test in its familiar sentence. Got it there
-  means a transfer problem: the word is retained but not recognised elsewhere.
-  Again there means a retention problem, which FSRS already handles. Fluency has
-  no follow-up card in the familiar sentence: it would come straight after the
-  Gloss was revealed, and so would measure nothing.
-- **Form or sentence.** Fluency shows different-form contexts first and
-  same-form contexts after, so both kinds are answered. A transfer gap on
-  same-form contexts means the sentence has been memorised; a gap only on
-  different-form contexts means the forms have not been learned. The same split
-  explains a Mature review's Again rate on the evidence page: a Review context
-  is a different form when the ranking reached step 1, 2 or 3, and the
-  introducing form when it reached step 4.
+- **Form or sentence.** A transfer gap on same-form Review contexts means the
+  sentence has been memorised; a gap only on different-form contexts means the
+  forms have not been learned. The same split explains a Mature review's Again
+  rate on the evidence page: a Review context is a different form when the
+  ranking reached step 1, 2 or 3, and the introducing form when it reached
+  step 4.
 - **Other meanings.** A Review context that disagrees with the Learned meaning
   is kept with its reason, Gloss and translation, and never shown. Those
   contexts, and Lookups of Mature words on the evidence page, are the evidence
@@ -640,10 +591,9 @@ Its second table shows the **Again rate on Mature reviews**, with one row for
 reviews that used a Review context and one for reviews that used the
 introducing sentence. Each row shows reviews, Again and Again rate. Readiness,
 the share of those Mature reviews that used a Review context, is shown with the
-count; it is the measure D2's retirement of Fluency waits on, but the page only
-shows it. Only reviews since rotation began count: a review with no context
+count; the page only shows it. Only reviews since rotation began count: a review with no context
 recorded, which is every review before D1, is left out. The Again rate is shown
-but does not gate D2.
+but decides nothing.
 
 A word is in study from its first graded review or Already-known answer. It is
 Mature while the scheduling state after its latest review before the moment has
@@ -651,8 +601,7 @@ an interval of at least 21 days, and an Already-known answer makes it Mature
 from that moment. The forms Study has shown before the moment are the target
 surfaces of every Study material a graded review or Already-known answer
 displayed before then, superseded material included, of every Review context a
-graded review displayed, and of every Fluency context the learner responded to
-before then. An Encounter is classified at its Read span's time and a Lookup at
+graded review displayed. An Encounter is classified at its Read span's time and a Lookup at
 its own time. Only Encounters and resolved Lookups of words in the language's
 analysed Books count; Idioms are not counted.
 
@@ -668,10 +617,9 @@ by hand (spec #2966).
 - **Which languages.** Each Acquiring or Maintaining language with work left
   takes a turn. Paused languages and languages Study does not serve never do.
   The order is the overview's, so a placed language comes before an unplaced
-  one. Work left is the opposite of Fluency's unlock (see Fluency, When it
-  opens): reviews are still due, or a New-word batch is on hand and has not
-  been declined, or words taken earlier are not yet introduced (Today still shows
-  them as cards). A Maintaining language offers no batch, so its turn ends after
+  one. Work left means reviews are still due, or a New-word batch is on hand
+  and has not been declined, or words taken earlier are not yet introduced
+  (Today still shows them as cards). A Maintaining language offers no batch, so its turn ends after
   its reviews; an Acquiring language's turn ends when its batches are taken or
   declined.
 - **Starting.** Start all opens the first language with work left, in run mode,
@@ -686,10 +634,9 @@ by hand (spec #2966).
 - **Run indicator.** In run mode Today says "Start all: German, then Italian",
   naming the language the run goes to next, or only the current language when
   none is left.
-- **The handoff.** Where Fluency would open, a run shows instead "German done.
+- **The handoff.** At the end of a language's turn, a run shows "German done.
   Next: Italian, 3 due", with **Continue to Italian** (still in the run),
-  **Stop** (to the overview) and a link **Stay for Fluency in German**
-  to that language's ordinary Today, which leaves the run. The next language's
+  **Skip** and **Stop** (to the overview). The next language's
   due count is its reviews due; its new words are on offer there. The heading
   takes focus on arrival and is described by the next language, so a screen
   reader announces both. Continue does not trust the language the handoff
@@ -739,8 +686,8 @@ Study will serve them, with parity to the modern languages:
 - The card back has the usual Meaning, Translation and Word rows, then a
   collapsed dictionary outline with the cited senses marked and the collapsed
   passage context.
-- Fluency uses the usual agreement check with the cited senses added. A
-  context that cites only a different entry disagrees at once.
+- The usual agreement check decides a Review context, with the cited senses
+  added. A context that cites only a different entry disagrees at once.
 - Each language turns on after its assessments are recorded and an evidence
   run on about 50 Corpus words reaches at least 90% acceptable Glosses with no
   invented sense. Greek comes first, then Latin.
@@ -784,7 +731,7 @@ and introduced Idioms as items with their own Study progress
   in the taken New-word batch, and is offered only at introduction. After that
   the word is ordinary: a lapse ends its maturity.
 - New words come from the **Corpus**, the analysed Books in Reading. Study
-  draws Study material and Fluency contexts from all of it, Read Books included.
+  draws Study material and Review contexts from all of it, Read Books included.
   The reading tiers and then frequency across the Books in Reading decide
   (ADR 0156), and a Book's bucket does not take it out of the frequency count.
   Removing a Book never costs Study progress.
@@ -828,7 +775,7 @@ These were open after the pilot.
    practice, and Today checks it: a Mature review now shows a Review context
    when one is ready. The rule above was not used, because it waited on
    Fluency data most learners never produced. The [Study
-   evidence](#study-evidence) page now carries the measure D2 waits on.
+   evidence](#study-evidence) page now carries the readiness measure.
 6. ~~How should Study work for Latin and Ancient Greek, perhaps with the
    Learned meaning anchored to a dictionary entry?~~ **Closed** (2026-11-26) by
    [ADR 0138](../adr/0138-study-for-source-evidence-languages.md): a
@@ -849,5 +796,4 @@ These were open after the pilot.
 ## What to observe in the pilot
 
 Daily time spent; whether the third batch is taken; whether tomorrow ever feels
-like a penalty; how much Fluency is used and how often Didn't recognise it is
-marked.
+like a penalty.

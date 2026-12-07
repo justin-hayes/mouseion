@@ -19,7 +19,7 @@ func studyReviewContextScenarios() []Scenario {
 		{Name: "a Review context whose sentence an Analysis update changed is removed and its occurrence is assessable again", Run: reviewContextSentenceChangeScenario},
 		{Name: "a Review context judged against an earlier Learned meaning is removed and its occurrence is assessable again", Run: reviewContextMeaningChangeScenario},
 		{Name: "a report on a Review-context card retires its sentence for the next card", Run: reviewContextReportScenario},
-		{Name: "a retired sentence is never chosen as a Review context even when a Fluency context for that sentence exists in the store", Run: reviewContextRetiredSentenceScenario},
+		{Name: "a retired sentence is never chosen as a Review context", Run: reviewContextRetiredSentenceScenario},
 		{Name: "a Mature review uses a word's Review contexts in rank order before age", Run: reviewContextRankOrderScenario},
 	}
 }
@@ -232,35 +232,25 @@ func reviewContextReportScenario(t *testing.T, h Harness) {
 }
 
 // reviewContextRetiredSentenceScenario checks that a sentence an
-// Unsuitable-context report retired is never chosen as a Review context, even
-// when a Fluency context for that sentence is still stored and seeded the
-// context (ADR 0157 §12).
+// Unsuitable-context report retired is never chosen as a Review context
+// (ADR 0157 §12).
 func reviewContextRetiredSentenceScenario(t *testing.T, h Harness) {
 	t.Helper()
-	owner, reports, progress, fluency := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress(), h.StudyFluency()
+	owner, reports, progress := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress()
 	seedReviewBook(t, h)
 	word := matureReviewContextWord(t, h, owner, studyNoun("weg"))
 	occurrences := reviewContextRefs(t, h, owner)
 
-	// An agreeing Fluency context on the first occurrence seeds a Review
-	// context of the same occurrence. Another Review context waits at the
-	// second occurrence.
-	copied := reviewContextRecord(t, h, owner, word, occurrences[0])
-	source := fluencyRecord(word.ID, copied.SentenceOrdinal, domain.LearnedMeaningAgrees)
-	source.BookID, source.AnalysisRunID, source.CorpusID = copied.BookID, copied.AnalysisRunID, copied.CorpusID
-	source.TokenOrdinal, source.Sentence = copied.TokenOrdinal, copied.Sentence
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, source))
-	seeds := mustFluencyContexts(t, fluency, owner)
-	require.Len(t, seeds, 1)
-	copied.SeededFromFluencyContextID = seeds[0].ID
-	require.NoError(t, progress.RecordStudyReviewContext(owner, copied))
+	// A Review context waits at the first occurrence and another at the second.
+	first := reviewContextRecord(t, h, owner, word, occurrences[0])
+	require.NoError(t, progress.RecordStudyReviewContext(owner, first))
 	next := reviewContextRecord(t, h, owner, word, occurrences[1])
 	require.NoError(t, progress.RecordStudyReviewContext(owner, next))
 
-	// A report made on the copied context retires its sentence.
+	// A report made on the first context retires its sentence.
 	var retiredID string
 	for _, item := range storedReviewContexts(t, h, owner, word) {
-		if item.SentenceOrdinal == copied.SentenceOrdinal {
+		if item.SentenceOrdinal == first.SentenceOrdinal {
 			retiredID = item.ID
 		}
 	}
@@ -271,8 +261,7 @@ func reviewContextRetiredSentenceScenario(t *testing.T, h Harness) {
 	})
 	require.NoError(t, err)
 
-	// The Fluency context does not bring the retired sentence back: the next
-	// Mature review uses the other occurrence.
+	// The next Mature review uses the other occurrence.
 	card, err := progress.NextStudyCard(owner, Language, word.Memory.Due)
 	require.NoError(t, err)
 	require.NotNil(t, card.Context, "a retired sentence is not chosen")

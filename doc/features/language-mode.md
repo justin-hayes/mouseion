@@ -88,7 +88,7 @@ Learner-facing labels use **Language** and the language's English name, never
 
 ### Study (`/{language}/study`)
 
-- Shows the active language's Today, New-word batches and Fluency. The address
+- Shows the active language's Today and New-word batches. The address
   without a language, `/study`, is the Study overview of every study language.
 - Current reading is one across every study language and is pinned on Reading;
   completion in one language does not create another Current reading.

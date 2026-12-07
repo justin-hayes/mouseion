@@ -61,9 +61,6 @@ type ReviewContext struct {
 	// preparation step that chose it (1–4).
 	Form        StudyContextForm
 	RankingStep int
-	// SeededFromFluencyContextID names the agreeing Fluency context this one was
-	// copied from; empty when it was assessed by a provider.
-	SeededFromFluencyContextID string
 	// Cited are the dictionary senses the context's Gloss cites, for a
 	// source-evidence language; they are empty for a modern language.
 	Cited StudyCitations
@@ -108,7 +105,6 @@ type ReviewContextRecord struct {
 	SentenceTranslationTargets      []string
 	Form                            StudyContextForm
 	RankingStep                     int
-	SeededFromFluencyContextID      string
 	// Cited are empty for a modern language.
 	Cited StudyCitations
 }

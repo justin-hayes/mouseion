@@ -453,11 +453,9 @@ func TestStudyMeaningChangeRetiresUnusedReviewContexts(t *testing.T) {
 		return false, "no replacement is ready"
 	})
 	assert.False(t, replacement.CreatedAt.Before(refreshed.MeaningRefreshedAt), "the replacement is judged against the new meaning")
-	if replacement.SeededFromFluencyContextID == "" {
-		requests := s.provider.agreementRequests()
-		require.NotEmpty(t, requests)
-		assert.Equal(t, refreshed.LearnedMeaning, requests[len(requests)-1].LearnedMeaning, "the new candidate is checked against the new meaning")
-	}
+	requests := s.provider.agreementRequests()
+	require.NotEmpty(t, requests)
+	assert.Equal(t, refreshed.LearnedMeaning, requests[len(requests)-1].LearnedMeaning, "the new candidate is checked against the new meaning")
 }
 
 func TestStudyCorrectedReintroductionRetiresUnusedReviewContexts(t *testing.T) {

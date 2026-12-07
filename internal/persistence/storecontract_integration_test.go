@@ -126,7 +126,6 @@ func (h *postgresHarness) StudyLanguagePriorities(owner string) (map[string]int,
 func (h *postgresHarness) SetStudyLanguagePriorities(owner string, positions map[string]int, now time.Time) error {
 	return h.store.SetStudyLanguagePriorities(h.ctx, owner, positions, now)
 }
-func (h *postgresHarness) StudyFluency() storecontract.StudyFluencyStore { return h }
 func (h *postgresHarness) Positions() storecontract.PositionStore        { return h }
 func (h *postgresHarness) Kosync() storecontract.KosyncProgressStore     { return h }
 func (h *postgresHarness) Unlinked() storecontract.UnlinkedDocumentStore { return h }
@@ -483,23 +482,6 @@ func (h *postgresHarness) RecordStudyReviewContext(owner string, record domain.R
 
 func (h *postgresHarness) RecordStudyMaterialUnpreparable(owner, id, reason string) error {
 	return h.store.RecordStudyMaterialUnpreparable(h.ctx, owner, id, reason)
-}
-
-func (h *postgresHarness) ListStudyFluencyContexts(owner, language string) ([]domain.FluencyContext, error) {
-	return h.store.ListStudyFluencyContexts(h.ctx, owner, language)
-}
-
-func (h *postgresHarness) RecordStudyFluencyContext(owner string, record domain.FluencyContextRecord) error {
-	return h.store.RecordStudyFluencyContext(h.ctx, owner, record)
-}
-
-func (h *postgresHarness) RecordStudyFluencyResponse(owner string, record domain.FluencyResponseRecord) error {
-	return h.store.RecordStudyFluencyResponse(h.ctx, owner, record)
-}
-
-func (h *postgresHarness) CountStudyFluencyResponses(owner, contextID string) (int, error) {
-	responses, err := h.store.ListStudyFluencyResponses(h.ctx, owner, contextID)
-	return len(responses), err
 }
 
 func (h *postgresHarness) SeedDevice(t *testing.T, owner, name string) string {
