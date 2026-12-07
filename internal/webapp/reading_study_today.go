@@ -67,7 +67,20 @@ func (h *Handler) readingStudyToday(r *http.Request, owner string, now time.Time
 		log.Printf("mouseion: read the New-word batches left for Reading: %v", err)
 		return nil
 	}
-	return readingStudyTodayOf(summary, ok)
+	view := readingStudyTodayOf(summary, ok)
+	if view.State == readingStudyNewWords {
+		// Words taken earlier and not yet introduced are what Today shows first,
+		// whatever batches are left, so the panel continues them instead.
+		progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, summary.Language)
+		if err != nil {
+			log.Printf("mouseion: read the Study progress for Reading: %v", err)
+			return nil
+		}
+		if len(domain.StudyUnintroduced(progress, now)) > 0 {
+			view.State = readingStudyContinue
+		}
+	}
+	return view
 }
 
 // readingStudyTodayOf maps the shared summary to the panel's state. No summary

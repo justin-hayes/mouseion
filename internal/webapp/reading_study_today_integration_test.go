@@ -95,3 +95,17 @@ func TestReadingStudyTodayIsHiddenWithoutAnAcquiringOrMaintainingLanguage(t *tes
 	page := getAs(t, s.h, "/reading", s.cookies)
 	assert.NotContains(t, page.Body.String(), `aria-label="Today"`, "the aside renders only with a panel")
 }
+
+func TestReadingStudyTodayContinuesATakenBatch(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	seedProjectionCurrent(t, s.ctx, s.store, s.owner.ID, s.prepared().ID)
+	s.clock.Set(berlinTime(t, 26, 9, 0))
+	s.take()
+
+	state, panel, ok := s.readingStudyToday()
+	require.True(t, ok)
+	assert.Equal(t, "continue", state)
+	assert.NotContains(t, panel, "study-today__figure", "a taken batch has no figure")
+	assert.Contains(t, panel, `href="/de/study?run=1"`)
+}
