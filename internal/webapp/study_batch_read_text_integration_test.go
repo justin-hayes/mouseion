@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/reqtiming"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,24 +34,34 @@ func TestStudyBatchOfferAndTakeEachReadReadTextOnce(t *testing.T) {
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
-	ctx, recorder := reqtiming.NewContext(t.Context())
-	offer := getAsIn(ctx, s.h, "/de/study", s.cookies)
-	require.Equal(t, http.StatusOK, offer.Code)
-	require.Contains(t, offer.Body.String(), "10 new words are ready to learn.")
-	assert.Equal(t, 1, readTextReads(recorder), "a batch offer reads Read text once")
+	t.Run("a batch offer reads Read text once", func(t *testing.T) {
+		ctx, recorder := reqtiming.NewContext(t.Context())
+		offer := getAsIn(ctx, s.h, "/de/study", s.cookies)
+		require.Equal(t, http.StatusOK, offer.Code)
+		require.Contains(t, offer.Body.String(), "10 new words are ready to learn.")
+		require.Equal(t, 1, readTextReads(recorder))
+	})
+	t.Run("a batch take reads Read text once", func(t *testing.T) {
+		ctx, recorder := reqtiming.NewContext(t.Context())
+		response := s.postIn(ctx, "/study/batches/take", url.Values{"language": {"de"}})
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		require.Equal(t, 1, readTextReads(recorder))
+		require.Len(t, s.progress(), 10)
+	})
+}
 
-	ctx, recorder = reqtiming.NewContext(t.Context())
-	form := url.Values{"language": {"de"}, "csrf_token": {s.cookies[0].Value}}
-	request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/study/batches/take", strings.NewReader(form.Encode()))
+// postIn is post under a context, so a test can trace the request's queries.
+func (s *studyHarness) postIn(ctx context.Context, path string, form url.Values) *httptest.ResponseRecorder {
+	s.t.Helper()
+	form.Set("csrf_token", s.cookies[0].Value)
+	request := httptest.NewRequestWithContext(ctx, http.MethodPost, path, strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	for _, cookie := range s.cookies {
 		request.AddCookie(cookie)
 	}
 	response := httptest.NewRecorder()
 	s.h.ServeHTTP(response, request)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, 1, readTextReads(recorder), "a batch take reads Read text once")
-	assert.Len(t, s.progress(), 10)
+	return response
 }
 
 // readTextReads is how many times the request derived Read text from the
