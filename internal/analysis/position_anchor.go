@@ -37,6 +37,10 @@ type PositionAnchorArgs struct {
 	// the plan runs after the anchor it must read. A push at the stored position
 	// leaves it false.
 	PlanStudy bool `json:"plan_study,omitempty"`
+	// CatchUp retries a report from the Book's current generated classical
+	// Library file that anchored only to its unit, which happens when the file's
+	// bytes were missing. Only the startup catch-up sets it.
+	CatchUp bool `json:"catch_up,omitempty" river:"unique"`
 }
 
 func (PositionAnchorArgs) Kind() string { return "resolve_position_anchors" }
@@ -64,7 +68,7 @@ func (w *PositionAnchorWorker) Work(ctx context.Context, job *river.Job[Position
 		// never runs before the position it must read (spec #3261).
 		enqueue = study.EnqueueCoalescedPlanningTx
 	}
-	return persistence.ResolveBookPositionAnchorsWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, time.Now(), w.locators(), enqueue)
+	return persistence.ResolveBookPositionAnchorsWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, time.Now(), w.locators(), enqueue)
 }
 
 // locators are how the job reads a report's file: the EPUB locator, the
@@ -116,9 +120,10 @@ func EnqueuePositionAnchorsTx(ctx context.Context, tx pgx.Tx, owner, book string
 }
 
 // EnqueueMissingPositionAnchors queues the anchoring of every Book with a report
-// that has no anchor. It catches up what no hook
-// queued: an enqueue lost to a crash, or reports that arrived before the Book was
-// analysed. Repeating it is safe.
+// that has no anchor, or with one from its current generated classical Library
+// file that names only its unit. It catches up what no hook queued: an enqueue
+// lost to a crash, reports that arrived before the Book was analysed, and a file
+// whose bytes were missing when the report was anchored. Repeating it is safe.
 func (s *Service) EnqueueMissingPositionAnchors(ctx context.Context) error {
 	if s == nil || s.pool == nil || s.client == nil {
 		return errors.New("analysis: position anchor service is not configured")
@@ -129,7 +134,7 @@ func (s *Service) EnqueueMissingPositionAnchors(ctx context.Context) error {
 	}
 	jobs := make([]catchUpJob, 0, len(targets))
 	for _, target := range targets {
-		jobs = append(jobs, catchUpJob{bookID: target.BookID, args: PositionAnchorArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision, PlanStudy: true}})
+		jobs = append(jobs, catchUpJob{bookID: target.BookID, args: PositionAnchorArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision, PlanStudy: true, CatchUp: true}})
 	}
 	return s.enqueueCatchUp(ctx, "position anchoring", jobs)
 }

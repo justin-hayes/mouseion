@@ -20,6 +20,7 @@ import (
 type classicalTrace struct {
 	groups []classicalGroup
 	slice  []int // the slice rune offset of each character of the traced text
+	end    int   // the exclusive end of the slice, for a position just past its last character
 }
 
 // classicalGroup is one extractor group's place in a classicalTrace. A group
@@ -41,16 +42,20 @@ func (t classicalTrace) textOffset(mark textMark) (int, bool) {
 		return 0, false
 	}
 	offset := group.start + max(0, min(mark.offset-group.leading, group.length))
-	if offset >= len(t.slice) {
+	if offset > len(t.slice) {
 		return 0, false
 	}
 	return offset, true
 }
 
 // sliceOffset is where the character at a traced text offset falls in the
-// slice.
+// slice. The offset one past the last character is the slice's exclusive end,
+// which a Read span's end xpointer may name.
 func (t classicalTrace) sliceOffset(offset int) (int, bool) {
-	if offset < 0 || offset >= len(t.slice) {
+	if offset == len(t.slice) {
+		return t.end, true
+	}
+	if offset < 0 || offset > len(t.slice) {
 		return 0, false
 	}
 	return t.slice[offset], true
@@ -97,7 +102,7 @@ func newClassicalTrace(walk spineWalk, sliceText string) (classicalTrace, bool) 
 	if !ok {
 		return classicalTrace{}, false
 	}
-	return classicalTrace{groups: groups, slice: slice}, true
+	return classicalTrace{groups: groups, slice: slice, end: utf8.RuneCountInString(sliceText)}, true
 }
 
 // sentenceTrace is the text of a spine document's sentence groups, joined as
@@ -202,12 +207,28 @@ func nfcRuneOffsets(text string) (string, []int) {
 			break
 		}
 		normalized.Write(segment)
-		for range utf8.RuneCount(segment) {
-			offsets = append(offsets, sourceRune)
-		}
+		offsets = append(offsets, segmentSourceOffsets(text[start:iter.Pos()], sourceRune)...)
 		sourceRune += utf8.RuneCountInString(text[start:iter.Pos()])
 	}
 	return normalized.String(), offsets
+}
+
+// segmentSourceOffsets reports, for each rune of a segment's NFC form, the rune
+// offset in the segment it starts at. A segment may keep several runes, such as
+// a Greek vowel with an accent that has no precomposed form; each then maps to
+// its own source rune rather than all to the segment's first.
+func segmentSourceOffsets(segment string, base int) []int {
+	runes := []rune(segment)
+	offsets := make([]int, 0, len(runes))
+	produced := 0
+	for index := range runes {
+		count := utf8.RuneCountInString(norm.NFC.String(string(runes[:index+1])))
+		for produced < count {
+			offsets = append(offsets, base+index)
+			produced++
+		}
+	}
+	return offsets
 }
 
 // locateClassical places the path in the traced sentence text, by the same

@@ -659,13 +659,14 @@ type Querier interface {
 	// query is scoped to the owner.
 	// The Book's Read spans the placement job places: the pending ones (the
 	// read_spans_to_place view): none yet, a placement from an earlier analysis, or
-	// one waiting for a link or an analysis that may have arrived; and every span of
-	// the Book's current generated Library file, which is placed inside its spine
-	// file's slice of the unit (#3395). The latter are placed again on every run,
-	// not only when pending: a placement recorded under the whole-unit rule that
-	// shipped before slicing cannot be told from a sliced one once stored, so each
-	// classical Book's spans are re-placed like the generation sweep (#3417
-	// catch-up). Placing an unchanged span stores the same result.
+	// one waiting for a link or an analysis that may have arrived; and, on the
+	// ship-time catch-up only, every span of the Book's current generated Library
+	// file, which is placed inside its spine file's slice of the unit (#3395). The
+	// latter must be re-placed once because a placement recorded under the
+	// whole-unit rule that shipped before slicing cannot be told from a sliced one
+	// once stored (#3417 catch-up). An ordinary job leaves those alone, so it never
+	// re-walks a Book's whole history. Placing an unchanged span stores the same
+	// result.
 	ListBookReadSpansToPlace(ctx context.Context, arg ListBookReadSpansToPlaceParams) ([]ListBookReadSpansToPlaceRow, error)
 	// One page of the Book's Reading days, newest first, with each day's seconds.
 	ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error)
@@ -679,7 +680,10 @@ type Querier interface {
 	ListBookReadingShareUnits(ctx context.Context, arg ListBookReadingShareUnitsParams) ([]ListBookReadingShareUnitsRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// The Book's progress_sync reports for the current content revision that have
-	// no anchor or an anchor from an earlier analysis, oldest first.
+	// no anchor or an anchor from an earlier analysis, oldest first. On the
+	// ship-time catch-up (catch_up), a report from the current generated classical
+	// Library file whose anchor is only its unit is tried again: the file's bytes
+	// may have been missing when it was anchored (#3416).
 	ListBookReportsToAnchor(ctx context.Context, arg ListBookReportsToAnchorParams) ([]ListBookReportsToAnchorRow, error)
 	// The Document digests the content revision the Book's current analysis was
 	// built from accepts, in order.
@@ -710,7 +714,10 @@ type Querier interface {
 	// how many spans there are and when the latest arrived: a revision that changes
 	// when another span arrives or the Book's analysis changes.
 	ListBooksWithReadSpansToPlace(ctx context.Context) ([]ListBooksWithReadSpansToPlaceRow, error)
-	// Every Book with reports awaiting an anchor, for the catch-up at startup.
+	// Every Book with reports awaiting an anchor, for the catch-up at startup. It
+	// also names a Book with a report from its current generated classical Library
+	// file anchored only to its unit, so the catch-up retries a file whose bytes
+	// were missing (#3416).
 	ListBooksWithReportsToAnchor(ctx context.Context) ([]ListBooksWithReportsToAnchorRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
@@ -1319,9 +1326,11 @@ type Querier interface {
 	PutOccurrenceLemmaCorrection(ctx context.Context, arg PutOccurrenceLemmaCorrectionParams) (PutOccurrenceLemmaCorrectionRow, error)
 	// Anchors a report of the owner's Book. A report that no longer exists, as a
 	// thinned one does not, stores nothing; one already anchored keeps its anchor
-	// unless that is from another analysis run, which the new one replaces. An anchor
-	// for a run that is no longer the Book's current one is not stored, so a slow job
-	// never overwrites a newer anchor.
+	// unless that is from another analysis run, which the new one replaces, or is
+	// only its unit while the new anchor names a character, which the ship-time
+	// catch-up improves when the file it could not read is back. An anchor for a run
+	// that is no longer the Book's current one is not stored, so a slow job never
+	// overwrites a newer anchor.
 	PutPositionAnchor(ctx context.Context, arg PutPositionAnchorParams) (int64, error)
 	PutProcessingHistory(ctx context.Context, arg PutProcessingHistoryParams) (PutProcessingHistoryRow, error)
 	// Stores one placement or unplaced row for the owner's Read span. A placed row

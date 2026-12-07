@@ -126,13 +126,14 @@ SELECT s.id::text AS id, s.document_digest::text AS document_digest, s.start_xpo
    AND lf.content_revision_id = cai.content_revision_id
    AND lf.document_digest = s.document_digest
  WHERE k.owner_id = $1::uuid AND k.book_id = $2::uuid
-   AND (p.read_span_id IS NOT NULL OR lf.id IS NOT NULL)
+   AND (p.read_span_id IS NOT NULL OR ($3::boolean AND lf.id IS NOT NULL))
  ORDER BY s.started_at, s.id
 `
 
 type ListBookReadSpansToPlaceParams struct {
-	Owner string
-	Book  string
+	Owner   string
+	Book    string
+	CatchUp bool
 }
 
 type ListBookReadSpansToPlaceRow struct {
@@ -147,15 +148,16 @@ type ListBookReadSpansToPlaceRow struct {
 // query is scoped to the owner.
 // The Book's Read spans the placement job places: the pending ones (the
 // read_spans_to_place view): none yet, a placement from an earlier analysis, or
-// one waiting for a link or an analysis that may have arrived; and every span of
-// the Book's current generated Library file, which is placed inside its spine
-// file's slice of the unit (#3395). The latter are placed again on every run,
-// not only when pending: a placement recorded under the whole-unit rule that
-// shipped before slicing cannot be told from a sliced one once stored, so each
-// classical Book's spans are re-placed like the generation sweep (#3417
-// catch-up). Placing an unchanged span stores the same result.
+// one waiting for a link or an analysis that may have arrived; and, on the
+// ship-time catch-up only, every span of the Book's current generated Library
+// file, which is placed inside its spine file's slice of the unit (#3395). The
+// latter must be re-placed once because a placement recorded under the
+// whole-unit rule that shipped before slicing cannot be told from a sliced one
+// once stored (#3417 catch-up). An ordinary job leaves those alone, so it never
+// re-walks a Book's whole history. Placing an unchanged span stores the same
+// result.
 func (q *Queries) ListBookReadSpansToPlace(ctx context.Context, arg ListBookReadSpansToPlaceParams) ([]ListBookReadSpansToPlaceRow, error) {
-	rows, err := q.db.Query(ctx, listBookReadSpansToPlace, arg.Owner, arg.Book)
+	rows, err := q.db.Query(ctx, listBookReadSpansToPlace, arg.Owner, arg.Book, arg.CatchUp)
 	if err != nil {
 		return nil, err
 	}

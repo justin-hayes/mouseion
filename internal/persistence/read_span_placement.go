@@ -2,9 +2,7 @@ package persistence
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
 	"time"
 	"unicode/utf8"
 
@@ -54,7 +52,10 @@ type ReadSpanPlacementLocators struct {
 // row per span. An end in a spine item the analysis has no unit for is outside
 // the analysed text too, and the end that is in a unit still keeps its piece. An
 // end placed only to its unit is recorded as too coarse, with no pieces, and a
-// start at or after its end as ends out of order. A span whose digest the
+// start at or after its end as ends out of order. catchUp also re-places every
+// span of the Book's current generated classical Library file, including ones
+// already placed, so the ship-time catch-up redoes what the whole-unit rule
+// stored; an ordinary job leaves them alone. A span whose digest the
 // analysis's content revision does not accept is recorded as another file (ADR
 // 0149), and a Book with no analysis records no analysis. A span from the Book's
 // current generated classical Library file is placed inside the slice of the
@@ -68,7 +69,7 @@ type ReadSpanPlacementLocators struct {
 // spans, so a placed span that changes it must plan again; planning is queued in
 // the same transaction after the placements when enqueue is not nil, and a crash
 // cannot leave them stored with no plan (spec #3349, ADR 0159 §6).
-func ResolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
+func ResolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, catchUp bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		// Publication and unlink lock the Book for update: holding it shared
@@ -80,7 +81,7 @@ func ResolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, o
 		if err != nil {
 			return err
 		}
-		spans, err := q.ListBookReadSpansToPlace(ctx, sqlcgen.ListBookReadSpansToPlaceParams{Owner: owner, Book: bookID})
+		spans, err := q.ListBookReadSpansToPlace(ctx, sqlcgen.ListBookReadSpansToPlaceParams{Owner: owner, Book: bookID, CatchUp: catchUp})
 		if err != nil || len(spans) == 0 {
 			return err
 		}
@@ -147,9 +148,7 @@ type readSpanPlacing struct {
 	// spans do not rebuild it each time.
 	runes map[string][]rune
 	// generatedFile is the current generated file's bytes, read at most once.
-	generatedFile     []byte
-	generatedFileRead bool
-	generatedFileErr  error
+	generatedFile generatedFileCache
 }
 
 func newReadSpanPlacing(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, locators ReadSpanPlacementLocators) (*readSpanPlacing, error) {
@@ -175,12 +174,13 @@ func newReadSpanPlacing(ctx context.Context, q *sqlcgen.Queries, owner, bookID s
 	}
 	placing := &readSpanPlacing{
 		owner: owner, current: current, source: source,
-		digests:   make(map[string]bool, len(digests)),
-		generated: generated,
-		spine:     spine,
-		units:     rows,
-		bySpine:   make(map[int64]int, len(rows)),
-		locators:  locators,
+		digests:       make(map[string]bool, len(digests)),
+		generated:     generated,
+		spine:         spine,
+		units:         rows,
+		bySpine:       make(map[int64]int, len(rows)),
+		locators:      locators,
+		generatedFile: generatedFileCache{sha256: spine.sha256, reader: locators.ReadLibraryFile},
 	}
 	for _, digest := range digests {
 		placing.digests[digest] = true
@@ -290,7 +290,7 @@ func (p *readSpanPlacing) placeClassicalSpan(span sqlcgen.ListBookReadSpansToPla
 	if p.locators.PlaceClassical == nil || p.locators.ReadLibraryFile == nil {
 		return unplaced, nil
 	}
-	data, err := p.generatedBytes()
+	data, err := p.generatedFile.bytes()
 	if err != nil {
 		return readSpanPlacement{}, err
 	}
@@ -354,30 +354,6 @@ func unitTextSlice(text []rune, textRange domain.LibraryFileTextRange) ([]rune, 
 		return nil, false
 	}
 	return text[textRange.StartOffset:textRange.EndOffset], true
-}
-
-// generatedBytes is the current generated Library file's bytes, read once. A
-// file the volume no longer holds places nothing, as a file whose text does not
-// reproduce its slice does; any other read failure is returned, so the job
-// retries.
-func (p *readSpanPlacing) generatedBytes() ([]byte, error) {
-	if p.generatedFileRead {
-		return p.generatedFile, p.generatedFileErr
-	}
-	p.generatedFileRead = true
-	if p.spine.sha256 == "" || p.locators.ReadLibraryFile == nil {
-		return nil, nil
-	}
-	data, err := p.locators.ReadLibraryFile(p.spine.sha256)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		p.generatedFileErr = fmt.Errorf("read generated Library file %s: %w", p.spine.sha256, err)
-		return nil, p.generatedFileErr
-	}
-	p.generatedFile = data
-	return data, nil
 }
 
 // missingEndPieces is the pieces of a span with at least one end in a spine item

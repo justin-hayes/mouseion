@@ -137,6 +137,7 @@ func classicalReadSpanPlacing(placeClassical ClassicalReadSpanPlacer, read Libra
 	}
 	placing.locators.PlaceClassical = placeClassical
 	placing.locators.ReadLibraryFile = read
+	placing.generatedFile = generatedFileCache{sha256: "sha", reader: read}
 	return placing
 }
 

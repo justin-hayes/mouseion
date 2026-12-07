@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,13 +31,20 @@ func TestTheCurrentGeneratedDigestMapsItsTextSpineFileToItsSlice(t *testing.T) {
 	mapping := generatedSpineMapping()
 	require.True(t, mapping.current(spineMappingDigest))
 
-	for _, want := range []domain.LibraryFileTextRange{
-		{SpineIndex: 2, StartOffset: 0, EndOffset: 40},
-		{SpineIndex: 3, StartOffset: 40, EndOffset: 100},
-	} {
-		got, ok := mapping.slice(spineMappingDigest, want.SpineIndex)
-		require.True(t, ok, "spine index %d holds unit text", want.SpineIndex)
-		assert.Equal(t, want, got)
+	cases := []struct {
+		name string
+		want domain.LibraryFileTextRange
+	}{
+		{"the first Constituent book's file", domain.LibraryFileTextRange{SpineIndex: 2, StartOffset: 0, EndOffset: 40}},
+		{"the second Constituent book's file", domain.LibraryFileTextRange{SpineIndex: 3, StartOffset: 40, EndOffset: 100}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := mapping.slice(spineMappingDigest, tc.want.SpineIndex)
+			require.True(t, ok, "spine index %d holds unit text", tc.want.SpineIndex)
+			require.Equal(t, tc.want, got)
+		})
 	}
 }
 
@@ -47,9 +53,20 @@ func TestTheCurrentGeneratedDigestHasNoSliceForFrontOrBackMatter(t *testing.T) {
 	mapping := generatedSpineMapping()
 	require.True(t, mapping.current(spineMappingDigest))
 
-	for _, spine := range []int{0, 1, colophonSpineIndex} {
-		_, ok := mapping.slice(spineMappingDigest, spine)
-		assert.False(t, ok, "spine index %d holds no unit text", spine)
+	cases := []struct {
+		name  string
+		spine int
+	}{
+		{"the title page", 0},
+		{"the imprint", 1},
+		{"the colophon", colophonSpineIndex},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, ok := mapping.slice(spineMappingDigest, tc.spine)
+			require.False(t, ok, "spine index %d holds no unit text", tc.spine)
+		})
 	}
 }
 
@@ -58,9 +75,20 @@ func TestTheCurrentGeneratedDigestHasNoSlicePastTheLastSpineFile(t *testing.T) {
 	mapping := generatedSpineMapping()
 	require.True(t, mapping.current(spineMappingDigest))
 
-	for _, spine := range []int{5, 9, 1 << 40} {
-		_, ok := mapping.slice(spineMappingDigest, spine)
-		assert.False(t, ok, "spine index %d is not one of the file's", spine)
+	cases := []struct {
+		name  string
+		spine int
+	}{
+		{"one past the last spine file", 5},
+		{"a spine file far beyond the end", 9},
+		{"a spine index no file has", 1 << 40},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, ok := mapping.slice(spineMappingDigest, tc.spine)
+			require.False(t, ok, "spine index %d is not one of the file's", tc.spine)
+		})
 	}
 }
 
@@ -71,10 +99,19 @@ func TestASupersededGeneratedDigestHasNoMapping(t *testing.T) {
 	t.Parallel()
 	mapping := generatedSpineMapping()
 
-	_, ok := mapping.slice(supersededFileDigest, 2)
-	assert.False(t, ok, "a superseded file's digest maps nothing, even for a text spine file")
-	assert.False(t, mapping.current(supersededFileDigest))
-	assert.False(t, mapping.current(""), "a Book with no current generated file maps nothing")
+	t.Run("a superseded file's digest maps nothing, even for a text spine file", func(t *testing.T) {
+		t.Parallel()
+		_, ok := mapping.slice(supersededFileDigest, 2)
+		require.False(t, ok)
+	})
+	t.Run("a superseded file's digest is not current", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, mapping.current(supersededFileDigest))
+	})
+	t.Run("a Book with no current generated file maps nothing", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, mapping.current(""))
+	})
 }
 
 func TestASpineMappingWithoutRangesHasNoSlices(t *testing.T) {
@@ -83,5 +120,5 @@ func TestASpineMappingWithoutRangesHasNoSlices(t *testing.T) {
 
 	require.True(t, mapping.current(spineMappingDigest))
 	_, ok := mapping.slice(spineMappingDigest, 2)
-	assert.False(t, ok, "a file with no text ranges holds no unit text")
+	require.False(t, ok, "a file with no text ranges holds no unit text")
 }

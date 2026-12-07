@@ -33,6 +33,11 @@ type ReadSpanPlacementArgs struct {
 	// span that arrives while a job runs is a new key, so the running job, which
 	// may have listed its spans already, never absorbs it.
 	Revision string `json:"revision" river:"unique"`
+	// CatchUp re-places every span of the Book's current generated classical
+	// Library file, not only the pending ones, so the ship-time catch-up redoes
+	// what the whole-unit rule stored before slicing (#3417). Only the startup
+	// catch-up sets it.
+	CatchUp bool `json:"catch_up,omitempty" river:"unique"`
 }
 
 func (ReadSpanPlacementArgs) Kind() string { return "place_read_spans" }
@@ -54,7 +59,7 @@ type ReadSpanPlacementWorker struct {
 }
 
 func (w *ReadSpanPlacementWorker) Work(ctx context.Context, job *river.Job[ReadSpanPlacementArgs]) error {
-	return persistence.ResolveBookReadSpansWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, w.locators(), study.EnqueueCoalescedPlanningTx)
+	return persistence.ResolveBookReadSpansWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, w.locators(), study.EnqueueCoalescedPlanningTx)
 }
 
 // locators are how the job reads a span's file: the EPUB locator, the classical
@@ -117,9 +122,12 @@ func EnqueueReadSpanPlacementsTx(ctx context.Context, tx pgx.Tx, owner, book str
 }
 
 // EnqueueMissingReadSpanPlacements queues the placement of every Book with a
-// linked Read span that has no placement against the Book's current analysis. It
-// catches up what no hook queued: an enqueue lost to a crash, or spans that
-// arrived before the Book was analysed. Repeating it is safe.
+// linked Read span that has no placement against the Book's current analysis,
+// and of every Book with a Read span of its current generated classical Library
+// file, whose spans are re-placed inside their spine file's slice (#3395). It
+// catches up what no hook queued: an enqueue lost to a crash, spans that arrived
+// before the Book was analysed, and the whole-unit placements that shipped
+// before slicing. Repeating it is safe.
 func (s *Service) EnqueueMissingReadSpanPlacements(ctx context.Context) error {
 	if s == nil || s.pool == nil || s.client == nil {
 		return errors.New("analysis: Read span placement service is not configured")
@@ -130,7 +138,7 @@ func (s *Service) EnqueueMissingReadSpanPlacements(ctx context.Context) error {
 	}
 	jobs := make([]catchUpJob, 0, len(targets))
 	for _, target := range targets {
-		jobs = append(jobs, catchUpJob{bookID: target.BookID, args: ReadSpanPlacementArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision}})
+		jobs = append(jobs, catchUpJob{bookID: target.BookID, args: ReadSpanPlacementArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision, CatchUp: true}})
 	}
 	return s.enqueueCatchUp(ctx, "Read span placement", jobs)
 }

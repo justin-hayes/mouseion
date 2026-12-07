@@ -310,9 +310,10 @@ func (h *Handler) addReadingPosition(ctx context.Context, owner string, book *re
 		return err
 	}
 	book.Position = detail.ReadingPosition
-	if book.Position != nil {
-		// Only Book detail quotes the sentence; the Current reading shows the
-		// chapter alone.
+	if book.Position != nil && book.Position.Chapter != nil {
+		// The Current reading shows the chapter alone when it has one. A
+		// classical Book's generated file has no chapter to show, so its
+		// anchored sentence is the position the hero carries.
 		book.Position.Sentence = nil
 	}
 	book.Now = h.now()

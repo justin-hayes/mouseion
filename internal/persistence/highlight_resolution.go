@@ -215,12 +215,12 @@ func (r *highlightResolver) resolveInSpineSlice(ctx context.Context, h sqlcgen.L
 		return r.unresolved(h, domain.HighlightNotFound), nil
 	}
 	unit := r.units[0]
-	text := r.unitRunes(unit)
-	if textRange.StartOffset < 0 || textRange.EndOffset > int64(len(text)) || textRange.EndOffset <= textRange.StartOffset {
+	slice, ok := unitTextSlice(r.unitRunes(unit), textRange)
+	if !ok {
 		// A stored range outside the unit text is a broken file, never a guess.
 		return r.unresolved(h, domain.HighlightNotFound), nil
 	}
-	return r.resolveMatch(ctx, h, unit, string(text[textRange.StartOffset:textRange.EndOffset]), textRange.StartOffset)
+	return r.resolveMatch(ctx, h, unit, string(slice), textRange.StartOffset)
 }
 
 // unitRunes is the unit's text as runes, converted once so re-resolving a

@@ -66,12 +66,15 @@ func TestReadReturnsTheKeptBytesAndFailsOnAnAbsentFile(t *testing.T) {
 	dir := NewDir(t.TempDir())
 	require.NoError(t, dir.KeepBytes([]byte("epub bytes"), digest))
 
-	got, err := dir.Read(digest)
-	require.NoError(t, err)
-	assert.Equal(t, "epub bytes", string(got))
-
-	_, err = dir.Read(strings.Repeat("c", 64))
-	assert.ErrorIs(t, err, os.ErrNotExist)
+	t.Run("the kept bytes", func(t *testing.T) {
+		got, err := dir.Read(digest)
+		require.NoError(t, err)
+		require.Equal(t, "epub bytes", string(got))
+	})
+	t.Run("an absent file", func(t *testing.T) {
+		_, err := dir.Read(strings.Repeat("c", 64))
+		require.ErrorIs(t, err, os.ErrNotExist)
+	})
 }
 
 func TestCheckUsable(t *testing.T) {
