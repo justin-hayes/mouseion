@@ -111,3 +111,14 @@ func TestReadingRecentLookupsFailureLeavesTheRestOfReading(t *testing.T) {
 	assert.Contains(t, body, "All lookups", "the way to the Book's Lookups stays")
 	assert.Contains(t, body, "Your books", "the rest of Reading still renders")
 }
+
+func TestLoadRecentLookupsReadsNothingWithoutAStoreOrABook(t *testing.T) {
+	t.Parallel()
+	stub := &recentLookupsStub{page: domain.BookLookupsPage{Lookups: []domain.BookLookup{{Word: "Haus"}}}}
+	withStore := &Handler{services: Services{Store: StoreDependencies{Lookups: stub}}}
+	withoutStore := &Handler{}
+
+	assert.Empty(t, withStore.loadRecentLookups(t.Context(), "owner", "", "de").Page.Lookups, "no Book")
+	assert.Empty(t, withoutStore.loadRecentLookups(t.Context(), "owner", "book", "de").Page.Lookups, "no store")
+	assert.Zero(t, stub.calls)
+}
