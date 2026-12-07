@@ -90,6 +90,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedDueReviewsIfRequested(store)
 	seedPoetryStudyCardIfRequested(store)
 	seedRunLanguagesIfRequested(store)
+	seedItalianVerbIfRequested(store)
 	seedWaitingStudyMaterialIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
@@ -342,8 +343,14 @@ func seedPoetryStudyCardIfRequested(store *fixtures.Store) {
 // seedStudyCandidate gives the language one new word, ranked by its position in
 // the fixture's word list.
 func seedStudyCandidate(store *fixtures.Store, language, lemma string, rank int) {
+	seedStudyCandidateAs(store, language, lemma, "NOUN", rank)
+}
+
+// seedStudyCandidateAs is seedStudyCandidate for a word of the given part of
+// speech.
+func seedStudyCandidateAs(store *fixtures.Store, language, lemma, upos string, rank int) {
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{
-		Language: language, CanonicalLemma: lemma, UPOS: "NOUN",
+		Language: language, CanonicalLemma: lemma, UPOS: upos,
 		Occurrences: int64(10 - rank),
 	})
 }
@@ -357,6 +364,15 @@ func seedRunLanguagesIfRequested(store *fixtures.Store) {
 	}
 	for i, lemma := range []string{"casa", "cane"} {
 		seedStudyCandidate(store, "it", lemma, i)
+	}
+}
+
+// seedItalianVerbIfRequested gives Italian one new verb, andare, when the Study
+// forms spec asks for it (MOUSEION_FIXTURE_STUDY_IT_VERB), so every other spec
+// keeps Italian with no work left.
+func seedItalianVerbIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_IT_VERB") == "1" {
+		seedStudyCandidateAs(store, "it", "andare", "VERB", 0)
 	}
 }
 

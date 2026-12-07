@@ -24,6 +24,10 @@ var dictionaryEntries = map[[3]string]enrichment.LexicalEntry{
 		Senses: []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "house", Gender: "Neut", Article: "das", Plural: "Häuser"}},
 		Gender: "Neut", Article: "das", Plural: "Häuser",
 	},
+	{"it", "andare", "VERB"}: {
+		Senses:         []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "to go"}},
+		PrincipalParts: "vado · andai · andato · essere",
+	},
 }
 
 func (Dictionary) Name() string    { return "kaikki" }

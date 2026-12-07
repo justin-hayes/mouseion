@@ -237,12 +237,13 @@ them. The hour is a pilot constant, not a learner setting.
     always follows *les*, and "invariable" repeats the headword ("le prix, les
     prix").
   - A German verb shows its principal parts in the dictionary's order
-    ("geht, ging, gegangen").
+    ("geht, ging, gegangen"). An Italian verb shows its first three parts
+    comma-separated and its auxiliary, when it has one, in parentheses
+    ("vado, andai, andato (essere)"; "vado, andai, andato" without one).
   - A missing article or plural is left out ("der Krieg"). With no index, no
     entry, or nothing left, there is no forms line. Every other language
     (Ancient Greek and Latin included) and part of speech, French verbs and
-    adjectives, Italian and
-    Greek verbs, and an Idiom show none.
+    adjectives, Greek verbs, and an Idiom show none.
   - The forms are Wiktionary content, so a card showing them also shows the
     Wiktionary notice under Sources.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
@@ -364,6 +365,43 @@ finish line and are never part of it.
 Boosts are retired: new words are ordered only by the reading-driven tiers and
 Lookups (ADR 0156), and no surface offers or lists them. A word that was on a
 Boost keeps its Study progress and is ordered like any other.
+
+### Keep going
+
+*Proposed in [ADR 0164](../adr/0164-keep-going-after-done.md); not yet
+built.*
+
+- **When it appears.** Once a language's Today is Done, its Study page offers
+  **Keep going**: an optional stream that serves one item at a time. Today,
+  its finish line and New-word batches are unchanged, and Keep going is never
+  part of the finish line. It is per language and not part of a Study run.
+- **What it serves.** Each pull serves the highest-scoring item among the
+  language's words in study that are not yet due and, under Acquiring, new
+  words whose Study material is ready. Same-day repeats of words it
+  introduced or that were answered Again in it come first.
+  - A review scores the memory gain FSRS predicts for reviewing it now, times
+    the word's reading weight, per expected second.
+  - A new word scores its reading weight, less a fixed charge for the reviews
+    it will need over the following weeks.
+  - The reading weight comes from the evidence the reading tiers use: upcoming
+    counts, Lookups and library frequency. Today's batches keep the tiers.
+- **Early reviews.** A review of a word not yet due is an **Early review**. It
+  is graded and scheduled like any review, so it moves the word's next due date
+  and shrinks later due sets.
+  - A word whose predicted recall is above 0.97 is never offered.
+  - A Mature word is offered only when a Review context is ready for it.
+    Opening Keep going plans Review contexts for the leading candidates.
+  - The card says why it was offered, such as "Coming up 3× in *Der Process*"
+    or "Due in 9 days", worked out when it is shown.
+- **New words.** They arrive one at a time on the introduction card Today
+  uses, **Already known** included, and count against the same daily cap as
+  batches: 30 words a Study day in all. The backlog brake applies to the
+  total: at 100 or more reviews forecast for the next Study day no more than
+  10 new words that day, at 150 or more none.
+- **Study status.** Acquiring offers Early reviews and new words, Maintaining
+  Early reviews only, and Paused no Keep going.
+- **How it ends.** When nothing left is worth the time, Keep going says
+  "Nothing worth studying now" and ends. **End session** ends it at any time.
 
 ## Study material
 
@@ -836,3 +874,7 @@ These were open after the pilot.
 
 Daily time spent; whether the third batch is taken; whether tomorrow ever feels
 like a penalty.
+
+For Keep going (ADR 0164 decision 9): how often it is used and for how long;
+the Again rate of Early reviews against reviews answered when due; and the size
+of the next Study day's due set after a Keep going session.

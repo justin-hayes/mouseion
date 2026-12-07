@@ -141,6 +141,46 @@ PRINCIPAL_PARTS_PATTERN = re.compile(
     r"past tense\s+(?P<preterite>[^,]+),\s*"
     r"past participle\s+(?P<participle>[^,)]+)"
 )
+# Italian principal parts read the entry's tagged forms: each slot needs all of
+# its required tags and none of the tags that mark another tense, mood or person.
+ITALIAN_FORM_SLOTS = (
+    frozenset({"first-person", "present", "singular"}),
+    frozenset({"first-person", "historic", "past", "singular"}),
+    frozenset({"participle", "past"}),
+)
+ITALIAN_OTHER_FORM_TAGS = frozenset(
+    {
+        "plural",
+        "second-person",
+        "third-person",
+        "subjunctive",
+        "imperative",
+        "conditional",
+        "imperfect",
+        "future",
+        "gerund",
+        "masculine",
+        "feminine",
+        "present participle",
+    }
+)
+# A form carrying one of these tags is a variant, not the learner's first choice.
+ITALIAN_VARIANT_TAGS = frozenset(
+    {
+        "uncommon",
+        "archaic",
+        "obsolete",
+        "rare",
+        "dated",
+        "poetic",
+        "literary",
+        "dialectal",
+        "regional",
+    }
+)
+# Wiktionary accents these one-syllable forms, but ordinary spelling does not.
+ITALIAN_UNACCENTED_FORMS = {"hò": "ho", "dò": "do"}
+ITALIAN_ACCENTED_VOWELS = str.maketrans("àèéìíòóùú", "aeeiioouu")
 SCHEMA = """
 PRAGMA journal_mode = DELETE;
 CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -462,11 +502,67 @@ def ipa_for(item: dict, language: str) -> str:
     return best
 
 
+def italian_plain_spelling(form: str) -> str:
+    """Drop Wiktionary's stress marks, keeping an accent on a word's last vowel."""
+    words = []
+    for word in form.split():
+        word = ITALIAN_UNACCENTED_FORMS.get(unicodedata.normalize("NFC", word), word)
+        words.append(word[:-1].translate(ITALIAN_ACCENTED_VOWELS) + word[-1:])
+    return " ".join(words)
+
+
+def italian_tagged_forms(forms: object) -> list[tuple[str, set[str]]]:
+    """The entry's usable forms in plain spelling, each with its lowercased tags."""
+    tagged = []
+    for form in forms if isinstance(forms, list) else []:
+        if not isinstance(form, dict) or not isinstance(form.get("form"), str):
+            continue
+        text = italian_plain_spelling(form["form"].strip())
+        if text and text != "-":
+            tagged.append((text, {tag.casefold() for tag in values(form.get("tags"))}))
+    return tagged
+
+
+def italian_slot_form(tagged: list[tuple[str, set[str]]], required: frozenset[str]) -> str:
+    """The first non-variant form carrying every required tag, or ""."""
+    for text, tags in tagged:
+        if required <= tags and not tags & (ITALIAN_OTHER_FORM_TAGS | ITALIAN_VARIANT_TAGS):
+            return text
+    return ""
+
+
+def italian_auxiliaries(tagged: list[tuple[str, set[str]]]) -> str:
+    """Every auxiliary not tagged "also" (anywhere), uncommon or archaic, joined by "/"."""
+    auxiliaries = [(text, tags) for text, tags in tagged if "auxiliary" in tags]
+    excluded = {text for text, tags in auxiliaries if "also" in tags}
+    found: list[str] = []
+    for text, tags in auxiliaries:
+        if text not in excluded and text not in found and not tags & {"uncommon", "archaic"}:
+            found.append(text)
+    return "/".join(found)
+
+
+def italian_principal_parts(forms: object) -> str:
+    """First-person present, past historic, past participle, then the auxiliary.
+
+    All three verb forms are required; the auxiliary is optional. Only the
+    entry's tagged forms are read, so nothing is invented.
+    """
+    tagged = italian_tagged_forms(forms)
+    parts = [italian_slot_form(tagged, required) for required in ITALIAN_FORM_SLOTS]
+    if not all(parts):
+        return ""
+    auxiliary = italian_auxiliaries(tagged)
+    return " · ".join([*parts, auxiliary] if auxiliary else parts)
+
+
 def principal_parts_for(language: str, upos: str, item: dict) -> str:
     # French verbs have no principal parts or conjugation summary in the
     # index: the German extractor is not reused, and nothing is invented.
     if language in {"el", FRENCH_LANGUAGE} or upos != "VERB":
         return ""
+    if language == "it":
+        return italian_principal_parts(item.get("forms"))
     for template in item.get("head_templates", []):
         if not isinstance(template, dict):
             continue

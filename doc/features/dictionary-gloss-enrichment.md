@@ -70,8 +70,18 @@ evidence.
   [ADR 0068](../adr/0068-recognition-card-meaning-and-form-presentation.md).
 - **Principal parts**: a German verb's third-person singular present, preterite, and
   past participle (`geht · ging · gegangen`) from the Wiktextract headword
-  summary and carried as the entry's principal parts. Greek and French verbs do
-  not use the Germanic extractor, and no conjugation summary is invented. Form
+  summary and carried as the entry's principal parts. An Italian verb's
+  first-person singular present, first-person singular past historic and past
+  participle, then its auxiliary (`vado · andai · andato · essere`), come from
+  the entry's tagged `forms` only. A form tagged uncommon, archaic, obsolete,
+  rare, dated, poetic, literary, dialectal or regional is a variant and never
+  chosen. All three verb forms are required, or nothing is stored; per slot
+  the first remaining form wins (`vedo · vidi · visto`, not `veduto`). The
+  auxiliary is optional: every auxiliary not tagged `also` is kept, joined
+  with `/` (`passo · passai · passato · essere/avere`). Wiktionary's stress and vowel-quality accents are removed
+  (`vàdo` → `vado`), keeping an accent on the final vowel (`andò`); a
+  placeholder form (`-`) counts as missing. Greek and
+  French verbs have none, and no conjugation summary is invented. Form
   coverage is partial, so the field may be absent. See
   [ADR 0068](../adr/0068-recognition-card-meaning-and-form-presentation.md).
 
@@ -163,6 +173,8 @@ evidence.
 - [x] Attribution notice retained per CC BY-SA / GFDL
 - [x] A form tagged plural is never accepted as a noun's article
 - [x] IPA is normalized in the derivation; an absent IPA is a valid entry
+- [x] Italian verbs with tagged forms carry principal parts and the auxiliary;
+      one missing a verb form, or with no tagged forms, carries none
 - [x] German verbs carry principal parts; Greek verbs do not use the Germanic
       extractor, and an absent value is a valid entry
 

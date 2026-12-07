@@ -41,14 +41,14 @@ func (h *Handler) loadCardForms(ctx context.Context, language string, progress d
 }
 
 // studyFormsApply reports whether a word of the language and part of speech can
-// have a forms line: nouns in German, Italian, Modern Greek and French, and German
-// verbs. Every other language and part of speech has none.
+// have a forms line: nouns in German, Italian, Modern Greek and French, and
+// German and Italian verbs. Every other language and part of speech has none.
 func studyFormsApply(language, upos string) bool {
 	upos = strings.ToUpper(strings.TrimSpace(upos))
 	switch canonicalization.NormalizeLanguage(language) {
-	case "de":
+	case "de", "it":
 		return upos == "NOUN" || upos == "VERB"
-	case "it", "el", "fr":
+	case "el", "fr":
 		return upos == "NOUN"
 	default:
 		return false
@@ -65,6 +65,9 @@ func studyFormsLine(language, upos, headword string, entry enrichment.LexicalEnt
 	}
 	language = canonicalization.NormalizeLanguage(language)
 	if strings.EqualFold(strings.TrimSpace(upos), "VERB") {
+		if language == "it" {
+			return italianPrincipalParts(entry.PrincipalParts)
+		}
 		return germanPrincipalParts(entry.PrincipalParts)
 	}
 	if language == "fr" {
@@ -136,6 +139,27 @@ func germanPrincipalParts(stored string) string {
 		parts = append(parts, part)
 	}
 	return strings.Join(parts, ", ")
+}
+
+// italianPrincipalParts lists an Italian verb's stored parts: the first three
+// (first-person present, past historic, past participle) comma-separated, and
+// the auxiliary, when stored, in parentheses ("vado, andai, andato (essere)").
+// It is empty unless the value holds three or four non-empty parts.
+func italianPrincipalParts(stored string) string {
+	parts := strings.Split(stored, principalPartsSeparator)
+	if len(parts) != 3 && len(parts) != 4 {
+		return ""
+	}
+	for i, part := range parts {
+		if parts[i] = strings.TrimSpace(part); parts[i] == "" {
+			return ""
+		}
+	}
+	line := strings.Join(parts[:3], ", ")
+	if len(parts) == 4 {
+		line += " (" + parts[3] + ")"
+	}
+	return line
 }
 
 // pluralArticle is the nominative plural definite article of a noun: German's
