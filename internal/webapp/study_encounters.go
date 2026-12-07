@@ -10,11 +10,12 @@ import (
 
 // loadCardEncounters sets the answer-side Encounters line on a word card: how
 // many times the learner met the word across all Books, and when they last did.
-// It never shows before the answer, on an Idiom or for a word met 0 times, and a
-// failed or absent read leaves the card without the line rather than failing the
-// page. The line is display only; it never changes Study.
+// The line is hidden until the answer is revealed, and is absent on an Idiom or
+// for a word met 0 times. A failed or absent read leaves the card without the
+// line rather than failing the page. The line is display only; it never changes
+// Study.
 func (h *Handler) loadCardEncounters(ctx context.Context, owner, language string, progress domain.StudyProgress, face *cardFace) {
-	if face == nil || !face.ShowAnswer || progress.IsIdiom() || h.services.Store.Encounters == nil {
+	if face == nil || progress.IsIdiom() || h.services.Store.Encounters == nil {
 		return
 	}
 	identity := domain.LookupIdentity{

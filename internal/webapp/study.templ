@@ -183,37 +183,32 @@ templ StudyCard(csrf string, view studyPageView) {
 				</p>
 			}
 		}
-		if view.Card.ShowAnswer {
-			<div class="study-session__actions">
-				<div class="study-grades" role="group" aria-label="How did it go?">
-					@studyGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
-					@studyGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
-					if view.Card.AlreadyKnown {
-						@studyAlreadyKnownForm(csrf, view)
-					}
-				</div>
-				if view.Card.DiscardLabel != "" || !view.Card.NoReport {
-					<div class="study-session__more">
-						if view.Card.DiscardLabel != "" {
-							@studyDiscardForm(csrf, view)
-						}
-						if view.Card.DiscardLabel != "" && !view.Card.NoReport {
-							<span class="study-session__separator" aria-hidden="true">·</span>
-						}
-						if !view.Card.NoReport {
-							@studyReportForm(csrf, view)
-						}
-					</div>
+		<div class="study-session__actions" data-study-answer hidden?={ !view.Card.ShowAnswer }>
+			<div class="study-grades" role="group" aria-label="How did it go?">
+				@studyGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
+				@studyGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
+				if view.Card.AlreadyKnown {
+					@studyAlreadyKnownForm(csrf, view)
 				}
 			</div>
-		} else {
-			<div class="study-session__actions study-session__actions--reveal">
-				<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>
-					<input type="hidden" name="answer" value="1"/>
-					@studyRunFields(view)
-					@studyRevealButton()
-				</form>
-			</div>
+			if view.Card.DiscardLabel != "" || !view.Card.NoReport {
+				<div class="study-session__more">
+					if view.Card.DiscardLabel != "" {
+						@studyDiscardForm(csrf, view)
+					}
+					if view.Card.DiscardLabel != "" && !view.Card.NoReport {
+						<span class="study-session__separator" aria-hidden="true">·</span>
+					}
+					if !view.Card.NoReport {
+						@studyReportForm(csrf, view)
+					}
+				</div>
+			}
+		</div>
+		if !view.Card.ShowAnswer {
+			@studyRevealForm(view.Language) {
+				@studyRunFields(view)
+			}
 		}
 	</section>
 }
@@ -223,6 +218,19 @@ func studyCardKindClass(introduction bool) string {
 		return "study-card__kind study-card__kind--new"
 	}
 	return "study-card__kind study-card__kind--review"
+}
+
+// studyRevealForm is a card's Show answer form: the marker the script hooks,
+// the answer page's address, and the workflow's own hidden fields as children.
+// Without the script it loads the answer page.
+templ studyRevealForm(language string) {
+	<div class="study-session__actions study-session__actions--reveal">
+		<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, language)) } data-study-reveal-form>
+			<input type="hidden" name="answer" value="1"/>
+			{ children... }
+			@studyRevealButton()
+		</form>
+	</div>
 }
 
 // studyRevealButton is a card's Show answer, with Space as its shortcut.
@@ -273,21 +281,16 @@ templ FluencyCard(csrf string, view studyPageView) {
 		@cardFaceView(view.Language, "fluency", view.Fluency.cardFace) {
 			<h2 id="fluency-card-heading" class="study-card__kind study-card__kind--fluency">Fluency</h2>
 		}
-		if view.Fluency.ShowAnswer {
-			<div class="study-session__actions">
-				<div class="study-grades" role="group" aria-label="Did you recognise it?">
-					@fluencyResponseForm(csrf, view, "not-recognised", "1", "Didn't recognise it", "again")
-					@fluencyResponseForm(csrf, view, "recognised", "2", "Recognised", "got-it")
-				</div>
+		<div class="study-session__actions" data-study-answer hidden?={ !view.Fluency.ShowAnswer }>
+			<div class="study-grades" role="group" aria-label="Did you recognise it?">
+				@fluencyResponseForm(csrf, view, "not-recognised", "1", "Didn't recognise it", "again")
+				@fluencyResponseForm(csrf, view, "recognised", "2", "Recognised", "got-it")
 			</div>
-		} else {
-			<div class="study-session__actions study-session__actions--reveal">
-				<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>
-					<input type="hidden" name="answer" value="1"/>
-					<input type="hidden" name="context" value={ view.Fluency.ContextID }/>
-					@studyRevealButton()
-				</form>
-			</div>
+		</div>
+		if !view.Fluency.ShowAnswer {
+			@studyRevealForm(view.Language) {
+				<input type="hidden" name="context" value={ view.Fluency.ContextID }/>
+			}
 		}
 	</section>
 }
@@ -316,59 +319,58 @@ templ cardSentenceView(face cardFace) {
 }
 
 // cardFaceView is the card itself: the sentence with the target word marked
-// and, once revealed, the answer. Graded, reported and Fluency cards share it;
-// its children are the card's kind and notes above the sentence, and prefix
-// keeps the ids of the cards apart.
+// and the answer. The answer starts hidden unless face.ShowAnswer is set.
+// Graded, reported and Fluency cards share it; its children are the card's
+// kind and notes above the sentence, and prefix keeps the ids of the cards
+// apart.
 templ cardFaceView(language, prefix string, face cardFace) {
 	<div class="study-card__face">
 		<div class="study-card__front">
 			{ children... }
 			<p class="study-card__sentence" lang={ language }>@cardSentenceView(face)</p>
 		</div>
-		if face.ShowAnswer {
-			<div class="study-card__back">
-				if face.Idiom {
-					<dl class="study-card__answer study-card__answer--idiom">
-						<div class="study-card__answer-word">
-							<dt>Idiom</dt>
-							<dd id={ prefix + "-headword" } class="study-card__headword" lang={ language }>
-								{ face.Headword }
-								<span class="metadata study-card__kind-label" id={ prefix + "-kind" }>idiom</span>
-							</dd>
-						</div>
-						<div class="study-card__answer-meaning">
-							<dt>Meaning</dt>
-							<dd id={ prefix + "-gloss" } class="study-card__gloss">{ face.Gloss }</dd>
-						</div>
-						<div class="study-card__answer-translation">
-							<dt class="sr-only">Translation</dt>
-							<dd id={ prefix + "-translation" } class="study-card__translation">@templ.Raw(face.TranslationHTML)</dd>
-						</div>
-					</dl>
-					@cardEncounterSourceLine(face)
-				} else {
-					<dl class="study-card__answer">
-						<div class="study-card__answer-word">
-							<dt class="sr-only">Word</dt>
-							<dd id={ prefix + "-headword" } class="study-card__headword" lang={ language }>{ face.Headword }</dd>
-							if face.PartOfSpeech != "" {
-								<dd class="study-card__pos">{ face.PartOfSpeech }</dd>
-							}
-						</div>
-						<div class="study-card__answer-meaning">
-							<dt>Meaning</dt>
-							<dd id={ prefix + "-gloss" } class="study-card__gloss">{ face.Gloss }</dd>
-						</div>
-						<div class="study-card__answer-translation">
-							<dt class="sr-only">Translation</dt>
-							<dd id={ prefix + "-translation" } class="study-card__translation">{ face.Translation }</dd>
-						</div>
-					</dl>
-					@cardEncounterSourceLine(face)
-					@sourceCardSections(language, face.Source)
-				}
-			</div>
-		}
+		<div class="study-card__back" data-study-answer hidden?={ !face.ShowAnswer }>
+			if face.Idiom {
+				<dl class="study-card__answer study-card__answer--idiom">
+					<div class="study-card__answer-word">
+						<dt>Idiom</dt>
+						<dd id={ prefix + "-headword" } class="study-card__headword" lang={ language }>
+							{ face.Headword }
+							<span class="metadata study-card__kind-label" id={ prefix + "-kind" }>idiom</span>
+						</dd>
+					</div>
+					<div class="study-card__answer-meaning">
+						<dt>Meaning</dt>
+						<dd id={ prefix + "-gloss" } class="study-card__gloss">{ face.Gloss }</dd>
+					</div>
+					<div class="study-card__answer-translation">
+						<dt class="sr-only">Translation</dt>
+						<dd id={ prefix + "-translation" } class="study-card__translation">@templ.Raw(face.TranslationHTML)</dd>
+					</div>
+				</dl>
+				@cardEncounterSourceLine(face)
+			} else {
+				<dl class="study-card__answer">
+					<div class="study-card__answer-word">
+						<dt class="sr-only">Word</dt>
+						<dd id={ prefix + "-headword" } class="study-card__headword" lang={ language }>{ face.Headword }</dd>
+						if face.PartOfSpeech != "" {
+							<dd class="study-card__pos">{ face.PartOfSpeech }</dd>
+						}
+					</div>
+					<div class="study-card__answer-meaning">
+						<dt>Meaning</dt>
+						<dd id={ prefix + "-gloss" } class="study-card__gloss">{ face.Gloss }</dd>
+					</div>
+					<div class="study-card__answer-translation">
+						<dt class="sr-only">Translation</dt>
+						<dd id={ prefix + "-translation" } class="study-card__translation">{ face.Translation }</dd>
+					</div>
+				</dl>
+				@cardEncounterSourceLine(face)
+				@sourceCardSections(language, face.Source)
+			}
+		</div>
 	</div>
 }
 

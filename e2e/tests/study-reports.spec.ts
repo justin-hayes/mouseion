@@ -29,7 +29,7 @@ test.describe('Study reports', () => {
     if (await take.count()) await take.click();
 
     // Report waits for Show answer.
-    await expect(page.locator('#study-report')).toHaveCount(0);
+    await expect(page.locator('#study-report')).not.toBeVisible();
     await page.getByRole('button', { name: 'Show answer' }).click();
     const reported = await page.locator('#study-headword').innerText();
 

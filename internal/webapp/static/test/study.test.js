@@ -3,7 +3,7 @@
 // Node's built-in runner. A minimal hand-rolled fake document stands in for the DOM.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { install, typing, keyName } = require('../study.js');
+const { install, typing, keyName, formAddress } = require('../study.js');
 
 function fakeButton(key, extra) {
   const button = {
@@ -14,11 +14,63 @@ function fakeButton(key, extra) {
     form: null,
     setAttribute(name, value) { this.attrs[name] = value; },
     click() { this.clicked += 1; },
+    closest: () => null,
   };
   return Object.assign(button, extra);
 }
 
-function fakeDocument({ buttons = [], cancels = [], readyState = 'complete' } = {}) {
+// A button the browser would not paint because it, or an ancestor, carries the
+// hidden attribute — the actions region on the question side of a card.
+function fakeHiddenButton(key, extra) {
+  return fakeButton(key, {
+    closest: (selector) => (selector === '[hidden]' ? { hidden: true } : null),
+    ...extra,
+  });
+}
+
+// A reveal form as the server renders it: a GET form marked for the script,
+// its action and its named fields, inside the Show answer actions region.
+function fakeRevealForm({ action = '/de/study', fields = [], actions = null } = {}) {
+  return {
+    action,
+    matches: (selector) => selector === 'form[data-study-reveal-form]',
+    getAttribute: (name) => (name === 'action' ? action : null),
+    querySelectorAll: (selector) => (selector === '[name]' ? fields : []),
+    closest: (selector) => (selector === '.study-session__actions--reveal' ? actions : null),
+    removed: 0,
+    remove() { this.removed += 1; },
+  };
+}
+
+function fakeBack() {
+  return {
+    attrs: {},
+    focused: 0,
+    setAttribute(name, value) { this.attrs[name] = value; },
+    focus() { this.focused += 1; },
+  };
+}
+
+function fakeHistory() {
+  const replaced = [];
+  const pushed = [];
+  return {
+    replaced,
+    pushed,
+    replaceState(...args) { replaced.push(args); },
+    pushState(...args) { pushed.push(args); },
+  };
+}
+
+function submit(target) {
+  return {
+    target,
+    prevented: false,
+    preventDefault() { this.prevented = true; },
+  };
+}
+
+function fakeDocument({ buttons = [], cancels = [], answers = [], back = null, readyState = 'complete' } = {}) {
   const listeners = {};
   const classes = new Set();
   return {
@@ -29,7 +81,12 @@ function fakeDocument({ buttons = [], cancels = [], readyState = 'complete' } = 
     querySelectorAll(selector) {
       if (selector === 'button[data-study-key]') return buttons;
       if (selector === '[data-study-report-cancel]') return cancels;
+      if (selector === '[data-study-answer]') return answers;
       return [];
+    },
+    querySelector(selector) {
+      if (selector === '.study-card__back') return back;
+      return null;
     },
     addEventListener(name, fn) { listeners[name] = fn; },
   };
@@ -138,6 +195,126 @@ test('only the first matching button is used', () => {
   doc.listeners.keydown(keydown({ key: '1' }));
   assert.equal(first.clicked, 1);
   assert.equal(second.clicked, 0);
+});
+
+test('a key whose only button is inside a hidden region does nothing', () => {
+  const button = fakeHiddenButton('1');
+  const doc = fakeDocument({ buttons: [button] });
+  install(doc);
+  const evt = keydown({ key: '1' });
+  doc.listeners.keydown(evt);
+  assert.equal(evt.prevented, false);
+  assert.equal(button.clicked, 0);
+});
+
+test('a visible button wins over a hidden one carrying the same key', () => {
+  const hidden = fakeHiddenButton('1');
+  const visible = fakeButton('1');
+  const doc = fakeDocument({ buttons: [hidden, visible] });
+  install(doc);
+  doc.listeners.keydown(keydown({ key: '1' }));
+  assert.equal(hidden.clicked, 0);
+  assert.equal(visible.clicked, 1);
+});
+
+test('the reveal form reveals the answer in place and focuses the answer', () => {
+  const answers = [{ hidden: true }, { hidden: true }];
+  const back = fakeBack();
+  const actions = { removed: 0, remove() { this.removed += 1; } };
+  const form = fakeRevealForm({ actions });
+  const doc = fakeDocument({ answers, back });
+  install(doc);
+  const evt = submit(form);
+  doc.listeners.submit(evt);
+  assert.equal(evt.prevented, true);
+  assert.deepEqual(answers.map((answer) => answer.hidden), [false, false]);
+  assert.equal(actions.removed, 1);
+  assert.equal(back.attrs.tabindex, '-1');
+  assert.equal(back.focused, 1);
+});
+
+test("the reveal form's history entry is the address it would have loaded", () => {
+  const history = fakeHistory();
+  const form = fakeRevealForm({
+    fields: [
+      { name: 'answer', value: '1' },
+      { name: 'run', value: '1' },
+      { name: 'skip', value: 'fr' },
+      { name: 'skip', value: 'it' },
+    ],
+  });
+  const doc = fakeDocument({ answers: [{ hidden: true }] });
+  install(doc, history);
+  doc.listeners.submit(submit(form));
+  assert.deepEqual(history.replaced, [[null, '', '/de/study?answer=1&run=1&skip=fr&skip=it']]);
+  assert.deepEqual(history.pushed, []);
+});
+
+test("a Fluency reveal keeps the context that pins its card", () => {
+  const history = fakeHistory();
+  const form = fakeRevealForm({
+    fields: [
+      { name: 'answer', value: '1' },
+      { name: 'context', value: 'ctx-1' },
+    ],
+  });
+  const doc = fakeDocument({ answers: [{ hidden: true }] });
+  install(doc, history);
+  doc.listeners.submit(submit(form));
+  assert.deepEqual(history.replaced, [[null, '', '/de/study?answer=1&context=ctx-1']]);
+  assert.deepEqual(history.pushed, []);
+});
+
+test('a reveal form with no hidden answer side submits normally', () => {
+  const actions = { removed: 0, remove() { this.removed += 1; } };
+  const history = fakeHistory();
+  const form = fakeRevealForm({ actions });
+  const doc = fakeDocument({ answers: [{ hidden: false }] });
+  install(doc, history);
+  const evt = submit(form);
+  doc.listeners.submit(evt);
+  assert.equal(evt.prevented, false);
+  assert.equal(actions.removed, 0);
+  assert.deepEqual(history.replaced, []);
+});
+
+test('submitting another form is left alone', () => {
+  const doc = fakeDocument();
+  install(doc);
+  const evt = submit({ matches: () => false });
+  doc.listeners.submit(evt);
+  assert.equal(evt.prevented, false);
+});
+
+test('formAddress keeps a form without fields at its action', () => {
+  assert.equal(formAddress(fakeRevealForm()), '/de/study');
+});
+
+test('formAddress keeps every repeated field in order', () => {
+  const form = fakeRevealForm({
+    fields: [
+      { name: 'answer', value: '1' },
+      { name: 'run', value: '1' },
+      { name: 'skip', value: 'fr' },
+      { name: 'skip', value: 'it' },
+    ],
+  });
+  assert.equal(formAddress(form), '/de/study?answer=1&run=1&skip=fr&skip=it');
+});
+
+test('a shortcut Space does nothing once the reveal removes the Show answer actions', () => {
+  const reveal = fakeButton('Space');
+  const buttons = [reveal];
+  const actions = { removed: 0, remove() { this.removed += 1; buttons.length = 0; } };
+  const form = fakeRevealForm({ actions });
+  const doc = fakeDocument({ buttons, answers: [{ hidden: true }] });
+  install(doc);
+  doc.listeners.submit(submit(form));
+
+  const evt = keydown({ key: ' ' });
+  doc.listeners.keydown(evt);
+  assert.equal(evt.prevented, false);
+  assert.equal(reveal.clicked, 0);
 });
 
 test('Cancel closes the report disclosure and refocuses its summary', () => {
