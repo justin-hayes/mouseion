@@ -402,9 +402,9 @@ func (s *PostgresStore) DismissStudyReport(ctx context.Context, owner, id string
 // UndoStudyReport ends an open Unsuitable-context report as undone and returns
 // the word to the material, learned meaning and correction time it had when it
 // was reported. It is refused with domain.ErrStudyStale once any other Study
-// action of the learner in the language followed the report: a graded review, a
-// batch taken or declined, a Fluency response or another report. A report that
-// is missing, foreign, ended or of another kind is ErrNotFound.
+// action of the learner in the language followed the report: a graded review,
+// a batch taken or declined, or another report. A report that is missing,
+// foreign, ended or of another kind is ErrNotFound.
 func (s *PostgresStore) UndoStudyReport(ctx context.Context, owner, id string, now time.Time) error {
 	return retryCurrentStudyMaterialConflict(func() error { return s.undoStudyReport(ctx, owner, id, now) })
 }

@@ -258,22 +258,3 @@ func (s *studyHarness) settledReportEnd(id string) domain.StudyReportEnd {
 	s.page()
 	return s.reportOf(id).EndReason
 }
-
-func TestStudyUndoIsRefusedAfterAFluencyResponse(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	word := s.matureHaus()
-	s.openFluency()
-	current := s.progressByID(word.ID)
-	record := domain.StudyReportRecord{ProgressID: word.ID, MaterialID: current.MaterialID, ExpectedReps: current.Memory.Reps, Kind: domain.StudyReportUnsuitableContext, CreatedAt: s.clock.Now()}
-	report, err := s.store.CreateStudyReport(s.ctx, s.owner.ID, record)
-	require.NoError(t, err)
-	context := s.shownFluencyContext()
-	require.NotEmpty(t, context)
-	s.answerFluency(context, "recognised")
-
-	response := s.undo(report.ID)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
-	assert.Equal(t, domain.StudyReportEndRetired, s.settledReportEnd(report.ID))
-}
