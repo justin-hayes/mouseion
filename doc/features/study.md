@@ -223,16 +223,25 @@ them. The hour is a pilot constant, not a learner setting.
   Kriege". They come from the dictionary index (Wiktionary, via Kaikki) only,
   looked up under the card's Study identity when the card loads; they are
   never taken from Corpus analysis and never guessed.
-  - A noun in German, Italian or Modern Greek shows its article and headword,
+  - A noun in German, Italian, Modern Greek or French shows its article and headword,
     then its plural: German's plural article is always *die*, Modern Greek's
     is *οι* for a masculine or feminine noun and *τα* for a neuter one (none
     when the gender is unknown), and Italian shows the plural without an
     article ("il libro, libri").
+  - A French noun follows ADR 0102's article rule, from the dictionary
+    entry's gender and aspirated-h evidence: *le*/*la* before a consonant or an
+    aspirated h ("la guerre, les guerres"); *l'* plus a gender label before a
+    vowel ("l'eau (f.), les eaux"); the bare headword plus a label for any
+    other h or an uncertain initial such as *y* ("héros (m.), les héros"); and
+    the bare headword when the gender is missing ("gens, les gens"). The plural
+    always follows *les*, and "invariable" repeats the headword ("le prix, les
+    prix").
   - A German verb shows its principal parts in the dictionary's order
     ("geht, ging, gegangen").
   - A missing article or plural is left out ("der Krieg"). With no index, no
     entry, or nothing left, there is no forms line. Every other language
-    (French, Ancient Greek and Latin included) and part of speech, Italian and
+    (Ancient Greek and Latin included) and part of speech, French verbs and
+    adjectives, Italian and
     Greek verbs, and an Idiom show none.
   - The forms are Wiktionary content, so a card showing them also shows the
     Wiktionary notice under Sources.
