@@ -21,7 +21,7 @@ func TestBookDetailShowsMatureAndInStudyWordsFromStudyProgress(t *testing.T) {
 	s := newStudyHarness(t)
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	s.introduceAllGotIt()
-	s.makeMature("haus", 30)
+	s.makeMature()
 
 	body := getAs(t, s.h, bookDetailURL(bookID), s.cookies)
 	require.Equal(t, http.StatusOK, body.Code)

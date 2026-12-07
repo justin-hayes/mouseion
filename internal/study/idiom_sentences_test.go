@@ -2,6 +2,7 @@ package study
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -9,6 +10,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/sentencequality"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -41,18 +43,18 @@ func TestIdiomChoicesReportAStoreOrIndexFailure(t *testing.T) {
 		return switchOn(index).reader("de")
 	}
 	refs := []persistence.StudyIdiomSentenceRef{{BookID: "b", SentenceOrdinal: 1}}
-	sentence := fluencyIdiomSentence(1, "Emma", "haus", nominative())
+	sentence := idiomTestSentence(1, "Emma", "haus", nounNominativeMorphology())
 
 	t.Run("sentence references that cannot be read", func(t *testing.T) {
-		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{failing: "refs"}, "owner", reader(&fakeIdiomIndex{}), entry, nil, nil, "", nil)
+		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{failing: "refs"}, "owner", reader(&fakeIdiomIndex{}), entry, nil, nil, "")
 		require.ErrorIs(t, err, errReviewStore)
 	})
 	t.Run("sentences that cannot be loaded", func(t *testing.T) {
-		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{refs: refs, failing: "load"}, "owner", reader(&fakeIdiomIndex{}), entry, nil, nil, "", nil)
+		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{refs: refs, failing: "load"}, "owner", reader(&fakeIdiomIndex{}), entry, nil, nil, "")
 		require.ErrorIs(t, err, errReviewStore)
 	})
 	t.Run("an index that cannot be read", func(t *testing.T) {
-		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{refs: refs, sentences: []persistence.StudyIdiomSentence{sentence}}, "owner", reader(&fakeIdiomIndex{err: errReviewStore}), entry, nil, nil, "", nil)
+		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{refs: refs, sentences: []persistence.StudyIdiomSentence{sentence}}, "owner", reader(&fakeIdiomIndex{err: errReviewStore}), entry, nil, nil, "")
 		require.ErrorIs(t, err, errReviewStore)
 	})
 	t.Run("an entry the index cannot be asked for", func(t *testing.T) {
@@ -89,4 +91,46 @@ func TestBetterIdiomChoiceOrdersByQualityThenPosition(t *testing.T) {
 			require.False(t, betterIdiomChoice(c.b, c.a))
 		})
 	}
+}
+
+// idiomTestSentence is a candidate sentence of "mit dem haus" whose subject
+// is name (four letters) and whose "haus" has the surface and morphology given.
+func idiomTestSentence(ordinal int64, name, surface string, morphology map[string]string) persistence.StudyIdiomSentence {
+	seeded := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"})
+	seeded.Text = strings.Replace(seeded.Text, "Anna", name, 1)
+	seeded.Tokens[0].Surface, seeded.Tokens[0].RawLemma, seeded.Tokens[0].CanonicalLemma = name, name, name
+	last := len(seeded.Tokens) - 1
+	start := seeded.Tokens[last].Location.StartOffset
+	seeded.Text = seeded.Text[:start] + surface + "."
+	seeded.Tokens[last].Surface = surface
+	seeded.Tokens[last].Location = analyzer.SourceLocation{StartOffset: start, EndOffset: start + uint64(len(surface))}
+	seeded.Tokens[last].Morphology = morphology
+	return persistence.StudyIdiomSentence{
+		BookID: otherBook, AnalysisRunID: "run-" + otherBook, CorpusID: "corpus-" + otherBook, SentenceOrdinal: ordinal, BookStartOffset: ordinal * 100,
+		Sentence: analyzer.Sentence{Text: seeded.Text, Tokens: seeded.Tokens}, Effective: seeded.Tokens,
+	}
+}
+
+func TestIdiomFormTellsInflectionAndArrangementApart(t *testing.T) {
+	tokens := func(gap bool, number string) []analyzer.Token {
+		result := []analyzer.Token{
+			{Surface: "mit", Morphology: map[string]string{}}, {Surface: "dem", Morphology: map[string]string{"Case": "Dat"}},
+			{Surface: "x"}, {Surface: "haus", Morphology: map[string]string{"Number": number}},
+		}
+		if !gap {
+			result = append(result[:2], result[3])
+		}
+		return result
+	}
+	matched := func(gap bool) []int {
+		if gap {
+			return []int{0, 1, 3}
+		}
+		return []int{0, 1, 2}
+	}
+	base := idiomFormOf(tokens(false, "Sing"), matched(false))
+	assert.Equal(t, base.Key(), idiomFormOf(tokens(false, "Sing"), matched(false)).Key())
+	assert.NotEqual(t, base.Key(), idiomFormOf(tokens(false, "Plur"), matched(false)).Key(), "a different inflection")
+	assert.NotEqual(t, base.Key(), idiomFormOf(tokens(true, "Sing"), matched(true)).Key(), "a different arrangement: a word between the matched ones")
+	assert.Equal(t, "mit dem haus", strings.ToLower(base.Surface))
 }

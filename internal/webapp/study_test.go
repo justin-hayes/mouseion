@@ -91,14 +91,15 @@ func TestStudyDecliningABatchOverTheFixtureStoreIntroducesNothing(t *testing.T) 
 	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/batches/decline", form, cookies).Code)
 	page := getAs(t, h, "/de/study", cookies).Body.String()
-	assert.Contains(t, page, "Nothing is mature yet", "declining opens Fluency")
+	assert.Contains(t, page, `id="study-finished"`, "Today finishes after its reviews")
+	assert.Contains(t, page, "Learn these words", "the declined batch stays takeable")
 	assert.NotContains(t, page, "Not today", "Today offers no further batch once the learner declined")
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	assert.Empty(t, progress)
 }
 
-func TestStudyAfterDecliningABatchTheLearnerCanStillTakeItFromFluency(t *testing.T) {
+func TestStudyAfterDecliningABatchTheLearnerCanStillTakeIt(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, _ := studyFixtureSession(t)
 	form := func(extra url.Values) url.Values {
@@ -110,13 +111,13 @@ func TestStudyAfterDecliningABatchTheLearnerCanStillTakeItFromFluency(t *testing
 	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/batches/decline", form(url.Values{"offer": {"1"}}), cookies).Code)
 	page := getAs(t, h, "/de/study", cookies).Body.String()
-	require.Contains(t, page, "Nothing is mature yet", "Fluency is open")
+	require.Contains(t, page, `id="study-finished"`, "Today finishes after its reviews")
 	require.Contains(t, page, "Learn these words", "the learner can change their mind")
 
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/batches/take", form(url.Values{}), cookies).Code)
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
-	require.Len(t, progress, 1, "the batch was taken from inside Fluency")
+	require.Len(t, progress, 1, "the declined batch was taken")
 	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Show answer", "its word is the next card")
 }
 
@@ -187,7 +188,7 @@ func TestStudyAlreadyKnownOverTheFixtureStoreIsOfferedOnlyOnTheIntroduction(t *t
 	known, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	assert.True(t, domain.IsStudyMature(known[0]))
-	assert.True(t, clock.Now().AddDate(0, 0, domain.FluencyMaturityDays).Equal(known[0].Memory.Due))
+	assert.True(t, clock.Now().AddDate(0, 0, domain.MatureDays).Equal(known[0].Memory.Due))
 	logs, err := store.ListStudyReviewLog(t.Context(), fixtures.OwnerID, progress[0].ID)
 	require.NoError(t, err)
 	assert.Empty(t, logs, "never a grade")

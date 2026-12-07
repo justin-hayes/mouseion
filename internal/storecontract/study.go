@@ -562,7 +562,7 @@ func alreadyKnownScenario() Scenario {
 			}
 		}
 		assert.Equal(t, domain.StudyStateReview, stored.Memory.State)
-		assert.GreaterOrEqual(t, stored.Memory.ScheduledDays, int64(domain.FluencyMaturityDays))
+		assert.GreaterOrEqual(t, stored.Memory.ScheduledDays, int64(domain.MatureDays))
 		assert.True(t, known.Due.Equal(stored.Memory.Due))
 		assert.True(t, domain.IsStudyMature(stored))
 		assert.False(t, domain.StudyAlreadyKnownOffered(stored))
@@ -671,4 +671,14 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 	require.Len(t, ordered, 3)
 	assert.Equal(t, []string{"katze", "haus", "hund"}, []string{ordered[0].CanonicalLemma, ordered[1].CanonicalLemma, ordered[2].CanonicalLemma},
 		"the frequency over every Book in Reading decides, including a Read Book's occurrences")
+}
+
+// introducedStudyWord introduces a word and returns its progress.
+func introducedStudyWord(t *testing.T, h Harness, owner string, identity domain.StudyItem) domain.StudyProgress {
+	t.Helper()
+	materialID := readyStudyWord(t, h.Study(), owner, identity)
+	introduced, err := h.StudyProgress().TakeStudyBatch(owner, Language, "2026-11-25", time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC), 3, []domain.StudyBatchItem{{StudyItem: identity, MaterialID: materialID}})
+	require.NoError(t, err)
+	require.Len(t, introduced, 1)
+	return introduced[0]
 }

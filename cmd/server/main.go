@@ -453,15 +453,9 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	studyService := study.NewService(store, riverClient).WithDictionaryPin(studyDictionaryPin(dictionaryIndex)).WithIdioms(studyIdioms)
 	studyWorkers.plan.Planner = studyService
 	studyWorkers.rollover.Planner = studyService
-	studyWorkers.fluency.Seeding = studyService
 	// The day rollover is the one trigger no request can supply: it queues the
 	// day's Review-context preparation even when Today is never opened.
 	riverClient.PeriodicJobs().Add(study.StudyDayRolloverPeriodicJob())
-	// Every start copies the Fluency contexts that could still seed a Review
-	// context, so a deploy before D2 drops the Fluency tables loses none (#3438).
-	if err := studyService.EnqueueReviewContextSeedingEverywhere(ctx); err != nil {
-		return nil, err
-	}
 	if err := sourceStructureChecks.EnqueueStartupChecks(ctx); err != nil {
 		return nil, fmt.Errorf("schedule source structure checks: %w", err)
 	}
@@ -541,26 +535,16 @@ func newStudyIdioms(ctx context.Context, dictionaryIndex *dictionary.Index, idio
 // provider is the configured one; Study asks it for a contextual Gloss
 // only from a job, never from a request.
 //
-// It also registers the Fluency worker, which asks the provider whether another
-// occurrence of a mature word uses the learned meaning. That payload sends the
-// learned meaning, so the worker sends nothing until its provider payload
-// assessment is recorded and matches the codec (ADR 0133).
-//
 // The day rollover worker queues planning for every learner and Study language,
 // so Review contexts are ready after the rollover without Today being opened
 // (ADR 0157 §7).
 //
-// The Review-context seed pass copies every Fluency context that could still
-// seed a Review context, with no provider call, before D2 drops the Fluency
-// tables (#3438). The Fluency worker queues it for a word once its queue is
-// attached.
-//
-// With a language's idiom switch on, a word's material and Fluency contexts
+// With a language's idiom switch on, a word's material and Review context
 // prefer a sentence outside every Idiom candidate (ADR 0137 §3).
 //
 // A source-evidence language's material (ADR 0138) also reads the imported
 // dictionary and the Book's passage translations, and sends its evidence-assisted
-// pass payload only while that assessment is recorded. Its Fluency contexts run
+// pass payload only while that assessment is recorded. Its Review contexts run
 // that pass per occurrence and then the separate source-evidence agreement
 // variant, which is sent only while its own assessment is recorded. Without a dictionary
 // index such a word waits instead of being recorded as having no entry.
@@ -589,23 +573,16 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	study.AddMaterialWorker(workers, store, enricher, evidence, idioms)
 	planWorker := study.AddPlanWorker(workers)
 	rolloverWorker := study.AddDayRolloverWorker(workers)
-	fluencyWorker := study.AddFluencyWorker(workers, store, enricher, func(language string) error {
-		return assessments.MaySend(enrichment.FluencyAgreementPayload, language, codec)
-	}, evidence, func(language string) error {
-		return assessments.MaySend(enrichment.FluencyAgreementSourceEvidencePayload, language, codec)
-	}, idioms)
-	study.AddReviewContextSeedWorker(workers, store)
-	// Review contexts use the same agreement payload as Fluency; a Mature
-	// review rotates to another sentence where the word has its Learned
-	// meaning (ADR 0157 §3). A source-evidence language's context runs the pass
-	// per occurrence and then the separate source-evidence agreement variant,
-	// as its Fluency contexts do.
+	// Review contexts use the agreement payload; a Mature review rotates to
+	// another sentence where the word has its Learned meaning (ADR 0157 §3). A
+	// source-evidence language's context runs the pass per occurrence and then
+	// the separate source-evidence agreement variant.
 	study.AddReviewContextWorker(workers, store, enricher, func(language string) error {
-		return assessments.MaySend(enrichment.FluencyAgreementPayload, language, codec)
+		return assessments.MaySend(enrichment.LearnedMeaningAgreementPayload, language, codec)
 	}, evidence, func(language string) error {
-		return assessments.MaySend(enrichment.FluencyAgreementSourceEvidencePayload, language, codec)
+		return assessments.MaySend(enrichment.LearnedMeaningAgreementSourceEvidencePayload, language, codec)
 	}, idioms)
-	return studyWorkers{plan: planWorker, rollover: rolloverWorker, fluency: fluencyWorker}
+	return studyWorkers{plan: planWorker, rollover: rolloverWorker}
 }
 
 // studyWorkers are the Study workers whose dependencies are attached once the
@@ -613,7 +590,6 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 type studyWorkers struct {
 	plan     *study.PlanWorker
 	rollover *study.DayRolloverWorker
-	fluency  *study.FluencyWorker
 }
 
 // attachEPUBAcquisitionAnalysis supplies the analysis submission the worker

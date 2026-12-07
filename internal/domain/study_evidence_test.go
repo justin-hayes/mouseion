@@ -18,7 +18,7 @@ func evidenceReview(at time.Time, days int64) StudyEvidenceReview {
 func TestStudyEvidenceStateAtTheMoment(t *testing.T) {
 	t.Parallel()
 	learning := evidenceReview(evidenceDay(20), 5)
-	crossed := evidenceReview(evidenceDay(21), FluencyMaturityDays)
+	crossed := evidenceReview(evidenceDay(21), MatureDays)
 	lapsed := evidenceReview(evidenceDay(22), 2)
 	lapsed.After.State = StudyStateRelearning
 
@@ -152,7 +152,7 @@ func TestStudyEvidenceWithoutEventsHasNoData(t *testing.T) {
 
 func TestStudyEvidenceContextTalliesCountMatureReviewsSinceD1(t *testing.T) {
 	t.Parallel()
-	mature := StudyMemory{State: StudyStateReview, ScheduledDays: FluencyMaturityDays}
+	mature := StudyMemory{State: StudyStateReview, ScheduledDays: MatureDays}
 	lapsed := StudyMemory{State: StudyStateRelearning, ScheduledDays: 1}
 	learning := StudyMemory{State: StudyStateLearning, ScheduledDays: 5}
 	word := WordItem("de", "haus", "NOUN", "")
@@ -188,7 +188,7 @@ func TestStudyEvidenceContextTalliesCountMatureReviewsSinceD1(t *testing.T) {
 
 func TestStudyEvidenceContextTalliesAreEmptyWithoutQualifyingReviews(t *testing.T) {
 	t.Parallel()
-	mature := StudyMemory{State: StudyStateReview, ScheduledDays: FluencyMaturityDays}
+	mature := StudyMemory{State: StudyStateReview, ScheduledDays: MatureDays}
 	learning := StudyMemory{State: StudyStateLearning, ScheduledDays: 5}
 	word := WordItem("de", "haus", "NOUN", "")
 	facts := StudyEvidenceFacts{Histories: map[StudyItem]StudyEvidenceHistory{

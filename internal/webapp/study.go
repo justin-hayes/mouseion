@@ -92,21 +92,17 @@ type studyPageView struct {
 	// could not be prepared. They stay out of Today, and return when the
 	// evidence changes.
 	WaitingForSentence []string
-	// FluencyUnlocked is true once the finish line is reached and no offered
-	// batch awaits an answer (domain.FluencyUnlocked). Fluency is the card
-	// shown then, if any context is ready, and a batch the learner declined
-	// stays takeable beside it.
-	FluencyUnlocked bool
-	Fluency         *fluencyCardView
-	// NothingMature is true when Fluency is unlocked and no word is mature yet.
-	NothingMature bool
-	// FluencyPreparing is true when words are mature but none of their contexts
-	// is ready.
-	FluencyPreparing bool
+	// OfferDeclined is true when the New-word batch on offer is one the
+	// learner already declined. It stays takeable, but Today offers no further
+	// decline.
+	OfferDeclined bool
+	// TodayDone is domain.TodayDone: the finish line is reached and no offered
+	// batch awaits an answer. The Study run reads it to decide whether a turn
+	// is over.
+	TodayDone bool
 	// Run is true when Today is a turn of a Study run (Start all, spec #2966):
-	// its forms keep the run, and the end of the turn is the handoff in place of
-	// Fluency. RunNext is the language the run goes to next, nil when none is
-	// left.
+	// its forms keep the run, and the end of the turn is the handoff. RunNext
+	// is the language the run goes to next, nil when none is left.
 	Run studyRun
 	// RunSkipped names the run's skips, from the address, for "All done for
 	// today".
@@ -125,7 +121,7 @@ type studyPageView struct {
 	Summary *studyBatchSummaryView
 }
 
-// cardFace is what a graded card and a Fluency card present alike: the
+// cardFace is what a graded card and a reported card present alike: the
 // sentence with the target word marked, and the answer. ShowAnswer says whether
 // the answer starts revealed; a card that reveals in place carries it hidden
 // until then.
@@ -173,12 +169,6 @@ func newCardFace(language string, progress domain.StudyProgress, sentence, targe
 	}
 	face.Before, face.Target, face.After, face.Marked = markTarget(sentence, targetWord)
 	return face
-}
-
-// fluencyCardView is one Fluency card: another sentence for a mature word.
-type fluencyCardView struct {
-	cardFace
-	ContextID string
 }
 
 // studyCardView is one card of Today.
@@ -304,7 +294,7 @@ func (h *Handler) studyShowsWiktionary(view studyPageView) bool {
 }
 
 // prepareStudyView reconciles the learner's Study reports and corrections,
-// asks for material and Fluency contexts to be prepared ahead, and loads what
+// asks for material and Review contexts to be prepared ahead, and loads what
 // the page shows.
 func (h *Handler) prepareStudyView(r *http.Request, owner string, view *studyPageView) error {
 	language := view.Language
@@ -320,11 +310,6 @@ func (h *Handler) prepareStudyView(r *http.Request, owner string, view *studyPag
 		// Preparation is best effort: the page still reports what is ready.
 		if err := h.services.Study.EnqueueStudyPreparation(r.Context(), owner, language); err != nil {
 			log.Printf("mouseion: enqueue study preparation: %v", err)
-		}
-		// Fluency contexts are prepared for mature words by a durable job
-		// too, never by this request.
-		if err := h.services.Study.EnqueueFluencyPreparation(r.Context(), owner, language); err != nil {
-			log.Printf("mouseion: enqueue fluency preparation: %v", err)
 		}
 		// Review contexts are prepared one ahead for mature reviews, in every
 		// Study status, by a durable job too (ADR 0157 §7).
@@ -528,11 +513,9 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 			return err
 		}
 	}
-	view.FluencyUnlocked = domain.FluencyUnlocked(today, offer.Ledger, view.Offer > 0)
-	if !view.FluencyUnlocked {
-		return nil
-	}
-	return h.loadFluencyView(r, owner, view, progress, now)
+	view.OfferDeclined = view.Offer > 0 && offer.Ledger.Declined > 0
+	view.TodayDone = domain.TodayDone(today, offer.Ledger, view.Offer > 0)
+	return nil
 }
 
 // loadStudyCard shows the card that is due, with where it stands in the
@@ -629,61 +612,6 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 	return nil
 }
 
-// loadFluencyView picks the Fluency card to show with the weighted rotation over
-// the mature words' contexts (domain.NextFluencyCard). Fluency only reads Study
-// progress.
-func (h *Handler) loadFluencyView(r *http.Request, owner string, view *studyPageView, progress []domain.StudyProgress, now time.Time) error {
-	if view.Run.On {
-		// In a run the handoff takes Fluency's place.
-		return nil
-	}
-	mature := false
-	for _, item := range progress {
-		mature = mature || (domain.IsStudyMature(item) && !item.Held)
-	}
-	if !mature {
-		view.NothingMature = true
-		return nil
-	}
-	contexts, err := h.services.Store.Study.ListStudyFluencyContexts(r.Context(), owner, view.Language)
-	if err != nil {
-		return err
-	}
-	// Show answer sends back the card it revealed, so the card cannot change
-	// between its question and its answer.
-	card, ok := domain.FluencyCardByID(contexts, progress, r.URL.Query().Get("context"))
-	if !ok || r.URL.Query().Get("answer") != "1" {
-		card, ok = domain.NextFluencyCard(domain.FluencyRotation{Contexts: contexts, Progress: progress, Recall: h.fluencyRecall(progress, now), Now: now})
-	}
-	if !ok {
-		view.FluencyPreparing = true
-		return nil
-	}
-	view.Fluency = newFluencyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
-	h.loadCardEncounters(r.Context(), owner, view.Language, card.Progress, &view.Fluency.cardFace)
-	h.loadCardSource(r.Context(), owner, view.Language, card.Context.BookID, &view.Fluency.cardFace)
-	return h.markMultiwordCard(r.Context(), owner, card.Progress, card.Context.CorpusID, card.Context.SentenceOrdinal, card.Context.TokenOrdinal, &view.Fluency.cardFace)
-}
-
-// fluencyRecall is each mature word's recall now, for the rotation's weights. A
-// word whose recall cannot be computed has no entry and so no recall term.
-func (h *Handler) fluencyRecall(progress []domain.StudyProgress, now time.Time) map[string]float64 {
-	recaller, ok := h.services.StudyScheduler.(domain.StudyRecaller)
-	if !ok {
-		return nil
-	}
-	recall := map[string]float64{}
-	for _, item := range progress {
-		if !domain.IsStudyMature(item) || item.Held {
-			continue
-		}
-		if value, err := recaller.Recall(item.Memory, now); err == nil {
-			recall[item.ID] = value
-		}
-	}
-	return recall
-}
-
 // markCardSentence marks a card's sentence from the positions its material
 // stored: an Idiom's matched words, or the written form of the Multiword token
 // holding a word's target. A Review-context card marks its own sentence instead.
@@ -758,14 +686,6 @@ func matchedSurfaces(tokens []analyzer.Token, ordinals []int) []string {
 	return forms
 }
 
-func newFluencyCardView(language string, card domain.FluencyCard, showAnswer bool) *fluencyCardView {
-	face := newCardFace(language, card.Progress, card.Context.Sentence, card.Context.TargetWord, card.Context.SentenceTranslation, showAnswer)
-	if card.Progress.IsIdiom() {
-		face.markIdiom(card.Context.Sentence, idiomForms(card.Context.TargetWord), card.Context.SentenceTranslation, card.Context.SentenceTranslationTargets)
-	}
-	return &fluencyCardView{ContextID: card.Context.ID, cardFace: face}
-}
-
 // studyTakeRefused is the query value a refused take-batch POST returns with,
 // so Today can say why no batch was taken.
 const studyTakeRefused = "refused"
@@ -795,7 +715,7 @@ func (h *Handler) studyStatus(ctx context.Context, owner, language string) (doma
 // offer: the due reviews are not all answered, words taken earlier are not yet
 // introduced, the day's cap or the backlog brake is reached, or no word is
 // ready. Declining does not empty it: Today stops offering, but the batch stays
-// takeable from inside Fluency. Open tells the first four apart from the last.
+// takeable. Open tells the first four apart from the last.
 type studyBatchOffer struct {
 	// Open is true when a batch may be offered, whether or not a word is ready.
 	Open   bool
@@ -1193,8 +1113,8 @@ func (h *Handler) takeStudyBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status != domain.StudyStatusAcquiring {
-		// Under Maintaining or Paused no batch is taken, from Today or from
-		// Fluency; say so rather than redirecting silently.
+		// Under Maintaining or Paused no batch is taken; say so rather than
+		// redirecting silently.
 		redirect(w, r, studyBackWith(back, "take="+studyTakeRefused))
 		return
 	}
@@ -1406,66 +1326,4 @@ func (h *Handler) alreadyKnownStudyCard(w http.ResponseWriter, r *http.Request) 
 	default:
 		fail(w, err)
 	}
-}
-
-// recordFluencyResponse records the learner's answer to a Fluency card. Fluency
-// is ungraded: the answer is kept as evidence and never changes Study progress
-// or the schedule.
-func (h *Handler) recordFluencyResponse(w http.ResponseWriter, r *http.Request) {
-	language, back, ok := h.studyForm(w, r)
-	if !ok {
-		return
-	}
-	response, ok := domain.ParseFluencyResponse(r.FormValue("response"))
-	contextID := strings.TrimSpace(r.FormValue("context"))
-	if !ok || contextID == "" {
-		http.Error(w, "invalid response", http.StatusBadRequest)
-		return
-	}
-	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), owner, language, progress)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	// A response is accepted only where the page shows Fluency; one sent before
-	// is a stale tap on a card that is no longer there.
-	unlocked, err := h.fluencyUnlocked(r, owner, language, progress, now)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !unlocked {
-		redirect(w, r, back)
-		return
-	}
-	err = store.RecordStudyFluencyResponse(r.Context(), owner, domain.FluencyResponseRecord{ContextID: contextID, Response: response, RespondedAt: now})
-	if err != nil && !errors.Is(err, domain.ErrNotFound) {
-		fail(w, err)
-		return
-	}
-	redirect(w, r, back)
-}
-
-// fluencyUnlocked applies the page's unlock rule (domain.FluencyUnlocked) to
-// the learner's current state.
-func (h *Handler) fluencyUnlocked(r *http.Request, owner, language string, progress []domain.StudyProgress, now time.Time) (bool, error) {
-	today := domain.StudyFinishLine(progress, now)
-	if !today.Finished {
-		return false, nil
-	}
-	status, err := h.studyStatus(r.Context(), owner, language)
-	if err != nil {
-		return false, err
-	}
-	offer, err := h.studyBatchOffer(r, owner, language, status, progress, now)
-	if err != nil {
-		return false, err
-	}
-	return domain.FluencyUnlocked(today, offer.Ledger, len(offer.Batch) > 0), nil
 }

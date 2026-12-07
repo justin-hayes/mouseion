@@ -258,20 +258,20 @@ func TestStudyReadingSignalsRecordsTheFormsInUpcomingText(t *testing.T) {
 				concordanceToken{Surface: "stehe", Lemma: "aufstehen", Upos: "VERB", Dependency: "root", Morphology: map[string]string{"VerbForm": "Fin"}, Start: 9, End: 14},
 				concordanceToken{Surface: "auf", Lemma: "auf", Upos: "ADV", Dependency: "compound:prt", Head: 0, Start: 15, End: 18}),
 		})
-	houseForm := domain.NewFluencyForm("haus", map[string]string{"Case": "Nom", "Number": "Sing"}, false)
+	houseForm := domain.NewStudyContextForm("haus", map[string]string{"Case": "Nom", "Number": "Sing"}, false)
 	verb := domain.WordItem("de", "aufstehen", "VERB", "")
-	verbForm := domain.NewFluencyForm("stehe", map[string]string{"VerbForm": "Fin"}, true)
+	verbForm := domain.NewStudyContextForm("stehe", map[string]string{"VerbForm": "Fin"}, true)
 
 	t.Run("the current analysis's upcoming forms are read with their morphology and split", func(t *testing.T) {
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
 		require.Contains(t, signals.UpcomingForms, f.word("haus"))
 		assert.True(t, signals.UpcomingForms[f.word("haus")].ReviewContextForms().Contains(houseForm))
-		assert.False(t, signals.UpcomingForms[f.word("haus")].ReviewContextForms().Contains(domain.NewFluencyForm("haus", map[string]string{"Case": "Acc", "Number": "Sing"}, false)),
+		assert.False(t, signals.UpcomingForms[f.word("haus")].ReviewContextForms().Contains(domain.NewStudyContextForm("haus", map[string]string{"Case": "Acc", "Number": "Sing"}, false)),
 			"a different form of the same word is not the upcoming one")
 		require.Contains(t, signals.UpcomingForms, verb)
 		assert.True(t, signals.UpcomingForms[verb].ReviewContextForms().Contains(verbForm),
-			"a separable verb's form is split, as Fluency records it")
+			"a separable verb's form is split, as Study records it")
 	})
 
 	t.Run("read text contributes no upcoming form", func(t *testing.T) {

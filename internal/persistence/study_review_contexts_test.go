@@ -15,7 +15,7 @@ import (
 func validReviewContextRecord() domain.ReviewContextRecord {
 	return domain.ReviewContextRecord{
 		ProgressID: uuid.NewString(), BookID: uuid.NewString(), AnalysisRunID: uuid.NewString(), CorpusID: uuid.NewString(),
-		RankingStep: 1, Reason: domain.FluencyReasonSameMeaning, Agreement: domain.FluencyAgrees,
+		RankingStep: 1, Reason: domain.LearnedMeaningReasonSameMeaning, Agreement: domain.LearnedMeaningAgrees,
 		Sentence: "Das Haus steht am See.", TargetWord: "Haus", Gloss: "a building", SentenceTranslation: "The house is at the lake.",
 	}
 }
@@ -38,7 +38,7 @@ func TestRecordStudyReviewContextRefusesAnUnplaceableOccurrence(t *testing.T) {
 	t.Run("a reason that does not give its agreement is refused", func(t *testing.T) {
 		t.Parallel()
 		record := validReviewContextRecord()
-		record.Reason = domain.FluencyReasonDifferentMeaning
+		record.Reason = domain.LearnedMeaningReasonDifferentMeaning
 		require.Error(t, store.RecordStudyReviewContext(context.Background(), uuid.NewString(), record))
 	})
 }

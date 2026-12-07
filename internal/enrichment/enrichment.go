@@ -52,20 +52,20 @@ type TranslationRequest struct {
 	// RequireIdiomCard. CanonicalLemma carries the headword for cache identity.
 	IdiomHeadword     string   `json:"-"`
 	IdiomMatchedForms []string `json:"-"`
-	// RequireFluencyAgreement marks the Fluency agreement contract: one
+	// RequireLearnedMeaningAgreement marks the learned-meaning agreement contract: one
 	// occurrence of a mature word and LearnedMeaning, the Gloss the learner
 	// learned for it, answered with whether the occurrence uses that meaning
 	// (ADR 0134 §7). It is the one payload that sends a learned meaning.
-	RequireFluencyAgreement bool   `json:"-"`
-	LearnedMeaning          string `json:"-"`
-	// RequireSourceEvidenceFluencyAgreement marks the separate contract variant
-	// of the Fluency agreement for a source-evidence language (ADR 0138 §4). It
+	RequireLearnedMeaningAgreement bool   `json:"-"`
+	LearnedMeaning                 string `json:"-"`
+	// RequireSourceEvidenceLearnedMeaningAgreement marks the separate contract variant
+	// of the learned-meaning agreement for a source-evidence language (ADR 0138 §4). It
 	// also sends LearnedSenses and ContextSenses: the definitions of the
 	// dictionary senses that the Learned meaning and the occurrence's Gloss
-	// cite. No sense ID is sent. It takes the place of RequireFluencyAgreement, never joins it.
-	RequireSourceEvidenceFluencyAgreement bool     `json:"-"`
-	LearnedSenses                         []string `json:"-"`
-	ContextSenses                         []string `json:"-"`
+	// cite. No sense ID is sent. It takes the place of RequireLearnedMeaningAgreement, never joins it.
+	RequireSourceEvidenceLearnedMeaningAgreement bool     `json:"-"`
+	LearnedSenses                                []string `json:"-"`
+	ContextSenses                                []string `json:"-"`
 }
 
 // ContextualGlossUnresolvedKind is the enumerated reason a contextual Gloss
@@ -98,10 +98,10 @@ type TranslationResponse struct {
 	UnresolvedKind             ContextualGlossUnresolvedKind `json:"unresolved_kind,omitempty"`
 	UnresolvedReason           string                        `json:"unresolved_reason,omitempty"`
 	Warnings                   []string                      `json:"-"`
-	// FluencyReason is a Fluency agreement answer: why the occurrence does or
-	// does not have the learned meaning, one of the FluencyReason constants. It
+	// LearnedMeaningReason is a learned-meaning agreement answer: why the occurrence does or
+	// does not have the learned meaning, one of the LearnedMeaningReason constants. It
 	// is empty for every other contract.
-	FluencyReason string `json:"-"`
+	LearnedMeaningReason string `json:"-"`
 }
 
 // TranslationUsage is the bounded usage portion of a provider response. It

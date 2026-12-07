@@ -797,10 +797,6 @@ func (s *Store) fixtureRefreshContent(owner string, identity domain.StudyItem, c
 	}
 }
 
-// EnqueueFluencyPreparation prepares nothing: the fixture server seeds a mature
-// word with its Fluency contexts up front, since it binds no provider or River.
-func (s Study) EnqueueFluencyPreparation(context.Context, string, string) error { return nil }
-
 // EnqueueReviewContextPreparation prepares nothing: the fixture server seeds a
 // mature word's Review contexts up front, since it binds no provider or River.
 func (s Study) EnqueueReviewContextPreparation(context.Context, string, string) error { return nil }
@@ -855,4 +851,11 @@ func (s *Store) fixtureStudyContent(owner string, identity domain.StudyItem) dom
 // whose matched words need its tokens.
 func (s *Store) ListCorpusSentences(context.Context, string, string, []int64) (map[int64]analyzer.Sentence, error) {
 	return map[int64]analyzer.Sentence{}, nil
+}
+
+// StudyBookInCorpus reports whether the Book is still in My Books.
+func (s *Store) StudyBookInCorpus(_ context.Context, owner, bookID string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fixtureBookActiveLocked(owner, bookID), nil
 }

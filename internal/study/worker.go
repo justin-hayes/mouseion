@@ -314,7 +314,7 @@ func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, mater
 	}
 	return sentenceChoice{
 		occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface,
-		quality: quality, form: fluencyFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations,
+		quality: quality, form: studyContextFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations,
 	}, occurrence, true, nil
 }
 
@@ -392,8 +392,8 @@ type sentenceChoice struct {
 	sentence   string
 	target     string
 	quality    sentencequality.SentenceQuality
-	// form is the form the word takes in the occurrence, for Fluency.
-	form domain.FluencyForm
+	// form is the form the word takes in the occurrence, for a Study context.
+	form domain.StudyContextForm
 	// citations are the cited source sections the sentence touches; they are
 	// empty for a modern-language analysis.
 	citations []string
@@ -404,6 +404,30 @@ type sentenceChoice struct {
 	// metAt is when the learner last met this occurrence while reading, zero
 	// when they have not. It places the sentence in the met preference (#3270).
 	metAt time.Time
+}
+
+// occurrenceKey identifies one assessed occurrence of a word.
+type occurrenceKey struct {
+	analysisRunID           string
+	sentenceOrd, tokenOrdin int64
+}
+
+// studyContextFormOf describes the form the token at ordinal takes: its surface, its
+// morphological features in a fixed order, and whether a separable particle of
+// the verb is split off as its own token.
+func studyContextFormOf(tokens []analyzer.Token, ordinal int64) domain.StudyContextForm {
+	if ordinal < 0 || ordinal >= int64(len(tokens)) {
+		return domain.StudyContextForm{}
+	}
+	token := tokens[ordinal]
+	split := false
+	for _, other := range tokens {
+		if other.Dependency == domain.SeparablePrefixDependency && int64(other.Head) == ordinal {
+			split = true
+			break
+		}
+	}
+	return domain.NewStudyContextForm(token.Surface, token.Morphology, split)
 }
 
 // representativeSentence chooses the word's Representative sentence from
@@ -470,7 +494,7 @@ func (w *MaterialWorker) scanConcordance(ctx context.Context, owner string, iden
 		if err != nil {
 			return 0, err
 		}
-		choices, skippedOutsideRead, err := w.scoreOccurrences(ctx, owner, identity, result.Occurrences, retired, reader, &read)
+		choices, skippedOutsideRead, err := w.scoreOccurrences(ctx, owner, identity, result.Occurrences, retired, reader, read)
 		if err != nil {
 			return 0, err
 		}
@@ -714,7 +738,7 @@ func (s *sentenceSearch) best() (sentenceChoice, bool, error) {
 // An occurrence outside Read text is skipped too, and counted as skippedOutsideRead
 // so the caller can tell a word waiting for the reading evidence to change from
 // one with no passing sentence (spec #3261, #3349).
-func (w *MaterialWorker) scoreOccurrences(ctx context.Context, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, read *readText) ([]sentenceChoice, int, error) {
+func (w *MaterialWorker) scoreOccurrences(ctx context.Context, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, read readText) ([]sentenceChoice, int, error) {
 	return scoreOccurrences(ctx, w.Store, owner, identity, occurrences, retired, reader, read)
 }
 
@@ -738,10 +762,8 @@ type occurrenceScanStore interface {
 // occurrences already assessed, the word's own introducing sentence, wherever
 // else the library repeats that text, and every sentence outside Read text.
 // complete reports whether the read reached the end of the concordance;
-// skippedOutsideRead counts the passing occurrences left outside Read text. A
-// nil read applies no Read text restriction: only Fluency passes nil, since it
-// was never a Today card.
-func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader, read *readText, maxPages int) (kept []sentenceChoice, complete bool, skippedOutsideRead int, err error) {
+// skippedOutsideRead counts the passing occurrences left outside Read text.
+func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader, read readText, maxPages int) (kept []sentenceChoice, complete bool, skippedOutsideRead int, err error) {
 	introducing := strings.TrimSpace(material.Sentence)
 	for page := 1; page <= maxPages; page++ {
 		result, err := store.ListVocabularyConcordance(ctx, owner, word.Language, domain.ConcordanceLookup{
@@ -770,7 +792,7 @@ func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owne
 	return kept, false, skippedOutsideRead, nil
 }
 
-func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, read *readText) ([]sentenceChoice, int, error) {
+func scoreOccurrences(ctx context.Context, store sentenceReader, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, read readText) ([]sentenceChoice, int, error) {
 	usable := make([]domain.ConcordanceResultOccurrence, 0, len(occurrences))
 	ordinals := map[string][]int64{}
 	scopes := map[string]domain.ConcordanceResultOccurrence{}
@@ -822,9 +844,8 @@ const (
 )
 
 // scoreOccurrence applies the full-identity check, the named-entity veto, the
-// sentence-quality gate and the no-spoiler rule to one occurrence. A nil read
-// applies no Read text restriction, for Fluency only.
-func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence, effective []analyzer.Token, reader *idiomReader, read *readText) (sentenceChoice, scoredOccurrence, error) {
+// sentence-quality gate and the no-spoiler rule to one occurrence.
+func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence, effective []analyzer.Token, reader *idiomReader, read readText) (sentenceChoice, scoredOccurrence, error) {
 	if effectiveDiscriminator(occurrence, sentence) != identity.LexicalDiscriminator || targetInsideNamedEntity(sentence, occurrence) {
 		return sentenceChoice{}, scoredSkipped, nil
 	}
@@ -832,14 +853,14 @@ func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence 
 	if !quality.Accepted {
 		return sentenceChoice{}, scoredSkipped, nil
 	}
-	if read != nil && !read.inReadText(occurrence.BookID, occurrence.BookStartOffset) {
+	if !read.inReadText(occurrence.BookID, occurrence.BookStartOffset) {
 		return sentenceChoice{}, scoredOutsideRead, nil
 	}
 	inIdiom, err := reader.inCandidate(ctx, effectiveOrRaw(effective, sentence.Tokens), occurrence.TokenOrdinal)
 	if err != nil {
 		return sentenceChoice{}, scoredSkipped, err
 	}
-	return sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface, quality: quality, form: fluencyFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom, metAt: occurrence.LastMet}, scoredAccepted, nil
+	return sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface, quality: quality, form: studyContextFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom, metAt: occurrence.LastMet}, scoredAccepted, nil
 }
 
 // insideNamedEntity reports whether the word at ordinal lies inside any Named

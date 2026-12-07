@@ -108,7 +108,7 @@ func TestReadingCoverageMatchesMyBooksProjection(t *testing.T) {
 }
 
 // seedStudyWord puts a German noun in the learner's German study, Mature (in review
-// on a day-scale interval at least FluencyMaturityDays long) or still learning.
+// on a day-scale interval at least MatureDays long) or still learning.
 func seedStudyWord(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, lemma string, mature bool) {
 	t.Helper()
 	seedStudyWordIn(t, ctx, store, owner, "de", lemma, mature)
@@ -120,7 +120,7 @@ func seedStudyWordIn(t *testing.T, ctx context.Context, store *persistence.Postg
 	t.Helper()
 	state, days := "learning", int64(0)
 	if mature {
-		state, days = "review", domain.FluencyMaturityDays
+		state, days = "review", domain.MatureDays
 	}
 	_, err := store.Pool().Exec(ctx, `
 WITH m AS (

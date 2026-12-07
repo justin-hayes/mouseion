@@ -96,7 +96,7 @@ func TestSourceCardOutlineUsesTheReviewContextsCitedSenses(t *testing.T) {
 	passage := domain.StudyPassage{Text: "He halted his chariot.", Citation: "1.2.17", TranslationPin: brownsonPin}
 	card := greekCard(cardLSJPinOne, passage)
 	card.Context = &domain.ReviewContext{
-		ID: "context-1", ProgressID: "p1", Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		ID: "context-1", ProgressID: "p1", Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
 		Sentence: "ἄρχεται ὁ λόγος πάλιν.", TargetWord: "λόγος", Gloss: "an account",
 		Cited: domain.StudyCitations{SenseIDs: []string{"lsj-logos.1"}, EntryIDs: []string{"lsj-logos"}, DictionaryPin: cardLSJPinOne},
 	}

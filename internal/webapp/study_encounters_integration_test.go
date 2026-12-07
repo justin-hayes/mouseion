@@ -140,27 +140,3 @@ SELECT id::text FROM books WHERE owner_id=$1 AND title=$2`, s.owner.ID, "Study r
 	require.Equal(t, beforeCard, s.currentCard(), "the next card is unchanged after seeding Encounters")
 	require.Equal(t, beforeToday, s.today(), "the day's reviews are unchanged after seeding Encounters")
 }
-
-func TestFluencyCardShowsMetOnlyAfterTheAnswer(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.matureHaus()
-	s.openFluency()
-
-	var bookID string
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
-SELECT id::text FROM books WHERE owner_id=$1 AND title=$2`, s.owner.ID, "Study reading").Scan(&bookID))
-	s.clearBookReadText(t, domain.Book{ID: bookID})
-	device := s.encounterDevice()
-	s.placeBookReadSpan(device, "studyfluencyencounters", domain.Book{ID: bookID}, s.clock.Now().Add(-time.Hour))
-
-	question := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	require.Contains(t, question, `<div class="study-card__back" data-study-answer hidden>`, "the answer is rendered with the question")
-	require.Contains(t, question, "data-study-encounters", "the line is rendered hidden on the question page")
-	require.Contains(t, question, "Met 8× in your reading · last 1 hour ago")
-
-	answer := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	require.Contains(t, answer, `id="fluency-card-heading"`)
-	require.Contains(t, answer, "data-study-encounters")
-	require.Contains(t, answer, "Met 8× in your reading · last 1 hour ago")
-}

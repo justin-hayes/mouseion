@@ -1,7 +1,11 @@
 # ADR 0157: Mature reviews rotate contexts; Fluency retires
 
-Status: **Accepted; D1 implemented, D2 pending; §5 amended by ADR 0159; §8 and §15
-amended 2026-12-06** · Date: 2026-12-04 ·
+Status: **Accepted; D1 and D2 implemented 2026-12-07
+([#3305](https://github.com/justin-hayes/mouseion/issues/3305)): the §8 seed
+pass ran ([#3438](https://github.com/justin-hayes/mouseion/issues/3438)) and
+migration 139 dropped the three Fluency tables and the Review-context seed
+reference, so Today no longer has an ungraded Fluency round; §5 amended by ADR
+0159; §8 and §15 amended 2026-12-06** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Decided in [#3149](https://github.com/justin-hayes/mouseion/issues/3149),

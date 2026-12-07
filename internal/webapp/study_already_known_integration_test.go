@@ -33,7 +33,7 @@ func TestStudyAlreadyKnownOnAnIntroductionEntersTheWordMatureWithoutAGrade(t *te
 
 	known := s.progressByID(first.ID)
 	assert.Equal(t, domain.StudyStateReview, known.Memory.State)
-	assert.GreaterOrEqual(t, known.Memory.ScheduledDays, int64(domain.FluencyMaturityDays))
+	assert.GreaterOrEqual(t, known.Memory.ScheduledDays, int64(domain.MatureDays))
 	assert.True(t, domain.IsStudyMature(known), "Mature at once")
 	assert.Empty(t, s.reviewLog(first.ID), "never a grade")
 	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")

@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func reviewContextForm(surface, features string) FluencyForm {
-	return FluencyForm{Surface: surface, Features: features}
+func reviewContextForm(surface, features string) StudyContextForm {
+	return StudyContextForm{Surface: surface, Features: features}
 }
 
 func reviewContextFormTimes(entries map[string]time.Time) ReviewContextFormTimes {
@@ -123,7 +123,7 @@ func TestReviewContextRankingStep(t *testing.T) {
 	shown := reviewContextFormTimes(map[string]time.Time{"hauses": at})
 	tests := []struct {
 		name string
-		form FluencyForm
+		form StudyContextForm
 		want int
 	}{
 		{"the introducing form", introduced, 4},
@@ -162,7 +162,7 @@ func TestRankReviewContextCandidatesReachesStepFourForAnInvariableWord(t *testin
 	}
 }
 
-func reviewContextUpcomingForms(forms ...FluencyForm) ReviewContextUpcomingForms {
+func reviewContextUpcomingForms(forms ...StudyContextForm) ReviewContextUpcomingForms {
 	upcoming := ReviewContextUpcomingForms{}
 	for _, form := range forms {
 		upcoming.Add(form)
@@ -221,7 +221,7 @@ func TestReviewContextRankingStepMatchesTheWholeUpcomingForm(t *testing.T) {
 	met := reviewContextFormTimes(map[string]time.Time{"haeuser": time.Now()})
 	tests := []struct {
 		name string
-		form FluencyForm
+		form StudyContextForm
 		met  ReviewContextFormTimes
 		want int
 	}{
@@ -267,17 +267,17 @@ func TestReviewContextUpcomingFormsCompareTheFullForm(t *testing.T) {
 	t.Run("an empty surface never matches", func(t *testing.T) {
 		t.Parallel()
 		forms := ReviewContextUpcomingForms{}
-		forms.Add(FluencyForm{Surface: " "})
+		forms.Add(StudyContextForm{Surface: " "})
 		require.Empty(t, forms)
-		require.False(t, forms.Contains(FluencyForm{Surface: ""}))
+		require.False(t, forms.Contains(StudyContextForm{Surface: ""}))
 	})
 	t.Run("surface, features and split all decide", func(t *testing.T) {
 		t.Parallel()
 		forms := ReviewContextUpcomingForms{}
-		forms.Add(FluencyForm{Surface: "Häuser", Features: "Case=Nom|Number=Plur"})
-		require.True(t, forms.Contains(FluencyForm{Surface: "HÄUSER", Features: "Case=Nom|Number=Plur"}))
-		require.False(t, forms.Contains(FluencyForm{Surface: "Häuser", Features: "Case=Acc|Number=Plur"}))
-		require.False(t, forms.Contains(FluencyForm{Surface: "Häuser", Features: "Case=Nom|Number=Plur", Split: true}))
+		forms.Add(StudyContextForm{Surface: "Häuser", Features: "Case=Nom|Number=Plur"})
+		require.True(t, forms.Contains(StudyContextForm{Surface: "HÄUSER", Features: "Case=Nom|Number=Plur"}))
+		require.False(t, forms.Contains(StudyContextForm{Surface: "Häuser", Features: "Case=Acc|Number=Plur"}))
+		require.False(t, forms.Contains(StudyContextForm{Surface: "Häuser", Features: "Case=Nom|Number=Plur", Split: true}))
 	})
 }
 

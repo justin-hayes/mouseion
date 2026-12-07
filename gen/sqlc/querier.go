@@ -13,9 +13,6 @@ import (
 
 type Querier interface {
 	ActivateBookMembership(ctx context.Context, arg ActivateBookMembershipParams) error
-	// Appends the learner's answer to a context of theirs that agrees with the
-	// learned meaning. A missing, foreign or disagreeing context returns no row.
-	AppendStudyFluencyResponse(ctx context.Context, arg AppendStudyFluencyResponseParams) (string, error)
 	// The review log records the kind of card shown and, for a Review-context card,
 	// the context itself. A context is written only when it belongs to the word,
 	// agrees with its Learned meaning and is unused: marking it used is the same
@@ -419,7 +416,7 @@ type Querier interface {
 	GetStoredActiveStudyLanguage(ctx context.Context, id string) (pgtype.Text, error)
 	GetStudyBatchLedger(ctx context.Context, arg GetStudyBatchLedgerParams) (GetStudyBatchLedgerRow, error)
 	// The newest change to the Corpus of the study language: a Book of the
-	// language added to or removed from My Books, or an analysis run of one of its
+	// language added to or removed from Reading, or an analysis run of one of its
 	// Books completing, or a confirmed Lemma correction or Occurrence exclusion that
 	// changes which occurrences belong to a word: a correction row written, a word
 	// re-introduced after its correction, a report ended by an undo, correction or
@@ -445,8 +442,6 @@ type Querier interface {
 	// The token a retired occurrence names, with the locator and the surface and
 	// source lemma an Analysis update carries a decision across runs by (ADR 0126).
 	GetStudyOccurrenceToken(ctx context.Context, arg GetStudyOccurrenceTokenParams) (GetStudyOccurrenceTokenRow, error)
-	// Fluency contexts and responses (ADR 0134 §7, spec #2691). Fluency never
-	// writes study_progress or study_review_log.
 	GetStudyProgress(ctx context.Context, arg GetStudyProgressParams) (StudyProgress, error)
 	GetStudyReport(ctx context.Context, arg GetStudyReportParams) (StudyReport, error)
 	GetUserByID(ctx context.Context, id string) (GetUserByIDRow, error)
@@ -552,16 +547,9 @@ type Querier interface {
 	// Records the discard of an item. Discarding an item already discarded keeps
 	// the discard that stands.
 	InsertStudyDiscard(ctx context.Context, arg InsertStudyDiscardParams) (StudyDiscard, error)
-	// Stores one assessed occurrence of a word. An agreeing context beyond the
-	// word's limit, and an occurrence already assessed, return no row.
-	InsertStudyFluencyContext(ctx context.Context, arg InsertStudyFluencyContextParams) (string, error)
 	// Stores one assessed occurrence of a word. An occurrence already assessed for
-	// the word, or a Fluency context that already seeded one, returns no row: the
-	// conflict names no index, so a seed pass running beside one-ahead preparation
-	// stores nothing twice. A copy of a Fluency context judged before the word's
-	// latest meaning change (a refresh or a corrected re-introduction) returns no
-	// row either, so a change made after the seed was chosen is never hidden by
-	// the copy's later created_at (ADR 0157 §10).
+	// the word returns no row: the conflict names no index, so one-ahead
+	// preparation stores nothing twice.
 	InsertStudyReviewContext(ctx context.Context, arg InsertStudyReviewContextParams) (string, error)
 	// Introduces a word from its ready, current Study material: the word enters
 	// study new and due now, with the material's Gloss, citations and dictionary
@@ -960,11 +948,6 @@ type Querier interface {
 	// including the rule that a decision on a shared span applies to its first
 	// word only (ADR 0150).
 	ListStudyEvidenceCorrections(ctx context.Context, arg ListStudyEvidenceCorrectionsParams) ([]ListStudyEvidenceCorrectionsRow, error)
-	// Every form a responded Fluency context showed the learner, with the word whose
-	// context showed it and when the learner answered it. The context's written form
-	// is its Form surface, falling back to its target word when the form was not
-	// recorded. A form belongs to the word whose material displayed it.
-	ListStudyEvidenceFluencyForms(ctx context.Context, arg ListStudyEvidenceFluencyFormsParams) ([]ListStudyEvidenceFluencyFormsRow, error)
 	// The occurrences in the units whose placed Read spans the evidence page
 	// derives Encounters from, with the analyzer's facts. The page reads each such
 	// unit once and filters the exact placed pieces in Go: joining every token to
@@ -996,23 +979,6 @@ type Querier interface {
 	// the card showed, and the target surface of the material that displayed it.
 	// Superseded material is included: it is kept for exactly this history.
 	ListStudyEvidenceReviews(ctx context.Context, arg ListStudyEvidenceReviewsParams) ([]ListStudyEvidenceReviewsRow, error)
-	// Every stored context of the owner's words in the study language (or of one
-	// word when progress is not empty), with the token it was stored from, the same
-	// token in the Book's current analysis found by its locator, the sentence
-	// holding it there, and the word's meaning-refresh time. A context whose token
-	// the current analysis does not hold has empty current fields. One read decides
-	// every context (ADR 0154 §6).
-	ListStudyFluencyContextCurrentSentences(ctx context.Context, arg ListStudyFluencyContextCurrentSentencesParams) ([]ListStudyFluencyContextCurrentSentencesRow, error)
-	// Every answer to the owner's contexts in the study language, oldest first:
-	// the evidence the weighted rotation reads.
-	ListStudyFluencyContextResponses(ctx context.Context, arg ListStudyFluencyContextResponsesParams) ([]ListStudyFluencyContextResponsesRow, error)
-	// Every context of the owner's words in the study language, with when the
-	// learner last answered it; the Unix epoch means never.
-	ListStudyFluencyContexts(ctx context.Context, arg ListStudyFluencyContextsParams) ([]ListStudyFluencyContextsRow, error)
-	ListStudyFluencyResponses(ctx context.Context, arg ListStudyFluencyResponsesParams) ([]ListStudyFluencyResponsesRow, error)
-	// The scans of the owner's words in the study language, each with the word's
-	// last lapse: its newest "again" review; the Unix epoch means it never lapsed.
-	ListStudyFluencyScans(ctx context.Context, arg ListStudyFluencyScansParams) ([]ListStudyFluencyScansRow, error)
 	// The distinct Corpus surface forms of the given effective vocabulary
 	// identities, so the Study frequency floor can sum each form with the lemma
 	// (ADR 0160). The eligibility is ListStudyCandidates': a Book in Reading, its
@@ -1311,10 +1277,6 @@ type Querier interface {
 	// (pushed or not) keeps everything and takes the plugin's title or authors only
 	// where kosync sent none.
 	RegisterKosyncDocument(ctx context.Context, arg RegisterKosyncDocumentParams) error
-	// Names the occurrence a Fluency context's unchanged sentence now comes from in
-	// the Book's current analysis. The sentence, Gloss and translation are kept. A
-	// target occurrence the word already has a context for keeps the earlier row.
-	RelocateStudyFluencyContext(ctx context.Context, arg RelocateStudyFluencyContextParams) (int64, error)
 	// An Analysis update re-published the word's introducing occurrence in a new
 	// run: the material keeps its sentence, Gloss and translation and names the
 	// occurrence where it now is.
@@ -1374,7 +1336,7 @@ type Querier interface {
 	SettleStudyRefreshes(ctx context.Context, arg SettleStudyRefreshesParams) (int64, error)
 	SkipOnboardingEreaderStep(ctx context.Context, arg SkipOnboardingEreaderStepParams) (int64, error)
 	// Whether the learner took any Study action in the language after the instant:
-	// a graded review, an Already-known answer, a batch taken or declined, a Fluency response or another
+	// a graded review, an Already-known answer, a batch taken or declined, or another
 	// report or discard. Times are the database's own clock. The report or
 	// discard being undone is named so it does not count as its own follower.
 	StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error)
@@ -1447,9 +1409,6 @@ type Querier interface {
 	// Records what statistics know of a document: the same title and authors again
 	// refreshes the language, page count and last-seen time.
 	UpsertStatisticsDocument(ctx context.Context, arg UpsertStatisticsDocumentParams) error
-	// Records that a scan of the word found no unassessed candidate. A later scan
-	// replaces the time; a word that is not the owner's records nothing.
-	UpsertStudyFluencyScan(ctx context.Context, arg UpsertStudyFluencyScanParams) error
 	// Records one position. A language with no row gets one with the Acquiring
 	// status; an existing row keeps its status.
 	UpsertStudyLanguagePriority(ctx context.Context, arg UpsertStudyLanguagePriorityParams) error

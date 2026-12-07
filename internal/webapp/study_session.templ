@@ -3,8 +3,6 @@ package webapp
 import (
 	"cmp"
 	"fmt"
-
-	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // StudySession is Today's card flow in the focus layout: its own header with
@@ -37,23 +35,12 @@ templ StudySession(csrf string, view studyPageView) {
 				if view.Discarded != nil {
 					@StudyDiscardedOffer(csrf, view)
 				}
-				if view.Fluency != nil {
-					@StudyStatusLine(view)
-				}
 			</div>
 		}
 		if view.Summary != nil {
 			@StudyBatchSummary(csrf, view)
 		} else if view.Reported != nil {
 			@StudyReportedCard(csrf, view)
-		} else if view.Fluency != nil {
-			@FluencyCard(csrf, view)
-			if view.Offer > 0 {
-				@StudyBatchOffer(csrf, view)
-			}
-			if view.Repeating > 0 {
-				<p id="study-repeating" class="study-status">{ studyRepeatingText(view.Repeating-view.RepeatingIdioms, view.RepeatingIdioms) }</p>
-			}
 		} else if studyOfferOnly(view) {
 			@StudyBatchOffer(csrf, view)
 		} else {
@@ -68,8 +55,7 @@ templ StudySession(csrf string, view studyPageView) {
 
 func studySessionHasNotices(view studyPageView) bool {
 	return view.Run.On || (studySessionProgress(view) != nil && view.Remaining > 0) || view.TakeRefused ||
-		view.FirstMaterial > 0 || view.Reintroducing > 0 || view.Held > 0 || view.Discarded != nil ||
-		(view.Fluency != nil && view.Status != domain.StudyStatusAcquiring)
+		view.FirstMaterial > 0 || view.Reintroducing > 0 || view.Held > 0 || view.Discarded != nil
 }
 
 // studySessionHeader is the focus layout's header: End session back to Study,
@@ -98,14 +84,12 @@ templ studySessionHeader(view studyPageView) {
 					<span class="study-session-header__long">{ studySessionLabel(view) }</span>
 					<span class="study-session-header__short">{ progress.Short() }</span>
 				</p>
-			} else if view.Fluency != nil {
-				<p class="study-session-header__label">Fluency</p>
 			} else if view.Reported != nil && view.Remaining == 0 {
 				<p class="study-session-header__label">Reported</p>
 			} else if view.Remaining > 0 {
 				<p class="study-session-header__label"><span id="study-remaining">{ studyRemainingText(view.Remaining) }</span></p>
 			} else {
-				<p class="study-session-header__label"><span id="study-finished">Reviews done for today</span></p>
+				<p class="study-session-header__label"><span id="study-session-finished">Reviews done for today</span></p>
 			}
 		</div>
 	</header>

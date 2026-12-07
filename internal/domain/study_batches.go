@@ -76,10 +76,10 @@ func StudyBatchTakeable(ledger StudyBatchLedger, limit int) bool {
 }
 
 // StudyBatchOfferable reports whether a batch may be offered or taken on a day
-// whose ledger is given. Declining ends only Today's own offers (see
-// FluencyUnlocked): the learner may still take the declined batch, or a
-// remaining one, from inside Fluency while the cap and the backlog brake allow
-// it. A batch left (StudyBatchesLeft) is always offerable.
+// whose ledger is given. Declining ends only Today's own offers, not the batch
+// itself (see TodayDone): the learner may still take the declined batch, or a
+// remaining one, while the cap and the backlog brake allow it. A batch left
+// (StudyBatchesLeft) is always offerable.
 func StudyBatchOfferable(ledger StudyBatchLedger, status StudyStatus, forecast int) bool {
 	return StudyBatchTakeable(ledger, StudyBatchesAllowed(status, forecast))
 }
@@ -91,7 +91,7 @@ func StudyBatchOfferable(ledger StudyBatchLedger, status StudyStatus, forecast i
 // or a declined one is still takeable (StudyBatchOfferable). It ignores the
 // reviews still due, so before they are answered it is the figure that will be
 // on offer after them. It counts a declined batch as used, though
-// StudyBatchTakeable still lets the learner take it from Fluency.
+// StudyBatchTakeable still lets the learner take it.
 func StudyBatchesLeft(ledger StudyBatchLedger, status StudyStatus, forecast int) int {
 	return studyBatchesLeftUnder(ledger, StudyBatchesAllowed(status, forecast))
 }

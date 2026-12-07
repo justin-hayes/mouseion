@@ -335,7 +335,7 @@ func (s *Store) reviewContextUsableLocked(owner, progressID, contextID string) b
 	used := s.usedReviewContextsLocked(owner)
 	for _, item := range s.studyReviewContexts {
 		if item.OwnerID == owner && item.ID == contextID {
-			return item.ProgressID == progressID && item.Agreement == domain.FluencyAgrees && !used[contextID]
+			return item.ProgressID == progressID && item.Agreement == domain.LearnedMeaningAgrees && !used[contextID]
 		}
 	}
 	return false
@@ -417,4 +417,46 @@ func (s *Store) progressIndexLocked(owner string, identity domain.StudyItem) int
 		}
 	}
 	return -1
+}
+
+// GetStudyProgress returns one word's Study progress.
+func (s *Store) GetStudyProgress(_ context.Context, owner, id string) (domain.StudyProgress, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, item := range s.studyProgress {
+		if item.OwnerID == owner && item.ID == id {
+			item.Held = s.studyHeldLocked(owner, item.StudyItem)
+			return item, nil
+		}
+	}
+	return domain.StudyProgress{}, errNotFound
+}
+
+// SeedMatureStudyWord puts a word in study as already mature, with its Study
+// material, so a browser fixture can show a Mature review without weeks of
+// reviews. The word is on a 30-day schedule, due long after now.
+func (s *Store) SeedMatureStudyWord(owner string, identity domain.StudyItem, content domain.StudyMaterialReadyContent, now time.Time) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	materialID := fmt.Sprintf("fixture-study-material-%d", len(s.studyMaterial)+1)
+	s.studyMaterial = append(s.studyMaterial, domain.StudyMaterial{
+		ID: materialID, OwnerID: owner, StudyItem: identity, State: domain.StudyMaterialReady,
+		BookID: content.BookID, AnalysisRunID: content.AnalysisRunID, CorpusID: content.CorpusID,
+		SentenceOrdinal: content.SentenceOrdinal, TokenOrdinal: content.TokenOrdinal,
+		Sentence: content.Sentence, TargetWord: content.TargetWord, Gloss: content.Gloss,
+		SentenceTranslation: content.SentenceTranslation, SentenceTranslationTargets: content.SentenceTranslationTargets,
+		Cited: content.Cited.Clone(), Passage: content.Passage,
+		CreatedAt: now, UpdatedAt: now,
+	})
+	id := s.nextStudyProgressIDLocked()
+	s.studyProgress = append(s.studyProgress, domain.StudyProgress{
+		ID: id, OwnerID: owner, StudyItem: identity, MaterialID: materialID,
+		IntroducedAt: now.Add(-40 * 24 * time.Hour), LearnedMeaning: content.Gloss, LearnedCitations: content.Cited.Clone(),
+		Memory: domain.StudyMemory{
+			State: domain.StudyStateReview, Due: now.Add(30 * 24 * time.Hour), Stability: 30, Difficulty: 5,
+			ScheduledDays: 30, Reps: 6, LastReview: now.Add(-24 * time.Hour),
+		},
+		CreatedAt: now, UpdatedAt: now,
+	})
+	return id
 }

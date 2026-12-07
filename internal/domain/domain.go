@@ -35,7 +35,7 @@ const (
 	// VocabularyStudyInStudy is a word in study that is not yet Mature.
 	VocabularyStudyInStudy VocabularyStudyState = "in-study"
 	// VocabularyStudyMature is a word in study on a schedule of at least
-	// FluencyMaturityDays.
+	// MatureDays.
 	VocabularyStudyMature VocabularyStudyState = "mature"
 	// VocabularyStudyDiscarded is a word the learner discarded (ADR 0146). It
 	// wins over any Study progress the discard holds and is never Mature.

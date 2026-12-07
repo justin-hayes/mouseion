@@ -154,7 +154,7 @@ func TestStudyTodayStaysFinishedWhenMoreMaterialBecomesReady(t *testing.T) {
 	assert.Equal(t, domain.StudyToday{Remaining: 0, Finished: true}, s.today(), "Got it reviews are scheduled days ahead")
 	s.clock.Set(berlinTime(t, 26, 9, 30))
 	page := s.page()
-	assert.Contains(t, page, `id="study-finished"`, "the finish line is stated even when a batch is on offer")
+	assert.Contains(t, page, `id="study-session-finished">Reviews done for today`, "the finish line is stated even when a batch is on offer")
 	assert.Contains(t, page, "Learn these words")
 }
 

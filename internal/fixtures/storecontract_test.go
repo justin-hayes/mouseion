@@ -228,7 +228,6 @@ func (h *contractHarness) StudyLanguagePriorities(owner string) (map[string]int,
 func (h *contractHarness) SetStudyLanguagePriorities(owner string, positions map[string]int, now time.Time) error {
 	return h.store.SetStudyLanguagePriorities(context.Background(), owner, positions, now)
 }
-func (h *contractHarness) StudyFluency() storecontract.StudyFluencyStore { return h }
 func (h *contractHarness) Positions() storecontract.PositionStore        { return h }
 func (h *contractHarness) Kosync() storecontract.KosyncProgressStore     { return h }
 func (h *contractHarness) Unlinked() storecontract.UnlinkedDocumentStore { return h }
@@ -370,23 +369,6 @@ func (h *contractHarness) RecordStudyMaterialReady(owner, id string, content dom
 
 func (h *contractHarness) RecordStudyMaterialUnpreparable(owner, id, reason string) error {
 	return h.store.RecordStudyMaterialUnpreparable(context.Background(), owner, id, reason)
-}
-
-func (h *contractHarness) ListStudyFluencyContexts(owner, language string) ([]domain.FluencyContext, error) {
-	return h.store.ListStudyFluencyContexts(context.Background(), owner, language)
-}
-
-func (h *contractHarness) RecordStudyFluencyContext(owner string, record domain.FluencyContextRecord) error {
-	return h.store.RecordStudyFluencyContext(context.Background(), owner, record)
-}
-
-func (h *contractHarness) RecordStudyFluencyResponse(owner string, record domain.FluencyResponseRecord) error {
-	return h.store.RecordStudyFluencyResponse(context.Background(), owner, record)
-}
-
-func (h *contractHarness) CountStudyFluencyResponses(owner, contextID string) (int, error) {
-	responses, err := h.store.ListStudyFluencyResponses(context.Background(), owner, contextID)
-	return len(responses), err
 }
 
 func (h *contractHarness) SeedDevice(_ *testing.T, _, name string) string {

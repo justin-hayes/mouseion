@@ -335,26 +335,6 @@ func requireSentenceMarkup(t *testing.T, page, want string) {
 	require.Equal(t, want, page[start:start+end+len("</p>")])
 }
 
-func TestFluencyCardShowsItsSentenceAsSourceLines(t *testing.T) {
-	t.Parallel()
-	for _, showAnswer := range []bool{false, true} {
-		t.Run(fmt.Sprintf("show answer %t", showAnswer), func(t *testing.T) {
-			t.Parallel()
-			face := cardFace{
-				Before: "Der ", Target: "Geist", After: "\nist leicht.", Marked: true,
-				ShowAnswer: showAnswer, Headword: "Geist", Gloss: "spirit", PartOfSpeech: "Noun",
-			}
-			view := studyPageView{Language: "de", LanguageLabel: "German", Available: true,
-				Fluency: &fluencyCardView{cardFace: face, ContextID: "context-1"}}
-			page := renderStudyPage(t, view)
-
-			require.Equal(t, 2, strings.Count(page, `class="study-card__source-line"`), "one block per source line")
-			require.Contains(t, page, `<span class="study-card__source-line">Der <mark class="study-card__target">Geist</mark></span>`)
-			require.Contains(t, page, `<span class="study-card__source-line">ist leicht.</span>`)
-		})
-	}
-}
-
 func TestStudySessionShowsTheRemainingReviewsOnAReview(t *testing.T) {
 	t.Parallel()
 	view := studySessionCardView()
@@ -392,125 +372,31 @@ func TestStudySessionSummaryCountsTheBatchsFirstAnswers(t *testing.T) {
 	assert.Contains(t, page, "Back to reading")
 }
 
-func TestStudyFluencyIsInTheFocusLayoutWithItsShortcuts(t *testing.T) {
-	t.Parallel()
-	view := studyPageView{
-		Language: "de", LanguageLabel: "German", Available: true, Finished: true, FluencyUnlocked: true,
-		Fluency: &fluencyCardView{ContextID: "ctx-1", Before: "Ein ", Target: "Haus", After: ".", Marked: true, ShowAnswer: true, Headword: "Haus", Gloss: "house"},
-	}
-	page := renderStudyPage(t, view)
-
-	assert.NotContains(t, page, `aria-label="Primary navigation"`)
-	assert.Contains(t, page, `class="study-session-header__end" href="/study"`)
-	assert.Contains(t, page, `<p class="study-session-header__label">Fluency</p>`)
-	assert.Contains(t, page, `<main id="main-content" class="study-session"`)
-	assert.Contains(t, page, `role="group" aria-label="Did you recognise it?"`)
-	assert.Contains(t, page, `data-study-key="1"`)
-	assert.Contains(t, page, `data-study-key="2"`)
-	assert.Contains(t, page, `src="/static/study.js"`)
-	assert.NotContains(t, page, "study-batch-heading", "no offer, no batch section")
-}
-
-func TestStudyFluencyKeepsTheOfferAndStatusInTheFocusLayout(t *testing.T) {
-	t.Parallel()
-	view := studyPageView{
-		Language: "de", LanguageLabel: "German", Available: true, Finished: true, FluencyUnlocked: true,
-		Status: domain.StudyStatusMaintaining, Offer: 3, Repeating: 1,
-		Fluency: &fluencyCardView{ContextID: "ctx-1", Before: "Ein ", Target: "Haus", After: "."},
-	}
-	page := renderStudyPage(t, view)
-
-	assert.Contains(t, page, `id="study-status-line"`)
-	assert.Contains(t, page, `id="study-offer"`)
-	assert.Contains(t, page, `id="study-repeating"`)
-	assert.Contains(t, page, `name="answer" value="1"`, "Show answer stays a form")
-}
-
-func TestStudyFluencyQuestionPageRendersTheAnswerSideHidden(t *testing.T) {
-	t.Parallel()
-	view := studyPageView{
-		Language: "de", LanguageLabel: "German", Available: true, Finished: true, FluencyUnlocked: true,
-		Fluency: &fluencyCardView{
-			ContextID: "ctx-1", Before: "Ein ", Target: "Haus", After: ".", Marked: true,
-			Headword: "Haus", Gloss: "house", Translation: "A house.",
-			EncounterLine: "Met 3× in your reading · last 2 days ago", FromTitle: "Study reading", FromLanguage: "de",
-		},
-	}
-	page := renderStudyPage(t, view)
-
-	t.Run("the card's back is rendered hidden", func(t *testing.T) {
-		t.Parallel()
-		require.Contains(t, page, `<div class="study-card__back" data-study-answer hidden>`)
-	})
-	t.Run("the responses are rendered hidden", func(t *testing.T) {
-		t.Parallel()
-		require.Contains(t, page, `<div class="study-session__actions" data-study-answer hidden>`)
-	})
-	t.Run("the encounter line is rendered hidden", func(t *testing.T) {
-		t.Parallel()
-		require.Contains(t, page, `data-study-encounters>Met 3× in your reading · last 2 days ago`)
-	})
-	t.Run("the source Book line is rendered hidden", func(t *testing.T) {
-		t.Parallel()
-		require.Contains(t, page, `data-study-context-source>From <em lang="de">Study reading</em>`)
-	})
-	t.Run("the reveal form is marked for the script", func(t *testing.T) {
-		t.Parallel()
-		require.Contains(t, page, `data-study-reveal-form`)
-	})
-	t.Run("the reveal form requests the answer side", func(t *testing.T) {
-		t.Parallel()
-		require.Contains(t, page, `name="answer" value="1"`)
-	})
-	t.Run("the reveal form keeps the card it revealed", func(t *testing.T) {
-		t.Parallel()
-		require.Contains(t, page, `name="context" value="ctx-1"`)
-	})
-	t.Run("the reveal form offers Show answer", func(t *testing.T) {
-		t.Parallel()
-		require.Contains(t, page, "Show answer")
-	})
-}
-
-func TestStudyFluencyAnswerPageRevealsTheSameAnswerSideWithoutTheRevealForm(t *testing.T) {
-	t.Parallel()
-	view := studyPageView{
-		Language: "de", LanguageLabel: "German", Available: true, Finished: true, FluencyUnlocked: true,
-		Fluency: &fluencyCardView{ContextID: "ctx-1", Before: "Ein ", Target: "Haus", After: ".", Marked: true, ShowAnswer: true, Headword: "Haus", Gloss: "house"},
-	}
-	page := renderStudyPage(t, view)
-
-	t.Run("the card's back is revealed", func(t *testing.T) {
-		t.Parallel()
-		require.Contains(t, page, `<div class="study-card__back" data-study-answer>`)
-	})
-	t.Run("the answer-side actions are revealed", func(t *testing.T) {
-		t.Parallel()
-		require.Contains(t, page, `<div class="study-session__actions" data-study-answer>`)
-	})
-	t.Run("no answer region stays hidden", func(t *testing.T) {
-		t.Parallel()
-		require.NotContains(t, page, "data-study-answer hidden")
-	})
-	t.Run("there is no reveal form", func(t *testing.T) {
-		t.Parallel()
-		require.NotContains(t, page, "data-study-reveal-form")
-	})
-	t.Run("no Show answer form is offered", func(t *testing.T) {
-		t.Parallel()
-		require.NotContains(t, page, "Show answer")
-	})
-}
-
-func TestStudyOfferOnlyTakesTheFocusLayout(t *testing.T) {
+func TestStudyOfferTakesTheFocusLayoutUntilDeclined(t *testing.T) {
 	t.Parallel()
 	offer := studyPageView{Available: true, Finished: true, Offer: 10}
 	assert.True(t, studyOfferOnly(offer))
 	assert.True(t, studyFocused(offer))
 
-	unlocked := offer
-	unlocked.FluencyUnlocked = true
-	assert.False(t, studyOfferOnly(unlocked))
+	declined := offer
+	declined.OfferDeclined = true
+	assert.False(t, studyOfferOnly(declined), "a declined batch lands on the ordinary finished page")
+	assert.False(t, studyFocused(declined))
+	page := renderStudyPage(t, declined)
+	assert.Contains(t, page, `aria-label="Primary navigation"`)
+	assert.Contains(t, page, `id="study-finished"`)
+	assert.Contains(t, page, "Today is finished.")
+	assert.Contains(t, page, "Learn these words", "the declined batch stays takeable")
+	assert.NotContains(t, page, "Reviews done for today", "no session header claims the page")
+
+	runOffer := offer
+	runOffer.Run = studyRun{On: true}
+	assert.True(t, studyOfferOnly(runOffer), "a run still shows an offer that awaits an answer")
+	runDeclined := declined
+	runDeclined.Run = studyRun{On: true}
+	runDeclined.TodayDone = true
+	assert.False(t, studyOfferOnly(runDeclined), "a run whose turn is over shows its handoff")
+	assert.False(t, studyFocused(runDeclined))
 	waiting := offer
 	waiting.Finished = false
 	assert.False(t, studyOfferOnly(waiting))

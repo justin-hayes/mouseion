@@ -308,17 +308,17 @@ func (c *TranslationCodec) encodeRequest(input TranslationRequest, itemID string
 	if c == nil {
 		return nil, errors.New("encode LLM request: nil translation codec")
 	}
-	if !input.RequireIdiomCard && !input.RequireSourceEvidenceFluencyAgreement && !input.RequireFluencyAgreement && !input.RequireContextualGloss && !input.RequireEvidenceAssistedPass {
+	if !input.RequireIdiomCard && !input.RequireSourceEvidenceLearnedMeaningAgreement && !input.RequireLearnedMeaningAgreement && !input.RequireContextualGloss && !input.RequireEvidenceAssistedPass {
 		return nil, errors.New("encode LLM request: a translation contract flag is required")
 	}
 	if input.RequireIdiomCard {
 		return c.encodeIdiomCardRequest(input)
 	}
-	if input.RequireSourceEvidenceFluencyAgreement {
-		return c.encodeSourceEvidenceFluencyAgreementRequest(input)
+	if input.RequireSourceEvidenceLearnedMeaningAgreement {
+		return c.encodeSourceEvidenceLearnedMeaningAgreementRequest(input)
 	}
-	if input.RequireFluencyAgreement {
-		return c.encodeFluencyAgreementRequest(input)
+	if input.RequireLearnedMeaningAgreement {
+		return c.encodeLearnedMeaningAgreementRequest(input)
 	}
 	if strings.TrimSpace(input.Language) == "" || strings.TrimSpace(translationTargetLanguage(input)) == "" || strings.TrimSpace(input.CanonicalLemma) == "" || strings.TrimSpace(input.UPOS) == "" || strings.TrimSpace(itemID) == "" {
 		return nil, errors.New("encode LLM translation input: required identity or language field is empty")
@@ -384,7 +384,7 @@ func promptForRequest(input TranslationRequest) string {
 		}
 		return greekEntryEvidenceAssistedPassSystemPrompt
 	}
-	// encodeRequest admits only a flagged contract, and the idiom and Fluency
+	// encodeRequest admits only a flagged contract, and the idiom and learned-meaning
 	// contracts return before the generic payload; this is the contextual
 	// Gloss contract.
 	return contextualGlossSystemPrompt
@@ -674,8 +674,8 @@ func (c *TranslationCodec) decodeResponseWithItemID(input TranslationRequest, bo
 	if err != nil {
 		return TranslationResponse{}, TranslationUsage{}, err
 	}
-	if input.requiresFluencyAgreement() {
-		return decodeFluencyAgreement(decoded)
+	if input.requiresLearnedMeaningAgreement() {
+		return decodeLearnedMeaningAgreement(decoded)
 	}
 	result, err := decodeTranslationFields(decoded.Choices[0].Message.Content)
 	if err != nil {

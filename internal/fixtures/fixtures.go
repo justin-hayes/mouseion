@@ -133,7 +133,7 @@ type Store struct {
 	// studyLocatorAliases keeps the locator of an occurrence an Analysis
 	// update moved to another run, keyed by studyLocatorKey. The fixture keeps
 	// only the current run's occurrences, but a stored Study material or
-	// Fluency context still names the run it was prepared in.
+	// Review context still names the run it was prepared in.
 	studyLocatorAliases map[string]domain.StudyOccurrenceRef
 	browseScenario      string
 	// studyMaterial is every Study material record, current and superseded,
@@ -169,10 +169,6 @@ type Store struct {
 	studyStatuses map[string]map[string]domain.StudyStatus
 	// studyPriorities is the Study priority position per owner and language.
 	studyPriorities map[string]map[string]int
-	// studyFluencyContexts are the Fluency contexts of mature words and
-	// studyFluencyResponses the append-only answers to them.
-	studyFluencyContexts  []domain.FluencyContext
-	studyFluencyResponses []StudyFluencyResponse
 	// studyReviewContexts are the Review contexts of mature words.
 	studyReviewContexts []domain.ReviewContext
 	// studyEvidence is the canned Study evidence a browser scenario seeds: the

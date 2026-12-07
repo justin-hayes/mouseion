@@ -140,19 +140,23 @@ func studyAnswerBack(back string, progress []domain.StudyProgress, progressID st
 	return back
 }
 
-// studyFocused reports whether Today is the Study session: a card, a Fluency
-// card, the card just reported, or the batch summary, in the focus layout
-// without the main navigation. Today with no card keeps the ordinary page.
+// studyFocused reports whether Today is the Study session: a card, the card
+// just reported, the batch summary, or a New-word batch offer still awaiting an
+// answer, in the focus layout without the main navigation. Today with no card
+// to answer keeps the ordinary page, and a declined batch lands there under the
+// finished line so it stays takeable.
 func studyFocused(view studyPageView) bool {
-	return view.Available && (view.Summary != nil || view.Reported != nil || view.Card != nil || view.Fluency != nil || studyOfferOnly(view))
+	return view.Available && (view.Summary != nil || view.Reported != nil || view.Card != nil || studyOfferOnly(view))
 }
 
 // studyOfferOnly reports Today's New-word batch offer with no card to answer:
-// the reviews are done and a batch is offered. It takes the focus layout like
-// the batch it leads into.
+// the reviews are done and an undecided batch is offered. It takes the focus
+// layout like the batch it leads into. A batch the learner declined is not one:
+// it stays offered on the ordinary finished page. So does a run whose turn is
+// over by a declined batch, which shows its handoff.
 func studyOfferOnly(view studyPageView) bool {
-	return view.Available && view.Summary == nil && view.Reported == nil && view.Card == nil && view.Fluency == nil &&
-		view.Finished && view.Offer > 0 && !view.FluencyUnlocked
+	return view.Available && view.Summary == nil && view.Reported == nil && view.Card == nil &&
+		view.Finished && view.Offer > 0 && !view.OfferDeclined && (!view.Run.On || !view.TodayDone)
 }
 
 // studySessionLabel is the label of the header's segmented progress: "Done"

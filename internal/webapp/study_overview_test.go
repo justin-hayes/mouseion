@@ -38,7 +38,7 @@ func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 	assert.Contains(t, page, `name="status" value="maintaining" aria-pressed="false"`)
 	assert.Contains(t, page, `name="status" value="paused" aria-pressed="false"`)
 	assert.Contains(t, page, "Today offers New-word batches after the reviews.")
-	assert.Contains(t, page, "Reviews and Fluency, no new words.")
+	assert.Contains(t, page, "Today offers its reviews and finishes; no new words.")
 	assert.Contains(t, page, "Its reviews still fall due.")
 	assert.Contains(t, page, "4 reviews due")
 	assert.Contains(t, page, "3 batches left")

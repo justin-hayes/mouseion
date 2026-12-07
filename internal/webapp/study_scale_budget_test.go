@@ -90,24 +90,9 @@ func TestStudyBatchScreenAndActionsAvoidTheFullCandidateScanOnTheScaleLibrary(t 
 	assert.Equal(t, 1, s.ledger().Offered)
 	s.timedPost("declining the batch", "/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	assert.Equal(t, 1, s.ledger().Declined)
-	s.timedPage("the Fluency state after declining")
+	s.timedPage("the finished state after declining")
 	s.timedPost("taking the declined batch", "/study/batches/take", url.Values{"language": {"de"}})
 	assert.Len(t, s.progress(), 10, "the batch is the ten words that are ready, first in stream order")
-}
-
-//nolint:paralleltest // it holds page requests to wall-clock budgets, which concurrent tests would distort.
-func TestStudyFluencyPageAndResponseAvoidTheFullCandidateScanOnTheScaleLibrary(t *testing.T) {
-	s := newStudyHarness(t)
-	s.matureHaus()
-	s.openFluency()
-	s.inflateLibrary(studyScaleIdentities)
-	s.settle()
-
-	card := s.shownFluencyContext()
-	require.NotEmpty(t, card)
-	s.timedPage("the Fluency page")
-	s.clock.Advance(time.Minute)
-	s.timedPost("answering a Fluency card", "/study/fluency/responses", url.Values{"language": {"de"}, "context": {card}, "response": {"recognised"}})
 }
 
 // TestStudyReportReconciliationIsBoundedByOpenReportsOnTheScaleLibrary holds a

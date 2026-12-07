@@ -1,6 +1,6 @@
 /* Study session (doc/design/redesign/designs/StudySession*.dc.html): Today's
  * card flow in the focus layout, and the card face, grades and quiet controls
- * the Fluency card shares on the ordinary Today page. Every colour is a token. */
+ * the ordinary Today page shares with it. Every colour is a token. */
 
 /* Focus layout: the session's own header instead of the site header. */
 body.focus-shell {
@@ -192,11 +192,6 @@ body.focus-shell {
 .study-card__kind--new {
   color: var(--in-study-text);
   background: var(--in-study-tint);
-}
-
-.study-card__kind--fluency {
-  color: var(--mature);
-  background: var(--mature-tint);
 }
 
 .study-card__kind--reported {

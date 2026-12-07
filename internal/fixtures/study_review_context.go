@@ -98,7 +98,7 @@ func (s *Store) applyReviewContextRulesLocked(owner string, words, used map[stri
 	item.Retired = domain.RetiredStudyOccurrence(retired, item.Source())
 	item.SentenceTranslationTargets = append([]string{}, item.SentenceTranslationTargets...)
 	item.Cited = item.Cited.Clone()
-	if !item.Used && item.Agreement == domain.FluencyAgrees {
+	if !item.Used && item.Agreement == domain.LearnedMeaningAgrees {
 		remove, adjusted := s.checkedReviewContextLocked(owner, item)
 		if remove {
 			return item, false, false
@@ -145,7 +145,7 @@ func (s *Store) NextStudyReviewContext(ctx context.Context, owner, progressID, l
 
 // RecordStudyReviewContext stores one assessed occurrence of a word.
 func (s *Store) RecordStudyReviewContext(_ context.Context, owner string, record domain.ReviewContextRecord) error {
-	reason, ok := domain.ParseFluencyReason(string(record.Reason))
+	reason, ok := domain.ParseLearnedMeaningReason(string(record.Reason))
 	if !ok || reason.Agreement() != record.Agreement {
 		return fmt.Errorf("record study review context: reason %q does not give agreement %q", record.Reason, record.Agreement)
 	}
@@ -166,9 +166,6 @@ func (s *Store) RecordStudyReviewContext(_ context.Context, owner string, record
 			return domain.ErrReviewContextNotStored
 		}
 	}
-	if s.seedMeaningStaleLocked(owner, record) {
-		return domain.ErrReviewContextNotStored
-	}
 	s.studyReviewContexts = append(s.studyReviewContexts, domain.ReviewContext{
 		ID: fmt.Sprintf("fixture-review-context-%d", len(s.studyReviewContexts)+1), OwnerID: owner, ProgressID: record.ProgressID, ItemKind: kind,
 		Agreement: record.Agreement, Reason: record.Reason,
@@ -176,44 +173,17 @@ func (s *Store) RecordStudyReviewContext(_ context.Context, owner string, record
 		SentenceOrdinal: record.SentenceOrdinal, TokenOrdinal: record.TokenOrdinal,
 		Sentence: record.Sentence, TargetWord: record.TargetWord, Gloss: record.Gloss, SentenceTranslation: record.SentenceTranslation,
 		SentenceTranslationTargets: append([]string{}, record.SentenceTranslationTargets...),
-		Form:                       record.Form, RankingStep: record.RankingStep, SeededFromFluencyContextID: record.SeededFromFluencyContextID,
+		Form:                       record.Form, RankingStep: record.RankingStep,
 		Cited: record.Cited.Clone(), CreatedAt: time.Now().UTC(),
 	})
 	return nil
 }
 
-// seedMeaningStaleLocked reports whether the record copies a Fluency context
-// judged before the word's latest meaning change, which the store refuses as
-// PostgreSQL does. The caller holds s.mu.
-func (s *Store) seedMeaningStaleLocked(owner string, record domain.ReviewContextRecord) bool {
-	if record.SeededFromFluencyContextID == "" {
-		return false
-	}
-	progress := s.progressByIDLocked(owner, record.ProgressID)
-	if progress == nil {
-		return false
-	}
-	changedAt := progress.MeaningRefreshedAt
-	if progress.CorrectedAt.After(changedAt) {
-		changedAt = progress.CorrectedAt
-	}
-	for _, item := range s.studyFluencyContexts {
-		if item.OwnerID == owner && item.ID == record.SeededFromFluencyContextID {
-			return item.CreatedAt.Before(changedAt)
-		}
-	}
-	return true
-}
-
 // reviewContextConflicts reports whether a stored context of the learner keeps
-// the record from being stored: the word's occurrence is assessed once, and one
-// Fluency context seeds at most one Review context.
+// the record from being stored: the word's occurrence is assessed once.
 func reviewContextConflicts(item domain.ReviewContext, record domain.ReviewContextRecord) bool {
-	if item.ProgressID == record.ProgressID &&
-		item.AnalysisRunID == record.AnalysisRunID && item.SentenceOrdinal == record.SentenceOrdinal && item.TokenOrdinal == record.TokenOrdinal {
-		return true
-	}
-	return record.SeededFromFluencyContextID != "" && item.SeededFromFluencyContextID == record.SeededFromFluencyContextID
+	return item.ProgressID == record.ProgressID &&
+		item.AnalysisRunID == record.AnalysisRunID && item.SentenceOrdinal == record.SentenceOrdinal && item.TokenOrdinal == record.TokenOrdinal
 }
 
 // usedReviewContextsLocked names the contexts a graded review has shown. The

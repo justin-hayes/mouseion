@@ -270,7 +270,7 @@ func TestStudyBatchesLeftCountsTakenAndDeclinedAgainstTheLimit(t *testing.T) {
 
 // Offerable is exactly "a batch is left, or a declined one is still takeable":
 // a batch left is always offerable, and the converse fails by design, since a
-// declined batch is no longer left yet stays takeable from inside Fluency.
+// declined batch is no longer left yet stays takeable from the finished Today.
 func TestStudyBatchesLeftImpliesOfferableAndOnlyADeclinedBatchIsTakeableWithNoneLeft(t *testing.T) {
 	for _, forecast := range []int{0, 99, 100, 149, 150} {
 		for taken := range 4 {

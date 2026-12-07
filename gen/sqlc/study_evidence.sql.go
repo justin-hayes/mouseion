@@ -161,68 +161,6 @@ func (q *Queries) ListStudyEvidenceCorrections(ctx context.Context, arg ListStud
 	return items, nil
 }
 
-const listStudyEvidenceFluencyForms = `-- name: ListStudyEvidenceFluencyForms :many
-SELECT COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface,
-       r.responded_at,
-       p.item_kind::text AS item_kind,
-       p.language::text AS language,
-       p.canonical_lemma::text AS canonical_lemma,
-       p.upos::text AS upos,
-       COALESCE(p.lexical_discriminator, '')::text AS lexical_discriminator
-  FROM study_fluency_response r
-  JOIN study_fluency_context c ON c.owner_id = r.owner_id AND c.id = r.context_id
-  JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
- WHERE r.owner_id = $1::uuid AND p.language = $2::text
- ORDER BY r.responded_at, r.created_at, r.id
-`
-
-type ListStudyEvidenceFluencyFormsParams struct {
-	Owner    string
-	Language string
-}
-
-type ListStudyEvidenceFluencyFormsRow struct {
-	Surface              string
-	RespondedAt          time.Time
-	ItemKind             string
-	Language             string
-	CanonicalLemma       string
-	Upos                 string
-	LexicalDiscriminator string
-}
-
-// Every form a responded Fluency context showed the learner, with the word whose
-// context showed it and when the learner answered it. The context's written form
-// is its Form surface, falling back to its target word when the form was not
-// recorded. A form belongs to the word whose material displayed it.
-func (q *Queries) ListStudyEvidenceFluencyForms(ctx context.Context, arg ListStudyEvidenceFluencyFormsParams) ([]ListStudyEvidenceFluencyFormsRow, error) {
-	rows, err := q.db.Query(ctx, listStudyEvidenceFluencyForms, arg.Owner, arg.Language)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListStudyEvidenceFluencyFormsRow{}
-	for rows.Next() {
-		var i ListStudyEvidenceFluencyFormsRow
-		if err := rows.Scan(
-			&i.Surface,
-			&i.RespondedAt,
-			&i.ItemKind,
-			&i.Language,
-			&i.CanonicalLemma,
-			&i.Upos,
-			&i.LexicalDiscriminator,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listStudyEvidenceOccurrences = `-- name: ListStudyEvidenceOccurrences :many
 SELECT t.analysis_run_id::text AS analysis_run_id,
        cs.unit_id::text AS unit_id,

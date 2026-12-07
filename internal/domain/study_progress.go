@@ -93,7 +93,7 @@ type StudyProgress struct {
 	WithdrawnReason string
 	// Held marks a word with an open Wrong-word report (ADR 0135 §2) or a
 	// discard (ADR 0146 §5). It is derived from the open reports and discards,
-	// never stored on the word: a held word gets no reviews or Fluency, is not
+	// never stored on the word: a held word gets no reviews, is not
 	// part of Today's finish line and does not fall overdue. Its progress is
 	// kept.
 	Held bool
@@ -145,9 +145,9 @@ func (p StudyProgress) MeaningChanged() bool {
 func (p StudyProgress) Graded() bool { return p.Memory.Reps > 0 }
 
 // StudyAlreadyKnownDays is the interval an Already-known answer schedules the
-// word with: the Fluency maturity threshold, so the word is Mature at once
+// word with: the Mature threshold, so the word is Mature at once
 // (ADR 0136 §1).
-const StudyAlreadyKnownDays = FluencyMaturityDays
+const StudyAlreadyKnownDays = MatureDays
 
 // studyAlreadyKnownDifficulty is the FSRS difficulty an Already-known word
 // starts with, the middle of the scale: the learner told us nothing about how
@@ -258,9 +258,8 @@ type StudyScheduler interface {
 }
 
 // StudyRecaller reports how likely a word is to be recalled at a time, from
-// its scheduling state. It only reads: Fluency uses it to weight contexts and
-// never writes Study progress. The FSRS adapter in internal/study implements
-// it alongside StudyScheduler.
+// its scheduling state. It only reads: it never writes Study progress. The
+// FSRS adapter in internal/study implements it alongside StudyScheduler.
 type StudyRecaller interface {
 	Recall(memory StudyMemory, now time.Time) (float64, error)
 }

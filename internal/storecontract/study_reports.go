@@ -47,7 +47,7 @@ type StudyReportEndingStore interface {
 
 // StudyReportEvidenceStore is what Study reports leave on the word's evidence
 // and what current evidence says of a reported occurrence: the occurrences open
-// Unsuitable-context reports retired, read when material and Fluency contexts
+// Unsuitable-context reports retired, read when material and Review contexts
 // are chosen, and the state reconciliation ends a report by.
 type StudyReportEvidenceStore interface {
 	ListRetiredStudyOccurrences(owner, progressID string) ([]domain.StudyOccurrenceRef, error)
@@ -320,7 +320,6 @@ func studyReportScenarios() []Scenario {
 		{Name: "an Unsuitable-context report re-introduces the word on the next Study day with its schedule untouched", Run: unsuitableReintroductionScenario},
 		{Name: "a word whose every context was reported unsuitable is withdrawn with its own reason and returns", Run: unsuitableWithdrawalScenario},
 		{Name: "a grade of material an Unsuitable-context report replaced is stale", Run: unsuitableStaleGradeScenario},
-		{Name: "a retired sentence leaves the word's Fluency contexts and frees their slots, and Undo shows them again", Run: unsuitableFluencyScenario},
 		{Name: "a held word cannot be graded, and showing an offer or another learner's action does not block Undo", Run: func(t *testing.T, h Harness) {
 			owner, reports, progress := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress()
 			word := gradedStudyWord(t, h, owner, studyNoun("haus"))
@@ -357,10 +356,9 @@ func studyReportScenarios() []Scenario {
 			require.ErrorIs(t, reports.UndoStudyReport(h.Seeds().OtherOwner(), third.ID, studyReportDay), domain.ErrNotFound)
 			require.ErrorIs(t, reports.UndoStudyReport(owner, second.ID, studyReportDay), domain.ErrNotFound, "an undone report is not undone again")
 		}},
-		{Name: "Undo is refused after a batch is taken or declined and after a Fluency response", Run: undoRefusedAfterActionScenario},
+		{Name: "Undo is refused after a batch is taken or declined", Run: undoRefusedAfterActionScenario},
 		{Name: "a report of replaced material is stale, and a repeat of a report returns it", Run: repeatedReportScenario},
 		{Name: "a retired report keeps its sentence retired and can no longer be undone", Run: retiredReportScenario},
-		{Name: "a retired report keeps its Fluency contexts hidden and their slots free", Run: retiredFluencyScenario},
 	}
 }
 
@@ -495,51 +493,6 @@ func unsuitableWithdrawalScenario(t *testing.T, h Harness) {
 	assert.Empty(t, returned[0].WithdrawnReason)
 }
 
-func unsuitableFluencyScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner, reports, fluency := h.Seeds().Owner(), h.StudyReports(), h.StudyFluency()
-	word := gradedStudyWord(t, h, owner, studyNoun("haus"))
-	material, err := h.Study().GetStudyMaterial(owner, word.MaterialID)
-	require.NoError(t, err)
-	inSentence := func(token int64) domain.FluencyContextRecord {
-		record := fluencyRecord(word.ID, material.SentenceOrdinal, domain.FluencyAgrees)
-		record.BookID, record.AnalysisRunID, record.CorpusID, record.TokenOrdinal = material.BookID, material.AnalysisRunID, material.CorpusID, token
-		return record
-	}
-	// Two tokens of the word in the reported sentence, and three other contexts.
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, inSentence(material.TokenOrdinal)))
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, inSentence(material.TokenOrdinal+4)))
-	for i := int64(1); i <= 3; i++ {
-		require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, material.SentenceOrdinal+10+i, domain.FluencyAgrees)))
-	}
-	require.ErrorIs(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, material.SentenceOrdinal+20, domain.FluencyAgrees)), domain.ErrFluencyContextNotStored, "the word has its five")
-
-	report, err := reports.CreateStudyReport(owner, reportRecord(word, domain.StudyReportUnsuitableContext, ""))
-	require.NoError(t, err)
-	contexts, err := fluency.ListStudyFluencyContexts(owner, Language)
-	require.NoError(t, err)
-	require.Len(t, contexts, 3, "every context in the retired sentence is hidden, whichever token it is on")
-	for _, item := range contexts {
-		assert.NotEqual(t, material.SentenceOrdinal, item.SentenceOrdinal)
-	}
-	retiredWord, err := reports.ListRetiredStudyOccurrencesOfWord(owner, word.StudyItem)
-	require.NoError(t, err)
-	assert.Equal(t, []domain.StudyOccurrenceRef{report.Source}, retiredWord)
-	other, err := reports.ListRetiredStudyOccurrencesOfWord(owner, studyNoun("hund"))
-	require.NoError(t, err)
-	assert.Empty(t, other)
-
-	// The hidden contexts do not count towards the limit: both slots refill.
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, material.SentenceOrdinal+21, domain.FluencyAgrees)))
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, material.SentenceOrdinal+22, domain.FluencyAgrees)))
-	require.ErrorIs(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, material.SentenceOrdinal+23, domain.FluencyAgrees)), domain.ErrFluencyContextNotStored)
-
-	require.NoError(t, reports.UndoStudyReport(owner, report.ID, studyReportDay.Add(2*time.Hour)))
-	contexts, err = fluency.ListStudyFluencyContexts(owner, Language)
-	require.NoError(t, err)
-	assert.Len(t, contexts, 7, "an undone report retires nothing")
-}
-
 func unsuitableStaleGradeScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, reports, progress := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress()
@@ -553,11 +506,11 @@ func unsuitableStaleGradeScenario(t *testing.T, h Harness) {
 	assert.Len(t, logs, 1, "and writes no review-log row")
 }
 
-// undoRefusedAfterActionScenario checks that a batch taken, a batch declined and
-// a Fluency response each close the Undo window (ADR 0135 §3).
+// undoRefusedAfterActionScenario checks that a batch taken and a batch declined
+// each close the Undo window (ADR 0135 §3).
 func undoRefusedAfterActionScenario(t *testing.T, h Harness) {
 	t.Helper()
-	owner, reports, progress, fluency := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress(), h.StudyFluency()
+	owner, reports, progress := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress()
 	later := studyReportDay.Add(2 * time.Hour)
 	refused := func(name string, word domain.StudyProgress, act func()) {
 		t.Helper()
@@ -577,14 +530,6 @@ func undoRefusedAfterActionScenario(t *testing.T, h Harness) {
 	})
 	refused("a batch declined", gradedStudyWord(t, h, owner, studyNoun("hund")), func() {
 		require.NoError(t, progress.DeclineStudyBatch(owner, Language, "2026-11-27", 3))
-	})
-	answered := gradedStudyWord(t, h, owner, studyNoun("katze"))
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(answered.ID, 91, domain.FluencyAgrees)))
-	contexts, err := fluency.ListStudyFluencyContexts(owner, Language)
-	require.NoError(t, err)
-	require.NotEmpty(t, contexts)
-	refused("a Fluency response", answered, func() {
-		require.NoError(t, fluency.RecordStudyFluencyResponse(owner, domain.FluencyResponseRecord{ContextID: contexts[0].ID, Response: domain.FluencyRecognised, RespondedAt: later}))
 	})
 }
 
@@ -670,31 +615,6 @@ func retiredReportScenario(t *testing.T, h Harness) {
 	retired, err = reports.ListRetiredStudyOccurrences(owner, word.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []domain.StudyOccurrenceRef{latest.Source}, retired)
-}
-
-// retiredFluencyScenario checks that a report ended as retired, unlike an undone
-// one, keeps the reported sentence's Fluency contexts hidden and uncounted.
-func retiredFluencyScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner, reports, fluency := h.Seeds().Owner(), h.StudyReports(), h.StudyFluency()
-	word := gradedStudyWord(t, h, owner, studyNoun("haus"))
-	material, err := h.Study().GetStudyMaterial(owner, word.MaterialID)
-	require.NoError(t, err)
-	inSentence := fluencyRecord(word.ID, material.SentenceOrdinal, domain.FluencyAgrees)
-	inSentence.BookID, inSentence.AnalysisRunID, inSentence.CorpusID, inSentence.TokenOrdinal = material.BookID, material.AnalysisRunID, material.CorpusID, material.TokenOrdinal
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, inSentence))
-	for i := int64(1); i <= 4; i++ {
-		require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, material.SentenceOrdinal+10+i, domain.FluencyAgrees)))
-	}
-	report, err := reports.CreateStudyReport(owner, reportRecord(word, domain.StudyReportUnsuitableContext, ""))
-	require.NoError(t, err)
-	require.NoError(t, reports.EndStudyReport(owner, report.ID, domain.StudyReportEndRetired, studyReportDay.Add(2*time.Hour)))
-
-	contexts, err := fluency.ListStudyFluencyContexts(owner, Language)
-	require.NoError(t, err)
-	assert.Len(t, contexts, 4, "the retired sentence's context stays hidden")
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, material.SentenceOrdinal+30, domain.FluencyAgrees)), "the hidden context's slot is free")
-	require.ErrorIs(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, material.SentenceOrdinal+31, domain.FluencyAgrees)), domain.ErrFluencyContextNotStored)
 }
 
 func citedStudyContent(gloss, pin string, senses ...string) domain.StudyMaterialReadyContent {

@@ -341,7 +341,7 @@ func TestDatabaseWorkWithinToleratesAOneOffSpike(t *testing.T) {
 			require.Equal(t, 2, *calls)
 		})
 		t.Run("the kept measurement passes its budget", func(t *testing.T) {
-			work.RequireWithin(t, "answering a Fluency card", 150)
+			work.RequireWithin(t, "answering a study card", 150)
 		})
 	})
 	t.Run("a first measurement within budget", func(t *testing.T) {

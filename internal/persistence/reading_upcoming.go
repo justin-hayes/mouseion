@@ -232,7 +232,7 @@ func (s *PostgresStore) upcomingPage(ctx context.Context, owner, language, bookI
 
 // upcomingPrefix is the sentence and head of a separable verb's prefix token.
 // A verb whose prefix is this token's head is split from it in the form
-// (fluencyFormOf reads the same relation from a sentence).
+// (studyContextFormOf reads the same relation from a sentence).
 type upcomingPrefix struct {
 	sentence, head int64
 }
@@ -309,7 +309,7 @@ func addUpcomingForms(forms map[domain.StudyItem]domain.StudyUpcomingFormSet, pe
 			forms[occurrence.item] = byForm
 		}
 		_, split := prefixes[upcomingPrefix{sentence: occurrence.sentence, head: occurrence.token}]
-		byForm.Add(domain.NewFluencyForm(occurrence.surface, upcomingMorphology(occurrence.morphology), split))
+		byForm.Add(domain.NewStudyContextForm(occurrence.surface, upcomingMorphology(occurrence.morphology), split))
 	}
 }
 

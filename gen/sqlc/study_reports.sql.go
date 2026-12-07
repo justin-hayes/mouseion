@@ -833,10 +833,6 @@ SELECT (
                 WHERE k.owner_id = $1 AND k.language = $2 AND k.created_at > $3::timestamptz)
     OR EXISTS (SELECT 1 FROM study_batch_ledger b
                 WHERE b.owner_id = $1 AND b.language = $2 AND b.updated_at > $3::timestamptz)
-    OR EXISTS (SELECT 1 FROM study_fluency_response f
-                JOIN study_fluency_context c ON c.owner_id = f.owner_id AND c.id = f.context_id
-                JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
-               WHERE f.owner_id = $1 AND p.language = $2 AND f.created_at > $3::timestamptz)
     OR EXISTS (SELECT 1 FROM study_report r
                 WHERE r.owner_id = $1 AND r.language = $2 AND r.id IS DISTINCT FROM $4::uuid
                   AND r.recorded_at > $3::timestamptz)
@@ -855,7 +851,7 @@ type StudyActionSinceParams struct {
 }
 
 // Whether the learner took any Study action in the language after the instant:
-// a graded review, an Already-known answer, a batch taken or declined, a Fluency response or another
+// a graded review, an Already-known answer, a batch taken or declined, or another
 // report or discard. Times are the database's own clock. The report or
 // discard being undone is named so it does not count as its own follower.
 func (q *Queries) StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error) {

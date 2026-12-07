@@ -71,20 +71,6 @@ func TestPlanningStillPreparesReintroductionsUnderMaintainingAndPaused(t *testin
 	}
 }
 
-func TestFluencyPreparationIsEnqueuedUnderMaintainingOrPaused(t *testing.T) {
-	t.Parallel()
-	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
-		t.Run(string(status), func(t *testing.T) {
-			s := newStudyHarness(t)
-			s.matureHaus()
-			s.setStatus(status)
-			enqueue := s.hourlyEnqueuer()
-			enqueue(time.Date(2026, 11, 25, 10, 57, 0, 0, time.UTC))
-			assert.Equal(t, 1, s.fluencyJobRows())
-		})
-	}
-}
-
 func TestChoosingAcquiringQueuesPlanningAtOnce(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -97,4 +83,26 @@ func TestChoosingAcquiringQueuesPlanningAtOnce(t *testing.T) {
 
 	require.Equal(t, http.StatusSeeOther, s.post("/study/status", url.Values{"language": {"de"}, "status": {"acquiring"}}).Code)
 	assert.Equal(t, 1, s.planJobs(), "Acquiring queues planning")
+}
+
+// TestOpeningTodayQueuesPreparationButNoRetiredJob holds that the page's
+// preparation triggers still queue the material plan and one-ahead Review
+// context, and never the retired study_prepare_fluency kind. A leftover job of
+// that kind from an older deploy has no worker here; River fetches it and fails
+// the attempt with UnknownJobKindError until its attempts are spent, changing
+// nothing.
+func TestOpeningTodayQueuesPreparationButNoRetiredJob(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
+	word := s.matureHaus()
+	s.makeReviewDue(word.ID)
+	s.clearPlanJobs()
+
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+
+	assert.Equal(t, 1, s.planJobsFor("de"), "opening Today queues the material plan")
+	assert.Equal(t, 1, s.reviewContextJobs(), "opening Today queues one-ahead Review-context preparation")
+	var retiredJobs int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM river_job WHERE kind='study_prepare_fluency'`).Scan(&retiredJobs))
+	assert.Zero(t, retiredJobs, "the retired preparation kind is never queued")
 }

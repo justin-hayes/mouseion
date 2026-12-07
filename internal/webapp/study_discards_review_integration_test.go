@@ -120,7 +120,7 @@ func TestStudyDiscardingAWordOnAReviewContextCardHoldsItAsUsual(t *testing.T) {
 	s := newStudyHarness(t)
 	s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
 	s.introduceAllGotIt()
-	word := s.makeMature("haus", 30)
+	word := s.makeMature()
 	material := s.material(word.MaterialID)
 	context := s.seedReviewContextAt(word, otherOccurrences(material.SentenceOrdinal)[0])
 	s.makeReviewDue(word.ID)

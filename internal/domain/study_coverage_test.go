@@ -7,10 +7,10 @@ import (
 )
 
 func TestStudyCoverageIndexClassifiesWordsByFullIdentity(t *testing.T) {
-	mature := StudyProgress{StudyItem: WordItem("de", "Bank", "NOUN", "furniture"), Memory: StudyMemory{State: StudyStateReview, ScheduledDays: FluencyMaturityDays}}
+	mature := StudyProgress{StudyItem: WordItem("de", "Bank", "NOUN", "furniture"), Memory: StudyMemory{State: StudyStateReview, ScheduledDays: MatureDays}}
 	learning := StudyProgress{StudyItem: WordItem("de", "Haus", "NOUN", ""), Memory: StudyMemory{State: StudyStateLearning}}
-	withdrawn := StudyProgress{StudyItem: WordItem("de", "Dorf", "NOUN", ""), Withdrawn: true, Memory: StudyMemory{State: StudyStateReview, ScheduledDays: FluencyMaturityDays}}
-	idiom := StudyProgress{StudyItem: IdiomItem("de", "Katze"), Memory: StudyMemory{State: StudyStateReview, ScheduledDays: FluencyMaturityDays}}
+	withdrawn := StudyProgress{StudyItem: WordItem("de", "Dorf", "NOUN", ""), Withdrawn: true, Memory: StudyMemory{State: StudyStateReview, ScheduledDays: MatureDays}}
+	idiom := StudyProgress{StudyItem: IdiomItem("de", "Katze"), Memory: StudyMemory{State: StudyStateReview, ScheduledDays: MatureDays}}
 	index := NewStudyCoverageIndex([]StudyProgress{mature, learning, withdrawn, idiom})
 
 	for _, tc := range []struct {

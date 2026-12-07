@@ -374,7 +374,7 @@ func studyOverviewStatusID(language string, status domain.StudyStatus) string {
 func studyOverviewMeaning(status domain.StudyStatus) string {
 	switch status {
 	case domain.StudyStatusMaintaining:
-		return "Reviews and Fluency, no new words."
+		return "Today offers its reviews and finishes; no new words."
 	case domain.StudyStatusPaused:
 		return "No new words, and left out of the counts across languages. Its reviews still fall due."
 	default:

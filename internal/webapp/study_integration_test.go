@@ -42,10 +42,10 @@ type studyProvider struct {
 	mu       sync.Mutex
 	failures map[string]int
 	omitted  map[string]bool
-	// disagree names the sentences a Fluency agreement request answers "another
-	// sense" for, and fluency records the Fluency agreement requests it received.
-	disagree map[string]bool
-	fluency  []enrichment.TranslationRequest
+	// disagree names the sentences a learned-meaning agreement request answers
+	// "another sense" for, and agreement records the agreement requests received.
+	disagree  map[string]bool
+	agreement []enrichment.TranslationRequest
 	// pass records the evidence-assisted pass requests a source-evidence word's
 	// material sent.
 	pass []enrichment.TranslationRequest
@@ -55,9 +55,7 @@ type studyProvider struct {
 	// idiomAnswers and idiom are the fake idiom answers and the idiom-card
 	// requests received. See study_idiom_harness_integration_test.go.
 	idiomAnswers map[string]idiomAnswer
-	// idiomSentenceAnswers override them for one sentence.
-	idiomSentenceAnswers map[string]idiomAnswer
-	idiom                []enrichment.TranslationRequest
+	idiom        []enrichment.TranslationRequest
 	// glosses override a normal word's Gloss for one sentence, so a refresh
 	// can change its Learned meaning.
 	glosses map[string]string
@@ -70,11 +68,11 @@ func (p *studyProvider) passRequests() []enrichment.TranslationRequest {
 	return append([]enrichment.TranslationRequest(nil), p.pass...)
 }
 
-// fluencyRequests are the Fluency agreement requests received so far.
-func (p *studyProvider) fluencyRequests() []enrichment.TranslationRequest {
+// agreementRequests are the learned-meaning agreement requests received so far.
+func (p *studyProvider) agreementRequests() []enrichment.TranslationRequest {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return append([]enrichment.TranslationRequest(nil), p.fluency...)
+	return append([]enrichment.TranslationRequest(nil), p.agreement...)
 }
 
 // omit makes the provider answer that no sense of the lemma fits, or stop.
@@ -105,14 +103,14 @@ func (p *studyProvider) Translate(ctx context.Context, request enrichment.Transl
 	if request.RequireIdiomCard {
 		return p.answerIdiom(request)
 	}
-	if request.RequireFluencyAgreement || request.RequireSourceEvidenceFluencyAgreement {
+	if request.RequireLearnedMeaningAgreement || request.RequireSourceEvidenceLearnedMeaningAgreement {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.fluency = append(p.fluency, request)
+		p.agreement = append(p.agreement, request)
 		if p.disagree[request.ExampleSentence] {
-			return enrichment.TranslationResponse{FluencyReason: enrichment.FluencyReasonDifferentMeaning, Gloss: "another sense", SentenceTranslation: "Another sense: " + request.ExampleSentence}, nil
+			return enrichment.TranslationResponse{LearnedMeaningReason: enrichment.LearnedMeaningReasonDifferentMeaning, Gloss: "another sense", SentenceTranslation: "Another sense: " + request.ExampleSentence}, nil
 		}
-		return enrichment.TranslationResponse{FluencyReason: enrichment.FluencyReasonSameMeaning, Gloss: request.LearnedMeaning, SentenceTranslation: "Fluency: " + request.ExampleSentence, SentenceTranslationTargets: []string{request.CanonicalLemma}}, nil
+		return enrichment.TranslationResponse{LearnedMeaningReason: enrichment.LearnedMeaningReasonSameMeaning, Gloss: request.LearnedMeaning, SentenceTranslation: "Agreement: " + request.ExampleSentence, SentenceTranslationTargets: []string{request.CanonicalLemma}}, nil
 	}
 	if request.RequireEvidenceAssistedPass {
 		p.mu.Lock()
@@ -170,9 +168,9 @@ type studyHarness struct {
 	// planner is the Study service the planning job runs, so a test can run a
 	// plan at a chosen point instead of waiting on River.
 	planner *study.Service
-	// weakerFluencyForms names the surfaces whose Fluency sentences
-	// addFluencySentence makes score lower on quality (see weakenSentence).
-	weakerFluencyForms map[string]bool
+	// weakerContextForms names the surfaces whose context sentences
+	// addContextSentence makes score lower on quality (see weakenSentence).
+	weakerContextForms map[string]bool
 }
 
 func newStudyHarness(t *testing.T) *studyHarness {
@@ -247,8 +245,8 @@ type studyHarnessOptions struct {
 	// dictionaryPin is the loaded dictionary's pin Study planning compares a
 	// no-dictionary-entry omission with; nil when no dictionary is loaded.
 	dictionaryPin func(language string) string
-	// idioms is the Idiom avoidance the material and Fluency workers get; nil
-	// is every language's idiom switch off. See germanIdiomAvoidance.
+	// idioms is the Idiom avoidance the material and Review-context workers
+	// get; nil is every language's idiom switch off. See germanIdiomAvoidance.
 	idioms *study.IdiomAvoidance
 	// studyAvailable reports whether Study serves a language; nil is
 	// study.Available, every study language in production.
@@ -256,10 +254,6 @@ type studyHarnessOptions struct {
 	// reviewContexts registers Review-context preparation. It is off by
 	// default so unrelated harness tests make no extra provider calls.
 	reviewContexts bool
-	// seedPass makes Fluency preparation queue the Review-context seed pass
-	// (#3438). It is off by default, so a test of one-ahead preparation sees
-	// one context ahead.
-	seedPass bool
 }
 
 // quickRetryPolicy retries a failed Study job after a short, constant delay.
@@ -297,8 +291,6 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 		evidence = options.evidence(store)
 	}
 	study.AddMaterialWorker(workers, store, enricher, evidence, options.idioms)
-	fluencyWorker := study.AddFluencyWorker(workers, store, enricher, func(string) error { return nil }, nil, nil, options.idioms)
-	study.AddReviewContextSeedWorker(workers, store)
 	study.AddReviewContextWorker(workers, store, enricher, func(string) error { return nil }, evidence, func(string) error { return nil }, options.idioms)
 	client, err := river.NewClient[pgx.Tx](riverpgxv5.New(store.Pool()), &river.Config{
 		Queues: map[string]river.QueueConfig{study.Queue: {MaxWorkers: 2}}, Workers: workers,
@@ -310,9 +302,6 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	studyService := study.NewService(store, client).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithClock(clock.Func()).WithReviewContexts(options.reviewContexts)
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
-	if options.seedPass {
-		fluencyWorker.Seeding = studyService
-	}
 	webAuth := auth.New(store, time.Hour)
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),
@@ -586,13 +575,15 @@ func TestStudyDecliningABatchIntroducesNoWord(t *testing.T) {
 	assert.Equal(t, "/de/study", response.Header().Get("Location"))
 	assert.Empty(t, s.progress(), "declining introduces none")
 	page = getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, page, "Nothing is mature yet", "declining the batch opens Fluency")
+	assert.Contains(t, page, `id="study-finished"`, "Today finishes after its reviews")
+	assert.Contains(t, page, "Today is finished.", "the finished page states the day's end")
+	assert.NotContains(t, page, "study-session-header", "a declined batch leaves the ordinary page")
 	assert.NotContains(t, page, "Not today", "Today offers no further decline")
 
-	// The learner can change their mind inside Fluency while the cap allows.
+	// The learner can change their mind while the cap allows.
 	assert.Contains(t, page, "Learn these words")
 	s.post("/study/batches/take", url.Values{"language": {"de"}})
-	assert.NotEmpty(t, s.progress(), "the declined batch was taken from inside Fluency")
+	assert.NotEmpty(t, s.progress(), "the declined batch was taken")
 
 	// A new Study day offers a batch again.
 	s.clock.Advance(24 * time.Hour)

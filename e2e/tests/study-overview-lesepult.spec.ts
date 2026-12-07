@@ -40,7 +40,7 @@ test('a card names the Study status control and describes each status in the glo
   await expect(de.getByText('Study status for German')).toBeVisible();
   await expect(page.getByText(/\bmode\b/i)).toHaveCount(0);
   await expect(de.getByText('Today offers New-word batches after the reviews.')).toBeVisible();
-  const maintaining = de.getByText('Reviews and Fluency, no new words.');
+  const maintaining = de.getByText('Today offers its reviews and finishes; no new words.');
   const paused = de.getByText('Its reviews still fall due.');
   if (isCompact(test.info().project.name)) {
     // Compact screens show the meaning of the chosen status only.

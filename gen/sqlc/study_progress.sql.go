@@ -258,6 +258,99 @@ func (q *Queries) GetStudyBatchLedger(ctx context.Context, arg GetStudyBatchLedg
 	return i, err
 }
 
+const getStudyCorpusChangedAt = `-- name: GetStudyCorpusChangedAt :one
+SELECT GREATEST(
+  COALESCE((SELECT max(d.updated_at)
+              FROM occurrence_lemma_corrections d
+              JOIN books b ON b.owner_id = d.owner_id AND b.id = d.book_id
+             WHERE d.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag = $2::text), 'epoch'::timestamptz),
+  COALESCE((SELECT max(c.ready_at)
+              FROM idiom_candidate_count_readiness c
+             WHERE c.owner_id = $1 AND c.language = $2::text), 'epoch'::timestamptz),
+  COALESCE((SELECT max(p.corrected_at) FROM study_progress p
+             WHERE p.owner_id = $1 AND p.language = $2), 'epoch'::timestamptz),
+  COALESCE((SELECT max(r.ended_at) FROM study_report r
+             WHERE r.owner_id = $1 AND r.language = $2
+               AND r.end_reason IN ('undone', 'corrected', 'excluded')), 'epoch'::timestamptz),
+  COALESCE((SELECT max(GREATEST(m.activated_at, m.removed_at))
+              FROM book_membership m
+              JOIN books b ON b.owner_id = m.owner_id AND b.id = m.book_id
+             WHERE m.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag = $2::text), 'epoch'::timestamptz),
+  COALESCE((SELECT max(r.completed_at)
+              FROM analysis_runs r
+              JOIN source_materials sm ON sm.owner_id = r.owner_id AND sm.id = r.source_material_id
+              JOIN books b ON b.owner_id = sm.owner_id AND b.id = sm.book_id
+             WHERE r.owner_id = $1 AND r.state = 'completed'
+               AND b.language_state = 'chosen' AND b.language_tag = $2::text), 'epoch'::timestamptz)
+)::timestamptz AS changed_at
+`
+
+type GetStudyCorpusChangedAtParams struct {
+	Owner    string
+	Language string
+}
+
+// The newest change to the Corpus of the study language: a Book of the
+// language added to or removed from Reading, or an analysis run of one of its
+// Books completing, or a confirmed Lemma correction or Occurrence exclusion that
+// changes which occurrences belong to a word: a correction row written, a word
+// re-introduced after its correction, a report ended by an undo, correction or
+// exclusion, or a Book's candidate counts rebuilt, which follows every decision
+// change (a deleted decision leaves no row of its own) and every completed
+// analysis; the Unix epoch means none.
+func (q *Queries) GetStudyCorpusChangedAt(ctx context.Context, arg GetStudyCorpusChangedAtParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, getStudyCorpusChangedAt, arg.Owner, arg.Language)
+	var changed_at time.Time
+	err := row.Scan(&changed_at)
+	return changed_at, err
+}
+
+const getStudyProgress = `-- name: GetStudyProgress :one
+SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind, meaning_refreshed_at FROM study_progress
+ WHERE owner_id = $1 AND id = $2
+`
+
+type GetStudyProgressParams struct {
+	Owner string
+	ID    string
+}
+
+func (q *Queries) GetStudyProgress(ctx context.Context, arg GetStudyProgressParams) (StudyProgress, error) {
+	row := q.db.QueryRow(ctx, getStudyProgress, arg.Owner, arg.ID)
+	var i StudyProgress
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.MaterialID,
+		&i.IntroducedAt,
+		&i.LearnedMeaning,
+		&i.State,
+		&i.Due,
+		&i.Stability,
+		&i.Difficulty,
+		&i.ScheduledDays,
+		&i.Reps,
+		&i.Lapses,
+		&i.RemainingSteps,
+		&i.LastReview,
+		&i.WithdrawnAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CorrectedAt,
+		&i.WithdrawnReason,
+		&i.LearnedSenseIds,
+		&i.LearnedEntryIds,
+		&i.LearnedDictionaryPin,
+		&i.ItemKind,
+		&i.MeaningRefreshedAt,
+	)
+	return i, err
+}
+
 const insertStudyAlreadyKnownEvent = `-- name: InsertStudyAlreadyKnownEvent :exec
 INSERT INTO study_already_known_event (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, source, answered_at, study_day)
 SELECT p.owner_id, p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator, p.id, p.material_id,
