@@ -15,15 +15,17 @@ import (
 )
 
 // lookupsStub answers BookLookups with its page and error and records the
-// offset it was asked for.
+// offset it was asked for and how many times it was called.
 type lookupsStub struct {
 	page   domain.BookLookupsPage
 	err    error
 	offset int
+	calls  int
 }
 
 func (s *lookupsStub) BookLookups(_ context.Context, _, _ string, offset, _ int) (domain.BookLookupsPage, error) {
 	s.offset = offset
+	s.calls++
 	return s.page, s.err
 }
 
