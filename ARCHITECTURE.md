@@ -355,13 +355,13 @@ flowchart TD
     mat --> card[Study material<br/>context, Gloss, translation]
     card --> today[Today<br/>Again, Got it, Already known, Report, Discard]
     today --> fsrs[(Study progress<br/>FSRS state and review log)]
-    fsrs --> fluency[study_prepare_fluency<br/>Fluency contexts for Mature words]
+    fsrs --> review[study_prepare_review_context<br/>Review contexts for Mature reviews]
     today -. Wrong word .-> remed[Remediation screen<br/>correct or exclude, plus ticked matches]
     remed -. Lemma correction or Occurrence exclusion .-> corpus
 ```
 
 - **The Corpus** is the analysed Books in Reading in the study language. Study
-  material and Fluency contexts draw on all of it, Read Books included. New
+  material and Review contexts draw on all of it, Read Books included. New
   words come first by the reading-driven tiers, then by frequency across the
   Corpus
   ([ADR 0156](doc/adr/0156-reading-driven-new-words.md)). The order is computed
@@ -391,7 +391,7 @@ flowchart TD
   introduced is prepared again, and a word in study gets a replacement from the
   same occurrence in its new sentence. The earlier material stays in use until
   the replacement is ready, Study progress is kept, and the new Gloss becomes
-  the Learned meaning. A Fluency context whose sentence changed is hidden and
+  the Learned meaning. A Review context whose sentence changed is hidden and
   replaced
   ([ADR 0154](doc/adr/0154-study-material-follows-its-occurrence-across-analysis-updates.md)).
 - **Progress** is one FSRS state per learner, language and Study item, with an
@@ -430,7 +430,7 @@ signals. Every queue has one worker except `study`, which has two.
 | `highlight_resolution` | `resolve_book_highlights` | Resolve a Book's Highlights to the sentences they cover |
 | `position_anchor` | `resolve_position_anchors` | Anchor a Book's Position reports to sentences |
 | `read_span_placement` | `place_read_spans` | Place a Book's Read spans in its current analysis |
-| `study` | `study_plan_preparation`, `study_prepare_material`, `study_prepare_fluency` | Plan the next Study material, including refreshes; prepare one word's material; prepare Fluency contexts ([ADR 0134](doc/adr/0134-study-in-mouseion-vocabulary-review.md)) |
+| `study` | `study_plan_preparation`, `study_prepare_material`, `study_prepare_review_context` | Plan the next Study material, including refreshes; prepare one word's material; prepare Review contexts ([ADR 0134](doc/adr/0134-study-in-mouseion-vocabulary-review.md)) |
 | `source_checks` | `check_source_structure` | Extraction-only comparison of existing EPUB snapshots with the configured extraction contract ([ADR 0103](doc/adr/0103-source-structure-and-poetry-evidence.md)) |
 
 Jobs are idempotent: each records its outcome in ordinary tables, so a retry
@@ -507,8 +507,8 @@ Notes on naming and grouping:
 - **Study** is `study_material` (with `refresh_of_id` for an in-flight
   refresh), `study_progress`, `study_review_log`, `study_already_known_event`,
   `study_batch_ledger`, `study_report`, `study_discard`,
-  `study_language_setting`, and the Fluency tables
-  `study_fluency_context`, `study_fluency_response` and `study_fluency_scan`.
+  `study_language_setting`, `study_review_context` and its
+  `study_review_context_scan`.
 - **Projections** rebuilt by jobs are `vocabulary_browse_counts`,
   `idiom_candidate_counts` and `construction_occurrences`, each with its
   readiness or run marker table.
@@ -620,7 +620,7 @@ flowchart TB
 | [`dictionary`](internal/dictionary) | Read-only access to the dictionary index (Wiktionary, LSJ, Lewis & Short, idioms) |
 | [`enrichment`](internal/enrichment) | Dictionary and LLM enrichment and the external-provider privacy boundary |
 | [`cardpolicy`](internal/cardpolicy), [`sourceevidence`](internal/sourceevidence), [`studycard`](internal/studycard) | Each study language's card policy, the dictionary and passage evidence of source-evidence languages, and card text helpers |
-| [`study`](internal/study) | Study: FSRS scheduling, New-word batches, Study material and Fluency preparation and refresh, Study reports, Idioms |
+| [`study`](internal/study) | Study: FSRS scheduling, New-word batches, Study material and Review-context preparation and refresh, Study reports, Idioms |
 | [`lemmareview`](internal/lemmareview) | The preview-and-confirm step for a Lemma correction or Occurrence exclusion, used by the remediation screen |
 | [`bookcover`](internal/bookcover) | Cover normalization for pushed covers |
 | [`auth`](internal/auth), [`webauth`](internal/webauth) | Local accounts, Argon2id passwords, sessions, Device and Calibre library credentials, and the kosync, KOReader and Calibre endpoints |

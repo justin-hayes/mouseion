@@ -1,7 +1,11 @@
 # ADR 0157: Mature reviews rotate contexts; Fluency retires
 
-Status: **Accepted; D1 and D2 implemented; §5 amended by ADR 0159; §8 and §15
-amended 2026-12-06** · Date: 2026-12-04 ·
+Status: **Accepted; D1 and D2 implemented 2026-12-07
+([#3305](https://github.com/justin-hayes/mouseion/issues/3305)): the §8 seed
+pass ran ([#3438](https://github.com/justin-hayes/mouseion/issues/3438)) and
+migration 139 dropped the three Fluency tables and the Review-context seed
+reference, so Today no longer has an ungraded Fluency round; §5 amended by ADR
+0159; §8 and §15 amended 2026-12-06** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Decided in [#3149](https://github.com/justin-hayes/mouseion/issues/3149),
@@ -359,9 +363,3 @@ word's copies are used in rank order. Copies a later meaning change
 invalidates are removed under §10 as any unused context would be. A Fluency
 context whose sentence is outside Read text when the pass last runs is lost
 with the tables, as an accepted loss.
-
-D2 implemented (2026-12-07, [#3305](https://github.com/justin-hayes/mouseion/issues/3305)):
-the §8 seed pass has run (#3438), migration 139 drops the three Fluency tables
-and the Review-context seed reference, and Mature reviews now use Review
-contexts, so Today no longer has an ungraded Fluency round. The decision above
-is unchanged.
