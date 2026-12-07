@@ -314,8 +314,8 @@ type idiomChoice struct {
 	// headword names the dictionary entry the cited senses belong to.
 	headword string
 	offset   int64
-	// form is the form the Idiom's matched words take in the sentence, for Fluency.
-	form domain.FluencyForm
+	// form is the form the Idiom's matched words take in the sentence, for a Study context.
+	form domain.StudyContextForm
 }
 
 // entry finds the dictionary entry of the headword by looking up its words.
@@ -338,7 +338,7 @@ func (r *idiomReader) entry(ctx context.Context, headword string) (idiom.Entry, 
 // the effective lemmas, that are not retired, that pass the sentence-quality
 // gate and that lie in Read text, in the order given. skippedOutsideRead counts
 // the sentences that only Read text excluded. A nil read applies no Read text
-// restriction, for Fluency only: it was never a Today card.
+// restriction; today's callers always pass one.
 func (r *idiomReader) usableSentences(ctx context.Context, entry idiom.Entry, sentences []persistence.StudyIdiomSentence, retired []domain.StudyOccurrenceRef, read *readText) ([]idiomChoice, int, error) {
 	var usable []idiomChoice
 	skippedOutsideRead := 0

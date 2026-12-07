@@ -307,7 +307,7 @@ func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, mater
 	}
 	return sentenceChoice{
 		occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface,
-		quality: quality, form: fluencyFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations,
+		quality: quality, form: studyContextFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations,
 	}, occurrence, true, nil
 }
 
@@ -385,8 +385,8 @@ type sentenceChoice struct {
 	sentence   string
 	target     string
 	quality    sentencequality.SentenceQuality
-	// form is the form the word takes in the occurrence, for Fluency.
-	form domain.FluencyForm
+	// form is the form the word takes in the occurrence, for a Study context.
+	form domain.StudyContextForm
 	// citations are the cited source sections the sentence touches; they are
 	// empty for a modern-language analysis.
 	citations []string
@@ -405,12 +405,12 @@ type occurrenceKey struct {
 	sentenceOrd, tokenOrdin int64
 }
 
-// fluencyFormOf describes the form the token at ordinal takes: its surface, its
+// studyContextFormOf describes the form the token at ordinal takes: its surface, its
 // morphological features in a fixed order, and whether a separable particle of
 // the verb is split off as its own token.
-func fluencyFormOf(tokens []analyzer.Token, ordinal int64) domain.FluencyForm {
+func studyContextFormOf(tokens []analyzer.Token, ordinal int64) domain.StudyContextForm {
 	if ordinal < 0 || ordinal >= int64(len(tokens)) {
-		return domain.FluencyForm{}
+		return domain.StudyContextForm{}
 	}
 	token := tokens[ordinal]
 	split := false
@@ -420,7 +420,7 @@ func fluencyFormOf(tokens []analyzer.Token, ordinal int64) domain.FluencyForm {
 			break
 		}
 	}
-	return domain.NewFluencyForm(token.Surface, token.Morphology, split)
+	return domain.NewStudyContextForm(token.Surface, token.Morphology, split)
 }
 
 // representativeSentence chooses the word's Representative sentence from
@@ -742,8 +742,7 @@ type occurrenceScanStore interface {
 // else the library repeats that text, and every sentence outside Read text.
 // complete reports whether the read reached the end of the concordance;
 // skippedOutsideRead counts the passing occurrences left outside Read text. A
-// nil read applies no Read text restriction: only Fluency passes nil, since it
-// was never a Today card.
+// nil read applies no Read text restriction; today's callers always pass one.
 func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owner string, word domain.StudyProgress, material domain.StudyMaterial, assessed map[occurrenceKey]bool, retired []domain.StudyOccurrenceRef, reader *idiomReader, read *readText, maxPages int) (kept []sentenceChoice, complete bool, skippedOutsideRead int, err error) {
 	introducing := strings.TrimSpace(material.Sentence)
 	for page := 1; page <= maxPages; page++ {
@@ -826,7 +825,7 @@ const (
 
 // scoreOccurrence applies the full-identity check, the named-entity veto, the
 // sentence-quality gate and the no-spoiler rule to one occurrence. A nil read
-// applies no Read text restriction, for Fluency only.
+// applies no Read text restriction; today's callers always pass one.
 func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence, effective []analyzer.Token, reader *idiomReader, read *readText) (sentenceChoice, scoredOccurrence, error) {
 	if effectiveDiscriminator(occurrence, sentence) != identity.LexicalDiscriminator || targetInsideNamedEntity(sentence, occurrence) {
 		return sentenceChoice{}, scoredSkipped, nil
@@ -842,7 +841,7 @@ func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence 
 	if err != nil {
 		return sentenceChoice{}, scoredSkipped, err
 	}
-	return sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface, quality: quality, form: fluencyFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom, metAt: occurrence.LastMet}, scoredAccepted, nil
+	return sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface, quality: quality, form: studyContextFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom, metAt: occurrence.LastMet}, scoredAccepted, nil
 }
 
 // insideNamedEntity reports whether the word at ordinal lies inside any Named

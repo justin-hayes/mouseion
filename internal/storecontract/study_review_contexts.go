@@ -48,12 +48,12 @@ func reviewContextRecord(t *testing.T, h Harness, owner string, word domain.Stud
 	held, err := h.StudyCorrections().StudyOccurrenceSentence(owner, ref)
 	require.NoError(t, err)
 	return domain.ReviewContextRecord{
-		ProgressID: word.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		ProgressID: word.ID, Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
 		BookID: ref.BookID, AnalysisRunID: ref.AnalysisRunID, CorpusID: ref.CorpusID,
 		SentenceOrdinal: ref.SentenceOrdinal, TokenOrdinal: ref.TokenOrdinal,
 		Sentence: held.Text, TargetWord: "Weg", Gloss: "a way", SentenceTranslation: "A translation.",
 		SentenceTranslationTargets: []string{"way"},
-		Form:                       domain.FluencyForm{Surface: "Weg", Features: "Case=Nom|Number=Sing"},
+		Form:                       domain.StudyContextForm{Surface: "Weg", Features: "Case=Nom|Number=Sing"},
 		RankingStep:                3,
 	}
 }
@@ -129,7 +129,7 @@ func reviewContextRotationScenario(t *testing.T, h Harness) {
 	// agreement is refused.
 	require.ErrorIs(t, progress.RecordStudyReviewContext(owner, first), domain.ErrReviewContextNotStored, "the occurrence is assessed once")
 	badReason := reviewContextRecord(t, h, owner, word, occurrences[0])
-	badReason.Agreement, badReason.Reason = domain.FluencyAgrees, domain.FluencyReasonDifferentMeaning
+	badReason.Agreement, badReason.Reason = domain.LearnedMeaningAgrees, domain.LearnedMeaningReasonDifferentMeaning
 	require.Error(t, progress.RecordStudyReviewContext(owner, badReason), "a reason that does not give its agreement is refused")
 	foreign := reviewContextRecord(t, h, owner, word, occurrences[0])
 	foreign.ProgressID = uuid.NewString()
@@ -246,7 +246,7 @@ func reviewContextRetiredSentenceScenario(t *testing.T, h Harness) {
 	// context of the same occurrence. Another Review context waits at the
 	// second occurrence.
 	copied := reviewContextRecord(t, h, owner, word, occurrences[0])
-	source := fluencyRecord(word.ID, copied.SentenceOrdinal, domain.FluencyAgrees)
+	source := fluencyRecord(word.ID, copied.SentenceOrdinal, domain.LearnedMeaningAgrees)
 	source.BookID, source.AnalysisRunID, source.CorpusID = copied.BookID, copied.AnalysisRunID, copied.CorpusID
 	source.TokenOrdinal, source.Sentence = copied.TokenOrdinal, copied.Sentence
 	require.NoError(t, fluency.RecordStudyFluencyContext(owner, source))

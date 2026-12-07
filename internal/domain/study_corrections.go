@@ -59,7 +59,7 @@ const (
 )
 
 // StudySentenceEvidence compares the sentence stored with Study material or a
-// Fluency context with the sentence that holds the same token in the Book's
+// Review context with the sentence that holds the same token in the Book's
 // current analysis. Source carries the stored occurrence and its locator;
 // Current is the occurrence the locator now finds, zero when the current
 // analysis does not hold it.

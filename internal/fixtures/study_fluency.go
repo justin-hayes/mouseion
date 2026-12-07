@@ -60,7 +60,7 @@ func (s *Store) ListStudyFluencyContexts(_ context.Context, owner, language stri
 
 // RecordStudyFluencyContext stores one assessed occurrence of a mature word.
 func (s *Store) RecordStudyFluencyContext(_ context.Context, owner string, record domain.FluencyContextRecord) error {
-	if reason, ok := domain.ParseFluencyReason(string(record.Reason)); !ok || reason.Agreement() != record.Agreement {
+	if reason, ok := domain.ParseLearnedMeaningReason(string(record.Reason)); !ok || reason.Agreement() != record.Agreement {
 		return fmt.Errorf("record study fluency context: reason %q does not give agreement %q", record.Reason, record.Agreement)
 	}
 	s.mu.Lock()
@@ -102,11 +102,11 @@ func (s *Store) fluencyContextFitsLocked(owner string, record domain.FluencyCont
 		if item.AnalysisRunID == record.AnalysisRunID && item.SentenceOrdinal == record.SentenceOrdinal && item.TokenOrdinal == record.TokenOrdinal {
 			return false
 		}
-		if item.Agreement == domain.FluencyAgrees {
+		if item.Agreement == domain.LearnedMeaningAgrees {
 			agreeing++
 		}
 	}
-	return record.Agreement != domain.FluencyAgrees || agreeing < domain.FluencyContextsPerWord
+	return record.Agreement != domain.LearnedMeaningAgrees || agreeing < domain.FluencyContextsPerWord
 }
 
 // RecordStudyFluencyResponse appends the learner's answer to one of their
@@ -118,7 +118,7 @@ func (s *Store) RecordStudyFluencyResponse(_ context.Context, owner string, reco
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, item := range s.studyFluencyContexts {
-		if item.OwnerID == owner && item.ID == record.ContextID && item.Agreement == domain.FluencyAgrees {
+		if item.OwnerID == owner && item.ID == record.ContextID && item.Agreement == domain.LearnedMeaningAgrees {
 			s.studyFluencyResponses = append(s.studyFluencyResponses, StudyFluencyResponse{
 				ID: fmt.Sprintf("fixture-fluency-response-%d", len(s.studyFluencyResponses)+1), OwnerID: owner,
 				ContextID: record.ContextID, Response: record.Response, RespondedAt: record.RespondedAt.UTC(),

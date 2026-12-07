@@ -66,11 +66,11 @@ func (s *PostgresStore) allStudyFluencyContexts(ctx context.Context, owner, lang
 	contexts := make([]domain.FluencyContext, 0, len(rows))
 	for _, row := range rows {
 		item := domain.FluencyContext{
-			ID: row.ID, OwnerID: owner, ProgressID: row.ProgressID, ItemKind: studyItemKind(row.ItemKind), Agreement: domain.FluencyAgreement(row.Agreement), Reason: domain.FluencyReason(row.Reason),
+			ID: row.ID, OwnerID: owner, ProgressID: row.ProgressID, ItemKind: studyItemKind(row.ItemKind), Agreement: domain.LearnedMeaningAgreement(row.Agreement), Reason: domain.LearnedMeaningReason(row.Reason),
 			BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID,
 			SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
 			Sentence: row.Sentence, TargetWord: row.TargetWord, Gloss: row.Gloss, SentenceTranslation: row.SentenceTranslation,
-			Form:      domain.FluencyForm{Surface: row.FormSurface, Features: row.FormFeatures, Split: row.FormSplit},
+			Form:      domain.StudyContextForm{Surface: row.FormSurface, Features: row.FormFeatures, Split: row.FormSplit},
 			Cited:     domain.StudyCitations{SenseIDs: row.CitedSenseIds, EntryIDs: row.CitedEntryIds, DictionaryPin: row.DictionaryPin},
 			CreatedAt: row.CreatedAt, Responses: responses[row.ID],
 		}
@@ -85,8 +85,8 @@ func (s *PostgresStore) allStudyFluencyContexts(ctx context.Context, owner, lang
 	return contexts, nil
 }
 
-// retiredFluencyContexts reads the retirements of the words that have contexts.
-func (s *PostgresStore) retiredFluencyContexts(ctx context.Context, owner string, words []string) (map[string][]domain.StudyOccurrenceRef, error) {
+// retiredStudyOccurrences reads the retirements of the words that have contexts.
+func (s *PostgresStore) retiredStudyOccurrences(ctx context.Context, owner string, words []string) (map[string][]domain.StudyOccurrenceRef, error) {
 	rows, err := sqlcgen.New(s.pool).ListRetiredStudyReportsOfWords(ctx, sqlcgen.ListRetiredStudyReportsOfWordsParams{Owner: owner, Progress: words})
 	if err != nil {
 		return nil, wrapRetiredReports(err)
@@ -202,7 +202,7 @@ func (s *PostgresStore) ListStudyFluencyResponses(ctx context.Context, owner, co
 // checkFluencyReason refuses a record whose reason is unknown or does not match
 // its agreement.
 func checkFluencyReason(record domain.FluencyContextRecord) error {
-	reason, ok := domain.ParseFluencyReason(string(record.Reason))
+	reason, ok := domain.ParseLearnedMeaningReason(string(record.Reason))
 	if !ok || reason.Agreement() != record.Agreement {
 		return fmt.Errorf("record study fluency context: reason %q does not give agreement %q", record.Reason, record.Agreement)
 	}

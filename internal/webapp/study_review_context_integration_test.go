@@ -50,11 +50,11 @@ func (s *studyHarness) seedReviewContexts(progress domain.StudyProgress, count i
 		var surface, sentence string
 		require.NoError(s.t, rows.Scan(&ordinal, &token, &surface, &sentence))
 		require.NoError(s.t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
-			ProgressID: progress.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+			ProgressID: progress.ID, Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
 			BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
 			SentenceOrdinal: ordinal, TokenOrdinal: token,
 			Sentence: sentence, TargetWord: surface, Gloss: "a house", SentenceTranslation: "A translation.",
-			Form: domain.FluencyForm{Surface: surface}, RankingStep: 3,
+			Form: domain.StudyContextForm{Surface: surface}, RankingStep: 3,
 		}))
 		contexts = append(contexts, s.reviewContextAtOrdinal(progress, ordinal, token))
 	}
@@ -102,11 +102,11 @@ func (s *studyHarness) seedReviewContextAt(progress domain.StudyProgress, ordina
 	}
 	require.NotEqual(s.t, int64(-1), tokenOrdinal, "the sentence holds no token of %s", progress.CanonicalLemma)
 	require.NoError(s.t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
-		ProgressID: progress.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		ProgressID: progress.ID, Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
 		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
 		SentenceOrdinal: ordinal, TokenOrdinal: tokenOrdinal,
 		Sentence: sentence.Text, TargetWord: targetWord, Gloss: "a house", SentenceTranslation: "A translation.",
-		Form: domain.FluencyForm{Surface: targetWord}, RankingStep: 3,
+		Form: domain.StudyContextForm{Surface: targetWord}, RankingStep: 3,
 	}))
 	for _, context := range s.reviewContexts() {
 		if context.ProgressID == progress.ID && context.SentenceOrdinal == ordinal {
@@ -242,10 +242,10 @@ func TestStudyTodayQueuesReviewContextPreparationWithoutCallingTheProvider(t *te
 	s.makeReviewDue(word.ID)
 	// Stop the workers so only the page request can do anything.
 	require.NoError(t, s.client.Stop(s.ctx))
-	requests := len(s.provider.fluencyRequests())
+	requests := len(s.provider.agreementRequests())
 
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
-	assert.Len(t, s.provider.fluencyRequests(), requests, "a page request never calls a provider")
+	assert.Len(t, s.provider.agreementRequests(), requests, "a page request never calls a provider")
 	var queued int
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM river_job WHERE kind='study_prepare_review_context' AND state IN ('available','pending','retryable','scheduled','running')`).Scan(&queued))
 	assert.Equal(t, 1, queued, "opening Today queues one Review-context job")
@@ -279,7 +279,7 @@ func TestStudyTodayPreparesOneReviewContextAhead(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "one Review context", func() (bool, string) {
 		ready := 0
 		for _, context := range s.reviewContexts() {
-			if context.ProgressID == word.ID && context.Agreement == domain.FluencyAgrees && !context.Used {
+			if context.ProgressID == word.ID && context.Agreement == domain.LearnedMeaningAgrees && !context.Used {
 				ready++
 			}
 		}
@@ -315,11 +315,11 @@ func (s *studyHarness) reviewContextAt(progress domain.StudyProgress, createdAt 
 		s.owner.ID, material.AnalysisRunID, material.CorpusID,
 		progress.CanonicalLemma, progress.UPOS, material.SentenceOrdinal, material.TokenOrdinal).Scan(&ordinal, &token, &surface, &sentence))
 	require.NoError(s.t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
-		ProgressID: progress.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		ProgressID: progress.ID, Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
 		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
 		SentenceOrdinal: ordinal, TokenOrdinal: token,
 		Sentence: sentence, TargetWord: surface, Gloss: "a house", SentenceTranslation: "A translation.",
-		Form: domain.FluencyForm{Surface: surface}, RankingStep: 3,
+		Form: domain.StudyContextForm{Surface: surface}, RankingStep: 3,
 	}))
 	_, err = s.store.Pool().Exec(s.ctx, `UPDATE study_review_context SET created_at = $2
 		 WHERE owner_id = $1 AND progress_id = $3 AND analysis_run_id = $4 AND sentence_ordinal = $5 AND token_ordinal = $6`,
@@ -378,7 +378,7 @@ func TestStudyAnalysisUpdateThatChangesAReviewContextsSentenceRemovesIt(t *testi
 	// The freed occurrence can be assessed again: the unique occurrence index
 	// no longer has a row for it.
 	require.NoError(t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
-		ProgressID: word.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		ProgressID: word.ID, Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
 		BookID: context.BookID, AnalysisRunID: context.AnalysisRunID, CorpusID: context.CorpusID,
 		SentenceOrdinal: context.SentenceOrdinal, TokenOrdinal: context.TokenOrdinal,
 		Sentence: context.Sentence, TargetWord: context.TargetWord, Gloss: "a house", SentenceTranslation: "A translation.",
@@ -390,7 +390,7 @@ func TestStudyAnalysisUpdateThatChangesAReviewContextsSentenceRemovesIt(t *testi
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	testutil.Eventually(t, 60*time.Second, "a replacement Review context", func() (bool, string) {
 		for _, item := range s.reviewContexts() {
-			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale {
+			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used && !item.Stale {
 				return true, ""
 			}
 		}
@@ -439,14 +439,13 @@ func TestStudyMeaningChangeRetiresUnusedReviewContexts(t *testing.T) {
 	assert.False(t, stored, "a context judged against the earlier meaning is removed, freeing its occurrence")
 
 	s.makeReviewDue(word.ID)
-	// A new candidate is checked against the meaning now in force. It may be
-	// copied from a Fluency context (which Fluency judged against that meaning),
-	// so no provider call is then needed.
+	// A new candidate is checked against the meaning now in force: it is
+	// prepared from the Corpus, so the provider is asked.
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	var replacement domain.ReviewContext
 	testutil.Eventually(t, 60*time.Second, "a replacement Review context", func() (bool, string) {
 		for _, item := range s.reviewContexts() {
-			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.FluencyAgrees && !item.Used && !item.Stale {
+			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used && !item.Stale {
 				replacement = item
 				return true, ""
 			}
@@ -455,7 +454,7 @@ func TestStudyMeaningChangeRetiresUnusedReviewContexts(t *testing.T) {
 	})
 	assert.False(t, replacement.CreatedAt.Before(refreshed.MeaningRefreshedAt), "the replacement is judged against the new meaning")
 	if replacement.SeededFromFluencyContextID == "" {
-		requests := s.provider.fluencyRequests()
+		requests := s.provider.agreementRequests()
 		require.NotEmpty(t, requests)
 		assert.Equal(t, refreshed.LearnedMeaning, requests[len(requests)-1].LearnedMeaning, "the new candidate is checked against the new meaning")
 	}
@@ -477,7 +476,7 @@ func TestStudyCorrectedReintroductionRetiresUnusedReviewContexts(t *testing.T) {
 	assert.False(t, stored, "a corrected re-introduction removes a context judged against the earlier meaning")
 	assert.True(t, s.word("haus").Corrected())
 	require.NoError(t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
-		ProgressID: word.ID, Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		ProgressID: word.ID, Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
 		BookID: context.BookID, AnalysisRunID: context.AnalysisRunID, CorpusID: context.CorpusID,
 		SentenceOrdinal: context.SentenceOrdinal, TokenOrdinal: context.TokenOrdinal,
 		Sentence: context.Sentence, TargetWord: context.TargetWord, Gloss: "a corrected house", SentenceTranslation: "A translation.",
@@ -656,8 +655,8 @@ func TestStudyReviewContextNeverComesFromTheUnreadPartOfAStartedBook(t *testing.
 	t.Parallel()
 	s := newReviewContextHarness(t)
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
-	for _, form := range fluencyForms {
-		s.addFluencySentence("reading", form)
+	for _, form := range contextForms {
+		s.addContextSentence("reading", form)
 	}
 	// Read: sentences 0 and 1. Unread: sentence 2 onward, where the better
 	// ranked forms lie.
@@ -681,8 +680,8 @@ func TestStudyReviewContextTreatsABookWithNoSpansAsHavingNoReadText(t *testing.T
 	t.Parallel()
 	s := newReviewContextHarness(t)
 	candidates := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	for _, form := range fluencyForms {
-		s.addFluencySentence("reading", form)
+	for _, form := range contextForms {
+		s.addContextSentence("reading", form)
 	}
 	// No counting span: the Book has no Read text.
 	s.clearBookReadText(t, candidates)
@@ -717,8 +716,8 @@ func TestStudyReviewContextUsesAReadSentenceInEveryBucket(t *testing.T) {
 			t.Parallel()
 			s := newReviewContextHarness(t)
 			book := s.seedBook("candidates", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
-			for _, form := range fluencyForms {
-				s.addFluencySentence("candidates", form)
+			for _, form := range contextForms {
+				s.addContextSentence("candidates", form)
 			}
 			if test.status != "" {
 				s.recordReviewContextBookStatus(t, book, test.status)

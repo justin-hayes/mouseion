@@ -562,7 +562,7 @@ func alreadyKnownScenario() Scenario {
 			}
 		}
 		assert.Equal(t, domain.StudyStateReview, stored.Memory.State)
-		assert.GreaterOrEqual(t, stored.Memory.ScheduledDays, int64(domain.FluencyMaturityDays))
+		assert.GreaterOrEqual(t, stored.Memory.ScheduledDays, int64(domain.MatureDays))
 		assert.True(t, known.Due.Equal(stored.Memory.Due))
 		assert.True(t, domain.IsStudyMature(stored))
 		assert.False(t, domain.StudyAlreadyKnownOffered(stored))

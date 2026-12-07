@@ -17,7 +17,7 @@ import (
 )
 
 type reviewContextFakeStore struct {
-	*fluencyFakeStore
+	*studyFakeStore
 	contexts []domain.ReviewContext
 	recorded []domain.ReviewContextRecord
 	// metForms are the forms the learner met in reading, by identity.
@@ -49,7 +49,7 @@ func (s *reviewContextFakeStore) GetStudyProgress(context.Context, string, strin
 	if s.missingProgress {
 		return domain.StudyProgress{}, domain.ErrNotFound
 	}
-	return s.fluencyFakeStore.GetStudyProgress(context.Background(), "", "")
+	return s.studyFakeStore.GetStudyProgress(context.Background(), "", "")
 }
 
 func (s *reviewContextFakeStore) IdentityEncounterForms(_ context.Context, _ string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.ReviewContextFormTimes, error) {
@@ -111,21 +111,21 @@ func (s *reviewContextFakeStore) RecordStudyReviewContextExhausted(_ context.Con
 	return nil
 }
 
-func newReviewContextFixture() (*ReviewContextWorker, *reviewContextFakeStore, *fluencyFakeEnricher) {
-	inner := &fluencyFakeStore{
+func newReviewContextFixture() (*ReviewContextWorker, *reviewContextFakeStore, *studyFakeEnricher) {
+	inner := &studyFakeStore{
 		tokens: map[int64][]analyzer.Token{},
 		progress: domain.StudyProgress{
 			ID: "p1", StudyItem: domain.StudyItem{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}, MaterialID: "m1", LearnedMeaning: "a building",
 			Memory: domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: 30},
 		},
 	}
-	store := &reviewContextFakeStore{fluencyFakeStore: inner}
-	introduced := store.addOccurrence(1, "haus", nominative())
+	store := &reviewContextFakeStore{studyFakeStore: inner}
+	introduced := store.addOccurrence(1, "haus", nounNominativeMorphology())
 	store.material = domain.StudyMaterial{
 		ID: "m1", Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", State: domain.StudyMaterialReady,
 		Sentence: introduced, TargetWord: "haus", CorpusID: "corpus-" + otherBook, SentenceOrdinal: 1, TokenOrdinal: store.occurrences[0].TokenOrdinal,
 	}
-	enricher := &fluencyFakeEnricher{disagree: map[string]bool{}}
+	enricher := &studyFakeEnricher{disagree: map[string]bool{}}
 	return &ReviewContextWorker{Store: store, Enricher: enricher, MaySend: func(string) error { return nil }}, store, enricher
 }
 
@@ -133,7 +133,7 @@ func reviewContextWork(w *ReviewContextWorker) error {
 	return w.Work(context.Background(), &river.Job[PrepareReviewContextArgs]{Args: PrepareReviewContextArgs{OwnerID: "owner", ProgressID: "p1"}})
 }
 
-func reviewContextUpcomingForms(item domain.StudyItem, forms ...domain.FluencyForm) map[domain.StudyItem]domain.StudyUpcomingFormSet {
+func reviewContextUpcomingForms(item domain.StudyItem, forms ...domain.StudyContextForm) map[domain.StudyItem]domain.StudyUpcomingFormSet {
 	upcoming := domain.StudyUpcomingFormSet{}
 	for _, form := range forms {
 		upcoming.Add(form)
@@ -141,10 +141,10 @@ func reviewContextUpcomingForms(item domain.StudyItem, forms ...domain.FluencyFo
 	return map[domain.StudyItem]domain.StudyUpcomingFormSet{item: upcoming}
 }
 
-// TestReviewContextWorkerPreparesWithoutAFluencyContext shows one-ahead
-// preparation still reaches a provider agreement when the store holds no
-// Fluency context at all: the Review context comes from the Corpus path.
-func TestReviewContextWorkerPreparesWithoutAFluencyContext(t *testing.T) {
+// TestReviewContextWorkerPreparesFromTheCorpus shows one-ahead preparation
+// still reaches a provider agreement when the store holds no context at all:
+// the Review context comes from the Corpus path.
+func TestReviewContextWorkerPreparesFromTheCorpus(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
 
@@ -153,14 +153,14 @@ func TestReviewContextWorkerPreparesWithoutAFluencyContext(t *testing.T) {
 	require.Len(t, enricher.requests, 1)
 	assert.Equal(t, "haeuser", enricher.requests[0].TargetWord)
 	require.Len(t, store.recorded, 1)
-	assert.Equal(t, domain.FluencyAgrees, store.recorded[0].Agreement)
-	assert.Empty(t, store.recorded[0].SeededFromFluencyContextID, "the context is not copied from Fluency")
+	assert.Equal(t, domain.LearnedMeaningAgrees, store.recorded[0].Agreement)
+	assert.Empty(t, store.recorded[0].SeededFromFluencyContextID, "no context is seeded")
 }
 
 func TestReviewContextWorkerPreparesOneAheadInRankOrder(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	// Listed in concordance order: same form first, then a different form.
-	store.addOccurrence(2, "hausa", nominative())
+	store.addOccurrence(2, "hausa", nounNominativeMorphology())
 	store.addOccurrence(3, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
 	store.addOccurrence(4, "hauses", map[string]string{"Number": "Sing", "Case": "Gen"})
 
@@ -170,7 +170,7 @@ func TestReviewContextWorkerPreparesOneAheadInRankOrder(t *testing.T) {
 	assert.NotEqual(t, store.material.Sentence, enricher.requests[0].ExampleSentence, "the introducing sentence is never a Review context")
 	assert.Equal(t, "a building", enricher.meanings[0], "the request carries the learned meaning")
 	require.Len(t, store.recorded, 1)
-	assert.Equal(t, domain.FluencyAgrees, store.recorded[0].Agreement)
+	assert.Equal(t, domain.LearnedMeaningAgrees, store.recorded[0].Agreement)
 	assert.Equal(t, 3, store.recorded[0].RankingStep, "a different form is step 3")
 	assert.NotEmpty(t, store.recorded[0].Form.Features)
 
@@ -184,7 +184,7 @@ func TestReviewContextWorkerPreparesWhenTheOnlyContextIsStale(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
 	store.contexts = append(store.contexts, domain.ReviewContext{
-		ID: "context-stale", ProgressID: "p1", Agreement: domain.FluencyAgrees, Reason: domain.FluencyReasonSameMeaning,
+		ID: "context-stale", ProgressID: "p1", Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
 		AnalysisRunID: "run-stale", CorpusID: "corpus-stale", SentenceOrdinal: 9,
 		Sentence: "Ein altes Haus.", Stale: true,
 	})
@@ -192,7 +192,7 @@ func TestReviewContextWorkerPreparesWhenTheOnlyContextIsStale(t *testing.T) {
 	require.NoError(t, reviewContextWork(worker))
 	require.Len(t, enricher.requests, 1, "a stale context is not ready, so preparation runs")
 	require.Len(t, store.recorded, 1, "a replacement is stored")
-	assert.Equal(t, domain.FluencyAgrees, store.recorded[0].Agreement)
+	assert.Equal(t, domain.LearnedMeaningAgrees, store.recorded[0].Agreement)
 }
 
 func TestReviewContextWorkerKeepsDisagreeingCandidatesUnshown(t *testing.T) {
@@ -203,10 +203,10 @@ func TestReviewContextWorkerKeepsDisagreeingCandidatesUnshown(t *testing.T) {
 
 	require.NoError(t, reviewContextWork(worker))
 	require.Len(t, store.recorded, 2, "a disagreeing answer is kept, and asking continues")
-	assert.Equal(t, domain.FluencyDisagrees, store.recorded[0].Agreement, "the occurrence is kept as evidence")
-	assert.Equal(t, domain.FluencyReasonIdiomatic, store.recorded[0].Reason)
+	assert.Equal(t, domain.LearnedMeaningDisagrees, store.recorded[0].Agreement, "the occurrence is kept as evidence")
+	assert.Equal(t, domain.LearnedMeaningReasonIdiomatic, store.recorded[0].Reason)
 	assert.Equal(t, "to be fine", store.recorded[0].Gloss)
-	assert.Equal(t, domain.FluencyAgrees, store.recorded[1].Agreement)
+	assert.Equal(t, domain.LearnedMeaningAgrees, store.recorded[1].Agreement)
 }
 
 func TestReviewContextWorkerSendsNothingWithoutTheAssessment(t *testing.T) {
@@ -245,7 +245,7 @@ func TestReviewContextWorkerRecordsAWordWhoseCandidatesAreAllAssessedAsExhausted
 	worker, store, enricher := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
 	item := store.occurrences[1]
-	store.contexts = []domain.ReviewContext{{ProgressID: "p1", Agreement: domain.FluencyDisagrees, Reason: domain.FluencyReasonUndefendable, AnalysisRunID: item.AnalysisRunID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal}}
+	store.contexts = []domain.ReviewContext{{ProgressID: "p1", Agreement: domain.LearnedMeaningDisagrees, Reason: domain.LearnedMeaningReasonUndefendable, AnalysisRunID: item.AnalysisRunID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal}}
 	before := time.Now()
 
 	require.NoError(t, reviewContextWork(worker))
@@ -309,7 +309,7 @@ func TestReviewContextWorkerDoesNotRecordExhaustionWhenThePageCapStopsTheRead(t 
 	}
 	// Every occurrence the capped read can reach is already assessed.
 	for _, item := range store.occurrences[:maxReviewContextPages] {
-		store.contexts = append(store.contexts, domain.ReviewContext{ProgressID: "p1", Agreement: domain.FluencyDisagrees, Reason: domain.FluencyReasonUndefendable, AnalysisRunID: item.AnalysisRunID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal})
+		store.contexts = append(store.contexts, domain.ReviewContext{ProgressID: "p1", Agreement: domain.LearnedMeaningDisagrees, Reason: domain.LearnedMeaningReasonUndefendable, AnalysisRunID: item.AnalysisRunID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal})
 	}
 
 	require.NoError(t, reviewContextWork(worker))
@@ -321,7 +321,7 @@ func TestReviewContextWorkerRecordsAnotherSentenceInTheSameForm(t *testing.T) {
 	// Same form as the introduction: only another sentence of it is available.
 	// Change the subject so the sentence text differs while the target's form
 	// stays the introduced one.
-	sentence := store.addOccurrence(2, "haus", nominative())
+	sentence := store.addOccurrence(2, "haus", nounNominativeMorphology())
 	store.occurrences[1].SentenceText = strings.Replace(sentence, "Anna", "Emma", 1)
 
 	require.NoError(t, reviewContextWork(worker))
@@ -339,7 +339,7 @@ func TestReviewContextWorkerPassesOverASentenceOutsideReadText(t *testing.T) {
 	store.occurrences[1].BookStartOffset = 300
 	// A later same-form sentence is already read, with different text from the
 	// introduction.
-	sentence := store.addOccurrence(3, "haus", nominative())
+	sentence := store.addOccurrence(3, "haus", nounNominativeMorphology())
 	store.occurrences[2].SentenceText = strings.Replace(sentence, "Anna", "Emma", 1)
 	store.occurrences[2].BookStartOffset = 200
 	store.readText = []domain.StudyBookReadText{readUntil(otherBook, 250)}
@@ -391,7 +391,7 @@ func TestReviewContextWorkerQuotesOnlyReadText(t *testing.T) {
 
 func TestReviewContextWorkerPrefersAFormMetInReading(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
-	store.addOccurrence(2, "hausa", nominative())
+	store.addOccurrence(2, "hausa", nounNominativeMorphology())
 	store.addOccurrence(3, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
 	store.metForms = map[domain.LookupIdentity]domain.ReviewContextFormTimes{
 		encounterIdentityOf(store.progress.StudyItem): {"haeuser": time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)},
@@ -431,7 +431,7 @@ func TestReviewContextWorkerPrefersAnUpcomingFormAfterAMetOne(t *testing.T) {
 		encounterIdentityOf(store.progress.StudyItem): {"hauses": time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)},
 	}
 	store.upcomingForms = reviewContextUpcomingForms(store.progress.StudyItem,
-		domain.NewFluencyForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
+		domain.NewStudyContextForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
 
 	require.NoError(t, reviewContextWork(worker))
 	require.Len(t, enricher.requests, 1)
@@ -445,7 +445,7 @@ func TestReviewContextWorkerPrefersAnUpcomingFormOverOtherForms(t *testing.T) {
 	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
 	store.addOccurrence(3, "hauses", map[string]string{"Number": "Sing", "Case": "Gen"})
 	store.upcomingForms = reviewContextUpcomingForms(store.progress.StudyItem,
-		domain.NewFluencyForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
+		domain.NewStudyContextForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
 
 	require.NoError(t, reviewContextWork(worker))
 	require.Len(t, enricher.requests, 1)
@@ -458,7 +458,7 @@ func TestReviewContextWorkerTreatsAShownUpcomingFormAsAnyOtherForm(t *testing.T)
 	worker, store, _ := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
 	store.upcomingForms = reviewContextUpcomingForms(store.progress.StudyItem,
-		domain.NewFluencyForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
+		domain.NewStudyContextForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
 	store.shownForms = domain.StudyEvidenceForms{store.progress.StudyItem: {"haeuser": time.Now()}}
 
 	require.NoError(t, reviewContextWork(worker))
@@ -474,7 +474,7 @@ func TestReviewContextWorkerNeverShowsASentenceOutsideReadTextForAnUpcomingForm(
 	store.addOccurrence(3, "hauses", map[string]string{"Number": "Sing", "Case": "Gen"})
 	store.occurrences[2].BookID = readingBook
 	store.upcomingForms = reviewContextUpcomingForms(store.progress.StudyItem,
-		domain.NewFluencyForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
+		domain.NewStudyContextForm("haeuser", map[string]string{"Number": "Plur", "Case": "Nom"}, false))
 	store.readText = []domain.StudyBookReadText{readUntil(otherBook, 100), wholeBook(readingBook)}
 
 	require.NoError(t, reviewContextWork(worker))

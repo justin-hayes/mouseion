@@ -11,17 +11,18 @@ import (
 	"github.com/justin-hayes/mouseion/internal/sourceevidence"
 )
 
-// fluencyAnswer is what one assessed occurrence yields: the agreement outcome
-// and, for a source-evidence language, the dictionary senses its Gloss cites.
-type fluencyAnswer struct {
-	enrichment.FluencyAgreement
+// learnedMeaningAnswer is what one assessed occurrence yields: the agreement
+// outcome and, for a source-evidence language, the dictionary senses its Gloss
+// cites.
+type learnedMeaningAnswer struct {
+	enrichment.LearnedMeaningAgreement
 	Cited domain.StudyCitations
 }
 
-// fluencyEvidence is what one source-evidence word's job resolved once: the
-// entries of its lemma, the senses a pass may cite, and the Learned meaning's
-// cited senses with their definitions.
-type fluencyEvidence struct {
+// learnedMeaningEvidence is what one source-evidence word's job resolved once:
+// the entries of its lemma, the senses a pass may cite, and the Learned
+// meaning's cited senses with their definitions.
+type learnedMeaningEvidence struct {
 	source     *SourceEvidence
 	policy     cardpolicy.Policy
 	resolution sourceevidence.Resolution
@@ -32,10 +33,10 @@ type fluencyEvidence struct {
 }
 
 // sourceEvidenceEnricher is the provider surface a source-evidence pass and its
-// agreement variant need. Both the Fluency and Review-context workers use it.
+// agreement variant need. The Review-context and material workers use it.
 type sourceEvidenceEnricher interface {
 	EnrichEvidenceAssistedPass(ctx context.Context, candidate enrichment.Candidate, passageContext string) (enrichment.EvidenceAssistedMeaning, error)
-	EnrichSourceEvidenceFluencyAgreement(ctx context.Context, candidate enrichment.Candidate, learnedMeaning string, learned, occurrence []string) (enrichment.FluencyAgreement, error)
+	EnrichSourceEvidenceLearnedMeaningAgreement(ctx context.Context, candidate enrichment.Candidate, learnedMeaning string, learned, occurrence []string) (enrichment.LearnedMeaningAgreement, error)
 }
 
 // sourceEvidence prepares a source-evidence word's evidence. It reports not ready,
@@ -43,7 +44,7 @@ type sourceEvidenceEnricher interface {
 // for the language, the dictionary or its source is missing, the lemma resolves
 // to nothing, or the Learned meaning cites no sense to compare an occurrence
 // against (ADR 0138 §4).
-func sourceEvidence(ctx context.Context, source *SourceEvidence, maySendAgreement func(string) error, word domain.StudyProgress, policy cardpolicy.Policy) (evidence *fluencyEvidence, ready, wait bool) {
+func sourceEvidence(ctx context.Context, source *SourceEvidence, maySendAgreement func(string) error, word domain.StudyProgress, policy cardpolicy.Policy) (evidence *learnedMeaningEvidence, ready, wait bool) {
 	if source == nil || source.MaySend == nil || maySendAgreement == nil || word.LearnedCitations.Empty() ||
 		source.MaySend(word.Language) != nil || maySendAgreement(word.Language) != nil {
 		return nil, false, false
@@ -60,7 +61,7 @@ func sourceEvidence(ctx context.Context, source *SourceEvidence, maySendAgreemen
 		return nil, false, true
 	}
 	learnedSenses := learnedSenseDefinitions(resolution, word.LearnedCitations)
-	return &fluencyEvidence{source: source, policy: policy, resolution: resolution, senses: senses, learned: word.LearnedCitations, learnedSenses: learnedSenses}, true, false
+	return &learnedMeaningEvidence{source: source, policy: policy, resolution: resolution, senses: senses, learned: word.LearnedCitations, learnedSenses: learnedSenses}, true, false
 }
 
 // assessSourceEvidence gives one occurrence its own evidence-assisted pass, then
@@ -68,33 +69,33 @@ func sourceEvidence(ctx context.Context, source *SourceEvidence, maySendAgreemen
 // valid, or that abstains, is undefendable; one whose cited entries share none
 // with the Learned meaning's, on the same pin, is a different meaning with no
 // agreement call; every other goes to the agreement variant.
-func assessSourceEvidence(ctx context.Context, enricher sourceEvidenceEnricher, word domain.StudyProgress, choice sentenceChoice, candidate enrichment.Candidate, evidence *fluencyEvidence) (fluencyAnswer, error) {
+func assessSourceEvidence(ctx context.Context, enricher sourceEvidenceEnricher, word domain.StudyProgress, choice sentenceChoice, candidate enrichment.Candidate, evidence *learnedMeaningEvidence) (learnedMeaningAnswer, error) {
 	passage, err := sourceevidence.ResolvePassageOfBook(ctx, evidence.source.Translations, evidence.policy, word.OwnerID, choice.occurrence.BookID, choice.citations)
 	if err != nil {
-		return fluencyAnswer{}, err
+		return learnedMeaningAnswer{}, err
 	}
 	candidate.CandidateSenses = evidence.senses
 	meaning, err := enricher.EnrichEvidenceAssistedPass(ctx, candidate, passage.Text)
 	if err != nil {
-		return fluencyAnswer{}, err
+		return learnedMeaningAnswer{}, err
 	}
 	refs, validCitations := citedSenses(evidence.resolution, meaning.CitedSenseIDs)
 	cited := citationsOf(evidence.resolution, refs)
-	answer := fluencyAnswer{Cited: cited}
-	answer.Reason, answer.Gloss = enrichment.FluencyReasonUndefendable, meaning.Gloss
+	answer := learnedMeaningAnswer{Cited: cited}
+	answer.Reason, answer.Gloss = enrichment.LearnedMeaningReasonUndefendable, meaning.Gloss
 	answer.SentenceTranslation, answer.SentenceTranslationTargets = meaning.SentenceTranslation, meaning.SentenceTranslationTargets
 	if !validCitations || meaning.InvalidCitation || !meaning.Resolved() || len(cited.SenseIDs) == 0 {
 		answer.Cited = domain.StudyCitations{}
 		return answer, nil
 	}
 	if cited.DictionaryPin == evidence.learned.DictionaryPin && !sharesEntry(cited.EntrySet(), evidence.learned.EntrySet()) {
-		answer.Reason = enrichment.FluencyReasonDifferentMeaning
+		answer.Reason = enrichment.LearnedMeaningReasonDifferentMeaning
 		return answer, nil
 	}
-	agreement, err := enricher.EnrichSourceEvidenceFluencyAgreement(ctx, candidate, word.LearnedMeaning,
+	agreement, err := enricher.EnrichSourceEvidenceLearnedMeaningAgreement(ctx, candidate, word.LearnedMeaning,
 		evidence.learnedSenses, citedSenseDefinitions(evidence.resolution, cited))
 	if err != nil {
-		return fluencyAnswer{}, err
+		return learnedMeaningAnswer{}, err
 	}
 	// The stored Gloss and translation are the pass's: they are what the cited
 	// senses belong to. The check decides only the reason.

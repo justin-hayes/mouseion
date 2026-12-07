@@ -311,8 +311,7 @@ func TestStudyUnsuitableContextOnAReviewContextRetiresOnlyThatSentence(t *testin
 	assert.Equal(t, word.MaterialID, s.progressByID(word.ID).MaterialID)
 	assert.False(t, s.progressByID(word.ID).Reintroducing)
 
-	// The retirement is the one material, Fluency and Review-context preparation
-	// read.
+	// The retirement is the one material and Review-context preparation read.
 	retired, err := s.store.ListRetiredStudyOccurrencesOfWord(s.ctx, s.owner.ID, word.StudyItem)
 	require.NoError(t, err)
 	assert.True(t, domain.RetiredStudyOccurrence(retired, first.Source()))

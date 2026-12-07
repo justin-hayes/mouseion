@@ -15,8 +15,8 @@ import (
 // TestConcordanceSearchesTheCorpus holds that Concordance's library scope is
 // the Corpus, the analysed Books still in My Books (ADR 0136 §2): a Book
 // removed from My Books is no longer searched, and a Read Book still is. The
-// Fluency worker draws its candidate contexts from this lookup, so it never
-// draws a new context from a Book outside the Corpus.
+// Review-context worker draws its candidate contexts from this lookup, so it
+// never draws a new context from a Book outside the Corpus.
 func TestConcordanceSearchesTheCorpus(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

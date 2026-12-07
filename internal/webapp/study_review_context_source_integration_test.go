@@ -40,7 +40,7 @@ func TestStudyGreekReviewContextUsesTheSourceEvidencePass(t *testing.T) {
 		contexts, err := g.store.ListStudyReviewContexts(g.ctx, g.owner.ID, "grc", "")
 		require.NoError(t, err)
 		for _, item := range contexts {
-			if item.ProgressID == word.ID && item.Agreement == domain.FluencyAgrees && !item.Used {
+			if item.ProgressID == word.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used {
 				context = item
 				return true, ""
 			}

@@ -62,11 +62,11 @@ func TestTodayDone(t *testing.T) {
 }
 
 func TestRankFluencyCandidatesPrefersDifferentForms(t *testing.T) {
-	introduced := FluencyForm{Surface: "gehe", Features: "Number=Sing|Person=1|Tense=Pres"}
+	introduced := StudyContextForm{Surface: "gehe", Features: "Number=Sing|Person=1|Tense=Pres"}
 	same := FluencyCandidate{Key: "a-same", Form: introduced, Quality: 9}
-	sameSurface := FluencyCandidate{Key: "b-surface", Form: FluencyForm{Surface: "Gehe", Features: "Mood=Imp"}, Quality: 1}
-	past := FluencyCandidate{Key: "c-past", Form: FluencyForm{Surface: "ging", Features: "Number=Sing|Person=1|Tense=Past"}, Quality: 1}
-	split := FluencyCandidate{Key: "d-split", Form: FluencyForm{Surface: "gehe", Features: introduced.Features, Split: true}, Quality: 1}
+	sameSurface := FluencyCandidate{Key: "b-surface", Form: StudyContextForm{Surface: "Gehe", Features: "Mood=Imp"}, Quality: 1}
+	past := FluencyCandidate{Key: "c-past", Form: StudyContextForm{Surface: "ging", Features: "Number=Sing|Person=1|Tense=Past"}, Quality: 1}
+	split := FluencyCandidate{Key: "d-split", Form: StudyContextForm{Surface: "gehe", Features: introduced.Features, Split: true}, Quality: 1}
 	pastAgain := FluencyCandidate{Key: "e-past-again", Form: past.Form, Quality: 8}
 
 	got := RankFluencyCandidates(introduced, []FluencyCandidate{same, pastAgain, sameSurface, split, past})
@@ -90,17 +90,17 @@ func TestRankFluencyCandidatesPrefersDifferentForms(t *testing.T) {
 }
 
 func TestRankFluencyCandidatesTieBreaks(t *testing.T) {
-	form := FluencyForm{Surface: "ging", Features: "Tense=Past"}
+	form := StudyContextForm{Surface: "ging", Features: "Tense=Past"}
 	worse := FluencyCandidate{Key: "a", Form: form, Quality: 1}
 	better := FluencyCandidate{Key: "b", Form: form, Quality: 5}
-	got := RankFluencyCandidates(FluencyForm{Surface: "gehe"}, []FluencyCandidate{worse, better})
+	got := RankFluencyCandidates(StudyContextForm{Surface: "gehe"}, []FluencyCandidate{worse, better})
 	if got[0].Key != "b" {
 		t.Errorf("the higher quality must come first, got %v", got)
 	}
 }
 
 func fluencyContext(id, progress string) FluencyContext {
-	return FluencyContext{ID: id, ProgressID: progress, Agreement: FluencyAgrees}
+	return FluencyContext{ID: id, ProgressID: progress, Agreement: LearnedMeaningAgrees}
 }
 
 func TestFluencyContextsNeeded(t *testing.T) {
@@ -109,7 +109,7 @@ func TestFluencyContextsNeeded(t *testing.T) {
 	for range FluencyContextsPerWord {
 		contexts = append(contexts, fluencyContext("a", "a"))
 	}
-	contexts = append(contexts, FluencyContext{ProgressID: "b", Agreement: FluencyDisagrees})
+	contexts = append(contexts, FluencyContext{ProgressID: "b", Agreement: LearnedMeaningDisagrees})
 	needed := FluencyContextsNeeded(words, contexts, nil, time.Time{})
 	if len(needed) != 1 || needed[0].ID != "b" {
 		t.Fatalf("got %v", needed)
@@ -127,22 +127,22 @@ func TestParseFluencyResponse(t *testing.T) {
 	}
 }
 
-func TestFluencyReasonAgreesOnlyForTheSameMeaning(t *testing.T) {
-	for name, want := range map[string]FluencyAgreement{
-		"same-meaning": FluencyAgrees, "different-meaning": FluencyDisagrees, "idiomatic": FluencyDisagrees,
-		"not-this-lemma": FluencyDisagrees, "undefendable": FluencyDisagrees,
+func TestLearnedMeaningReasonAgreesOnlyForTheSameMeaning(t *testing.T) {
+	for name, want := range map[string]LearnedMeaningAgreement{
+		"same-meaning": LearnedMeaningAgrees, "different-meaning": LearnedMeaningDisagrees, "idiomatic": LearnedMeaningDisagrees,
+		"not-this-lemma": LearnedMeaningDisagrees, "undefendable": LearnedMeaningDisagrees,
 	} {
-		reason, ok := ParseFluencyReason(name)
+		reason, ok := ParseLearnedMeaningReason(name)
 		require.True(t, ok, name)
 		require.Equal(t, want, reason.Agreement(), name)
 	}
-	_, ok := ParseFluencyReason("maybe")
+	_, ok := ParseLearnedMeaningReason("maybe")
 	require.False(t, ok)
 }
 
 func TestRankFluencyCandidatesPutsIdiomCandidatesLast(t *testing.T) {
-	plural := FluencyForm{Surface: "haeuser", Features: "Number=Plur"}
-	same := FluencyForm{Surface: "haus", Features: "Number=Sing"}
+	plural := StudyContextForm{Surface: "haeuser", Features: "Number=Plur"}
+	same := StudyContextForm{Surface: "haus", Features: "Number=Sing"}
 	ranked := RankFluencyCandidates(same, []FluencyCandidate{
 		{Key: "a", Form: plural, InIdiom: true, Quality: 9},
 		{Key: "b", Form: same, Quality: 1},

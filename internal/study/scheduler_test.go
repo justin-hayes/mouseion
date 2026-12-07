@@ -128,7 +128,7 @@ func TestAnAlreadyKnownWordReviewsOrdinarilyAndALapseEndsMaturity(t *testing.T) 
 	recalled, err := scheduler.Schedule(known, domain.StudyGradeGotIt, known.Due)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyStateReview, recalled.State)
-	assert.GreaterOrEqual(t, recalled.ScheduledDays, int64(domain.FluencyMaturityDays))
+	assert.GreaterOrEqual(t, recalled.ScheduledDays, int64(domain.MatureDays))
 	assert.True(t, domain.IsStudyMature(domain.StudyProgress{Memory: recalled}))
 
 	// A lapse ends maturity: the word relearns with a short interval.
@@ -141,6 +141,6 @@ func TestAnAlreadyKnownWordReviewsOrdinarilyAndALapseEndsMaturity(t *testing.T) 
 	// Re-graduating after the lapse on a short interval is still not Mature.
 	again, err := scheduler.Schedule(lapsed, domain.StudyGradeGotIt, lapsed.Due)
 	require.NoError(t, err)
-	assert.Less(t, again.ScheduledDays, int64(domain.FluencyMaturityDays))
+	assert.Less(t, again.ScheduledDays, int64(domain.MatureDays))
 	assert.False(t, domain.IsStudyMature(domain.StudyProgress{Memory: again}))
 }

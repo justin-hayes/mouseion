@@ -10,7 +10,7 @@ import (
 func reviewContextNow() time.Time { return time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC) }
 
 func reviewContextFor(progressID string, used bool) ReviewContext {
-	return ReviewContext{ID: progressID + "-context", ProgressID: progressID, Agreement: FluencyAgrees, Used: used}
+	return ReviewContext{ID: progressID + "-context", ProgressID: progressID, Agreement: LearnedMeaningAgrees, Used: used}
 }
 
 func TestStudyReviewRotatesOnlyAMatureWord(t *testing.T) {
@@ -71,9 +71,9 @@ func TestReviewContextsNeededKeepsOneAheadWithinTheWindow(t *testing.T) {
 	contexts := []ReviewContext{
 		reviewContextFor("ready", false),
 		reviewContextFor("used", true),
-		{ID: "stale-context", ProgressID: "stale", Agreement: FluencyAgrees, Stale: true},
-		{ID: "disagree", ProgressID: "used", Agreement: FluencyDisagrees},
-		{ID: "retired", ProgressID: "retired", Agreement: FluencyAgrees, Retired: true},
+		{ID: "stale-context", ProgressID: "stale", Agreement: LearnedMeaningAgrees, Stale: true},
+		{ID: "disagree", ProgressID: "used", Agreement: LearnedMeaningDisagrees},
+		{ID: "retired", ProgressID: "retired", Agreement: LearnedMeaningAgrees, Retired: true},
 	}
 	t.Run("needs a due word without a ready context", func(t *testing.T) {
 		got := ReviewContextsNeeded(progress, contexts, nil, time.Time{}, now)
@@ -126,7 +126,7 @@ func TestNextReadyReviewContextUsesCopiesInRankOrder(t *testing.T) {
 	at := reviewContextNow()
 	context := func(id string, step int, createdAt time.Time, sentence int64) ReviewContext {
 		return ReviewContext{
-			ID: id, ProgressID: "p1", Agreement: FluencyAgrees, BookID: "book", AnalysisRunID: "run",
+			ID: id, ProgressID: "p1", Agreement: LearnedMeaningAgrees, BookID: "book", AnalysisRunID: "run",
 			SentenceOrdinal: sentence, RankingStep: step, CreatedAt: createdAt,
 		}
 	}
@@ -156,8 +156,8 @@ func TestNextReadyReviewContextUsesCopiesInRankOrder(t *testing.T) {
 
 func TestNextReadyReviewContextNeverComparesCreationTimes(t *testing.T) {
 	at := reviewContextNow()
-	older := ReviewContext{ID: "b", ProgressID: "p1", Agreement: FluencyAgrees, BookID: "book", RankingStep: 3, SentenceOrdinal: 9, CreatedAt: at}
-	newer := ReviewContext{ID: "a", ProgressID: "p1", Agreement: FluencyAgrees, BookID: "book", RankingStep: 3, SentenceOrdinal: 1, CreatedAt: at.Add(time.Second)}
+	older := ReviewContext{ID: "b", ProgressID: "p1", Agreement: LearnedMeaningAgrees, BookID: "book", RankingStep: 3, SentenceOrdinal: 9, CreatedAt: at}
+	newer := ReviewContext{ID: "a", ProgressID: "p1", Agreement: LearnedMeaningAgrees, BookID: "book", RankingStep: 3, SentenceOrdinal: 1, CreatedAt: at.Add(time.Second)}
 	next, ok := NextReadyReviewContext([]ReviewContext{older, newer}, reviewContextReadBook())
 	require.True(t, ok)
 	require.Equal(t, "a", next.ID, "within a step the occurrence order decides")
@@ -165,10 +165,10 @@ func TestNextReadyReviewContextNeverComparesCreationTimes(t *testing.T) {
 
 func TestNextReadyReviewContextSkipsContextsThatCannotBeShown(t *testing.T) {
 	at := reviewContextNow()
-	outside := ReviewContext{ID: "outside", Agreement: FluencyAgrees, BookID: "book", BookStartOffset: 500, RankingStep: 1, CreatedAt: at}
-	stale := ReviewContext{ID: "stale", Agreement: FluencyAgrees, RankingStep: 1, Stale: true, CreatedAt: at}
-	disagreeing := ReviewContext{ID: "disagrees", Agreement: FluencyDisagrees, RankingStep: 1, CreatedAt: at}
-	ready := ReviewContext{ID: "ready", Agreement: FluencyAgrees, BookID: "book", BookStartOffset: 10, RankingStep: 4, CreatedAt: at}
+	outside := ReviewContext{ID: "outside", Agreement: LearnedMeaningAgrees, BookID: "book", BookStartOffset: 500, RankingStep: 1, CreatedAt: at}
+	stale := ReviewContext{ID: "stale", Agreement: LearnedMeaningAgrees, RankingStep: 1, Stale: true, CreatedAt: at}
+	disagreeing := ReviewContext{ID: "disagrees", Agreement: LearnedMeaningDisagrees, RankingStep: 1, CreatedAt: at}
+	ready := ReviewContext{ID: "ready", Agreement: LearnedMeaningAgrees, BookID: "book", BookStartOffset: 10, RankingStep: 4, CreatedAt: at}
 	read := []StudyBookReadText{{BookID: "book", Ranges: []StudyReadRange{{Start: 0, End: 100}}}}
 	next, ok := NextReadyReviewContext([]ReviewContext{outside, stale, disagreeing, ready}, read)
 	require.True(t, ok)
@@ -177,7 +177,7 @@ func TestNextReadyReviewContextSkipsContextsThatCannotBeShown(t *testing.T) {
 
 func TestNextReadyReviewContextBreaksTiesByOccurrenceThenID(t *testing.T) {
 	at := reviewContextNow()
-	base := ReviewContext{ProgressID: "p1", Agreement: FluencyAgrees, BookID: "book", RankingStep: 2, CreatedAt: at, AnalysisRunID: "run-b", SentenceOrdinal: 3, TokenOrdinal: 4}
+	base := ReviewContext{ProgressID: "p1", Agreement: LearnedMeaningAgrees, BookID: "book", RankingStep: 2, CreatedAt: at, AnalysisRunID: "run-b", SentenceOrdinal: 3, TokenOrdinal: 4}
 	with := func(id string, mutate func(*ReviewContext)) ReviewContext {
 		item := base
 		item.ID = id

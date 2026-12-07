@@ -15,15 +15,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fluencyForm is one other occurrence of "haus": a gate-passing sentence whose
+// contextForm is one other occurrence of "haus": a gate-passing sentence whose
 // subject is name and whose target token has the surface and morphology given.
-type fluencyForm struct {
+type contextForm struct {
 	name, surface string
 	morphology    map[string]string
 }
 
-// addFluencySentence adds one more sentence of "haus" to the Book's corpus.
-func (s *studyHarness) addFluencySentence(key string, form fluencyForm) {
+// addContextSentence adds one more sentence of "haus" to the Book's corpus.
+func (s *studyHarness) addContextSentence(key string, form contextForm) {
 	s.t.Helper()
 	sentence := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"})
 	// A name of the same length keeps every offset; the target is the last
@@ -33,7 +33,7 @@ func (s *studyHarness) addFluencySentence(key string, form fluencyForm) {
 	target := len(sentence.Tokens) - 1
 	start := sentence.Tokens[target].Location.StartOffset
 	sentence.Text = sentence.Text[:start] + form.surface + "."
-	if s.weakerFluencyForms[form.surface] {
+	if s.weakerContextForms[form.surface] {
 		weakenSentence(&sentence)
 	}
 	sentence.Tokens[target].Surface = form.surface
@@ -51,7 +51,7 @@ func (s *studyHarness) addFluencySentence(key string, form fluencyForm) {
 	s.seedBookReadSpanAt(s.t, bookID, runID, corpusID, domain.EPUBUnitID(0, key), offset, offset+int64(utf8.RuneCountInString(sentence.Text)), s.clock.Now().Add(-time.Hour))
 }
 
-var fluencyForms = []fluencyForm{
+var contextForms = []contextForm{
 	{"Emma", "haus", map[string]string{"Case": "Nom", "Number": "Sing"}}, // the introduced form
 	{"Lena", "haeuser", map[string]string{"Case": "Nom", "Number": "Plur"}},
 	{"Mara", "hauses", map[string]string{"Case": "Gen", "Number": "Sing"}},
@@ -68,8 +68,8 @@ var fluencyForms = []fluencyForm{
 func (s *studyHarness) matureHaus() domain.StudyProgress {
 	s.t.Helper()
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
-	for _, form := range fluencyForms {
-		s.addFluencySentence("reading", form)
+	for _, form := range contextForms {
+		s.addContextSentence("reading", form)
 	}
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
 	require.NoError(s.t, s.client.Start(s.ctx))

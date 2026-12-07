@@ -43,7 +43,7 @@ func TestIdiomChoicesReportAStoreOrIndexFailure(t *testing.T) {
 		return switchOn(index).reader("de")
 	}
 	refs := []persistence.StudyIdiomSentenceRef{{BookID: "b", SentenceOrdinal: 1}}
-	sentence := fluencyIdiomSentence(1, "Emma", "haus", nominative())
+	sentence := idiomTestSentence(1, "Emma", "haus", nounNominativeMorphology())
 
 	t.Run("sentence references that cannot be read", func(t *testing.T) {
 		_, _, err := idiomChoicesOf(t.Context(), sentenceStoreStub{failing: "refs"}, "owner", reader(&fakeIdiomIndex{}), entry, nil, nil, "")
@@ -93,9 +93,9 @@ func TestBetterIdiomChoiceOrdersByQualityThenPosition(t *testing.T) {
 	}
 }
 
-// fluencyIdiomSentence is a candidate sentence of "mit dem haus" whose subject
+// idiomTestSentence is a candidate sentence of "mit dem haus" whose subject
 // is name (four letters) and whose "haus" has the surface and morphology given.
-func fluencyIdiomSentence(ordinal int64, name, surface string, morphology map[string]string) persistence.StudyIdiomSentence {
+func idiomTestSentence(ordinal int64, name, surface string, morphology map[string]string) persistence.StudyIdiomSentence {
 	seeded := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"})
 	seeded.Text = strings.Replace(seeded.Text, "Anna", name, 1)
 	seeded.Tokens[0].Surface, seeded.Tokens[0].RawLemma, seeded.Tokens[0].CanonicalLemma = name, name, name

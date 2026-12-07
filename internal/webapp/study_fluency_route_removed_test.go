@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Recording a Fluency response is gone (spec #3295): the route is an ordinary
+// Recording a retired response is gone (spec #3295): the route is an ordinary
 // not-found and a request records no Study progress.
-func TestStudyFluencyResponseRouteIsNotFound(t *testing.T) {
+func TestRemovedStudyResponseRouteIsNotFound(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	ctx := context.Background()

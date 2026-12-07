@@ -39,10 +39,10 @@ func (t ReviewContextFormTimes) has(surface string) bool {
 // upcoming text, keyed by the form as the analysis read it. The Review-context
 // set folds surfaces when a word is ranked, so the language-wide read does no
 // case folding for forms no Review context may use.
-type StudyUpcomingFormSet map[FluencyForm]struct{}
+type StudyUpcomingFormSet map[StudyContextForm]struct{}
 
 // Add records one form found in upcoming text.
-func (s StudyUpcomingFormSet) Add(form FluencyForm) {
+func (s StudyUpcomingFormSet) Add(form StudyContextForm) {
 	if form.Surface != "" {
 		s[form] = struct{}{}
 	}
@@ -66,14 +66,14 @@ func (s StudyUpcomingFormSet) ReviewContextForms() ReviewContextUpcomingForms {
 type ReviewContextUpcomingForms map[string]struct{}
 
 // Add records one form found in upcoming text.
-func (u ReviewContextUpcomingForms) Add(form FluencyForm) {
+func (u ReviewContextUpcomingForms) Add(form StudyContextForm) {
 	if key := form.fullKey(); key != "" {
 		u[key] = struct{}{}
 	}
 }
 
 // Contains reports whether the form occurs in upcoming text.
-func (u ReviewContextUpcomingForms) Contains(form FluencyForm) bool {
+func (u ReviewContextUpcomingForms) Contains(form StudyContextForm) bool {
 	if form.surfaceKey() == "" {
 		return false
 	}
@@ -83,7 +83,7 @@ func (u ReviewContextUpcomingForms) Contains(form FluencyForm) bool {
 
 // fullKey is the form's identity for an exact match: its case-folded surface
 // with its features and split.
-func (f FluencyForm) fullKey() string {
+func (f StudyContextForm) fullKey() string {
 	if f.surfaceKey() == "" {
 		return ""
 	}
@@ -96,7 +96,7 @@ func (f FluencyForm) fullKey() string {
 // the sentence and the language's idiom switch is on.
 type ReviewContextCandidate struct {
 	Key     string
-	Form    FluencyForm
+	Form    StudyContextForm
 	InIdiom bool
 	Quality float64
 	// MetAt is when the learner last met this occurrence in reading, zero when
@@ -111,10 +111,10 @@ type ReviewContextCandidate struct {
 // then any other form; then another sentence in the introducing form. Within
 // step 1 the candidate whose own sentence is that form's latest Encounter comes
 // first, then candidates are ordered by their form's latest Encounter time.
-// Within any step a candidate outside an Idiom comes first, then Fluency's form
+// Within any step a candidate outside an Idiom comes first, then the form
 // novelty, then the higher sentence quality, then the key. The introducing form
 // counts as shown, so it never reaches step 1 or 2. The input is not modified.
-func RankReviewContextCandidates(introduced FluencyForm, candidates []ReviewContextCandidate, met, shown ReviewContextFormTimes, upcoming ReviewContextUpcomingForms) []ReviewContextCandidate {
+func RankReviewContextCandidates(introduced StudyContextForm, candidates []ReviewContextCandidate, met, shown ReviewContextFormTimes, upcoming ReviewContextUpcomingForms) []ReviewContextCandidate {
 	remaining := append([]ReviewContextCandidate{}, candidates...)
 	seenKeys := map[string]bool{introduced.Key(): true}
 	seenSurfaces := map[string]bool{introduced.surfaceKey(): true}
@@ -135,7 +135,7 @@ func RankReviewContextCandidates(introduced FluencyForm, candidates []ReviewCont
 	return ranked
 }
 
-func reviewContextCandidateBefore(a, b ReviewContextCandidate, introduced FluencyForm, met, shown ReviewContextFormTimes, upcoming ReviewContextUpcomingForms, seenKeys, seenSurfaces map[string]bool) bool {
+func reviewContextCandidateBefore(a, b ReviewContextCandidate, introduced StudyContextForm, met, shown ReviewContextFormTimes, upcoming ReviewContextUpcomingForms, seenKeys, seenSurfaces map[string]bool) bool {
 	stepA, stepB := ReviewContextRankingStep(introduced, a.Form, met, shown, upcoming), ReviewContextRankingStep(introduced, b.Form, met, shown, upcoming)
 	if stepA != stepB {
 		return stepA < stepB
@@ -170,11 +170,11 @@ func reviewContextLatestSentence(candidate ReviewContextCandidate, met ReviewCon
 	return ok && !candidate.MetAt.IsZero() && candidate.MetAt.Equal(last)
 }
 
-// reviewContextNovelty is Fluency's distinction between a new set of
+// reviewContextNovelty is the distinction between a new set of
 // morphological features and a new surface form of a set already chosen. Step 3
 // therefore prefers a different form before another surface of one already
 // shown, and step 4's introducing form comes last.
-func reviewContextNovelty(form FluencyForm, seenKeys, seenSurfaces map[string]bool) int {
+func reviewContextNovelty(form StudyContextForm, seenKeys, seenSurfaces map[string]bool) int {
 	switch {
 	case !seenKeys[form.Key()]:
 		return 2
@@ -189,7 +189,7 @@ func reviewContextNovelty(form FluencyForm, seenKeys, seenSurfaces map[string]bo
 // its form is in a Started Book's Upcoming text and Study has not shown it, 4
 // when it is another sentence in the introducing form, and 3 otherwise. The
 // introducing form always counts as shown, so it reaches step 4.
-func ReviewContextRankingStep(introduced, form FluencyForm, met, shown ReviewContextFormTimes, upcoming ReviewContextUpcomingForms) int {
+func ReviewContextRankingStep(introduced, form StudyContextForm, met, shown ReviewContextFormTimes, upcoming ReviewContextUpcomingForms) int {
 	if form.Key() == introduced.Key() && form.surfaceKey() == introduced.surfaceKey() {
 		return 4
 	}

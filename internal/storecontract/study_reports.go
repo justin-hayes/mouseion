@@ -47,7 +47,7 @@ type StudyReportEndingStore interface {
 
 // StudyReportEvidenceStore is what Study reports leave on the word's evidence
 // and what current evidence says of a reported occurrence: the occurrences open
-// Unsuitable-context reports retired, read when material and Fluency contexts
+// Unsuitable-context reports retired, read when material and Review contexts
 // are chosen, and the state reconciliation ends a report by.
 type StudyReportEvidenceStore interface {
 	ListRetiredStudyOccurrences(owner, progressID string) ([]domain.StudyOccurrenceRef, error)
