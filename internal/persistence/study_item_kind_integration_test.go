@@ -87,12 +87,11 @@ func TestStudyItemKindKeepsAWordAndAnIdiomApart(t *testing.T) {
 	})
 	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, book.ID)
 
-	const insertContext = `INSERT INTO study_fluency_context (owner_id, progress_id, item_kind, agreement, reason, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation)
-		VALUES ($1,$2,$3,'agrees','same-meaning',$4,$5,$6,0,0,'Das Haus steht.','Haus','house','The house stands.')`
-	require.NoError(t, exec(insertContext, owner.ID, wordProgress, "word", book.ID, run, corpus))
-	require.Error(t, exec(insertContext, owner.ID, wordProgress, "word", book.ID, run, corpus), "an occurrence is assessed once per item")
-	require.Error(t, exec(insertContext, owner.ID, wordProgress, "idiom", book.ID, run, corpus), "a context carries its progress's kind")
-	require.NoError(t, exec(insertContext, owner.ID, idiomProgress, "idiom", book.ID, run, corpus))
+	const insertContext = `INSERT INTO study_review_context (owner_id, progress_id, agreement, reason, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation, ranking_step)
+		VALUES ($1,$2,'agrees','same-meaning',$3,$4,$5,0,0,'Das Haus steht.','Haus','house','The house stands.',1)`
+	require.NoError(t, exec(insertContext, owner.ID, wordProgress, book.ID, run, corpus))
+	require.Error(t, exec(insertContext, owner.ID, wordProgress, book.ID, run, corpus), "an occurrence is assessed once per item")
+	require.NoError(t, exec(insertContext, owner.ID, idiomProgress, book.ID, run, corpus), "an Idiom with the word's key text has its own context")
 
 	const insertReport = `INSERT INTO study_report (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, kind,
 			book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation, created_at)

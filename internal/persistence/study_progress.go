@@ -518,3 +518,61 @@ func studyProgressFromRow(row sqlcgen.StudyProgress) domain.StudyProgress {
 		Memory:           memory, Withdrawn: row.WithdrawnAt.Valid, WithdrawnReason: row.WithdrawnReason.String, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 }
+
+// GetStudyProgress returns one word's Study progress, with whether it is held,
+// ErrNotFound when the owner has none with that ID.
+func (s *PostgresStore) GetStudyProgress(ctx context.Context, owner, id string) (domain.StudyProgress, error) {
+	if !validUUID(id) {
+		return domain.StudyProgress{}, ErrNotFound
+	}
+	row, err := sqlcgen.New(s.pool).GetStudyProgress(ctx, sqlcgen.GetStudyProgressParams{Owner: owner, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudyProgress{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.StudyProgress{}, fmt.Errorf("get study progress: %w", err)
+	}
+	item := studyProgressFromRow(row)
+	// Held is read here so a material job queued before a discard or a
+	// Wrong-word report prepares nothing for the item (ADR 0146 §5).
+	held, err := sqlcgen.New(s.pool).IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
+		Owner: owner, ItemKind: item.ItemKind.String(), Language: item.Language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS, LexicalDiscriminator: item.LexicalDiscriminator,
+	})
+	if err != nil {
+		return domain.StudyProgress{}, fmt.Errorf("check study hold: %w", err)
+	}
+	item.Held = held
+	return item, nil
+}
+
+// StudyBookInCorpus reports whether the Book is an active member of the
+// learner's My Books, so it is in the Corpus Review contexts draw from.
+func (s *PostgresStore) StudyBookInCorpus(ctx context.Context, owner, bookID string) (bool, error) {
+	if !validUUID(bookID) {
+		return false, nil
+	}
+	inCorpus, err := sqlcgen.New(s.pool).StudyBookInLibrary(ctx, sqlcgen.StudyBookInLibraryParams{Owner: owner, Book: bookID})
+	if err != nil {
+		return false, fmt.Errorf("study book in corpus: %w", err)
+	}
+	return inCorpus, nil
+}
+
+// StudyCorpusChangedAt is when the Corpus of the study language last changed: a
+// Book of the language added to or removed from My Books, or one of its
+// analysis runs completed. The zero time means it never has.
+func (s *PostgresStore) StudyCorpusChangedAt(ctx context.Context, owner, language string) (time.Time, error) {
+	changed, err := sqlcgen.New(s.pool).GetStudyCorpusChangedAt(ctx, sqlcgen.GetStudyCorpusChangedAtParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
+	if err != nil {
+		return time.Time{}, fmt.Errorf("get study corpus changed at: %w", err)
+	}
+	return epochAsZero(changed), nil
+}
+
+// epochAsZero reads the Unix epoch a query returns for "never" as the zero time.
+func epochAsZero(t time.Time) time.Time {
+	if t.Unix() == 0 {
+		return time.Time{}
+	}
+	return t
+}

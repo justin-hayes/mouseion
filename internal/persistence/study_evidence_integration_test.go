@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -178,67 +177,6 @@ VALUES ($1, $2, $3, 0, 3, 3, 'person')`, owner.ID, run, corpus)
 		identities[event.Identity] = event.Surface
 	}
 	require.Equal(t, "laut", identities[domain.WordItem("de", "lautstärke", "ADV", "")])
-}
-
-// TestStudyEvidenceFormsExcludeRespondedFluencyContexts holds the shared shown
-// set the evidence page and Review-context preparation read: a responded
-// Fluency context no longer contributes its form, so only material and
-// Review-context forms count (spec #3295, ADR 0157 §15).
-func TestStudyEvidenceFormsExcludeRespondedFluencyContexts(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-evidence-fluency")
-	require.NoError(t, err)
-	const unit = "epub-unit-v1:0:chapter"
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Der Wind", "study-evidence-fluency", []domain.ExtractedUnit{
-		concordanceUnit(0, "chapter", "Der Wind weht.", 0, 14),
-	})
-	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
-		UnitID: unit, Ordinal: 0, Text: "Der Wind weht.", Start: 0, End: 14,
-		Tokens: []concordanceToken{
-			{Surface: "Der", Lemma: "der", Upos: "DET", Dependency: "det", Head: 1, Morphology: map[string]string{}, Start: 0, End: 3},
-			{Surface: "Wind", Lemma: "wind", Upos: "NOUN", Dependency: "sb", Head: 1, Morphology: map[string]string{}, Start: 4, End: 8},
-			{Surface: "weht", Lemma: "wehen", Upos: "VERB", Dependency: "root", Head: 1, Morphology: map[string]string{}, Start: 9, End: 13},
-		},
-	}})
-	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, book.ID)
-
-	var materialID string
-	require.NoError(t, store.Pool().QueryRow(ctx, `
-INSERT INTO study_material (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
-	state, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
-	sentence, target_word, gloss, sentence_translation)
-VALUES ($1, 'word', 'de', 'wind', 'NOUN', '', 'ready', $2, $3, $4, 0, 1,
-        'Der Wind weht.', 'Wind', 'wind', 'The wind blows.')
-RETURNING id::text`, owner.ID, book.ID, run, corpus).Scan(&materialID))
-	var progressID string
-	require.NoError(t, store.Pool().QueryRow(ctx, `
-INSERT INTO study_progress (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
-	material_id, introduced_at, learned_meaning, state, due, scheduled_days, reps)
-VALUES ($1, 'word', 'de', 'wind', 'NOUN', '', $2, now(), 'wind', 'review', now(), 30, 1)
-RETURNING id::text`, owner.ID, materialID).Scan(&progressID))
-	var contextID string
-	require.NoError(t, store.Pool().QueryRow(ctx, `
-INSERT INTO study_fluency_context (owner_id, progress_id, item_kind, agreement, reason, book_id,
-	analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss,
-	sentence_translation, form_surface)
-VALUES ($1, $2, 'word', 'agrees', 'same-meaning', $3, $4, $5, 0, 1,
-        'Der Wind weht.', 'Wind', 'wind', 'The wind blows.', 'Wind')
-RETURNING id::text`, owner.ID, progressID, book.ID, run, corpus).Scan(&contextID))
-	_, err = store.Pool().Exec(ctx, `
-INSERT INTO study_fluency_response (owner_id, context_id, response, responded_at)
-VALUES ($1, $2, 'recognised', now())`, owner.ID, contextID)
-	require.NoError(t, err)
-
-	word := domain.WordItem("de", "wind", "NOUN", "")
-	forms, err := store.StudyEvidenceForms(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.NotContains(t, forms[word], "wind", "a responded Fluency context's form is not a shown form")
-	facts, err := store.StudyEvidence(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.False(t, facts.Forms.Shown(word, "Wind", time.Now()),
-		"the evidence page does not count a responded Fluency context")
 }
 
 // TestStudyEvidenceCountsWordsWaitingOnTheCurrentReadingEvidence holds the

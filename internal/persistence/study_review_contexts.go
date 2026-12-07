@@ -77,10 +77,10 @@ func (s *PostgresStore) allStudyReviewContexts(ctx context.Context, owner, langu
 			SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
 			Sentence: row.Sentence, TargetWord: row.TargetWord, Gloss: row.Gloss, SentenceTranslation: row.SentenceTranslation,
 			Form:        domain.StudyContextForm{Surface: row.FormSurface, Features: row.FormFeatures, Split: row.FormSplit},
-			RankingStep: row.RankingStep, SeededFromFluencyContextID: row.SeededFromFluencyContextID,
-			Cited:     domain.StudyCitations{SenseIDs: row.CitedSenseIds, EntryIDs: row.CitedEntryIds, DictionaryPin: row.DictionaryPin},
-			Used:      row.Used,
-			CreatedAt: row.CreatedAt,
+			RankingStep: row.RankingStep,
+			Cited:       domain.StudyCitations{SenseIDs: row.CitedSenseIds, EntryIDs: row.CitedEntryIds, DictionaryPin: row.DictionaryPin},
+			Used:        row.Used,
+			CreatedAt:   row.CreatedAt,
 		}
 		if !row.BookInReading && !row.Used && item.Agreement == domain.LearnedMeaningAgrees {
 			// A Book that has left Reading no longer supplies a Review context.
@@ -353,13 +353,37 @@ func (s *PostgresStore) RecordStudyReviewContext(ctx context.Context, owner stri
 		SentenceTranslationTargets: encoded,
 		CitedSenseIds:              nonNilStrings(record.Cited.SenseIDs), CitedEntryIds: nonNilStrings(record.Cited.EntryIDs), DictionaryPin: record.Cited.DictionaryPin,
 		FormSurface: record.Form.Surface, FormFeatures: record.Form.Features, FormSplit: record.Form.Split,
-		RankingStep: record.RankingStep, SeededFromFluencyContextID: nullableUUIDArg(record.SeededFromFluencyContextID),
+		RankingStep: record.RankingStep,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrReviewContextNotStored
 	}
 	if err != nil {
 		return fmt.Errorf("record study review context: %w", err)
+	}
+	return nil
+}
+
+// retiredStudyOccurrences reads the retirements of the words that have contexts.
+func (s *PostgresStore) retiredStudyOccurrences(ctx context.Context, owner string, words []string) (map[string][]domain.StudyOccurrenceRef, error) {
+	rows, err := sqlcgen.New(s.pool).ListRetiredStudyReportsOfWords(ctx, sqlcgen.ListRetiredStudyReportsOfWordsParams{Owner: owner, Progress: words})
+	if err != nil {
+		return nil, wrapRetiredReports(err)
+	}
+	byWord := map[string][]domain.StudyReport{}
+	for _, report := range studyReportsFromRows(rows) {
+		byWord[report.ProgressID] = append(byWord[report.ProgressID], report)
+	}
+	retired := make(map[string][]domain.StudyOccurrenceRef, len(byWord))
+	for progress, list := range byWord {
+		retired[progress] = s.locatedReportSources(ctx, owner, list)
+	}
+	return retired, nil
+}
+
+func wrapRetiredReports(err error) error {
+	if err != nil {
+		return fmt.Errorf("list retired study reports: %w", err)
 	}
 	return nil
 }

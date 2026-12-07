@@ -88,9 +88,6 @@ func (s *reviewContextFakeStore) RecordStudyReviewContext(_ context.Context, _ s
 			item.SentenceOrdinal == record.SentenceOrdinal && item.TokenOrdinal == record.TokenOrdinal {
 			return domain.ErrReviewContextNotStored
 		}
-		if record.SeededFromFluencyContextID != "" && item.SeededFromFluencyContextID == record.SeededFromFluencyContextID {
-			return domain.ErrReviewContextNotStored
-		}
 	}
 	s.recorded = append(s.recorded, record)
 	s.contexts = append(s.contexts, domain.ReviewContext{
@@ -101,7 +98,6 @@ func (s *reviewContextFakeStore) RecordStudyReviewContext(_ context.Context, _ s
 		Sentence: record.Sentence, TargetWord: record.TargetWord, Gloss: record.Gloss,
 		SentenceTranslation: record.SentenceTranslation, SentenceTranslationTargets: record.SentenceTranslationTargets,
 		Form: record.Form, RankingStep: record.RankingStep,
-		SeededFromFluencyContextID: record.SeededFromFluencyContextID,
 	})
 	return nil
 }
@@ -154,7 +150,6 @@ func TestReviewContextWorkerPreparesFromTheCorpus(t *testing.T) {
 	assert.Equal(t, "haeuser", enricher.requests[0].TargetWord)
 	require.Len(t, store.recorded, 1)
 	assert.Equal(t, domain.LearnedMeaningAgrees, store.recorded[0].Agreement)
-	assert.Empty(t, store.recorded[0].SeededFromFluencyContextID, "no context is seeded")
 }
 
 func TestReviewContextWorkerPreparesOneAheadInRankOrder(t *testing.T) {

@@ -30,7 +30,7 @@ func TestReviewContextScanMigrationAddsTheScanTable(t *testing.T) {
 
 	moveApplicationMigrationsTo(t, databaseURL, reviewContextScanMigration)
 
-	t.Run("the scan table exists with the Fluency scan shape", func(t *testing.T) {
+	t.Run("the scan table exists with the Review-context scan shape", func(t *testing.T) {
 		for _, column := range []string{"owner_id", "progress_id", "exhausted_at"} {
 			var nullable string
 			require.NoError(t, pool.QueryRow(ctx, `SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='study_review_context_scan' AND column_name=$1`, column).Scan(&nullable))

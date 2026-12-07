@@ -162,7 +162,6 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	StudyCorrections() StudyCorrectionsStore
 	StudyReports() StudyReportStore
 	StudyDiscards() StudyDiscardStore
-	StudyFluency() StudyFluencyStore
 	Positions() PositionStore
 	Kosync() KosyncProgressStore
 	Unlinked() UnlinkedDocumentStore
@@ -304,27 +303,6 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	RecordStudyReviewContext(owner string, record domain.ReviewContextRecord) error
 }
 
-// StudyFluencyStore is the Fluency context and response surface under test
-// (ADR 0134 §7). Fluency writes contexts and responses and never Study
-// progress or its review log.
-type StudyFluencyStore interface {
-	// ListStudyFluencyContexts returns every shown context of the learner's
-	// words in the study language, agreeing and disagreeing, with when each was
-	// last answered (zero when never). A context in a retired sentence, or one
-	// whose sentence an Analysis update changed, is left out.
-	ListStudyFluencyContexts(owner, language string) ([]domain.FluencyContext, error)
-	// RecordStudyFluencyContext stores one assessed occurrence. A word keeps at
-	// most domain.FluencyContextsPerWord agreeing contexts and one row per
-	// occurrence; either refusal is domain.ErrFluencyContextNotStored. A word
-	// that is not the learner's is domain.ErrNotFound.
-	RecordStudyFluencyContext(owner string, record domain.FluencyContextRecord) error
-	// RecordStudyFluencyResponse appends an answer to an agreeing context of the
-	// learner's; any other context is domain.ErrNotFound.
-	RecordStudyFluencyResponse(owner string, record domain.FluencyResponseRecord) error
-	// CountStudyFluencyResponses is how many answers a context has.
-	CountStudyFluencyResponses(owner, contextID string) (int, error)
-}
-
 // Store is the Current reading surface under test.
 type Store interface {
 	GetCurrentReadingAcrossLanguages(owner string) (domain.CurrentReading, error)
@@ -401,7 +379,6 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, studyCorrectionsScenarios()...)
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyDiscardScenarios()...)
-	scenarios = append(scenarios, studyFluencyScenarios()...)
 	scenarios = append(scenarios, studyReviewContextScenarios()...)
 	scenarios = append(scenarios, chosenBookScenarios()...)
 	scenarios = append(scenarios, readingPositionScenarios()...)

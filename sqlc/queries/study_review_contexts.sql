@@ -16,7 +16,7 @@ SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
        c.sentence_translation, c.sentence_translation_targets,
        c.cited_sense_ids, c.cited_entry_ids, c.dictionary_pin,
        c.form_surface, c.form_features, c.form_split,
-       c.ranking_step, COALESCE(c.seeded_from_fluency_context_id::text, '')::text AS seeded_from_fluency_context_id, c.created_at,
+       c.ranking_step, c.created_at,
        EXISTS (SELECT 1 FROM study_review_log l
                 WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id)::boolean AS used,
        EXISTS (SELECT 1 FROM book_membership m
@@ -132,30 +132,20 @@ DELETE FROM study_review_context c
 
 -- name: InsertStudyReviewContext :one
 -- Stores one assessed occurrence of a word. An occurrence already assessed for
--- the word, or a Fluency context that already seeded one, returns no row: the
--- conflict names no index, so a seed pass running beside one-ahead preparation
--- stores nothing twice. A copy of a Fluency context judged before the word's
--- latest meaning change (a refresh or a corrected re-introduction) returns no
--- row either, so a change made after the seed was chosen is never hidden by
--- the copy's later created_at (ADR 0157 §10).
+-- the word returns no row: the conflict names no index, so one-ahead
+-- preparation stores nothing twice.
 INSERT INTO study_review_context (owner_id, progress_id, agreement, reason,
                                   book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
                                   sentence, target_word, gloss, sentence_translation, sentence_translation_targets,
                                   cited_sense_ids, cited_entry_ids, dictionary_pin,
-                                  form_surface, form_features, form_split, ranking_step,
-                                  seeded_from_fluency_context_id)
+                                  form_surface, form_features, form_split, ranking_step)
 SELECT p.owner_id, p.id, sqlc.arg('agreement'), sqlc.arg('reason'),
        sqlc.arg('book'), sqlc.arg('analysis_run'), sqlc.arg('corpus'), sqlc.arg('sentence_ordinal'), sqlc.arg('token_ordinal'),
        sqlc.arg('sentence'), sqlc.arg('target_word'), sqlc.arg('gloss'), sqlc.arg('sentence_translation'),
        sqlc.arg('sentence_translation_targets')::jsonb,
        sqlc.arg('cited_sense_ids')::text[], sqlc.arg('cited_entry_ids')::text[], sqlc.arg('dictionary_pin'),
-       sqlc.arg('form_surface'), sqlc.arg('form_features'), sqlc.arg('form_split'), sqlc.arg('ranking_step')::smallint,
-       sqlc.narg('seeded_from_fluency_context_id')::uuid
+       sqlc.arg('form_surface'), sqlc.arg('form_features'), sqlc.arg('form_split'), sqlc.arg('ranking_step')::smallint
   FROM study_progress p
  WHERE p.owner_id = sqlc.arg('owner') AND p.id = sqlc.arg('progress')
-   AND (sqlc.narg('seeded_from_fluency_context_id')::uuid IS NULL
-        OR EXISTS (SELECT 1 FROM study_fluency_context f
-                    WHERE f.owner_id = p.owner_id AND f.id = sqlc.narg('seeded_from_fluency_context_id')::uuid
-                      AND f.created_at >= COALESCE(GREATEST(p.meaning_refreshed_at, p.corrected_at), '-infinity'::timestamptz)))
 ON CONFLICT DO NOTHING
 RETURNING id::text AS id;
