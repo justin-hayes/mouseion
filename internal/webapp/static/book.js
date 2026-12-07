@@ -24,12 +24,13 @@
   function openSideWhenWide(doc, media) {
     var side = doc.getElementById && doc.getElementById('book-side-more');
     if (!side || !media) return;
-    var wide = media('(min-width: 768px)');
+    var rendered = side.open;
+    var compact = media('(max-width: 767px)');
     function sync() {
-      if (wide.matches) side.open = true;
+      side.open = compact.matches ? rendered : true;
     }
     sync();
-    if (wide.addEventListener) wide.addEventListener('change', sync);
+    if (compact.addEventListener) compact.addEventListener('change', sync);
   }
 
   function install(doc, style) {

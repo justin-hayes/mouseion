@@ -65,34 +65,44 @@ test('install registers a click listener that toggles rows', () => {
   assert.equal(toggle.open, true);
 });
 
-function sideFixture(matches) {
-  const side = { open: false };
-  const wide = { matches, listener: null, addEventListener(_, fn) { this.listener = fn; } };
-  return { side, wide, doc: { getElementById: id => (id === 'book-side-more' ? side : null) }, media: () => wide };
+function sideFixture(compact, open = false) {
+  const side = { open };
+  const query = { matches: compact, listener: null, addEventListener(_, fn) { this.listener = fn; } };
+  return { side, query, doc: { getElementById: id => (id === 'book-side-more' ? side : null) }, media: () => query };
 }
 
-test('openSideWhenWide opens the side disclosure while the screen is wide', () => {
-  const { side, wide, doc, media } = sideFixture(true);
+test('openSideWhenWide opens the side disclosure while the screen is wide and restores it when compact', () => {
+  const { side, query, doc, media } = sideFixture(false);
   openSideWhenWide(doc, media);
   assert.equal(side.open, true);
-  wide.matches = false;
-  side.open = false;
-  wide.listener();
+  query.matches = true;
+  query.listener();
   assert.equal(side.open, false);
-  wide.matches = true;
-  wide.listener();
+  query.matches = false;
+  query.listener();
+  assert.equal(side.open, true);
+});
+
+test('openSideWhenWide keeps a needs-action disclosure open on compact screens', () => {
+  const { side, query, doc, media } = sideFixture(true, true);
+  openSideWhenWide(doc, media);
+  assert.equal(side.open, true);
+  query.matches = false;
+  query.listener();
+  query.matches = true;
+  query.listener();
   assert.equal(side.open, true);
 });
 
 test('openSideWhenWide leaves a compact disclosure closed', () => {
-  const { side, doc, media } = sideFixture(false);
+  const { side, doc, media } = sideFixture(true);
   openSideWhenWide(doc, media);
   assert.equal(side.open, false);
 });
 
 test('openSideWhenWide does nothing without a side disclosure or matchMedia', () => {
-  const fixture = sideFixture(true);
-  openSideWhenWide({ getElementById: () => null }, () => ({ matches: true }));
+  const fixture = sideFixture(false);
+  openSideWhenWide({ getElementById: () => null }, () => ({ matches: false }));
   openSideWhenWide(fixture.doc, null);
   assert.equal(fixture.side.open, false);
 });

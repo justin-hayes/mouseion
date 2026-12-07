@@ -245,9 +245,14 @@ test('compact: the side disclosure works without JavaScript and is the last item
     await signIn(page);
     await page.goto(detail);
     await expect(page.locator('#book-detail-analysis')).toBeHidden();
-    await page.locator(`${sideDisclosure} > summary`).click();
+    await page.locator(`${sideDisclosure} > summary`).focus();
+    await page.keyboard.press('Enter');
     await expect(page.locator('#book-detail-analysis')).toBeVisible();
     await expectNoPageOverflow(page, '320px side disclosure');
+    await page.keyboard.press('Space');
+    await expect(page.locator('#book-detail-analysis')).toBeHidden();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#book-detail-analysis')).toBeVisible();
     const last = await page.locator('.book-page__side').evaluate(side => side.lastElementChild?.id);
     expect(last).toBe('book-side-more');
   } finally {
