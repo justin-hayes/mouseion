@@ -62,6 +62,18 @@ func TestKeepLeavesAnExistingFileAlone(t *testing.T) {
 	assert.Equal(t, "first", string(got))
 }
 
+func TestReadReturnsTheKeptBytesAndFailsOnAnAbsentFile(t *testing.T) {
+	dir := NewDir(t.TempDir())
+	require.NoError(t, dir.KeepBytes([]byte("epub bytes"), digest))
+
+	got, err := dir.Read(digest)
+	require.NoError(t, err)
+	assert.Equal(t, "epub bytes", string(got))
+
+	_, err = dir.Read(strings.Repeat("c", 64))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
 func TestCheckUsable(t *testing.T) {
 	require.NoError(t, CheckUsable(t.TempDir()))
 	require.Error(t, CheckUsable(filepath.Join(t.TempDir(), "absent")))
