@@ -14,7 +14,7 @@ import (
 type studyFakeStore struct {
 	fakeStore
 	progress domain.StudyProgress
-	// removed names the Books that have left My Books.
+	// removed names the Books that have left Reading.
 	removed map[string]bool
 	// onePage serves every occurrence on the first concordance page.
 	onePage bool

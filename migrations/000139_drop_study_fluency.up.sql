@@ -5,7 +5,23 @@
 --
 -- Precondition: #3438 has deployed and its seed pass has run, so every agreeing
 -- Fluency context a Mature review could still use has already been copied into
--- a Review context (ADR 0157 §8, spec #3295's release check).
+-- a Review context (ADR 0157 §8, spec #3295's release check). Verify that on
+-- the database being migrated, before this migration starts. The pass is the
+-- River job kind `study_seed_review_contexts` on the `study` queue; the
+-- every-learner pass, queued at server start, carries no owner:
+--
+--   SELECT state, count(*), max(finalized_at)
+--     FROM river_job
+--    WHERE kind = 'study_seed_review_contexts'
+--      AND coalesce(args->>'owner_id', '') = ''
+--    GROUP BY state;
+--
+-- It has completed when that query returns a `completed` row and none in
+-- `available`, `running`, `scheduled` or `retryable`, and no `discarded` row
+-- for its latest run (compare `finalized_at`, so an earlier failed pass does
+-- not hide the one that succeeded). A `discarded` or `retryable` pass has not
+-- completed: leave #3438 deployed so a later server start queues another pass,
+-- and repeat the query. Do not migrate until it completes.
 -- Compatibility boundary: the previous application version still reads and
 -- writes these tables, so stop it before this migration runs; no old and new
 -- application versions may run against the schema at the same time.

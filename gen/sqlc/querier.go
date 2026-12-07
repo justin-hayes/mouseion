@@ -416,7 +416,7 @@ type Querier interface {
 	GetStoredActiveStudyLanguage(ctx context.Context, id string) (pgtype.Text, error)
 	GetStudyBatchLedger(ctx context.Context, arg GetStudyBatchLedgerParams) (GetStudyBatchLedgerRow, error)
 	// The newest change to the Corpus of the study language: a Book of the
-	// language added to or removed from My Books, or an analysis run of one of its
+	// language added to or removed from Reading, or an analysis run of one of its
 	// Books completing, or a confirmed Lemma correction or Occurrence exclusion that
 	// changes which occurrences belong to a word: a correction row written, a word
 	// re-introduced after its correction, a report ended by an undo, correction or

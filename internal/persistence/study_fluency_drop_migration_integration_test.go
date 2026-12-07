@@ -9,7 +9,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -116,28 +115,28 @@ func TestStudyFluencyDropMigration(t *testing.T) {
 		}
 		var functions int
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM pg_proc WHERE proname = 'study_fluency_response_append_only'`).Scan(&functions))
-		assert.Zero(t, functions, "the append-only trigger function is dropped")
+		require.Zero(t, functions, "the append-only trigger function is dropped")
 	})
 	t.Run("the seed reference is dropped", func(t *testing.T) {
 		var columns int
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns
 			WHERE table_name = 'study_review_context' AND column_name = 'seeded_from_fluency_context_id'`).Scan(&columns))
-		assert.Zero(t, columns, "the seed column is dropped")
+		require.Zero(t, columns, "the seed column is dropped")
 	})
 	t.Run("Study progress survives", func(t *testing.T) {
-		assert.Equal(t, progressBefore, collect(t, progressQuery))
+		require.Equal(t, progressBefore, collect(t, progressQuery))
 	})
 	t.Run("Study material survives", func(t *testing.T) {
-		assert.Equal(t, materialBefore, collect(t, materialQuery))
+		require.Equal(t, materialBefore, collect(t, materialQuery))
 	})
 	t.Run("Review contexts survive", func(t *testing.T) {
-		assert.Equal(t, contextBefore, collect(t, contextQuery))
+		require.Equal(t, contextBefore, collect(t, contextQuery))
 	})
 	t.Run("the review log survives", func(t *testing.T) {
-		assert.Equal(t, logBefore, collect(t, logQuery))
+		require.Equal(t, logBefore, collect(t, logQuery))
 	})
 	t.Run("Discards survive", func(t *testing.T) {
-		assert.Equal(t, discardBefore, collect(t, discardQuery))
+		require.Equal(t, discardBefore, collect(t, discardQuery))
 	})
 	t.Run("the down script restores the empty tables", func(t *testing.T) {
 		down, err := migrations.FS.ReadFile("000139_drop_study_fluency.down.sql")
@@ -150,7 +149,7 @@ func TestStudyFluencyDropMigration(t *testing.T) {
 			require.True(t, present, "the down script restores %s", table)
 			var rows int
 			require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&rows))
-			assert.Zero(t, rows, "%s is restored empty", table)
+			require.Zero(t, rows, "%s is restored empty", table)
 		}
 	})
 }

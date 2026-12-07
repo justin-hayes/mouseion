@@ -372,7 +372,7 @@ func TestStudySessionSummaryCountsTheBatchsFirstAnswers(t *testing.T) {
 	assert.Contains(t, page, "Back to reading")
 }
 
-func TestStudyOfferOnlyTakesTheFocusLayout(t *testing.T) {
+func TestStudyOfferTakesTheFocusLayoutUntilDeclined(t *testing.T) {
 	t.Parallel()
 	offer := studyPageView{Available: true, Finished: true, Offer: 10}
 	assert.True(t, studyOfferOnly(offer))
@@ -380,8 +380,15 @@ func TestStudyOfferOnlyTakesTheFocusLayout(t *testing.T) {
 
 	declined := offer
 	declined.OfferDeclined = true
-	assert.True(t, studyOfferOnly(declined), "a declined batch stays offered in the focus layout")
-	assert.True(t, studyFocused(declined))
+	assert.False(t, studyOfferOnly(declined), "a declined batch lands on the ordinary finished page")
+	assert.False(t, studyFocused(declined))
+	page := renderStudyPage(t, declined)
+	assert.Contains(t, page, `aria-label="Primary navigation"`)
+	assert.Contains(t, page, `id="study-finished"`)
+	assert.Contains(t, page, "Today is finished.")
+	assert.Contains(t, page, "Learn these words", "the declined batch stays takeable")
+	assert.NotContains(t, page, "Reviews done for today", "no session header claims the page")
+
 	runOffer := offer
 	runOffer.Run = studyRun{On: true}
 	assert.True(t, studyOfferOnly(runOffer), "a run still shows an offer that awaits an answer")

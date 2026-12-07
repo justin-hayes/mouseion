@@ -77,7 +77,7 @@ the context where it will be read.
    dependency relations and Constructions.
 7. **Study.** Reviews vocabulary in context on a phone-first page, scheduled
    with FSRS: Today's graded reviews, optional batches of new words (each can be
-   answered *Already known*) and ungraded Fluency, in every study language.
+   answered *Already known*), in every study language.
    New words come first from what the learner is reading, then by frequency
    across the Corpus. Study is the only measure of what the learner knows
    ([ADR 0136](doc/adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)).
@@ -200,8 +200,8 @@ flowchart LR
   languages are available ([ADR 0023](doc/adr/0023-nlp-capabilities.md)).
 - **PostgreSQL** stores per-learner state, the normalized corpus, and the
   [River](https://riverqueue.com/) job queue, which runs acquisition,
-  analysis, enrichment, Study material and Fluency preparation, and the
-  placing of Device reports in the text, without a separate broker
+  analysis, enrichment, Study material and Review-context preparation, and
+  the placing of Device reports in the text, without a separate broker
   ([ADR 0010](doc/adr/0010-river-job-queue.md)).
 - **Web interface** is server-rendered with [templ](https://templ.guide/) and
   enhanced with [htmx](https://htmx.org/). Core workflows also work without
