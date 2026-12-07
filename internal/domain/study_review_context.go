@@ -44,9 +44,9 @@ type ReviewContext struct {
 	// ItemKind is the kind of the word the context belongs to. It is derived
 	// from the progress row, never stored on the context.
 	ItemKind  StudyItemKind
-	Agreement FluencyAgreement
+	Agreement LearnedMeaningAgreement
 	// Reason is why the context does or does not use the learned meaning.
-	Reason FluencyReason
+	Reason LearnedMeaningReason
 	// Source occurrence of the sentence.
 	BookID, AnalysisRunID, CorpusID string
 	SentenceOrdinal, TokenOrdinal   int64
@@ -59,7 +59,7 @@ type ReviewContext struct {
 	SentenceTranslationTargets []string
 	// Form is the form the context was chosen for, and RankingStep the
 	// preparation step that chose it (1–4).
-	Form        FluencyForm
+	Form        StudyContextForm
 	RankingStep int
 	// SeededFromFluencyContextID names the agreeing Fluency context this one was
 	// copied from; empty when it was assessed by a provider.
@@ -99,14 +99,14 @@ func (c ReviewContext) Source() StudyOccurrenceRef {
 // ReviewContextRecord is a Review context ready to be stored.
 type ReviewContextRecord struct {
 	ProgressID                      string
-	Agreement                       FluencyAgreement
-	Reason                          FluencyReason
+	Agreement                       LearnedMeaningAgreement
+	Reason                          LearnedMeaningReason
 	BookID, AnalysisRunID, CorpusID string
 	SentenceOrdinal, TokenOrdinal   int64
 	Sentence, TargetWord            string
 	Gloss, SentenceTranslation      string
 	SentenceTranslationTargets      []string
-	Form                            FluencyForm
+	Form                            StudyContextForm
 	RankingStep                     int
 	SeededFromFluencyContextID      string
 	// Cited are empty for a modern language.
@@ -218,5 +218,5 @@ func reviewContextUsedBefore(a, b ReviewContext) bool {
 // report retired its sentence (ADR 0157 §3, §10, §12). It is the one readiness
 // check preparation, the stores and the page share.
 func (c ReviewContext) Ready() bool {
-	return c.Agreement == FluencyAgrees && !c.Used && !c.Stale && !c.Retired
+	return c.Agreement == LearnedMeaningAgrees && !c.Used && !c.Stale && !c.Retired
 }

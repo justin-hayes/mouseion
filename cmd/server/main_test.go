@@ -330,7 +330,7 @@ func TestRegisterStudyWorkerRegistersTheJobKind(t *testing.T) {
 		// The retired study_prepare_fluency kind has no worker here. With its
 		// default config River fetches a kind with no registered worker and
 		// fails the attempt with UnknownJobKindError; the job is discarded once
-		// its attempts are spent, so a leftover Fluency job at deploy changes
+		// its attempts are spent, so a leftover retired job at deploy changes
 		// nothing.
 		require.Error(t, river.AddWorkerSafely(workers, &study.MaterialWorker{}))
 		require.Error(t, river.AddWorkerSafely(workers, &study.PlanWorker{}))

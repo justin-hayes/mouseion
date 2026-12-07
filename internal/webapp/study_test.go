@@ -188,7 +188,7 @@ func TestStudyAlreadyKnownOverTheFixtureStoreIsOfferedOnlyOnTheIntroduction(t *t
 	known, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	assert.True(t, domain.IsStudyMature(known[0]))
-	assert.True(t, clock.Now().AddDate(0, 0, domain.FluencyMaturityDays).Equal(known[0].Memory.Due))
+	assert.True(t, clock.Now().AddDate(0, 0, domain.MatureDays).Equal(known[0].Memory.Due))
 	logs, err := store.ListStudyReviewLog(t.Context(), fixtures.OwnerID, progress[0].ID)
 	require.NoError(t, err)
 	assert.Empty(t, logs, "never a grade")

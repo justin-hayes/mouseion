@@ -10,8 +10,8 @@ import (
 	"github.com/riverqueue/river/rivertype"
 )
 
-// fluencyFakeStore is the Study store surface the Review-context tests need.
-type fluencyFakeStore struct {
+// studyFakeStore is the Study store surface the Review-context tests need.
+type studyFakeStore struct {
 	fakeStore
 	progress domain.StudyProgress
 	// removed names the Books that have left My Books.
@@ -20,7 +20,7 @@ type fluencyFakeStore struct {
 	onePage bool
 }
 
-func (s *fluencyFakeStore) ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error) {
+func (s *studyFakeStore) ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error) {
 	if !s.onePage {
 		return s.fakeStore.ListVocabularyConcordance(ctx, owner, language, lookup)
 	}
@@ -30,11 +30,11 @@ func (s *fluencyFakeStore) ListVocabularyConcordance(ctx context.Context, owner,
 	return domain.ConcordanceResult{Occurrences: s.occurrences}, nil
 }
 
-func (s *fluencyFakeStore) StudyBookInCorpus(_ context.Context, _, book string) (bool, error) {
+func (s *studyFakeStore) StudyBookInCorpus(_ context.Context, _, book string) (bool, error) {
 	return !s.removed[book], nil
 }
 
-func (s *fluencyFakeStore) GetStudyProgress(context.Context, string, string) (domain.StudyProgress, error) {
+func (s *studyFakeStore) GetStudyProgress(context.Context, string, string) (domain.StudyProgress, error) {
 	return s.progress, nil
 }
 
@@ -42,7 +42,7 @@ func (s *fluencyFakeStore) GetStudyProgress(context.Context, string, string) (do
 // sentence that passes the sentence-quality gate, whose target token is the
 // surface with the given morphology. Each surface makes a distinct sentence. It
 // returns the sentence text.
-func (s *fluencyFakeStore) addOccurrence(ordinal int64, surface string, morphology map[string]string) string {
+func (s *studyFakeStore) addOccurrence(ordinal int64, surface string, morphology map[string]string) string {
 	sentence := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: surface, UPOS: "NOUN"})
 	target := len(sentence.Tokens) - 1
 	sentence.Tokens[target].Morphology = morphology
@@ -53,9 +53,9 @@ func (s *fluencyFakeStore) addOccurrence(ordinal int64, surface string, morpholo
 	return sentence.Text
 }
 
-// fluencyFakeEnricher answers the agreement and evidence-assisted passes a
+// studyFakeEnricher answers the agreement and evidence-assisted passes a
 // Review-context preparation sends.
-type fluencyFakeEnricher struct {
+type studyFakeEnricher struct {
 	disagree map[string]bool
 	err      error
 	requests []enrichment.Candidate
@@ -74,7 +74,7 @@ type variantRequest struct {
 	learned, occurred []string
 }
 
-func (e *fluencyFakeEnricher) EnrichEvidenceAssistedPass(_ context.Context, candidate enrichment.Candidate, _ string) (enrichment.EvidenceAssistedMeaning, error) {
+func (e *studyFakeEnricher) EnrichEvidenceAssistedPass(_ context.Context, candidate enrichment.Candidate, _ string) (enrichment.EvidenceAssistedMeaning, error) {
 	e.passes = append(e.passes, candidate)
 	if e.err != nil {
 		return enrichment.EvidenceAssistedMeaning{}, e.err
@@ -85,24 +85,26 @@ func (e *fluencyFakeEnricher) EnrichEvidenceAssistedPass(_ context.Context, cand
 	return enrichment.EvidenceAssistedMeaning{Gloss: "a word", SentenceTranslation: "A translation.", SentenceTranslationTargets: []string{"word"}, CitedSenseIDs: []string{enrichment.EntryEvidenceID("n100", "n100.1")}}, nil
 }
 
-func (e *fluencyFakeEnricher) EnrichSourceEvidenceFluencyAgreement(ctx context.Context, candidate enrichment.Candidate, learnedMeaning string, learned, occurred []string) (enrichment.FluencyAgreement, error) {
+func (e *studyFakeEnricher) EnrichSourceEvidenceLearnedMeaningAgreement(ctx context.Context, candidate enrichment.Candidate, learnedMeaning string, learned, occurred []string) (enrichment.LearnedMeaningAgreement, error) {
 	e.variant = append(e.variant, variantRequest{candidate, learned, occurred})
-	return e.EnrichFluencyAgreement(ctx, candidate, learnedMeaning)
+	return e.EnrichLearnedMeaningAgreement(ctx, candidate, learnedMeaning)
 }
 
-func (e *fluencyFakeEnricher) EnrichFluencyAgreement(_ context.Context, candidate enrichment.Candidate, learnedMeaning string) (enrichment.FluencyAgreement, error) {
+func (e *studyFakeEnricher) EnrichLearnedMeaningAgreement(_ context.Context, candidate enrichment.Candidate, learnedMeaning string) (enrichment.LearnedMeaningAgreement, error) {
 	e.requests = append(e.requests, candidate)
 	e.meanings = append(e.meanings, learnedMeaning)
 	if e.err != nil {
-		return enrichment.FluencyAgreement{}, e.err
+		return enrichment.LearnedMeaningAgreement{}, e.err
 	}
 	if e.disagree[candidate.TargetWord] {
-		return enrichment.FluencyAgreement{Reason: enrichment.FluencyReasonIdiomatic, Gloss: "to be fine", SentenceTranslation: "It is fine.", SentenceTranslationTargets: []string{"fine"}}, nil
+		return enrichment.LearnedMeaningAgreement{Reason: enrichment.LearnedMeaningReasonIdiomatic, Gloss: "to be fine", SentenceTranslation: "It is fine.", SentenceTranslationTargets: []string{"fine"}}, nil
 	}
-	return enrichment.FluencyAgreement{Reason: enrichment.FluencyReasonSameMeaning, Gloss: "a building", SentenceTranslation: "A translation.", SentenceTranslationTargets: []string{"house"}}, nil
+	return enrichment.LearnedMeaningAgreement{Reason: enrichment.LearnedMeaningReasonSameMeaning, Gloss: "a building", SentenceTranslation: "A translation.", SentenceTranslationTargets: []string{"house"}}, nil
 }
 
-func nominative() map[string]string { return map[string]string{"Number": "Sing", "Case": "Nom"} }
+func nounNominativeMorphology() map[string]string {
+	return map[string]string{"Number": "Sing", "Case": "Nom"}
+}
 
 func isSnooze(err error) bool {
 	var snooze *rivertype.JobSnoozeError

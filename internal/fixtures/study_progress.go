@@ -335,7 +335,7 @@ func (s *Store) reviewContextUsableLocked(owner, progressID, contextID string) b
 	used := s.usedReviewContextsLocked(owner)
 	for _, item := range s.studyReviewContexts {
 		if item.OwnerID == owner && item.ID == contextID {
-			return item.ProgressID == progressID && item.Agreement == domain.FluencyAgrees && !used[contextID]
+			return item.ProgressID == progressID && item.Agreement == domain.LearnedMeaningAgrees && !used[contextID]
 		}
 	}
 	return false

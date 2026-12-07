@@ -65,7 +65,7 @@ func (s *studyHarness) clearPlanJobs() {
 func (s *studyHarness) readyReviewContext(progressID string) bool {
 	s.t.Helper()
 	for _, context := range s.reviewContexts() {
-		if context.ProgressID == progressID && context.Agreement == domain.FluencyAgrees && !context.Used {
+		if context.ProgressID == progressID && context.Agreement == domain.LearnedMeaningAgrees && !context.Used {
 			return true
 		}
 	}

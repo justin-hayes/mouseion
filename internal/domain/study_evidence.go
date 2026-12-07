@@ -18,7 +18,7 @@ const (
 	// the Mature interval.
 	StudyEvidenceInStudy
 	// StudyEvidenceMature is a word whose latest review left at least
-	// FluencyMaturityDays, or which the learner answered Already known.
+	// MatureDays, or which the learner answered Already known.
 	StudyEvidenceMature
 )
 
@@ -109,7 +109,7 @@ func (f StudyEvidenceForms) Add(identity StudyItem, surface string, at time.Time
 }
 
 // Shown reports whether the word was shown the surface before the moment, or
-// at it. Forms and surfaces compare case-folded, as Fluency compares them.
+// at it. Forms and surfaces compare case-folded, as Study compares them.
 func (f StudyEvidenceForms) Shown(identity StudyItem, surface string, moment time.Time) bool {
 	key := caseFoldVocabularySurface(surface)
 	if key == "" {
@@ -157,7 +157,7 @@ func (h StudyEvidenceHistory) StateAt(moment time.Time) StudyEvidenceState {
 	}
 	for _, review := range h.Reviews {
 		next := StudyEvidenceInStudy
-		if review.After.State == StudyStateReview && review.After.ScheduledDays >= FluencyMaturityDays {
+		if review.After.State == StudyStateReview && review.After.ScheduledDays >= MatureDays {
 			next = StudyEvidenceMature
 		}
 		consider(review.At, next)
@@ -165,7 +165,7 @@ func (h StudyEvidenceHistory) StateAt(moment time.Time) StudyEvidenceState {
 	return state
 }
 
-// caseFoldVocabularySurface is the one case-folded form Study, Fluency and the
+// caseFoldVocabularySurface is the one case-folded form Study and the
 // concordance compare written forms by: trimmed, lowercased, and with Greek
 // final sigma folded to sigma, so a form shown in capitals ("ΛΟΓΟΣ") matches
 // the same form read ("λόγος"). The SQL reads fold the same way
@@ -305,7 +305,7 @@ func (r StudyEvidenceReadiness) Share() (float64, bool) {
 // ContextTallies counts the Mature reviews since D1 in their context row and
 // returns readiness. A review counts when its context kind is recorded and the
 // word was Mature before it: its interval before the review was at least
-// FluencyMaturityDays. Already-known answers are not graded reviews and never
+// MatureDays. Already-known answers are not graded reviews and never
 // count.
 func (e StudyEvidenceFacts) ContextTallies() (map[StudyEvidenceContextRow]StudyEvidenceContextTally, StudyEvidenceReadiness) {
 	tallies := make(map[StudyEvidenceContextRow]StudyEvidenceContextTally, len(StudyEvidenceContextRows()))
@@ -315,7 +315,7 @@ func (e StudyEvidenceFacts) ContextTallies() (map[StudyEvidenceContextRow]StudyE
 	var readiness StudyEvidenceReadiness
 	for _, history := range e.Histories {
 		for _, review := range history.Reviews {
-			if review.ContextKind == "" || review.Before.State != StudyStateReview || review.Before.ScheduledDays < FluencyMaturityDays {
+			if review.ContextKind == "" || review.Before.State != StudyStateReview || review.Before.ScheduledDays < MatureDays {
 				continue
 			}
 			row := StudyEvidenceContextIntroducing

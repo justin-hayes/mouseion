@@ -578,9 +578,9 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	// source-evidence language's context runs the pass per occurrence and then
 	// the separate source-evidence agreement variant.
 	study.AddReviewContextWorker(workers, store, enricher, func(language string) error {
-		return assessments.MaySend(enrichment.FluencyAgreementPayload, language, codec)
+		return assessments.MaySend(enrichment.LearnedMeaningAgreementPayload, language, codec)
 	}, evidence, func(language string) error {
-		return assessments.MaySend(enrichment.FluencyAgreementSourceEvidencePayload, language, codec)
+		return assessments.MaySend(enrichment.LearnedMeaningAgreementSourceEvidencePayload, language, codec)
 	}, idioms)
 	return studyWorkers{plan: planWorker, rollover: rolloverWorker}
 }

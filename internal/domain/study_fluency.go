@@ -7,25 +7,25 @@ import (
 	"time"
 )
 
-// Fluency is the ungraded third phase of Study (ADR 0134 §7, spec #2691): it
-// shows mature words in other sentences from the library. Nothing here reads
-// or writes a word's schedule beyond deciding whether it is mature.
+// This file holds the Mature threshold, the Today-done rule and the
+// learned-meaning agreement and Study-context form that Study material and
+// Review contexts share.
 
 const (
-	// FluencyMaturityDays is the scheduled interval, in days, from which a
-	// word is mature.
-	FluencyMaturityDays = 21
-	// FluencyContextsPerWord is how many Fluency contexts a mature word has at
+	// MatureDays is the scheduled interval, in days, from which a
+	// word is Mature.
+	MatureDays = 21
+	// FluencyContextsPerWord is how many retired contexts a mature word has at
 	// most.
 	FluencyContextsPerWord = 5
 )
 
 // IsStudyMature reports whether the word is mature: its current scheduled
-// interval is at least FluencyMaturityDays. A lapse puts the word into
+// interval is at least MatureDays. A lapse puts the word into
 // relearning with a short interval, so it loses maturity until it is on a
 // day-scale schedule of that length again. A withdrawn word is never mature.
 func IsStudyMature(p StudyProgress) bool {
-	return !p.Withdrawn && p.Memory.State == StudyStateReview && p.Memory.ScheduledDays >= FluencyMaturityDays
+	return !p.Withdrawn && p.Memory.State == StudyStateReview && p.Memory.ScheduledDays >= MatureDays
 }
 
 // TodayDone reports whether Today has nothing left: the finish line is reached
@@ -38,80 +38,80 @@ func TodayDone(today StudyToday, ledger StudyBatchLedger, offerOnHand bool) bool
 	return today.Finished && (!offerOnHand || ledger.Declined > 0)
 }
 
-// FluencyAgreement is whether a Fluency context uses the word's learned
+// LearnedMeaningAgreement is whether a study context uses the word's Learned
 // meaning.
-type FluencyAgreement string
+type LearnedMeaningAgreement string
 
 const (
-	// FluencyAgrees is a context whose contextual Gloss is the learned
+	// LearnedMeaningAgrees is a context whose contextual Gloss is the learned
 	// meaning. Only these are shown.
-	FluencyAgrees FluencyAgreement = "agrees"
-	// FluencyDisagrees is a context that does not use the learned meaning. It
+	LearnedMeaningAgrees LearnedMeaningAgreement = "agrees"
+	// LearnedMeaningDisagrees is a context that does not use the learned meaning. It
 	// is kept, with its reason, Gloss and translation, so the occurrence is not
 	// asked about again and as evidence of the word's other uses; it is never
 	// shown.
-	FluencyDisagrees FluencyAgreement = "disagrees"
+	LearnedMeaningDisagrees LearnedMeaningAgreement = "disagrees"
 )
 
-// FluencyReason is why a Fluency context does or does not use the word's
-// learned meaning. Only FluencyReasonSameMeaning agrees.
-type FluencyReason string
+// LearnedMeaningReason is why a study context does or does not use the word's
+// Learned meaning. Only LearnedMeaningReasonSameMeaning agrees.
+type LearnedMeaningReason string
 
 const (
-	FluencyReasonSameMeaning      FluencyReason = "same-meaning"
-	FluencyReasonDifferentMeaning FluencyReason = "different-meaning"
-	FluencyReasonIdiomatic        FluencyReason = "idiomatic"
-	// FluencyReasonNotThisLemma is evidence only: it raises no Lemma review
+	LearnedMeaningReasonSameMeaning      LearnedMeaningReason = "same-meaning"
+	LearnedMeaningReasonDifferentMeaning LearnedMeaningReason = "different-meaning"
+	LearnedMeaningReasonIdiomatic        LearnedMeaningReason = "idiomatic"
+	// LearnedMeaningReasonNotThisLemma is evidence only: it raises no Lemma review
 	// flag.
-	FluencyReasonNotThisLemma FluencyReason = "not-this-lemma"
-	FluencyReasonUndefendable FluencyReason = "undefendable"
-	// FluencyReasonLiteralUse and FluencyReasonAmbiguous are an Idiom context's
+	LearnedMeaningReasonNotThisLemma LearnedMeaningReason = "not-this-lemma"
+	LearnedMeaningReasonUndefendable LearnedMeaningReason = "undefendable"
+	// LearnedMeaningReasonLiteralUse and LearnedMeaningReasonAmbiguous are an Idiom context's
 	// outcomes of the idiom-card request that is not a confirmed Gloss.
-	FluencyReasonLiteralUse FluencyReason = "literal-use"
-	FluencyReasonAmbiguous  FluencyReason = "ambiguous"
+	LearnedMeaningReasonLiteralUse LearnedMeaningReason = "literal-use"
+	LearnedMeaningReasonAmbiguous  LearnedMeaningReason = "ambiguous"
 )
 
-// ParseFluencyReason reads a reason from its stored or provider name.
-func ParseFluencyReason(name string) (FluencyReason, bool) {
-	switch reason := FluencyReason(name); reason {
-	case FluencyReasonSameMeaning, FluencyReasonDifferentMeaning, FluencyReasonIdiomatic, FluencyReasonNotThisLemma, FluencyReasonUndefendable, FluencyReasonLiteralUse, FluencyReasonAmbiguous:
+// ParseLearnedMeaningReason reads a reason from its stored or provider name.
+func ParseLearnedMeaningReason(name string) (LearnedMeaningReason, bool) {
+	switch reason := LearnedMeaningReason(name); reason {
+	case LearnedMeaningReasonSameMeaning, LearnedMeaningReasonDifferentMeaning, LearnedMeaningReasonIdiomatic, LearnedMeaningReasonNotThisLemma, LearnedMeaningReasonUndefendable, LearnedMeaningReasonLiteralUse, LearnedMeaningReasonAmbiguous:
 		return reason, true
 	}
 	return "", false
 }
 
 // Agreement is what the reason means for the learned meaning.
-func (r FluencyReason) Agreement() FluencyAgreement {
-	if r == FluencyReasonSameMeaning {
-		return FluencyAgrees
+func (r LearnedMeaningReason) Agreement() LearnedMeaningAgreement {
+	if r == LearnedMeaningReasonSameMeaning {
+		return LearnedMeaningAgrees
 	}
-	return FluencyDisagrees
+	return LearnedMeaningDisagrees
 }
 
 // SeparablePrefixDependency is the dependency tag of a separable verb's prefix
 // token; its head is the verb it belongs to.
 const SeparablePrefixDependency = "compound:prt"
 
-// FluencyForm is the form a word takes in one occurrence: its surface form and
+// StudyContextForm is the form a word takes in one occurrence: its surface form and
 // morphological features, and whether it is a separable verb split from its
 // prefix.
-type FluencyForm struct {
+type StudyContextForm struct {
 	Surface  string
 	Features string
 	Split    bool
 }
 
-// NewFluencyForm builds the form an occurrence takes from its written surface,
+// NewStudyContextForm builds the form an occurrence takes from its written surface,
 // its morphological features and whether a separable prefix is split from it.
 // The features are rendered in a stable order, so the same analysis gives the
 // same form whether it is read from a sentence or from an upcoming-text row.
-func NewFluencyForm(surface string, morphology map[string]string, split bool) FluencyForm {
-	return FluencyForm{Surface: surface, Features: fluencyFeatures(morphology), Split: split}
+func NewStudyContextForm(surface string, morphology map[string]string, split bool) StudyContextForm {
+	return StudyContextForm{Surface: surface, Features: studyContextFeatures(morphology), Split: split}
 }
 
-// fluencyFeatures renders morphological features as the stable form key Fluency
-// stores and compares: sorted keys joined as key=value.
-func fluencyFeatures(morphology map[string]string) string {
+// studyContextFeatures renders morphological features as the stable form key
+// Study compares: sorted keys joined as key=value.
+func studyContextFeatures(morphology map[string]string) string {
 	if len(morphology) == 0 {
 		return ""
 	}
@@ -129,21 +129,21 @@ func fluencyFeatures(morphology map[string]string) string {
 
 // Key is the form's identity apart from its surface: its morphological
 // features and whether it is split.
-func (f FluencyForm) Key() string {
+func (f StudyContextForm) Key() string {
 	if f.Split {
 		return f.Features + "|split"
 	}
 	return f.Features
 }
 
-func (f FluencyForm) surfaceKey() string { return caseFoldVocabularySurface(f.Surface) }
+func (f StudyContextForm) surfaceKey() string { return caseFoldVocabularySurface(f.Surface) }
 
 // FluencyCandidate is one occurrence of a mature word that could become a
-// Fluency context.
+// context. It is retired with the remaining context types.
 type FluencyCandidate struct {
 	// Key identifies the occurrence, so the ranking is deterministic.
 	Key  string
-	Form FluencyForm
+	Form StudyContextForm
 	// InIdiom is set when the word lies inside an Idiom candidate of the
 	// sentence and the language's idiom switch is on. Such a candidate ranks
 	// behind every candidate outside one (ADR 0137 §3).
@@ -160,7 +160,7 @@ type FluencyCandidate struct {
 // of the same form come after. The word's introducing form counts as chosen.
 // A candidate inside an Idiom candidate comes after every other. Ties go to the
 // higher sentence quality, then to the key. The input is not modified.
-func RankFluencyCandidates(introduced FluencyForm, candidates []FluencyCandidate) []FluencyCandidate {
+func RankFluencyCandidates(introduced StudyContextForm, candidates []FluencyCandidate) []FluencyCandidate {
 	remaining := append([]FluencyCandidate{}, candidates...)
 	seenKeys := map[string]bool{introduced.Key(): true}
 	seenSurfaces := map[string]bool{introduced.surfaceKey(): true}
@@ -204,15 +204,16 @@ func fluencyCandidateBefore(a, b FluencyCandidate, seenKeys, seenSurfaces map[st
 	return a.Key < b.Key
 }
 
-// FluencyContext is one stored Fluency context of a mature word: another
-// sentence where the word has its learned meaning.
+// FluencyContext is one stored context of a mature word: another sentence
+// where the word has its Learned meaning. It is retired with the remaining
+// context types.
 type FluencyContext struct {
 	ID, OwnerID, ProgressID string
 	// ItemKind is the kind of the Study item the context belongs to.
 	ItemKind  StudyItemKind
-	Agreement FluencyAgreement
+	Agreement LearnedMeaningAgreement
 	// Reason is why the context does or does not use the learned meaning.
-	Reason FluencyReason
+	Reason LearnedMeaningReason
 	// Source occurrence of the sentence.
 	BookID, AnalysisRunID, CorpusID string
 	SentenceOrdinal, TokenOrdinal   int64
@@ -224,7 +225,7 @@ type FluencyContext struct {
 	SentenceTranslation        string
 	SentenceTranslationTargets []string
 	// Form is the form the context was chosen for.
-	Form FluencyForm
+	Form StudyContextForm
 	// Cited are the dictionary senses the context's Gloss cites, for a
 	// source-evidence language; they are empty for a modern language.
 	Cited     StudyCitations
@@ -237,19 +238,19 @@ type FluencyContext struct {
 	Responses []FluencyResponseEvent
 }
 
-// FluencyResponseEvent is one answer to a Fluency context and when it was given.
+// FluencyResponseEvent is one answer to a context and when it was given.
 type FluencyResponseEvent struct {
 	Response FluencyResponse
 	At       time.Time
 }
 
-// FluencyCard is a Fluency context with the word it belongs to.
+// FluencyCard is a context with the word it belongs to.
 type FluencyCard struct {
 	Context  FluencyContext
 	Progress StudyProgress
 }
 
-// FluencyResponse is the learner's answer to a Fluency card. Fluency is
+// FluencyResponse is the learner's answer to a retired context card. It is
 // ungraded: a response is evidence and never changes Study progress.
 type FluencyResponse string
 
@@ -281,14 +282,14 @@ type FluencyResponseRecord struct {
 // occurrence it already holds.
 type FluencyContextRecord struct {
 	ProgressID                      string
-	Agreement                       FluencyAgreement
-	Reason                          FluencyReason
+	Agreement                       LearnedMeaningAgreement
+	Reason                          LearnedMeaningReason
 	BookID, AnalysisRunID, CorpusID string
 	SentenceOrdinal, TokenOrdinal   int64
 	Sentence, TargetWord            string
 	Gloss, SentenceTranslation      string
 	SentenceTranslationTargets      []string
-	Form                            FluencyForm
+	Form                            StudyContextForm
 	// Cited are empty for a modern language.
 	Cited StudyCitations
 }
@@ -320,7 +321,7 @@ func (s FluencyScan) Exhausts(corpusChangedAt time.Time) bool {
 func FluencyContextsNeeded(progress []StudyProgress, contexts []FluencyContext, scans []FluencyScan, corpusChangedAt time.Time) []StudyProgress {
 	agreeing := map[string]int{}
 	for _, context := range contexts {
-		if context.Agreement == FluencyAgrees {
+		if context.Agreement == LearnedMeaningAgrees {
 			agreeing[context.ProgressID]++
 		}
 	}

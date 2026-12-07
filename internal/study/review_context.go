@@ -131,16 +131,16 @@ type ReviewContextStore interface { //nolint:interfacebloat // one seam over the
 }
 
 // ReviewContextEnricher asks the provider whether an occurrence uses the
-// learned meaning. It is the same agreement check Fluency uses; a
+// learned meaning. It is the agreement check Study material uses; a
 // source-evidence language gets its own pass and agreement variant first.
 type ReviewContextEnricher interface {
-	EnrichFluencyAgreement(ctx context.Context, candidate enrichment.Candidate, learnedMeaning string) (enrichment.FluencyAgreement, error)
+	EnrichLearnedMeaningAgreement(ctx context.Context, candidate enrichment.Candidate, learnedMeaning string) (enrichment.LearnedMeaningAgreement, error)
 	// EnrichEvidenceAssistedPass is the per-occurrence pass a source-evidence
-	// context gets first, exactly as Fluency's does (ADR 0138 §4).
+	// context gets first, exactly as the material pass does (ADR 0138 §4).
 	EnrichEvidenceAssistedPass(ctx context.Context, candidate enrichment.Candidate, passageContext string) (enrichment.EvidenceAssistedMeaning, error)
-	// EnrichSourceEvidenceFluencyAgreement is the source-evidence agreement
+	// EnrichSourceEvidenceLearnedMeaningAgreement is the source-evidence agreement
 	// check: its payload adds both sides' cited senses.
-	EnrichSourceEvidenceFluencyAgreement(ctx context.Context, candidate enrichment.Candidate, learnedMeaning string, learned, occurrence []string) (enrichment.FluencyAgreement, error)
+	EnrichSourceEvidenceLearnedMeaningAgreement(ctx context.Context, candidate enrichment.Candidate, learnedMeaning string, learned, occurrence []string) (enrichment.LearnedMeaningAgreement, error)
 }
 
 // ReviewContextWorker prepares one Mature word's next Review context per River
@@ -244,7 +244,7 @@ func (w *ReviewContextWorker) prepareRanked(ctx context.Context, owner string, w
 // its dictionary and both payload gates. It returns the evidence a
 // source-evidence language's pass needs; proceed is false when nothing is sent,
 // and the error is a snooze when the job waits.
-func (w *ReviewContextWorker) wordGate(ctx context.Context, word domain.StudyProgress) (evidence *fluencyEvidence, proceed bool, err error) {
+func (w *ReviewContextWorker) wordGate(ctx context.Context, word domain.StudyProgress) (evidence *learnedMeaningEvidence, proceed bool, err error) {
 	policy := cardpolicy.For(word.Language)
 	if policy.SourceEvidence {
 		var ready, wait bool
@@ -288,7 +288,7 @@ func reviewContextState(contexts []domain.ReviewContext, progressID string) (map
 
 // askAbout asks the provider about each ranked occurrence in turn until one
 // agrees or maxReviewContextAsks questions are spent, storing each answer.
-func (w *ReviewContextWorker) askAbout(ctx context.Context, owner string, word domain.StudyProgress, ranked []reviewContextChoice, evidence *fluencyEvidence) error {
+func (w *ReviewContextWorker) askAbout(ctx context.Context, owner string, word domain.StudyProgress, ranked []reviewContextChoice, evidence *learnedMeaningEvidence) error {
 	for asked, choice := range ranked {
 		if asked >= maxReviewContextAsks {
 			break
@@ -321,22 +321,22 @@ type reviewContextChoice struct {
 // assess asks the provider about one occurrence: a modern language's agreement
 // check, or a source-evidence language's pass and then, when the pass cites a
 // sense, its agreement variant. Both calls are one ask.
-func (w *ReviewContextWorker) assess(ctx context.Context, word domain.StudyProgress, choice sentenceChoice, evidence *fluencyEvidence) (fluencyAnswer, error) {
+func (w *ReviewContextWorker) assess(ctx context.Context, word domain.StudyProgress, choice sentenceChoice, evidence *learnedMeaningEvidence) (learnedMeaningAnswer, error) {
 	candidate := enrichment.Candidate{
 		Language: word.Language, CanonicalLemma: word.CanonicalLemma, UPOS: word.UPOS,
 		TargetWord: choice.target, ExampleSentence: choice.sentence,
 	}
 	if evidence == nil {
-		agreement, err := w.Enricher.EnrichFluencyAgreement(ctx, candidate, word.LearnedMeaning)
-		return fluencyAnswer{FluencyAgreement: agreement}, err
+		agreement, err := w.Enricher.EnrichLearnedMeaningAgreement(ctx, candidate, word.LearnedMeaning)
+		return learnedMeaningAnswer{LearnedMeaningAgreement: agreement}, err
 	}
 	return assessSourceEvidence(ctx, w.Enricher, word, choice, candidate, evidence)
 }
 
 // record stores one assessed occurrence and reports whether it was stored: an
 // occurrence already assessed stores nothing.
-func (w *ReviewContextWorker) record(ctx context.Context, owner string, word domain.StudyProgress, choice reviewContextChoice, answer fluencyAnswer) (bool, error) {
-	reason, ok := domain.ParseFluencyReason(answer.Reason)
+func (w *ReviewContextWorker) record(ctx context.Context, owner string, word domain.StudyProgress, choice reviewContextChoice, answer learnedMeaningAnswer) (bool, error) {
+	reason, ok := domain.ParseLearnedMeaningReason(answer.Reason)
 	if !ok {
 		return false, fmt.Errorf("record review context: unknown reason %q", answer.Reason)
 	}
@@ -421,16 +421,16 @@ func (w *ReviewContextWorker) upcomingForms(ctx context.Context, owner string, w
 
 // reviewContextForms reads the word's introducing form and the forms met in
 // reading and shown by Study, which the Review-context steps rank against.
-func (w *ReviewContextWorker) reviewContextForms(ctx context.Context, owner string, word domain.StudyProgress) (domain.FluencyForm, domain.ReviewContextFormTimes, domain.ReviewContextFormTimes, error) {
+func (w *ReviewContextWorker) reviewContextForms(ctx context.Context, owner string, word domain.StudyProgress) (domain.StudyContextForm, domain.ReviewContextFormTimes, domain.ReviewContextFormTimes, error) {
 	introduced := w.introducedForm(ctx, owner, word)
 	lookup := encounterIdentityOf(word.StudyItem)
 	metForms, err := w.Store.IdentityEncounterForms(ctx, owner, []domain.LookupIdentity{lookup})
 	if err != nil {
-		return domain.FluencyForm{}, nil, nil, err
+		return domain.StudyContextForm{}, nil, nil, err
 	}
 	shownForms, err := w.Store.StudyEvidenceForms(ctx, owner, word.Language)
 	if err != nil {
-		return domain.FluencyForm{}, nil, nil, err
+		return domain.StudyContextForm{}, nil, nil, err
 	}
 	return introduced, metForms[lookup], domain.ReviewContextFormTimes(shownForms[word.StudyItem]), nil
 }
@@ -450,8 +450,8 @@ func (w *ReviewContextWorker) otherOccurrences(ctx context.Context, owner string
 // introducedForm is the form the word took in its introducing sentence. It is
 // empty when the sentence can no longer be read, which only weakens the form
 // preference.
-func (w *ReviewContextWorker) introducedForm(ctx context.Context, owner string, word domain.StudyProgress) domain.FluencyForm {
-	form := domain.FluencyForm{}
+func (w *ReviewContextWorker) introducedForm(ctx context.Context, owner string, word domain.StudyProgress) domain.StudyContextForm {
+	form := domain.StudyContextForm{}
 	material, err := w.Store.GetStudyMaterial(ctx, owner, word.MaterialID)
 	if err != nil {
 		return form
@@ -462,7 +462,7 @@ func (w *ReviewContextWorker) introducedForm(ctx context.Context, owner string, 
 		return form
 	}
 	if sentence, ok := sentences[material.SentenceOrdinal]; ok {
-		form = fluencyFormOf(sentence.Tokens, material.TokenOrdinal)
+		form = studyContextFormOf(sentence.Tokens, material.TokenOrdinal)
 		if form.Surface == "" {
 			form.Surface = material.TargetWord
 		}

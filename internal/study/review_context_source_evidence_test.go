@@ -13,7 +13,7 @@ import (
 
 // newReviewContextSourceEvidenceFixture is a mature Greek word whose Learned
 // meaning cites sense n100.1 of entry n100, with two other occurrences.
-func newReviewContextSourceEvidenceFixture(t *testing.T) (*ReviewContextWorker, *reviewContextFakeStore, *fluencyFakeEnricher) {
+func newReviewContextSourceEvidenceFixture(t *testing.T) (*ReviewContextWorker, *reviewContextFakeStore, *studyFakeEnricher) {
 	t.Helper()
 	worker, store, enricher := newReviewContextFixture()
 	store.progress.Language, store.progress.CanonicalLemma = "grc", "haus"
@@ -30,7 +30,7 @@ func newReviewContextSourceEvidenceFixture(t *testing.T) (*ReviewContextWorker, 
 // newReviewContextLatinFixture is a mature Latin word whose Learned meaning
 // cites sense s1 of entry n9, with stacked homographs n9 and n10 that both hold
 // a sense s1 (Lewis & Short sense IDs are only unique within an entry).
-func newReviewContextLatinFixture(t *testing.T) (*ReviewContextWorker, *reviewContextFakeStore, *fluencyFakeEnricher) {
+func newReviewContextLatinFixture(t *testing.T) (*ReviewContextWorker, *reviewContextFakeStore, *studyFakeEnricher) {
 	t.Helper()
 	worker, store, enricher := newReviewContextSourceEvidenceFixture(t)
 	store.progress.Language, store.progress.CanonicalLemma = "la", "dico"
@@ -52,7 +52,7 @@ func TestReviewContextSourceEvidencePassStoresTheCitedSenses(t *testing.T) {
 
 	require.Len(t, store.recorded, 1)
 	record := store.recorded[0]
-	assert.Equal(t, domain.FluencyAgrees, record.Agreement)
+	assert.Equal(t, domain.LearnedMeaningAgrees, record.Agreement)
 	assert.Equal(t, "an account", record.Gloss, "the context keeps the pass's own Gloss, which its cited senses belong to")
 	assert.Equal(t, domain.StudyCitations{SenseIDs: []string{"n100.2"}, EntryIDs: []string{"n100"}, DictionaryPin: "lsj-pin-1"}, record.Cited)
 	require.Len(t, enricher.variant, 1)
@@ -77,8 +77,8 @@ func TestReviewContextSourceEvidenceAnUncitedCandidateIsKeptDisagreeing(t *testi
 			assert.Empty(t, enricher.variant, "nothing to compare, so no agreement call")
 			require.Len(t, store.recorded, 2)
 			for _, record := range store.recorded {
-				assert.Equal(t, domain.FluencyReasonUndefendable, record.Reason)
-				assert.Equal(t, domain.FluencyDisagrees, record.Agreement)
+				assert.Equal(t, domain.LearnedMeaningReasonUndefendable, record.Reason)
+				assert.Equal(t, domain.LearnedMeaningDisagrees, record.Agreement)
 				assert.True(t, record.Cited.Empty())
 				assert.Equal(t, answer.Gloss, record.Gloss)
 			}
@@ -98,8 +98,8 @@ func TestReviewContextLatinContextCitingAnotherHomographIsADifferentMeaning(t *t
 	assert.Empty(t, enricher.variant, "a different entry on the same pin makes no agreement call, though the sense ID is shared")
 	require.Len(t, store.recorded, 2)
 	for _, record := range store.recorded {
-		assert.Equal(t, domain.FluencyReasonDifferentMeaning, record.Reason)
-		assert.Equal(t, domain.FluencyDisagrees, record.Agreement)
+		assert.Equal(t, domain.LearnedMeaningReasonDifferentMeaning, record.Reason)
+		assert.Equal(t, domain.LearnedMeaningDisagrees, record.Agreement)
 		assert.Equal(t, []string{"n10"}, record.Cited.EntryIDs)
 	}
 	_, ready := reviewContextState(store.contexts, store.progress.ID)
@@ -145,7 +145,7 @@ func TestReviewContextSourceEvidenceRecordsExhaustionWhileItsGateIsClosed(t *tes
 	worker, store, _ := newReviewContextSourceEvidenceFixture(t)
 	for _, item := range store.occurrences[1:] {
 		store.contexts = append(store.contexts, domain.ReviewContext{
-			ProgressID: "p1", Agreement: domain.FluencyDisagrees, Reason: domain.FluencyReasonUndefendable,
+			ProgressID: "p1", Agreement: domain.LearnedMeaningDisagrees, Reason: domain.LearnedMeaningReasonUndefendable,
 			AnalysisRunID: item.AnalysisRunID, SentenceOrdinal: item.SentenceOrdinal, TokenOrdinal: item.TokenOrdinal,
 		})
 	}
@@ -190,7 +190,7 @@ func TestReviewContextSourceEvidenceADifferentPinGoesToTheAgreementCheck(t *test
 
 	require.Len(t, enricher.variant, 1, "an entry mismatch across pins is not a rejection")
 	require.Len(t, store.recorded, 1)
-	assert.Equal(t, domain.FluencyReasonSameMeaning, store.recorded[0].Reason)
+	assert.Equal(t, domain.LearnedMeaningReasonSameMeaning, store.recorded[0].Reason)
 }
 
 func TestReviewContextLatinContextCitingTheLearnedHomographGoesToTheAgreementCall(t *testing.T) {
@@ -242,7 +242,7 @@ func TestReviewContextSourceEvidenceDoesNotLookUpLearnedSensesOnAnotherPin(t *te
 	assert.Empty(t, enricher.variant[0].learned, "an older pin's sense ID may name another sense now: no definition is guessed, and no ID is sent")
 	assert.NotEmpty(t, enricher.variant[0].occurred)
 	require.NotEmpty(t, store.recorded)
-	assert.Equal(t, domain.FluencyAgrees, store.recorded[0].Agreement)
+	assert.Equal(t, domain.LearnedMeaningAgrees, store.recorded[0].Agreement)
 }
 
 func TestReviewContextGreekContextCitingAnotherHomographIsADifferentMeaning(t *testing.T) {
@@ -257,8 +257,8 @@ func TestReviewContextGreekContextCitingAnotherHomographIsADifferentMeaning(t *t
 	assert.Empty(t, enricher.variant, "a different entry on the same pin makes no agreement call, though the sense ID is shared")
 	require.Len(t, store.recorded, 2)
 	for _, record := range store.recorded {
-		assert.Equal(t, domain.FluencyReasonDifferentMeaning, record.Reason)
-		assert.Equal(t, domain.FluencyDisagrees, record.Agreement)
+		assert.Equal(t, domain.LearnedMeaningReasonDifferentMeaning, record.Reason)
+		assert.Equal(t, domain.LearnedMeaningDisagrees, record.Agreement)
 		assert.Equal(t, []string{"n2"}, record.Cited.EntryIDs)
 	}
 }

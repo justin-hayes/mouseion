@@ -34,16 +34,16 @@ const (
 	// matched forms, representative sentence and bounded candidate senses alone
 	// (ADR 0114).
 	IdiomCardPayload ProviderPayloadKind = "idiom-card"
-	// FluencyAgreementPayload is the Study Fluency agreement: the lemma, its
+	// LearnedMeaningAgreementPayload is the Study learned-meaning agreement: the lemma, its
 	// part of speech, the word as it appears, one library sentence and the
 	// learned meaning alone (ADR 0134 §7).
-	FluencyAgreementPayload ProviderPayloadKind = "fluency-agreement"
-	// FluencyAgreementSourceEvidencePayload is the separate Fluency agreement
+	LearnedMeaningAgreementPayload ProviderPayloadKind = "fluency-agreement"
+	// LearnedMeaningAgreementSourceEvidencePayload is the separate learned-meaning agreement
 	// variant for a source-evidence language: the modern payload's fields plus
 	// the dictionary senses, with their definitions, that the Learned meaning
 	// and the occurrence's Gloss cite (ADR 0138 §4). Greek's (#2765) and Latin's
 	// (#2766) are recorded; no other language's is, so it sends nothing for them.
-	FluencyAgreementSourceEvidencePayload ProviderPayloadKind = "fluency-agreement-source-evidence"
+	LearnedMeaningAgreementSourceEvidencePayload ProviderPayloadKind = "fluency-agreement-source-evidence"
 )
 
 // ProviderAssessment is the reviewed personal-use disposition for sending one
@@ -88,19 +88,19 @@ var idiomCardAssessment = ProviderAssessment{
 	Recorded:    true,
 }
 
-// fluencyAgreementAssessment is the disposition for the exact German Fluency
-// agreement payload: the lemma, part of speech, the word as it appears, one
+// learnedMeaningAgreementAssessment is the disposition for the exact German
+// learned-meaning agreement payload: the lemma, part of speech, the word as it appears, one
 // library sentence and the learned meaning. Justin reviewed that payload in
 // doc/reviews/fluency-agreement-payload-assessment.md and recorded the
-// disposition on #2702, so Fluency contexts are prepared for German (ADR 0133,
+// disposition on #2702, so Review contexts are prepared for German (ADR 0133,
 // ADR 0134 §7).
 //
 // PromptVersion and Fields are written out as the recorded literals, not taken
 // from the codec, so the record is a real pin: changing the prompt contract or
 // the payload without re-recording the disposition fails the gate and sends
 // nothing.
-var fluencyAgreementAssessment = ProviderAssessment{
-	Kind:          FluencyAgreementPayload,
+var learnedMeaningAgreementAssessment = ProviderAssessment{
+	Kind:          LearnedMeaningAgreementPayload,
 	Language:      "de",
 	Provider:      "openai-compatible",
 	PromptVersion: "fluency-agreement-v2",
@@ -113,12 +113,12 @@ var fluencyAgreementAssessment = ProviderAssessment{
 	Recorded:    true,
 }
 
-// fluencyAgreementSourceEvidenceGreekAssessment is the disposition for the exact
-// Ancient Greek source-evidence Fluency agreement payload: the modern Fluency
+// learnedMeaningAgreementSourceEvidenceGreekAssessment is the disposition for the exact
+// Ancient Greek source-evidence learned-meaning agreement payload: the modern
 // fields plus the definitions of the LSJ senses that the Learned meaning
 // and the occurrence's Gloss cite. Justin reviewed that payload in
 // doc/reviews/fluency-agreement-source-evidence-greek-payload-assessment.md and
-// recorded the disposition on #2765, so Greek Fluency can send it (ADR 0138 §4).
+// recorded the disposition on #2765, so Greek Review contexts can send it (ADR 0138 §4).
 //
 // The transport is the configured OpenAI-compatible Chat Completions endpoint.
 // The cited senses are sent as definition strings alone: no dictionary sense ID,
@@ -129,8 +129,8 @@ var fluencyAgreementAssessment = ProviderAssessment{
 // from the codec, so the record is a real pin: changing the prompt contract or
 // the payload without re-recording the disposition fails the gate and sends
 // nothing.
-var fluencyAgreementSourceEvidenceGreekAssessment = ProviderAssessment{
-	Kind:          FluencyAgreementSourceEvidencePayload,
+var learnedMeaningAgreementSourceEvidenceGreekAssessment = ProviderAssessment{
+	Kind:          LearnedMeaningAgreementSourceEvidencePayload,
 	Language:      "grc",
 	Provider:      "openai-compatible",
 	PromptVersion: "fluency-agreement-source-evidence-v2",
@@ -213,12 +213,12 @@ var greekEntryEvidenceAssistedPassAssessment = ProviderAssessment{
 	Recorded:    true,
 }
 
-// fluencyAgreementSourceEvidenceLatinAssessment is the disposition for the exact
-// Classical Latin source-evidence Fluency agreement payload: the modern Fluency
+// learnedMeaningAgreementSourceEvidenceLatinAssessment is the disposition for the exact
+// Classical Latin source-evidence learned-meaning agreement payload: the modern
 // fields plus the Lewis & Short definitions of the senses that the Learned
 // meaning and the occurrence's Gloss cite. Justin reviewed that payload in
 // doc/reviews/fluency-agreement-source-evidence-latin-payload-assessment.md and
-// recorded the disposition on #2766, so Latin Fluency can send it (ADR 0138 §4).
+// recorded the disposition on #2766, so Latin Review contexts can send it (ADR 0138 §4).
 //
 // The transport is the configured OpenAI-compatible Chat Completions endpoint.
 // The cited senses are sent as definition strings alone: no dictionary entry or
@@ -229,8 +229,8 @@ var greekEntryEvidenceAssistedPassAssessment = ProviderAssessment{
 // from the codec, so the record is a real pin: changing the prompt contract or
 // the payload without re-recording the disposition fails the gate and sends
 // nothing.
-var fluencyAgreementSourceEvidenceLatinAssessment = ProviderAssessment{
-	Kind:          FluencyAgreementSourceEvidencePayload,
+var learnedMeaningAgreementSourceEvidenceLatinAssessment = ProviderAssessment{
+	Kind:          LearnedMeaningAgreementSourceEvidencePayload,
 	Language:      "la",
 	Provider:      "openai-compatible",
 	PromptVersion: "fluency-agreement-source-evidence-v2",
@@ -251,7 +251,7 @@ type ProviderAssessmentSet []ProviderAssessment
 // assessments. A caller that can install a recorded assessment for a test
 // passes its own set to MaySend instead.
 func ProviderAssessments() ProviderAssessmentSet {
-	return ProviderAssessmentSet{idiomCardAssessment, fluencyAgreementAssessment, fluencyAgreementSourceEvidenceGreekAssessment, latinEvidenceAssistedPassAssessment, fluencyAgreementSourceEvidenceLatinAssessment, greekEntryEvidenceAssistedPassAssessment}
+	return ProviderAssessmentSet{idiomCardAssessment, learnedMeaningAgreementAssessment, learnedMeaningAgreementSourceEvidenceGreekAssessment, latinEvidenceAssistedPassAssessment, learnedMeaningAgreementSourceEvidenceLatinAssessment, greekEntryEvidenceAssistedPassAssessment}
 }
 
 // MaySend reports whether one payload kind may be sent for a language with the
@@ -308,10 +308,10 @@ func currentPayloadContract(kind ProviderPayloadKind, codec *TranslationCodec) (
 		return payloadContract{codec.ProviderName(), codec.GreekEntryEvidenceAssistedPassPromptContract(), GreekEntryEvidenceAssistedPassPayloadFields()}, true
 	case IdiomCardPayload:
 		return payloadContract{codec.ProviderName(), codec.IdiomCardPromptContract(), IdiomCardPayloadFields()}, true
-	case FluencyAgreementPayload:
-		return payloadContract{codec.ProviderName(), codec.FluencyAgreementPromptContract(), FluencyAgreementPayloadFields()}, true
-	case FluencyAgreementSourceEvidencePayload:
-		return payloadContract{codec.ProviderName(), codec.FluencyAgreementSourceEvidencePromptContract(), FluencyAgreementSourceEvidencePayloadFields()}, true
+	case LearnedMeaningAgreementPayload:
+		return payloadContract{codec.ProviderName(), codec.LearnedMeaningAgreementPromptContract(), LearnedMeaningAgreementPayloadFields()}, true
+	case LearnedMeaningAgreementSourceEvidencePayload:
+		return payloadContract{codec.ProviderName(), codec.LearnedMeaningAgreementSourceEvidencePromptContract(), LearnedMeaningAgreementSourceEvidencePayloadFields()}, true
 	default:
 		return payloadContract{}, false
 	}

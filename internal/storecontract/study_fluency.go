@@ -10,20 +10,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func fluencyRecord(progressID string, ordinal int64, agreement domain.FluencyAgreement) domain.FluencyContextRecord {
-	reason := domain.FluencyReasonSameMeaning
-	if agreement == domain.FluencyDisagrees {
-		reason = domain.FluencyReasonDifferentMeaning
+func fluencyRecord(progressID string, ordinal int64, agreement domain.LearnedMeaningAgreement) domain.FluencyContextRecord {
+	reason := domain.LearnedMeaningReasonSameMeaning
+	if agreement == domain.LearnedMeaningDisagrees {
+		reason = domain.LearnedMeaningReasonDifferentMeaning
 	}
 	record := domain.FluencyContextRecord{
 		ProgressID: progressID, Agreement: agreement, Reason: reason,
 		BookID: uuid.NewString(), AnalysisRunID: "00000000-0000-4000-8000-000000000001", CorpusID: uuid.NewString(),
 		SentenceOrdinal: ordinal, TokenOrdinal: 1,
 		Sentence: "Das Haus ist alt.", TargetWord: "Haus",
-		Form: domain.FluencyForm{Surface: "Haus", Features: "Case=Nom|Number=Sing"},
+		Form: domain.StudyContextForm{Surface: "Haus", Features: "Case=Nom|Number=Sing"},
 	}
 	record.Gloss, record.SentenceTranslation, record.SentenceTranslationTargets = "a building", "The house is old.", []string{"house"}
-	if agreement == domain.FluencyDisagrees {
+	if agreement == domain.LearnedMeaningDisagrees {
 		record.Gloss, record.SentenceTranslation, record.SentenceTranslationTargets = "a company", "The firm is old.", []string{"firm"}
 	}
 	return record
@@ -64,7 +64,7 @@ func fluencyStoredContextScenario(t *testing.T, h Harness) {
 	held, err := corrections.StudyOccurrenceSentence(owner, fragment)
 	require.NoError(t, err)
 
-	stored := fluencyRecord(word.ID, fragment.SentenceOrdinal, domain.FluencyAgrees)
+	stored := fluencyRecord(word.ID, fragment.SentenceOrdinal, domain.LearnedMeaningAgrees)
 	stored.BookID, stored.AnalysisRunID, stored.CorpusID = fragment.BookID, fragment.AnalysisRunID, fragment.CorpusID
 	stored.TokenOrdinal, stored.Sentence, stored.TargetWord = fragment.TokenOrdinal, held.Text, "Weg"
 	require.NoError(t, fluency.RecordStudyFluencyContext(owner, stored))
@@ -80,9 +80,9 @@ func fluencyStoredContextScenario(t *testing.T, h Harness) {
 	assert.Equal(t, held.Text, contexts[0].Sentence, "its sentence is kept")
 
 	for ordinal := int64(1); ordinal < domain.FluencyContextsPerWord; ordinal++ {
-		require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, fragment.SentenceOrdinal+10+ordinal, domain.FluencyAgrees)))
+		require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, fragment.SentenceOrdinal+10+ordinal, domain.LearnedMeaningAgrees)))
 	}
-	require.ErrorIs(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, fragment.SentenceOrdinal+20, domain.FluencyAgrees)), domain.ErrFluencyContextNotStored, "its slot is not freed: the word has its five")
+	require.ErrorIs(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, fragment.SentenceOrdinal+20, domain.LearnedMeaningAgrees)), domain.ErrFluencyContextNotStored, "its slot is not freed: the word has its five")
 }
 
 func mustFluencyContexts(t *testing.T, store StudyFluencyStore, owner string) []domain.FluencyContext {
@@ -97,25 +97,25 @@ func fluencyReasonScenario(t *testing.T, h Harness) {
 	owner, store := h.Seeds().Owner(), h.StudyFluency()
 	word := introducedStudyWord(t, h, owner, studyNoun("haus"))
 
-	for ordinal, reason := range []domain.FluencyReason{domain.FluencyReasonDifferentMeaning, domain.FluencyReasonIdiomatic, domain.FluencyReasonNotThisLemma, domain.FluencyReasonUndefendable, domain.FluencyReasonLiteralUse, domain.FluencyReasonAmbiguous} {
-		record := fluencyRecord(word.ID, int64(ordinal+1), domain.FluencyDisagrees)
+	for ordinal, reason := range []domain.LearnedMeaningReason{domain.LearnedMeaningReasonDifferentMeaning, domain.LearnedMeaningReasonIdiomatic, domain.LearnedMeaningReasonNotThisLemma, domain.LearnedMeaningReasonUndefendable, domain.LearnedMeaningReasonLiteralUse, domain.LearnedMeaningReasonAmbiguous} {
+		record := fluencyRecord(word.ID, int64(ordinal+1), domain.LearnedMeaningDisagrees)
 		record.Reason = reason
 		require.NoError(t, store.RecordStudyFluencyContext(owner, record), reason)
 	}
-	mismatched := fluencyRecord(word.ID, 10, domain.FluencyAgrees)
-	mismatched.Reason = domain.FluencyReasonIdiomatic
+	mismatched := fluencyRecord(word.ID, 10, domain.LearnedMeaningAgrees)
+	mismatched.Reason = domain.LearnedMeaningReasonIdiomatic
 	require.Error(t, store.RecordStudyFluencyContext(owner, mismatched), "a disagreeing reason cannot agree")
-	unknown := fluencyRecord(word.ID, 11, domain.FluencyDisagrees)
+	unknown := fluencyRecord(word.ID, 11, domain.LearnedMeaningDisagrees)
 	unknown.Reason = "maybe"
 	require.Error(t, store.RecordStudyFluencyContext(owner, unknown), "an unknown reason is refused")
 
 	contexts, err := store.ListStudyFluencyContexts(owner, Language)
 	require.NoError(t, err)
-	var reasons []domain.FluencyReason
+	var reasons []domain.LearnedMeaningReason
 	for _, item := range contexts {
 		reasons = append(reasons, item.Reason)
 	}
-	assert.ElementsMatch(t, []domain.FluencyReason{domain.FluencyReasonDifferentMeaning, domain.FluencyReasonIdiomatic, domain.FluencyReasonNotThisLemma, domain.FluencyReasonUndefendable, domain.FluencyReasonLiteralUse, domain.FluencyReasonAmbiguous}, reasons)
+	assert.ElementsMatch(t, []domain.LearnedMeaningReason{domain.LearnedMeaningReasonDifferentMeaning, domain.LearnedMeaningReasonIdiomatic, domain.LearnedMeaningReasonNotThisLemma, domain.LearnedMeaningReasonUndefendable, domain.LearnedMeaningReasonLiteralUse, domain.LearnedMeaningReasonAmbiguous}, reasons)
 }
 
 func fluencyContextLimitScenario(t *testing.T, h Harness) {
@@ -124,11 +124,11 @@ func fluencyContextLimitScenario(t *testing.T, h Harness) {
 	word := introducedStudyWord(t, h, owner, studyNoun("haus"))
 
 	for ordinal := int64(1); ordinal <= domain.FluencyContextsPerWord; ordinal++ {
-		require.NoError(t, store.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, ordinal, domain.FluencyAgrees)))
+		require.NoError(t, store.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, ordinal, domain.LearnedMeaningAgrees)))
 	}
-	require.ErrorIs(t, store.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, 6, domain.FluencyAgrees)), domain.ErrFluencyContextNotStored, "a sixth agreeing context is refused")
-	require.ErrorIs(t, store.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, 1, domain.FluencyDisagrees)), domain.ErrFluencyContextNotStored, "an occurrence is assessed once")
-	require.NoError(t, store.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, 7, domain.FluencyDisagrees)), "a disagreeing occurrence is kept and does not count toward the five")
+	require.ErrorIs(t, store.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, 6, domain.LearnedMeaningAgrees)), domain.ErrFluencyContextNotStored, "a sixth agreeing context is refused")
+	require.ErrorIs(t, store.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, 1, domain.LearnedMeaningDisagrees)), domain.ErrFluencyContextNotStored, "an occurrence is assessed once")
+	require.NoError(t, store.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, 7, domain.LearnedMeaningDisagrees)), "a disagreeing occurrence is kept and does not count toward the five")
 
 	contexts, err := store.ListStudyFluencyContexts(owner, Language)
 	require.NoError(t, err)
@@ -138,18 +138,18 @@ func fluencyContextLimitScenario(t *testing.T, h Harness) {
 		assert.Equal(t, word.ID, item.ProgressID)
 		assert.True(t, item.LastResponseAt.IsZero(), "an unanswered context has no response time")
 		assert.Empty(t, item.Responses, "an unanswered context has no answers")
-		if item.Agreement == domain.FluencyDisagrees {
-			assert.Equal(t, domain.FluencyReasonDifferentMeaning, item.Reason, "a disagreeing context keeps its reason")
+		if item.Agreement == domain.LearnedMeaningDisagrees {
+			assert.Equal(t, domain.LearnedMeaningReasonDifferentMeaning, item.Reason, "a disagreeing context keeps its reason")
 			assert.Equal(t, "a company", item.Gloss, "a disagreeing context keeps its Gloss as evidence")
 			assert.Equal(t, "The firm is old.", item.SentenceTranslation)
 			assert.Equal(t, []string{"firm"}, item.SentenceTranslationTargets)
 		}
-		if item.Agreement == domain.FluencyAgrees {
-			assert.Equal(t, domain.FluencyReasonSameMeaning, item.Reason)
+		if item.Agreement == domain.LearnedMeaningAgrees {
+			assert.Equal(t, domain.LearnedMeaningReasonSameMeaning, item.Reason)
 			agreeing++
 			assert.Equal(t, "a building", item.Gloss)
 			assert.Equal(t, []string{"house"}, item.SentenceTranslationTargets)
-			assert.Equal(t, domain.FluencyForm{Surface: "Haus", Features: "Case=Nom|Number=Sing"}, item.Form)
+			assert.Equal(t, domain.StudyContextForm{Surface: "Haus", Features: "Case=Nom|Number=Sing"}, item.Form)
 			assert.Equal(t, "Das Haus ist alt.", item.Sentence)
 		}
 	}
@@ -167,8 +167,8 @@ func fluencyForeignContextScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, store := h.Seeds().Owner(), h.StudyFluency()
 	word := introducedStudyWord(t, h, owner, studyNoun("haus"))
-	require.ErrorIs(t, store.RecordStudyFluencyContext(h.Seeds().OtherOwner(), fluencyRecord(word.ID, 1, domain.FluencyAgrees)), domain.ErrNotFound)
-	require.ErrorIs(t, store.RecordStudyFluencyContext(owner, fluencyRecord(uuid.NewString(), 1, domain.FluencyAgrees)), domain.ErrNotFound)
+	require.ErrorIs(t, store.RecordStudyFluencyContext(h.Seeds().OtherOwner(), fluencyRecord(word.ID, 1, domain.LearnedMeaningAgrees)), domain.ErrNotFound)
+	require.ErrorIs(t, store.RecordStudyFluencyContext(owner, fluencyRecord(uuid.NewString(), 1, domain.LearnedMeaningAgrees)), domain.ErrNotFound)
 }
 
 func fluencyResponseScenario(t *testing.T, h Harness) {
@@ -179,13 +179,13 @@ func fluencyResponseScenario(t *testing.T, h Harness) {
 		ProgressID: word.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt, ReviewedAt: time.Date(2026, 11, 25, 8, 5, 0, 0, time.UTC), StudyDay: "2026-11-25",
 		After: domain.StudyMemory{State: domain.StudyStateReview, Due: time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC), Stability: 25, Difficulty: 5, ScheduledDays: 25, Reps: 1, LastReview: time.Date(2026, 11, 25, 8, 5, 0, 0, time.UTC)},
 	}))
-	require.NoError(t, store.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, 1, domain.FluencyAgrees)))
-	require.NoError(t, store.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, 2, domain.FluencyDisagrees)))
+	require.NoError(t, store.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, 1, domain.LearnedMeaningAgrees)))
+	require.NoError(t, store.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, 2, domain.LearnedMeaningDisagrees)))
 	contexts, err := store.ListStudyFluencyContexts(owner, Language)
 	require.NoError(t, err)
 	var agreeing, disagreeing domain.FluencyContext
 	for _, item := range contexts {
-		if item.Agreement == domain.FluencyAgrees {
+		if item.Agreement == domain.LearnedMeaningAgrees {
 			agreeing = item
 		} else {
 			disagreeing = item

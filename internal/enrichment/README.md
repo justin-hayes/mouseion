@@ -22,7 +22,7 @@ Admin enablement is not user consent. Pass the user's current preference as
 `EnrichmentConfig.UserOptIn`; external calls occur only when that flag and
 `ExternalEnabled` are both true. `Service` exposes only the live entry points:
 `EnrichExternalContextual`, `EnrichIdiomCard`, `EnrichEvidenceAssistedPass`,
-`EnrichFluencyAgreement`, and `EnrichSourceEvidenceFluencyAgreement`, with
+`EnrichLearnedMeaningAgreement`, and `EnrichSourceEvidenceLearnedMeaningAgreement`, with
 `ExternalConfigured` for callers that avoid enqueueing no-op work.
 
 Mouseion sends `reasoning_effort` only for recognized OpenAI reasoning models at
@@ -34,8 +34,8 @@ The prompt requests one concise, strict JSON object and does not use a universal
 verbosity field.
 
 Every request carries an explicit contract flag: contextual Gloss, idiom card,
-evidence-assisted pass, Fluency agreement, or the source-evidence Fluency
-variant. The codec chooses the system prompt from that flag and rejects a
+evidence-assisted pass, learned-meaning agreement, or the source-evidence
+learned-meaning variant. The codec chooses the system prompt from that flag and rejects a
 request that sets none, so there is no default prompt.
 
 The provider request carries the language pair, canonical lemma, UPOS, and any

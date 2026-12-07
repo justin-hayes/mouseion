@@ -13,7 +13,7 @@ import (
 
 // TestStudyCardNamesTheBookItsSentenceComesFrom covers the three card flow
 // entry points: a new word's introduction, a review that falls back to the
-// introducing sentence, and a Fluency context. Every one names the Book its
+// introducing sentence, and a Review context. Every one names the Book its
 // sentence comes from in the Book's own language.
 func TestStudyCardNamesTheBookItsSentenceComesFrom(t *testing.T) {
 	t.Parallel()

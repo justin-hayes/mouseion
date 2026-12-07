@@ -3,6 +3,7 @@ package enrichment
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -11,6 +12,14 @@ func passCodec(t *testing.T) *TranslationCodec {
 	codec, err := NewTranslationCodec(LLMConfig{Model: "gpt-test"})
 	require.NoError(t, err)
 	return codec
+}
+
+// TestLearnedMeaningAgreementKindStringsArePinned holds the stored provider
+// payload kind values byte-for-byte, independently of the Go constant names, so
+// a rename can never invalidate a recorded assessment (ADR 0133).
+func TestLearnedMeaningAgreementKindStringsArePinned(t *testing.T) {
+	assert.Equal(t, LearnedMeaningAgreementPayload, ProviderPayloadKind("fluency-agreement"))
+	assert.Equal(t, LearnedMeaningAgreementSourceEvidencePayload, ProviderPayloadKind("fluency-agreement-source-evidence"))
 }
 
 // TestIdiomCardAssessmentIsRecordedForItalianOnly proves the passing Italian
@@ -75,8 +84,8 @@ func TestProviderAssessmentSetMaySend(t *testing.T) {
 			provider: codec.ProviderName(), prompt: codec.IdiomCardPromptContract(), fields: IdiomCardPayloadFields(),
 		},
 		{
-			name: "fluency agreement", kind: FluencyAgreementPayload, language: "de",
-			provider: codec.ProviderName(), prompt: codec.FluencyAgreementPromptContract(), fields: FluencyAgreementPayloadFields(),
+			name: "learned-meaning agreement", kind: LearnedMeaningAgreementPayload, language: "de",
+			provider: codec.ProviderName(), prompt: codec.LearnedMeaningAgreementPromptContract(), fields: LearnedMeaningAgreementPayloadFields(),
 		},
 	}
 	for _, kind := range kinds {
@@ -145,7 +154,7 @@ func TestProviderAssessmentRecordCoversOnePayloadKindOnly(t *testing.T) {
 		require.NoError(t, ProviderAssessmentSet{pass}.MaySend(GreekEntryEvidenceAssistedPassPayload, "grc", codec))
 	})
 	t.Run("a different kind is refused", func(t *testing.T) {
-		require.ErrorIs(t, ProviderAssessmentSet{pass}.MaySend(FluencyAgreementSourceEvidencePayload, "grc", codec), ErrProviderAssessmentNotRecorded, "a pass record never allows the Fluency agreement")
+		require.ErrorIs(t, ProviderAssessmentSet{pass}.MaySend(LearnedMeaningAgreementSourceEvidencePayload, "grc", codec), ErrProviderAssessmentNotRecorded, "a pass record never allows the learned-meaning agreement")
 	})
 }
 

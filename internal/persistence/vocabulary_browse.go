@@ -64,7 +64,7 @@ func normalizeVocabularyBrowseQuery(queryParams domain.VocabularyBrowseQuery) do
 // parameters. The Browse scale test explains the same text with these
 // arguments, so it inspects the plan a learner's request executes.
 func vocabularyBrowseArgs(owner, language string, queryParams domain.VocabularyBrowseQuery) []any {
-	return []any{owner, language, strings.TrimSpace(queryParams.Prefix), queryParams.BookIDs, queryParams.UPOS, queryParams.Sort, queryParams.Page, queryParams.CurrentBookID, int64(domain.FluencyMaturityDays), string(queryParams.StudyState)}
+	return []any{owner, language, strings.TrimSpace(queryParams.Prefix), queryParams.BookIDs, queryParams.UPOS, queryParams.Sort, queryParams.Page, queryParams.CurrentBookID, int64(domain.MatureDays), string(queryParams.StudyState)}
 }
 
 const vocabularyBrowseSQL = `
@@ -169,7 +169,7 @@ WITH all_books AS (
   -- The learner state is Study progress (ADR 0136 §5): a word is Mature, in
   -- study, not yet introduced, or Discarded (ADR 0146 §8; a discard wins over the
   -- progress it holds, and carries the id Restore addresses). Mature means a day-scale schedule of at least
-  -- domain.FluencyMaturityDays ($9); a withdrawn word counts as neither. Inlining
+  -- domain.MatureDays ($9); a withdrawn word counts as neither. Inlining
   -- repeats correlated lookups and can exceed the Browse deadline.
   SELECT g.lemma,g.upos,g.discriminator,g.headword,g.bare_with_numbered_sibling,g.occurrences,g.books,g.corrected,
     g.across_books_occurrences,

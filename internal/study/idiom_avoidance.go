@@ -10,7 +10,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/idiom"
 )
 
-// IdiomAvoidance is Study's idiom switch and dictionary lookup. It lets a word's Study material and Fluency contexts prefer a
+// IdiomAvoidance is Study's idiom switch and dictionary lookup. It lets a word's Study material and Review contexts prefer a
 // sentence where the word is not part of an Idiom candidate (ADR 0137 §3) and
 // makes the language's Idioms Study items (ADR 0137 §1, §4).
 // A nil value, or a language whose switch is off, leaves selection unchanged.
@@ -57,7 +57,7 @@ type idiomReader struct {
 // one. A tie on either side is no preference, so a sentence outside a candidate
 // does not win when the other is outside one too. The language's switch must be
 // on; it returns false when the switch is off or the avoidance rule is unset.
-// It is the rule the word-material and Fluency searches apply (ADR 0137 §3) and
+// It is the rule the word-material and Review-context searches apply (ADR 0137 §3) and
 // performs no provider call.
 func (a *IdiomAvoidance) PrefersSentence(ctx context.Context, language string, preferredTokens []analyzer.Token, preferredOrdinal int64, otherTokens []analyzer.Token, otherOrdinal int64) (bool, error) {
 	reader := a.reader(language)

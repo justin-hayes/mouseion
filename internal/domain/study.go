@@ -43,7 +43,7 @@ func ParseStudyItemKind(text string) (StudyItemKind, bool) {
 	return StudyItemWord, false
 }
 
-// StudyItem is what Study progress, Study material, Fluency contexts and Study
+// StudyItem is what Study progress, Study material, Review contexts and Study
 // reports are owned by: learner (the caller's owner), study language and a key
 // that depends on the kind (ADR 0137 §1).
 //

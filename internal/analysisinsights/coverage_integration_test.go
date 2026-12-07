@@ -103,7 +103,7 @@ func seedStudyWord(t *testing.T, ctx context.Context, store *persistence.Postgre
 	t.Helper()
 	state, days := "learning", int64(0)
 	if mature {
-		state, days = "review", domain.FluencyMaturityDays
+		state, days = "review", domain.MatureDays
 	}
 	_, err := store.Pool().Exec(ctx, `
 WITH m AS (

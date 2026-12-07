@@ -175,7 +175,7 @@ UPDATE study_material SET target_word='Winde'
 	}
 	assert.True(t, shownForms["haus"], "the superseded material's form is still in the shown set")
 	assert.True(t, shownForms["winde"], "the material's displayed form is in the shown set")
-	assert.False(t, shownForms["wind"], "a responded Fluency context's form is not a shown form")
+	assert.False(t, shownForms["wind"], "a retired context's form is not a shown form")
 
 	page := getAs(t, s.h, "/de/study/evidence", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
@@ -354,7 +354,7 @@ func TestStudyEvidencePageShowsAgainRateOnMatureReviews(t *testing.T) {
 	// The contexts belong to the word, and the review log points at each.
 	contexts := s.seedReviewContexts(progress["haus"], 2)
 	firstContext, secondContext := contexts[0], contexts[1]
-	mature := domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: domain.FluencyMaturityDays}
+	mature := domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: domain.MatureDays}
 	relearned := domain.StudyMemory{State: domain.StudyStateRelearning, ScheduledDays: 1}
 	reviewedAt := start.Add(-24 * time.Hour)
 
@@ -402,7 +402,7 @@ func TestStudyEvidencePageShowsAgainRateWithoutDeviceData(t *testing.T) {
 	require.NotEmpty(t, word.ID)
 	// The review log is the Again-rate table's own evidence; no Read span or
 	// Lookup exists.
-	mature := domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: domain.FluencyMaturityDays}
+	mature := domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: domain.MatureDays}
 	s.seedEvidenceReview(word, s.clock.Now().Add(-24*time.Hour), domain.StudyGradeGotIt,
 		mature, mature, domain.ReviewContextIntroducing, "")
 

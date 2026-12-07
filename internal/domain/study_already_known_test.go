@@ -31,7 +31,7 @@ func TestStudyAlreadyKnownMemoryIsMatureAtOnce(t *testing.T) {
 	memory := StudyAlreadyKnownMemory(NewStudyMemory(now), now)
 
 	assert.Equal(t, StudyStateReview, memory.State)
-	assert.GreaterOrEqual(t, memory.ScheduledDays, int64(FluencyMaturityDays))
+	assert.GreaterOrEqual(t, memory.ScheduledDays, int64(MatureDays))
 	assert.Equal(t, now.AddDate(0, 0, int(memory.ScheduledDays)), memory.Due)
 	assert.Equal(t, now, memory.LastReview)
 	assert.Positive(t, memory.Reps, "it is an answered card, not an introduction still waiting")
@@ -76,6 +76,6 @@ func TestAnAlreadyKnownWordLosesMaturityOnALapse(t *testing.T) {
 	lapsed.Memory.State, lapsed.Memory.Lapses, lapsed.Memory.ScheduledDays = StudyStateRelearning, 1, 0
 	assert.False(t, IsStudyMature(lapsed))
 	regraduated := lapsed
-	regraduated.Memory.State, regraduated.Memory.ScheduledDays = StudyStateReview, FluencyMaturityDays-1
+	regraduated.Memory.State, regraduated.Memory.ScheduledDays = StudyStateReview, MatureDays-1
 	assert.False(t, IsStudyMature(regraduated))
 }

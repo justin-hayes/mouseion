@@ -42,10 +42,10 @@ type studyProvider struct {
 	mu       sync.Mutex
 	failures map[string]int
 	omitted  map[string]bool
-	// disagree names the sentences a Fluency agreement request answers "another
-	// sense" for, and fluency records the Fluency agreement requests it received.
-	disagree map[string]bool
-	fluency  []enrichment.TranslationRequest
+	// disagree names the sentences a learned-meaning agreement request answers
+	// "another sense" for, and agreement records the agreement requests received.
+	disagree  map[string]bool
+	agreement []enrichment.TranslationRequest
 	// pass records the evidence-assisted pass requests a source-evidence word's
 	// material sent.
 	pass []enrichment.TranslationRequest
@@ -68,11 +68,11 @@ func (p *studyProvider) passRequests() []enrichment.TranslationRequest {
 	return append([]enrichment.TranslationRequest(nil), p.pass...)
 }
 
-// fluencyRequests are the Fluency agreement requests received so far.
-func (p *studyProvider) fluencyRequests() []enrichment.TranslationRequest {
+// agreementRequests are the learned-meaning agreement requests received so far.
+func (p *studyProvider) agreementRequests() []enrichment.TranslationRequest {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return append([]enrichment.TranslationRequest(nil), p.fluency...)
+	return append([]enrichment.TranslationRequest(nil), p.agreement...)
 }
 
 // omit makes the provider answer that no sense of the lemma fits, or stop.
@@ -103,14 +103,14 @@ func (p *studyProvider) Translate(ctx context.Context, request enrichment.Transl
 	if request.RequireIdiomCard {
 		return p.answerIdiom(request)
 	}
-	if request.RequireFluencyAgreement || request.RequireSourceEvidenceFluencyAgreement {
+	if request.RequireLearnedMeaningAgreement || request.RequireSourceEvidenceLearnedMeaningAgreement {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.fluency = append(p.fluency, request)
+		p.agreement = append(p.agreement, request)
 		if p.disagree[request.ExampleSentence] {
-			return enrichment.TranslationResponse{FluencyReason: enrichment.FluencyReasonDifferentMeaning, Gloss: "another sense", SentenceTranslation: "Another sense: " + request.ExampleSentence}, nil
+			return enrichment.TranslationResponse{LearnedMeaningReason: enrichment.LearnedMeaningReasonDifferentMeaning, Gloss: "another sense", SentenceTranslation: "Another sense: " + request.ExampleSentence}, nil
 		}
-		return enrichment.TranslationResponse{FluencyReason: enrichment.FluencyReasonSameMeaning, Gloss: request.LearnedMeaning, SentenceTranslation: "Fluency: " + request.ExampleSentence, SentenceTranslationTargets: []string{request.CanonicalLemma}}, nil
+		return enrichment.TranslationResponse{LearnedMeaningReason: enrichment.LearnedMeaningReasonSameMeaning, Gloss: request.LearnedMeaning, SentenceTranslation: "Agreement: " + request.ExampleSentence, SentenceTranslationTargets: []string{request.CanonicalLemma}}, nil
 	}
 	if request.RequireEvidenceAssistedPass {
 		p.mu.Lock()
@@ -168,9 +168,9 @@ type studyHarness struct {
 	// planner is the Study service the planning job runs, so a test can run a
 	// plan at a chosen point instead of waiting on River.
 	planner *study.Service
-	// weakerFluencyForms names the surfaces whose Fluency sentences
-	// addFluencySentence makes score lower on quality (see weakenSentence).
-	weakerFluencyForms map[string]bool
+	// weakerContextForms names the surfaces whose context sentences
+	// addContextSentence makes score lower on quality (see weakenSentence).
+	weakerContextForms map[string]bool
 }
 
 func newStudyHarness(t *testing.T) *studyHarness {

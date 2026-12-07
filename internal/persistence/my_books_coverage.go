@@ -25,7 +25,7 @@ func (s *PostgresStore) populateMyBooksCoverage(ctx context.Context, owner strin
 		ids = append(ids, book.Book.ID)
 		byID[book.Book.ID] = book
 	}
-	rows, err := s.queries().ListMyBooksCoverage(ctx, sqlcgen.ListMyBooksCoverageParams{Owner: owner, BookIds: ids, MatureDays: domain.FluencyMaturityDays})
+	rows, err := s.queries().ListMyBooksCoverage(ctx, sqlcgen.ListMyBooksCoverageParams{Owner: owner, BookIds: ids, MatureDays: domain.MatureDays})
 	if err != nil {
 		return err
 	}
