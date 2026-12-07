@@ -1063,15 +1063,26 @@ func markTarget(sentence, target string) (before, marked, after string, found bo
 }
 
 // wordBoundary reports whether sentence[start:end] is not part of a longer
-// word.
+// word. Only an edge that is itself a word character needs a boundary: an
+// elided form (com’, l’) already ends its word at the apostrophe, so the next
+// word may follow it directly (com’era).
 func wordBoundary(sentence string, start, end int) bool {
-	if previous, _ := utf8.DecodeLastRuneInString(sentence[:start]); unicode.IsLetter(previous) || unicode.IsDigit(previous) {
-		return false
+	if first, _ := utf8.DecodeRuneInString(sentence[start:end]); wordRune(first) {
+		if previous, _ := utf8.DecodeLastRuneInString(sentence[:start]); wordRune(previous) {
+			return false
+		}
 	}
-	if next, _ := utf8.DecodeRuneInString(sentence[end:]); unicode.IsLetter(next) || unicode.IsDigit(next) {
-		return false
+	if last, _ := utf8.DecodeLastRuneInString(sentence[start:end]); wordRune(last) {
+		if next, _ := utf8.DecodeRuneInString(sentence[end:]); wordRune(next) {
+			return false
+		}
 	}
 	return true
+}
+
+// wordRune reports whether r is part of a word: a letter or a digit.
+func wordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
 // studyForm reads the language of a Study action and answers the request when
