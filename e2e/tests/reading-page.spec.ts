@@ -40,7 +40,7 @@ test.describe('the Reading page', () => {
     await expectNoPageOverflow(page);
   });
 
-  test('shows no Recent lookups panel when the Current reading has no Lookups', async ({ page }) => {
+  test('shows no Recent lookups panel, which lives on Book detail', async ({ page }) => {
     await openGermanReading(page);
     await expect(page.locator('.current-hero')).toBeVisible();
     await expect(page.locator('#reading-recent-lookups')).toHaveCount(0);

@@ -1238,6 +1238,13 @@ day is a `<time>` plus text giving its Reading time, and today is named. The
 panel is not rendered with no Reading time in the window, no Current reading,
 or no language, and a failed read hides it while Reading keeps serving.
 
+### Recent lookups (Reading page, deliberately absent)
+
+Reading leaves out the redesign artboards' **Recent lookups** panel on purpose:
+the Current reading's Lookups live on Book detail's Lookups section, which is
+where the panel's **All lookups** link already led, so Reading does not repeat
+them.
+
 ### `StartedSummaryRow` (Reading page)
 
 **Answers:** What else am I reading beyond the hero and the three cards?

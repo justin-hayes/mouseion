@@ -237,9 +237,6 @@ type MyBooksBrowseState struct {
 	// AlsoReading are the Started Books featured beside the hero, most recently
 	// read first. It is set only on a full-page render.
 	AlsoReading []readingBookView
-	// RecentLookups are the Current reading's latest Lookups. It is set only
-	// on a full-page render.
-	RecentLookups bookLookupsView
 	// ShowLanguageLabels reports that the Started Books span two or more
 	// languages, so the rows name each Book's language (ADR 0155 §5).
 	ShowLanguageLabels bool
