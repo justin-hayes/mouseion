@@ -96,6 +96,10 @@ type studyPageView struct {
 	// learner already declined. It stays takeable, but Today offers no further
 	// decline.
 	OfferDeclined bool
+	// TodayDone is domain.TodayDone: the finish line is reached and no offered
+	// batch awaits an answer. The Study run reads it to decide whether a turn
+	// is over.
+	TodayDone bool
 	// Run is true when Today is a turn of a Study run (Start all, spec #2966):
 	// its forms keep the run, and the end of the turn is the handoff. RunNext
 	// is the language the run goes to next, nil when none is left.
@@ -510,6 +514,7 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 		}
 	}
 	view.OfferDeclined = view.Offer > 0 && offer.Ledger.Declined > 0
+	view.TodayDone = domain.TodayDone(today, offer.Ledger, view.Offer > 0)
 	return nil
 }
 

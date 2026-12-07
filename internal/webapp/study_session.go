@@ -153,7 +153,7 @@ func studyFocused(view studyPageView) bool {
 // whose turn is over by a declined batch shows its handoff instead.
 func studyOfferOnly(view studyPageView) bool {
 	return view.Available && view.Summary == nil && view.Reported == nil && view.Card == nil &&
-		view.Finished && view.Offer > 0 && (!view.Run.On || !view.OfferDeclined)
+		view.Finished && view.Offer > 0 && (!view.Run.On || !view.TodayDone)
 }
 
 // studySessionLabel is the label of the header's segmented progress: "Done"

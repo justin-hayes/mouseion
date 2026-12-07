@@ -382,6 +382,14 @@ func TestStudyOfferOnlyTakesTheFocusLayout(t *testing.T) {
 	declined.OfferDeclined = true
 	assert.True(t, studyOfferOnly(declined), "a declined batch stays offered in the focus layout")
 	assert.True(t, studyFocused(declined))
+	runOffer := offer
+	runOffer.Run = studyRun{On: true}
+	assert.True(t, studyOfferOnly(runOffer), "a run still shows an offer that awaits an answer")
+	runDeclined := declined
+	runDeclined.Run = studyRun{On: true}
+	runDeclined.TodayDone = true
+	assert.False(t, studyOfferOnly(runDeclined), "a run whose turn is over shows its handoff")
+	assert.False(t, studyFocused(runDeclined))
 	waiting := offer
 	waiting.Finished = false
 	assert.False(t, studyOfferOnly(waiting))

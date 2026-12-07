@@ -56,7 +56,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 					<h2 id="study-today-heading">Today</h2>
 					<p id="study-waiting">The next review comes back in a few minutes.</p>
 				</section>
-			} else if view.Run.On && (view.Offer == 0 || view.OfferDeclined) {
+			} else if view.Run.On && view.TodayDone {
 				@StudyRunHandoff(view)
 			} else {
 				@StudyStatusLine(view)

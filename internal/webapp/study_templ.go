@@ -271,7 +271,7 @@ func studyTodayPage(user domain.User, csrf string, view studyPageView) templ.Com
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-				} else if view.Run.On && (view.Offer == 0 || view.OfferDeclined) {
+				} else if view.Run.On && view.TodayDone {
 					templ_7745c5c3_Err = StudyRunHandoff(view).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err

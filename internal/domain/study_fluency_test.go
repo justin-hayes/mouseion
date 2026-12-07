@@ -174,3 +174,13 @@ func TestFluencyContextsNeededSkipsAWordWhoseScanStillExhaustsItsCorpus(t *testi
 	scans[0].LastLapseAt = at.Add(-time.Minute)
 	assert.Equal(t, []string{"c"}, ids(FluencyContextsNeeded(words, nil, scans, at.Add(-time.Hour))), "a lapse before the scan does not")
 }
+
+func TestFluencyContextsNeededLeavesAHeldWordOut(t *testing.T) {
+	held := matureWord("a", StudyStateReview, 30)
+	held.Held = true
+	words := []StudyProgress{held, matureWord("b", StudyStateReview, 30)}
+
+	needed := FluencyContextsNeeded(words, nil, nil, time.Time{})
+	require.Len(t, needed, 1)
+	assert.Equal(t, "b", needed[0].ID, "contexts are prepared for the word that is not held only")
+}

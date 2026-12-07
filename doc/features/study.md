@@ -243,10 +243,10 @@ finish line and are never part of it.
   serves the due reviews, then a line naming the status with a link to the
   overview to change it. Today finishes after its reviews. The finish line is
   unchanged. Taking a batch is refused with a message. A batch already taken
-  that day still introduces its
-  words; words carried over from earlier days wait at the front of the stream,
-  as under the brake; and switching back to Acquiring the same day leaves the
-  day's earlier batches counting against the cap.
+  that day still introduces its words; words carried over from earlier days
+  wait at the front of the stream, as under the brake; and switching back to
+  Acquiring the same day leaves the day's earlier batches counting against the
+  cap.
 - A new word's first appearance is graded: Got it makes it due on the next
   Study day, and Again repeats it the same day.
 - Words from a taken batch that are not yet introduced return to the front of
