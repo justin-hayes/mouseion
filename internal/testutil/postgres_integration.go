@@ -108,6 +108,12 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 				"-c", "pg_stat_statements.max=100000",
 				"-c", "compute_query_id=on",
 			),
+			// Parallel queries allocate dynamic shared memory in /dev/shm,
+			// which Docker caps at 64 MB by default; the parallel suite's many
+			// databases exhausted it ("could not resize shared memory
+			// segment", #3435). A 1 GB tmpfs replaces Docker's default mount.
+			// A reused container keeps the size it was created with.
+			testcontainers.WithTmpfs(map[string]string{"/dev/shm": "rw,nosuid,nodev,size=1g"}),
 			testcontainers.WithReuseByName("mouseion-test-postgres"),
 		)
 		if err != nil {

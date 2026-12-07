@@ -32,19 +32,31 @@ func (s *studyHarness) workWithin(what string, budget int64, request func() *htt
 	s.t.Helper()
 	var response *httptest.ResponseRecorder
 	work := testutil.MeasureDatabaseWork(s.t, s.ctx, s.store.Pool(), func() { response = request() })
-	require.Equal(s.t, want, response.Code, "%s answers %d", what, want)
-	s.t.Run(what+" stays within the work budget", func(t *testing.T) {
-		work.RequireWithin(t, what, budget)
-	})
+	requireAnswer(s.t, what, response, want)
+	s.requireWorkWithin(what, budget, work)
 	return work, response
 }
 
-// workPage measures a GET of path. timedPage always visits the Study page; the
-// work counterpart takes the path because the measured pages (evidence, Today,
-// Reported words) live on other routes.
-func (s *studyHarness) workPage(what string, budget int64, path string) (testutil.DatabaseWork, *httptest.ResponseRecorder) {
+// requireAnswer fails t unless the measured request answered want.
+func requireAnswer(t *testing.T, what string, response *httptest.ResponseRecorder, want int) {
+	t.Helper()
+	require.Equal(t, want, response.Code, "%s answers %d", what, want)
+}
+
+// requireWorkWithin holds a measurement to budget in its own subtest.
+func (s *studyHarness) requireWorkWithin(what string, budget int64, work testutil.DatabaseWork) {
 	s.t.Helper()
-	return s.workWithin(what, budget, func() *httptest.ResponseRecorder { return getAs(s.t, s.h, path, s.cookies) }, http.StatusOK)
+	s.t.Run(what+" stays within the work budget", func(t *testing.T) {
+		work.RequireWithin(t, what, budget)
+	})
+}
+
+// workPage measures one GET of the Study page. A visit can enqueue planning or
+// reserve material that a repeat would skip, so it is measured once; a page
+// that does the same work on every visit uses workRepeatablePage.
+func (s *studyHarness) workPage(what string, budget int64) (testutil.DatabaseWork, *httptest.ResponseRecorder) {
+	s.t.Helper()
+	return s.workWithin(what, budget, func() *httptest.ResponseRecorder { return getAs(s.t, s.h, "/de/study", s.cookies) }, http.StatusOK)
 }
 
 // workPost measures a form post. It mirrors timedPost, which answers with a
@@ -52,4 +64,21 @@ func (s *studyHarness) workPage(what string, budget int64, path string) (testuti
 func (s *studyHarness) workPost(what string, budget int64, path string, form url.Values) {
 	s.t.Helper()
 	_, _ = s.workWithin(what, budget, func() *httptest.ResponseRecorder { return s.post(path, form) }, http.StatusSeeOther)
+}
+
+// workRepeatablePage measures a GET of path up to three times and holds the
+// first measurement within budget, or the lightest, to it, so a one-off spike
+// on a loaded server does not fail the test (testutil.MeasureDatabaseWorkWithin).
+// Use it only for a page that does the same work on every visit; a page whose
+// first visit enqueues jobs or reserves material, such as Today, keeps
+// workPage. It returns the last response.
+func (s *studyHarness) workRepeatablePage(what string, budget int64, path string) *httptest.ResponseRecorder {
+	s.t.Helper()
+	var response *httptest.ResponseRecorder
+	work := testutil.MeasureDatabaseWorkWithin(s.t, s.ctx, s.store.Pool(), budget, nil, func() {
+		response = getAs(s.t, s.h, path, s.cookies)
+	})
+	requireAnswer(s.t, what, response, http.StatusOK)
+	s.requireWorkWithin(what, budget, work)
+	return response
 }

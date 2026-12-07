@@ -86,6 +86,13 @@ func (s *studyHarness) nextBatch(t *testing.T) []string {
 	return lemmas
 }
 
+// readingDrivenSettle bounds how long the reading-driven ordering tests wait
+// for Study material to settle. Since every material job reads the language's
+// Read text (#3349), these Library fixtures take 7-15s locally under the race
+// detector and passed 60s on loaded CI (#3435). Return it to 60s once #3441
+// makes material preparation cheaper.
+const readingDrivenSettle = 180 * time.Second
+
 // libraryLemmas are ten common German nouns above the Study frequency floor
 // (ADR 0160), all with the same library count, so their stream order is
 // alphabetical.
@@ -125,7 +132,7 @@ func TestTheCurrentReadingOrdersNewWordsAndExplainsTheIntroduction(t *testing.T)
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	require.NoError(t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+	testutil.Eventually(t, readingDrivenSettle, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
 	assert.Equal(t, append([]string{"anfang", "beginn"}, libraryLemmas[:8]...), s.nextBatch(t),
@@ -168,7 +175,7 @@ func TestTheCurrentReadingLeadsWithALookedUpUpcomingWordAndExplainsWhy(t *testin
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	require.NoError(t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+	testutil.Eventually(t, readingDrivenSettle, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
 	assert.Equal(t, append([]string{"affe", "anfang"}, libraryLemmas[:8]...), s.nextBatch(t),

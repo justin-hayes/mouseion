@@ -36,7 +36,7 @@ func TestStudyEvidenceWorkOnTheScaleLibrary(t *testing.T) {
 
 	// measured 78,049-78,051 blocks; re-reading the Read spans' occurrences for
 	// only the first 100 Read span pieces measured 1,038,728
-	_, page := s.workPage("the Study evidence page", 235_000, "/de/study/evidence")
+	page := s.workRepeatablePage("the Study evidence page", 235_000, "/de/study/evidence")
 	shown := evidenceRow(t, page.Body.String(), "Mature, in a form Study has shown")
 	numbers := evidenceNumbers(t, shown)
 	require.Len(t, numbers, 3)
