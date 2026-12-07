@@ -46,7 +46,7 @@ cards open in a focus layout: the main navigation gives way to a header with
 **End session** (back to the overview) and the batch's progress, so one card is
 on screen at a time. It is used online only, over the tailnet like the rest of Mouseion. It is one
 continuous stream of words from the learner's analysed library, on one card
-surface, in three phases each Study day:
+surface, in two phases each Study day:
 
 1. **Today's reviews**, graded.
 2. **New-word batches**, optional.
