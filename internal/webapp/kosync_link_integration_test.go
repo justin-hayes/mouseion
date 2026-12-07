@@ -66,7 +66,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 
 	before := getAs(t, h, bookDetailURL(book.ID), aliceCookies).Body.String()
 	require.Contains(t, before, "No position yet")
-	assert.NotContains(t, before, "Linked documents")
+	assert.NotContains(t, before, `id="book-detail-documents"`)
 
 	push("/body/DocFragment[3]/body/p.0", "0.4")
 
@@ -75,7 +75,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		assert.Contains(t, page, `data-reading-position="40">40%<`)
 		assert.Regexp(t, `from Palma, <time datetime="[^"]+" title="[^"]+">just now</time>`, page)
 		assert.NotContains(t, page, "Undo last entry", "Undo is gone for every source")
-		assert.Contains(t, page, "Linked documents")
+		assert.Contains(t, page, `id="book-detail-documents"`)
 		assert.Contains(t, page, `data-document-link="`+kosyncDocument+`"`)
 		assert.Contains(t, page, "linked automatically")
 		assert.NotContains(t, page, "linked by you")
