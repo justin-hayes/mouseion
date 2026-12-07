@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
 	"time"
@@ -456,10 +457,15 @@ func TestAClassicalHighlightResolvesInsideItsSpineFileWhereTheWholeWorkIsAmbiguo
 	})
 	require.NoError(t, f.store.ResolveBookHighlights(f.ctx, f.seed.ownerID, f.seed.bookID))
 
-	f.assertResolvedInsideSpine(t, "first-file", f.ranges[0].SpineIndex, firstOrdinal)
-	f.assertResolvedInsideSpine(t, "second-file", f.ranges[1].SpineIndex, secondOrdinal)
-	assert.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightAmbiguous}, f.resolution(t, "superseded"),
-		"a superseded file keeps the whole-unit match")
+	t.Run("the first file's selection resolves inside its slice", func(t *testing.T) {
+		f.assertResolvedInsideSpine(t, "first-file", f.ranges[0].SpineIndex, firstOrdinal)
+	})
+	t.Run("the second file's selection resolves inside its slice", func(t *testing.T) {
+		f.assertResolvedInsideSpine(t, "second-file", f.ranges[1].SpineIndex, secondOrdinal)
+	})
+	t.Run("a superseded file keeps the whole-unit match", func(t *testing.T) {
+		require.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightAmbiguous}, f.resolution(t, "superseded"))
+	})
 }
 
 func TestAClassicalHighlightInASentenceSplitAtTheBookBreakResolvesToThatSentence(t *testing.T) {
@@ -478,8 +484,12 @@ func TestAClassicalHighlightInASentenceSplitAtTheBookBreakResolvesToThatSentence
 	})
 	require.NoError(t, f.store.ResolveBookHighlights(f.ctx, f.seed.ownerID, f.seed.bookID))
 
-	f.assertResolvedInsideSpine(t, "first-half", f.ranges[0].SpineIndex, ordinal)
-	f.assertResolvedInsideSpine(t, "second-half", f.ranges[1].SpineIndex, ordinal)
+	t.Run("the first half resolves to the split sentence", func(t *testing.T) {
+		f.assertResolvedInsideSpine(t, "first-half", f.ranges[0].SpineIndex, ordinal)
+	})
+	t.Run("the second half resolves to the split sentence", func(t *testing.T) {
+		f.assertResolvedInsideSpine(t, "second-half", f.ranges[1].SpineIndex, ordinal)
+	})
 }
 
 func TestClassicalHighlightsOutsideTheTextSpineFilesStayUnresolved(t *testing.T) {
@@ -500,9 +510,18 @@ func TestClassicalHighlightsOutsideTheTextSpineFilesStayUnresolved(t *testing.T)
 	})
 	require.NoError(t, f.store.ResolveBookHighlights(f.ctx, f.seed.ownerID, f.seed.bookID))
 
-	for _, key := range []string{"title-page", "imprint", "colophon"} {
-		assert.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightNotFound}, f.resolution(t, key),
-			"%s holds no unit text", key)
+	cases := []struct {
+		name string
+		key  string
+	}{
+		{"the title page", "title-page"},
+		{"the imprint", "imprint"},
+		{"the colophon", "colophon"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name+" holds no unit text", func(t *testing.T) {
+			require.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightNotFound}, f.resolution(t, tc.key))
+		})
 	}
 }
 
@@ -522,14 +541,21 @@ func TestASupersededClassicalFileResolvesHighlightAcrossTheWholeUnit(t *testing.
 	})
 	require.NoError(t, f.store.ResolveBookHighlights(f.ctx, f.seed.ownerID, f.seed.bookID))
 
-	resolution := f.resolution(t, "superseded")
-	assert.True(t, resolution.Resolved, "a superseded file resolves across the whole unit")
-	assert.Equal(t, f.seed.unit.UnitID, resolution.Unit)
-	assert.Equal(t, []int64{ordinal}, resolution.Sentences)
-	f.assertResolvedInsideSpine(t, "current", spine, ordinal)
-	assert.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightAmbiguous}, f.resolution(t, "superseded-repeat"))
-	assert.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightAmbiguous}, f.resolution(t, "repeat-in-slice"),
-		"text repeated inside one slice is still ambiguous")
+	t.Run("a superseded file resolves across the whole unit", func(t *testing.T) {
+		resolution := f.resolution(t, "superseded")
+		require.True(t, resolution.Resolved)
+		require.Equal(t, f.seed.unit.UnitID, resolution.Unit)
+		require.Equal(t, []int64{ordinal}, resolution.Sentences)
+	})
+	t.Run("the current file resolves inside its slice", func(t *testing.T) {
+		f.assertResolvedInsideSpine(t, "current", spine, ordinal)
+	})
+	t.Run("text repeated across the whole unit is ambiguous", func(t *testing.T) {
+		require.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightAmbiguous}, f.resolution(t, "superseded-repeat"))
+	})
+	t.Run("text repeated inside one slice is still ambiguous", func(t *testing.T) {
+		require.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightAmbiguous}, f.resolution(t, "repeat-in-slice"))
+	})
 }
 
 func TestAClassicalHighlightFromAnOlderRevisionResolvesAcrossTheWholeUnit(t *testing.T) {
@@ -598,9 +624,12 @@ func TestTheStartupCatchUpReResolvesAWholeUnitClassicalHighlight(t *testing.T) {
 		Args: HighlightResolutionArgs{OwnerID: f.seed.ownerID, BookID: f.seed.bookID},
 	}))
 
-	f.assertResolvedInsideSpine(t, "whole-unit", f.ranges[0].SpineIndex, ordinal)
-	assert.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightNotFound}, f.resolution(t, "guessed"),
-		"the imprint's text is no longer guessed from the Work")
+	t.Run("the whole-unit result is re-resolved inside its slice", func(t *testing.T) {
+		f.assertResolvedInsideSpine(t, "whole-unit", f.ranges[0].SpineIndex, ordinal)
+	})
+	t.Run("the imprint's text is no longer guessed from the Work", func(t *testing.T) {
+		require.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightNotFound}, f.resolution(t, "guessed"))
+	})
 }
 
 func TestAClassicalLookupResolvesToItsOccurrence(t *testing.T) {
@@ -655,13 +684,21 @@ type classicalPositionAnchor struct {
 	ordinal   int64
 }
 
+// secondParagraphProgress is the xpointer into the fixture's second text spine
+// paragraph that its Position reports name, and classicalReportFraction the
+// fraction they carry.
+const (
+	secondParagraphProgress = "/body/DocFragment[3]/body/section[1]/p[2]/text().0"
+	classicalReportFraction = 0.42
+)
+
 // positionReport records a progress_sync Position report and returns its ID.
-func (f *classicalDeviceFixture) positionReport(t *testing.T, digest, progress string, fraction float64) int64 {
+func (f *classicalDeviceFixture) positionReport(t *testing.T, digest string) int64 {
 	t.Helper()
 	var id int64
 	require.NoError(t, f.pool.QueryRow(f.ctx, `INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, progress)
 		VALUES($1, $2, 'progress_sync', $3, now(), $4, $5, $6) RETURNING id`,
-		f.seed.ownerID, f.seed.bookID, fraction, f.device, digest, progress).Scan(&id))
+		f.seed.ownerID, f.seed.bookID, classicalReportFraction, f.device, digest, secondParagraphProgress).Scan(&id))
 	return id
 }
 
@@ -673,7 +710,7 @@ func (f *classicalDeviceFixture) anchorPositions(t *testing.T) {
 		Place: epub.PlacePosition, PlaceClassical: epub.PlaceClassicalPosition, ReadLibraryFile: f.files.Read,
 	}
 	require.NoError(t, persistence.ResolveBookPositionAnchorsWithPlanning(
-		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, time.Now(), locators, nil))
+		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, false, time.Now(), locators, nil))
 }
 
 // anchor is the stored anchor of a report, and whether it has one.
@@ -730,7 +767,7 @@ func TestAClassicalPositionReportAnchorsToTheSentenceItsXPointerNames(t *testing
 	f := newClassicalDeviceFixture(t)
 	// Book 1's second text spine paragraph holds the unit's second sentence.
 	secondSentence := f.seed.unit.Result.Sentences[1].Text
-	report := f.positionReport(t, f.currentDigest, "/body/DocFragment[3]/body/section[1]/p[2]/text().0", 0.42)
+	report := f.positionReport(t, f.currentDigest)
 
 	f.anchorPositions(t)
 
@@ -752,24 +789,27 @@ func TestASupersededClassicalFileKeepsItsPositionReportUnanchored(t *testing.T) 
 	f := newClassicalDeviceFixture(t)
 	require.True(t, f.revisionAccepts(t, f.supersededDigest),
 		"the superseded digest stays in the current revision's set")
-	report := f.positionReport(t, f.supersededDigest, "/body/DocFragment[3]/body/section[1]/p[2]/text().0", 0.42)
+	report := f.positionReport(t, f.supersededDigest)
 
 	f.anchorPositions(t)
 
-	_, ok := f.anchor(t, report)
-	assert.False(t, ok, "a superseded generated file is never re-anchored")
-	assert.Nil(t, f.readingSentence(t))
-
-	var fraction float64
-	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT fraction::float8 FROM reading_position_reports WHERE id = $1`, report).Scan(&fraction))
-	assert.InDelta(t, 0.42, fraction, 1e-9, "the report keeps its stored fraction")
+	t.Run("a superseded generated file is never re-anchored", func(t *testing.T) {
+		_, ok := f.anchor(t, report)
+		require.False(t, ok)
+		require.Nil(t, f.readingSentence(t))
+	})
+	t.Run("the report keeps its stored fraction", func(t *testing.T) {
+		var fraction float64
+		require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT fraction::float8 FROM reading_position_reports WHERE id = $1`, report).Scan(&fraction))
+		require.InDelta(t, classicalReportFraction, fraction, 1e-9)
+	})
 }
 
 func TestTheStartupCatchUpAnchorsAClassicalPositionReport(t *testing.T) {
 	t.Parallel()
 	f := newClassicalDeviceFixture(t)
 	secondSentence := f.seed.unit.Result.Sentences[1].Text
-	report := f.positionReport(t, f.currentDigest, "/body/DocFragment[3]/body/section[1]/p[2]/text().0", 0.42)
+	report := f.positionReport(t, f.currentDigest)
 	require.Zero(t, f.positionAnchorJobs(t))
 
 	client, err := river.NewClient(riverpgxv5.New(f.pool), &river.Config{})
@@ -787,6 +827,41 @@ func TestTheStartupCatchUpAnchorsAClassicalPositionReport(t *testing.T) {
 	anchor, ok := f.anchor(t, report)
 	require.True(t, ok, "the catch-up's job anchors the report recorded before it")
 	assert.Equal(t, f.sentenceOrdinal(t, secondSentence), anchor.ordinal)
+}
+
+func TestTheStartupCatchUpReanchorsAClassicalReportWhoseFileWasMissing(t *testing.T) {
+	t.Parallel()
+	f := newClassicalDeviceFixture(t)
+	secondSentence := f.seed.unit.Result.Sentences[1].Text
+	report := f.positionReport(t, f.currentDigest)
+
+	// The bytes were missing when the report was first anchored, so it kept its
+	// unit alone.
+	missing := persistence.PositionAnchoringLocators{
+		Place: epub.PlacePosition, PlaceClassical: epub.PlaceClassicalPosition,
+		ReadLibraryFile: func(string) ([]byte, error) { return nil, fs.ErrNotExist },
+	}
+	require.NoError(t, persistence.ResolveBookPositionAnchorsWithPlanning(
+		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, false, time.Now(), missing, nil))
+	anchor, ok := f.anchor(t, report)
+	require.True(t, ok)
+	require.Equal(t, string(domain.PositionPrecisionUnit), anchor.precision, "a missing file anchors the unit alone")
+
+	client, err := river.NewClient(riverpgxv5.New(f.pool), &river.Config{})
+	require.NoError(t, err)
+	service := NewService(f.pool, client)
+	require.NoError(t, service.EnqueueMissingPositionAnchors(f.ctx))
+	require.Equal(t, 1, f.positionAnchorJobs(t), "the catch-up queues the Book whose file was missing")
+
+	worker := &PositionAnchorWorker{Pool: f.pool, Files: f.files}
+	require.NoError(t, worker.Work(f.ctx, &river.Job[PositionAnchorArgs]{
+		Args: PositionAnchorArgs{OwnerID: f.seed.ownerID, BookID: f.seed.bookID, CatchUp: true},
+	}))
+
+	anchor, ok = f.anchor(t, report)
+	require.True(t, ok)
+	require.Equal(t, string(domain.PositionPrecisionExact), anchor.precision, "the restored file anchors the sentence")
+	require.Equal(t, f.sentenceOrdinal(t, secondSentence), anchor.ordinal)
 }
 
 // classicalReadSpanPlacement is one stored placement row of a Read span, with
@@ -816,7 +891,7 @@ func (f *classicalDeviceFixture) placeReadSpans(t *testing.T) {
 		Place: locateReadSpanEnd, PlaceClassical: locateClassicalReadSpanEnd, ReadLibraryFile: f.files.Read,
 	}
 	require.NoError(t, persistence.ResolveBookReadSpansWithPlanning(
-		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, locators, nil))
+		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, false, locators, nil))
 }
 
 // readSpanPlacements reads the stored placements of a Read span.
@@ -966,7 +1041,7 @@ func TestTheStartupCatchUpPlacesAClassicalReadSpanRecordedBeforeSlicing(t *testi
 
 	worker := &ReadSpanPlacementWorker{Pool: f.pool, Files: f.files}
 	require.NoError(t, worker.Work(f.ctx, &river.Job[ReadSpanPlacementArgs]{
-		Args: ReadSpanPlacementArgs{OwnerID: f.seed.ownerID, BookID: f.seed.bookID},
+		Args: ReadSpanPlacementArgs{OwnerID: f.seed.ownerID, BookID: f.seed.bookID, CatchUp: true},
 	}))
 
 	placements := f.readSpanPlacements(t, span)
@@ -974,6 +1049,25 @@ func TestTheStartupCatchUpPlacesAClassicalReadSpanRecordedBeforeSlicing(t *testi
 	assert.Empty(t, placements[0].reason, "the catch-up's job places the span recorded before it")
 	assert.Equal(t, start, placements[0].start)
 	assert.Equal(t, start+5, placements[0].end)
+}
+
+func TestAnOrdinaryPlacementJobLeavesAnAlreadyPlacedClassicalSpanAlone(t *testing.T) {
+	t.Parallel()
+	f := newClassicalDeviceFixture(t)
+	span := f.readSpan(t, f.currentDigest,
+		"/body/DocFragment[3]/body/section[1]/p[2]/text().0",
+		"/body/DocFragment[3]/body/section[1]/p[2]/text().5")
+	// The whole-unit rule stored a classical_file reason for the current run.
+	_, err := f.pool.Exec(f.ctx, `INSERT INTO read_span_placements(read_span_id, analysis_run_id, reason)
+		VALUES($1, $2, $3)`, span, f.runID(t), string(domain.ReadSpanClassicalFile))
+	require.NoError(t, err)
+
+	f.placeReadSpans(t) // an ordinary job, not the catch-up
+
+	placements := f.readSpanPlacements(t, span)
+	require.Len(t, placements, 1)
+	require.Equal(t, string(domain.ReadSpanClassicalFile), placements[0].reason,
+		"an ordinary job does not re-place a Book's whole history")
 }
 
 func TestAPlacedClassicalReadSpanMakesItsSentenceReadText(t *testing.T) {

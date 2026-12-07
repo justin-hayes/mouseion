@@ -192,13 +192,21 @@ SELECT r.id, r.document_digest::text AS document_digest, r.progress::text AS pro
                                  AND EXISTS (SELECT 1 FROM source_content_revision_document_digests d
                                               WHERE d.owner_id = rev.owner_id AND d.revision_id = rev.revision_id AND d.document_digest = r.document_digest)
   LEFT JOIN reading_position_anchors a ON a.report_id = r.id
- WHERE ca.owner_id = $1::uuid AND ca.book_id = $2::uuid AND (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id)
+  LEFT JOIN library_files lf
+    ON lf.owner_id = ca.owner_id AND lf.book_id = ca.book_id
+   AND lf.state = 'current' AND lf.provenance = 'generated'
+   AND lf.content_revision_id = ca.content_revision_id
+   AND lf.document_digest = r.document_digest
+ WHERE ca.owner_id = $1::uuid AND ca.book_id = $2::uuid
+   AND (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id
+        OR ($3::boolean AND a.precision = 'unit' AND lf.id IS NOT NULL))
  ORDER BY r.id
 `
 
 type ListBookReportsToAnchorParams struct {
-	Owner string
-	Book  string
+	Owner   string
+	Book    string
+	CatchUp bool
 }
 
 type ListBookReportsToAnchorRow struct {
@@ -208,9 +216,12 @@ type ListBookReportsToAnchorRow struct {
 }
 
 // The Book's progress_sync reports for the current content revision that have
-// no anchor or an anchor from an earlier analysis, oldest first.
+// no anchor or an anchor from an earlier analysis, oldest first. On the
+// ship-time catch-up (catch_up), a report from the current generated classical
+// Library file whose anchor is only its unit is tried again: the file's bytes
+// may have been missing when it was anchored (#3416).
 func (q *Queries) ListBookReportsToAnchor(ctx context.Context, arg ListBookReportsToAnchorParams) ([]ListBookReportsToAnchorRow, error) {
-	rows, err := q.db.Query(ctx, listBookReportsToAnchor, arg.Owner, arg.Book)
+	rows, err := q.db.Query(ctx, listBookReportsToAnchor, arg.Owner, arg.Book, arg.CatchUp)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +285,13 @@ SELECT ca.owner_id::text AS owner_id, ca.book_id::text AS book_id, count(r.id)::
                                  AND EXISTS (SELECT 1 FROM source_content_revision_document_digests d
                                               WHERE d.owner_id = rev.owner_id AND d.revision_id = rev.revision_id AND d.document_digest = r.document_digest)
   LEFT JOIN reading_position_anchors a ON a.report_id = r.id
- WHERE (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id)
+  LEFT JOIN library_files lf
+    ON lf.owner_id = ca.owner_id AND lf.book_id = ca.book_id
+   AND lf.state = 'current' AND lf.provenance = 'generated'
+   AND lf.content_revision_id = ca.content_revision_id
+   AND lf.document_digest = r.document_digest
+ WHERE (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id
+        OR (a.precision = 'unit' AND lf.id IS NOT NULL))
  GROUP BY ca.owner_id, ca.book_id, ca.analysis_run_id
  ORDER BY ca.owner_id, ca.book_id
 `
@@ -287,7 +304,10 @@ type ListBooksWithReportsToAnchorRow struct {
 	AnalysisRun string
 }
 
-// Every Book with reports awaiting an anchor, for the catch-up at startup.
+// Every Book with reports awaiting an anchor, for the catch-up at startup. It
+// also names a Book with a report from its current generated classical Library
+// file anchored only to its unit, so the catch-up retries a file whose bytes
+// were missing (#3416).
 func (q *Queries) ListBooksWithReportsToAnchor(ctx context.Context) ([]ListBooksWithReportsToAnchorRow, error) {
 	rows, err := q.db.Query(ctx, listBooksWithReportsToAnchor)
 	if err != nil {
@@ -380,6 +400,7 @@ ON CONFLICT (report_id) DO UPDATE
        unit_offset = excluded.unit_offset, sentence_ordinal = excluded.sentence_ordinal,
        precision = excluded.precision, resolved_at = excluded.resolved_at
  WHERE reading_position_anchors.analysis_run_id <> excluded.analysis_run_id
+    OR (reading_position_anchors.precision = 'unit' AND excluded.precision <> 'unit')
 `
 
 type PutPositionAnchorParams struct {
@@ -397,9 +418,11 @@ type PutPositionAnchorParams struct {
 
 // Anchors a report of the owner's Book. A report that no longer exists, as a
 // thinned one does not, stores nothing; one already anchored keeps its anchor
-// unless that is from another analysis run, which the new one replaces. An anchor
-// for a run that is no longer the Book's current one is not stored, so a slow job
-// never overwrites a newer anchor.
+// unless that is from another analysis run, which the new one replaces, or is
+// only its unit while the new anchor names a character, which the ship-time
+// catch-up improves when the file it could not read is back. An anchor for a run
+// that is no longer the Book's current one is not stored, so a slow job never
+// overwrites a newer anchor.
 func (q *Queries) PutPositionAnchor(ctx context.Context, arg PutPositionAnchorParams) (int64, error) {
 	result, err := q.db.Exec(ctx, putPositionAnchor,
 		arg.AnalysisRun,

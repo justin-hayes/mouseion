@@ -15,7 +15,10 @@ SELECT rev.content, snap.schema_version
 
 -- name: ListBookReportsToAnchor :many
 -- The Book's progress_sync reports for the current content revision that have
--- no anchor or an anchor from an earlier analysis, oldest first.
+-- no anchor or an anchor from an earlier analysis, oldest first. On the
+-- ship-time catch-up (catch_up), a report from the current generated classical
+-- Library file whose anchor is only its unit is tried again: the file's bytes
+-- may have been missing when it was anchored (#3416).
 SELECT r.id, r.document_digest::text AS document_digest, r.progress::text AS progress
   FROM current_analysis_identity ca
   JOIN source_content_revisions rev ON rev.owner_id = ca.owner_id AND rev.revision_id = ca.content_revision_id
@@ -24,7 +27,14 @@ SELECT r.id, r.document_digest::text AS document_digest, r.progress::text AS pro
                                  AND EXISTS (SELECT 1 FROM source_content_revision_document_digests d
                                               WHERE d.owner_id = rev.owner_id AND d.revision_id = rev.revision_id AND d.document_digest = r.document_digest)
   LEFT JOIN reading_position_anchors a ON a.report_id = r.id
- WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid AND (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id)
+  LEFT JOIN library_files lf
+    ON lf.owner_id = ca.owner_id AND lf.book_id = ca.book_id
+   AND lf.state = 'current' AND lf.provenance = 'generated'
+   AND lf.content_revision_id = ca.content_revision_id
+   AND lf.document_digest = r.document_digest
+ WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid
+   AND (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id
+        OR (sqlc.arg('catch_up')::boolean AND a.precision = 'unit' AND lf.id IS NOT NULL))
  ORDER BY r.id;
 
 -- name: CountBookReportsToAnchor :one
@@ -41,7 +51,10 @@ SELECT count(r.id)::bigint AS pending, COALESCE(max(r.id), 0)::bigint AS latest,
  WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid AND (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id);
 
 -- name: ListBooksWithReportsToAnchor :many
--- Every Book with reports awaiting an anchor, for the catch-up at startup.
+-- Every Book with reports awaiting an anchor, for the catch-up at startup. It
+-- also names a Book with a report from its current generated classical Library
+-- file anchored only to its unit, so the catch-up retries a file whose bytes
+-- were missing (#3416).
 SELECT ca.owner_id::text AS owner_id, ca.book_id::text AS book_id, count(r.id)::bigint AS pending,
        max(r.id)::bigint AS latest, ca.analysis_run_id::text AS analysis_run
   FROM current_analysis_identity ca
@@ -51,7 +64,13 @@ SELECT ca.owner_id::text AS owner_id, ca.book_id::text AS book_id, count(r.id)::
                                  AND EXISTS (SELECT 1 FROM source_content_revision_document_digests d
                                               WHERE d.owner_id = rev.owner_id AND d.revision_id = rev.revision_id AND d.document_digest = r.document_digest)
   LEFT JOIN reading_position_anchors a ON a.report_id = r.id
- WHERE (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id)
+  LEFT JOIN library_files lf
+    ON lf.owner_id = ca.owner_id AND lf.book_id = ca.book_id
+   AND lf.state = 'current' AND lf.provenance = 'generated'
+   AND lf.content_revision_id = ca.content_revision_id
+   AND lf.document_digest = r.document_digest
+ WHERE (a.report_id IS NULL OR a.analysis_run_id <> ca.analysis_run_id
+        OR (a.precision = 'unit' AND lf.id IS NOT NULL))
  GROUP BY ca.owner_id, ca.book_id, ca.analysis_run_id
  ORDER BY ca.owner_id, ca.book_id;
 
@@ -83,9 +102,11 @@ SELECT sentence_ordinal, sentence_text, start_offset, end_offset
 -- name: PutPositionAnchor :execrows
 -- Anchors a report of the owner's Book. A report that no longer exists, as a
 -- thinned one does not, stores nothing; one already anchored keeps its anchor
--- unless that is from another analysis run, which the new one replaces. An anchor
--- for a run that is no longer the Book's current one is not stored, so a slow job
--- never overwrites a newer anchor.
+-- unless that is from another analysis run, which the new one replaces, or is
+-- only its unit while the new anchor names a character, which the ship-time
+-- catch-up improves when the file it could not read is back. An anchor for a run
+-- that is no longer the Book's current one is not stored, so a slow job never
+-- overwrites a newer anchor.
 INSERT INTO reading_position_anchors (report_id, owner_id, analysis_run_id, corpus_id, unit_id, unit_offset, sentence_ordinal, precision, resolved_at)
 SELECT r.id, r.owner_id, sqlc.arg('analysis_run')::uuid, sqlc.arg('corpus')::uuid, sqlc.arg('unit'),
        sqlc.narg('unit_offset')::bigint, sqlc.narg('sentence_ordinal')::bigint, sqlc.arg('precision')::text, sqlc.arg('resolved_at')::timestamptz
@@ -96,7 +117,8 @@ ON CONFLICT (report_id) DO UPDATE
    SET analysis_run_id = excluded.analysis_run_id, corpus_id = excluded.corpus_id, unit_id = excluded.unit_id,
        unit_offset = excluded.unit_offset, sentence_ordinal = excluded.sentence_ordinal,
        precision = excluded.precision, resolved_at = excluded.resolved_at
- WHERE reading_position_anchors.analysis_run_id <> excluded.analysis_run_id;
+ WHERE reading_position_anchors.analysis_run_id <> excluded.analysis_run_id
+    OR (reading_position_anchors.precision = 'unit' AND excluded.precision <> 'unit');
 
 -- name: GetReportSentence :one
 -- The sentence one Position report of the Book is anchored to, when its anchor
