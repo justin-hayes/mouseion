@@ -21,6 +21,12 @@ import (
 // concordance before it decides the word waits for reading. The learner has
 // read a long Book, so the word's Encounter history is a real read.
 //
+// It seeds its own library rather than the evidence-scale fixture. That
+// fixture's Books are each one 100,000-sentence unit, and on it a single
+// whole-lookup Encounter read (ListReadSpanEncounterOccurrences) measured about
+// 650 million blocks, so it would measure that query's plan, not this job's
+// number of reads.
+//
 // Unlike the other scale-work budgets, this one is not three times the
 // measured value: reading the whole-lookup Encounter history once per
 // concordance page only doubled the work here, so the budget sits between the

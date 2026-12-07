@@ -47,12 +47,20 @@ func (s *PostgresStore) IdentityEncounters(ctx context.Context, owner string, id
 // pages of the lookup reads the history once (#3441). It never changes Study.
 func (s *PostgresStore) LemmaEncounters(ctx context.Context, owner, language, term, upos string) (map[domain.LookupIdentity]domain.EncounterStats, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	lemma, _, err := concordanceTerms(language, term)
+	lemma, err := LemmaLookupKey(language, term)
 	if err != nil {
 		return nil, err
 	}
 	stats, _, _, _, err := lemmaEncounterStats(ctx, s.pool, owner, language, lemma, upos)
 	return stats, err
+}
+
+// LemmaLookupKey is the lemma a lemma lookup of term matches: the language's
+// canonical form of it, as the Concordance and LemmaEncounters key it. A word
+// stored before its spelling's canonical form changed has a different key.
+func LemmaLookupKey(language, term string) (string, error) {
+	lemma, _, err := concordanceTerms(canonicalization.NormalizeLanguage(language), term)
+	return lemma, err
 }
 
 // IdentityEncounterForms is what the learner's reading gave each of the

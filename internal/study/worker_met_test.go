@@ -60,6 +60,21 @@ func TestMetSentencePastTheEarlyStopIsChosen(t *testing.T) {
 	assert.Equal(t, 2, store.pagesRead, "the search reads past its usual early stop")
 }
 
+// IdentityEncounters serves the metExtra keys as each asked-for word's own
+// Encounters.
+func (s *fakeStore) IdentityEncounters(_ context.Context, _ string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error) {
+	s.identityEncounterReads++
+	stats := make(map[domain.LookupIdentity]domain.EncounterStats, len(identities))
+	for _, identity := range identities {
+		last := map[domain.EncounterOccurrenceKey]time.Time{}
+		for _, key := range s.metExtra {
+			last[key] = time.Date(2026, 11, 25, 3, 0, 0, 0, time.UTC)
+		}
+		stats[identity] = domain.EncounterStats{OccurrenceLast: last}
+	}
+	return stats, nil
+}
+
 // fakeEncounterIdentity and fakeEncounterKey are where the fake keeps an
 // occurrence's Encounters, as the store keys them.
 func fakeEncounterIdentity(language string, occurrence domain.ConcordanceResultOccurrence) domain.LookupIdentity {
@@ -92,9 +107,34 @@ func TestASearchReadsTheEncountersOnceAcrossPages(t *testing.T) {
 	t.Run("the Encounters are read once, not once per page", func(t *testing.T) {
 		require.Equal(t, 3, store.pagesRead)
 		require.Equal(t, 1, store.lemmaEncounterReads)
+		require.Zero(t, store.identityEncounterReads, "an ordinary word needs no read of its own")
 	})
 	t.Run("every page is marked from the Encounters read once", func(t *testing.T) {
 		require.Equal(t, 3, store.pagesWithEncounters)
+	})
+}
+
+// A word stored under a spelling its lemma lookup canonicalizes differently
+// keeps its own Encounters under that spelling, so the met scan reads them for
+// it: an unmatched met key still makes the search read every page (#3441).
+func TestALegacySpellingReadsItsOwnEncounters(t *testing.T) {
+	store := &fakeStore{
+		occurrences: []domain.ConcordanceResultOccurrence{
+			occurrence(readingBook, goodText, 1),
+			occurrence(otherBook, goodText, 2),
+		},
+		metExtra: []domain.EncounterOccurrenceKey{{BookID: "gone", UnitID: "unit", Start: 1, End: 2}},
+	}
+	worker := newWorker(store, &fakeEnricher{meaning: resolved()})
+	store.material.CanonicalLemma = "eßzimmer" // the German lookup key is "esszimmer"
+	require.NoError(t, work(worker))
+
+	t.Run("the word's own Encounters are read once", func(t *testing.T) {
+		require.Equal(t, 1, store.identityEncounterReads)
+		require.Equal(t, 1, store.lemmaEncounterReads)
+	})
+	t.Run("the search reads on for the met key it never sees", func(t *testing.T) {
+		require.Equal(t, 2, store.pagesRead)
 	})
 }
 

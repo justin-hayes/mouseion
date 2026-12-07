@@ -64,6 +64,11 @@ type MaterialStore interface { //nolint:interfacebloat // one seam over the read
 	// learner has met (#3270). The search reads it once and hands it to every
 	// concordance page it reads (#3441).
 	LemmaEncounters(ctx context.Context, owner, language, term, upos string) (map[domain.LookupIdentity]domain.EncounterStats, error)
+	// IdentityEncounters reads what the learner's reading gave one word. The
+	// met scan reads it only for a word stored under a spelling the lemma
+	// lookup canonicalizes differently, whose own Encounters the lookup's
+	// reading does not hold.
+	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
 	idiomSentenceStore
 }
 
@@ -499,7 +504,9 @@ type metScan struct {
 }
 
 // readMetScan reads the Encounters of the word's lemma lookup and the met
-// occurrences of the word among them.
+// occurrences of the word among them. A word stored under a spelling the
+// lookup canonicalizes differently (a legacy item) keys its own Encounters
+// under that spelling, so they are read for it as before (#3441).
 func readMetScan(ctx context.Context, store MaterialStore, owner string, identity domain.StudyItem) (metScan, error) {
 	encounters, err := store.LemmaEncounters(ctx, owner, identity.Language, identity.CanonicalLemma, identity.UPOS)
 	if err != nil {
@@ -508,7 +515,18 @@ func readMetScan(ctx context.Context, store MaterialStore, owner string, identit
 	if encounters == nil {
 		encounters = map[domain.LookupIdentity]domain.EncounterStats{}
 	}
-	last := encounters[encounterIdentityOf(identity)].OccurrenceLast
+	lookup := encounterIdentityOf(identity)
+	own := encounters
+	key, err := persistence.LemmaLookupKey(identity.Language, identity.CanonicalLemma)
+	if err != nil {
+		return metScan{}, err
+	}
+	if key != identity.CanonicalLemma {
+		if own, err = store.IdentityEncounters(ctx, owner, []domain.LookupIdentity{lookup}); err != nil {
+			return metScan{}, err
+		}
+	}
+	last := own[lookup].OccurrenceLast
 	keys := make(map[domain.EncounterOccurrenceKey]struct{}, len(last))
 	for key := range last {
 		keys[key] = struct{}{}
