@@ -511,48 +511,49 @@ def italian_plain_spelling(form: str) -> str:
     return " ".join(words)
 
 
+def italian_tagged_forms(forms: object) -> list[tuple[str, set[str]]]:
+    """The entry's usable forms in plain spelling, each with its lowercased tags."""
+    tagged = []
+    for form in forms if isinstance(forms, list) else []:
+        if not isinstance(form, dict) or not isinstance(form.get("form"), str):
+            continue
+        text = italian_plain_spelling(form["form"].strip())
+        if text and text != "-":
+            tagged.append((text, {tag.casefold() for tag in values(form.get("tags"))}))
+    return tagged
+
+
+def italian_slot_form(tagged: list[tuple[str, set[str]]], required: frozenset[str]) -> str:
+    """The first non-variant form carrying every required tag, or ""."""
+    for text, tags in tagged:
+        if required <= tags and not tags & (ITALIAN_OTHER_FORM_TAGS | ITALIAN_VARIANT_TAGS):
+            return text
+    return ""
+
+
+def italian_auxiliaries(tagged: list[tuple[str, set[str]]]) -> str:
+    """Every auxiliary not tagged "also" (anywhere), uncommon or archaic, joined by "/"."""
+    auxiliaries = [(text, tags) for text, tags in tagged if "auxiliary" in tags]
+    excluded = {text for text, tags in auxiliaries if "also" in tags}
+    found: list[str] = []
+    for text, tags in auxiliaries:
+        if text not in excluded and text not in found and not tags & {"uncommon", "archaic"}:
+            found.append(text)
+    return "/".join(found)
+
+
 def italian_principal_parts(forms: object) -> str:
     """First-person present, past historic, past participle, then the auxiliary.
 
     All three verb forms are required; the auxiliary is optional. Only the
     entry's tagged forms are read, so nothing is invented.
     """
-    candidates = []
-    for form in forms if isinstance(forms, list) else []:
-        if not isinstance(form, dict) or not isinstance(form.get("form"), str):
-            continue
-        text = italian_plain_spelling(form["form"].strip())
-        if text and text != "-":
-            candidates.append((text, {tag.casefold() for tag in values(form.get("tags"))}))
-
-    def preferred(accepts) -> list[str]:
-        found: list[str] = []
-        for text, tags in candidates:
-            if accepts(tags) and not tags & ITALIAN_VARIANT_TAGS and text not in found:
-                found.append(text)
-        return found
-
-    parts = []
-    for required in ITALIAN_FORM_SLOTS:
-        slot = preferred(
-            lambda tags, required=required: required <= tags and not tags & ITALIAN_OTHER_FORM_TAGS
-        )
-        if not slot:
-            return ""
-        parts.append(slot[0])
-    # An auxiliary tagged "also" anywhere is excluded, even if another row of
-    # the entry repeats it untagged.
-    also = {text for text, tags in candidates if "auxiliary" in tags and "also" in tags}
-    auxiliaries = [
-        text
-        for text in preferred(
-            lambda tags: "auxiliary" in tags and not tags & {"uncommon", "archaic"}
-        )
-        if text not in also
-    ]
-    if auxiliaries:
-        parts.append("/".join(auxiliaries))
-    return " · ".join(parts)
+    tagged = italian_tagged_forms(forms)
+    parts = [italian_slot_form(tagged, required) for required in ITALIAN_FORM_SLOTS]
+    if not all(parts):
+        return ""
+    auxiliary = italian_auxiliaries(tagged)
+    return " · ".join([*parts, auxiliary] if auxiliary else parts)
 
 
 def principal_parts_for(language: str, upos: str, item: dict) -> str:
