@@ -40,18 +40,13 @@ func (s *PostgresStore) GetStudyProgress(ctx context.Context, owner, id string) 
 	return item, nil
 }
 
-// ListStudyFluencyContexts returns every shown Fluency context of the learner's
-// words in the study language, with when each was last answered. A context in a
-// sentence the learner retired, whose sentence an Analysis update changed, or
-// whose agreement was judged against an earlier Learned meaning is left out and
-// its slot freed. Contexts that disagree with the learned meaning are included;
-// the domain shows only the agreeing ones.
+// ListStudyFluencyContexts returns every stored Fluency context of the learner's
+// words in the study language, with when each was last answered. Contexts are
+// listed as written: Study material refresh covers Study material and Review
+// contexts only (#3302). Contexts that disagree with the learned meaning are
+// included; the domain shows only the agreeing ones.
 func (s *PostgresStore) ListStudyFluencyContexts(ctx context.Context, owner, language string) ([]domain.FluencyContext, error) {
-	contexts, err := s.allStudyFluencyContexts(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	return s.visibleFluencyContexts(ctx, owner, language, contexts)
+	return s.allStudyFluencyContexts(ctx, owner, language)
 }
 
 // allStudyFluencyContexts lists every stored context, retired ones included.
@@ -90,53 +85,6 @@ func (s *PostgresStore) allStudyFluencyContexts(ctx context.Context, owner, lang
 	return contexts, nil
 }
 
-// visibleFluencyContexts leaves out the contexts in a sentence the learner
-// retired as the word's context (ADR 0135 §3), so a reported sentence is never
-// asked about again; those whose sentence an Analysis update changed
-// (ADR 0154 §6), so a fragment is never shown; and agreeing contexts whose
-// meaning was judged against an earlier Learned meaning, so Fluency prepares
-// contexts that agree with the meaning now in force. A context whose unchanged
-// sentence moved to a new analysis is kept and names it. The contexts stay
-// stored. Only the retirements of the words that have contexts are read, and
-// every context's sentence comes from one set-based read.
-func (s *PostgresStore) visibleFluencyContexts(ctx context.Context, owner, language string, contexts []domain.FluencyContext) ([]domain.FluencyContext, error) {
-	var words []string
-	seen := map[string]bool{}
-	for _, item := range contexts {
-		if !seen[item.ProgressID] {
-			seen[item.ProgressID] = true
-			words = append(words, item.ProgressID)
-		}
-	}
-	if len(words) == 0 {
-		return contexts, nil
-	}
-	retired, err := s.retiredFluencyContexts(ctx, owner, words)
-	if err != nil {
-		return nil, err
-	}
-	sentences, err := s.fluencyContextSentences(ctx, owner, language, "")
-	if err != nil {
-		return nil, err
-	}
-	kept := contexts[:0:0]
-	for _, item := range contexts {
-		current, ok := sentences[item.ID]
-		if !ok {
-			kept = append(kept, item)
-			continue
-		}
-		visible, updated, err := s.visibleFluencyContext(ctx, owner, item, retired[item.ProgressID], current)
-		if err != nil {
-			return nil, err
-		}
-		if visible {
-			kept = append(kept, updated)
-		}
-	}
-	return kept, nil
-}
-
 // retiredFluencyContexts reads the retirements of the words that have contexts.
 func (s *PostgresStore) retiredFluencyContexts(ctx context.Context, owner string, words []string) (map[string][]domain.StudyOccurrenceRef, error) {
 	rows, err := sqlcgen.New(s.pool).ListRetiredStudyReportsOfWords(ctx, sqlcgen.ListRetiredStudyReportsOfWordsParams{Owner: owner, Progress: words})
@@ -154,154 +102,11 @@ func (s *PostgresStore) retiredFluencyContexts(ctx context.Context, owner string
 	return retired, nil
 }
 
-// visibleFluencyContext decides one context against its retirements, its
-// meaning and the sentence holding its token now, moving an unchanged sentence
-// onto the new analysis.
-func (s *PostgresStore) visibleFluencyContext(ctx context.Context, owner string, item domain.FluencyContext, retired []domain.StudyOccurrenceRef, current fluencyContextSentence) (bool, domain.FluencyContext, error) {
-	if domain.RetiredStudyOccurrence(retired, fluencyContextRef(item.BookID, item.AnalysisRunID, item.CorpusID, item.SentenceOrdinal, item.TokenOrdinal)) {
-		return false, item, nil
-	}
-	if current.meaningStale() {
-		return false, item, nil
-	}
-	if !current.found() {
-		return true, item, nil
-	}
-	ref, action := domain.ReviewStudySentence(current.evidence(item.Sentence))
-	if action == domain.StudyRefreshRefresh {
-		return false, item, nil
-	}
-	if action == domain.StudyRefreshRelocate {
-		if err := s.RelocateStudyFluencyContext(ctx, owner, item.ID, ref); err != nil {
-			return false, item, err
-		}
-		item.AnalysisRunID, item.CorpusID = ref.AnalysisRunID, ref.CorpusID
-		item.SentenceOrdinal, item.TokenOrdinal = ref.SentenceOrdinal, ref.TokenOrdinal
-	}
-	return true, item, nil
-}
-
-// fluencyContextSentence is one stored context's place in the current analysis,
-// read for every context at once. The query omits the Book and source run,
-// which the context item already carries.
-type fluencyContextSentence struct {
-	agreement          domain.FluencyAgreement
-	createdAt          time.Time
-	meaningRefreshedAt time.Time
-	sentence           string
-	source             domain.StudyOccurrenceRef
-	current            domain.StudyOccurrenceRef
-	currentSentence    string
-}
-
-// found reports whether the current analysis holds the context's token, found
-// by its locator. A token it does not hold is left to the correction check.
-func (row fluencyContextSentence) found() bool { return row.current.AnalysisRunID != "" }
-
-// meaningStale reports whether the context's agreement was judged against a
-// Learned meaning a refresh has since replaced. Only agreeing contexts are
-// shown; a disagreeing one stays as evidence.
-func (row fluencyContextSentence) meaningStale() bool {
-	return row.agreement == domain.FluencyAgrees && !row.meaningRefreshedAt.IsZero() && row.createdAt.Before(row.meaningRefreshedAt)
-}
-
-// evidence is this context's sentence with the occurrence the current analysis
-// holds for it.
-func (row fluencyContextSentence) evidence(sentence string) domain.StudySentenceEvidence {
-	return domain.StudySentenceEvidence{
-		Source: row.source, Current: row.current, Sentence: sentence, CurrentSentence: row.currentSentence,
-	}
-}
-
-// fluencyContextSentences reads every context's current sentence in one
-// set-based query, for the whole language or for one word's contexts.
-func (s *PostgresStore) fluencyContextSentences(ctx context.Context, owner, language, progressID string) (map[string]fluencyContextSentence, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyFluencyContextCurrentSentences(ctx, sqlcgen.ListStudyFluencyContextCurrentSentencesParams{
-		Owner: owner, Language: canonicalization.NormalizeLanguage(language), Progress: progressID,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("list study fluency context sentences: %w", err)
-	}
-	result := make(map[string]fluencyContextSentence, len(rows))
-	for _, row := range rows {
-		result[row.ContextID] = fluencyContextSentence{
-			agreement:          domain.FluencyAgreement(row.Agreement),
-			createdAt:          row.CreatedAt,
-			meaningRefreshedAt: epochAsZero(row.MeaningRefreshedAt),
-			sentence:           row.Sentence,
-			source: domain.StudyOccurrenceRef{
-				BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID,
-				SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
-				UnitID: row.SourceUnitID, StartOffset: row.SourceStartOffset, EndOffset: row.SourceEndOffset,
-			},
-			current: domain.StudyOccurrenceRef{
-				BookID: row.BookID, AnalysisRunID: row.CurrentAnalysisRunID, CorpusID: row.CurrentCorpusID,
-				SentenceOrdinal: row.CurrentSentenceOrdinal, TokenOrdinal: row.CurrentTokenOrdinal,
-				UnitID: row.CurrentUnitID, StartOffset: row.CurrentStartOffset, EndOffset: row.CurrentEndOffset,
-			},
-			currentSentence: row.CurrentSentenceText,
-		}
-	}
-	return result, nil
-}
-
-// RelocateStudyFluencyContext names the occurrence a context's unchanged
-// sentence now comes from in the Book's current analysis. The sentence, Gloss
-// and translation are kept; its earlier answers stay with it. A target
-// occurrence the word already has a context for keeps the earlier row.
-func (s *PostgresStore) RelocateStudyFluencyContext(ctx context.Context, owner, contextID string, ref domain.StudyOccurrenceRef) error {
-	if !validUUID(contextID) || !validUUID(ref.AnalysisRunID) || !validUUID(ref.CorpusID) {
-		return ErrNotFound
-	}
-	_, err := sqlcgen.New(s.pool).RelocateStudyFluencyContext(ctx, sqlcgen.RelocateStudyFluencyContextParams{
-		Owner: owner, ID: contextID, AnalysisRun: ref.AnalysisRunID, Corpus: ref.CorpusID,
-		SentenceOrdinal: ref.SentenceOrdinal, TokenOrdinal: ref.TokenOrdinal,
-	})
-	if err != nil {
-		return fmt.Errorf("relocate study fluency context: %w", err)
-	}
-	return nil
-}
-
 func wrapRetiredReports(err error) error {
 	if err != nil {
 		return fmt.Errorf("list retired study reports: %w", err)
 	}
 	return nil
-}
-
-func fluencyContextRef(book, run, corpus string, sentence, token int64) domain.StudyOccurrenceRef {
-	return domain.StudyOccurrenceRef{BookID: book, AnalysisRunID: run, CorpusID: corpus, SentenceOrdinal: sentence, TokenOrdinal: token}
-}
-
-// hiddenAgreeingFluencyContexts counts the word's agreeing contexts that a
-// retired sentence, a changed sentence, or an earlier Learned meaning hides.
-// They do not count towards the word's limit, so the slot can be refilled. It
-// reads the word's own contexts and retirements, and its sentences in one
-// set-based read.
-func (s *PostgresStore) hiddenAgreeingFluencyContexts(ctx context.Context, owner, progressID string) (int, error) {
-	retired, err := s.ListRetiredStudyOccurrences(ctx, owner, progressID)
-	if err != nil {
-		return 0, err
-	}
-	sentences, err := s.fluencyContextSentences(ctx, owner, "", progressID)
-	if err != nil {
-		return 0, err
-	}
-	hidden := 0
-	for _, row := range sentences {
-		if row.agreement != domain.FluencyAgrees {
-			continue
-		}
-		if row.meaningStale() || domain.RetiredStudyOccurrence(retired, row.source) {
-			hidden++
-			continue
-		}
-		if row.found() && domain.FluencyContextNeedsRefresh(row.evidence(row.sentence)) {
-			hidden++
-		}
-	}
-	return hidden, nil
 }
 
 // RecordStudyFluencyContext stores one assessed occurrence of a mature word. It
@@ -329,10 +134,6 @@ func (s *PostgresStore) RecordStudyFluencyContext(ctx context.Context, owner str
 	} else if err != nil {
 		return fmt.Errorf("get study progress: %w", err)
 	}
-	hidden, err := s.hiddenAgreeingFluencyContexts(ctx, owner, record.ProgressID)
-	if err != nil {
-		return err
-	}
 	_, err = q.InsertStudyFluencyContext(ctx, sqlcgen.InsertStudyFluencyContextParams{
 		Owner: owner, Progress: record.ProgressID, Agreement: string(record.Agreement), Reason: string(record.Reason),
 		Book: record.BookID, AnalysisRun: record.AnalysisRunID, Corpus: record.CorpusID,
@@ -341,7 +142,7 @@ func (s *PostgresStore) RecordStudyFluencyContext(ctx context.Context, owner str
 		SentenceTranslationTargets: encoded,
 		FormSurface:                record.Form.Surface, FormFeatures: record.Form.Features, FormSplit: record.Form.Split,
 		CitedSenseIds: nonNilStrings(record.Cited.SenseIDs), CitedEntryIds: nonNilStrings(record.Cited.EntryIDs), DictionaryPin: record.Cited.DictionaryPin,
-		PerWord: domain.FluencyContextsPerWord + hidden,
+		PerWord: domain.FluencyContextsPerWord,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrFluencyContextNotStored

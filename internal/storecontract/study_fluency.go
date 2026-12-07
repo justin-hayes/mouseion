@@ -45,69 +45,14 @@ func studyFluencyScenarios() []Scenario {
 		{Name: "a Fluency context refuses a reason that does not give its agreement", Run: fluencyReasonScenario},
 		{Name: "a Fluency context of a word the learner does not have is refused", Run: fluencyForeignContextScenario},
 		{Name: "a Fluency response is appended and changes no Study progress or review log", Run: fluencyResponseScenario},
-		{Name: "a Fluency context whose sentence an Analysis update changed is hidden and frees its slot, and its responses stay", Run: fluencySentenceChangeScenario},
-		{Name: "a Fluency context whose sentence is unchanged names the new analysis", Run: fluencySentenceRelocateScenario},
-		{Name: "a Fluency context judged against an earlier Learned meaning is hidden and frees its slot", Run: fluencyMeaningChangeScenario},
+		{Name: "a stored Fluency context is listed as written, whatever its sentence", Run: fluencyStoredContextScenario},
 	}
 }
 
-// fluencySentenceRelocateScenario checks that a context whose sentence an
-// Analysis update kept is still shown and moves onto the new analysis (ADR 0154).
-func fluencySentenceRelocateScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner, bookID, fluency, corrections := h.Seeds().Owner(), seedReviewBook(t, h), h.StudyFluency(), h.StudyCorrections()
-	word := introducedStudyWord(t, h, owner, studyNoun("weg"))
-	occurrences, err := corrections.ListStudyOccurrences(owner, studyNoun("weg"))
-	require.NoError(t, err)
-	require.NotEmpty(t, occurrences)
-	held, err := corrections.StudyOccurrenceSentence(owner, occurrences[0])
-	require.NoError(t, err)
-	record := fluencyRecord(word.ID, occurrences[0].SentenceOrdinal, domain.FluencyAgrees)
-	record.BookID, record.AnalysisRunID, record.CorpusID = occurrences[0].BookID, occurrences[0].AnalysisRunID, occurrences[0].CorpusID
-	record.TokenOrdinal, record.Sentence = occurrences[0].TokenOrdinal, held.Text
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, record))
-
-	// The same sentence is republished in a new run, with the same text.
-	h.Seeds().SeedStudySentenceChange(t, owner, bookID, occurrences[0].SentenceOrdinal, held.Text)
-	moved, err := corrections.StudyOccurrenceSentence(owner, occurrences[0])
-	require.NoError(t, err)
-	require.NotEqual(t, occurrences[0].AnalysisRunID, moved.Occurrence.AnalysisRunID)
-	contexts := mustFluencyContexts(t, fluency, owner)
-	require.Len(t, contexts, 1, "the unchanged sentence is still shown")
-	assert.Equal(t, moved.Occurrence.AnalysisRunID, contexts[0].AnalysisRunID, "the context names the new analysis")
-	assert.Equal(t, moved.Occurrence.SentenceOrdinal, contexts[0].SentenceOrdinal)
-	assert.Equal(t, held.Text, contexts[0].Sentence, "its content is kept")
-}
-
-// fluencyMeaningChangeScenario checks that a refresh which changed the Learned
-// meaning hides contexts judged against the earlier one, so preparation fills
-// their slots (ADR 0154 Consequences).
-func fluencyMeaningChangeScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner, material, fluency, corrections := h.Seeds().Owner(), h.Study(), h.StudyFluency(), h.StudyCorrections()
-	word := introducedStudyWord(t, h, owner, studyNoun("haus"))
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, 1, domain.FluencyAgrees)))
-	original, err := material.GetStudyMaterial(owner, word.MaterialID)
-	require.NoError(t, err)
-	refresh, created, err := corrections.ReserveStudyRefresh(owner, word.StudyItem, original.ID, original.Source())
-	require.NoError(t, err)
-	require.True(t, created)
-	content := studyReadyContent()
-	content.BookID, content.AnalysisRunID, content.CorpusID = original.BookID, original.AnalysisRunID, original.CorpusID
-	content.SentenceOrdinal, content.TokenOrdinal, content.Sentence = original.SentenceOrdinal, original.TokenOrdinal, original.Sentence
-	content.Gloss = "a different building"
-	require.NoError(t, material.RecordStudyMaterialReady(owner, refresh, content))
-	// The change is later than the context was judged, so its agreement is stale.
-	require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language, time.Now().UTC().Add(time.Hour)))
-
-	assert.Empty(t, mustFluencyContexts(t, fluency, owner), "a context judged against the earlier meaning is no longer shown")
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, 2, domain.FluencyAgrees)), "the hidden context's slot is free")
-}
-
-// fluencySentenceChangeScenario checks that a context stored in a fragment is
-// no longer shown once the same token sits in a whole sentence, that its slot
-// can be refilled, and that its answers stay (ADR 0154 §6).
-func fluencySentenceChangeScenario(t *testing.T, h Harness) {
+// fluencyStoredContextScenario checks that listing Fluency contexts no longer
+// refreshes, re-points or hides them, and does not free their slots. Study
+// material refresh covers Study material and Review contexts only (#3302).
+func fluencyStoredContextScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, fluency, corrections := h.Seeds().Owner(), h.StudyFluency(), h.StudyCorrections()
 	bookID := seedReviewBook(t, h)
@@ -119,42 +64,25 @@ func fluencySentenceChangeScenario(t *testing.T, h Harness) {
 	held, err := corrections.StudyOccurrenceSentence(owner, fragment)
 	require.NoError(t, err)
 
-	inFragment := fluencyRecord(word.ID, fragment.SentenceOrdinal, domain.FluencyAgrees)
-	inFragment.BookID, inFragment.AnalysisRunID, inFragment.CorpusID = fragment.BookID, fragment.AnalysisRunID, fragment.CorpusID
-	inFragment.TokenOrdinal, inFragment.Sentence, inFragment.TargetWord = fragment.TokenOrdinal, held.Text, "Weg"
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, inFragment))
-	for i := int64(1); i <= 4; i++ {
-		require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, fragment.SentenceOrdinal+10+i, domain.FluencyAgrees)))
-	}
-	require.ErrorIs(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, fragment.SentenceOrdinal+20, domain.FluencyAgrees)), domain.ErrFluencyContextNotStored, "the word has its five")
-	var dropped string
-	for _, item := range mustFluencyContexts(t, fluency, owner) {
-		if item.BookID == fragment.BookID && item.SentenceOrdinal == fragment.SentenceOrdinal {
-			dropped = item.ID
-		}
-	}
-	require.NotEmpty(t, dropped)
-	require.NoError(t, fluency.RecordStudyFluencyResponse(owner, domain.FluencyResponseRecord{ContextID: dropped, Response: domain.FluencyRecognised, RespondedAt: studyReportDay}))
+	stored := fluencyRecord(word.ID, fragment.SentenceOrdinal, domain.FluencyAgrees)
+	stored.BookID, stored.AnalysisRunID, stored.CorpusID = fragment.BookID, fragment.AnalysisRunID, fragment.CorpusID
+	stored.TokenOrdinal, stored.Sentence, stored.TargetWord = fragment.TokenOrdinal, held.Text, "Weg"
+	require.NoError(t, fluency.RecordStudyFluencyContext(owner, stored))
 
 	// An Analysis update makes the sentence whole, keeping the token's locator.
 	const whole = "Die Zeitgenossen des Wegs sind heute da."
 	h.Seeds().SeedStudySentenceChange(t, owner, bookID, fragment.SentenceOrdinal, whole)
 
 	contexts := mustFluencyContexts(t, fluency, owner)
-	require.Len(t, contexts, 4, "the context from the fragment is no longer shown")
-	shown := make([]string, 0, len(contexts))
-	for _, item := range contexts {
-		shown = append(shown, item.ID)
-	}
-	assert.NotContains(t, shown, dropped)
-	count, err := fluency.CountStudyFluencyResponses(owner, dropped)
-	require.NoError(t, err)
-	assert.Equal(t, 1, count, "an earlier response stays with the dropped context")
+	require.Len(t, contexts, 1, "a stored context is listed as written")
+	assert.Equal(t, stored.AnalysisRunID, contexts[0].AnalysisRunID, "it is not re-pointed at the new analysis")
+	assert.Equal(t, stored.SentenceOrdinal, contexts[0].SentenceOrdinal)
+	assert.Equal(t, held.Text, contexts[0].Sentence, "its sentence is kept")
 
-	// The hidden context does not count towards the limit: its slot refills.
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, fragment.SentenceOrdinal+21, domain.FluencyAgrees)), "the hidden context's slot is free")
-	require.ErrorIs(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, fragment.SentenceOrdinal+22, domain.FluencyAgrees)), domain.ErrFluencyContextNotStored)
-	assert.Len(t, mustFluencyContexts(t, fluency, owner), 5)
+	for ordinal := int64(1); ordinal < domain.FluencyContextsPerWord; ordinal++ {
+		require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, fragment.SentenceOrdinal+10+ordinal, domain.FluencyAgrees)))
+	}
+	require.ErrorIs(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(word.ID, fragment.SentenceOrdinal+20, domain.FluencyAgrees)), domain.ErrFluencyContextNotStored, "its slot is not freed: the word has its five")
 }
 
 func mustFluencyContexts(t *testing.T, store StudyFluencyStore, owner string) []domain.FluencyContext {

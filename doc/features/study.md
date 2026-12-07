@@ -185,20 +185,16 @@ them. The hour is a pilot constant, not a learner setting.
   retired by an Unsuitable-context report. **No sentence comes from outside the
   Book's Read text**, including a form drawn from Upcoming text. Each
   candidate gets its own Gloss and translation through the same agreement check
-  Fluency uses; a disagreement is kept with its reason as evidence and never
-  shown. Review contexts are prepared one ahead, shortly before the review is
-  due, in every Study status, and an agreeing Fluency context seeds one without
-  a provider call. Before Fluency's tables are dropped, a seed pass copies every
-  agreeing Fluency context that could seed one and whose sentence is in Read
-  text, each with the step it ranks at; it runs at server start and after
-  Fluency stores a context, and copies each Fluency context at most once. A
-  word's ready contexts are used in rank order: the lowest step first, then a
+  that decides whether a form uses the Learned meaning; a disagreement is kept
+  with its reason as evidence and never shown. Review contexts are prepared one
+  ahead, shortly before the review is due, in every Study status. A word's
+  ready contexts are used in rank order: the lowest step first, then a
   fixed occurrence order. A word whose Corpus is exhausted is not
   scanned again until the Corpus changes or the word lapses and re-matures.
 - **After the answer.** A Review context card shows that context's Gloss,
   translation and citation headword. Beside "Met N× in your reading · last
   <age>" it says "From *Title*", the source Book's title carrying its language,
-  for the introducing sentence, a Review context and a Fluency card alike. The
+  for the introducing sentence and a Review context alike. The
   answer side, both lines included, is rendered with the question and hidden
   until the answer is shown. A card whose sentence has no Book to name omits
   the line, and nothing marks a form as new.
@@ -378,8 +374,8 @@ when one is ready.
   same, so a trigger costs at most about one day's maximum offer of provider
   calls, and nothing is sent without configuration and consent.
 - Preparation follows the language's Study status. Under Maintaining or Paused
-  no new-word material is prepared; re-introduction and Fluency material still
-  are. Every trigger still queues planning, and planning
+  no new-word material is prepared; re-introduction still is. Every trigger
+  still queues planning, and planning
   decides. Choosing Acquiring queues planning at once, as opening Today does.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
