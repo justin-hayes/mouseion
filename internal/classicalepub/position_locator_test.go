@@ -1,8 +1,10 @@
 package classicalepub
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
@@ -143,11 +145,36 @@ func TestAFileThatDoesNotReproduceItsSlicePlacesNothing(t *testing.T) {
 	spine := book.ranges[0].SpineIndex
 	slice := book.slice(t, spine)
 
-	for _, wrong := range []string{slice + " extra", slice[1:]} {
-		location, err := epub.LocateClassicalPosition(book.data, uint64(spine), "/body/DocFragment[3]/body/section[1]/p[1]/text().0", wrong) //nolint:gosec // a fixture's small spine index
-		require.NoError(t, err)
-		assert.Equal(t, domain.PositionPrecisionUnit, location.Precision)
+	cases := []struct {
+		name  string
+		wrong string
+	}{
+		{"an extra suffix", slice + " extra"},
+		{"without its first character", slice[1:]},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			location, err := epub.LocateClassicalPosition(book.data, uint64(spine), "/body/DocFragment[3]/body/section[1]/p[1]/text().0", tc.wrong) //nolint:gosec // a fixture's small spine index
+			require.NoError(t, err)
+			require.Equal(t, domain.PositionPrecisionUnit, location.Precision)
+		})
+	}
+}
+
+// TestAnXPointerAtTheEndOfASpineFileMapsToTheSlicesEnd covers a Read span's
+// end: an xpointer just past the last character of the file's slice is a valid
+// exclusive endpoint, not a miss.
+func TestAnXPointerAtTheEndOfASpineFileMapsToTheSlicesEnd(t *testing.T) {
+	in := greekInput(t)
+	book := newGeneratedBook(t, in)
+	spine := book.ranges[0].SpineIndex
+	slice := book.slice(t, spine)
+	secondSentence := in.Unit.Result.Sentences[1].Text
+
+	location := book.locateClassical(t, spine, fmt.Sprintf("/body/DocFragment[3]/body/section[1]/p[2]/text().%d", utf8.RuneCountInString(secondSentence)))
+
+	require.Equal(t, domain.PositionPrecisionExact, location.Precision)
+	require.Equal(t, utf8.RuneCountInString(slice), location.Offset, "the end of the paragraph is the slice's exclusive end")
 }
 
 // TestTheSentenceChoiceSelectsTheSentenceAtTheShiftedOffset covers the unit
@@ -158,14 +185,21 @@ func TestTheSentenceChoiceSelectsTheSentenceAtTheShiftedOffset(t *testing.T) {
 	book := newGeneratedBook(t, in)
 	spine := book.ranges[0].SpineIndex
 
-	first := book.placeClassical(t, in, spine, "/body/DocFragment[3]/body/section[1]/p[1]/text().6")
-	require.Equal(t, domain.PositionPrecisionExact, first.Precision)
-	assert.EqualValues(t, 0, first.Ordinal)
-
-	second := book.placeClassical(t, in, spine, "/body/DocFragment[3]/body/section[1]/p[2]/text().0")
-	require.Equal(t, domain.PositionPrecisionExact, second.Precision)
-	assert.EqualValues(t, 1, second.Ordinal)
-
-	last := book.placeClassical(t, in, book.ranges[1].SpineIndex, "/body/DocFragment[4]/body/section[1]/p[1]/text().0")
-	assert.EqualValues(t, 2, last.Ordinal)
+	cases := []struct {
+		name     string
+		spine    int
+		xpointer string
+		ordinal  int64
+	}{
+		{"the first paragraph's sixth character is the first sentence", spine, "/body/DocFragment[3]/body/section[1]/p[1]/text().6", 0},
+		{"the second paragraph is the second sentence", spine, "/body/DocFragment[3]/body/section[1]/p[2]/text().0", 1},
+		{"the next file's first character is the last sentence", book.ranges[1].SpineIndex, "/body/DocFragment[4]/body/section[1]/p[1]/text().0", 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			place := book.placeClassical(t, in, tc.spine, tc.xpointer)
+			require.Equal(t, domain.PositionPrecisionExact, place.Precision)
+			require.Equal(t, tc.ordinal, place.Ordinal)
+		})
+	}
 }
