@@ -240,7 +240,7 @@ func requirePlacementsMatch(t *testing.T, ctx context.Context, store *PostgresSt
 	starts, err := store.studyReadingStarts(ctx, owner, "de", started)
 	require.NoError(t, err)
 	for item := range items {
-		t.Run(fmt.Sprintf("count of %s", item.CanonicalLemma), func(t *testing.T) {
+		t.Run("count of "+item.CanonicalLemma, func(t *testing.T) {
 			// A count below UpcomingMinCount places no tier, so the raw count
 			// is compared too: the word's total over the Started Books.
 			want := signals.UpcomingCurrent[item]
@@ -259,7 +259,7 @@ func requirePlacementsMatch(t *testing.T, ctx context.Context, store *PostgresSt
 			}
 			require.Equal(t, want, got)
 		})
-		t.Run(fmt.Sprintf("placement of %s", item.CanonicalLemma), func(t *testing.T) {
+		t.Run("placement of "+item.CanonicalLemma, func(t *testing.T) {
 			placement, err := store.StudyPlacement(ctx, owner, item)
 			require.NoError(t, err)
 			require.Equal(t, domain.StudyPlacementOf(item, signals), placement)
