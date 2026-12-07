@@ -22,11 +22,12 @@ document.addEventListener('submit', function (evt) {
   var button = form.querySelector('button[type="submit"]');
   if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); button.textContent = 'Adding to Reading…'; }
 });
-// The account menu and each Book's actions menu are native disclosures;
+// The account menu, the background activity popover and each Book's actions
+// menu are native disclosures;
 // Escape and a click elsewhere also close them, and Escape returns focus to
 // the summary.
 var openMenus = function () {
-  return document.querySelectorAll('.site-header__account[open], .row-menu[open]');
+  return document.querySelectorAll('.site-header__account[open], .activity-popover[open], .row-menu[open]');
 };
 document.addEventListener('keydown', function (evt) {
   if (evt.key !== 'Escape') return;

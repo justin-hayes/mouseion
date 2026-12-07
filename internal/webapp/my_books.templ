@@ -184,6 +184,25 @@ templ MyBookAttentionRow(csrf string, stated myBooksStatedBook, returnTo string,
 // set, is where the recovery returns instead of Reading.
 templ BookStateActions(csrf string, stated myBooksStatedBook, returnTo, recoveryReturn string) {
 	{{ book := stated.Book }}
+	@bookStatePrimaryActions(csrf, stated, recoveryReturn)
+	if bookStateOffersRemove(stated.State) {
+		<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<input type="hidden" name="return_to" value={ returnTo }/>
+			<button type="submit" class={ attentionRemoveClass(stated.State) } aria-label={ "Remove " + myBookDisplayTitle(book) + " from Reading" }>Remove</button>
+		</form>
+	} else {
+		<a class="button--quiet attention-row__quiet" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) } aria-label={ "Details for " + myBookDisplayTitle(book) }>Details</a>
+	}
+}
+
+// bookStatePrimaryActions are a Book's non-destructive main action: its
+// recovery (Retry, Restart, Start again), or How to push again for a dead end
+// only a new file fixes. The header's popover shows these alone; Remove stays
+// on Reading and Activity. recoveryReturn, when set, is where the recovery
+// returns instead of Reading.
+templ bookStatePrimaryActions(csrf string, stated myBooksStatedBook, recoveryReturn string) {
+	{{ book := stated.Book }}
 	if bookStateOffersRecovery(stated.State) {
 		if action := myBookEvidenceRecovery(book); action != "" {
 			<form method="post" action={ templ.SafeURL(myBookEvidenceRecoveryURL(book)) }>
@@ -197,15 +216,6 @@ templ BookStateActions(csrf string, stated myBooksStatedBook, returnTo, recovery
 	}
 	if bookStateOffersPushAgain(stated.State) {
 		<a class="button--outline" href={ templ.SafeURL(bookPushAgainURL) }>How to push again</a>
-	}
-	if bookStateOffersRemove(stated.State) {
-		<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
-			<input type="hidden" name="csrf_token" value={ csrf }/>
-			<input type="hidden" name="return_to" value={ returnTo }/>
-			<button type="submit" class={ attentionRemoveClass(stated.State) } aria-label={ "Remove " + myBookDisplayTitle(book) + " from Reading" }>Remove</button>
-		</form>
-	} else {
-		<a class="button--quiet attention-row__quiet" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) } aria-label={ "Details for " + myBookDisplayTitle(book) }>Details</a>
 	}
 }
 

@@ -1,4 +1,4 @@
-import { expect, Page, signIn, test } from '../support/test';
+import { activityPill, expect, Page, signIn, test } from '../support/test';
 
 // The compact shell (doc/design/redesign/designs/*Mobile.dc.html): below 768px
 // the four sections are a bottom tab bar, and Book, Activity and Devices & sync
@@ -81,7 +81,7 @@ test('the sections are a bottom tab bar below 768px and in the header from 768px
   const header = page.getByRole('banner');
   await expect(header.getByRole('link', { name: 'Mouseion', exact: true })).toBeVisible();
   await expect(page.getByLabel('Study language')).toBeVisible();
-  const pill = page.getByRole('link', { name: /^Background activity:/ });
+  const pill = activityPill(page);
   await expect(pill.locator('.activity-pill__count')).toBeVisible();
   await expect(pill.locator('.activity-pill__text')).toBeHidden();
   await expect(header.locator('.site-header__account > summary')).toBeVisible();

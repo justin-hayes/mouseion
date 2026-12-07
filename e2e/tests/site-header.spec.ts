@@ -1,4 +1,4 @@
-import { expect, Locator, Page, signIn, test } from '../support/test';
+import { activityPill, expect, Locator, Page, signIn, test } from '../support/test';
 import { renderedTextContrast } from '../support/contrast';
 
 async function openGermanReading(page: Page) {
@@ -118,7 +118,18 @@ test.describe('site header', () => {
     const page = await context.newPage();
     try {
       await openGermanReading(page);
-      await expect(page.getByRole('link', { name: 'Background activity: preparing 1 book' })).toBeVisible();
+      // The pill is the popover's summary on wide screens and a plain link
+      // below 768px; the native disclosure opens without scripts.
+      const pill = activityPill(page);
+      await expect(pill).toBeVisible();
+      await expect(pill).toHaveAccessibleName('Background activity: preparing 1 book');
+      if (isCompact()) {
+        await expect(pill).toHaveAttribute('href', '/activity');
+      } else {
+        await pill.click();
+        await expect(page.getByRole('heading', { name: 'Background activity' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/activity');
+      }
       const account = page.locator('details.site-header__account');
       await account.locator('summary').click();
       await expect(account.getByRole('button', { name: 'Log out' })).toBeVisible();
@@ -175,7 +186,7 @@ test.describe('site header', () => {
     }
     await page.goto('/de/corpus');
     expect(await contrast(page.getByLabel('Study language'))).toBeGreaterThanOrEqual(4.5);
-    const pill = page.getByRole('link', { name: /^Background activity:/ });
+    const pill = activityPill(page);
     expect(await contrast(pill.locator(isCompact() ? '.activity-pill__count' : '.activity-pill__text'))).toBeGreaterThanOrEqual(4.5);
     expect(await contrast(page.locator('.site-header__avatar'))).toBeGreaterThanOrEqual(4.5);
     const account = page.locator('details.site-header__account');
@@ -192,9 +203,12 @@ test.describe('site header', () => {
     // The pill polls every five seconds, so the test waits for one poll.
     test.setTimeout(30_000);
     await openGermanReading(page);
-    const pill = page.getByRole('link', { name: 'Background activity: preparing 1 book' });
+    const pill = activityPill(page);
     await expect(pill).toBeVisible();
-    await expect(pill).toHaveAttribute('href', '/activity');
+    await expect(pill).toHaveAccessibleName('Background activity: preparing 1 book');
+    // The pill is a plain link to Activity below 768px; from 768px it opens
+    // the Background activity popover (activity-popover.spec.ts).
+    if (isCompact()) await expect(pill).toHaveAttribute('href', '/activity');
     if (isCompact()) {
       await expect(pill.locator('.activity-pill__count')).toHaveText('1');
       await expect(pill.locator('.activity-pill__text')).toBeHidden();
