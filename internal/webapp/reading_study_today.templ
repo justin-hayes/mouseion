@@ -1,0 +1,39 @@
+package webapp
+
+// ReadingTodayAside is the "Today" aside beside the Current reading hero
+// (Main.dc.html). It holds the panels that have something to show and renders
+// only when at least one does, so a later panel can join it.
+templ ReadingTodayAside(studyToday *readingStudyTodayView) {
+	if studyToday != nil {
+		<aside class="reading-today" aria-label="Today">
+			@ReadingStudyToday(*studyToday)
+		</aside>
+	}
+}
+
+// ReadingStudyToday is the Study today panel: the Study run's next language,
+// its reviews due or New-word batches left, a one-line status and Start
+// studying. On compact widths it is the strip of ReadingMobile.dc.html.
+templ ReadingStudyToday(view readingStudyTodayView) {
+	<section id="study-today" class="study-today" data-state={ view.stateName() } aria-labelledby="study-today-heading">
+		<div class="study-today__head">
+			<h2 id="study-today-heading" class="study-today__heading">Study today</h2>
+			if view.Label != "" {
+				<span class="study-today__language">{ view.Label }</span>
+			}
+		</div>
+		if view.hasFigure() {
+			<p class="study-today__figure">
+				<span class="study-today__count">{ view.figure() }</span>
+				<span class="study-today__figure-label">{ view.figureLabel() }</span>
+			</p>
+		}
+		<p class="study-today__status">{ view.status() }</p>
+		if href := view.href(); href != "" {
+			<a class="study-today__action" href={ templ.SafeURL(href) }>
+				Start studying
+				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+			</a>
+		}
+	</section>
+}

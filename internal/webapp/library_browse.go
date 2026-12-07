@@ -228,6 +228,9 @@ type MyBooksBrowseState struct {
 	// CurrentReading is the language's Current reading, pinned above the
 	// Books. It is set only on a full-page render.
 	CurrentReading *readingBookView
+	// StudyToday is the Study today panel beside the hero, nil when it is
+	// hidden. It is set only on a full-page render.
+	StudyToday *readingStudyTodayView
 	// AlsoReading are the Started Books featured beside the hero, most recently
 	// read first. It is set only on a full-page render.
 	AlsoReading []readingBookView
