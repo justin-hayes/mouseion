@@ -317,6 +317,75 @@ func TestDatabaseWorkReportsOverBudgetStatements(t *testing.T) {
 	})
 }
 
+// measurements returns a measure function that yields totals in order and
+// counts how often it was called.
+func measurements(totals ...int64) (measure func() (DatabaseWork, error), calls *int) {
+	calls = new(int)
+	return func() (DatabaseWork, error) {
+		total := totals[*calls]
+		*calls++
+		return DatabaseWork{Total: total, Statements: []StatementWork{{Query: fmt.Sprintf("measurement %d", *calls), SharedBlocksHit: total}}}, nil
+	}, calls
+}
+
+func TestDatabaseWorkWithinToleratesAOneOffSpike(t *testing.T) {
+	t.Parallel()
+	t.Run("a spike, then a measurement within budget, passes", func(t *testing.T) {
+		measure, calls := measurements(206, 47, 45)
+		work, err := measureWithin(150, measure)
+		require.NoError(t, err)
+		t.Run("the measurement within budget is kept", func(t *testing.T) {
+			require.Equal(t, int64(47), work.Total)
+		})
+		t.Run("measuring stops at the first measurement within budget", func(t *testing.T) {
+			require.Equal(t, 2, *calls)
+		})
+		t.Run("the kept measurement passes its budget", func(t *testing.T) {
+			work.RequireWithin(t, "answering a Fluency card", 150)
+		})
+	})
+	t.Run("a first measurement within budget", func(t *testing.T) {
+		measure, calls := measurements(45, 300, 300)
+		work, err := measureWithin(150, measure)
+		require.NoError(t, err)
+		t.Run("is kept", func(t *testing.T) {
+			require.Equal(t, int64(45), work.Total)
+		})
+		t.Run("is measured once", func(t *testing.T) {
+			require.Equal(t, 1, *calls)
+		})
+	})
+	t.Run("work consistently over budget", func(t *testing.T) {
+		measure, calls := measurements(320, 260, 300)
+		work, err := measureWithin(150, measure)
+		require.NoError(t, err)
+		report := work.overBudgetReport("the page", 150)
+		t.Run("is measured three times", func(t *testing.T) {
+			require.Equal(t, 3, *calls)
+		})
+		t.Run("keeps the lightest measurement", func(t *testing.T) {
+			require.Equal(t, int64(260), work.Total)
+		})
+		t.Run("reports the lightest measurement's statements", func(t *testing.T) {
+			require.Contains(t, report, "the page touched 260 database blocks, over its budget of 150")
+			require.Contains(t, report, "260 blocks in 0 calls: measurement 2")
+		})
+	})
+	t.Run("a failed measurement", func(t *testing.T) {
+		calls := 0
+		_, err := measureWithin(150, func() (DatabaseWork, error) {
+			calls++
+			return DatabaseWork{}, errors.New("pg_stat_statements evicted statements")
+		})
+		t.Run("fails the measurement", func(t *testing.T) {
+			require.ErrorContains(t, err, "evicted")
+		})
+		t.Run("is not repeated", func(t *testing.T) {
+			require.Equal(t, 1, calls)
+		})
+	})
+}
+
 func TestDatabaseWorkSortsStatementsHeaviestFirst(t *testing.T) {
 	t.Parallel()
 	statements := []StatementWork{

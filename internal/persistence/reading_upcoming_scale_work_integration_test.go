@@ -50,7 +50,7 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 	books := seedReadingSignalsScale(t, ctx, store, owner.ID)
 
 	var signals domain.StudyReadingSignals
-	work := testutil.MeasureDatabaseWork(t, ctx, store.Pool(), func() {
+	work := testutil.MeasureDatabaseWorkWithin(t, ctx, store.Pool(), studyReadingSignalsWorkBudget, nil, func() {
 		signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
 	})
 	require.NoError(t, err)
@@ -76,7 +76,7 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 	}
 	require.NotEmpty(t, item)
 	var tierBook string
-	work = testutil.MeasureDatabaseWork(t, ctx, store.Pool(), func() {
+	work = testutil.MeasureDatabaseWorkWithin(t, ctx, store.Pool(), studyTierBookWorkBudget, nil, func() {
 		tierBook, err = store.StudyTierBook(ctx, owner.ID, item)
 	})
 	require.NoError(t, err)

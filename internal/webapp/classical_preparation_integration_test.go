@@ -230,16 +230,22 @@ func (w *heldWriter) WriteImportedAnalysis(ctx context.Context, request ancientg
 // open releases the held publication; it is safe to call more than once.
 func (w *heldWriter) open() { w.released.Do(func() { close(w.release) }) }
 
+// waitForPreparedBooks waits until want Books published their classical
+// analysis and recorded the definition it came from. The worker records the
+// definition in its own transaction after the publication, so waiting for the
+// publication alone lets a test read before the record exists (#3435).
 func waitForPreparedBooks(t *testing.T, pool *pgxpool.Pool, owner string, want int) {
 	t.Helper()
 	require.Eventually(t, func() bool {
-		var count int
-		if err := pool.QueryRow(context.Background(),
-			`SELECT count(*) FROM book_current_analyses WHERE owner_id=$1`, owner).Scan(&count); err != nil {
+		var published, recorded int
+		if err := pool.QueryRow(context.Background(), `
+			SELECT (SELECT count(*) FROM book_current_analyses WHERE owner_id=$1),
+			       (SELECT count(*) FROM classical_prepared_definitions WHERE owner_id=$1)`,
+			owner).Scan(&published, &recorded); err != nil {
 			return false
 		}
-		return count == want
-	}, 60*time.Second, 50*time.Millisecond, "Books did not publish their classical analysis")
+		return published == want && recorded == want
+	}, 60*time.Second, 50*time.Millisecond, "Books did not publish their classical analysis and record its definition")
 }
 
 // TestClassicalPreparationFetchesOnceAndPublishesEachUnit is the acceptance

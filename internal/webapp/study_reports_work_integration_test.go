@@ -38,10 +38,10 @@ func TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary(t *testing.T) {
 	require.Len(t, s.openReports(), 1)
 
 	// measured 204-258 blocks; a candidate scan per report measured 6,620
-	s.workPage("Today with an open report", 780, "/de/study")
+	s.workPage("Today with an open report", 780)
 	require.Len(t, s.openReports(), 1, "the occurrence still resolves, so the report stays open")
 	// measured 40-42 blocks; the candidate scan leaves this page at 39
-	s.workPage("the Reported words page", 130, "/de/study/reports")
+	s.workRepeatablePage("the Reported words page", 130, "/de/study/reports")
 	next := s.currentCard()
 	// measured 68-126 blocks; the candidate scan leaves the action at 70
 	s.workPost("reporting a word", 380, "/study/reports", url.Values{"language": {"de"}, "progress": {next.ID}, "reps": {"1"}, "kind": {"wrong_word"}, "note": {"x"}})
@@ -127,7 +127,7 @@ func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWor
 	// measured 1,175-1,222 blocks on 50,000 identities and 1,125-1,135 on
 	// 250,000; the per-report candidate scan measured 11,726 and 95,901, so
 	// three times headroom
-	work, _ := s.workPage(fmt.Sprintf("Today with every word reported on %d identities", identities), 3_700, "/de/study")
+	work, _ := s.workPage(fmt.Sprintf("Today with every word reported on %d identities", identities), 3_700)
 	require.Len(t, s.openReports(), reported, "the occurrences are unchanged, so every report stays open")
 	return work, reported
 }

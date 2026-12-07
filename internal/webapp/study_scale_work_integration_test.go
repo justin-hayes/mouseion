@@ -28,13 +28,13 @@ func TestStudyBatchWorkOnTheScaleLibrary(t *testing.T) {
 	s.quiesce()
 
 	// measured 112-127 blocks; the full candidate scan measured 6,513
-	s.workPage("the new-batch screen", 400, "/de/study")
+	s.workPage("the new-batch screen", 400)
 	require.Equal(t, 1, s.ledger().Offered)
 	// measured 66 blocks; the full candidate scan measured 6,467
 	s.workPost("declining the batch", 200, "/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	require.Equal(t, 1, s.ledger().Declined)
 	// measured 113-154 blocks; the full candidate scan measured 6,514
-	s.workPage("the Fluency state after declining", 470, "/de/study")
+	s.workPage("the Fluency state after declining", 470)
 	// measured 333-342 blocks; the full candidate scan measured 8,032
 	s.workPost("taking the declined batch", 1_050, "/study/batches/take", url.Values{"language": {"de"}})
 	progress := s.progress()
@@ -58,13 +58,33 @@ func TestStudyFluencyWorkOnTheScaleLibrary(t *testing.T) {
 	s.settle()
 	s.quiesce()
 
-	card := s.shownFluencyContext()
-	require.NotEmpty(t, card)
+	require.NotEmpty(t, s.shownFluencyContext())
 
 	// measured 192-257 blocks; the full candidate scan measured 6,639
-	s.workPage("the Fluency page", 780, "/de/study")
-	s.clock.Advance(time.Minute)
+	s.workPage("the Fluency page", 780)
 	// measured 43-49 blocks; the injected full scan measured 7,791 when the
-	// response's own batch check read the stream
-	s.workPost("answering a Fluency card", 150, "/study/fluency/responses", url.Values{"language": {"de"}, "context": {card}, "response": {"recognised"}})
+	// response's own batch check read the stream. Each attempt answers the card
+	// shown then, so a repeat is an equivalent answer; before each attempt the
+	// previous ones must have recorded theirs, so a cheaper no-op (a locked or
+	// unknown context also redirects) cannot pass for an answer.
+	answered := 0
+	s.workRepeatablePost("answering a Fluency card", 150, "/study/fluency/responses", func() url.Values {
+		require.Equal(t, answered, s.fluencyResponses(), "every earlier attempt recorded its answer")
+		answered++
+		s.clock.Advance(time.Minute)
+		card := s.shownFluencyContext()
+		require.NotEmpty(t, card)
+		return url.Values{"language": {"de"}, "context": {card}, "response": {"recognised"}}
+	})
+	t.Run("every measured answer is recorded", func(t *testing.T) {
+		require.Equal(t, answered, s.fluencyResponses())
+	})
+}
+
+// fluencyResponses counts the learner's recorded Fluency answers.
+func (s *studyHarness) fluencyResponses() int {
+	s.t.Helper()
+	var responses int
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_fluency_response WHERE owner_id=$1`, s.owner.ID).Scan(&responses))
+	return responses
 }

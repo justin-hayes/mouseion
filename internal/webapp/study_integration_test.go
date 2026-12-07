@@ -29,6 +29,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/webauth"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -261,6 +262,18 @@ type studyHarnessOptions struct {
 	seedPass bool
 }
 
+// quickRetryPolicy retries a failed Study job after a short, constant delay.
+// River's default backs off as the attempt count to the fourth power (about
+// 1s, 16s, then 81s), so a job that fails twice under a loaded parallel suite
+// would not run again before a test's settle timeout (#3435). The harness's
+// deliberate one-off provider failure ("tisch") is retried at once too.
+type quickRetryPolicy struct{}
+
+// NextRetry schedules the next attempt shortly after now.
+func (quickRetryPolicy) NextRetry(*rivertype.JobRow) time.Time {
+	return time.Now().Add(100 * time.Millisecond)
+}
+
 func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarness {
 	t.Helper()
 	deadline := options.deadline
@@ -289,8 +302,7 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	study.AddReviewContextWorker(workers, store, enricher, func(string) error { return nil }, evidence, func(string) error { return nil }, options.idioms)
 	client, err := river.NewClient[pgx.Tx](riverpgxv5.New(store.Pool()), &river.Config{
 		Queues: map[string]river.QueueConfig{study.Queue: {MaxWorkers: 2}}, Workers: workers,
-		// A short retry keeps the provider-omission scenario fast.
-		RetryPolicy: &river.DefaultClientRetryPolicy{},
+		RetryPolicy: quickRetryPolicy{},
 	})
 	require.NoError(t, err)
 

@@ -148,7 +148,9 @@ func TestConcordanceShowsTheLearnersEncountersAndLookups(t *testing.T) {
 		require.Len(t, lines, 1)
 		assert.Contains(t, lines[0], "Haus · noun")
 		assert.Contains(t, lines[0], "Met 2× in 2 Books")
-		assert.Contains(t, lines[0], "first "+first.UTC().Format("January 2, 2006"))
+		// The page shows the Europe/Berlin date; a UTC date differs from it in
+		// the hour or two before UTC midnight (#3435).
+		assert.Contains(t, lines[0], "first "+first.In(domain.StudyLocation()).Format("January 2, 2006"))
 		assert.Contains(t, lines[0], "last 2 hours ago")
 		assert.Contains(t, lines[0], "looked up 2×")
 		assert.Positive(t, lastMetMarks(body), "every met occurrence shows when it was last met")
