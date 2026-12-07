@@ -19,28 +19,34 @@ import (
 // sentence of the Book's current analysis its xpointer falls in. A report whose
 // xpointer is matched to a character (exact or unwrapped), or to the start of an
 // element of its path, gets the sentence there; any other report that names a
-// unit keeps that unit alone. A report that anchors to no
-// unit, as one for another file, a non-linear item, or a classical Book's
-// generated Library file, has no anchor: a stale one from an earlier analysis is
-// deleted and the report keeps its stored fraction.
+// unit keeps that unit alone. A report from the Book's current generated
+// classical Library file anchors to the sentence at its xpointer's character in
+// that spine file's slice of the unit's text, which the classical locator
+// matches; a report from a superseded generated file keeps its unit alone. A
+// report that anchors to no unit, as one for another file or a non-linear item,
+// has no anchor: a stale one from an earlier analysis is deleted and the report
+// keeps its stored fraction. catchUp also retries a report from the current
+// generated classical Library file that anchored only to its unit, whose bytes
+// may have been missing, so restoring the file lets the startup catch-up anchor
+// it after all.
 // Anchoring twice changes nothing, so a retry after a failure repeats only what
 // was not stored; and when the Book's analysis changes while it runs, it stores
 // nothing, since the new analysis queues its own run. In the same transaction
 // after the anchors are stored, it queues Study planning for a Started Book when
 // enqueue is not nil. The plan is therefore always inserted after the position it
 // must read, and a crash cannot leave the position stored with no plan.
-func ResolveBookPositionAnchorsWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, now time.Time, place PositionPlacer, enqueue StudyPlanningEnqueuer) error {
+func ResolveBookPositionAnchorsWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, catchUp bool, now time.Time, locators PositionAnchoringLocators, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		current, hasAnalysis, err := currentAnalysisForLookups(ctx, q, owner, bookID)
 		if err != nil || !hasAnalysis {
 			return err
 		}
-		reports, err := q.ListBookReportsToAnchor(ctx, sqlcgen.ListBookReportsToAnchorParams{Owner: owner, Book: bookID})
+		reports, err := q.ListBookReportsToAnchor(ctx, sqlcgen.ListBookReportsToAnchorParams{Owner: owner, Book: bookID, CatchUp: catchUp})
 		if err != nil || len(reports) == 0 {
 			return err
 		}
-		anchoring, err := newPositionAnchoring(ctx, q, owner, bookID, current, place)
+		anchoring, err := newPositionAnchoring(ctx, q, owner, bookID, current, locators)
 		if err != nil {
 			return err
 		}
@@ -81,18 +87,43 @@ func storeAnchorsIfCurrent(ctx context.Context, q *sqlcgen.Queries, owner, bookI
 // persistence package cannot import epub, whose tests import it.
 type PositionPlacer func(data []byte, spineIndex uint64, xpointer string, contract int, unitText string, sentences []domain.SentenceSpan) (domain.PositionPlace, error)
 
+// ClassicalPositionPlacer places an xpointer in the slice of the unit text one
+// generated classical Library file's spine file holds: the file's bytes, the
+// spine index, the xpointer, the slice's text and where it starts in the unit,
+// and the unit's sentences. epub.PlaceClassicalPosition is the production one.
+type ClassicalPositionPlacer func(data []byte, spineIndex uint64, xpointer, sliceText string, sliceStart int64, sentences []domain.SentenceSpan) (domain.PositionPlace, error)
+
+// LibraryFileReader reads one Library file's bytes by its SHA-256.
+// libraryfile.Dir.Read is the production one.
+type LibraryFileReader func(sha256 string) ([]byte, error)
+
+// PositionAnchoringLocators are how anchoring reads a report's text: the EPUB
+// locator for a pushed or EPUB-prepared Book's file, the classical locator for a
+// generated one, and the Library file volume a generated file's bytes come from.
+// A locator or reader left nil places nothing, so a caller without a Library
+// file volume leaves a classical Book's reports at unit precision.
+type PositionAnchoringLocators struct {
+	Place           PositionPlacer
+	PlaceClassical  ClassicalPositionPlacer
+	ReadLibraryFile LibraryFileReader
+}
+
 // positionAnchoring is what anchoring a Book's reports reads: the current
 // analysis, the revision's bytes and the chapter units, once, and each unit's
-// text and sentences the first time a report needs them.
+// text and sentences the first time a report needs them. It also holds the
+// current generated Library file's spine mapping, so a report from it anchors
+// inside its spine file's slice.
 type positionAnchoring struct {
-	q         *sqlcgen.Queries
-	owner     string
-	current   sqlcgen.GetBookCurrentAnalysisForLookupsRow
-	source    sqlcgen.GetBookPositionAnchorSourceRow
-	generated map[string]bool // Document digests of generated classical Library files
-	text      domain.ChapterText
-	units     map[string]unitAnchorText
-	place     PositionPlacer
+	q             *sqlcgen.Queries
+	owner         string
+	current       sqlcgen.GetBookCurrentAnalysisForLookupsRow
+	source        sqlcgen.GetBookPositionAnchorSourceRow
+	generated     map[string]bool // Document digests of generated classical Library files
+	spine         spineMapping    // the current generated file's spine slices
+	text          domain.ChapterText
+	units         map[string]unitAnchorText
+	locators      PositionAnchoringLocators
+	generatedFile generatedFileCache // the current generated file's bytes, read at most once
 }
 
 // unitAnchorText is a unit's stored text and its analysed sentences.
@@ -101,7 +132,7 @@ type unitAnchorText struct {
 	sentences []domain.SentenceSpan
 }
 
-func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, place PositionPlacer) (*positionAnchoring, error) {
+func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, locators PositionAnchoringLocators) (*positionAnchoring, error) {
 	source, err := q.GetBookPositionAnchorSource(ctx, sqlcgen.GetBookPositionAnchorSourceParams{Owner: owner, Book: bookID})
 	if err != nil {
 		return nil, fmt.Errorf("read the revision of analysis %s: %w", current.AnalysisRunID, err)
@@ -122,10 +153,16 @@ func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, owner, bookID
 	if err != nil {
 		return nil, err
 	}
+	spine, err := currentGeneratedSpineMapping(ctx, q, owner, bookID)
+	if err != nil {
+		return nil, err
+	}
 	return &positionAnchoring{
-		q: q, owner: owner, current: current, source: source, generated: generated,
-		text:  domain.ChapterText{Analysed: true, DocumentDigests: digests, Units: units},
-		units: map[string]unitAnchorText{}, place: place,
+		q: q, owner: owner, current: current, source: source, generated: generated, spine: spine,
+		text:          domain.ChapterText{Analysed: true, DocumentDigests: digests, Units: units},
+		units:         map[string]unitAnchorText{},
+		locators:      locators,
+		generatedFile: generatedFileCache{sha256: spine.sha256, reader: locators.ReadLibraryFile},
 	}, nil
 }
 
@@ -150,10 +187,13 @@ func (a *positionAnchoring) anchorAll(ctx context.Context, reports []sqlcgen.Lis
 // anchor is the anchor of one report, and false when the report names no unit.
 // The report's own fields are left to the caller.
 func (a *positionAnchoring) anchor(ctx context.Context, report sqlcgen.ListBookReportsToAnchorRow) (sqlcgen.PutPositionAnchorParams, bool, error) {
-	// A classical Book's generated Library file spreads one Reading unit over
-	// many spine files, so its xpointer cannot anchor to the unit. The report
-	// keeps its stored fraction and is left unplaced until per-file matching
-	// (#3395).
+	// A classical Book's generated Library file spreads its one Reading unit
+	// over many spine files: the current file's xpointer anchors inside its
+	// spine file's slice, and a superseded file's digest anchors nothing and
+	// keeps its stored fraction (ADR 0163 decisions 12 and 14).
+	if a.spine.current(report.DocumentDigest) {
+		return a.anchorClassical(ctx, report)
+	}
 	if a.generated[report.DocumentDigest] {
 		return sqlcgen.PutPositionAnchorParams{}, false, nil
 	}
@@ -176,7 +216,62 @@ func (a *positionAnchoring) anchor(ctx context.Context, report sqlcgen.ListBookR
 	if err != nil {
 		return anchor, true, nil //nolint:nilerr // AnchorChapter parsed it already; a unit anchor is all there is
 	}
-	place, err := a.place(a.source.Content, spine, report.Progress, a.source.SchemaVersion, unit.text, unit.sentences)
+	place, err := a.locators.Place(a.source.Content, spine, report.Progress, a.source.SchemaVersion, unit.text, unit.sentences)
+	if err != nil {
+		return sqlcgen.PutPositionAnchorParams{}, false, fmt.Errorf("locate position %q: %w", report.Progress, err)
+	}
+	if place.Precision != domain.PositionPrecisionUnit {
+		anchor.Precision = string(place.Precision)
+		anchor.UnitOffset = pgtype.Int8{Valid: true, Int64: place.Offset}
+		anchor.SentenceOrdinal = pgtype.Int8{Valid: true, Int64: place.Ordinal}
+	}
+	return anchor, true, nil
+}
+
+// anchorClassical is the anchor of a report from the Book's current generated
+// classical Library file. The file holds the Book's one Reading unit, so the
+// report names a slice of that unit's text rather than a unit: the classical
+// locator finds the xpointer's character in the slice, and the report anchors
+// to the sentence there. A report that names no spine file, a spine file that
+// holds no unit text, a stored range outside the unit text and a file the
+// locator cannot place each keep the unit alone.
+func (a *positionAnchoring) anchorClassical(ctx context.Context, report sqlcgen.ListBookReportsToAnchorRow) (sqlcgen.PutPositionAnchorParams, bool, error) {
+	if len(a.text.Units) != 1 {
+		return sqlcgen.PutPositionAnchorParams{}, false, nil
+	}
+	unitID := a.text.Units[0].ID
+	unit, err := a.unit(ctx, unitID)
+	if err != nil {
+		return sqlcgen.PutPositionAnchorParams{}, false, err
+	}
+	anchor := sqlcgen.PutPositionAnchorParams{
+		AnalysisRun: a.current.AnalysisRunID, Corpus: a.current.CorpusID, Unit: unitID,
+		Precision: string(domain.PositionPrecisionUnit), Report: report.ID,
+	}
+	spine, err := domain.ParseDocFragment(report.Progress)
+	if err != nil {
+		return anchor, true, nil //nolint:nilerr // the report names no spine file; a unit anchor is all there is
+	}
+	textRange, ok := a.spine.slice(report.DocumentDigest, int(spine)) //nolint:gosec // a spine index has at most nine digits
+	if !ok {
+		return anchor, true, nil
+	}
+	slice, ok := unitTextSlice([]rune(unit.text), textRange)
+	if !ok {
+		// A stored range outside the unit text is a broken file, never a guess.
+		return anchor, true, nil
+	}
+	if a.locators.PlaceClassical == nil {
+		return anchor, true, nil
+	}
+	data, err := a.generatedFile.bytes()
+	if err != nil {
+		return sqlcgen.PutPositionAnchorParams{}, false, err
+	}
+	if len(data) == 0 {
+		return anchor, true, nil
+	}
+	place, err := a.locators.PlaceClassical(data, spine, report.Progress, string(slice), textRange.StartOffset, unit.sentences)
 	if err != nil {
 		return sqlcgen.PutPositionAnchorParams{}, false, fmt.Errorf("locate position %q: %w", report.Progress, err)
 	}

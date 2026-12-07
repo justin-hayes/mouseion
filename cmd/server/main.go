@@ -430,7 +430,7 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 		return nil, err
 	}
 	studyWorkers := registerStudyWorker(workers, store, translationProvider, codec, dictionaryIndex, studyIdioms)
-	riverClient, err := newRiverClient(ctx, store, nlp, capabilities, workers, dictionaryIndex)
+	riverClient, err := newRiverClient(ctx, store, nlp, capabilities, workers, dictionaryIndex, libraryFiles)
 	if err != nil {
 		return nil, err
 	}
@@ -491,13 +491,17 @@ func idiomIndexVersion(ctx context.Context, dictionaryIndex *dictionary.Index) (
 
 // newRiverClient registers the Idiom candidate count rebuild, which derives
 // counts against the loaded dictionary index and stamps them with its idiom
-// version, and builds the River client over the complete worker set.
-func newRiverClient(ctx context.Context, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, capabilities analyzer.CapabilityProvider, workers *river.Workers, dictionaryIndex *dictionary.Index) (*river.Client[pgx.Tx], error) {
+// version, and builds the River client over the complete worker set. Position
+// anchoring and Read span placement read the Library file volume, so a generated
+// classical file's Device data is placed inside its spine file.
+func newRiverClient(ctx context.Context, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, capabilities analyzer.CapabilityProvider, workers *river.Workers, dictionaryIndex *dictionary.Index, files libraryfile.Dir) (*river.Client[pgx.Tx], error) {
 	version, err := idiomIndexVersion(ctx, dictionaryIndex)
 	if err != nil {
 		return nil, err
 	}
 	analysis.AddIdiomCountsWorker(workers, store.Pool(), dictionaryIndex, version)
+	analysis.AddPositionAnchorWorker(workers, store.Pool(), files)
+	analysis.AddReadSpanPlacementWorker(workers, store.Pool(), files)
 	return analysis.NewClient(store.Pool(), nlp, capabilities, workers)
 }
 

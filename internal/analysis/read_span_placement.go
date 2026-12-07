@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
+	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/riverqueue/river"
@@ -31,6 +33,11 @@ type ReadSpanPlacementArgs struct {
 	// span that arrives while a job runs is a new key, so the running job, which
 	// may have listed its spans already, never absorbs it.
 	Revision string `json:"revision" river:"unique"`
+	// CatchUp re-places every span of the Book's current generated classical
+	// Library file, not only the pending ones, so the ship-time catch-up redoes
+	// what the whole-unit rule stored before slicing (#3417). Only the startup
+	// catch-up sets it.
+	CatchUp bool `json:"catch_up,omitempty" river:"unique"`
 }
 
 func (ReadSpanPlacementArgs) Kind() string { return "place_read_spans" }
@@ -47,17 +54,47 @@ func (ReadSpanPlacementArgs) InsertOpts() river.InsertOpts {
 // after a failure repeats only what was not stored.
 type ReadSpanPlacementWorker struct {
 	river.WorkerDefaults[ReadSpanPlacementArgs]
-	Pool *pgxpool.Pool
+	Pool  *pgxpool.Pool
+	Files libraryfile.Dir
 }
 
 func (w *ReadSpanPlacementWorker) Work(ctx context.Context, job *river.Job[ReadSpanPlacementArgs]) error {
-	return persistence.ResolveBookReadSpansWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, locateReadSpanEnd, study.EnqueueCoalescedPlanningTx)
+	return persistence.ResolveBookReadSpansWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, w.locators(), study.EnqueueCoalescedPlanningTx)
+}
+
+// locators are how the job reads a span's file: the EPUB locator, the classical
+// locator over a generated file's bytes, and the Library file volume those bytes
+// come from. A worker with no volume leaves a classical Book's spans unplaced.
+func (w *ReadSpanPlacementWorker) locators() persistence.ReadSpanPlacementLocators {
+	return persistence.ReadSpanPlacementLocators{
+		Place:           locateReadSpanEnd,
+		PlaceClassical:  locateClassicalReadSpanEnd,
+		ReadLibraryFile: w.Files.Read,
+	}
 }
 
 // locateReadSpanEnd is persistence's Read span placer over the epub locator.
 func locateReadSpanEnd(data []byte, spineIndex uint64, xpointer string, contract int, unitText string) (int, domain.PositionPrecision, error) {
 	location, err := epub.LocatePosition(data, spineIndex, xpointer, contract, unitText)
 	return location.Offset, location.Precision, err
+}
+
+// locateClassicalReadSpanEnd is persistence's classical Read span placer over
+// the generated file locator.
+func locateClassicalReadSpanEnd(data []byte, spineIndex uint64, xpointer, sliceText string) (int, domain.PositionPrecision, error) {
+	location, err := epub.LocateClassicalPosition(data, spineIndex, xpointer, sliceText)
+	return location.Offset, location.Precision, err
+}
+
+// AddReadSpanPlacementWorker registers the Read span placement worker with the
+// Library file volume a generated classical file's bytes are read from, and
+// returns it.
+func AddReadSpanPlacementWorker(workers *river.Workers, pool *pgxpool.Pool, files libraryfile.Dir) *ReadSpanPlacementWorker {
+	worker := &ReadSpanPlacementWorker{Pool: pool, Files: files}
+	if err := river.AddWorkerSafely(workers, worker); err != nil {
+		log.Printf("mouseion: register Read span placement worker: %v", err)
+	}
+	return worker
 }
 
 // readSpanPlacementInserter is the insert-only River client that queues placement
@@ -85,9 +122,12 @@ func EnqueueReadSpanPlacementsTx(ctx context.Context, tx pgx.Tx, owner, book str
 }
 
 // EnqueueMissingReadSpanPlacements queues the placement of every Book with a
-// linked Read span that has no placement against the Book's current analysis. It
-// catches up what no hook queued: an enqueue lost to a crash, or spans that
-// arrived before the Book was analysed. Repeating it is safe.
+// linked Read span that has no placement against the Book's current analysis,
+// and of every Book with a Read span of its current generated classical Library
+// file, whose spans are re-placed inside their spine file's slice (#3395). It
+// catches up what no hook queued: an enqueue lost to a crash, spans that arrived
+// before the Book was analysed, and the whole-unit placements that shipped
+// before slicing. Repeating it is safe.
 func (s *Service) EnqueueMissingReadSpanPlacements(ctx context.Context) error {
 	if s == nil || s.pool == nil || s.client == nil {
 		return errors.New("analysis: Read span placement service is not configured")
@@ -98,7 +138,7 @@ func (s *Service) EnqueueMissingReadSpanPlacements(ctx context.Context) error {
 	}
 	jobs := make([]catchUpJob, 0, len(targets))
 	for _, target := range targets {
-		jobs = append(jobs, catchUpJob{bookID: target.BookID, args: ReadSpanPlacementArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision}})
+		jobs = append(jobs, catchUpJob{bookID: target.BookID, args: ReadSpanPlacementArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision, CatchUp: true}})
 	}
 	return s.enqueueCatchUp(ctx, "Read span placement", jobs)
 }

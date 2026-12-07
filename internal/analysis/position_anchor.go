@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/epub"
+	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/riverqueue/river"
@@ -35,6 +37,10 @@ type PositionAnchorArgs struct {
 	// the plan runs after the anchor it must read. A push at the stored position
 	// leaves it false.
 	PlanStudy bool `json:"plan_study,omitempty"`
+	// CatchUp retries a report from the Book's current generated classical
+	// Library file that anchored only to its unit, which happens when the file's
+	// bytes were missing. Only the startup catch-up sets it.
+	CatchUp bool `json:"catch_up,omitempty" river:"unique"`
 }
 
 func (PositionAnchorArgs) Kind() string { return "resolve_position_anchors" }
@@ -51,7 +57,8 @@ func (PositionAnchorArgs) InsertOpts() river.InsertOpts {
 // repeats only what was not stored.
 type PositionAnchorWorker struct {
 	river.WorkerDefaults[PositionAnchorArgs]
-	Pool *pgxpool.Pool
+	Pool  *pgxpool.Pool
+	Files libraryfile.Dir
 }
 
 func (w *PositionAnchorWorker) Work(ctx context.Context, job *river.Job[PositionAnchorArgs]) error {
@@ -61,7 +68,30 @@ func (w *PositionAnchorWorker) Work(ctx context.Context, job *river.Job[Position
 		// never runs before the position it must read (spec #3261).
 		enqueue = study.EnqueueCoalescedPlanningTx
 	}
-	return persistence.ResolveBookPositionAnchorsWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, time.Now(), epub.PlacePosition, enqueue)
+	return persistence.ResolveBookPositionAnchorsWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, time.Now(), w.locators(), enqueue)
+}
+
+// locators are how the job reads a report's file: the EPUB locator, the
+// classical locator over a generated file's bytes, and the Library file volume
+// those bytes come from. A worker with no volume leaves a classical Book's
+// reports at unit precision.
+func (w *PositionAnchorWorker) locators() persistence.PositionAnchoringLocators {
+	return persistence.PositionAnchoringLocators{
+		Place:           epub.PlacePosition,
+		PlaceClassical:  epub.PlaceClassicalPosition,
+		ReadLibraryFile: w.Files.Read,
+	}
+}
+
+// AddPositionAnchorWorker registers the Position anchoring worker with the
+// Library file volume a generated classical file's bytes are read from, and
+// returns it.
+func AddPositionAnchorWorker(workers *river.Workers, pool *pgxpool.Pool, files libraryfile.Dir) *PositionAnchorWorker {
+	worker := &PositionAnchorWorker{Pool: pool, Files: files}
+	if err := river.AddWorkerSafely(workers, worker); err != nil {
+		log.Printf("mouseion: register position anchor worker: %v", err)
+	}
+	return worker
 }
 
 // positionAnchorInserter is the insert-only River client that queues the
@@ -90,9 +120,10 @@ func EnqueuePositionAnchorsTx(ctx context.Context, tx pgx.Tx, owner, book string
 }
 
 // EnqueueMissingPositionAnchors queues the anchoring of every Book with a report
-// that has no anchor. It catches up what no hook
-// queued: an enqueue lost to a crash, or reports that arrived before the Book was
-// analysed. Repeating it is safe.
+// that has no anchor, or with one from its current generated classical Library
+// file that names only its unit. It catches up what no hook queued: an enqueue
+// lost to a crash, reports that arrived before the Book was analysed, and a file
+// whose bytes were missing when the report was anchored. Repeating it is safe.
 func (s *Service) EnqueueMissingPositionAnchors(ctx context.Context) error {
 	if s == nil || s.pool == nil || s.client == nil {
 		return errors.New("analysis: position anchor service is not configured")
@@ -103,7 +134,7 @@ func (s *Service) EnqueueMissingPositionAnchors(ctx context.Context) error {
 	}
 	jobs := make([]catchUpJob, 0, len(targets))
 	for _, target := range targets {
-		jobs = append(jobs, catchUpJob{bookID: target.BookID, args: PositionAnchorArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision, PlanStudy: true}})
+		jobs = append(jobs, catchUpJob{bookID: target.BookID, args: PositionAnchorArgs{OwnerID: target.OwnerID, BookID: target.BookID, Revision: target.Revision, PlanStudy: true, CatchUp: true}})
 	}
 	return s.enqueueCatchUp(ctx, "position anchoring", jobs)
 }

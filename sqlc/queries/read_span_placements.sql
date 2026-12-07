@@ -3,13 +3,29 @@
 -- query is scoped to the owner.
 
 -- name: ListBookReadSpansToPlace :many
--- The Book's Read spans that are pending (the read_spans_to_place view): none
--- yet, a placement from an earlier analysis, or one waiting for a link or an
--- analysis that may have arrived.
+-- The Book's Read spans the placement job places: the pending ones (the
+-- read_spans_to_place view): none yet, a placement from an earlier analysis, or
+-- one waiting for a link or an analysis that may have arrived; and, on the
+-- ship-time catch-up only, every span of the Book's current generated Library
+-- file, which is placed inside its spine file's slice of the unit (#3395). The
+-- latter must be re-placed once because a placement recorded under the
+-- whole-unit rule that shipped before slicing cannot be told from a sliced one
+-- once stored (#3417 catch-up). An ordinary job leaves those alone, so it never
+-- re-walks a Book's whole history. Placing an unchanged span stores the same
+-- result.
 SELECT s.id::text AS id, s.document_digest::text AS document_digest, s.start_xpointer, s.end_xpointer
-  FROM read_spans_to_place p
-  JOIN read_spans s ON s.id = p.read_span_id
- WHERE p.owner_id = sqlc.arg('owner')::uuid AND p.book_id = sqlc.arg('book')::uuid
+  FROM read_spans s
+  JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
+  LEFT JOIN read_spans_to_place p ON p.owner_id = s.owner_id AND p.read_span_id = s.id
+  LEFT JOIN current_analysis_identity cai
+    ON cai.owner_id = k.owner_id AND cai.book_id = k.book_id
+  LEFT JOIN library_files lf
+    ON lf.owner_id = cai.owner_id AND lf.book_id = cai.book_id
+   AND lf.state = 'current' AND lf.provenance = 'generated'
+   AND lf.content_revision_id = cai.content_revision_id
+   AND lf.document_digest = s.document_digest
+ WHERE k.owner_id = sqlc.arg('owner')::uuid AND k.book_id = sqlc.arg('book')::uuid
+   AND (p.read_span_id IS NOT NULL OR (sqlc.arg('catch_up')::boolean AND lf.id IS NOT NULL))
  ORDER BY s.started_at, s.id;
 
 -- name: CountBookReadSpansToPlace :one
@@ -22,12 +38,28 @@ SELECT count(*)::bigint AS pending, COALESCE(max(p.received_at), 'epoch')::times
  WHERE p.owner_id = sqlc.arg('owner')::uuid AND p.book_id = sqlc.arg('book')::uuid;
 
 -- name: ListBooksWithReadSpansToPlace :many
--- Every Book with Read spans awaiting placement, for the catch-up at startup.
-SELECT p.owner_id::text AS owner_id, p.book_id::text AS book_id, count(*)::bigint AS pending,
-       max(p.received_at)::timestamptz AS latest, COALESCE(max(p.current_run_id::text), '')::text AS analysis_run
-  FROM read_spans_to_place p
- GROUP BY p.owner_id, p.book_id
- ORDER BY p.owner_id, p.book_id;
+-- The Books with a Read span the placement job places: the pending ones (the
+-- read_spans_to_place view), and every Book with a Read span of its current
+-- generated Library file, which is placed inside its spine file's slice (#3395)
+-- and so is placed again at each start, like the generation sweep. It reports
+-- how many spans there are and when the latest arrived: a revision that changes
+-- when another span arrives or the Book's analysis changes.
+SELECT k.owner_id::text AS owner_id, k.book_id::text AS book_id,
+       count(DISTINCT s.id)::bigint AS pending, max(s.received_at)::timestamptz AS latest,
+       COALESCE(max(cai.analysis_run_id::text), '')::text AS analysis_run
+  FROM read_spans s
+  JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
+  LEFT JOIN read_spans_to_place p ON p.owner_id = s.owner_id AND p.read_span_id = s.id
+  LEFT JOIN current_analysis_identity cai
+    ON cai.owner_id = k.owner_id AND cai.book_id = k.book_id
+  LEFT JOIN library_files lf
+    ON lf.owner_id = cai.owner_id AND lf.book_id = cai.book_id
+   AND lf.state = 'current' AND lf.provenance = 'generated'
+   AND lf.content_revision_id = cai.content_revision_id
+   AND lf.document_digest = s.document_digest
+ WHERE p.read_span_id IS NOT NULL OR lf.id IS NOT NULL
+ GROUP BY k.owner_id, k.book_id
+ ORDER BY k.owner_id, k.book_id;
 
 -- name: ClearReadSpanPlacements :exec
 -- Removes a span's placements, so a placement pass stores exactly what it

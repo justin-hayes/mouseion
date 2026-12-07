@@ -62,6 +62,25 @@ func TestKeepLeavesAnExistingFileAlone(t *testing.T) {
 	assert.Equal(t, "first", string(got))
 }
 
+func TestReadReturnsTheKeptBytesAndFailsOnAnAbsentFile(t *testing.T) {
+	dir := NewDir(t.TempDir())
+	require.NoError(t, dir.KeepBytes([]byte("epub bytes"), digest))
+
+	t.Run("the kept bytes", func(t *testing.T) {
+		got, err := dir.Read(digest)
+		require.NoError(t, err)
+		require.Equal(t, "epub bytes", string(got))
+	})
+	t.Run("an absent file", func(t *testing.T) {
+		_, err := dir.Read(strings.Repeat("c", 64))
+		require.ErrorIs(t, err, os.ErrNotExist)
+	})
+	t.Run("a name that is not a SHA-256", func(t *testing.T) {
+		_, err := dir.Read("not-hex")
+		require.ErrorContains(t, err, "not a lower-case hex SHA-256")
+	})
+}
+
 func TestCheckUsable(t *testing.T) {
 	require.NoError(t, CheckUsable(t.TempDir()))
 	require.Error(t, CheckUsable(filepath.Join(t.TempDir(), "absent")))

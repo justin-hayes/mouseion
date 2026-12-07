@@ -22,7 +22,8 @@ func attachReadingPosition(book *domain.MyBook, row sqlcgen.GetMyBookDetailRow) 
 }
 
 // attachReadingChapter derives the chapter the Book's latest report points
-// into and sets it, or its refusal, on the Reading position. Only
+// into and sets it, or its refusal, on the Reading position, and quotes the
+// sentence the report is anchored to when its anchor names one. Only
 // GetBookDetailWithChapter calls it, so the lists and Study never load an
 // anchor. The text read is the Book's current content revision; its units are
 // loaded only when an analysis is in effect and the report is for that very
@@ -45,9 +46,13 @@ func (s *PostgresStore) attachReadingChapter(ctx context.Context, owner string, 
 		text = &revisionText
 	}
 	chapter, err := domain.AnchorChapter(report, text)
-	if err := domain.SetPositionChapter(position, chapter, err); err != nil || position.Chapter == nil {
+	if err := domain.SetPositionChapter(position, chapter, err); err != nil {
 		return err
 	}
+	// The sentence comes from the report's anchor, not from the chapter. A
+	// classical Book's generated Library file spreads its one unit over many
+	// spine files, so its report names no unit and the chapter is refused, but
+	// its anchor still names the sentence the position is in.
 	return s.attachReadingSentence(ctx, owner, book.Book.ID, row.PositionReportID, position)
 }
 

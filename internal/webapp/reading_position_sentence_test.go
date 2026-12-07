@@ -68,3 +68,26 @@ func TestTheCurrentReadingHeroShowsTheChapterButNotTheSentence(t *testing.T) {
 	require.Contains(t, html, "data-reading-chapter")
 	require.NotContains(t, html, "data-reading-sentence")
 }
+
+// classicalSentenceBooks is a MyBooksStore whose Book detail read carries the
+// anchored sentence of a classical Book, which has no chapter to show.
+type classicalSentenceBooks struct{ MyBooksStore }
+
+func (classicalSentenceBooks) GetBookDetailWithChapter(context.Context, string, string) (domain.MyBook, error) {
+	return domain.MyBook{ReadingPosition: &domain.ReadingPosition{
+		Fraction: 0.43, Source: domain.PositionSourceProgressSync, DeviceName: "Palma", RecordedAt: time.Date(2026, time.March, 2, 9, 0, 0, 0, time.UTC),
+		Sentence: &domain.PositionSentence{Text: "λέγει Κῦρος", Ordinal: 1, Precision: domain.PositionPrecisionExact},
+	}}, nil
+}
+
+func TestTheCurrentReadingHeroShowsAClassicalPositionsSentence(t *testing.T) {
+	t.Parallel()
+	h := &Handler{services: Services{Store: StoreDependencies{MyBooks: classicalSentenceBooks{}}, Clock: time.Now}}
+	book := readingBookView{BookID: "book-1"}
+
+	require.NoError(t, h.addReadingPosition(t.Context(), "owner", &book))
+
+	html := renderPositionSummary(t, book.Position)
+	require.NotContains(t, html, "data-reading-chapter", "a classical Book's file has no chapter")
+	require.Contains(t, html, "data-reading-sentence", "the anchored sentence is the position the hero carries")
+}

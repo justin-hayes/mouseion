@@ -2266,6 +2266,10 @@ func aggregateLemmas(hash string, result analyzer.Result) ([]domain.SharedLemma,
 	return out, nil
 }
 
+// NewClient builds the analysis client over the default worker set, or over
+// workerSets when one is given. Workers that need configuration beyond the pool
+// are registered on the set first, as AddPositionAnchorWorker,
+// AddReadSpanPlacementWorker and AddIdiomCountsWorker are.
 func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.CapabilityProvider, workerSets ...*river.Workers) (*river.Client[pgx.Tx], error) {
 	if pool == nil || a == nil || capabilities == nil {
 		return nil, errors.New("analysis client requires pool, analyzer, and capabilities")
@@ -2282,8 +2286,6 @@ func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.Ca
 	river.AddWorker(workers, &BrowseCountsRebuildWorker{Pool: pool})
 	river.AddWorker(workers, &LookupResolutionWorker{Pool: pool})
 	river.AddWorker(workers, &HighlightResolutionWorker{Pool: pool})
-	river.AddWorker(workers, &PositionAnchorWorker{Pool: pool})
-	river.AddWorker(workers, &ReadSpanPlacementWorker{Pool: pool})
 	river.AddWorker(workers, &ConstructionRebuildWorker{Pool: pool})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, ReadSpanPlacementQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}, PreparationCatchUpQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
 		// Every job kind on this client, not only analysis, runs again after a

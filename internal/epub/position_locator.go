@@ -13,10 +13,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// PositionLocation is where a KOReader xpointer falls in a unit's text: a
-// code-point offset into the unit text with the precision it was matched at
-// (exact, unwrapped or element), or unit precision with no offset when nothing
-// of the xpointer's path is in the document.
+// PositionLocation is where a KOReader xpointer falls in the text a locator
+// reads: a code-point offset into that text with the precision it was matched
+// at (exact, unwrapped or element), or unit precision with no offset when
+// nothing of the xpointer's path is in the document.
 type PositionLocation struct {
 	Offset    int
 	Precision domain.PositionPrecision
@@ -168,6 +168,7 @@ func readSpineDocument(data []byte, spineIndex uint64) ([]byte, error) {
 type domNode struct {
 	name     string // lower case; empty for a text node
 	children []*domNode
+	parent   *domNode
 	token    int
 	text     []rune // a text node's source characters
 }
@@ -199,7 +200,7 @@ func walkSpineDocument(document []byte) (spineWalk, error) {
 		extractor.trace.token = token
 		switch value := tok.(type) {
 		case xml.StartElement:
-			node := &domNode{name: strings.ToLower(value.Name.Local)}
+			node := &domNode{name: strings.ToLower(value.Name.Local), parent: stack[len(stack)-1]}
 			stack[len(stack)-1].children = append(stack[len(stack)-1].children, node)
 			stack = append(stack, node)
 		case xml.EndElement:
@@ -207,7 +208,7 @@ func walkSpineDocument(document []byte) (spineWalk, error) {
 				stack = stack[:len(stack)-1]
 			}
 		case xml.CharData:
-			node := &domNode{token: token, text: []rune(string(value))}
+			node := &domNode{token: token, text: []rune(string(value)), parent: stack[len(stack)-1]}
 			stack[len(stack)-1].children = append(stack[len(stack)-1].children, node)
 		}
 		extractor.visit(tok)
@@ -225,10 +226,18 @@ var crengineWrappers = map[string]bool{"autoboxing": true, "floatbox": true, "in
 // elements (unwrapped); the deepest element of the path that the document has,
 // at the start of its text (element). It is unit precision when none does.
 func (w spineWalk) locate(target xpointerPath) PositionLocation {
+	return w.locateWith(target, w.locateSteps, w.locateElement)
+}
+
+// locateWith is locate over the two locators a caller brings: steps places a
+// character step and its offset, and element places the start of an element's
+// text. The classical locator supplies locators that read only the sentence
+// groups of the spine document.
+func (w spineWalk) locateWith(target xpointerPath, steps func([]xpointerStep, int) PositionLocation, element func([]xpointerStep) PositionLocation) PositionLocation {
 	if len(target.steps) == 0 {
 		return unitLocation
 	}
-	if location := w.locateSteps(target.steps, target.offset); location.Precision == domain.PositionPrecisionExact {
+	if location := steps(target.steps, target.offset); location.Precision == domain.PositionPrecisionExact {
 		return location
 	}
 	unwrapped := make([]xpointerStep, 0, len(target.steps))
@@ -238,28 +247,42 @@ func (w spineWalk) locate(target xpointerPath) PositionLocation {
 		}
 	}
 	if len(unwrapped) != len(target.steps) {
-		if location := w.locateSteps(unwrapped, target.offset); location.Precision == domain.PositionPrecisionExact {
+		if location := steps(unwrapped, target.offset); location.Precision == domain.PositionPrecisionExact {
 			location.Precision = domain.PositionPrecisionUnwrapped
 			return location
 		}
 	}
-	return w.locateElement(unwrapped)
+	return element(unwrapped)
 }
 
 // locateSteps is the character the steps and offset name, or unit precision.
 func (w spineWalk) locateSteps(steps []xpointerStep, offset int) PositionLocation {
+	mark, ok := w.characterMarkAt(steps, offset)
+	if !ok {
+		return unitLocation
+	}
+	unit, ok := w.trace.unitOffset(mark)
+	if !ok {
+		return unitLocation
+	}
+	return PositionLocation{Offset: unit, Precision: domain.PositionPrecisionExact}
+}
+
+// characterMarkAt is the trace mark the element steps and text step name at
+// offset, or false when they name no character of the document.
+func (w spineWalk) characterMarkAt(steps []xpointerStep, offset int) (textMark, bool) {
 	if offset < 0 || len(steps) < 2 || steps[len(steps)-1].name != "text()" {
-		return unitLocation // an element, or no character
+		return textMark{}, false // an element, or no character
 	}
 	chain := w.elementChain(steps[:len(steps)-1])
 	if len(chain) != len(steps) { // the html node and one per step
-		return unitLocation
+		return textMark{}, false
 	}
 	text := textChild(chain[len(chain)-1], steps[len(steps)-1])
 	if text == nil {
-		return unitLocation
+		return textMark{}, false
 	}
-	return w.locateCharacter(text, offset)
+	return w.characterMark(text, offset)
 }
 
 // elementChain is the html node and the nodes the leading element steps name,
@@ -375,13 +398,14 @@ func isCrengineSpace(r rune) bool {
 	return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f'
 }
 
-// locateCharacter places character offset of the text node in the unit text.
-// crengine collapses a run of whitespace in a text node to one space, so the
-// offset is counted over the collapsed text and mapped back to the source.
-func (w spineWalk) locateCharacter(node *domNode, offset int) PositionLocation {
+// characterMark is the trace mark the character at offset of the text node
+// lands at: one past the character it lands on, so an offset just past a
+// character lands just past it. ok is false when the extractor skipped the node
+// or the offset is past its collapsed text.
+func (w spineWalk) characterMark(node *domNode, offset int) (textMark, bool) {
 	marks := w.trace.marks[node.token]
 	if len(marks) != len(node.text) {
-		return unitLocation // text the extractor skipped, such as a script's
+		return textMark{}, false // text the extractor skipped, such as a script's
 	}
 	source := make([]int, 0, len(node.text)) // source index of each collapsed character
 	for i, r := range node.text {
@@ -391,7 +415,7 @@ func (w spineWalk) locateCharacter(node *domNode, offset int) PositionLocation {
 		source = append(source, i)
 	}
 	if offset > len(source) {
-		return unitLocation
+		return textMark{}, false
 	}
 	var mark textMark
 	var past int
@@ -407,6 +431,17 @@ func (w spineWalk) locateCharacter(node *domNode, offset int) PositionLocation {
 		}
 	}
 	mark.offset += past
+	return mark, true
+}
+
+// locateCharacter places character offset of the text node in the unit text.
+// crengine collapses a run of whitespace in a text node to one space, so the
+// offset is counted over the collapsed text and mapped back to the source.
+func (w spineWalk) locateCharacter(node *domNode, offset int) PositionLocation {
+	mark, ok := w.characterMark(node, offset)
+	if !ok {
+		return unitLocation
+	}
 	unit, ok := w.trace.unitOffset(mark)
 	if !ok {
 		return unitLocation

@@ -95,7 +95,9 @@ type Querier interface {
 	CountBookCompletions(ctx context.Context, arg CountBookCompletionsParams) (int64, error)
 	// How many of one Book's Highlights are pending (the highlights_to_resolve
 	// view), and when the latest arrived: the revision a write queues the Book's
-	// resolution under.
+	// resolution under. It reads pending only, never the re-resolution of a current
+	// generated file's Highlights that the startup catch-up adds, so a write queues
+	// work only when it changed what a resolution depends on.
 	CountBookHighlightsToResolve(ctx context.Context, arg CountBookHighlightsToResolveParams) (CountBookHighlightsToResolveRow, error)
 	// How many of one Book's Lookups are pending (the lookups_to_resolve view), and
 	// when the latest arrived: the revision a write queues the Book's resolution
@@ -319,6 +321,12 @@ type Querier interface {
 	// always resolve through the exact snapshot ID. Unit IDs may recur across
 	// snapshots, so the snapshot is part of every reference.
 	GetCurrentExtractedUnitSnapshotIdentity(ctx context.Context, arg GetCurrentExtractedUnitSnapshotIdentityParams) (GetCurrentExtractedUnitSnapshotIdentityRow, error)
+	// The Book's current generated Library file, its Document digest and the
+	// SHA-256 its bytes are kept under, when that file belongs to the content
+	// revision of the current analysis. A generated file from another revision is
+	// superseded: its ranges place no Device data (#3395, ADR 0163 decisions 12 and
+	// 14).
+	GetCurrentGeneratedLibraryFile(ctx context.Context, arg GetCurrentGeneratedLibraryFileParams) (GetCurrentGeneratedLibraryFileRow, error)
 	// Reading feed queries (ADR 0144). Every read is owner-scoped.
 	// The Book's current Library file, joined to its metadata for the download
 	// filename. Only a Book the feed lists has a row: a Book in Reading with a
@@ -605,10 +613,17 @@ type Querier interface {
 	// Highlight resolutions (#2903, spec #2896, ADR 0143): where each Highlight sits
 	// in its linked Book's current analysis, and the sentences it covers. Every
 	// query is scoped to the owner.
-	// The Book's Highlights that are pending (the highlights_to_resolve view): none
-	// yet, stale, or waiting for a link, the text or an analysis that may have
-	// arrived. The rows are locked, so an edit that arrives while the job runs
-	// waits for it and then clears what the job stored, never the other way round.
+	// The Book's Highlights the resolution job resolves: the pending ones (the
+	// highlights_to_resolve view): none yet, stale, or waiting for a link, the text
+	// or an analysis that may have arrived; and every Highlight of the Book's
+	// current generated Library file, which is resolved inside its spine file's
+	// slice of the unit (#3395). The latter are resolved again on every run, not
+	// only when pending: a resolution recorded under the whole-unit rule that
+	// shipped before slicing cannot be told from a sliced one once stored, so each
+	// classical Book's Highlights are re-resolved like the generation sweep (#3415
+	// catch-up). Re-resolving an unchanged Highlight stores the same result.
+	// The rows are locked, so an edit that arrives while the job runs waits for it
+	// and then clears what the job stored, never the other way round.
 	ListBookHighlightsToResolve(ctx context.Context, arg ListBookHighlightsToResolveParams) ([]ListBookHighlightsToResolveRow, error)
 	// One Book's Idiom headwords that have at least one candidate in its current
 	// analysis, at the builder and idiom index versions the counts were derived
@@ -630,9 +645,16 @@ type Querier interface {
 	// Read span placements (#3096, spec #3091, ADR 0152): where each Read span sits
 	// in the linked Book's current analysis, and why one could not be placed. Every
 	// query is scoped to the owner.
-	// The Book's Read spans that are pending (the read_spans_to_place view): none
-	// yet, a placement from an earlier analysis, or one waiting for a link or an
-	// analysis that may have arrived.
+	// The Book's Read spans the placement job places: the pending ones (the
+	// read_spans_to_place view): none yet, a placement from an earlier analysis, or
+	// one waiting for a link or an analysis that may have arrived; and, on the
+	// ship-time catch-up only, every span of the Book's current generated Library
+	// file, which is placed inside its spine file's slice of the unit (#3395). The
+	// latter must be re-placed once because a placement recorded under the
+	// whole-unit rule that shipped before slicing cannot be told from a sliced one
+	// once stored (#3417 catch-up). An ordinary job leaves those alone, so it never
+	// re-walks a Book's whole history. Placing an unchanged span stores the same
+	// result.
 	ListBookReadSpansToPlace(ctx context.Context, arg ListBookReadSpansToPlaceParams) ([]ListBookReadSpansToPlaceRow, error)
 	// One page of the Book's Reading days, newest first, with each day's seconds.
 	ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error)
@@ -646,7 +668,10 @@ type Querier interface {
 	ListBookReadingShareUnits(ctx context.Context, arg ListBookReadingShareUnitsParams) ([]ListBookReadingShareUnitsRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// The Book's progress_sync reports for the current content revision that have
-	// no anchor or an anchor from an earlier analysis, oldest first.
+	// no anchor or an anchor from an earlier analysis, oldest first. On the
+	// ship-time catch-up (catch_up), a report from the current generated classical
+	// Library file whose anchor is only its unit is tried again: the file's bytes
+	// may have been missing when it was anchored (#3416).
 	ListBookReportsToAnchor(ctx context.Context, arg ListBookReportsToAnchorParams) ([]ListBookReportsToAnchorRow, error)
 	// The Document digests the content revision the Book's current analysis was
 	// built from accepts, in order.
@@ -659,17 +684,28 @@ type Querier interface {
 	// owner then Book order. The startup preparation catch-up reads each Book's
 	// detail and queues preparation for the ones whose analysis is not current.
 	ListBooksInReading(ctx context.Context) ([]ListBooksInReadingRow, error)
-	// The Books with a pending Highlight (the highlights_to_resolve view), with how
-	// many there are and when the latest arrived: a revision that changes when
-	// another Highlight arrives or the Book's analysis changes.
+	// The Books with a Highlight the resolution job resolves: the pending ones (the
+	// highlights_to_resolve view), and every Book with a Highlight of its current
+	// generated Library file, which is resolved inside its spine file's slice
+	// (#3395) and so is re-resolved at each start, like the generation sweep. It
+	// reports how many Highlights there are and when the latest arrived: a revision
+	// that changes when another Highlight arrives or the Book's analysis changes.
 	ListBooksWithHighlightsToResolve(ctx context.Context) ([]ListBooksWithHighlightsToResolveRow, error)
 	// The Books with a pending Lookup (the lookups_to_resolve view), with how many
 	// there are and when the latest arrived: a revision that changes when another
 	// Lookup arrives or the Book's analysis changes.
 	ListBooksWithLookupsToResolve(ctx context.Context) ([]ListBooksWithLookupsToResolveRow, error)
-	// Every Book with Read spans awaiting placement, for the catch-up at startup.
+	// The Books with a Read span the placement job places: the pending ones (the
+	// read_spans_to_place view), and every Book with a Read span of its current
+	// generated Library file, which is placed inside its spine file's slice (#3395)
+	// and so is placed again at each start, like the generation sweep. It reports
+	// how many spans there are and when the latest arrived: a revision that changes
+	// when another span arrives or the Book's analysis changes.
 	ListBooksWithReadSpansToPlace(ctx context.Context) ([]ListBooksWithReadSpansToPlaceRow, error)
-	// Every Book with reports awaiting an anchor, for the catch-up at startup.
+	// Every Book with reports awaiting an anchor, for the catch-up at startup. It
+	// also names a Book with a report from its current generated classical Library
+	// file anchored only to its unit, so the catch-up retries a file whose bytes
+	// were missing (#3416).
 	ListBooksWithReportsToAnchor(ctx context.Context) ([]ListBooksWithReportsToAnchorRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
@@ -786,6 +822,9 @@ type Querier interface {
 	ListLegacyLanguageRows(ctx context.Context, languageTag pgtype.Text) ([]ListLegacyLanguageRowsRow, error)
 	// Sentence selection and review queries.
 	ListLemmaReviewOccurrences(ctx context.Context, arg ListLemmaReviewOccurrencesParams) ([]ListLemmaReviewOccurrencesRow, error)
+	// The unit rune span each text spine file of a generated Library file holds, in
+	// spine order (#3395). A pushed Library file has no rows here.
+	ListLibraryFileTextRanges(ctx context.Context, libraryFile string) ([]ListLibraryFileTextRangesRow, error)
 	// The words of one Multiword token a Lookup resolved to, in order, with the
 	// analyzer's facts and any learner decision on each, so the caller applies
 	// confirmed corrections and exclusions as it does for a single word.
@@ -1253,9 +1292,11 @@ type Querier interface {
 	PutOccurrenceLemmaCorrection(ctx context.Context, arg PutOccurrenceLemmaCorrectionParams) (PutOccurrenceLemmaCorrectionRow, error)
 	// Anchors a report of the owner's Book. A report that no longer exists, as a
 	// thinned one does not, stores nothing; one already anchored keeps its anchor
-	// unless that is from another analysis run, which the new one replaces. An anchor
-	// for a run that is no longer the Book's current one is not stored, so a slow job
-	// never overwrites a newer anchor.
+	// unless that is from another analysis run, which the new one replaces, or is
+	// only its unit while the new anchor names a character, which the ship-time
+	// catch-up improves when the file it could not read is back. An anchor for a run
+	// that is no longer the Book's current one is not stored, so a slow job never
+	// overwrites a newer anchor.
 	PutPositionAnchor(ctx context.Context, arg PutPositionAnchorParams) (int64, error)
 	PutProcessingHistory(ctx context.Context, arg PutProcessingHistoryParams) (PutProcessingHistoryRow, error)
 	// Stores one placement or unplaced row for the owner's Read span. A placed row
