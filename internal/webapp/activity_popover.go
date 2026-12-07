@@ -113,4 +113,3 @@ func activityPopoverStatePhrase(state domain.BookState) string {
 	}
 	return bookStatePhrase(state.Condition)
 }
-
