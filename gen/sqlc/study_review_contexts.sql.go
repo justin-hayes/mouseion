@@ -51,7 +51,11 @@ SELECT p.owner_id, p.id, $1, $2,
        $20::uuid
   FROM study_progress p
  WHERE p.owner_id = $21 AND p.id = $22
-ON CONFLICT (owner_id, progress_id, analysis_run_id, sentence_ordinal, token_ordinal) DO NOTHING
+   AND ($20::uuid IS NULL
+        OR EXISTS (SELECT 1 FROM study_fluency_context f
+                    WHERE f.owner_id = p.owner_id AND f.id = $20::uuid
+                      AND f.created_at >= COALESCE(GREATEST(p.meaning_refreshed_at, p.corrected_at), '-infinity'::timestamptz)))
+ON CONFLICT DO NOTHING
 RETURNING id::text AS id
 `
 
@@ -81,7 +85,12 @@ type InsertStudyReviewContextParams struct {
 }
 
 // Stores one assessed occurrence of a word. An occurrence already assessed for
-// the word returns no row.
+// the word, or a Fluency context that already seeded one, returns no row: the
+// conflict names no index, so a seed pass running beside one-ahead preparation
+// stores nothing twice. A copy of a Fluency context judged before the word's
+// latest meaning change (a refresh or a corrected re-introduction) returns no
+// row either, so a change made after the seed was chosen is never hidden by
+// the copy's later created_at (ADR 0157 §10).
 func (q *Queries) InsertStudyReviewContext(ctx context.Context, arg InsertStudyReviewContextParams) (string, error) {
 	row := q.db.QueryRow(ctx, insertStudyReviewContext,
 		arg.Agreement,

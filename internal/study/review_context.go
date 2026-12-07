@@ -324,22 +324,32 @@ func (w *ReviewContextWorker) seedCandidates(ctx context.Context, owner string, 
 	if err != nil {
 		return nil, err
 	}
+	return w.eligibleSeeds(ctx, owner, word, existing, assessed, nil, func(ctx context.Context) (readText, error) {
+		return readReadText(ctx, w.Store, owner, word.Language)
+	})
+}
+
+// eligibleSeeds keeps the word's Fluency contexts that may seed a Review
+// context: seedCandidate accepts them, seeded does not name them, and their
+// occurrence lies in Read text. Read text is read only when a candidate is
+// left, through read.
+func (w *ReviewContextWorker) eligibleSeeds(ctx context.Context, owner string, word domain.StudyProgress, items []domain.FluencyContext, assessed map[occurrenceKey]bool, seeded map[string]bool, read func(context.Context) (readText, error)) ([]domain.FluencyContext, error) {
 	var candidates []domain.FluencyContext
-	for _, item := range existing {
-		if seedCandidate(item, word, assessed) {
+	for _, item := range items {
+		if !seeded[item.ID] && seedCandidate(item, word, assessed) {
 			candidates = append(candidates, item)
 		}
 	}
 	if len(candidates) == 0 {
 		return nil, nil
 	}
-	read, err := readReadText(ctx, w.Store, owner, word.Language)
+	text, err := read(ctx)
 	if err != nil {
 		return nil, err
 	}
 	seeds := candidates[:0:0]
 	for _, item := range candidates {
-		readable, err := w.seedInReadText(ctx, owner, item, read)
+		readable, err := w.seedInReadText(ctx, owner, item, text)
 		if err != nil {
 			return nil, err
 		}
@@ -403,17 +413,8 @@ func (w *ReviewContextWorker) seed(ctx context.Context, owner string, word domai
 	if err != nil {
 		return false, err
 	}
-	byKey := make(map[string]domain.FluencyContext, len(seeds))
-	candidates := make([]domain.ReviewContextCandidate, 0, len(seeds))
-	for _, item := range seeds {
-		key := fmt.Sprintf("%s/%d/%d", item.AnalysisRunID, item.SentenceOrdinal, item.TokenOrdinal)
-		byKey[key] = item
-		candidates = append(candidates, domain.ReviewContextCandidate{Key: key, Form: item.Form})
-	}
-	ranked := domain.RankReviewContextCandidates(introduced, candidates, met, shown, upcoming)
-	for _, candidate := range ranked {
-		item := byKey[candidate.Key]
-		stored, err := w.recordSeed(ctx, owner, word, item, domain.ReviewContextRankingStep(introduced, item.Form, met, shown, upcoming))
+	for _, ranked := range rankSeeds(introduced, seeds, met, shown, upcoming) {
+		stored, err := w.recordSeed(ctx, owner, word, ranked.item, ranked.step)
 		if err != nil {
 			return false, err
 		}
@@ -422,6 +423,33 @@ func (w *ReviewContextWorker) seed(ctx context.Context, owner string, word domai
 		}
 	}
 	return false, nil
+}
+
+// rankedSeed is an eligible Fluency context with the ranking step its copy
+// keeps.
+type rankedSeed struct {
+	item domain.FluencyContext
+	step int
+}
+
+// rankSeeds orders a word's eligible Fluency contexts with the same four steps
+// and within-step order as Corpus candidates (ADR 0157 §4 and §8). A seed
+// carries no per-occurrence Encounter time, so within step 1 the form's latest
+// Encounter and the shared tie-breaks decide.
+func rankSeeds(introduced domain.FluencyForm, seeds []domain.FluencyContext, met, shown domain.ReviewContextFormTimes, upcoming domain.ReviewContextUpcomingForms) []rankedSeed {
+	byKey := make(map[string]domain.FluencyContext, len(seeds))
+	candidates := make([]domain.ReviewContextCandidate, 0, len(seeds))
+	for _, item := range seeds {
+		key := fmt.Sprintf("%s/%d/%d", item.AnalysisRunID, item.SentenceOrdinal, item.TokenOrdinal)
+		byKey[key] = item
+		candidates = append(candidates, domain.ReviewContextCandidate{Key: key, Form: item.Form})
+	}
+	ranked := make([]rankedSeed, 0, len(seeds))
+	for _, candidate := range domain.RankReviewContextCandidates(introduced, candidates, met, shown, upcoming) {
+		item := byKey[candidate.Key]
+		ranked = append(ranked, rankedSeed{item: item, step: domain.ReviewContextRankingStep(introduced, item.Form, met, shown, upcoming)})
+	}
+	return ranked
 }
 
 // seedMeaningCurrent reports whether a Fluency context was judged against the

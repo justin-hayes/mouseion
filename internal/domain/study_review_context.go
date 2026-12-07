@@ -173,6 +173,46 @@ func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, sc
 	return needed
 }
 
+// NextReadyReviewContext returns the Review context a word's Mature review uses
+// next: one that is ready and whose sentence is in its Book's Read text now
+// (ADR 0157 §3 and §5, spec #3349). A word's contexts are used in rank order
+// (ADR 0157 §8, amended 2026-12-06): the lowest stored ranking step first, then
+// the ranking's own deterministic occurrence order, then the id. The creation
+// time is never compared: copies seeded in one transaction share it. One-ahead
+// preparation keeps one context ready, so the order matters only for a word
+// with several copies. ok is false when none is usable.
+func NextReadyReviewContext(contexts []ReviewContext, readText []StudyBookReadText) (ReviewContext, bool) {
+	var next ReviewContext
+	found := false
+	for _, item := range contexts {
+		if !item.Ready() || !InStudyReadText(readText, item.BookID, item.BookStartOffset) {
+			continue
+		}
+		if !found || reviewContextUsedBefore(item, next) {
+			next, found = item, true
+		}
+	}
+	return next, found
+}
+
+// reviewContextUsedBefore reports whether a is used before b: by ranking step,
+// then occurrence, then id.
+func reviewContextUsedBefore(a, b ReviewContext) bool {
+	if a.RankingStep != b.RankingStep {
+		return a.RankingStep < b.RankingStep
+	}
+	if a.AnalysisRunID != b.AnalysisRunID {
+		return a.AnalysisRunID < b.AnalysisRunID
+	}
+	if a.SentenceOrdinal != b.SentenceOrdinal {
+		return a.SentenceOrdinal < b.SentenceOrdinal
+	}
+	if a.TokenOrdinal != b.TokenOrdinal {
+		return a.TokenOrdinal < b.TokenOrdinal
+	}
+	return a.ID < b.ID
+}
+
 // Ready reports whether the context may be shown in a review: it agrees with
 // the Learned meaning, no graded review has used it, it is not stale, and no
 // report retired its sentence (ADR 0157 §3, §10, §12). It is the one readiness

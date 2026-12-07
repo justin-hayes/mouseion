@@ -324,12 +324,20 @@ func TestAttachEPUBAcquisitionAnalysisSuppliesTheSubmission(t *testing.T) {
 
 func TestRegisterStudyWorkerRegistersTheJobKind(t *testing.T) {
 	workers := river.NewWorkers()
-	registerStudyWorker(workers, nil, enrichment.DisabledTranslationProvider{}, nil, nil, nil)
+	registered := registerStudyWorker(workers, nil, enrichment.DisabledTranslationProvider{}, nil, nil, nil)
 
-	require.Error(t, river.AddWorkerSafely(workers, &study.MaterialWorker{}), "worker kind must already be registered")
-	require.Error(t, river.AddWorkerSafely(workers, &study.FluencyWorker{}), "worker kind must already be registered")
-	require.Error(t, river.AddWorkerSafely(workers, &study.PlanWorker{}), "worker kind must already be registered")
-	require.Error(t, river.AddWorkerSafely(workers, &study.DayRolloverWorker{}), "worker kind must already be registered")
+	t.Run("every Study job kind is registered", func(t *testing.T) {
+		require.Error(t, river.AddWorkerSafely(workers, &study.MaterialWorker{}))
+		require.Error(t, river.AddWorkerSafely(workers, &study.FluencyWorker{}))
+		require.Error(t, river.AddWorkerSafely(workers, &study.PlanWorker{}))
+		require.Error(t, river.AddWorkerSafely(workers, &study.DayRolloverWorker{}))
+		require.Error(t, river.AddWorkerSafely(workers, &study.ReviewContextSeedWorker{}))
+	})
+	t.Run("the workers whose dependencies are attached later are returned", func(t *testing.T) {
+		require.NotNil(t, registered.plan)
+		require.NotNil(t, registered.rollover)
+		require.NotNil(t, registered.fluency)
+	})
 }
 
 func TestStudyDictionaryPinIsEmptyWithoutAnIndexOrADictionary(t *testing.T) {

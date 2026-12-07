@@ -161,13 +161,21 @@ type FluencyWorker struct {
 	// Idioms makes the ranking prefer an occurrence where the word is not part
 	// of an Idiom candidate; nil leaves the ranking unchanged (ADR 0137 §3).
 	Idioms *IdiomAvoidance
+	// Seeding queues the Review-context seed pass for a word once this worker
+	// stored an agreeing context for it, so the context is copied before D2
+	// drops the Fluency tables (#3438). It is attached once the River client
+	// exists; nil queues nothing.
+	Seeding ReviewContextSeeding
 }
 
-// AddFluencyWorker registers the worker with its dependencies. evidence and
-// maySendAgreement are nil when no source-evidence language can be prepared,
-// and idioms is nil when no language's idiom switch is on.
-func AddFluencyWorker(workers *river.Workers, store FluencyStore, enricher FluencyEnricher, maySend func(language string) error, evidence *SourceEvidence, maySendAgreement func(language string) error, idioms *IdiomAvoidance) {
-	river.AddWorker(workers, &FluencyWorker{Store: store, Enricher: enricher, MaySend: maySend, Evidence: evidence, MaySendAgreement: maySendAgreement, Idioms: idioms})
+// AddFluencyWorker registers the worker with its dependencies and returns it,
+// so the seed pass's queue can be attached once the River client exists.
+// evidence and maySendAgreement are nil when no source-evidence language can be
+// prepared, and idioms is nil when no language's idiom switch is on.
+func AddFluencyWorker(workers *river.Workers, store FluencyStore, enricher FluencyEnricher, maySend func(language string) error, evidence *SourceEvidence, maySendAgreement func(language string) error, idioms *IdiomAvoidance) *FluencyWorker {
+	worker := &FluencyWorker{Store: store, Enricher: enricher, MaySend: maySend, Evidence: evidence, MaySendAgreement: maySendAgreement, Idioms: idioms}
+	river.AddWorker(workers, worker)
+	return worker
 }
 
 // Work prepares the word's Fluency contexts: it ranks other occurrences of the
@@ -206,11 +214,25 @@ func (w *FluencyWorker) Work(ctx context.Context, job *river.Job[PrepareFluencyA
 		return err
 	}
 	assessed, agreeing := assessedOccurrences(existing, word.ID)
-	if agreeing >= domain.FluencyContextsPerWord {
-		return nil
-	}
 	if word.IsIdiom() {
+		if agreeing >= domain.FluencyContextsPerWord {
+			return nil
+		}
 		return w.workIdiom(ctx, owner, word, assessed, agreeing, scannedAt)
+	}
+	added, err := w.prepareWord(ctx, owner, word, assessed, agreeing, scannedAt)
+	if seedErr := w.queueSeeding(ctx, owner, word.ID, agreeing+added); seedErr != nil {
+		return errors.Join(err, seedErr)
+	}
+	// A snooze is returned as it is.
+	return err
+}
+
+// prepareWord asks about a word's ranked candidates until it has its agreeing
+// contexts, and returns how many agreeing contexts it stored.
+func (w *FluencyWorker) prepareWord(ctx context.Context, owner string, word domain.StudyProgress, assessed map[occurrenceKey]bool, agreeing int, scannedAt time.Time) (int, error) {
+	if agreeing >= domain.FluencyContextsPerWord {
+		return 0, nil
 	}
 	// A job the gate will snooze reads nothing: it would retry, and rescan up to
 	// maxFluencyPages of the concordance, every notConfiguredDelay. Otherwise
@@ -218,21 +240,34 @@ func (w *FluencyWorker) Work(ctx context.Context, job *river.Job[PrepareFluencyA
 	// does not depend on a provider assessment, so it is recorded either way.
 	evidence, proceed, err := w.wordGate(ctx, word)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	ranked, complete, err := w.rankedCandidates(ctx, owner, word, assessed)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	// A read the page cap stopped may have left occurrences unread, so it is
 	// not exhausted.
 	if len(ranked) == 0 && complete {
-		return w.Store.RecordStudyFluencyExhausted(ctx, owner, word.ID, scannedAt)
+		return 0, w.Store.RecordStudyFluencyExhausted(ctx, owner, word.ID, scannedAt)
 	}
 	if !proceed {
-		return nil
+		return 0, nil
 	}
 	return w.askAbout(ctx, owner, word, ranked, agreeing, evidence)
+}
+
+// queueSeeding queues the Review-context seed pass for a word that has an
+// agreeing Fluency context, so it is copied before D2 drops the Fluency tables
+// (#3438). The pass is queued on every run of such a word, not only one that
+// stored a context: the store commits each context before the queue insert,
+// so a run whose insert failed is retried and queues it then. The pass is
+// idempotent, and a live pass absorbs a second insert.
+func (w *FluencyWorker) queueSeeding(ctx context.Context, owner, progressID string, agreeing int) error {
+	if agreeing == 0 || w.Seeding == nil {
+		return nil
+	}
+	return w.Seeding.EnqueueReviewContextSeeding(ctx, owner, progressID)
 }
 
 // wordGate decides whether a word's contexts can be asked about now: a modern
@@ -267,29 +302,31 @@ func (w *FluencyWorker) wordGate(ctx context.Context, word domain.StudyProgress)
 
 // askAbout asks the provider about each ranked occurrence in turn until the word
 // has its agreeing contexts or maxFluencyAsks questions are spent, storing each
-// answer. A missing provider waits; a provider failure is returned for River to
-// retry.
-func (w *FluencyWorker) askAbout(ctx context.Context, owner string, word domain.StudyProgress, ranked []sentenceChoice, agreeing int, evidence *fluencyEvidence) error {
+// answer. It returns how many agreeing contexts it stored. A missing provider
+// waits; a provider failure is returned for River to retry.
+func (w *FluencyWorker) askAbout(ctx context.Context, owner string, word domain.StudyProgress, ranked []sentenceChoice, agreeing int, evidence *fluencyEvidence) (int, error) {
+	added := 0
 	for asked, choice := range ranked {
 		if agreeing >= domain.FluencyContextsPerWord || asked >= maxFluencyAsks {
 			break
 		}
 		answer, err := w.assess(ctx, word, choice, evidence)
 		if errors.Is(err, enrichment.ErrExternalNotConfigured) {
-			return river.JobSnooze(notConfiguredDelay)
+			return added, river.JobSnooze(notConfiguredDelay)
 		}
 		if err != nil {
-			return err
+			return added, err
 		}
 		stored, err := w.record(ctx, owner, word.ID, choice, answer)
 		if err != nil {
-			return err
+			return added, err
 		}
 		if stored && answer.Agrees() {
 			agreeing++
+			added++
 		}
 	}
-	return nil
+	return added, nil
 }
 
 // assess asks the provider about one occurrence: a modern language's agreement

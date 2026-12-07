@@ -429,7 +429,7 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	if err != nil {
 		return nil, err
 	}
-	studyPlanWorker, studyRolloverWorker := registerStudyWorker(workers, store, translationProvider, codec, dictionaryIndex, studyIdioms)
+	studyWorkers := registerStudyWorker(workers, store, translationProvider, codec, dictionaryIndex, studyIdioms)
 	riverClient, err := newRiverClient(ctx, store, nlp, capabilities, workers, dictionaryIndex)
 	if err != nil {
 		return nil, err
@@ -451,11 +451,17 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	sourceStructureChecks := sourcecheck.NewService(store, riverClient, sourcecheck.ConfiguredTarget())
 	epubService.WithSourceStructureCheckEnqueuer(sourceStructureChecks)
 	studyService := study.NewService(store, riverClient).WithDictionaryPin(studyDictionaryPin(dictionaryIndex)).WithIdioms(studyIdioms)
-	studyPlanWorker.Planner = studyService
-	studyRolloverWorker.Planner = studyService
+	studyWorkers.plan.Planner = studyService
+	studyWorkers.rollover.Planner = studyService
+	studyWorkers.fluency.Seeding = studyService
 	// The day rollover is the one trigger no request can supply: it queues the
 	// day's Review-context preparation even when Today is never opened.
 	riverClient.PeriodicJobs().Add(study.StudyDayRolloverPeriodicJob())
+	// Every start copies the Fluency contexts that could still seed a Review
+	// context, so a deploy before D2 drops the Fluency tables loses none (#3438).
+	if err := studyService.EnqueueReviewContextSeedingEverywhere(ctx); err != nil {
+		return nil, err
+	}
 	if err := sourceStructureChecks.EnqueueStartupChecks(ctx); err != nil {
 		return nil, fmt.Errorf("schedule source structure checks: %w", err)
 	}
@@ -544,6 +550,11 @@ func newStudyIdioms(ctx context.Context, dictionaryIndex *dictionary.Index, idio
 // so Review contexts are ready after the rollover without Today being opened
 // (ADR 0157 §7).
 //
+// The Review-context seed pass copies every Fluency context that could still
+// seed a Review context, with no provider call, before D2 drops the Fluency
+// tables (#3438). The Fluency worker queues it for a word once its queue is
+// attached.
+//
 // With a language's idiom switch on, a word's material and Fluency contexts
 // prefer a sentence outside every Idiom candidate (ADR 0137 §3).
 //
@@ -553,7 +564,7 @@ func newStudyIdioms(ctx context.Context, dictionaryIndex *dictionary.Index, idio
 // that pass per occurrence and then the separate source-evidence agreement
 // variant, which is sent only while its own assessment is recorded. Without a dictionary
 // index such a word waits instead of being recorded as having no entry.
-func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStore, provider enrichment.TranslationProvider, codec *enrichment.TranslationCodec, dictionaryIndex *dictionary.Index, idioms *study.IdiomAvoidance) (*study.PlanWorker, *study.DayRolloverWorker) {
+func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStore, provider enrichment.TranslationProvider, codec *enrichment.TranslationCodec, dictionaryIndex *dictionary.Index, idioms *study.IdiomAvoidance) studyWorkers {
 	enricher := enrichment.NewService(enrichment.Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 3}, provider)
 	assessments := enrichment.ProviderAssessments()
 	evidence := &study.SourceEvidence{
@@ -578,11 +589,12 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	study.AddMaterialWorker(workers, store, enricher, evidence, idioms)
 	planWorker := study.AddPlanWorker(workers)
 	rolloverWorker := study.AddDayRolloverWorker(workers)
-	study.AddFluencyWorker(workers, store, enricher, func(language string) error {
+	fluencyWorker := study.AddFluencyWorker(workers, store, enricher, func(language string) error {
 		return assessments.MaySend(enrichment.FluencyAgreementPayload, language, codec)
 	}, evidence, func(language string) error {
 		return assessments.MaySend(enrichment.FluencyAgreementSourceEvidencePayload, language, codec)
 	}, idioms)
+	study.AddReviewContextSeedWorker(workers, store)
 	// Review contexts use the same agreement payload as Fluency; a Mature
 	// review rotates to another sentence where the word has its Learned
 	// meaning (ADR 0157 §3). A source-evidence language's context runs the pass
@@ -593,7 +605,15 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	}, evidence, func(language string) error {
 		return assessments.MaySend(enrichment.FluencyAgreementSourceEvidencePayload, language, codec)
 	}, idioms)
-	return planWorker, rolloverWorker
+	return studyWorkers{plan: planWorker, rollover: rolloverWorker, fluency: fluencyWorker}
+}
+
+// studyWorkers are the Study workers whose dependencies are attached once the
+// River client and the Study service exist.
+type studyWorkers struct {
+	plan     *study.PlanWorker
+	rollover *study.DayRolloverWorker
+	fluency  *study.FluencyWorker
 }
 
 // attachEPUBAcquisitionAnalysis supplies the analysis submission the worker

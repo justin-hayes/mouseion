@@ -19,6 +19,9 @@ func studyReviewContextScenarios() []Scenario {
 		{Name: "a Review context whose sentence an Analysis update changed is removed and its occurrence is assessable again", Run: reviewContextSentenceChangeScenario},
 		{Name: "a Review context judged against an earlier Learned meaning is removed and its occurrence is assessable again", Run: reviewContextMeaningChangeScenario},
 		{Name: "a report on a Review-context card retires its sentence for the next card", Run: reviewContextReportScenario},
+		{Name: "a Mature review uses a word's Review contexts in rank order before age", Run: reviewContextRankOrderScenario},
+		{Name: "a Fluency context seeds at most one Review context", Run: reviewContextSeedOnceScenario},
+		{Name: "a Fluency context judged before the latest meaning change seeds no Review context", Run: reviewContextStaleSeedScenario},
 	}
 }
 
@@ -227,4 +230,93 @@ func reviewContextReportScenario(t *testing.T, h Harness) {
 	card, err := progress.NextStudyCard(owner, Language, word.Memory.Due)
 	require.NoError(t, err)
 	assert.Nil(t, card.Context, "a retired sentence is never shown again")
+}
+
+// reviewContextRankOrderScenario checks that a word's ready contexts are used
+// by ranking step before age (ADR 0157 §8, amended 2026-12-06): a seed pass
+// stores several copies at once, and the best-ranked is shown first.
+func reviewContextRankOrderScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, progress := h.Seeds().Owner(), h.StudyProgress()
+	seedReviewBook(t, h)
+	word := matureReviewContextWord(t, h, owner, studyNoun("weg"))
+	occurrences := reviewContextRefs(t, h, owner)
+	older, better := reviewContextRecord(t, h, owner, word, occurrences[0]), reviewContextRecord(t, h, owner, word, occurrences[1])
+	better.RankingStep = 1
+	require.NoError(t, progress.RecordStudyReviewContext(owner, older))
+	require.NoError(t, progress.RecordStudyReviewContext(owner, better))
+
+	card, err := progress.NextStudyCard(owner, Language, word.Memory.Due)
+	require.NoError(t, err)
+	require.NotNil(t, card.Context)
+	assert.Equal(t, better.SentenceOrdinal, card.Context.SentenceOrdinal, "the lower step is used first, though it is newer")
+	assert.Equal(t, 1, card.Context.RankingStep)
+}
+
+// reviewContextSeedOnceScenario checks that the store refuses a second copy of
+// one Fluency context, so a seed pass and one-ahead preparation running
+// together, or a rerun, copy nothing twice.
+func reviewContextSeedOnceScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, progress, fluency := h.Seeds().Owner(), h.StudyProgress(), h.StudyFluency()
+	seedReviewBook(t, h)
+	word := matureReviewContextWord(t, h, owner, studyNoun("weg"))
+	occurrences := reviewContextRefs(t, h, owner)
+	first := reviewContextRecord(t, h, owner, word, occurrences[0])
+	source := fluencyRecord(word.ID, first.SentenceOrdinal, domain.FluencyAgrees)
+	source.BookID, source.AnalysisRunID, source.CorpusID = first.BookID, first.AnalysisRunID, first.CorpusID
+	source.TokenOrdinal, source.Sentence = first.TokenOrdinal, first.Sentence
+	require.NoError(t, fluency.RecordStudyFluencyContext(owner, source))
+	seeds := mustFluencyContexts(t, fluency, owner)
+	require.Len(t, seeds, 1)
+
+	first.SeededFromFluencyContextID = seeds[0].ID
+	require.NoError(t, progress.RecordStudyReviewContext(owner, first))
+	require.ErrorIs(t, progress.RecordStudyReviewContext(owner, first), domain.ErrReviewContextNotStored, "a rerun copies nothing twice")
+	elsewhere := reviewContextRecord(t, h, owner, word, occurrences[1])
+	elsewhere.SeededFromFluencyContextID = seeds[0].ID
+	require.ErrorIs(t, progress.RecordStudyReviewContext(owner, elsewhere), domain.ErrReviewContextNotStored, "one Fluency context seeds one Review context")
+
+	contexts := storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+	assert.Equal(t, seeds[0].ID, contexts[0].SeededFromFluencyContextID)
+}
+
+// reviewContextStaleSeedScenario checks that the store refuses a copy of a
+// Fluency context judged before the word's Learned meaning changed, even when
+// the copy was chosen before the change: its created_at would otherwise make it
+// look current (ADR 0157 §10).
+func reviewContextStaleSeedScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, material, corrections, fluency := h.Seeds().Owner(), h.Study(), h.StudyCorrections(), h.StudyFluency()
+	seedReviewBook(t, h)
+	word := matureReviewContextWord(t, h, owner, studyNoun("weg"))
+	occurrences := reviewContextRefs(t, h, owner)
+	copied := reviewContextRecord(t, h, owner, word, occurrences[0])
+	source := fluencyRecord(word.ID, copied.SentenceOrdinal, domain.FluencyAgrees)
+	source.BookID, source.AnalysisRunID, source.CorpusID = copied.BookID, copied.AnalysisRunID, copied.CorpusID
+	source.TokenOrdinal, source.Sentence = copied.TokenOrdinal, copied.Sentence
+	require.NoError(t, fluency.RecordStudyFluencyContext(owner, source))
+	seeds := mustFluencyContexts(t, fluency, owner)
+	require.Len(t, seeds, 1)
+	copied.SeededFromFluencyContextID = seeds[0].ID
+
+	// The meaning changes after the seed was chosen.
+	original, err := material.GetStudyMaterial(owner, word.MaterialID)
+	require.NoError(t, err)
+	refresh, created, err := corrections.ReserveStudyRefresh(owner, word.StudyItem, original.ID, original.Source())
+	require.NoError(t, err)
+	require.True(t, created)
+	content := studyReadyContent()
+	content.BookID, content.AnalysisRunID, content.CorpusID = original.BookID, original.AnalysisRunID, original.CorpusID
+	content.SentenceOrdinal, content.TokenOrdinal, content.Sentence = original.SentenceOrdinal, original.TokenOrdinal, original.Sentence
+	content.Gloss = "a different way"
+	require.NoError(t, material.RecordStudyMaterialReady(owner, refresh, content))
+	require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language, time.Now().UTC().Add(time.Hour)))
+
+	require.ErrorIs(t, h.StudyProgress().RecordStudyReviewContext(owner, copied), domain.ErrReviewContextNotStored, "a stale seed is not copied")
+	assert.Empty(t, storedReviewContexts(t, h, owner, word))
+	assessed := copied
+	assessed.SeededFromFluencyContextID = ""
+	require.NoError(t, h.StudyProgress().RecordStudyReviewContext(owner, assessed), "a provider-assessed context of the occurrence still stores")
 }

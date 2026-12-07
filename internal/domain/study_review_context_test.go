@@ -116,3 +116,87 @@ func TestReviewContextsNeededSkipsAWordWhoseScanStillExhaustsItsCorpus(t *testin
 		}
 	})
 }
+
+// reviewContextReadBook is a Read text covering every offset of "book".
+func reviewContextReadBook() []StudyBookReadText {
+	return []StudyBookReadText{{BookID: "book", Ranges: []StudyReadRange{{Start: 0, End: 1000}}}}
+}
+
+func TestNextReadyReviewContextUsesCopiesInRankOrder(t *testing.T) {
+	at := reviewContextNow()
+	context := func(id string, step int, createdAt time.Time, sentence int64) ReviewContext {
+		return ReviewContext{
+			ID: id, ProgressID: "p1", Agreement: FluencyAgrees, BookID: "book", AnalysisRunID: "run",
+			SentenceOrdinal: sentence, RankingStep: step, CreatedAt: createdAt,
+		}
+	}
+	// Copies seeded in one transaction share created_at; the step decides
+	// first, then the ranking's occurrence order.
+	contexts := []ReviewContext{
+		context("step-3", 3, at, 1),
+		context("step-1-later", 1, at, 9),
+		context("step-1-earlier", 1, at, 4),
+		context("step-2", 2, at, 2),
+	}
+	var order []string
+	for range contexts {
+		next, ok := NextReadyReviewContext(contexts, reviewContextReadBook())
+		require.True(t, ok)
+		order = append(order, next.ID)
+		for i := range contexts {
+			if contexts[i].ID == next.ID {
+				contexts[i].Used = true
+			}
+		}
+	}
+	require.Equal(t, []string{"step-1-earlier", "step-1-later", "step-2", "step-3"}, order)
+	_, ok := NextReadyReviewContext(contexts, reviewContextReadBook())
+	require.False(t, ok, "a used context is never shown again")
+}
+
+func TestNextReadyReviewContextNeverComparesCreationTimes(t *testing.T) {
+	at := reviewContextNow()
+	older := ReviewContext{ID: "b", ProgressID: "p1", Agreement: FluencyAgrees, BookID: "book", RankingStep: 3, SentenceOrdinal: 9, CreatedAt: at}
+	newer := ReviewContext{ID: "a", ProgressID: "p1", Agreement: FluencyAgrees, BookID: "book", RankingStep: 3, SentenceOrdinal: 1, CreatedAt: at.Add(time.Second)}
+	next, ok := NextReadyReviewContext([]ReviewContext{older, newer}, reviewContextReadBook())
+	require.True(t, ok)
+	require.Equal(t, "a", next.ID, "within a step the occurrence order decides")
+}
+
+func TestNextReadyReviewContextSkipsContextsThatCannotBeShown(t *testing.T) {
+	at := reviewContextNow()
+	outside := ReviewContext{ID: "outside", Agreement: FluencyAgrees, BookID: "book", BookStartOffset: 500, RankingStep: 1, CreatedAt: at}
+	stale := ReviewContext{ID: "stale", Agreement: FluencyAgrees, RankingStep: 1, Stale: true, CreatedAt: at}
+	disagreeing := ReviewContext{ID: "disagrees", Agreement: FluencyDisagrees, RankingStep: 1, CreatedAt: at}
+	ready := ReviewContext{ID: "ready", Agreement: FluencyAgrees, BookID: "book", BookStartOffset: 10, RankingStep: 4, CreatedAt: at}
+	read := []StudyBookReadText{{BookID: "book", Ranges: []StudyReadRange{{Start: 0, End: 100}}}}
+	next, ok := NextReadyReviewContext([]ReviewContext{outside, stale, disagreeing, ready}, read)
+	require.True(t, ok)
+	require.Equal(t, "ready", next.ID)
+}
+
+func TestNextReadyReviewContextBreaksTiesByOccurrenceThenID(t *testing.T) {
+	at := reviewContextNow()
+	base := ReviewContext{ProgressID: "p1", Agreement: FluencyAgrees, BookID: "book", RankingStep: 2, CreatedAt: at, AnalysisRunID: "run-b", SentenceOrdinal: 3, TokenOrdinal: 4}
+	with := func(id string, mutate func(*ReviewContext)) ReviewContext {
+		item := base
+		item.ID = id
+		mutate(&item)
+		return item
+	}
+	for _, test := range []struct {
+		name   string
+		first  ReviewContext
+		second ReviewContext
+	}{
+		{"analysis run", with("z", func(c *ReviewContext) { c.AnalysisRunID = "run-a" }), with("a", func(*ReviewContext) {})},
+		{"token", with("z", func(c *ReviewContext) { c.TokenOrdinal = 1 }), with("a", func(*ReviewContext) {})},
+		{"id", with("a", func(*ReviewContext) {}), with("b", func(*ReviewContext) {})},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			next, ok := NextReadyReviewContext([]ReviewContext{test.second, test.first}, reviewContextReadBook())
+			require.True(t, ok)
+			require.Equal(t, test.first.ID, next.ID)
+		})
+	}
+}
