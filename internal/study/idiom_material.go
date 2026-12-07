@@ -27,13 +27,11 @@ const (
 )
 
 // idiomChoicesOf returns the Idiom's usable sentences, best first, from any
-// store of Idiom sentences. A choice that skip accepts is left out before it
-// counts towards the bound, so Fluency can set aside the sentences it has no use
-// for. A non-empty bookID considers only that Book's sentences. Sentences
-// outside Read text are left out; outsideRead counts the ones that otherwise
-// passed, so new material can wait instead of recording an omission (spec
-// #3261, #3349).
-func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string, reader *idiomReader, entry idiom.Entry, retired []domain.StudyOccurrenceRef, read *readText, bookID string, skip func(idiomChoice) bool) ([]idiomChoice, int, error) {
+// store of Idiom sentences. A non-empty bookID considers only that Book's
+// sentences. Sentences outside Read text are left out; outsideRead counts the
+// ones that otherwise passed, so new material can wait instead of recording an
+// omission (spec #3261, #3349).
+func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string, reader *idiomReader, entry idiom.Entry, retired []domain.StudyOccurrenceRef, read *readText, bookID string) ([]idiomChoice, int, error) {
 	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, reader.language, entry.Headword, entry.MatchingWords())
 	if err != nil {
 		return nil, 0, err
@@ -53,11 +51,7 @@ func idiomChoicesOf(ctx context.Context, store idiomSentenceStore, owner string,
 			return nil, 0, err
 		}
 		outsideRead += skippedOutsideRead
-		for _, choice := range usable {
-			if skip == nil || !skip(choice) {
-				choices = append(choices, choice)
-			}
-		}
+		choices = append(choices, usable...)
 	}
 	sort.SliceStable(choices, func(i, j int) bool { return betterIdiomChoice(choices[i], choices[j]) })
 	return choices, outsideRead, nil

@@ -399,6 +399,30 @@ type sentenceChoice struct {
 	metAt time.Time
 }
 
+// occurrenceKey identifies one assessed occurrence of a word.
+type occurrenceKey struct {
+	analysisRunID           string
+	sentenceOrd, tokenOrdin int64
+}
+
+// fluencyFormOf describes the form the token at ordinal takes: its surface, its
+// morphological features in a fixed order, and whether a separable particle of
+// the verb is split off as its own token.
+func fluencyFormOf(tokens []analyzer.Token, ordinal int64) domain.FluencyForm {
+	if ordinal < 0 || ordinal >= int64(len(tokens)) {
+		return domain.FluencyForm{}
+	}
+	token := tokens[ordinal]
+	split := false
+	for _, other := range tokens {
+		if other.Dependency == domain.SeparablePrefixDependency && int64(other.Head) == ordinal {
+			split = true
+			break
+		}
+	}
+	return domain.NewFluencyForm(token.Surface, token.Morphology, split)
+}
+
 // representativeSentence chooses the word's Representative sentence from
 // current evidence with the existing sentence-quality gate and ranking: a
 // sentence the learner has met while reading, the latest Encounter first, then

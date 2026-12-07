@@ -186,25 +186,6 @@ func TestWorkFailsWhenTheIdiomLookupFails(t *testing.T) {
 	assert.Nil(t, store.ready)
 }
 
-func TestFluencyRanksOccurrencesOutsideAnIdiomCandidateFirst(t *testing.T) {
-	worker, store, _ := newFluencyFixture()
-	inside := store.addOccurrence(2, "haeuser", map[string]string{"Case": "Nom", "Number": "Plur"})
-	outside := store.addOccurrence(3, "hauses", map[string]string{"Case": "Gen", "Number": "Sing"})
-	worker.Idioms = switchOn(&fakeIdiomIndex{entries: []idiom.Entry{{Language: "de", Headword: "nicht mit dem haeuser", UPOS: "PHRASE", Words: []string{"nicht", "mit", "dem", "haeuser"}, Source: "test", Version: "1"}}})
-
-	ranked, _, err := worker.rankedCandidates(context.Background(), "owner", store.progress, map[occurrenceKey]bool{})
-	require.NoError(t, err)
-	require.Len(t, ranked, 2)
-	assert.Equal(t, outside, ranked[0].sentence)
-	assert.Equal(t, inside, ranked[1].sentence)
-	assert.True(t, ranked[1].inIdiom)
-
-	worker.Idioms = nil
-	ranked, _, err = worker.rankedCandidates(context.Background(), "owner", store.progress, map[occurrenceKey]bool{})
-	require.NoError(t, err)
-	assert.Equal(t, inside, ranked[0].sentence, "with the switch off the ranking is as before")
-}
-
 // TestWorkAvoidsAnIdiomCandidateFoundOnEffectiveLemmas holds that a word's
 // sentence is judged against Idiom candidates on effective lemmas: a Lemma
 // correction the learner made counts, though the persisted lemmas say otherwise.

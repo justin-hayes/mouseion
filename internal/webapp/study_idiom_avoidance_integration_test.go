@@ -79,39 +79,6 @@ func TestStudyMaterialIsUnchangedWhileTheIdiomSwitchIsOff(t *testing.T) {
 	assert.Equal(t, insideSentence, s.preparedSentence())
 }
 
-func TestStudyFluencyPrefersOccurrencesOutsideAnIdiomCandidate(t *testing.T) {
-	t.Parallel()
-	// "haeuser" is the only form the entry matches; Lena's sentence holds it and
-	// would otherwise be the first one asked about.
-	for _, tc := range []struct {
-		name     string
-		on       bool
-		asksLena bool
-	}{
-		{name: "switch on", on: true, asksLena: false},
-		{name: "switch off", on: false, asksLena: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := newIdiomStudyHarness(t, "nicht mit dem haeuser", tc.on)
-			// Lena's sentence, the idiom candidate, scores higher than every
-			// other form's.
-			s.weakerFluencyForms = map[string]bool{}
-			for _, form := range fluencyForms {
-				s.weakerFluencyForms[form.surface] = form.surface != "haeuser"
-			}
-			s.matureHaus()
-			s.openFluency()
-
-			targets := map[string]bool{}
-			for _, item := range s.fluencyContexts() {
-				targets[item.TargetWord] = true
-			}
-			assert.Equal(t, tc.asksLena, targets["haeuser"])
-			assert.Len(t, targets, domain.FluencyContextsPerWord)
-		})
-	}
-}
-
 // The fake idiom answers are what later Idiom tickets drive; this pins what
 // each one sends back.
 func TestStudyHarnessFakeIdiomAnswers(t *testing.T) {

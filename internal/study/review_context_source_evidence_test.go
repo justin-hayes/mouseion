@@ -6,6 +6,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
+	"github.com/justin-hayes/mouseion/internal/sourceevidence"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,25 +58,6 @@ func TestReviewContextSourceEvidencePassStoresTheCitedSenses(t *testing.T) {
 	require.Len(t, enricher.variant, 1)
 	assert.Equal(t, []string{"word"}, enricher.variant[0].learned, "the Learned meaning's cited senses carry their definitions")
 	assert.Equal(t, []string{"account"}, enricher.variant[0].occurred)
-}
-
-func TestReviewContextSourceEvidenceSeedsItsFluencyContextWithCitedSenses(t *testing.T) {
-	worker, store, enricher := newReviewContextSourceEvidenceFixture(t)
-	seed := fluencyContextForSeed(99)
-	seed.Cited = domain.StudyCitations{SenseIDs: []string{"n100.1"}, EntryIDs: []string{"n100"}, DictionaryPin: "lsj-pin-1"}
-	store.existing = []domain.FluencyContext{seed}
-
-	require.NoError(t, reviewContextWork(worker))
-
-	assert.Empty(t, enricher.passes, "seeding makes no evidence-assisted pass")
-	assert.Empty(t, enricher.variant, "seeding makes no agreement call")
-	assert.Empty(t, enricher.requests, "seeding sends nothing to a provider")
-	require.Len(t, store.recorded, 1)
-	record := store.recorded[0]
-	assert.Equal(t, seed.ID, record.SeededFromFluencyContextID)
-	assert.Equal(t, seed.Cited, record.Cited, "the seed keeps its cited senses")
-	assert.Equal(t, domain.FluencyAgrees, record.Agreement)
-	assert.Empty(t, store.exhausted, "a seed means the word is not exhausted")
 }
 
 func TestReviewContextSourceEvidenceAnUncitedCandidateIsKeptDisagreeing(t *testing.T) {
@@ -183,4 +165,69 @@ func TestReviewContextSourceEvidenceProviderFailureIsRetriedNotRecorded(t *testi
 
 	enricher.err = enrichment.ErrExternalNotConfigured
 	assert.True(t, isSnooze(reviewContextWork(worker)))
+}
+
+func TestCitedSenseDefinitionsFallBackToGlossesForAGlossOnlySense(t *testing.T) {
+	entry := enrichment.LatinLSEntry{EntryID: "n9", Senses: []enrichment.LatinLSSense{
+		{ID: "n9.0", Level: 1, Definitions: []string{"to say"}},
+		{ID: "n9.1", Level: 1, Glosses: []string{"to plead"}},
+	}}
+	resolution := sourceevidence.Resolution{Entries: sourceevidence.BuildLewisShort([]enrichment.LatinLSEntry{entry}, nil, nil)}
+	cited := domain.StudyCitations{SenseIDs: []string{"n9.1"}, EntryIDs: []string{"n9"}}
+	assert.Equal(t, []string{"to plead"}, citedSenseDefinitions(resolution, cited), "the pass sends a sense's glosses when it has no definitions, so agreement sees the same text")
+}
+
+func TestReviewContextSourceEvidenceADifferentPinGoesToTheAgreementCheck(t *testing.T) {
+	worker, store, enricher := newReviewContextSourceEvidenceFixture(t)
+	lexicon, ok := worker.Evidence.Lexical.(*greekLexicon)
+	require.True(t, ok)
+	lexicon.entry.EntryID = "n200"
+	store.progress.LearnedCitations.DictionaryPin = "lsj-pin-0"
+	renumbered := enrichment.EvidenceAssistedMeaning{Gloss: "a word", SentenceTranslation: "A translation.", CitedSenseIDs: []string{enrichment.EntryEvidenceID("n200", "n100.1")}}
+	enricher.passFor = map[string]enrichment.EvidenceAssistedMeaning{"hausa": renumbered, "hausb": renumbered}
+
+	require.NoError(t, reviewContextWork(worker))
+
+	require.Len(t, enricher.variant, 1, "an entry mismatch across pins is not a rejection")
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, domain.FluencyReasonSameMeaning, store.recorded[0].Reason)
+}
+
+func TestReviewContextLatinContextCitingTheLearnedHomographGoesToTheAgreementCall(t *testing.T) {
+	worker, store, enricher := newReviewContextLatinFixture(t)
+	same := enrichment.EvidenceAssistedMeaning{Gloss: "to dedicate", SentenceTranslation: "He dedicates.", CitedSenseIDs: []string{enrichment.EntryEvidenceID("n9", "s1")}}
+	enricher.passFor = map[string]enrichment.EvidenceAssistedMeaning{"hausa": same, "hausb": same}
+
+	require.NoError(t, reviewContextWork(worker))
+
+	require.Len(t, enricher.variant, 1)
+	assert.Equal(t, []string{"to dedicate"}, enricher.variant[0].learned, "the Learned meaning's sense is the learned homograph's, not the other's")
+	assert.Equal(t, []string{"to dedicate"}, enricher.variant[0].occurred)
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, []string{"n9"}, store.recorded[0].Cited.EntryIDs)
+}
+
+func TestReviewContextGreekContextCitingAnotherSenseOfTheLearnedEntryIsStillChecked(t *testing.T) {
+	worker, store, enricher := newReviewContextSourceEvidenceFixture(t)
+	store.progress.LearnedCitations = domain.StudyCitations{SenseIDs: []string{"s0"}, EntryIDs: []string{"n1"}, DictionaryPin: "lsj-pin-1"}
+	entries := twoLegoEntries()
+	entries[0].Senses = append(entries[0].Senses, enrichment.AncientGreekLSJSense{ID: "s1", Number: "B", Level: 1, Definitions: []string{"pick"}})
+	worker.Evidence.Lexical = &greekLexicon{homographs: entries}
+	same := enrichment.EvidenceAssistedMeaning{Gloss: "to pick", SentenceTranslation: "He picks.", CitedSenseIDs: []string{enrichment.EntryEvidenceID("n1", "s1")}}
+	enricher.passFor = map[string]enrichment.EvidenceAssistedMeaning{"hausa": same, "hausb": same}
+
+	require.NoError(t, reviewContextWork(worker))
+
+	require.Len(t, enricher.variant, 1, "a sub-sense of the same entry is the agreement check's to judge")
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, []string{"n1"}, store.recorded[0].Cited.EntryIDs)
+}
+
+func TestReviewContextSourceEvidenceNeedsTheLearnedMeaningsCitations(t *testing.T) {
+	worker, store, enricher := newReviewContextSourceEvidenceFixture(t)
+	store.progress.LearnedCitations = domain.StudyCitations{}
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, enricher.passes)
+	assert.Empty(t, store.recorded)
 }

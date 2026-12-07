@@ -80,13 +80,13 @@ func (s *studyHarness) matureHaus() domain.StudyProgress {
 	s.clock.Set(berlinTime(s.t, 25, 9, 0))
 	require.Equal(s.t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
 	s.grade(s.currentCard(), "got-it")
-	return s.makeMature("haus")
+	return s.makeMature()
 }
 
-// makeMature puts a German word on a 30-day schedule.
-func (s *studyHarness) makeMature(lemma string) domain.StudyProgress {
+// makeMature puts the harness's German word on a 30-day schedule.
+func (s *studyHarness) makeMature() domain.StudyProgress {
 	s.t.Helper()
-	return s.makeMatureIn("de", lemma, 30)
+	return s.makeMatureIn("de", "haus", 30)
 }
 
 // makeMatureIn puts a word of any Study language on a day-scale schedule of the
@@ -105,28 +105,4 @@ func (s *studyHarness) makeMatureIn(language, lemma string, days int) domain.Stu
 	}
 	s.t.Fatalf("no study progress for %s", lemma)
 	return domain.StudyProgress{}
-}
-
-func (s *studyHarness) fluencyContexts() []domain.FluencyContext {
-	s.t.Helper()
-	contexts, err := s.store.ListStudyFluencyContexts(s.ctx, s.owner.ID, "de")
-	require.NoError(s.t, err)
-	return contexts
-}
-
-// openFluency asks for the word's Fluency contexts and waits until the job has
-// stored them. The page itself no longer asks for preparation.
-func (s *studyHarness) openFluency() {
-	s.t.Helper()
-	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(s.t, s.planner.EnqueueFluencyPreparation(s.ctx, s.owner.ID, "de"))
-	testutil.Eventually(s.t, 60*time.Second, "Fluency contexts", func() (bool, string) {
-		count := 0
-		for _, item := range s.fluencyContexts() {
-			if item.Agreement == domain.FluencyAgrees {
-				count++
-			}
-		}
-		return count >= domain.FluencyContextsPerWord, "contexts are still being prepared"
-	})
 }

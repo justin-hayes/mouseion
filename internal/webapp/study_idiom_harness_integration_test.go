@@ -71,13 +71,6 @@ func germanIdiom(headword string) idiom.Entry {
 	}
 }
 
-// withSecondSense gives the entry a second sense, which an answer can cite
-// instead of the first.
-func withSecondSense(entry idiom.Entry) idiom.Entry {
-	entry.Senses = append(entry.Senses, enrichment.LexicalSense{EvidenceID: "test-idiom/" + entry.Headword + "/2", Gloss: "another idiom " + entry.Headword})
-	return entry
-}
-
 // germanIdiomAvoidance is the Study idiom switch for German over the lookup.
 // With on false the operator has not enabled German, so Study selects exactly
 // as it did before Idioms.
@@ -151,17 +144,6 @@ func (p *studyProvider) answerIdioms(headword string, answer idiomAnswer) {
 	p.idiomAnswers[headword] = answer
 }
 
-// answerIdiomSentence makes the provider answer the idiom-card requests of one
-// sentence the given way, whatever the headword's answer is.
-func (p *studyProvider) answerIdiomSentence(sentence string, answer idiomAnswer) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.idiomSentenceAnswers == nil {
-		p.idiomSentenceAnswers = map[string]idiomAnswer{}
-	}
-	p.idiomSentenceAnswers[sentence] = answer
-}
-
 // idiomRequests are the idiom-card requests received so far.
 func (p *studyProvider) idiomRequests() []enrichment.TranslationRequest {
 	p.mu.Lock()
@@ -176,9 +158,6 @@ func (p *studyProvider) answerIdiom(request enrichment.TranslationRequest) (enri
 	answer, ok := p.idiomAnswers[request.IdiomHeadword]
 	if !ok {
 		answer = idiomConfirmed
-	}
-	if sentenceAnswer, ok := p.idiomSentenceAnswers[request.ExampleSentence]; ok {
-		answer = sentenceAnswer
 	}
 	switch answer {
 	case idiomFailure:

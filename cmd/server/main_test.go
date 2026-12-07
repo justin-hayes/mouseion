@@ -327,16 +327,18 @@ func TestRegisterStudyWorkerRegistersTheJobKind(t *testing.T) {
 	registered := registerStudyWorker(workers, nil, enrichment.DisabledTranslationProvider{}, nil, nil, nil)
 
 	t.Run("every Study job kind is registered", func(t *testing.T) {
+		// The retired study_prepare_fluency kind has no worker here. With its
+		// default config River fetches a kind with no registered worker and
+		// fails the attempt with UnknownJobKindError; the job is discarded once
+		// its attempts are spent, so a leftover Fluency job at deploy changes
+		// nothing.
 		require.Error(t, river.AddWorkerSafely(workers, &study.MaterialWorker{}))
-		require.Error(t, river.AddWorkerSafely(workers, &study.FluencyWorker{}))
 		require.Error(t, river.AddWorkerSafely(workers, &study.PlanWorker{}))
 		require.Error(t, river.AddWorkerSafely(workers, &study.DayRolloverWorker{}))
-		require.Error(t, river.AddWorkerSafely(workers, &study.ReviewContextSeedWorker{}))
 	})
 	t.Run("the workers whose dependencies are attached later are returned", func(t *testing.T) {
 		require.NotNil(t, registered.plan)
 		require.NotNil(t, registered.rollover)
-		require.NotNil(t, registered.fluency)
 	})
 }
 

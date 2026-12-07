@@ -797,10 +797,6 @@ func (s *Store) fixtureRefreshContent(owner string, identity domain.StudyItem, c
 	}
 }
 
-// EnqueueFluencyPreparation prepares nothing: the fixture server seeds a mature
-// word with its Fluency contexts up front, since it binds no provider or River.
-func (s Study) EnqueueFluencyPreparation(context.Context, string, string) error { return nil }
-
 // EnqueueReviewContextPreparation prepares nothing: the fixture server seeds a
 // mature word's Review contexts up front, since it binds no provider or River.
 func (s Study) EnqueueReviewContextPreparation(context.Context, string, string) error { return nil }
