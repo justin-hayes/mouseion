@@ -16,6 +16,7 @@ import (
 // states what Today counts without preparing anything.
 func (s *studyHarness) reserveMaterial(lemma string, state domain.StudyMaterialState) {
 	s.t.Helper()
+	require.Contains(s.t, []domain.StudyMaterialState{domain.StudyMaterialPending, domain.StudyMaterialUnpreparable}, state, "only pending and unpreparable material is seeded")
 	id, created, err := s.store.ReserveStudyMaterial(s.ctx, s.owner.ID, domain.StudyItem{Language: "de", CanonicalLemma: lemma, UPOS: "NOUN"})
 	require.NoError(s.t, err)
 	require.True(s.t, created)
@@ -32,19 +33,19 @@ func TestStudyTodayCountsOnlyNewWordCandidatesAsReady(t *testing.T) {
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
-	assert.Contains(t, s.page(), "12 new words are ready.")
+	assert.Contains(t, s.page(), `>12 new words are ready.<`)
 
 	s.take()
 	require.Len(t, s.progress(), 10)
-	assert.Contains(t, s.page(), "2 new words are ready.", "the taken words are not waiting")
+	assert.Contains(t, s.page(), `>2 new words are ready.<`, "the taken words are not waiting")
 
 	require.Equal(t, http.StatusSeeOther, s.report(s.word("baum"), "wrong_word", "").Code)
-	assert.Contains(t, s.page(), "2 new words are ready.", "the reported word is held, not new")
+	assert.Contains(t, s.page(), `>2 new words are ready.<`, "the reported word is held, not new")
 	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(s.currentCard())).Code)
-	assert.Contains(t, s.page(), "2 new words are ready.", "the discarded word is not new")
+	assert.Contains(t, s.page(), `>2 new words are ready.<`, "the discarded word is not new")
 
 	s.gradeAll()
-	assert.Contains(t, s.page(), "2 new words are ready.")
+	assert.Contains(t, s.page(), `>2 new words are ready.<`)
 }
 
 // TestStudyTodayLeavesWordsInStudyAndBelowTheFloorOutOfThePreparationCounts

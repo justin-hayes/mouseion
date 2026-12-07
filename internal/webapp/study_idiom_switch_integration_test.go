@@ -97,5 +97,5 @@ func TestStudyTodayDoesNotCountAnIdiomInStudyAsNewWhileTheSwitchIsOff(t *testing
 	require.True(t, ok, "the Idiom is in study")
 	on.Store(false)
 
-	assert.Contains(t, s.page(), "0 new words are ready.", "words and an Idiom in study are not new")
+	assert.Contains(t, s.page(), `>0 new words are ready.<`, "words and an Idiom in study are not new")
 }
