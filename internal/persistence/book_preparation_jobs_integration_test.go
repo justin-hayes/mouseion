@@ -519,6 +519,7 @@ func TestListBookPreparationJobsNamesTheLibraryThatPushedEachBook(t *testing.T) 
 		require.NoError(t, err)
 		byBook := map[string]string{}
 		for _, job := range jobs {
+			require.NotEmpty(t, job.BookID)
 			byBook[job.BookID] = job.PushedFromLibrary
 		}
 		return byBook
@@ -526,15 +527,28 @@ func TestListBookPreparationJobsNamesTheLibraryThatPushedEachBook(t *testing.T) 
 
 	push(f.epubBookID, libraryA.ID)
 	got := origins()
-	assert.Equal(t, "Library A", got[f.epubBookID], "a pushed Book names its library")
-	assert.Empty(t, got[f.classicalBookID], "a Classical work has no origin")
-	assert.Empty(t, got[analysis.bookID], "a Book with no push provenance has no origin")
+	for _, id := range []string{f.epubBookID, f.classicalBookID, analysis.bookID} {
+		require.Contains(t, got, id, "every Book has a row, so an empty origin is a read, not a missing job")
+	}
+	t.Run("a pushed Book names its library", func(t *testing.T) {
+		require.Equal(t, "Library A", got[f.epubBookID])
+	})
+	t.Run("a Classical work has no origin", func(t *testing.T) {
+		require.Empty(t, got[f.classicalBookID])
+	})
+	t.Run("a Book with no push provenance has no origin", func(t *testing.T) {
+		require.Empty(t, got[analysis.bookID])
+	})
 
 	push(f.epubBookID, libraryB.ID)
-	assert.Equal(t, "Library B", origins()[f.epubBookID], "a repushed Book names the library that last pushed it")
+	t.Run("a repushed Book names the library that last pushed it", func(t *testing.T) {
+		require.Equal(t, "Library B", origins()[f.epubBookID])
+	})
 
 	require.NoError(t, f.store.RevokeCalibreLibrary(ctx, f.owner, libraryB.ID, time.Now()))
-	assert.Equal(t, "Library B", origins()[f.epubBookID], "a revoked library still names its origin")
+	t.Run("a revoked library still names its origin", func(t *testing.T) {
+		require.Equal(t, "Library B", origins()[f.epubBookID])
+	})
 }
 
 // insertPreparationRiverJob inserts one settled or live preparation job the way
