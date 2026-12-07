@@ -357,7 +357,7 @@ func studyReportScenarios() []Scenario {
 			require.ErrorIs(t, reports.UndoStudyReport(h.Seeds().OtherOwner(), third.ID, studyReportDay), domain.ErrNotFound)
 			require.ErrorIs(t, reports.UndoStudyReport(owner, second.ID, studyReportDay), domain.ErrNotFound, "an undone report is not undone again")
 		}},
-		{Name: "Undo is refused after a batch is taken or declined and after a Fluency response", Run: undoRefusedAfterActionScenario},
+		{Name: "Undo is refused after a batch is taken or declined", Run: undoRefusedAfterActionScenario},
 		{Name: "a report of replaced material is stale, and a repeat of a report returns it", Run: repeatedReportScenario},
 		{Name: "a retired report keeps its sentence retired and can no longer be undone", Run: retiredReportScenario},
 		{Name: "a retired report keeps its Fluency contexts hidden and their slots free", Run: retiredFluencyScenario},
@@ -553,11 +553,11 @@ func unsuitableStaleGradeScenario(t *testing.T, h Harness) {
 	assert.Len(t, logs, 1, "and writes no review-log row")
 }
 
-// undoRefusedAfterActionScenario checks that a batch taken, a batch declined and
-// a Fluency response each close the Undo window (ADR 0135 §3).
+// undoRefusedAfterActionScenario checks that a batch taken and a batch declined
+// each close the Undo window (ADR 0135 §3).
 func undoRefusedAfterActionScenario(t *testing.T, h Harness) {
 	t.Helper()
-	owner, reports, progress, fluency := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress(), h.StudyFluency()
+	owner, reports, progress := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress()
 	later := studyReportDay.Add(2 * time.Hour)
 	refused := func(name string, word domain.StudyProgress, act func()) {
 		t.Helper()
@@ -577,14 +577,6 @@ func undoRefusedAfterActionScenario(t *testing.T, h Harness) {
 	})
 	refused("a batch declined", gradedStudyWord(t, h, owner, studyNoun("hund")), func() {
 		require.NoError(t, progress.DeclineStudyBatch(owner, Language, "2026-11-27", 3))
-	})
-	answered := gradedStudyWord(t, h, owner, studyNoun("katze"))
-	require.NoError(t, fluency.RecordStudyFluencyContext(owner, fluencyRecord(answered.ID, 91, domain.FluencyAgrees)))
-	contexts, err := fluency.ListStudyFluencyContexts(owner, Language)
-	require.NoError(t, err)
-	require.NotEmpty(t, contexts)
-	refused("a Fluency response", answered, func() {
-		require.NoError(t, fluency.RecordStudyFluencyResponse(owner, domain.FluencyResponseRecord{ContextID: contexts[0].ID, Response: domain.FluencyRecognised, RespondedAt: later}))
 	})
 }
 

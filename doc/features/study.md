@@ -520,7 +520,7 @@ on one of its reviews in Today.
 - **In a taken batch**, a discarded new word shrinks the batch: nothing
   replaces it, and it does not count against the day's cap.
 - **An item in study is held.** It keeps its Study progress and Learned
-  meaning, gets no reviews or Fluency, is not part of Today's finish line and
+  meaning, gets no reviews, is not part of Today's finish line and
   does not fall overdue. Restoring it resumes where it was, its due date moved
   later by the time it was Discarded.
 - **Coverage.** Discarded words leave a Book's analyzable-token total, so they
@@ -529,7 +529,7 @@ on one of its reviews in Today.
 - **Restoring.** The Corpus page lists the language's Discarded items, each
   with **Restore**. A Book's detail page shows Discarded beside Mature, in
   study and not yet introduced, with **Restore**.
-- Discarding is in Today only, not in Fluency.
+- Discarding is in Today only.
 
 ## Fluency (milestone 2)
 
