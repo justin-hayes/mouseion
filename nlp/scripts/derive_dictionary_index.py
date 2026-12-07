@@ -141,6 +141,44 @@ PRINCIPAL_PARTS_PATTERN = re.compile(
     r"past tense\s+(?P<preterite>[^,]+),\s*"
     r"past participle\s+(?P<participle>[^,)]+)"
 )
+# Italian principal parts read the entry's tagged forms: each slot needs all of
+# its required tags and none of the tags that mark another tense, mood or person.
+ITALIAN_FORM_SLOTS = (
+    frozenset({"first-person", "present", "singular"}),
+    frozenset({"first-person", "historic", "past", "singular"}),
+    frozenset({"participle", "past"}),
+)
+ITALIAN_OTHER_FORM_TAGS = frozenset(
+    {
+        "plural",
+        "second-person",
+        "third-person",
+        "subjunctive",
+        "imperative",
+        "conditional",
+        "imperfect",
+        "future",
+        "gerund",
+        "masculine",
+        "feminine",
+        "present participle",
+    }
+)
+# A form carrying one of these tags is a variant, not the learner's first choice.
+ITALIAN_VARIANT_TAGS = frozenset(
+    {
+        "uncommon",
+        "archaic",
+        "obsolete",
+        "rare",
+        "dated",
+        "poetic",
+        "literary",
+        "dialectal",
+        "regional",
+    }
+)
+ITALIAN_ACCENTED_VOWELS = str.maketrans("àèéìíòóùú", "aeeiioouu")
 SCHEMA = """
 PRAGMA journal_mode = DELETE;
 CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -462,11 +500,57 @@ def ipa_for(item: dict, language: str) -> str:
     return best
 
 
+def italian_plain_spelling(form: str) -> str:
+    """Drop Wiktionary's stress marks, keeping an accent on a word's last vowel."""
+    words = []
+    for word in form.split():
+        word = unicodedata.normalize("NFC", word)
+        words.append(word[:-1].translate(ITALIAN_ACCENTED_VOWELS) + word[-1:])
+    return " ".join(words)
+
+
+def italian_principal_parts(forms: object) -> str:
+    """First-person present, past historic, past participle, then the auxiliary.
+
+    All three verb forms are required; the auxiliary is optional. Only the
+    entry's tagged forms are read, so nothing is invented.
+    """
+    candidates = []
+    for form in forms if isinstance(forms, list) else []:
+        if not isinstance(form, dict) or not isinstance(form.get("form"), str):
+            continue
+        text = italian_plain_spelling(form["form"].strip())
+        if text:
+            candidates.append((text, {tag.casefold() for tag in values(form.get("tags"))}))
+
+    def preferred(accepts) -> list[str]:
+        found: list[str] = []
+        for text, tags in candidates:
+            if accepts(tags) and not tags & ITALIAN_VARIANT_TAGS and text not in found:
+                found.append(text)
+        return found
+
+    parts = []
+    for required in ITALIAN_FORM_SLOTS:
+        slot = preferred(
+            lambda tags, required=required: required <= tags and not tags & ITALIAN_OTHER_FORM_TAGS
+        )
+        if not slot:
+            return ""
+        parts.append(slot[0])
+    auxiliaries = preferred(lambda tags: "auxiliary" in tags and "also" not in tags)
+    if auxiliaries:
+        parts.append("/".join(auxiliaries))
+    return " · ".join(parts)
+
+
 def principal_parts_for(language: str, upos: str, item: dict) -> str:
     # French verbs have no principal parts or conjugation summary in the
     # index: the German extractor is not reused, and nothing is invented.
     if language in {"el", FRENCH_LANGUAGE} or upos != "VERB":
         return ""
+    if language == "it":
+        return italian_principal_parts(item.get("forms"))
     for template in item.get("head_templates", []):
         if not isinstance(template, dict):
             continue

@@ -299,8 +299,8 @@ to German, Italian, French, Modern Greek, and Ancient Greek, with the
 Liddell-Scott-Jones lexicon for Ancient Greek and Lewis & Short for Latin
 compiled into the same index from operator-supplied files. Each entry carries
 senses,
-gender, article, plural, and IPA; German verbs also get principal parts
-(*geht · ging · gegangen*). Ancient Greek entries keep one row per source
+gender, article, plural, and IPA; German and Italian verbs also get principal parts
+(*geht · ging · gegangen*, *vado · andai · andato · essere*). Ancient Greek entries keep one row per source
 entry, and the server derives their `ancient-greek/1` key when it opens the
 index, so two homographs that share a lemma and part of speech both reach a
 card's meaning evidence. The index records its provenance: dump date,
