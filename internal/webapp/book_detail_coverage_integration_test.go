@@ -18,7 +18,7 @@ import (
 )
 
 // The Book detail page reads its coverage from the Browse count projection, as
-// My Books and Reading do: an analysed Book with ready counts shows its Mature
+// Reading does: an analysed Book with ready counts shows its Mature
 // figure, and one without ready counts says coverage is updating.
 func TestBookDetailShowsCoverageFromBrowseProjection(t *testing.T) {
 	t.Parallel()

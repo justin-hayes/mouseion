@@ -270,28 +270,32 @@ func TestMyBooksBrowseProjectsPopulatedCoverageAndCurrentReading(t *testing.T) {
 	// only the with-chapter read that Book detail and Current reading use
 	// carries it. The cheap current-reading role is part of the detail read
 	// model.
-	detail, err := store.GetBookDetail(ctx, owner.ID, book.ID)
-	require.NoError(t, err)
-	assert.Zero(t, detail.CoverageMatureTokens)
-	assert.Zero(t, detail.CoverageInStudyTokens)
-	assert.Zero(t, detail.CoverageTotalTokens)
-	assert.False(t, detail.IsCurrentReading, "the detail reads the projection's Current reading")
+	t.Run("the generic detail read carries no coverage", func(t *testing.T) {
+		detail, err := store.GetBookDetail(ctx, owner.ID, book.ID)
+		require.NoError(t, err)
+		assert.Zero(t, detail.CoverageMatureTokens)
+		assert.Zero(t, detail.CoverageInStudyTokens)
+		assert.Zero(t, detail.CoverageTotalTokens)
+		assert.False(t, detail.IsCurrentReading, "the detail reads the projection's Current reading")
+	})
 
-	withChapter, err := store.GetBookDetailWithChapter(ctx, owner.ID, book.ID)
-	require.NoError(t, err)
-	assert.Equal(t, got.CoverageMatureTokens, withChapter.CoverageMatureTokens, "Book detail matches My Books browse")
-	assert.Equal(t, got.CoverageInStudyTokens, withChapter.CoverageInStudyTokens)
-	assert.Equal(t, got.CoverageTotalTokens, withChapter.CoverageTotalTokens)
+	t.Run("the with-chapter detail read matches the browse coverage", func(t *testing.T) {
+		withChapter, err := store.GetBookDetailWithChapter(ctx, owner.ID, book.ID)
+		require.NoError(t, err)
+		assert.Equal(t, got.CoverageMatureTokens, withChapter.CoverageMatureTokens)
+		assert.Equal(t, got.CoverageInStudyTokens, withChapter.CoverageInStudyTokens)
+		assert.Equal(t, got.CoverageTotalTokens, withChapter.CoverageTotalTokens)
+	})
 
-	// Without ready counts for the current analysis the coverage is zero, so
-	// the page says it is updating rather than showing a stale figure.
-	_, err = store.Pool().Exec(ctx, `DELETE FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
-	require.NoError(t, err)
-	notReady, err := store.GetBookDetailWithChapter(ctx, owner.ID, book.ID)
-	require.NoError(t, err)
-	assert.Zero(t, notReady.CoverageMatureTokens)
-	assert.Zero(t, notReady.CoverageInStudyTokens)
-	assert.Zero(t, notReady.CoverageTotalTokens)
+	t.Run("without ready counts the with-chapter read has zero coverage", func(t *testing.T) {
+		_, err := store.Pool().Exec(ctx, `DELETE FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
+		require.NoError(t, err)
+		notReady, err := store.GetBookDetailWithChapter(ctx, owner.ID, book.ID)
+		require.NoError(t, err)
+		assert.Zero(t, notReady.CoverageMatureTokens)
+		assert.Zero(t, notReady.CoverageInStudyTokens)
+		assert.Zero(t, notReady.CoverageTotalTokens)
+	})
 }
 
 func TestMyBooksBrowseRejectsInvalidDispositionAndClampsPagination(t *testing.T) {
