@@ -4,63 +4,57 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-// TestCardMarksAnElidedTargetBeforeTheNextWord pins that a target ending in an
-// apostrophe is marked though the next word follows it directly (#3449).
-func TestCardMarksAnElidedTargetBeforeTheNextWord(t *testing.T) {
+// markedSplit is a card face's sentence split around its marked target.
+type markedSplit struct {
+	Before, Target, After string
+	Marked                bool
+}
+
+// TestCardMarksATargetWhoseApostropheEndsItsWord pins that a target with an
+// apostrophe on its edge is marked though a word touches that edge (#3449).
+func TestCardMarksATargetWhoseApostropheEndsItsWord(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		sentence, target, before, after string
+		name, sentence, target string
+		want                   markedSplit
 	}{
-		{"Di com’era fatto il tuo paese.", "com’", "Di ", "era fatto il tuo paese."},
-		{"Di com'era fatto il tuo paese.", "com'", "Di ", "era fatto il tuo paese."},
-		{"Vidi l’uomo.", "l’", "Vidi ", "uomo."},
-		{"L'inizio dell'anno.", "dell'", "L'inizio ", "anno."},
+		{"an elided target is marked before the next word", "Di com’era fatto il tuo paese.", "com’",
+			markedSplit{"Di ", "com’", "era fatto il tuo paese.", true}},
+		{"a straight apostrophe ends an elided target too", "Di com'era fatto il tuo paese.", "com'",
+			markedSplit{"Di ", "com'", "era fatto il tuo paese.", true}},
+		{"a one-letter elided article is marked", "Vidi l’uomo.", "l’",
+			markedSplit{"Vidi ", "l’", "uomo.", true}},
+		{"the elided target is found past an earlier elision", "L'inizio dell'anno.", "dell'",
+			markedSplit{"L'inizio ", "dell'", "anno.", true}},
+		{"a leading-apostrophe target is marked after a word", "Dammi’sto libro.", "’sto",
+			markedSplit{"Dammi", "’sto", " libro.", true}},
 	} {
-		t.Run(tc.sentence, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			face := newCardFace("it", domain.StudyProgress{}, tc.sentence, tc.target, "", false)
-			assert.True(t, face.Marked)
-			assert.Equal(t, tc.before, face.Before)
-			assert.Equal(t, tc.target, face.Target)
-			assert.Equal(t, tc.after, face.After)
+			require.Equal(t, tc.want, markedSplit{face.Before, face.Target, face.After, face.Marked})
 		})
 	}
 }
 
-// TestCardMarksALeadingApostropheTargetAfterAWord pins that a target starting
-// with an apostrophe is marked though a word precedes it directly.
-func TestCardMarksALeadingApostropheTargetAfterAWord(t *testing.T) {
+// TestCardKeepsTheWholeWordGuardOnATargetsLetterEdge pins that a target is
+// never marked inside a longer word on an edge that is a letter.
+func TestCardKeepsTheWholeWordGuardOnATargetsLetterEdge(t *testing.T) {
 	t.Parallel()
-	face := newCardFace("it", domain.StudyProgress{}, "Dammi’sto libro.", "’sto", "", false)
-	assert.True(t, face.Marked)
-	assert.Equal(t, "Dammi", face.Before)
-	assert.Equal(t, "’sto", face.Target)
-	assert.Equal(t, " libro.", face.After)
-}
-
-// TestCardKeepsTheWholeWordGuardBesideAnApostrophe pins that the guard still
-// holds on a target's letter side and for ordinary words.
-func TestCardKeepsTheWholeWordGuardBesideAnApostrophe(t *testing.T) {
-	t.Parallel()
-
-	t.Run("a word inside a longer word is not marked", func(t *testing.T) {
-		t.Parallel()
-		face := newCardFace("it", domain.StudyProgress{}, "Era sera.", "era", "", false)
-		assert.False(t, face.Marked)
-	})
-
-	t.Run("an elided target ending a longer word is not marked", func(t *testing.T) {
-		t.Parallel()
-		face := newCardFace("it", domain.StudyProgress{}, "Nell’anno.", "l’", "", false)
-		assert.False(t, face.Marked)
-	})
-
-	t.Run("a leading-apostrophe target starting a longer word is not marked", func(t *testing.T) {
-		t.Parallel()
-		face := newCardFace("it", domain.StudyProgress{}, "Di ’stolto.", "’sto", "", false)
-		assert.False(t, face.Marked)
-	})
+	for _, tc := range []struct {
+		name, sentence, target string
+	}{
+		{"an ordinary word inside a longer word is not marked", "Era sera.", "era"},
+		{"an elided target ending a longer word is not marked", "Nell’anno.", "l’"},
+		{"a leading-apostrophe target starting a longer word is not marked", "Di ’stolto.", "’sto"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			face := newCardFace("it", domain.StudyProgress{}, tc.sentence, tc.target, "", false)
+			require.False(t, face.Marked)
+		})
+	}
 }
