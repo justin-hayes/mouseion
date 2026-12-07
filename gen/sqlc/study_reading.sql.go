@@ -177,7 +177,7 @@ const listStudyUpcomingHorizonPage = `-- name: ListStudyUpcomingHorizonPage :man
 WITH eligible AS MATERIALIZED (
   SELECT ca.owner_id, ca.book_id, ca.analysis_run_id, ca.corpus_id, ca.source_material_id, ca.snapshot_id
     FROM current_analysis_identity ca
-   WHERE ca.owner_id = $9::uuid AND ca.book_id = $10::uuid
+   WHERE ca.owner_id = $7::uuid AND ca.book_id = $8::uuid
 )
 SELECT t.sentence_ordinal,
        t.token_ordinal,
@@ -204,19 +204,17 @@ SELECT t.sentence_ordinal,
           FROM corpus_tokens t0
          WHERE t0.analysis_run_id = ca.analysis_run_id
            AND t0.language = $1::text
-           AND upper(btrim(t0.upos)) = ANY($2::text[])
-           AND t0.dependency <> $3::text
-           AND (t0.sentence_ordinal, t0.token_ordinal) > ($4::bigint, $5::bigint)
-           AND t0.sentence_ordinal >= $6::bigint
+           AND (t0.sentence_ordinal, t0.token_ordinal) > ($2::bigint, $3::bigint)
+           AND t0.sentence_ordinal >= $4::bigint
          ORDER BY t0.sentence_ordinal, t0.token_ordinal
-         LIMIT $7::int
+         LIMIT $5::int
       ) p0
       JOIN corpus_sentences cs ON cs.owner_id = p0.owner_id AND cs.analysis_run_id = p0.analysis_run_id
        AND cs.corpus_id = p0.corpus_id AND cs.sentence_ordinal = p0.sentence_ordinal
       JOIN source_material_units u ON u.owner_id = ca.owner_id
        AND u.source_material_id = ca.source_material_id AND u.snapshot_id = ca.snapshot_id
        AND u.unit_id = cs.unit_id
-     WHERE (u.start_offset + p0.start_offset) >= $8::bigint
+     WHERE (u.start_offset + p0.start_offset) >= $6::bigint
      ORDER BY p0.sentence_ordinal, p0.token_ordinal
   ) t
   LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = ca.owner_id AND c.book_id = ca.book_id
@@ -231,16 +229,14 @@ SELECT t.sentence_ordinal,
 `
 
 type ListStudyUpcomingHorizonPageParams struct {
-	Language           string
-	AllowedPos         []string
-	ExcludedDependency string
-	AfterSentence      int64
-	AfterToken         int64
-	FromSentence       int64
-	PageSize           int
-	FromOffset         int64
-	Owner              string
-	Book               string
+	Language      string
+	AfterSentence int64
+	AfterToken    int64
+	FromSentence  int64
+	PageSize      int
+	FromOffset    int64
+	Owner         string
+	Book          string
 }
 
 type ListStudyUpcomingHorizonPageRow struct {
@@ -260,20 +256,16 @@ type ListStudyUpcomingHorizonPageRow struct {
 }
 
 // ListStudyUpcomingOccurrencePage for one word's count, the new-word reason on an
-// introduction card. The horizon is the next UpcomingHorizon word tokens, so every
-// token that could count must still be read, but only what decides its identity
-// is returned (no surface, morphology or head, which only the forms need), and a
-// token that can never count is not read at all: one whose part of speech is not
-// in allowed_pos or whose dependency is excluded_dependency fails selection.OccurrenceEligible
-// whatever the learner decided, so it neither counts nor uses the horizon up. The
-// page is as long as the horizon still has room, so a Book is not read past it.
-// The speaker labels, corrections, exclusions and person entities stay in Go,
-// as for the page above.
+// introduction card. The horizon is the next UpcomingHorizon word tokens, and
+// which tokens are words is decided by the selection domain (ADR 0087), so every
+// token is read, but only what decides its identity is returned (no surface,
+// morphology, head or headword, which only the forms need). The caller sizes the
+// page to the horizon still open, so a Book is not read past it. Speaker labels,
+// corrections, exclusions and person entities are applied in Go, as for the page
+// above.
 func (q *Queries) ListStudyUpcomingHorizonPage(ctx context.Context, arg ListStudyUpcomingHorizonPageParams) ([]ListStudyUpcomingHorizonPageRow, error) {
 	rows, err := q.db.Query(ctx, listStudyUpcomingHorizonPage,
 		arg.Language,
-		arg.AllowedPos,
-		arg.ExcludedDependency,
 		arg.AfterSentence,
 		arg.AfterToken,
 		arg.FromSentence,

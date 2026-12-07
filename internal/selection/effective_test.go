@@ -152,9 +152,3 @@ func TestDiscriminatedIdentitiesSortAfterBareOnes(t *testing.T) {
 	impacts := ReviewImpact(states)
 	assert.Equal(t, []Identity{bare, discriminated}, []Identity{impacts[0].Identity, impacts[1].Identity})
 }
-
-func TestEligiblePOSListsTheAllowedPartsOfSpeechSorted(t *testing.T) {
-	t.Parallel()
-	cfg := SelectionConfig{AllowedPOS: map[string]bool{"VERB": true, "NOUN": true, "ADP": false}}
-	assert.Equal(t, []string{"NOUN", "VERB"}, cfg.EligiblePOS())
-}

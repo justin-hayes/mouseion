@@ -1159,15 +1159,13 @@ type Querier interface {
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
 	// ListStudyUpcomingOccurrencePage for one word's count, the new-word reason on an
-	// introduction card. The horizon is the next UpcomingHorizon word tokens, so every
-	// token that could count must still be read, but only what decides its identity
-	// is returned (no surface, morphology or head, which only the forms need), and a
-	// token that can never count is not read at all: one whose part of speech is not
-	// in allowed_pos or whose dependency is excluded_dependency fails selection.OccurrenceEligible
-	// whatever the learner decided, so it neither counts nor uses the horizon up. The
-	// page is as long as the horizon still has room, so a Book is not read past it.
-	// The speaker labels, corrections, exclusions and person entities stay in Go,
-	// as for the page above.
+	// introduction card. The horizon is the next UpcomingHorizon word tokens, and
+	// which tokens are words is decided by the selection domain (ADR 0087), so every
+	// token is read, but only what decides its identity is returned (no surface,
+	// morphology, head or headword, which only the forms need). The caller sizes the
+	// page to the horizon still open, so a Book is not read past it. Speaker labels,
+	// corrections, exclusions and person entities are applied in Go, as for the page
+	// above.
 	ListStudyUpcomingHorizonPage(ctx context.Context, arg ListStudyUpcomingHorizonPageParams) ([]ListStudyUpcomingHorizonPageRow, error)
 	// One keyset page of a Book's current-analysis tokens at or after its
 	// reading-order start, in reading order, with the analyzer's facts and the

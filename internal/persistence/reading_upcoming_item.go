@@ -7,7 +7,6 @@ import (
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
 // StudyPlacement is the tier a word is placed in by the reading signals (spec
@@ -67,7 +66,7 @@ func (s *PostgresStore) StudyPlacement(ctx context.Context, owner string, item d
 // upcomingItemMinPage is the fewest tokens a page reads while the horizon has
 // room: a page's fixed cost is the same however few rows it returns, so the tail
 // of the horizon is read in one page, not a run of ever smaller ones.
-const upcomingItemMinPage = 2000
+const upcomingItemMinPage = 5000
 
 // upcomingItemPageSize is how many tokens one page reads while the horizon still
 // has room for the given number of word tokens. Some tokens do not count (a
@@ -82,7 +81,6 @@ func upcomingItemPageSize(room int) int {
 // domain.UpcomingHorizon word tokens, and reads pages only as long as the horizon
 // still has room, so it stops as soon as the horizon is reached.
 func (s *PostgresStore) countUpcomingItem(ctx context.Context, owner, language, bookID string, start studyUpcomingStart, item domain.StudyItem) (int, error) {
-	allowed := selection.DefaultConfig("").EligiblePOS()
 	var structure domain.SnapshotStructure
 	loaded := false
 	afterSentence, afterToken := int64(-1), int64(-1)
@@ -90,7 +88,7 @@ func (s *PostgresStore) countUpcomingItem(ctx context.Context, owner, language, 
 	for tokens < domain.UpcomingHorizon {
 		pageSize := upcomingItemPageSize(domain.UpcomingHorizon - tokens)
 		rows, err := s.queries().ListStudyUpcomingHorizonPage(ctx, sqlcgen.ListStudyUpcomingHorizonPageParams{
-			Owner: owner, Book: bookID, Language: language, AllowedPos: allowed, ExcludedDependency: selection.SeparableParticleDependency,
+			Owner: owner, Book: bookID, Language: language,
 			FromOffset: start.Offset, FromSentence: start.Sentence,
 			AfterSentence: afterSentence, AfterToken: afterToken, PageSize: pageSize,
 		})

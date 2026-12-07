@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/selection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -235,10 +234,36 @@ func requirePlacementsMatch(t *testing.T, ctx context.Context, store *PostgresSt
 			items[item] = true
 		}
 	}
+	projection, err := store.ReadingProjection(ctx, owner)
+	require.NoError(t, err)
+	started, _ := studyReadingBooks(projection, "de")
+	starts, err := store.studyReadingStarts(ctx, owner, "de", started)
+	require.NoError(t, err)
 	for item := range items {
-		placement, err := store.StudyPlacement(ctx, owner, item)
-		require.NoError(t, err)
-		require.Equal(t, domain.StudyPlacementOf(item, signals), placement, "placement of %v", item)
+		t.Run(fmt.Sprintf("count of %s", item.CanonicalLemma), func(t *testing.T) {
+			// A count below UpcomingMinCount places no tier, so the raw count
+			// is compared too: the word's total over the Started Books.
+			want := signals.UpcomingCurrent[item]
+			for _, book := range signals.UpcomingOther {
+				want += book.Counts[item]
+			}
+			got := 0
+			for _, book := range started {
+				start, ok := starts[book.BookID]
+				if !ok {
+					continue
+				}
+				count, err := store.countUpcomingItem(ctx, owner, "de", book.BookID, start, item)
+				require.NoError(t, err)
+				got += count
+			}
+			require.Equal(t, want, got)
+		})
+		t.Run(fmt.Sprintf("placement of %s", item.CanonicalLemma), func(t *testing.T) {
+			placement, err := store.StudyPlacement(ctx, owner, item)
+			require.NoError(t, err)
+			require.Equal(t, domain.StudyPlacementOf(item, signals), placement)
+		})
 	}
 }
 
@@ -548,17 +573,15 @@ SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,20000+g,'neu','neu','neu','NOUN','root'
 	assert.Equal(t, domain.UpcomingHorizon, signals.UpcomingCurrent[f.word("neu")], "the horizon is counted across pages")
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("der"), "a non-vocabulary token uses no horizon")
 
-	// A word's placement reads the Book without the tokens that can never count,
-	// so the 20,000 "der" tokens are never fetched: one page holds the horizon.
+	// A word's placement reads a page no longer than the horizon still open, not
+	// a full 20,000-token page.
 	rows, err := store.queries().ListStudyUpcomingHorizonPage(ctx, sqlcgen.ListStudyUpcomingHorizonPageParams{
-		Owner: owner.ID, Book: f.book.ID, Language: "de", AllowedPos: selection.DefaultConfig("").EligiblePOS(), ExcludedDependency: selection.SeparableParticleDependency,
+		Owner: owner.ID, Book: f.book.ID, Language: "de",
 		AfterSentence: -1, AfterToken: -1, PageSize: upcomingItemPageSize(domain.UpcomingHorizon),
 	})
 	require.NoError(t, err)
-	assert.Len(t, rows, domain.UpcomingHorizon, "only the tokens that can count are read")
-	for _, row := range rows {
-		assert.Equal(t, "NOUN", row.Upos)
-	}
+	assert.Len(t, rows, upcomingItemPageSize(domain.UpcomingHorizon))
+	assert.Less(t, len(rows), upcomingPageSize)
 }
 
 func TestStudyReadingSignalsAppliesCorrectionsExclusionsAndBuckets(t *testing.T) {

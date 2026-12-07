@@ -30,14 +30,13 @@ const studyReadingSignalsWorkBudget int64 = 840_000
 const studyTierBookWorkBudget int64 = 840_000
 
 // studyPlacementWorkBudget is how many database blocks placing one word may
-// touch on the same library. It counts only that word, reads no token that
-// cannot count and stops one page past the horizon, so it sits below the
-// language-wide read, which reads whole 20,000-token pages. This library holds
-// only nouns, so the part-of-speech filter saves nothing here; it is about three
-// times the measured value, recorded beside it.
+// touch on the same library. It counts only that word and stops one page past
+// the horizon, so it sits below the language-wide read, which reads whole
+// 20,000-token pages; it is about three times the measured value, recorded
+// beside it.
 //
-// measured 210,782 blocks.
-const studyPlacementWorkBudget int64 = 630_000
+// measured 335,243 blocks.
+const studyPlacementWorkBudget int64 = 840_000
 
 // TestStudyReadingSignalsWorkOnNovelLengthBooks is the database-work
 // counterpart of TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks. It
