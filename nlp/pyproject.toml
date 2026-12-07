@@ -11,7 +11,7 @@ dependencies = [
     "stanza==1.15.1",
     # CPU-only wheels from the explicit index below; never the CUDA stack from PyPI.
     "torch==2.15.0",
-    "transformers==5.24.1",
+    "transformers==5.26.0",
 ]
 
 [dependency-groups]
