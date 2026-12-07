@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"errors"
+	"io/fs"
 	"testing"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
@@ -22,7 +23,9 @@ func testReadSpanPlacing(place ReadSpanPlacer, units ...readSpanUnit) *readSpanP
 		digests: map[string]bool{readSpanUnitTestDigest: true},
 		units:   units,
 		bySpine: make(map[int64]int, len(units)),
-		place:   place,
+		locators: ReadSpanPlacementLocators{
+			Place: place,
+		},
 	}
 	for i, unit := range units {
 		placing.bySpine[unit.SpineIndex] = i
@@ -118,4 +121,75 @@ func TestAddWholePieceSkipsAnEmptyUnit(t *testing.T) {
 
 	require.Empty(t, plan.pieces)
 	require.Nil(t, plan.outside)
+}
+
+// classicalReadSpanPlacing is a placing over one unit sliced into two spine
+// files: runes 0-4 are spine 0's slice and 5-9 are spine 1's.
+func classicalReadSpanPlacing(placeClassical ClassicalReadSpanPlacer, read LibraryFileReader) *readSpanPlacing {
+	placing := testReadSpanPlacing(nil, readSpanUnit{UnitID: "unit", SpineIndex: 0, Selected: true, Text: "abcdefghij"})
+	placing.spine = spineMapping{
+		digest: readSpanUnitTestDigest,
+		sha256: "sha",
+		slices: map[int]domain.LibraryFileTextRange{
+			0: {SpineIndex: 0, StartOffset: 0, EndOffset: 5},
+			1: {SpineIndex: 1, StartOffset: 5, EndOffset: 10},
+		},
+	}
+	placing.locators.PlaceClassical = placeClassical
+	placing.locators.ReadLibraryFile = read
+	return placing
+}
+
+func readClassicalSpanRow() sqlcgen.ListBookReadSpansToPlaceRow {
+	return testReadSpanRow("/body/DocFragment[1]/body/p[1]/text().0", "/body/DocFragment[2]/body/p[1]/text().1")
+}
+
+func TestReadSpanPlacingPlacesAClassicalSpanAcrossTwoSlices(t *testing.T) {
+	placing := classicalReadSpanPlacing(func(_ []byte, spine uint64, _, _ string) (int, domain.PositionPrecision, error) {
+		if spine == 0 {
+			return 2, domain.PositionPrecisionExact, nil
+		}
+		return 1, domain.PositionPrecisionExact, nil
+	}, func(string) ([]byte, error) { return []byte("epub"), nil })
+
+	result, err := placing.placeSpan(readClassicalSpanRow())
+	require.NoError(t, err)
+	require.Len(t, result.puts, 1, "both ends are pieces of the one unit")
+	put := result.puts[0]
+	require.False(t, put.Reason.Valid)
+	require.Equal(t, "unit", put.Unit.String)
+	require.Equal(t, int64(2), put.SpanStart.Int64, "spine 0's slice starts at the unit's first rune")
+	require.Equal(t, int64(6), put.SpanEnd.Int64, "spine 1's slice starts at rune 5")
+	require.Equal(t, string(domain.PositionPrecisionExact), put.StartPrecision.String)
+	require.Equal(t, string(domain.PositionPrecisionExact), put.EndPrecision.String)
+}
+
+func TestReadSpanPlacingLeavesAnUnalignableClassicalSpanUnplaced(t *testing.T) {
+	exact := func([]byte, uint64, string, string) (int, domain.PositionPrecision, error) {
+		return 0, domain.PositionPrecisionExact, nil
+	}
+	unitPrecision := func([]byte, uint64, string, string) (int, domain.PositionPrecision, error) {
+		return 0, domain.PositionPrecisionUnit, nil
+	}
+	keptFile := func(string) ([]byte, error) { return []byte("epub"), nil }
+	goneFile := func(string) ([]byte, error) { return nil, fs.ErrNotExist }
+
+	cases := []struct {
+		name    string
+		placing *readSpanPlacing
+	}{
+		{"an end placed only to its slice", classicalReadSpanPlacing(unitPrecision, keptFile)},
+		{"a generated file the volume no longer holds", classicalReadSpanPlacing(exact, goneFile)},
+		{"no classical locator", classicalReadSpanPlacing(nil, keptFile)},
+		{"no Library file volume", classicalReadSpanPlacing(exact, nil)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := tc.placing.placeSpan(readClassicalSpanRow())
+			require.NoError(t, err)
+			require.Len(t, result.puts, 1)
+			require.Equal(t, string(domain.ReadSpanClassicalFile), result.puts[0].Reason.String)
+			require.False(t, result.puts[0].Unit.Valid, "a classical file's span names no unit")
+		})
+	}
 }

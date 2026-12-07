@@ -657,9 +657,15 @@ type Querier interface {
 	// Read span placements (#3096, spec #3091, ADR 0152): where each Read span sits
 	// in the linked Book's current analysis, and why one could not be placed. Every
 	// query is scoped to the owner.
-	// The Book's Read spans that are pending (the read_spans_to_place view): none
-	// yet, a placement from an earlier analysis, or one waiting for a link or an
-	// analysis that may have arrived.
+	// The Book's Read spans the placement job places: the pending ones (the
+	// read_spans_to_place view): none yet, a placement from an earlier analysis, or
+	// one waiting for a link or an analysis that may have arrived; and every span of
+	// the Book's current generated Library file, which is placed inside its spine
+	// file's slice of the unit (#3395). The latter are placed again on every run,
+	// not only when pending: a placement recorded under the whole-unit rule that
+	// shipped before slicing cannot be told from a sliced one once stored, so each
+	// classical Book's spans are re-placed like the generation sweep (#3417
+	// catch-up). Placing an unchanged span stores the same result.
 	ListBookReadSpansToPlace(ctx context.Context, arg ListBookReadSpansToPlaceParams) ([]ListBookReadSpansToPlaceRow, error)
 	// One page of the Book's Reading days, newest first, with each day's seconds.
 	ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error)
@@ -697,7 +703,12 @@ type Querier interface {
 	// there are and when the latest arrived: a revision that changes when another
 	// Lookup arrives or the Book's analysis changes.
 	ListBooksWithLookupsToResolve(ctx context.Context) ([]ListBooksWithLookupsToResolveRow, error)
-	// Every Book with Read spans awaiting placement, for the catch-up at startup.
+	// The Books with a Read span the placement job places: the pending ones (the
+	// read_spans_to_place view), and every Book with a Read span of its current
+	// generated Library file, which is placed inside its spine file's slice (#3395)
+	// and so is placed again at each start, like the generation sweep. It reports
+	// how many spans there are and when the latest arrived: a revision that changes
+	// when another span arrives or the Book's analysis changes.
 	ListBooksWithReadSpansToPlace(ctx context.Context) ([]ListBooksWithReadSpansToPlaceRow, error)
 	// Every Book with reports awaiting an anchor, for the catch-up at startup.
 	ListBooksWithReportsToAnchor(ctx context.Context) ([]ListBooksWithReportsToAnchorRow, error)

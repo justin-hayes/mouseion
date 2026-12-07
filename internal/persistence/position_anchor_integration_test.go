@@ -13,6 +13,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
@@ -327,9 +328,17 @@ func TestMissingPositionAnchorsAreQueuedAtStartup(t *testing.T) {
 	assert.Equal(t, 1, f.jobs(t), "a Book with an unanchored report is queued once")
 }
 
+// mustAnalysisClient builds the analysis client the startup catch-up tests
+// queue through. Position anchoring and Read span placement need the Library
+// file volume for a generated classical file, so they are registered on the
+// worker set rather than by NewClient.
 func mustAnalysisClient(t *testing.T, h *postgresHarness) *river.Client[pgx.Tx] {
 	t.Helper()
-	client, err := analysis.NewClient(h.store.Pool(), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
+	workers := river.NewWorkers()
+	files := libraryfile.NewDir(t.TempDir())
+	analysis.AddPositionAnchorWorker(workers, h.store.Pool(), files)
+	analysis.AddReadSpanPlacementWorker(workers, h.store.Pool(), files)
+	client, err := analysis.NewClient(h.store.Pool(), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), workers)
 	require.NoError(t, err)
 	return client
 }

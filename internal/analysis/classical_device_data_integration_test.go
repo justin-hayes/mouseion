@@ -789,29 +789,220 @@ func TestTheStartupCatchUpAnchorsAClassicalPositionReport(t *testing.T) {
 	assert.Equal(t, f.sentenceOrdinal(t, secondSentence), anchor.ordinal)
 }
 
-func TestAClassicalReadSpanIsKeptAndNotPlaced(t *testing.T) {
+// classicalReadSpanPlacement is one stored placement row of a Read span, with
+// coalesced nulls for an unplaced one.
+type classicalReadSpanPlacement struct {
+	unit, reason                 string
+	start, end                   int64
+	startPrecision, endPrecision string
+}
+
+// readSpan records a Read span of the fixture's Device on the digest and returns
+// its ID.
+func (f *classicalDeviceFixture) readSpan(t *testing.T, digest, startXPointer, endXPointer string) string {
+	t.Helper()
+	var id string
+	require.NoError(t, f.pool.QueryRow(f.ctx, `INSERT INTO read_spans(owner_id, document_digest, device_id, start_xpointer, end_xpointer, started_at, duration_seconds)
+		VALUES($1, $2, $3, $4, $5, $6, 30) RETURNING id::text`,
+		f.seed.ownerID, digest, f.device, startXPointer, endXPointer, time.Unix(1790000000, 0)).Scan(&id))
+	return id
+}
+
+// placeReadSpans places the Book's Read spans over the fixture's Library file
+// volume.
+func (f *classicalDeviceFixture) placeReadSpans(t *testing.T) {
+	t.Helper()
+	locators := persistence.ReadSpanPlacementLocators{
+		Place: locateReadSpanEnd, PlaceClassical: locateClassicalReadSpanEnd, ReadLibraryFile: f.files.Read,
+	}
+	require.NoError(t, persistence.ResolveBookReadSpansWithPlanning(
+		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, locators, nil))
+}
+
+// readSpanPlacements reads the stored placements of a Read span.
+func (f *classicalDeviceFixture) readSpanPlacements(t *testing.T, spanID string) []classicalReadSpanPlacement {
+	t.Helper()
+	rows, err := f.pool.Query(f.ctx, `SELECT coalesce(unit_id, ''), coalesce(reason, ''),
+		coalesce(span_start, -1), coalesce(span_end, -1),
+		coalesce(start_precision, ''), coalesce(end_precision, '')
+		FROM read_span_placements WHERE read_span_id = $1 ORDER BY span_start`, spanID)
+	require.NoError(t, err)
+	defer rows.Close()
+	var placements []classicalReadSpanPlacement
+	for rows.Next() {
+		var placement classicalReadSpanPlacement
+		require.NoError(t, rows.Scan(&placement.unit, &placement.reason, &placement.start, &placement.end,
+			&placement.startPrecision, &placement.endPrecision))
+		placements = append(placements, placement)
+	}
+	require.NoError(t, rows.Err())
+	return placements
+}
+
+// readSpanPlacementJobs is how many live Read span placement jobs the Book has.
+func (f *classicalDeviceFixture) readSpanPlacementJobs(t *testing.T) int {
+	t.Helper()
+	var jobs int
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT count(*) FROM river_job
+		WHERE kind = $1 AND state IN ('available','pending','scheduled','retryable') AND args->>'book_id' = $2`,
+		(ReadSpanPlacementArgs{}).Kind(), f.seed.bookID).Scan(&jobs))
+	return jobs
+}
+
+// unitStartOffset is where the fixture's unit starts in the Book's absolute text.
+func (f *classicalDeviceFixture) unitStartOffset(t *testing.T) int64 {
+	t.Helper()
+	var start int64
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT start_offset FROM source_material_units
+		WHERE owner_id = $1 AND unit_id = $2`, f.seed.ownerID, f.seed.unit.UnitID).Scan(&start))
+	return start
+}
+
+// sentenceBounds is the published sentence's half-open offsets in the unit.
+func (f *classicalDeviceFixture) sentenceBounds(t *testing.T, text string) (int64, int64) {
+	t.Helper()
+	var start, end int64
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT start_offset, end_offset FROM corpus_sentences
+		WHERE owner_id = $1 AND analysis_run_id = $2 AND sentence_text = $3`,
+		f.seed.ownerID, f.runID(t), text).Scan(&start, &end))
+	return start, end
+}
+
+func TestAClassicalReadSpanWithinOneSpineFileIsPlacedAtUnitOffsets(t *testing.T) {
 	t.Parallel()
 	f := newClassicalDeviceFixture(t)
-	start := time.Unix(1790000000, 0)
-	_, err := f.store.RecordReadSpans(f.ctx, f.seed.ownerID, f.device, domain.ReadSpanBatch{
-		Documents: []domain.ReadSpanDocument{{Digest: f.currentDigest, Title: "Anabasis", Authors: "Xenophon"}},
-		// Spine 1 is the imported unit, so the old spine path would place this
-		// span instead of leaving it unplaced.
-		Spans: []domain.ReadSpan{{
-			Digest: f.currentDigest, StartXPointer: "/body/DocFragment[1]/body/p[1]/text().0",
-			EndXPointer: "/body/DocFragment[1]/body/p[1]/text().5", Start: start, Duration: 30,
-		}},
-	}, start.Add(time.Minute))
+	second := f.seed.unit.Result.Sentences[1].Text
+	start := f.sentenceStart(t, second)
+	span := f.readSpan(t, f.currentDigest,
+		"/body/DocFragment[3]/body/section[1]/p[2]/text().0",
+		"/body/DocFragment[3]/body/section[1]/p[2]/text().5")
+
+	f.placeReadSpans(t)
+
+	placements := f.readSpanPlacements(t, span)
+	require.Len(t, placements, 1, "a span inside one spine file is one piece")
+	assert.Equal(t, f.seed.unit.UnitID, placements[0].unit)
+	assert.Empty(t, placements[0].reason)
+	assert.Equal(t, start, placements[0].start, "the slice's start shifts the start into the unit")
+	assert.Equal(t, start+5, placements[0].end)
+	assert.Equal(t, string(domain.PositionPrecisionExact), placements[0].startPrecision)
+	assert.Equal(t, string(domain.PositionPrecisionExact), placements[0].endPrecision)
+}
+
+func TestAClassicalReadSpanAcrossTwoSpineFilesIsPlacedAcrossTheBreak(t *testing.T) {
+	t.Parallel()
+	f := newClassicalDeviceFixture(t)
+	require.Len(t, f.ranges, 2, "the fixture has two text spine files")
+	second := f.seed.unit.Result.Sentences[1].Text
+	start := f.sentenceStart(t, second)
+	span := f.readSpan(t, f.currentDigest,
+		"/body/DocFragment[3]/body/section[1]/p[2]/text().0",
+		"/body/DocFragment[4]/body/section[1]/p[1]/text().0")
+
+	f.placeReadSpans(t)
+
+	placements := f.readSpanPlacements(t, span)
+	require.Len(t, placements, 1, "both ends are in the Book's one unit")
+	assert.Empty(t, placements[0].reason)
+	assert.Equal(t, start, placements[0].start)
+	assert.Equal(t, f.ranges[1].StartOffset, placements[0].end,
+		"the second spine file's first character is the break in the unit")
+	assert.Less(t, placements[0].start, placements[0].end, "the piece is in reading order")
+}
+
+func TestAClassicalReadSpanFromASupersededFileIsNotPlaced(t *testing.T) {
+	t.Parallel()
+	f := newClassicalDeviceFixture(t)
+	span := f.readSpan(t, f.supersededDigest,
+		"/body/DocFragment[3]/body/section[1]/p[1]/text().0",
+		"/body/DocFragment[3]/body/section[1]/p[1]/text().5")
+
+	f.placeReadSpans(t)
+
+	placements := f.readSpanPlacements(t, span)
+	require.Len(t, placements, 1)
+	assert.Equal(t, string(domain.ReadSpanClassicalFile), placements[0].reason)
+	assert.Empty(t, placements[0].unit, "a classical file's span names no unit")
+}
+
+func TestAClassicalReadSpanWithAnEndInASpineFileWithoutUnitTextStaysUnplaced(t *testing.T) {
+	t.Parallel()
+	f := newClassicalDeviceFixture(t)
+	// The title page holds no analysis text. An end the locator cannot align
+	// leaves the whole span unplaced rather than keeping the other end's piece.
+	span := f.readSpan(t, f.currentDigest,
+		"/body/DocFragment[3]/body/section[1]/p[2]/text().0",
+		"/body/DocFragment[1]/body/p[1]/text().5")
+
+	f.placeReadSpans(t)
+
+	placements := f.readSpanPlacements(t, span)
+	require.Len(t, placements, 1)
+	assert.Equal(t, string(domain.ReadSpanClassicalFile), placements[0].reason)
+	assert.Empty(t, placements[0].unit)
+}
+
+func TestTheStartupCatchUpPlacesAClassicalReadSpanRecordedBeforeSlicing(t *testing.T) {
+	t.Parallel()
+	f := newClassicalDeviceFixture(t)
+	second := f.seed.unit.Result.Sentences[1].Text
+	start := f.sentenceStart(t, second)
+	span := f.readSpan(t, f.currentDigest,
+		"/body/DocFragment[3]/body/section[1]/p[2]/text().0",
+		"/body/DocFragment[3]/body/section[1]/p[2]/text().5")
+	// Record what the whole-unit rule stored before this shipped: the span kept
+	// and left unplaced as a classical file.
+	_, err := f.pool.Exec(f.ctx, `INSERT INTO read_span_placements(read_span_id, analysis_run_id, reason)
+		VALUES($1, $2, $3)`, span, f.runID(t), string(domain.ReadSpanClassicalFile))
 	require.NoError(t, err)
+	require.Zero(t, f.readSpanPlacementJobs(t))
 
-	require.NoError(t, persistence.ResolveBookReadSpansWithPlanning(
-		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, locateReadSpanEnd, nil))
+	client, err := river.NewClient(riverpgxv5.New(f.pool), &river.Config{})
+	require.NoError(t, err)
+	service := NewService(f.pool, client)
+	require.NoError(t, service.EnqueueMissingReadSpanPlacements(f.ctx))
+	require.NoError(t, service.EnqueueMissingReadSpanPlacements(f.ctx))
+	require.Equal(t, 1, f.readSpanPlacementJobs(t), "the startup catch-up queues the Book once")
 
-	var reason string
-	var unit *string
-	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT coalesce(p.reason, ''), p.unit_id FROM read_span_placements p
-		JOIN read_spans s ON s.id = p.read_span_id
-		WHERE s.owner_id = $1 AND s.document_digest = $2`, f.seed.ownerID, f.currentDigest).Scan(&reason, &unit))
-	assert.Equal(t, string(domain.ReadSpanClassicalFile), reason)
-	assert.Nil(t, unit, "a classical file's span is not placed in a unit")
+	worker := &ReadSpanPlacementWorker{Pool: f.pool, Files: f.files}
+	require.NoError(t, worker.Work(f.ctx, &river.Job[ReadSpanPlacementArgs]{
+		Args: ReadSpanPlacementArgs{OwnerID: f.seed.ownerID, BookID: f.seed.bookID},
+	}))
+
+	placements := f.readSpanPlacements(t, span)
+	require.Len(t, placements, 1)
+	assert.Empty(t, placements[0].reason, "the catch-up's job places the span recorded before it")
+	assert.Equal(t, start, placements[0].start)
+	assert.Equal(t, start+5, placements[0].end)
+}
+
+func TestAPlacedClassicalReadSpanMakesItsSentenceReadText(t *testing.T) {
+	t.Parallel()
+	f := newClassicalDeviceFixture(t)
+	first := f.seed.unit.Result.Sentences[0].Text
+	start, end := f.sentenceBounds(t, first)
+	span := f.readSpan(t, f.currentDigest,
+		"/body/DocFragment[3]/body/section[1]/p[1]/text().0",
+		"/body/DocFragment[3]/body/section[1]/p[2]/text().0")
+
+	f.placeReadSpans(t)
+
+	placements := f.readSpanPlacements(t, span)
+	require.Len(t, placements, 1)
+	require.Empty(t, placements[0].reason, "the span across the first two paragraphs is placed")
+	require.LessOrEqual(t, placements[0].start, start)
+	require.GreaterOrEqual(t, placements[0].end, end, "the placed piece covers the first sentence")
+
+	readText, err := f.store.StudyReadText(f.ctx, f.seed.ownerID, "grc")
+	require.NoError(t, err)
+	unitStart := f.unitStartOffset(t)
+	for _, book := range readText {
+		if book.BookID != f.seed.bookID {
+			continue
+		}
+		assert.Contains(t, book.Ranges, domain.StudyReadRange{Start: unitStart + start, End: unitStart + end},
+			"the sentence the Device read is Read text")
+		return
+	}
+	t.Fatal("the fixture's Book is not listed as Read text")
 }
