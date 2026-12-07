@@ -121,6 +121,9 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 					<div>
 						<dt>New words</dt>
 						<dd class="study-overview__batches">{ studyOverviewBatches(row.BatchesLeft, row.Status) }</dd>
+						if waiting := studyOverviewWaitingText(row); waiting != "" {
+							<dd class="study-overview__waiting">{ waiting }</dd>
+						}
 					</div>
 				</dl>
 				<a class="button button--outline study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) } aria-label={ "Continue " + row.Label }>Continue</a>

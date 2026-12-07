@@ -6965,6 +6965,11 @@
     font-size: 1.25rem;
     font-weight: 600;
   }
+  .study-overview__figures .study-overview__waiting {
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
   .study-overview__figures .study-overview__due--done {
     color: var(--mature);
   }

@@ -96,6 +96,29 @@ func StudyBatchesLeft(ledger StudyBatchLedger, status StudyStatus, forecast int)
 	return studyBatchesLeftUnder(ledger, StudyBatchesAllowed(status, forecast))
 }
 
+// StudyWaitingCounts is the prepared new items a future New-word batch could
+// still offer, by kind: ready current Study material of words and Idioms not in
+// study, not held by an open Wrong-word report and not Discarded.
+type StudyWaitingCounts struct {
+	Words, Idioms int
+}
+
+// Total is the items of both kinds.
+func (c StudyWaitingCounts) Total() int { return c.Words + c.Idioms }
+
+// StudyWaitingBeyondToday is what waits beyond today's batches: the offerable
+// ready items less what the batches left today will take (batchesLeft x
+// StudyBatchSize), never below zero. Today's batches take words before Idioms,
+// so a shortfall comes off the words first.
+func StudyWaitingBeyondToday(offerable StudyWaitingCounts, batchesLeft int) StudyWaitingCounts {
+	taken := max(batchesLeft, 0) * StudyBatchSize
+	fromWords := min(taken, offerable.Words)
+	return StudyWaitingCounts{
+		Words:  offerable.Words - fromWords,
+		Idioms: max(0, offerable.Idioms-(taken-fromWords)),
+	}
+}
+
 // studyCarriedOver reports whether the word was taken in an earlier Study
 // day's batch and never answered. It is held out of Today until the batch it
 // now belongs to is taken.

@@ -359,6 +359,10 @@ func (h *contractHarness) CountStudyMaterial(owner, language string) (domain.Stu
 	return h.store.CountStudyMaterial(context.Background(), owner, language)
 }
 
+func (h *contractHarness) CountOfferableStudyMaterial(owner, language string, idioms bool) (domain.StudyWaitingCounts, error) {
+	return h.store.CountOfferableStudyMaterial(context.Background(), owner, language, idioms)
+}
+
 func (h *contractHarness) ReserveStudyMaterial(owner string, identity domain.StudyItem) (string, bool, error) {
 	return h.store.ReserveStudyMaterial(context.Background(), owner, identity)
 }

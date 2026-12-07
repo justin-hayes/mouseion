@@ -421,6 +421,10 @@ func (h *postgresHarness) GetStudyMaterial(owner, id string) (domain.StudyMateri
 	return h.store.GetStudyMaterial(h.ctx, owner, id)
 }
 
+func (h *postgresHarness) CountOfferableStudyMaterial(owner, language string, idioms bool) (domain.StudyWaitingCounts, error) {
+	return h.store.CountOfferableStudyMaterial(h.ctx, owner, language, idioms)
+}
+
 func (h *postgresHarness) CountStudyMaterial(owner, language string) (domain.StudyMaterialCounts, error) {
 	return h.store.CountStudyMaterial(h.ctx, owner, language)
 }

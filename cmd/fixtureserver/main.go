@@ -90,6 +90,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedDueReviewsIfRequested(store)
 	seedPoetryStudyCardIfRequested(store)
 	seedRunLanguagesIfRequested(store)
+	seedWaitingStudyMaterialIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
 	seedReadingSixBooksIfRequested(store)
@@ -355,6 +356,18 @@ func seedRunLanguagesIfRequested(store *fixtures.Store) {
 	}
 	for i, lemma := range []string{"casa", "cane"} {
 		seedStudyCandidate(store, "it", lemma, i)
+	}
+}
+
+// seedWaitingStudyMaterialIfRequested gives German more ready new words than
+// today's batches take when the Study overview spec asks for them
+// (MOUSEION_FIXTURE_STUDY_WAITING), so every other spec keeps its usual Study
+// state.
+func seedWaitingStudyMaterialIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_WAITING") == "1" {
+		if err := store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 4*domain.StudyBatchSize); err != nil {
+			log.Fatalf("seed ready Study material: %v", err)
+		}
 	}
 }
 

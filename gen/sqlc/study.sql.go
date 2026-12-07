@@ -50,6 +50,64 @@ func (q *Queries) CountCurrentStudyMaterial(ctx context.Context, arg CountCurren
 	return items, nil
 }
 
+const countOfferableStudyMaterial = `-- name: CountOfferableStudyMaterial :many
+SELECT m.item_kind, count(*)::bigint AS total
+  FROM study_material m
+ WHERE m.owner_id = $1 AND m.language = $2
+   AND m.superseded_at IS NULL AND m.refresh_of_id IS NULL AND m.state = 'ready'
+   AND (m.item_kind <> 'idiom' OR $3::boolean)
+   AND NOT EXISTS (SELECT 1 FROM study_progress p
+                    WHERE p.owner_id = m.owner_id AND p.item_kind = m.item_kind AND p.language = m.language
+                      AND p.canonical_lemma = m.canonical_lemma AND p.upos = m.upos
+                      AND p.lexical_discriminator = m.lexical_discriminator)
+   AND NOT EXISTS (SELECT 1 FROM study_report w
+                    WHERE w.owner_id = m.owner_id AND w.item_kind = m.item_kind AND w.language = m.language
+                      AND w.canonical_lemma = m.canonical_lemma AND w.upos = m.upos
+                      AND w.lexical_discriminator = m.lexical_discriminator
+                      AND w.kind = 'wrong_word' AND w.ended_at IS NULL)
+   AND NOT EXISTS (SELECT 1 FROM study_discard d
+                    WHERE d.owner_id = m.owner_id AND d.item_kind = m.item_kind AND d.language = m.language
+                      AND d.canonical_lemma = m.canonical_lemma AND d.upos = m.upos
+                      AND d.lexical_discriminator = m.lexical_discriminator)
+ GROUP BY m.item_kind
+`
+
+type CountOfferableStudyMaterialParams struct {
+	Owner    string
+	Language string
+	Idioms   bool
+}
+
+type CountOfferableStudyMaterialRow struct {
+	ItemKind string
+	Total    int64
+}
+
+// The language's current ready Study material that a future New-word batch
+// could still offer, by item kind: the word has no Study progress, no open
+// Wrong-word report and no discard. Idioms count only when the language's
+// idiom switch is on. One aggregate read; it builds no candidate stream and
+// reads no Read text, so it stays off the Study frequency floor.
+func (q *Queries) CountOfferableStudyMaterial(ctx context.Context, arg CountOfferableStudyMaterialParams) ([]CountOfferableStudyMaterialRow, error) {
+	rows, err := q.db.Query(ctx, countOfferableStudyMaterial, arg.Owner, arg.Language, arg.Idioms)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountOfferableStudyMaterialRow{}
+	for rows.Next() {
+		var i CountOfferableStudyMaterialRow
+		if err := rows.Scan(&i.ItemKind, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteStudyRefresh = `-- name: DeleteStudyRefresh :execrows
 DELETE FROM study_material
  WHERE owner_id = $1 AND id = $2

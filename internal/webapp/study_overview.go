@@ -44,6 +44,10 @@ type studyOverviewRow struct {
 	// allow in the language today, less those taken or declined; zero is "None
 	// today".
 	BatchesLeft int
+	// Waiting is the prepared new items beyond today's batches, an Acquiring
+	// language's only; it is zero when none wait, for any other status, and when
+	// the count could not be read (the card then drops the line).
+	Waiting domain.StudyWaitingCounts
 	// Status is the language's Study status (ADR 0145); Acquiring when none was
 	// chosen. A language Study does not serve has none and no control.
 	Status domain.StudyStatus
@@ -98,6 +102,9 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 			if row.BatchesLeft, batchesErr = h.studyOverviewBatchesLeft(r, owner, option.Language, row.Status, now); batchesErr != nil {
 				fail(w, batchesErr)
 				return
+			}
+			if row.Status == domain.StudyStatusAcquiring {
+				row.Waiting = h.studyOverviewWaiting(r.Context(), owner, option.Language, row.BatchesLeft)
 			}
 		}
 		// Every language card links to its Discarded items, including one Study
@@ -285,6 +292,32 @@ func (h *Handler) studyOverviewBatchesLeft(r *http.Request, owner, language stri
 		return 0, err
 	}
 	return domain.StudyBatchesLeft(ledger, status, domain.StudyForecast(progress, now)), nil
+}
+
+// studyOverviewWaiting counts the ready new items a future batch could still
+// offer beyond today's batches, with one aggregate read and no candidate stream
+// or Read text. It leaves out the Study frequency floor (ADR 0160), which needs
+// the Corpus surface forms of every candidate: the figure can run above what
+// Today would offer. A failed read is a degraded capability, not a failed page:
+// the line is left out and the error logged.
+func (h *Handler) studyOverviewWaiting(ctx context.Context, owner, language string, batchesLeft int) domain.StudyWaitingCounts {
+	idioms := h.services.Study != nil && h.services.Study.IdiomsActive(language)
+	offerable, err := h.services.Store.Study.CountOfferableStudyMaterial(ctx, owner, language, idioms)
+	if err != nil {
+		log.Printf("mouseion: count the new words waiting for the Study overview: %v", err)
+		return domain.StudyWaitingCounts{}
+	}
+	return domain.StudyWaitingBeyondToday(offerable, batchesLeft)
+}
+
+// studyOverviewWaitingText is the card's "N more new words are ready" line,
+// naming Idioms when some wait. It is empty when nothing waits or the language
+// is not Acquiring.
+func studyOverviewWaitingText(row studyOverviewRow) string {
+	if row.Status != domain.StudyStatusAcquiring || row.Waiting.Total() == 0 {
+		return ""
+	}
+	return studyKindsText(row.Waiting.Words, row.Waiting.Idioms, "more new ", "more ", "is ready", "are ready")
 }
 
 // studyOverviewBatches is the batches still on offer today: under Maintaining

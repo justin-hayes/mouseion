@@ -269,6 +269,26 @@ func (s *PostgresStore) CountStudyMaterial(ctx context.Context, owner, language 
 	return counts, nil
 }
 
+// CountOfferableStudyMaterial reports, by kind, the words and Idioms whose
+// current material is ready and that a future batch could still offer: none in
+// study, held by an open Wrong-word report or Discarded. Idioms count only when
+// idioms is true. It is one aggregate read.
+func (s *PostgresStore) CountOfferableStudyMaterial(ctx context.Context, owner, language string, idioms bool) (domain.StudyWaitingCounts, error) {
+	rows, err := sqlcgen.New(s.pool).CountOfferableStudyMaterial(ctx, sqlcgen.CountOfferableStudyMaterialParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language), Idioms: idioms})
+	if err != nil {
+		return domain.StudyWaitingCounts{}, fmt.Errorf("count offerable study material: %w", err)
+	}
+	var counts domain.StudyWaitingCounts
+	for _, row := range rows {
+		if studyItemKind(row.ItemKind) == domain.StudyItemIdiom {
+			counts.Idioms = int(row.Total)
+		} else {
+			counts.Words = int(row.Total)
+		}
+	}
+	return counts, nil
+}
+
 // ReserveStudyMaterial starts a word's material as pending. It reports false
 // with no ID when the word already has current material.
 func (s *PostgresStore) ReserveStudyMaterial(ctx context.Context, owner string, identity domain.StudyItem) (string, bool, error) {
