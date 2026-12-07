@@ -3,10 +3,13 @@
 package webapp
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/reqtiming"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -91,9 +94,39 @@ func TestStudyLeadsWithWordsLookedUpRepeatedlyAndExplainsWhy(t *testing.T) {
 
 	s.take()
 	require.Equal(t, "buch", s.currentCard().CanonicalLemma, "the first card offered is the repeatedly looked-up word")
-	page := s.page()
+	page, queries := s.tracedPage()
 	assert.Contains(t, page, "You looked this up 2×", "the question card says why before the answer")
 	assert.Contains(t, page, `data-study-reason`)
+	require.NotEmpty(t, queries, "the tracer records the render's queries")
+	// The reason needs only the Upcoming and Lookup counts; Read text is the
+	// costliest part of the old language-wide read and the card never uses it
+	// (#3452). The placed Read span pieces are not named: the card's encounter
+	// line reads them too.
+	for _, readTextQuery := range []string{
+		"ListStudyReadTextBooks", "ListReadSpanSentenceCandidatesForBooks", "ListStudyBookSentenceCounts",
+	} {
+		assert.NotContains(t, queries, readTextQuery, "an introduction card reads no Read text")
+	}
+}
+
+// tracedPage renders Today under a request-timing context and returns the page
+// with the names of the queries the render ran.
+func (s *studyHarness) tracedPage() (string, []string) {
+	s.t.Helper()
+	ctx, recorder := reqtiming.NewContext(s.t.Context())
+	request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/de/study", nil)
+	for _, cookie := range s.cookies {
+		request.AddCookie(cookie)
+	}
+	response := httptest.NewRecorder()
+	s.h.ServeHTTP(response, request)
+	require.Equal(s.t, http.StatusOK, response.Code)
+	recorded := recorder.Queries()
+	names := make([]string, 0, len(recorded))
+	for _, query := range recorded {
+		names = append(names, query.Name)
+	}
+	return response.Body.String(), names
 }
 
 // lemmasOf is the candidates' lemmas in stream order.

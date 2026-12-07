@@ -297,14 +297,17 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 		return err
 	}
 	// A waiting item is tried again only when the reading evidence it was tried
-	// against has changed (spec #3261, issue #3314). The stream's signals
-	// already hold the language's Read text; one read of the language's analyses
-	// adds the other half of the evidence.
+	// against has changed (spec #3261, issue #3314): the language's Read text
+	// and its analyses.
+	read, err := s.store.StudyReadText(ctx, owner, language)
+	if err != nil {
+		return err
+	}
 	analyses, err := s.store.StudyCurrentAnalyses(ctx, owner, language)
 	if err != nil {
 		return err
 	}
-	readingEvidence := domain.StudyReadingEvidenceFingerprint(stream.Signals.ReadText, analyses)
+	readingEvidence := domain.StudyReadingEvidenceFingerprint(read, analyses)
 	// A held or discarded word is not prepared ahead: it would crowd the window.
 	unoffered, err := s.unofferedIdentities(ctx, owner, language)
 	if err != nil {

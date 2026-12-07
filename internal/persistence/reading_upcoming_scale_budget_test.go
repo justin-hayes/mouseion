@@ -25,8 +25,8 @@ const studyReadingSignalsBudget = 750 * time.Millisecond
 
 // TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks seeds four Started
 // Books of about 100,000 tokens each, the shape of a learner's open novels, and
-// holds that the language-wide read, the tier Book read and the stream ordering
-// stay interactive. Before the batched read, the store ran one query per Started
+// holds that the language-wide read, the Read text read, the tier Book read and
+// the stream ordering stay interactive. Before the batched read, the store ran one query per Started
 // Book and recomputed each placement per comparison.
 func TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks(t *testing.T) {
 	if testing.Short() {
@@ -54,13 +54,30 @@ func TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks(t *testing.T) {
 	}
 	signalsElapsed := testutil.FastestRun(signalsRuns)
 	t.Log(testutil.BudgetVerdictLog("StudyReadingSignals", signalsElapsed, repetitions, studyReadingSignalsBudget))
-	t.Run("the language-wide read answers every Book", func(t *testing.T) {
-		require.Len(t, signals.ReadText, len(books), "every Book contributes Read text")
+	t.Run("the language-wide read answers every Started Book", func(t *testing.T) {
 		require.Len(t, signals.UpcomingOther, len(books)-1)
 		require.NotEmpty(t, signals.UpcomingCurrent)
 	})
 	t.Run("StudyReadingSignals stays within the deadline", func(t *testing.T) {
 		require.Less(t, signalsElapsed, studyReadingSignalsBudget)
+	})
+
+	readTextRuns := make([]time.Duration, repetitions)
+	var readText []domain.StudyBookReadText
+	for i := range readTextRuns {
+		started := time.Now()
+		readText, err = store.StudyReadText(ctx, owner.ID, "de")
+		readTextRuns[i] = time.Since(started)
+		t.Log(testutil.BudgetRunLog("StudyReadText", i+1, repetitions, readTextRuns[i]))
+		require.NoError(t, err)
+	}
+	readTextElapsed := testutil.FastestRun(readTextRuns)
+	t.Log(testutil.BudgetVerdictLog("StudyReadText", readTextElapsed, repetitions, studyReadingSignalsBudget))
+	t.Run("the Read text read answers every Book", func(t *testing.T) {
+		require.Len(t, readText, len(books), "every Book contributes Read text")
+	})
+	t.Run("StudyReadText stays within the deadline", func(t *testing.T) {
+		require.Less(t, readTextElapsed, studyReadingSignalsBudget)
 	})
 
 	var item domain.StudyItem

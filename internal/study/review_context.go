@@ -103,7 +103,8 @@ type reviewContextFormStore interface {
 	// language, so Review-context preparation and the evidence page agree.
 	StudyEvidenceForms(ctx context.Context, owner, language string) (domain.StudyEvidenceForms, error)
 	// StudyReadingSignals gives the forms in the Started Books' upcoming text
-	// (step 2) and the Read text no Review context may quote outside.
+	// (step 2). The Read text no Review context may quote outside is read
+	// separately (readReadText).
 	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
 }
 

@@ -22,6 +22,15 @@ import (
 // measured 280,189 blocks.
 const studyReadingSignalsWorkBudget int64 = 840_000
 
+// studyReadTextWorkBudget is how many database blocks the language's Read text
+// read may touch on the same library. It is read on its own, by the callers that
+// quote or fingerprint it, so a New-word reason does not pay for it (#3452).
+// The scale library has no Read spans, so it reads only the Books' analyses; the
+// budget is about three times the measured value.
+//
+// measured 16 blocks.
+const studyReadTextWorkBudget int64 = 48
+
 // studyTierBookWorkBudget is how many database blocks the tier Book read may
 // touch. It repeats the language-wide read for one item, so it sits near the
 // same value.
@@ -54,9 +63,6 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 		signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
 	})
 	require.NoError(t, err)
-	t.Run("every Book contributes Read text", func(t *testing.T) {
-		require.Len(t, signals.ReadText, len(books))
-	})
 	t.Run("every other Started Book contributes upcoming words", func(t *testing.T) {
 		require.Len(t, signals.UpcomingOther, len(books)-1)
 	})
@@ -65,6 +71,18 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 	})
 	t.Run("the language-wide read stays within its work budget", func(t *testing.T) {
 		work.RequireWithin(t, "StudyReadingSignals", studyReadingSignalsWorkBudget)
+	})
+
+	var readText []domain.StudyBookReadText
+	work = testutil.MeasureDatabaseWorkWithin(t, ctx, store.Pool(), studyReadTextWorkBudget, nil, func() {
+		readText, err = store.StudyReadText(ctx, owner.ID, "de")
+	})
+	require.NoError(t, err)
+	t.Run("every Book contributes Read text", func(t *testing.T) {
+		require.Len(t, readText, len(books))
+	})
+	t.Run("the Read text read stays within its work budget", func(t *testing.T) {
+		work.RequireWithin(t, "StudyReadText", studyReadTextWorkBudget)
 	})
 
 	var item domain.StudyItem

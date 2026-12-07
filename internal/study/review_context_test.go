@@ -42,7 +42,7 @@ func (s *reviewContextFakeStore) StudyReadingSignals(context.Context, string, st
 	if s.failSignals {
 		return domain.StudyReadingSignals{}, errReviewContextStore
 	}
-	return domain.StudyReadingSignals{UpcomingForms: s.upcomingForms, ReadText: s.readText}, nil
+	return domain.StudyReadingSignals{UpcomingForms: s.upcomingForms}, nil
 }
 
 func (s *reviewContextFakeStore) GetStudyProgress(context.Context, string, string) (domain.StudyProgress, error) {

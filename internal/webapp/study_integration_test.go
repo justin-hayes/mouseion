@@ -277,7 +277,9 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	t.Cleanup(cancel)
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	// The tracer records only a request served under a reqtiming context, so a
+	// test can name the queries one page render runs (tracedPage).
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithRequestTiming())
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 
