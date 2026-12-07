@@ -81,7 +81,8 @@ Wrong-word report, not Discarded, and not an Idiom while the language's idiom
 switch is off. The batches left today take ten each from it, words before
 Idioms, and the line is absent at zero, for Maintaining and Paused languages
 and when the count cannot be read. It is one aggregate read and leaves out the
-Study frequency floor, so it can run above what Today would offer. The "being
+Study frequency floor, Read text and the Books in Reading, so it can run above
+what Today would offer. The "being
 prepared" half of Today's line stays on Today. Every served row, Paused
 included, also links to that
 language's [Study evidence](#study-evidence) page.
