@@ -59,6 +59,10 @@ Source code, cloned or fetched on 2026-12-07:
 | `duolingo/halflife-regression` | `0041df0dcd436bf1b4aa7a17a020d9c670db70d8` (the form-aware note read the README at master with no SHA captured) |
 | `LuteOrg/lute-v3` | `933d0840aede93b3999e6017ba7f5eba5e41206d` |
 
+One source is Mouseion's own analysis of the Duolingo HLR traces (§4.7),
+tagged **[own analysis, 2026-12-07]**; its scripts were run outside the
+repository and are not kept.
+
 Other sources are named where they are used: the Anki manual
 (docs.ankiweb.net), supermemo.guru (Piotr Wozniak's wiki), vendor blogs and
 FAQs (Duolingo, Math Academy, WaniKani, Clozemaster, Memrise), the LingQ,
@@ -131,7 +135,9 @@ Facts about Mouseion as built, for orientation only:
 - **Transfer from a known lemma to its other forms is established for native
   readers and unsettled for L2 learners.** The one large first-party system
   (Duolingo) models each surface form with its feature bundle as a separate
-  memory item. [P]/[A]
+  memory item. [P]/[A] Mouseion's own analysis of Duolingo traces found no
+  detectable transfer from sibling-form practice (beginner, production,
+  12 days). [own analysis]
 - **Production practice has a larger per-item effect on both kinds of
   knowledge, at a time cost.** Products overwhelmingly keep a separate
   scheduling state per card type. No source gives a threshold of recognition
@@ -1178,7 +1184,94 @@ None is a validated predictor of L2 form-recognition failure.
   morphology effects to systematic parse errors; Stanza feature errors on rare
   forms could do the same.
 
-### 4.7 What the evidence supports
+### 4.7 Own analysis: does practice on sibling forms predict recall? (Duolingo HLR data)
+
+**[own analysis, 2026-12-07]** Mouseion's own computation, not a published
+result. The scripts were run outside the repository and are not kept, so the
+figures below cannot be reproduced from the repo. Treat them as a lead.
+
+**Question.** Controlling for a form's own history and lag, does a learner's
+earlier practice of *other* forms of the same lemma predict recall of this
+form, and does that shrink for forms that differ more from the lemma?
+
+**Data.** The Settles & Meeder 2016 learning traces (Harvard Dataverse
+doi:10.7910/DVN/N8XJME, version 1, `learning_traces.13m.csv.gz`; column
+definitions from the HLR README). It covers about 12 days (28 Feb to 12 Mar
+2013) and six courses: de, en, es, fr, it, pt. Modern Greek is absent. The
+outcome is `p_recall`, a session-level proportion of correct exercises.
+
+**Filters.** From 12,854,226 rows (115,222 users): drop wildcard tags such as
+`<*sf>` (-538,246); keep lemma/POS groups with at least two distinct forms in
+that language (8,179,422 rows); exclude rows where a sibling was practised in
+the same lesson (3,641,762 rows, because forms are co-taught). Final sample:
+4,537,660 rows, 107,764 users, of which 1,724,849 had earlier sibling
+practice. Base rate: mean `p_recall` 0.896, with 83.6% of rows at 1.0.
+
+**Method.** A sibling is another `lexeme_id` with the same language, lemma and
+POS (parsed from `surface/lemma<pos>...`). Exposure E means the user practised
+a sibling at an earlier timestamp; later practice is used only in the placebo.
+Estimators, all weighted by `session_seen`: coarsened exact matching on
+language, POS group, history, lag and distinctness (user-cluster bootstrap
+CIs); a logit GLM on a 25% user sample; and a linear probability model with
+user and lexeme fixed effects, controlling for the HLR count features and lag,
+with user-clustered SE. Distinctness is the normalised Levenshtein distance
+between surface and lemma (58.6% of rows are identical), an irregular-stem
+flag, and the distance to the nearest practised sibling; it enters as an
+interaction with E.
+
+**Results** (percentage points of `p_recall`, 95% CI).
+
+- Matching alone gives -0.98 [-1.21, -0.79]; one-way fixed effects give -0.46;
+  user plus lexeme fixed effects give **-0.11 [-0.18, -0.05]**. The estimate
+  moves with the controls, so confounding by user and form is larger than any
+  effect.
+- Restricting to a form's first exposures (history at most 2): +0.15
+  [-0.07, +0.36]. Restricting to targets whose prior exposure is inside the
+  window with history at most 3: 0.00 [-0.18, +0.17].
+- **Placebo.** Adding "a sibling is practised *later*" gives -0.17 [-0.23,
+  -0.11], the same sign and size as earlier practice (-0.14). A memory effect
+  should not run backwards, so the small residuals look like scheduling or
+  selection.
+- **Distinctness.** More distinct target forms were not less helped. The E x
+  distinctness interaction is +0.65 [+0.46, +0.83] per unit of normalised
+  distance and +0.29 [+0.16, +0.42] for the irregular flag, the opposite sign
+  to "transfer shrinks as forms differ". The cleanest transfer test, the
+  distance between the target and the nearest practised sibling among exposed
+  rows, gives +0.04 [-0.41, +0.48]; whether the sibling was the lemma form
+  itself gives +0.01 [-0.19, +0.21].
+- **By language** (fixed-effects model): Italian +0.49 [+0.22, +0.77], German
+  +0.05 [-0.11, +0.21]; also es +0.19, pt +0.53, en -0.38, fr -0.32. Matched
+  Italian is +0.07 [-0.32, +0.39]. Italian nouns +0.38 [-0.01, +0.76], verbs
+  +0.46 [-0.31, +1.24]; German nouns +0.35 [+0.13, +0.57], verbs +0.11
+  [-0.33, +0.55]. All are at most about 1 pp and sit at the size of the
+  placebo; no correction was made for the many subgroups.
+- **Same lesson.** Including co-taught rows, a concurrent sibling is worth
+  +0.57 pp. That is partly mechanical, since one session sees both forms, and
+  is not a retention effect.
+
+**Reading of the result.** No transfer from sibling-form practice to a form's
+recall was detectable in this data, and distinctness did not modulate it. This
+is an absence of detected effect with narrow CIs in the stated setting, not a
+finding about how Mouseion should hold memory state; what it implies for the
+unit of memory is an inference beyond the data.
+
+**Limits.**
+
+- Beginner learners and mostly production exercises (translation, typing). It
+  says nothing about recognition while reading.
+- `p_recall` is a session-level proportion with no item order, near a ceiling
+  of about 0.9, so there are about 10 pp of headroom. Restricting to users
+  below 0.85 accuracy still gave -0.68 [-0.92, -0.45].
+- The 12-day window leaves practice before the window invisible, which biases
+  toward zero; the restrictions above mitigate it but do not remove it.
+- Duolingo's scheduler and curriculum generated the exposure, so it is not
+  random; the placebo shows this matters.
+- `nlev` is a crude orthographic proxy (umlaut plurals and irregular verbs
+  are flagged alike), and the lexeme "forms" include POS-tag-specific
+  entries such as gender-agreeing determiners.
+- Italian is the smallest large course, so its intervals are wide. No Greek.
+
+### 4.8 What the evidence supports
 
 1. Native evidence supports a shared lemma node even for irregulars; L2
    evidence is weaker. The only L2 inflection priming result read in full
@@ -1199,6 +1292,11 @@ None is a validated predictor of L2 form-recognition failure.
    design convention, not outcome evidence.
 5. Grammatical-role effects have construction-level evidence only on
    acquisition of verb-argument patterns, not on retention transfer.
+6. Mouseion's own analysis of the Duolingo traces (§4.7, [own analysis])
+   found no detectable transfer from sibling-form practice to a form's
+   recall, and no modulation by distinctness. The data are beginner,
+   production-heavy and 12 days long, so reading and longer horizons remain
+   open.
 
 ## 5. Interleaving production cards such as cloze
 
@@ -1449,12 +1547,12 @@ Deduplicated across the four source notes.
 15. Is there any dataset or paper comparing lemma-level, form-level and
     (lemma, feature-bundle) KC models on L2 *reading* (recognition) outcomes?
     None found; HLR and SLAM data are production-heavy and beginner-biased.
-    The HLR dataset (Harvard Dataverse doi:10.7910/DVN/N8XJME, 361 MB, about
-    13M traces) includes `lexeme_string` with lemma, form and features and
-    could be analysed for how history on sibling forms predicts recall on a
-    target form; that analysis was not done. Whether Duolingo's wildcard tags
-    (`<*sf>`, `<*numb>`) credit any form of a lexeme could also be inspected
-    there.
+    **Partly addressed** by Mouseion's own analysis of the HLR dataset (§4.7,
+    [own analysis, 2026-12-07]): sibling-form practice did not predict a
+    form's recall, and distinctness did not modulate it. Remaining gap: the
+    data say nothing about recognition in reading, horizons beyond 12 days or
+    Greek. Whether Duolingo's wildcard tags (`<*sf>`, `<*numb>`) credit any
+    form of a lexeme was not inspected (they were dropped).
 16. Full texts of Clahsen et al. 2010 (Greek perfective L2) and Meunier &
     Marslen-Wilson 2004 (French) are needed for Greek aspect stems and French
     irregular stem types; only abstracts were seen. Smolka et al. 2007 and
