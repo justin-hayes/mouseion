@@ -144,7 +144,7 @@ func (c *IdiomConfirmer) Confirm(ctx context.Context, owner, language, headword,
 	if err != nil {
 		return IdiomConfirmation{}, err
 	}
-	choices, outsideRead, err := idiomChoicesOf(ctx, c.Store, owner, reader, entry, retired, &reading.readText, bookID, nil)
+	choices, outsideRead, err := idiomChoicesOf(ctx, c.Store, owner, reader, entry, retired, &reading.readText, bookID)
 	if err != nil {
 		return IdiomConfirmation{}, err
 	}

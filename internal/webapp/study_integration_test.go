@@ -54,9 +54,7 @@ type studyProvider struct {
 	// idiomAnswers and idiom are the fake idiom answers and the idiom-card
 	// requests received. See study_idiom_harness_integration_test.go.
 	idiomAnswers map[string]idiomAnswer
-	// idiomSentenceAnswers override them for one sentence.
-	idiomSentenceAnswers map[string]idiomAnswer
-	idiom                []enrichment.TranslationRequest
+	idiom        []enrichment.TranslationRequest
 	// glosses override a normal word's Gloss for one sentence, so a refresh
 	// can change its Learned meaning.
 	glosses map[string]string
@@ -246,8 +244,8 @@ type studyHarnessOptions struct {
 	// dictionaryPin is the loaded dictionary's pin Study planning compares a
 	// no-dictionary-entry omission with; nil when no dictionary is loaded.
 	dictionaryPin func(language string) string
-	// idioms is the Idiom avoidance the material and Fluency workers get; nil
-	// is every language's idiom switch off. See germanIdiomAvoidance.
+	// idioms is the Idiom avoidance the material and Review-context workers
+	// get; nil is every language's idiom switch off. See germanIdiomAvoidance.
 	idioms *study.IdiomAvoidance
 	// studyAvailable reports whether Study serves a language; nil is
 	// study.Available, every study language in production.
@@ -255,10 +253,6 @@ type studyHarnessOptions struct {
 	// reviewContexts registers Review-context preparation. It is off by
 	// default so unrelated harness tests make no extra provider calls.
 	reviewContexts bool
-	// seedPass makes Fluency preparation queue the Review-context seed pass
-	// (#3438). It is off by default, so a test of one-ahead preparation sees
-	// one context ahead.
-	seedPass bool
 }
 
 func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarness {
@@ -284,8 +278,6 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 		evidence = options.evidence(store)
 	}
 	study.AddMaterialWorker(workers, store, enricher, evidence, options.idioms)
-	fluencyWorker := study.AddFluencyWorker(workers, store, enricher, func(string) error { return nil }, nil, nil, options.idioms)
-	study.AddReviewContextSeedWorker(workers, store)
 	study.AddReviewContextWorker(workers, store, enricher, func(string) error { return nil }, evidence, func(string) error { return nil }, options.idioms)
 	client, err := river.NewClient[pgx.Tx](riverpgxv5.New(store.Pool()), &river.Config{
 		Queues: map[string]river.QueueConfig{study.Queue: {MaxWorkers: 2}}, Workers: workers,
@@ -298,9 +290,6 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	studyService := study.NewService(store, client).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithClock(clock.Func()).WithReviewContexts(options.reviewContexts)
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
-	if options.seedPass {
-		fluencyWorker.Seeding = studyService
-	}
 	webAuth := auth.New(store, time.Hour)
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),
