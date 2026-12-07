@@ -223,7 +223,7 @@ them. The hour is a pilot constant, not a learner setting.
   Kriege". They come from the dictionary index (Wiktionary, via Kaikki) only,
   looked up under the card's Study identity when the card loads; they are
   never taken from Corpus analysis and never guessed.
-  - A noun in German, Italian, Modern Greek or French shows its article and headword,
+  - A noun in German, Italian or Modern Greek shows its article and headword,
     then its plural: German's plural article is always *die*, Modern Greek's
     is *οι* for a masculine or feminine noun and *τα* for a neuter one (none
     when the gender is unknown), and Italian shows the plural without an

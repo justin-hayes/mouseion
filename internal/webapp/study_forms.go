@@ -123,7 +123,7 @@ func frenchNounForms(headword string, entry enrichment.LexicalEntry) string {
 }
 
 // frenchElisionVowels are the letters before which le and la elide to l'.
-const frenchElisionVowels = "aeiouàâäéèêëîïôöùûüæœ"
+const frenchElisionVowels = "aeiouáàâãäéèêëíìîïóòôõöúùûüæœ"
 
 // germanPrincipalParts lists a German verb's principal parts, comma-separated
 // in the dictionary's order, or nothing when any part is missing.

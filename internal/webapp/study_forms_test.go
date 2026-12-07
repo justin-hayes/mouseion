@@ -58,6 +58,7 @@ func TestStudyFormsLine(t *testing.T) {
 		{name: "French noun without gender keeps the plural", language: "fr", upos: "NOUN", headword: "gens", entry: enrichment.LexicalEntry{Plural: "gens"}, want: "gens, les gens"},
 		{name: "French noun with neither gender nor plural", language: "fr", upos: "NOUN", headword: "livre", entry: enrichment.LexicalEntry{}, want: ""},
 		{name: "French noun with a conflicting gender is bare", language: "fr", upos: "NOUN", headword: "livre", entry: enrichment.LexicalEntry{Gender: "Neut", Plural: "livres"}, want: "livre, les livres"},
+		{name: "French acute-i vowel noun elides", language: "fr", upos: "NOUN", headword: "île", entry: enrichment.LexicalEntry{Gender: "Fem", Plural: "îles"}, want: "l'île (f.), les îles"},
 		{name: "French verb", language: "fr", upos: "VERB", headword: "aller", entry: enrichment.LexicalEntry{Gender: "Masc", Plural: "x", PrincipalParts: "a · b"}, want: ""},
 		{name: "Ancient Greek noun", language: "grc", upos: "NOUN", headword: "λόγος", entry: enrichment.LexicalEntry{Gender: "Masc", Article: "ὁ", Plural: "λόγοι"}, want: ""},
 		{name: "Latin noun", language: "la", upos: "NOUN", headword: "bellum", entry: enrichment.LexicalEntry{Gender: "Neut", Plural: "bella"}, want: ""},
