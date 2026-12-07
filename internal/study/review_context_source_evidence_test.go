@@ -231,3 +231,34 @@ func TestReviewContextSourceEvidenceNeedsTheLearnedMeaningsCitations(t *testing.
 	assert.Empty(t, enricher.passes)
 	assert.Empty(t, store.recorded)
 }
+
+func TestReviewContextSourceEvidenceDoesNotLookUpLearnedSensesOnAnotherPin(t *testing.T) {
+	worker, store, enricher := newReviewContextSourceEvidenceFixture(t)
+	store.progress.LearnedCitations = domain.StudyCitations{SenseIDs: []string{"n100.2"}, EntryIDs: []string{"n100"}, DictionaryPin: "lsj-pin-0"}
+
+	require.NoError(t, reviewContextWork(worker))
+
+	require.NotEmpty(t, enricher.variant, "a dictionary pin change never stops the agreement check")
+	assert.Empty(t, enricher.variant[0].learned, "an older pin's sense ID may name another sense now: no definition is guessed, and no ID is sent")
+	assert.NotEmpty(t, enricher.variant[0].occurred)
+	require.NotEmpty(t, store.recorded)
+	assert.Equal(t, domain.FluencyAgrees, store.recorded[0].Agreement)
+}
+
+func TestReviewContextGreekContextCitingAnotherHomographIsADifferentMeaning(t *testing.T) {
+	worker, store, enricher := newReviewContextSourceEvidenceFixture(t)
+	store.progress.LearnedCitations = domain.StudyCitations{SenseIDs: []string{"s0"}, EntryIDs: []string{"n1"}, DictionaryPin: "lsj-pin-1"}
+	worker.Evidence.Lexical = &greekLexicon{homographs: twoLegoEntries()}
+	other := enrichment.EvidenceAssistedMeaning{Gloss: "to say", SentenceTranslation: "He says.", CitedSenseIDs: []string{enrichment.EntryEvidenceID("n2", "s0")}}
+	enricher.passFor = map[string]enrichment.EvidenceAssistedMeaning{"hausa": other, "hausb": other}
+
+	require.NoError(t, reviewContextWork(worker))
+
+	assert.Empty(t, enricher.variant, "a different entry on the same pin makes no agreement call, though the sense ID is shared")
+	require.Len(t, store.recorded, 2)
+	for _, record := range store.recorded {
+		assert.Equal(t, domain.FluencyReasonDifferentMeaning, record.Reason)
+		assert.Equal(t, domain.FluencyDisagrees, record.Agreement)
+		assert.Equal(t, []string{"n2"}, record.Cited.EntryIDs)
+	}
+}
