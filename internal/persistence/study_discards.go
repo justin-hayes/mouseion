@@ -170,9 +170,9 @@ func studyDiscardFromRow(row sqlcgen.StudyDiscard) domain.StudyDiscard {
 // back into its batch, new and due as it was introduced. It is refused with
 // domain.ErrStudyStale once any other Study action of the learner in the
 // language followed the discard: a graded review, a batch taken or declined, a
-// Fluency response, a report or another discard. A discard that is missing or
-// foreign is ErrNotFound. When the word's material is no longer ready and
-// current the discard is still lifted: the word is a new-word candidate again.
+// report or another discard. A discard that is missing or foreign is
+// ErrNotFound. When the word's material is no longer ready and current the
+// discard is still lifted: the word is a new-word candidate again.
 func (s *PostgresStore) UndoStudyDiscard(ctx context.Context, owner, id string) error {
 	if !validUUID(id) {
 		return ErrNotFound

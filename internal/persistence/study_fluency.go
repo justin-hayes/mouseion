@@ -28,7 +28,7 @@ func (s *PostgresStore) GetStudyProgress(ctx context.Context, owner, id string) 
 		return domain.StudyProgress{}, fmt.Errorf("get study progress: %w", err)
 	}
 	item := studyProgressFromRow(row)
-	// Held is read here so a Fluency job queued before a discard or a
+	// Held is read here so a material job queued before a discard or a
 	// Wrong-word report prepares nothing for the item (ADR 0146 §5).
 	held, err := sqlcgen.New(s.pool).IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
 		Owner: owner, ItemKind: item.ItemKind.String(), Language: item.Language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS, LexicalDiscriminator: item.LexicalDiscriminator,

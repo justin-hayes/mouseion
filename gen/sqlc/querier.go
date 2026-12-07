@@ -1369,7 +1369,7 @@ type Querier interface {
 	SettleStudyRefreshes(ctx context.Context, arg SettleStudyRefreshesParams) (int64, error)
 	SkipOnboardingEreaderStep(ctx context.Context, arg SkipOnboardingEreaderStepParams) (int64, error)
 	// Whether the learner took any Study action in the language after the instant:
-	// a graded review, an Already-known answer, a batch taken or declined, a Fluency response or another
+	// a graded review, an Already-known answer, a batch taken or declined, or another
 	// report or discard. Times are the database's own clock. The report or
 	// discard being undone is named so it does not count as its own follower.
 	StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error)
