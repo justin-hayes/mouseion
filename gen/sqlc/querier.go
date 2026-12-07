@@ -98,7 +98,9 @@ type Querier interface {
 	CountBookCompletions(ctx context.Context, arg CountBookCompletionsParams) (int64, error)
 	// How many of one Book's Highlights are pending (the highlights_to_resolve
 	// view), and when the latest arrived: the revision a write queues the Book's
-	// resolution under.
+	// resolution under. It reads pending only, never the re-resolution of a current
+	// generated file's Highlights that the startup catch-up adds, so a write queues
+	// work only when it changed what a resolution depends on.
 	CountBookHighlightsToResolve(ctx context.Context, arg CountBookHighlightsToResolveParams) (CountBookHighlightsToResolveRow, error)
 	// How many of one Book's Lookups are pending (the lookups_to_resolve view), and
 	// when the latest arrived: the revision a write queues the Book's resolution

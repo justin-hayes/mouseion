@@ -554,16 +554,32 @@ func TestTheStartupCatchUpReResolvesAWholeUnitClassicalHighlight(t *testing.T) {
 	word := f.wordInBothSlices(t)
 	spans := f.wordSpans(t, word)
 	ordinal := f.sentenceAtOffset(t, spans[0][0])
+	_, repeatedReason := domain.MatchHighlight(f.seed.unit.FullText, word)
+	require.Equal(t, domain.HighlightAmbiguous, repeatedReason, "the whole-unit rule found the word twice")
+	split := f.sentenceSplitAtTheBookBreak(t)
+	guessedSpan := f.wordSpans(t, split.firstHalf)[0]
+
 	f.storeHighlights(t, map[string]deviceHighlight{
+		// The current file's first text spine file holds the word once, but the
+		// whole-unit rule found it twice.
 		"whole-unit": {Digest: f.currentDigest, Spine: f.ranges[0].SpineIndex, Text: word},
+		// The old rule guessed the imprint's text from elsewhere in the Work.
+		"guessed": {Digest: f.currentDigest, Spine: 1, Text: split.firstHalf},
 	})
 
-	// The whole-unit rule found the word twice in the Work and stored it
-	// unresolved; this is the state a Highlight recorded before slicing is in.
+	// Record what the whole-unit rule stored: ambiguous for the repeated word,
+	// and a resolved span for the imprint's text.
 	_, err := f.pool.Exec(f.ctx, `INSERT INTO highlight_resolutions(highlight_id, analysis_run_id, reason)
-		SELECT h.id, $3, 'ambiguous' FROM highlights h
+		SELECT h.id, $3, $4 FROM highlights h
 		 WHERE h.owner_id = $1 AND h.document_digest = $2 AND h.key = 'whole-unit'`,
-		f.seed.ownerID, f.currentDigest, f.runID(t))
+		f.seed.ownerID, f.currentDigest, f.runID(t), string(repeatedReason))
+	require.NoError(t, err)
+	_, err = f.pool.Exec(f.ctx, `INSERT INTO highlight_resolutions(highlight_id, analysis_run_id, corpus_id, unit_id, span_start, span_end)
+		SELECT h.id, cai.analysis_run_id, cai.corpus_id, $4, $5, $6
+		  FROM highlights h
+		  JOIN current_analysis_identity cai ON cai.owner_id = h.owner_id AND cai.book_id = $3
+		 WHERE h.owner_id = $1 AND h.document_digest = $2 AND h.key = 'guessed'`,
+		f.seed.ownerID, f.currentDigest, f.seed.bookID, f.seed.unit.UnitID, guessedSpan[0], guessedSpan[1])
 	require.NoError(t, err)
 	_, err = f.pool.Exec(f.ctx, `DELETE FROM river_job WHERE kind = $1`, (HighlightResolutionArgs{}).Kind())
 	require.NoError(t, err)
@@ -580,6 +596,8 @@ func TestTheStartupCatchUpReResolvesAWholeUnitClassicalHighlight(t *testing.T) {
 	}))
 
 	f.assertResolvedInsideSpine(t, "whole-unit", f.ranges[0].SpineIndex, ordinal)
+	assert.Equal(t, domain.HighlightResolution{Tried: true, Reason: domain.HighlightNotFound}, f.resolution(t, "guessed"),
+		"the imprint's text is no longer guessed from the Work")
 }
 
 func TestAClassicalLookupResolvesToItsOccurrence(t *testing.T) {

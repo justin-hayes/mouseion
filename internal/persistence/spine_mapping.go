@@ -28,9 +28,13 @@ func (m spineMapping) current(digest string) bool {
 	return digest != "" && digest == m.digest
 }
 
-// slice is the rune span of the unit text the spine index holds. ok is false
-// when the spine file holds no unit text.
-func (m spineMapping) slice(spineIndex int) (domain.LibraryFileTextRange, bool) {
+// slice is the rune span of the unit text the spine index holds for digest. ok
+// is false when digest is not the current generated file's or the spine file
+// holds no unit text, so a caller cannot take a stale file's slice.
+func (m spineMapping) slice(digest string, spineIndex int) (domain.LibraryFileTextRange, bool) {
+	if !m.current(digest) {
+		return domain.LibraryFileTextRange{}, false
+	}
 	textRange, ok := m.slices[spineIndex]
 	return textRange, ok
 }

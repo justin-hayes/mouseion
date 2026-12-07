@@ -97,7 +97,9 @@ type CountBookHighlightsToResolveRow struct {
 
 // How many of one Book's Highlights are pending (the highlights_to_resolve
 // view), and when the latest arrived: the revision a write queues the Book's
-// resolution under.
+// resolution under. It reads pending only, never the re-resolution of a current
+// generated file's Highlights that the startup catch-up adds, so a write queues
+// work only when it changed what a resolution depends on.
 func (q *Queries) CountBookHighlightsToResolve(ctx context.Context, arg CountBookHighlightsToResolveParams) (CountBookHighlightsToResolveRow, error) {
 	row := q.db.QueryRow(ctx, countBookHighlightsToResolve, arg.Owner, arg.Book)
 	var i CountBookHighlightsToResolveRow

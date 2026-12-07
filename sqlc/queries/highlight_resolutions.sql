@@ -144,7 +144,9 @@ SELECT k.owner_id::text AS owner_id, k.book_id::text AS book_id,
 -- name: CountBookHighlightsToResolve :one
 -- How many of one Book's Highlights are pending (the highlights_to_resolve
 -- view), and when the latest arrived: the revision a write queues the Book's
--- resolution under.
+-- resolution under. It reads pending only, never the re-resolution of a current
+-- generated file's Highlights that the startup catch-up adds, so a write queues
+-- work only when it changed what a resolution depends on.
 SELECT count(*)::bigint AS pending, coalesce(max(p.received_at), 'epoch')::timestamptz AS latest,
        coalesce(max(p.current_run_id::text), '')::text AS analysis_run
   FROM highlights_to_resolve p

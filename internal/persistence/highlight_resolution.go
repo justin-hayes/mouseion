@@ -127,6 +127,7 @@ type highlightResolver struct {
 	bySpine   map[int64]sqlcgen.ListSnapshotUnitsForHighlightsRow
 	generated map[string]bool                           // Document digests of generated Library files
 	spine     spineMapping                              // the current generated file's spine slices
+	runes     map[string][]rune                         // the unit's text as runes, by unit
 	sentences map[string][]domain.HighlightSentenceSpan // by unit
 }
 
@@ -151,6 +152,7 @@ func resolveHighlightsAgainstAnalysis(ctx context.Context, q *sqlcgen.Queries, o
 		bySpine:   map[int64]sqlcgen.ListSnapshotUnitsForHighlightsRow{},
 		generated: generated,
 		spine:     spine,
+		runes:     map[string][]rune{},
 		sentences: map[string][]domain.HighlightSentenceSpan{}}
 	for _, u := range units {
 		if _, seen := r.bySpine[u.SpineIndex]; !seen {
@@ -208,17 +210,28 @@ func (r *highlightResolver) resolveInSpineSlice(ctx context.Context, h sqlcgen.L
 	if len(r.units) != 1 || !r.units[0].Selected {
 		return r.unresolved(h, domain.HighlightOutsideAnalysedText), nil
 	}
-	textRange, ok := r.spine.slice(int(spine)) //nolint:gosec // a spine index has at most nine digits
+	textRange, ok := r.spine.slice(h.DocumentDigest, int(spine)) //nolint:gosec // a spine index has at most nine digits
 	if !ok {
 		return r.unresolved(h, domain.HighlightNotFound), nil
 	}
 	unit := r.units[0]
-	text := []rune(unit.Text)
+	text := r.unitRunes(unit)
 	if textRange.StartOffset < 0 || textRange.EndOffset > int64(len(text)) || textRange.EndOffset <= textRange.StartOffset {
 		// A stored range outside the unit text is a broken file, never a guess.
 		return r.unresolved(h, domain.HighlightNotFound), nil
 	}
 	return r.resolveMatch(ctx, h, unit, string(text[textRange.StartOffset:textRange.EndOffset]), textRange.StartOffset)
+}
+
+// unitRunes is the unit's text as runes, converted once so re-resolving a
+// Book's Highlights does not rebuild it each time.
+func (r *highlightResolver) unitRunes(unit sqlcgen.ListSnapshotUnitsForHighlightsRow) []rune {
+	if runes, read := r.runes[unit.UnitID]; read {
+		return runes
+	}
+	runes := []rune(unit.Text)
+	r.runes[unit.UnitID] = runes
+	return runes
 }
 
 // resolveAcrossWholeUnit matches a Highlight from a generated classical Library

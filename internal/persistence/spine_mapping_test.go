@@ -36,7 +36,7 @@ func TestTheCurrentGeneratedDigestMapsItsTextSpineFileToItsSlice(t *testing.T) {
 		{SpineIndex: 2, StartOffset: 0, EndOffset: 40},
 		{SpineIndex: 3, StartOffset: 40, EndOffset: 100},
 	} {
-		got, ok := mapping.slice(want.SpineIndex)
+		got, ok := mapping.slice(spineMappingDigest, want.SpineIndex)
 		require.True(t, ok, "spine index %d holds unit text", want.SpineIndex)
 		assert.Equal(t, want, got)
 	}
@@ -48,7 +48,7 @@ func TestTheCurrentGeneratedDigestHasNoSliceForFrontOrBackMatter(t *testing.T) {
 	require.True(t, mapping.current(spineMappingDigest))
 
 	for _, spine := range []int{0, 1, colophonSpineIndex} {
-		_, ok := mapping.slice(spine)
+		_, ok := mapping.slice(spineMappingDigest, spine)
 		assert.False(t, ok, "spine index %d holds no unit text", spine)
 	}
 }
@@ -59,7 +59,7 @@ func TestTheCurrentGeneratedDigestHasNoSlicePastTheLastSpineFile(t *testing.T) {
 	require.True(t, mapping.current(spineMappingDigest))
 
 	for _, spine := range []int{5, 9, 1 << 40} {
-		_, ok := mapping.slice(spine)
+		_, ok := mapping.slice(spineMappingDigest, spine)
 		assert.False(t, ok, "spine index %d is not one of the file's", spine)
 	}
 }
@@ -71,7 +71,9 @@ func TestASupersededGeneratedDigestHasNoMapping(t *testing.T) {
 	t.Parallel()
 	mapping := generatedSpineMapping()
 
-	assert.False(t, mapping.current(supersededFileDigest), "a superseded file's digest maps nothing")
+	_, ok := mapping.slice(supersededFileDigest, 2)
+	assert.False(t, ok, "a superseded file's digest maps nothing, even for a text spine file")
+	assert.False(t, mapping.current(supersededFileDigest))
 	assert.False(t, mapping.current(""), "a Book with no current generated file maps nothing")
 }
 
@@ -80,6 +82,6 @@ func TestASpineMappingWithoutRangesHasNoSlices(t *testing.T) {
 	mapping := spineMapping{digest: spineMappingDigest}
 
 	require.True(t, mapping.current(spineMappingDigest))
-	_, ok := mapping.slice(2)
+	_, ok := mapping.slice(spineMappingDigest, 2)
 	assert.False(t, ok, "a file with no text ranges holds no unit text")
 }
