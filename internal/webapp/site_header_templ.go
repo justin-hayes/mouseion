@@ -121,7 +121,7 @@ func siteHeader(user *domain.User, csrf string, context NavigationContext, optio
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<a class=\"site-header__brand\" href=\"/\"><span class=\"site-header__wordmark\">Mouseion</span><span class=\"site-header__submark\" lang=\"grc\" aria-hidden=\"true\">Μουσεῖον</span></a> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<a class=\"site-header__brand\" href=\"/\" aria-label=\"Mouseion\"><span class=\"site-header__wordmark\" lang=\"grc\">Μουσεῖον</span><span class=\"site-header__submark\" lang=\"und-fonipa\" aria-hidden=\"true\">/muˈsi.on/</span></a> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

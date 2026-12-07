@@ -135,7 +135,7 @@ test('loads self-hosted Literata italic only for italic Book labels', async ({ p
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   expect(fontRequests.every(url => url.startsWith(new URL('/static/vendor/fonts/', page.url()).origin))).toBe(true);
-  // The header's Greek sub-mark is italic, so only the Greek italic subsets load.
+  // The sign-in page's Greek sub-mark is italic, so only the Greek italic subsets load.
   expect(fontRequests.filter(url => url.includes('-italic.woff2')).every(url => /literata-greek(-ext)?-opsz-italic/.test(url))).toBe(true);
   expect(await page.locator('link[rel="preload"][href*="italic"]').count()).toBe(0);
 

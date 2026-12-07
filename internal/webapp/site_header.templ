@@ -21,7 +21,7 @@ templ siteHeader(user *domain.User, csrf string, context NavigationContext, opti
 					{ parent.Label }
 				</a>
 			}
-			<a class="site-header__brand" href="/"><span class="site-header__wordmark">Mouseion</span><span class="site-header__submark" lang="grc" aria-hidden="true">Μουσεῖον</span></a>
+			<a class="site-header__brand" href="/" aria-label="Mouseion"><span class="site-header__wordmark" lang="grc">Μουσεῖον</span><span class="site-header__submark" lang="und-fonipa" aria-hidden="true">/muˈsi.on/</span></a>
 			if user != nil {
 				<ul class="site-header__navigation">
 					<li>

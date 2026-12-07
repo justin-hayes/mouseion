@@ -1092,7 +1092,7 @@
     color: var(--muted);
     font-family: var(--font-serif);
     font-size: 0.8125rem;
-    font-style: italic;
+    letter-spacing: 0.02em;
   }
   .site-header .site-header__nav a {
     margin: 0;

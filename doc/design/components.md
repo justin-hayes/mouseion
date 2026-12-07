@@ -832,9 +832,10 @@ icon and count, account menu) and the four destinations become the bottom tab
 bar (below); the document and keyboard order stays the same, so it remains one
 navigation landmark. Long labels and enlarged text reflow without clipping:
 the study language yields first, and at enlarged text the header's tools wrap
-under the wordmark. The wordmark is “Mouseion” in Literata with the italic
-Greek sub-mark “Μουσεῖον”, hidden from assistive technology (it repeats the
-name) and dropped on compact screens. Do not add icon-only destinations,
+under the wordmark. The wordmark is the Greek “Μουσεῖον” in Literata, with the
+post-Attic pronunciation “/muˈsi.on/” as a smaller, lighter sub-mark. The link
+is labelled “Mouseion”; the sub-mark is hidden from assistive technology and
+dropped on compact screens. Do not add icon-only destinations,
 counters or a second navigation system; the one exception is the Study due
 chip. All four destinations share the same native-link treatment in `--muted`
 text. The current destination is identified by `aria-current="page"` and a
