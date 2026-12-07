@@ -102,6 +102,10 @@ func activityPopoverBarFill(percent int) string { return fmt.Sprintf("width:%d%%
 // activityPopoverCouldNotPrepare reports a state that reads "couldn't be
 // prepared": a failure a retry fixes or only a new file does.
 func activityPopoverCouldNotPrepare(state domain.BookState) bool {
+	if state.Condition == domain.ConditionReanalysisFailed {
+		// The Book stays readable; only its update failed.
+		return false
+	}
 	return state.Group == domain.BookStateRetry || state.Group == domain.BookStateDeadEnd
 }
 

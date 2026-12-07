@@ -243,10 +243,16 @@ func (h *Handler) activityIndicator(w http.ResponseWriter, r *http.Request) {
 	if booksErr == nil {
 		activity.Ready = readyBooks(books, finishedPreparing(r.URL.Query()[activityPollParam], ids), now)
 		if activity.Visible() {
-			activity.Popover = activityRead{popover: func(ctx context.Context, _ *primedBooks) (activityView, error) {
-				jobs, err := h.services.Store.Jobs.ListBookPreparationJobs(ctx, owner)
-				return newActivityView(books, jobs, now, true), err
-			}}.loadPopover(r.Context())
+			jobs, err := h.services.Store.Jobs.ListBookPreparationJobs(r.Context(), owner)
+			if err != nil {
+				// A poll without the rows would remove an open popover, so it
+				// fails and the pill keeps its last state.
+				log.Printf("mouseion: list Book preparation jobs: %v", err)
+				http.Error(w, "background activity unavailable", http.StatusInternalServerError)
+				return
+			}
+			popover := newActivityPopover(newActivityView(books, jobs, now, true))
+			activity.Popover = &popover
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
