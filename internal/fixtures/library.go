@@ -55,11 +55,18 @@ func (s *Store) ListMyBooksWithEvidence(_ context.Context, owner string) ([]doma
 func (s *Store) GetBookDetail(_ context.Context, owner, id string) (domain.MyBook, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.bookDetailLocked(owner, id)
+	book, err := s.bookDetailLocked(owner, id)
+	if err != nil {
+		return domain.MyBook{}, err
+	}
+	// The generic detail read is lean, as in Postgres: no coverage.
+	book.CoverageMatureTokens, book.CoverageInStudyTokens, book.CoverageTotalTokens = 0, 0, 0
+	return book, nil
 }
 
 // GetBookDetailWithChapter is GetBookDetail with the Reading position's
-// chapter, or the reason there is none, as the Postgres store adds it.
+// chapter, or the reason there is none, and the Book's coverage, as the
+// Postgres store adds them.
 func (s *Store) GetBookDetailWithChapter(_ context.Context, owner, id string) (domain.MyBook, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

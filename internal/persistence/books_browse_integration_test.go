@@ -266,14 +266,43 @@ func TestMyBooksBrowseProjectsPopulatedCoverageAndCurrentReading(t *testing.T) {
 	assert.Equal(t, authoritativeCoverage.MatureTokenCount, got.CoverageMatureTokens, "My Books Mature matches the authoritative coverage service after exact-occurrence corrections and exclusions")
 	assert.Equal(t, authoritativeCoverage.AnalyzableTokenCount, got.CoverageTotalTokens, "My Books total matches the authoritative source-derived denominator after exclusions")
 
-	// Generic detail reads stay lean; corpus-sized current margin evidence
-	// belongs to the My Books browse projection only. The cheap
-	// current-reading role is part of the detail read model.
-	detail, err := store.GetBookDetail(ctx, owner.ID, book.ID)
-	require.NoError(t, err)
-	assert.Zero(t, detail.CoverageMatureTokens)
-	assert.Zero(t, detail.CoverageTotalTokens)
-	assert.False(t, detail.IsCurrentReading, "the detail reads the projection's Current reading")
+	// The generic detail read stays lean and does not run the coverage query;
+	// only the with-chapter read that Book detail and Current reading use
+	// carries it. The cheap current-reading role is part of the detail read
+	// model.
+	t.Run("the generic detail read carries no coverage", func(t *testing.T) {
+		detail, err := store.GetBookDetail(ctx, owner.ID, book.ID)
+		require.NoError(t, err)
+		assert.Zero(t, detail.CoverageMatureTokens)
+		assert.Zero(t, detail.CoverageInStudyTokens)
+		assert.Zero(t, detail.CoverageTotalTokens)
+		assert.False(t, detail.IsCurrentReading, "the detail reads the projection's Current reading")
+	})
+
+	t.Run("the with-chapter detail read matches the browse coverage", func(t *testing.T) {
+		withChapter, err := store.GetBookDetailWithChapter(ctx, owner.ID, book.ID)
+		require.NoError(t, err)
+		assert.Equal(t, got.CoverageMatureTokens, withChapter.CoverageMatureTokens)
+		assert.Equal(t, got.CoverageInStudyTokens, withChapter.CoverageInStudyTokens)
+		assert.Equal(t, got.CoverageTotalTokens, withChapter.CoverageTotalTokens)
+	})
+
+	t.Run("without ready counts the with-chapter read has zero coverage", func(t *testing.T) {
+		_, err := store.Pool().Exec(ctx, `DELETE FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
+		require.NoError(t, err)
+		notReady, err := store.GetBookDetailWithChapter(ctx, owner.ID, book.ID)
+		require.NoError(t, err)
+		assert.Zero(t, notReady.CoverageMatureTokens)
+		assert.Zero(t, notReady.CoverageInStudyTokens)
+		assert.Zero(t, notReady.CoverageTotalTokens)
+	})
+
+	t.Run("a failing coverage read fails the with-chapter read", func(t *testing.T) {
+		_, err := store.Pool().Exec(ctx, `ALTER TABLE vocabulary_browse_counts RENAME TO vocabulary_browse_counts_gone`)
+		require.NoError(t, err)
+		_, err = store.GetBookDetailWithChapter(ctx, owner.ID, book.ID)
+		require.Error(t, err)
+	})
 }
 
 func TestMyBooksBrowseRejectsInvalidDispositionAndClampsPagination(t *testing.T) {
