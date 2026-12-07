@@ -790,10 +790,17 @@ func insertConcordanceAnalysis(t *testing.T, ctx context.Context, store *Postgre
 		_, err = store.Pool().Exec(ctx, `INSERT INTO book_current_analyses(owner_id,book_id,source_material_id,analysis_run_id) SELECT $1,b.id,$2,$3 FROM books b WHERE b.owner_id=$1 AND b.id=(SELECT book_id FROM source_materials WHERE owner_id=$1 AND id=$2)`, source.OwnerID, source.ID, runID)
 		require.NoError(t, err)
 	}
+	insertConcordanceSentences(t, ctx, store, source.OwnerID, runID, corpus.ID, sentences)
+}
+
+// insertConcordanceSentences writes the sentences and their tokens into one
+// analysis run's corpus.
+func insertConcordanceSentences(t *testing.T, ctx context.Context, store *PostgresStore, owner, runID, corpusID string, sentences []concordanceSentence) {
+	t.Helper()
 	for _, sentence := range sentences {
-		_, err = store.Pool().Exec(ctx, `
+		_, err := store.Pool().Exec(ctx, `
 			INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, source.OwnerID, runID, corpus.ID, sentence.UnitID, sentence.Ordinal, sentence.Text, sentence.Start, sentence.End)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, owner, runID, corpusID, sentence.UnitID, sentence.Ordinal, sentence.Text, sentence.Start, sentence.End)
 		require.NoError(t, err)
 		for tokenOrdinal, token := range sentence.Tokens {
 			dependency := token.Dependency
@@ -808,7 +815,7 @@ func insertConcordanceAnalysis(t *testing.T, ctx context.Context, store *Postgre
 			_, err = store.Pool().Exec(ctx, `
 				INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,
 					surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset)
-				VALUES($1,'de',$2,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11,$12,$13)`, source.OwnerID, runID, corpus.ID, sentence.Ordinal, tokenOrdinal, token.Surface, token.Lemma, token.Upos, dependency, token.Head, morphology, token.Start, token.End)
+				VALUES($1,'de',$2,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11,$12,$13)`, owner, runID, corpusID, sentence.Ordinal, tokenOrdinal, token.Surface, token.Lemma, token.Upos, dependency, token.Head, morphology, token.Start, token.End)
 			require.NoError(t, err)
 		}
 	}

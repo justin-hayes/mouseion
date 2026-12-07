@@ -35,30 +35,47 @@ SELECT cai.book_id::text AS book_id,
  GROUP BY cai.book_id;
 
 -- name: ListReadSpanSentenceCandidatesForBooks :many
--- Every sentence of the asked-for Books' current analyses in a unit one of
--- their placed Read span pieces touches, with the unit's Book-absolute start so
--- the rule can turn a covered sentence into a Book-absolute range. A sentence
--- no placed piece touches cannot be wholly covered, so it is left out. One row
--- per sentence however many pieces touch its unit.
-SELECT k.book_id::text AS book_id,
+-- Every sentence of the asked-for Books' current analyses that one of their
+-- placed Read span pieces touches, with the unit's Book-absolute start so the
+-- rule can turn a covered sentence into a Book-absolute range. A sentence no
+-- piece touches, its ends included, cannot be wholly covered, so it is left
+-- out: the rule covers a sentence only when it lies inside a run of pieces that
+-- overlap or adjoin, and one of those pieces then touches it (an empty sentence
+-- at a piece's end included). One row per sentence however many pieces touch
+-- it.
+--
+-- The placed pieces are read first, each once with its unit's start, and
+-- materialized so the planner always starts from them, whatever statistics the
+-- small tables have; only the sentences a piece touches are then read (#3451).
+-- The unit's start is looked up per piece rather than joined, which kept the
+-- pieces' own plan fast when those tables lack statistics; a piece whose unit
+-- the snapshot does not hold has none and is left out, as a join would.
+WITH pieces AS MATERIALIZED (
+  SELECT DISTINCT k.book_id, cai.analysis_run_id, cai.corpus_id, p.unit_id,
+         (SELECT su.start_offset FROM source_material_units su
+           WHERE su.owner_id = cai.owner_id AND su.source_material_id = cai.source_material_id
+             AND su.snapshot_id = cai.snapshot_id AND su.unit_id = p.unit_id) AS unit_start,
+         p.span_start, p.span_end
+    FROM read_spans s
+    JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
+    JOIN current_analysis_identity cai ON cai.owner_id = k.owner_id AND cai.book_id = k.book_id
+    JOIN read_span_placements p ON p.read_span_id = s.id
+     AND p.reason IS NULL
+     AND p.analysis_run_id = cai.analysis_run_id
+     AND p.corpus_id = cai.corpus_id
+   WHERE s.owner_id = sqlc.arg('owner')::uuid
+     AND k.book_id = ANY(sqlc.arg('books')::uuid[])
+)
+SELECT p.book_id::text AS book_id,
        cs.unit_id::text AS unit_id,
-       su.start_offset::bigint AS unit_start_offset,
+       p.unit_start::bigint AS unit_start_offset,
        cs.start_offset::bigint AS sentence_start,
        cs.end_offset::bigint AS sentence_end
-  FROM read_spans s
-  JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
-  JOIN current_analysis_identity cai ON cai.owner_id = k.owner_id AND cai.book_id = k.book_id
-  JOIN read_span_placements p ON p.read_span_id = s.id
-   AND p.reason IS NULL
-   AND p.analysis_run_id = cai.analysis_run_id
-   AND p.corpus_id = cai.corpus_id
-  JOIN corpus_sentences cs ON cs.owner_id = s.owner_id
-   AND cs.analysis_run_id = cai.analysis_run_id AND cs.corpus_id = cai.corpus_id
+  FROM pieces p
+  JOIN corpus_sentences cs ON cs.owner_id = sqlc.arg('owner')::uuid
+   AND cs.analysis_run_id = p.analysis_run_id AND cs.corpus_id = p.corpus_id
    AND cs.unit_id = p.unit_id
-  JOIN source_material_units su ON su.owner_id = cai.owner_id
-   AND su.source_material_id = cai.source_material_id AND su.snapshot_id = cai.snapshot_id
-   AND su.unit_id = cs.unit_id
- WHERE s.owner_id = sqlc.arg('owner')::uuid
-   AND k.book_id = ANY(sqlc.arg('books')::uuid[])
- GROUP BY k.book_id, cs.unit_id, su.start_offset, cs.start_offset, cs.end_offset
- ORDER BY k.book_id, cs.unit_id, cs.start_offset;
+   AND cs.start_offset <= p.span_end AND cs.end_offset >= p.span_start
+ WHERE p.unit_start IS NOT NULL
+ GROUP BY p.book_id, cs.unit_id, p.unit_start, cs.start_offset, cs.end_offset
+ ORDER BY p.book_id, cs.unit_id, cs.start_offset;

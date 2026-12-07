@@ -28,9 +28,11 @@ import (
 // number of reads.
 //
 // Unlike the other scale-work budgets, this one is not three times the
-// measured value: reading the whole-lookup Encounter history once per
-// concordance page only doubled the work here, so the budget sits between the
-// two. The call count is the exact guard; the budget catches other growth.
+// measured value. The learner read the whole Book in one piece, so the one
+// Encounter read probes the tokens of all its 5,000 sentences, about 15,500
+// blocks (#3451); reading the whole-lookup Encounter history once per
+// concordance page would read it 16 times. The budget sits well below that.
+// The call count is the exact guard; the budget catches other growth.
 func TestStudyMaterialWorkOnALibraryOutsideReadText(t *testing.T) {
 	t.Parallel()
 	// The learner has read readWords words a hundred times each.
@@ -73,8 +75,8 @@ func TestStudyMaterialWorkOnALibraryOutsideReadText(t *testing.T) {
 		require.Equal(t, int64(1), statementCalls(work, "ListReadSpanEncounterOccurrences"))
 	})
 	t.Run("the job stays within its work budget", func(t *testing.T) {
-		// measured 17,652 blocks; the per-page Encounter read measured 34,690
-		work.RequireWithin(t, "one material job outside Read text", 25_000)
+		// measured 31,757 blocks, 15,501 of them the one Encounter read
+		work.RequireWithin(t, "one material job outside Read text", 50_000)
 	})
 }
 

@@ -475,8 +475,13 @@ SELECT DISTINCT ON (m.id) m.id::text AS material_id,
   JOIN corpus_sentences ss ON ss.owner_id = st.owner_id AND ss.analysis_run_id = st.analysis_run_id
    AND ss.corpus_id = st.corpus_id AND ss.sentence_ordinal = st.sentence_ordinal
   JOIN current_analysis_identity ca ON ca.owner_id = m.owner_id AND ca.book_id = m.book_id
+  -- Only the sentences that can hold the token (#3451). A token lies within
+  -- its sentence's offsets: the analyzer gives a sentence the span from its
+  -- first token to its last, and the Ancient Greek import rejects a token
+  -- outside its sentence.
   JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
    AND cs.corpus_id = ca.corpus_id AND cs.unit_id = ss.unit_id
+   AND cs.start_offset <= st.start_offset AND cs.end_offset >= st.end_offset
   JOIN source_material_units csu ON csu.owner_id = ca.owner_id
    AND csu.source_material_id = ca.source_material_id AND csu.snapshot_id = ca.snapshot_id
    AND csu.unit_id = cs.unit_id
