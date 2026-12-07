@@ -11,25 +11,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// IdentityEncounters serves the Encounters the fake's occurrences declare with
-// a LastMet, as the store derives them from Read spans, plus metExtra keys that
-// no current-analysis occurrence matches.
-func (s *fakeStore) IdentityEncounters(_ context.Context, _ string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error) {
-	wanted := make(map[domain.LookupIdentity]bool, len(identities))
-	for _, identity := range identities {
-		wanted[identity] = true
-	}
-	stats := make(map[domain.LookupIdentity]domain.EncounterStats, len(identities))
+// LemmaEncounters serves the Encounters the fake's occurrences of the lemma
+// declare with a LastMet, as the store derives them from Read spans, plus
+// metExtra keys that no current-analysis occurrence matches.
+func (s *fakeStore) LemmaEncounters(_ context.Context, _, language, term, upos string) (map[domain.LookupIdentity]domain.EncounterStats, error) {
+	s.lemmaEncounterReads++
+	stats := map[domain.LookupIdentity]domain.EncounterStats{}
 	for _, occurrence := range s.occurrences {
-		if occurrence.LastMet.IsZero() {
+		if occurrence.LastMet.IsZero() || occurrence.EffectiveLemma != term || (upos != "" && occurrence.UPOS != upos) {
 			continue
 		}
-		identity := domain.LookupIdentity{
-			Language: "de", CanonicalLemma: occurrence.EffectiveLemma, UPOS: occurrence.UPOS,
-		}
-		if !wanted[identity] {
-			continue
-		}
+		identity := domain.LookupIdentity{Language: language, CanonicalLemma: occurrence.EffectiveLemma, UPOS: occurrence.UPOS}
 		stat := stats[identity]
 		if stat.OccurrenceLast == nil {
 			stat.OccurrenceLast = map[domain.EncounterOccurrenceKey]time.Time{}
@@ -41,12 +33,13 @@ func (s *fakeStore) IdentityEncounters(_ context.Context, _ string, identities [
 		stat.Count++
 		stats[identity] = stat
 	}
-	for _, identity := range identities {
+	if len(s.metExtra) > 0 {
+		identity := domain.LookupIdentity{Language: language, CanonicalLemma: term, UPOS: upos}
 		stat := stats[identity]
+		if stat.OccurrenceLast == nil {
+			stat.OccurrenceLast = map[domain.EncounterOccurrenceKey]time.Time{}
+		}
 		for _, key := range s.metExtra {
-			if stat.OccurrenceLast == nil {
-				stat.OccurrenceLast = map[domain.EncounterOccurrenceKey]time.Time{}
-			}
 			stat.OccurrenceLast[key] = time.Date(2026, 11, 25, 3, 0, 0, 0, time.UTC)
 		}
 		stats[identity] = stat
@@ -68,6 +61,25 @@ func TestMetSentencePastTheEarlyStopIsChosen(t *testing.T) {
 	require.NotNil(t, store.ready)
 	assert.Equal(t, otherBook, store.ready.BookID, "the met sentence wins though the first page settled")
 	assert.Equal(t, 2, store.pagesRead, "the search reads past its usual early stop")
+}
+
+// A search that reads several concordance pages reads the word's Encounters
+// once and marks every page from them (#3441).
+func TestASearchReadsTheEncountersOnceAcrossPages(t *testing.T) {
+	met := occurrence(otherBook, goodText, 3)
+	met.LastMet = time.Date(2026, 11, 25, 3, 0, 0, 0, time.UTC)
+	store := &fakeStore{occurrences: []domain.ConcordanceResultOccurrence{
+		occurrence(readingBook, goodText, 1),
+		occurrence(readingBook, goodText, 2),
+		met,
+	}}
+	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
+
+	require.NotNil(t, store.ready)
+	assert.Equal(t, otherBook, store.ready.BookID, "the met sentence on the last page wins")
+	assert.Equal(t, 3, store.pagesRead)
+	assert.Equal(t, 1, store.lemmaEncounterReads, "the Encounters are read once, not once per page")
+	assert.Equal(t, 3, store.pagesWithEncounters, "every page is marked from the Encounters read once")
 }
 
 // Among met sentences, the latest Encounter wins, and quality only breaks ties.

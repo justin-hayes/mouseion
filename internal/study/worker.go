@@ -59,9 +59,11 @@ type MaterialStore interface { //nolint:interfacebloat // one seam over the read
 	// or Idiom never takes its introducing sentence from outside it (spec
 	// #3261, #3349).
 	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
-	// IdentityEncounters reads what the learner's reading gave a word, so its
-	// Representative sentence prefers a sentence the learner has met (#3270).
-	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
+	// LemmaEncounters reads what the learner's reading gave every identity of a
+	// word's lemma lookup, so its Representative sentence prefers a sentence the
+	// learner has met (#3270). The search reads it once and hands it to every
+	// concordance page it reads (#3441).
+	LemmaEncounters(ctx context.Context, owner, language, term, upos string) (map[domain.LookupIdentity]domain.EncounterStats, error)
 	idiomSentenceStore
 }
 
@@ -458,7 +460,7 @@ func (w *MaterialWorker) scanConcordance(ctx context.Context, owner string, iden
 	for page := 1; ; page++ {
 		result, err := w.Store.ListVocabularyConcordance(ctx, owner, identity.Language, domain.ConcordanceLookup{
 			Language: identity.Language, Term: identity.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
-			UPOS: identity.UPOS, Priority: lookupPriority, Page: page,
+			UPOS: identity.UPOS, Priority: lookupPriority, Page: page, Encounters: met.encounters,
 		})
 		if err != nil {
 			return 0, err
@@ -488,23 +490,30 @@ func encounterIdentityOf(identity domain.StudyItem) domain.LookupIdentity {
 // them the search has seen, so the search reads on until every met candidate is
 // considered (#3270).
 type metScan struct {
-	keys map[domain.EncounterOccurrenceKey]struct{}
-	seen map[domain.EncounterOccurrenceKey]struct{}
+	// encounters is the whole lemma lookup's reading the keys come from. Every
+	// concordance page marks its met occurrences from it, so the scan reads the
+	// history once, not once per page (#3441).
+	encounters map[domain.LookupIdentity]domain.EncounterStats
+	keys       map[domain.EncounterOccurrenceKey]struct{}
+	seen       map[domain.EncounterOccurrenceKey]struct{}
 }
 
-// readMetScan reads the met occurrences of one word from its Encounters.
+// readMetScan reads the Encounters of the word's lemma lookup and the met
+// occurrences of the word among them.
 func readMetScan(ctx context.Context, store MaterialStore, owner string, identity domain.StudyItem) (metScan, error) {
-	lookup := encounterIdentityOf(identity)
-	encounters, err := store.IdentityEncounters(ctx, owner, []domain.LookupIdentity{lookup})
+	encounters, err := store.LemmaEncounters(ctx, owner, identity.Language, identity.CanonicalLemma, identity.UPOS)
 	if err != nil {
 		return metScan{}, err
 	}
-	last := encounters[lookup].OccurrenceLast
+	if encounters == nil {
+		encounters = map[domain.LookupIdentity]domain.EncounterStats{}
+	}
+	last := encounters[encounterIdentityOf(identity)].OccurrenceLast
 	keys := make(map[domain.EncounterOccurrenceKey]struct{}, len(last))
 	for key := range last {
 		keys[key] = struct{}{}
 	}
-	return metScan{keys: keys, seen: make(map[domain.EncounterOccurrenceKey]struct{}, len(keys))}, nil
+	return metScan{encounters: encounters, keys: keys, seen: make(map[domain.EncounterOccurrenceKey]struct{}, len(keys))}, nil
 }
 
 // see records which of the met occurrences a page held.

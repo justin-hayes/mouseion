@@ -177,6 +177,28 @@ func TestConcordanceShowsTheLearnersEncountersAndLookups(t *testing.T) {
 		assert.Zero(t, lastMetMarks(body))
 	})
 
+	t.Run("a lemma lookup given its Encounters marks the same occurrences met and shows no summary", func(t *testing.T) {
+		// Study's sentence search reads the history once and pages with it
+		// (#3441); the page must mark exactly what it marks when it reads the
+		// history itself.
+		lookup := domain.ConcordanceLookup{Language: "de", Term: "gehen", Match: domain.ConcordanceMatchLemma, Priority: domain.ConcordancePriorityNone, Page: 1}
+		read, err := s.store.ListVocabularyConcordance(ctx, s.alice.ID, "de", lookup)
+		require.NoError(t, err)
+		lookup.Encounters, err = s.store.LemmaEncounters(ctx, s.alice.ID, "de", "gehen", "")
+		require.NoError(t, err)
+		given, err := s.store.ListVocabularyConcordance(ctx, s.alice.ID, "de", lookup)
+		require.NoError(t, err)
+
+		require.Len(t, given.Occurrences, 2)
+		require.Len(t, read.Occurrences, 2)
+		for index, occurrence := range given.Occurrences {
+			assert.False(t, occurrence.LastMet.IsZero(), "both gehen occurrences were met")
+			assert.True(t, occurrence.LastMet.Equal(read.Occurrences[index].LastMet), "the same last meeting as the page that read the history")
+		}
+		assert.Len(t, read.EncounterSummaries, 2, "the page that read the history summarizes it")
+		assert.Empty(t, given.EncounterSummaries, "a page given the Encounters shows no summary")
+	})
+
 	t.Run("form lookups show no summary but still mark the occurrences met", func(t *testing.T) {
 		body := get(url.Values{"term": {"Haus"}, "as": {"form"}})
 		assert.Empty(t, encounterLines(body))
