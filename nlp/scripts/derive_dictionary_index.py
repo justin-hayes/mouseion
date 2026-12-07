@@ -178,6 +178,8 @@ ITALIAN_VARIANT_TAGS = frozenset(
         "regional",
     }
 )
+# Wiktionary accents these one-syllable forms, but ordinary spelling does not.
+ITALIAN_UNACCENTED_FORMS = {"hò": "ho", "dò": "do"}
 ITALIAN_ACCENTED_VOWELS = str.maketrans("àèéìíòóùú", "aeeiioouu")
 SCHEMA = """
 PRAGMA journal_mode = DELETE;
@@ -504,7 +506,7 @@ def italian_plain_spelling(form: str) -> str:
     """Drop Wiktionary's stress marks, keeping an accent on a word's last vowel."""
     words = []
     for word in form.split():
-        word = unicodedata.normalize("NFC", word)
+        word = ITALIAN_UNACCENTED_FORMS.get(unicodedata.normalize("NFC", word), word)
         words.append(word[:-1].translate(ITALIAN_ACCENTED_VOWELS) + word[-1:])
     return " ".join(words)
 
@@ -520,7 +522,7 @@ def italian_principal_parts(forms: object) -> str:
         if not isinstance(form, dict) or not isinstance(form.get("form"), str):
             continue
         text = italian_plain_spelling(form["form"].strip())
-        if text:
+        if text and text != "-":
             candidates.append((text, {tag.casefold() for tag in values(form.get("tags"))}))
 
     def preferred(accepts) -> list[str]:
@@ -538,7 +540,16 @@ def italian_principal_parts(forms: object) -> str:
         if not slot:
             return ""
         parts.append(slot[0])
-    auxiliaries = preferred(lambda tags: "auxiliary" in tags and "also" not in tags)
+    # An auxiliary tagged "also" anywhere is excluded, even if another row of
+    # the entry repeats it untagged.
+    also = {text for text, tags in candidates if "auxiliary" in tags and "also" in tags}
+    auxiliaries = [
+        text
+        for text in preferred(
+            lambda tags: "auxiliary" in tags and not tags & {"uncommon", "archaic"}
+        )
+        if text not in also
+    ]
     if auxiliaries:
         parts.append("/".join(auxiliaries))
     return " · ".join(parts)

@@ -79,7 +79,8 @@ evidence.
   the first remaining form wins (`vedo · vidi · visto`, not `veduto`). The
   auxiliary is optional: every auxiliary not tagged `also` is kept, joined
   with `/` (`passo · passai · passato · essere/avere`). Wiktionary's stress and vowel-quality accents are removed
-  (`vàdo` → `vado`), keeping an accent on the final vowel (`andò`). Greek and
+  (`vàdo` → `vado`), keeping an accent on the final vowel (`andò`); a
+  placeholder form (`-`) counts as missing. Greek and
   French verbs have none, and no conjugation summary is invented. Form
   coverage is partial, so the field may be absent. See
   [ADR 0068](../adr/0068-recognition-card-meaning-and-form-presentation.md).

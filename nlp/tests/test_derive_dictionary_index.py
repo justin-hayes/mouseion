@@ -289,6 +289,7 @@ def test_derivation_extracts_italian_principal_parts_from_tagged_forms(tmp_path:
         "nostop": "",
         "sparire": "sparo · sparii · sparito",
         "rarità": "",
+        "accadere": "",
     }
 
 
@@ -301,6 +302,7 @@ def test_italian_spelling_keeps_only_the_final_accent():
     assert module.italian_plain_spelling("vàdo") == "vado"
     assert module.italian_plain_spelling("andài") == "andai"
     assert module.italian_plain_spelling("prési") == "presi"
+    assert module.italian_plain_spelling("hò") == "ho"
 
 
 def test_downloader_uses_mouseion_cache_without_external_dependency(monkeypatch, tmp_path: Path):
