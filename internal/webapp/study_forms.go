@@ -44,9 +44,7 @@ func (h *Handler) loadCardForms(ctx context.Context, language string, progress d
 func studyFormsApply(language, upos string) bool {
 	upos = strings.ToUpper(strings.TrimSpace(upos))
 	switch canonicalization.NormalizeLanguage(language) {
-	case "de":
-		return upos == "NOUN" || upos == "VERB"
-	case "it":
+	case "de", "it":
 		return upos == "NOUN" || upos == "VERB"
 	case "el":
 		return upos == "NOUN"

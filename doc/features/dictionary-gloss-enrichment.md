@@ -73,12 +73,12 @@ evidence.
   summary and carried as the entry's principal parts. An Italian verb's
   first-person singular present, first-person singular past historic and past
   participle, then its auxiliary (`vado · andai · andato · essere`), come from
-  the entry's tagged `forms` only. All three verb forms are required, or
-  nothing is stored; the auxiliary is optional, and every auxiliary not tagged
-  `also`, uncommon or archaic is kept, joined with `/`
-  (`passo · passai · passato · essere/avere`). Per slot the first form not
-  tagged uncommon, archaic, obsolete or rare wins (`vedo · vidi · visto`, not
-  `veduto`). Wiktionary's stress and vowel-quality accents are removed
+  the entry's tagged `forms` only. A form tagged uncommon, archaic, obsolete,
+  rare, dated, poetic, literary, dialectal or regional is a variant and never
+  chosen. All three verb forms are required, or nothing is stored; per slot
+  the first remaining form wins (`vedo · vidi · visto`, not `veduto`). The
+  auxiliary is optional: every auxiliary not tagged `also` is kept, joined
+  with `/` (`passo · passai · passato · essere/avere`). Wiktionary's stress and vowel-quality accents are removed
   (`vàdo` → `vado`), keeping an accent on the final vowel (`andò`). Greek and
   French verbs have none, and no conjugation summary is invented. Form
   coverage is partial, so the field may be absent. See
