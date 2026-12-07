@@ -75,6 +75,10 @@ func TestReadReturnsTheKeptBytesAndFailsOnAnAbsentFile(t *testing.T) {
 		_, err := dir.Read(strings.Repeat("c", 64))
 		require.ErrorIs(t, err, os.ErrNotExist)
 	})
+	t.Run("a name that is not a SHA-256", func(t *testing.T) {
+		_, err := dir.Read("not-hex")
+		require.ErrorContains(t, err, "not a lower-case hex SHA-256")
+	})
 }
 
 func TestCheckUsable(t *testing.T) {
