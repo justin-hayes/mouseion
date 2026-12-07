@@ -324,10 +324,11 @@ type Querier interface {
 	// always resolve through the exact snapshot ID. Unit IDs may recur across
 	// snapshots, so the snapshot is part of every reference.
 	GetCurrentExtractedUnitSnapshotIdentity(ctx context.Context, arg GetCurrentExtractedUnitSnapshotIdentityParams) (GetCurrentExtractedUnitSnapshotIdentityRow, error)
-	// The Book's current generated Library file and its Document digest, when that
-	// file belongs to the content revision of the current analysis. A generated
-	// file from another revision is superseded: its ranges place no Device data
-	// (#3395, ADR 0163 decisions 12 and 14).
+	// The Book's current generated Library file, its Document digest and the
+	// SHA-256 its bytes are kept under, when that file belongs to the content
+	// revision of the current analysis. A generated file from another revision is
+	// superseded: its ranges place no Device data (#3395, ADR 0163 decisions 12 and
+	// 14).
 	GetCurrentGeneratedLibraryFile(ctx context.Context, arg GetCurrentGeneratedLibraryFileParams) (GetCurrentGeneratedLibraryFileRow, error)
 	// Reading feed queries (ADR 0144). Every read is owner-scoped.
 	// The Book's current Library file, joined to its metadata for the download

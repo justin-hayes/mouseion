@@ -71,11 +71,12 @@ SELECT sha256, provenance
  FOR UPDATE;
 
 -- name: GetCurrentGeneratedLibraryFile :one
--- The Book's current generated Library file and its Document digest, when that
--- file belongs to the content revision of the current analysis. A generated
--- file from another revision is superseded: its ranges place no Device data
--- (#3395, ADR 0163 decisions 12 and 14).
-SELECT lf.id::text AS id, lf.document_digest::text AS document_digest
+-- The Book's current generated Library file, its Document digest and the
+-- SHA-256 its bytes are kept under, when that file belongs to the content
+-- revision of the current analysis. A generated file from another revision is
+-- superseded: its ranges place no Device data (#3395, ADR 0163 decisions 12 and
+-- 14).
+SELECT lf.id::text AS id, lf.document_digest::text AS document_digest, lf.sha256
   FROM library_files lf
   JOIN current_analysis_identity cai
     ON cai.owner_id = lf.owner_id AND cai.book_id = lf.book_id

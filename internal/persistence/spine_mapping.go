@@ -20,6 +20,8 @@ import (
 // either: its spine item is its unit.
 type spineMapping struct {
 	digest string
+	// sha256 names the current file's bytes on the Library file volume.
+	sha256 string
 	slices map[int]domain.LibraryFileTextRange
 }
 
@@ -56,7 +58,7 @@ func currentGeneratedSpineMapping(ctx context.Context, q *sqlcgen.Queries, owner
 	if err != nil {
 		return spineMapping{}, fmt.Errorf("list the text ranges of Library file %s: %w", file.ID, err)
 	}
-	mapping := spineMapping{digest: file.DocumentDigest, slices: make(map[int]domain.LibraryFileTextRange, len(rows))}
+	mapping := spineMapping{digest: file.DocumentDigest, sha256: file.Sha256, slices: make(map[int]domain.LibraryFileTextRange, len(rows))}
 	for _, row := range rows {
 		mapping.slices[row.SpineIndex] = domain.LibraryFileTextRange{
 			SpineIndex:  row.SpineIndex,

@@ -4,12 +4,14 @@ package analysis
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 	"unicode"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
@@ -31,6 +33,7 @@ type classicalDeviceFixture struct {
 	ctx              context.Context
 	pool             *pgxpool.Pool
 	store            *persistence.PostgresStore
+	files            libraryfile.Dir
 	seed             generationSeed
 	device           string
 	currentDigest    string
@@ -57,8 +60,8 @@ func newClassicalDeviceFixtureFrom(t *testing.T, book generationBook) *classical
 	seed := seedGenerationBookFrom(t, ctx, store, pool, book)
 	publishSeed(t, ctx, store, seed)
 
-	f := &classicalDeviceFixture{ctx: ctx, pool: pool, store: store, seed: seed}
-	worker := newClassicalGenerationWorker(store, generationConfig(), libraryfile.NewDir(t.TempDir()))
+	f := &classicalDeviceFixture{ctx: ctx, pool: pool, store: store, seed: seed, files: libraryfile.NewDir(t.TempDir())}
+	worker := newClassicalGenerationWorker(store, generationConfig(), f.files)
 	require.NoError(t, worker.Work(ctx, &river.Job[ClassicalGenerationArgs]{Args: ClassicalGenerationArgs{
 		OwnerID: seed.ownerID, BookID: seed.bookID, RunID: seed.unit.UnitID,
 	}}))
@@ -643,29 +646,147 @@ func TestAClassicalLookupResolvesToItsOccurrence(t *testing.T) {
 	assert.Equal(t, tokenOrdinal, gotToken)
 }
 
-func TestAClassicalPositionReportKeepsItsFractionAndIsNotAnchored(t *testing.T) {
+// classicalPositionAnchor is a stored anchor of a report, with coalesced nulls
+// for a unit-precision one.
+type classicalPositionAnchor struct {
+	unit      string
+	precision string
+	offset    int64
+	ordinal   int64
+}
+
+// positionReport records a progress_sync Position report and returns its ID.
+func (f *classicalDeviceFixture) positionReport(t *testing.T, digest, progress string, fraction float64) int64 {
+	t.Helper()
+	var id int64
+	require.NoError(t, f.pool.QueryRow(f.ctx, `INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, progress)
+		VALUES($1, $2, 'progress_sync', $3, now(), $4, $5, $6) RETURNING id`,
+		f.seed.ownerID, f.seed.bookID, fraction, f.device, digest, progress).Scan(&id))
+	return id
+}
+
+// anchorPositions anchors the Book's reports over the fixture's Library file
+// volume.
+func (f *classicalDeviceFixture) anchorPositions(t *testing.T) {
+	t.Helper()
+	locators := persistence.PositionAnchoringLocators{
+		Place: epub.PlacePosition, PlaceClassical: epub.PlaceClassicalPosition, ReadLibraryFile: f.files.Read,
+	}
+	require.NoError(t, persistence.ResolveBookPositionAnchorsWithPlanning(
+		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, time.Now(), locators, nil))
+}
+
+// anchor is the stored anchor of a report, and whether it has one.
+func (f *classicalDeviceFixture) anchor(t *testing.T, reportID int64) (classicalPositionAnchor, bool) {
+	t.Helper()
+	var anchor classicalPositionAnchor
+	err := f.pool.QueryRow(f.ctx, `SELECT unit_id, precision, coalesce(unit_offset, -1), coalesce(sentence_ordinal, -1)
+		FROM reading_position_anchors WHERE report_id = $1`, reportID).
+		Scan(&anchor.unit, &anchor.precision, &anchor.offset, &anchor.ordinal)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return classicalPositionAnchor{}, false
+	}
+	require.NoError(t, err)
+	return anchor, true
+}
+
+// readingSentence is the sentence Book detail quotes for the Book's position.
+func (f *classicalDeviceFixture) readingSentence(t *testing.T) *domain.PositionSentence {
+	t.Helper()
+	detail, err := f.store.GetBookDetailWithChapter(f.ctx, f.seed.ownerID, f.seed.bookID)
+	require.NoError(t, err)
+	if detail.ReadingPosition == nil {
+		return nil
+	}
+	return detail.ReadingPosition.Sentence
+}
+
+// positionAnchorJobs is how many live Position anchoring jobs the Book has.
+func (f *classicalDeviceFixture) positionAnchorJobs(t *testing.T) int {
+	t.Helper()
+	var jobs int
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT count(*) FROM river_job
+		WHERE kind = $1 AND state IN ('available','pending','scheduled','retryable') AND args->>'book_id' = $2`,
+		(PositionAnchorArgs{}).Kind(), f.seed.bookID).Scan(&jobs))
+	return jobs
+}
+
+// revisionAccepts reports whether the Book's current content revision accepts
+// the Document digest, as a superseded generated file's digest stays in it.
+func (f *classicalDeviceFixture) revisionAccepts(t *testing.T, digest string) bool {
+	t.Helper()
+	var accepted bool
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT EXISTS (
+		SELECT 1 FROM current_analysis_identity ca
+		  JOIN source_content_revision_document_digests d
+		    ON d.owner_id = ca.owner_id AND d.revision_id = ca.content_revision_id
+		 WHERE ca.owner_id = $1 AND ca.book_id = $2 AND d.document_digest = $3)`,
+		f.seed.ownerID, f.seed.bookID, digest).Scan(&accepted))
+	return accepted
+}
+
+func TestAClassicalPositionReportAnchorsToTheSentenceItsXPointerNames(t *testing.T) {
 	t.Parallel()
 	f := newClassicalDeviceFixture(t)
-	// Spine 1 is the imported unit, so the old spine path would anchor this
-	// report wrongly instead of leaving it unplaced.
-	_, err := f.pool.Exec(f.ctx, `INSERT INTO reading_position_reports(owner_id, book_id, source, fraction, recorded_at, device_id, document_digest, progress)
-		VALUES($1, $2, 'progress_sync', 0.42, now(), $3, $4, '/body/DocFragment[1]/body/p[1]/text().0')`,
-		f.seed.ownerID, f.seed.bookID, f.device, f.currentDigest)
-	require.NoError(t, err)
+	// Book 1's second text spine paragraph holds the unit's second sentence.
+	secondSentence := f.seed.unit.Result.Sentences[1].Text
+	report := f.positionReport(t, f.currentDigest, "/body/DocFragment[3]/body/section[1]/p[2]/text().0", 0.42)
 
-	require.NoError(t, persistence.ResolveBookPositionAnchorsWithPlanning(
-		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, time.Now(), epub.PlacePosition, nil))
+	f.anchorPositions(t)
 
-	var anchors int
-	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT count(*) FROM reading_position_anchors a
-		JOIN reading_position_reports r ON r.id = a.report_id
-		WHERE r.owner_id = $1 AND r.book_id = $2`, f.seed.ownerID, f.seed.bookID).Scan(&anchors))
-	assert.Zero(t, anchors, "a generated classical file is never anchored through the spine path")
+	anchor, ok := f.anchor(t, report)
+	require.True(t, ok, "the current generated file's report is anchored")
+	assert.Equal(t, f.seed.unit.UnitID, anchor.unit)
+	assert.Equal(t, string(domain.PositionPrecisionExact), anchor.precision)
+	assert.Equal(t, f.sentenceStart(t, secondSentence), anchor.offset)
+	assert.Equal(t, f.sentenceOrdinal(t, secondSentence), anchor.ordinal)
+
+	sentence := f.readingSentence(t)
+	require.NotNil(t, sentence, "Book detail quotes the sentence the position is in")
+	assert.Equal(t, secondSentence, sentence.Text)
+	assert.Equal(t, domain.PositionPrecisionExact, sentence.Precision)
+}
+
+func TestASupersededClassicalFileKeepsItsPositionReportUnanchored(t *testing.T) {
+	t.Parallel()
+	f := newClassicalDeviceFixture(t)
+	require.True(t, f.revisionAccepts(t, f.supersededDigest),
+		"the superseded digest stays in the current revision's set")
+	report := f.positionReport(t, f.supersededDigest, "/body/DocFragment[3]/body/section[1]/p[2]/text().0", 0.42)
+
+	f.anchorPositions(t)
+
+	_, ok := f.anchor(t, report)
+	assert.False(t, ok, "a superseded generated file is never re-anchored")
+	assert.Nil(t, f.readingSentence(t))
 
 	var fraction float64
-	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT fraction::float8 FROM reading_position_reports
-		WHERE owner_id = $1 AND book_id = $2`, f.seed.ownerID, f.seed.bookID).Scan(&fraction))
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT fraction::float8 FROM reading_position_reports WHERE id = $1`, report).Scan(&fraction))
 	assert.InDelta(t, 0.42, fraction, 1e-9, "the report keeps its stored fraction")
+}
+
+func TestTheStartupCatchUpAnchorsAClassicalPositionReport(t *testing.T) {
+	t.Parallel()
+	f := newClassicalDeviceFixture(t)
+	secondSentence := f.seed.unit.Result.Sentences[1].Text
+	report := f.positionReport(t, f.currentDigest, "/body/DocFragment[3]/body/section[1]/p[2]/text().0", 0.42)
+	require.Zero(t, f.positionAnchorJobs(t))
+
+	client, err := river.NewClient(riverpgxv5.New(f.pool), &river.Config{})
+	require.NoError(t, err)
+	service := NewService(f.pool, client)
+	require.NoError(t, service.EnqueueMissingPositionAnchors(f.ctx))
+	require.NoError(t, service.EnqueueMissingPositionAnchors(f.ctx))
+	require.Equal(t, 1, f.positionAnchorJobs(t), "the startup catch-up queues the Book once")
+
+	worker := &PositionAnchorWorker{Pool: f.pool, Files: f.files}
+	require.NoError(t, worker.Work(f.ctx, &river.Job[PositionAnchorArgs]{
+		Args: PositionAnchorArgs{OwnerID: f.seed.ownerID, BookID: f.seed.bookID},
+	}))
+
+	anchor, ok := f.anchor(t, report)
+	require.True(t, ok, "the catch-up's job anchors the report recorded before it")
+	assert.Equal(t, f.sentenceOrdinal(t, secondSentence), anchor.ordinal)
 }
 
 func TestAClassicalReadSpanIsKeptAndNotPlaced(t *testing.T) {
