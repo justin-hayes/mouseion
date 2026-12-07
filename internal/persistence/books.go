@@ -389,11 +389,16 @@ func (s *PostgresStore) GetBookDetailInProjection(ctx context.Context, owner, id
 }
 
 // GetBookDetailWithChapter is GetBookDetail with the chapter, or the reason
-// there is none, on the Reading position. Only Book detail and the Current
-// reading read it; Study and the lists never pay for the text queries.
+// there is none, on the Reading position, and the Book's coverage from the
+// durable Vocabulary Browse counts, as My Books browse reads it. Only Book
+// detail and the Current reading read it; Study and the lists never pay for
+// the text or coverage queries.
 func (s *PostgresStore) GetBookDetailWithChapter(ctx context.Context, owner, id string) (domain.MyBook, error) {
 	book, row, err := s.bookDetail(ctx, owner, id)
 	if err != nil {
+		return domain.MyBook{}, err
+	}
+	if err := s.populateMyBooksCoverage(ctx, owner, []*domain.MyBook{&book}); err != nil {
 		return domain.MyBook{}, err
 	}
 	// The detail's classification is complete, so the analysis in effect is the
