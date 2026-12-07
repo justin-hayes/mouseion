@@ -512,16 +512,10 @@ func readMetScan(ctx context.Context, store MaterialStore, owner string, identit
 	if err != nil {
 		return metScan{}, err
 	}
-	if encounters == nil {
-		encounters = map[domain.LookupIdentity]domain.EncounterStats{}
-	}
 	lookup := encounterIdentityOf(identity)
 	own := encounters
-	key, err := persistence.LemmaLookupKey(identity.Language, identity.CanonicalLemma)
-	if err != nil {
-		return metScan{}, err
-	}
-	if key != identity.CanonicalLemma {
+	// A lemma with no lookup key has already failed LemmaEncounters above.
+	if key, keyErr := persistence.LemmaLookupKey(identity.Language, identity.CanonicalLemma); keyErr == nil && key != identity.CanonicalLemma {
 		if own, err = store.IdentityEncounters(ctx, owner, []domain.LookupIdentity{lookup}); err != nil {
 			return metScan{}, err
 		}

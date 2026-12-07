@@ -2,6 +2,7 @@ package study
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -64,6 +65,9 @@ func TestMetSentencePastTheEarlyStopIsChosen(t *testing.T) {
 // Encounters.
 func (s *fakeStore) IdentityEncounters(_ context.Context, _ string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error) {
 	s.identityEncounterReads++
+	if s.identityEncountersErr != nil {
+		return nil, s.identityEncountersErr
+	}
 	stats := make(map[domain.LookupIdentity]domain.EncounterStats, len(identities))
 	for _, identity := range identities {
 		last := map[domain.EncounterOccurrenceKey]time.Time{}
@@ -136,6 +140,20 @@ func TestALegacySpellingReadsItsOwnEncounters(t *testing.T) {
 	t.Run("the search reads on for the met key it never sees", func(t *testing.T) {
 		require.Equal(t, 2, store.pagesRead)
 	})
+}
+
+// A legacy spelling's own Encounters that cannot be read fail the job, so
+// River retries it instead of choosing without them.
+func TestALegacySpellingsUnreadableEncountersFailTheJob(t *testing.T) {
+	store := &fakeStore{
+		occurrences:           []domain.ConcordanceResultOccurrence{occurrence(readingBook, goodText, 1)},
+		identityEncountersErr: errors.New("database unavailable"),
+	}
+	worker := newWorker(store, &fakeEnricher{meaning: resolved()})
+	store.material.CanonicalLemma = "eßzimmer"
+
+	require.ErrorIs(t, work(worker), store.identityEncountersErr)
+	require.Nil(t, store.ready)
 }
 
 // Among met sentences, the latest Encounter wins, and quality only breaks ties.

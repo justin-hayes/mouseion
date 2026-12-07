@@ -44,8 +44,10 @@ type fakeStore struct {
 	// lemmaEncounterReads counts reads of a lemma lookup's Encounters, and
 	// pagesWithEncounters the concordance pages asked with them.
 	lemmaEncounterReads, pagesWithEncounters int
-	// identityEncounterReads counts reads of one word's own Encounters.
+	// identityEncounterReads counts reads of one word's own Encounters, and
+	// identityEncountersErr fails them.
 	identityEncounterReads int
+	identityEncountersErr  error
 	tokens                 map[int64][]analyzer.Token
 	// multiwords are the Multiword tokens of each sentence.
 	multiwords map[int64][]analyzer.MultiwordToken
