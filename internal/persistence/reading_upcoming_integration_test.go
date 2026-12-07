@@ -549,10 +549,13 @@ VALUES($1,$2,$3,$4,$5,5,9,true)`, owner.ID, f.book.ID, f.corpus, f.runID, unit)
 	assert.Empty(t, signals.UpcomingOther, "a Book in another bucket is no other Started Book")
 	readText, err := store.StudyReadText(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	require.Len(t, readText, 4, "every Book in the language contributes Read text")
-	for _, book := range []*upcomingBook{f, onHold, read, toRead} {
-		assert.Empty(t, readTextOf(t, ctx, store, owner.ID, book.book.ID), "a Book with no counting Read span has no Read text in any bucket")
+	require.Len(t, readText, 4, "every analysed Book in the language has a Read text entry")
+	entries := make([]string, 0, len(readText))
+	for _, book := range readText {
+		entries = append(entries, book.BookID)
+		assert.Empty(t, book.Ranges, "a Book with no counting Read span has no Read text in any bucket")
 	}
+	assert.ElementsMatch(t, []string{f.book.ID, onHold.book.ID, read.book.ID, toRead.book.ID}, entries)
 }
 
 func TestStudyReadingSignalsLeavesOutPersonEntitiesUnlessCorrected(t *testing.T) {
@@ -661,7 +664,7 @@ func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {
 
 	readText, err := store.StudyReadText(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	require.Len(t, readText, 2, "every analysed Book contributes Read text, whether or not its Browse counts are ready")
+	require.Len(t, readText, 2, "every analysed Book has a Read text entry, whether or not its Browse counts are ready")
 	readTextBooks := make([]string, 0, len(readText))
 	for _, book := range readText {
 		readTextBooks = append(readTextBooks, book.BookID)

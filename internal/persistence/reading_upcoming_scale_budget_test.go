@@ -54,8 +54,10 @@ func TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks(t *testing.T) {
 	}
 	signalsElapsed := testutil.FastestRun(signalsRuns)
 	t.Log(testutil.BudgetVerdictLog("StudyReadingSignals", signalsElapsed, repetitions, studyReadingSignalsBudget))
-	t.Run("the language-wide read answers every Started Book", func(t *testing.T) {
+	t.Run("every other Started Book contributes upcoming words", func(t *testing.T) {
 		require.Len(t, signals.UpcomingOther, len(books)-1)
+	})
+	t.Run("the Current reading contributes upcoming words", func(t *testing.T) {
 		require.NotEmpty(t, signals.UpcomingCurrent)
 	})
 	t.Run("StudyReadingSignals stays within the deadline", func(t *testing.T) {
@@ -73,8 +75,8 @@ func TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks(t *testing.T) {
 	}
 	readTextElapsed := testutil.FastestRun(readTextRuns)
 	t.Log(testutil.BudgetVerdictLog("StudyReadText", readTextElapsed, repetitions, studyReadingSignalsBudget))
-	t.Run("the Read text read answers every Book", func(t *testing.T) {
-		require.Len(t, readText, len(books), "every Book contributes Read text")
+	t.Run("every analysed Book has a Read text entry", func(t *testing.T) {
+		require.Len(t, readText, len(books))
 	})
 	t.Run("StudyReadText stays within the deadline", func(t *testing.T) {
 		require.Less(t, readTextElapsed, studyReadingSignalsBudget)

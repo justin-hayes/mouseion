@@ -4,7 +4,6 @@ package webapp
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -95,18 +94,22 @@ func TestStudyLeadsWithWordsLookedUpRepeatedlyAndExplainsWhy(t *testing.T) {
 	s.take()
 	require.Equal(t, "buch", s.currentCard().CanonicalLemma, "the first card offered is the repeatedly looked-up word")
 	page, queries := s.tracedPage()
-	assert.Contains(t, page, "You looked this up 2×", "the question card says why before the answer")
-	assert.Contains(t, page, `data-study-reason`)
-	require.NotEmpty(t, queries, "the tracer records the render's queries")
+	t.Run("the question card says why before the answer", func(t *testing.T) {
+		require.Contains(t, page, "You looked this up 2×")
+		require.Contains(t, page, `data-study-reason`)
+	})
 	// The reason needs only the Upcoming and Lookup counts; Read text is the
 	// costliest part of the old language-wide read and the card never uses it
 	// (#3452). The placed Read span pieces are not named: the card's encounter
 	// line reads them too.
-	for _, readTextQuery := range []string{
-		"ListStudyReadTextBooks", "ListReadSpanSentenceCandidatesForBooks", "ListStudyBookSentenceCounts",
-	} {
-		assert.NotContains(t, queries, readTextQuery, "an introduction card reads no Read text")
-	}
+	t.Run("an introduction card reads no Read text", func(t *testing.T) {
+		require.NotEmpty(t, queries, "the tracer records the render's queries")
+		for _, readTextQuery := range []string{
+			"ListStudyReadTextBooks", "ListReadSpanSentenceCandidatesForBooks", "ListStudyBookSentenceCounts",
+		} {
+			require.NotContains(t, queries, readTextQuery)
+		}
+	})
 }
 
 // tracedPage renders Today under a request-timing context and returns the page
@@ -114,12 +117,7 @@ func TestStudyLeadsWithWordsLookedUpRepeatedlyAndExplainsWhy(t *testing.T) {
 func (s *studyHarness) tracedPage() (string, []string) {
 	s.t.Helper()
 	ctx, recorder := reqtiming.NewContext(s.t.Context())
-	request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/de/study", nil)
-	for _, cookie := range s.cookies {
-		request.AddCookie(cookie)
-	}
-	response := httptest.NewRecorder()
-	s.h.ServeHTTP(response, request)
+	response := getAsIn(ctx, s.h, "/de/study", s.cookies)
 	require.Equal(s.t, http.StatusOK, response.Code)
 	recorded := recorder.Queries()
 	names := make([]string, 0, len(recorded))
