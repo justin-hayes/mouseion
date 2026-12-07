@@ -10,6 +10,7 @@ import (
 	"time"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -36,6 +37,30 @@ func (s *PostgresStore) BookEncounters(ctx context.Context, owner, language, boo
 // Encounter are absent. It never changes Study.
 func (s *PostgresStore) IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error) {
 	return identityEncounterStats(ctx, s.pool, owner, identities)
+}
+
+// LemmaEncounters is what the learner's reading gave every effective vocabulary
+// identity a lemma lookup of term matches, across all Books: the whole-lookup
+// history the Concordance reads for that lookup, keyed by identity with no
+// Headword. upos, when given, keeps only that part of speech. A caller passes
+// it to ListVocabularyConcordance as the lookup's Encounters, so reading many
+// pages of the lookup reads the history once (#3441). It never changes Study.
+func (s *PostgresStore) LemmaEncounters(ctx context.Context, owner, language, term, upos string) (map[domain.LookupIdentity]domain.EncounterStats, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	lemma, err := LemmaLookupKey(language, term)
+	if err != nil {
+		return nil, err
+	}
+	stats, _, _, _, err := lemmaEncounterStats(ctx, s.pool, owner, language, lemma, upos)
+	return stats, err
+}
+
+// LemmaLookupKey is the lemma a lemma lookup of term matches: the language's
+// canonical form of it, as the Concordance and LemmaEncounters key it. A word
+// stored before its spelling's canonical form changed has a different key.
+func LemmaLookupKey(language, term string) (string, error) {
+	lemma, _, err := concordanceTerms(canonicalization.NormalizeLanguage(language), term)
+	return lemma, err
 }
 
 // IdentityEncounterForms is what the learner's reading gave each of the

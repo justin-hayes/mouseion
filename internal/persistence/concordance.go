@@ -91,7 +91,7 @@ func (s *PostgresStore) ListVocabularyConcordance(ctx context.Context, owner, la
 	if lookup.Page > maxConcordancePage {
 		return concordancePastTheLastPage(ctx, tx, result, priority)
 	}
-	page, structures, err := loadConcordancePage(ctx, tx, queries, owner, language, lookup.Page, interpretation, result.PriorityBookID, lookup.ReadByYou)
+	page, structures, err := loadConcordancePage(ctx, tx, queries, owner, language, lookup, interpretation, result.PriorityBookID)
 	if err != nil {
 		return domain.ConcordanceResult{}, err
 	}
@@ -141,16 +141,20 @@ type concordanceReading struct {
 // covers every matched identity whichever page it appears on. A form lookup
 // reads it only for the Read by you filter, whose membership is "has an
 // Encounter": its identities are not the ones the word list and Study name, so
-// it shows no summary. A construction lookup keeps its own path.
-func concordanceEncounterReading(ctx context.Context, db sqlcgen.DBTX, owner, language string, interpretation concordanceInterpretation, readByYou bool) (concordanceReading, bool, error) {
+// it shows no summary. A construction lookup keeps its own path. A lemma
+// lookup whose caller already read its history (the lookup's Encounters) reads
+// nothing and shows no summary: it has no summary order or headwords.
+func concordanceEncounterReading(ctx context.Context, db sqlcgen.DBTX, owner, language string, interpretation concordanceInterpretation, lookup domain.ConcordanceLookup) (concordanceReading, bool, error) {
 	switch {
+	case interpretation.match == domain.ConcordanceMatchLemma && lookup.Encounters != nil:
+		return concordanceReading{stats: lookup.Encounters, occurrenceKeys: encounterOccurrenceKeys(lookup.Encounters)}, true, nil
 	case interpretation.match == domain.ConcordanceMatchLemma:
 		stats, order, headwords, keys, err := lemmaEncounterStats(ctx, db, owner, language, interpretation.term, interpretation.upos)
 		if err != nil {
 			return concordanceReading{}, false, err
 		}
 		return concordanceReading{stats: stats, order: order, headwords: headwords, occurrenceKeys: keys}, true, nil
-	case interpretation.match == domain.ConcordanceMatchForm && readByYou:
+	case interpretation.match == domain.ConcordanceMatchForm && lookup.ReadByYou:
 		stats, order, headwords, keys, err := formEncounterStats(ctx, db, owner, language, interpretation.term, interpretation.formOnKey)
 		if err != nil {
 			return concordanceReading{}, false, err
@@ -163,8 +167,9 @@ func concordanceEncounterReading(ctx context.Context, db sqlcgen.DBTX, owner, la
 // loadConcordancePage fetches the page's rows and their snapshots' structure,
 // then commits the read-only transaction. Structure is loaded before the
 // commit so the page and its roles come from the same repeatable snapshot.
-func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Queries, owner, language string, page int, interpretation concordanceInterpretation, priorityBook string, readByYou bool) (concordanceRowPage, map[concordanceStructureKey]domain.SnapshotStructure, error) {
-	reading, hasReading, err := concordanceEncounterReading(ctx, tx, owner, language, interpretation, readByYou)
+func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Queries, owner, language string, lookup domain.ConcordanceLookup, interpretation concordanceInterpretation, priorityBook string) (concordanceRowPage, map[concordanceStructureKey]domain.SnapshotStructure, error) {
+	page := lookup.Page
+	reading, hasReading, err := concordanceEncounterReading(ctx, tx, owner, language, interpretation, lookup)
 	if err != nil {
 		return concordanceRowPage{}, nil, err
 	}
@@ -172,7 +177,7 @@ func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Querie
 	if hasReading {
 		occurrenceKeys = reading.occurrenceKeys
 	}
-	rows, err := loadConcordanceRows(ctx, queries, owner, language, page, interpretation, priorityBook, readByYou, occurrenceKeys)
+	rows, err := loadConcordanceRows(ctx, queries, owner, language, page, interpretation, priorityBook, lookup.ReadByYou, occurrenceKeys)
 	if err != nil {
 		return concordanceRowPage{}, nil, err
 	}
@@ -188,7 +193,7 @@ func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Querie
 		pageRows.encounters = reading.stats
 		pageRows.summaryOrder = reading.order
 		pageRows.headwords = reading.headwords
-		if interpretation.match == domain.ConcordanceMatchLemma && len(reading.stats) > 0 {
+		if interpretation.match == domain.ConcordanceMatchLemma && len(reading.order) > 0 {
 			lookups, err := identityLookupCounts(ctx, tx, owner, language, reading.order)
 			if err != nil {
 				return concordanceRowPage{}, nil, err

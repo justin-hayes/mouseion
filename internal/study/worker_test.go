@@ -3,6 +3,7 @@ package study
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -40,7 +41,14 @@ type fakeStore struct {
 	// readingEvidence is the reading evidence recorded on a waiting item.
 	readingEvidence string
 	pagesRead       int
-	tokens          map[int64][]analyzer.Token
+	// lemmaEncounterReads counts reads of a lemma lookup's Encounters, and
+	// pagesWithEncounters the concordance pages asked with them.
+	lemmaEncounterReads, pagesWithEncounters int
+	// identityEncounterReads counts reads of one word's own Encounters, and
+	// identityEncountersErr fails them.
+	identityEncounterReads int
+	identityEncountersErr  error
+	tokens                 map[int64][]analyzer.Token
 	// multiwords are the Multiword tokens of each sentence.
 	multiwords map[int64][]analyzer.MultiwordToken
 	// entities are the Named entities of each sentence.
@@ -199,7 +207,17 @@ func (s *fakeStore) ListVocabularyConcordance(_ context.Context, _, _ string, lo
 		return domain.ConcordanceResult{}, nil
 	}
 	s.pagesRead = lookup.Page
-	return domain.ConcordanceResult{Occurrences: s.occurrences[lookup.Page-1 : lookup.Page], HasNext: lookup.Page < len(s.occurrences)}, nil
+	occurrences := s.occurrences[lookup.Page-1 : lookup.Page]
+	if lookup.Encounters != nil {
+		// As the store does, a page asked with the lookup's Encounters marks
+		// its met occurrences from them.
+		s.pagesWithEncounters++
+		occurrences = slices.Clone(occurrences)
+		for index, occurrence := range occurrences {
+			occurrences[index].LastMet = lookup.Encounters[fakeEncounterIdentity(lookup.Language, occurrence)].OccurrenceLast[fakeEncounterKey(occurrence)]
+		}
+	}
+	return domain.ConcordanceResult{Occurrences: occurrences, HasNext: lookup.Page < len(s.occurrences)}, nil
 }
 
 func (s *fakeStore) ListCorpusSentences(_ context.Context, _, _ string, ordinals []int64) (map[int64]analyzer.Sentence, error) {

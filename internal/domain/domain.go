@@ -411,6 +411,13 @@ type ConcordanceLookup struct {
 	// page lists the sentences the learner has read. It narrows the matched set
 	// before paging and is carried by every page and restart link.
 	ReadByYou bool
+	// Encounters, when not nil, is a lemma lookup's whole-lookup reading that
+	// the caller has already read, keyed as LemmaEncounters keys it. The page
+	// marks its met occurrences from it instead of reading the history again,
+	// and carries no Encounter summaries. A caller that reads many pages of one
+	// lookup, such as Study's sentence search, reads the history once (#3441).
+	// Any other kind of lookup ignores it.
+	Encounters map[LookupIdentity]EncounterStats
 }
 
 // ConcordancePriorityNone captures that no Book was being read when the

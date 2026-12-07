@@ -58,7 +58,7 @@ func TestAnotherStartedBooksUpcomingWordsFollowTheCurrentReading(t *testing.T) {
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	require.NoError(t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, readingDrivenSettle, "material to settle", func() (bool, string) { return s.settled() })
+	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
 	assert.Equal(t, append([]string{"anfang", "zukunft"}, libraryLemmas[:8]...), s.nextBatch(t),
@@ -115,7 +115,7 @@ func TestACurrentReadingInAnotherLanguageLeavesTheStartedBooksInTierThree(t *tes
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	require.NoError(t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, readingDrivenSettle, "material to settle", func() (bool, string) { return s.settled() })
+	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
 	assert.Equal(t, append([]string{"zukunft"}, libraryLemmas[:9]...), s.nextBatch(t),
