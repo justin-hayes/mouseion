@@ -267,6 +267,44 @@ def test_derivation_normalizes_ipa_and_extracts_principal_parts(tmp_path: Path):
     assert gehen_senses[0]["IPA"] == "/ˈɡeːən/"
 
 
+def test_derivation_extracts_italian_principal_parts_from_tagged_forms(tmp_path: Path):
+    module = load_script()
+    output = tmp_path / "dictionary.sqlite"
+    module.derive(
+        Path(__file__).parents[1] / "testdata" / "dictionary_italian_principal_parts.jsonl",
+        output,
+        "fixture-v1",
+    )
+
+    connection = sqlite3.connect(output)
+    rows = dict(connection.execute("SELECT lemma, principal_parts FROM entries"))
+    connection.close()
+    assert rows == {
+        "andare": "vado · andai · andato · essere",
+        "passare": "passo · passai · passato · essere/avere",
+        "prendere": "prendo · presi · preso · avere",
+        "vedere": "vedo · vidi · visto · avere",
+        "essere": "sono · fui · stato · essere",
+        "venire": "vengo · venni · venuto · essere",
+        "nostop": "",
+        "sparire": "sparo · sparii · sparito",
+        "rarità": "",
+        "accadere": "",
+    }
+
+
+def test_italian_spelling_keeps_only_the_final_accent():
+    module = load_script()
+
+    assert module.italian_plain_spelling("andò") == "andò"
+    assert module.italian_plain_spelling("poté") == "poté"
+    assert module.italian_plain_spelling("sarò") == "sarò"
+    assert module.italian_plain_spelling("vàdo") == "vado"
+    assert module.italian_plain_spelling("andài") == "andai"
+    assert module.italian_plain_spelling("prési") == "presi"
+    assert module.italian_plain_spelling("hò") == "ho"
+
+
 def test_downloader_uses_mouseion_cache_without_external_dependency(monkeypatch, tmp_path: Path):
     module = load_script()
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))

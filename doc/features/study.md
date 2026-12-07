@@ -237,12 +237,13 @@ them. The hour is a pilot constant, not a learner setting.
     always follows *les*, and "invariable" repeats the headword ("le prix, les
     prix").
   - A German verb shows its principal parts in the dictionary's order
-    ("geht, ging, gegangen").
+    ("geht, ging, gegangen"). An Italian verb shows its first three parts
+    comma-separated and its auxiliary, when it has one, in parentheses
+    ("vado, andai, andato (essere)"; "vado, andai, andato" without one).
   - A missing article or plural is left out ("der Krieg"). With no index, no
     entry, or nothing left, there is no forms line. Every other language
     (Ancient Greek and Latin included) and part of speech, French verbs and
-    adjectives, Italian and
-    Greek verbs, and an Idiom show none.
+    adjectives, Greek verbs, and an Idiom show none.
   - The forms are Wiktionary content, so a card showing them also shows the
     Wiktionary notice under Sources.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
