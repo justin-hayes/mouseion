@@ -584,3 +584,28 @@ func TestSeedRecentLookupsIfRequested(t *testing.T) {
 		require.Empty(t, page.Lookups)
 	})
 }
+
+func TestSeedReadingTimeIfRequested(t *testing.T) {
+	window := func(store *fixtures.Store) []domain.ReadingDayTime {
+		now := time.Now()
+		days, err := store.LanguageReadingDays(context.Background(), fixtures.OwnerID, "de", domain.StudyDayStart(now).AddDate(0, 0, -5), domain.NextStudyDayStart(now))
+		require.NoError(t, err)
+		return days
+	}
+	t.Run("records Reading time in the window when the browser spec asks", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_READING_TIME", "1")
+		store := fixtures.NewStore()
+
+		seedReadingTimeIfRequested(store)
+
+		assert.Len(t, window(store), 3)
+	})
+	t.Run("leaves the window empty otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_READING_TIME", "")
+		store := fixtures.NewStore()
+
+		seedReadingTimeIfRequested(store)
+
+		assert.Empty(t, window(store))
+	})
+}

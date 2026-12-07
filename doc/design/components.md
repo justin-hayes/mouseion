@@ -1218,9 +1218,25 @@ summary) with a figure and a one-line status:
   action to the Study overview. It never says the reviews are done.
 
 **Start studying** opens the language's Today inside a Study run and is at least
-48px tall. The panel is hidden, and with it the aside, when no Acquiring or
+48px tall. The panel is hidden when no Acquiring or
 Maintaining language is served, and when its summary cannot be read; Reading
-keeps serving either way. Text uses only the `--on-focus*` tokens.
+keeps serving either way. The aside holds Study today and the Reading time
+panel below it, and renders only when at least one shows. Text uses only the
+`--on-focus*` tokens.
+
+### Reading time (Reading page)
+
+**Answers:** How much have I read lately in this language?
+
+`ReadingTimePanel` in `internal/webapp/reading_time_panel.templ`, in the Today
+aside below Study today. It shows the recorded KOReader Reading time of every
+Book in the Current reading's language over the last six Reading days (a
+Reading day starts at 5:00 Berlin time): the total, "on N days", and six
+columns oldest first. Today's bar is `--ink-blue`, other days with Reading time
+`--blue-soft`, a day without a `--track` stub. The bars are `aria-hidden`; each
+day is a `<time>` plus text giving its Reading time, and today is named. The
+panel is not rendered with no Reading time in the window, no Current reading,
+or no language, and a failed read hides it while Reading keeps serving.
 
 ### `StartedSummaryRow` (Reading page)
 

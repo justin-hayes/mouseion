@@ -22,6 +22,10 @@ type PageVisitStore interface {
 	// BookReadingDays is the owner's Book's Reading days: limit days after
 	// skipping offset, newest first, with the day count and the last day.
 	BookReadingDays(owner, bookID string, offset, limit int) (domain.BookReadingDays, error)
+	// LanguageReadingDays is the owner's Reading time in the language per
+	// Reading day, oldest first, for the Page visits that started in
+	// [since, until), over every Book of the language with a linked digest.
+	LanguageReadingDays(owner, language string, since, until time.Time) ([]domain.ReadingDayTime, error)
 }
 
 func visitAt(page, seconds int, start time.Time) domain.PageVisit {

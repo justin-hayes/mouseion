@@ -1,0 +1,28 @@
+package webapp
+
+// ReadingTimePanel is Reading's Reading time panel (Main.dc.html): the
+// KOReader Reading time of the Current reading's language over the last six
+// Reading days, the window's total and the days it was read on, and a bar per
+// day. The bars are decoration; each day's date and Reading time is text for
+// assistive technology.
+templ ReadingTimePanel(view readingTimePanelView) {
+	<section id="reading-time" class="reading-time" aria-labelledby="reading-time-heading">
+		<div class="reading-time__head">
+			<h2 id="reading-time-heading" class="reading-time__heading">Reading time</h2>
+			<span class="reading-time__source">KOReader</span>
+		</div>
+		<p class="reading-time__figure">
+			<time class="reading-time__total numeric" data-reading-time-total datetime={ readingDurationISO(view.Total) }>{ readingDuration(view.Total) }</time>
+			<span class="reading-time__days-read">{ view.daysText() }</span>
+		</p>
+		<ol class="reading-time__chart" data-reading-time-chart>
+			for _, day := range view.Days {
+				<li class="reading-time__day" data-reading-time-day>
+					<span class="reading-time__track" aria-hidden="true"><span class={ day.barClass() } style={ day.barStyle() }></span></span>
+					<time class="reading-time__date" datetime={ day.Day }>{ day.dateLabel() }</time>
+					<span class="reading-time__spoken">{ day.spoken() }</span>
+				</li>
+			}
+		</ol>
+	</section>
+}

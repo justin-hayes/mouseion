@@ -808,6 +808,13 @@ type Querier interface {
 	// Multiword token carries the token's range and written form, so the caller
 	// covers the token once.
 	ListHighlightStudyWords(ctx context.Context, arg ListHighlightStudyWordsParams) ([]ListHighlightStudyWordsRow, error)
+	// The Reading time of every Book in the language, one row per Reading day (the
+	// day as BookReadingDaySummary names it), oldest first, for the Page visits
+	// that started in [since, until). A Book counts through the Document link, so an
+	// unlinked Document never does; a Book removed from Reading still counts, as
+	// the time was recorded. The language is the Book's chosen language, never
+	// statistics_documents, which can hold several rows per digest.
+	ListLanguageReadingDays(ctx context.Context, arg ListLanguageReadingDaysParams) ([]ListLanguageReadingDaysRow, error)
 	// The one definition of a legacy classical Book. The catalog precondition
 	// counts these rows through ListLegacyLanguageRows and startup conversion reads
 	// them here, so a Book the check counts is always a Book the conversion sees.

@@ -277,6 +277,69 @@ func (q *Queries) ListDigestPageVisits(ctx context.Context, arg ListDigestPageVi
 	return items, nil
 }
 
+const listLanguageReadingDays = `-- name: ListLanguageReadingDays :many
+SELECT d.day::date AS day, SUM(d.duration_seconds)::bigint AS seconds
+  FROM (SELECT ((p.started_at AT TIME ZONE $1::text) - make_interval(hours => $2::int))::date AS day,
+               p.duration_seconds
+          FROM page_visits p
+          JOIN document_links k ON k.owner_id = p.owner_id AND k.document_digest = p.document_digest
+          JOIN books b ON b.owner_id = k.owner_id AND b.id = k.book_id
+         WHERE p.owner_id = $3::uuid
+           AND b.language_state = 'chosen'
+           AND b.language_tag = $4::text
+           AND p.started_at >= $5::timestamptz
+           AND p.started_at < $6::timestamptz) d
+ GROUP BY d.day
+ ORDER BY d.day
+`
+
+type ListLanguageReadingDaysParams struct {
+	Zone      string
+	StartHour int
+	Owner     string
+	Language  string
+	Since     time.Time
+	Until     time.Time
+}
+
+type ListLanguageReadingDaysRow struct {
+	Day     pgtype.Date
+	Seconds int64
+}
+
+// The Reading time of every Book in the language, one row per Reading day (the
+// day as BookReadingDaySummary names it), oldest first, for the Page visits
+// that started in [since, until). A Book counts through the Document link, so an
+// unlinked Document never does; a Book removed from Reading still counts, as
+// the time was recorded. The language is the Book's chosen language, never
+// statistics_documents, which can hold several rows per digest.
+func (q *Queries) ListLanguageReadingDays(ctx context.Context, arg ListLanguageReadingDaysParams) ([]ListLanguageReadingDaysRow, error) {
+	rows, err := q.db.Query(ctx, listLanguageReadingDays,
+		arg.Zone,
+		arg.StartHour,
+		arg.Owner,
+		arg.Language,
+		arg.Since,
+		arg.Until,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLanguageReadingDaysRow{}
+	for rows.Next() {
+		var i ListLanguageReadingDaysRow
+		if err := rows.Scan(&i.Day, &i.Seconds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertStatisticsDocument = `-- name: UpsertStatisticsDocument :exec
 INSERT INTO statistics_documents (owner_id, document_digest, title, authors, language, pages, last_seen_at)
 VALUES ($1::uuid, $2, $3, $4, $5, $6::int, $7)

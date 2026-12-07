@@ -5460,6 +5460,112 @@
     outline: 3px solid var(--ink-blue);
     outline-offset: 2px;
   }
+  .reading-time {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xl);
+    padding: var(--space-6);
+    background: var(--surface);
+  }
+  .reading-time__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .reading-time__heading {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+  .reading-time__source {
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+  .reading-time__figure {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin: 0;
+  }
+  .reading-time__total {
+    font-size: 1.875rem;
+    font-weight: 600;
+  }
+  .reading-time__days-read {
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .reading-time__chart {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
+    gap: var(--space-2);
+    height: 92px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .reading-time__day {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+    height: 100%;
+  }
+  .reading-time__track {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+  }
+  .reading-time__bar {
+    display: block;
+    width: 100%;
+    max-width: 28px;
+    border-radius: 4px;
+  }
+  .reading-time__bar--today {
+    background: var(--ink-blue);
+  }
+  .reading-time__bar--day {
+    background: var(--blue-soft);
+  }
+  .reading-time__bar--none {
+    height: 4px;
+    background: var(--track);
+  }
+  .reading-time__date {
+    color: var(--muted);
+    font-size: 0.6875rem;
+  }
+  .reading-time__spoken {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  @media (max-width: 47.99rem) {
+    .reading-time {
+      padding: var(--space-4);
+      gap: var(--space-3);
+    }
+    .reading-time__chart {
+      height: 70px;
+    }
+    .reading-time__total {
+      font-size: 1.125rem;
+    }
+  }
   @media (max-width: 47.99rem) {
     .reading-top--aside > .journey-goal, .reading-today {
       flex-basis: 100%;
