@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/selection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -213,6 +215,33 @@ func noun(surface string, start, end int64) concordanceToken {
 	return concordanceToken{Surface: surface, Lemma: surface, Upos: "NOUN", Dependency: "root", Start: start, End: end}
 }
 
+// requirePlacementsMatch holds that placing each word the signals mention (and
+// one they do not) by counting only that word gives the placement the
+// language-wide signals give, whatever the learner's decisions on its occurrences.
+func requirePlacementsMatch(t *testing.T, ctx context.Context, store *PostgresStore, owner string, signals domain.StudyReadingSignals) {
+	t.Helper()
+	items := map[domain.StudyItem]bool{domain.WordItem("de", "unvorkommend", "NOUN", ""): true}
+	for item := range signals.UpcomingCurrent {
+		items[item] = true
+	}
+	for item := range signals.LookupCounts {
+		items[item] = true
+	}
+	for item := range signals.UpcomingForms {
+		items[item] = true
+	}
+	for _, book := range signals.UpcomingOther {
+		for item := range book.Counts {
+			items[item] = true
+		}
+	}
+	for item := range items {
+		placement, err := store.StudyPlacement(ctx, owner, item)
+		require.NoError(t, err)
+		require.Equal(t, domain.StudyPlacementOf(item, signals), placement, "placement of %v", item)
+	}
+}
+
 func TestStudyReadingSignalsStartsUpcomingTextAtTheReadingPosition(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -233,6 +262,7 @@ func TestStudyReadingSignalsStartsUpcomingTextAtTheReadingPosition(t *testing.T)
 	t.Run("no anchor starts at the Book's beginning", func(t *testing.T) {
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
+		requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 		readText, err := store.StudyReadText(ctx, owner.ID, "de")
 		require.NoError(t, err)
 		require.Len(t, readText, 1)
@@ -247,6 +277,7 @@ func TestStudyReadingSignalsStartsUpcomingTextAtTheReadingPosition(t *testing.T)
 		assert.EqualValues(t, 27, start)
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
+		requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 		assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 		assert.Zero(t, signals.UpcomingCurrent[f.word("alt")], "read text is not upcoming")
 		assert.Equal(t, 2, signals.UpcomingCurrent[f.word("neu")], "the anchored sentence and the text after it count")
@@ -257,6 +288,7 @@ func TestStudyReadingSignalsStartsUpcomingTextAtTheReadingPosition(t *testing.T)
 		assert.EqualValues(t, 0, start)
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
+		requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 		assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "an anchor at the Book's beginning leaves no Read text")
 		assert.Equal(t, 2, signals.UpcomingCurrent[f.word("alt")], "a unit anchor keeps its whole unit")
 		assert.Equal(t, 3, signals.UpcomingCurrent[f.word("neu")])
@@ -287,6 +319,7 @@ func TestStudyReadingSignalsRecordsTheFormsInUpcomingText(t *testing.T) {
 	t.Run("the current analysis's upcoming forms are read with their morphology and split", func(t *testing.T) {
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
+		requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 		require.Contains(t, signals.UpcomingForms, f.word("haus"))
 		assert.True(t, signals.UpcomingForms[f.word("haus")].ReviewContextForms().Contains(houseForm))
 		assert.False(t, signals.UpcomingForms[f.word("haus")].ReviewContextForms().Contains(domain.NewStudyContextForm("haus", map[string]string{"Case": "Acc", "Number": "Sing"}, false)),
@@ -300,6 +333,7 @@ func TestStudyReadingSignalsRecordsTheFormsInUpcomingText(t *testing.T) {
 		f.anchorAt(1, domain.PositionPrecisionExact)
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
+		requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 		assert.NotContains(t, signals.UpcomingForms, f.word("haus"), "the first sentence is read")
 		require.Contains(t, signals.UpcomingForms, verb)
 		assert.True(t, signals.UpcomingForms[verb].ReviewContextForms().Contains(verbForm))
@@ -330,6 +364,7 @@ func TestStudyReadingSignalsStartsAtUnitsAfterTheFirst(t *testing.T) {
 		assert.EqualValues(t, 19, start, "the second unit starts after the first")
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
+		requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 		assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 		assert.Equal(t, 2, signals.UpcomingCurrent[f.word("neu")], "the whole unit is upcoming")
 		assert.Zero(t, signals.UpcomingCurrent[f.word("alt")])
@@ -340,6 +375,7 @@ func TestStudyReadingSignalsStartsAtUnitsAfterTheFirst(t *testing.T) {
 		assert.EqualValues(t, 28, start, "the unit's second sentence is after the first")
 		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
+		requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 		assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 		assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")], "only the anchored sentence and its following text count")
 	})
@@ -370,6 +406,7 @@ VALUES($1,$2,'progress_sync',0.9,now(),$3,$4,'/body/DocFragment[2]/body/p[1]/tex
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 	assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no placed anchor leaves no Read text")
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("alt")])
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
@@ -383,6 +420,7 @@ VALUES($1,$2,'progress_sync',0.9,now() + interval '1 minute',$3,$4,'/body/DocFra
 
 	signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 	assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")])
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
@@ -412,6 +450,7 @@ VALUES($1,$2,'statistics',0.9,now(),$3,$4,current_date)`, owner.ID, f.book.ID, f
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 	assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")], "the position is not the Book's beginning")
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
@@ -437,12 +476,14 @@ func TestStudyReadingSignalsRespectsAnAnchorReplacedInANewCurrentAnalysis(t *tes
 	f.reanalyse()
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 	assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 	assert.Equal(t, 2, signals.UpcomingCurrent[f.word("alt")])
 
 	f.replaceAnchor(3)
 	signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 	assert.Empty(t, readTextOf(t, ctx, store, owner.ID, f.book.ID), "no Read span gives no Read text")
 	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")])
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("neu")])
@@ -472,6 +513,7 @@ SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,$4+1,'spät','spät','spät','NOUN','ro
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 
 	assert.Equal(t, domain.UpcomingHorizon, signals.UpcomingCurrent[f.word("füll")], "the horizon includes its last token")
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("spät"), "a token after the horizon does not count")
@@ -501,9 +543,22 @@ SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,20000+g,'neu','neu','neu','NOUN','root'
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 
 	assert.Equal(t, domain.UpcomingHorizon, signals.UpcomingCurrent[f.word("neu")], "the horizon is counted across pages")
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("der"), "a non-vocabulary token uses no horizon")
+
+	// A word's placement reads the Book without the tokens that can never count,
+	// so the 20,000 "der" tokens are never fetched: one page holds the horizon.
+	rows, err := store.queries().ListStudyUpcomingHorizonPage(ctx, sqlcgen.ListStudyUpcomingHorizonPageParams{
+		Owner: owner.ID, Book: f.book.ID, Language: "de", AllowedPos: selection.DefaultConfig("").EligiblePOS(), ExcludedDependency: selection.SeparableParticleDependency,
+		AfterSentence: -1, AfterToken: -1, PageSize: upcomingItemPageSize(domain.UpcomingHorizon),
+	})
+	require.NoError(t, err)
+	assert.Len(t, rows, domain.UpcomingHorizon, "only the tokens that can count are read")
+	for _, row := range rows {
+		assert.Equal(t, "NOUN", row.Upos)
+	}
 }
 
 func TestStudyReadingSignalsAppliesCorrectionsExclusionsAndBuckets(t *testing.T) {
@@ -540,6 +595,7 @@ VALUES($1,$2,$3,$4,$5,5,9,true)`, owner.ID, f.book.ID, f.corpus, f.runID, unit)
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("haus")], "one exclusion leaves one occurrence")
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("wohnung")], "the correction moves one occurrence to its identity")
@@ -583,6 +639,7 @@ VALUES($1,$2,$3,$4,$5,5,10,'marie','de','1')`, owner.ID, f.book.ID, f.corpus, f.
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("anna"), "a person entity's word is no vocabulary")
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("maria"))
@@ -617,6 +674,7 @@ func TestStudyReadingSignalsGroupsEveryOtherStartedBooksUpcomingText(t *testing.
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 
 	require.Equal(t, current.book.ID, signals.CurrentBookID)
 	require.Len(t, signals.UpcomingOther, 2, "only the two other Started Books contribute")
@@ -661,6 +719,7 @@ func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 
 	readText, err := store.StudyReadText(ctx, owner.ID, "de")
 	require.NoError(t, err)

@@ -1158,6 +1158,17 @@ type Querier interface {
 	// the current snapshot. The effective lemma, Occurrence exclusion and part of
 	// speech come back for Go to decide, as the listing's ranked stage does.
 	ListStudySourceTokens(ctx context.Context, arg ListStudySourceTokensParams) ([]ListStudySourceTokensRow, error)
+	// ListStudyUpcomingOccurrencePage for one word's count, the new-word reason on an
+	// introduction card. The horizon is the next UpcomingHorizon word tokens, so every
+	// token that could count must still be read, but only what decides its identity
+	// is returned (no surface, morphology or head, which only the forms need), and a
+	// token that can never count is not read at all: one whose part of speech is not
+	// in allowed_pos or whose dependency is excluded_dependency fails selection.OccurrenceEligible
+	// whatever the learner decided, so it neither counts nor uses the horizon up. The
+	// page is as long as the horizon still has room, so a Book is not read past it.
+	// The speaker labels, corrections, exclusions and person entities stay in Go,
+	// as for the page above.
+	ListStudyUpcomingHorizonPage(ctx context.Context, arg ListStudyUpcomingHorizonPageParams) ([]ListStudyUpcomingHorizonPageRow, error)
 	// One keyset page of a Book's current-analysis tokens at or after its
 	// reading-order start, in reading order, with the analyzer's facts and the
 	// learner's decision. The store reads pages per Book and stops once the

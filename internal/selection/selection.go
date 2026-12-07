@@ -363,6 +363,26 @@ func Effective(cfg SelectionConfig, language string, fact OccurrenceFact, decisi
 	return id, OccurrenceEligible(cfg, language, lemma, fact.UPOS, fact.Dependency)
 }
 
+// SeparableParticleDependency is the dependency of a separable verb's particle,
+// which is part of its verb and never a word of its own.
+const SeparableParticleDependency = "compound:prt"
+
+// EligiblePOS are the parts of speech, upper-cased and sorted, that
+// OccurrenceEligible allows. A token whose trimmed, upper-cased part of speech is
+// not among them, or whose dependency is SeparableParticleDependency, is never
+// eligible whatever the learner decided, so a reader may leave it unread, as long
+// as it applies OccurrenceEligible to the rest.
+func (cfg SelectionConfig) EligiblePOS() []string {
+	list := make([]string, 0, len(cfg.AllowedPOS))
+	for pos, allowed := range cfg.AllowedPOS {
+		if allowed {
+			list = append(list, pos)
+		}
+	}
+	sort.Strings(list)
+	return list
+}
+
 // OccurrenceEligible is the per-occurrence test that decides whether an
 // analyzed token can count as vocabulary at all: it needs a valid lemma, an
 // allowed part of speech (trimmed and upper-cased), must not be a separable
@@ -370,7 +390,7 @@ func Effective(cfg SelectionConfig, language string, fact OccurrenceFact, decisi
 // otherwise eligible (French ADV ne/n' and pas, ADR 0102). Project and lemma
 // review share it so neither duplicates the rule in SQL.
 func OccurrenceEligible(cfg SelectionConfig, language, lemma, upos, dependency string) bool {
-	return dependency != "compound:prt" &&
+	return dependency != SeparableParticleDependency &&
 		lexical.IsAdmissibleLemma(language, lemma) &&
 		cfg.AllowedPOS[strings.ToUpper(strings.TrimSpace(upos))] &&
 		!lexical.IsVocabularyStopword(language, lemma, upos)

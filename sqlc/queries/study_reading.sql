@@ -161,3 +161,69 @@ SELECT t.sentence_ordinal,
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
  ORDER BY t.sentence_ordinal, t.token_ordinal;
+
+-- name: ListStudyUpcomingHorizonPage :many
+-- ListStudyUpcomingOccurrencePage for one word's count, the new-word reason on an
+-- introduction card. The horizon is the next UpcomingHorizon word tokens, so every
+-- token that could count must still be read, but only what decides its identity
+-- is returned (no surface, morphology or head, which only the forms need), and a
+-- token that can never count is not read at all: one whose part of speech is not
+-- in allowed_pos or whose dependency is excluded_dependency fails selection.OccurrenceEligible
+-- whatever the learner decided, so it neither counts nor uses the horizon up. The
+-- page is as long as the horizon still has room, so a Book is not read past it.
+-- The speaker labels, corrections, exclusions and person entities stay in Go,
+-- as for the page above.
+WITH eligible AS MATERIALIZED (
+  SELECT ca.owner_id, ca.book_id, ca.analysis_run_id, ca.corpus_id, ca.source_material_id, ca.snapshot_id
+    FROM current_analysis_identity ca
+   WHERE ca.owner_id = sqlc.arg('owner')::uuid AND ca.book_id = sqlc.arg('book')::uuid
+)
+SELECT t.sentence_ordinal,
+       t.token_ordinal,
+       t.unit_id::text AS unit_id,
+       t.start_offset::bigint AS token_start,
+       t.end_offset::bigint AS token_end,
+       t.language::text AS language,
+       t.canonical_lemma::text AS canonical_lemma,
+       t.upos::text AS upos,
+       t.dependency::text AS dependency,
+       t.lexical_discriminator::text AS lexical_discriminator,
+       COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
+       COALESCE(c.excluded, false)::boolean AS excluded,
+       EXISTS (SELECT 1 FROM corpus_named_entities pe
+                WHERE pe.analysis_run_id = t.analysis_run_id AND pe.sentence_ordinal = t.sentence_ordinal
+                  AND pe.first_word_ordinal <= t.token_ordinal AND pe.last_word_ordinal >= t.token_ordinal
+                  AND pe.owner_id = t.owner_id AND pe.corpus_id = t.corpus_id
+                  AND pe.type = 'person')::boolean AS in_person_entity
+  FROM eligible ca
+  CROSS JOIN LATERAL (
+    SELECT p0.*, cs.unit_id
+      FROM (
+        SELECT t0.*
+          FROM corpus_tokens t0
+         WHERE t0.analysis_run_id = ca.analysis_run_id
+           AND t0.language = sqlc.arg('language')::text
+           AND upper(btrim(t0.upos)) = ANY(sqlc.arg('allowed_pos')::text[])
+           AND t0.dependency <> sqlc.arg('excluded_dependency')::text
+           AND (t0.sentence_ordinal, t0.token_ordinal) > (sqlc.arg('after_sentence')::bigint, sqlc.arg('after_token')::bigint)
+           AND t0.sentence_ordinal >= sqlc.arg('from_sentence')::bigint
+         ORDER BY t0.sentence_ordinal, t0.token_ordinal
+         LIMIT sqlc.arg('page_size')::int
+      ) p0
+      JOIN corpus_sentences cs ON cs.owner_id = p0.owner_id AND cs.analysis_run_id = p0.analysis_run_id
+       AND cs.corpus_id = p0.corpus_id AND cs.sentence_ordinal = p0.sentence_ordinal
+      JOIN source_material_units u ON u.owner_id = ca.owner_id
+       AND u.source_material_id = ca.source_material_id AND u.snapshot_id = ca.snapshot_id
+       AND u.unit_id = cs.unit_id
+     WHERE (u.start_offset + p0.start_offset) >= sqlc.arg('from_offset')::bigint
+     ORDER BY p0.sentence_ordinal, p0.token_ordinal
+  ) t
+  LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = ca.owner_id AND c.book_id = ca.book_id
+   AND c.corpus_id = ca.corpus_id AND c.analysis_run_id = ca.analysis_run_id
+   AND c.source_document_id = t.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.owner_id = t.owner_id AND dw.analysis_run_id = t.analysis_run_id
+       AND dw.corpus_id = t.corpus_id AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+       AND dw.token_ordinal < t.token_ordinal)
+ ORDER BY t.sentence_ordinal, t.token_ordinal;

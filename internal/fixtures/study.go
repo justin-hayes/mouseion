@@ -134,6 +134,11 @@ func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.Stu
 	return domain.StudyReadingSignals{}, nil
 }
 
+// StudyPlacement places a word by the empty signals StudyReadingSignals gives.
+func (s *Store) StudyPlacement(_ context.Context, _ string, item domain.StudyItem) (domain.StudyPlacement, error) {
+	return domain.StudyPlacementOf(item, domain.StudyReadingSignals{}), nil
+}
+
 // StudyReadText is the whole of every Book the fixture store can quote: every
 // Book its candidates and material name. The fixture records no Read span
 // pieces, so it cannot derive Read text from them, and whole-Book Read text

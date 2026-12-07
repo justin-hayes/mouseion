@@ -29,6 +29,16 @@ const studyReadingSignalsWorkBudget int64 = 840_000
 // measured 280,186 blocks.
 const studyTierBookWorkBudget int64 = 840_000
 
+// studyPlacementWorkBudget is how many database blocks placing one word may
+// touch on the same library. It counts only that word, reads no token that
+// cannot count and stops one page past the horizon, so it sits below the
+// language-wide read, which reads whole 20,000-token pages. This library holds
+// only nouns, so the part-of-speech filter saves nothing here; it is about three
+// times the measured value, recorded beside it.
+//
+// measured 210,782 blocks.
+const studyPlacementWorkBudget int64 = 630_000
+
 // TestStudyReadingSignalsWorkOnNovelLengthBooks is the database-work
 // counterpart of TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks. It
 // seeds the same four-Book, 400,000-token library, asserts the same signals,
@@ -91,5 +101,17 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 	})
 	t.Run("the tier Book read stays within its work budget", func(t *testing.T) {
 		work.RequireWithin(t, "StudyTierBook", studyTierBookWorkBudget)
+	})
+
+	var placement domain.StudyPlacement
+	work = testutil.MeasureDatabaseWorkWithin(t, ctx, store.Pool(), studyPlacementWorkBudget, nil, func() {
+		placement, err = store.StudyPlacement(ctx, owner.ID, item)
+	})
+	require.NoError(t, err)
+	t.Run("a word's placement is the one the language-wide signals give", func(t *testing.T) {
+		require.Equal(t, domain.StudyPlacementOf(item, signals), placement)
+	})
+	t.Run("placing one word stays within its work budget", func(t *testing.T) {
+		work.RequireWithin(t, "StudyPlacement", studyPlacementWorkBudget)
 	})
 }
