@@ -31,30 +31,7 @@ templ BookLookups(view bookLookupsView, language string) {
 				for _, lookup := range view.Page.Lookups {
 					<li data-lookup>
 						<div class="book-quote__head">
-							if lookup.Resolution.Resolved {
-								if len(lookup.Resolution.Words) > 0 {
-									<span class="book-quote__word" data-lookup-multiword lang={ language }>
-										for i, word := range lookup.Resolution.Words {
-											if i > 0 {
-												{ " " }
-											}
-											<span data-lookup-multiword-word>
-												if word.Identity != nil {
-													<a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*word.Identity)) }>{ word.Surface }</a>@lookupTooRareBadge(view, word.Identity, language)
-												} else {
-													{ word.Surface }
-												}
-											</span>
-										}
-									</span>
-								} else if lookup.Resolution.Identity != nil {
-									<span class="book-quote__word" data-lookup-resolved-word lang={ language }><a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*lookup.Resolution.Identity)) }>{ lookupWordText(*lookup.Resolution.Identity) }</a>@lookupTooRareBadge(view, lookup.Resolution.Identity, language)</span>
-								} else {
-									<span class="book-quote__word book-quote__word--none" data-lookup-no-word>no word</span>
-								}
-							} else {
-								<span class="book-quote__word" lang={ language } data-lookup-word>{ lookupHeadWord(lookup) }</span>
-							}
+							@lookupWord(view, lookup, language)
 							<span class="book-quote__meta">
 								{ lookup.DeviceName } · <time datetime={ lookup.LookedUpAt.UTC().Format(time.RFC3339) } title={ localDateTime(lookup.LookedUpAt) }>{ localShortDate(lookup.LookedUpAt) }</time>
 							</span>
@@ -62,11 +39,7 @@ templ BookLookups(view bookLookupsView, language string) {
 								<span class="book-quote__meta" data-lookup-unresolved={ string(lookup.Resolution.Reason) }>{ lookupUnresolvedText(lookup.Resolution.Reason) }</span>
 							}
 						</div>
-						if lookup.Resolution.Resolved {
-							<blockquote class="book-quote__text" lang={ language } data-lookup-context data-lookup-sentence>{ lookup.Resolution.Sentence.Before }<mark>{ lookup.Resolution.Sentence.Surface }</mark>{ lookup.Resolution.Sentence.After }</blockquote>
-						} else {
-							<blockquote class="book-quote__text" lang={ language } data-lookup-context>{ lookup.ContextBefore } <mark>{ lookupEmphasis(lookup) }</mark> { lookup.ContextAfter }</blockquote>
-						}
+						@lookupContext(lookup, language)
 					</li>
 				}
 			</ol>
@@ -90,5 +63,47 @@ templ lookupTooRareBadge(view bookLookupsView, identity *domain.LookupIdentity, 
 	if view.tooRare(identity) {
 		{ " " }
 		<span data-lookup-too-rare title={ bookLookupTooRareTitle(language) }>@StatusBadge("Too rare to study", StatusNeutral)</span>
+	}
+}
+
+// lookupWord is the word a Lookup's card is headed by. A resolved Lookup shows
+// its word, or each word of a multiword Lookup, linked to its Concordance by its
+// effective vocabulary identity; an unresolved one shows the text looked up and
+// no link.
+templ lookupWord(view bookLookupsView, lookup domain.BookLookup, language string) {
+	if lookup.Resolution.Resolved {
+		if len(lookup.Resolution.Words) > 0 {
+			<span class="book-quote__word" data-lookup-multiword lang={ language }>
+				for i, word := range lookup.Resolution.Words {
+					if i > 0 {
+						{ " " }
+					}
+					<span data-lookup-multiword-word>
+						if word.Identity != nil {
+							<a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*word.Identity)) }>{ word.Surface }</a>@lookupTooRareBadge(view, word.Identity, language)
+						} else {
+							{ word.Surface }
+						}
+					</span>
+				}
+			</span>
+		} else if lookup.Resolution.Identity != nil {
+			<span class="book-quote__word" data-lookup-resolved-word lang={ language }><a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*lookup.Resolution.Identity)) }>{ lookupWordText(*lookup.Resolution.Identity) }</a>@lookupTooRareBadge(view, lookup.Resolution.Identity, language)</span>
+		} else {
+			<span class="book-quote__word book-quote__word--none" data-lookup-no-word>no word</span>
+		}
+	} else {
+		<span class="book-quote__word" lang={ language } data-lookup-word>{ lookupHeadWord(lookup) }</span>
+	}
+}
+
+// lookupContext is the passage a Lookup was made in with the text looked up
+// marked: the sentence for a resolved Lookup, the context KOReader sent for one
+// that is not.
+templ lookupContext(lookup domain.BookLookup, language string) {
+	if lookup.Resolution.Resolved {
+		<blockquote class="book-quote__text" lang={ language } data-lookup-context data-lookup-sentence>{ lookup.Resolution.Sentence.Before }<mark>{ lookup.Resolution.Sentence.Surface }</mark>{ lookup.Resolution.Sentence.After }</blockquote>
+	} else {
+		<blockquote class="book-quote__text" lang={ language } data-lookup-context>{ lookup.ContextBefore } <mark>{ lookupEmphasis(lookup) }</mark> { lookup.ContextAfter }</blockquote>
 	}
 }
