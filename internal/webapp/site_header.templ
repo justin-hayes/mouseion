@@ -190,8 +190,6 @@ templ activityPopoverPreparingRow(entry activityBook) {
 		</div>
 		if percent != nil {
 			<span class="activity-popover__percent">{ activityPopoverPercent(*percent) }</span>
-		}
-		if percent != nil {
 			<span class="activity-popover__bar" aria-hidden="true"><span class="activity-popover__fill" style={ activityPopoverBarFill(*percent) }></span></span>
 		}
 	</div>
@@ -228,7 +226,7 @@ templ activityPopoverReadyRow(ready activityPopoverReady, now time.Time) {
 	<div class="activity-popover__row activity-popover__row--ready" data-book-key={ ready.Book.Key }>
 		<svg class="activity-popover__icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
 		<span class="activity-popover__lead"><strong class="activity-popover__title">{ ready.Book.Title }</strong> is ready</span>
-		<span class="activity-popover__when">{ activityPopoverReadyWhen(ready, now) }</span>
+		<span class="activity-popover__when">{ localMoment(ready.At, now) }</span>
 	</div>
 }
 

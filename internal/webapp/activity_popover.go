@@ -114,8 +114,3 @@ func activityPopoverStatePhrase(state domain.BookState) string {
 	return bookStatePhrase(state.Condition)
 }
 
-// activityPopoverReadyWhen is the local moment a Book became ready, in the
-// same form as the devices page: "Today, 08:13".
-func activityPopoverReadyWhen(ready activityPopoverReady, now time.Time) string {
-	return localMoment(ready.At, now)
-}

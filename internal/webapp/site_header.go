@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -161,35 +162,47 @@ func (h *Handler) booksInPreparationLoader(owner string) func(context.Context) (
 	}
 }
 
-// booksNeedingAttentionLoader counts one learner's Books in every language
-// whose state needs action at the time of the read: the same Book states
-// Reading groups, so the pill and the attention block agree.
-func (h *Handler) booksNeedingAttentionLoader(owner string) func(context.Context) (int, error) {
-	return func(ctx context.Context) (int, error) {
-		if h.services.Store.Reading == nil {
-			return 0, nil
-		}
-		books, err := h.services.Store.Reading.ListMyBooksWithEvidence(ctx, owner)
-		if err != nil {
-			return 0, err
-		}
-		return domain.CountBookStates(books, h.now()).NeedsAction, nil
+// headerBooksLoader reads one learner's Books with their evidence at most
+// once per page, for the attention count and the popover.
+func (h *Handler) headerBooksLoader(owner string) func(context.Context) ([]domain.MyBook, error) {
+	var once sync.Once
+	var books []domain.MyBook
+	var err error
+	return func(ctx context.Context) ([]domain.MyBook, error) {
+		once.Do(func() {
+			if h.services.Store.Reading != nil {
+				books, err = h.services.Store.Reading.ListMyBooksWithEvidence(ctx, owner)
+			}
+		})
+		return books, err
 	}
 }
 
-// activityPopoverLoader reads one learner's Books with their evidence and
-// jobs for the popover, at the page's clock; Books a page already read are
-// reused, with the moment the page classified them at.
-func (h *Handler) activityPopoverLoader(owner string) func(context.Context, *primedBooks) (activityView, error) {
+// booksNeedingAttentionLoader counts one learner's Books in every language
+// whose state needs action at the time of the read: the same Book states
+// Reading groups, so the pill and the attention block agree.
+func booksNeedingAttentionLoader(read func(context.Context) ([]domain.MyBook, error), now func() time.Time) func(context.Context) (int, error) {
+	return func(ctx context.Context) (int, error) {
+		books, err := read(ctx)
+		if err != nil {
+			return 0, err
+		}
+		return domain.CountBookStates(books, now()).NeedsAction, nil
+	}
+}
+
+// activityPopoverLoader reads the learner's Books and jobs for the popover, at
+// the page's clock; Books a page already read are reused, with the moment the
+// page classified them at.
+func (h *Handler) activityPopoverLoader(owner string, read func(context.Context) ([]domain.MyBook, error)) func(context.Context, *primedBooks) (activityView, error) {
 	return func(ctx context.Context, primed *primedBooks) (activityView, error) {
 		now := h.now()
 		var books []domain.MyBook
-		switch {
-		case primed != nil:
+		if primed != nil {
 			books, now = primed.books, primed.now
-		case h.services.Store.Reading != nil:
+		} else {
 			var err error
-			if books, err = h.services.Store.Reading.ListMyBooksWithEvidence(ctx, owner); err != nil {
+			if books, err = read(ctx); err != nil {
 				return activityView{}, err
 			}
 		}

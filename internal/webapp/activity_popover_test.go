@@ -164,8 +164,10 @@ func TestShellPagesCarryThePopoverWhileThePillShows(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, nil)
 	for _, path := range []string{"/activity", "/reading", "/catalogs"} {
-		body := catalogPage(t, h, cookies, path).Body.String()
-		assert.Contains(t, body, `<details id="site-header-activity-popover"`, path)
-		assert.Contains(t, body, `Background activity</h2>`, path)
+		t.Run(path, func(t *testing.T) {
+			body := catalogPage(t, h, cookies, path).Body.String()
+			require.Contains(t, body, `<details id="site-header-activity-popover"`)
+			require.Contains(t, body, `Background activity</h2>`)
+		})
 	}
 }

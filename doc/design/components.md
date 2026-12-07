@@ -934,7 +934,7 @@ While some of the learner's Books need action in any language (Retry, Dead
 end, Stopped or Maybe stuck, `domain.ClassifyBookState`), the pill shows its
 error variant instead: a circled exclamation icon and “N book(s) need(s)
 attention” in `--danger` on `--danger-tint`, named “Background activity: N
-book(s) need(s) attention”, still linking to `/activity`. It polls only while Books
+book(s) need(s) attention”, linking to `/activity` (below 768px; see the popover below). It polls only while Books
 are also in preparation. The attention count comes from the same evidence read
 Reading uses; on Reading and Activity the page's own read primes it, elsewhere
 the header reads it once per page.
