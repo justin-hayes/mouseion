@@ -1292,6 +1292,19 @@ learner knows. Only Today's reviews, and an Already-known answer when a word is
 introduced, change it.
 _Avoid_: mastery, card state, Known.
 
+**Production progress** (proposed):
+A learner's separate graded record of producing one Mature word, kept beside
+its Study progress and never changing it. It claims no knowledge (ADR 0166).
+_Avoid_: production memory, reverse progress, Study progress (the recognition
+record).
+
+**Production card** (proposed):
+A Keep going card that asks the learner to produce a Mature word from a
+sentence Study has shown for it, with the word blanked and the sentence's
+translation as the cue (ADR 0166).
+_Avoid_: cloze card (names its current shape, not the concept), reverse card,
+recall card (recognition recalls too).
+
 **Mature**:
 A word in study whose current review interval is at least 21 days. A lapse
 that shortens the interval below that ends maturity until the word earns it
