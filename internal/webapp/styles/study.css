@@ -948,17 +948,6 @@ a.study-action--primary:hover {
   list-style: none;
 }
 
-.study-overview__start {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  gap: var(--space-2);
-  padding-inline: var(--space-6);
-  font-size: 1rem;
-  font-weight: 600;
-}
-
 /* The compact-width focus card: the next language in the Study run, in the
  * artboard's place above the language cards. It is in the page at every width
  * and shown only below 48rem, where it replaces Start all; its text uses only
@@ -1050,10 +1039,6 @@ a.study-action--primary:hover {
     padding: var(--space-6);
     background: var(--focus);
     color: var(--on-focus);
-  }
-
-  body:has(#study-hero) #study-run-start {
-    display: none;
   }
 }
 
@@ -1332,10 +1317,6 @@ button.study-overview__option[aria-pressed="true"] {
 
   .study-overview__link {
     min-height: 50px;
-  }
-
-  .study-overview__start {
-    width: 100%;
   }
 
   .study-overview__controls {

@@ -116,12 +116,11 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	studyOverviewPlaces(rows)
 	query := r.URL.Query()
-	_, startAll := plan.next("")
 	hero := studyOverviewHero(rows, plan)
 	if hero != nil {
 		h.studyOverviewHeroReading(r.Context(), owner, hero)
 	}
-	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), startAll, plan.DueErr != nil && len(rows) > 0, hero, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
+	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
 }
 
 // studyOverviewHero picks the focus card's language and figures: the first

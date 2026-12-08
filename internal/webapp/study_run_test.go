@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+	"time"
 
+	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -39,9 +41,11 @@ func TestStudyRunIsDegradedWhenTheDueCountCannotBeRead(t *testing.T) {
 	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Store.Study = dueCountFailure{StudyStore: services.Store.Study}
 	})
-	t.Run("the overview says Start all is unavailable", func(t *testing.T) {
+	t.Run("the overview keeps its rows and shows no unavailable note", func(t *testing.T) {
 		page := getAs(t, h, "/study", cookies).Body.String()
-		require.Contains(t, page, `id="study-run-unavailable"`)
+		require.Contains(t, page, `id="study-overview"`, "the rows stay")
+		require.Contains(t, page, `href="/de/study"`, "a row still links to its Today")
+		require.NotContains(t, page, `id="study-run-unavailable"`)
 		require.NotContains(t, page, `id="study-run-start"`)
 	})
 	t.Run("Start all goes back to the overview", func(t *testing.T) {
@@ -54,6 +58,27 @@ func TestStudyRunIsDegradedWhenTheDueCountCannotBeRead(t *testing.T) {
 		require.Equal(t, http.StatusSeeOther, response.Code)
 		require.Equal(t, "/de/study?run=1", response.Header().Get("Location"))
 	})
+}
+
+func TestStudyRunStartRefusesAForgedCSRFToken(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSession(t)
+	response := readingTestRequest(t, h, studyRunStartPath, url.Values{"csrf_token": {"forged"}}, cookies)
+	require.Equal(t, http.StatusForbidden, response.Code)
+	require.Empty(t, response.Header().Get("Location"), "a refused request does not redirect")
+}
+
+func TestStudyRunStartGoesToTheOverviewWithWorkLeft(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
+		services.Clock = func() time.Time { return now }
+	})
+	store.SeedDueStudyReviews(fixtures.OwnerID, 2, now)
+
+	response := readingTestRequest(t, h, studyRunStartPath, url.Values{"csrf_token": {csrf}}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	require.Equal(t, "/study", response.Header().Get("Location"), "it reads no run state, even when a language has work left")
 }
 
 func TestStudyRunHandoffExplainsADegradedCount(t *testing.T) {

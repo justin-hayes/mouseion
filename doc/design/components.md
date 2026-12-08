@@ -1388,9 +1388,6 @@ Templates: `internal/webapp/study_overview.templ` (`StudyOverviewPage`,
 empty states are `EmptyStates.dc.html`. The card flow is the Study session.
 
 - **Header.** "Study" and "Your languages and what's due in each today."
-  **Start all** is the one primary action (48px, with a play icon; full width
-  on compact screens), in a form that posts to `/study/run`, shown only when a
-  language has work left.
 - **Language card.** One `<li class="study-overview__row">` per language on
   `--surface` with a `--line` border and 20px radius: a two-letter badge
   ("De") and the language name as an `h2` (Literata 26px), the **Reviews**

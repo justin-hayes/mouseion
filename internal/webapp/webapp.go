@@ -364,7 +364,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.perLanguage(pageKindStudyEvidence, h.studyEvidence)
 	h.mux.Handle("POST /onboarding/ereader/skip", h.user(http.HandlerFunc(h.skipOnboardingEreader)))
 	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(h.setStudyStatus)))
-	h.mux.Handle("POST "+studyRunStartPath, h.user(http.HandlerFunc(h.startStudyRun)))
+	h.mux.Handle("POST "+studyRunStartPath, h.user(http.HandlerFunc(h.retiredStudyRunRedirect)))
 	h.mux.Handle("GET "+studyRunContinuePath, h.user(http.HandlerFunc(h.continueStudyRun)))
 	h.mux.Handle("GET "+studyRunDonePath, h.user(http.HandlerFunc(h.studyRunDone)))
 	h.mux.Handle("POST /study/priority", h.user(http.HandlerFunc(h.setStudyPriority)))

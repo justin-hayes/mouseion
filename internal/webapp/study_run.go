@@ -20,8 +20,9 @@ import (
 const (
 	studyRunParam = "run"
 	studyRunOn    = "1"
-	// studyRunStartPath is where the overview's Start all form posts, and
-	// studyRunDonePath is the page a run that has nothing left ends on.
+	// studyRunStartPath is the retired Start all address, still a redirect for
+	// an overview page left open from before, and studyRunDonePath is the page
+	// a run that has nothing left ends on.
 	studyRunStartPath = "/study/run"
 	studyRunDonePath  = "/study/run/done"
 	// studyRunContinuePath is where the handoff's Continue goes. It takes the
@@ -202,33 +203,14 @@ func (h *Handler) studyRunWorkLeft(r *http.Request, owner string, l domain.Study
 	return !domain.TodayDone(today, offer.Ledger, len(offer.Batch) > 0), nil
 }
 
-// startStudyRun is Start all: it goes to the Today of the first language with
-// work left in run mode, or to "All done for today" when none is left. It
-// records no Last study language itself; the Today it redirects to does. When
-// the due counts cannot be read it goes back to the overview, which says so.
-func (h *Handler) startStudyRun(w http.ResponseWriter, r *http.Request) {
+// retiredStudyRunRedirect retires Start all: an overview page left open from
+// before the change still posts here, and the learner returns to the overview.
+// It reads no run state.
+func (h *Handler) retiredStudyRunRedirect(w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
 		return
 	}
-	plan, err := h.studyRunPlanFor(r, user(r).ID, h.now())
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if plan.DueErr != nil {
-		log.Printf("mouseion: count study reviews due: %v", plan.DueErr)
-		redirect(w, r, "/study")
-		return
-	}
-	// Start all begins at the first language with work left, whatever the
-	// request carries.
-	run := studyRun{On: true}
-	next, ok := plan.next("")
-	if !ok {
-		redirect(w, r, run.donePath())
-		return
-	}
-	redirect(w, r, run.todayPath(next.Language))
+	redirect(w, r, "/study")
 }
 
 // continueStudyRun is the handoff's Continue: it leaves the language the
