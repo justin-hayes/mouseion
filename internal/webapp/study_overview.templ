@@ -2,27 +2,14 @@ package webapp
 
 import "github.com/justin-hayes/mouseion/internal/domain"
 
-templ StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavailable bool, hero *studyOverviewHeroView, rows []studyOverviewRow, notice string, priorityNotice string, pausedOpen bool) {
+templ StudyOverviewPage(user domain.User, csrf string, hero *studyOverviewHeroView, rows []studyOverviewRow, notice string, priorityNotice string, pausedOpen bool) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
-		@PageHeader("Study", "Your languages and what's due in each today.", nil) {
-			if startAll {
-				<form id="study-run-start" method="post" action={ templ.SafeURL(studyRunStartPath) }>
-					<input type="hidden" name="csrf_token" value={ csrf }/>
-					<button class="button study-overview__start" type="submit">
-						<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"></path></svg>
-						Start all
-					</button>
-				</form>
-			}
-		}
+		@PageHeader("Study", "Your languages and what's due in each today.", nil)
 		if notice != "" {
 			<p id="study-status-notice" class="study-status" role="status">{ notice }</p>
 		}
 		if priorityNotice != "" {
 			<p id="study-priority-notice" class="study-status" role="status">{ priorityNotice }</p>
-		}
-		if startAllUnavailable {
-			<p id="study-run-unavailable" class="study-status" role="status">Start all is unavailable because today's review counts could not be read. Reload to try again.</p>
 		}
 		if hero != nil {
 			@studyOverviewHeroCard(hero)

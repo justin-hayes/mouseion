@@ -12,7 +12,6 @@ test.describe('Study overview focus card', () => {
     const hero = page.locator('#study-hero');
     if (!isCompact()) {
       await expect(hero).toBeHidden();
-      await expect(page.getByRole('button', { name: 'Start all' })).toBeVisible();
       return;
     }
 
@@ -32,7 +31,6 @@ test.describe('Study overview focus card', () => {
     // The card's action is the run's entry point, so Start all gives way to it.
     const learn = hero.getByRole('link', { name: 'Learn new words' });
     await expect(learn).toHaveAttribute('href', '/fr/study?run=1');
-    await expect(page.locator('#study-run-start')).toBeHidden();
 
     // Every kind of text on the card keeps 4.5:1 on the focus surface.
     for (const text of [hero.locator('.study-hero__language'), hero.locator('.study-hero__done'), hero.locator('.study-hero__figure'), learn]) {
