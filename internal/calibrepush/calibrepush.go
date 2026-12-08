@@ -171,11 +171,10 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if result.SupersededSHA256 != "" {
 		s.discardUnreferenced(detached, result.SupersededSHA256)
 	}
-	// A new Book needs preparation, a Book with a new file does too, and so does
-	// a restored one whose earlier preparation never finished. Any other repeat
-	// push of its own file creates no content revision and no job.
-	if result.Outcome == domain.CalibrePushAdded || result.Outcome == domain.CalibrePushNewFile || result.Restored {
-		s.prepare(detached, identity.OwnerID, result.BookID, result.Restored, result.Outcome != domain.CalibrePushRestored)
+	// A new Book needs preparation, and a Book with a new file does too. Any
+	// other repeat push of its own file creates no content revision and no job.
+	if result.Outcome == domain.CalibrePushAdded || result.Outcome == domain.CalibrePushNewFile {
+		s.prepare(detached, identity.OwnerID, result.BookID)
 	}
 	respond(w, http.StatusOK, answer{Result: string(result.Outcome), BookID: result.BookID})
 }
@@ -408,19 +407,14 @@ func (s *Service) language(ctx context.Context, codes []string) (language, refus
 	return language, "", nil
 }
 
-// prepare submits the Book's preparation through the reading-intent seam. With
-// onlyUnprepared, a Book that already has a source is left alone unless a new
-// file is waiting; with sameFile (the restoring push brought no new file), a
-// prepared Book is left alone whatever waits. The push is already accepted; a
-// submission that could not start is logged and recovered with Retry on the
-// Book in Reading.
-func (s *Service) prepare(ctx context.Context, owner, bookID string, onlyUnprepared, sameFile bool) {
+// prepare submits the Book's preparation through the reading-intent seam. A
+// push that added a Book or brought a new file submits it. The push is already
+// accepted; a submission that could not start is logged and recovered with
+// Retry on the Book in Reading.
+func (s *Service) prepare(ctx context.Context, owner, bookID string) {
 	book, err := s.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		log.Printf("calibre push: load Book owner=%s book=%s: %s", strconv.Quote(owner), strconv.Quote(bookID), strconv.Quote(err.Error()))
-		return
-	}
-	if onlyUnprepared && book.Acquired != nil && (sameFile || !book.HasPendingLibraryFile) {
 		return
 	}
 	if submission := s.Preparation.Prepare(ctx, owner, book); submission.Kind != readingintent.SubmissionQueued {

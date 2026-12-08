@@ -12,25 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const activateBookMembership = `-- name: ActivateBookMembership :exec
-INSERT INTO book_membership(owner_id, book_id, state, activated_at)
-VALUES ($1, $2, 'active', now())
-ON CONFLICT(owner_id, book_id) DO UPDATE SET
-  state = 'active',
-  activated_at = CASE WHEN book_membership.state = 'removed' THEN now() ELSE book_membership.activated_at END,
-  removed_at = NULL
-`
-
-type ActivateBookMembershipParams struct {
-	OwnerID string
-	BookID  string
-}
-
-func (q *Queries) ActivateBookMembership(ctx context.Context, arg ActivateBookMembershipParams) error {
-	_, err := q.db.Exec(ctx, activateBookMembership, arg.OwnerID, arg.BookID)
-	return err
-}
-
 const getAliasBookForUpdate = `-- name: GetAliasBookForUpdate :one
 SELECT (COALESCE(book_id::text, ''))::text AS book_id
 FROM book_aliases
@@ -176,25 +157,6 @@ func (q *Queries) GetBookByAliasForUpdate(ctx context.Context, arg GetBookByAlia
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const getBookMembershipForUpdate = `-- name: GetBookMembershipForUpdate :one
-SELECT state
-FROM book_membership
-WHERE owner_id = $1 AND book_id = $2
-FOR UPDATE
-`
-
-type GetBookMembershipForUpdateParams struct {
-	Owner string
-	Book  string
-}
-
-func (q *Queries) GetBookMembershipForUpdate(ctx context.Context, arg GetBookMembershipForUpdateParams) (string, error) {
-	row := q.db.QueryRow(ctx, getBookMembershipForUpdate, arg.Owner, arg.Book)
-	var state string
-	err := row.Scan(&state)
-	return state, err
 }
 
 const getBookMetadata = `-- name: GetBookMetadata :one
