@@ -525,8 +525,3 @@ SELECT DISTINCT ON (m.id) m.id::text AS material_id,
  WHERE m.owner_id = sqlc.arg('owner') AND m.language = sqlc.arg('language')::text
    AND m.superseded_at IS NULL AND m.state = 'ready' AND m.refresh_of_id IS NULL AND m.book_id IS NOT NULL
  ORDER BY m.id, ct.sentence_ordinal, ct.token_ordinal;
-
--- name: StudyBookInLibrary :one
--- Whether the Book is still an active member of the learner's library.
-SELECT EXISTS (SELECT 1 FROM book_membership
-                WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book')::uuid AND state = 'active')::boolean;

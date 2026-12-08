@@ -886,10 +886,3 @@ func (s *Store) fixtureStudyContent(owner string, identity domain.StudyItem) dom
 func (s *Store) ListCorpusSentences(context.Context, string, string, []int64) (map[int64]analyzer.Sentence, error) {
 	return map[int64]analyzer.Sentence{}, nil
 }
-
-// StudyBookInCorpus reports whether the Book is still in My Books.
-func (s *Store) StudyBookInCorpus(_ context.Context, owner, bookID string) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.fixtureBookActiveLocked(owner, bookID), nil
-}

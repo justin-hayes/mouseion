@@ -206,7 +206,8 @@ func reconcileReport(ctx context.Context, store ReportStore, owner string, repor
 		return nil
 	}
 	if action == domain.StudyEvidenceNone {
-		// The occurrence left the library but its identity resolves elsewhere.
+		// The occurrence is gone from its Book's current analysis but its
+		// identity resolves elsewhere.
 		if len(evidence.Valid) == 0 {
 			return ignoreMissing(store.SetStudyWordWithdrawn(ctx, owner, word.ID, true, now))
 		}

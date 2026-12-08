@@ -216,8 +216,8 @@ type StudyReportEvidenceStore interface {
 	// identity, for material preparation, which knows no progress row.
 	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
 	// StudyOccurrenceState says whether a reported occurrence is still in the
-	// current analysis of a Book in the library, and whether the learner
-	// excluded or corrected it.
+	// current analysis of its Book, and whether the learner excluded or
+	// corrected it.
 	StudyOccurrenceState(ctx context.Context, owner, language string, source domain.StudyOccurrenceRef) (domain.StudyOccurrenceState, error)
 }
 

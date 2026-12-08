@@ -569,22 +569,13 @@ func studyReportFromRow(row sqlcgen.StudyReport) domain.StudyReport {
 
 // StudyOccurrenceState reads the occurrence a report names by key: its own
 // token in the Book's current run, or the token at its locator in a new run. It
-// is not present once the Book has left the library or the token is no longer in
-// the Book's current analysis. The cost is the one source lookup of the
-// correction check, whatever the word.
+// is not present once the token is no longer in the Book's current analysis. The
+// cost is the one source lookup of the correction check, whatever the word.
 func (s *PostgresStore) StudyOccurrenceState(ctx context.Context, owner, language string, source domain.StudyOccurrenceRef) (domain.StudyOccurrenceState, error) {
 	if !validUUID(source.BookID) || !validUUID(source.AnalysisRunID) {
 		return domain.StudyOccurrenceState{}, nil
 	}
-	q := sqlcgen.New(s.pool)
-	inLibrary, err := q.StudyBookInLibrary(ctx, sqlcgen.StudyBookInLibraryParams{Owner: owner, Book: source.BookID})
-	if err != nil {
-		return domain.StudyOccurrenceState{}, fmt.Errorf("study book in library: %w", err)
-	}
-	if !inLibrary {
-		return domain.StudyOccurrenceState{}, nil
-	}
-	rows, err := q.ListStudySourceTokens(ctx, sqlcgen.ListStudySourceTokensParams{
+	rows, err := sqlcgen.New(s.pool).ListStudySourceTokens(ctx, sqlcgen.ListStudySourceTokensParams{
 		Owner: owner, Language: canonicalization.NormalizeLanguage(language), Book: source.BookID, AnalysisRun: source.AnalysisRunID,
 		SentenceOrdinal: source.SentenceOrdinal, TokenOrdinal: source.TokenOrdinal,
 		UnitID: source.UnitID, StartOffset: source.StartOffset, EndOffset: source.EndOffset,

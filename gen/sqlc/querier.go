@@ -1402,8 +1402,6 @@ type Querier interface {
 	// report or discard. Times are the database's own clock. The report or
 	// discard being undone is named so it does not count as its own follower.
 	StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error)
-	// Whether the Book is still an active member of the learner's library.
-	StudyBookInLibrary(ctx context.Context, arg StudyBookInLibraryParams) (bool, error)
 	// Whether the material the word is reviewed in has been replaced, so a grade of
 	// its card is stale.
 	StudyMaterialIsSuperseded(ctx context.Context, arg StudyMaterialIsSupersededParams) (bool, error)

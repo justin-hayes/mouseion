@@ -59,16 +59,6 @@ func TestStudyReviewContextExhaustedSkipsAWordUntilItsCorpusChangesOrItLapses(t 
 	require.NoError(t, s.store.RecordStudyReviewContextExhausted(s.ctx, s.owner.ID, word.ID, scanned))
 	require.Zero(t, s.enqueuedReviewContextJobs())
 
-	t.Run("a Book removed from Reading", func(t *testing.T) {
-		_, err := s.store.Pool().Exec(s.ctx, `UPDATE book_membership SET state='removed', removed_at=$2, activated_at=NULL WHERE owner_id=$1`, s.owner.ID, scanned.Add(time.Minute))
-		require.NoError(t, err)
-		assert.Equal(t, 1, s.enqueuedReviewContextJobs())
-	})
-
-	scanned = scanned.Add(2 * time.Minute)
-	require.NoError(t, s.store.RecordStudyReviewContextExhausted(s.ctx, s.owner.ID, word.ID, scanned))
-	require.Zero(t, s.enqueuedReviewContextJobs())
-
 	t.Run("a lapse", func(t *testing.T) {
 		_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after)
 			SELECT owner_id, id, material_id, 'again', $2::timestamptz, ($2::timestamptz)::date, '{}', '{}' FROM study_progress WHERE owner_id=$1 AND id=$3`,
