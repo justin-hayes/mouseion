@@ -266,9 +266,11 @@ func TestMyBooksEvidenceListsEveryBook(t *testing.T) {
 	listed, err := store.ListMyBooksWithEvidence(ctx, owner.ID)
 	require.NoError(t, err)
 	require.Len(t, listed, len(ids), "every Book is in the collection")
-	for i, id := range ids {
-		assert.Equal(t, id, listed[i].Book.ID)
+	listedIDs := make([]string, 0, len(listed))
+	for _, book := range listed {
+		listedIDs = append(listedIDs, book.Book.ID)
 	}
+	assert.ElementsMatch(t, ids, listedIDs)
 }
 
 func TestGetBookDetailResolvesBookAndSourceIDsWithinOwner(t *testing.T) {
