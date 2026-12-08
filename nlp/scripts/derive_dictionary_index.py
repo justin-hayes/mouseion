@@ -51,9 +51,10 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 # format 9 (and non-LSJ format 6) adds each German idiom entry's placeholder
 # positions (spec #3361, ticket #3370); format 10 (and non-LSJ format 7) drops
 # the unread Greek form lists and the French form-of tables
-# (issue #3467).
-INDEX_FORMAT_VERSION = 7
-LSJ_INDEX_FORMAT_VERSION = 10
+# (issue #3467); format 11 adds the greek_noun_forms table, an Ancient Greek
+# noun's head-template genitive and gender (issue #3478, ADR 0168).
+INDEX_FORMAT_VERSION = 11
+LSJ_INDEX_FORMAT_VERSION = 11
 # Idiom candidates are two to four words. Longer expressions are not idioms for
 # the matcher; shorter ones are a single lemma already.
 IDIOM_MIN_WORDS = 2
@@ -205,6 +206,13 @@ CREATE TABLE greek_entries (
     etymology_number TEXT NOT NULL,
     senses_json TEXT NOT NULL
 );
+CREATE TABLE greek_noun_forms (
+    headword TEXT NOT NULL,
+    etymology_number TEXT NOT NULL,
+    genitives_json TEXT NOT NULL,
+    genders_json TEXT NOT NULL,
+    plural_only INTEGER NOT NULL
+);
 CREATE TABLE lsj_entries (
     entry_id TEXT NOT NULL,
     headword TEXT NOT NULL,
@@ -246,6 +254,11 @@ INSERT_ENTRIES_SQL = (
 )
 INSERT_GREEK_ENTRIES_SQL = (
     "INSERT INTO greek_entries(headword, upos, etymology_number, senses_json) VALUES (?, ?, ?, ?)"
+)
+INSERT_GREEK_NOUN_FORMS_SQL = (
+    "INSERT INTO greek_noun_forms"
+    "(headword, etymology_number, genitives_json, genders_json, plural_only) "
+    "VALUES (?, ?, ?, ?, ?)"
 )
 INSERT_LSJ_ENTRIES_SQL = (
     "INSERT INTO lsj_entries(entry_id, headword, senses_json, subordinate) VALUES (?, ?, ?, ?)"
@@ -1257,6 +1270,95 @@ def collect_greek_entries(input_path: Path) -> list[tuple[str, str, str, str]]:
         if item.get("lang_code") != ANCIENT_GREEK_LANGUAGE:
             continue
         rows.extend(greek_rows_for_item(item))
+    return sorted(rows)
+
+
+# ---- Ancient Greek noun forms (issue #3478) ---------------------------------
+#
+# The forms line of an Ancient Greek noun is its head-template genitive and
+# gender, read from the tagged Wiktextract entry. The declension tables in
+# "forms" are never read: they mix in Epic and other dialect genitives. The
+# expansion looks like "λόγος • (lógos) m (genitive λόγου); second declension".
+
+GREEK_NOUN_HEAD_TEMPLATE = "grc-noun"
+GREEK_NOUN_HEAD = re.compile(
+    r" • \([^)]*\)(?: (?P<gender>[^(;]+?))?"
+    r"(?: \((?:genitive (?P<genitive>.+)|[^)]*)\))?(?:;.*)?$"
+)
+GREEK_NOUN_GENDER = re.compile(r"^[mfn](?P<plural> pl)?$")
+# Greek letters and marks; the only parenthesis allowed is a movable nu, "(ν)".
+GREEK_NOUN_FORM = re.compile(r"^(?:[\u0300-\u036f\u0370-\u03ff\u1f00-\u1fff ]|\(ν\))+$")
+
+
+def greek_noun_genders(gender: str) -> tuple[list[str], bool]:
+    """Return the genders ("m", "f", "n") and whether the noun is plural-only.
+
+    A gender that is unknown, dual, or mixes plural and singular readings gives
+    no genders: the card then shows no article rather than a wrong one.
+    """
+    genders: list[str] = []
+    plural_flags: set[bool] = set()
+    for token in gender.split(" or "):
+        match = GREEK_NOUN_GENDER.match(token.strip())
+        if match is None:
+            return [], False
+        if token.strip()[0] not in genders:
+            genders.append(token.strip()[0])
+        plural_flags.add(match.group("plural") is not None)
+    if len(plural_flags) != 1:
+        return [], False
+    return genders, plural_flags == {True}
+
+
+def greek_noun_genitives(genitive: str | None) -> list[str]:
+    """Return the head template's genitives in its order, or none if any is odd."""
+    if not genitive:
+        return []
+    genitives: list[str] = []
+    for part in genitive.split(" or "):
+        form = unicodedata.normalize("NFC", part.strip())
+        if not GREEK_NOUN_FORM.match(form):
+            return []
+        if form not in genitives:
+            genitives.append(form)
+    return genitives
+
+
+def greek_noun_forms_for_item(item: dict) -> list[tuple[str, str, str, str, int]]:
+    """One row per distinct head template of a Wiktextract noun entry."""
+    word = item.get("word")
+    if item.get("pos") != "noun" or not isinstance(word, str) or not word.strip():
+        return []
+    headword = unicodedata.normalize("NFC", word.strip())
+    etymology_number = greek_etymology_number(item)
+    rows: list[tuple[str, str, str, str, int]] = []
+    for template in item.get("head_templates") or []:
+        if not isinstance(template, dict) or template.get("name") != GREEK_NOUN_HEAD_TEMPLATE:
+            continue
+        expansion = template.get("expansion")
+        match = GREEK_NOUN_HEAD.search(expansion) if isinstance(expansion, str) else None
+        if match is None:
+            continue
+        genders, plural_only = greek_noun_genders(match.group("gender") or "")
+        genitives = greek_noun_genitives(match.group("genitive"))
+        row = (
+            headword,
+            etymology_number,
+            json.dumps(genitives, ensure_ascii=False, separators=(",", ":")),
+            json.dumps(genders, separators=(",", ":")),
+            int(plural_only),
+        )
+        if row not in rows:
+            rows.append(row)
+    return rows
+
+
+def collect_greek_noun_forms(input_path: Path) -> list[tuple[str, str, str, str, int]]:
+    rows: list[tuple[str, str, str, str, int]] = []
+    for item in parsed_items(input_path):
+        if item.get("lang_code") != ANCIENT_GREEK_LANGUAGE:
+            continue
+        rows.extend(greek_noun_forms_for_item(item))
     return sorted(rows)
 
 
@@ -2449,6 +2551,7 @@ class DerivedRows:
 
     entries: dict[tuple[str, str, str], dict]
     greek_entries: list[tuple[str, str, str, str]]
+    greek_noun_forms: list[tuple[str, str, str, str, int]]
     lsj_entries: list[tuple[str, str, str, int]]
     ls_entries: list[tuple[str, str, str, str, int]]
     idiom_entries: list[tuple[str, str, str, str, str, str, str, str]]
@@ -2544,6 +2647,7 @@ def write_index(  # noqa: PLR0913 - one pin per derived dictionary source
         )
         connection.executemany(INSERT_ENTRIES_SQL, entry_rows(rows.entries))
         connection.executemany(INSERT_GREEK_ENTRIES_SQL, rows.greek_entries)
+        connection.executemany(INSERT_GREEK_NOUN_FORMS_SQL, rows.greek_noun_forms)
         connection.executemany(INSERT_LSJ_ENTRIES_SQL, rows.lsj_entries)
         connection.executemany(INSERT_LS_ENTRIES_SQL, rows.ls_entries)
         connection.executemany(INSERT_IDIOM_ENTRIES_SQL, rows.idiom_entries)
@@ -2587,6 +2691,7 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
     rows = DerivedRows(
         entries=collect_entries(input_path),
         greek_entries=collect_greek_entries(input_path),
+        greek_noun_forms=collect_greek_noun_forms(input_path),
         lsj_entries=collect_lsj_entries(lsj.directory) if lsj else [],
         ls_entries=collect_ls_entries(ls.directory) if ls else [],
         idiom_entries=idiom_entries,

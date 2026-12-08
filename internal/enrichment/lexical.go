@@ -66,7 +66,15 @@ type LexicalEntry struct {
 	// or empty for unknown). It is empty for every other language. Card export
 	// resolves a French noun's article from it and never treats absence as mute h
 	// (ADR 0102).
-	HStatus               string
+	HStatus string
+	// Genitives, Genders and PluralOnly are an Ancient Greek noun's head-template
+	// forms from the Kaikki entries (ADR 0168), for the Study forms line only.
+	// Genitives are in the template's order with length marks stripped; Genders
+	// are "Masc", "Fem" or "Neut" (two for a common-gender noun). All are empty
+	// when no entry matches or the matching entries disagree.
+	Genitives             []string
+	Genders               []string
+	PluralOnly            bool
 	OmittedCandidateCount int
 }
 
