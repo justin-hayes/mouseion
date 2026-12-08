@@ -148,8 +148,8 @@ with the generated `*_templ.go` committed beside them.
   `/study` is the Study overview across every study language.
 - **Book states.** [`internal/domain/book_state.go`](internal/domain/book_state.go)
   classifies every Book in Reading into one Book state group (Fine, Wait, Maybe
-  stuck, Retry, Dead end, Stopped, Updates, Degraded) and one condition, from
-  its preparation, analysis and active job;
+  stuck, Retry, Dead end, Stopped, Unavailable, Updates, Degraded) and one
+  condition, from its preparation, analysis and active job;
   [`book_job.go`](internal/domain/book_job.go) holds each job kind's typical
   duration and stuck threshold. Reading's filter and "Needs your attention",
   the header's attention count, Book detail and Activity all read the same

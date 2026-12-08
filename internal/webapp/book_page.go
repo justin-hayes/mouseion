@@ -201,9 +201,9 @@ func bookReadingDayWidth(days []domain.ReadingDayTime, day domain.ReadingDayTime
 
 // bookAnalysisDotTone is the colour of the Analysis state dot: red when the
 // Book needs action, blue while a job is active or an update is offered, green
-// once analysed with coverage, otherwise neutral.
-func bookAnalysisDotTone(book domain.MyBook, coverage comprehensionView, now time.Time) PillTone {
-	state := domain.ClassifyBookState(book, now)
+// once analysed with coverage, otherwise neutral. state is the Book's one
+// classification for this render.
+func bookAnalysisDotTone(book domain.MyBook, state domain.BookState, coverage comprehensionView) PillTone {
 	if state.NeedsAction() {
 		return PillRed
 	}

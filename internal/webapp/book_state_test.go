@@ -188,7 +188,7 @@ func TestAttentionSummaryNamesEachGroup(t *testing.T) {
 		stated(domain.BookStateMaybeStuck, domain.ConditionOrphaned),
 		stated(domain.BookStateDeadEnd, domain.ConditionUnusableFile),
 		stated(domain.BookStateDeadEnd, domain.ConditionOversizeFile),
-		stated(domain.BookStateDeadEnd, domain.ConditionAwaitingCatalogUpdate),
+		stated(domain.BookStateDeadEnd, domain.ConditionNoLanguage),
 		stated(domain.BookStateStopped, domain.ConditionCancelled),
 	}))
 	assert.Empty(t, attentionSummary(nil))
@@ -208,11 +208,8 @@ func TestEveryNeedsActionConditionHasAPillAPhraseAndAnAction(t *testing.T) {
 		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionUnusableFile},
 		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionOversizeFile},
 		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionPushedFileMissing},
-		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionLanguageUnsupported},
-		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionAwaitingCatalogUpdate},
 		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNotOnServer},
 		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage},
-		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionCatalogUnavailable},
 		{Group: domain.BookStateStopped, Condition: domain.ConditionCancelled},
 		{Group: domain.BookStateStopped, Condition: domain.ConditionReanalysisCancelled},
 	}
@@ -227,6 +224,22 @@ func TestEveryNeedsActionConditionHasAPillAPhraseAndAnAction(t *testing.T) {
 	}
 	assert.Empty(t, attentionStatePill(domain.BookState{Group: domain.BookStateFine}).Label)
 	assert.Empty(t, bookStatePhrase(domain.ConditionReadable))
+
+	for _, condition := range []domain.BookCondition{
+		domain.ConditionLanguageUnsupported, domain.ConditionAwaitingCatalogUpdate, domain.ConditionCatalogUnavailable,
+	} {
+		state := domain.BookState{Group: domain.BookStateUnavailable, Condition: condition}
+		t.Run(string(condition)+" has no attention pill and no action", func(t *testing.T) {
+			require.Empty(t, attentionStatePill(state).Label, "an Unavailable Book is never an attention row")
+			require.False(t, bookStateOffersRecovery(state))
+			require.False(t, bookStateOffersPushAgain(state))
+			require.False(t, bookStateOffersRemove(state))
+		})
+		t.Run(string(condition)+" has one phrase and one status line", func(t *testing.T) {
+			require.NotEmpty(t, bookStatePhrase(condition))
+			require.NotEmpty(t, bookStateStatusLine(condition))
+		})
+	}
 }
 
 func TestWaitPillsNameQueuedRunningAndNotStarted(t *testing.T) {
@@ -263,16 +276,55 @@ func TestBookStateMessageUsesTheEvidenceWhateverTheReadingStatus(t *testing.T) {
 		ReadingBucket:      domain.ReadingBucketRead,
 		LatestCompletionAt: &finished,
 	}
-	stated := myBooksStatedBook{Book: book, State: domain.ClassifyBookState(book, finished)}
+	stated := myBooksStatedBook{Book: book, State: domain.ClassifyBookState(book, finished, nil)}
 	assert.Equal(t, "Analysis failed.", bookStateMessage(stated, finished), "a Read Book's failure is explained, not its finished date")
 	assert.Equal(t, "Choose a Book language.", bookStateMessage(myBooksStatedBook{State: domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage}}, finished))
-	assert.Equal(t, bookLanguageUnsupportedMessage, bookStateMessage(myBooksStatedBook{State: domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionLanguageUnsupported}}, finished))
+	assert.Equal(t, bookLanguageUnsupportedMessage, bookStateMessage(myBooksStatedBook{State: domain.BookState{Group: domain.BookStateUnavailable, Condition: domain.ConditionLanguageUnsupported}}, finished))
+	assert.NotContains(t, bookLanguageUnsupportedMessage, "Remove")
+}
+
+func TestUnavailableNoticeNamesEachBookAndFollowsTheLanguageFilter(t *testing.T) {
+	t.Parallel()
+	book := func(id, title, language string, condition domain.BookCondition) myBooksStatedBook {
+		return myBooksStatedBook{
+			Book:  domain.MyBook{Book: domain.Book{ID: id, Title: title, LanguageState: domain.LanguageChosen, LanguageTag: language}},
+			State: domain.BookState{Group: domain.BookStateUnavailable, Condition: condition},
+		}
+	}
+	french := book("fr", "Le livre indisponible", "fr", domain.ConditionLanguageUnsupported)
+	german := book("de", "Unbrauchbares Buch", "de", domain.ConditionAwaitingCatalogUpdate)
+	render := func(browse MyBooksBrowseState) string {
+		var out bytes.Buffer
+		require.NoError(t, MyBooksUnavailableNotice(browse).Render(context.Background(), &out))
+		return out.String()
+	}
+	browse := MyBooksBrowseState{States: myBooksStates{Unavailable: []myBooksStatedBook{french, german}}}
+	body := render(browse)
+	t.Run("the notice names every Unavailable Book and why", func(t *testing.T) {
+		require.Contains(t, body, `data-unavailable-notice`)
+		require.Contains(t, body, `<strong>2 books can&#39;t be prepared:</strong>`)
+		require.Contains(t, body, "Le livre indisponible can&#39;t be analysed on this server")
+		require.Contains(t, body, "Unbrauchbares Buch is waiting for a catalog update")
+	})
+	t.Run("Review books links to the first Book on the unfiltered page", func(t *testing.T) {
+		require.Contains(t, body, `href="/reading#book-row-fr">Review books</a>`)
+	})
+	t.Run("the notice follows the language filter", func(t *testing.T) {
+		browse.LanguageFilter = "fr"
+		filtered := render(browse)
+		require.Contains(t, filtered, "Le livre indisponible")
+		require.NotContains(t, filtered, "Unbrauchbares Buch")
+		require.Contains(t, filtered, "<strong>1 book can&#39;t be prepared:</strong>")
+	})
+	t.Run("no Unavailable Book, no notice", func(t *testing.T) {
+		require.NotContains(t, render(MyBooksBrowseState{}), "data-unavailable-notice")
+	})
 }
 
 func TestCancelledReanalysisOfAReadableBookOffersStartAgainNotRemove(t *testing.T) {
 	t.Parallel()
-	reanalysis := domain.ClassifyBookState(publicationBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}), time.Time{})
-	first := domain.ClassifyBookState(publicationBook(testCancelled), time.Time{})
+	reanalysis := domain.ClassifyBookState(publicationBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}), time.Time{}, nil)
+	first := domain.ClassifyBookState(publicationBook(testCancelled), time.Time{}, nil)
 	require.Equal(t, domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionReanalysisCancelled}, reanalysis)
 	require.Equal(t, domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionCancelled}, first)
 
@@ -289,4 +341,58 @@ func TestCancelledReanalysisOfAReadableBookOffersStartAgainNotRemove(t *testing.
 	got = render(first, publicationBook(testCancelled))
 	assert.Contains(t, got, ">Start again</button>")
 	assert.Contains(t, got, `action="/library/books/book/remove"`)
+}
+
+func TestReadingShowsADependencyParsingFailureAsRetryOnlyWhenItsLanguageIsReady(t *testing.T) {
+	t.Parallel()
+	now := needsActionClock
+	ready := domain.NewReadyLanguages([]string{"de"})
+	signals := domain.AnalysisSignals{
+		Content:     domain.ContentCurrentEPUB,
+		Published:   domain.PublishedNone,
+		LatestRun:   domain.RunFailed,
+		FailureCode: domain.BookPreparationCodeDependencyParsingUnavailable,
+	}
+	german := needsActionBook(signals)
+	german.Book.ID = "german"
+	french := needsActionBook(signals)
+	french.Book.ID = "french"
+	french.Book.Title = "french"
+	french.Book.LanguageTag = "fr"
+	books := []domain.MyBook{german, french}
+
+	states := newMyBooksStates(books, now, ready)
+	t.Run("only a ready language needs action", func(t *testing.T) {
+		require.Len(t, states.Attention, 1)
+		require.Equal(t, domain.BookState{Group: domain.BookStateRetry, Condition: domain.ConditionAnalysisFailed}, states.Attention[0].State, "a ready language retries")
+	})
+	t.Run("an unready language is Unavailable", func(t *testing.T) {
+		require.Len(t, states.Unavailable, 1)
+		require.Equal(t, domain.BookState{Group: domain.BookStateUnavailable, Condition: domain.ConditionLanguageUnsupported}, states.Unavailable[0].State, "an unready language is Unavailable")
+		require.Equal(t, 1, states.Counts.Unavailable)
+	})
+	t.Run("an Unavailable Book is kept out of Needs action", func(t *testing.T) {
+		require.Equal(t, 1, states.Counts.NeedsAction)
+	})
+
+	browse := MyBooksBrowseState{Now: now, Ready: ready, States: states}
+	var out bytes.Buffer
+	require.NoError(t, MyBooksAttention("csrf", browse).Render(context.Background(), &out))
+	attention := out.String()
+	t.Run("the attention block lists the ready language with Retry", func(t *testing.T) {
+		require.Contains(t, attention, `id="book-row-german" class="attention-row" data-book-state="retry"`)
+		require.Contains(t, attention, `action="/reading/books/german/reanalyze"`, "the Retry submits the existing retry route")
+	})
+	t.Run("the attention block never lists the Unavailable Book", func(t *testing.T) {
+		require.NotContains(t, attention, `id="book-row-french"`)
+	})
+
+	out.Reset()
+	require.NoError(t, MyBooksUnavailableNotice(browse).Render(context.Background(), &out))
+	t.Run("the Unavailable notice names the unready Book", func(t *testing.T) {
+		require.Contains(t, out.String(), "french can&#39;t be analysed on this server")
+	})
+	t.Run("the Unavailable Book stays in its Reading section", func(t *testing.T) {
+		require.Equal(t, 1, myBooksListedCount(myBooksSections(books, browse)))
+	})
 }

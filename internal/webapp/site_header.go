@@ -90,11 +90,11 @@ func (v *shellView) headerActivity(ctx context.Context) headerActivity {
 
 // primeNeedsAttention counts the Books that need action from Books the page
 // already read at now, so the header reuses them.
-func (v *shellView) primeNeedsAttention(books []domain.MyBook, now time.Time) {
+func (v *shellView) primeNeedsAttention(books []domain.MyBook, now time.Time, ready domain.ReadyLanguages) {
 	if v == nil {
 		return
 	}
-	count := domain.CountBookStates(books, now).NeedsAction
+	count := domain.CountBookStates(books, now, ready).NeedsAction
 	v.activity.primed = &count
 	v.activity.primedBooks = &primedBooks{books: books, now: now}
 }
@@ -105,7 +105,7 @@ func (v *shellView) primeActivity(books []domain.MyBook, view activityView) {
 	if v == nil {
 		return
 	}
-	v.primeNeedsAttention(books, view.Now)
+	v.primeNeedsAttention(books, view.Now, view.Ready)
 	v.activity.primedView = &view
 }
 
@@ -181,13 +181,13 @@ func (h *Handler) headerBooksLoader(owner string) func(context.Context) ([]domai
 // booksNeedingAttentionLoader counts one learner's Books in every language
 // whose state needs action at the time of the read: the same Book states
 // Reading groups, so the pill and the attention block agree.
-func booksNeedingAttentionLoader(read func(context.Context) ([]domain.MyBook, error), now func() time.Time) func(context.Context) (int, error) {
+func (h *Handler) booksNeedingAttentionLoader(read func(context.Context) ([]domain.MyBook, error), now func() time.Time) func(context.Context) (int, error) {
 	return func(ctx context.Context) (int, error) {
 		books, err := read(ctx)
 		if err != nil {
 			return 0, err
 		}
-		return domain.CountBookStates(books, now()).NeedsAction, nil
+		return domain.CountBookStates(books, now(), h.readyLanguages(ctx)).NeedsAction, nil
 	}
 }
 
@@ -210,7 +210,7 @@ func (h *Handler) activityPopoverLoader(owner string, read func(context.Context)
 		if err != nil {
 			return activityView{}, err
 		}
-		return newActivityView(books, jobs, now, true), nil
+		return newActivityView(books, jobs, now, true, h.readyLanguages(ctx)), nil
 	}
 }
 
@@ -236,12 +236,13 @@ func (h *Handler) activityIndicator(w http.ResponseWriter, r *http.Request) {
 	if h.services.Store.Reading != nil {
 		books, booksErr = h.services.Store.Reading.ListMyBooksWithEvidence(r.Context(), owner)
 	}
+	ready := h.readyLanguages(r.Context())
 	attention := func(context.Context) (int, error) {
-		return domain.CountBookStates(books, now).NeedsAction, booksErr
+		return domain.CountBookStates(books, now, ready).NeedsAction, booksErr
 	}
 	activity := readHeaderActivity(r.Context(), func(context.Context) ([]string, error) { return ids, nil }, attention, nil)
 	if booksErr == nil {
-		activity.Ready = readyBooks(books, finishedPreparing(r.URL.Query()[activityPollParam], ids), now)
+		activity.Ready = readyBooks(books, finishedPreparing(r.URL.Query()[activityPollParam], ids), now, ready)
 		if activity.Visible() {
 			jobs, err := h.services.Store.Jobs.ListBookPreparationJobs(r.Context(), owner)
 			if err != nil {
@@ -251,7 +252,7 @@ func (h *Handler) activityIndicator(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "background activity unavailable", http.StatusInternalServerError)
 				return
 			}
-			popover := newActivityPopover(newActivityView(books, jobs, now, true))
+			popover := newActivityPopover(newActivityView(books, jobs, now, true, ready))
 			activity.Popover = &popover
 		}
 	}
@@ -283,22 +284,22 @@ func finishedPreparing(previous, current []string) []string {
 // in Reading, neither preparing again nor needing action, and with a completed
 // latest analysis run, so a cancelled re-analysis beside a published analysis
 // is not announced.
-func readyBooks(books []domain.MyBook, finished []string, now time.Time) []readyBook {
+func readyBooks(books []domain.MyBook, finished []string, now time.Time, ready domain.ReadyLanguages) []readyBook {
 	if len(finished) == 0 {
 		return nil
 	}
-	var ready []readyBook
+	var result []readyBook
 	for _, book := range books {
 		if !slices.Contains(finished, book.Book.ID) {
 			continue
 		}
-		state := domain.ClassifyBookState(book, now)
+		state := domain.ClassifyBookState(book, now, ready)
 		if state.NeedsAction() || state.Group.Preparing() || book.Classification().Run != domain.RunCompleted {
 			continue
 		}
-		ready = append(ready, readyBook{ID: book.Book.ID, Title: myBookDisplayTitle(book)})
+		result = append(result, readyBook{ID: book.Book.ID, Title: myBookDisplayTitle(book)})
 	}
-	return ready
+	return result
 }
 
 // activityPollAttributes make the pill refresh itself every five seconds

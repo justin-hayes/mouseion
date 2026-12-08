@@ -173,8 +173,8 @@ func TestReadingPageStatusFilterCountsFollowTheLanguageFilter(t *testing.T) {
 	ctx := context.Background()
 	all, err := store.ListMyBooksBrowse(ctx, fixtures.OwnerID, "", "", "", false, 0, 1000)
 	require.NoError(t, err)
-	italianCounts := domain.CountBookStates(myBooksBrowseBooks(MyBooksBrowseState{LanguageFilter: "it"}, all.Items), now)
-	allCounts := domain.CountBookStates(all.Items, now)
+	italianCounts := domain.CountBookStates(myBooksBrowseBooks(MyBooksBrowseState{LanguageFilter: "it"}, all.Items), now, nil)
+	allCounts := domain.CountBookStates(all.Items, now, nil)
 	require.NotEqual(t, allCounts.NeedsAction, italianCounts.NeedsAction, "the fixture has attention Books in another language")
 
 	page := performReadingRequest(t, h, http.MethodGet, "/reading?language=it", nil, cookies)
