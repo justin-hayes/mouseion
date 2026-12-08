@@ -218,7 +218,7 @@ jobs:
         run: make python-complexity
 
       # Ruff findings in the JSON format SonarQube Cloud imports. Enforcement
-      # stays with the step above, so findings do not fail this one; a missing
+      # stays with the Python lint step, so findings do not fail this one; a missing
       # or empty report does.
       - name: Ruff report for SonarQube Cloud
         if: ${{ !cancelled() && needs.changes.outputs.python == 'true' }}

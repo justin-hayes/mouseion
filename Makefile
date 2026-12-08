@@ -281,11 +281,11 @@ koreader-plugin-check: koreader-plugin-setup
 # counts cyclomatic complexity, which ignores nesting, so a nested function can
 # pass ruff and still fail Sonar. Tests are exempt, as gocognit exempts
 # _test.go. complexipy is pinned and run by uv, outside the NLP environment.
-COMPLEXIPY := 9.0.0
+COMPLEXIPY_VERSION := 9.0.0
 COMPLEXIPY_PATHS := nlp/src nlp/scripts calibre-plugin/mouseion_push
 
 python-complexity:
-	$(UV) tool run complexipy==$(COMPLEXIPY) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
+	$(UV) tool run --python 3.13 complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
 
 lint: lint-go calibre-plugin-check koreader-plugin-check python-complexity
 	$(VENV_BIN)/ruff check nlp/src nlp/tests nlp/scripts
