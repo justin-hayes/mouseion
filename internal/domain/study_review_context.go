@@ -134,7 +134,7 @@ func (s ReviewContextScan) Exhausts(corpusChangedAt time.Time) bool {
 // ReviewContextsNeeded reports which words have no ready Review context and
 // need one prepared one ahead: a Mature word, not held, whose next review is
 // due by the end of the next Study day (ADR 0157 §7). A ready context is an
-// agreeing one no graded review has used, that is not stale, and that no report
+// agreeing one no graded review has used and that no report
 // has retired. A word whose scan still exhausts its Corpus is left out until
 // the Corpus changes or the word lapses (ADR 0157 §9).
 func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, scans []ReviewContextScan, corpusChangedAt, now time.Time) []StudyProgress {

@@ -123,7 +123,7 @@ func (s *Store) reviewContextMeaningStaleLocked(owner string, item domain.Review
 }
 
 // NextStudyReviewContext returns the next usable Review context of a word:
-// ready (agreeing, unused, not stale, not retired) and in Read text now
+// ready (agreeing, unused, not retired) and in Read text now
 // (ADR 0157 §5, spec #3349), in rank order (domain.NextReadyReviewContext). ok
 // is false when the word has none.
 func (s *Store) NextStudyReviewContext(ctx context.Context, owner string, progress domain.StudyProgress, language string) (domain.ReviewContext, bool, error) {
