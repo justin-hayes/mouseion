@@ -209,9 +209,9 @@ Once the shortcuts script runs, submitting a Study action (a grade, Already
 known, Send report, the Reported card's Undo and Next, the batch offer's and
 summary's buttons) marks the pressed button `aria-busy="true"`
 with a dashed-border pending style and keeps its label. The other buttons in
-the Study card or offer are disabled
-a task later, so the submitter's own value is still sent and a second click or
-key does nothing. A page restored from the back/forward cache clears both. Show
+the Study card or offer are disabled a task later, so the submitter's own value
+is still sent and a second click or key does nothing. A page restored from the
+back/forward cache clears both. Show
 answer reveals in place and is never pending. Without the script every form
 submits as before.
 
@@ -1188,9 +1188,9 @@ Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
 
 Reading leaves out the redesign artboards' **Study today** panel and its
 "Today" aside on purpose: the Study overview is where the learner sees the
-work left, and each language's Today stays its own page. Reading shows the Current reading hero at the full width of the content
-column instead (`Main.dc.html`, `ReadingMobile.dc.html` keep the panel; they
-are not edited).
+work left, and each language's Today stays its own page. Reading shows the
+Current reading hero at the full width of the content column instead
+(`Main.dc.html`, `ReadingMobile.dc.html` keep the panel; they are not edited).
 
 ### Reading time (Reading page, deliberately absent)
 

@@ -196,8 +196,7 @@ templ StudyCard(csrf string, view studyPageView) {
 			}
 		</div>
 		if !view.Card.ShowAnswer {
-			@studyRevealForm(view.Language) {
-			}
+			@studyRevealForm(view.Language)
 		}
 	</section>
 }
@@ -209,14 +208,12 @@ func studyCardKindClass(introduction bool) string {
 	return "study-card__kind study-card__kind--review"
 }
 
-// studyRevealForm is a card's Show answer form: the marker the script hooks,
-// the answer page's address, and the workflow's own hidden fields as children.
-// Without the script it loads the answer page.
+// studyRevealForm is a card's Show answer form: the marker the script hooks and
+// the answer page's address. Without the script it loads the answer page.
 templ studyRevealForm(language string) {
 	<div class="study-session__actions study-session__actions--reveal">
 		<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, language)) } data-study-reveal-form>
 			<input type="hidden" name="answer" value="1"/>
-			{ children... }
 			@studyRevealButton()
 		</form>
 	</div>
