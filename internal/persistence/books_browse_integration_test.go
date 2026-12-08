@@ -33,10 +33,10 @@ func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
 		return book
 	}
 
-	percent := create(alice.ID, "100% real", domain.LanguageUnknown, "", domain.MetadataProvenanceCatalogueSync)
+	percent := create(alice.ID, "100% real", domain.LanguageChosen, "fr", domain.MetadataProvenanceCatalogueSync)
 	create(alice.ID, "German Upper", domain.LanguageChosen, "DE", domain.MetadataProvenanceCatalogueSync)
 	create(alice.ID, "German Lower", domain.LanguageChosen, "de", domain.MetadataProvenanceCatalogueSync)
-	metadataDampf := create(alice.ID, "Metadata Donaudampf", domain.LanguageUnknown, "", domain.MetadataProvenanceCatalogueSync)
+	metadataDampf := create(alice.ID, "Metadata Donaudampf", domain.LanguageChosen, "fr", domain.MetadataProvenanceCatalogueSync)
 	authorBook := create(alice.ID, "The Lost Daughter", domain.LanguageChosen, "it", domain.MetadataProvenanceCatalogueSync)
 	_, err = store.UpdateBookMetadata(ctx, alice.ID, authorBook.ID, authorBook.Title, "Elena Ferrante", authorBook.LanguageState, authorBook.LanguageTag)
 	require.NoError(t, err)
@@ -48,9 +48,9 @@ func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
 	for i := range 26 {
 		create(alice.ID, fmt.Sprintf("Page %02d", i), domain.LanguageChosen, "it", domain.MetadataProvenanceCatalogueSync)
 	}
-	tieA := create(alice.ID, "Same title", domain.LanguageUnknown, "", domain.MetadataProvenanceCatalogueSync)
-	tieB := create(alice.ID, "Same title", domain.LanguageUnknown, "", domain.MetadataProvenanceCatalogueSync)
-	create(bob.ID, "Metadata Donaudampf", domain.LanguageUnknown, "", domain.MetadataProvenanceCatalogueSync)
+	tieA := create(alice.ID, "Same title", domain.LanguageChosen, "fr", domain.MetadataProvenanceCatalogueSync)
+	tieB := create(alice.ID, "Same title", domain.LanguageChosen, "fr", domain.MetadataProvenanceCatalogueSync)
+	create(bob.ID, "Metadata Donaudampf", domain.LanguageChosen, "fr", domain.MetadataProvenanceCatalogueSync)
 
 	result, err := store.ListMyBooksBrowse(ctx, alice.ID, "Donaudampf", "", "", false, 0, 25)
 	require.NoError(t, err)
@@ -102,7 +102,7 @@ func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
 	unknown, err := store.ListMyBooksBrowse(ctx, alice.ID, "Donaudampf", "", "", false, 0, 25)
 	require.NoError(t, err)
 	assert.Equal(t, 2, unknown.Total)
-	assert.Contains(t, []string{metadataDampf.ID, acquiredID}, unknown.Items[0].Book.ID, "a language-less Book is still a chosen Book")
+	assert.Contains(t, []string{metadataDampf.ID, acquiredID}, unknown.Items[0].Book.ID, "an unfiltered collection spans every Book language")
 
 	page, err := store.ListMyBooksBrowse(ctx, alice.ID, "", "", "", false, 25, 25)
 	require.NoError(t, err)
@@ -124,7 +124,7 @@ func TestMyBooksBrowseUsesKeysetBatchesAcrossLargeCollection(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "browse-keyset")
 	require.NoError(t, err)
 	for i := range 260 {
-		input, createErr := newTestBook(domain.Book{OwnerID: owner.ID, Title: fmt.Sprintf("Batch Book %03d", i), MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageUnknown})
+		input, createErr := newTestBook(domain.Book{OwnerID: owner.ID, Title: fmt.Sprintf("Batch Book %03d", i), MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 		require.NoError(t, createErr)
 		_, createErr = store.CreateBook(ctx, input)
 		require.NoError(t, createErr)

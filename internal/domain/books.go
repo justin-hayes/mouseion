@@ -317,20 +317,11 @@ func (b Book) Validate() error {
 	default:
 		return errors.New("domain: invalid book metadata provenance")
 	}
-	switch b.LanguageState {
-	case LanguageUnknown:
-		if b.LanguageTag != "" {
-			return errors.New("domain: unknown book language cannot have a tag")
-		}
-	case LanguageChosen:
-		if strings.TrimSpace(b.LanguageTag) == "" {
-			return errors.New("domain: chosen book language requires a tag")
-		}
-		if b.LanguageTag != canonicalization.NormalizeLanguage(b.LanguageTag) {
-			return errors.New("domain: chosen book language must be canonical")
-		}
-	default:
-		return errors.New("domain: invalid book language state")
+	if strings.TrimSpace(b.LanguageTag) == "" {
+		return errors.New("domain: book language is required")
+	}
+	if b.LanguageTag != canonicalization.NormalizeLanguage(b.LanguageTag) {
+		return errors.New("domain: book language must be canonical")
 	}
 	return nil
 }
