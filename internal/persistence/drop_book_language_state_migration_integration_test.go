@@ -10,7 +10,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -48,71 +47,121 @@ func TestDropBookLanguageStateMigration(t *testing.T) {
 
 	migrateApplicationMigrationsToLatest(t, databaseURL)
 
-	t.Run("the column and its checks are dropped", func(t *testing.T) {
-		assert.False(t, languageStateColumnExists(t, ctx, pool))
-		assert.True(t, languageTagIsNotNull(t, ctx, pool))
-		assert.True(t, constraintExists(t, ctx, pool, "books_language_tag_check"))
-		assert.False(t, constraintExists(t, ctx, pool, "books_check"), "the state-dependent check is gone")
-		assert.False(t, constraintExists(t, ctx, pool, "books_language_state_check"))
+	t.Run("the language_state column is dropped", func(t *testing.T) {
+		require.False(t, bookLanguageStateColumn(t, ctx, pool))
 	})
 
-	t.Run("a Book needs a non-empty language tag", func(t *testing.T) {
+	t.Run("the books_check constraint is dropped", func(t *testing.T) {
+		require.False(t, constraintExists(t, ctx, pool, "books_check"), "the state-dependent check is gone")
+	})
+
+	t.Run("the books_language_state_check constraint is dropped", func(t *testing.T) {
+		require.False(t, constraintExists(t, ctx, pool, "books_language_state_check"))
+	})
+
+	t.Run("the language tag is not null", func(t *testing.T) {
+		require.True(t, languageTagIsNotNull(t, ctx, pool))
+	})
+
+	t.Run("the language tag is non-empty", func(t *testing.T) {
+		require.True(t, constraintExists(t, ctx, pool, "books_language_tag_check"))
+	})
+
+	t.Run("a Book without a language tag is refused", func(t *testing.T) {
 		_, err := pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance) VALUES ($1, 'No tag', 'catalog_sync')`, owner.ID)
-		require.Error(t, err, "a Book without a language tag is refused")
-		_, err = pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_tag) VALUES ($1, 'Empty tag', 'catalog_sync', '')`, owner.ID)
-		require.Error(t, err, "a Book with an empty language tag is refused")
-		_, err = pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_tag) VALUES ($1, 'Tagged Book', 'catalog_sync', 'de')`, owner.ID)
-		require.NoError(t, err, "a Book with a canonical tag is accepted")
+		require.Error(t, err)
 	})
 
-	t.Run("the recreated views keep the same rows", func(t *testing.T) {
-		assert.Equal(t, evidenceBefore, myBooksEvidenceRowJSON(t, ctx, pool, owner.ID, book.ID, false))
-		assert.Equal(t, occurrencesBefore, concordanceOccurrenceRows(t, ctx, pool, owner.ID, book.ID))
+	t.Run("a Book with an empty language tag is refused", func(t *testing.T) {
+		_, err := pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_tag) VALUES ($1, 'Empty tag', 'catalog_sync', '')`, owner.ID)
+		require.Error(t, err)
 	})
 
-	t.Run("the down script restores the column and the views", func(t *testing.T) {
-		down, err := migrations.FS.ReadFile("000145_drop_book_language_state.down.sql")
+	t.Run("a Book with a canonical tag is accepted", func(t *testing.T) {
+		_, err := pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_tag) VALUES ($1, 'Tagged Book', 'catalog_sync', 'de')`, owner.ID)
 		require.NoError(t, err)
-		_, err = pool.Exec(ctx, string(down))
-		require.NoError(t, err)
+	})
 
-		assert.True(t, languageStateColumnExists(t, ctx, pool))
-		assert.False(t, languageTagIsNotNull(t, ctx, pool), "the tag is nullable again")
-		assert.True(t, constraintExists(t, ctx, pool, "books_check"))
-		assert.True(t, constraintExists(t, ctx, pool, "books_language_state_check"))
-		assert.False(t, constraintExists(t, ctx, pool, "books_language_tag_check"))
+	t.Run("my_books_evidence keeps the same rows", func(t *testing.T) {
+		require.Equal(t, evidenceBefore, myBooksEvidenceRowJSON(t, ctx, pool, owner.ID, book.ID, false))
+	})
 
+	t.Run("concordance_occurrences keeps the same rows", func(t *testing.T) {
+		require.Equal(t, occurrencesBefore, concordanceOccurrenceRows(t, ctx, pool, owner.ID, book.ID))
+	})
+
+	down, err := migrations.FS.ReadFile("000145_drop_book_language_state.down.sql")
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, string(down))
+	require.NoError(t, err)
+
+	t.Run("the down script restores the language_state column", func(t *testing.T) {
+		require.True(t, bookLanguageStateColumn(t, ctx, pool))
+	})
+
+	t.Run("the down script makes the language tag nullable again", func(t *testing.T) {
+		require.False(t, languageTagIsNotNull(t, ctx, pool), "the tag is nullable again")
+	})
+
+	t.Run("the down script restores books_check", func(t *testing.T) {
+		require.True(t, constraintExists(t, ctx, pool, "books_check"))
+	})
+
+	t.Run("the down script restores books_language_state_check", func(t *testing.T) {
+		require.True(t, constraintExists(t, ctx, pool, "books_language_state_check"))
+	})
+
+	t.Run("the down script removes books_language_tag_check", func(t *testing.T) {
+		require.False(t, constraintExists(t, ctx, pool, "books_language_tag_check"))
+	})
+
+	t.Run("every existing Book reads chosen", func(t *testing.T) {
 		var chosen int
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM books WHERE owner_id=$1 AND language_state <> 'chosen'`, owner.ID).Scan(&chosen))
-		assert.Zero(t, chosen, "every existing Book reads chosen")
-
-		// The restored state allows an unknown Book again, and the original
-		// checks still refuse a chosen Book without a tag.
-		_, err = pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state) VALUES ($1, 'Unknown Book', 'catalog_sync', 'unknown')`, owner.ID)
-		require.NoError(t, err, "an unknown Book with no tag is permitted again")
-		_, err = pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state) VALUES ($1, 'Chosen without tag', 'catalog_sync', 'chosen')`, owner.ID)
-		require.Error(t, err, "a chosen Book without a tag is still refused")
-		_, err = pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag) VALUES ($1, 'Bogus state', 'catalog_sync', 'bogus', 'de')`, owner.ID)
-		require.Error(t, err, "the state check is restored")
-
-		var state string
-		require.NoError(t, pool.QueryRow(ctx, `SELECT book_language_state FROM my_books_evidence WHERE book_owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&state))
-		assert.Equal(t, "chosen", state, "the view exposes the state again")
-		assert.Equal(t, occurrencesBefore, concordanceOccurrenceRows(t, ctx, pool, owner.ID, book.ID))
+		require.Zero(t, chosen, "every existing Book reads chosen")
 	})
 
-	t.Run("the up script runs again", func(t *testing.T) {
-		// The unknown Book the down assertions created has no tag, which the up
-		// refuses by design; remove it so this rehearsal starts from a
-		// representable schema.
-		_, err := pool.Exec(ctx, `DELETE FROM books WHERE owner_id=$1 AND language_tag IS NULL`, owner.ID)
+	t.Run("an unknown Book with no tag is permitted again", func(t *testing.T) {
+		_, err := pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state) VALUES ($1, 'Unknown Book', 'catalog_sync', 'unknown')`, owner.ID)
 		require.NoError(t, err)
-		up, err := migrations.FS.ReadFile("000145_drop_book_language_state.up.sql")
-		require.NoError(t, err)
-		_, err = pool.Exec(ctx, string(up))
-		require.NoError(t, err)
-		assert.False(t, languageStateColumnExists(t, ctx, pool))
-		assert.Equal(t, occurrencesBefore, concordanceOccurrenceRows(t, ctx, pool, owner.ID, book.ID))
+	})
+
+	t.Run("a chosen Book without a tag is refused", func(t *testing.T) {
+		_, err := pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state) VALUES ($1, 'Chosen without tag', 'catalog_sync', 'chosen')`, owner.ID)
+		require.Error(t, err)
+	})
+
+	t.Run("a bogus state is refused by the restored check", func(t *testing.T) {
+		_, err := pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag) VALUES ($1, 'Bogus state', 'catalog_sync', 'bogus', 'de')`, owner.ID)
+		require.Error(t, err)
+	})
+
+	t.Run("my_books_evidence exposes the state again", func(t *testing.T) {
+		var state string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT book_language_state FROM my_books_evidence WHERE book_owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&state))
+		require.Equal(t, "chosen", state)
+	})
+
+	t.Run("concordance_occurrences keeps the same rows after the down", func(t *testing.T) {
+		require.Equal(t, occurrencesBefore, concordanceOccurrenceRows(t, ctx, pool, owner.ID, book.ID))
+	})
+
+	// The unknown Book the down assertions created has no tag, which the up
+	// refuses by design; remove it so this rehearsal starts from a
+	// representable schema.
+	_, err = pool.Exec(ctx, `DELETE FROM books WHERE owner_id=$1 AND language_tag IS NULL`, owner.ID)
+	require.NoError(t, err)
+	up, err := migrations.FS.ReadFile("000145_drop_book_language_state.up.sql")
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, string(up))
+	require.NoError(t, err)
+
+	t.Run("the up script runs again after the down", func(t *testing.T) {
+		require.False(t, bookLanguageStateColumn(t, ctx, pool))
+	})
+
+	t.Run("concordance_occurrences keeps the same rows after the second up", func(t *testing.T) {
+		require.Equal(t, occurrencesBefore, concordanceOccurrenceRows(t, ctx, pool, owner.ID, book.ID))
 	})
 }
 
@@ -140,9 +189,14 @@ func TestDropBookLanguageStateMigrationRefusesABookWithoutLanguage(t *testing.T)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, string(up))
 	require.Error(t, err, "the migration refuses a Book with no language tag")
-	assert.Contains(t, err.Error(), "no language tag")
 
-	assert.True(t, languageStateColumnExists(t, ctx, pool), "the failed migration changes nothing")
+	t.Run("the failure names the missing language tag", func(t *testing.T) {
+		require.Contains(t, err.Error(), "no language tag")
+	})
+
+	t.Run("the failed migration changes nothing", func(t *testing.T) {
+		require.True(t, bookLanguageStateColumn(t, ctx, pool))
+	})
 }
 
 // myBooksEvidenceRowJSON reads one my_books_evidence row as JSON. With
@@ -182,17 +236,6 @@ func concordanceOccurrenceRows(t *testing.T, ctx context.Context, pool *pgxpool.
 	}
 	require.NoError(t, rows.Err())
 	return out
-}
-
-func languageStateColumnExists(t *testing.T, ctx context.Context, pool *pgxpool.Pool) bool {
-	t.Helper()
-	var present bool
-	require.NoError(t, pool.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM information_schema.columns
-			WHERE table_schema='public' AND table_name='books' AND column_name='language_state'
-		)`).Scan(&present))
-	return present
 }
 
 func languageTagIsNotNull(t *testing.T, ctx context.Context, pool *pgxpool.Pool) bool {
