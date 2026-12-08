@@ -32,6 +32,22 @@ func TestStudyKeepGoingUpcomingWordLeadsAndSaysWhy(t *testing.T) {
 	assert.Equal(t, upcoming.ID, card.ID, "the Current reading's word leads the other Started Book's at equal memory state")
 }
 
+// A Current reading that is not about to need the word names no Book, so the
+// reason falls through to the Lookup count or the due date instead of saying
+// "Coming up 0×".
+func TestStudyKeepGoingReasonNamesNoBookWhenTheCurrentReadingDoesNotNeedTheWord(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	current := s.seedBook("reading", testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3})
+	s.seedCurrentReadingPosition(t, current, 0)
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.seedEarlyReview("einsam", 5)
+
+	page := s.keepGoingPage()
+	assert.Contains(t, page, "Due in 5 days", "the reason falls through to the due date")
+	assert.NotContains(t, page, "Coming up", "a Book that is not about to need the word is not named")
+}
+
 // A word the learner keeps looking up says so when no Started Book is about to
 // need it.
 func TestStudyKeepGoingLookedUpWordSaysWhy(t *testing.T) {

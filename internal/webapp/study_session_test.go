@@ -460,6 +460,7 @@ func TestStudyKeepGoingPageShowsTheCardInTheFocusLayout(t *testing.T) {
 	assert.NotContains(t, page, "Primary navigation", "Keep going takes the focus layout")
 	assert.Contains(t, page, `name="keep-going" value="1"`, "every form keeps the learner in Keep going")
 	assert.Contains(t, page, `action="/de/study/keep-going"`, "Show answer loads the Keep going page")
+	assert.Contains(t, page, `name="card" value="p-1"`, "Show answer names the card it reveals")
 	assert.NotContains(t, page, "batch=done")
 }
 
@@ -470,6 +471,35 @@ func TestStudyKeepGoingPageEndsWithNothingWorthStudyingNow(t *testing.T) {
 	assert.Contains(t, page, "Nothing worth studying now")
 	assert.Contains(t, page, `href="/de/study"`, "the way back to Study")
 	assert.NotContains(t, page, "End session", "the ending view is not the session")
+}
+
+func TestStudyKeepGoingPageShowsTheReportedCard(t *testing.T) {
+	t.Parallel()
+	reported := &studyReportedView{ReportID: "r-1"}
+	reported.cardFace = cardFace{ShowAnswer: true, Headword: "Krieg", Gloss: "war"}
+	view := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, KeepGoing: true,
+		Reported: reported,
+	}
+	page := renderStudyKeepGoingPage(t, view)
+
+	assert.Contains(t, page, `id="study-reported-heading"`)
+	assert.Contains(t, page, `id="study-reported-undo"`)
+	assert.Contains(t, page, `id="study-reported-next"`)
+	assert.Contains(t, page, `id="study-keep-going-label"`, "the reported card stays in the Keep going session")
+	assert.NotContains(t, page, `id="study-card-heading"`)
+}
+
+func TestStudyKeepGoingPageShowsTheDiscardsUndo(t *testing.T) {
+	t.Parallel()
+	view := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, KeepGoing: true,
+		Discarded: &studyDiscardedView{DiscardID: "d-1", Name: "Krieg (noun)"},
+	}
+	page := renderStudyKeepGoingPage(t, view)
+
+	assert.Contains(t, page, `id="study-discarded-undo"`)
+	assert.Contains(t, page, "Nothing worth studying now", "the ending view keeps the Undo")
 }
 
 func TestStudyVisitKeepsKeepGoingThroughAForm(t *testing.T) {

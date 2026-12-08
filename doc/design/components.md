@@ -204,6 +204,37 @@ batch is declined its **Learn these words** stays under Today's finished line.
   exclusive: a refresh never shows the Corrected mark, and when both would
   apply the Corrected mark takes precedence.
 
+## Keep going
+
+**Keep going** (`/{language}/study/keep-going`, ADR 0164) is the optional stream
+after Today is Done, per language and never part of a Study run. It reuses the
+Study session's card, header and forms rather than introducing a second card
+pattern.
+
+- **Entry.** Today's finished view offers a **Keep going** link when Today is
+  Done, the language is Acquiring or Maintaining, and this is not a Study run's
+  turn. The link uses the established outline button treatment
+  (`.button--outline`), so its target is 44px like every shared control, and it
+  opens the first pull of the session (`?keep-going-start=1`), which may plan
+  Review contexts for the leading Mature candidates.
+- **Header.** Keep going takes the focus layout. Its header is the Study
+  session's **End session** link (a plain link to the Study overview, icon only
+  with the same accessible name on compact widths) with the label "Keep going"
+  in place of the batch progress or the reviews left today; the start marker is
+  never part of a later pull or a form.
+- **Card.** The card is the Study card: the same kind pill, answer side, grades
+  and Report/Discard controls. **Show answer** stays on the Keep going address,
+  and without the shortcuts script it names the card it reveals (`card={id}`), so
+  the answer page shows the card the learner was on even when the selector would
+  now choose another; a card that is no longer eligible falls back to the next
+  one. An Early review says why it was offered under the kind heading, and a
+  same-day repeat carries no reason. A reported card's **Undo**/**Next** and a
+  discard's **Undo** work as on Today and keep the learner in Keep going.
+- **Ending view.** When nothing left is worth the time Keep going leaves the
+  focus layout for the ordinary page and says "Nothing worth studying now", with
+  **Back to Study**; a discard's Undo is shown there when the discard left
+  nothing behind. Keep going has no batch and no batch summary.
+
 ## Study pending actions
 
 Once the shortcuts script runs, submitting a Study action (a grade, Already

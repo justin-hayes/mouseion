@@ -75,7 +75,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 					</section>
 				}
 				if studyKeepGoingLink(view) {
-					<p id="study-keep-going"><a href={ templ.SafeURL(studyKeepGoingPath(view.Language)) }>Keep going</a></p>
+					<p id="study-keep-going"><a class="button button--outline" href={ templ.SafeURL(studyKeepGoingPath(view.Language)) }>Keep going</a></p>
 				}
 			}
 			@studyTodayDetails(view)
@@ -223,11 +223,15 @@ func studyCardKindClass(introduction bool) string {
 // studyRevealForm is a card's Show answer form: the marker the script hooks,
 // the answer page's address, and the workflow's own hidden fields as children.
 // Without the script it loads the answer page. The address is the page on
-// screen, so Show answer keeps a Keep going card in Keep going.
+// screen, so Show answer keeps a Keep going card in Keep going, and it carries
+// the card's identity so the answer page reveals that card.
 templ studyRevealForm(view studyPageView) {
 	<div class="study-session__actions study-session__actions--reveal">
 		<form method="get" action={ templ.SafeURL(studyRevealAction(view)) } data-study-reveal-form>
 			<input type="hidden" name="answer" value="1"/>
+			if view.KeepGoing && view.Card != nil {
+				<input type="hidden" name={ studyKeepGoingCardParam } value={ view.Card.ProgressID }/>
+			}
 			{ children... }
 			@studyRevealButton()
 		</form>
