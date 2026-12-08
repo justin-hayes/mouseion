@@ -91,7 +91,7 @@ LEFT JOIN LATERAL (
 WHERE e.book_owner_id = $1
   AND (
     $2::text = ''
-    OR (book_language_state = 'chosen' AND book_language_tag = $2)
+    OR book_language_tag = $2
   )
   AND (
     NOT $3::boolean
@@ -267,7 +267,7 @@ SELECT count(*) FROM my_books_evidence e
 WHERE e.book_owner_id = $1
   AND (
     $2::text = ''
-    OR (book_language_state = 'chosen' AND book_language_tag = $2)
+    OR book_language_tag = $2
   )
 `
 
@@ -463,7 +463,6 @@ SELECT b.id::text,
        b.title,
        b.author,
        b.metadata_provenance,
-       b.language_state,
        COALESCE(b.language_tag, '') AS language_tag,
        b.created_at,
        b.updated_at
@@ -478,7 +477,6 @@ type ListActiveBooksRow struct {
 	Title              string
 	Author             string
 	MetadataProvenance string
-	LanguageState      string
 	LanguageTag        string
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
@@ -499,7 +497,6 @@ func (q *Queries) ListActiveBooks(ctx context.Context, owner string) ([]ListActi
 			&i.Title,
 			&i.Author,
 			&i.MetadataProvenance,
-			&i.LanguageState,
 			&i.LanguageTag,
 			&i.CreatedAt,
 			&i.UpdatedAt,

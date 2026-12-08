@@ -515,7 +515,7 @@ func TestStudyIsNotAvailableForALanguageWithItsSwitchOff(t *testing.T) {
 	s := newStudyHarnessWithout(t, "la")
 	s.seedBook("german", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	for _, language := range []string{"la"} {
-		_, err := s.store.CreateBook(s.ctx, domain.Book{OwnerID: s.owner.ID, Title: "Book in " + language, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language})
+		_, err := s.store.CreateBook(s.ctx, domain.Book{OwnerID: s.owner.ID, Title: "Book in " + language, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language})
 		require.NoError(t, err)
 	}
 

@@ -56,7 +56,7 @@ func newIdiomSampleFixture(t *testing.T) *idiomSampleFixture {
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Idiom sample", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "it",
+		LanguageTag: "it",
 	})
 	require.NoError(t, err)
 	text := "This is a sentence."

@@ -29,7 +29,7 @@ func TestPreparationFailureCatalogIdentityDropKeepsStageAndCode(t *testing.T) {
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Entry missing", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	require.NoError(t, store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
@@ -71,7 +71,7 @@ func TestPreparationFailureCatalogIdentityDropRefusesRowsThatStillNameOne(t *tes
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Still named", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	connection := insertTestConnection(t, ctx, pool, owner.ID, "Catalog")

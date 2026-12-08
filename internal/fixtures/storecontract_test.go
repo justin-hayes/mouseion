@@ -53,7 +53,7 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	defer h.store.mu.Unlock()
 	if seed.MetadataOnly {
 		h.store.myBooks = append(h.store.myBooks, domain.MyBook{
-			Book: domain.Book{ID: bookID, OwnerID: owner, Title: "Contract Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language},
+			Book: domain.Book{ID: bookID, OwnerID: owner, Title: "Contract Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language},
 		})
 		if seed.SourceIdentifier != "" {
 			h.store.aliases = append(h.store.aliases, domain.BookAlias{
@@ -171,8 +171,8 @@ func (h *contractHarness) CreateBook(book domain.Book) (domain.Book, error) {
 	return h.store.CreateBook(context.Background(), book)
 }
 
-func (h *contractHarness) UpdateBookMetadata(owner, bookID, title, author, languageState, languageTag string) (domain.Book, error) {
-	return h.store.UpdateBookMetadata(context.Background(), owner, bookID, title, author, languageState, languageTag)
+func (h *contractHarness) UpdateBookMetadata(owner, bookID, title, author, languageTag string) (domain.Book, error) {
+	return h.store.UpdateBookMetadata(context.Background(), owner, bookID, title, author, languageTag)
 }
 
 func (h *contractHarness) MarkBookPreviouslyRead(owner, bookID string) error {

@@ -86,8 +86,8 @@ func (h *postgresHarness) CreateBook(book domain.Book) (domain.Book, error) {
 	return h.store.CreateBook(h.ctx, book)
 }
 
-func (h *postgresHarness) UpdateBookMetadata(owner, bookID, title, author, languageState, languageTag string) (domain.Book, error) {
-	return h.store.UpdateBookMetadata(h.ctx, owner, bookID, title, author, languageState, languageTag)
+func (h *postgresHarness) UpdateBookMetadata(owner, bookID, title, author, languageTag string) (domain.Book, error) {
+	return h.store.UpdateBookMetadata(h.ctx, owner, bookID, title, author, languageTag)
 }
 
 func (h *postgresHarness) MarkBookPreviouslyRead(owner, bookID string) error {
@@ -201,7 +201,7 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 		language = storecontract.Language
 	}
 	if seed.MetadataOnly {
-		book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: "Contract Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language})
+		book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: "Contract Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language})
 		require.NoError(t, err)
 		if seed.SourceIdentifier != "" {
 			require.NoError(t, h.store.AddBookAlias(h.ctx, owner, book.ID, domain.AliasStrongBibliographic, domain.NamespaceSourceIdentifier, seed.SourceIdentifier))
@@ -228,7 +228,7 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 			require.NoError(t, h.store.FillContentRevisionDocumentDigest(h.ctx, owner, source.ContentRevisionID, digest, domain.DocumentDigestOriginLibraryFile))
 		}
 	}
-	book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language})
+	book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language})
 	require.NoError(t, err)
 	require.NoError(t, h.store.LinkSourceToBook(h.ctx, owner, book.ID, source.ID))
 	if seed.SourceIdentifier != "" {

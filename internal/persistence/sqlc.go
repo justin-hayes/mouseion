@@ -173,7 +173,6 @@ func myBookFromEvidence(e sqlcgen.MyBooksEvidence, failureCode string) domain.My
 			Title:              e.BookTitle,
 			Author:             e.BookAuthor,
 			MetadataProvenance: e.BookMetadataProvenance,
-			LanguageState:      e.BookLanguageState,
 			LanguageTag:        e.BookLanguageTag,
 			CreatedAt:          e.BookCreatedAt,
 			UpdatedAt:          e.BookUpdatedAt,
@@ -285,8 +284,8 @@ func latestRunSignalFromView(status, state string) domain.LatestRunSignal {
 func myBookFromBrowseRow(row sqlcgen.BrowseMyBooksEvidenceRow) domain.MyBook {
 	book := myBookFromEvidence(sqlcgen.MyBooksEvidence{
 		BookID: row.BookID, BookOwnerID: row.BookOwnerID, BookTitle: row.BookTitle,
-		BookMetadataProvenance: row.BookMetadataProvenance, BookLanguageState: row.BookLanguageState,
-		BookLanguageTag: row.BookLanguageTag, BookCreatedAt: row.BookCreatedAt, BookUpdatedAt: row.BookUpdatedAt,
+		BookMetadataProvenance: row.BookMetadataProvenance,
+		BookLanguageTag:        row.BookLanguageTag, BookCreatedAt: row.BookCreatedAt, BookUpdatedAt: row.BookUpdatedAt,
 		SourceID: row.SourceID, SourceOwnerID: row.SourceOwnerID, SourceLanguage: row.SourceLanguage,
 		SourceIdentifier: row.SourceIdentifier, SourceTitle: row.SourceTitle, SourceMediaType: row.SourceMediaType,
 		SourceContentHash: row.SourceContentHash, SourceContentDigest: row.SourceContentDigest,

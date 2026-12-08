@@ -6,7 +6,7 @@
 -- Each of the learner's Books with the facts the projection needs: its chosen
 -- Book language, and whether it is Classical and so has no Document digest.
 SELECT b.id::text AS book_id,
-       CASE WHEN b.language_state = 'chosen' THEN COALESCE(b.language_tag, '')::text ELSE ''::text END AS language,
+       COALESCE(b.language_tag, '')::text AS language,
        EXISTS (
          SELECT 1 FROM book_reading_units bru
           WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id

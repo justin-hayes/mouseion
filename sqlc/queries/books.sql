@@ -26,7 +26,6 @@ SELECT b.id::text,
        b.title,
        b.author,
        b.metadata_provenance,
-       b.language_state,
        COALESCE(b.language_tag, '') AS language_tag,
        b.created_at,
        b.updated_at
@@ -104,7 +103,7 @@ LEFT JOIN LATERAL (
 WHERE e.book_owner_id = sqlc.arg('owner')
   AND (
     sqlc.arg('language')::text = ''
-    OR (book_language_state = 'chosen' AND book_language_tag = sqlc.arg('language'))
+    OR book_language_tag = sqlc.arg('language')
   )
   AND (
     NOT sqlc.arg('has_cursor')::boolean
@@ -122,7 +121,7 @@ SELECT count(*) FROM my_books_evidence e
 WHERE e.book_owner_id = sqlc.arg('owner')
   AND (
     sqlc.arg('language')::text = ''
-    OR (book_language_state = 'chosen' AND book_language_tag = sqlc.arg('language'))
+    OR book_language_tag = sqlc.arg('language')
   );
 
 -- name: CountMyBooksAll :one

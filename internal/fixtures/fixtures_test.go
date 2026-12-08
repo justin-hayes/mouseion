@@ -75,8 +75,8 @@ func TestStoreStudyLanguagesDeriveFromFixtureBooks(t *testing.T) {
 		{Source: domain.SourceMaterial{OwnerID: "another-owner", Language: "fr"}},
 	}
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{OwnerID: OwnerID, LanguageState: domain.LanguageChosen, LanguageTag: "pt-BR"}},
-		{Book: domain.Book{OwnerID: "another-owner", LanguageState: domain.LanguageChosen, LanguageTag: "nl"}},
+		{Book: domain.Book{OwnerID: OwnerID, LanguageTag: "pt-BR"}},
+		{Book: domain.Book{OwnerID: "another-owner", LanguageTag: "nl"}},
 	}
 
 	languages, err := store.ListStudyLanguages(context.Background(), OwnerID)
@@ -127,7 +127,7 @@ func TestStoreMyBooksBrowseUsesCanonicalLanguageIdentity(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "regional", OwnerID: OwnerID, Title: "Regional", LanguageState: domain.LanguageChosen, LanguageTag: "de-DE"}},
+		{Book: domain.Book{ID: "regional", OwnerID: OwnerID, Title: "Regional", LanguageTag: "de-DE"}},
 	}
 	result, err := store.ListMyBooksBrowse(context.Background(), OwnerID, "", "DE_de", "", false, 0, 10)
 	require.NoError(t, err)
@@ -161,10 +161,10 @@ func TestStoreMyBooksBrowseSearchesTitlesAndPages(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "browse-alpha", OwnerID: OwnerID, Title: "Alpha", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-alpha-two", OwnerID: OwnerID, Title: "ALPHA two", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-beta", OwnerID: OwnerID, Title: "Beta", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-alphabet", OwnerID: OwnerID, Title: "alphabet", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-alpha", OwnerID: OwnerID, Title: "Alpha", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-alpha-two", OwnerID: OwnerID, Title: "ALPHA two", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-beta", OwnerID: OwnerID, Title: "Beta", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-alphabet", OwnerID: OwnerID, Title: "alphabet", LanguageTag: "de"}},
 	}
 	search, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "  ALPHA ", "de", "", false, 0, 25)
 	require.NoError(t, err)
@@ -214,8 +214,8 @@ func TestStoreMyBooksBrowseCountsSkipUnchosenMembers(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "unchosen-de", OwnerID: OwnerID, Title: "Unchosen", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "unchosen-it", OwnerID: OwnerID, Title: "Unchosen Italian", LanguageState: domain.LanguageChosen, LanguageTag: "it"}},
+		{Book: domain.Book{ID: "unchosen-de", OwnerID: OwnerID, Title: "Unchosen", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "unchosen-it", OwnerID: OwnerID, Title: "Unchosen Italian", LanguageTag: "it"}},
 	}
 	store.unchosen[fixtureBookKey(OwnerID, "unchosen-de")] = true
 	store.unchosen[fixtureBookKey(OwnerID, "unchosen-it")] = true
@@ -235,10 +235,10 @@ func TestStoreMyBooksBrowseCountsWorkflow(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "browse-de-toread", OwnerID: OwnerID, Title: "To Read", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-de-read", OwnerID: OwnerID, Title: "Read", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-unknown", OwnerID: OwnerID, Title: "Unknown", LanguageState: domain.LanguageChosen, LanguageTag: "fr"}},
-		{Book: domain.Book{ID: "browse-it-toread", OwnerID: OwnerID, Title: "Italian", LanguageState: domain.LanguageChosen, LanguageTag: "it"}},
+		{Book: domain.Book{ID: "browse-de-toread", OwnerID: OwnerID, Title: "To Read", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-de-read", OwnerID: OwnerID, Title: "Read", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-unknown", OwnerID: OwnerID, Title: "Unknown", LanguageTag: "fr"}},
+		{Book: domain.Book{ID: "browse-it-toread", OwnerID: OwnerID, Title: "Italian", LanguageTag: "it"}},
 	}
 	store.importedHistory[fixtureBookKey(OwnerID, "browse-de-read")] = domain.ReadingCompletion{
 		OwnerID: OwnerID, BookID: "browse-de-read", CompletedAt: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
@@ -275,7 +275,7 @@ func TestStoreMyBooksBrowseCountsWorkflow(t *testing.T) {
 		assert.Equal(t, []string{"browse-de-read", "browse-de-toread"}, fixtureBookIDs(deOnly.Items))
 	})
 
-	unknownScope, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", domain.LanguageUnknown, "", false, 0, 25)
+	unknownScope, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "unknown", "", false, 0, 25)
 	require.NoError(t, err)
 	t.Run("the retired unknown scope is no longer a language", func(t *testing.T) {
 		assert.Zero(t, unknownScope.Total)
@@ -290,10 +290,10 @@ func TestStoreMyBooksBrowseOrdersDeterministically(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "browse-lower", OwnerID: OwnerID, Title: "beta", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-upper", OwnerID: OwnerID, Title: "Beta", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-tie-b", OwnerID: OwnerID, Title: "Tie", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-tie-a", OwnerID: OwnerID, Title: "Tie", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-lower", OwnerID: OwnerID, Title: "beta", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-upper", OwnerID: OwnerID, Title: "Beta", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-tie-b", OwnerID: OwnerID, Title: "Tie", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-tie-a", OwnerID: OwnerID, Title: "Tie", LanguageTag: "de"}},
 	}
 	result, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "de", "", false, 0, 25)
 	require.NoError(t, err)
@@ -309,9 +309,9 @@ func TestStoreMyBooksProjectsReadingHistoryEvidence(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "history-imported", OwnerID: OwnerID, Title: "Imported", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "history-finished", OwnerID: OwnerID, Title: "Finished", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "history-quiet", OwnerID: OwnerID, Title: "Quiet", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
+		{Book: domain.Book{ID: "history-imported", OwnerID: OwnerID, Title: "Imported", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "history-finished", OwnerID: OwnerID, Title: "Finished", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "history-quiet", OwnerID: OwnerID, Title: "Quiet", LanguageTag: "de"}},
 	}
 	importedAt := time.Date(2026, time.March, 1, 9, 0, 0, 0, time.UTC)
 	store.importedHistory[fixtureBookKey(OwnerID, "history-imported")] = domain.ReadingCompletion{
@@ -607,7 +607,7 @@ func TestStoreStudyLanguagesIgnoreTagsThatNormalizeAway(t *testing.T) {
 		Source: domain.SourceMaterial{ID: "fixture-empty-tag-source", OwnerID: OwnerID, Language: "-"},
 	})
 	store.myBooks = append(store.myBooks, domain.MyBook{
-		Book: domain.Book{ID: "fixture-empty-tag-book", OwnerID: OwnerID, LanguageState: domain.LanguageChosen, LanguageTag: "-"},
+		Book: domain.Book{ID: "fixture-empty-tag-book", OwnerID: OwnerID, LanguageTag: "-"},
 	})
 
 	languages, err := store.ListStudyLanguages(t.Context(), OwnerID)

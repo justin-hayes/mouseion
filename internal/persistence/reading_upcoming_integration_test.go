@@ -731,7 +731,7 @@ func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {
 	unready.setStatusAt("reading", time.Now().UTC().Add(-26*time.Hour))
 	_, err = store.Pool().Exec(ctx, `DELETE FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, unready.book.ID)
 	require.NoError(t, err)
-	unanalysed, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Unanalysed", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	unanalysed, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Unanalysed", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "upcoming-unanalysed-"+uuid.NewString(), "keyhash")
 	require.NoError(t, err)

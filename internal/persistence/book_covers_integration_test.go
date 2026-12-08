@@ -37,7 +37,7 @@ func newCoverStoreFixture(t *testing.T, ownerName string) *coverStoreFixture {
 // migration 124 copied from its selected Catalog entry, or one a push wrote.
 func (f *coverStoreFixture) bookWithCover(name, body string) string {
 	f.t.Helper()
-	book, err := f.store.CreateBook(f.ctx, domain.Book{OwnerID: f.owner, Title: "Title " + name, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := f.store.CreateBook(f.ctx, domain.Book{OwnerID: f.owner, Title: "Title " + name, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(f.t, err)
 	if body == "" {
 		return book.ID

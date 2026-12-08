@@ -238,7 +238,7 @@ func TestPopulateAnalysisRunActivityDetectsFailedPublicationBesideAPublishedAnal
 	}
 	analysed := func(run seededAnalysisRun, publishedRunID string) *domain.MyBook {
 		book := activityBook(run, domain.RunCompleted)
-		book.Book.LanguageState, book.Book.LanguageTag = domain.LanguageChosen, "de"
+		book.Book.LanguageTag = "de"
 		book.Acquired.Signals.Content = domain.ContentCurrentEPUB
 		book.Acquired.Signals.Published = domain.PublishedCurrent
 		book.Acquired.AnalysisRunID = publishedRunID

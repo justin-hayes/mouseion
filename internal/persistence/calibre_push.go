@@ -69,7 +69,6 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 		Title:              push.Title,
 		Author:             push.Author,
 		MetadataProvenance: domain.MetadataProvenanceCalibrePush,
-		LanguageState:      domain.LanguageChosen,
 		LanguageTag:        textArg(push.Language),
 	})
 	if err != nil {
@@ -111,7 +110,7 @@ func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 		return domain.CalibrePushResult{}, missing(err)
 	}
 	changed := current.Title != push.Title || current.Author != push.Author ||
-		current.LanguageState != domain.LanguageChosen || canonicalization.NormalizeLanguage(current.LanguageTag) != push.Language
+		canonicalization.NormalizeLanguage(current.LanguageTag) != push.Language
 	if changed {
 		if err := updateCalibreBookMetadata(ctx, q, owner, bookID, push); err != nil {
 			return domain.CalibrePushResult{}, err
@@ -210,7 +209,7 @@ func updateCalibreBookMetadata(ctx context.Context, q *sqlcgen.Queries, owner, b
 	}
 	if _, err := q.UpdateBookMetadata(ctx, sqlcgen.UpdateBookMetadataParams{
 		OwnerID: owner, ID: bookID, Title: push.Title, Author: push.Author,
-		LanguageState: domain.LanguageChosen, LanguageTag: textArg(push.Language),
+		LanguageTag: textArg(push.Language),
 	}); err != nil {
 		return missing(err)
 	}

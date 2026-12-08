@@ -100,7 +100,6 @@ func registerReadingUnitBookTx(ctx context.Context, q *sqlcgen.Queries, owner st
 		Title:              definition.WorkTitle,
 		Author:             definition.WorkAuthor,
 		MetadataProvenance: domain.MetadataProvenanceOperatorRegistration,
-		LanguageState:      domain.LanguageChosen,
 		LanguageTag:        textArg(definition.Language),
 	})
 	if err != nil {

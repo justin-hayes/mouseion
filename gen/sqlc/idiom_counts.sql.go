@@ -13,7 +13,7 @@ const countCorpusIdiomCountsPending = `-- name: CountCorpusIdiomCountsPending :o
 SELECT count(*)::bigint AS pending
 FROM current_analysis_identity cai
 JOIN books b ON b.owner_id=cai.owner_id AND b.id=cai.book_id
- AND b.language_state='chosen' AND b.language_tag=$1::text
+ AND b.language_tag=$1::text
 LEFT JOIN idiom_candidate_count_readiness r ON r.owner_id=cai.owner_id AND r.book_id=cai.book_id
  AND r.analysis_run_id=cai.analysis_run_id AND r.corpus_id=cai.corpus_id
  AND r.builder_version=$2::int AND r.index_version=$3::text
@@ -49,7 +49,7 @@ SELECT
     SELECT 1
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id=cai.owner_id AND b.id=cai.book_id
-     AND b.language_state='chosen' AND b.language_tag=$1::text
+     AND b.language_tag=$1::text
     WHERE cai.owner_id=$2::uuid AND cai.book_id=$3::uuid
   ) AS has_current_analysis,
   EXISTS (
@@ -59,7 +59,7 @@ SELECT
      AND r.analysis_run_id=cai.analysis_run_id AND r.corpus_id=cai.corpus_id
      AND r.builder_version=$4::int AND r.index_version=$5::text
     JOIN books b ON b.owner_id=cai.owner_id AND b.id=cai.book_id
-     AND b.language_state='chosen' AND b.language_tag=$1::text
+     AND b.language_tag=$1::text
     WHERE cai.owner_id=$2::uuid AND cai.book_id=$3::uuid
   ) AS ready
 `
@@ -103,7 +103,7 @@ JOIN idiom_candidate_count_readiness r ON r.owner_id=c.owner_id AND r.book_id=c.
 JOIN current_analysis_identity cai ON cai.owner_id=c.owner_id AND cai.book_id=c.book_id
  AND cai.analysis_run_id=c.analysis_run_id AND cai.corpus_id=c.corpus_id
 JOIN books b ON b.owner_id=c.owner_id AND b.id=c.book_id
- AND b.language_state='chosen' AND b.language_tag=$3::text
+ AND b.language_tag=$3::text
 WHERE c.owner_id=$4::uuid AND c.book_id=$5::uuid
  AND c.language=$3::text
 ORDER BY c.headword
@@ -155,7 +155,7 @@ JOIN idiom_candidate_count_readiness r ON r.owner_id=c.owner_id AND r.book_id=c.
  AND r.analysis_run_id=c.analysis_run_id AND r.corpus_id=c.corpus_id
  AND r.builder_version=$1::int AND r.index_version=$2::text
 JOIN books b ON b.owner_id=c.owner_id AND b.id=c.book_id
- AND b.language_state='chosen' AND b.language_tag=$3::text
+ AND b.language_tag=$3::text
 JOIN current_analysis_identity cai ON cai.owner_id=c.owner_id AND cai.book_id=c.book_id
  AND cai.analysis_run_id=c.analysis_run_id AND cai.corpus_id=c.corpus_id
 WHERE c.owner_id=$4::uuid AND c.language=$3::text

@@ -27,7 +27,7 @@ func TestBookDispositionAndPrimaryGoalDropMigration(t *testing.T) {
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Retained Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	completion, err := store.ImportPreviouslyRead(ctx, owner.ID, book.ID)

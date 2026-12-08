@@ -44,7 +44,7 @@ SELECT EXISTS (
     JOIN current_analysis_identity ca ON ca.owner_id = s.owner_id
       AND ca.analysis_run_id = c.analysis_run_id AND ca.corpus_id = c.corpus_id
     JOIN books b ON b.owner_id = ca.owner_id AND b.id = ca.book_id
-      AND b.language_state = 'chosen' AND b.language_tag = $2::text
+      AND b.language_tag = $2::text
     LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = ca.owner_id
       AND d.book_id = ca.book_id AND d.corpus_id = c.corpus_id
       AND d.analysis_run_id = c.analysis_run_id AND d.source_document_id = s.unit_id
@@ -98,7 +98,7 @@ SELECT b.title,
                 WHERE ca.owner_id=b.owner_id AND ca.book_id=b.id)::boolean AS analyzed
   FROM books b
  WHERE b.owner_id=$1 AND b.id=$2
-   AND b.language_state='chosen' AND b.language_tag=$3
+   AND b.language_tag=$3
 `
 
 type GetConcordancePriorityBookParams struct {
@@ -146,7 +146,7 @@ SELECT sm.book_id::text AS book_id,
   FROM analysis_runs r
   JOIN source_materials sm ON sm.owner_id = r.owner_id AND sm.id = r.source_material_id
   JOIN books b ON b.owner_id = sm.owner_id AND b.id = sm.book_id
-       AND b.language_state = 'chosen' AND b.language_tag = $1::text
+       AND b.language_tag = $1::text
   JOIN corpus_sentences s ON s.owner_id = r.owner_id AND s.analysis_run_id = r.id
        AND s.corpus_id = r.corpus_id AND s.sentence_ordinal = $2::bigint
   JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
@@ -704,7 +704,7 @@ eligible AS MATERIALIZED (
          ru.constituent_book, ru.definition_key
     FROM current_analysis_identity ca
     JOIN books b ON b.owner_id = ca.owner_id AND b.id = ca.book_id
-      AND b.language_state = 'chosen' AND b.language_tag = $2::text
+      AND b.language_tag = $2::text
     JOIN construction_run_markers m ON m.owner_id = ca.owner_id
       AND m.analysis_run_id = ca.analysis_run_id AND m.corpus_id = ca.corpus_id
       AND m.detector_version = $8::integer
@@ -1010,7 +1010,7 @@ const listConstructionUnsearchedBooks = `-- name: ListConstructionUnsearchedBook
 SELECT b.id::text AS book_id, b.title
   FROM current_analysis_identity ca
   JOIN books b ON b.owner_id = ca.owner_id AND b.id = ca.book_id
-    AND b.language_state = 'chosen' AND b.language_tag = $1::text
+    AND b.language_tag = $1::text
   JOIN analysis_runs r ON r.owner_id = ca.owner_id AND r.id = ca.analysis_run_id
  WHERE ca.owner_id = $2::uuid AND r.syntax_state <> 'native_agdt'
  ORDER BY lower(b.title), b.title, b.id::text
@@ -1133,7 +1133,7 @@ eligible AS MATERIALIZED (
          ca.source_material_id, ca.snapshot_id, b.title AS book_title
     FROM current_analysis_identity ca
     JOIN books b ON b.owner_id = ca.owner_id AND b.id = ca.book_id
-      AND b.language_state = 'chosen' AND b.language_tag = $4::text
+      AND b.language_tag = $4::text
    WHERE ca.owner_id = $3::uuid
 ),
 current AS MATERIALIZED (

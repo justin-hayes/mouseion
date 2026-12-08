@@ -150,7 +150,7 @@ func TestVocabularyBrowseUsesOwnedStylesAndHasNoRetiredWorkflow(t *testing.T) {
 	t.Parallel()
 	var reading bytes.Buffer
 	words := bookWordsView{BookID: "book-1", Language: "de", Query: domain.VocabularyBrowseQuery{Language: "de", CurrentBookID: "book-1"}, Page: domain.VocabularyBrowsePage{CurrentBookID: "book-1"}}
-	detail := bookDetailView{Book: domain.MyBook{Book: domain.Book{ID: "book-1", Title: "Current Book", LanguageState: domain.LanguageChosen, LanguageTag: "de"}}, Language: "de", Words: &words}
+	detail := bookDetailView{Book: domain.MyBook{Book: domain.Book{ID: "book-1", Title: "Current Book", LanguageTag: "de"}}, Language: "de", Words: &words}
 	require.NoError(t, BookDetailPage(domain.User{Username: "learner"}, "csrf", detail, "", "").Render(context.Background(), &reading))
 	html := reading.String()
 	assert.Contains(t, html, `href="/static/app.css"`)
@@ -298,7 +298,7 @@ func TestLibraryAppliesBibliographicAndMetadataRoles(t *testing.T) {
 		},
 		Signals: testNoContent,
 	}
-	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{{Book: domain.Book{ID: "book-1", Title: "Die Verwandlung", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, Acquired: &book}}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
+	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{{Book: domain.Book{ID: "book-1", Title: "Die Verwandlung", LanguageTag: "de"}, Acquired: &book}}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 
 	html := output.String()
 	for _, pattern := range []string{`class="library-masthead"`, `class="library-books"`, `class="library-book__identity-link"`} {

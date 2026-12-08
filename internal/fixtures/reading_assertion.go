@@ -87,7 +87,7 @@ func (s *Store) markFixturePreviouslyReadLocked(owner, bookID string) bool {
 			break
 		}
 	}
-	if !found || book.Book.LanguageState != domain.LanguageChosen {
+	if !found || strings.TrimSpace(book.Book.LanguageTag) == "" {
 		return false
 	}
 	for _, completion := range s.readingHistory {

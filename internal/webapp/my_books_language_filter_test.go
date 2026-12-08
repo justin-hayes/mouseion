@@ -54,10 +54,10 @@ func TestMyBooksLanguageFilterIsKeptInTheAddress(t *testing.T) {
 func TestMyBooksLanguageOptionsCountEveryBookOfTheLanguage(t *testing.T) {
 	t.Parallel()
 	books := []domain.MyBook{
-		{Book: domain.Book{ID: "de-1", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "it-1", LanguageState: domain.LanguageChosen, LanguageTag: "it"}},
-		{Book: domain.Book{ID: "de-2", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "unchosen"}},
+		{Book: domain.Book{ID: "de-1", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "it-1", LanguageTag: "it"}},
+		{Book: domain.Book{ID: "de-2", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "untagged"}},
 	}
 	options := myBooksLanguageOptions(books)
 	assert.Equal(t, []myBooksLanguageOption{
@@ -73,7 +73,7 @@ func TestMyBooksLanguageOptionsCountEveryBookOfTheLanguage(t *testing.T) {
 	browse := MyBooksBrowseState{LanguageFilter: "it"}
 	assert.True(t, myBooksBookInLanguage(browse, books[1]))
 	assert.False(t, myBooksBookInLanguage(browse, books[0]))
-	assert.False(t, myBooksBookInLanguage(browse, books[3]), "an unchosen Book belongs to no language")
+	assert.False(t, myBooksBookInLanguage(browse, books[3]), "a Book without a language tag belongs to no language")
 }
 
 func TestMyBooksLanguageFilterBecomesChipsFromSixLanguages(t *testing.T) {
@@ -82,7 +82,7 @@ func TestMyBooksLanguageFilterBecomesChipsFromSixLanguages(t *testing.T) {
 		books := make([]domain.MyBook, 0, len(languages))
 		for i, language := range languages {
 			books = append(books, domain.MyBook{Book: domain.Book{
-				ID: fmt.Sprintf("book-%d", i), LanguageState: domain.LanguageChosen, LanguageTag: language,
+				ID: fmt.Sprintf("book-%d", i), LanguageTag: language,
 			}})
 		}
 		return books

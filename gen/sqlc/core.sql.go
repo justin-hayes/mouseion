@@ -817,7 +817,7 @@ func (q *Queries) ListSupportedLanguages(ctx context.Context) ([]SupportedLangua
 const mostRecentlyActivatedStudyLanguage = `-- name: MostRecentlyActivatedStudyLanguage :one
 SELECT b.language_tag
 FROM books b
-WHERE b.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag <> ''
+WHERE b.owner_id = $1 AND b.language_tag <> ''
 ORDER BY b.created_at DESC, b.updated_at DESC, b.id DESC
 LIMIT 1
 `

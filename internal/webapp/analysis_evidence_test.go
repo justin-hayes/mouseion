@@ -18,7 +18,7 @@ var testPublicationFailed = domain.AnalysisSignals{Content: domain.ContentCurren
 // publicationBook is a To Read German Book with the given signals.
 func publicationBook(signals domain.AnalysisSignals) domain.MyBook {
 	source := domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "book", OwnerID: "owner", Language: "de", MediaType: "application/epub+zip", ContentRevisionID: "revision", ContentSnapshotID: "snapshot"}, AnalysisRunID: "run", Signals: signals}
-	return domain.MyBook{Book: domain.Book{ID: "book", OwnerID: "owner", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead, Acquired: &source}
+	return domain.MyBook{Book: domain.Book{ID: "book", OwnerID: "owner", LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead, Acquired: &source}
 }
 
 // TestPublicationPendingHasOnePresentationOnEverySurface checks the surfaces

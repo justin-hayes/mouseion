@@ -20,7 +20,7 @@ import (
 
 func browseBook(id string, bucket domain.ReadingBucket, title string) domain.MyBook {
 	return domain.MyBook{
-		Book:          domain.Book{ID: id, OwnerID: "owner", Title: title, LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Book:          domain.Book{ID: id, OwnerID: "owner", Title: title, LanguageTag: "de"},
 		ReadingBucket: bucket,
 	}
 }
