@@ -14,38 +14,7 @@ import (
 func bookStateScenarios() []Scenario {
 	scenarios := bucketScenarios()
 	scenarios = append(scenarios, importScenarios()...)
-	scenarios = append(scenarios, removalScenarios()...)
 	return append(scenarios, epubAcquisitionFailureScenarios()...)
-}
-
-// removalScenarios pin Remove from My Books: it ends membership, and is
-// owner-scoped.
-func removalScenarios() []Scenario {
-	return []Scenario{{
-		Name: "Remove ends My Books membership and changes nothing else",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID := seedBook(t, h, BookSeed{Vocabulary: defaultVocabulary, SourceIdentifier: "removal-source"})
-			detail := requireDetail(t, h, owner, bookID)
-			_, err := h.BookState().ImportPreviouslyRead(owner, bookID)
-			require.NoError(t, err)
-			before := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, bookID, before.Book.ID)
-			assert.Equal(t, detail.Book.Title, before.Book.Title)
-
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			_, err = h.BookState().GetBookDetail(owner, bookID)
-			require.ErrorIs(t, err, domain.ErrNotFound, "Remove ends membership")
-		},
-	}, {
-		Name: "Remove is owner-scoped",
-		Run: func(t *testing.T, h Harness) {
-			bookID := seedBook(t, h, BookSeed{})
-			err := h.BookState().RemoveBookFromMyBooks(h.Seeds().OtherOwner(), bookID)
-			require.ErrorIs(t, err, domain.ErrNotFound)
-			requireDetail(t, h, h.Seeds().Owner(), bookID)
-		},
-	}}
 }
 
 // epubAcquisitionFailureScenarios pin the durable reason a failed EPUB

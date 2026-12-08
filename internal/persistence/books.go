@@ -57,9 +57,9 @@ func (s *PostgresStore) ListBooksInReading(ctx context.Context) ([]domain.Book, 
 	return books, nil
 }
 
-// ListStudyLanguages derives the learner's study languages from active Books
-// with a chosen canonical language. Reference names are optional so newly
-// discovered tags remain importable.
+// ListStudyLanguages derives the learner's study languages from Books with a
+// chosen canonical language. Reference names are optional so newly discovered
+// tags remain importable.
 func (s *PostgresStore) ListStudyLanguages(ctx context.Context, owner string) ([]domain.StudyLanguage, error) {
 	rows, err := s.queries().ListStudyLanguages(ctx, owner)
 	if err != nil {
@@ -72,9 +72,9 @@ func (s *PostgresStore) ListStudyLanguages(ctx context.Context, owner string) ([
 	return out, nil
 }
 
-// ListMyBooksWithEvidence is the My Books collection read model. Membership
-// is the driving table, so metadata-only Books remain visible; the current
-// acquired source and analysis projection are optional evidence on each row.
+// ListMyBooksWithEvidence is the My Books collection read model. Every Book the
+// learner has is listed; the current acquired source and analysis projection
+// are optional evidence on each row.
 func (s *PostgresStore) ListMyBooksWithEvidence(ctx context.Context, owner string) ([]domain.MyBook, error) {
 	var books []domain.MyBook
 	err := s.forEachMyBooksBrowseRow(ctx, owner, "", func(row sqlcgen.BrowseMyBooksEvidenceRow) error {
@@ -123,7 +123,7 @@ func (s *PostgresStore) ListMyBooksWithEvidence(ctx context.Context, owner strin
 
 // ListMyBooksBrowse returns one owner-scoped page of My Books. The reading
 // state projection supplies each Book's bucket and its language's Current
-// reading; SQL supplies the membership and Book facts only.
+// reading; SQL supplies the Book facts only.
 func (s *PostgresStore) ListMyBooksBrowse(ctx context.Context, owner, query, language, disposition string, history bool, offset, limit int) (MyBooksBrowseResult, error) {
 	query, language, disposition, err := normalizeMyBooksBrowseRequest(query, language, disposition)
 	if err != nil {

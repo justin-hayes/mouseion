@@ -210,9 +210,7 @@ func TestReadingPageShowsAStandInCurrentReading(t *testing.T) {
 	})
 	// With the fixture's qualifying readings gone, the Greek stand-in is the one
 	// Current reading across languages.
-	for _, id := range []string{fixtures.BookID, fixtures.ItalianGoalBookID} {
-		require.NoError(t, store.RemoveBookFromMyBooks(context.Background(), fixtures.OwnerID, id))
-	}
+	store.DeleteBooks(fixtures.BookID, fixtures.ItalianGoalBookID)
 	store.SeedReadingStandIn(fixtures.OwnerID)
 
 	page := performReadingRequest(t, h, http.MethodGet, "/reading", nil, cookies)
@@ -254,9 +252,7 @@ func TestReadingPageShowsAReportedCurrentReading(t *testing.T) {
 	})
 	// With no qualifying or stand-in reading left, the reported Greek Book is
 	// the one Current reading across languages.
-	for _, id := range []string{fixtures.BookID, fixtures.ItalianGoalBookID, "fixture-route-match"} {
-		require.NoError(t, store.RemoveBookFromMyBooks(context.Background(), fixtures.OwnerID, id))
-	}
+	store.DeleteBooks(fixtures.BookID, fixtures.ItalianGoalBookID, "fixture-route-match")
 	store.SeedReadingReported(fixtures.OwnerID)
 
 	page := performReadingRequest(t, h, http.MethodGet, "/reading", nil, cookies)
@@ -284,11 +280,14 @@ func TestReadingPageShowsTheEmptyStateOnlyWithoutAStartedBook(t *testing.T) {
 	ctx := context.Background()
 	books, err := store.ListMyBooksWithEvidence(ctx, fixtures.OwnerID)
 	require.NoError(t, err)
+	var started []string
 	for _, book := range books {
 		if book.WorkflowBucket() == domain.MyBookBucketStarted {
-			require.NoError(t, store.RemoveBookFromMyBooks(ctx, fixtures.OwnerID, book.Book.ID))
+			started = append(started, book.Book.ID)
 		}
 	}
+	require.NotEmpty(t, started, "the fixture has a Started Book")
+	store.DeleteBooks(started...)
 
 	page := performReadingRequest(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)

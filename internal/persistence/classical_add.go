@@ -161,9 +161,9 @@ func addClassicalReadingUnitTx(ctx context.Context, q *sqlcgen.Queries, owner, k
 	return added, nil
 }
 
-// ListOwnedClassicalReadingUnits returns the learner's active Books associated
-// with a Reading unit. The catalog shows "In My Books" from this without
-// exposing preparation state or coverage.
+// ListOwnedClassicalReadingUnits returns the learner's Books associated with a
+// Reading unit. The catalog shows "In My Books" from this without exposing
+// preparation state or coverage.
 func (s *PostgresStore) ListOwnedClassicalReadingUnits(ctx context.Context, owner string) ([]classical.OwnedReadingUnit, error) {
 	rows, err := s.queries().ListOwnedClassicalReadingUnits(ctx, owner)
 	if err != nil {

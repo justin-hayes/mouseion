@@ -18,10 +18,10 @@ type Querier interface {
 	// append. No row means the context was already used or was not the word's.
 	AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) (int64, error)
 	// Book identity and My Books evidence queries. The read models select from
-	// the my_books_evidence view (migration 000066, rebuilt over the shared
-	// source_material_evidence view in 000068) so the composed projection and its
-	// analysis status/state classification are one SQL artifact instead of Go
-	// string stitching.
+	// the my_books_evidence view (defined over the shared source_material_evidence
+	// view in 000068, with the membership filter removed in 000141) so the composed
+	// projection and its analysis status/state classification are one SQL artifact
+	// instead of Go string stitching.
 	BookExists(ctx context.Context, arg BookExistsParams) (bool, error)
 	// Whether the Book has a Reading completion on or after a status date, the
 	// condition a backfill Finished report defers to. completed_at is a timestamptz
@@ -684,9 +684,9 @@ type Querier interface {
 	// superseded, that carries the digest, in or out of Reading. Two are enough to
 	// tell one Book from several.
 	ListBooksCarryingDocumentDigest(ctx context.Context, arg ListBooksCarryingDocumentDigestParams) ([]string, error)
-	// Every Book with active My Books membership, owner and Book only, in stable
-	// owner then Book order. The startup preparation catch-up reads each Book's
-	// detail and queues preparation for the ones whose analysis is not current.
+	// Every Book, owner and Book only, in stable owner then Book order. The
+	// startup preparation catch-up reads each Book's detail and queues preparation
+	// for the ones whose analysis is not current.
 	ListBooksInReading(ctx context.Context) ([]ListBooksInReadingRow, error)
 	// The Books with a Highlight the resolution job resolves: the pending ones (the
 	// highlights_to_resolve view), and every Book with a Highlight of its current
@@ -849,8 +849,8 @@ type Querier interface {
 	ListOccurrenceLemmaCorrections(ctx context.Context, arg ListOccurrenceLemmaCorrectionsParams) ([]ListOccurrenceLemmaCorrectionsRow, error)
 	ListOpenStudyReports(ctx context.Context, arg ListOpenStudyReportsParams) ([]StudyReport, error)
 	ListOpenStudyReportsForBook(ctx context.Context, arg ListOpenStudyReportsForBookParams) ([]StudyReport, error)
-	// The learner's active Books associated with a Reading unit. The catalog uses
-	// this to show "In My Books" without exposing preparation state.
+	// The learner's Books associated with a Reading unit. The catalog uses this
+	// to show "In My Books" without exposing preparation state.
 	ListOwnedClassicalReadingUnits(ctx context.Context, ownerID string) ([]ListOwnedClassicalReadingUnitsRow, error)
 	// Analysis-insight vocabulary aggregation.
 	// Per-Book effective vocabulary counts for one corpus, read from the Browse
@@ -1284,6 +1284,9 @@ type Querier interface {
 	MarkStudyMaterialNoDictionaryEntry(ctx context.Context, arg MarkStudyMaterialNoDictionaryEntryParams) (int64, error)
 	MarkStudyMaterialReady(ctx context.Context, arg MarkStudyMaterialReadyParams) (int64, error)
 	MarkStudyMaterialUnpreparable(ctx context.Context, arg MarkStudyMaterialUnpreparableParams) (int64, error)
+	// The most recently created Book with a chosen language. No Book is ever
+	// restored (ADR 0167), so creation time stands in for the retired membership
+	// activation time.
 	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (pgtype.Text, error)
 	// Makes the Book's pending Library file current, recording the content revision
 	// imported from it and when it became current. A file already current, or replaced, matches nothing.
