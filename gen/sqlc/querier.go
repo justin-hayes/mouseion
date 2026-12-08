@@ -1077,6 +1077,9 @@ type Querier interface {
 	// Book and alias identity queries. Domain-level conflict and ownership
 	// decisions remain in the persistence methods.
 	ListStudyLanguages(ctx context.Context, ownerID string) ([]ListStudyLanguagesRow, error)
+	// The word's rejected occurrences in its Books' current analyses, oldest
+	// first. A rejection in a replaced run is not carried to the new one.
+	ListStudyLemmaMismatches(ctx context.Context, arg ListStudyLemmaMismatchesParams) ([]ListStudyLemmaMismatchesRow, error)
 	// For each of the owner's current ready Study material records in the study
 	// language, the token it was taken from in its own run, the same token in the
 	// Book's current analysis (found by the locator an Analysis update carries
@@ -1361,6 +1364,10 @@ type Querier interface {
 	// the time of the last batch taken or declined, alone (a new row starts at the
 	// epoch).
 	RecordStudyBatchOffer(ctx context.Context, arg RecordStudyBatchOfferParams) error
+	// Study lemma mismatches (issue #2723): the occurrences the provider answered
+	// lemma_mismatch for a word, which material preparation never sends again.
+	// Records one rejected occurrence. Recording it again changes nothing.
+	RecordStudyLemmaMismatch(ctx context.Context, arg RecordStudyLemmaMismatchParams) error
 	// Registers a document the KOReader plugin saw, without a push. A new row holds
 	// the plugin's title and authors and the registering Device; an existing row
 	// (pushed or not) keeps everything and takes the plugin's title or authors only

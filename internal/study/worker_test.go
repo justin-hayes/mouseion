@@ -88,6 +88,23 @@ type fakeStore struct {
 	// deleted are the refreshes discarded; deleteErr fails discarding one.
 	deleted   []string
 	deleteErr error
+	// mismatches are the occurrences the provider answered lemma_mismatch for
+	// the word; listMismatchesErr and recordMismatchErr fail reading and
+	// recording them.
+	mismatches                           []domain.StudyOccurrenceRef
+	listMismatchesErr, recordMismatchErr error
+}
+
+func (s *fakeStore) RecordStudyLemmaMismatch(_ context.Context, _ string, _ domain.StudyItem, occurrence domain.StudyOccurrenceRef) error {
+	if s.recordMismatchErr != nil {
+		return s.recordMismatchErr
+	}
+	s.mismatches = append(s.mismatches, occurrence)
+	return nil
+}
+
+func (s *fakeStore) ListStudyLemmaMismatches(context.Context, string, domain.StudyItem) ([]domain.StudyOccurrenceRef, error) {
+	return slices.Clone(s.mismatches), s.listMismatchesErr
 }
 
 func (s *fakeStore) StudyItemHeld(context.Context, string, domain.StudyItem) (bool, error) {
@@ -281,7 +298,10 @@ func (s *fakeStore) SetStudyMaterialReadingEvidence(_ context.Context, _, _, evi
 }
 
 type fakeEnricher struct {
-	meaning  enrichment.ContextualMeaning
+	meaning enrichment.ContextualMeaning
+	// answers, when set, are the contextual answers in request order; meaning
+	// answers every request past them.
+	answers  []enrichment.ContextualMeaning
 	err      error
 	requests []enrichment.Candidate
 	// pass is the evidence-assisted pass answer, passErr its failure, and
@@ -310,6 +330,9 @@ func (e *fakeEnricher) EnrichEvidenceAssistedPass(_ context.Context, candidate e
 
 func (e *fakeEnricher) EnrichExternalContextual(_ context.Context, candidate enrichment.Candidate) (enrichment.ContextualMeaning, error) {
 	e.requests = append(e.requests, candidate)
+	if len(e.requests) <= len(e.answers) {
+		return e.answers[len(e.requests)-1], e.err
+	}
 	return e.meaning, e.err
 }
 
@@ -652,7 +675,7 @@ func TestSentenceForReportsAReadingEvidenceError(t *testing.T) {
 	worker := &MaterialWorker{Store: &fakeStore{readTextErr: errors.New("Read text unavailable")}}
 	_, _, _, _, err := worker.sentenceFor(context.Background(), "owner", domain.StudyMaterial{
 		StudyItem: domain.WordItem("de", "haus", "NOUN", ""), State: domain.StudyMaterialPending,
-	})
+	}, nil)
 	require.EqualError(t, err, "Read text unavailable")
 }
 
@@ -661,7 +684,7 @@ func TestSentenceForReportsAPinnedOccurrenceError(t *testing.T) {
 	worker := &MaterialWorker{Store: &fakeStore{pinnedErr: errors.New("pinned unavailable")}}
 	_, _, _, _, err := worker.sentenceFor(context.Background(), "owner", domain.StudyMaterial{
 		ID: "refresh", RefreshOfID: "material", StudyItem: domain.WordItem("de", "haus", "NOUN", ""), State: domain.StudyMaterialPending,
-	})
+	}, nil)
 	require.EqualError(t, err, "pinned unavailable")
 }
 
