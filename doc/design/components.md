@@ -510,7 +510,8 @@ counts:
 
 - **Needs your attention · N**: every Book whose state needs action
   (`domain.ClassifyBookState`; Retry, Dead end, Stopped, Maybe stuck), the same
-  Books and count as the header pill. A card shows the cover, the linked title
+  Books and count as the header pill. Unavailable Books never appear here. A
+  card shows the cover, the linked title
   and author, the attention Status pill with the state phrase ("Failed · Analysis
   failed"), the sentence Reading explains, "Found <local time>" from the
   newest settled job, Step progress for a job running longer than usual, and
@@ -530,7 +531,8 @@ counts:
   Reading with their history ("no longer in Reading", no link). A segmented
   control chooses **Last 7 days** (default) or **All** (`?done=all`); older
   Books are offered as "Show N older Books". A Book in Reading shows the green
-  "Ready to read" chip and "ready since <local time>".
+  "Ready to read" chip and "ready since <local time>". An Unavailable Book
+  shows its state note instead of "Ready to read".
 - **Cover thumbnail**: a Book with a cover image shows it; a Book without one
   shows the `GeneratedCover` partial (no original title), scaled to the 52 px or
   36 px compact box, decorative and `aria-hidden`.
@@ -1263,6 +1265,9 @@ held to 4.5:1 in both themes by `TestBuildingBlockTextMeetsContrastInBothThemes`
 | Red | `--danger` on `--danger-tint` | Retry; Maybe stuck (stopped unexpectedly, couldn't save) |
 | Grey | `--muted` on `--subtle` | A withdrawn preparation |
 
+An Unavailable Book gets no attention pill: it is never an attention row, and
+its Reading row keeps its Reading-status pill.
+
 A Reading row's pill names its Reading status: Started is blue, Read green,
 To Read and On hold neutral. On hold is always "On hold", never "Paused". A
 Preparing row's pill names its Wait state instead, in blue: "Queued",
@@ -1292,24 +1297,27 @@ beside it keep the Book's own.
   line is `.library-book__meta` in `internal/webapp/styles/my-books.css`. In
   forced-colors mode the pill gets the `StatusPill` border.
 
-### Needs your attention, Updates notice and the reading filters
+### Needs your attention, Unavailable and Updates notices and the reading filters
 
-**Answers:** Which Books must I act on, and what can I filter to?
+**Answers:** Which Books must I act on, which Books cannot be prepared, and what
+can I filter to?
 
 Partials in `internal/webapp/my_books.templ`: `MyBooksAttention` is one card
 listing each Book that needs action as a row of pill, title · state, sentence
 and actions (the primary filled for a failure, outlined for Stopped and a
 failed update; Details or Remove as a quiet text button), with a summary such
 as “1 to retry · 1 needs a new file · 1 stopped” and “Show only these”.
-`MyBooksUpdatesNotice` is one calm line on `--blue-tint` naming each update
-and “Review updates”. `MyBooksLanguageFilter` and `MyBooksFilter` are two
-segmented controls, the language filter (All and every language with a Book,
-with counts over every Book of that language on Reading) beside the status
-filter (All, Needs action and Preparing): links with `aria-current="page"` on
-the chosen one, 44px tall (the artboard's 36px grows to the touch target), on
-`--fill` with the chosen segment raised on `--surface`. The language filter is
-one strip until six languages make it wrapping chips. Reference:
-`designs/ReadingAttention.dc.html`.
+`MyBooksUnavailableNotice` is one calm line on `--blue-tint` naming each
+Unavailable Book and why it cannot be prepared, with “Review books”; it follows
+the language filter. `MyBooksUpdatesNotice` is one calm line on `--blue-tint`
+naming each update and “Review updates”. `MyBooksLanguageFilter` and
+`MyBooksFilter` are two segmented controls, the language filter (All and every
+language with a Book, with counts over every Book of that language on Reading)
+beside the status filter (All, Needs action and Preparing): links with
+`aria-current="page"` on the chosen one, 44px tall (the artboard's 36px grows
+to the touch target), on `--fill` with the chosen segment raised on `--surface`.
+The language filter is one strip until six languages make it wrapping chips.
+Reference: `designs/ReadingAttention.dc.html`.
 
 ### Book detail (Lesepult)
 

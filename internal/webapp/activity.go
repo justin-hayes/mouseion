@@ -472,6 +472,15 @@ func activityReadyLine(entry activityBook, now time.Time) string {
 	return strings.Join(parts, " · ")
 }
 
+// activityUnavailableNote is a Done Book's reason when it cannot be prepared,
+// so the card says why instead of claiming it is ready to read.
+func activityUnavailableNote(entry activityBook) string {
+	if entry.State.Group != domain.BookStateUnavailable {
+		return ""
+	}
+	return bookStateStatusLine(entry.State.Condition)
+}
+
 // activityTone is a timeline dot's colour.
 type activityTone string
 

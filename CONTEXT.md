@@ -829,9 +829,10 @@ The learner's chosen Books, on one page at `/reading` for all study languages
 (ADR 0155). Its retired per-language addresses redirect there permanently, the
 language prefix becoming the language filter. It shows the one Current reading
 hero at the top with its coverage, Also reading below the hero, then "Needs your
-attention" listing every Book that needs action with its one main action, a calm
-notice of Updates, and the other Books in sections: Preparing (the Wait group),
-then Started, On hold, To Read and Read by Reading status. It owns Mark as
+attention" listing every Book that needs action with its one main action, calm
+notices of Unavailable Books and Updates, and the other Books in sections:
+Preparing (the Wait group), then Started, On hold, To Read and Read by Reading
+status. It owns Mark as
 previously read and Remove from Reading (proposed for retirement by ADR 0167),
 but not finding texts (Catalog). A
 language filter (All, then every language with a Book) and a segmented status
@@ -855,29 +856,30 @@ started yet (Reading's Preparing). **Maybe stuck**: an Orphaned analysis run,
 an interrupted analysis, an Analysis publication failure, or work Taking longer
 than usual. **Retry**: a failed download, analysis, Classical preparation or
 re-analysis, or content unavailable. **Dead end**: only a new push from Calibre,
-a catalog update or removing the Book helps (an unusable, oversize or missing
-pushed file, a language this server cannot analyse, a refused Classical source,
-and the legacy no-language, not-on-the-server and catalog-unavailable states).
-**Stopped**: a cancelled analysis. **Updates**: an Analysis update, a main-text
-selection update, an out-of-date analysis or a withdrawn catalog text; counted
-on their own and never needing action. **Degraded**: readable but missing its
-cover or its coverage counts; no pill and no count. **Needs action** is Retry,
-Dead end, Stopped and Maybe stuck together; the header's activity pill shows
-"N books need attention" for it across every language. ADR 0167 proposes
-moving the dead ends the learner cannot fix into a new group, **Unavailable**,
-and narrowing Dead end to a pushed file Calibre can replace and a missing
+a resync from Calibre, or choosing the Book's language helps (an unusable,
+oversize or missing pushed file, the legacy no-language and not-on-the-server
+states).
+**Stopped**: a cancelled analysis. **Unavailable**: cannot be prepared and
+nothing in Mouseion or Calibre fixes it (a language this server cannot analyse,
+a refused Classical source and the legacy Classical catalog-unavailable state);
+named in one calm notice and never needing action. **Updates**: an Analysis
+update, a main-text selection update, an out-of-date analysis or a withdrawn
+catalog text; counted on their own and never needing action. **Degraded**:
+readable but missing its cover or its coverage counts; no pill and no count.
+**Needs action** is Retry, Dead end, Stopped and Maybe stuck together; the
+header's activity pill shows "N books need attention" for it across every
 language.
 _Avoid_: error (Updates and Stopped are not errors), status (the Reading status
 is a different thing).
 
-**Unavailable** (proposed):
+**Unavailable**:
 The Book state group of a Book that cannot be prepared and that nothing the
 learner does in Mouseion or Calibre can fix: a language this server cannot
 analyse, a Classical source refused until the catalog changes, and the legacy
-not-on-the-server and catalog-unavailable states (ADR 0167). Like Updates it is
-named in one calm notice and never counts as Needs action; the Book stays in
-its Reading section. A Book whose language the NLP service reports ready again
-is an ordinary Retry instead.
+Classical catalog-unavailable state (ADR 0167). Like Updates it is named in one
+calm notice, which follows the language filter, and never counts as Needs
+action; the Book stays in its Reading section. A Book whose language the NLP
+service reports ready again is an ordinary Retry instead.
 _Avoid_: dead end (the learner can fix a Dead end), broken, failed, error.
 
 **Activity**:

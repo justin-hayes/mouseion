@@ -282,6 +282,36 @@ func TestBookAnalysisCardSaysTheStateAndKeepsCodesBehindTechnicalDetails(t *test
 	assert.Contains(t, render(domain.MyBook{Book: analysed.Book}), "No analysis evidence for this Book yet.")
 }
 
+func TestBookDetailOffersNoRecoveryForAnUnavailableBook(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	ready := domain.NewReadyLanguages([]string{"de"})
+	signals := testFailed
+	signals.FailureCode = domain.BookPreparationCodeDependencyParsingUnavailable
+	book := domain.MyBook{
+		Book:     domain.Book{ID: "book", Title: "Le livre indisponible", LanguageState: domain.LanguageChosen, LanguageTag: "fr"},
+		Acquired: &domain.SourceMaterialSummary{Signals: signals},
+	}
+	view := bookDetailView{Book: book, Now: now, Ready: ready}
+
+	var summary bytes.Buffer
+	require.NoError(t, BookDetailSummary(view, "csrf").Render(context.Background(), &summary))
+	assert.Contains(t, summary.String(), `data-needs-action`)
+	assert.Contains(t, summary.String(), "This server can&#39;t analyse this Book&#39;s language. You can still read it without word counts.")
+	assert.NotContains(t, summary.String(), "<form", "the status line offers no action")
+
+	var actions bytes.Buffer
+	require.NoError(t, BookDetailActions(book, "csrf", false, now, ready).Render(context.Background(), &actions))
+	assert.NotContains(t, actions.String(), "/reanalyze")
+	assert.NotContains(t, actions.String(), "Retry")
+	assert.Contains(t, actions.String(), "Remove from Reading", "Remove outside the attention row is untouched")
+
+	var more bytes.Buffer
+	require.NoError(t, BookMoreActions(book, "csrf", now, ready).Render(context.Background(), &more))
+	assert.NotContains(t, more.String(), "/reanalyze")
+	assert.Contains(t, more.String(), "Remove from Reading")
+}
+
 func TestBookAnalysisCardShowsADeviceFileFailureNoticeOnlyWhileItFailed(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)

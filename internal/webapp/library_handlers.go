@@ -113,7 +113,8 @@ func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myB
 	languageOptions := myBooksLanguageOptions(all.Items)
 	states := newMyBooksStates(all.Items, now, ready)
 	// The status filter counts follow the language filter, while the Needs your
-	// attention list and the Updates notice stay cross-language.
+	// attention list and the Updates notice stay cross-language. The
+	// Unavailable notice follows the language filter too.
 	states.Counts = domain.CountBookStates(myBooksBrowseBooks(
 		MyBooksBrowseState{LanguageFilter: myBooksActiveLanguageFilter(request.languageFilter, languageOptions)},
 		all.Items,
