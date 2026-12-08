@@ -8,19 +8,55 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // newProductionHarness is a German harness whose dictionary index holds "haus",
-// so a Production card's answer shows a forms line. No word is due and no batch
-// is on offer, so Today is Done and Keep going is open.
+// so a Production card's answer shows a forms line. Its analyzed Book carries
+// the words the Production seeds use, with Read text over the whole Book. No
+// word is due and no batch is on offer, so Today is Done and Keep going is open.
 func newProductionHarness(t *testing.T) *studyHarness {
 	t.Helper()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), dictionary: germanFormsIndex(t)})
 	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.seedBook("production",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "maus", UPOS: "NOUN", Occurrences: 1})
 	return s
+}
+
+// productionOccurrence is the seeded Production Book's current-analysis
+// occurrence of a lemma.
+type productionOccurrence struct {
+	BookID, RunID, CorpusID       string
+	SentenceOrdinal, TokenOrdinal int64
+	Sentence, TargetWord          string
+}
+
+// productionOccurrenceOf finds the seeded Production Book's current-analysis
+// occurrence of lemma, so a material points into Read text as prepared material
+// does.
+func (s *studyHarness) productionOccurrenceOf(t *testing.T, lemma string) productionOccurrence {
+	t.Helper()
+	var occurrence productionOccurrence
+	err := s.store.Pool().QueryRow(s.ctx, `
+SELECT cai.book_id::text, cs.analysis_run_id::text, cs.corpus_id::text,
+       cs.sentence_ordinal, ct.token_ordinal, cs.sentence_text, ct.surface
+  FROM current_analysis_identity cai
+  JOIN corpus_sentences cs ON cs.owner_id=cai.owner_id AND cs.analysis_run_id=cai.analysis_run_id AND cs.corpus_id=cai.corpus_id
+  JOIN corpus_tokens ct ON ct.owner_id=cs.owner_id AND ct.analysis_run_id=cs.analysis_run_id AND ct.corpus_id=cs.corpus_id AND ct.sentence_ordinal=cs.sentence_ordinal
+ WHERE cai.owner_id=$1 AND ct.canonical_lemma=$2
+ ORDER BY cai.book_id, cs.sentence_ordinal, ct.token_ordinal
+ LIMIT 1`, s.owner.ID, lemma).Scan(
+		&occurrence.BookID, &occurrence.RunID, &occurrence.CorpusID,
+		&occurrence.SentenceOrdinal, &occurrence.TokenOrdinal, &occurrence.Sentence, &occurrence.TargetWord)
+	require.NoError(t, err, "the seeded Production Book holds %q", lemma)
+	return occurrence
 }
 
 // seedProductionWord puts "haus" in study on a Mature schedule, with ready
@@ -29,6 +65,14 @@ func newProductionHarness(t *testing.T) *studyHarness {
 // word has Production progress.
 func (s *studyHarness) seedProductionWord() domain.StudyProgress {
 	s.t.Helper()
+	return s.seedProductionWordFor("haus", "a building", "Here stands the house in the sentence.")
+}
+
+// seedProductionWordFor is seedProductionWord for one of the seeded Book's
+// words, with the Gloss and translation the card shows.
+func (s *studyHarness) seedProductionWordFor(lemma, gloss, translation string) domain.StudyProgress {
+	s.t.Helper()
+	occurrence := s.productionOccurrenceOf(s.t, lemma)
 	now := s.clock.Now()
 	var id string
 	err := s.store.Pool().QueryRow(s.ctx, `
@@ -36,14 +80,16 @@ WITH m AS (
   INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state,
     book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
     sentence, target_word, gloss, sentence_translation)
-  VALUES ($1, 'de', 'haus', 'NOUN', 'ready', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 0, 0,
-    'Hier steht das Haus im Satz.', 'Haus', 'a building', 'Here stands the house in the sentence.')
+  VALUES ($1, 'de', $2, 'NOUN', 'ready', $3, $4, $5, $6, $7, $8, $9, $10, $11)
   RETURNING id)
 INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning,
   state, due, stability, difficulty, scheduled_days, reps, last_review)
-SELECT $1, 'de', 'haus', 'NOUN', id, $2, 'a building', 'review', $3, 5, 5, $4, 6, $5 FROM m
+SELECT $1, 'de', $2, 'NOUN', id, $12, $10, 'review', $13, 5, 5, $14, 6, $15 FROM m
 RETURNING id::text`,
-		s.owner.ID, now.AddDate(0, 0, -60), now.AddDate(0, 0, 30), domain.MatureDays, now.AddDate(0, 0, -30)).Scan(&id)
+		s.owner.ID, lemma, occurrence.BookID, occurrence.RunID, occurrence.CorpusID,
+		occurrence.SentenceOrdinal, occurrence.TokenOrdinal, occurrence.Sentence, occurrence.TargetWord,
+		gloss, translation,
+		now.AddDate(0, 0, -60), now.AddDate(0, 0, 30), domain.MatureDays, now.AddDate(0, 0, -30)).Scan(&id)
 	require.NoError(s.t, err)
 	return s.progressByID(id)
 }
@@ -79,27 +125,40 @@ func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 	s.seedProductionWord()
 
 	page := s.keepGoingPage()
-	require.Contains(t, page, `id="study-production-heading"`, "the Mature word gets a Production card")
-	assert.Contains(t, page, "Production")
-	assert.Contains(t, page, `id="study-production-translation"`)
-	assert.Contains(t, page, "Here stands the house in the sentence.", "the translation is the cue")
-	assert.Contains(t, page, `<span class="study-card__blank"><span class="sr-only">Blank</span></span>`, "the word is blanked")
-	assert.Contains(t, page, `id="study-production-pos"`, "the part of speech is below the sentence")
-	assert.Less(t, strings.Index(page, `id="study-production-translation"`), strings.Index(page, `class="study-card__blank"`), "the translation is above the blank")
-	assert.Less(t, strings.Index(page, `class="study-card__blank"`), strings.Index(page, `id="study-production-pos"`), "the part of speech is below the blank")
-
-	assert.NotContains(t, page, "Already known", "a Production card never offers Already known")
-	assert.NotContains(t, page, `class="study-session__more"`, "a Production card offers neither Discard nor a report")
-	assert.Contains(t, page, "Due in 30 days", "the reason line follows the Early review's rules")
+	t.Run("the Mature word gets a Production card with its translation cue", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `id="study-production-heading"`, "the Mature word gets a Production card")
+		require.Contains(t, page, "Production")
+		require.Contains(t, page, `id="study-production-translation"`)
+		require.Contains(t, page, "Here stands the house in the sentence.", "the translation is the cue")
+	})
+	t.Run("the sentence is blanked between the translation and the part of speech", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<span class="study-card__blank"><span class="sr-only">Blank</span></span>`, "the word is blanked")
+		require.Contains(t, page, `id="study-production-pos"`, "the part of speech is below the sentence")
+		require.Less(t, strings.Index(page, `id="study-production-translation"`), strings.Index(page, `class="study-card__blank"`), "the translation is above the blank")
+		require.Less(t, strings.Index(page, `class="study-card__blank"`), strings.Index(page, `id="study-production-pos"`), "the part of speech is below the blank")
+	})
+	t.Run("only the Production card's own controls are offered", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, "Already known", "a Production card never offers Already known")
+		require.NotContains(t, page, `class="study-session__more"`, "a Production card offers neither Discard nor a report")
+	})
+	t.Run("the reason follows the Early review's rules", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, "Due in 30 days", "the reason line follows the Early review's rules")
+	})
 }
 
 func TestStudyKeepGoingShowAnswerRevealsTheProductionAnswer(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
-	s.seedProductionWord()
+	word := s.seedProductionWord()
+	material, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, word.MaterialID)
+	require.NoError(t, err)
 
 	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
-	assert.Contains(t, revealed, `<mark class="study-card__target">Haus</mark>`, "Show answer marks the word in its sentence")
+	assert.Contains(t, revealed, `<mark class="study-card__target">`+material.TargetWord+`</mark>`, "Show answer marks the word in its sentence")
 	assert.Contains(t, revealed, `id="study-production-headword"`, "the answer names the citation headword")
 	assert.Contains(t, revealed, "Haus", "the citation headword is the word")
 	assert.Contains(t, revealed, `id="study-production-gloss"`, "the answer gives the Gloss")
@@ -253,4 +312,134 @@ func TestStudyKeepGoingRotatesProductionCardsAmongStudySentences(t *testing.T) {
 	// Production wrote neither recognition state nor the review log.
 	assert.Equal(t, studyAfterRecognition.Memory.Reps, s.progressByID(word.ID).Memory.Reps)
 	assert.Len(t, s.reviewLog(word.ID), len(recognitionLogs), "production appends no review-log row")
+}
+
+// separableProductionSentence is a German sentence whose separable verb's
+// particle stands on the next authorial line: "Mario steht jeden Morgen / sehr
+// gern um sechs Uhr auf".
+const separableProductionSentence = "Mario steht jeden Morgen\nsehr gern um sechs Uhr auf."
+
+// separableProductionTokens marks the finite verb (1) and its particle (9).
+func separableProductionTokens() []analyzer.Token {
+	token := func(surface, lemma, upos, dependency string, head uint32, start, end uint64) analyzer.Token {
+		return analyzer.Token{
+			Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos,
+			Dependency: dependency, Head: head, Morphology: map[string]string{},
+			Location: analyzer.SourceLocation{StartOffset: start, EndOffset: end},
+		}
+	}
+	verb := token("steht", "aufstehen", "VERB", "root", 1, 6, 11)
+	verb.Morphology = map[string]string{"VerbForm": "Fin"}
+	return []analyzer.Token{
+		token("Mario", "Mario", "PROPN", "nsubj", 1, 0, 5),
+		verb,
+		token("jeden", "jeden", "DET", "det", 3, 12, 17),
+		token("Morgen", "Morgen", "NOUN", "obl", 1, 18, 24),
+		token("sehr", "sehr", "ADV", "advmod", 5, 25, 29),
+		token("gern", "gern", "ADV", "advmod", 1, 30, 34),
+		token("um", "um", "ADP", "case", 8, 35, 37),
+		token("sechs", "sechs", "NUM", "nummod", 8, 38, 43),
+		token("Uhr", "Uhr", "NOUN", "obl", 1, 44, 47),
+		token("auf", "auf", "ADP", domain.SeparablePrefixDependency, 1, 48, 51),
+		token(".", ".", "PUNCT", "punct", 1, 51, 52),
+	}
+}
+
+// seedSeparableProductionWord puts a separable verb in study on a Mature
+// schedule, with ready material carrying the stored verb and particle positions
+// and a translated sentence split over two authorial lines.
+func (s *studyHarness) seedSeparableProductionWord() domain.StudyProgress {
+	s.t.Helper()
+	var bookID, runID, corpusID, unitID string
+	var ordinal, offset int64
+	err := s.store.Pool().QueryRow(s.ctx, `
+SELECT cai.book_id::text, cai.analysis_run_id::text, cai.corpus_id::text, min(cs.unit_id),
+       COALESCE(max(cs.sentence_ordinal), -1) + 1, COALESCE(max(cs.end_offset), -1) + 2
+  FROM current_analysis_identity cai
+  JOIN corpus_sentences cs ON cs.owner_id=cai.owner_id AND cs.analysis_run_id=cai.analysis_run_id AND cs.corpus_id=cai.corpus_id
+ WHERE cai.owner_id=$1
+ GROUP BY cai.book_id, cai.analysis_run_id, cai.corpus_id
+ LIMIT 1`, s.owner.ID).Scan(&bookID, &runID, &corpusID, &unitID, &ordinal, &offset)
+	require.NoError(s.t, err)
+	testutil.SeedCorpusSentence(s.t, s.ctx, s.store.Pool(), s.owner.ID, corpusID, "de", runID, unitID, ordinal, offset,
+		testutil.SeededSentence{Text: separableProductionSentence, Tokens: separableProductionTokens()})
+	// The new sentence sits after the Book's first Read span, so extend the
+	// Book's Read text over it.
+	s.seedWholeBookReadText(s.t, bookID, runID, corpusID, unitID)
+
+	now := s.clock.Now()
+	var id string
+	err = s.store.Pool().QueryRow(s.ctx, `
+WITH m AS (
+  INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state,
+    book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
+    sentence, target_word, gloss, sentence_translation, matched_token_ordinals)
+  VALUES ($1, 'de', 'aufstehen', 'VERB', 'ready', $2, $3, $4, $5, 1,
+    $6, 'steht', 'to get up', 'Mario gets up at six every morning.', ARRAY[1, 9])
+  RETURNING id)
+INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning,
+  state, due, stability, difficulty, scheduled_days, reps, last_review)
+SELECT $1, 'de', 'aufstehen', 'VERB', id, $7, 'to get up', 'review', $8, 5, 5, $9, 6, $10 FROM m
+RETURNING id::text`,
+		s.owner.ID, bookID, runID, corpusID, ordinal, separableProductionSentence,
+		now.AddDate(0, 0, -60), now.AddDate(0, 0, 30), domain.MatureDays, now.AddDate(0, 0, -30)).Scan(&id)
+	require.NoError(s.t, err)
+	return s.progressByID(id)
+}
+
+func TestStudyKeepGoingProductionBlanksASeparableVerbsVerbAndParticle(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	s.seedSeparableProductionWord()
+
+	page := s.keepGoingPage()
+	require.Contains(t, page, `id="study-production-heading"`, "the separable word gets a Production card")
+	_, front, found := strings.Cut(page, `id="study-production-sentence"`)
+	require.True(t, found, "the Production card has a sentence")
+	front, _, found = strings.Cut(front, "</p>")
+	require.True(t, found, "the sentence is a paragraph")
+	assert.Equal(t, 2, strings.Count(front, `class="study-card__blank"`), "the verb and its particle are both blanked")
+	assert.Equal(t, 2, strings.Count(front, "study-card__source-line"), "the authorial line break is kept")
+	assert.NotContains(t, front, "steht", "the verb's form gives no clue")
+	assert.NotContains(t, front, "auf", "the particle gives no clue")
+
+	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
+	assert.Equal(t, 2, strings.Count(revealed, `<mark class="study-card__target">`), "the answer marks the verb and its particle")
+	assert.Contains(t, revealed, `<mark class="study-card__target">steht</mark>`)
+	assert.Contains(t, revealed, `<mark class="study-card__target">auf</mark>`)
+}
+
+func TestStudyKeepGoingProductionShowAnswerNamesTheCardItReveals(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	first := s.seedProductionWord()
+	second := s.seedProductionWordFor("buch", "a book", "Here stands the book on the shelf.")
+	const (
+		firstTranslation  = "Here stands the house in the sentence."
+		secondTranslation = "Here stands the book on the shelf."
+	)
+
+	page := s.keepGoingPage()
+	require.Contains(t, page, `id="study-production-heading"`, "a Production card is served")
+	hidden, hiddenTranslation := first, firstTranslation
+	shownTranslation := secondTranslation
+	if !strings.Contains(page, secondTranslation) {
+		hidden, hiddenTranslation = second, secondTranslation
+		shownTranslation = firstTranslation
+	}
+	require.Contains(t, page, shownTranslation, "the selector shows one of the two cards")
+	require.NotContains(t, page, hiddenTranslation)
+
+	t.Run("the answer is the card the form named", func(t *testing.T) {
+		revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1&production=1&card="+hidden.ID+"&context_kind=introducing", s.cookies).Body.String()
+		assert.Contains(t, revealed, hiddenTranslation, "the named card's answer is shown")
+		assert.NotContains(t, revealed, shownTranslation, "not the card the selector would now choose")
+		assert.Contains(t, revealed, `id="study-production-heading"`)
+	})
+	t.Run("a card no longer eligible falls back to the selector", func(t *testing.T) {
+		s.exec(`UPDATE study_progress SET withdrawn_at=now() WHERE owner_id=$1 AND id=$2`, s.owner.ID, hidden.ID)
+		revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1&production=1&card="+hidden.ID+"&context_kind=introducing", s.cookies).Body.String()
+		assert.NotContains(t, revealed, hiddenTranslation, "an ineligible card is not revealed")
+		assert.Contains(t, revealed, shownTranslation, "the selector's card is served instead")
+	})
 }

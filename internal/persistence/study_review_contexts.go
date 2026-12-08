@@ -109,7 +109,7 @@ func (s *PostgresStore) checkedStudyReviewContexts(ctx context.Context, owner, l
 	for i := range contexts {
 		item := &contexts[i]
 		if item.Used || item.Agreement != domain.LearnedMeaningAgrees {
-			item.BookStartOffset = usedContextBookStartOffset(sentences, item.ID, item.BookStartOffset)
+			item.BookStartOffset = usedContextBookStartOffset(sentences, item.ID)
 			kept = append(kept, *item)
 			continue
 		}
@@ -130,12 +130,14 @@ func (s *PostgresStore) checkedStudyReviewContexts(ctx context.Context, owner, l
 }
 
 // usedContextBookStartOffset is where a used context's sentence sits in its
-// Book's reading order now, or the stored offset when the current analysis no
-// longer holds it. It is derived, never stored.
-func usedContextBookStartOffset(sentences map[string]studyReviewContextSentence, id string, stored int64) int64 {
+// Book's reading order now, or -1 when the current analysis no longer holds it.
+// -1 lies outside every Read text, so a Production card never shows a sentence
+// whose place in the current analysis is unknown (CONTEXT.md, Read text, spec
+// #3505).
+func usedContextBookStartOffset(sentences map[string]studyReviewContextSentence, id string) int64 {
 	current, ok := sentences[id]
 	if !ok || !current.found() {
-		return stored
+		return -1
 	}
 	return current.currentBookStartOffset
 }

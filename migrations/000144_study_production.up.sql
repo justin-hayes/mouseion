@@ -21,8 +21,12 @@
 --
 -- Idempotency and retry: golang-migrate records the version, so the migration
 -- runs once. It runs as one transaction; a failure leaves the schema unchanged
--- apart from golang-migrate's dirty version. Fix the reported cause and
--- `migrate force 141` (the migration before 142), then migrate up again.
+-- apart from golang-migrate's dirty version. To tell an unapplied 144 from a
+-- failed one, read schema_migrations: version 143 with dirty = false means 144
+-- never ran, so restart; version 144 with dirty = true means the failed run
+-- applied nothing, so fix the reported cause, `migrate force 143` (the
+-- migration before 144), and restart so the migration runs 144 again. See
+-- doc/operations.md ("Start the rest of the stack").
 --
 -- Failure detection: a malformed statement makes the migration abort; a
 -- wrong-but-valid shape surfaces at startup as a production query error, and

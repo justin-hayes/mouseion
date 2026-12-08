@@ -35,12 +35,13 @@ SELECT $1, p.id, 'review', $4, 30, 5, 1, 1, $3, $3, $3 FROM p`,
 		s.owner.ID, n, now, now.AddDate(0, 0, 30), domain.MatureDays)
 }
 
-// seedProductionReviewWord puts a Mature word in study with translated material,
-// not due today, and gives it Production progress created at createdAt and
-// reviewed five days ago: a production review at 0.90 recall, below Keep going's
-// floor.
+// seedProductionReviewWord puts a Mature word in study with translated material
+// from the seeded Book, not due today, and gives it Production progress created
+// at createdAt and reviewed five days ago: a production review at 0.90 recall,
+// below Keep going's floor.
 func (s *studyHarness) seedProductionReviewWord(createdAt time.Time) domain.StudyProgress {
 	s.t.Helper()
+	occurrence := s.productionOccurrenceOf(s.t, "maus")
 	now := s.clock.Now()
 	var id string
 	err := s.store.Pool().QueryRow(s.ctx, `
@@ -48,19 +49,20 @@ WITH m AS (
   INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state,
     book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
     sentence, target_word, gloss, sentence_translation)
-  VALUES ($1, 'de', 'maus', 'NOUN', 'ready', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 0, 0,
-    'Die Maus läuft schnell.', 'Maus', 'a small animal', 'The mouse runs fast.')
+  VALUES ($1, 'de', 'maus', 'NOUN', 'ready', $2, $3, $4, $5, $6, $7, $8, 'a small animal', 'The mouse runs fast.')
   RETURNING id),
 p AS (
   INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning,
     state, due, stability, difficulty, scheduled_days, reps, last_review)
-  SELECT $1, 'de', 'maus', 'NOUN', id, $2, 'a small animal', 'review', $3, 5, 5, $4, 6, $5 FROM m
+  SELECT $1, 'de', 'maus', 'NOUN', id, $9, 'a small animal', 'review', $10, 5, 5, $11, 6, $12 FROM m
   RETURNING id)
 INSERT INTO study_production_progress (owner_id, progress_id, state, due, stability, difficulty,
   scheduled_days, reps, last_review, created_at, updated_at)
-SELECT $1, id, 'review', $6, 5, 5, 1, 1, $7, $8, $8 FROM p
+SELECT $1, id, 'review', $13, 5, 5, 1, 1, $14, $15, $15 FROM p
 RETURNING progress_id::text`,
-		s.owner.ID, now.AddDate(0, 0, -60), now.AddDate(0, 0, 30), domain.MatureDays, now.AddDate(0, 0, -30),
+		s.owner.ID, occurrence.BookID, occurrence.RunID, occurrence.CorpusID,
+		occurrence.SentenceOrdinal, occurrence.TokenOrdinal, occurrence.Sentence, occurrence.TargetWord,
+		now.AddDate(0, 0, -60), now.AddDate(0, 0, 30), domain.MatureDays, now.AddDate(0, 0, -30),
 		now.AddDate(0, 0, 5), now.AddDate(0, 0, -5), createdAt).Scan(&id)
 	require.NoError(s.t, err)
 	return s.progressByID(id)

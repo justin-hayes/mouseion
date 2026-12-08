@@ -2,8 +2,9 @@ package fixtures
 
 // Contract status: contractual. Production progress and review-log transitions
 // must match internal/storecontract scenarios shared with PostgreSQL (ADR
-// 0088). The append-only trigger and the Study-progress cascade are SQL
-// behavior with no fixture seam; the migration test covers them.
+// 0088). The append-only trigger is SQL behavior with no fixture seam; the
+// migration test covers it. Deleting a word's Study progress removes its
+// Production progress and log, as the contract scenario requires.
 
 import (
 	"context"

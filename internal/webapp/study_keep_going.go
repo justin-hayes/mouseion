@@ -161,17 +161,10 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 		return false, err
 	}
 	readyContexts := domain.StudyKeepGoingReadyContexts(progress, selection.Contexts, selection.ReadText, selection.Shown)
-	// A Show answer without the script names the card it was on. Reveal that
-	// card while it is still one Keep going may show; otherwise fall through to
-	// the next card the selector picks.
-	if card, ok, err := h.keepGoingRevealCard(r, owner, progress, readyContexts, now); err != nil {
+	if ok, err := h.loadStudyKeepGoingReveal(r, owner, view, progress, selection, readyContexts, now); err != nil {
 		return false, err
 	} else if ok {
-		reading, err := h.loadStudyKeepGoingReading(ctx, owner, view.Language, progress, nil, readyContexts, selection.Shown, now)
-		if err != nil {
-			return false, err
-		}
-		return h.showStudyKeepGoingCard(r, owner, view, card, progress, readyContexts, reading, now)
+		return true, nil
 	}
 	newWords, err := h.keepGoingNewWords(r, owner, view.Language, status, progress, offer, now)
 	if err != nil {
@@ -203,6 +196,26 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 	if !shown {
 		// Another request introduced the word first, so Today now holds it.
 		return false, nil
+	}
+	return h.showStudyKeepGoingCard(r, owner, view, card, progress, readyContexts, reading, now)
+}
+
+// loadStudyKeepGoingReveal shows the answer of the card a Show answer without
+// the script named, and reports whether it did. A Production card's answer
+// shows its own sentence; a recognition card's is revealed while it is still one
+// Keep going may show. ok is false when the request reveals no card or the card
+// is no longer eligible, so the selector picks the next one.
+func (h *Handler) loadStudyKeepGoingReveal(r *http.Request, owner string, view *studyPageView, progress []domain.StudyProgress, selection studyReviewSelectionInput, readyContexts map[string]domain.ReviewContext, now time.Time) (bool, error) {
+	if studyProductionReveals(r) {
+		return h.showStudyProductionReveal(r, owner, view, progress, readyContexts, selection, now)
+	}
+	card, ok, err := h.keepGoingRevealCard(r, owner, progress, readyContexts, now)
+	if err != nil || !ok {
+		return false, err
+	}
+	reading, err := h.loadStudyKeepGoingReading(r.Context(), owner, view.Language, progress, nil, readyContexts, selection.Shown, now)
+	if err != nil {
+		return false, err
 	}
 	return h.showStudyKeepGoingCard(r, owner, view, card, progress, readyContexts, reading, now)
 }

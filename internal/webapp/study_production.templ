@@ -15,9 +15,9 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 				if view.Production.Reason != nil {
 					@studyCardReasonView(view.Production.Reason)
 				}
-				<p id="study-production-translation" class="study-card__translation study-card__cue" lang={ view.Language }>{ view.Production.Translation }</p>
+				<p id="study-production-translation" class="study-card__translation study-card__cue">{ view.Production.Translation }</p>
 				<p id="study-production-sentence" class="study-card__sentence" lang={ view.Language }>
-					{ view.Production.Before }<span class="study-card__blank"><span class="sr-only">Blank</span></span>{ view.Production.After }
+					@sourceTextLinesView(sourceTextLines(productionFrontSegments(view.Production.cardFace)...), "study-card__source-line", productionBlank)
 				</p>
 				if view.Production.PartOfSpeech != "" {
 					<p id="study-production-pos" class="study-card__pos">{ view.Production.PartOfSpeech }</p>
@@ -50,10 +50,22 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 		</div>
 		if !view.Production.ShowAnswer {
 			@studyRevealForm(view) {
+				<input type="hidden" name={ studyProductionRevealParam } value={ studyProductionRevealOn }/>
+				<input type="hidden" name={ studyKeepGoingCardParam } value={ view.Production.ProgressID }/>
+				<input type="hidden" name="context_kind" value={ view.Production.ContextKind }/>
+				if view.Production.ContextID != "" {
+					<input type="hidden" name="context_id" value={ view.Production.ContextID }/>
+				}
 				@studyVisitFields(view)
 			}
 		}
 	</section>
+}
+
+// studyProductionBlank is one span of a Production card's front the answer will
+// mark, blanked at a constant width so the word's length gives no clue.
+templ studyProductionBlank() {
+	<span class="study-card__blank"><span class="sr-only">Blank</span></span>
 }
 
 // studyProductionGradeForm answers a Production card. It names the word and the
