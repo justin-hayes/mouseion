@@ -32,13 +32,17 @@ type fixturePositionReport struct {
 
 // inReadingLocked reports whether the Book is in the owner's Reading. Callers
 // hold s.mu.
-func (s *Store) inReadingLocked(owner, bookID string) bool {
-	for _, book := range s.myBooksForOwner(owner) {
+func (s *Store) inReadingLocked(owner, bookID string) (bool, error) {
+	books, err := s.myBooksForOwner(owner)
+	if err != nil {
+		return false, err
+	}
+	for _, book := range books {
 		if book.Book.ID == bookID {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 // latestPositionReportLocked is the index of the Book's latest report that

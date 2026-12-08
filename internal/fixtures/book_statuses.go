@@ -411,12 +411,26 @@ func withinOneDay(left, right time.Time) bool {
 }
 
 // bookInReadingLocked is the Book when it is the owner's: a Book never leaves
-// Reading (ADR 0167).
+// Reading (ADR 0167). A source with no Book language names no Book, so it is
+// not in Reading; the read paths report that as an error.
 func (s *Store) bookInReadingLocked(owner, bookID string) (domain.MyBook, bool) {
-	for _, book := range s.myBooksForOwner(owner) {
-		if book.Book.ID == bookID {
+	if s.unchosen[fixtureBookKey(owner, bookID)] {
+		return domain.MyBook{}, false
+	}
+	for _, book := range s.myBooks {
+		if book.Book.OwnerID == owner && book.Book.ID == bookID {
 			return book, true
 		}
+	}
+	for _, source := range s.books {
+		if source.Source.OwnerID != owner || (source.Source.ID != bookID && source.BookID != bookID) {
+			continue
+		}
+		book, err := s.fixtureMyBookFromSource(source)
+		if err != nil {
+			return domain.MyBook{}, false
+		}
+		return book, true
 	}
 	return domain.MyBook{}, false
 }
