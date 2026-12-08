@@ -71,7 +71,7 @@ fixed only from a Wrong-word Study report.
 
 - A word whose sentences keep being rejected costs up to three provider calls
   per preparation instead of one, still inside the demand-led window.
-- One additive table, `study_lemma_mismatch` (migration 000143), with no
+- One additive table, `study_lemma_mismatch` (migration 000144), with no
   backfill. Dropping it loses only which sentences were rejected, so such a
   sentence may be asked once more.
 - `doc/features/study.md` and `doc/features/contextual-gloss-preparation.md`
