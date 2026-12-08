@@ -324,6 +324,11 @@ type StudyProductionStore interface {
 	// ListStudyProductionReviewLog returns a Production progress's graded
 	// reviews, oldest first.
 	ListStudyProductionReviewLog(owner, productionID string) ([]domain.StudyProductionReviewLog, error)
+	// ListStudyProductionSentenceUses returns, by Production progress ID, each
+	// sentence its log has shown and when a production card last showed it: the
+	// word's Study material under introducing, a Review context under its own
+	// id. It is the card's rotation, read from the log.
+	ListStudyProductionSentenceUses(owner, language string) (map[string][]domain.StudyProductionSentenceUse, error)
 }
 
 // Store is the Current reading surface under test.

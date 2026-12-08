@@ -126,6 +126,60 @@ func (s *Store) ListStudyProductionReviewLog(_ context.Context, owner, productio
 	return logs, nil
 }
 
+// ListStudyProductionSentenceUses returns, by Production progress ID, each
+// sentence its log has shown and when a production card last showed it, for the
+// study language's words. The material is the introducing sentence; a Review
+// context is named by its id.
+func (s *Store) ListStudyProductionSentenceUses(_ context.Context, owner, language string) (map[string][]domain.StudyProductionSentenceUse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	uses := map[string][]domain.StudyProductionSentenceUse{}
+	for key, at := range s.productionSentenceUsesLocked(owner, language) {
+		uses[key.production] = append(uses[key.production], domain.StudyProductionSentenceUse{
+			ContextKind: key.kind, ReviewContextID: key.reviewContextID, LastUsedAt: at,
+		})
+	}
+	for productionID := range uses {
+		sort.SliceStable(uses[productionID], func(i, j int) bool {
+			if uses[productionID][i].ContextKind != uses[productionID][j].ContextKind {
+				return uses[productionID][i].ContextKind < uses[productionID][j].ContextKind
+			}
+			return uses[productionID][i].ReviewContextID < uses[productionID][j].ReviewContextID
+		})
+	}
+	return uses, nil
+}
+
+// fixtureProductionUse names one sentence of one word's Production log. The
+// caller holds s.mu.
+type fixtureProductionUse struct {
+	production      string
+	kind            domain.ReviewContextKind
+	reviewContextID string
+}
+
+// productionSentenceUsesLocked is each sentence's newest production use, by
+// Production progress, for the word's study language. The caller holds s.mu.
+func (s *Store) productionSentenceUsesLocked(owner, language string) map[fixtureProductionUse]time.Time {
+	languages := map[string]string{}
+	for _, item := range s.studyProduction {
+		if word := s.studyProgressByIDLocked(owner, item.ProgressID); item.OwnerID == owner && word != nil {
+			languages[item.ID] = word.Language
+		}
+	}
+	latest := map[fixtureProductionUse]time.Time{}
+	for _, entry := range s.studyProductionLog {
+		if entry.OwnerID != owner || languages[entry.ProductionID] != language {
+			continue
+		}
+		key := fixtureProductionUse{entry.ProductionID, entry.ContextKind, entry.ReviewContextID}
+		if previous, ok := latest[key]; !ok || entry.ReviewedAt.After(previous) {
+			latest[key] = entry.ReviewedAt
+		}
+	}
+	return latest
+}
+
 // studyProgressByIDLocked is the word with the given production progress ID, or
 // nil. The caller holds s.mu.
 func (s *Store) studyProgressByIDLocked(owner, id string) *domain.StudyProgress {

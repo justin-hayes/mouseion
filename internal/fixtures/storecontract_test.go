@@ -220,6 +220,10 @@ func (h *contractHarness) RecordStudyProductionGrade(owner string, record domain
 func (h *contractHarness) ListStudyProductionReviewLog(owner, productionID string) ([]domain.StudyProductionReviewLog, error) {
 	return h.store.ListStudyProductionReviewLog(context.Background(), owner, productionID)
 }
+
+func (h *contractHarness) ListStudyProductionSentenceUses(owner, language string) (map[string][]domain.StudyProductionSentenceUse, error) {
+	return h.store.ListStudyProductionSentenceUses(context.Background(), owner, language)
+}
 func (h *contractHarness) StudyLanguageSettings() storecontract.StudyLanguageSettingStore {
 	return h
 }

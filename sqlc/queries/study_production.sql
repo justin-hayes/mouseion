@@ -57,3 +57,17 @@ SELECT pp.owner_id, pp.id, p.material_id, sqlc.arg('grade'), sqlc.arg('reviewed_
 SELECT * FROM study_production_review_log
  WHERE owner_id = sqlc.arg('owner') AND production_id = sqlc.arg('production')
  ORDER BY reviewed_at, created_at, id;
+
+-- name: ListStudyProductionSentenceUses :many
+-- Each sentence the owner's Production log has shown in the study language, and
+-- when a production card last showed it: the word's Study material under
+-- 'introducing', a Review context under 'review-context'. The card's rotation
+-- reads this; the log is its only record (ADR 0166 decision 8).
+SELECT l.production_id::text AS production_id, l.context_kind,
+       COALESCE(l.review_context_id::text, '')::text AS review_context_id,
+       max(l.reviewed_at)::timestamptz AS last_used_at
+  FROM study_production_review_log l
+  JOIN study_production_progress pp ON pp.owner_id = l.owner_id AND pp.id = l.production_id
+  JOIN study_progress p ON p.owner_id = pp.owner_id AND p.id = pp.progress_id
+ WHERE l.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')
+ GROUP BY l.production_id, l.context_kind, l.review_context_id;

@@ -182,6 +182,26 @@ func (s *PostgresStore) ListStudyProductionReviewLog(ctx context.Context, owner,
 	return logs, nil
 }
 
+// ListStudyProductionSentenceUses returns, by Production progress ID, each
+// sentence its log has shown and when a production card last showed it, for the
+// study language's words. The material is the introducing sentence; a Review
+// context is named by its id. A word with no production grades is absent.
+func (s *PostgresStore) ListStudyProductionSentenceUses(ctx context.Context, owner, language string) (map[string][]domain.StudyProductionSentenceUse, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyProductionSentenceUses(ctx, sqlcgen.ListStudyProductionSentenceUsesParams{
+		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list study production sentence uses: %w", err)
+	}
+	uses := make(map[string][]domain.StudyProductionSentenceUse, len(rows))
+	for _, row := range rows {
+		uses[row.ProductionID] = append(uses[row.ProductionID], domain.StudyProductionSentenceUse{
+			ContextKind: domain.ReviewContextKind(row.ContextKind), ReviewContextID: row.ReviewContextID, LastUsedAt: row.LastUsedAt,
+		})
+	}
+	return uses, nil
+}
+
 func productionProgressFromRow(row sqlcgen.StudyProductionProgress) domain.ProductionProgress {
 	memory := domain.StudyMemory{
 		State: domain.StudyCardState(row.State), Due: row.Due, Stability: row.Stability, Difficulty: row.Difficulty,

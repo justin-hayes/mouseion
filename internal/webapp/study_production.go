@@ -25,28 +25,35 @@ type studyProductionCardView struct {
 	// its production rep count as shown, so a double tap grades once.
 	ProgressID string
 	Reps       int64
+	// ContextKind and ContextID name the sentence the card showed, so the log
+	// records it: the material always, a Review context when one was chosen.
+	ContextKind string
+	ContextID   string
 	// Reason is why Keep going offered the card, under the Early review's
 	// rules (ADR 0166 decision 7).
 	Reason *studyCardReason
 }
 
-// newStudyProductionCardView builds the card from the word, its Study material
-// and its Production progress. A zero Production progress is a first attempt,
-// whose Reps is 0.
-func newStudyProductionCardView(language string, candidate domain.StudyProductionCandidate, showAnswer bool) *studyProductionCardView {
-	material := candidate.Material
-	face := newCardFace(language, candidate.Progress, material.Sentence, material.TargetWord, material.SentenceTranslation, showAnswer)
-	face.Gloss = material.Gloss
-	return &studyProductionCardView{cardFace: face, ProgressID: candidate.Progress.ID, Reps: candidate.Production.Memory.Reps}
+// newStudyProductionCardView builds the card from the word, the sentence the
+// rotation chose and its Production progress. A zero Production progress is a
+// first attempt, whose Reps is 0.
+func newStudyProductionCardView(language string, candidate domain.StudyProductionCandidate, sentence domain.StudyProductionSentence, showAnswer bool) *studyProductionCardView {
+	face := newCardFace(language, candidate.Progress, sentence.Sentence, sentence.TargetWord, sentence.SentenceTranslation, showAnswer)
+	face.Gloss = sentence.Gloss
+	return &studyProductionCardView{
+		cardFace: face, ProgressID: candidate.Progress.ID, Reps: candidate.Production.Memory.Reps,
+		ContextKind: string(sentence.ContextKind), ContextID: sentence.ReviewContextID,
+	}
 }
 
 // studyKeepGoingProduction reads the Production candidates Keep going may serve
-// now: the language's Production progress, the current Study material and, when
-// a Book leaves text outside Read text, the material's positions. It returns
-// every Production progress row too, because the day's first-attempt cap counts
-// them, including the rows of words that are no longer candidates. Only a Mature
-// word can produce, so a page with none reads nothing here.
-func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language string, progress []domain.StudyProgress, readText []domain.StudyBookReadText) ([]domain.StudyProductionCandidate, []domain.ProductionProgress, error) {
+// now: the language's Production progress and each word's last production use,
+// the current Study material and its position, and the used Review contexts the
+// page already read. It returns every Production progress row too, because the
+// day's first-attempt cap counts them, including the rows of words that are no
+// longer candidates. Only a Mature word can produce, so a page with none reads
+// nothing here.
+func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language string, progress []domain.StudyProgress, contexts []domain.ReviewContext, readText []domain.StudyBookReadText) ([]domain.StudyProductionCandidate, []domain.ProductionProgress, error) {
 	if !keepGoingHasMatureWord(progress) {
 		return nil, nil, nil
 	}
@@ -59,34 +66,106 @@ func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language 
 	if err != nil {
 		return nil, nil, err
 	}
-	var positions map[string]domain.StudyMaterialPosition
-	if materialBookRestrictsReadText(readText, material) {
-		positions, err = store.ListStudyMaterialPositions(ctx, owner, language)
-		if err != nil {
-			return nil, nil, err
-		}
+	positions, err := h.studyProductionPositions(ctx, store, owner, language, material, readText)
+	if err != nil {
+		return nil, nil, err
 	}
-	byWord := make(map[string]domain.ProductionProgress, len(production))
-	for _, item := range production {
-		byWord[item.ProgressID] = item
+	uses, err := h.studyProductionUses(ctx, store, owner, language, production)
+	if err != nil {
+		return nil, nil, err
 	}
-	byMaterial := make(map[string]domain.StudyMaterial, len(material))
-	for _, item := range material {
-		byMaterial[item.ID] = item
-	}
+	inputs := newStudyProductionInputs(material, positions, contexts, production, uses, readText)
 	candidates := make([]domain.StudyProductionCandidate, 0, len(progress))
 	for _, item := range progress {
-		wordMaterial, ok := byMaterial[item.MaterialID]
-		if !ok || !domain.StudyProductionEligible(item, wordMaterial, positions[item.MaterialID], readText) {
-			continue
+		if candidate, ok := inputs.candidate(item); ok {
+			candidates = append(candidates, candidate)
 		}
-		// A sentence the card cannot blank would give the answer away.
-		if _, _, _, marked := markTarget(wordMaterial.Sentence, wordMaterial.TargetWord); !marked {
-			continue
-		}
-		candidates = append(candidates, domain.StudyProductionCandidate{Progress: item, Production: byWord[item.ID], Material: wordMaterial})
 	}
 	return candidates, production, nil
+}
+
+// studyProductionPositions is where each current Study material's introducing
+// occurrence sits in its Book, read only when a Book leaves text outside Read
+// text.
+func (h *Handler) studyProductionPositions(ctx context.Context, store StudyStore, owner, language string, material []domain.StudyMaterial, readText []domain.StudyBookReadText) (map[string]domain.StudyMaterialPosition, error) {
+	if !materialBookRestrictsReadText(readText, material) {
+		return map[string]domain.StudyMaterialPosition{}, nil
+	}
+	return store.ListStudyMaterialPositions(ctx, owner, language)
+}
+
+// studyProductionUses is each Production progress's sentences and their last
+// production use, read only when the language has Production progress.
+func (h *Handler) studyProductionUses(ctx context.Context, store StudyStore, owner, language string, production []domain.ProductionProgress) (map[string][]domain.StudyProductionSentenceUse, error) {
+	if len(production) == 0 {
+		return map[string][]domain.StudyProductionSentenceUse{}, nil
+	}
+	return store.ListStudyProductionSentenceUses(ctx, owner, language)
+}
+
+// studyProductionInputs is the once-read data every Production candidate is
+// built from.
+type studyProductionInputs struct {
+	material   map[string]domain.StudyMaterial
+	positions  map[string]domain.StudyMaterialPosition
+	contexts   map[string][]domain.ReviewContext
+	production map[string]domain.ProductionProgress
+	uses       map[string][]domain.StudyProductionSentenceUse
+	readText   []domain.StudyBookReadText
+}
+
+// newStudyProductionInputs indexes the reads by word.
+func newStudyProductionInputs(material []domain.StudyMaterial, positions map[string]domain.StudyMaterialPosition, contexts []domain.ReviewContext, production []domain.ProductionProgress, uses map[string][]domain.StudyProductionSentenceUse, readText []domain.StudyBookReadText) studyProductionInputs {
+	inputs := studyProductionInputs{
+		material:   make(map[string]domain.StudyMaterial, len(material)),
+		positions:  positions,
+		contexts:   make(map[string][]domain.ReviewContext, len(contexts)),
+		production: make(map[string]domain.ProductionProgress, len(production)),
+		uses:       uses,
+		readText:   readText,
+	}
+	for _, item := range material {
+		inputs.material[item.ID] = item
+	}
+	for _, item := range production {
+		inputs.production[item.ProgressID] = item
+	}
+	for _, context := range contexts {
+		inputs.contexts[context.ProgressID] = append(inputs.contexts[context.ProgressID], context)
+	}
+	return inputs
+}
+
+// candidate is one word's Production candidate: its usable sentences and the
+// last production use of each. ok is false when the word has no usable sentence
+// or its state no longer allows a Production card.
+func (in studyProductionInputs) candidate(item domain.StudyProgress) (domain.StudyProductionCandidate, bool) {
+	material, ok := in.material[item.MaterialID]
+	if !ok {
+		return domain.StudyProductionCandidate{}, false
+	}
+	sentences := domain.StudyProductionSentences(material, in.positions[item.MaterialID], in.contexts[item.ID], in.readText)
+	// A sentence the card cannot blank would give the answer away.
+	sentences = blankableProductionSentences(sentences)
+	if !domain.StudyProductionEligible(item, sentences) {
+		return domain.StudyProductionCandidate{}, false
+	}
+	production := in.production[item.ID]
+	return domain.StudyProductionCandidate{
+		Progress: item, Production: production, Sentences: sentences, Uses: in.uses[production.ID],
+	}, true
+}
+
+// blankableProductionSentences keeps the sentences whose target the card can
+// find whole, so the blank never gives the answer away.
+func blankableProductionSentences(sentences []domain.StudyProductionSentence) []domain.StudyProductionSentence {
+	kept := make([]domain.StudyProductionSentence, 0, len(sentences))
+	for _, sentence := range sentences {
+		if _, _, _, marked := markTarget(sentence.Sentence, sentence.TargetWord); marked {
+			kept = append(kept, sentence)
+		}
+	}
+	return kept
 }
 
 // keepGoingHasMatureWord reports whether any word may rotate: only such a word
@@ -97,13 +176,25 @@ func keepGoingHasMatureWord(progress []domain.StudyProgress) bool {
 }
 
 // showStudyProductionCard puts one chosen Production card on the view: the
-// blanked sentence and answer side, the reason Keep going offered it, and the
-// forms line the answer shows. A sentence holding a Multiword token blanks its
-// written form, as the recognition card marks it.
+// sentence the rotation chose and its answer side, the reason Keep going offered
+// it, and the forms line the answer shows. A sentence holding a Multiword token
+// blanks its written form, as the recognition card marks it.
 func (h *Handler) showStudyProductionCard(r *http.Request, owner string, view *studyPageView, candidate domain.StudyProductionCandidate, reading domain.KeepGoingReading, now time.Time) (bool, error) {
+	logs, err := h.services.Store.Study.ListStudyReviewLog(r.Context(), owner, candidate.Progress.ID)
+	if err != nil {
+		return false, err
+	}
+	var latest *domain.StudyReviewLog
+	if len(logs) > 0 {
+		latest = &logs[len(logs)-1]
+	}
+	sentence, ok := domain.StudyProductionSentenceChoice(candidate.Sentences, candidate.Uses, latest)
+	if !ok {
+		return false, nil
+	}
 	showAnswer := r.URL.Query().Get("answer") == "1"
-	view.Production = newStudyProductionCardView(view.Language, candidate, showAnswer)
-	if err := h.markMultiwordCard(r.Context(), owner, candidate.Progress, candidate.Material.CorpusID, candidate.Material.SentenceOrdinal, candidate.Material.TokenOrdinal, &view.Production.cardFace); err != nil {
+	view.Production = newStudyProductionCardView(view.Language, candidate, sentence, showAnswer)
+	if err := h.markMultiwordCard(r.Context(), owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.TokenOrdinal, &view.Production.cardFace); err != nil {
 		return false, err
 	}
 	h.loadCardForms(r.Context(), view.Language, candidate.Progress, &view.Production.cardFace)
@@ -118,9 +209,10 @@ func (h *Handler) showStudyProductionCard(r *http.Request, owner string, view *s
 
 // gradeStudyProductionCard records the learner's grade for the Production card
 // they were shown. It schedules the word's Production progress, creating it on
-// the first grade, and appends the production review log; it never writes Study
-// progress or the review log. A card already graded, or no longer eligible, is
-// answered by returning the learner to Keep going.
+// the first grade, and appends the production review log naming the sentence
+// shown; it never writes Study progress or the review log. A card already
+// graded, or no longer eligible, is answered by returning the learner to Keep
+// going.
 func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -131,6 +223,17 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 	progressID := strings.TrimSpace(r.FormValue("progress"))
 	if !gradeOK || repsErr != nil || reps < 0 || progressID == "" {
 		http.Error(w, "invalid grade", http.StatusBadRequest)
+		return
+	}
+	// A page that predates the sentence rotation sends no kind; it showed the
+	// Study material.
+	contextKind, kindOK := domain.ParseReviewContextKind(strings.TrimSpace(r.FormValue("context_kind")))
+	if !kindOK {
+		contextKind = domain.ReviewContextIntroducing
+	}
+	contextID := strings.TrimSpace(r.FormValue("context_id"))
+	if (contextKind == domain.ReviewContextReview) != (contextID != "") {
+		http.Error(w, "invalid context", http.StatusBadRequest)
 		return
 	}
 	if h.services.StudyScheduler == nil {
@@ -164,7 +267,7 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 	}
 	err = store.RecordStudyProductionGrade(r.Context(), owner, domain.StudyProductionGradeRecord{
 		ProgressID: progressID, ExpectedReps: reps, Grade: grade, ReviewedAt: now, StudyDay: domain.StudyDay(now),
-		After: after, ContextKind: domain.ReviewContextIntroducing,
+		After: after, ContextKind: contextKind, ReviewContextID: contextID,
 	})
 	switch {
 	case err == nil:

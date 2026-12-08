@@ -175,3 +175,82 @@ func TestStudyKeepGoingProductionAgainRepeatsWithinKeepGoing(t *testing.T) {
 	require.True(t, ok)
 	assert.EqualValues(t, 2, production.Memory.Reps)
 }
+
+// TestStudyKeepGoingRotatesProductionCardsAmongStudySentences shows a Mature
+// word with a Study material sentence and a used Review context alternating
+// between them across Production cards, each card showing its own sentence,
+// translation and Gloss, and each log row naming the sentence used (ADR 0166
+// decision 3, ticket #3508).
+func TestStudyKeepGoingRotatesProductionCardsAmongStudySentences(t *testing.T) {
+	t.Parallel()
+	s := newReviewContextHarness(t)
+	word := s.matureHausBelowRecallFloor()
+	context := s.seedReviewContext(word)
+	require.NoError(t, s.client.Stop(s.ctx))
+
+	// Use the Review context in a recognition review, as a Mature review does.
+	// The latest recognition review now shows the context's sentence.
+	form := s.keepGoingForm(word)
+	form.Set("grade", "got-it")
+	form.Set("context_kind", string(domain.ReviewContextReview))
+	form.Set("context_id", context.ID)
+	require.Equal(t, http.StatusSeeOther, s.post("/study/grades", form).Code)
+	require.True(t, s.reviewedContext(context.ID).Used, "the context is used")
+	studyAfterRecognition := s.progressByID(word.ID)
+	recognitionLogs := s.reviewLog(word.ID)
+	material := s.material(word.MaterialID)
+
+	// Both sentences are unused for production, so the first card avoids the
+	// sentence the recognition review just showed: the material.
+	page := s.keepGoingPage()
+	require.Contains(t, page, `id="study-production-heading"`, "the Mature word gets a Production card")
+	assert.Contains(t, page, material.SentenceTranslation, "the card shows the material's translation")
+	assert.NotContains(t, page, context.SentenceTranslation, "not the Review context's translation")
+	assert.Contains(t, page, `name="context_kind" value="introducing"`, "the card names the material it shows")
+	assert.NotContains(t, page, `name="context_id"`, "an introducing card names no context")
+	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
+	assert.Contains(t, revealed, `<mark class="study-card__target">`+material.TargetWord+`</mark>`, "the answer marks the material's sentence")
+	assert.Contains(t, revealed, material.Gloss, "the answer gives the material's Gloss")
+	assert.NotContains(t, revealed, context.Gloss, "not the Review context's Gloss")
+
+	// Grade the material card Again: the production repeat brings the word back
+	// at once, and the sentence used least recently for production is now the
+	// context.
+	form = s.keepGoingForm(word)
+	form.Set("reps", "0")
+	form.Set("grade", "again")
+	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
+	s.clock.Advance(2 * time.Minute)
+	assert.Equal(t, studyAfterRecognition.Memory.Reps, s.progressByID(word.ID).Memory.Reps, "a production grade never grades recognition")
+
+	page = s.keepGoingPage()
+	assert.Contains(t, page, `id="study-production-heading"`, "the production repeat is served in Keep going")
+	assert.Contains(t, page, context.SentenceTranslation, "the card shows the Review context's translation")
+	assert.NotContains(t, page, material.SentenceTranslation, "not the material's translation")
+	assert.Contains(t, page, `name="context_kind" value="review-context"`, "the card names the context it shows")
+	assert.Contains(t, page, `name="context_id" value="`+context.ID+`"`)
+	revealed = getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
+	assert.Contains(t, revealed, `<mark class="study-card__target">`+context.TargetWord+`</mark>`, "the answer marks the context's sentence")
+	assert.Contains(t, revealed, context.Gloss, "the answer gives the context's own Gloss")
+
+	// Its grade records the Review context the card showed.
+	form = s.keepGoingForm(word)
+	form.Set("reps", "1")
+	form.Set("grade", "got-it")
+	form.Set("context_kind", string(domain.ReviewContextReview))
+	form.Set("context_id", context.ID)
+	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
+
+	logs := s.productionLog(word.ID)
+	require.Len(t, logs, 2, "each production card appends its own log row")
+	assert.Equal(t, domain.ReviewContextIntroducing, logs[0].ContextKind, "the first card used the material")
+	assert.Equal(t, word.MaterialID, logs[0].MaterialID)
+	assert.Empty(t, logs[0].ReviewContextID)
+	assert.Equal(t, domain.ReviewContextReview, logs[1].ContextKind, "the second card used the context")
+	assert.Equal(t, word.MaterialID, logs[1].MaterialID, "the material is always recorded")
+	assert.Equal(t, context.ID, logs[1].ReviewContextID)
+
+	// Production wrote neither recognition state nor the review log.
+	assert.Equal(t, studyAfterRecognition.Memory.Reps, s.progressByID(word.ID).Memory.Reps)
+	assert.Len(t, s.reviewLog(word.ID), len(recognitionLogs), "production appends no review-log row")
+}

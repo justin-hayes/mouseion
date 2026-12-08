@@ -182,7 +182,7 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 		return false, err
 	}
 	h.planStudyKeepGoingReviewContexts(r, owner, view.Language, progress, readyContexts, reading, now)
-	production, productionProgress, err := h.studyKeepGoingProduction(ctx, owner, view.Language, progress, selection.ReadText)
+	production, productionProgress, err := h.studyKeepGoingProduction(ctx, owner, view.Language, progress, selection.Contexts, selection.ReadText)
 	if err != nil {
 		return false, err
 	}

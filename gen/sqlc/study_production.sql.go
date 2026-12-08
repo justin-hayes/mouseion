@@ -219,6 +219,58 @@ func (q *Queries) ListStudyProductionReviewLog(ctx context.Context, arg ListStud
 	return items, nil
 }
 
+const listStudyProductionSentenceUses = `-- name: ListStudyProductionSentenceUses :many
+SELECT l.production_id::text AS production_id, l.context_kind,
+       COALESCE(l.review_context_id::text, '')::text AS review_context_id,
+       max(l.reviewed_at)::timestamptz AS last_used_at
+  FROM study_production_review_log l
+  JOIN study_production_progress pp ON pp.owner_id = l.owner_id AND pp.id = l.production_id
+  JOIN study_progress p ON p.owner_id = pp.owner_id AND p.id = pp.progress_id
+ WHERE l.owner_id = $1 AND p.language = $2
+ GROUP BY l.production_id, l.context_kind, l.review_context_id
+`
+
+type ListStudyProductionSentenceUsesParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyProductionSentenceUsesRow struct {
+	ProductionID    string
+	ContextKind     string
+	ReviewContextID string
+	LastUsedAt      time.Time
+}
+
+// Each sentence the owner's Production log has shown in the study language, and
+// when a production card last showed it: the word's Study material under
+// 'introducing', a Review context under 'review-context'. The card's rotation
+// reads this; the log is its only record (ADR 0166 decision 8).
+func (q *Queries) ListStudyProductionSentenceUses(ctx context.Context, arg ListStudyProductionSentenceUsesParams) ([]ListStudyProductionSentenceUsesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyProductionSentenceUses, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyProductionSentenceUsesRow{}
+	for rows.Next() {
+		var i ListStudyProductionSentenceUsesRow
+		if err := rows.Scan(
+			&i.ProductionID,
+			&i.ContextKind,
+			&i.ReviewContextID,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockStudyProductionByProgress = `-- name: LockStudyProductionByProgress :one
 SELECT id, owner_id, progress_id, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, created_at, updated_at FROM study_production_progress
  WHERE owner_id = $1 AND progress_id = $2
