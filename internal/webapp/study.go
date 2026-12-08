@@ -119,8 +119,10 @@ type cardFace struct {
 	// Before, Target and After are the sentence split around the marked word.
 	Before, Target, After string
 	Marked                bool
-	// Idiom marks an Idiom's card: Segments are the sentence with every matched
-	// word marked, and TranslationHTML is the translation with its aligned
+	// Segments are the sentence with every marked word marked: an Idiom's
+	// matched words, or a separable verb's verb and particles. Empty, a word's
+	// single target is marked through Before, Target and After.
+	// Idiom marks an Idiom's card: TranslationHTML is the translation with its aligned
 	// excerpts highlighted (owned, escaped markup).
 	Idiom           bool
 	Segments        []sentenceSegment
@@ -615,12 +617,47 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 // holding a word's target. A Review-context card marks its own sentence instead.
 func (h *Handler) markCardSentence(ctx context.Context, owner string, card domain.StudyCard, view *studyCardView) error {
 	if card.Context != nil && !card.Progress.IsIdiom() {
-		return h.markMultiwordCard(ctx, owner, card.Progress, card.Context.CorpusID, card.Context.SentenceOrdinal, card.Context.TokenOrdinal, &view.cardFace)
+		if err := h.markMultiwordCard(ctx, owner, card.Progress, card.Context.CorpusID, card.Context.SentenceOrdinal, card.Context.TokenOrdinal, &view.cardFace); err != nil {
+			return err
+		}
+		return h.markSeparableCard(ctx, owner, card.Progress, card.Context.CorpusID, card.Context.SentenceOrdinal, card.Context.MatchedTokenOrdinals, &view.cardFace)
 	}
 	if err := h.markIdiomCard(ctx, owner, card, view); err != nil {
 		return err
 	}
-	return h.markMultiwordCard(ctx, owner, card.Progress, card.Material.CorpusID, card.Material.SentenceOrdinal, card.Material.TokenOrdinal, &view.cardFace)
+	if err := h.markMultiwordCard(ctx, owner, card.Progress, card.Material.CorpusID, card.Material.SentenceOrdinal, card.Material.TokenOrdinal, &view.cardFace); err != nil {
+		return err
+	}
+	return h.markSeparableCard(ctx, owner, card.Progress, card.Material.CorpusID, card.Material.SentenceOrdinal, card.Material.MatchedTokenOrdinals, &view.cardFace)
+}
+
+// markSeparableCard marks a separable verb's verb and each of its particles
+// from the positions preparation stored (ADR 0067 decision 3): the verb is
+// aufstehen's stehe and its auf, however far apart they stand. Only the stored
+// token surfaces are read, never the dependency parse. A word with no stored
+// positions, material prepared before they were stored, and a sentence that can
+// no longer be read keep the single-span marking taken from the target word.
+func (h *Handler) markSeparableCard(ctx context.Context, owner string, progress domain.StudyProgress, corpusID string, sentenceOrdinal int64, marks []int, face *cardFace) error {
+	if progress.IsIdiom() || len(marks) == 0 {
+		return nil
+	}
+	sentences, err := h.services.Store.Study.ListCorpusSentences(ctx, owner, corpusID, []int64{sentenceOrdinal})
+	if err != nil {
+		return err
+	}
+	face.markSeparable(sentences[sentenceOrdinal].Tokens, marks)
+	return nil
+}
+
+// markSeparable marks the tokens at marks, a separable verb's verb and
+// particles, in the card's sentence. Fewer than two readable tokens leave the
+// single-span marking as it was.
+func (f *cardFace) markSeparable(tokens []analyzer.Token, marks []int) {
+	forms := matchedSurfaces(tokens, marks)
+	if len(forms) < 2 {
+		return
+	}
+	f.Segments = segmentMarked(f.Before+f.Target+f.After, forms)
 }
 
 // markIdiomCard marks an Idiom card's matched words from the positions its

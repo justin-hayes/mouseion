@@ -61,6 +61,11 @@ type ReviewContext struct {
 	// preparation step that chose it (1–4).
 	Form        StudyContextForm
 	RankingStep int
+	// MatchedTokenOrdinals are the sentence tokens the card marks: a separable
+	// verb's verb token and its particles, in sentence order (ADR 0067
+	// decision 3). It is empty for every other word, and for a context prepared
+	// before particles were stored, which marks the verb alone.
+	MatchedTokenOrdinals []int
 	// Cited are the dictionary senses the context's Gloss cites, for a
 	// source-evidence language; they are empty for a modern language.
 	Cited StudyCitations
@@ -99,6 +104,8 @@ type ReviewContextRecord struct {
 	SentenceTranslationTargets      []string
 	Form                            StudyContextForm
 	RankingStep                     int
+	// MatchedTokenOrdinals is ReviewContext.MatchedTokenOrdinals.
+	MatchedTokenOrdinals []int
 	// Cited are empty for a modern language.
 	Cited StudyCitations
 }
