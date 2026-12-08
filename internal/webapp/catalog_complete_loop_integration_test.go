@@ -17,9 +17,8 @@ import (
 
 // TestCatalogCompleteLoop covers the shipped loop over the Classical catalog
 // with no NLP service: one search finds a classical entry, Add queues its
-// durable preparation, Remove and Add restore the same Book, "I've read this"
-// moves it to the Read tab, and Reading exposes exactly the To Read and Read
-// tabs.
+// durable preparation, "I've read this" moves it to the Read tab, and Reading
+// exposes exactly the To Read and Read tabs.
 func TestCatalogCompleteLoop(t *testing.T) {
 	t.Parallel()
 	ctx, store, pool, h, _ := classicalAddHarness(t)
@@ -56,18 +55,7 @@ func TestCatalogCompleteLoop(t *testing.T) {
 	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'book_id'=$2`,
 		analysis.ClassicalPreparationQueue, classicalBook.Book.ID), "classical Add queues its preparation")
 
-	// 3. Remove ends membership only; Add restores the same Book ID. Reading
-	// no longer offers Remove, so the store operation is called directly.
-	require.NoError(t, store.RemoveBookFromMyBooks(ctx, learner.ID, classicalBook.Book.ID))
-	_, err = store.GetBookDetail(ctx, learner.ID, classicalBook.Book.ID)
-	require.ErrorIs(t, err, domain.ErrNotFound)
-	readded := perform(t, h, http.MethodPost, "/catalogs/classical/units/homer-iliad/add", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, readded.Code, readded.Body.String())
-	restored, err := store.GetBookDetail(ctx, learner.ID, classicalBook.Book.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketToRead, restored.WorkflowBucket(), "Add restores the same Book as To Read")
-
-	// 4. "I've read this" records Read without acquiring anything.
+	// 3. "I've read this" records Read without acquiring anything.
 	previouslyRead := perform(t, h, http.MethodPost, "/catalogs/classical/units/homer-iliad/previously-read", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, previouslyRead.Code, previouslyRead.Body.String())
 	readBook, err := store.GetBookDetail(ctx, learner.ID, classicalBook.Book.ID)
@@ -82,7 +70,7 @@ func TestCatalogCompleteLoop(t *testing.T) {
 	// The preparation queued when it was added is still live, so the Read Book
 	// is listed under Preparing until that job settles.
 	assert.Contains(t, grcRead.Body.String(), `>Preparing <span aria-hidden="true">·</span> <span class="numeric">1</span></h2>`)
-	// 5. Reading lists the Book by its state, and the retired tabs are gone.
+	// 4. Reading lists the Book by its state, and the retired tabs are gone.
 	library := perform(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, library.Code, library.Body.String())
 	body := library.Body.String()

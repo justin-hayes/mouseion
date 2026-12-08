@@ -70,13 +70,6 @@ func TestBookCoverEndpointRequiresActiveMyBooksMembership(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, response.Code)
 		assert.Equal(t, removed.Body.String(), response.Body.String())
 	}
-
-	_, err = store.ResolveOrCreateBookForAcquisitionForBook(ctx, alice.ID, book.ID, "reactivate-cover-source", "de", "Retained cover")
-	require.NoError(t, err)
-	reactivated := perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies)
-	assert.Equal(t, http.StatusOK, reactivated.Code)
-	assert.Equal(t, []byte("cover bytes"), reactivated.Body.Bytes())
-	assert.Equal(t, `"cover-v1"`, reactivated.Header().Get("ETag"))
 }
 
 func coverRequest(t *testing.T, h http.Handler, bookID string, cookies []*http.Cookie, etag string) *httptest.ResponseRecorder {

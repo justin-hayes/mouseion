@@ -28,26 +28,12 @@ RETURNING id::text, owner_id::text, title, author, metadata_provenance, language
 INSERT INTO book_membership(owner_id, book_id, state, activated_at)
 VALUES ($1, $2, 'active', now());
 
--- name: GetBookMembershipForUpdate :one
-SELECT state
-FROM book_membership
-WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book')
-FOR UPDATE;
-
 -- name: UpdateBookMetadata :one
 UPDATE books
 SET title = $3, author = $4, language_state = $5, language_tag = $6, updated_at = now()
 WHERE owner_id = $1 AND id = $2
 RETURNING id::text, owner_id::text, title, author, metadata_provenance, language_state,
           COALESCE(language_tag, '') AS language_tag, created_at, updated_at;
-
--- name: ActivateBookMembership :exec
-INSERT INTO book_membership(owner_id, book_id, state, activated_at)
-VALUES ($1, $2, 'active', now())
-ON CONFLICT(owner_id, book_id) DO UPDATE SET
-  state = 'active',
-  activated_at = CASE WHEN book_membership.state = 'removed' THEN now() ELSE book_membership.activated_at END,
-  removed_at = NULL;
 
 -- name: RemoveBookMembership :exec
 INSERT INTO book_membership(owner_id, book_id, state, removed_at)

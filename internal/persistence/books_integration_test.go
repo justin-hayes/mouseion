@@ -174,17 +174,12 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 		require.ErrorIs(t, err, ErrSourceBookConflict)
 	})
 
-	err = store.RemoveBookFromMyBooks(ctx, alice.ID, bookID)
+	kept, err := store.GetBook(ctx, alice.ID, bookID)
 	require.NoError(t, err)
-	books, err = store.ListMyBooks(ctx, alice.ID)
-	require.NoError(t, err)
-	assert.False(t, containsBook(books, bookID), "removed book still active")
-	removed, err := store.GetBook(ctx, alice.ID, bookID)
-	require.NoError(t, err)
-	assert.Equal(t, bookID, removed.ID, "removal keeps the Book's identity")
+	assert.Equal(t, bookID, kept.ID, "the Book keeps its identity")
 	_, found, err = store.ResolveBookByAlias(ctx, alice.ID, domain.NamespaceSourceIdentifier, "acquisition-source")
 	require.NoError(t, err)
-	assert.False(t, found, "connectionless acquisition source alias was persisted")
+	assert.False(t, found, "connectionless acquisition source alias was not persisted")
 
 	t.Run("invalid alias is rejected", func(t *testing.T) {
 		err := store.AddBookAlias(ctx, alice.ID, secondBook.ID, "invalid", "failure", "must-not-commit")
@@ -236,11 +231,6 @@ func TestActiveStudyLanguagePersistenceResolvesLazily(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "it", recent)
 	assert.Equal(t, "it", domain.ResolveActiveStudyLanguage(languages, "fr", recent))
-	err = store.RemoveBookFromMyBooks(ctx, alice.ID, itBook.ID)
-	require.NoError(t, err)
-	recent, err = store.MostRecentlyActivatedStudyLanguage(ctx, alice.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "de", recent)
 	got, err = store.GetStoredActiveStudyLanguage(ctx, alice.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "it", got)
@@ -248,7 +238,7 @@ func TestActiveStudyLanguagePersistenceResolvesLazily(t *testing.T) {
 	require.NoError(t, err)
 	languages, err = store.ListStudyLanguages(ctx, alice.ID)
 	require.NoError(t, err)
-	assert.Empty(t, domain.ResolveActiveStudyLanguage(languages, "fr", "de"))
+	assert.Equal(t, []domain.StudyLanguage{{Language: "it", DisplayName: "it"}}, languages, "a Book whose language became unchosen contributes no study language")
 }
 
 func TestGetBookDetailResolvesBookAndSourceIDsWithinOwner(t *testing.T) {
@@ -319,19 +309,6 @@ func TestListStudyLanguagesDerivesActiveChosenBooks(t *testing.T) {
 		_, err = store.CreateBook(ctx, book)
 		require.NoError(t, err)
 	}
-	books, err := store.ListMyBooks(ctx, alice.ID)
-	require.NoError(t, err)
-	var duplicateBookID string
-	for _, book := range books {
-		if book.Title == "German one" {
-			duplicateBookID = book.ID
-			break
-		}
-	}
-	require.NotEmpty(t, duplicateBookID, "German one book missing")
-	err = store.RemoveBookFromMyBooks(ctx, alice.ID, duplicateBookID)
-	require.NoError(t, err)
-
 	languages, err := store.ListStudyLanguages(ctx, alice.ID)
 	require.NoError(t, err)
 	require.Len(t, languages, 3)

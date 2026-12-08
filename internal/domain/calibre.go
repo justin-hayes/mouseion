@@ -57,17 +57,12 @@ const (
 	CalibrePushUpdated CalibrePushOutcome = "updated"
 	// CalibrePushUnchanged found nothing to change.
 	CalibrePushUnchanged CalibrePushOutcome = "unchanged"
-	// CalibrePushRestored brought a removed Book back as To Read.
-	CalibrePushRestored CalibrePushOutcome = "restored"
 )
 
 // CalibrePushResult names the Book a push reached and what it did.
 type CalibrePushResult struct {
 	BookID  string
 	Outcome CalibrePushOutcome
-	// Restored reports that the push brought a removed Book back, whatever
-	// Outcome says: a file the Book already held makes it updated, not restored.
-	Restored bool
 	// SupersededSHA256 names the pending Library file this push replaced, if
 	// any. The caller deletes its bytes once no Library file row references them.
 	SupersededSHA256 string

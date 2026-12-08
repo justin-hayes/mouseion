@@ -12,7 +12,6 @@ import (
 )
 
 type Querier interface {
-	ActivateBookMembership(ctx context.Context, arg ActivateBookMembershipParams) error
 	// The review log records the kind of card shown and, for a Review-context card,
 	// the context itself. A context is written only when it belongs to the word,
 	// agrees with its Learned meaning and is unused: marking it used is the same
@@ -274,7 +273,6 @@ type Querier interface {
 	GetBookInReadingForDocument(ctx context.Context, arg GetBookInReadingForDocumentParams) (GetBookInReadingForDocumentRow, error)
 	// Whether the Book's current or pending Library file is the SHA-256, and which.
 	GetBookLibraryFileStateBySHA256(ctx context.Context, arg GetBookLibraryFileStateBySHA256Params) (string, error)
-	GetBookMembershipForUpdate(ctx context.Context, arg GetBookMembershipForUpdateParams) (string, error)
 	GetBookMetadata(ctx context.Context, arg GetBookMetadataParams) (GetBookMetadataRow, error)
 	// A progress_sync Position report is anchored to the sentence of the Book's
 	// current analysis where its xpointer falls (#2928). The anchor belongs to its
