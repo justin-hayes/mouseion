@@ -59,6 +59,28 @@ type studyProvider struct {
 	// glosses override a normal word's Gloss for one sentence, so a refresh
 	// can change its Learned meaning.
 	glosses map[string]string
+	// mismatches are how many more contextual requests for a lemma answer
+	// lemma_mismatch, and contextual counts the contextual requests per lemma.
+	mismatches map[string]int
+	contextual map[string]int
+}
+
+// mismatch makes the next count contextual requests for the lemma answer
+// lemma_mismatch: the sentence uses a different lexeme.
+func (p *studyProvider) mismatch(lemma string, count int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.mismatches == nil {
+		p.mismatches = map[string]int{}
+	}
+	p.mismatches[lemma] = count
+}
+
+// contextualRequests is how many contextual requests the lemma has sent.
+func (p *studyProvider) contextualRequests(lemma string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.contextual[lemma]
 }
 
 // passRequests are the evidence-assisted pass requests received so far.
@@ -134,6 +156,14 @@ func (p *studyProvider) Translate(ctx context.Context, request enrichment.Transl
 		p.failures[request.CanonicalLemma]--
 	}
 	omitted := p.omitted[request.CanonicalLemma]
+	mismatched := !failing && p.mismatches[request.CanonicalLemma] > 0
+	if mismatched {
+		p.mismatches[request.CanonicalLemma]--
+	}
+	if p.contextual == nil {
+		p.contextual = map[string]int{}
+	}
+	p.contextual[request.CanonicalLemma]++
 	p.mu.Unlock()
 	if failing {
 		return enrichment.TranslationResponse{}, errors.New("provider unavailable")
@@ -145,6 +175,11 @@ func (p *studyProvider) Translate(ctx context.Context, request enrichment.Transl
 	if request.CanonicalLemma == "hund" || omitted {
 		response.Gloss, response.Translation = "", ""
 		response.UnresolvedKind, response.UnresolvedReason = enrichment.ContextualGlossUnresolvedAmbiguous, "no sense fits"
+	}
+	if mismatched {
+		response.Gloss, response.Translation = "", ""
+		response.UnresolvedKind, response.UnresolvedReason = enrichment.ContextualGlossUnresolvedLemmaMismatch, "the sentence uses another word"
+		return response, nil
 	}
 	p.mu.Lock()
 	gloss, overridden := p.glosses[request.ExampleSentence]

@@ -3,6 +3,7 @@ package study
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -41,6 +42,12 @@ type MaterialStore interface { //nolint:interfacebloat // one seam over the read
 	// reported as an unsuitable context for the word (ADR 0135 §3). They are
 	// never chosen again, whatever Analysis run they are now in.
 	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
+	// RecordStudyLemmaMismatch records that the provider answered
+	// lemma_mismatch for the word on the occurrence, and
+	// ListStudyLemmaMismatches names every such occurrence, so the sentence is
+	// never sent for the word again while its run is current (issue #2723).
+	RecordStudyLemmaMismatch(ctx context.Context, owner string, identity domain.StudyItem, occurrence domain.StudyOccurrenceRef) error
+	ListStudyLemmaMismatches(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
 	// GetStudyPinnedOccurrence returns the occurrence a refresh was pinned to,
 	// in the Book's current analysis, with its sentence (ADR 0154). It is how a
 	// refresh is prepared from the same token instead of choosing a new
@@ -156,34 +163,108 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 	if policy := cardpolicy.For(material.Language); policy.SourceEvidence {
 		return w.workSourceEvidence(ctx, owner, material, policy)
 	}
-	evidence, seen, outcome, reading, err := w.sentenceFor(ctx, owner, material)
+	return w.workWord(ctx, owner, material)
+}
+
+// maxMismatchAttempts bounds the provider calls one word's preparation makes
+// when the provider keeps answering lemma_mismatch (issue #2723). Once it is
+// reached the word is unpreparable on this evidence; the mismatches are kept,
+// so the next attempt after the evidence changes starts past them.
+const maxMismatchAttempts = 3
+
+// workWord prepares a word in a modern language. When the provider answers
+// lemma_mismatch (the sentence uses a different lexeme), the answer is recorded
+// and the word's next sentence is tried, in the same order, up to
+// maxMismatchAttempts provider calls (issue #2723). A sentence already
+// answered lemma_mismatch for the word in its current run is never sent again.
+// Every other unresolved answer makes the word unpreparable at once.
+func (w *MaterialWorker) workWord(ctx context.Context, owner string, material domain.StudyMaterial) error {
+	rejected, err := w.Store.ListStudyLemmaMismatches(ctx, owner, material.StudyItem)
 	if err != nil {
 		return err
 	}
-	if outcome == sentenceAwaitingRead {
+	for attempt := 1; ; attempt++ {
+		result, err := w.prepareWordFrom(ctx, owner, material, rejected)
+		if err != nil || !result.mismatched {
+			return err
+		}
+		rejected = append(rejected, result.occurrence)
+		// A refresh never looks past its pinned occurrence.
+		if material.IsRefresh() || attempt >= maxMismatchAttempts {
+			return w.unpreparableFor(ctx, owner, material, result.pinned, domain.StudyOmissionMeaning, "")
+		}
+	}
+}
+
+// wordAttempt is the outcome of one provider call for a word: settled, or a
+// lemma_mismatch on occurrence that preparation moves past.
+type wordAttempt struct {
+	mismatched bool
+	occurrence domain.StudyOccurrenceRef
+	// pinned is a refresh's pinned occurrence, for its failure fingerprint;
+	// it is empty for ordinary material.
+	pinned domain.ConcordanceResultOccurrence
+}
+
+// prepareWordFrom prepares the word from its best sentence that the provider
+// has not rejected. It settles the record (ready, unpreparable or waiting)
+// unless the provider answers lemma_mismatch, which it records and returns.
+func (w *MaterialWorker) prepareWordFrom(ctx context.Context, owner string, material domain.StudyMaterial, rejected []domain.StudyOccurrenceRef) (wordAttempt, error) {
+	evidence, seen, outcome, reading, err := w.sentenceFor(ctx, owner, material, rejected)
+	switch {
+	case err != nil:
+		return wordAttempt{}, err
+	case outcome == sentenceAwaitingRead:
 		// Every passing sentence lies outside Read text: the word waits for the
 		// reading evidence to change, and is not recorded unpreparable (spec
 		// #3261, #3349). The evidence the search used is recorded, so later
 		// plans skip it until it changes (#3314).
-		return w.recordReadingEvidence(ctx, owner, material, reading)
-	}
-	if outcome == sentenceUnavailable {
-		return w.unpreparableFor(ctx, owner, material, seen, domain.StudyOmissionSentenceQuality, "")
+		return wordAttempt{}, w.recordReadingEvidence(ctx, owner, material, reading)
+	case outcome == sentenceUnavailable:
+		return wordAttempt{}, w.unpreparableFor(ctx, owner, material, seen, exhaustedReason(rejected), "")
 	}
 	meaning, err := w.Enricher.EnrichExternalContextual(ctx, enrichment.Candidate{
 		Language: material.Language, CanonicalLemma: material.CanonicalLemma, UPOS: material.UPOS,
 		TargetWord:      evidence.target,
 		ExampleSentence: evidence.sentence,
 	})
-	if errors.Is(err, enrichment.ErrExternalNotConfigured) {
-		return river.JobSnooze(notConfiguredDelay)
+	switch {
+	case errors.Is(err, enrichment.ErrExternalNotConfigured):
+		return wordAttempt{}, river.JobSnooze(notConfiguredDelay)
+	case err != nil:
+		return wordAttempt{}, err
+	case meaning.Resolved() && strings.TrimSpace(meaning.SentenceTranslation) != "":
+		return wordAttempt{}, w.recordReady(ctx, owner, material.ID, evidence, meaning)
+	case meaning.UnresolvedKind != enrichment.ContextualGlossUnresolvedLemmaMismatch:
+		return wordAttempt{}, w.unpreparableFor(ctx, owner, material, seen, domain.StudyOmissionMeaning, "")
 	}
-	if err != nil {
-		return err
+	ref := evidence.occurrence.StudyRef()
+	if err := w.Store.RecordStudyLemmaMismatch(ctx, owner, material.StudyItem, ref); err != nil {
+		return wordAttempt{}, err
 	}
-	if !meaning.Resolved() || strings.TrimSpace(meaning.SentenceTranslation) == "" {
-		return w.unpreparableFor(ctx, owner, material, seen, domain.StudyOmissionMeaning, "")
+	return wordAttempt{mismatched: true, occurrence: ref, pinned: seen}, nil
+}
+
+// excludedOccurrences are the sentences a word's preparation never uses: those
+// the learner retired as its context, and those the provider rejected for it
+// (issue #2723). Both match by run and sentence.
+func excludedOccurrences(retired, rejected []domain.StudyOccurrenceRef) []domain.StudyOccurrenceRef {
+	return append(slices.Clip(retired), rejected...)
+}
+
+// exhaustedReason is why a word with no sentence left is unpreparable. Once the
+// provider has rejected a sentence of the word in current evidence (the store
+// lists no rejection from a replaced run), running out of sentences is the
+// meaning omission a single rejection always was.
+func exhaustedReason(rejected []domain.StudyOccurrenceRef) string {
+	if len(rejected) > 0 {
+		return domain.StudyOmissionMeaning
 	}
+	return domain.StudyOmissionSentenceQuality
+}
+
+// recordReady stores the material prepared from the chosen sentence.
+func (w *MaterialWorker) recordReady(ctx context.Context, owner, id string, evidence sentenceChoice, meaning enrichment.ContextualMeaning) error {
 	return w.Store.RecordStudyMaterialReady(ctx, owner, id, domain.StudyMaterialReadyContent{
 		BookID: evidence.occurrence.BookID, AnalysisRunID: evidence.occurrence.AnalysisRunID, CorpusID: evidence.occurrence.CorpusID,
 		SentenceOrdinal: evidence.occurrence.SentenceOrdinal, TokenOrdinal: evidence.occurrence.TokenOrdinal,
@@ -240,9 +321,9 @@ func (w *MaterialWorker) discardHeldRefresh(ctx context.Context, owner string, m
 // refresh was found, for the failure fingerprint. reading is the evidence the
 // search decided against, so a waiting item records exactly that, never a state
 // read after the fact. A refresh keeps its pinned occurrence and needs none.
-func (w *MaterialWorker) sentenceFor(ctx context.Context, owner string, material domain.StudyMaterial) (sentenceChoice, domain.ConcordanceResultOccurrence, sentenceOutcome, readingEvidence, error) {
+func (w *MaterialWorker) sentenceFor(ctx context.Context, owner string, material domain.StudyMaterial, rejected []domain.StudyOccurrenceRef) (sentenceChoice, domain.ConcordanceResultOccurrence, sentenceOutcome, readingEvidence, error) {
 	if material.IsRefresh() {
-		choice, seen, found, err := w.pinnedSentence(ctx, owner, material)
+		choice, seen, found, err := w.pinnedSentence(ctx, owner, material, rejected)
 		if err != nil {
 			return sentenceChoice{}, seen, sentenceUnavailable, readingEvidence{}, err
 		}
@@ -255,7 +336,7 @@ func (w *MaterialWorker) sentenceFor(ctx context.Context, owner string, material
 	if err != nil {
 		return sentenceChoice{}, domain.ConcordanceResultOccurrence{}, sentenceUnavailable, readingEvidence{}, err
 	}
-	choice, outcome, err := w.representativeSentence(ctx, owner, material.StudyItem, reading.readText)
+	choice, outcome, err := w.representativeSentence(ctx, owner, material.StudyItem, reading.readText, rejected)
 	return choice, domain.ConcordanceResultOccurrence{}, outcome, reading, err
 }
 
@@ -278,8 +359,9 @@ const (
 // pinnedSentence prepares a refresh from the occurrence it was pinned to, now
 // in its new sentence. It applies the same quality gate, named-entity veto,
 // speaker-label restrictions, retired-sentence rule and lexical identity as a
-// Representative sentence, but never looks for another occurrence.
-func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, material domain.StudyMaterial) (sentenceChoice, domain.ConcordanceResultOccurrence, bool, error) {
+// Representative sentence, but never looks for another occurrence. A sentence
+// the provider rejected for the word (rejected) is not sent again.
+func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, material domain.StudyMaterial, rejected []domain.StudyOccurrenceRef) (sentenceChoice, domain.ConcordanceResultOccurrence, bool, error) {
 	occurrence, err := w.Store.GetStudyPinnedOccurrence(ctx, owner, material.Language, material.Source())
 	if errors.Is(err, domain.ErrNotFound) {
 		return sentenceChoice{}, domain.ConcordanceResultOccurrence{}, false, nil
@@ -295,7 +377,7 @@ func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, mater
 	if err != nil {
 		return sentenceChoice{}, occurrence, false, err
 	}
-	if domain.RetiredStudyOccurrence(retired, occurrence.StudyRef()) {
+	if domain.RetiredStudyOccurrence(excludedOccurrences(retired, rejected), occurrence.StudyRef()) {
 		return sentenceChoice{}, occurrence, false, nil
 	}
 	sentences, err := w.Store.ListCorpusSentences(ctx, owner, occurrence.CorpusID, []int64{occurrence.SentenceOrdinal})
@@ -468,8 +550,10 @@ func separableParticles(tokens []analyzer.Token, ordinal int64) []int {
 // filtered out before the search decides a page settled, so an eligible read
 // sentence later in the concordance is still found (spec #3261, #3349).
 // sentenceUnavailable is reported only when every occurrence fails the gate;
-// sentenceAwaitingRead when every passing sentence is outside Read text.
-func (w *MaterialWorker) representativeSentence(ctx context.Context, owner string, identity domain.StudyItem, read readText) (sentenceChoice, sentenceOutcome, error) {
+// sentenceAwaitingRead when every passing sentence is outside Read text. A
+// sentence the provider rejected for the word (rejected, issue #2723) is
+// skipped as a retired one is.
+func (w *MaterialWorker) representativeSentence(ctx context.Context, owner string, identity domain.StudyItem, read readText, rejected []domain.StudyOccurrenceRef) (sentenceChoice, sentenceOutcome, error) {
 	priority, err := w.Store.StudyTierBook(ctx, owner, identity)
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err
@@ -478,6 +562,7 @@ func (w *MaterialWorker) representativeSentence(ctx context.Context, owner strin
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err
 	}
+	retired = excludedOccurrences(retired, rejected)
 	met, err := readMetScan(ctx, w.Store, owner, identity)
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err

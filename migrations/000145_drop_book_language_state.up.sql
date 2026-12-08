@@ -37,8 +37,8 @@
 -- Recovery: a failure leaves golang-migrate's version dirty and the server
 -- refuses to start. Fix the reported cause, then reconcile the recorded
 -- version with the schema: if books.language_state still exists the migration
--- did not commit, so set schema_migrations.version to 143 with dirty = false;
--- if it is gone the migration committed, so set 144 with dirty = false. Then
+-- did not commit, so set schema_migrations.version to 144 with dirty = false;
+-- if it is gone the migration committed, so set 145 with dirty = false. Then
 -- restart; see doc/operations.md ("Start the rest of the stack").
 --
 -- Failure detection: a Book without a language tag makes the precondition
