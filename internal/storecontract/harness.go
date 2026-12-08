@@ -287,6 +287,11 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	// answered.
 	TakeStudyBatch(owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error)
 	DeclineStudyBatch(owner, language, studyDay string, batchLimit int) error
+	// IntroduceStudyWord introduces one word from its ready Study material, due
+	// now with the Gloss as learned meaning, without taking a batch slot. A
+	// carried-over word is taken again rather than introduced; one that
+	// introduces nothing is domain.ErrNotFound.
+	IntroduceStudyWord(owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error)
 	// NextStudyCard is the earliest due word with its material, or
 	// domain.ErrNotFound. RecordStudyGrade appends a review-log row and stores
 	// the word's new state; a card graded twice is domain.ErrStudyStale.

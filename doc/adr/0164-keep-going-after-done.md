@@ -1,6 +1,6 @@
 # ADR 0164: Keep going after Done
 
-Status: **Proposed** · Date: 2026-12-07 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#3489 and its tickets)** · Date: 2026-12-07 · Author: Justin + OpenCode
 
 Extends [ADR 0134](0134-study-in-mouseion-vocabulary-review.md) and amends
 [ADR 0156](0156-reading-driven-new-words.md) decision 1. It is an exception, in
@@ -41,7 +41,8 @@ validated with learners.
    Today is Done (its reviews are finished and any batch on offer was taken or
    declined), its Study page offers **Keep going**. Today, its finish line,
    New-word batches and the overview's due counts are unchanged, and Keep going
-   is never part of the finish line. It is per language.
+   is never part of the finish line. It is per language. (It was also kept out
+   of the Study run, which has since been retired, #3527.)
 
 2. **Each pull serves the highest-scoring item.** The candidates are the
    language's words in study that are not due, and, under Acquiring only, new
@@ -49,8 +50,10 @@ validated with learners.
    introduced, and of reviews answered Again in it, come first, as in Today.
    - A review scores the memory gain FSRS predicts for reviewing it now, times
      the word's reading weight, divided by the expected seconds a review takes.
-   - A new word scores its reading weight, less a fixed charge for the reviews
-     it will need over the following weeks.
+   - A new word scores its reading weight times the memory it gains, over its
+     full time cost: the introduction plus the reviews it will need over the
+     following weeks. The charge is part of that cost, so both kinds of item
+     are expected memory gained per second.
    - The **reading weight** is a number from the evidence ADR 0156 already
      uses: upcoming counts in the Current reading and other Started Books,
      Lookups, and library frequency. It is used only in Keep going; Today's
@@ -69,9 +72,10 @@ validated with learners.
    words that day; with 150 or more, none. Keep going may introduce fewer
    words than the rails allow, never more. The count is worked out from the
    words that entered study that Study day, without new stored state; if the
-   specification finds that impossible, the question returns as a decision. A
-   new word in Keep going uses the introduction card Today uses, including
-   **Already known**.
+   specification finds that impossible, the question returns as a decision.
+   Today offers a batch only while the day's new-word count leaves room for a
+   full batch, so the two paths never add up past the cap. A new word in Keep
+   going uses the introduction card Today uses, including **Already known**.
 
 4. **An Early review is an ordinary review.** A review in Keep going of a word
    not yet due is an **Early review**. It is graded Again or Got it, scheduled

@@ -170,6 +170,16 @@ func studySessionLabel(view studyPageView) string {
 	return ""
 }
 
+// studyKeepGoingLink reports whether Today's finished view offers Keep going:
+// Today is Done and the language still takes reviews (ADR 0164 decision 1 and
+// decision 7).
+func studyKeepGoingLink(view studyPageView) bool {
+	if !view.Available || !view.TodayDone {
+		return false
+	}
+	return view.Status == domain.StudyStatusAcquiring || view.Status == domain.StudyStatusMaintaining
+}
+
 // capitalized is text with its first letter upper-cased: "Noun" from "noun".
 func capitalized(text string) string {
 	first, size := utf8.DecodeRuneInString(text)

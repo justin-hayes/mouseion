@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -402,4 +403,119 @@ func TestStudyOfferTakesTheFocusLayoutUntilDeclined(t *testing.T) {
 	none := offer
 	none.Offer = 0
 	assert.False(t, studyFocused(none))
+}
+
+func TestStudyKeepGoingLinkNeedsADoneTodayThatTakesReviews(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		view studyPageView
+		want bool
+	}{
+		{"Done and Acquiring", studyPageView{Available: true, TodayDone: true, Status: domain.StudyStatusAcquiring}, true},
+		{"Done and Maintaining", studyPageView{Available: true, TodayDone: true, Status: domain.StudyStatusMaintaining}, true},
+		{"Done and Paused", studyPageView{Available: true, TodayDone: true, Status: domain.StudyStatusPaused}, false},
+		{"not Done", studyPageView{Available: true, Status: domain.StudyStatusAcquiring}, false},
+		{"unavailable", studyPageView{TodayDone: true, Status: domain.StudyStatusAcquiring}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, studyKeepGoingLink(tc.view))
+		})
+	}
+}
+
+func renderStudyKeepGoingPage(t *testing.T, view studyPageView) string {
+	t.Helper()
+	var body bytes.Buffer
+	require.NoError(t, StudyKeepGoingPage(domain.User{Username: "learner"}, "csrf", view).Render(t.Context(), &body))
+	return body.String()
+}
+
+func TestStudyKeepGoingPageShowsTheCardInTheFocusLayout(t *testing.T) {
+	t.Parallel()
+	view := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, KeepGoing: true,
+		Card: &studyCardView{
+			ProgressID: "p-1", MaterialID: "m-1", Reps: 6,
+			DiscardLabel: "Discard Krieg (noun) everywhere", DiscardName: "Krieg", DiscardPartOfSpeech: "noun",
+		},
+	}
+	view.Card.Headword, view.Card.Gloss = "Krieg", "war"
+	page := renderStudyKeepGoingPage(t, view)
+
+	assert.Contains(t, page, `id="study-keep-going-label"`, "the header says Keep going")
+	assert.Contains(t, page, "End session")
+	assert.NotContains(t, page, "Primary navigation", "Keep going takes the focus layout")
+	assert.Contains(t, page, `name="keep-going" value="1"`, "every form keeps the learner in Keep going")
+	assert.Contains(t, page, `action="/de/study/keep-going"`, "Show answer loads the Keep going page")
+	assert.Contains(t, page, `name="card" value="p-1"`, "Show answer names the card it reveals")
+	assert.NotContains(t, page, "batch=done")
+}
+
+func TestStudyKeepGoingPageEndsWithNothingWorthStudyingNow(t *testing.T) {
+	t.Parallel()
+	page := renderStudyKeepGoingPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, KeepGoing: true})
+
+	assert.Contains(t, page, "Nothing worth studying now")
+	assert.Contains(t, page, `href="/de/study"`, "the way back to Study")
+	assert.NotContains(t, page, "End session", "the ending view is not the session")
+}
+
+func TestStudyKeepGoingPageShowsTheReportedCard(t *testing.T) {
+	t.Parallel()
+	reported := &studyReportedView{ReportID: "r-1"}
+	reported.cardFace = cardFace{ShowAnswer: true, Headword: "Krieg", Gloss: "war"}
+	view := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, KeepGoing: true,
+		Reported: reported,
+	}
+	page := renderStudyKeepGoingPage(t, view)
+
+	assert.Contains(t, page, `id="study-reported-heading"`)
+	assert.Contains(t, page, `id="study-reported-undo"`)
+	assert.Contains(t, page, `id="study-reported-next"`)
+	assert.Contains(t, page, `id="study-keep-going-label"`, "the reported card stays in the Keep going session")
+	assert.NotContains(t, page, `id="study-card-heading"`)
+}
+
+func TestStudyKeepGoingPageShowsTheDiscardsUndo(t *testing.T) {
+	t.Parallel()
+	view := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, KeepGoing: true,
+		Discarded: &studyDiscardedView{DiscardID: "d-1", Name: "Krieg (noun)"},
+	}
+	page := renderStudyKeepGoingPage(t, view)
+
+	assert.Contains(t, page, `id="study-discarded-undo"`)
+	assert.Contains(t, page, "Nothing worth studying now", "the ending view keeps the Undo")
+}
+
+func TestStudyVisitKeepsKeepGoingThroughAForm(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 26, 11, 0, 0, 0, time.UTC)
+	taken := now.Add(-time.Hour)
+	progress := []domain.StudyProgress{studySessionWord("a", taken, 1), studySessionWord("b", taken, 0)}
+
+	t.Run("the marker is read only from its one value", func(t *testing.T) {
+		t.Parallel()
+		assert.True(t, studyKeepGoingOf(url.Values{"keep-going": {"1"}}))
+		assert.False(t, studyKeepGoingOf(url.Values{"keep-going": {"0"}}))
+		assert.False(t, studyKeepGoingOf(url.Values{}))
+	})
+	t.Run("the form returns to the Keep going page", func(t *testing.T) {
+		t.Parallel()
+		visit := studyVisitOf(url.Values{"keep-going": {"1"}})
+		assert.Equal(t, "/de/study/keep-going", visit.back("de"))
+	})
+	t.Run("an answer never carries the batch summary", func(t *testing.T) {
+		t.Parallel()
+		form := url.Values{"keep-going": {"1"}, "progress": {"b"}}
+		assert.Equal(t, "/de/study/keep-going", studyActionBack(form, "/de/study/keep-going", progress, "b", now))
+	})
+	t.Run("Today's answer still carries it", func(t *testing.T) {
+		t.Parallel()
+		assert.Equal(t, "/de/study?batch=done", studyActionBack(url.Values{}, "/de/study", progress, "b", now))
+	})
 }

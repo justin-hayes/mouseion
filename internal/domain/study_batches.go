@@ -87,13 +87,48 @@ func StudyBatchOfferable(ledger StudyBatchLedger, status StudyStatus, forecast i
 // StudyBatchesLeft is how many New-word batches Today can still offer on a day
 // whose ledger is given: the batches StudyBatchesAllowed lets the forecast
 // allow, less those already taken or declined. Today's offer and the Study
-// overview read this one rule: Today offers a batch exactly when one is left
-// or a declined one is still takeable (StudyBatchOfferable). It ignores the
-// reviews still due, so before they are answered it is the figure that will be
-// on offer after them. It counts a declined batch as used, though
-// StudyBatchTakeable still lets the learner take it.
+// overview read it alongside the day's new-word allowance
+// (StudyNewWordAllowance): a batch is offered exactly when one is left or a
+// declined one is still takeable (StudyBatchOfferable) and a full batch fits in
+// the allowance. It ignores the reviews still due, so before they are answered
+// it is the figure that will be on offer after them. It counts a declined batch
+// as used, though StudyBatchTakeable still lets the learner take it.
 func StudyBatchesLeft(ledger StudyBatchLedger, status StudyStatus, forecast int) int {
 	return studyBatchesLeftUnder(ledger, StudyBatchesAllowed(status, forecast))
+}
+
+// StudyNewWordAllowance is how many new words may enter study on one Study day:
+// the batch size for every New-word batch the Study status and the backlog
+// brake allow. Keep going introduces new words one at a time, and they count
+// against this same allowance (ADR 0164 decision 3).
+func StudyNewWordAllowance(status StudyStatus, forecast int) int {
+	return StudyBatchesAllowed(status, forecast) * StudyBatchSize
+}
+
+// StudyNewWordCount is how many new words entered study on the current Study
+// day: the words whose introduction falls on or after the day's start and
+// before the next day's start, however they were introduced. The words of a
+// taken batch, an Already-known answer and a carried-over word re-taken today
+// all count, because each sets the introduction time to when it was taken. A
+// word whose progress row goes drops out. It reads the progress already loaded,
+// so it needs no stored count.
+func StudyNewWordCount(progress []StudyProgress, now time.Time) int {
+	start, end := StudyDayStart(now), NextStudyDayStart(now)
+	count := 0
+	for _, item := range progress {
+		if !item.IntroducedAt.Before(start) && item.IntroducedAt.Before(end) {
+			count++
+		}
+	}
+	return count
+}
+
+// StudyNewWordBatchesLeft is how many more full New-word batches the day's
+// new-word allowance leaves: the allowance less the words already introduced,
+// in whole batches, never below zero. Today offers a batch only while one is
+// left, so a batch never takes the count past the allowance.
+func StudyNewWordBatchesLeft(introduced, allowance int) int {
+	return max(0, (allowance-introduced)/StudyBatchSize)
 }
 
 // StudyWaitingCounts is the prepared new items a future New-word batch could
@@ -153,6 +188,41 @@ func StudyUnintroduced(progress []StudyProgress, now time.Time) []StudyProgress 
 	}
 	sort.SliceStable(pending, func(i, j int) bool { return studyIntroducedBefore(pending[i], pending[j]) })
 	return pending
+}
+
+// StudyUnintroducedBatchWords returns the unintroduced words that belong to a
+// New-word batch taken today, which are still Today's cards. A batch introduces
+// all its words at one instant and records itself in the day's ledger; a Keep
+// going introduction introduces one word at a time and takes no batch slot. So
+// an unintroduced word that keeps an introduction instant of its own, on a day
+// with more introduction instants than batch takes, is a Keep going
+// introduction, not a batch word. A one-word batch looks the same as a Keep
+// going introduction when more introduction instants than takes exist; its card
+// is the same either way.
+func StudyUnintroducedBatchWords(progress []StudyProgress, ledger StudyBatchLedger, now time.Time) []StudyProgress {
+	pending := StudyUnintroduced(progress, now)
+	if len(pending) == 0 || ledger.Taken == 0 {
+		return nil
+	}
+	start := StudyDayStart(now)
+	instants := map[int64]int{}
+	for _, item := range progress {
+		if item.IntroducedAt.Before(start) {
+			continue
+		}
+		instants[item.IntroducedAt.UnixNano()]++
+	}
+	// While no more introduction instants exist than batch takes, every
+	// instant is a batch's: the learner has introduced no word from Keep going
+	// today.
+	allTaken := len(instants) <= ledger.Taken
+	var batch []StudyProgress
+	for _, item := range pending {
+		if allTaken || instants[item.IntroducedAt.UnixNano()] > 1 {
+			batch = append(batch, item)
+		}
+	}
+	return batch
 }
 
 // StudyNotYetIntroduced reports whether the word was taken in a New-word batch

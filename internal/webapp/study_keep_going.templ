@@ -1,0 +1,75 @@
+package webapp
+
+import (
+	"cmp"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// StudyKeepGoingPage serves Keep going (ADR 0164): the card it serves next in the
+// focus layout, the card just reported with its Undo, or "Nothing worth studying
+// now" in the ordinary page.
+templ StudyKeepGoingPage(user domain.User, csrf string, view studyPageView) {
+	if view.Card != nil || view.Reported != nil {
+		@ShellLayout("Keep going", &user, csrf, NavigationStudy, shellStyleFocus) {
+			@studyKeepGoingSession(csrf, view)
+		}
+	} else {
+		@studyKeepGoingDone(user, csrf, view)
+	}
+}
+
+// studyKeepGoingSession is a Keep going card in the focus layout: its own header
+// with the way out and the "Keep going" label in place of Today's batch
+// progress, then the card, the card just reported or the discard's Undo above it.
+templ studyKeepGoingSession(csrf string, view studyPageView) {
+	@studyKeepGoingHeader()
+	<main id="main-content" class="study-session" tabindex="-1">
+		<h1 class="sr-only">Keep going · { cmp.Or(view.LanguageLabel, view.Language) }</h1>
+		if view.Discarded != nil {
+			<div class="study-session__notices">
+				@StudyDiscardedOffer(csrf, view)
+			</div>
+		}
+		if view.Reported != nil {
+			@StudyReportedCard(csrf, view)
+		} else {
+			@StudyCard(csrf, view)
+		}
+		if len(view.SourceNotices) > 0 {
+			<footer class="study-session__footer">
+				@studySourceNotices(view.SourceNotices)
+			</footer>
+		}
+	</main>
+	@studyShortcutsScript()
+}
+
+// studyKeepGoingHeader is Keep going's header: End session and the "Keep going"
+// label, never Today's batch progress or reviews left.
+templ studyKeepGoingHeader() {
+	<header class="study-session-header">
+		<div class="study-session-header__inner">
+			@studyEndSessionLink()
+			<div class="study-session-header__progress"></div>
+			<p class="study-session-header__label"><span id="study-keep-going-label">Keep going</span></p>
+		</div>
+	</header>
+}
+
+// studyKeepGoingDone is Keep going's ending view: nothing left is worth the
+// time, with the way back to the language's Study page and the Undo of a discard
+// that left nothing behind.
+templ studyKeepGoingDone(user domain.User, csrf string, view studyPageView) {
+	@ShellLayout("Keep going", &user, csrf, NavigationStudy) {
+		@PageHeader("Keep going", "Review words ahead of their due date, chosen for how much they will help your reading.", nil)
+		if view.Discarded != nil {
+			@StudyDiscardedOffer(csrf, view)
+		}
+		<section class="study-keep-going-done" aria-labelledby="study-keep-going-done-heading">
+			<h2 id="study-keep-going-done-heading">Nothing worth studying now</h2>
+			<p>Nothing left is worth the time: the words you are likely to remember are not worth reviewing early.</p>
+			<p><a class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
+		</section>
+	}
+}

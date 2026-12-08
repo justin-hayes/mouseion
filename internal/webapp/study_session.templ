@@ -55,6 +55,16 @@ func studySessionHasNotices(view studyPageView) bool {
 		view.FirstMaterial > 0 || view.Reintroducing > 0 || view.Held > 0 || view.Discarded != nil
 }
 
+// studyEndSessionLink is the Study session's way out: End session, a plain link
+// to the Study overview, icon only with the same accessible name on compact
+// widths. Today's session and Keep going share it.
+templ studyEndSessionLink() {
+	<a class="study-session-header__end" href="/study">
+		<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+		<span class="study-session-header__end-text">End session</span>
+	</a>
+}
+
 // studySessionHeader is the focus layout's header: End session back to Study,
 // the batch's segmented progress when the card is a word of the current batch
 // (one segment per word, as many as the batch holds) with the progress in
@@ -63,10 +73,7 @@ templ studySessionHeader(view studyPageView) {
 	{{ progress := studySessionProgress(view) }}
 	<header class="study-session-header">
 		<div class="study-session-header__inner">
-			<a class="study-session-header__end" href="/study">
-				<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"></path></svg>
-				<span class="study-session-header__end-text">End session</span>
-			</a>
+			@studyEndSessionLink()
 			<div class="study-session-header__progress">
 				if progress != nil {
 					<div id="study-batch-progress" class="study-progress" role="progressbar" aria-label="Batch progress" aria-valuemin="0" aria-valuemax={ fmt.Sprint(progress.Total) } aria-valuenow={ fmt.Sprint(progress.Answered) } aria-valuetext={ studySessionLabel(view) }>
@@ -152,6 +159,7 @@ templ StudyBatchSummary(csrf string, view studyPageView) {
 				<form method="post" action="/study/batches/take">
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ view.Language }/>
+					@studyVisitFields(view)
 					<button id="study-summary-take" class="study-action" type="submit">Take another batch</button>
 				</form>
 			}

@@ -69,6 +69,9 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 						<p id="study-idle">Nothing to study right now.</p>
 					</section>
 				}
+				if studyKeepGoingLink(view) {
+					<p id="study-keep-going"><a class="button button--outline" href={ templ.SafeURL(studyKeepGoingPath(view.Language)) }>Keep going</a></p>
+				}
 			}
 			@studyTodayDetails(view)
 		}
@@ -162,7 +165,9 @@ templ StudyCard(csrf string, view studyPageView) {
 			}
 			if view.Card.Reason != nil {
 				<p id="study-reason" class="study-card__note" data-study-reason>
-					if view.Card.Reason.LookupCount > 0 && view.Card.Reason.Count == 0 {
+					if view.Card.Reason.DueInDays > 0 {
+						Due in { countNoun(view.Card.Reason.DueInDays, "day", "days") }
+					} else if view.Card.Reason.LookupCount > 0 && view.Card.Reason.Count == 0 {
 						You looked this up { fmt.Sprint(view.Card.Reason.LookupCount) }×
 					} else {
 						Coming up { fmt.Sprint(view.Card.Reason.Count) }× in <em lang={ view.Card.Reason.Language }>{ view.Card.Reason.BookTitle }</em>
@@ -196,7 +201,9 @@ templ StudyCard(csrf string, view studyPageView) {
 			}
 		</div>
 		if !view.Card.ShowAnswer {
-			@studyRevealForm(view.Language)
+			@studyRevealForm(view) {
+				@studyVisitFields(view)
+			}
 		}
 	</section>
 }
@@ -208,15 +215,30 @@ func studyCardKindClass(introduction bool) string {
 	return "study-card__kind study-card__kind--review"
 }
 
-// studyRevealForm is a card's Show answer form: the marker the script hooks and
-// the answer page's address. Without the script it loads the answer page.
-templ studyRevealForm(language string) {
+// studyRevealForm is a card's Show answer form: the marker the script hooks,
+// the answer page's address, and the workflow's own hidden fields as children.
+// Without the script it loads the answer page. The address is the page on
+// screen, so Show answer keeps a Keep going card in Keep going, and it carries
+// the card's identity so the answer page reveals that card.
+templ studyRevealForm(view studyPageView) {
 	<div class="study-session__actions study-session__actions--reveal">
-		<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, language)) } data-study-reveal-form>
+		<form method="get" action={ templ.SafeURL(studyRevealAction(view)) } data-study-reveal-form>
 			<input type="hidden" name="answer" value="1"/>
+			if view.KeepGoing && view.Card != nil {
+				<input type="hidden" name={ studyKeepGoingCardParam } value={ view.Card.ProgressID }/>
+			}
+			{ children... }
 			@studyRevealButton()
 		</form>
 	</div>
+}
+
+// studyRevealAction is the page Show answer loads.
+func studyRevealAction(view studyPageView) string {
+	if view.KeepGoing {
+		return studyLanguagePath(pageKindStudyKeepGoing, view.Language)
+	}
+	return studyLanguagePath(pageKindStudy, view.Language)
 }
 
 // studyRevealButton is a card's Show answer, with Space as its shortcut.
@@ -248,11 +270,13 @@ templ StudyReportedCard(csrf string, view studyPageView) {
 				<form method="post" action={ "/study/reports/" + view.Reported.ReportID + "/undo" }>
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ view.Language }/>
+					@studyVisitFields(view)
 					<button id="study-reported-undo" class="study-grade study-grade--plain" type="submit"><span class="study-grade__label">Undo</span></button>
 				</form>
 				<form method="post" action={ "/study/reports/" + view.Reported.ReportID + "/next" }>
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ view.Language }/>
+					@studyVisitFields(view)
 					<button id="study-reported-next" class="study-grade study-grade--got-it" type="submit"><span class="study-grade__label">Next</span></button>
 				</form>
 			</div>
@@ -438,6 +462,7 @@ templ studyReportForm(csrf string, view studyPageView) {
 			if view.Card.ContextID != "" {
 				<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
 			}
+			@studyVisitFields(view)
 			<fieldset class="study-report__kinds">
 				<legend>What's wrong?</legend>
 				if view.Card.Idiom {
@@ -483,6 +508,7 @@ templ studyGradeForm(csrf string, view studyPageView, grade, key, label, hint, v
 		if view.Card.ContextID != "" {
 			<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
 		}
+		@studyVisitFields(view)
 		@studyGradeButton(key, label, hint, variant)
 	</form>
 }
@@ -495,6 +521,7 @@ templ studyAlreadyKnownForm(csrf string, view studyPageView) {
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
+		@studyVisitFields(view)
 		@studyGradeButton("3", "Already known", "Mark as Mature", "known")
 	</form>
 }
@@ -510,6 +537,7 @@ templ StudyBatchOffer(csrf string, view studyPageView) {
 			<form method="post" action="/study/batches/take">
 				<input type="hidden" name="csrf_token" value={ csrf }/>
 				<input type="hidden" name="language" value={ view.Language }/>
+				@studyVisitFields(view)
 				<button class="button" type="submit">Learn these words</button>
 			</form>
 			if !view.OfferDeclined {
@@ -517,6 +545,7 @@ templ StudyBatchOffer(csrf string, view studyPageView) {
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ view.Language }/>
 					<input type="hidden" name="offer" value={ fmt.Sprint(view.OfferNumber) }/>
+					@studyVisitFields(view)
 					<button class="button button--outline" type="submit">Not today</button>
 				</form>
 			}
@@ -762,5 +791,13 @@ templ StudyStatusLine(view studyPageView) {
 		<p id="study-status-line" class="study-status" role="status">
 			This language is { view.Status.Label() }, so Today offers no new words. <a href="/study">Change its status on the Study overview</a>.
 		</p>
+	}
+}
+
+// studyVisitFields keeps the request's Keep going marker through a Study form,
+// so the form's redirect returns to Keep going. Every Study form includes it.
+templ studyVisitFields(view studyPageView) {
+	if view.KeepGoing {
+		<input type="hidden" name={ studyKeepGoingParam } value={ studyKeepGoingOn }/>
 	}
 }

@@ -234,22 +234,7 @@ func (s *Store) TakeStudyBatch(_ context.Context, owner, language, studyDay stri
 	}
 	var introduced []domain.StudyProgress
 	for _, word := range words {
-		if word.ProgressID != "" {
-			introduced = append(introduced, s.takeCarriedLocked(owner, language, word.ProgressID, now)...)
-			continue
-		}
-		material, ok := s.currentReadyMaterialLocked(owner, language, word.MaterialID)
-		if !ok || s.progressIndexLocked(owner, material.StudyItem) >= 0 || s.studyHeldLocked(owner, material.StudyItem) || s.studyDiscardedLocked(owner, material.StudyItem) {
-			continue
-		}
-		item := domain.StudyProgress{
-			ID: s.nextStudyProgressIDLocked(), OwnerID: owner, StudyItem: material.StudyItem,
-			MaterialID: material.ID, IntroducedAt: now.UTC(), LearnedMeaning: material.Gloss, LearnedCitations: material.Cited.Clone(),
-			Memory:    domain.NewStudyMemory(now),
-			CreatedAt: now.UTC(), UpdatedAt: now.UTC(),
-		}
-		s.studyProgress = append(s.studyProgress, item)
-		introduced = append(introduced, item)
+		introduced = append(introduced, s.introduceStudyWordLocked(owner, language, now, word)...)
 	}
 	if len(introduced) == 0 {
 		return nil, errNotFound
@@ -257,6 +242,42 @@ func (s *Store) TakeStudyBatch(_ context.Context, owner, language, studyDay stri
 	s.noteStudyActionLocked(owner, language)
 	s.storeLedgerLocked(key, ledger)
 	return introduced, nil
+}
+
+// IntroduceStudyWord introduces one word from its ready Study material, due now,
+// without taking a batch slot: a Keep going introduction. A carried-over word
+// is taken again rather than introduced. A word whose material is no longer
+// ready, or that is already in study, held or discarded, is ErrNotFound.
+func (s *Store) IntroduceStudyWord(_ context.Context, owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	introduced := s.introduceStudyWordLocked(owner, language, now, word)
+	if len(introduced) == 0 {
+		return domain.StudyProgress{}, errNotFound
+	}
+	s.noteStudyActionLocked(owner, language)
+	return introduced[0], nil
+}
+
+// introduceStudyWordLocked is one word's part of taking a batch, or one Keep
+// going introduction. It returns nothing when the word cannot be introduced.
+// The caller holds s.mu.
+func (s *Store) introduceStudyWordLocked(owner, language string, now time.Time, word domain.StudyBatchItem) []domain.StudyProgress {
+	if word.ProgressID != "" {
+		return s.takeCarriedLocked(owner, language, word.ProgressID, now)
+	}
+	material, ok := s.currentReadyMaterialLocked(owner, language, word.MaterialID)
+	if !ok || s.progressIndexLocked(owner, material.StudyItem) >= 0 || s.studyHeldLocked(owner, material.StudyItem) || s.studyDiscardedLocked(owner, material.StudyItem) {
+		return nil
+	}
+	item := domain.StudyProgress{
+		ID: s.nextStudyProgressIDLocked(), OwnerID: owner, StudyItem: material.StudyItem,
+		MaterialID: material.ID, IntroducedAt: now.UTC(), LearnedMeaning: material.Gloss, LearnedCitations: material.Cited.Clone(),
+		Memory:    domain.NewStudyMemory(now),
+		CreatedAt: now.UTC(), UpdatedAt: now.UTC(),
+	}
+	s.studyProgress = append(s.studyProgress, item)
+	return []domain.StudyProgress{item}
 }
 
 // DeclineStudyBatch declines one batch. It introduces no word.
@@ -479,5 +500,28 @@ func (s *Store) SeedMatureStudyWord(owner string, identity domain.StudyItem, con
 		},
 		CreatedAt: now, UpdatedAt: now,
 	})
+	return id
+}
+
+// SeedEarlyStudyWord puts a word in study in the Review state with ready Study
+// material, not due today and with a predicted recall below Keep going's floor:
+// its review was answered stability days ago and is due stability days from now,
+// so FSRS recalls it at about 0.90. A browser fixture can then see an Early
+// review.
+func (s *Store) SeedEarlyStudyWord(owner, language, lemma string, stability int, now time.Time) string {
+	identity := domain.StudyItem{Language: language, CanonicalLemma: lemma, UPOS: "NOUN"}
+	id := s.SeedMatureStudyWord(owner, identity, s.fixtureStudyContent(owner, identity), now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.studyProgress {
+		if s.studyProgress[i].ID != id {
+			continue
+		}
+		s.studyProgress[i].Memory.Stability = float64(stability)
+		s.studyProgress[i].Memory.ScheduledDays = 1
+		s.studyProgress[i].Memory.Due = now.AddDate(0, 0, stability)
+		s.studyProgress[i].Memory.LastReview = now.AddDate(0, 0, -stability)
+		s.studyProgress[i].Memory.Reps = 6
+	}
 	return id
 }

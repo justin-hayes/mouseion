@@ -202,6 +202,7 @@ func studyScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Empty(t, italian, "progress belongs to its study language")
 		}},
+		{Name: "a single word is introduced without taking a batch slot and a carried-over word is taken again", Run: singleWordIntroductionScenario},
 		{Name: "a declined batch is taken in place of itself and the day's limit counts distinct batches offered", Run: declinedBatchTakenOnce},
 		{Name: "the ledger counts offers, takes up to the day's limit, and never lowers an offer", Run: func(t *testing.T, h Harness) {
 			owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
@@ -403,6 +404,52 @@ func requireBlankMaterialRefused(t *testing.T, store StudyStore, owner, id strin
 		tc.blankOut(&content)
 		require.ErrorIs(t, store.RecordStudyMaterialReady(owner, id, content), domain.ErrInvalidStudyMaterial, "a blank %s is not ready material", tc.name)
 	}
+}
+
+// singleWordIntroductionScenario checks a Keep going introduction: it adds one
+// word from its ready material, due now, without taking a batch slot, and a
+// carried-over word is taken again rather than introduced a second time.
+func singleWordIntroductionScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
+	haus, hund, tisch := studyNoun("haus"), studyNoun("hund"), studyNoun("tisch")
+	hausID, hundID := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
+	tischID, _, err := store.ReserveStudyMaterial(owner, tisch)
+	require.NoError(t, err)
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	dayOne := now.AddDate(0, 0, -1)
+
+	introduced, err := progressStore.IntroduceStudyWord(owner, Language, now, domain.StudyBatchItem{StudyItem: haus, MaterialID: hausID})
+	require.NoError(t, err)
+	assert.Equal(t, haus, introduced.StudyItem)
+	assert.Equal(t, "a building", introduced.LearnedMeaning, "the Gloss shown on introduction is the learned meaning")
+	assert.True(t, now.Equal(introduced.IntroducedAt))
+	assert.True(t, now.Equal(introduced.Memory.Due), "an introduced word is due now")
+	assert.Equal(t, domain.StudyStateNew, introduced.Memory.State)
+	assert.Zero(t, introduced.Memory.Reps)
+	assert.False(t, introduced.Graded())
+	ledger, err := progressStore.StudyBatchLedger(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Zero(t, ledger.Decided(), "a Keep going introduction takes no batch slot")
+
+	_, err = progressStore.IntroduceStudyWord(owner, Language, now, domain.StudyBatchItem{StudyItem: haus, MaterialID: hausID})
+	require.ErrorIs(t, err, domain.ErrNotFound, "a word already in study is not introduced twice")
+	_, err = progressStore.IntroduceStudyWord(owner, Language, now, domain.StudyBatchItem{StudyItem: tisch, MaterialID: tischID})
+	require.ErrorIs(t, err, domain.ErrNotFound, "a word whose material is not ready is not introduced")
+
+	// A word taken on an earlier day but never answered is re-taken, not
+	// introduced a second time.
+	taken, err := progressStore.TakeStudyBatch(owner, Language, "2026-11-24", dayOne, 1, []domain.StudyBatchItem{{StudyItem: hund, MaterialID: hundID}})
+	require.NoError(t, err)
+	require.Len(t, taken, 1)
+	carried, err := progressStore.IntroduceStudyWord(owner, Language, now, domain.StudyBatchItem{StudyItem: hund, MaterialID: hundID, ProgressID: taken[0].ID})
+	require.NoError(t, err)
+	assert.Equal(t, taken[0].ID, carried.ID, "the same progress is taken again, not a second row")
+	assert.True(t, now.Equal(carried.IntroducedAt))
+	assert.True(t, now.Equal(carried.Memory.Due))
+	progress, err := progressStore.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	assert.Len(t, progress, 2)
 }
 
 // declinedBatchTakenOnce checks that taking a batch the learner declined

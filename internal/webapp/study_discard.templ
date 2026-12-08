@@ -14,6 +14,7 @@ templ studyDiscardForm(csrf string, view studyPageView) {
 		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
 		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
+		@studyVisitFields(view)
 		<button id="study-discard" class="study-quiet" type="submit"><span>Never study <strong lang={ view.Language }>{ view.Card.DiscardName }</strong> ({ view.Card.DiscardPartOfSpeech })<span class="sr-only">{ " everywhere" }</span></span></button>
 	</form>
 }

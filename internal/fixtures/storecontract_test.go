@@ -303,6 +303,10 @@ func (h *contractHarness) DeclineStudyBatch(owner, language, studyDay string, ba
 	return h.store.DeclineStudyBatch(context.Background(), owner, language, studyDay, batchLimit)
 }
 
+func (h *contractHarness) IntroduceStudyWord(owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
+	return h.store.IntroduceStudyWord(context.Background(), owner, language, now, word)
+}
+
 func (h *contractHarness) NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error) {
 	return h.store.NextStudyCard(context.Background(), owner, language, now)
 }

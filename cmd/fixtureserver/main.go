@@ -89,6 +89,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedReadingStandInIfRequested(store)
 	seedDueReviewsIfRequested(store)
 	seedPoetryStudyCardIfRequested(store)
+	seedKeepGoingIfRequested(store)
 	seedItalianVerbIfRequested(store)
 	seedWaitingStudyMaterialIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
@@ -123,7 +124,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	h, err := webapp.NewWithError(webapp.Services{
 		Auth: authService, WebAuth: authHandler, Store: storeDeps,
 		Analysis: fixtures.Analysis{Store: store}, AnalysisInsights: fixtures.ClassicalInsights{},
-		Study: fixtures.Study{Store: store}, StudyScheduler: study.NewScheduler(), Capabilities: fixtures.Capabilities{},
+		Study: fixtures.Study{Store: store}, StudyScheduler: study.NewScheduler(), StudyRecaller: study.NewScheduler(), Capabilities: fixtures.Capabilities{},
 		Dictionary:           fixtures.Dictionary{},
 		ClassicalPreparation: fixtures.ClassicalPreparation{}, ReadingIntent: readingIntent,
 		Classical:     classicalCatalog,
@@ -347,6 +348,20 @@ func seedDueReviewsIfRequested(store *fixtures.Store) {
 func seedPoetryStudyCardIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_POETRY") == "1" {
 		store.SeedPoetryStudyCard(fixtures.OwnerID, time.Now())
+	}
+}
+
+// seedKeepGoingIfRequested gives German two Early reviews when the Keep going
+// browser spec asks for them (MOUSEION_FIXTURE_STUDY_KEEP_GOING), so the spec can
+// grade one and find the next, then the ending view. Every other spec keeps its
+// usual Study state.
+func seedKeepGoingIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_KEEP_GOING") != "1" {
+		return
+	}
+	now := time.Now()
+	for _, lemma := range []string{"frueh", "spaet"} {
+		store.SeedEarlyStudyWord(fixtures.OwnerID, "de", lemma, 5, now)
 	}
 }
 

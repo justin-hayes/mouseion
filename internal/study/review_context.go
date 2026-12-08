@@ -78,6 +78,40 @@ func (s *Service) EnqueueReviewContextPreparation(ctx context.Context, owner, la
 	return nil
 }
 
+// PlanReviewContexts asks for one Review context for at most limit of the given
+// Mature words that still need one, in the order given (leading first). It reads
+// no progress: the caller supplies the words it scored, and the existing
+// needs-a-context predicate without its due window is applied to them. Like
+// EnqueueReviewContextPreparation it is best effort and nothing waits for it; a
+// word with a live or completed job is not enqueued again.
+func (s *Service) PlanReviewContexts(ctx context.Context, owner, language string, words []domain.StudyProgress, limit int) error {
+	if !s.reviewContexts || limit <= 0 || len(words) == 0 {
+		return nil
+	}
+	contexts, err := s.store.ListStudyReviewContexts(ctx, owner, language, "")
+	if err != nil {
+		return err
+	}
+	scans, err := s.store.ListStudyReviewContextScans(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	corpusChangedAt, err := s.store.StudyCorpusChangedAt(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	needed := domain.ReviewContextsLackingReady(words, contexts, scans, corpusChangedAt)
+	if len(needed) > limit {
+		needed = needed[:limit]
+	}
+	for _, word := range needed {
+		if err := s.enqueueReviewContextWord(ctx, owner, word.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Service) enqueueReviewContextWord(ctx context.Context, owner, progressID string) (err error) {
 	tx, err := s.store.Pool().Begin(ctx)
 	if err != nil {

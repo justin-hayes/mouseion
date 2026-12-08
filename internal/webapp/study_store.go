@@ -26,6 +26,10 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// GetStudyStreamAmong is the same fact for the given identities only,
 	// without reading the library's other candidates.
 	GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
+	// ListStudyCandidatesAmong is the candidate read alone for the given
+	// identities, without the language-wide reading signals, so a caller that
+	// needs both reads each once (Keep going's score and reason).
+	ListStudyCandidatesAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
 	// ListStudyFrequencyForms reads the distinct Corpus surface forms of the
 	// given identities for the Study frequency floor (ADR 0160).
 	ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
@@ -43,6 +47,9 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// StudyReadText is every Book's Read text, so material prepared before a
 	// Book was Started is not offered from outside it (spec #3261, #3349).
 	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
+	// ListStudyReviewContexts is the language's Review contexts, oldest first;
+	// progressID restricts them to one word, and empty reads every word.
+	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
 	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
 	// StudyWordsInStudy reports which of the given words the learner has Study
 	// progress in, without reading the language's other words.
@@ -72,6 +79,12 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// batches are all answered.
 	TakeStudyBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error)
 	DeclineStudyBatch(ctx context.Context, owner, language, studyDay string, batchLimit int) error
+	// IntroduceStudyWord introduces one word from its ready Study material, new
+	// and due now, without taking a batch slot: a Keep going introduction. A
+	// carried-over word is taken again rather than introduced. A word whose
+	// material is no longer ready, or that is already in study, held or
+	// discarded, is domain.ErrNotFound.
+	IntroduceStudyWord(ctx context.Context, owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error)
 	// ListCorpusSentences reads sentences with their tokens, which an Idiom
 	// card's matched words are taken from.
 	ListCorpusSentences(ctx context.Context, owner, corpusID string, ordinals []int64) (map[int64]analyzer.Sentence, error)
@@ -216,6 +229,11 @@ type Study interface {
 	// EnqueueReviewContextPreparation asks for one Review context ahead for the
 	// mature words whose next review is due by the end of the next Study day.
 	EnqueueReviewContextPreparation(ctx context.Context, owner, language string) error
+	// PlanReviewContexts asks for a Review context for at most limit of the given
+	// Mature words that still need one, in the order given: the leading
+	// candidates Keep going scored as if their context were ready (ADR 0164
+	// decision 4).
+	PlanReviewContexts(ctx context.Context, owner, language string, words []domain.StudyProgress, limit int) error
 	// IdiomCandidates are the language's Idioms in the stream, with their
 	// Corpus candidate counts; none while the language's idiom switch is off.
 	IdiomsActive(language string) bool
