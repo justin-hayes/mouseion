@@ -60,7 +60,7 @@ one-to-three-word cue would mislead, especially for function words or idioms.
   the meaning reason. A `lemma_mismatch` answer instead moves Study material
   preparation to the word's next sentence, at most three provider calls per
   preparation, and the word is omitted with the meaning reason only once no
-  sentence is left or the calls are spent (#2723, `doc/features/study.md`).
+  sentence is left or the calls are spent (ADR 0169, `doc/features/study.md`).
   Nothing is flagged for review, and nothing proposes a lemma. A wrong word is
   fixed only from a Wrong-word Study report. An unknown kind is an invalid
   response. The contract itself needs no schema change; the rejected sentences

@@ -528,7 +528,8 @@ when one is ready.
   reason and skipped. Any other provider omission is retried later.
 - When the provider answers `lemma_mismatch` for a word's sentence (the
   sentence uses a different lexeme), preparation tries the word's next sentence
-  in the same order, at most three provider calls per preparation (#2723). The
+  in the same order, at most three provider calls per preparation (ADR 0169,
+  #2723). The
   rejected sentence is remembered for the word in that analysis run, so it is
   never sent to the provider again for the word until an Analysis update gives
   it a new run. A refresh does not move on to another occurrence. When every
