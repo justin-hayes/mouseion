@@ -32,6 +32,8 @@ type readingBookView struct {
 	// Now is the time a device position's age and a job's running time count
 	// to.
 	Now time.Time
+	// Language is the Book's Book language tag.
+	Language string
 	// State is the Book's state from the one classifier, so the hero agrees
 	// with every other surface on what the learner can do about it. It is the
 	// zero value when the Book has no MyBook evidence to classify.
@@ -202,6 +204,7 @@ func (h *Handler) buildReadingView(ctx context.Context, owner string, myBooks []
 		book.ReadingSince = currentReading.CreatedAt
 		book.LastRead = features.HeroLastRead
 		if myBook, ok := index.myBooks[currentReading.BookID]; ok {
+			book.Language = myBook.Book.LanguageTag
 			book.Coverage, book.CountsUpdating = readingCoverageFor(myBook)
 		} else {
 			book.CountsUpdating = book.Book.EvidenceState() == domain.BookAnalyzed
@@ -280,6 +283,7 @@ func (h *Handler) alsoReadingCards(ctx context.Context, owner string, books []do
 		card.ClassicalPreparation = book.ClassicalPreparation
 		card.Cover = book.Cover
 		card.LastRead = book.LastRead
+		card.Language = book.Book.LanguageTag
 		card.Now = h.now()
 		card.Coverage, card.CountsUpdating = readingCoverageFor(book)
 		cards = append(cards, card)
@@ -333,5 +337,5 @@ func (h *Handler) readingBook(ctx context.Context, owner, bookID string, bookByI
 		}
 		return readingBookView{}, err
 	}
-	return readingBookView{Book: domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: book.ID, OwnerID: owner, Title: book.Title, Language: book.LanguageTag}, BookTitle: book.Title, BookAuthor: book.Author}, BookID: book.ID}, nil
+	return readingBookView{Book: domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: book.ID, OwnerID: owner, Title: book.Title, Language: book.LanguageTag}, BookTitle: book.Title, BookAuthor: book.Author}, BookID: book.ID, Language: book.LanguageTag}, nil
 }

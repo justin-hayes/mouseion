@@ -26,7 +26,7 @@ func renderReading(t *testing.T, view readingPageView) string {
 }
 
 func testReadingBook(id, title string, signals domain.AnalysisSignals) readingBookView {
-	return readingBookView{Book: domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: id, Title: title, Language: "de"}, Signals: signals}}
+	return readingBookView{Book: domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: id, Title: title, Language: "de"}, Signals: signals}, Language: "de"}
 }
 
 func TestReadingPageIdentifiesCurrentReadingSinceAndKeepsLifecycleActionsWithBook(t *testing.T) {
