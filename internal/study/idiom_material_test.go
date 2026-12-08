@@ -429,17 +429,27 @@ func TestWorkIdiomChecksTheAssessmentWhenItSends(t *testing.T) {
 			return idiomRefreshWorker(store, enricher)
 		},
 	}
+	// run works one job of the kind with the given assessments in force when it
+	// runs.
+	run := func(t *testing.T, newJob func(*fakeStore, *fakeEnricher) *MaterialWorker, set enrichment.ProviderAssessmentSet) (*fakeStore, *fakeEnricher) {
+		t.Helper()
+		store, enricher := &fakeStore{}, &fakeEnricher{idiom: confirmedIdiom()}
+		worker := newJob(store, enricher)
+		worker.Idioms.Enabled = IdiomSwitch(map[string]bool{"de": true}, set, codec)
+		require.NoError(t, work(worker))
+		return store, enricher
+	}
 	for job, newJob := range jobs {
 		t.Run(job+"/recorded", func(t *testing.T) {
-			store, enricher := &fakeStore{}, &fakeEnricher{idiom: confirmedIdiom()}
-			worker := newJob(store, enricher)
-			worker.Idioms.Enabled = IdiomSwitch(map[string]bool{"de": true}, recorded, codec)
+			store, enricher := run(t, newJob, recorded)
 
-			require.NoError(t, work(worker))
-
-			require.Len(t, enricher.idiomCards, 1, "a recorded contract still sends")
-			require.NotNil(t, store.ready)
-			assert.Equal(t, "at home", store.ready.Gloss)
+			t.Run("sends one idiom card", func(t *testing.T) {
+				require.Len(t, enricher.idiomCards, 1)
+			})
+			t.Run("records the confirmed Gloss", func(t *testing.T) {
+				require.NotNil(t, store.ready)
+				require.Equal(t, "at home", store.ready.Gloss)
+			})
 		})
 		for name, set := range map[string]enrichment.ProviderAssessmentSet{
 			"superseded prompt": supersededPrompt,
@@ -447,15 +457,15 @@ func TestWorkIdiomChecksTheAssessmentWhenItSends(t *testing.T) {
 			"not recorded":      unrecorded,
 		} {
 			t.Run(job+"/"+name, func(t *testing.T) {
-				store, enricher := &fakeStore{}, &fakeEnricher{idiom: confirmedIdiom()}
-				worker := newJob(store, enricher)
-				worker.Idioms.Enabled = IdiomSwitch(map[string]bool{"de": true}, set, codec)
+				store, enricher := run(t, newJob, set)
 
-				require.NoError(t, work(worker))
-
-				assert.Empty(t, enricher.idiomCards, "nothing is sent under an unrecorded contract")
-				assert.Nil(t, store.ready, "the item waits")
-				assert.Empty(t, store.unpreparable, "and is not given up on")
+				t.Run("sends nothing", func(t *testing.T) {
+					require.Empty(t, enricher.idiomCards)
+				})
+				t.Run("leaves the item waiting, not given up on", func(t *testing.T) {
+					require.Nil(t, store.ready)
+					require.Empty(t, store.unpreparable)
+				})
 			})
 		}
 	}
