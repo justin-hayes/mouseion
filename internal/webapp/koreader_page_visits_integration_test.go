@@ -347,21 +347,6 @@ func TestDismissingADigestKeepsTheVisitsStoredBeforeIt(t *testing.T) {
 	assert.Equal(t, 1, s.storedVisits(t))
 }
 
-func TestReadingTimeSurvivesRemovingTheBookFromReading(t *testing.T) {
-	t.Parallel()
-	s := newLookupsSetup(t)
-	s.carryAndPush(t)
-	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 600)))
-	require.Equal(t, http.StatusOK, status, body)
-
-	require.NoError(t, s.store.RemoveBookFromMyBooks(t.Context(), s.alice.ID, s.aliceBook.ID))
-
-	assert.Equal(t, 1, s.storedVisits(t))
-	got, err := s.store.BookReadingTime(t.Context(), s.alice.ID, s.aliceBook.ID)
-	require.NoError(t, err)
-	assert.Equal(t, 10*time.Minute, got.Total)
-}
-
 func TestPageVisitsOfADismissedDocumentKeepNoNewStatisticsDocument(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)

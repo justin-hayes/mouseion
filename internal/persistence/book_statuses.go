@@ -23,8 +23,8 @@ import (
 // is listed as Unlinked. Reports need no Document link: they follow the digest,
 // so unlinking moves no data, and they are kept indefinitely.
 //
-// A live Finished report for a digest linked to a Book in Reading records a
-// Reading completion. It records nothing when the Device's latest report for
+// A live Finished report for a digest linked to one of the learner's Books
+// records a Reading completion. It records nothing when the Device's latest report for
 // the digest was already Finished, so a re-sent status records nothing, or when
 // the Device had already taken Finished back. A Book whose status goes back to
 // reading and is finished again records a second completion.
@@ -43,9 +43,9 @@ import (
 // A backfill Finished report follows the same effects but is dated noon UTC on
 // its status date, and records only when the Book has no completion on or after
 // that date; the batch's received backfill reports are applied after it is
-// stored, oldest status date first. A backfill report of another status, an
-// unlinked digest and a Book outside Reading record nothing here; a report
-// stored while its digest was unlinked is applied when the digest links.
+// stored, oldest status date first. A backfill report of another status and an
+// unlinked digest record nothing here; a report stored while its digest was
+// unlinked is applied when the digest links.
 func (s *PostgresStore) RecordBookStatuses(ctx context.Context, ownerID, deviceID string, batch domain.BookStatusBatch, at time.Time) (receipt domain.BookStatusReceipt, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -68,7 +68,7 @@ func (s *PostgresStore) RecordBookStatuses(ctx context.Context, ownerID, deviceI
 	// Apply only the backfill reports this batch received, once they are all
 	// stored, oldest status date first rather than in the order the plugin
 	// listed them. A report whose digest is still unlinked stays unapplied for
-	// the link. A report held while its Book was outside Reading stays held.
+	// the link.
 	slices.SortFunc(receivedBackfill, compareReceivedBackfillReports)
 	for _, report := range receivedBackfill {
 		linked, err := linkedBook(ctx, q, ownerID, report.digest)
@@ -198,8 +198,8 @@ func recordBookStatus(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID
 	return true, markBookStatusReportApplied(ctx, q, reportID)
 }
 
-// linkedBook reports whether the owner's digest is linked to any Book, whether
-// or not that Book is in Reading.
+// linkedBook reports whether the owner's digest is linked to any of their
+// Books.
 func linkedBook(ctx context.Context, q *sqlcgen.Queries, owner, digest string) (bool, error) {
 	_, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: owner, Document: digest})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -253,8 +253,8 @@ func applyBookStatusReport(ctx context.Context, q *sqlcgen.Queries, ownerID, dev
 // learner links it. Each live report goes through the same rule as a newly
 // arrived one and is then marked applied, so a later unlink and relink can
 // never replay it; the digest's stored backfill Finished reports follow, oldest
-// status date first. A Book outside Reading records nothing. Callers hold the
-// digest's Document row, the Book row and the learner-state lock.
+// status date first. Callers hold the digest's Document row, the Book row and
+// the learner-state lock.
 func applyStoredBookStatuses(ctx context.Context, q *sqlcgen.Queries, owner, digest string) error {
 	rows, err := q.ListDigestLiveBookStatusReports(ctx, sqlcgen.ListDigestLiveBookStatusReportsParams{Owner: owner, Document: digest})
 	if err != nil {
@@ -303,9 +303,9 @@ func applyStoredBackfillBookStatuses(ctx context.Context, q *sqlcgen.Queries, ow
 
 // applyBackfillBookStatusCompletion records the completion one stored backfill
 // Finished report produces: noon UTC on its status date, with Finish's effects.
-// It records nothing when the digest is not linked to a Book in Reading, the
-// Book has no Book language, or the Book already has a completion on or after
-// the status date (compared by UTC calendar day).
+// It records nothing when the digest is not linked to one of the learner's
+// Books, the Book has no Book language, or the Book already has a completion on
+// or after the status date (compared by UTC calendar day).
 func applyBackfillBookStatusCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID, digest, reportID string, statusDate time.Time) error {
 	book, err := q.GetBookInReadingForDocument(ctx, sqlcgen.GetBookInReadingForDocumentParams{Owner: ownerID, Document: digest})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -341,10 +341,9 @@ func applyDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, boo
 	return err
 }
 
-// recordDeviceCompletion applies a live Finished report to the Book its digest
-// is linked to, when that Book is in Reading and the Device has not already
-// reported Finished as its latest status and has not already taken Finished
-// back.
+// recordDeviceCompletion applies a live Finished report to the learner's Book
+// its digest is linked to, when the Device has not already reported Finished as
+// its latest status and has not already taken Finished back.
 func recordDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, report domain.BookStatusReport, statusDate time.Time) error {
 	book, err := q.GetBookInReadingForDocument(ctx, sqlcgen.GetBookInReadingForDocumentParams{Owner: ownerID, Document: report.Digest})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -354,8 +353,8 @@ func recordDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, de
 		return err
 	}
 	if book.Language == "" {
-		// A Book in Reading without a Book language has no study language to
-		// record a completion in.
+		// A Book without a Book language has no study language to record a
+		// completion in.
 		return nil
 	}
 	alreadyComplete, err := q.DeviceReportedBookCompleteBefore(ctx, sqlcgen.DeviceReportedBookCompleteBeforeParams{
@@ -402,7 +401,7 @@ func recordDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, de
 func withdrawDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID string, report domain.BookStatusReport, statusDate time.Time) error {
 	book, err := q.GetBookInReadingForDocument(ctx, sqlcgen.GetBookInReadingForDocumentParams{Owner: ownerID, Document: report.Digest})
 	if errors.Is(err, pgx.ErrNoRows) {
-		// A Book outside Reading records nothing, so a status taken back there
+		// An unlinked digest records nothing, so a status taken back there
 		// leaves its completion alone.
 		return nil
 	}

@@ -91,8 +91,8 @@ func digestTitleAmbiguous(ctx context.Context, q *sqlcgen.Queries, owner, digest
 // ResolveAmbiguousDocument links the owner's ambiguous digest to the Book they
 // chose as a confirmed link and records the stored push as the Book's report.
 // For a digest several Books carry the Book must be one of them. For a digest
-// statistics report under several titles it is any Book in the owner's Reading.
-// A digest nothing was pushed for or that was dismissed, one that is ambiguous
+// statistics report under several titles it is any of the owner's Books. A
+// digest nothing was pushed for or that was dismissed, one that is ambiguous
 // neither way, and a Book that is not a valid choice are ErrNotFound; a linked
 // digest is domain.ErrDocumentAlreadyLinked and keeps its link.
 func (s *PostgresStore) ResolveAmbiguousDocument(ctx context.Context, owner, digest, bookID string) (err error) {
@@ -143,7 +143,7 @@ func (s *PostgresStore) ResolveAmbiguousDocument(ctx context.Context, owner, dig
 
 // requireTitleAmbiguousChoice accepts the Book as the choice for a digest
 // fewer than two Books carry: the digest must be reported under several titles
-// and the Book must be in the owner's Reading. Anything else is ErrNotFound.
+// and the Book must be the owner's. Anything else is ErrNotFound.
 func requireTitleAmbiguousChoice(ctx context.Context, q *sqlcgen.Queries, owner, digest, bookID string) error {
 	ambiguous, err := digestTitleAmbiguous(ctx, q, owner, digest)
 	if err != nil {
