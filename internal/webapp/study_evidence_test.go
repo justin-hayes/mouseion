@@ -25,7 +25,8 @@ func populatedStudyEvidenceView() studyEvidenceView {
 			{Label: "Not in study", Encounters: 4, Lookups: 2, Rate: "50.0"},
 			{Label: "In study, not Mature", Encounters: 3, Lookups: 1, Rate: "33.3"},
 			{Label: "Mature, in a form Study has shown", Encounters: 4, Lookups: 0, Rate: "0.0"},
-			{Label: "Mature, in a form Study has not shown", Encounters: 1, Lookups: 0, Rate: "0.0"},
+			{Label: "Mature, in a Distinct form Study has not shown", Encounters: 2, Lookups: 1, Rate: "50.0"},
+			{Label: "Mature, in another form Study has not shown", Encounters: 1, Lookups: 0, Rate: "0.0"},
 		},
 		AgainRows: []studyEvidenceAgainRow{
 			{Label: "With a Review context", Reviews: 4, Again: 1, Rate: "25.0"},
@@ -62,7 +63,9 @@ func TestStudyEvidencePageRendersARealTableWithHeaders(t *testing.T) {
 		t.Parallel()
 		for _, label := range []string{
 			"Not in study", "In study, not Mature",
-			"Mature, in a form Study has shown", "Mature, in a form Study has not shown",
+			"Mature, in a form Study has shown",
+			"Mature, in a Distinct form Study has not shown",
+			"Mature, in another form Study has not shown",
 		} {
 			require.Contains(t, page, `<th scope="row">`+label+`</th>`)
 		}

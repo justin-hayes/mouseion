@@ -112,27 +112,39 @@ func TestStudyEvidenceTalliesEachEventInItsRowAtTheMoment(t *testing.T) {
 			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(22), Surface: "Haus"},
 			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(22), Surface: " Haus "},
 			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(22), Surface: "Hause"},
+			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(22), Surface: "Hause"},
 			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(22)},
+			// "Häusern" is Distinct from "Haus"; Study shows it only later, so
+			// an event before that moment is in the unshown Distinct row...
+			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(22), Surface: "Häusern"},
+			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(22), Surface: "Häusern"},
+			// ...and an event at the showing moment is in the shown row.
+			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(23), Surface: "Häusern"},
 			{Identity: buch, Kind: StudyEvidenceLookup, At: evidenceDay(20), Surface: "Buch"},
 		},
 		Histories: map[StudyItem]StudyEvidenceHistory{
 			haus: {AlreadyKnown: []StudyEvidenceAlreadyKnown{{At: evidenceDay(20)}}},
 			buch: {Reviews: []StudyEvidenceReview{evidenceReview(evidenceDay(20), 5)}},
 		},
-		Forms: StudyEvidenceForms{haus: {"haus": evidenceDay(20)}},
+		Forms: StudyEvidenceForms{haus: {"haus": evidenceDay(20), "häusern": evidenceDay(23)}},
 	}
 
 	require.True(t, evidence.HasData())
 	got := evidence.Tallies()
 	require.Equal(t, map[StudyEvidenceRow]StudyEvidenceTally{
-		StudyEvidenceRowNotInStudy:     {Encounters: 1, Lookups: 1},
-		StudyEvidenceRowInStudy:        {Lookups: 1},
-		StudyEvidenceRowMatureShown:    {Encounters: 1, Lookups: 1},
-		StudyEvidenceRowMatureNotShown: {Encounters: 2},
+		StudyEvidenceRowNotInStudy:             {Encounters: 1, Lookups: 1},
+		StudyEvidenceRowInStudy:                {Lookups: 1},
+		StudyEvidenceRowMatureShown:            {Encounters: 2, Lookups: 1},
+		StudyEvidenceRowMatureDistinctNotShown: {Encounters: 1, Lookups: 1},
+		StudyEvidenceRowMatureOtherNotShown:    {Encounters: 2, Lookups: 1},
 	}, got)
-	require.Equal(t, int64(3), got[StudyEvidenceRowMatureShown].Encounters+got[StudyEvidenceRowMatureNotShown].Encounters,
-		"the two Mature rows sum to the former Mature row")
-	require.Equal(t, int64(1), got[StudyEvidenceRowMatureShown].Lookups+got[StudyEvidenceRowMatureNotShown].Lookups)
+	require.Equal(t, int64(5), got[StudyEvidenceRowMatureShown].Encounters+
+		got[StudyEvidenceRowMatureDistinctNotShown].Encounters+
+		got[StudyEvidenceRowMatureOtherNotShown].Encounters,
+		"the three Mature rows count every Mature event")
+	require.Equal(t, int64(3), got[StudyEvidenceRowMatureShown].Lookups+
+		got[StudyEvidenceRowMatureDistinctNotShown].Lookups+
+		got[StudyEvidenceRowMatureOtherNotShown].Lookups)
 }
 
 func TestStudyEvidenceRowsListTheTableInItsOrder(t *testing.T) {
@@ -141,7 +153,8 @@ func TestStudyEvidenceRowsListTheTableInItsOrder(t *testing.T) {
 		StudyEvidenceRowNotInStudy,
 		StudyEvidenceRowInStudy,
 		StudyEvidenceRowMatureShown,
-		StudyEvidenceRowMatureNotShown,
+		StudyEvidenceRowMatureDistinctNotShown,
+		StudyEvidenceRowMatureOtherNotShown,
 	}, StudyEvidenceRows())
 }
 
