@@ -144,6 +144,21 @@ func (s ReviewContextScan) Exhausts(corpusChangedAt time.Time) bool {
 // has retired. A word whose scan still exhausts its Corpus is left out until
 // the Corpus changes or the word lapses (ADR 0157 §9).
 func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, scans []ReviewContextScan, corpusChangedAt, now time.Time) []StudyProgress {
+	windowEnd := ReviewContextPreparationWindowEnd(now)
+	var needed []StudyProgress
+	for _, item := range ReviewContextsLackingReady(progress, contexts, scans, corpusChangedAt) {
+		if StudyReviewDue(item).Before(windowEnd) {
+			needed = append(needed, item)
+		}
+	}
+	return needed
+}
+
+// ReviewContextsLackingReady is ReviewContextsNeeded without its due window: the
+// Mature words with no ready Review context that may have one prepared, whatever
+// their next review's date. Keep going uses it to plan a context for the words it
+// scored, where the due date is not what makes them leading.
+func ReviewContextsLackingReady(progress []StudyProgress, contexts []ReviewContext, scans []ReviewContextScan, corpusChangedAt time.Time) []StudyProgress {
 	ready := map[string]bool{}
 	for _, context := range contexts {
 		if context.Ready() {
@@ -156,15 +171,12 @@ func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, sc
 			exhausted[scan.ProgressID] = true
 		}
 	}
-	windowEnd := ReviewContextPreparationWindowEnd(now)
 	var needed []StudyProgress
 	for _, item := range progress {
 		if !StudyReviewRotates(item) || item.Held || ready[item.ID] || exhausted[item.ID] {
 			continue
 		}
-		if StudyReviewDue(item).Before(windowEnd) {
-			needed = append(needed, item)
-		}
+		needed = append(needed, item)
 	}
 	return needed
 }

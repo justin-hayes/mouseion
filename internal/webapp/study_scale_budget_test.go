@@ -29,8 +29,9 @@ func (s *studyHarness) budgetRuns() int {
 }
 
 // within runs a repeatable request the configured number of times, logs every
-// run, and judges the fastest against the deadline.
-func (s *studyHarness) within(what string, request func() int, want int) {
+// run, and judges the fastest against the deadline. Every budgeted page answers
+// http.StatusOK.
+func (s *studyHarness) within(what string, request func() int) {
 	s.t.Helper()
 	repetitions := s.budgetRuns()
 	codes := make([]int, repetitions)
@@ -44,7 +45,7 @@ func (s *studyHarness) within(what string, request func() int, want int) {
 	fastest := testutil.FastestRun(runs)
 	s.t.Log(testutil.BudgetVerdictLog(what, fastest, repetitions, studyScaleDeadline))
 	s.t.Run(what+" answers", func(t *testing.T) {
-		require.Equal(t, slices.Repeat([]int{want}, repetitions), codes)
+		require.Equal(t, slices.Repeat([]int{http.StatusOK}, repetitions), codes)
 	})
 	s.t.Run(what+" stays within the deadline", func(t *testing.T) {
 		require.Less(t, fastest, studyScaleDeadline, "%s took %s on the scale library", what, fastest)
@@ -70,7 +71,7 @@ func (s *studyHarness) withinOnce(what string, request func() int, want int) {
 
 func (s *studyHarness) timedPage(what string) {
 	s.t.Helper()
-	s.within(what, func() int { return getAs(s.t, s.h, "/de/study", s.cookies).Code }, http.StatusOK)
+	s.within(what, func() int { return getAs(s.t, s.h, "/de/study", s.cookies).Code })
 }
 
 func (s *studyHarness) timedPost(what, path string, form url.Values) {
@@ -120,5 +121,5 @@ func TestStudyReportReconciliationIsBoundedByOpenReportsOnTheScaleLibrary(t *tes
 	s.timedPage("Today with every word reported")
 	assert.Len(t, s.openReports(), reported, "the occurrences are unchanged, so every report stays open")
 	s.timedPage("Today again")
-	s.within("the Reported words page", func() int { return getAs(t, s.h, "/de/study/reports", s.cookies).Code }, http.StatusOK)
+	s.within("the Reported words page", func() int { return getAs(t, s.h, "/de/study/reports", s.cookies).Code })
 }

@@ -33,45 +33,48 @@ func earlyWord(lemma string, stability float64, elapsed int) domain.StudyProgres
 	return word
 }
 
-// keepGoing picks what Keep going serves with the real FSRS scheduler.
+// keepGoing picks what Keep going serves with the real FSRS scheduler, with no
+// ready Review contexts and no reading evidence.
 func keepGoing(t *testing.T, progress []domain.StudyProgress, status domain.StudyStatus) (domain.StudyProgress, bool) {
 	t.Helper()
-	choice, ok := keepGoingChoice(t, progress, nil, status)
+	return keepGoingWithReading(t, progress, status, domain.KeepGoingReading{})
+}
+
+// keepGoingWith is keepGoing with the ready Review contexts the selector reads.
+func keepGoingWith(t *testing.T, progress []domain.StudyProgress, status domain.StudyStatus, readyContexts map[string]domain.ReviewContext) (domain.StudyProgress, bool) {
+	t.Helper()
+	return keepGoingWithEvidence(t, progress, status, readyContexts, domain.KeepGoingReading{})
+}
+
+// keepGoingWithReading picks what Keep going serves with the given reading
+// evidence.
+func keepGoingWithReading(t *testing.T, progress []domain.StudyProgress, status domain.StudyStatus, reading domain.KeepGoingReading) (domain.StudyProgress, bool) {
+	t.Helper()
+	return keepGoingWithEvidence(t, progress, status, nil, reading)
+}
+
+// keepGoingWithEvidence picks what Keep going serves with both the ready Review
+// contexts and the reading evidence the selector reads.
+func keepGoingWithEvidence(t *testing.T, progress []domain.StudyProgress, status domain.StudyStatus, readyContexts map[string]domain.ReviewContext, reading domain.KeepGoingReading) (domain.StudyProgress, bool) {
+	t.Helper()
+	choice, ok := keepGoingChoice(t, progress, nil, status, readyContexts, reading)
 	return choice.Progress, ok
 }
 
-// keepGoingChoice picks what Keep going serves with the real FSRS scheduler and
-// the given new-word candidates.
-func keepGoingChoice(t *testing.T, progress []domain.StudyProgress, newWords []domain.StudyBatchItem, status domain.StudyStatus) (domain.StudyKeepGoingChoice, bool) {
+// keepGoingChoice picks what Keep going serves, with the given new-word
+// candidates too.
+func keepGoingChoice(t *testing.T, progress []domain.StudyProgress, newWords []domain.StudyBatchItem, status domain.StudyStatus, readyContexts map[string]domain.ReviewContext, reading domain.KeepGoingReading) (domain.StudyKeepGoingChoice, bool) {
 	t.Helper()
-	choice, ok, err := domain.NextStudyKeepGoing(progress, newWords, status, keepGoingNow, NewScheduler(), NewScheduler())
+	choice, ok, err := domain.NextStudyKeepGoing(progress, newWords, status, readyContexts, reading, keepGoingNow, NewScheduler(), NewScheduler())
 	require.NoError(t, err)
 	return choice, ok
 }
 
-// newWord is a ready new word in stream order, with ProgressID set for a word
-// carried over from an earlier Study day.
-func newWord(lemma string) domain.StudyBatchItem {
-	return domain.StudyBatchItem{StudyItem: domain.WordItem("de", lemma, "NOUN", ""), MaterialID: lemma}
-}
-
-// introducedToday is a word introduced on the current Study day, not due now,
-// so it counts against the allowance without being a repeat or an Early review.
-func introducedToday(lemma string) domain.StudyProgress {
-	return domain.StudyProgress{
-		ID:           lemma,
-		StudyItem:    domain.WordItem("de", lemma, "NOUN", ""),
-		IntroducedAt: keepGoingNow,
-		Memory:       domain.StudyMemory{State: domain.StudyStateNew, Due: keepGoingNow.AddDate(0, 0, 1)},
-	}
-}
-
-// matureReview is a Mature word due on the next Study day: it counts in the
-// forecast without being an Early-review candidate.
-func matureReview(lemma string) domain.StudyProgress {
-	word := earlyWord(lemma, 30, 1)
-	word.Memory.ScheduledDays = domain.MatureDays
-	return word
+// keepGoingWithNewWords picks what Keep going serves with no ready Review
+// contexts and no reading evidence.
+func keepGoingWithNewWords(t *testing.T, progress []domain.StudyProgress, newWords []domain.StudyBatchItem, status domain.StudyStatus) (domain.StudyKeepGoingChoice, bool) {
+	t.Helper()
+	return keepGoingChoice(t, progress, newWords, status, nil, domain.KeepGoingReading{})
 }
 
 func TestNextStudyKeepGoingServesADueSameDayRepeatFirst(t *testing.T) {
@@ -204,6 +207,220 @@ func TestStudyTodayDoneForKeepGoingLeavesASameDayRepeatToKeepGoing(t *testing.T)
 	assert.True(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{}, false, keepGoingNow))
 }
 
+// matureWord is earlyWord on a Mature schedule: an Early review candidate that
+// rotates through Review contexts.
+func matureWord(lemma string) domain.StudyProgress {
+	word := earlyWord(lemma, 5, 5)
+	word.Memory.ScheduledDays = domain.MatureDays
+	return word
+}
+
+func TestNextStudyKeepGoingNeedsAReadyContextForAMatureWord(t *testing.T) {
+	t.Parallel()
+	word := matureWord("reif")
+
+	_, ok := keepGoing(t, []domain.StudyProgress{word}, domain.StudyStatusAcquiring)
+	assert.False(t, ok, "a Mature word without a ready Review context is not offered")
+	assert.False(t, domain.StudyKeepGoingCandidate(word, nil, keepGoingNow))
+
+	ready := map[string]domain.ReviewContext{
+		word.ID: {ID: "context", ProgressID: word.ID, Agreement: domain.LearnedMeaningAgrees},
+	}
+	assert.True(t, domain.StudyKeepGoingCandidate(word, ready, keepGoingNow), "a ready Review context makes the Mature word a candidate")
+	item, ok := keepGoingWith(t, []domain.StudyProgress{word}, domain.StudyStatusAcquiring, ready)
+	require.True(t, ok)
+	assert.Equal(t, "reif", item.CanonicalLemma, "a Mature word with a ready Review context is offered")
+}
+
+func TestStudyKeepGoingReadyContextsNeedReadText(t *testing.T) {
+	t.Parallel()
+	word := matureWord("reif")
+	context := domain.ReviewContext{
+		ID: "ready", ProgressID: word.ID, Agreement: domain.LearnedMeaningAgrees,
+		BookID: "book", BookStartOffset: 10,
+	}
+	read := []domain.StudyBookReadText{{BookID: "book", Ranges: []domain.StudyReadRange{{Start: 0, End: 100}}}}
+
+	ready := domain.StudyKeepGoingReadyContexts([]domain.StudyProgress{word}, []domain.ReviewContext{context}, read)
+	require.Contains(t, ready, word.ID)
+	assert.Equal(t, context.ID, ready[word.ID].ID, "a ready context inside Read text is the word's next one")
+
+	outside := domain.StudyKeepGoingReadyContexts([]domain.StudyProgress{word}, []domain.ReviewContext{context}, nil)
+	assert.NotContains(t, outside, word.ID, "a context outside Read text is not ready")
+}
+
+func TestStudyKeepGoingEarlyReviewsScoresAMatureWordWithoutAContextAsIfReady(t *testing.T) {
+	t.Parallel()
+	word := matureWord("reif")
+
+	scored, err := domain.StudyKeepGoingEarlyReviews(
+		[]domain.StudyProgress{word}, nil, domain.KeepGoingReading{}, keepGoingNow, NewScheduler(), NewScheduler())
+	require.NoError(t, err)
+	require.Len(t, scored, 1)
+	assert.True(t, scored[0].NeedsContext, "a Mature word without a ready context needs one")
+
+	ready := map[string]domain.ReviewContext{word.ID: {ID: "context", ProgressID: word.ID}}
+	scored, err = domain.StudyKeepGoingEarlyReviews(
+		[]domain.StudyProgress{word}, ready, domain.KeepGoingReading{}, keepGoingNow, NewScheduler(), NewScheduler())
+	require.NoError(t, err)
+	require.Len(t, scored, 1)
+	assert.False(t, scored[0].NeedsContext, "a Mature word with a ready context needs none")
+}
+
+func TestKeepGoingContextPlanTakesTheLeadingWordsUpToTheLimit(t *testing.T) {
+	t.Parallel()
+	scored := []domain.StudyKeepGoingScored{
+		{Progress: domain.StudyProgress{ID: "low"}, Score: 0.1, NeedsContext: true},
+		{Progress: domain.StudyProgress{ID: "ready"}, Score: 0.9},
+		{Progress: domain.StudyProgress{ID: "high"}, Score: 0.8, NeedsContext: true},
+		{Progress: domain.StudyProgress{ID: "top"}, Score: 0.95, NeedsContext: true},
+	}
+	for range 12 {
+		scored = append(scored, domain.StudyKeepGoingScored{
+			Progress:     domain.StudyProgress{ID: "many"},
+			Score:        0.01,
+			NeedsContext: true,
+		})
+	}
+
+	plan := domain.KeepGoingContextPlan(scored, domain.KeepGoingContextPlanLimit)
+	require.Len(t, plan, domain.KeepGoingContextPlanLimit, "planning takes at most the limit")
+	assert.Equal(t, "top", plan[0].ID, "the highest score leads")
+	assert.Equal(t, "high", plan[1].ID)
+	assert.Equal(t, "low", plan[2].ID)
+	for _, word := range plan {
+		assert.NotEqual(t, "ready", word.ID, "a word with a ready context is not planned")
+	}
+}
+
+// equalEarlyWord is a word in study with the same memory state as any other
+// equalEarlyWord, so a test's reading evidence alone decides between them.
+func equalEarlyWord(lemma string) domain.StudyProgress {
+	return earlyWord(lemma, 5, 5)
+}
+
+func TestNextStudyKeepGoingPrefersTheCurrentReadingAtEqualCounts(t *testing.T) {
+	t.Parallel()
+	current := equalEarlyWord("anfang")
+	other := equalEarlyWord("zweit")
+	reading := domain.KeepGoingReading{Signals: domain.StudyReadingSignals{
+		CurrentBookID:   "current",
+		UpcomingCurrent: map[domain.StudyItem]int{current.StudyItem: 3},
+		UpcomingOther: []domain.StudyBookUpcoming{{
+			BookID: "other",
+			Counts: map[domain.StudyItem]int{other.StudyItem: 3},
+		}},
+	}}
+
+	item, ok := keepGoingWithReading(t, []domain.StudyProgress{other, current}, domain.StudyStatusAcquiring, reading)
+	require.True(t, ok)
+	assert.Equal(t, "anfang", item.CanonicalLemma, "the Current reading outweighs another Started Book at equal counts")
+}
+
+func TestNextStudyKeepGoingPrefersALookedUpWord(t *testing.T) {
+	t.Parallel()
+	lookedUp := equalEarlyWord("gesucht")
+	plain := equalEarlyWord("schlicht")
+	reading := domain.KeepGoingReading{Signals: domain.StudyReadingSignals{
+		LookupCounts: map[domain.StudyItem]int{lookedUp.StudyItem: 2},
+	}}
+
+	item, ok := keepGoingWithReading(t, []domain.StudyProgress{plain, lookedUp}, domain.StudyStatusAcquiring, reading)
+	require.True(t, ok)
+	assert.Equal(t, "gesucht", item.CanonicalLemma, "a looked-up word outweighs one not looked up")
+}
+
+func TestNextStudyKeepGoingScoresAWordWithNoReadingEvidenceByItsOccurrences(t *testing.T) {
+	t.Parallel()
+	frequent := equalEarlyWord("haeufig")
+	rare := equalEarlyWord("selten")
+	reading := domain.KeepGoingReading{Occurrences: map[domain.StudyItem]int64{frequent.StudyItem: 3}}
+
+	item, ok := keepGoingWithReading(t, []domain.StudyProgress{rare, frequent}, domain.StudyStatusAcquiring, reading)
+	require.True(t, ok)
+	assert.Equal(t, "haeufig", item.CanonicalLemma, "a word with no reading evidence still scores, lifted by its library occurrences")
+
+	plain, ok := keepGoingWithReading(t, []domain.StudyProgress{rare}, domain.StudyStatusAcquiring, domain.KeepGoingReading{})
+	require.True(t, ok)
+	assert.Equal(t, "selten", plain.CanonicalLemma, "a word with no reading evidence weighs 1 and is still offered")
+}
+
+func TestStudyKeepGoingReasonPrefersTheBookAboutToNeedTheWord(t *testing.T) {
+	t.Parallel()
+	word := equalEarlyWord("anfang")
+	signals := domain.StudyReadingSignals{
+		CurrentBookID:   "current",
+		UpcomingCurrent: map[domain.StudyItem]int{word.StudyItem: 2},
+		UpcomingOther: []domain.StudyBookUpcoming{{
+			BookID: "other",
+			Counts: map[domain.StudyItem]int{word.StudyItem: 4},
+		}},
+		LookupCounts: map[domain.StudyItem]int{word.StudyItem: 5},
+	}
+
+	reason := domain.StudyKeepGoingReason(word, signals, keepGoingNow)
+	assert.Equal(t, 4, reason.Count, "the Book with the most upcoming occurrences wins")
+	assert.Equal(t, "other", reason.BookID)
+	assert.Equal(t, 5, reason.LookupCount, "the Lookup count stays available as the next reason")
+	assert.Equal(t, 5, reason.DueInDays)
+
+	signals.UpcomingOther[0].Counts[word.StudyItem] = 2
+	reason = domain.StudyKeepGoingReason(word, signals, keepGoingNow)
+	assert.Equal(t, "current", reason.BookID, "the Current reading keeps a tie against another Book")
+	assert.Equal(t, 2, reason.Count)
+}
+
+func TestStudyKeepGoingReasonFallsBackToTheLookupCountThenTheDueDate(t *testing.T) {
+	t.Parallel()
+	word := equalEarlyWord("gesucht")
+
+	reason := domain.StudyKeepGoingReason(word, domain.StudyReadingSignals{
+		LookupCounts: map[domain.StudyItem]int{word.StudyItem: 3},
+	}, keepGoingNow)
+	assert.Equal(t, 3, reason.LookupCount)
+	assert.Empty(t, reason.BookID)
+
+	reason = domain.StudyKeepGoingReason(word, domain.StudyReadingSignals{}, keepGoingNow)
+	assert.Equal(t, 5, reason.DueInDays, "a word due in five Study days says so")
+	assert.Zero(t, reason.Count)
+	assert.Zero(t, reason.LookupCount)
+}
+
+func TestStudyKeepGoingReasonNeverSaysDayZero(t *testing.T) {
+	t.Parallel()
+	word := equalEarlyWord("spaeter")
+	word.Memory.Due = keepGoingNow.Add(2 * time.Hour)
+	word.Memory.LastReview = keepGoingNow.Add(-time.Hour)
+
+	reason := domain.StudyKeepGoingReason(word, domain.StudyReadingSignals{}, keepGoingNow)
+	assert.Equal(t, 1, reason.DueInDays, "a word due later today is not due in zero days")
+}
+
+// newWord is a ready new word in stream order, with ProgressID set for a word
+// carried over from an earlier Study day.
+func newWord(lemma string) domain.StudyBatchItem {
+	return domain.StudyBatchItem{StudyItem: domain.WordItem("de", lemma, "NOUN", ""), MaterialID: lemma}
+}
+
+// introducedToday is a word introduced on the current Study day, not due now,
+// so it counts against the allowance without being a repeat or an Early review.
+func introducedToday(lemma string) domain.StudyProgress {
+	return domain.StudyProgress{
+		ID:           lemma,
+		StudyItem:    domain.WordItem("de", lemma, "NOUN", ""),
+		IntroducedAt: keepGoingNow,
+		Memory:       domain.StudyMemory{State: domain.StudyStateNew, Due: keepGoingNow.AddDate(0, 0, 1)},
+	}
+}
+
+// matureReview is a Mature word due on the next Study day: it counts in the
+// forecast without being an Early-review candidate.
+func matureReview(lemma string) domain.StudyProgress {
+	word := earlyWord(lemma, 30, 1)
+	word.Memory.ScheduledDays = domain.MatureDays
+	return word
+}
+
 func TestNextStudyKeepGoingOffersANewWordOnlyUnderAcquiring(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -218,7 +435,7 @@ func TestNextStudyKeepGoingOffersANewWordOnlyUnderAcquiring(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.status.Label(), func(t *testing.T) {
 			t.Parallel()
-			choice, ok := keepGoingChoice(t, nil, []domain.StudyBatchItem{newWord("neu")}, tc.status)
+			choice, ok := keepGoingWithNewWords(t, nil, []domain.StudyBatchItem{newWord("neu")}, tc.status)
 			assert.Equal(t, tc.wantFound, ok)
 			assert.Equal(t, tc.wantNew, choice.NewWord != nil)
 			if tc.wantNew {
@@ -234,14 +451,14 @@ func TestNextStudyKeepGoingOffersANewWordOnlyBelowTheDailyAllowance(t *testing.T
 	for i := range domain.StudyNewWordAllowance(domain.StudyStatusAcquiring, 0) - 1 {
 		below = append(below, introducedToday(fmt.Sprintf("heute-%d", i)))
 	}
-	choice, ok := keepGoingChoice(t, below, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
+	choice, ok := keepGoingWithNewWords(t, below, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
 	require.True(t, ok)
 	require.NotNil(t, choice.NewWord)
 	assert.Equal(t, "neu", choice.NewWord.CanonicalLemma, "one word below the allowance is still offered")
 
 	atCap := slices.Clone(below)
 	atCap = append(atCap, introducedToday("letztes"))
-	_, ok = keepGoingChoice(t, atCap, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
+	_, ok = keepGoingWithNewWords(t, atCap, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
 	assert.False(t, ok, "the day's allowance is reached")
 }
 
@@ -272,7 +489,7 @@ func TestNextStudyKeepGoingAppliesTheBacklogBrakeToNewWords(t *testing.T) {
 			for i := range max(allowance-1, 0) {
 				filled = append(filled, introducedToday(fmt.Sprintf("heute-%d", i)))
 			}
-			choice, ok := keepGoingChoice(t, filled, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
+			choice, ok := keepGoingWithNewWords(t, filled, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
 			if tc.room {
 				require.True(t, ok)
 				require.NotNil(t, choice.NewWord)
@@ -281,7 +498,7 @@ func TestNextStudyKeepGoingAppliesTheBacklogBrakeToNewWords(t *testing.T) {
 			}
 			if allowance > 0 {
 				filled = append(filled, introducedToday("letztes"))
-				_, ok = keepGoingChoice(t, filled, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
+				_, ok = keepGoingWithNewWords(t, filled, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
 				assert.False(t, ok, "the allowance is reached")
 			}
 		})
@@ -292,10 +509,23 @@ func TestNextStudyKeepGoingTakesNewWordsInStreamOrderWithCarryOverFirst(t *testi
 	t.Parallel()
 	carried := newWord("uebertragen")
 	carried.ProgressID = "carried"
-	choice, ok := keepGoingChoice(t, nil, []domain.StudyBatchItem{carried, newWord("zuerst")}, domain.StudyStatusAcquiring)
+	choice, ok := keepGoingWithNewWords(t, nil, []domain.StudyBatchItem{carried, newWord("zuerst")}, domain.StudyStatusAcquiring)
 	require.True(t, ok)
 	require.NotNil(t, choice.NewWord)
 	assert.Equal(t, carried, *choice.NewWord, "a carried-over word is taken first, as a batch would")
+}
+
+func TestNextStudyKeepGoingWeightsANewWordByItsReading(t *testing.T) {
+	t.Parallel()
+	early := newWord("zuerst")
+	weighted := newWord("gelesen")
+	reading := domain.KeepGoingReading{Signals: domain.StudyReadingSignals{
+		LookupCounts: map[domain.StudyItem]int{weighted.StudyItem: 8},
+	}}
+	choice, ok := keepGoingChoice(t, nil, []domain.StudyBatchItem{early, weighted}, domain.StudyStatusAcquiring, nil, reading)
+	require.True(t, ok)
+	require.NotNil(t, choice.NewWord)
+	assert.Equal(t, weighted, *choice.NewWord, "the word the learner keeps looking up is introduced first")
 }
 
 func TestNextStudyKeepGoingPrefersAnEarlyReviewThatOutscoresANewWord(t *testing.T) {
@@ -304,7 +534,7 @@ func TestNextStudyKeepGoingPrefersAnEarlyReviewThatOutscoresANewWord(t *testing.
 	// it now gains about 0.05 memory per second, well above an unweighted new
 	// word's 0.99 / 51.2.
 	early := earlyWord("frueh", 5, 5)
-	choice, ok := keepGoingChoice(t, []domain.StudyProgress{early}, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
+	choice, ok := keepGoingWithNewWords(t, []domain.StudyProgress{early}, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
 	require.True(t, ok)
 	assert.Nil(t, choice.NewWord, "an Early review worth more of the learner's time comes first")
 	assert.Equal(t, "frueh", choice.Progress.CanonicalLemma)

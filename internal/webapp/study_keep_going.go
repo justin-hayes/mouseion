@@ -1,12 +1,32 @@
 package webapp
 
 import (
+	"context"
 	"errors"
+	"log"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
+
+// studyKeepGoingStartParam marks the first pull of a Keep going session, the
+// one Today's link opens. It is separate from the marker every form carries, so
+// a reveal or any later pull never plans again.
+const (
+	studyKeepGoingStartParam = "keep-going-start"
+	studyKeepGoingStartOn    = "1"
+)
+
+// studyKeepGoingPath is the Keep going page's address as Today links it. The
+// start marker makes the visit the first pull of a session, the one that plans
+// Review contexts for the leading Mature candidates; later pulls carry no
+// marker.
+func studyKeepGoingPath(language string) string {
+	query := url.Values{studyKeepGoingStartParam: {studyKeepGoingStartOn}}
+	return studyBackWith(studyLanguagePath(pageKindStudyKeepGoing, language), query.Encode())
+}
 
 // studyKeepGoing serves /{language}/study/keep-going: the optional stream after
 // Today is Done (ADR 0164). It shows the item most worth the learner's time
@@ -39,6 +59,8 @@ func (h *Handler) studyKeepGoing(w http.ResponseWriter, r *http.Request) {
 // card. open is false when the learner arrived too early: Today is not Done, or
 // the language is Paused. A card is loaded when the selector has something
 // worth studying; otherwise the view is ready for "Nothing worth studying now".
+// The first pull of a session, the one carrying the start marker, also plans
+// Review contexts for the leading Mature candidates; nothing waits for it.
 func (h *Handler) loadStudyKeepGoingView(r *http.Request, owner string, view *studyPageView) (open bool, err error) {
 	ctx, store, now := r.Context(), h.services.Store.Study, h.now()
 	status, err := h.studyStatus(ctx, owner, view.Language)
@@ -57,21 +79,53 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, owner string, view *st
 	if err != nil {
 		return false, err
 	}
-	offer, err := h.studyBatchOffer(r, owner, view.Language, status, progress, now)
+	offer, open, err := h.studyKeepGoingReady(r, owner, view.Language, status, progress, now)
+	if err != nil || !open {
+		return open, err
+	}
+	return h.loadStudyKeepGoingCard(r, owner, view, status, progress, offer, now)
+}
+
+// studyKeepGoingReady reports whether the learner may be in Keep going now: a
+// word taken earlier but not introduced is still Today's card, and an undecided
+// batch is Today's answer, so neither leaves Today Done. A same-day repeat is
+// Keep going's, so grading Again there stays in the stream. Showing an
+// introduction's answer re-reads the page, and the card it reveals is the one
+// Keep going just introduced, so that request is served rather than sent back
+// to Today.
+func (h *Handler) studyKeepGoingReady(r *http.Request, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, now time.Time) (studyBatchOffer, bool, error) {
+	offer, err := h.studyBatchOffer(r, owner, language, status, progress, now)
 	if err != nil {
-		return false, err
+		return offer, false, err
 	}
-	if !h.keepGoingReady(r, progress, offer, now) {
-		return false, nil
+	if len(domain.StudyUnintroduced(progress, now)) > 0 && r.URL.Query().Get("answer") != "1" {
+		return offer, false, nil
 	}
+	return offer, domain.StudyTodayDoneForKeepGoing(progress, offer.Ledger, len(offer.Batch) > 0, now), nil
+}
+
+// loadStudyKeepGoingCard loads the card Keep going serves next, or leaves the view
+// ready for "Nothing worth studying now".
+func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *studyPageView, status domain.StudyStatus, progress []domain.StudyProgress, offer studyBatchOffer, now time.Time) (bool, error) {
+	ctx, store := r.Context(), h.services.Store.Study
 	if h.services.StudyScheduler == nil || h.services.StudyRecaller == nil {
 		return false, errors.New("study keep going needs a scheduler and a recaller")
 	}
+	contexts, readText, err := h.studyKeepGoingReviewData(ctx, store, owner, view.Language, progress)
+	if err != nil {
+		return false, err
+	}
+	readyContexts := domain.StudyKeepGoingReadyContexts(progress, contexts, readText)
 	newWords, err := h.keepGoingNewWords(r, owner, view.Language, status, progress, offer, now)
 	if err != nil {
 		return false, err
 	}
-	choice, found, err := domain.NextStudyKeepGoing(progress, newWords, status, now, h.services.StudyScheduler, h.services.StudyRecaller)
+	reading, err := h.loadStudyKeepGoingReading(ctx, owner, view.Language, progress, newWords, readyContexts, now)
+	if err != nil {
+		return false, err
+	}
+	h.planStudyKeepGoingReviewContexts(r, owner, view.Language, progress, readyContexts, reading, now)
+	choice, found, err := domain.NextStudyKeepGoing(progress, newWords, status, readyContexts, reading, now, h.services.StudyScheduler, h.services.StudyRecaller)
 	if err != nil {
 		return false, err
 	}
@@ -85,25 +139,24 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, owner string, view *st
 	if !found {
 		return true, nil
 	}
+	if context, ok := readyContexts[card.Progress.ID]; ok {
+		card.Context = &context
+	}
 	if err := h.loadStudyCard(r, owner, card, progress, now, view); err != nil {
 		return false, err
+	}
+	// An Early review says why it was offered, from the same signals read that
+	// weighted its score. A same-day repeat is not an Early review and carries
+	// no reason; an introduction carries the New-word reason the card already
+	// read.
+	if card.Progress.Memory.State == domain.StudyStateReview {
+		if err := h.loadKeepGoingReason(ctx, owner, view.Language, card.Progress, reading.Signals, now, view.Card); err != nil {
+			return false, err
+		}
 	}
 	// Keep going has no batch, so the card carries no batch progress.
 	view.Batch = nil
 	return true, nil
-}
-
-// keepGoingReady reports whether Keep going may be shown now: no word taken
-// earlier waits for its answer on Today, and Today is Done as Keep going reads
-// it (no review due, no undecided batch). A same-day repeat is Keep going's, so
-// grading Again here stays in the stream. Showing an introduction's answer
-// re-reads the page, and the card it reveals is the one Keep going just
-// introduced, so that request is served rather than sent back to Today.
-func (h *Handler) keepGoingReady(r *http.Request, progress []domain.StudyProgress, offer studyBatchOffer, now time.Time) bool {
-	if len(domain.StudyUnintroduced(progress, now)) > 0 && r.URL.Query().Get("answer") != "1" {
-		return false
-	}
-	return domain.StudyTodayDoneForKeepGoing(progress, offer.Ledger, len(offer.Batch) > 0, now)
 }
 
 // keepGoingNewWords are the new words Keep going may introduce now: the ready
@@ -146,4 +199,113 @@ func (h *Handler) keepGoingCard(r *http.Request, owner, language string, choice 
 	}
 	card.Material = material
 	return card, progress, true, nil
+}
+
+// studyKeepGoingReviewData reads the Review contexts and Read text the selector
+// needs, but only when a Mature word may rotate: an ordinary Early review pays
+// for neither.
+func (h *Handler) studyKeepGoingReviewData(ctx context.Context, store StudyStore, owner, language string, progress []domain.StudyProgress) ([]domain.ReviewContext, []domain.StudyBookReadText, error) {
+	for _, item := range progress {
+		if !domain.StudyReviewRotates(item) {
+			continue
+		}
+		contexts, err := store.ListStudyReviewContexts(ctx, owner, language, "")
+		if err != nil {
+			return nil, nil, err
+		}
+		readText, err := store.StudyReadText(ctx, owner, language)
+		if err != nil {
+			return nil, nil, err
+		}
+		return contexts, readText, nil
+	}
+	return nil, nil, nil
+}
+
+// planStudyKeepGoingReviewContexts asks for a Review context for the leading
+// Mature candidates that have none, at most KeepGoingContextPlanLimit, on the
+// first pull of a session. It is best effort: the page never waits for
+// preparation (ADR 0134 §8).
+func (h *Handler) planStudyKeepGoingReviewContexts(r *http.Request, owner, language string, progress []domain.StudyProgress, readyContexts map[string]domain.ReviewContext, reading domain.KeepGoingReading, now time.Time) {
+	if r.URL.Query().Get(studyKeepGoingStartParam) != studyKeepGoingStartOn || h.services.Study == nil {
+		return
+	}
+	scored, err := domain.StudyKeepGoingEarlyReviews(progress, readyContexts, reading, now, h.services.StudyScheduler, h.services.StudyRecaller)
+	if err != nil {
+		log.Printf("mouseion: score study keep going candidates: %v", err)
+		return
+	}
+	// The service applies the needs-a-context predicate before its limit, so hand
+	// it every leading candidate and let it fill the run's slots after filtering.
+	words := domain.KeepGoingContextPlan(scored, len(scored))
+	if len(words) == 0 {
+		return
+	}
+	if err := h.services.Study.PlanReviewContexts(r.Context(), owner, language, words, domain.KeepGoingContextPlanLimit); err != nil {
+		log.Printf("mouseion: plan study review contexts: %v", err)
+	}
+}
+
+// loadStudyKeepGoingReading reads the reading weight's inputs for the words Keep
+// going may score as an Early review or introduce as new words: one
+// language-wide reading-signals read, and the library occurrence count of just
+// those words. It skips the read when no word can be scored, so an ending page
+// or a same-day repeat pays nothing.
+func (h *Handler) loadStudyKeepGoingReading(ctx context.Context, owner, language string, progress []domain.StudyProgress, newWords []domain.StudyBatchItem, readyContexts map[string]domain.ReviewContext, now time.Time) (domain.KeepGoingReading, error) {
+	identities := make([]domain.StudyItem, 0, len(progress)+len(newWords))
+	for _, item := range progress {
+		if domain.StudyKeepGoingCandidate(item, readyContexts, now) {
+			identities = append(identities, item.StudyItem)
+		}
+	}
+	for _, word := range newWords {
+		identities = append(identities, word.StudyItem)
+	}
+	if len(identities) == 0 {
+		return domain.KeepGoingReading{}, nil
+	}
+	store := h.services.Store.Study
+	signals, err := store.StudyReadingSignals(ctx, owner, language)
+	if err != nil {
+		return domain.KeepGoingReading{}, err
+	}
+	candidates, err := store.ListStudyCandidatesAmong(ctx, owner, language, identities)
+	if err != nil {
+		return domain.KeepGoingReading{}, err
+	}
+	occurrences := make(map[domain.StudyItem]int64, len(candidates))
+	for _, candidate := range candidates {
+		occurrences[candidate.StudyItem] = candidate.Occurrences
+	}
+	return domain.KeepGoingReading{Signals: signals, Occurrences: occurrences}, nil
+}
+
+// loadKeepGoingReason puts the Early review's reason on its card, in the order
+// the ticket gives: "Coming up N× in Title" when a Started Book is about to need
+// the word, else "You looked this up M×", else "Due in N days". The Book's title
+// is read only when the reason names it, and nothing is stored.
+func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language string, item domain.StudyProgress, signals domain.StudyReadingSignals, now time.Time, card *studyCardView) error {
+	reason := domain.StudyKeepGoingReason(item, signals, now)
+	if reason.BookID != "" {
+		detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, reason.BookID)
+		if err == nil {
+			bookLanguage := detail.Book.LanguageTag
+			if bookLanguage == "" {
+				bookLanguage = language
+			}
+			card.Reason = &newWordReason{Count: reason.Count, BookTitle: myBookDisplayTitle(detail), Language: bookLanguage}
+			return nil
+		}
+		if !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		// The Book has left the library, so its title cannot be named: fall
+		// through to the next reason the card can honestly give.
+	}
+	if reason.LookupCount > 0 {
+		card.Reason = &newWordReason{LookupCount: reason.LookupCount}
+		return nil
+	}
+	card.Reason = &newWordReason{DueInDays: reason.DueInDays}
+	return nil
 }

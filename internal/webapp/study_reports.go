@@ -179,9 +179,13 @@ func (h *Handler) studyCardState(r *http.Request, owner, language, progressID st
 		return studyCardUnknown, err
 	}
 	keepGoing := studyKeepGoingOf(r.Form)
+	readyContexts, err := h.studyKeepGoingReadyContexts(r, owner, language, progress, keepGoing)
+	if err != nil {
+		return studyCardUnknown, err
+	}
 	for _, item := range progress {
 		if item.ID == progressID {
-			if studyCardAnswerable(item, keepGoing, now) {
+			if studyCardAnswerable(item, keepGoing, readyContexts, now) {
 				return studyCardDue, nil
 			}
 			return studyCardNotDue, nil
