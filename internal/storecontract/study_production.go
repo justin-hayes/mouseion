@@ -134,27 +134,51 @@ func productionLaterGradeScenario(t *testing.T, h Harness) {
 func productionContextScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, production := h.Seeds().Owner(), h.StudyProduction()
+	seedReviewBook(t, h)
 	word := matureProductionWord(t, h, owner)
+	occurrences := reviewContextRefs(t, h, owner)
+	require.NoError(t, h.StudyProgress().RecordStudyReviewContext(owner, reviewContextRecord(t, h, owner, word, occurrences[0])))
+	contexts := storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+
 	first := domain.StudyProductionGradeRecord{
 		ProgressID: word.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
 		ReviewedAt: studyReportDay, StudyDay: "2026-11-25", After: productionAfter(studyReportDay, 1),
 	}
 	require.NoError(t, production.RecordStudyProductionGrade(owner, first))
+	rows, err := production.ListStudyProduction(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+
+	// A Review-context row naming the word's own context is recorded, as the
+	// rotation ticket will write it.
+	withContext := first
+	withContext.ExpectedReps = 1
+	withContext.ReviewedAt = studyReportDay.Add(time.Minute)
+	withContext.After = productionAfter(withContext.ReviewedAt, 2)
+	withContext.ContextKind, withContext.ReviewContextID = domain.ReviewContextReview, contexts[0].ID
+	require.NoError(t, production.RecordStudyProductionGrade(owner, withContext))
+	logs, err := production.ListStudyProductionReviewLog(owner, rows[0].ID)
+	require.NoError(t, err)
+	require.Len(t, logs, 2)
+	assert.Equal(t, domain.ReviewContextReview, logs[1].ContextKind)
+	assert.Equal(t, contexts[0].ID, logs[1].ReviewContextID)
 
 	// A Review-context row must name the word's context; a context that is not
 	// the word's, or a kind that does not carry its context, is refused.
-	withContext := first
-	withContext.ExpectedReps = 1
-	withContext.ContextKind, withContext.ReviewContextID = domain.ReviewContextReview, uuid.NewString()
-	require.ErrorIs(t, production.RecordStudyProductionGrade(owner, withContext), domain.ErrStudyStale, "a context that is not the word's is refused")
+	foreignContext := withContext
+	foreignContext.ExpectedReps = 2
+	foreignContext.ReviewedAt = withContext.ReviewedAt.Add(time.Minute)
+	foreignContext.ReviewContextID = uuid.NewString()
+	require.ErrorIs(t, production.RecordStudyProductionGrade(owner, foreignContext), domain.ErrStudyStale, "a context that is not the word's is refused")
 
-	noContext := first
-	noContext.ExpectedReps = 1
-	noContext.ContextKind = domain.ReviewContextReview
+	noContext := withContext
+	noContext.ExpectedReps = 2
+	noContext.ReviewContextID = ""
 	require.Error(t, production.RecordStudyProductionGrade(owner, noContext), "a Review-context row must name its context")
 
-	anIntroducingContext := first
-	anIntroducingContext.ExpectedReps = 1
-	anIntroducingContext.ContextKind, anIntroducingContext.ReviewContextID = domain.ReviewContextIntroducing, uuid.NewString()
+	anIntroducingContext := withContext
+	anIntroducingContext.ExpectedReps = 2
+	anIntroducingContext.ContextKind, anIntroducingContext.ReviewContextID = domain.ReviewContextIntroducing, contexts[0].ID
 	require.Error(t, production.RecordStudyProductionGrade(owner, anIntroducingContext), "an introducing row names no context")
 }

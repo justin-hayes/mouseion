@@ -141,6 +141,20 @@ func TestNextStudyKeepGoingServesAProductionRepeatFirst(t *testing.T) {
 	assert.Equal(t, "maus", choice.Production.Progress.CanonicalLemma)
 }
 
+func TestNextStudyKeepGoingServesAProductionRepeatBeforeARecognitionRepeat(t *testing.T) {
+	t.Parallel()
+	production := productionCandidate("haus", productionRepeat("haus"))
+	recognition := earlyWord("wiederholung", 5, 5)
+	recognition.Memory.State = domain.StudyStateRelearning
+	recognition.Memory.Due = keepGoingNow.Add(-time.Minute)
+	recognition.Memory.LastReview = keepGoingNow.Add(-10 * time.Minute)
+
+	choice, ok := keepGoingChoiceWithProduction(t, []domain.StudyProgress{recognition}, nil, []domain.StudyProductionCandidate{production}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok)
+	require.NotNil(t, choice.Production, "a production repeat is served before a recognition repeat")
+	assert.Equal(t, production.Progress.ID, choice.Production.Progress.ID)
+}
+
 func TestNextStudyKeepGoingScoresAFirstProductionAttemptBetweenAStopAndANewWord(t *testing.T) {
 	t.Parallel()
 	first := productionCandidate("haus", domain.ProductionProgress{})
