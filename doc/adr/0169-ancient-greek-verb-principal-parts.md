@@ -90,8 +90,10 @@ more):
 A full or partial line covers 72.7% of verbs, above the 65% bar set in triage;
 33.2% have all six. Parts with a form, of verbs with an agreed record: future
 1,942, aorist 2,030, perfect active 1,370, perfect middle/passive 1,414, aorist
-passive 1,466. The middle fallback lifts triage's 31% with all six parts and 69%
-with a line. The development database holds no Ancient Greek Study words and no
+passive 1,466. These figures count distinct headwords after the middle fallback and are not
+comparable with triage's per-entry counts, which preceded the fallback. A
+lemma entry with no table at all counts as disagreeing with a homograph that has
+parts (decision 8). The development database holds no Ancient Greek Study words and no
 Greek corpus, so the share of verbs in Greek Study is not measurable there (0 of
 0); the production share follows the dump's.
 

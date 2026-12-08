@@ -231,18 +231,29 @@ func TestGreekStudyIntroducesAWordWithItsCitedMeaning(t *testing.T) {
 // A card whose noun has no such entry shows neither.
 func TestGreekStudyCardShowsTheNounsFormsLineAndCreditsWiktionary(t *testing.T) {
 	t.Parallel()
-	for _, tt := range []struct {
-		name  string
-		forms *enrichment.LexicalEntry
-		want  string
-	}{
+	runGreekFormsCases(t, "NOUN", []formsCase{
 		{"with forms", &enrichment.LexicalEntry{Genitives: []string{"λόγου"}, Genders: []string{"Masc"}}, "λόγος, λόγου, ὁ"},
 		{"without an entry", nil, ""},
-	} {
+	})
+}
+
+// formsCase is one Greek Study card whose dictionary answers with forms, and
+// the forms line the card must show ("" for none).
+type formsCase struct {
+	name  string
+	forms *enrichment.LexicalEntry
+	want  string
+}
+
+// runGreekFormsCases takes a new word of the part of speech into a batch and
+// checks the revealed card's forms line and Wiktionary notice for each case.
+func runGreekFormsCases(t *testing.T, upos string, cases []formsCase) {
+	t.Helper()
+	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			g := newGreekStudyHarnessForms(t, false, tt.forms)
-			g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
+			g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: upos, Occurrences: 3})
 			g.prepareGreek()
 			require.Equal(t, http.StatusSeeOther, g.post("/study/batches/take", url.Values{"language": {"grc"}}).Code)
 
@@ -276,33 +287,12 @@ func TestGreekStudyCardShowsTheNounsFormsLineAndCreditsWiktionary(t *testing.T) 
 // credited. A verb with no part, or no entry, shows neither.
 func TestGreekStudyCardShowsTheVerbsPrincipalPartsAndCreditsWiktionary(t *testing.T) {
 	t.Parallel()
-	for _, tt := range []struct {
-		name  string
-		forms *enrichment.LexicalEntry
-		want  string
-	}{
+	runGreekFormsCases(t, "VERB", []formsCase{
 		{"with every part", &enrichment.LexicalEntry{GreekVerbParts: []string{"λύσω", "ἔλυσα", "λέλυκα", "λέλυμαι", "ἐλύθην"}}, "λόγος · λύσω · ἔλυσα · λέλυκα · λέλυμαι · ἐλύθην"},
 		{"with a missing part", &enrichment.LexicalEntry{GreekVerbParts: []string{"λύσω", "ἔλυσα", "", "", "ἐλύθην"}}, "λόγος · λύσω · ἔλυσα · — · — · ἐλύθην"},
 		{"with no part", &enrichment.LexicalEntry{GreekVerbParts: []string{"", "", "", "", ""}}, ""},
 		{"without an entry", nil, ""},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			g := newGreekStudyHarnessForms(t, false, tt.forms)
-			g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "VERB", Occurrences: 3})
-			g.prepareGreek()
-			require.Equal(t, http.StatusSeeOther, g.post("/study/batches/take", url.Values{"language": {"grc"}}).Code)
-
-			page := getAs(t, g.h, "/grc/study?answer=1", g.cookies).Body.String()
-			if tt.want == "" {
-				require.NotContains(t, page, "data-study-forms")
-				require.Zero(t, strings.Count(page, dictionary.AttributionNotice))
-				return
-			}
-			require.Contains(t, page, `<span class="study-card__forms" data-study-forms lang="grc">`+tt.want+`</span>`)
-			require.Equal(t, 1, strings.Count(page, dictionary.AttributionNotice))
-		})
-	}
+	})
 }
 
 func TestGreekStudyUndoRestoresTheLearnedMeaningsCitations(t *testing.T) {

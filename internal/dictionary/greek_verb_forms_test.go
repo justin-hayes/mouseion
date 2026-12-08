@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/justin-hayes/mouseion/internal/enrichment"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 )
 
 const greekVerbFormsTable = `CREATE TABLE greek_verb_forms (headword TEXT NOT NULL, etymology_number TEXT NOT NULL, future TEXT NOT NULL, aorist TEXT NOT NULL, perfect_active TEXT NOT NULL, perfect_middle_passive TEXT NOT NULL, aorist_passive TEXT NOT NULL)`
@@ -29,7 +30,7 @@ func newGreekVerbFormsIndexAt(t *testing.T, format string, seedStatements ...str
 	require.NoError(t, db.Close())
 	index, err := OpenIndex(t.Context(), path)
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, index.Close()) })
+	testutil.Cleanup(t, "close dictionary index", index.Close)
 	return index
 }
 
@@ -55,9 +56,18 @@ func TestGreekVerbLookupCarriesThePrincipalParts(t *testing.T) {
 
 	entry := lookupGreekVerb(t, index, "λύω")
 
-	assert.Equal(t, []string{"λύσω", "ἔλυσα", "λέλυκα", "λέλυμαι", "ἐλύθην"}, entry.GreekVerbParts)
-	assert.Equal(t, "loose", entry.Senses[0].Gloss, "the Kaikki senses are unchanged")
-	assert.Empty(t, entry.PrincipalParts, "German and Italian principal parts are a separate field")
+	t.Run("the five parts", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, []string{"λύσω", "ἔλυσα", "λέλυκα", "λέλυμαι", "ἐλύθην"}, entry.GreekVerbParts)
+	})
+	t.Run("the Kaikki senses are unchanged", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "loose", entry.Senses[0].Gloss)
+	})
+	t.Run("German and Italian principal parts are a separate field", func(t *testing.T) {
+		t.Parallel()
+		require.Empty(t, entry.PrincipalParts)
+	})
 }
 
 func TestGreekVerbLookupKeepsAMissingPartInItsSlotAndStripsLengthMarks(t *testing.T) {
@@ -99,9 +109,18 @@ func TestGreekVerbLookupSharesPartsOnlyWhenHomographsAgree(t *testing.T) {
 		`INSERT INTO greek_verb_forms VALUES ('λείπω', '2', '', '', '', '', '')`,
 	)
 
-	assert.Equal(t, []string{"ἄξω", "ἤγαγον", "ἦχα", "ἦγμαι", "ἤχθην"}, lookupGreekVerb(t, index, "ἄγω").GreekVerbParts)
-	assert.Empty(t, lookupGreekVerb(t, index, "δέω").GreekVerbParts, "entries that disagree give no parts")
-	assert.Empty(t, lookupGreekVerb(t, index, "λείπω").GreekVerbParts, "an entry without parts disagrees with one that has them")
+	t.Run("entries that agree give one record", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, []string{"ἄξω", "ἤγαγον", "ἦχα", "ἦγμαι", "ἤχθην"}, lookupGreekVerb(t, index, "ἄγω").GreekVerbParts)
+	})
+	t.Run("entries that disagree give no parts", func(t *testing.T) {
+		t.Parallel()
+		require.Empty(t, lookupGreekVerb(t, index, "δέω").GreekVerbParts)
+	})
+	t.Run("an entry without parts disagrees with one that has them", func(t *testing.T) {
+		t.Parallel()
+		require.Empty(t, lookupGreekVerb(t, index, "λείπω").GreekVerbParts)
+	})
 }
 
 func TestGreekVerbLookupIgnoresOtherPartsOfSpeechAndMissingRows(t *testing.T) {
@@ -116,8 +135,14 @@ func TestGreekVerbLookupIgnoresOtherPartsOfSpeechAndMissingRows(t *testing.T) {
 	nounEntry, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: "grc", CanonicalLemma: "λύω", UPOS: "NOUN"})
 	require.NoError(t, err)
 	require.True(t, found)
-	assert.Empty(t, nounEntry.GreekVerbParts, "only a verb carries principal parts")
-	assert.Empty(t, lookupGreekVerb(t, index, "ἀγαπάω").GreekVerbParts, "a verb without a row has none")
+	t.Run("only a verb carries principal parts", func(t *testing.T) {
+		t.Parallel()
+		require.Empty(t, nounEntry.GreekVerbParts)
+	})
+	t.Run("a verb without a row has none", func(t *testing.T) {
+		t.Parallel()
+		require.Empty(t, lookupGreekVerb(t, index, "ἀγαπάω").GreekVerbParts)
+	})
 }
 
 func TestGreekVerbLookupWithAnOlderIndexHasNoParts(t *testing.T) {
