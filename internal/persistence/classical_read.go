@@ -10,10 +10,11 @@ import (
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
-// MarkClassicalReadingUnitPreviouslyRead creates or restores the learner's Book
-// for one current Reading unit as Read. It records one Previously read
-// assertion in the same transaction. Preparation follows Reading membership and
-// is submitted by the reading-intent route after the write (ADR 0153).
+// MarkClassicalReadingUnitPreviouslyRead creates the learner's Book for one
+// current Reading unit as Read, or records the completion on the existing Book.
+// It records one Previously read assertion in the same transaction. Preparation
+// follows Reading membership and is submitted by the reading-intent route after
+// the write (ADR 0153).
 func (s *PostgresStore) MarkClassicalReadingUnitPreviouslyRead(ctx context.Context, owner, readingUnitKey string) (result domain.CatalogueReadResult, err error) {
 	if owner == "" || readingUnitKey == "" {
 		return domain.CatalogueReadResult{}, errors.New("persistence: classical previously read identity is incomplete")
@@ -50,7 +51,7 @@ func (s *PostgresStore) MarkClassicalReadingUnitPreviouslyRead(ctx context.Conte
 	case err != nil:
 		return domain.CatalogueReadResult{}, err
 	default:
-		result, err = restoreReadClassicalBookTx(ctx, q, owner, bookID)
+		result, err = recordReadClassicalBookTx(ctx, q, owner, bookID)
 	}
 	if err != nil {
 		return domain.CatalogueReadResult{}, err
@@ -87,14 +88,9 @@ func createReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner st
 	return domain.CatalogueReadResult{Book: domain.Book(book), Created: true, Changed: true}, nil
 }
 
-// restoreReadClassicalBookTx makes an existing Book reachable again and records
-// it as Read. Its Reading unit, analysis, corrections and reading history stay
-// untouched.
-func restoreReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (domain.CatalogueReadResult, error) {
-	changed, err := restoreReadBookMembershipTx(ctx, q, owner, bookID)
-	if err != nil {
-		return domain.CatalogueReadResult{}, err
-	}
+// recordReadClassicalBookTx records the existing Book as Read. Its Reading
+// unit, membership, analysis, corrections and reading history stay untouched.
+func recordReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (domain.CatalogueReadResult, error) {
 	book, err := q.GetBook(ctx, sqlcgen.GetBookParams{OwnerID: owner, ID: bookID})
 	if err != nil {
 		return domain.CatalogueReadResult{}, missing(err)
@@ -103,5 +99,5 @@ func restoreReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner, 
 	if err != nil {
 		return domain.CatalogueReadResult{}, err
 	}
-	return domain.CatalogueReadResult{Book: domain.Book(book), Changed: changed || recorded}, nil
+	return domain.CatalogueReadResult{Book: domain.Book(book), Changed: recorded}, nil
 }

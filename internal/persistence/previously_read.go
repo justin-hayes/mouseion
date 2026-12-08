@@ -56,34 +56,6 @@ func previouslyReadDecisionTx(ctx context.Context, q *sqlcgen.Queries, owner, bo
 	return nil
 }
 
-// restoreReadBookMembershipTx locks an existing Book and reactivates
-// membership. It reports whether membership changed.
-func restoreReadBookMembershipTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
-	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
-		return false, err
-	}
-	changed, err := membershipChanged(ctx, q, owner, bookID)
-	if err != nil {
-		return false, err
-	}
-	if err := q.ActivateBookMembership(ctx, sqlcgen.ActivateBookMembershipParams{OwnerID: owner, BookID: bookID}); err != nil {
-		return false, err
-	}
-	return changed, nil
-}
-
-// membershipChanged reports whether reactivation would change an existing Book.
-func membershipChanged(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
-	membership, err := q.GetBookMembershipForUpdate(ctx, sqlcgen.GetBookMembershipForUpdateParams{Owner: owner, Book: bookID})
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return true, nil
-	case err != nil:
-		return false, err
-	}
-	return membership != "active", nil
-}
-
 // insertPreviouslyReadTx records one Previously read assertion for an active,
 // chosen-language Book without history. A Book that already has history keeps
 // it: the assertion is idempotent.
