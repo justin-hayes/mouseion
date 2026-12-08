@@ -88,6 +88,11 @@ func TestNextStudyKeepGoingServesADueSameDayRepeatFirst(t *testing.T) {
 	item, ok := keepGoing(t, []domain.StudyProgress{candidate, repeat}, domain.StudyStatusAcquiring)
 	require.True(t, ok)
 	assert.Equal(t, "wiederholung", item.CanonicalLemma, "a due same-day repeat is served before an Early review")
+
+	assert.True(t, domain.StudyKeepGoingDueRepeat([]domain.StudyProgress{candidate, repeat}, keepGoingNow))
+	assert.False(t, domain.StudyKeepGoingDueRepeat([]domain.StudyProgress{candidate}, keepGoingNow))
+	repeat.Memory.Due = keepGoingNow.Add(time.Minute)
+	assert.False(t, domain.StudyKeepGoingDueRepeat([]domain.StudyProgress{repeat}, keepGoingNow), "a repeat not yet due is not served first")
 }
 
 func TestNextStudyKeepGoingNeverOffersAWordDueInToday(t *testing.T) {

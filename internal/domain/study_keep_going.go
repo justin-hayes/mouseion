@@ -390,6 +390,18 @@ func keepGoingBestEarlyReview(scored []StudyKeepGoingScored, now time.Time) (Stu
 	return best, bestScore, found
 }
 
+// StudyKeepGoingDueRepeat reports whether Keep going serves a due same-day
+// repeat before any scored candidate. It lets the page skip reading new-word
+// candidates for a pull that will serve the repeat.
+func StudyKeepGoingDueRepeat(progress []StudyProgress, now time.Time) bool {
+	for _, item := range progress {
+		if item.Memory.State != StudyStateReview && StudyCardIsDue(item, now) {
+			return true
+		}
+	}
+	return false
+}
+
 // keepGoingRepeats are the due cards Keep going serves before an Early review:
 // the same-day repeats of words it introduced or reviewed, which Today has
 // already handed over. Only a new, learning or relearning word can be one; a

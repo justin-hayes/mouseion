@@ -96,7 +96,7 @@ func TestStudyKeepGoingIntroducesANewWordOneAtATime(t *testing.T) {
 		"a Keep going introduction takes no batch slot")
 
 	// Showing the answer re-reads the page; the introduction stays in Keep going.
-	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1", s.cookies)
+	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies)
 	require.Equal(t, http.StatusOK, revealed.Code)
 	assert.Contains(t, revealed.Body.String(), "Already known")
 	assert.NotContains(t, revealed.Body.String(), "data-study-answer hidden", "the answer is shown")

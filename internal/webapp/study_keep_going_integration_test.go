@@ -89,6 +89,12 @@ func TestStudyKeepGoingRedirectsToTodayBeforeDoneAndWhenPaused(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, card.Code, "a card Today still shows keeps it open")
 	assert.Equal(t, "/de/study", card.Header().Get("Location"))
 
+	// Revealing the taken batch's card carries no Keep going marker, so it
+	// cannot be let into Keep going either.
+	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1", s.cookies)
+	require.Equal(t, http.StatusSeeOther, revealed.Code, "a taken batch's card stays in Today")
+	assert.Equal(t, "/de/study", revealed.Header().Get("Location"))
+
 	paused := newStudyHarness(t)
 	paused.prepared()
 	paused.setStatus(domain.StudyStatusPaused)

@@ -89,19 +89,27 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, owner string, view *st
 // studyKeepGoingReady reports whether the learner may be in Keep going now: a
 // word taken earlier but not introduced is still Today's card, and an undecided
 // batch is Today's answer, so neither leaves Today Done. A same-day repeat is
-// Keep going's, so grading Again there stays in the stream. Showing an
+// Keep going's, so grading Again there stays in the stream. Showing a Keep going
 // introduction's answer re-reads the page, and the card it reveals is the one
-// Keep going just introduced, so that request is served rather than sent back
-// to Today.
+// Keep going just introduced; that form carries the Keep going marker, so the
+// request is served rather than sent back to Today, while a taken batch's card
+// (whose Today form carries no marker) still is.
 func (h *Handler) studyKeepGoingReady(r *http.Request, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, now time.Time) (studyBatchOffer, bool, error) {
 	offer, err := h.studyBatchOffer(r, owner, language, status, progress, now)
 	if err != nil {
 		return offer, false, err
 	}
-	if len(domain.StudyUnintroduced(progress, now)) > 0 && r.URL.Query().Get("answer") != "1" {
+	if len(domain.StudyUnintroduced(progress, now)) > 0 && !studyKeepGoingReveals(r) {
 		return offer, false, nil
 	}
 	return offer, domain.StudyTodayDoneForKeepGoing(progress, offer.Ledger, len(offer.Batch) > 0, now), nil
+}
+
+// studyKeepGoingReveals reports whether the request is a Keep going card's Show
+// answer, which re-reads the page to reveal it. A Keep going form carries the
+// marker; Today's does not.
+func studyKeepGoingReveals(r *http.Request) bool {
+	return r.URL.Query().Get("answer") == "1" && studyKeepGoingOf(r.URL.Query())
 }
 
 // loadStudyKeepGoingCard loads the card Keep going serves next, or leaves the view
@@ -132,12 +140,13 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 	if !found {
 		return true, nil
 	}
-	card, progress, found, err := h.keepGoingCard(r, owner, view.Language, choice, progress, now)
+	card, progress, shown, err := h.keepGoingCard(r, owner, view.Language, choice, progress, now)
 	if err != nil {
 		return false, err
 	}
-	if !found {
-		return true, nil
+	if !shown {
+		// Another request introduced the word first, so Today now holds it.
+		return false, nil
 	}
 	if context, ok := readyContexts[card.Progress.ID]; ok {
 		card.Context = &context
@@ -162,10 +171,11 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 // keepGoingNewWords are the new words Keep going may introduce now: the ready
 // words at the front of the stream, carried-over words first, exactly as a batch
 // would take them. The batch offer already holds them when it was read;
-// otherwise they are read only while the day's allowance has room. An
-// introduction being revealed is already in study, so it reads none.
+// otherwise they are read only while the day's allowance has room and no due
+// repeat is served first. An introduction being revealed is already in study,
+// so it reads none.
 func (h *Handler) keepGoingNewWords(r *http.Request, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, offer studyBatchOffer, now time.Time) ([]domain.StudyBatchItem, error) {
-	if len(domain.StudyUnintroduced(progress, now)) > 0 || !domain.StudyKeepGoingNewWordsAllowed(progress, status, now) {
+	if len(domain.StudyUnintroduced(progress, now)) > 0 || domain.StudyKeepGoingDueRepeat(progress, now) || !domain.StudyKeepGoingNewWordsAllowed(progress, status, now) {
 		return nil, nil
 	}
 	if len(offer.Batch) > 0 {
@@ -175,8 +185,8 @@ func (h *Handler) keepGoingNewWords(r *http.Request, owner, language string, sta
 }
 
 // keepGoingCard is the card Keep going serves: the chosen review, or the chosen
-// new word introduced now. found is false when the new word can no longer be
-// introduced, which the caller shows as the ending view.
+// new word introduced now. shown is false when the new word can no longer be
+// introduced, which the caller answers by returning the learner to Today.
 func (h *Handler) keepGoingCard(r *http.Request, owner, language string, choice domain.StudyKeepGoingChoice, progress []domain.StudyProgress, now time.Time) (domain.StudyCard, []domain.StudyProgress, bool, error) {
 	store := h.services.Store.Study
 	card := domain.StudyCard{Progress: choice.Progress}
@@ -184,7 +194,7 @@ func (h *Handler) keepGoingCard(r *http.Request, owner, language string, choice 
 		introduced, err := store.IntroduceStudyWord(r.Context(), owner, language, now, *choice.NewWord)
 		if errors.Is(err, domain.ErrNotFound) {
 			// The word was introduced by another request, or is no longer
-			// ready; nothing is left to show from this pull.
+			// ready; Today is where it now belongs.
 			return domain.StudyCard{}, progress, false, nil
 		}
 		if err != nil {
