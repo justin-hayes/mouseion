@@ -105,8 +105,10 @@ func studyEvidenceLabel(row domain.StudyEvidenceRow) string {
 		return "In study, not Mature"
 	case domain.StudyEvidenceRowMatureShown:
 		return "Mature, in a form Study has shown"
-	case domain.StudyEvidenceRowMatureNotShown:
-		return "Mature, in a form Study has not shown"
+	case domain.StudyEvidenceRowMatureDistinctNotShown:
+		return "Mature, in a Distinct form Study has not shown"
+	case domain.StudyEvidenceRowMatureOtherNotShown:
+		return "Mature, in another form Study has not shown"
 	default:
 		return "Not in study"
 	}
