@@ -76,7 +76,14 @@ func keepGoingWithEvidence(t *testing.T, progress []domain.StudyProgress, status
 // candidates too.
 func keepGoingChoice(t *testing.T, progress []domain.StudyProgress, newWords []domain.StudyBatchItem, status domain.StudyStatus, readyContexts map[string]domain.ReviewContext, reading domain.KeepGoingReading) (domain.StudyKeepGoingChoice, bool) {
 	t.Helper()
-	choice, ok, err := domain.NextStudyKeepGoing(progress, newWords, status, readyContexts, reading, keepGoingNow, NewScheduler(), NewScheduler())
+	return keepGoingChoiceWithProduction(t, progress, newWords, nil, status, readyContexts, reading)
+}
+
+// keepGoingChoiceWithProduction picks what Keep going serves with the given
+// Production candidates too.
+func keepGoingChoiceWithProduction(t *testing.T, progress []domain.StudyProgress, newWords []domain.StudyBatchItem, production []domain.StudyProductionCandidate, status domain.StudyStatus, readyContexts map[string]domain.ReviewContext, reading domain.KeepGoingReading) (domain.StudyKeepGoingChoice, bool) {
+	t.Helper()
+	choice, ok, err := domain.NextStudyKeepGoing(progress, newWords, production, nil, status, readyContexts, reading, keepGoingNow, NewScheduler(), NewScheduler())
 	require.NoError(t, err)
 	return choice, ok
 }

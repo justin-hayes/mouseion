@@ -90,10 +90,10 @@ func markFrom(sentence string, start int, forms []string) ([]sentenceSegment, in
 	return segments, cursor, matched
 }
 
-// idiomSourceSegments converts an Idiom card's matched sentence segments into
-// the shared source-line view's segments, keeping every matched run as a
-// target so its emphasis stays inside the correct source line.
-func idiomSourceSegments(segments []sentenceSegment) []sourceTextSegment {
+// sentenceSourceSegments converts a card's matched sentence segments into the
+// shared source-line view's segments, keeping every matched run as a target so
+// its markup stays inside the correct source line.
+func sentenceSourceSegments(segments []sentenceSegment) []sourceTextSegment {
 	converted := make([]sourceTextSegment, len(segments))
 	for index, segment := range segments {
 		converted[index] = sourceTextSegment{Text: segment.Text, Target: segment.Marked}

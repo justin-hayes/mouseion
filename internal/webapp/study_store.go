@@ -131,6 +131,17 @@ type StudyGradeStore interface {
 	// ListStudyReviewLog is a word's graded reviews, oldest first. An
 	// Already-known answer is not among them: it is never a grade.
 	ListStudyReviewLog(ctx context.Context, owner, progressID string) ([]domain.StudyReviewLog, error)
+	// ListStudyProduction is the language's Production progress, read to choose
+	// a Production card for a Mature word (ADR 0166).
+	ListStudyProduction(ctx context.Context, owner, language string) ([]domain.ProductionProgress, error)
+	// ListStudyProductionSentenceUses is, by Production progress ID, each
+	// sentence the word's production log has shown and when a Production card
+	// last showed it. It is the card's rotation (ADR 0166 decision 3).
+	ListStudyProductionSentenceUses(ctx context.Context, owner, language string) (map[string][]domain.StudyProductionSentenceUse, error)
+	// RecordStudyProductionGrade appends the production review-log row and
+	// creates or updates the word's Production progress; a card already graded
+	// is domain.ErrStudyStale.
+	RecordStudyProductionGrade(ctx context.Context, owner string, record domain.StudyProductionGradeRecord) error
 	StudyCorrectionsStore
 }
 

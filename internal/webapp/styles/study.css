@@ -293,6 +293,7 @@ body.focus-shell {
 }
 
 .study-card__pos {
+  margin: 0;
   color: var(--muted);
   font-size: 0.8125rem;
 }
@@ -314,6 +315,22 @@ body.focus-shell {
 .study-card__translation mark {
   color: var(--ink);
   background: color-mix(in srgb, var(--in-study) 28%, var(--surface));
+}
+
+/* A Production card's translation cue above its blanked sentence. */
+.study-card__cue {
+  margin: 0;
+}
+
+/* A Production card's blank: a fixed width, so the word's length gives no clue. */
+.study-card__blank {
+  display: inline-block;
+  width: 6ch;
+  height: 1.1em;
+  border-bottom: 2px solid var(--line);
+  border-radius: 3px 3px 0 0;
+  background: var(--fill);
+  vertical-align: text-bottom;
 }
 
 .study-card__encounters {

@@ -161,17 +161,10 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 		return false, err
 	}
 	readyContexts := domain.StudyKeepGoingReadyContexts(progress, selection.Contexts, selection.ReadText, selection.Shown)
-	// A Show answer without the script names the card it was on. Reveal that
-	// card while it is still one Keep going may show; otherwise fall through to
-	// the next card the selector picks.
-	if card, ok, err := h.keepGoingRevealCard(r, owner, progress, readyContexts, now); err != nil {
+	if ok, err := h.loadStudyKeepGoingReveal(r, owner, view, progress, selection, readyContexts, now); err != nil {
 		return false, err
 	} else if ok {
-		reading, err := h.loadStudyKeepGoingReading(ctx, owner, view.Language, progress, nil, readyContexts, selection.Shown, now)
-		if err != nil {
-			return false, err
-		}
-		return h.showStudyKeepGoingCard(r, owner, view, card, progress, readyContexts, reading, now)
+		return true, nil
 	}
 	newWords, err := h.keepGoingNewWords(r, owner, view.Language, status, progress, offer, now)
 	if err != nil {
@@ -182,12 +175,19 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 		return false, err
 	}
 	h.planStudyKeepGoingReviewContexts(r, owner, view.Language, progress, readyContexts, reading, now)
-	choice, found, err := domain.NextStudyKeepGoing(progress, newWords, status, readyContexts, reading, now, h.services.StudyScheduler, h.services.StudyRecaller)
+	production, productionProgress, err := h.studyKeepGoingProduction(ctx, owner, view.Language, progress, selection.Contexts, selection.ReadText)
+	if err != nil {
+		return false, err
+	}
+	choice, found, err := domain.NextStudyKeepGoing(progress, newWords, production, productionProgress, status, readyContexts, reading, now, h.services.StudyScheduler, h.services.StudyRecaller)
 	if err != nil {
 		return false, err
 	}
 	if !found {
 		return true, nil
+	}
+	if choice.Production != nil {
+		return h.showStudyProductionCard(r, owner, view, *choice.Production, reading, now)
 	}
 	card, progress, shown, err := h.keepGoingCard(r, owner, view.Language, choice, progress, now)
 	if err != nil {
@@ -196,6 +196,29 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 	if !shown {
 		// Another request introduced the word first, so Today now holds it.
 		return false, nil
+	}
+	return h.showStudyKeepGoingCard(r, owner, view, card, progress, readyContexts, reading, now)
+}
+
+// loadStudyKeepGoingReveal shows the answer of the card a Show answer without
+// the script named, and reports whether it did. A Production card's answer
+// shows its own sentence; a recognition card's is revealed while it is still one
+// Keep going may show. ok is false when the request reveals no card or the card
+// is no longer eligible, so the selector picks the next one.
+func (h *Handler) loadStudyKeepGoingReveal(r *http.Request, owner string, view *studyPageView, progress []domain.StudyProgress, selection studyReviewSelectionInput, readyContexts map[string]domain.ReviewContext, now time.Time) (bool, error) {
+	if !studyKeepGoingReveals(r) {
+		return false, nil
+	}
+	if studyProductionReveals(r) {
+		return h.showStudyProductionReveal(r, owner, view, progress, readyContexts, selection, now)
+	}
+	card, ok, err := h.keepGoingRevealCard(r, owner, progress, readyContexts, now)
+	if err != nil || !ok {
+		return false, err
+	}
+	reading, err := h.loadStudyKeepGoingReading(r.Context(), owner, view.Language, progress, nil, readyContexts, selection.Shown, now)
+	if err != nil {
+		return false, err
 	}
 	return h.showStudyKeepGoingCard(r, owner, view, card, progress, readyContexts, reading, now)
 }
@@ -397,41 +420,49 @@ func (h *Handler) loadStudyKeepGoingReading(ctx context.Context, owner, language
 // "Due in N days". A Book's title is read only when the reason names it, and
 // nothing is stored.
 func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language string, item domain.StudyProgress, context *domain.ReviewContext, reading domain.KeepGoingReading, now time.Time, card *studyCardView) error {
+	reason, err := h.keepGoingReason(ctx, owner, language, item, context, reading, now)
+	if err != nil {
+		return err
+	}
+	card.Reason = reason
+	return nil
+}
+
+// keepGoingReason is the reason a Keep going card names why it was offered: the
+// Distinct form its ready context would show, else the reading evidence, else
+// the days until the word is due. A Book that has left the library cannot be
+// named, so the reason falls through to the next one it can honestly give.
+func (h *Handler) keepGoingReason(ctx context.Context, owner, language string, item domain.StudyProgress, context *domain.ReviewContext, reading domain.KeepGoingReading, now time.Time) (*studyCardReason, error) {
 	if context != nil {
 		if form, ok := domain.StudyKeepGoingFormReason(item, *context, reading); ok {
-			return h.loadKeepGoingFormReason(ctx, owner, language, form, card)
+			return h.keepGoingFormReason(ctx, owner, language, form)
 		}
 	}
 	reason := domain.StudyKeepGoingReason(item, reading.Signals, now)
 	if reason.BookID != "" {
 		title, bookLanguage, err := h.keepGoingReasonBook(ctx, owner, language, reason.BookID)
-		if err == nil {
-			card.Reason = &studyCardReason{Count: reason.Count, BookTitle: title, Language: bookLanguage}
-			return nil
+		switch {
+		case err == nil:
+			return &studyCardReason{Count: reason.Count, BookTitle: title, Language: bookLanguage}, nil
+		case !errors.Is(err, domain.ErrNotFound):
+			return nil, err
 		}
-		if !errors.Is(err, domain.ErrNotFound) {
-			return err
-		}
-		// The Book has left the library, so its title cannot be named: fall
-		// through to the next reason the card can honestly give.
 	}
 	if reason.LookupCount > 0 {
-		card.Reason = &studyCardReason{LookupCount: reason.LookupCount}
-		return nil
+		return &studyCardReason{LookupCount: reason.LookupCount}, nil
 	}
-	card.Reason = &studyCardReason{DueInDays: reason.DueInDays}
-	return nil
+	return &studyCardReason{DueInDays: reason.DueInDays}, nil
 }
 
-// loadKeepGoingFormReason names the Distinct form the card would show, and
-// the Book about to need it most when one is. A Book that has left the library
-// cannot be named, so the card says "New form" instead.
-func (h *Handler) loadKeepGoingFormReason(ctx context.Context, owner, language string, form domain.KeepGoingFormReason, card *studyCardView) error {
-	reason := studyCardReason{Form: form.Surface}
+// keepGoingFormReason names the Distinct form the card would show, and the Book
+// about to need it most when one is. A Book that has left the library cannot be
+// named, so the card says "New form" instead.
+func (h *Handler) keepGoingFormReason(ctx context.Context, owner, language string, form domain.KeepGoingFormReason) (*studyCardReason, error) {
+	reason := &studyCardReason{Form: form.Surface}
 	if form.BookID != "" {
 		title, bookLanguage, err := h.keepGoingReasonBook(ctx, owner, language, form.BookID)
 		if err != nil && !errors.Is(err, domain.ErrNotFound) {
-			return err
+			return nil, err
 		}
 		if err == nil {
 			reason.Count = form.Count
@@ -439,8 +470,7 @@ func (h *Handler) loadKeepGoingFormReason(ctx context.Context, owner, language s
 			reason.Language = bookLanguage
 		}
 	}
-	card.Reason = &reason
-	return nil
+	return reason, nil
 }
 
 // keepGoingReasonBook reads the title and language of a Book a reason names.
