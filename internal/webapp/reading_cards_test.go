@@ -33,7 +33,7 @@ func TestAlsoReadingCardsRenderInFeatureOrder(t *testing.T) {
 	card := func(id, title, language string, age time.Duration) readingBookView {
 		lastRead := now.Add(-age)
 		item := testReadingBook(id, title, testAnalyzed)
-		item.Book.Source.Language = language
+		item.Language = language
 		item.Book.BookTitle = title
 		item.LastRead = &lastRead
 		item.Now = now
@@ -186,4 +186,29 @@ func TestAlsoReadingCardDetailsLeaveTheStudyLanguage(t *testing.T) {
 	detail := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.ItalianGoalBookID), nil, cookies)
 	require.Equal(t, http.StatusOK, detail.Code)
 	assert.Equal(t, "de", stored(), "Book details leaves the study language alone")
+}
+
+// TestReadingShowsTheBookLanguageTagNotTheSourceLanguage covers a Calibre
+// re-push that corrects a Book's language: it updates the tag, not the
+// acquired source, so Reading must show the tag.
+func TestReadingShowsTheBookLanguageTagNotTheSourceLanguage(t *testing.T) {
+	t.Parallel()
+	build := func(id, title string) readingBookView {
+		item := testReadingBook(id, title, testAnalyzed)
+		item.Book.Source.Language = "de"
+		item.Language = "fr"
+		item.Book.BookAuthor = "A. Reader"
+		return item
+	}
+	hero, card := build("hero", "Le Titre"), build("card", "La Carte")
+	html := renderReading(t, readingPageView{CurrentReading: &hero, AlsoReading: []readingBookView{card}, ShowLanguageLabels: true})
+
+	for name, want := range map[string]string{
+		"the hero title":  `class="current-hero__title" lang="fr"`,
+		"the card title":  `class="also-reading-card__title" lang="fr"`,
+		"the card author": `class="also-reading-card__author" lang="fr"`,
+	} {
+		t.Run(name+" carries the tag", func(t *testing.T) { require.Contains(t, html, want) })
+	}
+	t.Run("nothing carries the source language", func(t *testing.T) { require.NotContains(t, html, `lang="de"`) })
 }

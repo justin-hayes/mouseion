@@ -33,7 +33,7 @@ func CurrentReadingHero(item readingBookView, csrf string, showLanguageLabels bo
 			templ_7745c5c3_Var1 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		plate := newTitlePlate(currentReadingHeroTitle(item), readingUnitOriginalTitle(item.ReadingUnit), item.Book.Source.Language, canonicalBookAuthor(item.Book))
+		plate := newTitlePlate(currentReadingHeroTitle(item), readingUnitOriginalTitle(item.ReadingUnit), item.Language, canonicalBookAuthor(item.Book))
 		status, needsAction := currentReadingHeroStatusFor(item)
 		language := readingBookLanguage(item)
 		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<article id=\"")

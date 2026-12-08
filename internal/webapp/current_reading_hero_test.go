@@ -125,7 +125,7 @@ func TestCurrentReadingHeroStaysCalmForAnUnavailableBook(t *testing.T) {
 	t.Parallel()
 	item := testReadingBook("unavailable", "Le livre indisponible", testFailed)
 	item.Book.Source.MediaType = "application/epub+zip"
-	item.Book.Source.Language = "fr"
+	item.Language = "fr"
 	status, ok := currentReadingHeroStatusFor(item)
 	require.True(t, ok, "the hero would name the failure without the classifier's state")
 	require.Equal(t, "Analysis failed.", status.Label)
@@ -149,7 +149,7 @@ func TestCurrentReadingHeroShowsAClassicalWorkOnce(t *testing.T) {
 	item := heroTestBook()
 	item.Book.BookTitle = "Iliad (registered copy)"
 	item.Book.BookAuthor = "Homer"
-	item.Book.Source.Language = "grc"
+	item.Language = "grc"
 	item.ReadingUnit = &domain.BookReadingUnit{WorkTitle: "Iliad", OriginalTitle: "Ἰλιάς"}
 	html := renderHero(t, item)
 	assert.Equal(t, 1, strings.Count(html, "<article"), "one hero")
