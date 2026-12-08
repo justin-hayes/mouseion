@@ -399,3 +399,74 @@ func TestWorkIdiomRefreshPreparesNothingWhileTheSwitchIsOff(t *testing.T) {
 	assert.Empty(t, store.unpreparable)
 	assert.Empty(t, enricher.idiomCards)
 }
+
+// TestWorkIdiomChecksTheAssessmentWhenItSends shows that an Idiom queued
+// before the idiom-card contract changed sends nothing under the new,
+// unrecorded contract (#2801). The worker asks the compiled assessments when
+// the job runs, not when the item was planned, so a drifted record leaves the
+// item pending, with no provider call, and a recorded one still sends.
+func TestWorkIdiomChecksTheAssessmentWhenItSends(t *testing.T) {
+	codec, err := enrichment.NewTranslationCodec(enrichment.LLMConfig{Model: "gpt-test", BaseURL: "https://api.openai.com/v1"})
+	require.NoError(t, err)
+	recorded := idiomAssessmentFor(codec, "de")
+	supersededPrompt := idiomAssessmentFor(codec, "de")
+	supersededPrompt[0].PromptVersion = "idiom-card-v2"
+	driftedFields := idiomAssessmentFor(codec, "de")
+	driftedFields[0].Fields = append(driftedFields[0].Fields, "book_title")
+	unrecorded := idiomAssessmentFor(codec, "de")
+	unrecorded[0].Recorded = false
+
+	jobs := map[string]func(*fakeStore, *fakeEnricher) *MaterialWorker{
+		"new Idiom": func(store *fakeStore, enricher *fakeEnricher) *MaterialWorker {
+			store.idiomSentences = []persistence.StudyIdiomSentence{idiomSentence(otherBook, 1, "mit")}
+			return newIdiomWorker(store, enricher)
+		},
+		"refresh": func(store *fakeStore, enricher *fakeEnricher) *MaterialWorker {
+			seeded := idiomSentence(otherBook, 1, "mit")
+			store.pinned = pinnedIdiomOccurrence(seeded)
+			store.occurrences = []domain.ConcordanceResultOccurrence{store.pinned}
+			store.tokens = map[int64][]analyzer.Token{1: seeded.Sentence.Tokens}
+			return idiomRefreshWorker(store, enricher)
+		},
+	}
+	// run works one job of the kind with the given assessments in force when it
+	// runs.
+	run := func(t *testing.T, newJob func(*fakeStore, *fakeEnricher) *MaterialWorker, set enrichment.ProviderAssessmentSet) (*fakeStore, *fakeEnricher) {
+		t.Helper()
+		store, enricher := &fakeStore{}, &fakeEnricher{idiom: confirmedIdiom()}
+		worker := newJob(store, enricher)
+		worker.Idioms.Enabled = IdiomSwitch(map[string]bool{"de": true}, set, codec)
+		require.NoError(t, work(worker))
+		return store, enricher
+	}
+	for job, newJob := range jobs {
+		t.Run(job+"/recorded", func(t *testing.T) {
+			store, enricher := run(t, newJob, recorded)
+
+			t.Run("sends one idiom card", func(t *testing.T) {
+				require.Len(t, enricher.idiomCards, 1)
+			})
+			t.Run("records the confirmed Gloss", func(t *testing.T) {
+				require.NotNil(t, store.ready)
+				require.Equal(t, "at home", store.ready.Gloss)
+			})
+		})
+		for name, set := range map[string]enrichment.ProviderAssessmentSet{
+			"superseded prompt": supersededPrompt,
+			"drifted fields":    driftedFields,
+			"not recorded":      unrecorded,
+		} {
+			t.Run(job+"/"+name, func(t *testing.T) {
+				store, enricher := run(t, newJob, set)
+
+				t.Run("sends nothing", func(t *testing.T) {
+					require.Empty(t, enricher.idiomCards)
+				})
+				t.Run("leaves the item waiting, not given up on", func(t *testing.T) {
+					require.Nil(t, store.ready)
+					require.Empty(t, store.unpreparable)
+				})
+			})
+		}
+	}
+}
