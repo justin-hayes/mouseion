@@ -49,7 +49,10 @@ func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 	assert.Contains(t, page, `href="/de/study/reports"`, "the Reported words link stays")
 	assert.Contains(t, page, `href="/de/study/evidence"`, "the Study evidence link is offered")
 	assert.Contains(t, page, `aria-label="Study evidence for German"`)
-	assert.NotContains(t, page, `id="study-run-start"`, "the overview offers no Start all, even with work left")
+	t.Run("the overview offers no Start all, even with work left", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, `id="study-run-start"`)
+	})
 	assert.Contains(t, page, `aria-describedby="study-language-de-acquiring"`)
 	assert.NotContains(t, page, `id="study-overview-done"`, "reviews are due")
 }
@@ -422,6 +425,12 @@ func TestStudyOverviewHeroOpensThePlainToday(t *testing.T) {
 	require.Contains(t, page, `id="study-hero"`)
 	hero := regexp.MustCompile(`id="study-hero" class="study-hero" data-language="([^"]+)"`).FindStringSubmatch(page)
 	require.NotNil(t, hero, "the focus card names the language it leads with")
-	require.Contains(t, page, `class="button study-hero__action" href="/`+hero[1]+`/study"`)
-	require.NotContains(t, page, "run=1", "the card opens the ordinary Today")
+	t.Run("the card opens the ordinary Today", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `class="button study-hero__action" href="/`+hero[1]+`/study"`)
+	})
+	t.Run("with no run parameter", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, "run=1")
+	})
 }

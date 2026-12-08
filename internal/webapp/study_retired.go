@@ -15,14 +15,9 @@ func (h *Handler) retiredStudyRunRedirect(w http.ResponseWriter, r *http.Request
 	redirect(w, r, "/study")
 }
 
-// retiredStudyRunContinueRedirect retires the run's Continue: the learner
-// returns to the overview, whatever query the old address carries.
-func retiredStudyRunContinueRedirect(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/study", http.StatusMovedPermanently)
-}
-
-// retiredStudyRunDoneRedirect retires the run's "All done for today" page: the
-// learner returns to the overview, whatever query the old address carries.
-func retiredStudyRunDoneRedirect(w http.ResponseWriter, r *http.Request) {
+// retiredStudyRunPageRedirect retires the run's Continue and "All done for
+// today" pages: the learner returns to the overview, whatever query the old
+// address carries.
+func retiredStudyRunPageRedirect(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/study", http.StatusMovedPermanently)
 }

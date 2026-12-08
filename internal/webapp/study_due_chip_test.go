@@ -64,6 +64,8 @@ func TestStudyOverviewKeepsItsRowsWhenTheDueCountCannotBeRead(t *testing.T) {
 	assert.Contains(t, page, `href="/de/study"`)
 	assert.Contains(t, page, "Reviews due unavailable")
 	assert.NotContains(t, page, "Done")
+	assert.NotContains(t, page, `id="study-run-start"`, "the overview offers no Start all when the due count cannot be read")
+	assert.NotContains(t, page, `id="study-run-unavailable"`, "the retired run's unavailable note stays gone")
 }
 
 // dueCountSpy counts the grouped due reads and the per-language ones.

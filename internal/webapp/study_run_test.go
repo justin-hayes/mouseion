@@ -58,10 +58,18 @@ func TestTodayIgnoresStaleRunParameters(t *testing.T) {
 	response := getAs(t, h, "/de/study?run=1&skip=it", cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	page := response.Body.String()
-	assert.NotContains(t, page, `id="study-run"`)
-	assert.NotContains(t, page, `name="run"`)
-	assert.NotContains(t, page, "study-run-handoff")
-	assert.NotContains(t, page, `name="skip"`)
+
+	t.Run("a done Today shows the ordinary finished state", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `id="study-finished"`)
+	})
+	t.Run("the run's card, handoff and fields are absent", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, `id="study-run"`)
+		require.NotContains(t, page, `name="run"`)
+		require.NotContains(t, page, "study-run-handoff")
+		require.NotContains(t, page, `name="skip"`)
+	})
 }
 
 func TestTodayPostsDropStaleRunParameters(t *testing.T) {
