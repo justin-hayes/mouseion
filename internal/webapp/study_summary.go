@@ -22,7 +22,7 @@ type studyNextSummary struct {
 // has the figure passes it back and a caller that does not reads only this
 // language's.
 func (p studyRunPlan) nextSummary(batchesLeft func(language string) (int, error)) (studyNextSummary, bool, error) {
-	turn, ok := p.next("", nil)
+	turn, ok := p.next("")
 	if !ok {
 		return studyNextSummary{}, false, nil
 	}

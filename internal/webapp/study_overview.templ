@@ -206,10 +206,9 @@ templ StudyPriorityRefusedPage(user domain.User, csrf, message string) {
 }
 
 // StudyRunDonePage is where a Study run ends when no language has work left.
-templ StudyRunDonePage(user domain.User, csrf string, skipped []studyRunSkipped) {
+templ StudyRunDonePage(user domain.User, csrf string) {
 	@ShellLayout("All done for today", &user, csrf, NavigationStudy) {
 		@PageHeader("All done for today", "Start all has no more turns today.", nil)
-		@StudyRunSkipped(skipped)
 		<p id="study-run-done"><a class="button" href="/study">Back to Study</a></p>
 	}
 }

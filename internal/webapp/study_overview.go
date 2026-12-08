@@ -116,7 +116,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	studyOverviewPlaces(rows)
 	query := r.URL.Query()
-	_, startAll := plan.next("", nil)
+	_, startAll := plan.next("")
 	hero := studyOverviewHero(rows, plan)
 	if hero != nil {
 		h.studyOverviewHeroReading(r.Context(), owner, hero)

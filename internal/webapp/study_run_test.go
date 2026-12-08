@@ -12,45 +12,26 @@ import (
 func TestStudyRunQueryAndPaths(t *testing.T) {
 	t.Parallel()
 	none := studyRun{}
-	skipping := studyRun{On: true}.Skipping("it").Skipping("el")
+	on := studyRun{On: true}
 	assert.Empty(t, none.Query(), "outside a run there is no query")
-	assert.Equal(t, "run=1&skip=it&skip=el", skipping.Query())
-	assert.Equal(t, "/study/run/continue?from=de&skip=it&skip=el", skipping.ContinueFrom("de"))
-	assert.Equal(t, "/study/run/done?skip=it&skip=el", skipping.donePath())
-	assert.Equal(t, "/study/run/done", studyRun{On: true}.donePath())
-	assert.Equal(t, "/it/study?run=1&skip=it&skip=el", skipping.todayPath("it"))
-}
-
-func TestStudyRunSkippingDoesNotChangeTheRunItIsCalledOn(t *testing.T) {
-	t.Parallel()
-	base := studyRun{On: true, Skips: make([]string, 1, 4)}
-	base.Skips[0] = "it"
-	_ = base.Skipping("el")
-	assert.Equal(t, []string{"it"}, base.Skips)
+	assert.Equal(t, "run=1", on.Query())
+	assert.Equal(t, "/study/run/continue?from=de", on.ContinueFrom("de"))
+	assert.Equal(t, "/study/run/done", on.donePath())
+	assert.Equal(t, "/it/study?run=1", on.todayPath("it"))
 }
 
 func TestStudyRunOfReadsOnlyARun(t *testing.T) {
 	t.Parallel()
-	shell := &shellView{Options: []activeStudyLanguageOption{{Language: "de"}, {Language: "it"}, {Language: "la"}}}
 	for _, run := range []string{"", "2", "true"} {
 		t.Run("run="+run, func(t *testing.T) {
-			got := studyRunOf(url.Values{"run": {run}, "skip": {"it"}}, shell, "de")
+			got := studyRunOf(url.Values{"run": {run}, "skip": {"it"}})
 			require.False(t, got.On)
-			require.Empty(t, got.Skips)
 		})
 	}
-	t.Run("skips are cleaned", func(t *testing.T) {
-		got := studyRunOf(url.Values{"run": {"1"}, "skip": {"it", "IT", "zz", "fr", "de", ""}}, shell, "de")
-		require.Equal(t, studyRun{On: true, Skips: []string{"it"}}, got)
+	t.Run("a skip changes nothing", func(t *testing.T) {
+		got := studyRunOf(url.Values{"run": {"1"}, "skip": {"it", "de"}})
+		require.Equal(t, studyRun{On: true}, got)
 	})
-}
-
-func TestStudyRunSkippedOfFallsBackToTheCode(t *testing.T) {
-	t.Parallel()
-	shell := &shellView{Options: []activeStudyLanguageOption{{Language: "it", HasBooks: true}}}
-	assert.Equal(t, []studyRunSkipped{{Language: "it", Label: "Italian"}, {Language: "zz", Label: "zz"}}, studyRunSkippedOf(shell, []string{"it", "zz"}))
-	assert.Equal(t, []studyRunSkipped{{Language: "it", Label: "it"}}, studyRunSkippedOf(nil, []string{"it"}))
-	assert.Empty(t, studyRunSkippedOf(shell, nil))
 }
 
 func TestStudyRunIsDegradedWhenTheDueCountCannotBeRead(t *testing.T) {
@@ -69,9 +50,9 @@ func TestStudyRunIsDegradedWhenTheDueCountCannotBeRead(t *testing.T) {
 		require.Equal(t, "/study", response.Header().Get("Location"))
 	})
 	t.Run("Continue goes back to the handoff", func(t *testing.T) {
-		response := getAs(t, h, "/study/run/continue?from=de&skip=it", cookies)
+		response := getAs(t, h, "/study/run/continue?from=de", cookies)
 		require.Equal(t, http.StatusSeeOther, response.Code)
-		require.Equal(t, "/de/study?run=1&skip=it", response.Header().Get("Location"))
+		require.Equal(t, "/de/study?run=1", response.Header().Get("Location"))
 	})
 }
 

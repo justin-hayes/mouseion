@@ -104,9 +104,6 @@ type studyPageView struct {
 	// its forms keep the run, and the end of the turn is the handoff. RunNext
 	// is the language the run goes to next, nil when none is left.
 	Run studyRun
-	// RunSkipped names the run's skips, from the address, for "All done for
-	// today".
-	RunSkipped []studyRunSkipped
 	// RunDegraded is true when the due counts could not be read, so the next
 	// language cannot be told.
 	RunDegraded bool
@@ -240,7 +237,7 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 	view := studyPageView{Language: language, LanguageLabel: label, Available: h.services.StudyAvailable(language)}
 	// A run on a language Study does not serve ends there, on the plain page.
 	if view.Available {
-		view.Run = studyRunOf(r.URL.Query(), shellViewFromContext(r.Context()), language)
+		view.Run = studyRunOf(r.URL.Query())
 	}
 	if view.Available {
 		if err := h.prepareStudyView(r, owner, &view); err != nil {
@@ -1115,7 +1112,7 @@ func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, b
 		return "", "", false
 	}
 	// The run, if the form carries one, comes back with the redirect.
-	return language, studyBackWith(studyLanguagePath(pageKindStudy, language), studyRunOf(r.Form, shellViewFromContext(r.Context()), language).Query()), true
+	return language, studyBackWith(studyLanguagePath(pageKindStudy, language), studyRunOf(r.Form).Query()), true
 }
 
 // takeStudyBatch introduces the words of today's New-word batch.
