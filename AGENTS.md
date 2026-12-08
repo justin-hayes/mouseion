@@ -24,7 +24,8 @@ make build            # go build ./... + python compileall
 make test             # go test ./... + pytest (PYTHONPATH=nlp/src:gen/python)
 make test-integration # go test -count=1 -tags=integration ./internal/...
 make test-budget      # wall-clock budget tests, sequential with no race detector or coverage
-make coverage-new     # make coverage, then preview Sonar's 80% new-code coverage gate
+make coverage-new     # make coverage, then preview Sonar's 80% new-code coverage gate (~4.5 min)
+make coverage-new-ci PR=<n> # the same preview against PR <n>'s CI coverage reports, in seconds
 make lint-go          # pinned golangci-lint over the complete Go module
 make lint             # make lint-go + ruff check/format + mypy over the NLP source + the Calibre and KOReader plugin checks
 make koreader-plugin-check # pinned luacheck + busted over koreader/; builds its own LuaJIT toolchain on first use (needs uv + a C compiler)
@@ -43,11 +44,19 @@ Non-obvious setup:
 
 `make deadcode` runs the pinned `deadcode` (a `go.mod` tool) with `-generated -test=false` over every `main` package; `gen/` reports are ignored. To keep a function nothing reaches, add `<package path>.<Func or Type.Method> <one-line reason>` to `tools/deadcode-allowlist.txt`; an entry that no longer matches a report also fails, so delete it when the function goes. Otherwise delete the dead code. CI runs it on Go changes.
 
-For Go-only iteration, run `make lint-go` followed by `go test ./...`. Before
-handoff, run `make lint` for the whole project, and `make coverage-new` when the
-change adds Go or Python code (it needs the integration-test prerequisites); add
-tests for the uncovered lines it lists. SonarQube Cloud's gate stays the
-authority.
+For Go-only iteration, run `make lint-go` followed by `go test ./...`.
+
+Before handoff:
+- Run `make lint` for the whole project.
+- When the change adds Go, Python, or JavaScript code, run `make coverage-new`
+  (it needs the integration-test prerequisites); on a branch cut from another
+  branch, set `COVERAGE_BASE=<that branch>`. Add tests for every uncovered line
+  it lists until it passes. The usual misses are error returns
+  (`if err != nil { return ... }`): add a test that makes the call fail.
+- On a draft pull request, run `make coverage-new-ci PR=<n>` once its CI has
+  passed and before marking it ready: CI skips SonarQube Cloud on drafts.
+
+SonarQube Cloud's gate stays the authority.
 When `.golangci.yml` changes, verify it with `golangci-lint config verify`;
 `golangci-lint run --fast-only ./...` is optional fast feedback, not a
 replacement for the final full-tree run.

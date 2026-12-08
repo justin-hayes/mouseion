@@ -46,7 +46,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-integration-shared test-budget coverage coverage-python coverage-js coverage-new lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-integration-shared test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -199,7 +199,17 @@ coverage: python-test-preflight js-preflight
 # since the merge base with origin/main (COVERAGE_BASE overrides) and lists the
 # uncovered ones. Run it before opening a pull request; Sonar's gate decides.
 coverage-new: coverage
-	tools/coverage-new.sh
+	tools/coverage-new_test.sh
+	VENV=$(VENV) tools/coverage-new.sh
+
+# The same preview for pull request PR, against the coverage reports its latest
+# CI run uploaded, without running the suites again. Run it from a clean
+# checkout of the PR's head commit once CI has passed, before marking a draft
+# ready: CI skips SonarQube Cloud's analysis on drafts.
+coverage-new-ci:
+	@test -n "$(PR)" || { echo "usage: make coverage-new-ci PR=<pull request number>" >&2; exit 2; }
+	tools/coverage-new-ci_test.sh
+	VENV=$(VENV) tools/coverage-new-ci.sh $(PR)
 
 lint-go: go-tmp
 	@version="$$( "$(GOLANGCI_LINT)" version 2>&1 )" || { \
