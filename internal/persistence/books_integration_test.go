@@ -23,6 +23,21 @@ func newTestBook(b domain.Book) (domain.Book, error) {
 	return b, b.Validate()
 }
 
+func TestCreateBookReturnsTheInsertError(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	url, _ := testutil.Postgres(t, ctx, Migrate)
+	store := openIntegrationStore(t, ctx, url)
+
+	book, err := store.CreateBook(ctx, domain.Book{
+		OwnerID: "00000000-0000-0000-0000-000000000000", Title: "Ownerless",
+		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
+		LanguageState:      domain.LanguageChosen, LanguageTag: "de",
+	})
+	require.Error(t, err, "a Book for an unknown owner violates the owner foreign key")
+	assert.Equal(t, domain.Book{}, book)
+}
+
 func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
