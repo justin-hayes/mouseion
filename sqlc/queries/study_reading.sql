@@ -15,7 +15,6 @@ WITH eligible AS MATERIALIZED (
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
      AND b.language_state = 'chosen' AND b.language_tag = sqlc.arg('language')::text
-    JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
      AND r.language = sqlc.arg('language')::text AND r.builder_version = 5
@@ -68,17 +67,16 @@ SELECT e.book_id::text AS book_id,
 -- name: ListStudyCurrentAnalyses :many
 -- The current analysis of each Book in the language that can supply a Study
 -- sentence, so a waiting item is tried again when the analysed Books change
--- (spec #3261, issue #3314). Only an active member of Reading contributes, and
--- its Browse counts must be ready at the builder version Study reads: a newly
--- published analysis becomes evidence exactly when its counts are built, which
--- is when planning is queued for it.
+-- (spec #3261, issue #3314). Every Book of the language contributes, whatever
+-- its reading-state bucket, and its Browse counts must be ready at the builder
+-- version Study reads: a newly published analysis becomes evidence exactly when
+-- its counts are built, which is when planning is queued for it.
 SELECT cai.book_id::text AS book_id,
        cai.analysis_run_id::text AS analysis_run_id,
        cai.corpus_id::text AS corpus_id
   FROM current_analysis_identity cai
   JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
    AND b.language_state = 'chosen' AND b.language_tag = sqlc.arg('language')::text
-  JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
   JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
    AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
    AND r.language = sqlc.arg('language')::text AND r.builder_version = 5

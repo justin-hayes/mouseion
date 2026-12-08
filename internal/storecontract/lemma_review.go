@@ -61,7 +61,7 @@ func lemmaReviewScenarios() []Scenario {
 // occurrence leaves every other occurrence unchanged (ADR 0136 §6).
 func lemmaCorpusScenarios() []Scenario {
 	return []Scenario{{
-		Name: "the Corpus lists the occurrences of a form and lemma in every Book of My Books, and a decision on one leaves the rest unchanged",
+		Name: "the Corpus lists the occurrences of a form and lemma in every Book of the language, and a decision on one leaves the rest unchanged",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			first := seedReviewBook(t, h)
@@ -71,8 +71,6 @@ func lemmaCorpusScenarios() []Scenario {
 			h.Seeds().SeedBook(t, owner, BookSeed{Vocabulary: defaultVocabulary, Occurrences: []OccurrenceSeed{
 				{Surface: reviewSurface, Lemma: "wegen", UPOS: "ADP"}, {Surface: "Wege", Lemma: "weg", UPOS: "NOUN"},
 			}})
-			removed := seedReviewBook(t, h)
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, removed))
 
 			found, err := h.LemmaReview().ListCorpusLemmaReviewOccurrences(owner, Language, reviewSurface, "weg")
 			require.NoError(t, err)
@@ -81,7 +79,7 @@ func lemmaCorpusScenarios() []Scenario {
 				books[occurrence.BookID]++
 				assert.Equal(t, owner, occurrence.OwnerID)
 			}
-			assert.Equal(t, map[string]int{first: 2, second: 2}, books, "both Books in My Books, none removed")
+			assert.Equal(t, map[string]int{first: 2, second: 2}, books, "both Books in the language")
 
 			corrected := reviewProposal(h, first, "correct", "pfad", reviewOccurrence(t, h, first, 0))
 			require.NoError(t, h.LemmaReview().PutLemmaDecisionProposal(corrected, previewProposal(t, h, corrected)))
