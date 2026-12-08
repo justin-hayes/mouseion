@@ -32,7 +32,11 @@ func matureProductionWord(lemma string) domain.StudyProgress {
 // productionCandidate is a word Keep going may serve a Production card for. A
 // zero production is a first attempt.
 func productionCandidate(lemma string, production domain.ProductionProgress) domain.StudyProductionCandidate {
-	return domain.StudyProductionCandidate{Progress: matureProductionWord(lemma), Production: production, Material: productionSentence()}
+	material := productionSentence()
+	return domain.StudyProductionCandidate{
+		Progress: matureProductionWord(lemma), Production: production,
+		Sentences: domain.StudyProductionSentences(material, domain.StudyMaterialPosition{}, nil, nil),
+	}
 }
 
 // productionReview is a word's Production progress on a day-scale schedule: a
@@ -67,7 +71,7 @@ func TestNextStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 	assert.Empty(t, choice.Progress.ID)
 	assert.Nil(t, choice.NewWord)
 	assert.Equal(t, candidate.Progress.ID, choice.Production.Progress.ID)
-	assert.Equal(t, candidate.Material.ID, choice.Production.Material.ID)
+	assert.Equal(t, candidate.Sentences[0], choice.Production.Sentences[0])
 }
 
 func TestNextStudyKeepGoingExcludesWordsThatMayNotProduce(t *testing.T) {
@@ -99,10 +103,10 @@ func TestNextStudyKeepGoingExcludesWordsThatMayNotProduce(t *testing.T) {
 func TestNextStudyKeepGoingSkipsAProductionSentenceWithoutTranslation(t *testing.T) {
 	t.Parallel()
 	candidate := productionCandidate("haus", domain.ProductionProgress{})
-	candidate.Material.SentenceTranslation = " "
+	candidate.Sentences = nil
 
 	_, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{candidate}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
-	assert.False(t, ok, "a sentence with no translation never cues a Production card")
+	assert.False(t, ok, "a word with no usable sentence never cues a Production card")
 }
 
 func TestNextStudyKeepGoingExcludesAProductionReviewAboveTheRecallFloor(t *testing.T) {

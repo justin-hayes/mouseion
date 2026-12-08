@@ -93,8 +93,9 @@ func (s *PostgresStore) allStudyReviewContexts(ctx context.Context, owner, langu
 // stored sentence no longer holds its token in the Book's current analysis, or
 // when its agreement was judged against a Learned meaning that changed after it
 // was created (ADR 0157 §10). Removing it frees the occurrence to be assessed
-// again. A context whose unchanged sentence moved to a new analysis is kept and
-// names it. Used contexts stay as history, exactly as they were written.
+// again. A used context is kept exactly as it was written, but where its
+// sentence sits in the Book's reading order is still derived on read, so a
+// Production card can keep it inside Read text.
 func (s *PostgresStore) checkedStudyReviewContexts(ctx context.Context, owner, language, progressID string, contexts []domain.ReviewContext) ([]domain.ReviewContext, error) {
 	if len(contexts) == 0 {
 		return contexts, nil
@@ -107,6 +108,7 @@ func (s *PostgresStore) checkedStudyReviewContexts(ctx context.Context, owner, l
 	for i := range contexts {
 		item := &contexts[i]
 		if item.Used || item.Agreement != domain.LearnedMeaningAgrees {
+			item.BookStartOffset = usedContextBookStartOffset(sentences, item.ID, item.BookStartOffset)
 			kept = append(kept, *item)
 			continue
 		}
@@ -124,6 +126,17 @@ func (s *PostgresStore) checkedStudyReviewContexts(ctx context.Context, owner, l
 		}
 	}
 	return kept, nil
+}
+
+// usedContextBookStartOffset is where a used context's sentence sits in its
+// Book's reading order now, or the stored offset when the current analysis no
+// longer holds it. It is derived, never stored.
+func usedContextBookStartOffset(sentences map[string]studyReviewContextSentence, id string, stored int64) int64 {
+	current, ok := sentences[id]
+	if !ok || !current.found() {
+		return stored
+	}
+	return current.currentBookStartOffset
 }
 
 // checkStudyReviewContext decides one unused agreeing context against the

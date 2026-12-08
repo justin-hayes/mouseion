@@ -21,6 +21,7 @@ func studyProductionScenarios() []Scenario {
 		{Name: "a first production grade creates Production progress and its log row", Run: productionFirstGradeScenario},
 		{Name: "a later production grade updates Production progress and appends its log row", Run: productionLaterGradeScenario},
 		{Name: "a production log row names its context or is refused", Run: productionContextScenario},
+		{Name: "a production log's last use is read per sentence", Run: productionSentenceUsesScenario},
 	}
 }
 
@@ -181,4 +182,79 @@ func productionContextScenario(t *testing.T, h Harness) {
 	anIntroducingContext.ExpectedReps = 2
 	anIntroducingContext.ContextKind, anIntroducingContext.ReviewContextID = domain.ReviewContextIntroducing, contexts[0].ID
 	require.Error(t, production.RecordStudyProductionGrade(owner, anIntroducingContext), "an introducing row names no context")
+}
+
+// productionSentenceUsesScenario reads each sentence's last production use from
+// the log: the material under introducing, a Review context under its own id,
+// with a later grade moving only that sentence's use. The card's rotation reads
+// this (ADR 0166 decision 3).
+func productionSentenceUsesScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, production := h.Seeds().Owner(), h.StudyProduction()
+	seedReviewBook(t, h)
+	word := matureProductionWord(t, h, owner)
+	occurrences := reviewContextRefs(t, h, owner)
+	require.NoError(t, h.StudyProgress().RecordStudyReviewContext(owner, reviewContextRecord(t, h, owner, word, occurrences[0])))
+	contexts := storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+
+	at := studyReportDay
+	first := domain.StudyProductionGradeRecord{
+		ProgressID: word.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: at, StudyDay: "2026-11-25", After: productionAfter(at, 1),
+	}
+	require.NoError(t, production.RecordStudyProductionGrade(owner, first))
+	rows, err := production.ListStudyProduction(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	productionID := rows[0].ID
+
+	uses, err := production.ListStudyProductionSentenceUses(owner, Language)
+	require.NoError(t, err)
+	materialUses := uses[productionID]
+	require.Len(t, materialUses, 1)
+	assert.Equal(t, domain.ReviewContextIntroducing, materialUses[0].ContextKind)
+	assert.Empty(t, materialUses[0].ReviewContextID)
+	assert.True(t, at.Equal(materialUses[0].LastUsedAt), "the first card used the material at its review time")
+
+	// A Review-context grade records its own use, and the material's first use
+	// stays the older one.
+	contextAt := at.Add(20 * time.Minute)
+	withContext := first
+	withContext.ExpectedReps, withContext.ReviewedAt = 1, contextAt
+	withContext.After = productionAfter(contextAt, 2)
+	withContext.ContextKind, withContext.ReviewContextID = domain.ReviewContextReview, contexts[0].ID
+	require.NoError(t, production.RecordStudyProductionGrade(owner, withContext))
+
+	// A later grade of the same context moves that context's use, and nothing
+	// else's.
+	lastAt := contextAt.Add(20 * time.Minute)
+	again := withContext
+	again.ExpectedReps, again.ReviewedAt = 2, lastAt
+	again.After = productionAfter(lastAt, 3)
+	require.NoError(t, production.RecordStudyProductionGrade(owner, again))
+
+	uses, err = production.ListStudyProductionSentenceUses(owner, Language)
+	require.NoError(t, err)
+	wordUses := uses[productionID]
+	require.Len(t, wordUses, 2, "one use per sentence, whatever its grades")
+	byKind := map[domain.ReviewContextKind]domain.StudyProductionSentenceUse{}
+	for _, use := range wordUses {
+		byKind[use.ContextKind] = use
+	}
+	material, ok := byKind[domain.ReviewContextIntroducing]
+	require.True(t, ok)
+	assert.Empty(t, material.ReviewContextID)
+	assert.True(t, at.Equal(material.LastUsedAt), "the material keeps its last use")
+	context, ok := byKind[domain.ReviewContextReview]
+	require.True(t, ok)
+	assert.Equal(t, contexts[0].ID, context.ReviewContextID)
+	assert.True(t, lastAt.Equal(context.LastUsedAt), "a context's later grade moves its last use")
+
+	other, err := production.ListStudyProductionSentenceUses(h.Seeds().OtherOwner(), Language)
+	require.NoError(t, err)
+	assert.Empty(t, other, "another learner reads no uses")
+	another, err := production.ListStudyProductionSentenceUses(owner, "it")
+	require.NoError(t, err)
+	assert.Empty(t, another, "another language reads none")
 }

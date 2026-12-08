@@ -66,6 +66,10 @@ templ studyProductionGradeForm(csrf string, view studyPageView, grade, key, labe
 		<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Production.Reps) }/>
 		<input type="hidden" name="grade" value={ grade }/>
+		<input type="hidden" name="context_kind" value={ view.Production.ContextKind }/>
+		if view.Production.ContextID != "" {
+			<input type="hidden" name="context_id" value={ view.Production.ContextID }/>
+		}
 		@studyVisitFields(view)
 		@studyGradeButton(key, label, hint, variant)
 	</form>

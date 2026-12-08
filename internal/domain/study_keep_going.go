@@ -342,7 +342,7 @@ type StudyKeepGoingChoice struct {
 	// and serves it at once on Today's introduction card.
 	NewWord *StudyBatchItem
 	// Production is the Production card to serve: a Mature word's second
-	// memory, with the Study material sentence it shows.
+	// memory, with the sentences it may show and each one's last production use.
 	Production *StudyProductionCandidate
 }
 
@@ -364,7 +364,7 @@ func StudyKeepGoingNewWordsAllowed(progress []StudyProgress, status StudyStatus,
 // score. newWords are the ready new words at the front of the stream, carried
 // over words first, as a New-word batch would take them; they are offered only
 // under Acquiring and only below the day's new-word allowance. production are
-// the words a Production card may be served for, with their Study material;
+// the words a Production card may be served for, with their usable sentences;
 // they are scored beside Early reviews and new words and offered under Acquiring
 // and Maintaining. The caller has already checked each Production sentence
 // against Read text; this function still drops a word that is no longer Mature,
@@ -441,12 +441,12 @@ func keepGoingScoredChoice(progress []StudyProgress, scored []StudyKeepGoingScor
 
 // keepGoingProductionCandidates keeps the Production candidates that are still
 // eligible: Mature, not held, withdrawn or re-introducing, not an Idiom, with a
-// translated Study material sentence. Read text is checked by the caller, which
-// is the only one that reads the material's position.
+// usable sentence. Read text is checked by the caller, which is the only one
+// that reads the sentences' positions.
 func keepGoingProductionCandidates(candidates []StudyProductionCandidate) []StudyProductionCandidate {
 	eligible := make([]StudyProductionCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
-		if !StudyProductionEligible(candidate.Progress, candidate.Material, StudyMaterialPosition{}, nil) {
+		if !StudyProductionEligible(candidate.Progress, candidate.Sentences) {
 			continue
 		}
 		eligible = append(eligible, candidate)

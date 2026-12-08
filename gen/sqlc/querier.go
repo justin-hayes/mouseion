@@ -1097,6 +1097,11 @@ type Querier interface {
 	// language lives on the Study progress the row belongs to.
 	ListStudyProduction(ctx context.Context, arg ListStudyProductionParams) ([]StudyProductionProgress, error)
 	ListStudyProductionReviewLog(ctx context.Context, arg ListStudyProductionReviewLogParams) ([]StudyProductionReviewLog, error)
+	// Each sentence the owner's Production log has shown in the study language, and
+	// when a production card last showed it: the word's Study material under
+	// 'introducing', a Review context under 'review-context'. The card's rotation
+	// reads this; the log is its only record (ADR 0166 decision 8).
+	ListStudyProductionSentenceUses(ctx context.Context, arg ListStudyProductionSentenceUsesParams) ([]ListStudyProductionSentenceUsesRow, error)
 	// Study progress, the review log and the per-day batch ledger (ADR 0134, spec
 	// #2691).
 	// reintroducing is true while the word's own Study material has been
