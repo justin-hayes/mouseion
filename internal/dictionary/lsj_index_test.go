@@ -11,7 +11,7 @@ import (
 // table introduced with index format 4 (and its sub-entry column in format 5),
 // and the metadata they require to the base fixture schema.
 var ancientGreekLSJFixtureStatements = []string{
-	`CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL, forms_json TEXT NOT NULL)`,
+	`CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL)`,
 	`CREATE TABLE lsj_entries (entry_id TEXT NOT NULL, headword TEXT NOT NULL, senses_json TEXT NOT NULL, subordinate INTEGER NOT NULL)`,
 	`INSERT INTO metadata VALUES ('index_format', '5')`,
 	`INSERT INTO metadata VALUES ('lsj_pin', '56061ca127f4a2844980baffc5f2b6d1332897b3')`,

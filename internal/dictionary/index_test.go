@@ -332,7 +332,7 @@ func TestIndexLookupDoesNotFallBackBetweenOtherPartsOfSpeech(t *testing.T) {
 		`INSERT INTO entries VALUES ('de', 'preposition', 'ADP', '[{"Gloss":"preposition"}]', '', '', '', '', '', '')`,
 		`INSERT INTO entries VALUES ('it', 'preposition', 'ADP', '[{"Gloss":"preposition"}]', '', '', '', '', '', '')`,
 		`INSERT INTO entries VALUES ('el', 'πρόθεση', 'ADP', '[{"Gloss":"preposition"}]', '', '', '', '', '', '')`,
-		`INSERT INTO greek_entries VALUES ('δέω', 'ADP', '', '[{"Gloss":"from"}]', '[]')`,
+		`INSERT INTO greek_entries VALUES ('δέω', 'ADP', '', '[{"Gloss":"from"}]')`,
 	)
 
 	for _, test := range []struct {
@@ -516,7 +516,7 @@ func TestIndexLookupFrenchParticipialAdjectiveFallbackIsLanguageAndUPOSSpecific(
 		`INSERT INTO entries VALUES ('el', 'mouiller', 'VERB', '[{"Gloss":"to wet"}]', '', '', '', '', '', '')`,
 		`INSERT INTO entries VALUES ('el', 'mouillé', 'ADJ', '[{"Gloss":"wet"}]', '', '', '', '', '', '')`,
 		`INSERT INTO entries VALUES ('el', 'mouillé', 'VERB', '[{"Gloss":"past participle of mouiller"}]', '', '', '', '', '', '')`,
-		`INSERT INTO greek_entries VALUES ('δέω', 'VERB', '', '[{"Gloss":"to bind"}]', '[]')`,
+		`INSERT INTO greek_entries VALUES ('δέω', 'VERB', '', '[{"Gloss":"to bind"}]')`,
 	)
 
 	t.Run("French noun does not use the participle adjective", func(t *testing.T) {
@@ -606,7 +606,7 @@ func TestIndexLookupIncludesMissingPOSOnlyAfterExactIdentity(t *testing.T) {
 
 // dictionaryGreekFixtureSchema is the read-only schema OpenIndex expects from
 // an index format that carries Ancient Greek entries.
-const dictionaryGreekFixtureSchema = `CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, PRIMARY KEY(language, lemma, upos)); CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL, forms_json TEXT NOT NULL); INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'); INSERT INTO metadata VALUES ('index_format', '2')`
+const dictionaryGreekFixtureSchema = `CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, PRIMARY KEY(language, lemma, upos)); CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL); INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'); INSERT INTO metadata VALUES ('index_format', '2')`
 
 // newGreekTestIndex opens a Greek-capable index seeded with seedStatements.
 func newGreekTestIndex(t *testing.T, seedStatements ...string) *Index {
@@ -629,7 +629,7 @@ func newGreekTestIndex(t *testing.T, seedStatements ...string) *Index {
 
 // dictionaryFrenchFixtureSchema is the read-only schema of the index format
 // that carries both Ancient Greek entries and the French h_status evidence.
-const dictionaryFrenchFixtureSchema = `CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, h_status TEXT NOT NULL, PRIMARY KEY(language, lemma, upos)); CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL, forms_json TEXT NOT NULL); INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'); INSERT INTO metadata VALUES ('index_format', '3')`
+const dictionaryFrenchFixtureSchema = `CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, h_status TEXT NOT NULL, PRIMARY KEY(language, lemma, upos)); CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL); INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'); INSERT INTO metadata VALUES ('index_format', '3')`
 
 // newFrenchTestIndex opens a format-3 index seeded with seedStatements.
 func newFrenchTestIndex(t *testing.T, seedStatements ...string) *Index {
@@ -683,11 +683,11 @@ func TestIndexLookupOmitsHStatusOnOlderIndexFormat(t *testing.T) {
 
 func TestIndexAncientGreekMatchingReturnsEveryHomograph(t *testing.T) {
 	index := newGreekTestIndex(t,
-		`INSERT INTO greek_entries VALUES ('δέω', 'VERB', '1', '[{"Gloss":"to bind"}]', '[]')`,
-		`INSERT INTO greek_entries VALUES ('δέω', 'VERB', '2', '[{"Gloss":"to lack"}]', '[]')`,
-		`INSERT INTO greek_entries VALUES ('δέω', '', '3', '[{"Gloss":"δέω without a part of speech"}]', '[]')`,
-		`INSERT INTO greek_entries VALUES ('δέω', 'NOUN', '4', '[{"Gloss":"a binding"}]', '[]')`,
-		`INSERT INTO greek_entries VALUES ('ἄνθρωπος', 'NOUN', '', '[{"Gloss":"human being"}]', '[]')`,
+		`INSERT INTO greek_entries VALUES ('δέω', 'VERB', '1', '[{"Gloss":"to bind"}]')`,
+		`INSERT INTO greek_entries VALUES ('δέω', 'VERB', '2', '[{"Gloss":"to lack"}]')`,
+		`INSERT INTO greek_entries VALUES ('δέω', '', '3', '[{"Gloss":"δέω without a part of speech"}]')`,
+		`INSERT INTO greek_entries VALUES ('δέω', 'NOUN', '4', '[{"Gloss":"a binding"}]')`,
+		`INSERT INTO greek_entries VALUES ('ἄνθρωπος', 'NOUN', '', '[{"Gloss":"human being"}]')`,
 	)
 
 	require.True(t, index.AncientGreekAvailable())
@@ -737,8 +737,8 @@ func TestIndexAncientGreekMatchingReturnsEveryHomograph(t *testing.T) {
 func TestIndexAncientGreekKeyNormalization(t *testing.T) {
 	decomposed := "δε\u0301ω" // NFD of δέω
 	index := newGreekTestIndex(t,
-		`INSERT INTO greek_entries VALUES ('`+decomposed+`', 'VERB', '1', '[{"Gloss":"to bind"}]', '[]')`,
-		`INSERT INTO greek_entries VALUES ('σοφός', 'ADJ', '', '[{"Gloss":"wise"}]', '[]')`,
+		`INSERT INTO greek_entries VALUES ('`+decomposed+`', 'VERB', '1', '[{"Gloss":"to bind"}]')`,
+		`INSERT INTO greek_entries VALUES ('σοφός', 'ADJ', '', '[{"Gloss":"wise"}]')`,
 	)
 
 	// The stored headword and the request are both normalized to the same key.
@@ -840,7 +840,7 @@ func TestIndexAncientGreekAccessorsOnNilIndex(t *testing.T) {
 func TestIndexModernLookupsUnchangedWithAncientGreekEntries(t *testing.T) {
 	index := newGreekTestIndex(t,
 		`INSERT INTO entries VALUES ('de', 'haus', 'NOUN', '[{"Gloss":"house"}]', 'Neut', 'das', 'Häuser', '', '')`,
-		`INSERT INTO greek_entries VALUES ('δέω', 'VERB', '1', '[{"Gloss":"to bind"}]', '[]')`,
+		`INSERT INTO greek_entries VALUES ('δέω', 'VERB', '1', '[{"Gloss":"to bind"}]')`,
 	)
 
 	require.True(t, index.AncientGreekAvailable())
@@ -857,10 +857,10 @@ func TestIndexModernLookupsUnchangedWithAncientGreekEntries(t *testing.T) {
 
 func TestIndexAncientGreekSkipsInadmissibleHeadwords(t *testing.T) {
 	index := newGreekTestIndex(t,
-		`INSERT INTO greek_entries VALUES ('λόγος', 'NOUN', '', '[{"Gloss":"word"}]', '[]')`,
-		`INSERT INTO greek_entries VALUES ('', 'NOUN', '', '[{"Gloss":"empty"}]', '[]')`,
-		`INSERT INTO greek_entries VALUES ('   ', 'NOUN', '', '[{"Gloss":"blank"}]', '[]')`,
-		`INSERT INTO greek_entries VALUES ('·', 'PUNCT', '', '[{"Gloss":"punctuation"}]', '[]')`,
+		`INSERT INTO greek_entries VALUES ('λόγος', 'NOUN', '', '[{"Gloss":"word"}]')`,
+		`INSERT INTO greek_entries VALUES ('', 'NOUN', '', '[{"Gloss":"empty"}]')`,
+		`INSERT INTO greek_entries VALUES ('   ', 'NOUN', '', '[{"Gloss":"blank"}]')`,
+		`INSERT INTO greek_entries VALUES ('·', 'PUNCT', '', '[{"Gloss":"punctuation"}]')`,
 	)
 
 	assert.True(t, index.AncientGreekAvailable())
@@ -870,4 +870,49 @@ func TestIndexAncientGreekSkipsInadmissibleHeadwords(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, "word", result.CandidateSenses[0].Gloss)
+}
+
+// The formats the derivation emits after the unread forms tables were dropped
+// (7 without LSJ, 10 with it) open and serve every supported language.
+func TestIndexServesEveryLanguageOnCurrentDerivedFormats(t *testing.T) {
+	t.Parallel()
+	const schema = `CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, h_status TEXT NOT NULL, PRIMARY KEY(language, lemma, upos)); CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL); INSERT INTO metadata VALUES ('provider_version', 'fixture-v1')`
+	for _, format := range []string{"7", "10"} {
+		t.Run("format "+format, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "dictionary.sqlite")
+			db, err := sql.Open("sqlite", path)
+			require.NoError(t, err)
+			for _, statement := range []string{
+				schema,
+				`INSERT INTO metadata VALUES ('index_format', '` + format + `')`,
+				`INSERT INTO entries VALUES ('de', 'haus', 'NOUN', '[{"Gloss":"house"}]', 'Neut', 'das', 'Häuser', '', '', '')`,
+				`INSERT INTO entries VALUES ('it', 'casa', 'NOUN', '[{"Gloss":"house"}]', 'Fem', 'la', 'case', '', '', '')`,
+				`INSERT INTO entries VALUES ('el', 'σπίτι', 'NOUN', '[{"Gloss":"house"}]', 'Neut', 'το', '', '', '', '')`,
+				`INSERT INTO entries VALUES ('fr', 'maison', 'NOUN', '[{"Gloss":"house"}]', 'Fem', 'la', 'maisons', '', '', '')`,
+				`INSERT INTO greek_entries VALUES ('οἶκος', 'NOUN', '', '[{"Gloss":"house"}]')`,
+			} {
+				_, err = db.ExecContext(t.Context(), statement)
+				require.NoError(t, err)
+			}
+			require.NoError(t, db.Close())
+			index, err := OpenIndex(t.Context(), path)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, index.Close()) })
+
+			require.True(t, index.AncientGreekAvailable())
+			for _, request := range []enrichment.LexicalLookupRequest{
+				{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN"},
+				{Language: "it", CanonicalLemma: "casa", UPOS: "NOUN"},
+				{Language: "el", CanonicalLemma: "σπίτι", UPOS: "NOUN"},
+				{Language: "fr", CanonicalLemma: "maison", UPOS: "NOUN"},
+				{Language: "grc", CanonicalLemma: "οἶκος", UPOS: "NOUN"},
+			} {
+				result, found, lookupErr := index.Lookup(t.Context(), request)
+				require.NoError(t, lookupErr, request.Language)
+				require.True(t, found, request.Language)
+				assert.Equal(t, "house", result.Senses[0].Gloss, request.Language)
+			}
+		})
+	}
 }
