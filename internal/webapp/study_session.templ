@@ -155,7 +155,7 @@ templ StudyBatchSummary(csrf string, view studyPageView) {
 				<form method="post" action="/study/batches/take">
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ view.Language }/>
-					@studyRunFields(view)
+					@studyVisitFields(view)
 					<button id="study-summary-take" class="study-action" type="submit">Take another batch</button>
 				</form>
 			}

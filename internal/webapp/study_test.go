@@ -77,6 +77,7 @@ func studyFixtureSession(t *testing.T) (http.Handler, []*http.Cookie, string, *f
 		fixtureStore = store
 		services.Study = fixtures.Study{Store: store}
 		services.StudyScheduler = study.NewScheduler()
+		services.StudyRecaller = study.NewScheduler()
 		services.Clock = clock.Func()
 	})
 	return h, cookies, csrf, fixtureStore, clock
@@ -201,4 +202,24 @@ func TestStudyAlreadyKnownOverTheFixtureStoreIsOfferedOnlyOnTheIntroduction(t *t
 	require.NoError(t, err)
 	assert.Len(t, events, 1)
 	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Nothing to study right now.")
+}
+
+func TestStudyKeepGoingOverTheFixtureStoreWaitsForADoneToday(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, _, _ := studyFixtureSession(t)
+	form := url.Values{"csrf_token": {csrf}, "language": {"de"}, "offer": {"1"}}
+
+	// Opening Study prepares the word the batch is made of; an undecided batch
+	// keeps Today open.
+	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
+	early := getAs(t, h, "/de/study/keep-going", cookies)
+	require.Equal(t, http.StatusSeeOther, early.Code)
+	assert.Equal(t, "/de/study", early.Header().Get("Location"))
+
+	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/batches/decline", form, cookies).Code)
+	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), `id="study-keep-going"`, "a Done Today offers Keep going")
+
+	page := getAs(t, h, "/de/study/keep-going", cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), "Nothing worth studying now", "the fixture holds no Early review")
 }

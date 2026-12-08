@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -119,6 +120,9 @@ type studyPageView struct {
 	// Summary is the end of the batch an answer has just completed, shown once
 	// in place of the next card.
 	Summary *studyBatchSummaryView
+	// KeepGoing is true on the Keep going page and on the forms it renders, so
+	// every action returns there instead of Today. It is never part of a run.
+	KeepGoing bool
 }
 
 // cardFace is what a graded card and a reported card present alike: the
@@ -1109,7 +1113,8 @@ func wordRune(r rune) bool {
 
 // studyForm reads the language of a Study action and answers the request when
 // it is missing or the language has no Study. It returns the language and the
-// page to return to.
+// page to return to: Keep going when the form carried its marker, else Today,
+// with the run, if the form carries one.
 func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, back string, ok bool) {
 	if !h.checkCSRF(w, r) {
 		return "", "", false
@@ -1119,8 +1124,47 @@ func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, b
 		http.NotFound(w, r)
 		return "", "", false
 	}
-	// The run, if the form carries one, comes back with the redirect.
-	return language, studyBackWith(studyLanguagePath(pageKindStudy, language), studyRunOf(r.Form, shellViewFromContext(r.Context()), language).Query()), true
+	return language, studyVisitOf(r.Form, shellViewFromContext(r.Context()), language).back(language), true
+}
+
+// studyVisit is where a Study action returns to: the Study run and Keep going
+// markers the request carried.
+type studyVisit struct {
+	Run       studyRun
+	KeepGoing bool
+}
+
+// studyVisitOf reads the visit markers a Study form carries.
+func studyVisitOf(values url.Values, shell *shellView, language string) studyVisit {
+	return studyVisit{Run: studyRunOf(values, shell, language), KeepGoing: studyKeepGoingOf(values)}
+}
+
+// back is the page the action returns to with the run's query.
+func (v studyVisit) back(language string) string {
+	path := studyLanguagePath(pageKindStudy, language)
+	if v.KeepGoing {
+		path = studyLanguagePath(pageKindStudyKeepGoing, language)
+	}
+	return studyBackWith(path, v.Run.Query())
+}
+
+// studyActionBack is where an answer to the word returns to: Keep going when the
+// form carried its marker, else Today, with the batch summary when the answer
+// completed the current batch. A Keep going answer never carries the summary:
+// Keep going has no batch.
+func studyActionBack(values url.Values, back string, progress []domain.StudyProgress, progressID string, now time.Time) string {
+	if studyKeepGoingOf(values) {
+		return back
+	}
+	return studyAnswerBack(back, progress, progressID, now)
+}
+
+// studyCardAnswerable reports whether an answer may be recorded for the card a
+// request names: a card due in Today, or, in Keep going, an Early review, which
+// is by definition not due. It never loosens Today's own protection: a stale,
+// finished or held card is still refused there.
+func studyCardAnswerable(p domain.StudyProgress, keepGoing bool, now time.Time) bool {
+	return domain.StudyCardIsDue(p, now) || (keepGoing && domain.StudyKeepGoingCandidate(p, now))
 }
 
 // takeStudyBatch introduces the words of today's New-word batch.
@@ -1265,7 +1309,7 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if current.Memory.Reps != reps || !domain.StudyCardIsDue(*current, now) {
+	if current.Memory.Reps != reps || !studyCardAnswerable(*current, studyKeepGoingOf(r.Form), now) {
 		redirect(w, r, back)
 		return
 	}
@@ -1281,7 +1325,7 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		h.prepareAfterReviewContext(r, owner, language, current, contextKind)
-		redirect(w, r, studyAnswerBack(back, progress, progressID, now))
+		redirect(w, r, studyActionBack(r.Form, back, progress, progressID, now))
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:
@@ -1343,7 +1387,7 @@ func (h *Handler) alreadyKnownStudyCard(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	if current.Memory.Reps != reps || !domain.StudyCardIsDue(*current, now) || !domain.StudyAlreadyKnownOffered(*current) {
+	if current.Memory.Reps != reps || !studyCardAnswerable(*current, studyKeepGoingOf(r.Form), now) || !domain.StudyAlreadyKnownOffered(*current) {
 		redirect(w, r, back)
 		return
 	}
@@ -1353,7 +1397,7 @@ func (h *Handler) alreadyKnownStudyCard(w http.ResponseWriter, r *http.Request) 
 	})
 	switch {
 	case err == nil:
-		redirect(w, r, studyAnswerBack(back, progress, progressID, now))
+		redirect(w, r, studyActionBack(r.Form, back, progress, progressID, now))
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:
