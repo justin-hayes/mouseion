@@ -73,7 +73,6 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	}
 	seedUnlinkedDocuments(store)
 	seedBookLookups(store)
-	seedRecentLookupsIfRequested(store)
 	seedBookHighlights(store)
 	seedBookReadingTime(store)
 	seedBookReadSpans(store)
@@ -96,14 +95,13 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
 	seedReadingSixBooksIfRequested(store)
-	seedReadingTimeIfRequested(store)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
 	if err != nil {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
 	}
 	books := fixtureBooksStore{Store: store}
 	activityShift := activityNow.Sub(storeNow)
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: activityReading{ReadingStore: books, shift: activityShift}, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: activityJobs{JobsStore: store, shift: activityShift}, Study: studyStoreFor(store), Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: activityReading{ReadingStore: books, shift: activityShift}, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: activityJobs{JobsStore: store, shift: activityShift}, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -308,16 +306,6 @@ func (s fixtureBooksStore) ListMyBooksBrowse(ctx context.Context, owner, query, 
 func seedReadingStandInIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_READING_STANDIN") == "1" {
 		store.SeedReadingStandIn(fixtures.OwnerID)
-	}
-}
-
-// seedReadingTimeIfRequested gives the Current reading Page visits on three of
-// the last six Reading days when the browser spec asks, so Reading shows its
-// Reading time panel. Every other spec keeps its usual Reading time, none in
-// the window.
-func seedReadingTimeIfRequested(store *fixtures.Store) {
-	if os.Getenv("MOUSEION_FIXTURE_READING_TIME") == "1" {
-		store.SeedReadingTime(fixtures.OwnerID, time.Now())
 	}
 }
 
@@ -541,37 +529,6 @@ func seedBookLookups(store *fixtures.Store) {
 	for i, resolution := range resolutions {
 		store.SeedLookupResolution(fixtures.OwnerID, digest, lookups[i].Word, lookups[i].LookedUpAt, resolution)
 	}
-}
-
-// recentLookupsDocument is the Document digest linked to the Current reading
-// when the browser spec asks for its Lookups.
-const recentLookupsDocument = "5555555555555555555555555555555a"
-
-// seedRecentLookupsIfRequested gives the Current reading seven Lookups when the
-// browser spec asks (MOUSEION_FIXTURE_RECENT_LOOKUPS), so Reading's Recent
-// lookups panel shows its five newest: one resolved to a word, the rest not.
-// Every other spec keeps the Current reading without Lookups.
-func seedRecentLookupsIfRequested(store *fixtures.Store) {
-	if os.Getenv("MOUSEION_FIXTURE_RECENT_LOOKUPS") != "1" {
-		return
-	}
-	now := time.Now().UTC().Truncate(time.Second)
-	lookups := make([]domain.Lookup, 0, 7)
-	for i := range 7 {
-		lookups = append(lookups, domain.Lookup{
-			Word:          fmt.Sprintf("Nachschlag%d", i),
-			Selection:     fmt.Sprintf("Nachschläge%d", i),
-			ContextBefore: "Der Weg nach Hause war lang, und er sah viele",
-			ContextAfter:  "auf dem Weg.",
-			LookedUpAt:    now.Add(-time.Duration(i+1) * time.Hour),
-		})
-	}
-	store.SeedBookLookups(fixtures.OwnerID, fixtures.BookID, recentLookupsDocument, "Fixture Boox", lookups)
-	store.SeedLookupResolution(fixtures.OwnerID, recentLookupsDocument, lookups[0].Word, lookups[0].LookedUpAt, domain.LookupResolution{
-		Tried: true, Resolved: true,
-		Sentence: domain.LookupSentence{Before: "Der Weg nach Hause war ", Surface: "lang", After: "."},
-		Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "lang", UPOS: "ADJ"},
-	})
 }
 
 // chapterDocument is the Document digest of the analysed file of the fixture
@@ -837,23 +794,4 @@ func handleFixtureScenarios(mux *http.ServeMux, store *fixtures.Store) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-}
-
-// dueFailureStudy is a Study store whose grouped due count cannot be read, so a
-// browser spec can see the degraded Study counts.
-type dueFailureStudy struct {
-	webapp.StudyStore
-}
-
-func (dueFailureStudy) CountStudyReviewsDueByLanguage(context.Context, string, time.Time) (map[string]int, error) {
-	return nil, errors.New("fixture: due count unavailable")
-}
-
-// studyStoreFor is the fixture Study store, with its due count failing when the
-// browser spec asks for it (MOUSEION_FIXTURE_STUDY_DUE_FAIL).
-func studyStoreFor(store *fixtures.Store) webapp.StudyStore {
-	if os.Getenv("MOUSEION_FIXTURE_STUDY_DUE_FAIL") == "1" {
-		return dueFailureStudy{StudyStore: store}
-	}
-	return store
 }

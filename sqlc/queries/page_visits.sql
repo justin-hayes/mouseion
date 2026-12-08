@@ -51,27 +51,6 @@ SELECT d.day::date AS day, SUM(d.duration_seconds)::bigint AS seconds
  ORDER BY d.day DESC
  LIMIT sqlc.arg('row_limit')::int OFFSET sqlc.arg('row_offset')::int;
 
--- name: ListLanguageReadingDays :many
--- The Reading time of every Book in the language, one row per Reading day (the
--- day as BookReadingDaySummary names it), oldest first, for the Page visits
--- that started in [since, until). A Book counts through the Document link, so an
--- unlinked Document never does; a Book removed from Reading still counts, as
--- the time was recorded. The language is the Book's chosen language, never
--- statistics_documents, which can hold several rows per digest.
-SELECT d.day::date AS day, SUM(d.duration_seconds)::bigint AS seconds
-  FROM (SELECT ((p.started_at AT TIME ZONE sqlc.arg('zone')::text) - make_interval(hours => sqlc.arg('start_hour')::int))::date AS day,
-               p.duration_seconds
-          FROM page_visits p
-          JOIN document_links k ON k.owner_id = p.owner_id AND k.document_digest = p.document_digest
-          JOIN books b ON b.owner_id = k.owner_id AND b.id = k.book_id
-         WHERE p.owner_id = sqlc.arg('owner')::uuid
-           AND b.language_state = 'chosen'
-           AND b.language_tag = sqlc.arg('language')::text
-           AND p.started_at >= sqlc.arg('since')::timestamptz
-           AND p.started_at < sqlc.arg('until')::timestamptz) d
- GROUP BY d.day
- ORDER BY d.day;
-
 -- name: ListDigestDayPageVisits :many
 -- The owner's stored Page visits of the digest that started on the Reading day
 -- (the day as BookReadingDaySummary names it), with the Device that sent each.

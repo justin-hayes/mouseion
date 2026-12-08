@@ -40,7 +40,7 @@ test.describe('the Reading page', () => {
     await expectNoPageOverflow(page);
   });
 
-  test('shows no Recent lookups panel when the Current reading has no Lookups', async ({ page }) => {
+  test('shows no Recent lookups panel, which lives on Book detail', async ({ page }) => {
     await openGermanReading(page);
     await expect(page.locator('.current-hero')).toBeVisible();
     await expect(page.locator('#reading-recent-lookups')).toHaveCount(0);
@@ -121,5 +121,39 @@ test.describe('the Reading page', () => {
     await expect(menu).toHaveAttribute('open', '');
     await page.locator('#library-page-title').click();
     await expect(menu).not.toHaveAttribute('open', '');
+  });
+
+  test('shows no Reading time panel, since Book detail is its home', async ({ page }) => {
+    await openGermanReading(page);
+    await expect(page.locator('.current-hero')).toBeVisible();
+    await expect(page.locator('#reading-time')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Reading time' })).toHaveCount(0);
+    await expect(page.locator('.reading-time__bar')).toHaveCount(0);
+  });
+
+  test('restores the full-width hero and shows no Study today panel or Today aside', async ({ page }) => {
+    await openGermanReading(page);
+    await expect(page.locator('.current-hero')).toBeVisible();
+
+    const heroWidthMatchesContent = async () => {
+      const widths = await page.evaluate(() => {
+        const main = document.querySelector<HTMLElement>('#main-content')!;
+        const style = getComputedStyle(main);
+        const content = main.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const hero = document.querySelector<HTMLElement>('.current-hero')!;
+        return { hero: hero.getBoundingClientRect().width, content };
+      });
+      expect(widths.hero).toBeCloseTo(widths.content, 0);
+    };
+    await heroWidthMatchesContent();
+
+    await expect(page.locator('#study-today')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Study today' })).toHaveCount(0);
+    await expect(page.getByRole('complementary', { name: 'Today' })).toHaveCount(0);
+
+    await expectNoPageOverflow(page);
+    await page.setViewportSize({ width: 320, height: 812 });
+    await heroWidthMatchesContent();
+    await expectNoPageOverflow(page);
   });
 });

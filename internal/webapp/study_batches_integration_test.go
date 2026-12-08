@@ -20,20 +20,19 @@ var twelveWords = []string{"baum", "blume", "brot", "fisch", "garten", "kind", "
 
 // preparedTwelve seeds a Book with twelve words and waits for their Study
 // material, so a batch of ten and a short batch of two both exist.
-func (s *studyHarness) preparedTwelve() domain.Book {
+func (s *studyHarness) preparedTwelve() {
 	s.t.Helper()
 	words := make([]testutil.CorpusWord, 0, len(twelveWords))
 	for i, lemma := range twelveWords {
 		words = append(words, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: len(twelveWords) - i})
 	}
-	book := s.seedBook("reading", words...)
+	s.seedBook("reading", words...)
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
 	require.NoError(s.t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(s.t, "study River client", s.client.Stop)
 	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) {
 		return s.counts().Ready == len(twelveWords), "words are still being prepared"
 	})
-	return book
 }
 
 // seedReviews puts n words in study on a day-scale schedule, each due at due.

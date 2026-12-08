@@ -131,7 +131,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 func studyOverviewHero(rows []studyOverviewRow, plan studyRunPlan) *studyOverviewHeroView {
 	// The rows already hold every language's batches left, so the summary reads
 	// no more.
-	summary, ok, err := plan.nextSummary(func(language string, _ domain.StudyStatus) (int, error) {
+	summary, ok, err := plan.nextSummary(func(language string) (int, error) {
 		for _, row := range rows {
 			if row.Language == language {
 				return row.BatchesLeft, nil

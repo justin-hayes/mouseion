@@ -34,9 +34,6 @@ type readingBookView struct {
 	Now time.Time
 	// LanguageMissing is true when the Book has no chosen Book language.
 	LanguageMissing bool
-	// ChosenLanguage is the Book's chosen language tag, from the Book itself
-	// rather than its acquired source; empty when none is chosen.
-	ChosenLanguage string
 }
 
 func readingBookAnchorID(bookID string) string {
@@ -110,9 +107,6 @@ type readingPageView struct {
 	Remaining []domain.MyBook
 	// AllBooks is every Book in Reading in every language, with its evidence.
 	AllBooks []domain.MyBook
-	// RecentLookups are the Current reading's latest Lookups, empty without
-	// one.
-	RecentLookups bookLookupsView
 }
 
 func (h *Handler) annotateMyBooksToRead(_ context.Context, _ string, books []domain.MyBook) error {
@@ -207,9 +201,6 @@ func (h *Handler) buildReadingView(ctx context.Context, owner string, myBooks []
 		book.ClassicalPreparation = index.classicalPreparations[currentReading.BookID]
 		book.Cover = index.covers[currentReading.BookID]
 		book.LanguageMissing = index.languageMissing[currentReading.BookID]
-		if myBook, ok := index.myBooks[currentReading.BookID]; ok && myBook.Book.LanguageState == domain.LanguageChosen {
-			book.ChosenLanguage = myBook.Book.LanguageTag
-		}
 		book.ReadingSince = currentReading.CreatedAt
 		book.LastRead = features.HeroLastRead
 		if myBook, ok := index.myBooks[currentReading.BookID]; ok {
@@ -221,7 +212,6 @@ func (h *Handler) buildReadingView(ctx context.Context, owner string, myBooks []
 			return readingPageView{}, err
 		}
 		view.CurrentReading = &book
-		view.RecentLookups = h.loadRecentLookups(ctx, owner, readingBookID(book), bookStudyLanguage(index.myBooks[currentReading.BookID]))
 	}
 	return view, nil
 }

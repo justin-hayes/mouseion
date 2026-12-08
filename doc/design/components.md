@@ -1200,43 +1200,27 @@ Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
   author has no author line; a Book without a Last read in the last 14 days is
   never a card. Book details leaves the study language unchanged.
 
-### Study today (Reading page)
+### Study today (Reading page, deliberately absent)
 
-`ReadingStudyToday` is the dark `--focus` panel in Reading's "Today" aside,
-beside the Current reading hero on wide layouts and below it as a strip on
-compact ones (`Main.dc.html`, `ReadingMobile.dc.html`). It names the Study run's
-next language (the one the Study overview's focus card names, from one shared
-summary) with a figure and a one-line status:
+Reading leaves out the redesign artboards' **Study today** panel and its
+"Today" aside on purpose: the Study overview is where the learner sees the
+work left and starts a Study run, and each language's Today stays its own
+page. Reading shows the Current reading hero at the full width of the content
+column instead (`Main.dc.html`, `ReadingMobile.dc.html` keep the panel; they
+are not edited).
 
-- **Reviews due:** "N reviews due".
-- **Reviews done, New words waiting:** the batches left and "Reviews are done
-  for today. New words are waiting."
-- **A taken batch not yet introduced:** no figure; the action continues it.
-- **Nothing left today:** no figure, no action; it says when the next Study day
-  starts.
-- **Counts unavailable:** "Study counts are unavailable right now." and an
-  action to the Study overview. It never says the reviews are done.
+### Reading time (Reading page, deliberately absent)
 
-**Start studying** opens the language's Today inside a Study run and is at least
-48px tall. The panel is hidden when no Acquiring or
-Maintaining language is served, and when its summary cannot be read; Reading
-keeps serving either way. The aside holds Study today and the Reading time
-panel below it, and renders only when at least one shows. Text uses only the
-`--on-focus*` tokens.
+Reading leaves out the redesign artboards' **Reading time** panel on purpose:
+Book detail is Reading time's home. (`Main.dc.html` keeps the panel; it is not
+edited.)
 
-### Reading time (Reading page)
+### Recent lookups (Reading page, deliberately absent)
 
-**Answers:** How much have I read lately in this language?
-
-`ReadingTimePanel` in `internal/webapp/reading_time_panel.templ`, in the Today
-aside below Study today. It shows the recorded KOReader Reading time of every
-Book in the Current reading's language over the last six Reading days (a
-Reading day starts at 5:00 Berlin time): the total, "on N days", and six
-columns oldest first. Today's bar is `--ink-blue`, other days with Reading time
-`--blue-soft`, a day without a `--track` stub. The bars are `aria-hidden`; each
-day is a `<time>` plus text giving its Reading time, and today is named. The
-panel is not rendered with no Reading time in the window, no Current reading,
-or no language, and a failed read hides it while Reading keeps serving.
+Reading leaves out the redesign artboards' **Recent lookups** panel on purpose:
+the Current reading's Lookups live on Book detail's Lookups section, which is
+where the panel's **All lookups** link already led, so Reading does not repeat
+them.
 
 ### `StartedSummaryRow` (Reading page)
 
