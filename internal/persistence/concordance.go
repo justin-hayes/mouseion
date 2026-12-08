@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/checked"
@@ -436,7 +435,7 @@ func loadConcordancePriority(ctx context.Context, queries *sqlcgen.Queries, owne
 		return concordancePriority{invalid: true}, nil
 	}
 	book, err := queries.GetConcordancePriorityBook(ctx, sqlcgen.GetConcordancePriorityBookParams{
-		Owner: owner, Book: priority, Language: pgtype.Text{String: language, Valid: true},
+		Owner: owner, Book: priority, Language: language,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return concordancePriority{invalid: true}, nil

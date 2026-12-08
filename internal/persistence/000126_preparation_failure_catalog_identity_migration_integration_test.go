@@ -25,6 +25,7 @@ func TestPreparationFailureCatalogIdentityDropKeepsStageAndCode(t *testing.T) {
 		return migrateApplicationBefore(url, preparationFailureCatalogIdentityMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "preparation-failure-drop-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
@@ -67,6 +68,7 @@ func TestPreparationFailureCatalogIdentityDropRefusesRowsThatStillNameOne(t *tes
 		return migrateApplicationBefore(url, preparationFailureCatalogIdentityMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "preparation-failure-guard-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{

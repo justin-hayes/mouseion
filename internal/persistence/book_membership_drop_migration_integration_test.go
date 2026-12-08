@@ -23,6 +23,7 @@ func TestBookMembershipDropMigration(t *testing.T) {
 		return migrateApplicationTo(url, 142)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 
 	owner, err := store.CreateUser(ctx, "book-membership-drop")
 	require.NoError(t, err)

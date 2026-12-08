@@ -29,6 +29,7 @@ func TestCopySelectedCatalogCoversMigration(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationBefore(url, coverCopyMigration) })
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "cover-copy-owner")
 	require.NoError(t, err)
 	connection := insertTestConnection(t, ctx, pool, owner.ID, "Cover copy")

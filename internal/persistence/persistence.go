@@ -260,7 +260,7 @@ func (s *PostgresStore) MostRecentlyActivatedStudyLanguage(ctx context.Context, 
 	if err != nil {
 		return "", missing(err)
 	}
-	return pgText(value), nil
+	return value, nil
 }
 func (s *PostgresStore) SetUserPassword(ctx context.Context, userID, passwordHash string) error {
 	affected, err := s.queries().SetUserPassword(ctx, sqlcgen.SetUserPasswordParams{ID: userID, PasswordHash: textArg(passwordHash)})

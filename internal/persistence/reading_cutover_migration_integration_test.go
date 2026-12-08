@@ -21,6 +21,7 @@ func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	// Seed the latest pre-cutover schema so migration 18 itself proves the
 	// membership-to-disposition contract and preserves unrelated durable state.
 	moveApplicationMigrationsTo(t, databaseURL, 17)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	// Current application code consults the successor correction table while
 	// starting a reading. Keep an empty stand-in during setup against this old
 	// schema, then remove it so migration 23 is still exercised below.

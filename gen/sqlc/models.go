@@ -76,8 +76,7 @@ type Book struct {
 	OwnerID            string
 	Title              string
 	MetadataProvenance string
-	LanguageState      string
-	LanguageTag        pgtype.Text
+	LanguageTag        string
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 	Author             string
@@ -594,7 +593,6 @@ type MyBooksEvidence struct {
 	BookOwnerID             string
 	BookTitle               string
 	BookMetadataProvenance  string
-	BookLanguageState       string
 	BookLanguageTag         string
 	BookCreatedAt           time.Time
 	BookUpdatedAt           time.Time

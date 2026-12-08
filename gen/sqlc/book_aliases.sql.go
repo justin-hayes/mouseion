@@ -215,8 +215,8 @@ func (q *Queries) GetSourceMaterialBookForUpdate(ctx context.Context, arg GetSou
 }
 
 const insertBook = `-- name: InsertBook :one
-INSERT INTO books(owner_id, title, author, metadata_provenance, language_state, language_tag)
-VALUES ($1, $2, $3, $4, 'chosen', $5)
+INSERT INTO books(owner_id, title, author, metadata_provenance, language_tag)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING id::text, owner_id::text, title, author, metadata_provenance,
            COALESCE(language_tag, '') AS language_tag, created_at, updated_at
 `
@@ -226,7 +226,7 @@ type InsertBookParams struct {
 	Title              string
 	Author             string
 	MetadataProvenance string
-	LanguageTag        pgtype.Text
+	LanguageTag        string
 }
 
 type InsertBookRow struct {
@@ -304,8 +304,8 @@ ORDER BY COALESCE(NULLIF(s.display_name, ''), c.language), c.language
 `
 
 type ListStudyLanguagesRow struct {
-	Language    pgtype.Text
-	DisplayName pgtype.Text
+	Language    string
+	DisplayName string
 }
 
 // Book and alias identity queries. Domain-level conflict and ownership
@@ -347,7 +347,7 @@ func (q *Queries) SetSourceMaterialBook(ctx context.Context, arg SetSourceMateri
 
 const updateBookMetadata = `-- name: UpdateBookMetadata :one
 UPDATE books
-SET title = $3, author = $4, language_state = 'chosen', language_tag = $5, updated_at = now()
+SET title = $3, author = $4, language_tag = $5, updated_at = now()
 WHERE owner_id = $1 AND id = $2
 RETURNING id::text, owner_id::text, title, author, metadata_provenance,
           COALESCE(language_tag, '') AS language_tag, created_at, updated_at
@@ -358,7 +358,7 @@ type UpdateBookMetadataParams struct {
 	ID          string
 	Title       string
 	Author      string
-	LanguageTag pgtype.Text
+	LanguageTag string
 }
 
 type UpdateBookMetadataRow struct {

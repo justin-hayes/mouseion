@@ -28,6 +28,7 @@ func TestDropOPDSCatalogStructureKeepsLearnerData(t *testing.T) {
 		return migrateApplicationBefore(url, dropOPDSCatalogStructureMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "drop-opds-structure-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
