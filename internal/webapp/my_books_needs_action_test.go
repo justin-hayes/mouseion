@@ -21,7 +21,7 @@ func needsActionBook(signals domain.AnalysisSignals) domain.MyBook {
 	}
 }
 
-func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
+func TestMyBookNeedsActionNamesEachStateWithAStatusLine(t *testing.T) {
 	t.Parallel()
 	failedAcquisition := needsActionBook(domain.AnalysisSignals{})
 	failedAcquisition.Acquired = nil
@@ -49,6 +49,14 @@ func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
 	classicalFetchFailed.Acquired = nil
 	classicalFetchFailed.ReadingUnit = &domain.BookReadingUnit{}
 	classicalFetchFailed.ClassicalPreparation = &domain.ClassicalPreparationStatus{Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed}
+	classicalSourceRefused := needsActionBook(domain.AnalysisSignals{})
+	classicalSourceRefused.Acquired = nil
+	classicalSourceRefused.ReadingUnit = &domain.BookReadingUnit{}
+	classicalSourceRefused.ClassicalPreparation = &domain.ClassicalPreparationStatus{Stage: domain.BookPreparationStageSource, Code: domain.BookPreparationCodeSourcePinMismatch}
+	classicalCatalogUnavailable := needsActionBook(domain.AnalysisSignals{})
+	classicalCatalogUnavailable.Acquired = nil
+	classicalCatalogUnavailable.ReadingUnit = &domain.BookReadingUnit{}
+	classicalCatalogUnavailable.ClassicalPreparation = &domain.ClassicalPreparationStatus{Stage: domain.BookPreparationStageCatalog, Code: domain.BookPreparationCodeClassicalCatalogLegacyRows}
 
 	reanalysisFailed := needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunFailed})
 
@@ -64,7 +72,9 @@ func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
 	}{
 		{"analysis failed", needsActionBook(testFailed), "Analysis failed."},
 		{"dependency parsing unavailable in a ready language", dependencyParsingUnavailable, "Analysis failed."},
-		{"dependency parsing unavailable in an unready language", dependencyParsingUnready, "Language not supported."},
+		{"dependency parsing unavailable in an unready language", dependencyParsingUnready, bookLanguageUnsupportedMessage},
+		{"classical source refused is unavailable", classicalSourceRefused, "Waiting for a catalog update."},
+		{"classical catalog unavailable is unavailable", classicalCatalogUnavailable, "Classical catalog unavailable."},
 		{"re-analysis failed over a current publication", reanalysisFailed, "Re-analysis failed."},
 		{"analysis stale", needsActionBook(testStale), "Analysis out of date."},
 		{"acquisition failed", failedAcquisition, "Acquisition failed."},

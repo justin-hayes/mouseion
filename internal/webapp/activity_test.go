@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -644,11 +645,43 @@ func TestActivityAndTheHeaderPopoverShareADependencyParsingFailureState(t *testi
 	books := []domain.MyBook{german, french}
 
 	view := newActivityView(books, nil, now, true, ready)
-	require.Len(t, view.Attention, 2)
+	require.Len(t, view.Attention, 1)
 	assert.Equal(t, domain.BookStateRetry, activityEntry(t, view.Attention, "german").State.Group, "a ready language retries")
-	assert.Equal(t, domain.BookStateDeadEnd, activityEntry(t, view.Attention, "french").State.Group, "an unready language stays a dead end")
+	assert.NotContains(t, activityKeys(view.Attention), "french", "an unready language is never attention")
+	assert.Empty(t, view.Done, "without a job an Unavailable Book has no Activity row")
 
 	assert.Len(t, view.Attention, domain.CountBookStates(books, now, ready).NeedsAction, "the header pill and Activity agree")
 	popover := newActivityPopover(view)
 	assert.Equal(t, activityKeys(view.Attention), activityKeys(popover.Attention), "the header popover and Activity agree")
+}
+
+func TestActivityListsAFailedUnavailableBookUnderDoneWithItsNote(t *testing.T) {
+	t.Parallel()
+	now := activityTestNow
+	finished := now.Add(-time.Hour)
+	book := needsActionBook(domain.AnalysisSignals{
+		Content:     domain.ContentCurrentEPUB,
+		Published:   domain.PublishedNone,
+		LatestRun:   domain.RunFailed,
+		FailureCode: domain.BookPreparationCodeDependencyParsingUnavailable,
+	})
+	book.Book.ID = "french"
+	book.Book.Title = "Le livre indisponible"
+	book.Book.LanguageTag = "fr"
+	job := domain.BookPreparationJob{
+		Kind: domain.BookPreparationKindAnalysis, JobID: 1, BookID: "french",
+		Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageAnalysis,
+		Code:      domain.BookPreparationCodeDependencyParsingUnavailable,
+		CreatedAt: now.Add(-2 * time.Hour), FinishedAt: &finished,
+	}
+
+	view := newActivityView([]domain.MyBook{book}, []domain.BookPreparationJob{job}, now, false, domain.NewReadyLanguages([]string{"de"}))
+	require.Empty(t, view.Attention, "an Unavailable Book never needs attention")
+	require.Len(t, view.Done, 1)
+
+	var out bytes.Buffer
+	require.NoError(t, activityDoneCard(view.Done[0], now, "csrf").Render(context.Background(), &out))
+	html := out.String()
+	assert.Contains(t, html, "This server can&#39;t analyse this Book&#39;s language. You can still read it without word counts.")
+	assert.NotContains(t, html, "Ready to read")
 }

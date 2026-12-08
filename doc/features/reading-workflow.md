@@ -86,7 +86,12 @@ study language, showing the others in neutral title order.
    than usual** offers no action, since the job timeout ends a hung job, which
    then becomes a Retry. Updates (an Analysis update, a main-text selection
    update, an out-of-date analysis, a withdrawn catalog text) are named in one
-   calm notice and stay in their Reading section. The rest of the list is
+   calm notice and stay in their Reading section. Unavailable Books (a language
+   this server cannot analyse, a refused Classical source, the legacy Classical
+   catalog-unavailable state) are named in their own calm notice, which follows
+   the language filter, never count as Needs action, and stay in their Reading
+   section with their evidence note; a Book whose language the NLP service
+   reports ready again is an ordinary Retry. The rest of the list is
    grouped Preparing (queued, running or not started; "Start now" when there
    is no job), then Started, On hold, To Read and Read. A queued or running
    analysis, EPUB acquisition or Classical preparation says how long it has
@@ -96,6 +101,8 @@ study language, showing the others in neutral title order.
    retired `?needs=action` redirects to `?filter=needs-action`. The counts and
    the attention block cover the language's Books whatever the search; the
    search narrows only the list. The Book detail page keeps its status line.
+   An Unavailable Book's detail page says why it cannot be prepared and offers
+   no recovery action.
 8. Every Book in Reading has a **Book detail page** at `/books/{id}`. It hosts
    the Book's analysis actions (retry, Analysis update and Source structure
    update), shows its Book language and its bucket, shows its **Reading
@@ -119,11 +126,9 @@ study language, showing the others in neutral title order.
    Read history is append-only.
    *Proposed in [ADR 0167](../adr/0167-a-book-is-never-removed-from-reading.md),
    not yet built:* Remove retires, here and in Needs your attention, and a Book
-   stays in Reading for good. A dead end the learner cannot fix (an unsupported
-   language, a refused Classical source, the legacy not-on-the-server and
-   catalog-unavailable states) becomes **Unavailable**: named in one calm
-   notice like Updates and never counted as Needs action. Dead end keeps the
-   pushed-file conditions, with "How to push again", and a missing language.
+   stays in Reading for good. Dead end keeps the pushed-file conditions, with
+   "How to push again", the legacy not-on-the-server state, and a missing
+   language.
 
 The projection decides Reading state from the stored Device facts. Read next,
 End, Finish and Read again are retired. Migration

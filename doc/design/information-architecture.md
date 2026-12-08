@@ -112,7 +112,9 @@ copy does not mention five minutes. Then:
 
 - **Needs your attention**: every Book whose Book state group needs action
   (Retry, Dead end, Stopped, Maybe stuck), each with its one main action;
-- an **Updates** notice when Analysis or source updates are available;
+- an **Unavailable** notice naming every Unavailable Book in the active
+  language and why it cannot be prepared, and an **Updates** notice when
+  Analysis or source updates are available;
 - **Your books**: a language filter (All, then one option per language with a
   Book), a segmented status filter (All, Needs action, Preparing), a search over
   title, author and Greek title, the optional **most readable** sort for To
@@ -120,7 +122,9 @@ copy does not mention five minutes. Then:
   and **Read**, each a card headed "<Section> · <count>".
 
 Each Book appears in exactly one place within Your books: a Book that needs
-action is listed only under Needs your attention, never in a section. A Book
+action is listed only under Needs your attention, never in a section. An
+Unavailable Book is not Needs action: it stays in its section and is named in
+the Unavailable notice. A Book
 featured in the hero, the Also reading cards or the started summary row still
 stays in Your books, so it can be opened there as well. A row shows the cover,
 title and author, a Status pill, how far the Book is read, coverage ("<Mature>%

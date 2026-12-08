@@ -213,8 +213,9 @@ type MyBooksBrowseState struct {
 	MostReadable  bool
 	LanguageLabel string
 	// LanguageFilter is the active choice of the "Your books" language
-	// filter: empty for All. It narrows only the sections; the hero, Needs
-	// your attention and the Updates notice stay cross-language.
+	// filter: empty for All. It narrows only the sections and the Unavailable
+	// notice; the hero, Needs your attention and the Updates notice stay
+	// cross-language.
 	LanguageFilter string
 	// LanguageFilterLabel names LanguageFilter in English, empty for All.
 	LanguageFilterLabel string
@@ -792,13 +793,13 @@ func myBooksBrowseBooks(browse MyBooksBrowseState, books []domain.MyBook) []doma
 }
 
 // myBookNeedsAction is the status line of a Book at now that needs the
-// learner's action or offers an update, read from the Book's state group so
-// Book detail and Reading agree on when. ready is the set of languages the NLP
-// service reports ready for dependency parsing. A Book with nothing to do has
-// no status line.
+// learner's action, is Unavailable, or offers an update, read from the Book's
+// state group so Book detail and Reading agree on when. ready is the set of
+// languages the NLP service reports ready for dependency parsing. A Book with
+// nothing to do has no status line.
 func myBookNeedsAction(book domain.MyBook, now time.Time, ready domain.ReadyLanguages) (string, bool) {
 	state := domain.ClassifyBookState(book, now, ready)
-	if !state.NeedsAction() && state.Group != domain.BookStateUpdates {
+	if !state.NeedsAction() && state.Group != domain.BookStateUnavailable && state.Group != domain.BookStateUpdates {
 		return "", false
 	}
 	return bookStateStatusLine(state.Condition), true

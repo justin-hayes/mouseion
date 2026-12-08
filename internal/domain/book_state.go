@@ -24,11 +24,16 @@ const (
 	BookStateMaybeStuck BookStateGroup = "maybe-stuck"
 	// BookStateRetry is a failure a retry can fix.
 	BookStateRetry BookStateGroup = "retry"
-	// BookStateDeadEnd is a failure no retry fixes: only a new pushed file,
-	// a catalog update, or removing the Book helps.
+	// BookStateDeadEnd is a failure no retry fixes: only a new pushed file, a
+	// resync from Calibre, or choosing the Book's language helps.
 	BookStateDeadEnd BookStateGroup = "dead-end"
 	// BookStateStopped is a cancelled analysis.
 	BookStateStopped BookStateGroup = "stopped"
+	// BookStateUnavailable is a Book that cannot be prepared and nothing in
+	// Mouseion or Calibre fixes: the server no longer analyses its language, a
+	// Classical source waits for a catalog update, or the Classical catalog
+	// holds legacy rows. It is counted on its own and never needs action.
+	BookStateUnavailable BookStateGroup = "unavailable"
 	// BookStateUpdates is an optional later improvement: a better analysis, a
 	// new main-text choice, or a withdrawn catalog text. It is counted on its
 	// own and never needs action.
@@ -44,7 +49,7 @@ func (g BookStateGroup) NeedsAction() bool {
 	switch g {
 	case BookStateRetry, BookStateDeadEnd, BookStateStopped, BookStateMaybeStuck:
 		return true
-	case BookStateFine, BookStateWait, BookStateUpdates, BookStateDegraded:
+	case BookStateFine, BookStateWait, BookStateUnavailable, BookStateUpdates, BookStateDegraded:
 	}
 	return false
 }
@@ -84,16 +89,17 @@ const (
 	ConditionContentUnavailable BookCondition = "content-unavailable"
 
 	// Dead end.
-	ConditionUnusableFile          BookCondition = "unusable-file"
-	ConditionOversizeFile          BookCondition = "oversize-file"
-	ConditionPushedFileMissing     BookCondition = "pushed-file-missing"
+	ConditionUnusableFile      BookCondition = "unusable-file"
+	ConditionOversizeFile      BookCondition = "oversize-file"
+	ConditionPushedFileMissing BookCondition = "pushed-file-missing"
+	// Legacy conditions keep their earlier presentation.
+	ConditionNotOnServer BookCondition = "not-on-server"
+	ConditionNoLanguage  BookCondition = "no-language"
+
+	// Unavailable.
 	ConditionLanguageUnsupported   BookCondition = "language-unsupported"
 	ConditionAwaitingCatalogUpdate BookCondition = "awaiting-catalog-update"
-	// Legacy conditions keep their earlier presentation; they reuse the dead
-	// end's count because only something outside Reading fixes them.
-	ConditionNotOnServer        BookCondition = "not-on-server"
-	ConditionNoLanguage         BookCondition = "no-language"
-	ConditionCatalogUnavailable BookCondition = "catalog-unavailable"
+	ConditionCatalogUnavailable    BookCondition = "catalog-unavailable"
 
 	// Stopped.
 	ConditionCancelled BookCondition = "cancelled"
@@ -119,8 +125,8 @@ func (s BookState) NeedsAction() bool { return s.Group.NeedsAction() }
 
 // ReadyLanguages is the set of languages the NLP service reports ready for
 // dependency parsing, as Book-state classification reads it. A Book whose
-// language is ready may retry a dependency-parsing failure instead of facing a
-// dead end. The zero value and an empty set mean no language is ready.
+// language is ready may retry a dependency-parsing failure instead of being
+// Unavailable. The zero value and an empty set mean no language is ready.
 type ReadyLanguages map[string]struct{}
 
 // NewReadyLanguages builds the set from language codes, normalising each as
@@ -216,9 +222,9 @@ func preparationState(book MyBook, state PreparationState, job ActiveJob, now ti
 	case PreparationImportFailed:
 		return BookState{BookStateRetry, ConditionAnalysisFailed}
 	case PreparationSourceRefused:
-		return BookState{BookStateDeadEnd, ConditionAwaitingCatalogUpdate}
+		return BookState{BookStateUnavailable, ConditionAwaitingCatalogUpdate}
 	case PreparationCatalogUnavailable:
-		return BookState{BookStateDeadEnd, ConditionCatalogUnavailable}
+		return BookState{BookStateUnavailable, ConditionCatalogUnavailable}
 	case PreparationWithdrawn:
 		return BookState{BookStateUpdates, ConditionWithdrawn}
 	case PreparationCleared:
@@ -291,7 +297,7 @@ func notStartedState(book MyBook) BookState {
 
 // failedAnalysisState splits a failed analysis by its recorded code: an
 // interrupted run may be stuck, a language the service does not report ready
-// for dependency parsing is a dead end, and every other failure can be
+// for dependency parsing is Unavailable, and every other failure can be
 // retried. A dependency-parsing failure in a language the service now reports
 // ready is a retry: the retry admission accepts that language, so the
 // learner's retry can succeed.
@@ -303,7 +309,7 @@ func failedAnalysisState(code BookPreparationCode, language string, ready ReadyL
 		if ready.Has(language) {
 			return BookState{BookStateRetry, ConditionAnalysisFailed}
 		}
-		return BookState{BookStateDeadEnd, ConditionLanguageUnsupported}
+		return BookState{BookStateUnavailable, ConditionLanguageUnsupported}
 	default:
 		return BookState{BookStateRetry, ConditionAnalysisFailed}
 	}
@@ -329,6 +335,8 @@ type BookStateCounts struct {
 	NeedsAction int
 	// Preparing is the Wait group.
 	Preparing int
+	// Unavailable is the Unavailable group, counted on its own.
+	Unavailable int
 	// Updates is the Updates group, counted on its own.
 	Updates int
 }
@@ -349,6 +357,9 @@ func (c *BookStateCounts) add(state BookState) {
 	}
 	if state.Group.Preparing() {
 		c.Preparing++
+	}
+	if state.Group == BookStateUnavailable {
+		c.Unavailable++
 	}
 	if state.Group == BookStateUpdates {
 		c.Updates++

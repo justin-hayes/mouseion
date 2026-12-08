@@ -133,11 +133,13 @@ func TestClassifyBookStateCoversEveryDesignedState(t *testing.T) {
 		{"source refused", acquisitionFailure(BookPreparationStageSource, BookPreparationCodeSourceAdapterRefused), BookState{BookStateDeadEnd, ConditionUnusableFile}},
 		{"oversize", acquisitionFailure(BookPreparationStageSource, BookPreparationCodeSourceOversize), BookState{BookStateDeadEnd, ConditionOversizeFile}},
 		{"pushed file missing", acquisitionFailure(BookPreparationStageFetch, BookPreparationCodeLibraryFileMissing), BookState{BookStateDeadEnd, ConditionPushedFileMissing}},
-		{"dependency parsing unavailable", failedRun(BookPreparationCodeDependencyParsingUnavailable), BookState{BookStateDeadEnd, ConditionLanguageUnsupported}},
-		{"classical source refused", classical(&ClassicalPreparationStatus{Stage: BookPreparationStageSource, Code: BookPreparationCodeSourcePinMismatch}), BookState{BookStateDeadEnd, ConditionAwaitingCatalogUpdate}},
 		{"legacy: not on the server", acquisitionFailure(BookPreparationStageEntry, BookPreparationCodeCatalogEntryMissing), BookState{BookStateDeadEnd, ConditionNotOnServer}},
 		{"legacy: no Book language", with(stateBook(ReadingBucketToRead, analysed()), func(b *MyBook) { b.Book.LanguageState = LanguageUnknown }), BookState{BookStateDeadEnd, ConditionNoLanguage}},
-		{"legacy: classical catalog unavailable", classical(&ClassicalPreparationStatus{Stage: BookPreparationStageCatalog, Code: BookPreparationCodeClassicalCatalogLegacyRows}), BookState{BookStateDeadEnd, ConditionCatalogUnavailable}},
+
+		// Unavailable.
+		{"dependency parsing unavailable", failedRun(BookPreparationCodeDependencyParsingUnavailable), BookState{BookStateUnavailable, ConditionLanguageUnsupported}},
+		{"classical source refused", classical(&ClassicalPreparationStatus{Stage: BookPreparationStageSource, Code: BookPreparationCodeSourcePinMismatch}), BookState{BookStateUnavailable, ConditionAwaitingCatalogUpdate}},
+		{"legacy: classical catalog unavailable", classical(&ClassicalPreparationStatus{Stage: BookPreparationStageCatalog, Code: BookPreparationCodeClassicalCatalogLegacyRows}), BookState{BookStateUnavailable, ConditionCatalogUnavailable}},
 
 		// Stopped.
 		{"analysis cancelled", stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunCancelled)), BookState{BookStateStopped, ConditionCancelled}},
@@ -174,8 +176,12 @@ func TestClassifyBookStateCoversEveryDesignedState(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := ClassifyBookState(tt.book, bookStateNow, nil); got != tt.want {
+			got := ClassifyBookState(tt.book, bookStateNow, nil)
+			if got != tt.want {
 				t.Fatalf("ClassifyBookState = %+v, want %+v", got, tt.want)
+			}
+			if got.Group == BookStateUnavailable && got.NeedsAction() {
+				t.Fatalf("Unavailable state %+v must not need action", got)
 			}
 		})
 	}
@@ -198,9 +204,9 @@ func TestClassifyBookStateRetriesADependencyParsingFailureOnlyWhenItsLanguageIsR
 	}{
 		{"ready language retries", failedRun("de"), NewReadyLanguages([]string{"de"}), BookState{BookStateRetry, ConditionAnalysisFailed}},
 		{"a ready language matched after normalisation retries", failedRun("de-DE"), NewReadyLanguages([]string{"de"}), BookState{BookStateRetry, ConditionAnalysisFailed}},
-		{"another language stays a dead end", failedRun("de"), NewReadyLanguages([]string{"fr"}), BookState{BookStateDeadEnd, ConditionLanguageUnsupported}},
-		{"an empty set stays a dead end", failedRun("de"), NewReadyLanguages(nil), BookState{BookStateDeadEnd, ConditionLanguageUnsupported}},
-		{"a nil set stays a dead end", failedRun("de"), nil, BookState{BookStateDeadEnd, ConditionLanguageUnsupported}},
+		{"another language is unavailable", failedRun("de"), NewReadyLanguages([]string{"fr"}), BookState{BookStateUnavailable, ConditionLanguageUnsupported}},
+		{"an empty set is unavailable", failedRun("de"), NewReadyLanguages(nil), BookState{BookStateUnavailable, ConditionLanguageUnsupported}},
+		{"a nil set is unavailable", failedRun("de"), nil, BookState{BookStateUnavailable, ConditionLanguageUnsupported}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -216,7 +222,7 @@ func TestBookStateGroupNeedsActionIsRetryDeadEndStoppedAndMaybeStuck(t *testing.
 	t.Parallel()
 	want := map[BookStateGroup]bool{
 		BookStateFine: false, BookStateWait: false, BookStateMaybeStuck: true, BookStateRetry: true,
-		BookStateDeadEnd: true, BookStateStopped: true, BookStateUpdates: false, BookStateDegraded: false,
+		BookStateDeadEnd: true, BookStateStopped: true, BookStateUnavailable: false, BookStateUpdates: false, BookStateDegraded: false,
 	}
 	for group, needs := range want {
 		if group.NeedsAction() != needs {
@@ -228,7 +234,7 @@ func TestBookStateGroupNeedsActionIsRetryDeadEndStoppedAndMaybeStuck(t *testing.
 	}
 }
 
-func TestCountBookStatesCountsUpdatesApartFromNeedsAction(t *testing.T) {
+func TestCountBookStatesCountsUpdatesAndUnavailableApartFromNeedsAction(t *testing.T) {
 	t.Parallel()
 	update := stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunCompleted))
 	update.Acquired.AnalysisUpdate = &AnalysisUpdateCandidate{}
@@ -238,6 +244,8 @@ func TestCountBookStatesCountsUpdatesApartFromNeedsAction(t *testing.T) {
 		book.Book.LanguageTag = language
 		return book
 	}
+	deadEnd := stateBook(ReadingBucketToRead, nil)
+	deadEnd.EPUBAcquisition = &EPUBAcquisitionStatus{Stage: BookPreparationStageSource, Code: BookPreparationCodeSourceFormatUnknown}
 	books := []MyBook{
 		stateBook(ReadingBucketStarted, signalsFor(ContentCurrentEPUB, PublishedCurrent, RunCompleted)),
 		stateBook(ReadingBucketToRead, signalsFor(ContentCurrentEPUB, PublishedNone, RunFailed)),
@@ -246,12 +254,13 @@ func TestCountBookStatesCountsUpdatesApartFromNeedsAction(t *testing.T) {
 		update,
 		dependencyFailure("de"),
 		dependencyFailure("fr"),
+		deadEnd,
 	}
 	counts := CountBookStates(books, bookStateNow, NewReadyLanguages([]string{"de"}))
-	if counts.NeedsAction != 4 || counts.Preparing != 1 || counts.Updates != 1 {
-		t.Fatalf("counts = %+v, want 4 needing action, 1 preparing, 1 update", counts)
+	if counts.NeedsAction != 4 || counts.Preparing != 1 || counts.Unavailable != 1 || counts.Updates != 1 {
+		t.Fatalf("counts = %+v, want 4 needing action, 1 preparing, 1 unavailable, 1 update", counts)
 	}
-	if counts.ByGroup[BookStateRetry] != 2 || counts.ByGroup[BookStateDeadEnd] != 1 || counts.ByGroup[BookStateStopped] != 1 || counts.ByGroup[BookStateFine] != 1 {
+	if counts.ByGroup[BookStateRetry] != 2 || counts.ByGroup[BookStateDeadEnd] != 1 || counts.ByGroup[BookStateStopped] != 1 || counts.ByGroup[BookStateFine] != 1 || counts.ByGroup[BookStateUnavailable] != 1 {
 		t.Fatalf("by group = %v", counts.ByGroup)
 	}
 }
