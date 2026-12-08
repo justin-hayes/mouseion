@@ -21,8 +21,8 @@ import (
 // ListBookPreparationJobs is the fixed preparation history in the one Book
 // preparation shape Activity renders: the analysis projection, whose rows name
 // and link to their current My Books members, and the canned EPUB acquisition
-// rows, one of them for a Book that has left Reading. The in-memory fixture
-// binds no River queue, so the acquisition rows never change.
+// rows. The in-memory fixture binds no River queue, so the acquisition rows
+// never change.
 func (s *Store) ListBookPreparationJobs(_ context.Context, owner string) ([]domain.BookPreparationJob, error) {
 	return s.bookPreparationJobs(owner), nil
 }
@@ -58,7 +58,6 @@ func (s *Store) bookPreparationJobs(owner string) []domain.BookPreparationJob {
 		if book, ok := bySource[job.SourceMaterialID]; ok {
 			row.BookID = book.Book.ID
 			row.BookTitle = strings.TrimSpace(book.Book.Title)
-			row.BookInMyBooks = true
 		}
 		jobs = append(jobs, row)
 	}
@@ -149,7 +148,7 @@ func (s *Store) stampFixtureJobs(now time.Time) {
 
 // fixturePreparationJobs are the canned EPUB acquisition rows: the running
 // Book's file received just before its analysis, the two failed acquisitions
-// Reading explains, and a Book that left Reading after its file arrived.
+// Reading explains, and a failed device file for the running Book.
 func fixturePreparationJobs(now time.Time) []domain.BookPreparationJob {
 	settled := func(created time.Time, took time.Duration) *time.Time {
 		finished := created.Add(took)
@@ -158,7 +157,7 @@ func fixturePreparationJobs(now time.Time) []domain.BookPreparationJob {
 	acquisition := func(id int64, bookID, title string, lifecycle domain.JobLifecycleState, created time.Time) domain.BookPreparationJob {
 		return domain.BookPreparationJob{
 			Kind: domain.BookPreparationKindEPUBAcquisition, JobID: id, BookID: bookID, BookTitle: title,
-			BookInMyBooks: true, Lifecycle: lifecycle, CreatedAt: created, FinishedAt: settled(created, time.Second), Attempt: 1,
+			Lifecycle: lifecycle, CreatedAt: created, FinishedAt: settled(created, time.Second), Attempt: 1,
 		}
 	}
 	running := acquisition(70, fixtureRunningSourceID, "Analyse läuft", domain.JobLifecycleCompleted, now.Add(-13*time.Minute))
@@ -166,16 +165,13 @@ func fixturePreparationJobs(now time.Time) []domain.BookPreparationJob {
 	unusable.Stage, unusable.Code = domain.BookPreparationStageSource, domain.BookPreparationCodeSourceFormatUnknown
 	download := acquisition(72, "fixture-acquisition-failed", "Nicht herunterladbar", domain.JobLifecycleFailed, now.Add(-26*time.Hour))
 	download.Stage, download.Code = domain.BookPreparationStageFetch, domain.BookPreparationCodeSourceDownloadFailed
-	left := acquisition(73, "fixture-left-reading", "Ausgelesener Roman", domain.JobLifecycleCompleted, now.Add(-2*24*time.Hour))
-	left.BookInMyBooks = false
-	left.PushedFromLibrary = "Justin's Library"
 	generation := domain.BookPreparationJob{
 		Kind: domain.BookPreparationKindClassicalGeneration, JobID: 74, BookID: fixtureRunningSourceID, BookTitle: "Analyse läuft",
-		BookInMyBooks: true, Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-40 * time.Minute),
+		Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-40 * time.Minute),
 		FinishedAt: settled(now.Add(-40*time.Minute), time.Second), Attempt: 1,
 		Code: domain.BookPreparationCodeClassicalGenerationMismatch,
 	}
-	return []domain.BookPreparationJob{running, unusable, download, left, generation}
+	return []domain.BookPreparationJob{running, unusable, download, generation}
 }
 
 // FinishFixturePreparation completes a Book's running fixture analysis now:
