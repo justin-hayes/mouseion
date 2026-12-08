@@ -131,7 +131,8 @@ func (s *Store) fixtureAssembledBooksLocked(owner string) []domain.MyBook {
 
 // fixtureBooksFromSources builds the acquired-source entries of an owner's
 // collection: one entry per acquired source, scoped to the owner when one is
-// given.
+// given. A source with no Book language names no Book (spec #3543), so it is
+// left out here; GetBook reports the error when asked for it.
 func (s *Store) fixtureBooksFromSources(owner string) []domain.MyBook {
 	out := make([]domain.MyBook, 0, len(s.books))
 	for i := range s.books {
@@ -139,21 +140,32 @@ func (s *Store) fixtureBooksFromSources(owner string) []domain.MyBook {
 		if owner != "" && source.Source.OwnerID != owner {
 			continue
 		}
-		book := s.fixtureMyBookFromSource(source)
+		book, err := s.fixtureMyBookFromSource(source)
+		if err != nil {
+			continue
+		}
 		out = append(out, book)
 	}
 	return out
 }
 
+// fixtureSourceBookLanguage is the canonical Book language a source entry
+// carries. A source with no language names no Book.
+func fixtureSourceBookLanguage(source domain.SourceMaterialSummary) (string, error) {
+	language := normalizeFixtureLanguage(source.Source.Language)
+	if language == "" {
+		return "", fmt.Errorf("fixtures: source %q has no Book language", source.Source.ID)
+	}
+	return language, nil
+}
+
 // fixtureMyBookFromSource derives one acquired-source entry. The Book identity
 // prefers the resolved Book ID over the source ID, the title falls back to the
-// source title, and a blank language is the unchosen state.
-func (s *Store) fixtureMyBookFromSource(source domain.SourceMaterialSummary) domain.MyBook {
-	languageState := domain.LanguageChosen
-	languageTag := normalizeFixtureLanguage(source.Source.Language)
-	if strings.TrimSpace(languageTag) == "" {
-		languageState = domain.LanguageUnknown
-		languageTag = ""
+// source title, and the language is the source's canonical Book language.
+func (s *Store) fixtureMyBookFromSource(source domain.SourceMaterialSummary) (domain.MyBook, error) {
+	language, err := fixtureSourceBookLanguage(source)
+	if err != nil {
+		return domain.MyBook{}, err
 	}
 	bookID := source.BookID
 	if bookID == "" {
@@ -163,10 +175,10 @@ func (s *Store) fixtureMyBookFromSource(source domain.SourceMaterialSummary) dom
 		source.BookTitle = source.Source.Title
 	}
 	return domain.MyBook{
-		Book:     domain.Book{ID: bookID, OwnerID: source.Source.OwnerID, Title: source.BookTitle, Author: source.BookAuthor, LanguageState: languageState, LanguageTag: languageTag},
+		Book:     domain.Book{ID: bookID, OwnerID: source.Source.OwnerID, Title: source.BookTitle, Author: source.BookAuthor, LanguageState: domain.LanguageChosen, LanguageTag: language},
 		Cover:    fixtureCover(bookID),
 		Acquired: &source,
-	}
+	}, nil
 }
 
 // fixtureBooksFromMetadata builds the metadata-only entries of an owner's
@@ -493,19 +505,20 @@ func (s *Store) GetBook(_ context.Context, owner, bookID string) (domain.Book, e
 	}
 	for _, source := range s.books {
 		if source.Source.OwnerID == owner && (source.Source.ID == bookID || source.BookID == bookID) {
-			return fixtureBookFromSource(owner, source), nil
+			return fixtureBookFromSource(owner, source)
 		}
 	}
 	return domain.Book{}, errNotFound
 }
 
 // fixtureBookFromSource derives the Book a source entry identifies: the
-// resolved Book ID prefers BookID over the source ID, a blank language is
-// unchosen, and the title falls back to the source title.
-func fixtureBookFromSource(owner string, source domain.SourceMaterialSummary) domain.Book {
-	state := domain.LanguageChosen
-	if strings.TrimSpace(source.Source.Language) == "" {
-		state = domain.LanguageUnknown
+// resolved Book ID prefers BookID over the source ID, the language is the
+// source's canonical Book language, and the title falls back to the source
+// title. A source with no language names no Book, so it is an error.
+func fixtureBookFromSource(owner string, source domain.SourceMaterialSummary) (domain.Book, error) {
+	language, err := fixtureSourceBookLanguage(source)
+	if err != nil {
+		return domain.Book{}, err
 	}
 	resolvedBookID := source.BookID
 	if resolvedBookID == "" {
@@ -515,17 +528,51 @@ func fixtureBookFromSource(owner string, source domain.SourceMaterialSummary) do
 	if title == "" {
 		title = source.Source.Title
 	}
-	return domain.Book{ID: resolvedBookID, OwnerID: owner, Title: title, Author: source.BookAuthor, LanguageState: state, LanguageTag: source.Source.Language}
+	return domain.Book{ID: resolvedBookID, OwnerID: owner, Title: title, Author: source.BookAuthor, LanguageState: domain.LanguageChosen, LanguageTag: language}, nil
 }
 
 // CreateBook creates a To Read Book, as the PostgreSQL store does: My Books
-// holds only chosen Books (ADR 0117).
+// holds only chosen Books (ADR 0117), and a Book without a canonical Book
+// language is refused (spec #3543).
 func (s *Store) CreateBook(_ context.Context, book domain.Book) (domain.Book, error) {
+	book.Title = strings.TrimSpace(book.Title)
+	book.Author = strings.TrimSpace(book.Author)
+	book.LanguageTag = strings.TrimSpace(book.LanguageTag)
+	if err := book.Validate(); err != nil {
+		return domain.Book{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	book.ID = fmt.Sprintf("fixture-metadata-%d", len(s.myBooks)+1)
 	s.myBooks = append(s.myBooks, domain.MyBook{Book: book})
 	return book, nil
+}
+
+// UpdateBookMetadata replaces a metadata-only Book's title, author and Book
+// language, normalising a chosen tag and refusing a Book the domain does not
+// validate, matching the PostgreSQL store's checks. An acquired Book derives
+// its metadata from its source, so it is not updated here.
+func (s *Store) UpdateBookMetadata(_ context.Context, owner, bookID, title, author, languageState, languageTag string) (domain.Book, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.myBooks {
+		book := &s.myBooks[i]
+		if book.Book.OwnerID != owner || book.Book.ID != bookID {
+			continue
+		}
+		candidate := book.Book
+		if languageState == domain.LanguageChosen {
+			languageTag = normalizeFixtureLanguage(languageTag)
+		}
+		candidate.Title, candidate.Author = strings.TrimSpace(title), strings.TrimSpace(author)
+		candidate.LanguageState, candidate.LanguageTag = languageState, languageTag
+		if err := candidate.Validate(); err != nil {
+			return domain.Book{}, err
+		}
+		book.Book = candidate
+		return candidate, nil
+	}
+	return domain.Book{}, errNotFound
 }
 
 // DeleteBooks drops the named Books and their analysis and preparation jobs

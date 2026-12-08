@@ -76,7 +76,6 @@ func TestStoreStudyLanguagesDeriveFromFixtureBooks(t *testing.T) {
 	}
 	store.myBooks = []domain.MyBook{
 		{Book: domain.Book{OwnerID: OwnerID, LanguageState: domain.LanguageChosen, LanguageTag: "pt-BR"}},
-		{Book: domain.Book{OwnerID: OwnerID, LanguageState: domain.LanguageUnknown, LanguageTag: ""}},
 		{Book: domain.Book{OwnerID: "another-owner", LanguageState: domain.LanguageChosen, LanguageTag: "nl"}},
 	}
 
@@ -238,7 +237,7 @@ func TestStoreMyBooksBrowseCountsWorkflow(t *testing.T) {
 	store.myBooks = []domain.MyBook{
 		{Book: domain.Book{ID: "browse-de-toread", OwnerID: OwnerID, Title: "To Read", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
 		{Book: domain.Book{ID: "browse-de-read", OwnerID: OwnerID, Title: "Read", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-unknown", OwnerID: OwnerID, Title: "Unknown", LanguageState: domain.LanguageUnknown}},
+		{Book: domain.Book{ID: "browse-unknown", OwnerID: OwnerID, Title: "Unknown", LanguageState: domain.LanguageChosen, LanguageTag: "fr"}},
 		{Book: domain.Book{ID: "browse-it-toread", OwnerID: OwnerID, Title: "Italian", LanguageState: domain.LanguageChosen, LanguageTag: "it"}},
 	}
 	store.importedHistory[fixtureBookKey(OwnerID, "browse-de-read")] = domain.ReadingCompletion{
@@ -270,7 +269,7 @@ func TestStoreMyBooksBrowseCountsWorkflow(t *testing.T) {
 
 	deOnly, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "de", "", false, 0, 25)
 	require.NoError(t, err)
-	t.Run("the active language excludes an unchosen Book", func(t *testing.T) {
+	t.Run("the active language excludes another language's Book", func(t *testing.T) {
 		assert.Equal(t, 2, deOnly.Total)
 		assert.Equal(t, 2, deOnly.ScopeTotal)
 		assert.Equal(t, []string{"browse-de-read", "browse-de-toread"}, fixtureBookIDs(deOnly.Items))
@@ -558,12 +557,17 @@ func TestFixtureGetBookResolvesUntaggedSourceAndReportsMissing(t *testing.T) {
 		BookID: "fixture-untagged-book",
 	})
 
-	t.Run("a source with a blank language is unchosen", func(t *testing.T) {
-		book, err := store.GetBook(ctx, OwnerID, "fixture-untagged-book")
+	t.Run("a source with a blank language is an error", func(t *testing.T) {
+		_, err := store.GetBook(ctx, OwnerID, "fixture-untagged-book")
+		require.Error(t, err, "a source without a Book language names no Book")
+	})
+
+	t.Run("a source with a blank language is not a Book in the collection", func(t *testing.T) {
+		books, err := store.ListMyBooksWithEvidence(ctx, OwnerID)
 		require.NoError(t, err)
-		assert.Equal(t, domain.LanguageUnknown, book.LanguageState)
-		assert.Empty(t, book.LanguageTag)
-		assert.Equal(t, "Untagged", book.Title)
+		for _, book := range books {
+			assert.NotEqual(t, "fixture-untagged-book", book.Book.ID)
+		}
 	})
 
 	t.Run("a source with no resolved Book ID is addressed by its source ID", func(t *testing.T) {
@@ -576,6 +580,22 @@ func TestFixtureGetBookResolvesUntaggedSourceAndReportsMissing(t *testing.T) {
 		_, err := store.GetBook(ctx, OwnerID, "missing")
 		require.ErrorIs(t, err, domain.ErrNotFound)
 	})
+}
+
+// TestShippedFixturesCarryABookLanguage holds spec #3543: every Book the
+// fixtures ship, and every source they derive one from, carries a canonical
+// Book language, so no scenario starts from a Book the stores would refuse.
+func TestShippedFixturesCarryABookLanguage(t *testing.T) {
+	store := NewStore()
+	for _, source := range store.books {
+		language, err := fixtureSourceBookLanguage(source)
+		require.NoError(t, err, "source %q", source.Source.ID)
+		assert.Equal(t, language, normalizeFixtureLanguage(source.Source.Language), "source %q", source.Source.ID)
+	}
+	for _, book := range store.myBooks {
+		assert.NotEmpty(t, book.Book.LanguageTag, "Book %q", book.Book.ID)
+		assert.Equal(t, book.Book.LanguageTag, normalizeFixtureLanguage(book.Book.LanguageTag), "Book %q", book.Book.ID)
+	}
 }
 
 // TestStoreStudyLanguagesIgnoreTagsThatNormalizeAway holds that a raw tag which
