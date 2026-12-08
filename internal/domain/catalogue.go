@@ -7,7 +7,7 @@ import (
 )
 
 // CatalogueReadResult reports the Book a Previously read assertion created or
-// restored. Changed is false when the Book was already read, so a replayed
+// recorded. Changed is false when the Book was already read, so a replayed
 // assertion writes nothing.
 type CatalogueReadResult struct {
 	Book    Book

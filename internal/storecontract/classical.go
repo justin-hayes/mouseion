@@ -1,7 +1,6 @@
 package storecontract
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -64,8 +63,8 @@ func classicalDefinition(workKey, title, author, originalTitle, key, citationSta
 }
 
 // classicalScenarios pin the Classical catalog Add transition: one To Read
-// Book per current Reading unit, an owner-scoped membership that reopens rather
-// than duplicates, and a hidden Book made visible again with its evidence.
+// Book per current Reading unit, and an owner-scoped membership that returns
+// the existing Book rather than duplicating it.
 func classicalScenarios() []Scenario {
 	return []Scenario{{
 		Name: "classical add creates one metadata-only To Read book per unit",
@@ -111,37 +110,6 @@ func classicalScenarios() []Scenario {
 			require.ErrorContains(t, err, "not current", "an unknown Reading unit is refused")
 		},
 	}, {
-		Name: "classical re-add restores a removed book and its evidence",
-		Run: func(t *testing.T, h Harness) {
-			h.Seeds().SeedClassicalCatalog(t)
-			owner := h.Seeds().Owner()
-			report, err := h.Classical().AddClassicalReadingUnits(owner, []string{ClassicalUnitBook1Key})
-			require.NoError(t, err)
-			bookID := report.Books[0].BookID
-			completion, err := h.BookState().ImportPreviouslyRead(owner, bookID)
-			require.NoError(t, err)
-			assert.True(t, hasStudyLanguage(t, h, owner, classical.Language), "the added Book contributes its study language")
-
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-
-			again, err := h.Classical().AddClassicalReadingUnits(owner, []string{ClassicalUnitBook1Key})
-			require.NoError(t, err)
-			assert.Zero(t, again.CreatedBooks(), "re-adding restores rather than creates")
-			assert.Equal(t, bookID, again.Books[0].BookID, "re-adding resumes the removed Book")
-			assert.Equal(t, ClassicalUnitBook1Key, again.Books[0].ReadingUnitKey)
-
-			restored := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, domain.MyBookBucketRead, restored.WorkflowBucket(), "its completion keeps it Read")
-			require.NotNil(t, restored.ReadingUnit)
-			assert.Equal(t, ClassicalUnitBook1Key, restored.ReadingUnit.ReadingUnitKey)
-			assert.Equal(t, 1, restored.CompletionCount, "the removed Book keeps its reading history")
-			assert.Equal(t, domain.ReadingCompletionPreviouslyRead, restored.LatestCompletionSource)
-			require.NotNil(t, restored.LatestCompletionAt)
-			assert.True(t, restored.LatestCompletionAt.Equal(completion.CompletedAt), "the recorded completion is unchanged")
-			assert.True(t, hasStudyLanguage(t, h, owner, classical.Language), "restoring brings the study language back")
-			assert.Len(t, ownedClassicalUnits(t, h, owner), 1, "restoring never duplicates the Reading unit")
-		},
-	}, {
 		Name: "classical I've read this creates a Read Book with a Previously read record",
 		Run: func(t *testing.T, h Harness) {
 			h.Seeds().SeedClassicalCatalog(t)
@@ -160,27 +128,6 @@ func classicalScenarios() []Scenario {
 			assert.Contains(t, ownedClassicalUnits(t, h, owner), ClassicalUnitBook1Key)
 			require.NoError(t, detail.ValidateMembership(), "the Read Book stays in Reading for preparation")
 			assert.True(t, detail.AwaitingPreparation(), "the assertion leaves the Book a preparation candidate")
-		},
-	}, {
-		Name: "classical I've read this restores a removed Book as Read",
-		Run: func(t *testing.T, h Harness) {
-			h.Seeds().SeedClassicalCatalog(t)
-			owner := h.Seeds().Owner()
-			report, err := h.Classical().AddClassicalReadingUnits(owner, []string{ClassicalUnitBook2Key})
-			require.NoError(t, err)
-			bookID := report.Books[0].BookID
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			read, err := h.Classical().MarkClassicalReadingUnitPreviouslyRead(owner, ClassicalUnitBook2Key)
-			require.NoError(t, err)
-			assert.False(t, read.Created, "the Reading unit still names the learner's Book")
-			assert.Equal(t, bookID, read.Book.ID, "I've read this restores the same Book ID")
-
-			detail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
-			assert.Equal(t, 1, detail.CompletionCount)
-			assert.Contains(t, ownedClassicalUnits(t, h, owner), ClassicalUnitBook2Key)
-			require.NoError(t, detail.ValidateMembership(), "the restored Read Book stays in Reading for preparation")
-			assert.True(t, detail.AwaitingPreparation(), "the restored Book is a preparation candidate")
 		},
 	}, {
 		Name: "classical add is owner-scoped",
@@ -237,17 +184,6 @@ func classicalPreparationFailureScenarios() []Scenario {
 			}
 		},
 	}}
-}
-
-// hasStudyLanguage reports whether the learner's Books contribute language to
-// their study languages.
-func hasStudyLanguage(t *testing.T, h Harness, owner, language string) bool {
-	t.Helper()
-	languages, err := h.Classical().ListStudyLanguages(owner)
-	require.NoError(t, err)
-	return slices.ContainsFunc(languages, func(studyLanguage domain.StudyLanguage) bool {
-		return studyLanguage.Language == language
-	})
 }
 
 func ownedClassicalUnits(t *testing.T, h Harness, owner string) map[string]classical.OwnedReadingUnit {

@@ -23,8 +23,7 @@ const classicalAddLockSalt = 469
 // Reading unit, linked immutably to that unit and chosen for the unit's classical language. It
 // downloads nothing, starts no job and never changes the active study language;
 // the Add route submits preparation after this transaction commits. Re-adding
-// returns the existing Book, restoring an active membership and setting To
-// Read, so the operation is idempotent.
+// returns the existing Book, so the operation is idempotent.
 func (s *PostgresStore) AddClassicalReadingUnits(ctx context.Context, owner string, readingUnitKeys []string) (classical.AddReport, error) {
 	owner = strings.TrimSpace(owner)
 	if owner == "" {
@@ -120,7 +119,7 @@ func lockClassicalAddKeys(ctx context.Context, tx pgx.Tx, owner string, keys []s
 	return nil
 }
 
-// addClassicalReadingUnitTx creates or reopens one Book for a current unit.
+// addClassicalReadingUnitTx creates or returns one Book for a current unit.
 func addClassicalReadingUnitTx(ctx context.Context, q *sqlcgen.Queries, owner, key, language string) (classical.AddedBook, error) {
 	unit, err := q.GetCurrentClassicalUnitByKey(ctx, key)
 	err = missing(err)
@@ -135,9 +134,6 @@ func addClassicalReadingUnitTx(ctx context.Context, q *sqlcgen.Queries, owner, k
 	err = missing(err)
 	switch {
 	case err == nil:
-		if err := reopenClassicalBookTx(ctx, q, owner, existing); err != nil {
-			return classical.AddedBook{}, err
-		}
 		added.BookID = existing
 		return added, nil
 	case !errors.Is(err, ErrNotFound):
@@ -163,16 +159,6 @@ func addClassicalReadingUnitTx(ctx context.Context, q *sqlcgen.Queries, owner, k
 	added.BookID = book.ID
 	added.Created = true
 	return added, nil
-}
-
-// reopenClassicalBookTx makes an existing Book reachable again and restores
-// the To Read intent Add expresses. Reading history, analysis and every other
-// piece of evidence stay untouched. A removed membership returns to active.
-func reopenClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) error {
-	if _, err := q.GetBookForUpdate(ctx, sqlcgen.GetBookForUpdateParams{Owner: owner, ID: bookID}); err != nil {
-		return missing(err)
-	}
-	return q.ActivateBookMembership(ctx, sqlcgen.ActivateBookMembershipParams{OwnerID: owner, BookID: bookID})
 }
 
 // ListOwnedClassicalReadingUnits returns the learner's Books associated with a
