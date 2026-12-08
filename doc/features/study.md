@@ -772,9 +772,10 @@ by hand (spec #2966).
   applies. When the due counts cannot be read the handoff says the next
   language cannot be chosen, and offers Reload and Stop.
 - **All done for today.** With no language left in the run, the handoff says
-  "All done for today" and that the run has no more turns, with a link back to
-  the overview. Start all itself goes to the same message, at
-  `/study/run/done`, when nothing was left by the time it was pressed.
+  "All done for today" and that the run has no more turns (a Paused language
+  may still have work), with a link back to the overview. Start all itself goes
+  to the same message, at `/study/run/done`, when nothing was left by the time
+  it was pressed.
 - **Last study language.** The Today a run opens becomes the Last study
   language like any Today the learner opens, but pressing Start all does not.
 

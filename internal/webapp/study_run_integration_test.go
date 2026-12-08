@@ -254,12 +254,14 @@ func TestStudyRunIgnoresSkipOnToday(t *testing.T) {
 	t.Run("a skip of a language with work left", func(t *testing.T) {
 		page := getAs(t, s.h, "/de/study?run=1&skip=it", s.cookies).Body.String()
 		require.NotContains(t, page, `name="skip"`)
+		require.NotContains(t, page, "study-run-skip", "the handoff has no Skip button")
 		assert.Contains(t, page, "Next: Greek", "Italian is not passed over")
 		require.Equal(t, plain, page, "the skip behaves as if it were absent")
 	})
 	t.Run("the language shown, an unknown language and an empty value", func(t *testing.T) {
 		page := getAs(t, s.h, "/de/study?run=1&skip=de&skip=zz&skip=", s.cookies).Body.String()
 		require.NotContains(t, page, `name="skip"`)
+		require.NotContains(t, page, "study-run-skip", "the handoff has no Skip button")
 		require.Equal(t, plain, page, "none is kept")
 	})
 }
