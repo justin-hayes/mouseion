@@ -68,10 +68,10 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 		require.Contains(t, toReadBody, "Book 1 of 24")
 		require.Contains(t, toReadBody, `<span class="library-book__author" lang="grc">Homer</span>`)
 		require.Contains(t, toReadBody, "Classical catalog")
-		require.Contains(t, toReadBody, "/library/books/"+byPosition[1].Book.ID+"/remove")
+		require.NotContains(t, toReadBody, "/library/books/"+byPosition[1].Book.ID+"/remove", "Reading no longer removes a Book")
 		require.Contains(t, readBody, `id="book-row-`+byPosition[2].Book.ID+`"`)
 		require.Contains(t, readBody, "Iliad, Book 2")
-		require.Contains(t, readBody, "/library/books/"+byPosition[2].Book.ID+"/remove")
+		require.NotContains(t, readBody, "/library/books/"+byPosition[2].Book.ID+"/remove", "Reading no longer removes a Book")
 	})
 	t.Run("no grouped Work surface remains", func(t *testing.T) {
 		for _, body := range []string{toReadBody, readBody} {

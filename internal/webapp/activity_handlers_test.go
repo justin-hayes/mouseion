@@ -78,11 +78,9 @@ func TestActivityPageShowsEachSectionGroupedByBook(t *testing.T) {
 			`<span class="activity-card__phrase">Not a usable EPUB</span>`,
 			`The pushed file isn&#39;t a usable EPUB`,
 			`href="/devices#calibre-plugin">How to push again</a>`,
-			`action="/library/books/fixture-unusable-file/remove"`,
-			`<input type="hidden" name="return_to" value="/activity">`,
-			`aria-label="Remove Unbrauchbare Datei from Reading">Remove</button>`,
 		)
 		assert.NotContains(t, card, "Retry")
+		assert.NotContains(t, card, "/remove", "Activity no longer removes a Book")
 	})
 
 	t.Run("a failure offers Retry, which returns to Activity", func(t *testing.T) {
@@ -384,10 +382,6 @@ func TestBookActionsFromActivityReturnThere(t *testing.T) {
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/reading/books/b/reanalyze", strings.NewReader("return_to=%2Factivity"))
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		require.Equal(t, activityPath, bookActionPath(request, "b"))
-	})
-	t.Run("a removal returns to Activity itself only", func(t *testing.T) {
-		require.Equal(t, activityPath, myBooksReturnURL("/activity"))
-		require.Equal(t, "/reading", myBooksReturnURL("/activity?x=1"))
 	})
 }
 

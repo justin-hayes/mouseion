@@ -34,9 +34,6 @@ func TestMyBooksMostReadableSortIsKeptInTheAddress(t *testing.T) {
 	filtered := MyBooksBrowseState{Filter: myBooksFilterNeedsAction, MostReadable: true, Query: "faust"}
 	assert.Equal(t, "/reading?filter=needs-action&q=faust&sort=readable", myBooksResultsURL(filtered))
 	assert.Equal(t, "/reading?q=faust&sort=readable", myBooksFilterURL(filtered, myBooksFilterAll), "All keeps the sort")
-
-	returned := myBooksReturnURL("/reading?sort=readable&disposition=to_read")
-	assert.Equal(t, "/reading?sort=readable", returned)
 }
 
 func TestMyBooksSortControlOffersMostReadableOnTheToReadTab(t *testing.T) {

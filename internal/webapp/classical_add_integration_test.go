@@ -512,12 +512,10 @@ func TestClassicalCatalogWholeWorkAddIgnoresWithdrawnPerBookBooks(t *testing.T) 
 	assert.Contains(t, owned.Body.String(), "In Reading")
 	assert.NotContains(t, owned.Body.String(), `action="/catalogs/classical/units/plato-republic/add"`)
 
-	removed := perform(t, h, "POST", "/library/books/"+registration.BookID+"/remove", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, removed.Code)
-	require.Contains(t, removed.Header().Get("Location"), url.QueryEscape("This Reading unit is no longer in the Catalog, so it can't be added back."))
-	require.NotContains(t, removed.Header().Get("Location"), url.QueryEscape("the Catalog can add it back"))
-
-	retried := perform(t, h, "POST", "/library/books/"+registration.BookID+"/remove", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, retried.Code)
-	require.NotContains(t, retried.Header().Get("Location"), url.QueryEscape("The Catalog can add it back."))
+	// Reading no longer offers Remove; the store operation still ends the
+	// withdrawn per-book Book's membership, and a retried call is a no-op.
+	require.NoError(t, store.RemoveBookFromMyBooks(ctx, learner.ID, registration.BookID))
+	_, err = store.GetBookDetail(ctx, learner.ID, registration.BookID)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	require.NoError(t, store.RemoveBookFromMyBooks(ctx, learner.ID, registration.BookID))
 }

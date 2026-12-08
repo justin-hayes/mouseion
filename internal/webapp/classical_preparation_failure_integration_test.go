@@ -445,11 +445,10 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		assert.Contains(t, page.Body.String(), classicalWithdrawnLabel)
 		assert.NotContains(t, page.Body.String(), `action="/reading/books/`+bookID+`/reanalyze"`)
 
-		// A Book on a withdrawn definition is an ordinary Reading row the
-		// learner can remove one by one.
-		assert.Contains(t, myBookRowHTML(t, page.Body.String(), bookID), `action="/library/books/`+bookID+`/remove"`)
-		removed := perform(t, h.h, http.MethodPost, "/library/books/"+bookID+"/remove", url.Values{"csrf_token": {csrf}}, cookies)
-		require.Equal(t, http.StatusSeeOther, removed.Code, removed.Body.String())
+		// A Book on a withdrawn definition is an ordinary Reading row, and the
+		// store still ends its membership; Reading no longer offers Remove.
+		assert.NotContains(t, myBookRowHTML(t, page.Body.String(), bookID), `action="/library/books/`+bookID+`/remove"`)
+		require.NoError(t, h.store.RemoveBookFromMyBooks(h.ctx, learner.ID, bookID))
 		_, removedErr := h.store.GetBookDetail(h.ctx, learner.ID, bookID)
 		require.ErrorIs(t, removedErr, domain.ErrNotFound, "Remove ends the withdrawn Book's membership")
 		restored := perform(t, h.h, http.MethodGet, "/reading", nil, cookies)

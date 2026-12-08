@@ -52,8 +52,9 @@ func TestRemovingABookKeepsStudyProgressAndMaterial(t *testing.T) {
 	require.NotEmpty(t, fromReading)
 	materialBefore := s.counts()
 
-	removed := s.post("/library/books/"+reading.ID+"/remove", url.Values{})
-	require.Equal(t, http.StatusSeeOther, removed.Code)
+	// Reading no longer offers Remove, so the store operation is called
+	// directly to end the Book's membership.
+	require.NoError(t, s.store.RemoveBookFromMyBooks(s.ctx, s.owner.ID, reading.ID))
 	var members int
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM book_membership WHERE owner_id=$1 AND book_id=$2 AND state='active'`, s.owner.ID, reading.ID).Scan(&members))
 	require.Zero(t, members, "Remove ends membership")

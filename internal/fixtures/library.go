@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -539,6 +540,38 @@ func (s *Store) RemoveBookFromMyBooks(_ context.Context, owner, bookID string) e
 	}
 	s.removedBooks[fixtureBookKey(owner, bookID)] = struct{}{}
 	return nil
+}
+
+// DeleteBooks drops the named Books and their analysis and preparation jobs
+// from the fixture store's in-memory state. A browser scenario that needs a
+// learner without those Books uses it; unlike RemoveBookFromMyBooks nothing is
+// tombstoned or restorable.
+func (s *Store) DeleteBooks(bookIDs ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	drop := make(map[string]struct{}, len(bookIDs))
+	for _, bookID := range bookIDs {
+		drop[bookID] = struct{}{}
+	}
+	s.books = slices.DeleteFunc(s.books, func(entry domain.SourceMaterialSummary) bool {
+		if _, removed := drop[entry.BookID]; removed {
+			return true
+		}
+		_, removed := drop[entry.Source.ID]
+		return removed
+	})
+	s.myBooks = slices.DeleteFunc(s.myBooks, func(book domain.MyBook) bool {
+		_, removed := drop[book.Book.ID]
+		return removed
+	})
+	s.jobs = slices.DeleteFunc(s.jobs, func(job domain.AnalysisJob) bool {
+		_, removed := drop[job.BookID]
+		return removed
+	})
+	s.preparationJobs = slices.DeleteFunc(s.preparationJobs, func(job domain.BookPreparationJob) bool {
+		_, removed := drop[job.BookID]
+		return removed
+	})
 }
 
 // fixtureBookActiveLocked reports whether the Book still has active My Books

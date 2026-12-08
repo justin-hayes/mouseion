@@ -66,8 +66,9 @@ func TestReadingListEntriesShowTheWholePercentWhenThereIsADevicePosition(t *test
 	assert.Contains(t, body, `data-reading-position="43"`)
 	assert.Contains(t, body, "<strong>43%</strong> read")
 
-	removed := perform(t, s.h, http.MethodPost, "/library/books/"+s.aliceBook.ID+"/remove", url.Values{"csrf_token": {s.aliceCSRF}}, s.aliceCookies)
-	require.Equal(t, http.StatusSeeOther, removed.Code, removed.Body.String())
+	// Reading no longer offers Remove, so the store operation is called
+	// directly to end the Book's membership.
+	require.NoError(t, s.store.RemoveBookFromMyBooks(t.Context(), s.alice.ID, s.aliceBook.ID))
 	assert.NotContains(t, s.readingPage(t, s.aliceCookies), "data-reading-position")
 
 	// Adding the Book back restores its membership; the store contract covers

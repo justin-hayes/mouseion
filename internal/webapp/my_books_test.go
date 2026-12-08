@@ -96,9 +96,11 @@ func TestMyBooksMetadataOnlyGridItemExposesOnlySupportedActions(t *testing.T) {
 	if main := strings.Index(html, "<main"); main >= 0 {
 		html = html[main:]
 	}
-	for _, want := range []string{"A book without an EPUB", "No cover available", `aria-hidden="true"`, "More actions", "Remove from Reading", `action="/library/books/metadata-book/remove"`} {
+	for _, want := range []string{"A book without an EPUB", "No cover available", `aria-hidden="true"`, "More actions"} {
 		assert.Contains(t, html, want, "metadata-only Reading item missing %q: %s", want, html)
 	}
+	assert.NotContains(t, html, "Remove from Reading", "Reading no longer removes a Book")
+	assert.NotContains(t, html, `action="/library/books/metadata-book/remove"`)
 	assert.NotContains(t, html, "Refresh metadata", "metadata-only Reading item still exposed the retired refresh action: %s", html)
 	assert.Contains(t, html, `href="/books/metadata-book"`, "metadata-only Reading row missing its Book detail link: %s", html)
 	row := html
@@ -211,17 +213,16 @@ func TestMyBooksReadFailureOffersRetryRecovery(t *testing.T) {
 	assert.NotContains(t, html, `name="expected_revision"`)
 }
 
-func TestMyBooksRemoveActionIsOfferedOnTheCurrentReading(t *testing.T) {
+func TestMyBooksOffersNoRemoveActionOnTheCurrentReading(t *testing.T) {
 	t.Parallel()
 	current := domain.MyBook{Book: domain.Book{ID: "current-book", OwnerID: "owner", Title: "Current book"}, IsCurrentReading: true}
 	other := domain.MyBook{Book: domain.Book{ID: "other-book", OwnerID: "owner", Title: "Other book"}, ReadingBucket: domain.ReadingBucketToRead}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{current, other}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
-	assert.Contains(t, html, "Remove from Reading")
-	assert.NotContains(t, html, "Your current reading cannot be removed. Finish or end the reading first.")
-	assert.Contains(t, html, `action="/library/books/current-book/remove"`, "the current Book offers the ordinary Remove form")
-	assert.Contains(t, html, `action="/library/books/other-book/remove"`)
+	assert.NotContains(t, html, "Remove from Reading", "Reading no longer removes a Book")
+	assert.NotContains(t, html, `action="/library/books/current-book/remove"`)
+	assert.NotContains(t, html, `action="/library/books/other-book/remove"`)
 }
 
 func TestMyBooksReadingActionHidesAddForExistingMember(t *testing.T) {
@@ -580,9 +581,11 @@ func TestMyBooksTellsTwoEditionsOfOneWorkApartAsOrdinaryRows(t *testing.T) {
 		require.NotContains(t, first, "Oxford edition")
 		require.Contains(t, second, "Oxford edition")
 	})
-	t.Run("each row has its own Remove", func(t *testing.T) {
-		require.Contains(t, first, `action="/library/books/edition-a/remove"`)
-		require.Contains(t, second, `action="/library/books/edition-b/remove"`)
+	t.Run("no row offers Remove", func(t *testing.T) {
+		require.NotContains(t, first, "Remove from Reading")
+		require.NotContains(t, second, "Remove from Reading")
+		require.NotContains(t, first, `action="/library/books/edition-a/remove"`)
+		require.NotContains(t, second, `action="/library/books/edition-b/remove"`)
 	})
 	t.Run("no grouped Work surface", func(t *testing.T) {
 		require.NotContains(t, body, "library-work")
@@ -693,7 +696,7 @@ func TestMyBookRowShowsLastReadOnlyOnStartedRows(t *testing.T) {
 
 func TestMyBookRowMoreActionsIsANativeMenu(t *testing.T) {
 	t.Parallel()
-	book := domain.MyBook{Book: domain.Book{ID: "menu-book", OwnerID: "owner", Title: "Menu book"}, ReadingBucket: domain.ReadingBucketToRead}
+	book := domain.MyBook{Book: domain.Book{ID: "menu-book", OwnerID: "owner", Title: "Menu book", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead}
 	var output bytes.Buffer
 	require.NoError(t, MyBookRow("csrf", book, "/reading", time.Time{}, nil, false, nil).Render(context.Background(), &output))
 	html := output.String()
@@ -701,8 +704,8 @@ func TestMyBookRowMoreActionsIsANativeMenu(t *testing.T) {
 		`<details class="more-actions row-menu"><summary class="row-menu__trigger">`,
 		`<span class="sr-only">More actions for Menu book</span></summary>`,
 		`<div class="more-actions__body row-menu__panel">`,
-		`<button type="submit" class="button--danger-text">Remove from Reading</button>`,
+		`<summary>Mark as previously read</summary>`,
 	)
 	assert.NotContains(t, html, `role="menu"`, "a native disclosure, not an ARIA menu without its keyboard pattern")
-	assert.NotContains(t, html, "button--danger\"", "a destructive action is red text, never a red fill")
+	assert.NotContains(t, html, "Remove from Reading", "Reading no longer removes a Book")
 }

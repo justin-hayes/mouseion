@@ -196,8 +196,9 @@ func TestStudyPriorityIsKeptWhenTheLastBookLeavesAndComesBack(t *testing.T) {
 	require.Equal(t, []string{"el", "fr", "de", "it"}, s.order())
 	require.Equal(t, 1, s.priorities()["el"])
 
-	removed := s.post("/library/books/"+book.ID+"/remove", url.Values{})
-	require.Equal(t, http.StatusSeeOther, removed.Code, removed.Body.String())
+	// Reading no longer offers Remove, so the store operation is called
+	// directly to end the Book's membership.
+	require.NoError(t, s.store.RemoveBookFromMyBooks(s.ctx, s.owner.ID, book.ID))
 	assert.NotContains(t, s.order(), "el", "the language left the derived set")
 	assert.Equal(t, 1, s.priorities()["el"], "its position stayed")
 

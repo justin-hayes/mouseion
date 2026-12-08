@@ -56,9 +56,9 @@ func TestCatalogCompleteLoop(t *testing.T) {
 	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'book_id'=$2`,
 		analysis.ClassicalPreparationQueue, classicalBook.Book.ID), "classical Add queues its preparation")
 
-	// 3. Remove ends membership only; Add restores the same Book ID.
-	removed := perform(t, h, http.MethodPost, "/library/books/"+classicalBook.Book.ID+"/remove", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, removed.Code, removed.Body.String())
+	// 3. Remove ends membership only; Add restores the same Book ID. Reading
+	// no longer offers Remove, so the store operation is called directly.
+	require.NoError(t, store.RemoveBookFromMyBooks(ctx, learner.ID, classicalBook.Book.ID))
 	_, err = store.GetBookDetail(ctx, learner.ID, classicalBook.Book.ID)
 	require.ErrorIs(t, err, domain.ErrNotFound)
 	readded := perform(t, h, http.MethodPost, "/catalogs/classical/units/homer-iliad/add", url.Values{"csrf_token": {csrf}}, cookies)

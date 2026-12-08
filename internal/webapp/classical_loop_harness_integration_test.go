@@ -267,6 +267,22 @@ func (h *classicalLoopHarness) preparationJobs(t *testing.T) (queues, bookIDs []
 	return workPreparationJobs(t, h.pool)
 }
 
+// workPreparationJobs returns queued classical preparation jobs in insertion order.
+func workPreparationJobs(t *testing.T, pool *pgxpool.Pool) (queues, bookIDs []string) {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `SELECT queue::text, args->>'book_id' FROM river_job WHERE kind=$1 ORDER BY id`, analysis.ClassicalPreparationQueue)
+	require.NoError(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var queue, bookID string
+		require.NoError(t, rows.Scan(&queue, &bookID))
+		queues = append(queues, queue)
+		bookIDs = append(bookIDs, bookID)
+	}
+	require.NoError(t, rows.Err())
+	return queues, bookIDs
+}
+
 // waitForPreparedDefinition waits for the prepared-definition row that a
 // preparation records after it publishes the analysis, then returns its run. The
 // analysis being current does not imply this row exists yet.

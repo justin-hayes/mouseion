@@ -96,11 +96,6 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time,
 							<form method="post" action={ templ.SafeURL("/library/books/"+url.PathEscape(book.Book.ID)+"/previously-read") }><input type="hidden" name="csrf_token" value={ csrf }/><button type="submit" class="btn btn-outline">Confirm previously read</button></form>
 						}
 					}
-					<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
-						<input type="hidden" name="csrf_token" value={ csrf }/>
-						<input type="hidden" name="return_to" value={ returnTo }/>
-						<button type="submit" class="button--danger-text">Remove from Reading</button>
-					</form>
 				</div>
 			</details>
 		</div>
@@ -160,7 +155,8 @@ templ MyBooksAttention(csrf string, browse MyBooksBrowseState) {
 
 // MyBookAttentionRow is one Book that needs action: its group pill, its title
 // and state, the sentence that explains it, and its main action. Retry and
-// Maybe stuck add Details; a dead end or a stopped analysis add Remove.
+// Maybe stuck add Details; a dead end only a new file fixes, and a stopped
+// analysis with Start again, carry that action alone.
 templ MyBookAttentionRow(csrf string, stated myBooksStatedBook, returnTo string, now time.Time) {
 	{{ book := stated.Book }}
 	{{ pill := attentionStatePill(stated.State) }}
@@ -181,27 +177,20 @@ templ MyBookAttentionRow(csrf string, stated myBooksStatedBook, returnTo string,
 // BookStateActions are a Book's main actions for its state, shared by
 // Reading's attention block and Activity: its recovery (Retry, Restart,
 // Start again), How to push again for a dead end only a new file fixes, and
-// Remove or Details. returnTo is where Remove returns; recoveryReturn, when
-// set, is where the recovery returns instead of Reading.
+// Details where no other action explains the Book. recoveryReturn, when set,
+// is where the recovery returns instead of Reading.
 templ BookStateActions(csrf string, stated myBooksStatedBook, returnTo, recoveryReturn string) {
 	{{ book := stated.Book }}
 	@bookStatePrimaryActions(csrf, stated, recoveryReturn)
-	if bookStateOffersRemove(stated.State) {
-		<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
-			<input type="hidden" name="csrf_token" value={ csrf }/>
-			<input type="hidden" name="return_to" value={ returnTo }/>
-			<button type="submit" class={ attentionRemoveClass(stated.State) } aria-label={ "Remove " + myBookDisplayTitle(book) + " from Reading" }>Remove</button>
-		</form>
-	} else {
+	if bookStateOffersDetails(stated.State) {
 		<a class="button--quiet attention-row__quiet" href={ templ.SafeURL(bookDetailURL(book.Book.ID)) } aria-label={ "Details for " + myBookDisplayTitle(book) }>Details</a>
 	}
 }
 
-// bookStatePrimaryActions are a Book's non-destructive main action: its
-// recovery (Retry, Restart, Start again), or How to push again for a dead end
-// only a new file fixes. The header's popover shows these alone; Remove stays
-// on Reading and Activity. recoveryReturn, when set, is where the recovery
-// returns instead of Reading.
+// bookStatePrimaryActions are a Book's main action: its recovery (Retry,
+// Restart, Start again), or How to push again for a dead end only a new file
+// fixes. The header's popover shows these alone. recoveryReturn, when set, is
+// where the recovery returns instead of Reading.
 templ bookStatePrimaryActions(csrf string, stated myBooksStatedBook, recoveryReturn string) {
 	{{ book := stated.Book }}
 	if bookStateOffersRecovery(stated.State) {

@@ -190,21 +190,20 @@ test('compact word rows expand with their own disclosure without JavaScript', as
   }
 });
 
-test('Remove sits in More actions on compact screens and in the Analysis card on wide ones', async ({ page }) => {
+test('Book detail offers no Remove control in More actions or the Analysis card', async ({ page }) => {
   await signIn(page);
   await page.goto(detail);
   const more = page.locator('#book-more-actions');
-  const analysisRemove = page.locator('#book-detail-analysis').getByRole('button', { name: 'Remove from Reading' });
+  const analysis = page.locator('#book-detail-analysis');
+  await expect(analysis.getByRole('button', { name: 'Remove from Reading' })).toHaveCount(0);
+  await expect(more.getByRole('button', { name: 'Remove from Reading' })).toHaveCount(0);
   if (!isCompact(test.info().project.name)) {
     await expect(more).toBeHidden();
-    await expect(analysisRemove).toBeVisible();
     return;
   }
-  await expect(analysisRemove).toBeHidden();
   await expect(more.locator('summary')).toHaveText('More actions');
-  await expect(more.getByRole('button', { name: 'Remove from Reading' })).toBeHidden();
   await more.locator('summary').click();
-  await expect(more.getByRole('button', { name: 'Remove from Reading' })).toBeVisible();
+  await expect(more.getByRole('button', { name: 'Remove from Reading' })).toHaveCount(0);
   await expectNoPageOverflow(page, 'More actions open');
 });
 

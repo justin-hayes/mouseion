@@ -71,11 +71,11 @@ func TestRemoveEndsMembershipAndPreservesBookEvidence(t *testing.T) {
 	require.NoError(t, err)
 	authService := auth.New(store, time.Hour)
 	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
-	cookies, csrf := loginCookies(t, h, "remove-preservation-owner", "owner-password")
+	cookies, _ := loginCookies(t, h, "remove-preservation-owner", "owner-password")
 
-	response := perform(t, h, http.MethodPost, "/library/books/"+book.ID+"/remove", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
-	assert.Contains(t, response.Header().Get("Location"), url.QueryEscape("Removed from Reading."))
+	// Reading no longer offers Remove, so the store operation is called
+	// directly to end the Book's membership.
+	require.NoError(t, store.RemoveBookFromMyBooks(ctx, alice.ID, book.ID))
 	_, err = store.GetBookDetail(ctx, alice.ID, book.ID)
 	require.ErrorIs(t, err, domain.ErrNotFound, "Remove ends Reading membership")
 
