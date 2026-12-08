@@ -191,8 +191,8 @@ func TestCleanupKeepsADatabaseNewerThanTheThreshold(t *testing.T) {
 	age()
 
 	require.NoError(t, cleanupDatabases(context.Background(), f.admin, f.policy))
-	require.True(t, f.exists(t, testDB))
-	require.True(t, f.exists(t, templateDB))
+	t.Run("test database", func(t *testing.T) { require.True(t, f.exists(t, testDB)) })
+	t.Run("template", func(t *testing.T) { require.True(t, f.exists(t, templateDB)) })
 }
 
 func TestCleanupDropsASupersededTemplateButNotTheRequestedOne(t *testing.T) {
@@ -203,8 +203,8 @@ func TestCleanupDropsASupersededTemplateButNotTheRequestedOne(t *testing.T) {
 	age()
 
 	require.NoError(t, cleanupDatabases(context.Background(), f.admin, f.policy))
-	require.False(t, f.exists(t, superseded))
-	require.True(t, f.exists(t, keep))
+	t.Run("superseded template is dropped", func(t *testing.T) { require.False(t, f.exists(t, superseded)) })
+	t.Run("requested template is kept", func(t *testing.T) { require.True(t, f.exists(t, keep)) })
 }
 
 func TestCleanupKeepsATemplateThatIsBeingCloned(t *testing.T) {

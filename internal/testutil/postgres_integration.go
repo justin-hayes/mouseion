@@ -151,10 +151,23 @@ func createDatabase(ctx context.Context, adminURL, name string, migrate func(str
 	}
 	// Housekeeping must never fail the test that happens to run it; a
 	// database it cannot drop is retried by the next run.
-	_ = cleanupDatabases( //nolint:errcheck // best-effort housekeeping, see above
-		ctx, admin, defaultCleanup(template))
+	cleanupOnOwnConnection(ctx, adminURL, defaultCleanup(template))
 	_, err = admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(name)+" TEMPLATE "+quoteIdent(template))
 	return err
+}
+
+// cleanupOnOwnConnection runs cleanupDatabases on a separate connection with
+// its own time budget, so a slow or failing cleanup cannot leave the clone's
+// connection or context in a bad state. Errors are ignored.
+func cleanupOnOwnConnection(ctx context.Context, adminURL string, policy cleanupPolicy) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	conn, err := pgx.Connect(ctx, adminURL)
+	if err != nil {
+		return
+	}
+	defer func() { _ = conn.Close(context.Background()) }() //nolint:errcheck // best-effort housekeeping
+	_ = cleanupDatabases(ctx, conn, policy)                 //nolint:errcheck // a database it cannot drop is retried by the next run
 }
 
 // Name prefixes of the databases this harness creates. Cleanup touches
