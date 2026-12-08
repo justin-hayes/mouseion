@@ -239,15 +239,15 @@ test("the reveal form's history entry is the address it would have loaded", () =
   const form = fakeRevealForm({
     fields: [
       { name: 'answer', value: '1' },
-      { name: 'run', value: '1' },
-      { name: 'skip', value: 'fr' },
-      { name: 'skip', value: 'it' },
+      { name: 'size', value: '2' },
+      { name: 'tag', value: 'a' },
+      { name: 'tag', value: 'b' },
     ],
   });
   const doc = fakeDocument({ answers: [{ hidden: true }] });
   install(doc, history);
   doc.listeners.submit(submit(form));
-  assert.deepEqual(history.replaced, [[null, '', '/de/study?answer=1&run=1&skip=fr&skip=it']]);
+  assert.deepEqual(history.replaced, [[null, '', '/de/study?answer=1&size=2&tag=a&tag=b']]);
   assert.deepEqual(history.pushed, []);
 });
 
@@ -295,12 +295,12 @@ test('formAddress keeps every repeated field in order', () => {
   const form = fakeRevealForm({
     fields: [
       { name: 'answer', value: '1' },
-      { name: 'run', value: '1' },
-      { name: 'skip', value: 'fr' },
-      { name: 'skip', value: 'it' },
+      { name: 'size', value: '2' },
+      { name: 'tag', value: 'a' },
+      { name: 'tag', value: 'b' },
     ],
   });
-  assert.equal(formAddress(form), '/de/study?answer=1&run=1&skip=fr&skip=it');
+  assert.equal(formAddress(form), '/de/study?answer=1&size=2&tag=a&tag=b');
 });
 
 test('a shortcut Space does nothing once the reveal removes the Show answer actions', () => {
