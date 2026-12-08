@@ -1339,6 +1339,13 @@ outside the Book's Read text (ADR 0159). A Review context is shown once and
 never again for that word.
 _Avoid_: alternative sentence, variant card, context variant, example sentence.
 
+**Distinct form** (proposed):
+A form of a word whose written stem differs from every form Study has shown
+for it, such as *sah* after *sehen* or *είδα* after *βλέπω*, rather than a new
+ending on a stem the learner has seen (ADR 0165).
+_Avoid_: irregular form (regularity is not what it measures), new form, unseen
+form (it is about the forms Study has shown, not those the learner has met).
+
 **Study report**:
 A learner's report, made in Today, that a word's Study material is wrong. It
 is one of two kinds:

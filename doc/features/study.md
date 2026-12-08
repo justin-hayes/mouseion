@@ -204,6 +204,10 @@ them. The hour is a pilot constant, not a learner setting.
   ready contexts are used in rank order: the lowest step first, then a
   fixed occurrence order. A word whose Corpus is exhausted is not
   scanned again until the Corpus changes or the word lapses and re-matures.
+  *Proposed in [ADR 0165](../adr/0165-distinct-forms.md), not yet built:*
+  within each step, a **Distinct form** ranks first, a form whose written stem
+  differs from every form Study has shown for the word (*sah* after *sehen*),
+  before a different feature set, a different surface and sentence quality.
 - **After the answer.** A Review context card shows that context's Gloss,
   translation and citation headword. Beside "Met N× in your reading · last
   <age>" it says "From *Title*", the source Book's title carrying its language,
@@ -393,6 +397,10 @@ built.*
     Opening Keep going plans Review contexts for the leading candidates.
   - The card says why it was offered, such as "Coming up 3× in *Der Process*"
     or "Due in 9 days", worked out when it is shown.
+  - *Proposed in [ADR 0165](../adr/0165-distinct-forms.md):* a Mature word
+    whose ready Review context shows a Distinct form weighs 1.5 times as much,
+    or twice as much when that form is in Upcoming text, and its reason names
+    the form: *Coming up: "sah" 3× in Der Process*.
 - **New words.** They arrive one at a time on the introduction card Today
   uses, **Already known** included, and count against the same daily cap as
   batches: 30 words a Study day in all. The backlog brake applies to the
@@ -659,6 +667,12 @@ word at the moment the learner met it:
 - in study, not Mature;
 - Mature, in a form Study has shown;
 - Mature, in a form Study has not shown.
+
+*Proposed in [ADR 0165](../adr/0165-distinct-forms.md), not yet built:* the
+last row splits into a Distinct form and another form not shown. When, for a
+language, Encounters of Mature words in Distinct forms reach 100 and their
+Lookups per 100 Encounters are at least twice the rate in forms Study has
+shown, a memory per form is reconsidered as a decision.
 
 The columns are Encounters, Lookups and Lookups per 100 Encounters. A rate with
 no Encounters shows a dash, and the raw counts are always shown, so a rate that
