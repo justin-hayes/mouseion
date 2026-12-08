@@ -304,7 +304,7 @@ func applyStoredBackfillBookStatuses(ctx context.Context, q *sqlcgen.Queries, ow
 // applyBackfillBookStatusCompletion records the completion one stored backfill
 // Finished report produces: noon UTC on its status date, with Finish's effects.
 // It records nothing when the digest is not linked to one of the learner's
-// Books, the Book has no Book language, or the Book already has a completion on
+// Books, the Book's language is empty, or the Book already has a completion on
 // or after the status date (compared by UTC calendar day).
 func applyBackfillBookStatusCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID, digest, reportID string, statusDate time.Time) error {
 	book, err := q.GetBookInReadingForDocument(ctx, sqlcgen.GetBookInReadingForDocumentParams{Owner: ownerID, Document: digest})

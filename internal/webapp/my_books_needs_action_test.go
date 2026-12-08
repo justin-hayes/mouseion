@@ -28,8 +28,6 @@ func TestMyBookStatusLineNamesEachStateWithAStatusLine(t *testing.T) {
 	failedAcquisition.EPUBAcquisition = &domain.EPUBAcquisitionStatus{
 		Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
 	}
-	languageless := needsActionBook(testAnalyzed)
-	languageless.Book.LanguageState = domain.LanguageUnknown
 	outdated := needsActionBook(testAnalyzed)
 	outdated.Acquired.Signals.PipelineOutdated = true
 	outdated.Acquired.AnalysisUpdate = &domain.AnalysisUpdateCandidate{}
@@ -78,7 +76,6 @@ func TestMyBookStatusLineNamesEachStateWithAStatusLine(t *testing.T) {
 		{"re-analysis failed over a current publication", reanalysisFailed, "Re-analysis failed."},
 		{"analysis stale", needsActionBook(testStale), "Analysis out of date."},
 		{"acquisition failed", failedAcquisition, "Acquisition failed."},
-		{"missing Book language", languageless, "Choose a Book language."},
 		{"analysis update pending", outdated, "Analysis update available."},
 		{"main-text selection", mainText, "Main-text selection update available."},
 		{"healthy analysed Book", needsActionBook(testAnalyzed), ""},

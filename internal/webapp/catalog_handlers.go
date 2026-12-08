@@ -508,7 +508,7 @@ func (h *Handler) openCatalogBookInMyBooks(w http.ResponseWriter, r *http.Reques
 
 // openBookInMyBooks redirects to the row's
 // visible bucket page. A classical Book must still carry its Reading unit; an
-// OPDS Book only needs an owned membership and a chosen language.
+// OPDS Book only needs an owned membership and a language.
 func (h *Handler) openBookInMyBooks(w http.ResponseWriter, r *http.Request, bookID string, requireReadingUnit bool) {
 	owner := user(r).ID
 	book, err := h.services.Store.MyBooks.GetBookDetail(r.Context(), owner, bookID)
@@ -524,7 +524,7 @@ func (h *Handler) openBookInMyBooks(w http.ResponseWriter, r *http.Request, book
 		return
 	}
 	language := canonicalization.NormalizeLanguage(book.Book.LanguageTag)
-	if book.Book.LanguageState != domain.LanguageChosen || language == "" {
+	if language == "" {
 		http.NotFound(w, r)
 		return
 	}

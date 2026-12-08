@@ -233,9 +233,6 @@ func TestBookLanguageNameIsTheEnglishName(t *testing.T) {
 			require.Equal(t, test.want, bookLanguageName(named(test.tag)))
 		})
 	}
-	t.Run("no Book language", func(t *testing.T) {
-		require.Equal(t, "No Book language", bookLanguageName(domain.MyBook{}))
-	})
 	t.Run("an unparseable tag is shown as it is", func(t *testing.T) {
 		require.Equal(t, "!!", bookLanguageName(named("!!")))
 	})

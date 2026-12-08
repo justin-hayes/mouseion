@@ -596,11 +596,8 @@ func bookDetailAuthor(book domain.MyBook) string {
 	return strings.TrimSpace(book.Book.Author)
 }
 
-// bookDetailLanguageText names the Book's chosen language, or says it has none.
+// bookDetailLanguageText names the Book's chosen language.
 func bookDetailLanguageText(book domain.MyBook) string {
-	if book.Book.LanguageState != domain.LanguageChosen || book.Book.LanguageTag == "" {
-		return "not chosen"
-	}
 	return book.Book.LanguageTag
 }
 
