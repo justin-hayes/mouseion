@@ -89,6 +89,12 @@ func TestStudyKeepGoingRedirectsToTodayBeforeDoneAndWhenPaused(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, card.Code, "a card Today still shows keeps it open")
 	assert.Equal(t, "/de/study", card.Header().Get("Location"))
 
+	// Revealing the taken batch's card carries no Keep going marker, so it
+	// cannot be let into Keep going either.
+	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1", s.cookies)
+	require.Equal(t, http.StatusSeeOther, revealed.Code, "a taken batch's card stays in Today")
+	assert.Equal(t, "/de/study", revealed.Header().Get("Location"))
+
 	paused := newStudyHarness(t)
 	paused.prepared()
 	paused.setStatus(domain.StudyStatusPaused)
@@ -185,12 +191,12 @@ func (s *studyHarness) keepGoingCard(t *testing.T) domain.StudyProgress {
 	readText, err := s.store.StudyReadText(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
 	readyContexts := domain.StudyKeepGoingReadyContexts(progress, contexts, readText)
-	reading, err := s.h.loadStudyKeepGoingReading(s.ctx, s.owner.ID, "de", progress, readyContexts, now)
+	reading, err := s.h.loadStudyKeepGoingReading(s.ctx, s.owner.ID, "de", progress, nil, readyContexts, now)
 	require.NoError(t, err)
-	item, ok, err := domain.NextStudyKeepGoing(progress, domain.StudyStatusAcquiring, readyContexts, reading, now, s.h.services.StudyScheduler, s.h.services.StudyRecaller)
+	choice, ok, err := domain.NextStudyKeepGoing(progress, nil, domain.StudyStatusAcquiring, readyContexts, reading, now, s.h.services.StudyScheduler, s.h.services.StudyRecaller)
 	require.NoError(t, err)
 	require.True(t, ok, "Keep going should have a card")
-	return item
+	return choice.Progress
 }
 
 func TestStudyKeepGoingAgainStaysAndServesTheRepeat(t *testing.T) {

@@ -234,22 +234,7 @@ func (s *Store) TakeStudyBatch(_ context.Context, owner, language, studyDay stri
 	}
 	var introduced []domain.StudyProgress
 	for _, word := range words {
-		if word.ProgressID != "" {
-			introduced = append(introduced, s.takeCarriedLocked(owner, language, word.ProgressID, now)...)
-			continue
-		}
-		material, ok := s.currentReadyMaterialLocked(owner, language, word.MaterialID)
-		if !ok || s.progressIndexLocked(owner, material.StudyItem) >= 0 || s.studyHeldLocked(owner, material.StudyItem) || s.studyDiscardedLocked(owner, material.StudyItem) {
-			continue
-		}
-		item := domain.StudyProgress{
-			ID: s.nextStudyProgressIDLocked(), OwnerID: owner, StudyItem: material.StudyItem,
-			MaterialID: material.ID, IntroducedAt: now.UTC(), LearnedMeaning: material.Gloss, LearnedCitations: material.Cited.Clone(),
-			Memory:    domain.NewStudyMemory(now),
-			CreatedAt: now.UTC(), UpdatedAt: now.UTC(),
-		}
-		s.studyProgress = append(s.studyProgress, item)
-		introduced = append(introduced, item)
+		introduced = append(introduced, s.introduceStudyWordLocked(owner, language, now, word)...)
 	}
 	if len(introduced) == 0 {
 		return nil, errNotFound
@@ -257,6 +242,42 @@ func (s *Store) TakeStudyBatch(_ context.Context, owner, language, studyDay stri
 	s.noteStudyActionLocked(owner, language)
 	s.storeLedgerLocked(key, ledger)
 	return introduced, nil
+}
+
+// IntroduceStudyWord introduces one word from its ready Study material, due now,
+// without taking a batch slot: a Keep going introduction. A carried-over word
+// is taken again rather than introduced. A word whose material is no longer
+// ready, or that is already in study, held or discarded, is ErrNotFound.
+func (s *Store) IntroduceStudyWord(_ context.Context, owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	introduced := s.introduceStudyWordLocked(owner, language, now, word)
+	if len(introduced) == 0 {
+		return domain.StudyProgress{}, errNotFound
+	}
+	s.noteStudyActionLocked(owner, language)
+	return introduced[0], nil
+}
+
+// introduceStudyWordLocked is one word's part of taking a batch, or one Keep
+// going introduction. It returns nothing when the word cannot be introduced.
+// The caller holds s.mu.
+func (s *Store) introduceStudyWordLocked(owner, language string, now time.Time, word domain.StudyBatchItem) []domain.StudyProgress {
+	if word.ProgressID != "" {
+		return s.takeCarriedLocked(owner, language, word.ProgressID, now)
+	}
+	material, ok := s.currentReadyMaterialLocked(owner, language, word.MaterialID)
+	if !ok || s.progressIndexLocked(owner, material.StudyItem) >= 0 || s.studyHeldLocked(owner, material.StudyItem) || s.studyDiscardedLocked(owner, material.StudyItem) {
+		return nil
+	}
+	item := domain.StudyProgress{
+		ID: s.nextStudyProgressIDLocked(), OwnerID: owner, StudyItem: material.StudyItem,
+		MaterialID: material.ID, IntroducedAt: now.UTC(), LearnedMeaning: material.Gloss, LearnedCitations: material.Cited.Clone(),
+		Memory:    domain.NewStudyMemory(now),
+		CreatedAt: now.UTC(), UpdatedAt: now.UTC(),
+	}
+	s.studyProgress = append(s.studyProgress, item)
+	return []domain.StudyProgress{item}
 }
 
 // DeclineStudyBatch declines one batch. It introduces no word.
