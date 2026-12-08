@@ -147,6 +147,8 @@ func TestActivityPageShowsEachSectionGroupedByBook(t *testing.T) {
 		left := activityCard(t, done, "fixture-left-reading")
 		assert.Contains(t, left, `<h3 id="activity-book-fixture-left-reading-title" class="activity-card__title">Ausgelesener Roman</h3>`, "a Book that left Reading has no link")
 		assert.Contains(t, left, "no longer in Reading")
+		assert.Contains(t, left, "From Justin&#39;s Library (Calibre)", "the origin is read from the job, so a Book that left Reading keeps it")
+		assert.NotContains(t, card, "(Calibre)", "a Book with no push provenance shows no origin")
 		assert.NotContains(t, left, "Ready to read")
 		requireMarkup(t, done,
 			`<nav class="segmented activity-done-window" aria-label="Show finished Books">`,

@@ -343,6 +343,31 @@ func TestActivityTimelineTellsEachJobInLearnerWords(t *testing.T) {
 	received := acquisition
 	received.Lifecycle, received.TextUnchanged, received.Attempt = domain.JobLifecycleCompleted, true, 1
 	assert.Equal(t, activityEvent{Title: "Book file received", Detail: "text unchanged, the analysis stays", When: "09:00", Tone: activityToneDone}, event(received))
+	pushed := received
+	pushed.PushedFromLibrary = "Justin's Library"
+	t.Run("a pushed Book's received file names its library before the other parts", func(t *testing.T) {
+		require.Equal(t, "From Justin's Library (Calibre) · text unchanged, the analysis stays", event(pushed).Detail)
+		pushed.TextUnchanged = false
+		require.Equal(t, "From Justin's Library (Calibre)", event(pushed).Detail)
+	})
+	for _, lifecycle := range []domain.JobLifecycleState{domain.JobLifecycleQueued, domain.JobLifecycleRunning, domain.JobLifecycleCancelled} {
+		t.Run("a "+string(lifecycle)+" acquisition names no origin", func(t *testing.T) {
+			pending := acquisition
+			pending.Lifecycle, pending.PushedFromLibrary = lifecycle, "Justin's Library"
+			require.NotContains(t, event(pending).Detail, "(Calibre)")
+		})
+	}
+	t.Run("a failed acquisition names no origin", func(t *testing.T) {
+		failure := acquisition
+		failure.Lifecycle, failure.PushedFromLibrary = domain.JobLifecycleFailed, "Justin's Library"
+		failure.Stage, failure.Code = domain.BookPreparationStageSource, domain.BookPreparationCodeSourceFormatUnknown
+		require.NotContains(t, event(failure).Detail, "From Justin")
+	})
+	t.Run("an analysis names no origin", func(t *testing.T) {
+		done := analysis
+		done.Lifecycle, done.PushedFromLibrary = domain.JobLifecycleCompleted, "Justin's Library"
+		require.NotContains(t, event(done).Detail, "(Calibre)")
+	})
 	unusable := acquisition
 	unusable.Lifecycle, unusable.Stage, unusable.Code = domain.JobLifecycleFailed, domain.BookPreparationStageSource, domain.BookPreparationCodeSourceFormatUnknown
 	assert.Equal(t, "Couldn't get the book file", event(unusable).Title)

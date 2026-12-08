@@ -485,6 +485,72 @@ func TestListBookPreparationJobsReportsMyBooksMembershipOnEveryKind(t *testing.T
 	})
 }
 
+// TestListBookPreparationJobsNamesTheLibraryThatPushedEachBook proves the
+// origin Activity shows: the library that last pushed the Book, read for every
+// Book in one query, kept after the library is revoked, and empty for a Book
+// that was never pushed.
+func TestListBookPreparationJobsNamesTheLibraryThatPushedEachBook(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newBookPreparationFailureFixture(t, Migrate)
+
+	insertPreparationRiverJob(t, ctx, f.pool, "classical_preparation", f.owner, f.classicalBookID,
+		map[string]any{"reading_unit_key": f.readingUnitKey, "definition_revision": f.revision},
+		"completed", time.Date(2026, time.November, 1, 10, 0, 0, 0, time.UTC))
+	insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, f.epubBookID,
+		nil, "completed", time.Date(2026, time.November, 2, 10, 0, 0, 0, time.UTC))
+	analysis := insertFailedAnalysisJob(t, ctx, f.pool, f.store, f.owner, "Unpushed analysis book", 42, time.Date(2026, time.November, 3, 10, 0, 0, 0, time.UTC))
+
+	libraryA, err := f.store.CreateCalibreLibrary(ctx, f.owner, "Library A", "origin-a", "key-a")
+	require.NoError(t, err)
+	libraryB, err := f.store.CreateCalibreLibrary(ctx, f.owner, "Library B", "origin-b", "key-b")
+	require.NoError(t, err)
+	push := func(bookID, libraryID string) {
+		t.Helper()
+		_, err := f.pool.Exec(ctx, `
+			INSERT INTO book_push_provenance(owner_id, book_id, calibre_library_id) VALUES ($1, $2, $3)
+			ON CONFLICT (owner_id, book_id) DO UPDATE SET calibre_library_id = excluded.calibre_library_id`,
+			f.owner, bookID, libraryID)
+		require.NoError(t, err)
+	}
+	origins := func() map[string]string {
+		t.Helper()
+		jobs, err := f.store.ListBookPreparationJobs(ctx, f.owner)
+		require.NoError(t, err)
+		byBook := map[string]string{}
+		for _, job := range jobs {
+			require.NotEmpty(t, job.BookID)
+			byBook[job.BookID] = job.PushedFromLibrary
+		}
+		return byBook
+	}
+
+	push(f.epubBookID, libraryA.ID)
+	got := origins()
+	for _, id := range []string{f.epubBookID, f.classicalBookID, analysis.bookID} {
+		require.Contains(t, got, id, "every Book has a row, so an empty origin is a read, not a missing job")
+	}
+	t.Run("a pushed Book names its library", func(t *testing.T) {
+		require.Equal(t, "Library A", got[f.epubBookID])
+	})
+	t.Run("a Classical work has no origin", func(t *testing.T) {
+		require.Empty(t, got[f.classicalBookID])
+	})
+	t.Run("a Book with no push provenance has no origin", func(t *testing.T) {
+		require.Empty(t, got[analysis.bookID])
+	})
+
+	push(f.epubBookID, libraryB.ID)
+	t.Run("a repushed Book names the library that last pushed it", func(t *testing.T) {
+		require.Equal(t, "Library B", origins()[f.epubBookID])
+	})
+
+	require.NoError(t, f.store.RevokeCalibreLibrary(ctx, f.owner, libraryB.ID, time.Now()))
+	t.Run("a revoked library still names its origin", func(t *testing.T) {
+		require.Equal(t, "Library B", origins()[f.epubBookID])
+	})
+}
+
 // insertPreparationRiverJob inserts one settled or live preparation job the way
 // River records it. args may carry extra kind-specific arguments.
 func insertPreparationRiverJob(t *testing.T, ctx context.Context, pool *pgxpool.Pool, kind, owner, bookID string, args map[string]any, state string, createdAt time.Time) int64 {

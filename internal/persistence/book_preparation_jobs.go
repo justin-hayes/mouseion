@@ -67,6 +67,9 @@ func (s *PostgresStore) ListBookPreparationJobs(ctx context.Context, owner strin
 	if err := s.attachDecisionCarryOvers(ctx, owner, jobs); err != nil {
 		return nil, err
 	}
+	if err := s.attachPushedFromLibrary(ctx, owner, jobs); err != nil {
+		return nil, err
+	}
 	sort.SliceStable(jobs, func(i, j int) bool { return bookPreparationJobBefore(jobs[i], jobs[j]) })
 	if len(jobs) > bookPreparationJobsLimit {
 		jobs = jobs[:bookPreparationJobsLimit]
@@ -184,6 +187,50 @@ func (s *PostgresStore) markMyBooksMembership(ctx context.Context, owner string,
 	}
 	for i := range jobs {
 		jobs[i].BookInMyBooks = member[jobs[i].BookID]
+	}
+	return nil
+}
+
+// attachPushedFromLibrary names, on every row, the Calibre library that last
+// pushed the row's Book: the Book's push provenance, the evidence the Book page
+// reads. It is one query for every Book on the page, keyed by Book id, so a Book
+// with no row in the join (never pushed) keeps an empty origin. The library row
+// survives revocation, so a revoked library still names its origin.
+func (s *PostgresStore) attachPushedFromLibrary(ctx context.Context, owner string, jobs []domain.BookPreparationJob) error {
+	ids := make([]string, 0, len(jobs))
+	seen := make(map[string]bool, len(jobs))
+	for _, job := range jobs {
+		if job.BookID == "" || seen[job.BookID] {
+			continue
+		}
+		seen[job.BookID] = true
+		ids = append(ids, job.BookID)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT p.book_id::text, l.name
+		FROM book_push_provenance p
+		JOIN calibre_libraries l ON l.id = p.calibre_library_id AND l.owner_id = p.owner_id
+		WHERE p.owner_id = $1::uuid AND p.book_id::text = ANY($2::text[])`, owner, ids)
+	if err != nil {
+		return fmt.Errorf("read Book push provenance: %w", err)
+	}
+	defer rows.Close()
+	origin := make(map[string]string, len(ids))
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return fmt.Errorf("scan Book push provenance: %w", err)
+		}
+		origin[id] = name
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read Book push provenance: %w", err)
+	}
+	for i := range jobs {
+		jobs[i].PushedFromLibrary = origin[jobs[i].BookID]
 	}
 	return nil
 }

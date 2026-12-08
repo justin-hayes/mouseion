@@ -596,6 +596,9 @@ func activityEventTitles(job domain.BookPreparationJob) [5]string {
 // which try, and the text it kept.
 func activityCompletedDetail(job domain.BookPreparationJob) string {
 	var parts []string
+	if job.Kind == domain.BookPreparationKindEPUBAcquisition && job.PushedFromLibrary != "" {
+		parts = append(parts, "From "+job.PushedFromLibrary+" (Calibre)")
+	}
 	if job.FinishedAt != nil && job.Kind == domain.BookPreparationKindAnalysis {
 		parts = append(parts, "Took "+bookJobElapsedLabel(max(job.FinishedAt.Sub(job.CreatedAt), 0)))
 	}

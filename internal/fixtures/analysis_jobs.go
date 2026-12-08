@@ -168,6 +168,7 @@ func fixturePreparationJobs(now time.Time) []domain.BookPreparationJob {
 	download.Stage, download.Code = domain.BookPreparationStageFetch, domain.BookPreparationCodeSourceDownloadFailed
 	left := acquisition(73, "fixture-left-reading", "Ausgelesener Roman", domain.JobLifecycleCompleted, now.Add(-2*24*time.Hour))
 	left.BookInMyBooks = false
+	left.PushedFromLibrary = "Justin's Library"
 	generation := domain.BookPreparationJob{
 		Kind: domain.BookPreparationKindClassicalGeneration, JobID: 74, BookID: fixtureRunningSourceID, BookTitle: "Analyse läuft",
 		BookInMyBooks: true, Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-40 * time.Minute),
