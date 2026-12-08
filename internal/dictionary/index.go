@@ -41,6 +41,10 @@ type Index struct {
 	// greekAvailable is true when the index format carries greek_entries, so an
 	// older index reports grc as unavailable instead of merely empty.
 	greekAvailable bool
+	// greekNounForms maps an Ancient Greek noun's ancient-greek/1 key to its
+	// head-template genitive and gender when every matching source entry agrees
+	// (issue #3478). Empty for an index built before the table.
+	greekNounForms map[string]greekNounForms
 	// skippedGreekHeadwords counts source headwords whose ancient-greek/1 key
 	// was not admissible and were therefore not indexed.
 	skippedGreekHeadwords int
@@ -139,6 +143,7 @@ func OpenIndex(ctx context.Context, path string) (*Index, error) {
 		index.loadHStatusAvailability,
 		index.loadIdiomAvailability,
 		index.loadGreekEntries,
+		index.loadGreekNounForms,
 		index.loadAncientGreekLSJ,
 		index.loadLatinLS,
 	}
@@ -217,6 +222,9 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 		result.Gender, result.Article, result.Plural = morphology.gender, morphology.article, morphology.plural
 	} else if len(ordered) > 0 {
 		result.Gender, result.Article, result.Plural = ordered[0].Gender, ordered[0].Article, ordered[0].Plural
+	}
+	if language == ancientGreekLanguage && upos == "NOUN" {
+		i.attachGreekNounForms(&result, lemma)
 	}
 	return result, true, nil
 }

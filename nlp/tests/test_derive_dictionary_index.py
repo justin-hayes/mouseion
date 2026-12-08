@@ -49,7 +49,7 @@ def test_fixture_derives_filtered_entries_and_metadata(tmp_path: Path):
     ).fetchone() == ("Wiktionary contributors; CC BY-SA 4.0 / GFDL",)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("7",)
+    ).fetchone() == ("11",)
     row = connection.execute(
         "SELECT language, lemma, upos, senses_json, gender, article, plural FROM entries WHERE lemma = 'haus'"
     ).fetchone()
@@ -446,7 +446,7 @@ def test_french_derivation_writes_no_form_of_tables(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("7",)
+    ).fetchone() == ("11",)
     tables = {
         name
         for (name,) in connection.execute(
@@ -842,6 +842,131 @@ def test_ancient_greek_entries_keep_source_entries_separate(tmp_path: Path):
     assert json.loads(greek[2][3])[0]["Gloss"] == "human being"
 
 
+def grc_noun(word: str, expansion: str, **extra) -> dict:
+    item = {
+        "word": word,
+        "lang_code": "grc",
+        "pos": "noun",
+        "senses": [{"glosses": ["x"]}],
+        "head_templates": [{"name": "grc-noun", "args": {}, "expansion": expansion}],
+    }
+    item.update(extra)
+    return item
+
+
+def derive_grc_noun_forms(tmp_path: Path, items: list[dict]) -> list[tuple]:
+    module = load_script()
+    source = tmp_path / "greek.jsonl"
+    source.write_text(
+        "\n".join(json.dumps(item, ensure_ascii=False) for item in items), encoding="utf-8"
+    )
+    output = tmp_path / "dictionary.sqlite"
+    module.derive(source, output, "fixture-v1")
+    connection = sqlite3.connect(output)
+    rows = connection.execute(
+        "SELECT headword, etymology_number, genitives_json, genders_json, plural_only "
+        "FROM greek_noun_forms ORDER BY headword, etymology_number, genitives_json"
+    ).fetchall()
+    connection.close()
+    return rows
+
+
+def test_greek_noun_forms_record_the_head_template_genitive_and_gender(tmp_path: Path):
+    rows = derive_grc_noun_forms(
+        tmp_path,
+        [
+            grc_noun("λόγος", "λόγος • (lógos) m (genitive λόγου); second declension"),
+            # Length marks are kept as the source has them; the card strips them.
+            grc_noun("χώρα", "χώρᾱ • (khṓrā) f (genitive χώρᾱς); first declension"),
+            # The declension tables never feed the line, so a dialect genitive is ignored.
+            grc_noun(
+                "οἶκος",
+                "οἶκος • (oîkos) m (genitive οἴκου); second declension",
+                forms=[{"form": "οἴκοιο", "tags": ["genitive", "singular"]}],
+            ),
+        ],
+    )
+
+    assert rows == [
+        ("λόγος", "", '["λόγου"]', '["m"]', 0),
+        ("οἶκος", "", '["οἴκου"]', '["m"]', 0),
+        ("χώρα", "", '["χώρᾱς"]', '["f"]', 0),
+    ]
+
+
+def test_greek_noun_forms_keep_every_head_template_genitive_in_order(tmp_path: Path):
+    rows = derive_grc_noun_forms(
+        tmp_path,
+        [grc_noun("σκύλος", "σκῠ́λος • (skŭ́los) n (genitive σκῠ́λεος or σκῠ́λους); third declension")],
+    )
+
+    assert rows == [("σκύλος", "", '["σκῠ́λεος","σκῠ́λους"]', '["n"]', 0)]
+
+
+def test_greek_noun_forms_record_common_gender_and_plural_only(tmp_path: Path):
+    rows = derive_grc_noun_forms(
+        tmp_path,
+        [
+            grc_noun("παῖς", "παῖς • (paîs) m or f (genitive παιδός); third declension"),
+            grc_noun("Ἀθῆναι", "Ἀθῆναι • (Athênai) f pl (genitive Ἀθηνῶν); first declension"),
+            grc_noun("ἴδιοι", "ἴδιοι • (ídioi) m pl or f pl (genitive ἰδίων); second declension"),
+        ],
+    )
+
+    assert sorted(rows) == sorted(
+        [
+            ("Ἀθῆναι", "", '["Ἀθηνῶν"]', '["f"]', 1),
+            ("παῖς", "", '["παιδός"]', '["m","f"]', 0),
+            ("ἴδιοι", "", '["ἰδίων"]', '["m","f"]', 1),
+        ]
+    )
+
+
+def test_greek_noun_forms_leave_out_what_the_template_does_not_state(tmp_path: Path):
+    rows = derive_grc_noun_forms(
+        tmp_path,
+        [
+            grc_noun("ἄλφα", "ἄλφα • (álpha) n (indeclinable)"),
+            grc_noun("αἴρω", "αἴρω • (aírō) ? (genitive —); ? declension", etymology_number=2),
+            grc_noun("ὄσσε", "ὄσσε • (ósse) n pl or n du (genitive ὄσσων); irregular declension"),
+            grc_noun(
+                "πλοῦτος",
+                "πλοῦτος • (ploûtos) m (genitive πλούτου or πλούτους, variously declined); second declension",
+            ),
+        ],
+    )
+
+    assert sorted(rows) == sorted(
+        [
+            ("αἴρω", "2", "[]", "[]", 0),
+            ("ἄλφα", "", "[]", '["n"]', 0),
+            ("ὄσσε", "", '["ὄσσων"]', "[]", 0),
+            ("πλοῦτος", "", "[]", '["m"]', 0),
+        ]
+    )
+
+
+def test_greek_noun_forms_skip_other_entries(tmp_path: Path):
+    rows = derive_grc_noun_forms(
+        tmp_path,
+        [
+            # An inflected-form entry, a verb, and a modern-language noun are not lemma nouns.
+            {
+                **grc_noun("λόγου", "λόγου • (lógou)"),
+                "head_templates": [{"name": "grc-noun form", "expansion": "λόγου • (lógou)"}],
+            },
+            {**grc_noun("λύω", "λύω • (lúō) m (genitive x)"), "pos": "verb"},
+            {**grc_noun("Haus", "Haus n (genitive Hauses)"), "lang_code": "de"},
+            {
+                **grc_noun("τόπος", "τόπος • (tópos) m (genitive τόπου); second declension"),
+                "head_templates": [],
+            },
+        ],
+    )
+
+    assert rows == []
+
+
 SYNTHETIC_LSJ = """<?xml version="1.0" encoding="UTF-8"?>
 <TEI.2>
 <text><body>
@@ -899,7 +1024,7 @@ def test_lsj_entries_preserve_identity_hierarchy_and_xenophon_citations(tmp_path
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("10",)
+    ).fetchone() == ("11",)
     assert connection.execute("SELECT value FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         "pin123",
     )
@@ -1119,7 +1244,7 @@ def test_without_lsj_dir_the_index_stays_at_the_french_format(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("7",)
+    ).fetchone() == ("11",)
     assert connection.execute("SELECT count(*) FROM lsj_entries").fetchone() == (0,)
     assert connection.execute("SELECT count(*) FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         0,
@@ -2123,7 +2248,7 @@ def ls_index(tmp_path: Path, module, xml: str = SYNTHETIC_LS) -> list:
         )
         assert connection.execute(
             "SELECT value FROM metadata WHERE key = 'index_format'"
-        ).fetchone() == ("10",)
+        ).fetchone() == ("11",)
         return connection.execute(
             "SELECT entry_id, headword, orth, senses_json, homograph FROM ls_entries"
         ).fetchall()

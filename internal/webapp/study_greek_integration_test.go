@@ -14,6 +14,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/classical"
+	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/persistence"
@@ -38,12 +39,19 @@ func readyGreek() staticCapabilities {
 
 // greekStudyLexicon is a synthetic LSJ lexicon: one entry for the study lemma.
 // pin is its dictionary revision, which a test changes to move the pin.
-type greekStudyLexicon struct{ pin *string }
+// forms, when set, is the Kaikki entry its Lookup returns for the study noun.
+type greekStudyLexicon struct {
+	pin   *string
+	forms *enrichment.LexicalEntry
+}
 
 func (greekStudyLexicon) Name() string    { return "greek-study-stub" }
 func (greekStudyLexicon) Version() string { return "1" }
-func (greekStudyLexicon) Lookup(context.Context, enrichment.LexicalLookupRequest) (enrichment.LexicalEntry, bool, error) {
-	return enrichment.LexicalEntry{}, false, nil
+func (l greekStudyLexicon) Lookup(_ context.Context, request enrichment.LexicalLookupRequest) (enrichment.LexicalEntry, bool, error) {
+	if l.forms == nil || request.CanonicalLemma != greekStudyLemma || request.UPOS != "NOUN" {
+		return enrichment.LexicalEntry{}, false, nil
+	}
+	return *l.forms, true, nil
 }
 
 // AncientGreekLSJPin is the loaded dictionary's own pin, as the real index
@@ -93,10 +101,17 @@ func newGreekStudyHarness(t *testing.T) *greekStudyHarness {
 // Review contexts through the Evidence-assisted pass.
 func newGreekStudyHarnessWith(t *testing.T, reviewContexts bool) *greekStudyHarness {
 	t.Helper()
+	return newGreekStudyHarnessForms(t, reviewContexts, nil)
+}
+
+// newGreekStudyHarnessForms is newGreekStudyHarnessWith whose dictionary also
+// answers the study noun's Lookup with forms, as the Kaikki index does.
+func newGreekStudyHarnessForms(t *testing.T, reviewContexts bool, forms *enrichment.LexicalEntry) *greekStudyHarness {
+	t.Helper()
 	pin := greekStudyDictionary
 	h := newStudyHarnessWith(t, studyHarnessOptions{
 		capabilities:   readyGreek(),
-		dictionary:     greekStudyLexicon{pin: &pin},
+		dictionary:     greekStudyLexicon{pin: &pin, forms: forms},
 		reviewContexts: reviewContexts,
 		evidence: func(store *persistence.PostgresStore) *study.SourceEvidence {
 			return &study.SourceEvidence{Lexical: greekStudyLexicon{pin: &pin}, Translations: store, MaySend: func(string) error { return nil }}
@@ -208,6 +223,39 @@ func TestGreekStudyIntroducesAWordWithItsCitedMeaning(t *testing.T) {
 	assert.Equal(t, greekStudyDictionary, again[0].LearnedCitations.DictionaryPin)
 	assert.False(t, again[0].Reintroducing)
 	assert.Equal(t, progress[0].MaterialID, again[0].MaterialID)
+}
+
+// TestGreekStudyCardShowsTheNounsFormsLineAndCreditsWiktionary holds the
+// Ancient Greek forms line (#3478): the headword, genitive and article after the
+// part of speech, from Kaikki's head-template data, with Wiktionary credited.
+// A card whose noun has no such entry shows neither.
+func TestGreekStudyCardShowsTheNounsFormsLineAndCreditsWiktionary(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		forms *enrichment.LexicalEntry
+		want  string
+	}{
+		{"with forms", &enrichment.LexicalEntry{Genitives: []string{"λόγου"}, Genders: []string{"Masc"}}, "λόγος, λόγου, ὁ"},
+		{"without an entry", nil, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			g := newGreekStudyHarnessForms(t, false, tt.forms)
+			g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
+			g.prepareGreek()
+			require.Equal(t, http.StatusSeeOther, g.post("/study/batches/take", url.Values{"language": {"grc"}}).Code)
+
+			page := getAs(t, g.h, "/grc/study?answer=1", g.cookies).Body.String()
+			if tt.want == "" {
+				assert.NotContains(t, page, "data-study-forms")
+				assert.Zero(t, strings.Count(page, dictionary.AttributionNotice))
+				return
+			}
+			assert.Contains(t, page, `<span class="study-card__forms" data-study-forms lang="grc">`+tt.want+`</span>`)
+			assert.Equal(t, 1, strings.Count(page, dictionary.AttributionNotice))
+		})
+	}
 }
 
 func TestGreekStudyUndoRestoresTheLearnedMeaningsCitations(t *testing.T) {

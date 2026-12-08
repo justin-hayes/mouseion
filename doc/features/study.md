@@ -242,13 +242,23 @@ them. The hour is a pilot constant, not a learner setting.
     the bare headword when the gender is missing ("gens, les gens"). The plural
     always follows *les*, and "invariable" repeats the headword ("le prix, les
     prix").
+  - An Ancient Greek noun shows its headword, full genitive and article
+    ("λόγος, λόγου, ὁ"), from the head template of Kaikki's `grc-noun` entry
+    ([ADR 0168](../adr/0168-ancient-greek-noun-forms-line.md)); LSJ stays the
+    only Meaning evidence. Several genitives are joined by " / " in the
+    template's order, a common-gender noun shows both articles ("παῖς, παιδός,
+    ὁ, ἡ"), and a plural-only noun the plural article ("Ἀθῆναι, Ἀθηνῶν, αἱ").
+    Vowel-length marks are stripped, a missing gender or genitive is left out,
+    and entries that share a lemma but disagree give no line. Ancient Greek
+    verbs, adjectives and proper nouns show none.
   - A German verb shows its principal parts in the dictionary's order
     ("geht, ging, gegangen"). An Italian verb shows its first three parts
     comma-separated and its auxiliary, when it has one, in parentheses
     ("vado, andai, andato (essere)"; "vado, andai, andato" without one).
   - A missing article or plural is left out ("der Krieg"). With no index, no
-    entry, or nothing left, there is no forms line. Every other language
-    (Ancient Greek and Latin included) and part of speech, French verbs and
+    entry, or nothing left, there is no forms line (an index built before the
+    Ancient Greek forms, which the operator rebuilds, shows none for it). Every
+    other language (Latin included) and part of speech, French verbs and
     adjectives, Greek verbs, and an Idiom show none.
   - The forms are Wiktionary content, so a card showing them also shows the
     Wiktionary notice under Sources.
