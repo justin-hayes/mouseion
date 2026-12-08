@@ -353,8 +353,7 @@ func recordDeviceCompletion(ctx context.Context, q *sqlcgen.Queries, ownerID, de
 		return err
 	}
 	if book.Language == "" {
-		// A Book without a Book language has no study language to record a
-		// completion in.
+		// An empty language has no study language to record a completion in.
 		return nil
 	}
 	alreadyComplete, err := q.DeviceReportedBookCompleteBefore(ctx, sqlcgen.DeviceReportedBookCompleteBeforeParams{

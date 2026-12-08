@@ -15,7 +15,7 @@ type bookDetailView struct {
 	Book          domain.MyBook
 	Language      string
 	LanguageLabel string
-	// Words is nil when the Book has no chosen language, so no word list exists.
+	// Words is nil when the Book's language is empty, so no word list exists.
 	Words *bookWordsView
 	// CanExportAnalysis offers the CoNLL-U download: the Book has a published
 	// analysis.

@@ -23,9 +23,8 @@ Make the study language part of the address of every per-language page
 languages, and per-language Study and Corpus. Reading is the one exception: it
 has one page at `/reading` across every study language, with `?language=`
 narrowing its book sections and their counts, and the retired per-language
-Reading addresses redirect there (ADR 0155). Books without a chosen language
-are not listed in Reading; their Catalog entries remain available for a later
-Add after the language is fixed.
+Reading addresses redirect there (ADR 0155). Every Book has a chosen Book
+language; a push without one is refused.
 
 ## Scope
 
@@ -79,12 +78,10 @@ Learner-facing labels use **Language** and the language's English name, never
   position and its coverage or evidence. The "All languages" default is gone
   as an address scheme; the language filter (All plus one option per language
   with a Book) narrows the book sections and their counts only.
-- A Book without a chosen language is not listed in Reading, but one with
-  reading history keeps its membership and is reported by the backfill (see
-  [Collection Browsing](collection-browsing.md#upgrading-existing-accounts)).
-  Its Catalog entry stays browsable, so fixing the language and adding it later
-  gives it a study language. The retired needs-language strip is gone; an old
-  `?needs-language` address opens Reading and the parameter is ignored.
+- Every Book has a chosen Book language; a push without one is refused, so no
+  Book is hidden from Reading for want of a language. The retired needs-language
+  strip is gone; an old `?needs-language` address opens Reading and the
+  parameter is ignored.
 
 ### Study (`/{language}/study`)
 
@@ -149,7 +146,6 @@ Learner-facing labels use **Language** and the language's English name, never
   counts only, while Needs your attention and Updates stay cross-language.
 - The one Current reading spans every language; switching a per-language page
   never changes Reading's Current reading or Read history.
-- A Book without a chosen language is never listed in Reading; it becomes a
-  study-language Book only after the learner adds it with a language.
+- Every Book has a chosen Book language; a push without one is refused.
 - The switcher is keyboard-accessible and server-rendered before progressive
   enhancement.

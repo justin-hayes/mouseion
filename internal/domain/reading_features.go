@@ -38,7 +38,7 @@ type ReadingFeatureSet struct {
 // AlsoReadingLimit Started Books read within NotReadRecentlyWindow, and
 // Remaining holds every other Started Book. Both are ordered by Last read, most
 // recent first, and the caller's order resolves equal Last reads. Books must
-// already be the Started Books; a Book without a chosen language does not count
+// already be the Started Books; a Book whose language is empty does not count
 // towards the language labels.
 func FeatureReading(started []MyBook, currentBookID string, now time.Time) ReadingFeatureSet {
 	ordered := slices.Clone(started)

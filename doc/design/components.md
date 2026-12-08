@@ -1303,7 +1303,7 @@ beside it keep the Book's own.
   only when the Started Books span two or more languages (ADR 0155 §5); with
   one language no label renders anywhere.
 - The hero and cards show the pill; a row adds "· {language}" to its meta line
-  before "read {relative time}". A Book without a chosen language has no label.
+  before "read {relative time}".
   Each label carries `data-book-language` with the code, never a `lang`.
 - Styles in `internal/webapp/styles/building-blocks.css`; the hero's spacing
   for the pill is in `internal/webapp/styles/reading.css`, and the row's meta
