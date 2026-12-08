@@ -77,6 +77,12 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	// Alice's Corpus: one analysed German Book whose Browse counts evidence
 	// gehen and the first homograph "bank 1".
 	books := seedScaleLibrary(t, ctx, store, alice.ID, scaleLibrary{books: 1, units: 1, sentencesPerUnit: 1})
+	// Migration 81 is replayed below against the pre-drop schema, and it reads
+	// an active membership row, which the new writers no longer create.
+	for _, id := range books {
+		_, err = store.Pool().Exec(ctx, `INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, alice.ID, id)
+		require.NoError(t, err)
+	}
 	var run, corpus string
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text, corpus_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, alice.ID, books[0]).Scan(&run, &corpus))
 	for _, word := range [][3]string{{"gehen", "VERB", ""}, {"bank", "NOUN", "1"}} {

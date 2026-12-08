@@ -1,5 +1,5 @@
--- Book, membership, and alias identity queries. Domain-level conflict and
--- ownership decisions remain in the persistence methods.
+-- Book and alias identity queries. Domain-level conflict and ownership
+-- decisions remain in the persistence methods.
 
 -- name: ListStudyLanguages :many
 WITH chosen_languages AS (
@@ -22,10 +22,6 @@ INSERT INTO books(owner_id, title, author, metadata_provenance, language_state, 
 VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id::text, owner_id::text, title, author, metadata_provenance, language_state,
            COALESCE(language_tag, '') AS language_tag, created_at, updated_at;
-
--- name: InsertBookMembership :exec
-INSERT INTO book_membership(owner_id, book_id, state, activated_at)
-VALUES ($1, $2, 'active', now());
 
 -- name: UpdateBookMetadata :one
 UPDATE books

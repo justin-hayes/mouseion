@@ -76,9 +76,6 @@ func createReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner st
 	if err != nil {
 		return domain.CatalogueReadResult{}, err
 	}
-	if err := q.InsertBookMembership(ctx, sqlcgen.InsertBookMembershipParams{OwnerID: owner, BookID: book.ID}); err != nil {
-		return domain.CatalogueReadResult{}, err
-	}
 	if err := q.InsertBookReadingUnit(ctx, sqlcgen.InsertBookReadingUnitParams{OwnerID: owner, BookID: book.ID, ReadingUnitID: unit.ID}); err != nil {
 		return domain.CatalogueReadResult{}, err
 	}
@@ -89,7 +86,7 @@ func createReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner st
 }
 
 // recordReadClassicalBookTx records the existing Book as Read. Its Reading
-// unit, membership, analysis, corrections and reading history stay untouched.
+// unit, analysis, corrections and reading history stay untouched.
 func recordReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (domain.CatalogueReadResult, error) {
 	book, err := q.GetBook(ctx, sqlcgen.GetBookParams{OwnerID: owner, ID: bookID})
 	if err != nil {

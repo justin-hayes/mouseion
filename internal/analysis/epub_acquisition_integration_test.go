@@ -157,36 +157,34 @@ func TestEPUBAcquisitionWorkerPreparesAReadBookInReading(t *testing.T) {
 	require.ErrorIs(t, h.work(t, h.worker(h.store), h.bookID), ErrNoLibraryFile)
 
 	detail := h.detail(t, h.bookID)
-	require.NotNil(t, detail.EPUBAcquisition, "preparation follows membership, not the Read bucket")
+	require.NotNil(t, detail.EPUBAcquisition, "every Book is prepared, whatever its Read bucket")
 	assert.Equal(t, domain.BookPreparationStageEntry, detail.EPUBAcquisition.Stage)
 	assert.Equal(t, domain.BookPreparationCodeCatalogEntryMissing, detail.EPUBAcquisition.Code)
 	assert.Zero(t, h.analysis.calls)
 }
 
-// seedLegacyUnchosenBook inserts, directly in the database, the row shape no
-// store operation creates any more: an active My Books member that is not To
-// Read and has no reading history (ADR 0117).
-func seedLegacyUnchosenBook(t *testing.T, pool *pgxpool.Pool, owner, title string) string {
+// seedLegacyCatalogueBook inserts, directly in the database, a Book row no
+// store operation creates: catalogue-synced with a chosen language and no
+// reading history.
+func seedLegacyCatalogueBook(t *testing.T, pool *pgxpool.Pool, owner, title string) string {
 	t.Helper()
 	ctx := context.Background()
 	var bookID string
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag)
 		VALUES ($1, $2, 'catalog_sync', 'chosen', 'de') RETURNING id::text`, owner, title).Scan(&bookID))
-	_, err := pool.Exec(ctx, `INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, owner, bookID)
-	require.NoError(t, err)
 	return bookID
 }
 
 func TestEPUBAcquisitionWorkerPreparesALegacyBookInReading(t *testing.T) {
 	t.Parallel()
 	h := newAcquisitionWorkerHarness(t)
-	legacyBookID := seedLegacyUnchosenBook(t, h.pool, h.owner.ID, "Legacy row")
+	legacyBookID := seedLegacyCatalogueBook(t, h.pool, h.owner.ID, "Legacy row")
 
 	require.ErrorIs(t, h.work(t, h.worker(h.store), legacyBookID), ErrNoLibraryFile)
 
 	detail, err := h.store.GetBookDetail(context.Background(), h.owner.ID, legacyBookID)
 	require.NoError(t, err)
-	require.NotNil(t, detail.EPUBAcquisition, "an active member is in Reading whatever its disposition")
+	require.NotNil(t, detail.EPUBAcquisition, "every Book is in Reading whatever its provenance")
 	assert.Equal(t, domain.BookPreparationStageEntry, detail.EPUBAcquisition.Stage)
 	assert.Zero(t, h.analysis.calls)
 }
