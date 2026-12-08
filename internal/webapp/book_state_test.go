@@ -263,7 +263,7 @@ func TestBookStateMessageUsesTheEvidenceWhateverTheReadingStatus(t *testing.T) {
 		ReadingBucket:      domain.ReadingBucketRead,
 		LatestCompletionAt: &finished,
 	}
-	stated := myBooksStatedBook{Book: book, State: domain.ClassifyBookState(book, finished)}
+	stated := myBooksStatedBook{Book: book, State: domain.ClassifyBookState(book, finished, nil)}
 	assert.Equal(t, "Analysis failed.", bookStateMessage(stated, finished), "a Read Book's failure is explained, not its finished date")
 	assert.Equal(t, "Choose a Book language.", bookStateMessage(myBooksStatedBook{State: domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage}}, finished))
 	assert.Equal(t, bookLanguageUnsupportedMessage, bookStateMessage(myBooksStatedBook{State: domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionLanguageUnsupported}}, finished))
@@ -271,8 +271,8 @@ func TestBookStateMessageUsesTheEvidenceWhateverTheReadingStatus(t *testing.T) {
 
 func TestCancelledReanalysisOfAReadableBookOffersStartAgainNotRemove(t *testing.T) {
 	t.Parallel()
-	reanalysis := domain.ClassifyBookState(publicationBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}), time.Time{})
-	first := domain.ClassifyBookState(publicationBook(testCancelled), time.Time{})
+	reanalysis := domain.ClassifyBookState(publicationBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}), time.Time{}, nil)
+	first := domain.ClassifyBookState(publicationBook(testCancelled), time.Time{}, nil)
 	require.Equal(t, domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionReanalysisCancelled}, reanalysis)
 	require.Equal(t, domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionCancelled}, first)
 
@@ -289,4 +289,37 @@ func TestCancelledReanalysisOfAReadableBookOffersStartAgainNotRemove(t *testing.
 	got = render(first, publicationBook(testCancelled))
 	assert.Contains(t, got, ">Start again</button>")
 	assert.Contains(t, got, `action="/library/books/book/remove"`)
+}
+
+func TestReadingShowsADependencyParsingFailureAsRetryOnlyWhenItsLanguageIsReady(t *testing.T) {
+	t.Parallel()
+	now := needsActionClock
+	ready := domain.NewReadyLanguages([]string{"de"})
+	signals := domain.AnalysisSignals{
+		Content:     domain.ContentCurrentEPUB,
+		Published:   domain.PublishedNone,
+		LatestRun:   domain.RunFailed,
+		FailureCode: domain.BookPreparationCodeDependencyParsingUnavailable,
+	}
+	german := needsActionBook(signals)
+	german.Book.ID = "german"
+	french := needsActionBook(signals)
+	french.Book.ID = "french"
+	french.Book.LanguageTag = "fr"
+	books := []domain.MyBook{german, french}
+
+	states := newMyBooksStates(books, now, ready)
+	require.Len(t, states.Attention, 2, "a dependency-parsing failure needs action either way")
+	assert.Equal(t, domain.BookState{Group: domain.BookStateRetry, Condition: domain.ConditionAnalysisFailed}, states.Attention[0].State, "a ready language retries")
+	assert.Equal(t, domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionLanguageUnsupported}, states.Attention[1].State, "an unready language stays a dead end")
+
+	browse := MyBooksBrowseState{Now: now, Ready: ready, States: states}
+	var out bytes.Buffer
+	require.NoError(t, MyBooksAttention("csrf", browse).Render(context.Background(), &out))
+	body := out.String()
+	assert.Contains(t, body, `id="book-row-german" class="attention-row" data-book-state="retry"`)
+	assert.Contains(t, body, `action="/reading/books/german/reanalyze"`, "the Retry submits the existing retry route")
+	assert.Contains(t, body, `id="book-row-french" class="attention-row" data-book-state="dead-end"`)
+
+	assert.Empty(t, myBooksListedCount(myBooksSections(books, browse)), "Books that need action are listed only in the attention block")
 }

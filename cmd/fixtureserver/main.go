@@ -739,9 +739,14 @@ func clearBooksNeedingActionIfRequested(store *fixtures.Store) {
 	if err != nil {
 		log.Fatalf("list Books needing action: %v", err)
 	}
+	capabilities, err := fixtures.Capabilities{}.GetCapabilities(ctx)
+	if err != nil {
+		log.Fatalf("read fixture capabilities: %v", err)
+	}
+	ready := domain.NewReadyLanguages(capabilities.ReadyLanguages())
 	now := time.Now()
 	for _, book := range books {
-		if !domain.ClassifyBookState(book, now).NeedsAction() {
+		if !domain.ClassifyBookState(book, now, ready).NeedsAction() {
 			continue
 		}
 		if err := store.RemoveBookFromMyBooks(ctx, fixtures.OwnerID, book.Book.ID); err != nil {

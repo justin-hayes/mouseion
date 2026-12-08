@@ -52,12 +52,19 @@ func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
 
 	reanalysisFailed := needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunFailed})
 
+	dependencyParsingUnavailable := needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedNone, LatestRun: domain.RunFailed, FailureCode: domain.BookPreparationCodeDependencyParsingUnavailable})
+	dependencyParsingUnready := dependencyParsingUnavailable
+	dependencyParsingUnready.Book.LanguageTag = "fr"
+	ready := domain.NewReadyLanguages([]string{"de"})
+
 	tests := []struct {
 		name string
 		book domain.MyBook
 		want string
 	}{
 		{"analysis failed", needsActionBook(testFailed), "Analysis failed."},
+		{"dependency parsing unavailable in a ready language", dependencyParsingUnavailable, "Analysis failed."},
+		{"dependency parsing unavailable in an unready language", dependencyParsingUnready, "Language not supported."},
 		{"re-analysis failed over a current publication", reanalysisFailed, "Re-analysis failed."},
 		{"analysis stale", needsActionBook(testStale), "Analysis out of date."},
 		{"acquisition failed", failedAcquisition, "Acquisition failed."},
@@ -82,7 +89,7 @@ func TestMyBookNeedsActionNamesEachActionableState(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := myBookNeedsAction(tt.book, needsActionClock)
+			got, ok := myBookNeedsAction(tt.book, needsActionClock, ready)
 			assert.Equal(t, tt.want != "", ok)
 			assert.Equal(t, tt.want, got)
 		})

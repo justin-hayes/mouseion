@@ -355,7 +355,7 @@ func TestReadyBooksAnnounceOnlyACompletedPreparation(t *testing.T) {
 	require.NoError(t, err)
 	now := time.Now()
 	t.Run("a readable Book with a completed run is ready", func(t *testing.T) {
-		require.Equal(t, []readyBook{{ID: fixtures.BookID, Title: "Der lange Weg nach Hause"}}, readyBooks(books, []string{fixtures.BookID}, now))
+		require.Equal(t, []readyBook{{ID: fixtures.BookID, Title: "Der lange Weg nach Hause"}}, readyBooks(books, []string{fixtures.BookID}, now, nil))
 	})
 	t.Run("a cancelled re-analysis beside a published analysis is not", func(t *testing.T) {
 		cancelled := slices.Clone(books)
@@ -366,10 +366,10 @@ func TestReadyBooksAnnounceOnlyACompletedPreparation(t *testing.T) {
 				cancelled[i].Acquired = &acquired
 			}
 		}
-		require.Empty(t, readyBooks(cancelled, []string{fixtures.BookID}, now))
+		require.Empty(t, readyBooks(cancelled, []string{fixtures.BookID}, now, nil))
 	})
 	t.Run("nothing named, nothing ready", func(t *testing.T) {
-		require.Empty(t, readyBooks(books, nil, now))
+		require.Empty(t, readyBooks(books, nil, now, nil))
 	})
 }
 

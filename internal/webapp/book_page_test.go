@@ -261,7 +261,7 @@ func TestBookAnalysisCardSaysTheStateAndKeepsCodesBehindTechnicalDetails(t *test
 	updating := domain.MyBook{Book: analysed.Book, Acquired: &domain.SourceMaterialSummary{Signals: testAnalyzed}}
 	render := func(book domain.MyBook) string {
 		var output bytes.Buffer
-		require.NoError(t, BookDetailActions(book, "csrf", false, now).Render(context.Background(), &output))
+		require.NoError(t, BookDetailActions(book, "csrf", false, now, nil).Render(context.Background(), &output))
 		return output.String()
 	}
 
@@ -291,7 +291,7 @@ func TestBookAnalysisCardShowsADeviceFileFailureNoticeOnlyWhileItFailed(t *testi
 	}
 	render := func(book domain.MyBook) string {
 		var output bytes.Buffer
-		require.NoError(t, BookDetailActions(book, "csrf", false, now).Render(context.Background(), &output))
+		require.NoError(t, BookDetailActions(book, "csrf", false, now, nil).Render(context.Background(), &output))
 		return output.String()
 	}
 
@@ -332,7 +332,7 @@ func TestBookAnalysisTechnicalDetailsShowTheActiveJobInUTC(t *testing.T) {
 	}
 	assert.Equal(t, "2026-12-03T08:00:00Z", details["Job since"])
 	assert.Contains(t, details["Job"], string(domain.JobLifecycleRunning))
-	assert.Equal(t, PillBlue, bookAnalysisDotTone(book, comprehensionView{}, since))
+	assert.Equal(t, PillBlue, bookAnalysisDotTone(book, comprehensionView{}, since, nil))
 }
 
 func TestBookWordsStateFilterIsARealFilter(t *testing.T) {

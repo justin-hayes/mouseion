@@ -29,7 +29,7 @@ func TestPublicationPendingHasOnePresentationOnEverySurface(t *testing.T) {
 	book := publicationBook(testPending)
 	assert.Equal(t, "Analysis in progress.", myBookMarginEvidence(book, time.Time{}))
 	assert.Empty(t, myBookEvidenceRecovery(book))
-	_, needs := myBookNeedsAction(book, time.Time{})
+	_, needs := myBookNeedsAction(book, time.Time{}, nil)
 	assert.False(t, needs, "a publication in progress needs no action")
 }
 
@@ -47,12 +47,12 @@ func TestPublicationFailedIsItsOwnStateWithRetry(t *testing.T) {
 			book := publicationBook(signals)
 			assert.Equal(t, "Couldn't save analysis. The analysis finished but publishing it failed.", myBookMarginEvidence(book, time.Time{}))
 			assert.Equal(t, "Retry analysis", myBookEvidenceRecovery(book))
-			status, needs := myBookNeedsAction(book, time.Time{})
+			status, needs := myBookNeedsAction(book, time.Time{}, nil)
 			assert.True(t, needs)
 			assert.Equal(t, "Couldn't save analysis.", status)
 
 			var row bytes.Buffer
-			require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil, false).Render(context.Background(), &row))
+			require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil, false, nil).Render(context.Background(), &row))
 			assert.Contains(t, row.String(), `action="/reading/books/book/reanalyze"`)
 			assert.Contains(t, row.String(), ">Retry analysis</button>")
 		})
@@ -94,12 +94,12 @@ func TestCancelledAnalysisNeedsActionAndStartsAgain(t *testing.T) {
 	book := publicationBook(testCancelled)
 	assert.Equal(t, "Analysis cancelled. Start it again when you want to read this book.", myBookMarginEvidence(book, time.Time{}))
 	assert.Equal(t, "Start again", myBookEvidenceRecovery(book))
-	status, needs := myBookNeedsAction(book, time.Time{})
+	status, needs := myBookNeedsAction(book, time.Time{}, nil)
 	assert.True(t, needs)
 	assert.Equal(t, "Analysis stopped.", status)
 
 	var detail bytes.Buffer
-	require.NoError(t, BookDetailActions(book, "csrf", false, time.Time{}).Render(context.Background(), &detail))
+	require.NoError(t, BookDetailActions(book, "csrf", false, time.Time{}, nil).Render(context.Background(), &detail))
 	assert.Contains(t, detail.String(), ">Start again</button>")
 	assert.Contains(t, detail.String(), `action="/reading/books/book/reanalyze"`)
 

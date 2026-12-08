@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
+)
 
 // BookStateGroup is what the learner can do about a Book, the grouping the
 // Reading page, its filter and the header's attention count share
@@ -113,13 +117,38 @@ type BookState struct {
 // NeedsAction reports a state the learner must act on.
 func (s BookState) NeedsAction() bool { return s.Group.NeedsAction() }
 
+// ReadyLanguages is the set of languages the NLP service reports ready for
+// dependency parsing, as Book-state classification reads it. A Book whose
+// language is ready may retry a dependency-parsing failure instead of facing a
+// dead end. The zero value and an empty set mean no language is ready.
+type ReadyLanguages map[string]struct{}
+
+// NewReadyLanguages builds the set from language codes, normalising each as
+// analysis capability matching does.
+func NewReadyLanguages(languages []string) ReadyLanguages {
+	set := make(ReadyLanguages, len(languages))
+	for _, language := range languages {
+		if normalized := canonicalization.NormalizeLanguage(language); normalized != "" {
+			set[normalized] = struct{}{}
+		}
+	}
+	return set
+}
+
+// Has reports whether the language is in the set.
+func (r ReadyLanguages) Has(language string) bool {
+	_, ok := r[canonicalization.NormalizeLanguage(language)]
+	return ok
+}
+
 // ClassifyBookState is the one mapping from a Book's evidence to its state
 // group at now. It reads the Book's classification, its pending Library file,
-// its chosen language and the update offers the caller annotated, so the
+// its chosen language, the update offers the caller annotated and the set of
+// languages the NLP service reports ready for dependency parsing, so the
 // Reading list, its counts and the header agree. The first applicable state
 // wins, most basic first: language, a pushed file's preparation, acquisition
 // and classical preparation, a job that may be stuck, then the analysis.
-func ClassifyBookState(book MyBook, now time.Time) BookState {
+func ClassifyBookState(book MyBook, now time.Time, ready ReadyLanguages) BookState {
 	if book.Book.LanguageState != LanguageChosen {
 		return BookState{BookStateDeadEnd, ConditionNoLanguage}
 	}
@@ -141,7 +170,7 @@ func ClassifyBookState(book MyBook, now time.Time) BookState {
 		}
 		return readableState(book, false)
 	}
-	return analysisState(book, classification, now)
+	return analysisState(book, classification, now, ready)
 }
 
 // jobState is a queued or running job's state at now: Maybe stuck once it is
@@ -199,7 +228,7 @@ func preparationState(book MyBook, state PreparationState, job ActiveJob, now ti
 	return BookState{BookStateFine, ConditionReadable}
 }
 
-func analysisState(book MyBook, classification BookEvidenceClassification, now time.Time) BookState {
+func analysisState(book MyBook, classification BookEvidenceClassification, now time.Time, ready ReadyLanguages) BookState {
 	if classification.Job.MaybeStuck(now) {
 		return jobState(classification.Job, now)
 	}
@@ -211,7 +240,7 @@ func analysisState(book MyBook, classification BookEvidenceClassification, now t
 	case classification.Phase == PhaseAnalyzing:
 		return jobState(classification.Job, now)
 	case classification.Phase == PhaseFailed:
-		return failedAnalysisState(classification.FailureCode)
+		return failedAnalysisState(classification.FailureCode, book.Book.LanguageTag, ready)
 	case classification.Phase == PhaseCancelled:
 		return BookState{BookStateStopped, ConditionCancelled}
 	case classification.Phase == PhaseStale:
@@ -261,13 +290,19 @@ func notStartedState(book MyBook) BookState {
 }
 
 // failedAnalysisState splits a failed analysis by its recorded code: an
-// interrupted run may be stuck, a language without dependency parsing is a
-// dead end, and every other failure can be retried.
-func failedAnalysisState(code BookPreparationCode) BookState {
+// interrupted run may be stuck, a language the service does not report ready
+// for dependency parsing is a dead end, and every other failure can be
+// retried. A dependency-parsing failure in a language the service now reports
+// ready is a retry: the retry admission accepts that language, so the
+// learner's retry can succeed.
+func failedAnalysisState(code BookPreparationCode, language string, ready ReadyLanguages) BookState {
 	switch code {
 	case BookPreparationCodeAnalysisInterrupted:
 		return BookState{BookStateMaybeStuck, ConditionInterrupted}
 	case BookPreparationCodeDependencyParsingUnavailable:
+		if ready.Has(language) {
+			return BookState{BookStateRetry, ConditionAnalysisFailed}
+		}
 		return BookState{BookStateDeadEnd, ConditionLanguageUnsupported}
 	default:
 		return BookState{BookStateRetry, ConditionAnalysisFailed}
@@ -299,10 +334,10 @@ type BookStateCounts struct {
 }
 
 // CountBookStates classifies every Book at now and counts the groups.
-func CountBookStates(books []MyBook, now time.Time) BookStateCounts {
+func CountBookStates(books []MyBook, now time.Time, ready ReadyLanguages) BookStateCounts {
 	counts := BookStateCounts{ByGroup: make(map[BookStateGroup]int)}
 	for _, book := range books {
-		counts.add(ClassifyBookState(book, now))
+		counts.add(ClassifyBookState(book, now, ready))
 	}
 	return counts
 }

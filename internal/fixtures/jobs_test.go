@@ -103,7 +103,7 @@ func TestFinishFixturePreparationPublishesTheRunningAnalysis(t *testing.T) {
 	assert.NotContains(t, ids, fixtureRunningSourceID)
 	book, err := store.GetBookDetail(ctx, OwnerID, fixtureRunningSourceID)
 	require.NoError(t, err)
-	state := domain.ClassifyBookState(book, now)
+	state := domain.ClassifyBookState(book, now, nil)
 	assert.False(t, state.Group.Preparing(), "the Book is no longer preparing")
 	assert.False(t, state.NeedsAction())
 }

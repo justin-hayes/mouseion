@@ -64,7 +64,9 @@ func fixtureActivity(t *testing.T, all bool) (activityView, time.Time) {
 	require.NoError(t, err)
 	jobs, err := store.ListBookPreparationJobs(t.Context(), fixtures.OwnerID)
 	require.NoError(t, err)
-	return newActivityView(books, jobs, now, all), now
+	capabilities, err := fixtures.Capabilities{}.GetCapabilities(t.Context())
+	require.NoError(t, err)
+	return newActivityView(books, jobs, now, all, domain.NewReadyLanguages(capabilities.ReadyLanguages())), now
 }
 
 func activityKeys(books []activityBook) []string {
@@ -94,7 +96,7 @@ func TestNewActivityViewSortsEveryBookIntoOneSection(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("Needs your attention is every Book that needs action", func(t *testing.T) {
-		assert.Len(t, view.Attention, domain.CountBookStates(books, now).NeedsAction, "the header pill and the section agree")
+		assert.Len(t, view.Attention, domain.CountBookStates(books, now, view.Ready).NeedsAction, "the header pill and the section agree")
 		for _, entry := range view.Attention {
 			assert.True(t, entry.State.NeedsAction(), entry.Key)
 		}
@@ -140,14 +142,14 @@ func TestNewActivityViewGroupsJobsWithoutABookByTitle(t *testing.T) {
 		{Kind: domain.BookPreparationKindAnalysis, JobID: 1, BookTitle: "Legacy", Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-2 * time.Hour)},
 		{Kind: domain.BookPreparationKindAnalysis, JobID: 3, Lifecycle: domain.JobLifecycleCompleted, CreatedAt: now.Add(-3 * time.Hour)},
 	}
-	view := newActivityView(nil, jobs, now, false)
+	view := newActivityView(nil, jobs, now, false, nil)
 	require.Len(t, view.Done, 2)
 	assert.Equal(t, "Legacy", view.Done[0].Title)
 	assert.Len(t, view.Done[0].Jobs, 2)
 	assert.Equal(t, "Untitled Book", view.Done[1].Title)
 	assert.Equal(t, "activity-book-untitled-", activityBookAnchor(view.Done[1].Key))
 
-	empty := newActivityView(nil, nil, now, false)
+	empty := newActivityView(nil, nil, now, false, nil)
 	assert.True(t, empty.Empty())
 	assert.Equal(t, "Nothing has finished yet.", activityDoneEmptyText(empty))
 	assert.Equal(t, "Nothing finished in the last 7 days.", activityDoneEmptyText(activityView{DoneHidden: 2}))
@@ -512,7 +514,7 @@ func TestActivityListsAReadableBookWithALiveJobInProgress(t *testing.T) {
 		job := row.job
 		// The row's own creation says how long it has run.
 		job.BookID, job.BookTitle, job.CreatedAt = fixtures.BookID, "Der lange Weg nach Hause", now.Add(-7*time.Minute)
-		view := newActivityView(books, []domain.BookPreparationJob{job}, now, false)
+		view := newActivityView(books, []domain.BookPreparationJob{job}, now, false, nil)
 		entry := activityEntry(t, view.InProgress, fixtures.BookID)
 		assert.Equal(t, domain.BookStateFine, entry.State.Group, "the Book itself is readable")
 		steps := activityStepsFor(entry, now)
@@ -532,7 +534,7 @@ func TestActivityKeepsAReadableBookWhoseOnlyLiveJobMakesItsDeviceFileOutOfPrepar
 		Kind: domain.BookPreparationKindClassicalGeneration, BookID: fixtures.BookID,
 		BookTitle: "Der lange Weg nach Hause", CreatedAt: now.Add(-7 * time.Minute), Lifecycle: domain.JobLifecycleRunning,
 	}
-	view := newActivityView(books, []domain.BookPreparationJob{generation}, now, false)
+	view := newActivityView(books, []domain.BookPreparationJob{generation}, now, false, nil)
 	assert.NotContains(t, activityKeys(view.InProgress), fixtures.BookID, "making a device file is not preparation")
 	assert.Contains(t, activityKeys(view.Done), fixtures.BookID)
 	entry := activityEntry(t, view.Done, fixtures.BookID)
@@ -622,4 +624,31 @@ func TestActivityStepsReadThePendingLibraryFileAndAReadableBook(t *testing.T) {
 		_, ok := activityCancellableJob(activityEntry(t, view.Attention, "fixture-failed"))
 		require.False(t, ok)
 	})
+}
+
+func TestActivityAndTheHeaderPopoverShareADependencyParsingFailureState(t *testing.T) {
+	t.Parallel()
+	now := activityTestNow
+	ready := domain.NewReadyLanguages([]string{"de"})
+	signals := domain.AnalysisSignals{
+		Content:     domain.ContentCurrentEPUB,
+		Published:   domain.PublishedNone,
+		LatestRun:   domain.RunFailed,
+		FailureCode: domain.BookPreparationCodeDependencyParsingUnavailable,
+	}
+	german := needsActionBook(signals)
+	german.Book.ID = "german"
+	french := needsActionBook(signals)
+	french.Book.ID = "french"
+	french.Book.LanguageTag = "fr"
+	books := []domain.MyBook{german, french}
+
+	view := newActivityView(books, nil, now, true, ready)
+	require.Len(t, view.Attention, 2)
+	assert.Equal(t, domain.BookStateRetry, activityEntry(t, view.Attention, "german").State.Group, "a ready language retries")
+	assert.Equal(t, domain.BookStateDeadEnd, activityEntry(t, view.Attention, "french").State.Group, "an unready language stays a dead end")
+
+	assert.Len(t, view.Attention, domain.CountBookStates(books, now, ready).NeedsAction, "the header pill and Activity agree")
+	popover := newActivityPopover(view)
+	assert.Equal(t, activityKeys(view.Attention), activityKeys(popover.Attention), "the header popover and Activity agree")
 }

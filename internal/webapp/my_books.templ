@@ -14,9 +14,10 @@ import (
 // far it is read, its coverage or evidence, and a menu of the less common
 // actions. Now is the time a queued or running job's elapsed time counts to.
 // showLanguageLabels names the Book's language in the meta line when the
-// Started Books span two or more languages.
-templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, jobs []domain.BookPreparationJob, showLanguageLabels bool) {
-	{{ state := domain.ClassifyBookState(book, now) }}
+// Started Books span two or more languages. ready is the set of languages the
+// NLP service reports ready for dependency parsing.
+templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, jobs []domain.BookPreparationJob, showLanguageLabels bool, ready domain.ReadyLanguages) {
+	{{ state := domain.ClassifyBookState(book, now, ready) }}
 	{{ margin := myBookRowMargin(book, state, now) }}
 	{{ language := myBookStudyLanguage(book) }}
 	<li id={ myBookRowID(book.Book.ID) } class="library-book" aria-labelledby={ "book-title-" + book.Book.ID }>
@@ -357,7 +358,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 					if len(section.Books) > 0 {
 						<ul class="library-books" role="list">
 							for _, book := range section.Books {
-								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels)
+								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready)
 							}
 						</ul>
 					}
@@ -365,7 +366,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 						<h3 id={ section.ID + "-not-read-recently-heading" } class="library-section__subheading">Not read recently <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(section.NotReadRecently)) }</span></h3>
 						<ul class="library-books" role="list" aria-labelledby={ section.ID + "-not-read-recently-heading" }>
 							for _, book := range section.NotReadRecently {
-								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels)
+								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready)
 							}
 						</ul>
 					}
@@ -446,7 +447,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 				<h2 id="acquired-books-heading">Books</h2>
 				<ul class="library-books" role="list">
 					for _, book := range books {
-						@MyBookRow(csrf, book, readingPath(), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels)
+						@MyBookRow(csrf, book, readingPath(), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready)
 					}
 				</ul>
 			</section>
