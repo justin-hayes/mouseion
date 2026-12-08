@@ -50,21 +50,40 @@ INSERT INTO notice_probe VALUES (1);`)},
 
 	var first noticeLog
 	require.NoError(t, applyApplicationMigrations(databaseURL, source, first.logf))
-	require.Equal(t, 1, strings.Count(first.text(), "\n")+1, "only the noisy migration logs: %q", first.text())
-	require.Contains(t, first.text(), "000002")
-	require.Contains(t, first.text(), "NOTICE")
-	require.Contains(t, first.text(), "converted=3 skipped=1")
 
-	var count int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM notice_probe`).Scan(&count))
-	require.Equal(t, 2, count)
-	var version int
-	var dirty bool
-	require.NoError(t, pool.QueryRow(ctx, `SELECT version, dirty FROM schema_migrations`).Scan(&version, &dirty))
-	require.Equal(t, 3, version)
-	require.False(t, dirty)
+	t.Run("logs the notice with severity, message and migration", func(t *testing.T) {
+		require.Equal(t, "migration 000002: NOTICE: converted=3 skipped=1", first.text())
+	})
+	t.Run("applies every migration", func(t *testing.T) {
+		var count, version int
+		var dirty bool
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM notice_probe`).Scan(&count))
+		require.Equal(t, 2, count)
+		require.NoError(t, pool.QueryRow(ctx, `SELECT version, dirty FROM schema_migrations`).Scan(&version, &dirty))
+		require.Equal(t, 3, version)
+		require.False(t, dirty)
+	})
+	t.Run("a rerun logs nothing", func(t *testing.T) {
+		var second noticeLog
+		require.NoError(t, applyApplicationMigrations(databaseURL, source, second.logf))
+		require.Empty(t, second.text())
+	})
+}
 
-	var second noticeLog
-	require.NoError(t, applyApplicationMigrations(databaseURL, source, second.logf))
-	require.Empty(t, second.text())
+// TestApplyMigrationsRejectsUnknownVersion proves a database at a version the
+// binary does not know still fails startup, as it did before notices were logged.
+func TestApplyMigrationsRejectsUnknownVersion(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	databaseURL, pool := testutil.Postgres(t, ctx, func(string) error { return nil })
+	_, err := pool.Exec(ctx, `CREATE TABLE schema_migrations (version bigint not null primary key, dirty boolean not null);
+INSERT INTO schema_migrations VALUES (99, false)`)
+	require.NoError(t, err)
+	source := fstest.MapFS{
+		"000001_first.up.sql":   {Data: []byte(`SELECT 1;`)},
+		"000001_first.down.sql": {Data: []byte(`SELECT 1;`)},
+	}
+
+	var logged noticeLog
+	require.Error(t, applyApplicationMigrations(databaseURL, source, logged.logf))
 }

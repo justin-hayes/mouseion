@@ -8,14 +8,13 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net/url"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
-	sourcedriver "github.com/golang-migrate/migrate/v4/source"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -124,23 +123,41 @@ func Migrate(databaseURL string) error {
 }
 
 // applyApplicationMigrations brings the database up to the latest migration in
-// fsys one migration at a time, so a notice can be reported with the migration
-// that raised it. The golang-migrate database driver is built on a connection
-// whose notice handler forwards to logf.
+// fsys, as golang-migrate's Up does. The database driver is built on a
+// connection whose notice handler forwards to logf, labelled with the
+// migration being applied: golang-migrate records it in schema_migrations,
+// marked dirty, before it runs the migration, so the handler reads it back
+// there on a second connection.
 func applyApplicationMigrations(databaseURL string, fsys fs.FS, logf func(format string, args ...any)) (err error) {
+	parsed, err := url.Parse(databaseURL)
+	if err != nil {
+		return fmt.Errorf("initialize migrations: %w", err)
+	}
 	source, err := iofs.New(fsys, ".")
 	if err != nil {
 		return fmt.Errorf("open embedded migrations: %w", err)
 	}
-	var running atomic.Uint32
 	connector, err := pq.NewConnector(databaseURL)
 	if err != nil {
 		return errors.Join(fmt.Errorf("initialize migrations: %w", err), source.Close())
 	}
+	lookup := sql.OpenDB(connector)
+	defer func() { err = errors.Join(err, lookup.Close()) }()
+	runningVersion := func() string {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		var version int64
+		if lookup.QueryRowContext(ctx, `SELECT version FROM schema_migrations LIMIT 1`).Scan(&version) != nil {
+			return "unknown"
+		}
+		return fmt.Sprintf("%06d", version)
+	}
 	db := sql.OpenDB(pq.ConnectorWithNoticeHandler(connector, func(notice *pq.Error) {
-		logf("migration %06d: %s: %s", running.Load(), notice.Severity, notice.Message)
+		logf("migration %s: %s: %s", runningVersion(), notice.Severity, notice.Message)
 	}))
-	driver, err := postgres.WithInstance(db, &postgres.Config{})
+	// DatabaseName is the URL path, as golang-migrate's own Open sets it, so the
+	// advisory lock stays the one earlier binaries take.
+	driver, err := postgres.WithInstance(db, &postgres.Config{DatabaseName: parsed.Path})
 	if err != nil {
 		return errors.Join(fmt.Errorf("initialize migrations: %w", err), db.Close(), source.Close())
 	}
@@ -152,42 +169,10 @@ func applyApplicationMigrations(databaseURL string, fsys fs.FS, logf func(format
 		sourceErr, databaseErr := m.Close()
 		err = errors.Join(err, sourceErr, databaseErr)
 	}()
-	for {
-		next, err := nextMigration(m, source)
-		if errors.Is(err, errNoMigrationsLeft) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("apply migrations: %w", err)
-		}
-		running.Store(uint32(next)) //nolint:gosec // migration versions fit 32 bits.
-		if err := m.Steps(1); err != nil {
-			return fmt.Errorf("apply migrations: %w", err)
-		}
+	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		return fmt.Errorf("apply migrations: %w", err)
 	}
-}
-
-var errNoMigrationsLeft = errors.New("no migrations left")
-
-// nextMigration returns the version Steps(1) would apply next. A dirty database
-// reports migrate.ErrDirty, as m.Up does.
-func nextMigration(m *migrate.Migrate, source sourcedriver.Driver) (uint, error) {
-	current, dirty, err := m.Version()
-	var next uint
-	switch {
-	case errors.Is(err, migrate.ErrNilVersion):
-		next, err = source.First()
-	case err != nil:
-		return 0, err
-	case dirty:
-		return 0, migrate.ErrDirty{Version: int(current)}
-	default:
-		next, err = source.Next(current)
-	}
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, errNoMigrationsLeft
-	}
-	return next, err
+	return nil
 }
 
 func migrateRiver(databaseURL string) error {
