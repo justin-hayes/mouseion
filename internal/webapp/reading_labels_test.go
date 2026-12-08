@@ -1,13 +1,13 @@
 package webapp
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -68,9 +68,9 @@ func TestReadingLabelsNoBookWhenTheStartedBooksShareOneLanguage(t *testing.T) {
 		services.AnalysisInsights = fixtures.Insights{}
 		services.Clock = func() time.Time { return readingCardsNow }
 	})
-	// The Italian Started Book leaves Reading; Italian Books remain, but only
-	// in other buckets, which never make the labels show (ADR 0155 §5).
-	require.NoError(t, store.RemoveBookFromMyBooks(context.Background(), fixtures.OwnerID, fixtures.ItalianGoalBookID))
+	// The Italian Started Book moves On hold. Italian Books remain in Reading,
+	// but only in other buckets, which never make the labels show (ADR 0155 §5).
+	store.SeedBookStatus(fixtures.OwnerID, fixtures.ItalianGoalBookID, "fixture-current-it", "fixture-current-device-it", "2026-01-02", domain.BookStatusAbandoned, readingCardsNow.Add(-24*time.Hour))
 
 	page := performReadingRequest(t, h, http.MethodGet, "/reading", nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)

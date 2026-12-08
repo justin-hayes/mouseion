@@ -200,7 +200,7 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 func TestActiveStudyLanguagePersistenceResolvesLazily(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	url, pool := testutil.Postgres(t, ctx, Migrate)
+	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
 
 	alice, err := store.CreateUser(ctx, "active-language-alice")
@@ -221,34 +221,56 @@ func TestActiveStudyLanguagePersistenceResolvesLazily(t *testing.T) {
 
 	deBook, err := newTestBook(domain.Book{OwnerID: alice.ID, Title: "German", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
 	require.NoError(t, err)
-	deBook, err = store.CreateBook(ctx, deBook)
+	_, err = store.CreateBook(ctx, deBook)
 	require.NoError(t, err)
 	itBook, err := newTestBook(domain.Book{OwnerID: alice.ID, Title: "Italian", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "it"})
 	require.NoError(t, err)
 	itBook, err = store.CreateBook(ctx, itBook)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `UPDATE book_membership SET activated_at=CASE book_id WHEN $2 THEN now() - interval '1 minute' WHEN $3 THEN now() ELSE activated_at END WHERE owner_id=$1`, alice.ID, deBook.ID, itBook.ID)
-	require.NoError(t, err)
 
+	// Creation order decides: the Italian Book was created last.
 	languages, err := store.ListStudyLanguages(ctx, alice.ID)
 	require.NoError(t, err)
 	recent, err := store.MostRecentlyActivatedStudyLanguage(ctx, alice.ID)
 	require.NoError(t, err)
-	assert.Equal(t, "it", recent)
+	assert.Equal(t, "it", recent, "the most recently created Book wins")
 	assert.Equal(t, "it", domain.ResolveActiveStudyLanguage(languages, "fr", recent))
-	err = store.RemoveBookFromMyBooks(ctx, alice.ID, itBook.ID)
+
+	// Retagging the newest Book away from a chosen language leaves the older
+	// creation as the starting language, without touching the stored context.
+	_, err = store.UpdateBookMetadata(ctx, alice.ID, itBook.ID, itBook.Title, itBook.Author, domain.LanguageUnknown, "")
 	require.NoError(t, err)
 	recent, err = store.MostRecentlyActivatedStudyLanguage(ctx, alice.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "de", recent)
 	got, err = store.GetStoredActiveStudyLanguage(ctx, alice.ID)
 	require.NoError(t, err)
-	assert.Equal(t, "it", got)
-	_, err = store.UpdateBookMetadata(ctx, alice.ID, deBook.ID, deBook.Title, deBook.Author, domain.LanguageUnknown, "")
-	require.NoError(t, err)
+	assert.Equal(t, "it", got, "the stored active language is read-time fallback only")
 	languages, err = store.ListStudyLanguages(ctx, alice.ID)
 	require.NoError(t, err)
-	assert.Empty(t, domain.ResolveActiveStudyLanguage(languages, "fr", "de"))
+	assert.Equal(t, "de", domain.ResolveActiveStudyLanguage(languages, "fr", recent))
+}
+
+// TestMyBooksEvidenceListsEveryBookWhateverItsMembership pins ADR 0167: the My
+// Books evidence view no longer joins book_membership, so a Book whose row is
+// not active is still part of the learner's collection.
+func TestMyBooksEvidenceListsEveryBookWhateverItsMembership(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	url, pool := testutil.Postgres(t, ctx, Migrate)
+	store := openIntegrationStore(t, ctx, url)
+
+	owner, err := store.CreateUser(ctx, "every-book-owner")
+	require.NoError(t, err)
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Never removed", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE book_membership SET state = 'removed', removed_at = now(), activated_at = NULL WHERE owner_id = $1 AND book_id = $2`, owner.ID, book.ID)
+	require.NoError(t, err)
+
+	listed, err := store.ListMyBooksWithEvidence(ctx, owner.ID)
+	require.NoError(t, err)
+	require.Len(t, listed, 1, "a non-active membership never hides the Book")
+	assert.Equal(t, book.ID, listed[0].Book.ID)
 }
 
 func TestGetBookDetailResolvesBookAndSourceIDsWithinOwner(t *testing.T) {

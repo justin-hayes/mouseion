@@ -364,7 +364,6 @@ const listStudyLanguages = `-- name: ListStudyLanguages :many
 WITH chosen_languages AS (
   SELECT DISTINCT b.language_tag AS language
   FROM books b
-  JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
   WHERE b.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag <> ''
 )
 SELECT c.language, COALESCE(NULLIF(s.display_name, ''), c.language) AS display_name

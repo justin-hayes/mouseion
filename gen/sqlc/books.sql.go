@@ -24,10 +24,10 @@ type BookExistsParams struct {
 }
 
 // Book identity and My Books evidence queries. The read models select from
-// the my_books_evidence view (migration 000066, rebuilt over the shared
-// source_material_evidence view in 000068) so the composed projection and its
-// analysis status/state classification are one SQL artifact instead of Go
-// string stitching.
+// the my_books_evidence view (defined over the shared source_material_evidence
+// view in 000068, with the membership filter removed in 000141) so the composed
+// projection and its analysis status/state classification are one SQL artifact
+// instead of Go string stitching.
 func (q *Queries) BookExists(ctx context.Context, arg BookExistsParams) (bool, error) {
 	row := q.db.QueryRow(ctx, bookExists, arg.Owner, arg.Book)
 	var exists bool
@@ -526,9 +526,9 @@ type ListBooksInReadingRow struct {
 	BookID      string
 }
 
-// Every Book with active My Books membership, owner and Book only, in stable
-// owner then Book order. The startup preparation catch-up reads each Book's
-// detail and queues preparation for the ones whose analysis is not current.
+// Every Book, owner and Book only, in stable owner then Book order. The
+// startup preparation catch-up reads each Book's detail and queues preparation
+// for the ones whose analysis is not current.
 func (q *Queries) ListBooksInReading(ctx context.Context) ([]ListBooksInReadingRow, error) {
 	rows, err := q.db.Query(ctx, listBooksInReading)
 	if err != nil {

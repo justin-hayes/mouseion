@@ -125,8 +125,6 @@ func classicalScenarios() []Scenario {
 			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
 			_, err = h.BookState().GetBookDetail(owner, bookID)
 			require.ErrorIs(t, err, domain.ErrNotFound)
-			assert.NotContains(t, ownedClassicalUnits(t, h, owner), ClassicalUnitBook1Key)
-			assert.False(t, hasStudyLanguage(t, h, owner, classical.Language), "a removed Book contributes no study language")
 
 			again, err := h.Classical().AddClassicalReadingUnits(owner, []string{ClassicalUnitBook1Key})
 			require.NoError(t, err)
@@ -245,8 +243,8 @@ func classicalPreparationFailureScenarios() []Scenario {
 	}}
 }
 
-// hasStudyLanguage reports whether the learner's active Books contribute
-// language to their study languages.
+// hasStudyLanguage reports whether the learner's Books contribute language to
+// their study languages.
 func hasStudyLanguage(t *testing.T, h Harness, owner, language string) bool {
 	t.Helper()
 	languages, err := h.Classical().ListStudyLanguages(owner)
