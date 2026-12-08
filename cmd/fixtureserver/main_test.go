@@ -246,13 +246,16 @@ func TestSeedStudyEvidence(t *testing.T) {
 	require.True(t, facts.HasData())
 
 	tallies := facts.Tallies()
-	t.Run("one word of each state keeps the four rows meaningful", func(t *testing.T) {
+	t.Run("one word of each state keeps the rows meaningful", func(t *testing.T) {
 		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 4, Lookups: 2}, tallies[domain.StudyEvidenceRowNotInStudy])
 		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 3, Lookups: 1}, tallies[domain.StudyEvidenceRowInStudy])
 	})
 	t.Run("the Mature word is split by whether its form was shown", func(t *testing.T) {
 		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 4}, tallies[domain.StudyEvidenceRowMatureShown])
-		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 1}, tallies[domain.StudyEvidenceRowMatureNotShown])
+	})
+	t.Run("an unshown form is split by whether it is Distinct", func(t *testing.T) {
+		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 2, Lookups: 1}, tallies[domain.StudyEvidenceRowMatureDistinctNotShown])
+		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 1}, tallies[domain.StudyEvidenceRowMatureOtherNotShown])
 	})
 	t.Run("two words wait for a read sentence", func(t *testing.T) {
 		assert.Equal(t, 2, facts.WaitingWords)
