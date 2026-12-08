@@ -31,6 +31,7 @@ var (
 	lineComments      = regexp.MustCompile(`--[^\n]*`)
 	stringLiterals    = regexp.MustCompile(`'(?:[^']|'')*'`)
 	parameters        = regexp.MustCompile(`\$\d+`)
+	placeholderLists  = regexp.MustCompile(`\(\s*\?(?:\s*,\s*\?)*\s*\)`)
 	numbers           = regexp.MustCompile(`\b\d+(?:\.\d+)?\b|(?i:\b(?:true|false)\b)`)
 
 	statementNamesOnce sync.Once
@@ -38,8 +39,8 @@ var (
 )
 
 // statementShape reduces a statement to what pg_stat_statements keeps stable:
-// comments, literals (booleans included), and parameters become placeholders and whitespace is
-// collapsed.
+// comments, literals (booleans included), and parameters become placeholders,
+// a list of placeholders collapses to one, and whitespace is collapsed.
 func statementShape(query string) string {
 	query = blockComments.ReplaceAllString(query, "")
 	query = lineComments.ReplaceAllString(query, "")
@@ -47,7 +48,8 @@ func statementShape(query string) string {
 	query = parameters.ReplaceAllString(query, "?")
 	query = numbers.ReplaceAllString(query, "?")
 	query = strings.TrimRight(strings.Join(strings.Fields(query), " "), "; ")
-	return query
+	// PostgreSQL 19 folds a list of constants into one placeholder.
+	return placeholderLists.ReplaceAllString(query, "(?)")
 }
 
 // statementName names a recorded statement: by its own marker when PostgreSQL
@@ -63,10 +65,14 @@ func statementName(query string) string {
 
 func loadStatementNames() {
 	statementNames = map[string]string{}
-	for _, dir := range generatedQueryDirs() {
+	dirs := generatedQueryDirs()
+	if len(dirs) < 2 {
+		panic("testutil: cannot locate the generated sqlc sources (is the build using -trimpath, or is go missing?)")
+	}
+	for _, dir := range dirs {
 		files, err := filepath.Glob(filepath.Join(dir, "*.sql.go"))
-		if err != nil {
-			continue
+		if err != nil || len(files) == 0 {
+			panic("testutil: no generated sqlc sources in " + dir)
 		}
 		for _, file := range files {
 			content, err := os.ReadFile(file) //nolint:gosec // generated sources of this module and its pinned River driver

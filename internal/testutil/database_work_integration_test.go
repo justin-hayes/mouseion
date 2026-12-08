@@ -430,3 +430,10 @@ func mapValues(m map[string]string) []string {
 	}
 	return values
 }
+
+func TestStatementShapeFoldsConstantLists(t *testing.T) {
+	t.Parallel()
+	require.Equal(t,
+		statementShape("SELECT 1 FROM river_job WHERE state IN ('retryable', 'scheduled')"),
+		statementShape("SELECT 1 FROM river_job WHERE state IN ($1 /*, ... */)"))
+}
