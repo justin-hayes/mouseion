@@ -259,15 +259,24 @@ func (s *Store) ListCurrentStudyMaterial(_ context.Context, owner, language stri
 }
 
 // ListStudyMaterialPositions returns each current material's Book at offset
-// zero. The fixture's Read text is the whole of every Book it lists, so no
-// canned material is ever outside it, and it stores no token offsets to derive
-// another position.
+// zero, for material in one of the language's Books. The fixture's Read text is
+// the whole of every Book it lists, so no such material is ever outside it, and
+// it stores no token offsets to derive another position. Canned material for a
+// language without its own fixture Book borrows another language's Book; the
+// fixture holds no sentence for it there, so it has no position, as the real
+// store reports a sentence the current analysis no longer holds.
 func (s *Store) ListStudyMaterialPositions(_ context.Context, owner, language string) (map[string]domain.StudyMaterialPosition, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	books := make(map[string]bool)
+	for _, book := range s.books {
+		if book.Source.OwnerID == owner && book.Source.Language == language && book.BookID != "" {
+			books[book.BookID] = true
+		}
+	}
 	positions := make(map[string]domain.StudyMaterialPosition, len(s.studyMaterial))
 	for _, item := range s.studyMaterial {
-		if item.OwnerID != owner || item.Language != language || s.studySuperseded[item.ID] || item.IsRefresh() || item.BookID == "" {
+		if item.OwnerID != owner || item.Language != language || s.studySuperseded[item.ID] || item.IsRefresh() || !books[item.BookID] {
 			continue
 		}
 		positions[item.ID] = domain.StudyMaterialPosition{BookID: item.BookID}
