@@ -39,12 +39,6 @@ func TestStudyReviewContextExhaustedSkipsAWordUntilItsCorpusChangesOrItLapses(t 
 	assert.Zero(t, s.enqueuedReviewContextJobs(), "an exhausted word is not queued again")
 	assert.Zero(t, s.enqueuedReviewContextJobs(), "nor on any later visit")
 
-	t.Run("a Book added to Reading", func(t *testing.T) {
-		_, err := s.store.Pool().Exec(s.ctx, `UPDATE book_membership SET activated_at=$2 WHERE owner_id=$1`, s.owner.ID, scanned.Add(time.Minute))
-		require.NoError(t, err)
-		assert.Equal(t, 1, s.enqueuedReviewContextJobs())
-	})
-
 	scanned = scanned.Add(2 * time.Minute)
 	require.NoError(t, s.store.RecordStudyReviewContextExhausted(s.ctx, s.owner.ID, word.ID, scanned))
 	require.Zero(t, s.enqueuedReviewContextJobs(), "a newer scan stands again")

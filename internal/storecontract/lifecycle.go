@@ -30,14 +30,6 @@ func requireCurrent(t *testing.T, h Harness, bookID string) {
 	assert.Equal(t, bookID, current.BookID)
 }
 
-// requireNoCurrent asserts that the learner has no Current reading.
-func requireNoCurrent(t *testing.T, h Harness) {
-	t.Helper()
-	current, err := h.Store().GetCurrentReadingAcrossLanguages(h.Seeds().Owner())
-	require.NoError(t, err)
-	assert.Empty(t, current.BookID)
-}
-
 func lifecycleScenarios() []Scenario {
 	return []Scenario{{
 		Name: "a Device opening makes a Book Started and current, and a qualifying day keeps it current",
@@ -147,19 +139,6 @@ func lifecycleScenarios() []Scenario {
 			recordBookStatuses(t, h, owner, otherDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, bookStatusDate, deviceOpening, false)), deviceOpening)
 
 			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, bookID).WorkflowBucket(), "a Device opening never overrides another Device's Finished")
-		},
-	}, {
-		Name: "Device reports never add a Book",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID, device := linkedReadingBook(t, h)
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			at := bookStatusObservedAt(t)
-			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
-
-			_, err := h.BookState().GetBookDetail(owner, bookID)
-			require.ErrorIs(t, err, domain.ErrNotFound, "a Device report restores no removed Book")
-			requireNoCurrent(t, h)
 		},
 	}, {
 		Name: "Mark as previously read applies only to To Read Books",

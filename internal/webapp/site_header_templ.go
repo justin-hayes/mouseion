@@ -780,7 +780,7 @@ func activityPopoverCover(entry activityBook) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if entry.Book != nil && entry.Book.Cover.State == domain.BookCoverAvailable && entry.Book.Cover.Width > 0 && entry.Book.Cover.Height > 0 {
+		if entry.Book.Cover.State == domain.BookCoverAvailable && entry.Book.Cover.Width > 0 && entry.Book.Cover.Height > 0 {
 			templ_7745c5c3_Err = CoverImage(bookCoverURL(entry.Book.Book.ID), entry.Book.Cover.Width, entry.Book.Cover.Height).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

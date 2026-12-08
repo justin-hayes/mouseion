@@ -40,7 +40,7 @@ func studyScenarios() []Scenario {
 			require.NoError(t, err)
 			ordered := domain.OrderStudyStream(candidates, domain.StudyReadingSignals{}).Candidates
 			require.Len(t, ordered, 2)
-			assert.Equal(t, studyNoun("hund"), ordered[0].StudyItem, "frequency across the Books in Reading decides; the reading bucket orders nothing")
+			assert.Equal(t, studyNoun("hund"), ordered[0].StudyItem, "frequency across the Books of the language decides; the reading bucket orders nothing")
 			assert.EqualValues(t, 3, ordered[1].Occurrences, "occurrences count across analyzed Books")
 			assert.Equal(t, studyNoun("haus"), ordered[1].StudyItem)
 
@@ -53,8 +53,8 @@ func studyScenarios() []Scenario {
 		}},
 		studyCandidatesAmongScenario(),
 		studyStreamScenario(),
-		{Name: "study candidates come from the Corpus: Read Books supply them and a removed Book stops, keeping its words' progress", Run: studyCorpusScenario},
-		{Name: "study candidates count occurrences across the Corpus and the To Read Books only", Run: studyPriorityCountsScenario},
+		{Name: "study candidates come from the Corpus: a Read Book and a To Read Book both supply them, whatever their bucket", Run: studyCorpusScenario},
+		{Name: "study candidates count occurrences across every Book of the language, whatever its bucket", Run: studyPriorityCountsScenario},
 		{Name: "study candidates apply confirmed corrections and exclusions and ignore unanalyzed or other-language Books", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedReviewBook(t, h) // two occurrences of "weg"
@@ -624,14 +624,14 @@ func alreadyKnownScenario() Scenario {
 	}}
 }
 
-// studyCorpusScenario holds the Corpus (ADR 0136 §2): the analysed Books in My
-// Books, Read Books included, supply the Study stream. Removing a Book stops
-// its words being offered but costs no Study progress, material or review.
+// studyCorpusScenario holds the Corpus (ADR 0136 §2, ADR 0167): every analysed
+// Book of the language supplies the Study stream, whatever its reading-state
+// bucket.
 func studyCorpusScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
 	read := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}}})
-	toRead := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}}})
+	h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}}})
 	require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, read))
 
 	lemmas := func() []string {
@@ -643,34 +643,11 @@ func studyCorpusScenario(t *testing.T, h Harness) {
 		}
 		return found
 	}
-	require.ElementsMatch(t, []string{"haus", "hund"}, lemmas(), "a Read Book supplies Study candidates")
-
-	word := introducedStudyWord(t, h, owner, studyNoun("haus"))
-	require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, read))
-	assert.Equal(t, []string{"hund"}, lemmas(), "a removed Book's words are no longer offered")
-	among, err := h.Study().ListStudyCandidatesAmong(owner, Language, []domain.StudyItem{studyNoun("haus"), studyNoun("hund")})
-	require.NoError(t, err)
-	require.Len(t, among, 1)
-	assert.Equal(t, "hund", among[0].CanonicalLemma)
-
-	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
-	require.NoError(t, err)
-	require.Len(t, progress, 1, "Remove keeps Study progress")
-	assert.Equal(t, word.ID, progress[0].ID)
-	material, err := h.Study().ListCurrentStudyMaterial(owner, Language)
-	require.NoError(t, err)
-	require.Len(t, material, 1, "Remove keeps Study material")
-	assert.Equal(t, domain.StudyMaterialReady, material[0].State)
-	card, err := h.StudyProgress().NextStudyCard(owner, Language, time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC))
-	require.NoError(t, err, "reviews continue")
-	assert.Equal(t, word.ID, card.Progress.ID)
-
-	require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, toRead))
-	assert.Empty(t, lemmas(), "the Corpus is the Books in My Books")
+	require.ElementsMatch(t, []string{"haus", "hund"}, lemmas(), "a Read Book and a To Read Book supply Study candidates")
 }
 
 // studyPriorityCountsScenario holds both adapters to the counts that order new
-// words (ADR 0136 §2): the sum over every Book in Reading, whatever its
+// words (ADR 0136 §2): the sum over every Book of the language, whatever its
 // reading-state bucket.
 func studyPriorityCountsScenario(t *testing.T, h Harness) {
 	t.Helper()
@@ -704,7 +681,7 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 		"haus":  7,
 		"hund":  4,
 		"katze": 11,
-	}, got, "every Book in Reading counts, whatever its bucket")
+	}, got, "every Book of the language counts, whatever its bucket")
 
 	among, err := h.Study().ListStudyCandidatesAmong(owner, Language, []domain.StudyItem{studyNoun("haus"), studyNoun("katze")})
 	require.NoError(t, err)
@@ -717,7 +694,7 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 	ordered := domain.OrderStudyStream(candidates, domain.StudyReadingSignals{}).Candidates
 	require.Len(t, ordered, 3)
 	assert.Equal(t, []string{"katze", "haus", "hund"}, []string{ordered[0].CanonicalLemma, ordered[1].CanonicalLemma, ordered[2].CanonicalLemma},
-		"the frequency over every Book in Reading decides, including a Read Book's occurrences")
+		"the frequency over every Book of the language decides, including a Read Book's occurrences")
 }
 
 // introducedStudyWord introduces a word and returns its progress.

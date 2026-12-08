@@ -569,8 +569,8 @@ func (s *PostgresStore) GetStudyProgress(ctx context.Context, owner, id string) 
 }
 
 // StudyCorpusChangedAt is when the Corpus of the study language last changed: a
-// Book of the language added to or removed from Reading, or one of its
-// analysis runs completed. The zero time means it never has.
+// Book of the language created, or one of its analysis runs completed. The zero
+// time means it never has.
 func (s *PostgresStore) StudyCorpusChangedAt(ctx context.Context, owner, language string) (time.Time, error) {
 	changed, err := sqlcgen.New(s.pool).GetStudyCorpusChangedAt(ctx, sqlcgen.GetStudyCorpusChangedAtParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
 	if err != nil {

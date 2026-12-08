@@ -51,11 +51,11 @@ func unlinkedDocumentsAndTitles(ctx context.Context, q *sqlcgen.Queries, owner s
 	return documents, titles, nil
 }
 
-// LinkUnlinkedDocument links the owner's pushed Document to a Book in their
-// Reading as a confirmed link and records the stored push as the Book's report.
-// A digest nothing was pushed for, a dismissed one, a Book outside the owner's
-// Reading and another owner's Book are ErrNotFound; a digest that is already
-// linked is domain.ErrDocumentAlreadyLinked and keeps its link.
+// LinkUnlinkedDocument links the owner's pushed Document to one of their Books
+// as a confirmed link and records the stored push as the Book's report. A
+// digest nothing was pushed for, a dismissed one and a Book that is not the
+// owner's are ErrNotFound; a digest that is already linked is
+// domain.ErrDocumentAlreadyLinked and keeps its link.
 func (s *PostgresStore) LinkUnlinkedDocument(ctx context.Context, owner, digest, bookID string) (err error) {
 	if !validUUID(bookID) {
 		return ErrNotFound

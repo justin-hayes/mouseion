@@ -13,8 +13,8 @@ import (
 )
 
 // TestConcordanceSearchesTheCorpus holds that Concordance's library scope is
-// the Corpus, the analysed Books still in My Books (ADR 0136 §2): a Book
-// removed from My Books is no longer searched, and a Read Book still is. The
+// the Corpus, every analysed Book of the language whatever its bucket (ADR 0136
+// §2, ADR 0167): a Read Book is searched, and so is a To Read Book. The
 // Review-context worker draws its candidate contexts from this lookup, so it
 // never draws a new context from a Book outside the Corpus.
 func TestConcordanceSearchesTheCorpus(t *testing.T) {
@@ -40,18 +40,9 @@ func TestConcordanceSearchesTheCorpus(t *testing.T) {
 			require.Less(t, page, 50)
 		}
 	}
-	assert.Equal(t, map[string]bool{books[0]: true, books[1]: true}, searched(), "a Read Book is in the Corpus")
-
-	require.NoError(t, store.RemoveBookFromMyBooks(ctx, owner.ID, books[0]))
-	assert.Equal(t, map[string]bool{books[1]: true}, searched(), "a removed Book is not searched")
+	assert.Equal(t, map[string]bool{books[0]: true, books[1]: true}, searched(), "a Read Book and a To Read Book are in the Corpus")
 
 	evidenced, err := sqlcgen.New(store.Pool()).ConcordanceLemmaEvidenced(ctx, sqlcgen.ConcordanceLemmaEvidencedParams{Owner: owner.ID, Language: "de", Term: "der"})
 	require.NoError(t, err)
-	assert.True(t, evidenced, "the remaining Book still evidences the lemma")
-
-	require.NoError(t, store.RemoveBookFromMyBooks(ctx, owner.ID, books[1]))
-	assert.Empty(t, searched(), "a Corpus with no Book has no occurrences")
-	evidenced, err = sqlcgen.New(store.Pool()).ConcordanceLemmaEvidenced(ctx, sqlcgen.ConcordanceLemmaEvidencedParams{Owner: owner.ID, Language: "de", Term: "der"})
-	require.NoError(t, err)
-	assert.False(t, evidenced, "a lemma only a removed Book holds is not evidenced")
+	assert.True(t, evidenced, "the Books evidence the lemma")
 }
