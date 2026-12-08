@@ -94,8 +94,4 @@ func TestACopiedCoverIsServedAndAPushReplacesOrKeepsIt(t *testing.T) {
 	t.Run("another learner cannot read it", func(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, bobCookies).Code)
 	})
-	t.Run("a removed Book's cover is not served", func(t *testing.T) {
-		require.NoError(t, store.RemoveBookFromMyBooks(ctx, alice.ID, book.ID))
-		assert.Equal(t, http.StatusNotFound, perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies).Code)
-	})
 }

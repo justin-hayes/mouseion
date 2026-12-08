@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBookCoverEndpointRequiresActiveMyBooksMembership(t *testing.T) {
+func TestBookCoverEndpointServesOnlyTheOwnersBook(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -56,37 +56,10 @@ func TestBookCoverEndpointRequiresActiveMyBooksMembership(t *testing.T) {
 	assert.Equal(t, http.StatusNotModified, conditionalResponse.Code)
 	assert.Empty(t, conditionalResponse.Body.Bytes())
 
-	require.NoError(t, store.RemoveBookFromMyBooks(ctx, alice.ID, book.ID))
-	removed := perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, aliceCookies)
-	assert.Equal(t, http.StatusNotFound, removed.Code)
-	assert.Equal(t, []byte("cover bytes"), mustRetainedCoverBytes(t, store, ctx, alice.ID, book.ID))
-	removedConditional := coverRequest(t, h, book.ID, aliceCookies, `"cover-v1"`)
-	assert.Equal(t, http.StatusNotFound, removedConditional.Code)
-
 	missing := perform(t, h, http.MethodGet, "/books/"+uuid.NewString()+"/cover", nil, aliceCookies)
 	unavailableResponse := perform(t, h, http.MethodGet, "/books/"+unavailable.ID+"/cover", nil, aliceCookies)
 	crossOwner := perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, bobCookies)
 	for _, response := range []*httptest.ResponseRecorder{missing, unavailableResponse, crossOwner} {
 		assert.Equal(t, http.StatusNotFound, response.Code)
-		assert.Equal(t, removed.Body.String(), response.Body.String())
 	}
-}
-
-func coverRequest(t *testing.T, h http.Handler, bookID string, cookies []*http.Cookie, etag string) *httptest.ResponseRecorder {
-	t.Helper()
-	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/books/"+bookID+"/cover", nil)
-	r.Header.Set("If-None-Match", etag)
-	for _, cookie := range cookies {
-		r.AddCookie(cookie)
-	}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	return w
-}
-
-func mustRetainedCoverBytes(t *testing.T, store *persistence.PostgresStore, ctx context.Context, owner, bookID string) []byte {
-	t.Helper()
-	resource, err := store.GetBookCoverResource(ctx, owner, bookID)
-	require.NoError(t, err)
-	return resource.Bytes
 }

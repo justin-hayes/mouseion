@@ -65,9 +65,9 @@ func TestALibraryFileWithoutBecameCurrentAtStillOrdersByItsReceiptTime(t *testin
 	}
 	older, _ := f.seed(f.owner, spec("Older receipt"))
 	newer, _ := f.seed(f.owner, spec("Newer receipt"))
-	// Activations run the other way, so ignoring the receipt time reverses the order.
+	// Book creations run the other way, so ignoring the receipt time reverses the order.
 	for id, times := range map[string][2]string{older: {"2025-06-01T00:00:00Z", "2026-01-01T00:00:00Z"}, newer: {"2025-01-01T00:00:00Z", "2026-02-01T00:00:00Z"}} {
-		_, err := f.store.Pool().Exec(f.ctx, `UPDATE book_membership SET activated_at = $3::timestamptz WHERE owner_id = $1 AND book_id = $2`, f.owner, id, times[0])
+		_, err := f.store.Pool().Exec(f.ctx, `UPDATE books SET created_at = $3::timestamptz WHERE owner_id = $1 AND id = $2`, f.owner, id, times[0])
 		require.NoError(t, err)
 		_, err = f.store.Pool().Exec(f.ctx, `UPDATE library_files SET received_at = $3::timestamptz, became_current_at = NULL WHERE owner_id = $1 AND book_id = $2`, f.owner, id, times[1])
 		require.NoError(t, err)

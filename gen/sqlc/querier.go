@@ -235,7 +235,7 @@ type Querier interface {
 	// the span, preferring one that covers the whole span.
 	FindLookupOccurrence(ctx context.Context, arg FindLookupOccurrenceParams) (FindLookupOccurrenceRow, error)
 	FindSourceMaterialForAcquisition(ctx context.Context, arg FindSourceMaterialForAcquisitionParams) (FindSourceMaterialForAcquisitionRow, error)
-	// As GetBookCoverResource, for an active member only.
+	// As GetBookCoverResource, scoped to the owner's Book.
 	GetActiveBookCoverResource(ctx context.Context, arg GetActiveBookCoverResourceParams) (GetActiveBookCoverResourceRow, error)
 	GetAliasBookForUpdate(ctx context.Context, arg GetAliasBookForUpdateParams) (string, error)
 	GetBook(ctx context.Context, arg GetBookParams) (GetBookRow, error)
@@ -333,10 +333,10 @@ type Querier interface {
 	GetCurrentGeneratedLibraryFile(ctx context.Context, arg GetCurrentGeneratedLibraryFileParams) (GetCurrentGeneratedLibraryFileRow, error)
 	// Reading feed queries (ADR 0144). Every read is owner-scoped.
 	// The Book's current Library file, joined to its metadata for the download
-	// filename. Only a Book the feed lists has a row: a Book in Reading with a
-	// current Library file. A modern Book's file comes from a push; a Classical
-	// Book is served only when its current file is generated (spec #3392). The
-	// feed's labels come from the reading state projection, not from SQL.
+	// filename. Only a Book the feed lists has a row: an owned Book with a current
+	// Library file. A modern Book's file comes from a push; a Classical Book is
+	// served only when its current file is generated (spec #3392). The feed's
+	// labels come from the reading state projection, not from SQL.
 	GetCurrentLibraryFile(ctx context.Context, arg GetCurrentLibraryFileParams) (GetCurrentLibraryFileRow, error)
 	// The Book's current Library file, locked while a generated replacement decides
 	// whether its bytes differ. An absent row means generation makes the first
@@ -902,10 +902,10 @@ type Querier interface {
 	// pieces' own plan fast when those tables lack statistics; a piece whose unit
 	// the snapshot does not hold has none and is left out, as a join would.
 	ListReadSpanSentenceCandidatesForBooks(ctx context.Context, arg ListReadSpanSentenceCandidatesForBooksParams) ([]ListReadSpanSentenceCandidatesForBooksRow, error)
-	// Every Book in Reading with a current Library file, newest join first,
-	// whatever its bucket. A Book joins the feed when the later of its membership
-	// activation (its creation when it was never activated) and its current file's
-	// becoming current (its receipt, for a file without that time) happened.
+	// Every owned Book with a current Library file, newest join first, whatever its
+	// bucket. A Book joins the feed when the later of its creation (a Book comes
+	// into being in Reading; ADR 0167) and its current file's becoming current (its
+	// receipt, for a file without that time) happened.
 	// Classical Books (those with a reading unit) are listed only when their
 	// current Library file is generated (spec #3392). The feed labels each Book from
 	// the reading state projection, so this query reads no reading state and orders

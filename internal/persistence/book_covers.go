@@ -33,8 +33,8 @@ func (s *PostgresStore) GetBookCoverResource(ctx context.Context, owner, bookID 
 }
 
 // GetActiveBookCoverResource is the authenticated image endpoint read. The
-// active-membership predicate is part of the same query as the bytes so a
-// removal cannot race authorization and still expose a retained cover.
+// ownership predicate is part of the same query as the bytes, so another
+// learner cannot read a retained cover.
 func (s *PostgresStore) GetActiveBookCoverResource(ctx context.Context, owner, bookID string) (domain.BookCoverResource, error) {
 	row, err := s.queries().GetActiveBookCoverResource(ctx, sqlcgen.GetActiveBookCoverResourceParams{Owner: owner, Book: bookID})
 	return bookCoverResource(err, row.OwnerID, row.BookID, row.MediaType, row.ContentHash, row.Width, row.Height, row.Bytes)

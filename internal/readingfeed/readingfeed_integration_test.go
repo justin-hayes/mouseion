@@ -112,7 +112,7 @@ func newFixture(t *testing.T) *fixture {
 type bookSpec struct {
 	title, author, language string
 	file                    string // "current", "pending", "both" or ""
-	classical, removed      bool
+	classical               bool
 	// generated marks a classical Book whose current file the generator made.
 	generated bool
 }
@@ -138,11 +138,7 @@ func (f *fixture) seed(owner string, spec bookSpec) (string, []byte) {
 	var id string
 	require.NoError(f.t, f.store.Pool().QueryRow(f.ctx, `INSERT INTO books(owner_id, title, author, metadata_provenance, language_state, language_tag)
 		VALUES ($1, $2, $3, 'catalog_sync', 'chosen', $4) RETURNING id::text`, owner, spec.title, spec.author, spec.language).Scan(&id))
-	if spec.removed {
-		exec(`INSERT INTO book_membership(owner_id, book_id, state, removed_at) VALUES ($1, $2, 'removed', now())`, owner, id)
-	} else {
-		exec(`INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, owner, id)
-	}
+	exec(`INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, owner, id)
 	if spec.classical {
 		exec(`ALTER TABLE book_reading_units DROP CONSTRAINT IF EXISTS book_reading_units_reading_unit_id_fkey`)
 		exec(`INSERT INTO book_reading_units(owner_id, book_id, reading_unit_id) VALUES ($1, $2, gen_random_uuid())`, owner, id)
@@ -275,15 +271,13 @@ func TestRootListsEveryBookInReadingWithACurrentFileAcrossLanguages(t *testing.T
 	f.seed(f.owner, bookSpec{title: "No file", language: "de"})
 	f.seed(f.owner, bookSpec{title: "Pending only", language: "de", file: "pending"})
 	f.seed(f.owner, bookSpec{title: "Classical", language: "el", file: "current", classical: true})
-	f.seed(f.owner, bookSpec{title: "Removed", language: "de", file: "current", removed: true})
 	f.seed(other.ID, bookSpec{title: "Someone else", language: "de", file: "current"})
 
 	require.ElementsMatch(t, []string{"To Read DE", "Started DE", "Current IT", "On hold EL", "Read DE"}, f.feed("/opds").titles())
 }
 
 // TestRootServesAGeneratedClassicalBookAndKeepsOtherClassicalBooksOut proves a
-// classical Book is listed only when its current file is generated, and that
-// leaving Reading removes it while keeping the file for its return.
+// classical Book is listed only when its current file is generated.
 func TestRootServesAGeneratedClassicalBookAndKeepsOtherClassicalBooksOut(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -304,29 +298,14 @@ func TestRootServesAGeneratedClassicalBookAndKeepsOtherClassicalBooksOut(t *test
 	require.Equal(t, http.StatusOK, file.Code)
 	assert.Equal(t, content, file.Body.Bytes())
 	assert.Equal(t, `attachment; filename="Xenophon - Anabasis.epub"`, file.Header().Get("Content-Disposition"))
-
-	_, err := f.store.Pool().Exec(f.ctx, `UPDATE book_membership SET state = 'removed', removed_at = now(), activated_at = NULL
-		WHERE owner_id = $1 AND book_id = $2`, f.owner, generated)
-	require.NoError(t, err)
-	assert.Empty(t, f.feed("/opds").Entries)
-
-	_, err = f.store.Pool().Exec(f.ctx, `UPDATE book_membership SET state = 'active', removed_at = NULL, activated_at = now()
-		WHERE owner_id = $1 AND book_id = $2`, f.owner, generated)
-	require.NoError(t, err)
-	require.Equal(t, []string{"Anabasis"}, f.feed("/opds").titles())
-	var sha string
-	require.NoError(t, f.store.Pool().QueryRow(f.ctx, `SELECT sha256 FROM library_files
-		WHERE owner_id = $1 AND book_id = $2 AND state = 'current'`, f.owner, generated).Scan(&sha))
-	sum := sha256.Sum256(content)
-	assert.Equal(t, hex.EncodeToString(sum[:]), sha, "the same file rejoins the feed")
 }
 
 func TestRootOrdersByJoinTimeNewestFirstAndStampsEntriesWithIt(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	set := func(id, activated, received string) {
+	set := func(id, created, received string) {
 		f.t.Helper()
-		_, err := f.store.Pool().Exec(f.ctx, `UPDATE book_membership SET activated_at = $3::timestamptz WHERE owner_id = $1 AND book_id = $2`, f.owner, id, activated)
+		_, err := f.store.Pool().Exec(f.ctx, `UPDATE books SET created_at = $3::timestamptz WHERE owner_id = $1 AND id = $2`, f.owner, id, created)
 		require.NoError(t, err)
 		_, err = f.store.Pool().Exec(f.ctx, `UPDATE library_files SET received_at = $3::timestamptz WHERE owner_id = $1 AND book_id = $2`, f.owner, id, received)
 		require.NoError(t, err)
@@ -334,7 +313,7 @@ func TestRootOrdersByJoinTimeNewestFirstAndStampsEntriesWithIt(t *testing.T) {
 	spec := func(title string) bookSpec {
 		return bookSpec{title: title, language: "de", file: "current"}
 	}
-	// Joined when the later of membership and file arrived.
+	// Joined when the later of Book creation and file arrival.
 	oldFileLateMember, _ := f.seed(f.owner, spec("Late member"))
 	set(oldFileLateMember, "2026-03-10T00:00:00Z", "2026-01-01T00:00:00Z")
 	lateFileOldMember, _ := f.seed(f.owner, spec("Late file"))
@@ -346,8 +325,8 @@ func TestRootOrdersByJoinTimeNewestFirstAndStampsEntriesWithIt(t *testing.T) {
 	set(tieA, "2026-02-15T00:00:00Z", "2026-02-15T00:00:00Z")
 	tieB, _ := f.seed(f.owner, spec("Tie B"))
 	set(tieB, "2026-02-15T00:00:00Z", "2026-02-15T00:00:00Z")
-	// A membership with no activation time falls back to its creation time.
-	_, err := f.store.Pool().Exec(f.ctx, `UPDATE book_membership SET activated_at = NULL, created_at = '2026-02-20T00:00:00Z' WHERE owner_id = $1 AND book_id = $2`, f.owner, oldest)
+	// A Book created after its file arrived is stamped with its creation.
+	_, err := f.store.Pool().Exec(f.ctx, `UPDATE books SET created_at = '2026-02-20T00:00:00Z' WHERE owner_id = $1 AND id = $2`, f.owner, oldest)
 	require.NoError(t, err)
 	_, err = f.store.Pool().Exec(f.ctx, `UPDATE library_files SET received_at = '2026-01-01T00:00:00Z' WHERE owner_id = $1 AND book_id = $2`, f.owner, oldest)
 	require.NoError(t, err)
@@ -441,13 +420,10 @@ func TestOnlyReadingBooksWithACurrentFileAreListedAndServed(t *testing.T) {
 	hidden["no file"], _ = f.seed(f.owner, bookSpec{title: "No file", language: "de"})
 	hidden["pending only"], _ = f.seed(f.owner, bookSpec{title: "Pending only", language: "de", file: "pending"})
 	hidden["classical"], _ = f.seed(f.owner, bookSpec{title: "Classical", language: "grc", file: "current", classical: true})
-	hidden["removed"], _ = f.seed(f.owner, bookSpec{title: "Removed", language: "de", file: "current", removed: true})
 	hidden["read without a current file"], _ = f.seed(f.owner, bookSpec{title: "Read no file", language: "de"})
 	f.finished(f.owner, hidden["read without a current file"], "de")
 	hidden["classical read"], _ = f.seed(f.owner, bookSpec{title: "Classical read", language: "grc", file: "current", classical: true})
 	f.finished(f.owner, hidden["classical read"], "grc")
-	hidden["removed read"], _ = f.seed(f.owner, bookSpec{title: "Removed read", language: "de", file: "current", removed: true})
-	f.finished(f.owner, hidden["removed read"], "de")
 	hidden["another learner"], _ = f.seed(other.ID, bookSpec{title: "Bob's", language: "de", file: "current"})
 
 	t.Run("lists every Reading Book with a current file", func(t *testing.T) {
@@ -569,20 +545,6 @@ func (f *fixture) makeCurrent(owner, id string) {
 	f.t.Helper()
 	f.report(owner, id, string(domain.BookStatusReading), "2026-05-01")
 	f.readingDay(owner, id, "2026-05-01")
-}
-
-func TestABookOutsideReadingIsInNeitherFeedAndItsRoutesAnswer404(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	id, _ := f.seed(f.owner, bookSpec{title: "Removed", language: "de", file: "current", removed: true})
-	f.pushCover(id, "image/png", "v", []byte("cover"))
-
-	require.Empty(t, f.feed("/opds").titles())
-	for _, route := range []string{"file", "cover"} {
-		t.Run(route, func(t *testing.T) {
-			require.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/"+route).Code)
-		})
-	}
 }
 
 func TestReadBooksAreDownloadable(t *testing.T) {
