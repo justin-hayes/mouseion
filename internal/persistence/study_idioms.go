@@ -53,8 +53,8 @@ type StudyIdiomSentenceRef struct {
 }
 
 // ListStudyIdiomSentenceRefs returns, in order, the sentences of the owner's
-// currently analyzed Books in My Books that contain every one of the headword's
-// component words as a surface form or an effective lemma. A German Idiom's
+// currently analyzed Books that contain every one of the headword's component
+// words as a surface form or an effective lemma. A German Idiom's
 // placeholders are not required, so a sentence that leaves one out still
 // qualifies. Only the Books whose Idiom counts list the headword are read. It
 // is a superset of the sentences the matcher accepts, which the caller decides;

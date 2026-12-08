@@ -162,7 +162,6 @@ LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = cai.owner_id AND d.book
        AND dw.token_ordinal < t.token_ordinal)
 JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
   AND b.language_state = 'chosen' AND b.language_tag = $1::text
-JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
 WHERE cai.owner_id = $2
   AND source.current_content_revision_id = r.content_revision_id
   AND source.current_snapshot_id = r.snapshot_id
@@ -200,8 +199,8 @@ type ListCorpusLemmaReviewOccurrencesRow struct {
 	NormalizationVersion string
 }
 
-// The same occurrences across every Book in the learner's My Books of one
-// language, for one observed form and its analyzer lemma (ADR 0136 §6).
+// The same occurrences across every Book of one language, for one observed
+// form and its analyzer lemma (ADR 0136 §6).
 func (q *Queries) ListCorpusLemmaReviewOccurrences(ctx context.Context, arg ListCorpusLemmaReviewOccurrencesParams) ([]ListCorpusLemmaReviewOccurrencesRow, error) {
 	rows, err := q.db.Query(ctx, listCorpusLemmaReviewOccurrences,
 		arg.Language,
