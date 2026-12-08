@@ -14,12 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newTestBook returns b the way the Book intake paths build it: a chosen
-// language tag is normalised, then the Book is validated.
+// newTestBook returns b the way the Book intake paths build it: its language
+// tag is normalised, then the Book is validated.
 func newTestBook(b domain.Book) (domain.Book, error) {
-	if b.LanguageState == domain.LanguageChosen {
-		b.LanguageTag = canonicalization.NormalizeLanguage(b.LanguageTag)
-	}
+	b.LanguageTag = canonicalization.NormalizeLanguage(b.LanguageTag)
 	return b, b.Validate()
 }
 
@@ -63,7 +61,6 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 		book, found, resolveErr := store.ResolveBookByAlias(ctx, source.owner, domain.NamespaceSourceIdentifier, source.identifier)
 		require.NoError(t, resolveErr)
 		assert.True(t, found, "backfill alias %q", source.identifier)
-		assert.Equal(t, domain.LanguageChosen, book.LanguageState, "backfill alias %q", source.identifier)
 		assert.Equal(t, source.language, book.LanguageTag, "backfill alias %q", source.identifier)
 	}
 	var linkedCount int
@@ -71,9 +68,9 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, len(legacySources), linkedCount)
 
-	metadataOnly, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Unacquired book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	metadataOnly, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Unacquired book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
-	retriedMetadata, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Unacquired book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	retriedMetadata, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Unacquired book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	assert.NotEqual(t, metadataOnly.ID, retriedMetadata.ID, "repeated metadata create reused book")
 	books, err = store.ListMyBooks(ctx, alice.ID)
@@ -91,10 +88,9 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 	require.NotNil(t, metadataView, "metadata-only read model")
 	assert.Nil(t, metadataView.Acquired)
 	assert.Equal(t, domain.BookNotAcquired, metadataView.EvidenceState())
-	assert.Equal(t, domain.LanguageChosen, metadataView.Book.LanguageState)
 	assert.Equal(t, "de", metadataView.Book.LanguageTag)
 
-	promotion, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Promote this book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	promotion, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Promote this book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	promotionSource := putBookSource(t, ctx, store, alice.ID, "promotion-source", "Promoted", []byte("promotion-epub"), "promoted")
 	resolvedPromotion, err := store.ResolveOrCreateBookForAcquisitionForBook(ctx, alice.ID, promotion.ID, promotionSource.SourceIdentifier, promotionSource.Language, promotionSource.Title)
@@ -113,7 +109,6 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 			foundPromotion = true
 			require.NotNil(t, view[i].Acquired, "promoted read model")
 			assert.Equal(t, promotionSource.ID, view[i].Acquired.Source.ID, "promoted read model")
-			assert.Equal(t, domain.LanguageChosen, view[i].Book.LanguageState, "promoted read model")
 			assert.Equal(t, "de", view[i].Book.LanguageTag, "promoted read model")
 			assert.Equal(t, domain.BookAcquiredUnassessed, view[i].EvidenceState(), "promoted read model")
 			break
@@ -158,7 +153,7 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 	err = store.LinkSourceToBook(ctx, bob.ID, otherBookID, otherSource.ID)
 	require.NoError(t, err)
 
-	secondBook, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Second", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	secondBook, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Second", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	err = store.AddBookAlias(ctx, alice.ID, bookID, domain.AliasStrongBibliographic, "isbn", "978-conflict")
 	require.NoError(t, err)
@@ -215,11 +210,11 @@ func TestActiveStudyLanguagePersistenceResolvesLazily(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got)
 
-	deBook, err := newTestBook(domain.Book{OwnerID: alice.ID, Title: "German", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	deBook, err := newTestBook(domain.Book{OwnerID: alice.ID, Title: "German", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	_, err = store.CreateBook(ctx, deBook)
 	require.NoError(t, err)
-	itBook, err := newTestBook(domain.Book{OwnerID: alice.ID, Title: "Italian", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "it"})
+	itBook, err := newTestBook(domain.Book{OwnerID: alice.ID, Title: "Italian", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "it"})
 	require.NoError(t, err)
 	itBook, err = store.CreateBook(ctx, itBook)
 	require.NoError(t, err)
@@ -234,7 +229,7 @@ func TestActiveStudyLanguagePersistenceResolvesLazily(t *testing.T) {
 
 	// A Book cannot be retagged to no language (spec #3543), so the creation
 	// order still decides the starting language and nothing is rewritten.
-	_, err = store.UpdateBookMetadata(ctx, alice.ID, itBook.ID, itBook.Title, itBook.Author, domain.LanguageChosen, "")
+	_, err = store.UpdateBookMetadata(ctx, alice.ID, itBook.ID, itBook.Title, itBook.Author, "")
 	require.Error(t, err)
 	recent, err = store.MostRecentlyActivatedStudyLanguage(ctx, alice.ID)
 	require.NoError(t, err)
@@ -258,7 +253,7 @@ func TestMyBooksEvidenceListsEveryBookWhateverItsMembership(t *testing.T) {
 
 	owner, err := store.CreateUser(ctx, "every-book-owner")
 	require.NoError(t, err)
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Never removed", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Never removed", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `UPDATE book_membership SET state = 'removed', removed_at = now(), activated_at = NULL WHERE owner_id = $1 AND book_id = $2`, owner.ID, book.ID)
 	require.NoError(t, err)
@@ -279,7 +274,7 @@ func TestGetBookDetailResolvesBookAndSourceIDsWithinOwner(t *testing.T) {
 	require.NoError(t, err)
 	bob, err := store.CreateUser(ctx, "book-detail-bob")
 	require.NoError(t, err)
-	metadata, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Metadata", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	metadata, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Metadata", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	metadataDetail, err := store.GetBookDetail(ctx, alice.ID, metadata.ID)
 	require.NoError(t, err)
@@ -330,7 +325,7 @@ func TestListStudyLanguagesDerivesActiveChosenBooks(t *testing.T) {
 		{title: "Fallback", language: "PT_br"},
 	}
 	for _, input := range inputs {
-		book, bookErr := newTestBook(domain.Book{OwnerID: alice.ID, Title: input.title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: input.language})
+		book, bookErr := newTestBook(domain.Book{OwnerID: alice.ID, Title: input.title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: input.language})
 		require.NoError(t, bookErr)
 		_, err = store.CreateBook(ctx, book)
 		require.NoError(t, err)
@@ -357,7 +352,7 @@ func TestResolveOrCreateBookForAcquisitionReusesAliasesAndRejectsConflicts(t *te
 	owner, err := store.CreateUser(ctx, "acquisition-resolution-owner")
 	require.NoError(t, err)
 
-	aliased, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Aliased", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	aliased, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Aliased", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	require.NoError(t, store.AddBookAlias(ctx, owner.ID, aliased.ID, domain.AliasStrongBibliographic, domain.NamespaceSourceIdentifier, "legacy-alias-source"))
 
@@ -367,7 +362,7 @@ func TestResolveOrCreateBookForAcquisitionReusesAliasesAndRejectsConflicts(t *te
 		assert.Equal(t, aliased.ID, resolved)
 	})
 
-	other, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Other", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	other, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Other", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 
 	t.Run("an explicit Book that does not exist is not found", func(t *testing.T) {

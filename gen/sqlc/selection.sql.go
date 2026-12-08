@@ -161,7 +161,7 @@ LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = cai.owner_id AND d.book
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
 JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
-  AND b.language_state = 'chosen' AND b.language_tag = $1::text
+  AND b.language_tag = $1::text
 WHERE cai.owner_id = $2
   AND source.current_content_revision_id = r.content_revision_id
   AND source.current_snapshot_id = r.snapshot_id

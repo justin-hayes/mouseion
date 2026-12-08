@@ -19,7 +19,7 @@ const needsTextDigest = "aaaa1111aaaa1111aaaa1111aaaa1111"
 func (s *chapterSetup) previouslyReadBook(t *testing.T, owner, key, digest string) domain.Book {
 	t.Helper()
 	ctx := t.Context()
-	book, err := s.store.CreateBook(ctx, domain.Book{OwnerID: owner, Title: "Read " + key, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := s.store.CreateBook(ctx, domain.Book{OwnerID: owner, Title: "Read " + key, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	if digest != "" {
 		text := chapterTextSeed(digest)

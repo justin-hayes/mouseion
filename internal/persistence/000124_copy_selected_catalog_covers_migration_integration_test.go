@@ -41,7 +41,7 @@ func TestCopySelectedCatalogCoversMigration(t *testing.T) {
 		require.NoError(t, err)
 	}
 	newBook := func(title string) string {
-		book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: title, Author: "Catalog author", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+		book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: title, Author: "Catalog author", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 		require.NoError(t, err)
 		return book.ID
 	}

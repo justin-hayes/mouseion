@@ -105,7 +105,6 @@ func newBookPreparationFailureFixture(t *testing.T, migrateDB func(string) error
 		OwnerID:            owner.ID,
 		Title:              "An EPUB book",
 		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState:      domain.LanguageChosen,
 		LanguageTag:        "de",
 	})
 	require.NoError(t, err)
@@ -228,7 +227,6 @@ func TestBookPreparationFailureConstraintsPinTheStageAndCodeProvenance(t *testin
 			OwnerID:            f.owner,
 			Title:              "Provenance " + t.Name(),
 			MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-			LanguageState:      domain.LanguageChosen,
 			LanguageTag:        "de",
 		})
 		require.NoError(t, err)

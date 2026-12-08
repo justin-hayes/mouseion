@@ -23,7 +23,7 @@ func TestPreviouslyReadImportConvergesUnderConcurrentRetries(t *testing.T) {
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Imported history", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 

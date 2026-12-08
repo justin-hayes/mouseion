@@ -69,11 +69,7 @@ func FeatureReading(started []MyBook, currentBookID string, now time.Time) Readi
 	return feature
 }
 
-// myBookReadingLanguage is the Book's chosen study language, empty when it has
-// none.
+// myBookReadingLanguage is the Book's study language, empty when it has none.
 func myBookReadingLanguage(book MyBook) string {
-	if book.Book.LanguageState != LanguageChosen {
-		return ""
-	}
 	return canonicalization.NormalizeLanguage(book.Book.LanguageTag)
 }

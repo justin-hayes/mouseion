@@ -146,7 +146,7 @@ SELECT cai.book_id::text AS book_id,
        cai.corpus_id::text AS corpus_id
   FROM current_analysis_identity cai
   JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
-   AND b.language_state = 'chosen' AND b.language_tag = $1::text
+   AND b.language_tag = $1::text
  WHERE cai.owner_id = $2::uuid
  ORDER BY cai.book_id
 `

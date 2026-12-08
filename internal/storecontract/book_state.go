@@ -28,14 +28,14 @@ func bookLanguageScenarios() []Scenario {
 			owner := h.Seeds().Owner()
 			created, err := h.BookState().CreateBook(domain.Book{
 				OwnerID: owner, Title: "Contract Book",
-				MetadataProvenance: provenance, LanguageState: domain.LanguageChosen, LanguageTag: Language,
+				MetadataProvenance: provenance, LanguageTag: Language,
 			})
 			require.NoError(t, err)
 			require.NotEmpty(t, created.ID)
 
 			_, err = h.BookState().CreateBook(domain.Book{
 				OwnerID: owner, Title: "No language",
-				MetadataProvenance: provenance, LanguageState: domain.LanguageChosen,
+				MetadataProvenance: provenance,
 			})
 			require.Error(t, err, "a Book without a Book language is refused")
 		},
@@ -44,12 +44,12 @@ func bookLanguageScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{MetadataOnly: true})
-			updated, err := h.BookState().UpdateBookMetadata(owner, bookID, "Renamed", "An Author", domain.LanguageChosen, Language)
+			updated, err := h.BookState().UpdateBookMetadata(owner, bookID, "Renamed", "An Author", Language)
 			require.NoError(t, err)
 			assert.Equal(t, "Renamed", updated.Title)
 			assert.Equal(t, Language, updated.LanguageTag)
 
-			_, err = h.BookState().UpdateBookMetadata(owner, bookID, "No language", "", domain.LanguageChosen, "")
+			_, err = h.BookState().UpdateBookMetadata(owner, bookID, "No language", "", "")
 			require.Error(t, err, "an update to no Book language is refused")
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Equal(t, "Renamed", detail.Book.Title, "a refused update writes nothing")

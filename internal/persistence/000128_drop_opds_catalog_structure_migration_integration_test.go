@@ -33,7 +33,7 @@ func TestDropOPDSCatalogStructureKeepsLearnerData(t *testing.T) {
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Kept", Author: "Author",
 		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState:      domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag:        "de",
 	})
 	require.NoError(t, err)
 	err = seedAliasedBook(t, ctx, store, owner.ID, "kept-identifier", "Aliased", "Author", "de")

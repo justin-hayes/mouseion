@@ -49,7 +49,7 @@ func analyzeBookWithCapabilities(t *testing.T, s *lookupsSetup, suffix, language
 	t.Helper()
 	ctx := t.Context()
 	unitID := domain.EPUBUnitID(0, suffix)
-	book, err := s.store.CreateBook(ctx, domain.Book{OwnerID: s.alice.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language})
+	book, err := s.store.CreateBook(ctx, domain.Book{OwnerID: s.alice.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language})
 	require.NoError(t, err)
 	source, err := s.store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{
 		OwnerID: s.alice.ID, Language: language, SourceIdentifier: suffix, Title: title,

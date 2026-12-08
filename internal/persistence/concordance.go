@@ -329,7 +329,7 @@ func concordanceRevision(ctx context.Context, tx pgx.Tx, owner, language string,
 		  COALESCE((SELECT jsonb_agg(jsonb_build_array(ca.book_id, ca.analysis_run_id, ca.corpus_id, b.title) ORDER BY ca.book_id)::text
 		    FROM current_analysis_identity ca
 		    JOIN books b ON b.owner_id=ca.owner_id AND b.id=ca.book_id
-		    WHERE ca.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2), '[]')
+		    WHERE ca.owner_id=$1 AND b.language_tag=$2), '[]')
 		  || '|' || COALESCE((SELECT jsonb_agg(jsonb_build_array(d.book_id, d.corpus_id, d.analysis_run_id,
 		        d.source_document_id, d.start_offset, d.end_offset, d.canonical_lemma, d.excluded)
 		        ORDER BY d.book_id, d.corpus_id, d.analysis_run_id, d.source_document_id, d.start_offset, d.end_offset)::text
@@ -337,25 +337,25 @@ func concordanceRevision(ctx context.Context, tx pgx.Tx, owner, language string,
 		    JOIN current_analysis_identity ca ON ca.owner_id=d.owner_id AND ca.book_id=d.book_id
 		      AND ca.analysis_run_id=d.analysis_run_id AND ca.corpus_id=d.corpus_id
 		    JOIN books b ON b.owner_id=ca.owner_id AND b.id=ca.book_id
-		    WHERE d.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2), '[]')
+		    WHERE d.owner_id=$1 AND b.language_tag=$2), '[]')
 		  || CASE WHEN $3::boolean THEN
 		    '|' || COALESCE((SELECT jsonb_agg(jsonb_build_array(k.book_id, k.document_digest) ORDER BY k.book_id, k.document_digest)::text
 		      FROM document_links k
 		      JOIN books b ON b.owner_id=k.owner_id AND b.id=k.book_id
-		      WHERE k.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2), '[]')
+		      WHERE k.owner_id=$1 AND b.language_tag=$2), '[]')
 		    || '|' || COALESCE((SELECT jsonb_agg(jsonb_build_array(s.id, s.document_digest, s.device_id, s.started_at, s.duration_seconds)
 		        ORDER BY s.id)::text
 		      FROM read_spans s
 		      JOIN document_links k ON k.owner_id=s.owner_id AND k.document_digest=s.document_digest
 		      JOIN books b ON b.owner_id=k.owner_id AND b.id=k.book_id
-		      WHERE s.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2), '[]')
+		      WHERE s.owner_id=$1 AND b.language_tag=$2), '[]')
 		    || '|' || COALESCE((SELECT jsonb_agg(jsonb_build_array(p.read_span_id, p.analysis_run_id, p.corpus_id,
 		          p.unit_id, p.span_start, p.span_end, p.reason) ORDER BY p.read_span_id, p.unit_id)::text
 		      FROM read_span_placements p
 		      JOIN read_spans s ON s.id=p.read_span_id
 		      JOIN document_links k ON k.owner_id=s.owner_id AND k.document_digest=s.document_digest
 		      JOIN books b ON b.owner_id=k.owner_id AND b.id=k.book_id
-		      WHERE s.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2), '[]')
+		      WHERE s.owner_id=$1 AND b.language_tag=$2), '[]')
 		    ELSE '' END
 		)`, owner, language, readByYou).Scan(&revision)
 	return revision, err

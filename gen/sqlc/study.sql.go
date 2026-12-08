@@ -475,7 +475,7 @@ WITH eligible AS MATERIALIZED (
   SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
-     AND b.language_state = 'chosen' AND b.language_tag = $2::text
+     AND b.language_tag = $2::text
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
      AND r.language = $2::text AND r.builder_version = 5
@@ -557,7 +557,7 @@ WITH eligible AS MATERIALIZED (
          cai.source_material_id, cai.snapshot_id
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
-     AND b.language_state = 'chosen' AND b.language_tag = $1::text
+     AND b.language_tag = $1::text
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
      AND r.language = $1::text AND r.builder_version = 5
@@ -892,7 +892,7 @@ WITH current_run AS MATERIALIZED (
   SELECT ca.owner_id, ca.book_id, ca.analysis_run_id, ca.corpus_id, ca.source_material_id, ca.snapshot_id
     FROM current_analysis_identity ca
     JOIN books b ON b.owner_id = ca.owner_id AND b.id = ca.book_id
-      AND b.language_state = 'chosen' AND b.language_tag = $1::text
+      AND b.language_tag = $1::text
    WHERE ca.owner_id = $2::uuid AND ca.book_id = $3::uuid
 ),
 located AS MATERIALIZED (

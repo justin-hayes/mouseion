@@ -175,7 +175,7 @@ func (s *Store) fixtureMyBookFromSource(source domain.SourceMaterialSummary) (do
 		source.BookTitle = source.Source.Title
 	}
 	return domain.MyBook{
-		Book:     domain.Book{ID: bookID, OwnerID: source.Source.OwnerID, Title: source.BookTitle, Author: source.BookAuthor, LanguageState: domain.LanguageChosen, LanguageTag: language},
+		Book:     domain.Book{ID: bookID, OwnerID: source.Source.OwnerID, Title: source.BookTitle, Author: source.BookAuthor, LanguageTag: language},
 		Cover:    fixtureCover(bookID),
 		Acquired: &source,
 	}, nil
@@ -238,10 +238,7 @@ func (s *Store) fixtureReadingProjectionLocked(owner string) domain.ReadingProje
 	facts := domain.ReadingFacts{Books: make([]domain.BookReadingFacts, 0, len(books))}
 	index := make(map[string]int, len(books))
 	for _, book := range books {
-		language := ""
-		if book.Book.LanguageState == domain.LanguageChosen {
-			language = normalizeFixtureLanguage(book.Book.LanguageTag)
-		}
+		language := normalizeFixtureLanguage(book.Book.LanguageTag)
 		index[book.Book.ID] = len(facts.Books)
 		facts.Books = append(facts.Books, domain.BookReadingFacts{
 			BookID:    book.Book.ID,
@@ -405,15 +402,14 @@ func filterFixtureBooks(books []domain.MyBook, query, language, disposition stri
 }
 
 // fixtureBookInLanguage reports whether a Book belongs to the selected
-// language scope: every chosen-bucket member when the language is empty, and
-// a chosen, canonical tag match otherwise. A Book whose language is not
-// chosen matches no study language.
+// language scope: every Book when the language is empty, and a canonical tag
+// match otherwise.
 func fixtureBookInLanguage(book domain.MyBook, language string) bool {
 	switch language {
 	case "":
 		return true
 	default:
-		return book.Book.LanguageState == domain.LanguageChosen && normalizeFixtureLanguage(book.Book.LanguageTag) == language
+		return normalizeFixtureLanguage(book.Book.LanguageTag) == language
 	}
 }
 
@@ -528,7 +524,7 @@ func fixtureBookFromSource(owner string, source domain.SourceMaterialSummary) (d
 	if title == "" {
 		title = source.Source.Title
 	}
-	return domain.Book{ID: resolvedBookID, OwnerID: owner, Title: title, Author: source.BookAuthor, LanguageState: domain.LanguageChosen, LanguageTag: language}, nil
+	return domain.Book{ID: resolvedBookID, OwnerID: owner, Title: title, Author: source.BookAuthor, LanguageTag: language}, nil
 }
 
 // CreateBook creates a To Read Book, as the PostgreSQL store does: My Books
@@ -549,10 +545,10 @@ func (s *Store) CreateBook(_ context.Context, book domain.Book) (domain.Book, er
 }
 
 // UpdateBookMetadata replaces a metadata-only Book's title, author and Book
-// language, normalising a chosen tag and refusing a Book the domain does not
+// language, normalising its tag and refusing a Book the domain does not
 // validate, matching the PostgreSQL store's checks. An acquired Book derives
 // its metadata from its source, so it is not updated here.
-func (s *Store) UpdateBookMetadata(_ context.Context, owner, bookID, title, author, languageState, languageTag string) (domain.Book, error) {
+func (s *Store) UpdateBookMetadata(_ context.Context, owner, bookID, title, author, languageTag string) (domain.Book, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i := range s.myBooks {
@@ -561,11 +557,8 @@ func (s *Store) UpdateBookMetadata(_ context.Context, owner, bookID, title, auth
 			continue
 		}
 		candidate := book.Book
-		if languageState == domain.LanguageChosen {
-			languageTag = normalizeFixtureLanguage(languageTag)
-		}
 		candidate.Title, candidate.Author = strings.TrimSpace(title), strings.TrimSpace(author)
-		candidate.LanguageState, candidate.LanguageTag = languageState, languageTag
+		candidate.LanguageTag = normalizeFixtureLanguage(languageTag)
 		if err := candidate.Validate(); err != nil {
 			return domain.Book{}, err
 		}
@@ -648,7 +641,6 @@ func (s *Store) ResolveOrCreateBookForAcquisition(_ context.Context, owner, sour
 		OwnerID:            owner,
 		Title:              title,
 		MetadataProvenance: domain.MetadataProvenanceAcquisition,
-		LanguageState:      domain.LanguageChosen,
 		LanguageTag:        language,
 	}
 	s.myBooks = append(s.myBooks, domain.MyBook{Book: book})

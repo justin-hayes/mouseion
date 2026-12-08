@@ -73,7 +73,7 @@ func newReadSpanFixture(t *testing.T) *readSpanFixture {
 		DocumentDigest: readSpanProbeDigest, DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile,
 	}, extraction.Book.ExtractedUnits, extraction.Structure)
 	require.NoError(t, err)
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
 	publishCurrentAnalysis(t, ctx, store, owner.ID, book.ID, source.ID)

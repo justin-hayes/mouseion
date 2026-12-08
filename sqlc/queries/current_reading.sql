@@ -22,7 +22,6 @@ SELECT sqlc.arg('owner'), b.language_tag, b.id, sqlc.arg('completed_at'), NULL,
        0, 0, 0, 0, 'previously_read_import'
 FROM books b
 WHERE b.owner_id = sqlc.arg('owner') AND b.id = sqlc.arg('book')
-  AND b.language_state = 'chosen'
   AND NOT EXISTS (
       SELECT 1 FROM reading_history h WHERE h.owner_id = b.owner_id AND h.book_id = b.id
   )

@@ -179,7 +179,7 @@ type BookStateStore interface {
 	CreateBook(book domain.Book) (domain.Book, error)
 	// UpdateBookMetadata replaces a Book's title, author and Book language,
 	// refusing a candidate the domain does not validate.
-	UpdateBookMetadata(owner, bookID, title, author, languageState, languageTag string) (domain.Book, error)
+	UpdateBookMetadata(owner, bookID, title, author, languageTag string) (domain.Book, error)
 	ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
 	// read in one transition. It refuses any other bucket with

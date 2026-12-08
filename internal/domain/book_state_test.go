@@ -11,7 +11,7 @@ var bookStateNow = time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 // coverage counts, so only the signals a case sets decide its state.
 func stateBook(bucket ReadingBucket, signals *AnalysisSignals) MyBook {
 	book := MyBook{
-		Book:                Book{ID: "b", LanguageState: LanguageChosen, LanguageTag: "de"},
+		Book:                Book{ID: "b", LanguageTag: "de"},
 		Cover:               BookCover{State: BookCoverAvailable},
 		ReadingBucket:       bucket,
 		CoverageTotalTokens: 100,

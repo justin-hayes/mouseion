@@ -23,7 +23,7 @@ func TestMyBooksCountsIncludeALegacyMemberWithoutADisposition(t *testing.T) {
 
 	owner, err := store.CreateUser(ctx, "unchosen-counts")
 	require.NoError(t, err)
-	_, err = store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Unchosen member", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	_, err = store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Unchosen member", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 
 	for _, language := range []string{"", "de"} {

@@ -90,7 +90,6 @@ func (s *Store) newFixtureClassicalBookLocked(owner string, definition classical
 		Title:              definition.WorkTitle,
 		Author:             definition.WorkAuthor,
 		MetadataProvenance: domain.MetadataProvenanceOperatorRegistration,
-		LanguageState:      domain.LanguageChosen,
 		LanguageTag:        classical.Language,
 		CreatedAt:          fixtureJourneyTime,
 		UpdatedAt:          fixtureJourneyTime,

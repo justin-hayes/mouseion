@@ -68,7 +68,7 @@ func TestBookJobActivityNote(t *testing.T) {
 // jobBook is a To Read German Book with the given acquired signals.
 func jobBook(signals domain.AnalysisSignals) domain.MyBook {
 	source := domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "book", OwnerID: "owner", Language: "de", MediaType: "application/epub+zip", ContentRevisionID: "revision", ContentSnapshotID: "snapshot"}, Signals: signals}
-	return domain.MyBook{Book: domain.Book{ID: "book", OwnerID: "owner", Title: "Herkunft", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead, Acquired: &source}
+	return domain.MyBook{Book: domain.Book{ID: "book", OwnerID: "owner", Title: "Herkunft", LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead, Acquired: &source}
 }
 
 func TestMyBookMarginEvidenceSaysHowLongTheJobRan(t *testing.T) {

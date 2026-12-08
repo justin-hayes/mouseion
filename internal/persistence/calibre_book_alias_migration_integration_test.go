@@ -49,7 +49,7 @@ func TestCalibreBookAliasMigrationConvertsCatalogueUUIDs(t *testing.T) {
 		held        = "01010101-0202-0303-0404-050505050505"
 	)
 	newBook := func(ownerID, title string) string {
-		book, err := store.CreateBook(ctx, domain.Book{OwnerID: ownerID, Title: title, Author: "Catalog author", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+		book, err := store.CreateBook(ctx, domain.Book{OwnerID: ownerID, Title: title, Author: "Catalog author", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 		require.NoError(t, err)
 		return book.ID
 	}

@@ -67,7 +67,7 @@ func queueBookStudyPlanningTx(ctx context.Context, tx pgx.Tx, owner, bookID stri
 	if err != nil {
 		return fmt.Errorf("read the language of a reported document's Book: %w", err)
 	}
-	if metadata.LanguageState != domain.LanguageChosen || metadata.LanguageTag == "" {
+	if metadata.LanguageTag == "" {
 		return nil
 	}
 	return enqueue(ctx, tx, owner, metadata.LanguageTag)

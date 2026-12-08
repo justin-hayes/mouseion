@@ -95,11 +95,11 @@ func TestReadingHistoryBackfillPreservesOwnerLanguageAndKnownState(t *testing.T)
 func insertLegacyBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, title, language string) domain.Book {
 	t.Helper()
 	var bookID string
-	err := store.Pool().QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag) VALUES ($1, $2, $3, $4, $5) RETURNING id::text`, owner, title, domain.MetadataProvenanceCatalogueSync, domain.LanguageChosen, language).Scan(&bookID)
+	err := store.Pool().QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag) VALUES ($1, $2, $3, 'chosen', $4) RETURNING id::text`, owner, title, domain.MetadataProvenanceCatalogueSync, language).Scan(&bookID)
 	require.NoError(t, err)
 	_, err = store.Pool().Exec(ctx, `INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, owner, bookID)
 	require.NoError(t, err)
-	return domain.Book{ID: bookID, OwnerID: owner, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language}
+	return domain.Book{ID: bookID, OwnerID: owner, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language}
 }
 
 func moveApplicationMigrationsTo(t *testing.T, databaseURL string, version uint) {

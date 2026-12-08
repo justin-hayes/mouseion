@@ -279,7 +279,7 @@ func TestBookStateMessageUsesTheEvidenceWhateverTheReadingStatus(t *testing.T) {
 	t.Parallel()
 	finished := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
 	book := domain.MyBook{
-		Book:               domain.Book{ID: "read", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Book:               domain.Book{ID: "read", LanguageTag: "de"},
 		Acquired:           &domain.SourceMaterialSummary{Signals: testFailed},
 		ReadingBucket:      domain.ReadingBucketRead,
 		LatestCompletionAt: &finished,
@@ -294,7 +294,7 @@ func TestUnavailableNoticeNamesEachBookAndFollowsTheLanguageFilter(t *testing.T)
 	t.Parallel()
 	book := func(id, title, language string, condition domain.BookCondition) myBooksStatedBook {
 		return myBooksStatedBook{
-			Book:  domain.MyBook{Book: domain.Book{ID: id, Title: title, LanguageState: domain.LanguageChosen, LanguageTag: language}},
+			Book:  domain.MyBook{Book: domain.Book{ID: id, Title: title, LanguageTag: language}},
 			State: domain.BookState{Group: domain.BookStateUnavailable, Condition: condition},
 		}
 	}

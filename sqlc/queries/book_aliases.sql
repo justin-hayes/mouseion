@@ -5,7 +5,7 @@
 WITH chosen_languages AS (
   SELECT DISTINCT b.language_tag AS language
   FROM books b
-  WHERE b.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag <> ''
+  WHERE b.owner_id = $1 AND b.language_tag <> ''
 )
 SELECT c.language, COALESCE(NULLIF(s.display_name, ''), c.language) AS display_name
 FROM chosen_languages c
@@ -13,14 +13,14 @@ LEFT JOIN supported_languages s ON s.language = c.language
 ORDER BY COALESCE(NULLIF(s.display_name, ''), c.language), c.language;
 
 -- name: GetBook :one
-SELECT id::text, owner_id::text, title, author, metadata_provenance, language_state,
+SELECT id::text, owner_id::text, title, author, metadata_provenance,
        COALESCE(language_tag, '') AS language_tag, created_at, updated_at
 FROM books WHERE owner_id = $1 AND id = $2;
 
 -- name: InsertBook :one
 INSERT INTO books(owner_id, title, author, metadata_provenance, language_state, language_tag)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id::text, owner_id::text, title, author, metadata_provenance, language_state,
+VALUES ($1, $2, $3, $4, 'chosen', $5)
+RETURNING id::text, owner_id::text, title, author, metadata_provenance,
            COALESCE(language_tag, '') AS language_tag, created_at, updated_at;
 
 -- name: InsertBookMembership :exec
@@ -29,13 +29,13 @@ VALUES ($1, $2, 'active', now());
 
 -- name: UpdateBookMetadata :one
 UPDATE books
-SET title = $3, author = $4, language_state = $5, language_tag = $6, updated_at = now()
+SET title = $3, author = $4, language_state = 'chosen', language_tag = $5, updated_at = now()
 WHERE owner_id = $1 AND id = $2
-RETURNING id::text, owner_id::text, title, author, metadata_provenance, language_state,
+RETURNING id::text, owner_id::text, title, author, metadata_provenance,
           COALESCE(language_tag, '') AS language_tag, created_at, updated_at;
 
 -- name: GetBookByAlias :one
-SELECT b.id::text, b.owner_id::text, b.title, b.author, b.metadata_provenance, b.language_state,
+SELECT b.id::text, b.owner_id::text, b.title, b.author, b.metadata_provenance,
        COALESCE(b.language_tag, '') AS language_tag, b.created_at, b.updated_at
 FROM books b
 JOIN book_aliases a ON a.owner_id = b.owner_id AND a.book_id = b.id
@@ -69,11 +69,11 @@ FOR UPDATE;
 UPDATE source_materials SET book_id = $3 WHERE owner_id = $1 AND id = $2;
 
 -- name: GetBookMetadata :one
-SELECT title, author, language_state, COALESCE(language_tag, '') AS language_tag
+SELECT title, author, COALESCE(language_tag, '') AS language_tag
 FROM books WHERE owner_id = $1 AND id = $2;
 
 -- name: GetBookByAliasForUpdate :one
-SELECT b.id::text, b.owner_id::text, b.title, b.author, b.metadata_provenance, b.language_state,
+SELECT b.id::text, b.owner_id::text, b.title, b.author, b.metadata_provenance,
        COALESCE(b.language_tag, '') AS language_tag, b.created_at, b.updated_at
 FROM books b
 JOIN book_aliases a ON a.owner_id = b.owner_id AND a.book_id = b.id

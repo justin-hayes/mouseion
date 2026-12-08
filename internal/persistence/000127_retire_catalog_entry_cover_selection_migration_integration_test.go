@@ -42,7 +42,7 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 	newBook := func(title string) string {
 		book, err := store.CreateBook(ctx, domain.Book{
 			OwnerID: owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-			LanguageState: domain.LanguageChosen, LanguageTag: "de",
+			LanguageTag: "de",
 		})
 		require.NoError(t, err)
 		return book.ID
@@ -237,7 +237,7 @@ func TestCatalogEntryCoverSelectionRetirementRefusesAnUncopiedCover(t *testing.T
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Uncopied cover", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `

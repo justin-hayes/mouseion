@@ -917,7 +917,7 @@ func (f *pushFixture) addAliasedBook(t *testing.T, owner string) string {
 	ctx := context.Background()
 	book, err := f.store.CreateBook(ctx, domain.Book{
 		OwnerID: owner, Title: "Old title", Author: "Old author", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	_, err = f.store.Pool().Exec(ctx,
