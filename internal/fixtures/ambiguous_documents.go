@@ -61,7 +61,7 @@ func (s *Store) ListAmbiguousDocuments(_ context.Context, owner string) ([]domai
 // ResolveAmbiguousDocument links the owner's ambiguous digest to the Book they
 // chose as a confirmed link. For a digest several Books carry the Book must be
 // one of them; for a digest statistics report under several titles it is any
-// Book in the owner's Reading. A digest nothing was pushed for or that was
+// Book that is the owner's. A digest nothing was pushed for or that was
 // dismissed, one that is ambiguous neither way and a Book that is not a valid
 // choice are domain.ErrNotFound; a linked digest is
 // domain.ErrDocumentAlreadyLinked.

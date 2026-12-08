@@ -34,9 +34,6 @@ func (s *Store) ListOwnedClassicalReadingUnits(_ context.Context, owner string) 
 		if book.Book.OwnerID != owner || book.ReadingUnit == nil || strings.TrimSpace(book.ReadingUnit.ReadingUnitKey) == "" {
 			continue
 		}
-		if !s.fixtureBookActiveLocked(owner, book.Book.ID) {
-			continue
-		}
 		owned = append(owned, classical.OwnedReadingUnit{
 			ReadingUnitKey: book.ReadingUnit.ReadingUnitKey,
 			BookID:         book.Book.ID,
@@ -72,12 +69,11 @@ func (s *Store) AddClassicalReadingUnits(_ context.Context, owner string, readin
 	return report, nil
 }
 
-// addFixtureClassicalReadingUnitLocked creates the Book or reopens the existing
-// one as To Read without changing its reading history or preparation state.
+// addFixtureClassicalReadingUnitLocked creates the Book or resumes the existing
+// one without changing its reading history or preparation state.
 func (s *Store) addFixtureClassicalReadingUnitLocked(owner string, definition classical.Definition) classical.AddedBook {
 	if i := s.fixtureClassicalBookIndexLocked(owner, definition.Key); i >= 0 {
 		bookID := s.myBooks[i].Book.ID
-		delete(s.removedBooks, fixtureBookKey(owner, bookID))
 		return classical.AddedBook{ReadingUnitKey: definition.Key, BookID: bookID}
 	}
 	book := s.newFixtureClassicalBookLocked(owner, definition)

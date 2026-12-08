@@ -48,7 +48,7 @@ func (s *Store) ListUnlinkedDocuments(_ context.Context, owner string) ([]domain
 
 // LinkUnlinkedDocument links the owner's pushed Document to a Book in their
 // Reading as a confirmed link. A digest nothing was pushed for, a dismissed
-// one and a Book outside the owner's Reading are domain.ErrNotFound; a linked
+// one and a Book that is not the owner's are domain.ErrNotFound; a linked
 // digest is domain.ErrDocumentAlreadyLinked.
 func (s *Store) LinkUnlinkedDocument(_ context.Context, owner, digest, bookID string) error {
 	s.mu.Lock()

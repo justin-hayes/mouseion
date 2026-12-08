@@ -332,7 +332,7 @@ func TestCancelledAnalysisOffersStartAgainAlone(t *testing.T) {
 
 	render := func(state domain.BookState, book domain.MyBook) string {
 		var out bytes.Buffer
-		require.NoError(t, BookStateActions("csrf", myBooksStatedBook{Book: book, State: state}, "/reading", "").Render(context.Background(), &out))
+		require.NoError(t, BookStateActions("csrf", myBooksStatedBook{Book: book, State: state}, "").Render(context.Background(), &out))
 		return out.String()
 	}
 	got := render(reanalysis, publicationBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}))

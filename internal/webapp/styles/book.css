@@ -898,10 +898,6 @@ button.book-words__apply {
   margin: 0;
 }
 
-.book-analysis__remove {
-  margin: var(--space-3) 0 0;
-}
-
 .book-analysis__technical dl {
   display: grid;
   gap: var(--space-1);
@@ -927,11 +923,6 @@ button.book-words__apply {
 /* Compact screens: the title page stacks, the figures sit two by two, and the
    word table becomes a list whose rows expand on tap (HANDOFF, Mobile). */
 @media (max-width: 767px) {
-  /* Remove lives in More actions here, so the Analysis card's copy is hidden. */
-  .book-analysis__remove {
-    display: none;
-  }
-
   /* The shell's back link to Reading replaces the breadcrumb. */
   .book-breadcrumb {
     display: none;

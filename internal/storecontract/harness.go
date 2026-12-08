@@ -56,8 +56,7 @@ type BookSeed struct {
 	// looks before its EPUB is acquired.
 	MetadataOnly bool
 	// SourceIdentifier is the connectionless source-identifier alias EPUB
-	// ingest matches the Book by, so a removed Book can be restored through
-	// ResolveOrCreateBookForAcquisition.
+	// ingest matches the Book by through ResolveOrCreateBookForAcquisition.
 	SourceIdentifier string
 	// Unanalysed reports a Book whose source is acquired, with its content
 	// revision and text, but with no analysis run: nothing is in effect.
@@ -173,15 +172,11 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	Seeds() Seeder
 }
 
-// BookStateStore is the Book bucket, My Books membership, and previously read
-// import surface under test.
+// BookStateStore is the Book bucket, My Books, and previously read import
+// surface under test.
 type BookStateStore interface {
 	// GetBookDetail returns the Book with its projection bucket.
 	GetBookDetail(owner, bookID string) (domain.MyBook, error)
-	// RemoveBookFromMyBooks ends the Book's membership without deleting its
-	// evidence. A later Add restores the same Book. It applies to the Current
-	// reading; the next most recently read Started Book becomes current.
-	RemoveBookFromMyBooks(owner, bookID string) error
 	ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
 	// read in one transition. It refuses any other bucket with
@@ -189,8 +184,8 @@ type BookStateStore interface {
 	// changes nothing.
 	MarkBookPreviouslyRead(owner, bookID string) error
 	// ResolveOrCreateBookForAcquisition is EPUB ingest's Book resolution. It
-	// returns the Book the source identifier already names, restoring a removed
-	// one, or creates a Book for it. The Book is To Read either way.
+	// returns the Book the source identifier already names, or creates a Book
+	// for it. The Book is To Read either way.
 	ResolveOrCreateBookForAcquisition(owner, sourceIdentifier, language, title string) (string, error)
 	// RecordEPUBAcquisitionFailure records the latest failed EPUB acquisition
 	// for a Book, replacing any previous record.
@@ -217,19 +212,18 @@ type PositionStore interface {
 	PositionAnchorCount(owner, bookID string) (int, error)
 }
 
-// ClassicalStore is the built-in Classical catalog membership surface under
-// test. Add creates one To Read Book per current Reading unit or restores the
-// learner's existing Book as To Read; the list is owner-scoped and resumes an
-// existing Book rather than creating a duplicate.
+// ClassicalStore is the built-in Classical catalog surface under test. Add
+// creates one To Read Book per current Reading unit; the list is owner-scoped
+// and resumes an existing Book rather than creating a duplicate.
 type ClassicalStore interface {
 	AddClassicalReadingUnits(owner string, readingUnitKeys []string) (classical.AddReport, error)
 	// MarkClassicalReadingUnitPreviouslyRead records one current Reading unit as
-	// read outside Mouseion. It creates or restores the Book as Read with a
-	// Previously read record, leaving it in Reading for the preparation route.
+	// read outside Mouseion. It creates the Book as Read or records the
+	// completion on the existing one with a Previously read record, leaving it
+	// in Reading for the preparation route.
 	MarkClassicalReadingUnitPreviouslyRead(owner, readingUnitKey string) (domain.CatalogueReadResult, error)
 	ListOwnedClassicalReadingUnits(owner string) ([]classical.OwnedReadingUnit, error)
-	// ListStudyLanguages includes the languages of Books with active My Books
-	// membership, so a removed Book contributes nothing until Add restores it.
+	// ListStudyLanguages includes the languages of Books in My Books.
 	ListStudyLanguages(owner string) ([]domain.StudyLanguage, error)
 }
 

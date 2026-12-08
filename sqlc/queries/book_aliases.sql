@@ -34,13 +34,6 @@ WHERE owner_id = $1 AND id = $2
 RETURNING id::text, owner_id::text, title, author, metadata_provenance, language_state,
           COALESCE(language_tag, '') AS language_tag, created_at, updated_at;
 
--- name: RemoveBookMembership :exec
-INSERT INTO book_membership(owner_id, book_id, state, removed_at)
-VALUES ($1, $2, 'removed', now())
-ON CONFLICT(owner_id, book_id) DO UPDATE SET
-  state = 'removed',
-  removed_at = CASE WHEN book_membership.state = 'removed' THEN book_membership.removed_at ELSE now() END;
-
 -- name: GetBookByAlias :one
 SELECT b.id::text, b.owner_id::text, b.title, b.author, b.metadata_provenance, b.language_state,
        COALESCE(b.language_tag, '') AS language_tag, b.created_at, b.updated_at

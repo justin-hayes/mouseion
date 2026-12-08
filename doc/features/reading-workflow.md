@@ -17,9 +17,9 @@ study language, showing the others in neutral title order.
    catalog; nothing else creates a Book or Reading membership (OPDS catalog
    connections and catalog sync are retired, ADR 0147). A fresh learner's Reading
    stays empty until they push or choose an entry.
-2. A push from Calibre, or Add on the Classical catalog, creates or restores the
-   Book as **To Read** and prepares it. Preparation follows Reading membership,
-   not the bucket: adding or restoring a Book prepares it, the Catalog's **I've
+2. A push from Calibre, or Add on the Classical catalog, creates the Book as
+   **To Read** and prepares it. Preparation follows Reading membership,
+   not the bucket: adding a Book prepares it, the Catalog's **I've
    read this** prepares the Book it records as Read, and the switchover tries
    every Book in Reading without a current analysis (running it again only
    queues Books that still lack one). A Book that was added
@@ -71,10 +71,11 @@ study language, showing the others in neutral title order.
    reading. Without a Started Book the hero gives way to the empty state, whose
    copy does not mention five minutes. The Current reading needs no analysis: an
    unanalysed Book shows coverage as unavailable. Device reading never adds a
-   Book to Reading or restores a removed one.
+   Book to Reading.
 6. **Mark as previously read** is offered and accepted only on a To Read Book;
    it records one completion and moves the Book to Read. From the Catalog,
-   **I've read this** creates or restores a Classical Book as Read. A Read Book
+   **I've read this** creates the Classical Book as Read, or records the
+   completion on the existing one. A Read Book
    is not moved back to To Read by hand: a Device's Reading status starts it
    again. Finishing claims no mastery and has no vocabulary effect.
 7. Every Book is in one **Book state group** (`CONTEXT.md`). Books that need
@@ -82,7 +83,7 @@ study language, showing the others in neutral title order.
    attention** above the list, never in it, each with a group pill, its state,
    the sentence that explains it and one main action: Retry, Restart or Start
    again; for a dead end about the pushed file, "How to push again" (the
-   Calibre plugin on Devices) and Remove, never Retry. A job **Taking longer
+   Calibre plugin on Devices), never Retry. A job **Taking longer
    than usual** offers no action, since the job timeout ends a hung job, which
    then becomes a Retry. Updates (an Analysis update, a main-text selection
    update, an out-of-date analysis, a withdrawn catalog text) are named in one
@@ -118,17 +119,9 @@ study language, showing the others in neutral title order.
    says it is not available for e-readers yet, and any other Book says nothing
    about e-readers. There is no in-app reader. `/reading?reading={bookID}`,
    an address of the retired working desk, goes to that Book's detail page, and
-   the former `/library` address redirects to Reading.
-9. **Remove from Reading** is the opposite of Add: it ends membership without
-   erasing the Book, its evidence or history. It applies to the Current reading
-   too; once the Book leaves Reading, the next most recently read Started Book
-   becomes current. It never costs Study progress.
-   Read history is append-only.
-   *Proposed in [ADR 0167](../adr/0167-a-book-is-never-removed-from-reading.md),
-   not yet built:* Remove retires, here and in Needs your attention, and a Book
-   stays in Reading for good. Dead end keeps the pushed-file conditions, with
-   "How to push again", the legacy not-on-the-server state, and a missing
-   language.
+   the former `/library` address redirects to Reading. Remove from Reading is
+   retired by [ADR 0167](../adr/0167-a-book-is-never-removed-from-reading.md):
+   a Book, once it exists, stays in Reading for good.
 
 The projection decides Reading state from the stored Device facts. Read next,
 End, Finish and Read again are retired. Migration
@@ -298,16 +291,14 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   from Reading keeps its links and reports, and a later push still reaches it.
 - **List entries.** Reading shows the position on each To Read and Read entry
   as a whole percentage ("35% read"), loaded in the same query as the Book.
-  A Book with no position shows nothing, never 0%. Removing a Book from Reading
-  keeps its reports, so the percentage returns when it is added back.
+  A Book with no position shows nothing, never 0%.
 - **Display.** The percentage is whole and rounded down, so 99.6% never reads as
   100%. A position shows where it came from: the Device and how long ago, with
   the age in a `<time>` element ("35% · from Palma, 2 hours ago"), and
   "statistics" before the age for one the Page visits of a Reading day gave.
 - **A signal only.** A Position report never finishes, starts or ends a
   reading and never changes a bucket or the Current reading, and 100% does
-  not finish a Book. Remove leaves the reports unchanged; reports belong to the
-  Book, so they return if it is added back.
+  not finish a Book. Reports belong to the Book and are kept.
 - **Stored per Book**, owner-scoped, never per language or per reading, and
   every report is kept. A statistics report is replaced only by a later batch
   of its Reading day. A push supersedes the Book's latest report only when that

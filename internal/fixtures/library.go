@@ -121,9 +121,6 @@ func (s *Store) fixtureAssembledBooksLocked(owner string) []domain.MyBook {
 	all = append(all, s.fixtureBooksFromMetadata(owner)...)
 	out := make([]domain.MyBook, 0, len(all))
 	for _, book := range all {
-		if !s.fixtureBookActiveLocked(book.Book.OwnerID, book.Book.ID) {
-			continue
-		}
 		if s.unchosen[fixtureBookKey(book.Book.OwnerID, book.Book.ID)] {
 			continue
 		}
@@ -531,21 +528,9 @@ func (s *Store) CreateBook(_ context.Context, book domain.Book) (domain.Book, er
 	return book, nil
 }
 
-func (s *Store) RemoveBookFromMyBooks(_ context.Context, owner, bookID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	bookID = s.fixtureBookID(owner, bookID)
-	if bookID == "" {
-		return domain.ErrNotFound
-	}
-	s.removedBooks[fixtureBookKey(owner, bookID)] = struct{}{}
-	return nil
-}
-
 // DeleteBooks drops the named Books and their analysis and preparation jobs
 // from the fixture store's in-memory state. A browser scenario that needs a
-// learner without those Books uses it; unlike RemoveBookFromMyBooks nothing is
-// tombstoned or restorable.
+// learner without those Books uses it.
 func (s *Store) DeleteBooks(bookIDs ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -574,13 +559,6 @@ func (s *Store) DeleteBooks(bookIDs ...string) {
 	})
 }
 
-// fixtureBookActiveLocked reports whether the Book still has active My Books
-// membership. Callers hold s.mu.
-func (s *Store) fixtureBookActiveLocked(owner, bookID string) bool {
-	_, removed := s.removedBooks[fixtureBookKey(owner, bookID)]
-	return !removed
-}
-
 func (s *Store) ResolveBookByAlias(ctx context.Context, owner, namespace, value string) (domain.Book, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -603,9 +581,9 @@ func (s *Store) AddBookAlias(context.Context, string, string, string, string, st
 func (s *Store) LinkSourceToBook(context.Context, string, string, string) error { return nil }
 
 // ResolveOrCreateBookForAcquisition returns the Book a connectionless source
-// alias names, restoring a removed one as To Read, or creates a To Read
-// acquisition Book. Without an alias the identifier is not recorded, as in
-// PostgreSQL, where ingest links the source after the Book exists.
+// alias names or creates a To Read acquisition Book. Without an alias the
+// identifier is not recorded, as in PostgreSQL, where ingest links the source
+// after the Book exists.
 func (s *Store) ResolveOrCreateBookForAcquisition(_ context.Context, owner, sourceIdentifier, language, title string) (string, error) {
 	owner, sourceIdentifier, language, title = strings.TrimSpace(owner), strings.TrimSpace(sourceIdentifier), strings.TrimSpace(language), strings.TrimSpace(title)
 	if owner == "" || sourceIdentifier == "" || language == "" || title == "" {
@@ -615,9 +593,6 @@ func (s *Store) ResolveOrCreateBookForAcquisition(_ context.Context, owner, sour
 	defer s.mu.Unlock()
 	for _, alias := range s.aliases {
 		if alias.OwnerID == owner && alias.Namespace == domain.NamespaceSourceIdentifier && alias.Value == sourceIdentifier {
-			if !s.fixtureBookActiveLocked(owner, alias.BookID) {
-				s.restoreFixtureBookMembershipLocked(owner, alias.BookID)
-			}
 			return alias.BookID, nil
 		}
 	}

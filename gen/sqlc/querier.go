@@ -1348,7 +1348,6 @@ type Querier interface {
 	// the Book's current analysis. The sentence, Gloss and translation are kept. A
 	// target occurrence the word already has a context for keeps the earlier row.
 	RelocateStudyReviewContext(ctx context.Context, arg RelocateStudyReviewContextParams) (int64, error)
-	RemoveBookMembership(ctx context.Context, arg RemoveBookMembershipParams) error
 	// Makes a no-dictionary-entry omission pending again when the dictionary's pin
 	// is not the one it was recorded against. An omission for any other reason, or
 	// one made against the current pin, is left alone.

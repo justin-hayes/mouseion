@@ -361,24 +361,6 @@ func (q *Queries) ListStudyLanguages(ctx context.Context, ownerID string) ([]Lis
 	return items, nil
 }
 
-const removeBookMembership = `-- name: RemoveBookMembership :exec
-INSERT INTO book_membership(owner_id, book_id, state, removed_at)
-VALUES ($1, $2, 'removed', now())
-ON CONFLICT(owner_id, book_id) DO UPDATE SET
-  state = 'removed',
-  removed_at = CASE WHEN book_membership.state = 'removed' THEN book_membership.removed_at ELSE now() END
-`
-
-type RemoveBookMembershipParams struct {
-	OwnerID string
-	BookID  string
-}
-
-func (q *Queries) RemoveBookMembership(ctx context.Context, arg RemoveBookMembershipParams) error {
-	_, err := q.db.Exec(ctx, removeBookMembership, arg.OwnerID, arg.BookID)
-	return err
-}
-
 const setSourceMaterialBook = `-- name: SetSourceMaterialBook :exec
 UPDATE source_materials SET book_id = $3 WHERE owner_id = $1 AND id = $2
 `

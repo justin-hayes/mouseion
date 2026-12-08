@@ -171,10 +171,6 @@ func (h *contractHarness) GetBookDetailWithChapter(owner, bookID string) (domain
 	return h.store.GetBookDetailWithChapter(context.Background(), owner, bookID)
 }
 
-func (h *contractHarness) RemoveBookFromMyBooks(owner, bookID string) error {
-	return h.store.RemoveBookFromMyBooks(context.Background(), owner, bookID)
-}
-
 func (h *contractHarness) ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error) {
 	return h.store.ImportPreviouslyRead(context.Background(), owner, bookID)
 }

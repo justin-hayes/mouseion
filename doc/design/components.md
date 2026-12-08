@@ -395,7 +395,7 @@ screens) ordered by title then author and paged 12 at a time. A search matches
 author, English title and original title through the Go search key. An entry
 linked to an active Book shows **In Reading** as a link to that Book. An
 unowned entry offers **Add**, whose copy says "Adding prepares the text for
-reading."; Add creates or restores the Book as To Read and starts the same
+reading."; Add creates the Book as To Read and starts the same
 preparation as a Calibre push. The confirmation names the Book, links to
 Reading, and receives focus after the ordinary POST redirect. Entries never
 show a bucket, analysis or preparation state.
@@ -478,8 +478,8 @@ separated by a light rule inside the card, with no coloured side border. On
 compact screens the cover stays beside title and author, and the status,
 coverage and menu follow below in reading order.
 
-The row's less common actions (**Mark as previously read**, **Remove from
-Reading**) sit in the row actions menu (see Row actions menu). Do not add
+The row's less common action (**Mark as previously read**) sits in the row
+actions menu (see Row actions menu). Do not add
 standalone analysis or acquisition controls or next-action recommendations;
 a Book that needs action shows its one recovery action, and the same Book also
 appears in Needs your attention. The coverage cell states concise current
@@ -497,7 +497,7 @@ A classical Book is an ordinary row. The identity carries the Work title, the
 Edition label that tells two Editions of one Work apart, the Work position
 ("Book 1 of 9" for a leftover per-book Book; a whole Work has none), the Greek
 title and Classical catalog provenance. A leftover Book on a withdrawn
-definition stays an ordinary row with its own Remove. There is no Work-level
+definition stays an ordinary row. There is no Work-level
 Analysis update offer: each Book carries the ordinary per-Book notice.
 
 Rows form one native unordered list per section at every width, not an ARIA
@@ -530,18 +530,16 @@ counts:
   newest settled job, Step progress for a job running longer than usual, and
   the Book's main actions through `BookStateActions`, the partial Reading's
   attention rows use: the recovery (Retry, Restart, Start again), **How to push
-  again** for a dead end only a new file fixes, and **Remove** or **Details**.
+  again** for a dead end only a new file fixes, and **Details**.
   A cancelled re-analysis over a published analysis (the Book stays readable)
-  offers Start again and Details but never Remove; a stopped Book that is not
-  readable keeps Remove.
-  The recovery and Remove return to Activity.
+  offers Start again and Details.
+  The recovery returns to Activity.
 - **In progress · N**: every Book in the Wait group, and a readable Book with
   a live job. A card shows "Usually takes …" for its job kind, **Step
   progress**, its timeline, "You can leave this page. We'll show a notice when
   <Title> is ready to read.", **Start now** for a Book with no job, and **Cancel
   analysis** (the job's own `POST /jobs/{id}/cancel`) while an analysis runs.
-- **Done**: every other Book with a job, newest first, and Books that left
-  Reading with their history ("no longer in Reading", no link). A segmented
+- **Done**: every other Book with a job, newest first. A segmented
   control chooses **Last 7 days** (default) or **All** (`?done=all`); older
   Books are offered as "Show N older Books". A Book in Reading shows the green
   "Ready to read" chip and "ready since <local time>". An Unavailable Book
@@ -963,7 +961,7 @@ agree: **Preparing** (cover, title, “Analysing text · step 2 of 3”, and a
 percent and bar only when the job reports real progress), **Needs action**
 (tinted, “Title couldn't be prepared” or the state phrase, the state message,
 the non-destructive action from `bookStatePrimaryActions` and Details, which
-lands on the Book's card on Activity; Remove is never shown) and **Ready**
+lands on the Book's card on Activity) and **Ready**
 (Books that became ready in the last 24 hours, newest first, at most three,
 with their Europe/Berlin time). Below 768px the same pill is rendered as the
 plain link to `/activity` and the popover is hidden by CSS, so both layouts
@@ -1317,7 +1315,7 @@ can I filter to?
 Partials in `internal/webapp/my_books.templ`: `MyBooksAttention` is one card
 listing each Book that needs action as a row of pill, title · state, sentence
 and actions (the primary filled for a failure, outlined for Stopped and a
-failed update; Details or Remove as a quiet text button), with a summary such
+failed update; Details as a quiet text button), with a summary such
 as “1 to retry · 1 needs a new file · 1 stopped” and “Show only these”.
 `MyBooksUnavailableNotice` is one calm line on `--blue-tint` naming each
 Unavailable Book and why it cannot be prepared, with “Review books”; it follows
@@ -1387,9 +1385,7 @@ optional enhancements in `static/book.js`. Design:
   (the evidence sentence with a dot: red when the Book needs action, blue while
   a job runs, green once analysed; recovery, updates, the quiet device-file
   notices and the CoNLL-U download; codes and UTC times only behind
-  **Technical details**), then **Remove from Reading** as a red text button (the
-  same action as in the compact **More actions** disclosure, which wide screens
-  hide; each width shows it once). On compact screens the side column follows
+  **Technical details**). On compact screens the side column follows
   the main column: Reading time stays in view, and Linked documents and
   Analysis sit behind one native disclosure, **Linked documents & analysis**
   (the last item on the page; it works without JavaScript), which opens on
@@ -1547,8 +1543,8 @@ popover (`--surface`, 12px radius, `--shadow-popover`) anchored to the
 trailing edge and kept inside the viewport. It is not an ARIA `menu`: Tab moves
 through its items, and, as for the account menu, Escape closes it and returns
 focus to the summary, and a click elsewhere closes it. Without JavaScript it
-still opens and closes natively. A destructive item such as **Remove from
-Reading** is a red text button (`.button--danger-text`), never a red fill;
+still opens and closes natively. A destructive item in a menu is a red text
+button (`.button--danger-text`), never a red fill;
 consequential items such as **Mark as previously read** keep their
 `Confirmation`.
 
