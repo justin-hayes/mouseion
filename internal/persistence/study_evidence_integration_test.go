@@ -104,6 +104,75 @@ VALUES ($1, $2, 'epub-unit-v1:0:chapter', 4, 8, 0, 1)`, lookupID, runID)
 	require.True(t, hausLookup.At.Equal(lookedUpAt), "a Lookup is classified at its own time")
 }
 
+// TestStudyWordEvidenceFormsReadsOneWordsShownForms holds the card-scoped read
+// Today uses instead of the language-wide StudyEvidenceForms: the word's
+// material targets from graded reviews (superseded material included) and
+// Already-known answers, and the forms its used Review contexts showed. Another
+// word's forms never leak in.
+func TestStudyWordEvidenceFormsReadsOneWordsShownForms(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-word-forms")
+	require.NoError(t, err)
+
+	insertMaterial := func(lemma, target, supersededAt string) string {
+		var id string
+		require.NoError(t, store.Pool().QueryRow(ctx, `
+INSERT INTO study_material (owner_id, language, canonical_lemma, upos, lexical_discriminator, state, target_word, superseded_at)
+VALUES ($1, 'de', $2, 'NOUN', '', 'pending', $3, NULLIF($4, '')::timestamptz)
+RETURNING id::text`, owner.ID, lemma, target, supersededAt).Scan(&id))
+		return id
+	}
+	insertProgress := func(lemma, materialID string) string {
+		var id string
+		require.NoError(t, store.Pool().QueryRow(ctx, `
+INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due)
+VALUES ($1, 'de', $2, 'NOUN', '', $3, now(), 'a meaning', 'new', now())
+RETURNING id::text`, owner.ID, lemma, materialID).Scan(&id))
+		return id
+	}
+	insertReview := func(progressID, materialID, contextKind, contextID string) {
+		_, err := store.Pool().Exec(ctx, `
+INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after, context_kind, review_context_id)
+VALUES ($1, $2, $3, 'got-it', now(), CURRENT_DATE, '{}'::jsonb, '{}'::jsonb, NULLIF($4, ''), NULLIF($5, '')::uuid)`,
+			owner.ID, progressID, materialID, contextKind, contextID)
+		require.NoError(t, err)
+	}
+
+	hausMaterial := insertMaterial("haus", "Haus", "")
+	hausProgress := insertProgress("haus", hausMaterial)
+	insertReview(hausProgress, hausMaterial, "", "")
+	// A superseded material still counts: the review log points at what was
+	// displayed.
+	superseded := insertMaterial("haus", "Häusern", time.Now().UTC().Format(time.RFC3339))
+	insertReview(hausProgress, superseded, "", "")
+	var contextID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+INSERT INTO study_review_context (owner_id, progress_id, agreement, reason, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation, form_surface, ranking_step)
+VALUES ($1, $2, 'agrees', 'same-meaning', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 0, 0, 'Die Häuser stehen.', 'Haus', 'a house', 'The houses stand.', 'Häuser', 1)
+RETURNING id::text`, owner.ID, hausProgress).Scan(&contextID))
+	insertReview(hausProgress, hausMaterial, "review-context", contextID)
+	// An Already-known answer's material target counts too, even when its
+	// material has since been superseded.
+	alreadyKnownMaterial := insertMaterial("haus", "Gehäuse", time.Now().UTC().Format(time.RFC3339))
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO study_already_known_event (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, source, answered_at, study_day)
+VALUES ($1, 'word', 'de', 'haus', 'NOUN', '', $2, $3, 'introduction', now(), CURRENT_DATE)`,
+		owner.ID, hausProgress, alreadyKnownMaterial)
+	require.NoError(t, err)
+
+	// Another word in the same language contributes none of its forms.
+	sehenMaterial := insertMaterial("sehen", "Sah", "")
+	sehenProgress := insertProgress("sehen", sehenMaterial)
+	insertReview(sehenProgress, sehenMaterial, "", "")
+
+	forms, err := store.studyWordEvidenceForms(ctx, owner.ID, domain.StudyProgress{ID: hausProgress, StudyItem: domain.WordItem("de", "haus", "NOUN", "")})
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"Haus", "Häusern", "Häuser", "Gehäuse"}, forms,
+		"the word's material targets (superseded included), Review-context form and Already-known form, and no other word's")
+}
+
 // seedEvidenceBook creates one analysed Book with a single sentence and a Read
 // span that covers it, returning the Book, corpus and run the test decorates
 // with decisions.

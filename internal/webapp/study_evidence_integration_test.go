@@ -108,6 +108,7 @@ func TestStudyEvidencePageClassifiesEventsByTheirMomentAcrossTheLanguage(t *test
 	matureBook := s.seedBook("evidence-mature", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
 	learningBook := s.seedBook("evidence-learning", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
 	formBook := s.seedBook("evidence-form", testutil.CorpusWord{Lemma: "wind", UPOS: "NOUN", Occurrences: 1})
+	distinctBook := s.seedBook("evidence-distinct", testutil.CorpusWord{Lemma: "sehen", UPOS: "VERB", Occurrences: 1})
 	s.prepareStudyBooks()
 	s.clearBookReadText(t, matureBook)
 	s.clearBookReadText(t, learningBook)
@@ -127,23 +128,30 @@ func TestStudyEvidencePageClassifiesEventsByTheirMomentAcrossTheLanguage(t *test
 	require.Contains(t, progress, "haus")
 	require.Contains(t, progress, "buch")
 	require.Contains(t, progress, "wind")
+	require.Contains(t, progress, "sehen")
 	s.clearBookReadText(t, formBook)
+	s.clearBookReadText(t, distinctBook)
 
 	// Study has shown wind's form "Winde", which no reading event meets, so
-	// both of the word's Encounters are in "a form Study has not shown".
+	// both of the word's Encounters are in "another form Study has not shown".
 	_, err := s.store.Pool().Exec(s.ctx, `
 UPDATE study_material SET target_word='Winde'
  WHERE owner_id=$1 AND canonical_lemma='wind' AND superseded_at IS NULL`, s.owner.ID)
 	require.NoError(t, err)
+	// Study has shown sehen's form "sehen"; the word is met later in "sah",
+	// which is Distinct from it.
+	_, err = s.store.Pool().Exec(s.ctx, `
+UPDATE study_material SET target_word='sehen'
+ WHERE owner_id=$1 AND canonical_lemma='sehen' AND superseded_at IS NULL`, s.owner.ID)
+	require.NoError(t, err)
 
-	// One word becomes Mature at once, the other stays in study below 21 days,
-	// and the third is Mature with no matching material form.
-	require.Equal(t, http.StatusSeeOther, s.post("/study/already-known", url.Values{
-		"language": {"de"}, "progress": {progress["haus"].ID}, "reps": {"0"},
-	}).Code)
-	require.Equal(t, http.StatusSeeOther, s.post("/study/already-known", url.Values{
-		"language": {"de"}, "progress": {progress["wind"].ID}, "reps": {"0"},
-	}).Code)
+	// One word becomes Mature at once, another stays in study below 21 days,
+	// and the third and fourth are Mature with no matching material form.
+	for _, lemma := range []string{"haus", "wind", "sehen"} {
+		require.Equal(t, http.StatusSeeOther, s.post("/study/already-known", url.Values{
+			"language": {"de"}, "progress": {progress[lemma].ID}, "reps": {"0"},
+		}).Code)
+	}
 	s.grade(progress["buch"], "got-it")
 
 	// The Already-known answer's material is superseded; its form still counts
@@ -164,6 +172,14 @@ UPDATE study_material SET target_word='Winde'
 	// wind is met twice after it became Mature, each time in "wind".
 	s.placeBookReadSpan(device, "evid_wind_before", formBook, start.Add(30*time.Second))
 	s.placeBookReadSpan(device, "evid_wind_after", formBook, start.Add(2*time.Minute))
+	// sehen is met once after it became Mature, in the Distinct form "sah",
+	// and looked up in it.
+	_, err = s.store.Pool().Exec(s.ctx, `
+UPDATE corpus_tokens SET surface='sah'
+ WHERE owner_id=$1 AND canonical_lemma='sehen'`, s.owner.ID)
+	require.NoError(t, err)
+	s.placeBookReadSpan(device, "evid_sehen_after", distinctBook, after.Add(4*time.Hour))
+	s.seedEvidenceLookup(device, "evid_sehen_after", distinctBook, "sehen", "sah", after.Add(4*time.Hour+time.Minute))
 
 	facts, err := s.store.StudyEvidence(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
@@ -176,6 +192,7 @@ UPDATE study_material SET target_word='Winde'
 	assert.True(t, shownForms["haus"], "the superseded material's form is still in the shown set")
 	assert.True(t, shownForms["winde"], "the material's displayed form is in the shown set")
 	assert.False(t, shownForms["wind"], "a retired context's form is not a shown form")
+	assert.True(t, shownForms["sehen"], "sehen's material form is in the shown set")
 
 	page := getAs(t, s.h, "/de/study/evidence", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
@@ -193,23 +210,40 @@ UPDATE study_material SET target_word='Winde'
 	assert.Equal(t, []string{"2", "1", "50.0"}, evidenceNumbers(t, inStudy),
 		"the two Encounters and the one Lookup after the review")
 
-	shown := evidenceRow(t, body, "Mature, in a form Study has shown")
-	assert.Contains(t, shown, `<th scope="row">Mature, in a form Study has shown</th>`)
-	shownNumbers := evidenceNumbers(t, shown)
-	assert.Equal(t, []string{"1", "1", "100.0"}, shownNumbers,
-		"the haus Event and Lookup after the Already-known answer")
+	t.Run("a Mature word in a form Study has shown counts its Encounter and Lookup", func(t *testing.T) {
+		shown := evidenceRow(t, body, "Mature, in a form Study has shown")
+		require.Contains(t, shown, `<th scope="row">Mature, in a form Study has shown</th>`)
+		require.Equal(t, []string{"1", "1", "100.0"}, evidenceNumbers(t, shown),
+			"the haus Event and Lookup after the Already-known answer")
+	})
 
-	unshown := evidenceRow(t, body, "Mature, in a form Study has not shown")
-	assert.Contains(t, unshown, `<th scope="row">Mature, in a form Study has not shown</th>`)
-	unshownNumbers := evidenceNumbers(t, unshown)
-	assert.Equal(t, []string{"2", "0", "0.0"}, unshownNumbers, "both of the wind Events, in a form Study never showed")
+	t.Run("a Mature word in a Distinct form counts its Encounter and Lookup", func(t *testing.T) {
+		distinct := evidenceRow(t, body, "Mature, in a Distinct form Study has not shown")
+		require.Contains(t, distinct, `<th scope="row">Mature, in a Distinct form Study has not shown</th>`)
+		require.Equal(t, []string{"1", "1", "100.0"}, evidenceNumbers(t, distinct),
+			"the sehen Encounter and Lookup in \"sah\", Distinct from the shown \"sehen\"")
+	})
 
-	shownEncounters, err := strconv.ParseInt(shownNumbers[0], 10, 64)
-	require.NoError(t, err)
-	unshownEncounters, err := strconv.ParseInt(unshownNumbers[0], 10, 64)
-	require.NoError(t, err)
-	assert.Equal(t, int64(3), shownEncounters+unshownEncounters,
-		"the two Mature rows sum to the former Mature row")
+	t.Run("a Mature word in another form counts only its Encounters", func(t *testing.T) {
+		otherForm := evidenceRow(t, body, "Mature, in another form Study has not shown")
+		require.Contains(t, otherForm, `<th scope="row">Mature, in another form Study has not shown</th>`)
+		require.Equal(t, []string{"2", "0", "0.0"}, evidenceNumbers(t, otherForm),
+			"both of the wind Events, in a form Study never showed")
+	})
+
+	t.Run("the three Mature rows count every Mature Encounter", func(t *testing.T) {
+		var total int64
+		for _, label := range []string{
+			"Mature, in a form Study has shown",
+			"Mature, in a Distinct form Study has not shown",
+			"Mature, in another form Study has not shown",
+		} {
+			encounters, err := strconv.ParseInt(evidenceNumbers(t, evidenceRow(t, body, label))[0], 10, 64)
+			require.NoError(t, err)
+			total += encounters
+		}
+		require.Equal(t, int64(4), total)
+	})
 
 	unprefixed := getAs(t, s.h, "/study/evidence", s.cookies)
 	assert.Equal(t, http.StatusSeeOther, unprefixed.Code, "the unprefixed route redirects to the language's page")
@@ -301,8 +335,9 @@ UPDATE corpus_tokens SET surface='Häuser'
  WHERE owner_id=$1 AND canonical_lemma='haus'`, s.owner.ID)
 	require.NoError(t, err)
 
-	// The form is read before the Review context shows it...
+	// The form is read and looked up before the Review context shows it...
 	s.placeBookReadSpan(device, "evid_review_context_before", book, start.Add(time.Hour))
+	s.seedEvidenceLookup(device, "evid_review_context_before", book, "haus", "Häuser", start.Add(time.Hour+time.Minute))
 	// ...then a Mature review uses a context whose form is that surface...
 	s.makeReviewDue(word.ID)
 	s.clock.Set(start.Add(2 * time.Hour))
@@ -327,9 +362,9 @@ UPDATE corpus_tokens SET surface='Häuser'
 	shown := evidenceRow(t, body, "Mature, in a form Study has shown")
 	assert.Equal(t, []string{"2", "0", "0.0"}, evidenceNumbers(t, shown),
 		"the two Encounters after the Review context showed the form")
-	unshown := evidenceRow(t, body, "Mature, in a form Study has not shown")
-	assert.Equal(t, []string{"2", "0", "0.0"}, evidenceNumbers(t, unshown),
-		"the two Encounters before the Review context showed the form")
+	distinct := evidenceRow(t, body, "Mature, in a Distinct form Study has not shown")
+	assert.Equal(t, []string{"2", "1", "50.0"}, evidenceNumbers(t, distinct),
+		"the two Encounters and the Lookup before the Review context showed the form, in \"Häuser\"")
 }
 
 func TestStudyEvidencePageShowsAgainRateOnMatureReviews(t *testing.T) {

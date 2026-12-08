@@ -467,3 +467,59 @@ func (q *Queries) ListStudyEvidenceReviews(ctx context.Context, arg ListStudyEvi
 	}
 	return items, nil
 }
+
+const listStudyWordEvidenceForms = `-- name: ListStudyWordEvidenceForms :many
+WITH word AS (
+  SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator
+    FROM study_progress
+   WHERE owner_id = $1::uuid AND id = $2::uuid
+)
+SELECT COALESCE(m.target_word, '')::text AS surface
+  FROM study_review_log l
+  JOIN word w ON w.owner_id = l.owner_id AND w.id = l.progress_id
+  JOIN study_material m ON m.owner_id = l.owner_id AND m.id = l.material_id
+UNION
+SELECT COALESCE(m.target_word, '')::text AS surface
+  FROM word w
+  JOIN study_already_known_event e
+    ON e.owner_id = w.owner_id AND e.item_kind = w.item_kind AND e.language = w.language
+   AND e.canonical_lemma = w.canonical_lemma AND e.upos = w.upos
+   AND e.lexical_discriminator = w.lexical_discriminator
+  JOIN study_material m ON m.owner_id = e.owner_id AND m.id = e.material_id
+UNION
+SELECT COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface
+  FROM word w
+  JOIN study_review_context c ON c.owner_id = w.owner_id AND c.progress_id = w.id
+  JOIN study_review_log l ON l.owner_id = c.owner_id AND l.review_context_id = c.id
+ WHERE l.context_kind = 'review-context'
+`
+
+type ListStudyWordEvidenceFormsParams struct {
+	Owner    string
+	Progress string
+}
+
+// The forms Study has shown one word, from the same sources as the evidence
+// page: the target of material a graded review or Already-known answer
+// displayed (superseded material included), and the form a used Review context
+// showed. Today reads it per card, so it reads one word instead of the
+// language-wide set.
+func (q *Queries) ListStudyWordEvidenceForms(ctx context.Context, arg ListStudyWordEvidenceFormsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listStudyWordEvidenceForms, arg.Owner, arg.Progress)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var surface string
+		if err := rows.Scan(&surface); err != nil {
+			return nil, err
+		}
+		items = append(items, surface)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

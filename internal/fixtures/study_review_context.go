@@ -126,8 +126,8 @@ func (s *Store) reviewContextMeaningStaleLocked(owner string, item domain.Review
 // ready (agreeing, unused, not stale, not retired) and in Read text now
 // (ADR 0157 §5, spec #3349), in rank order (domain.NextReadyReviewContext). ok
 // is false when the word has none.
-func (s *Store) NextStudyReviewContext(ctx context.Context, owner, progressID, language string) (domain.ReviewContext, bool, error) {
-	contexts, err := s.ListStudyReviewContexts(ctx, owner, "", progressID)
+func (s *Store) NextStudyReviewContext(ctx context.Context, owner string, progress domain.StudyProgress, language string) (domain.ReviewContext, bool, error) {
+	contexts, err := s.ListStudyReviewContexts(ctx, owner, "", progress.ID)
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
@@ -135,7 +135,11 @@ func (s *Store) NextStudyReviewContext(ctx context.Context, owner, progressID, l
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
-	next, ok := domain.NextReadyReviewContext(contexts, read)
+	shown, err := s.StudyEvidenceForms(ctx, owner, language)
+	if err != nil {
+		return domain.ReviewContext{}, false, err
+	}
+	next, ok := domain.NextReadyReviewContext(language, contexts, read, shown.Surfaces(progress.StudyItem))
 	return next, ok, nil
 }
 

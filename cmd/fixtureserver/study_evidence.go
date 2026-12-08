@@ -9,13 +9,14 @@ import (
 
 // seedStudyEvidence gives the German Study evidence page deterministic counts.
 // The fixture store binds no analysed reading, so the scenario states what its
-// Read spans and Lookups stand for. One word of each state keeps the four rows
-// and their rates meaningful; "Haus" is shown and "Hause" is not, so the two
-// Mature rows are both populated. A word with reviews only seeds the second
-// table: four Mature reviews with a Review context (one Again), two with the
-// introducing sentence (one Again), and one each of a pre-D1 review and a
-// non-Mature review that do not count. Two new words wait for a read sentence,
-// so the waiting line has a deterministic count.
+// Read spans and Lookups stand for. One word of each state keeps the rows and
+// their rates meaningful; "Haus" is shown, "Hause" is another unshown form, and
+// "Häusern" is a Distinct unshown form, so all three Mature rows are populated.
+// A word with reviews only seeds the second table: four Mature reviews with a
+// Review context (one Again), two with the introducing sentence (one Again),
+// and one each of a pre-D1 review and a non-Mature review that do not count.
+// Two new words wait for a read sentence, so the waiting line has a
+// deterministic count.
 func seedStudyEvidence(store *fixtures.Store) {
 	now := time.Now().UTC()
 	haus := domain.WordItem("de", "haus", "NOUN", "")
@@ -37,6 +38,9 @@ func seedStudyEvidence(store *fixtures.Store) {
 			event(haus, domain.StudyEvidenceEncounter, now.Add(-90*time.Minute), "Haus"),
 			event(haus, domain.StudyEvidenceEncounter, now.Add(-time.Hour), "Hause"),
 			event(haus, domain.StudyEvidenceEncounter, now.Add(-30*time.Minute), "Haus"),
+			event(haus, domain.StudyEvidenceEncounter, now.Add(-20*time.Minute), "Häusern"),
+			event(haus, domain.StudyEvidenceLookup, now.Add(-18*time.Minute), "Häusern"),
+			event(haus, domain.StudyEvidenceEncounter, now.Add(-15*time.Minute), "Häusern"),
 			event(haus, domain.StudyEvidenceEncounter, now.Add(-10*time.Minute), "Haus"),
 			// In study, not Mature: one graded review, then three Encounters and
 			// one Lookup.

@@ -35,17 +35,24 @@ func (t ReviewContextFormTimes) has(surface string) bool {
 	return ok
 }
 
-// StudyUpcomingFormSet is the set of forms a word takes in the Started Books'
-// upcoming text, keyed by the form as the analysis read it. The Review-context
-// set folds surfaces when a word is ranked, so the language-wide read does no
-// case folding for forms no Review context may use.
-type StudyUpcomingFormSet map[StudyContextForm]struct{}
+// StudyUpcomingFormSet is the forms a word takes in the Started Books' upcoming
+// text, keyed by the form as the analysis read it, each with its count per
+// Started Book. The Review-context set folds surfaces when a word is ranked, so
+// the language-wide read does no case folding for forms no Review context may
+// use; Contains and the count readers fold when they compare.
+type StudyUpcomingFormSet map[StudyContextForm]map[string]int
 
-// Add records one form found in upcoming text.
-func (s StudyUpcomingFormSet) Add(form StudyContextForm) {
-	if form.Surface != "" {
-		s[form] = struct{}{}
+// Add records one occurrence of a form in a Book's upcoming text.
+func (s StudyUpcomingFormSet) Add(form StudyContextForm, bookID string) {
+	if form.Surface == "" {
+		return
 	}
+	counts := s[form]
+	if counts == nil {
+		counts = map[string]int{}
+		s[form] = counts
+	}
+	counts[bookID]++
 }
 
 // ReviewContextForms folds the set into the form times the ranking compares,
@@ -56,6 +63,33 @@ func (s StudyUpcomingFormSet) ReviewContextForms() ReviewContextUpcomingForms {
 		forms.Add(form)
 	}
 	return forms
+}
+
+// Contains reports whether the form occurs in the word's upcoming text. Forms
+// compare as the Review-context ranking compares them: case-folded surface,
+// features and split, so a sentence-initial "Sah" matches a context's "sah".
+func (s StudyUpcomingFormSet) Contains(form StudyContextForm) bool {
+	return len(s.BookCounts(form)) > 0
+}
+
+// BookCounts returns each Started Book's upcoming occurrences of the form,
+// folding surfaces as the ranking folds them, so a sentence-initial "Sah"
+// adds to "sah". A form with no upcoming occurrence gives an empty map.
+func (s StudyUpcomingFormSet) BookCounts(form StudyContextForm) map[string]int {
+	key := form.fullKey()
+	if key == "" {
+		return nil
+	}
+	counts := map[string]int{}
+	for upcoming, books := range s {
+		if upcoming.fullKey() != key {
+			continue
+		}
+		for bookID, occurrences := range books {
+			counts[bookID] += occurrences
+		}
+	}
+	return counts
 }
 
 // ReviewContextUpcomingForms is the set of full forms a word takes in the
@@ -106,15 +140,22 @@ type ReviewContextCandidate struct {
 }
 
 // RankReviewContextCandidates orders candidates by the preparation steps of
-// ADR 0157 §4: first a form met in an Encounter that Study has not shown; then
-// a form in the Upcoming text of any Started Book that Study has not shown;
-// then any other form; then another sentence in the introducing form. Within
-// step 1 the candidate whose own sentence is that form's latest Encounter comes
-// first, then candidates are ordered by their form's latest Encounter time.
-// Within any step a candidate outside an Idiom comes first, then the form
-// novelty, then the higher sentence quality, then the key. The introducing form
-// counts as shown, so it never reaches step 1 or 2. The input is not modified.
-func RankReviewContextCandidates(introduced StudyContextForm, candidates []ReviewContextCandidate, met, shown ReviewContextFormTimes, upcoming ReviewContextUpcomingForms) []ReviewContextCandidate {
+// ADR 0157 §4, amended by ADR 0165 decision 3: first a form met in an Encounter
+// that Study has not shown; then a form in the Upcoming text of any Started Book
+// that Study has not shown; then any other form; then another sentence in the
+// introducing form. Within step 1 the candidate whose own sentence is that
+// form's latest Encounter comes first, then candidates are ordered by their
+// form's latest Encounter time. Within any step a candidate outside an Idiom
+// comes first, then a Distinct form against the surfaces Study has shown the
+// word, then the form novelty, then the higher sentence quality, then the key.
+// The introducing form counts as shown, so it never reaches step 1 or 2 and is
+// never Distinct. The input is not modified.
+func RankReviewContextCandidates(language string, introduced StudyContextForm, candidates []ReviewContextCandidate, met, shown ReviewContextFormTimes, upcoming ReviewContextUpcomingForms) []ReviewContextCandidate {
+	shownSurfaces := reviewContextShownSurfaces(introduced, shown)
+	distinct := make(map[string]bool, len(candidates))
+	for _, candidate := range candidates {
+		distinct[candidate.Key] = IsDistinctForm(language, candidate.Form.Surface, shownSurfaces)
+	}
 	remaining := append([]ReviewContextCandidate{}, candidates...)
 	seenKeys := map[string]bool{introduced.Key(): true}
 	seenSurfaces := map[string]bool{introduced.surfaceKey(): true}
@@ -122,7 +163,7 @@ func RankReviewContextCandidates(introduced StudyContextForm, candidates []Revie
 	for len(remaining) > 0 {
 		best := 0
 		for i := 1; i < len(remaining); i++ {
-			if reviewContextCandidateBefore(remaining[i], remaining[best], introduced, met, shown, upcoming, seenKeys, seenSurfaces) {
+			if reviewContextCandidateBefore(remaining[i], remaining[best], introduced, met, shown, upcoming, seenKeys, seenSurfaces, distinct) {
 				best = i
 			}
 		}
@@ -135,13 +176,30 @@ func RankReviewContextCandidates(introduced StudyContextForm, candidates []Revie
 	return ranked
 }
 
-func reviewContextCandidateBefore(a, b ReviewContextCandidate, introduced StudyContextForm, met, shown ReviewContextFormTimes, upcoming ReviewContextUpcomingForms, seenKeys, seenSurfaces map[string]bool) bool {
+// reviewContextShownSurfaces is every surface Study has shown the word: the
+// introducing form's target and the forms the shown index holds. The predicate
+// must never miss the introducing form (ADR 0165 decision 2).
+func reviewContextShownSurfaces(introduced StudyContextForm, shown ReviewContextFormTimes) []string {
+	surfaces := make([]string, 0, len(shown)+1)
+	if introduced.Surface != "" {
+		surfaces = append(surfaces, introduced.Surface)
+	}
+	for surface := range shown {
+		surfaces = append(surfaces, surface)
+	}
+	return surfaces
+}
+
+func reviewContextCandidateBefore(a, b ReviewContextCandidate, introduced StudyContextForm, met, shown ReviewContextFormTimes, upcoming ReviewContextUpcomingForms, seenKeys, seenSurfaces map[string]bool, distinct map[string]bool) bool {
 	stepA, stepB := ReviewContextRankingStep(introduced, a.Form, met, shown, upcoming), ReviewContextRankingStep(introduced, b.Form, met, shown, upcoming)
 	if stepA != stepB {
 		return stepA < stepB
 	}
 	if a.InIdiom != b.InIdiom {
 		return !a.InIdiom
+	}
+	if distinct[a.Key] != distinct[b.Key] {
+		return distinct[a.Key]
 	}
 	if stepA == 1 {
 		latestA, latestB := reviewContextLatestSentence(a, met), reviewContextLatestSentence(b, met)
