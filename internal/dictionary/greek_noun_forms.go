@@ -53,7 +53,7 @@ func (i *Index) loadGreekNounForms(ctx context.Context) error {
 		if err = rows.Scan(&headword, &genitivesJSON, &gendersJSON, &pluralOnly); err != nil {
 			return fmt.Errorf("%w: greek noun forms row: %w", ErrInvalidIndex, err)
 		}
-		key, admitted := ancientGreekKey(headword)
+		key, admitted := ancientGreekKey(stripGreekLengthMarks(headword))
 		if !admitted {
 			continue
 		}
@@ -143,16 +143,9 @@ func stripGreekLengthMarksAll(forms []string) []string {
 	return stripped
 }
 
-// greekNounFormsFor returns the agreed forms of the noun the lemma names, or
-// zero when none is known.
-func (i *Index) greekNounFormsFor(lemma string) (greekNounForms, bool) {
-	forms, ok := i.greekNounForms[lemma]
-	return forms, ok
-}
-
 // attachGreekNounForms copies a noun's head-template forms onto the entry.
 func (i *Index) attachGreekNounForms(entry *enrichment.LexicalEntry, lemma string) {
-	if forms, ok := i.greekNounFormsFor(lemma); ok {
+	if forms, ok := i.greekNounForms[lemma]; ok {
 		entry.Genitives = slices.Clone(forms.genitives)
 		entry.Genders = slices.Clone(forms.genders)
 		entry.PluralOnly = forms.pluralOnly

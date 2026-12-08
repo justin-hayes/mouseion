@@ -1286,7 +1286,8 @@ GREEK_NOUN_HEAD = re.compile(
     r"(?: \((?:genitive (?P<genitive>.+)|[^)]*)\))?(?:;.*)?$"
 )
 GREEK_NOUN_GENDER = re.compile(r"^[mfn](?P<plural> pl)?$")
-GREEK_NOUN_FORM = re.compile(r"^[\u0300-\u036f\u0370-\u03ff\u1f00-\u1fff() ]+$")
+# Greek letters and marks; the only parenthesis allowed is a movable nu, "(ν)".
+GREEK_NOUN_FORM = re.compile(r"^(?:[\u0300-\u036f\u0370-\u03ff\u1f00-\u1fff ]|\(ν\))+$")
 
 
 def greek_noun_genders(gender: str) -> tuple[list[str], bool]:

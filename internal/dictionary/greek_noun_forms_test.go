@@ -67,10 +67,18 @@ func TestGreekNounLookupStripsLengthMarksAndKeepsEverythingElse(t *testing.T) {
 		`INSERT INTO greek_noun_forms VALUES ('ᾠδή', '', '["ᾠδῆς"]', '["f"]', 0)`,
 	)
 
-	assert.Equal(t, []string{"χώρας"}, lookupGreekNoun(t, index, "χώρα").Genitives)
-	assert.Equal(t, []string{"ἀνθρώπου"}, lookupGreekNoun(t, index, "ἄνθρωπος").Genitives, "a breve and a breathing: only the breve goes")
-	assert.Equal(t, []string{"ᾠδῆς"}, lookupGreekNoun(t, index, "ᾠδή").Genitives, "the iota subscript stays")
-	assert.Equal(t, []string{"Masc", "Fem"}, lookupGreekNoun(t, index, "ἄνθρωπος").Genders, "a common-gender noun keeps both")
+	t.Run("a macron goes", func(t *testing.T) {
+		require.Equal(t, []string{"χώρας"}, lookupGreekNoun(t, index, "χώρα").Genitives)
+	})
+	t.Run("a breve goes and the breathing stays", func(t *testing.T) {
+		require.Equal(t, []string{"ἀνθρώπου"}, lookupGreekNoun(t, index, "ἄνθρωπος").Genitives)
+	})
+	t.Run("the iota subscript stays", func(t *testing.T) {
+		require.Equal(t, []string{"ᾠδῆς"}, lookupGreekNoun(t, index, "ᾠδή").Genitives)
+	})
+	t.Run("a common-gender noun keeps both genders", func(t *testing.T) {
+		require.Equal(t, []string{"Masc", "Fem"}, lookupGreekNoun(t, index, "ἄνθρωπος").Genders)
+	})
 }
 
 func TestGreekNounLookupKeepsSeveralGenitivesInOrderAndPluralOnly(t *testing.T) {
@@ -82,10 +90,14 @@ func TestGreekNounLookupKeepsSeveralGenitivesInOrderAndPluralOnly(t *testing.T) 
 		`INSERT INTO greek_noun_forms VALUES ('Ἀθῆναι', '', '["Ἀθηνῶν"]', '["f"]', 1)`,
 	)
 
-	assert.Equal(t, []string{"σκύλεος", "σκύλους"}, lookupGreekNoun(t, index, "σκῦλος").Genitives)
-	athens := lookupGreekNoun(t, index, "Ἀθῆναι")
-	assert.True(t, athens.PluralOnly)
-	assert.Equal(t, []string{"Fem"}, athens.Genders)
+	t.Run("several genitives keep the template's order", func(t *testing.T) {
+		require.Equal(t, []string{"σκύλεος", "σκύλους"}, lookupGreekNoun(t, index, "σκῦλος").Genitives)
+	})
+	t.Run("a plural-only noun is flagged", func(t *testing.T) {
+		athens := lookupGreekNoun(t, index, "Ἀθῆναι")
+		require.True(t, athens.PluralOnly)
+		require.Equal(t, []string{"Fem"}, athens.Genders)
+	})
 }
 
 func TestGreekNounLookupSharesFormsOnlyWhenHomographsAgree(t *testing.T) {
@@ -105,14 +117,28 @@ func TestGreekNounLookupSharesFormsOnlyWhenHomographsAgree(t *testing.T) {
 		`INSERT INTO greek_noun_forms VALUES ('ἅλς', '2', '["ἁλός"]', '["f"]', 0)`,
 	)
 
-	agreed := lookupGreekNoun(t, index, "δέος")
-	assert.Equal(t, []string{"δέους"}, agreed.Genitives, "agreeing rows collapse into one record")
-	assert.Equal(t, []string{"Neut"}, agreed.Genders)
-	for _, lemma := range []string{"μέλος", "ἅλς"} {
-		entry := lookupGreekNoun(t, index, lemma)
-		assert.Empty(t, entry.Genitives, lemma+": rows that disagree give no forms")
-		assert.Empty(t, entry.Genders, lemma)
+	t.Run("agreeing rows collapse into one record", func(t *testing.T) {
+		agreed := lookupGreekNoun(t, index, "δέος")
+		require.Equal(t, []string{"δέους"}, agreed.Genitives)
+		require.Equal(t, []string{"Neut"}, agreed.Genders)
+	})
+	for name, lemma := range map[string]string{"rows disagreeing on genitive give no forms": "μέλος", "rows disagreeing on gender give no forms": "ἅλς"} {
+		t.Run(name, func(t *testing.T) {
+			entry := lookupGreekNoun(t, index, lemma)
+			require.Empty(t, entry.Genitives)
+			require.Empty(t, entry.Genders)
+		})
 	}
+}
+
+func TestGreekNounLookupMatchesAHeadwordCarryingLengthMarks(t *testing.T) {
+	t.Parallel()
+	index := newGreekNounFormsIndex(t,
+		`INSERT INTO greek_entries VALUES ('χώρα', 'NOUN', '', '[{"Gloss":"country"}]')`,
+		`INSERT INTO greek_noun_forms VALUES ('χώρᾱ', '', '["χώρᾱς"]', '["f"]', 0)`,
+	)
+
+	require.Equal(t, []string{"χώρας"}, lookupGreekNoun(t, index, "χώρα").Genitives)
 }
 
 func TestGreekNounLookupIgnoresNounsWithoutRowsAndOtherPartsOfSpeech(t *testing.T) {
@@ -142,7 +168,13 @@ func TestGreekNounLookupWithAnOlderIndexHasNoForms(t *testing.T) {
 
 func TestStripGreekLengthMarks(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, "χώρας", stripGreekLengthMarks("χώρᾱς"))
-	assert.Equal(t, "ἀνθρώπου", stripGreekLengthMarks("ᾰ̓νθρώπου"))
-	assert.Equal(t, "ᾠδῆς", stripGreekLengthMarks("ᾠδῆς"))
+	for name, tt := range map[string]struct{ in, want string }{
+		"macron":               {"χώρᾱς", "χώρας"},
+		"breve with breathing": {"ᾰ̓νθρώπου", "ἀνθρώπου"},
+		"iota subscript kept":  {"ᾠδῆς", "ᾠδῆς"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, tt.want, stripGreekLengthMarks(tt.in))
+		})
+	}
 }

@@ -45,7 +45,8 @@ old `greek_entries.forms_json` kept form strings without tags (#3467 dropped it)
    stripped from the genitive, so the line matches the unmarked headword.
    Accents, breathings and the iota subscript stay.
 6. **Matching and homographs.** The card's canonical lemma matches the Kaikki
-   `word` through the same ancient-greek/1 key as the Greek entries, using
+   `word` through the same ancient-greek/1 key as the Greek entries, after
+   stripping length marks from `word`, using
    noun entries whose head template is `grc-noun` only. When several entries
    match (separate etymologies) the line shows only if they all agree on
    genitive and gender; agreeing entries collapse into one line, and
@@ -67,8 +68,10 @@ old `greek_entries.forms_json` kept form strings without tags (#3467 dropped it)
 
 ## Coverage
 
-Measured on the pinned raw Wiktextract dump (8,879 distinct `grc` noun keys
-with a `grc-noun` head template, after the ancient-greek/1 key):
+Measured on the pinned raw Wiktextract dump, counting distinct ancient-greek/1
+keys of `grc` noun entries that carry a `grc-noun` head template (8,879; triage's
+figure of 8,819 lemma entries counted entries without that template filter
+and a different key, so the two are not comparable):
 
 | Outcome | Nouns | Share |
 |---|---:|---:|

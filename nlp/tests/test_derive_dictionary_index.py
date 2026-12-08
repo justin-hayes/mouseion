@@ -946,6 +946,25 @@ def test_greek_noun_forms_leave_out_what_the_template_does_not_state(tmp_path: P
     )
 
 
+def test_greek_noun_forms_keep_a_movable_nu_and_drop_a_stray_parenthesis(tmp_path: Path):
+    rows = derive_grc_noun_forms(
+        tmp_path,
+        [
+            grc_noun(
+                "ἔρεβος", "ἔρεβος • (érebos) n (genitive ἐρέβους or ἐρέβεσφῐ(ν)); third declension"
+            ),
+            grc_noun("ὅδε", "ὅδε • (hóde) m (genitive τοῦδε) (genitive τοῖο); second declension"),
+        ],
+    )
+
+    assert sorted(rows) == sorted(
+        [
+            ("ἔρεβος", "", '["ἐρέβους","ἐρέβεσφῐ(ν)"]', '["n"]', 0),
+            ("ὅδε", "", "[]", '["m"]', 0),
+        ]
+    )
+
+
 def test_greek_noun_forms_skip_other_entries(tmp_path: Path):
     rows = derive_grc_noun_forms(
         tmp_path,
@@ -1228,7 +1247,7 @@ def test_lsj_definitions_are_the_glosses_before_the_first_citation():
     assert module.lsj_sense(forms)["definitions"] == ["come into being"]
 
 
-def test_without_lsj_dir_the_index_stays_at_the_french_format(tmp_path: Path):
+def test_without_lsj_dir_the_index_still_has_every_modern_table(tmp_path: Path):
     module = load_script()
     source = tmp_path / "kaikki.jsonl"
     source.write_text(
