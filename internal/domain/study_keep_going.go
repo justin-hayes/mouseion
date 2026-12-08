@@ -192,10 +192,10 @@ func studyKeepGoingEligible(p StudyProgress, now time.Time) bool {
 
 // StudyKeepGoingReadyContexts returns, by progress ID, the Review context a
 // Mature word's Early review uses next: one that is ready and in the Book's Read
-// text (ADR 0157 §3, §5). It groups the contexts by word, so each word's
-// contexts are filtered once however many candidates read them. A word with no
-// usable context is absent.
-func StudyKeepGoingReadyContexts(progress []StudyProgress, contexts []ReviewContext, readText []StudyBookReadText) map[string]ReviewContext {
+// text (ADR 0157 §3, §5), in the rank order NextReadyReviewContext applies. It
+// groups the contexts by word, so each word's contexts are filtered once however
+// many candidates read them. A word with no usable context is absent.
+func StudyKeepGoingReadyContexts(progress []StudyProgress, contexts []ReviewContext, readText []StudyBookReadText, shown StudyEvidenceForms) map[string]ReviewContext {
 	byWord := map[string][]ReviewContext{}
 	for _, context := range contexts {
 		byWord[context.ProgressID] = append(byWord[context.ProgressID], context)
@@ -205,7 +205,7 @@ func StudyKeepGoingReadyContexts(progress []StudyProgress, contexts []ReviewCont
 		if !StudyReviewRotates(item) {
 			continue
 		}
-		if context, ok := NextReadyReviewContext(byWord[item.ID], readText); ok {
+		if context, ok := NextReadyReviewContext(item.Language, byWord[item.ID], readText, shown.Surfaces(item.StudyItem)); ok {
 			ready[item.ID] = context
 		}
 	}

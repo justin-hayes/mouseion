@@ -43,7 +43,7 @@ func TestRankReviewContextCandidatesPrefersMetFormsBeforeOtherSteps(t *testing.T
 		{Key: "latest-met", Form: reviewContextForm("haeuser", "Case=Nom|Number=Plur"), Quality: 1},
 	}
 
-	ranked := RankReviewContextCandidates(introduced, candidates, met, ReviewContextFormTimes{}, nil)
+	ranked := RankReviewContextCandidates("de", introduced, candidates, met, ReviewContextFormTimes{}, nil)
 
 	if got, want := reviewContextCandidateKeys(ranked), []string{"latest-met", "older-met", "other", "same-form"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want %v", got, want)
@@ -70,7 +70,7 @@ func TestRankReviewContextCandidatesPutsTheLatestMetFormFirst(t *testing.T) {
 		{Key: "latest", Form: reviewContextForm("haeuser", "Case=Nom|Number=Plur"), Quality: 1},
 	}
 
-	ranked := RankReviewContextCandidates(introduced, candidates, met, ReviewContextFormTimes{}, nil)
+	ranked := RankReviewContextCandidates("de", introduced, candidates, met, ReviewContextFormTimes{}, nil)
 
 	if got, want := reviewContextCandidateKeys(ranked), []string{"latest", "older"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want the latest Encounter first %v", got, want)
@@ -89,7 +89,7 @@ func TestRankReviewContextCandidatesPrefersTheSentenceOfTheLatestEncounter(t *te
 		{Key: "latest-sentence", Form: reviewContextForm("haeuser", "Case=Nom|Number=Plur"), MetAt: later, Quality: 1},
 	}
 
-	ranked := RankReviewContextCandidates(introduced, candidates, met, ReviewContextFormTimes{}, nil)
+	ranked := RankReviewContextCandidates("de", introduced, candidates, met, ReviewContextFormTimes{}, nil)
 
 	if got, want := reviewContextCandidateKeys(ranked), []string{"latest-sentence", "earlier-sentence"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want the sentence of the latest Encounter first %v", got, want)
@@ -106,7 +106,7 @@ func TestRankReviewContextCandidatesExcludesFormsStudyHasShownFromStepOne(t *tes
 		{Key: "unshown-met", Form: reviewContextForm("hauses", "Case=Gen|Number=Sing")},
 	}
 
-	ranked := RankReviewContextCandidates(introduced, candidates, met, shown, nil)
+	ranked := RankReviewContextCandidates("de", introduced, candidates, met, shown, nil)
 
 	if got, want := reviewContextCandidateKeys(ranked), []string{"unshown-met", "shown-met"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want only the unshown met form in step 1, got %v", got, want)
@@ -150,7 +150,7 @@ func TestRankReviewContextCandidatesReachesStepFourForAnInvariableWord(t *testin
 		{Key: "b", Form: introduced, Quality: 9},
 	}
 
-	ranked := RankReviewContextCandidates(introduced, candidates, ReviewContextFormTimes{}, ReviewContextFormTimes{}, nil)
+	ranked := RankReviewContextCandidates("de", introduced, candidates, ReviewContextFormTimes{}, ReviewContextFormTimes{}, nil)
 
 	if got, want := reviewContextCandidateKeys(ranked), []string{"b", "a", "c"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want the higher quality then the key, got %v", got, want)
@@ -182,7 +182,7 @@ func TestRankReviewContextCandidatesPrefersUpcomingFormsAfterMetForms(t *testing
 		{Key: "met", Form: reviewContextForm("hauses", "Case=Gen|Number=Sing"), Quality: 1},
 	}
 
-	ranked := RankReviewContextCandidates(introduced, candidates, met, ReviewContextFormTimes{}, upcoming)
+	ranked := RankReviewContextCandidates("de", introduced, candidates, met, ReviewContextFormTimes{}, upcoming)
 
 	if got, want := reviewContextCandidateKeys(ranked), []string{"met", "upcoming", "other", "same-form"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want a met form, then an upcoming form, then the other forms %v", got, want)
@@ -208,7 +208,7 @@ func TestRankReviewContextCandidatesPutsAShownUpcomingFormInStepThree(t *testing
 	if step := ReviewContextRankingStep(introduced, candidates[0].Form, ReviewContextFormTimes{}, shown, upcoming); step != 3 {
 		t.Fatalf("a shown upcoming form is step %d, want 3", step)
 	}
-	ranked := RankReviewContextCandidates(introduced, candidates, ReviewContextFormTimes{}, shown, upcoming)
+	ranked := RankReviewContextCandidates("de", introduced, candidates, ReviewContextFormTimes{}, shown, upcoming)
 	if got, want := reviewContextCandidateKeys(ranked), []string{"shown-upcoming"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want %v", got, want)
 	}
@@ -288,9 +288,79 @@ func TestRankReviewContextCandidatesPrefersAnOccurrenceOutsideAnIdiom(t *testing
 	inIdiom := ReviewContextCandidate{Key: "idiom", Form: form, InIdiom: true, Quality: 100}
 	outside := ReviewContextCandidate{Key: "outside", Form: form, Quality: 1}
 
-	ranked := RankReviewContextCandidates(introduced, []ReviewContextCandidate{inIdiom, outside}, ReviewContextFormTimes{}, ReviewContextFormTimes{}, nil)
+	ranked := RankReviewContextCandidates("de", introduced, []ReviewContextCandidate{inIdiom, outside}, ReviewContextFormTimes{}, ReviewContextFormTimes{}, nil)
 
 	if got, want := reviewContextCandidateKeys(ranked), []string{"outside", "idiom"}; !equalStrings(got, want) {
 		t.Fatalf("ranked keys = %v, want an occurrence outside an Idiom first %v", got, want)
+	}
+}
+
+func TestRankReviewContextCandidatesPrefersADistinctFormWithinEachStep(t *testing.T) {
+	t.Parallel()
+	introduced := reviewContextForm("haus", "Case=Nom|Number=Sing")
+	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	met := reviewContextFormTimes(map[string]time.Time{"haeuser": at, "hauses": at})
+	upcoming := reviewContextUpcomingForms(
+		reviewContextForm("häuser", "Case=Nom|Number=Plur"),
+		reviewContextForm("hause", "Case=Dat|Number=Sing"),
+	)
+	candidates := []ReviewContextCandidate{
+		// Step 1: both forms were met and neither was shown. The umlaut form
+		// is Distinct; the regular form has the higher quality and the later
+		// Encounter, so only the Distinct rule can put it second.
+		{Key: "step-1-regular", Form: reviewContextForm("hauses", "Case=Gen|Number=Sing"), Quality: 100, MetAt: at.Add(time.Hour)},
+		{Key: "step-1-distinct", Form: reviewContextForm("haeuser", "Case=Nom|Number=Plur"), Quality: 1, MetAt: at},
+		// Step 2: the same split among upcoming forms.
+		{Key: "step-2-regular", Form: reviewContextForm("hause", "Case=Dat|Number=Sing"), Quality: 100},
+		{Key: "step-2-distinct", Form: reviewContextForm("häuser", "Case=Nom|Number=Plur"), Quality: 1},
+		// Step 3: the same split among other forms.
+		{Key: "step-3-regular", Form: reviewContextForm("hausen", "Case=Dat|Number=Plur"), Quality: 100},
+		{Key: "step-3-distinct", Form: reviewContextForm("häusern", "Case=Dat|Number=Plur"), Quality: 1},
+		// Step 4 is always the introducing form, which can never be Distinct.
+		{Key: "step-4-introducing", Form: introduced, Quality: 100},
+	}
+
+	ranked := RankReviewContextCandidates("de", introduced, candidates, met, ReviewContextFormTimes{}, upcoming)
+
+	want := []string{
+		"step-1-distinct", "step-1-regular",
+		"step-2-distinct", "step-2-regular",
+		"step-3-distinct", "step-3-regular",
+		"step-4-introducing",
+	}
+	if got := reviewContextCandidateKeys(ranked); !equalStrings(got, want) {
+		t.Fatalf("ranked keys = %v, want a Distinct form first within each step %v", got, want)
+	}
+}
+
+func TestRankReviewContextCandidatesKeepsTheStepsAboveADistinctForm(t *testing.T) {
+	t.Parallel()
+	introduced := reviewContextForm("haus", "Case=Nom|Number=Sing")
+	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	met := reviewContextFormTimes(map[string]time.Time{"hauses": at})
+	upcoming := reviewContextUpcomingForms(reviewContextForm("häuser", "Case=Nom|Number=Plur"))
+	candidates := []ReviewContextCandidate{
+		{Key: "step-1-regular", Form: reviewContextForm("hauses", "Case=Gen|Number=Sing"), Quality: 1},
+		{Key: "step-2-distinct", Form: reviewContextForm("häuser", "Case=Nom|Number=Plur"), Quality: 100},
+	}
+
+	ranked := RankReviewContextCandidates("de", introduced, candidates, met, ReviewContextFormTimes{}, upcoming)
+
+	if got, want := reviewContextCandidateKeys(ranked), []string{"step-1-regular", "step-2-distinct"}; !equalStrings(got, want) {
+		t.Fatalf("ranked keys = %v, want a step-1 form before a step-2 Distinct form %v", got, want)
+	}
+}
+
+func TestRankReviewContextCandidatesKeepsAnIdiomLastAmongDistinctForms(t *testing.T) {
+	t.Parallel()
+	introduced := reviewContextForm("haus", "Case=Nom|Number=Sing")
+	// Both are step 3 and Distinct; only the Idiom condition separates them.
+	inIdiom := ReviewContextCandidate{Key: "idiom", Form: reviewContextForm("häusern", "Case=Dat|Number=Plur"), InIdiom: true, Quality: 100}
+	outside := ReviewContextCandidate{Key: "outside", Form: reviewContextForm("haeuser", "Case=Nom|Number=Plur"), Quality: 1}
+
+	ranked := RankReviewContextCandidates("de", introduced, []ReviewContextCandidate{inIdiom, outside}, ReviewContextFormTimes{}, ReviewContextFormTimes{}, nil)
+
+	if got, want := reviewContextCandidateKeys(ranked), []string{"outside", "idiom"}; !equalStrings(got, want) {
+		t.Fatalf("ranked keys = %v, want an occurrence outside an Idiom first even when the Idiom is Distinct %v", got, want)
 	}
 }

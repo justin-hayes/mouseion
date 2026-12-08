@@ -433,7 +433,7 @@ func (w *ReviewContextWorker) rankedCandidates(ctx context.Context, owner string
 			MetAt: choice.metAt,
 		})
 	}
-	ranked := domain.RankReviewContextCandidates(introduced, candidates, met, shown, upcoming)
+	ranked := domain.RankReviewContextCandidates(word.Language, introduced, candidates, met, shown, upcoming)
 	ordered := make([]reviewContextChoice, 0, len(ranked))
 	for _, candidate := range ranked {
 		ordered = append(ordered, reviewContextChoice{
