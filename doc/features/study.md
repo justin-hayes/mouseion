@@ -386,10 +386,14 @@ Boost keeps its Study progress and is ordered like any other.
     the expected seconds a review takes.
   - A new word scores the memory an introduction gains, over its full time
     cost: the introduction plus the reviews it will need over the following
-    weeks. The charge is part of that cost.
+    weeks. Those future reviews count as time, not as a separate charge.
   - The reading weight comes from the evidence the reading tiers use: upcoming
-    counts, Lookups and library frequency. Today's batches keep the tiers.
-  - The constants are provisional and named together in the domain package:
+    counts, Lookups and library frequency. It is 1 plus the log of each signal,
+    scaled by provisional coefficients: 1.0 for the Current reading's upcoming
+    count, 0.5 for the sum of other Started Books' counts, 0.5 for Lookups and
+    0.25 for library occurrences. Today's batches keep the tiers.
+  - The other constants are provisional too, and named together in the domain
+    package:
     `KeepGoingRecallFloor` 0.97, `KeepGoingReviewSeconds` 8,
     `KeepGoingIntroductionSeconds` 20, `KeepGoingNewWordReviews` 3.9,
     `KeepGoingNewWordSeconds` 20 + 3.9 × 8 ≈ 51, `KeepGoingNewWordGain` 0.99
