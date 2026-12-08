@@ -67,16 +67,21 @@ current-reading presentation.
   author; a row names its language when the Started Books span two or more
   languages.
 - Below the Current reading hero, the page shows "Needs your attention" (every
-  Book whose Book state group needs action, each with its one main action), a
-  calm notice of Updates, and then the sections **Preparing**, **Started**,
-  **On hold**, **To Read** and **Read** (a section with no Books is omitted).
-  A Book appears in exactly one place: a Book that needs action is listed only in
-  the attention block. The Inbox and needs-language states and the separate
+  Book whose Book state group needs action, each with its one main action), calm
+  notices of Unavailable Books and Updates, and then the sections
+  **Preparing**, **Started**, **On hold**, **To Read** and **Read** (a section
+  with no Books is omitted). A Book appears in exactly one place: a Book that
+  needs action is listed only in the attention block, and an Unavailable Book
+  stays in its section. The Inbox and needs-language states and the separate
   Read-history filter are retired.
 - A segmented status filter shows **All**, **Needs action** and **Preparing**
   with their counts, counted within the active language filter. It is a set of
   links that keep the choice in the address. Search does not narrow the counts,
-  the attention block or the Updates notice.
+  the attention block, the Unavailable notice or the Updates notice.
+- The Unavailable notice names every Unavailable Book in the active language
+  (a language this server cannot analyse, a refused Classical source, the legacy
+  Classical catalog-unavailable state) and says why each cannot be prepared. It
+  follows the language filter; Unavailable Books never count as Needs action.
 - To Read is in title order; the optional **Most readable first** sort orders it
   by Mature coverage and is kept in the address. Every other section is in title
   order.
@@ -106,9 +111,7 @@ current-reading presentation.
 - *Proposed in [ADR 0167](../adr/0167-a-book-is-never-removed-from-reading.md),
   not yet built:* Remove from Reading retires and a Book, once it exists, stays
   in Reading for good. KOReader's Book status decides its section: an abandoned
-  Book is On hold, an unopened one stays To Read. Dead ends the learner cannot
-  fix become **Unavailable**, named in a calm notice like Updates and never
-  counted as Needs action.
+  Book is On hold, an unopened one stays To Read.
 
 ### Classical works
 

@@ -183,5 +183,8 @@ func (s *Store) ListStudyProgressLanguages(_ context.Context, owner string) ([]d
 type Capabilities struct{}
 
 func (Capabilities) GetCapabilities(context.Context) (analyzer.Capabilities, error) {
-	return analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{Language: "de", DisplayName: "German", Ready: true}, {Language: "it", DisplayName: "Italian", Ready: true}}, Degraded: false}, nil
+	return analyzer.Capabilities{Languages: []analyzer.LanguageCapability{
+		{Language: "de", DisplayName: "German", SupportedFeatures: []string{analyzer.FeatureDepparse}, Ready: true},
+		{Language: "it", DisplayName: "Italian", SupportedFeatures: []string{analyzer.FeatureDepparse}, Ready: true},
+	}, Degraded: false}, nil
 }

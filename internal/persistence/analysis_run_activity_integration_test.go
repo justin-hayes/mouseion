@@ -250,12 +250,12 @@ func TestPopulateAnalysisRunActivityDetectsFailedPublicationBesideAPublishedAnal
 
 	assert.Equal(t, domain.RunPublicationPending, books[0].Classification().Run)
 	assert.True(t, books[0].Classification().AnalysisInEffect(), "the published analysis stays readable")
-	assert.Equal(t, domain.BookState{Group: domain.BookStateWait, Condition: domain.ConditionReanalysing}, domain.ClassifyBookState(*books[0], startedAt))
+	assert.Equal(t, domain.BookState{Group: domain.BookStateWait, Condition: domain.ConditionReanalysing}, domain.ClassifyBookState(*books[0], startedAt, nil))
 
 	assert.True(t, books[1].Classification().PublicationFailed())
 	assert.Equal(t, domain.RecoveryRetryAnalysis, books[1].Classification().Recovery)
 	assert.True(t, books[1].Classification().AnalysisInEffect(), "the published analysis stays readable")
-	assert.Equal(t, domain.BookState{Group: domain.BookStateMaybeStuck, Condition: domain.ConditionPublicationFailed}, domain.ClassifyBookState(*books[1], startedAt))
+	assert.Equal(t, domain.BookState{Group: domain.BookStateMaybeStuck, Condition: domain.ConditionPublicationFailed}, domain.ClassifyBookState(*books[1], startedAt, nil))
 
 	assert.Equal(t, domain.RunCompleted, books[2].Classification().Run, "the published run is settled")
 	assert.False(t, books[2].Acquired.Signals.RunWorkGone)

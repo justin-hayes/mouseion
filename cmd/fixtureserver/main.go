@@ -95,6 +95,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
 	seedReadingSixBooksIfRequested(store)
+	seedUnavailableBookIfRequested(store)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
 	if err != nil {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
@@ -316,6 +317,16 @@ func seedReadingStandInIfRequested(store *fixtures.Store) {
 func seedReadingSixBooksIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_READING_SIX_BOOKS") == "1" {
 		store.SeedReadingSixBooks(fixtures.OwnerID)
+	}
+}
+
+// seedUnavailableBookIfRequested adds one French Book whose analysis failed
+// because the fixture server does not report its language ready, so the
+// browser spec sees the Unavailable notice and a Book that never needs action.
+// Every other spec keeps its usual shelf.
+func seedUnavailableBookIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_UNAVAILABLE_BOOK") == "1" {
+		store.SeedUnavailableBook(fixtures.OwnerID)
 	}
 }
 
@@ -739,9 +750,14 @@ func clearBooksNeedingActionIfRequested(store *fixtures.Store) {
 	if err != nil {
 		log.Fatalf("list Books needing action: %v", err)
 	}
+	capabilities, err := fixtures.Capabilities{}.GetCapabilities(ctx)
+	if err != nil {
+		log.Fatalf("read fixture capabilities: %v", err)
+	}
+	ready := domain.NewReadyLanguages(capabilities.ReadyLanguages())
 	now := time.Now()
 	for _, book := range books {
-		if !domain.ClassifyBookState(book, now).NeedsAction() {
+		if !domain.ClassifyBookState(book, now, ready).NeedsAction() {
 			continue
 		}
 		if err := store.RemoveBookFromMyBooks(ctx, fixtures.OwnerID, book.Book.ID); err != nil {

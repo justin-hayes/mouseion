@@ -40,6 +40,12 @@ type bookDetailView struct {
 	// Now is the time a device position's age and a job's running time count
 	// to.
 	Now time.Time
+	// Ready are the languages the NLP service reports ready for dependency
+	// parsing, so a failed analysis in one of them offers Retry.
+	Ready domain.ReadyLanguages
+	// State is the Book's state from the one classifier, read once per render
+	// so every part of the page agrees on it.
+	State domain.BookState
 }
 
 // bookDetailPage serves a Book's detail page (ADR 0136 §5). It replaces the
@@ -57,7 +63,8 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		language = bookLanguage
 	}
 	h.annotateBookToReadLanguage(r.Context(), owner.ID, language, &detail)
-	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, CanExportAnalysis: h.services.Store.AnalysisExport != nil && analysisExportOffered(detail), Now: h.now()}
+	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, CanExportAnalysis: h.services.Store.AnalysisExport != nil && analysisExportOffered(detail), Now: h.now(), Ready: h.readyLanguages(r.Context())}
+	view.State = domain.ClassifyBookState(detail, view.Now, view.Ready)
 	if h.services.Store.PushProvenance != nil {
 		provenance, pushed, err := h.services.Store.PushProvenance.BookPushProvenance(r.Context(), owner.ID, detail.Book.ID)
 		if err != nil {

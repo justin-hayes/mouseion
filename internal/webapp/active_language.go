@@ -46,6 +46,10 @@ type shellView struct {
 	// activity is the header's count of Books in preparation and of Books
 	// that need attention, read once per render on first use.
 	activity activityRead
+	// ready is the languages the NLP service reports ready for dependency
+	// parsing, read once per request on first use so every Book on the page is
+	// classified with the same set.
+	ready readyLanguagesRead
 }
 
 // dueRead is the grouped due count of one render: every language's count from

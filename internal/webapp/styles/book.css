@@ -116,6 +116,12 @@
   font-size: 0.875rem;
 }
 
+/* An Unavailable Book's status line is calm: it explains why the Book cannot
+ * be prepared, and asks nothing of the learner. */
+.book-hero__status--calm {
+  color: var(--text-2);
+}
+
 /* Key figures */
 
 .book-figures {
