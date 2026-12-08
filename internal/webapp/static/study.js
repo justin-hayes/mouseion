@@ -27,8 +27,8 @@
   }
 
   // formAddress is the address the reveal form would have loaded: its action
-  // with its fields appended in order. Repeated run and skip fields stay
-  // repeated, so a Study run survives a reload of the revealed card.
+  // with its fields appended in order. Repeated fields stay repeated, so a
+  // Study run's run=1 survives a reload of the revealed card.
   function formAddress(form) {
     var params = new URLSearchParams();
     form.querySelectorAll('[name]').forEach(function (field) {

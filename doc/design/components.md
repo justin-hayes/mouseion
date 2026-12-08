@@ -208,7 +208,7 @@ batch is declined its **Learn these words** stays under Today's finished line.
 
 Once the shortcuts script runs, submitting a Study action (a grade, Already
 known, Send report, the Reported card's Undo and Next, the batch offer's and
-summary's buttons, the run's Skip) marks the pressed button `aria-busy="true"`
+summary's buttons) marks the pressed button `aria-busy="true"`
 with a dashed-border pending style and keeps its label. The other buttons in the Study card, offer or handoff are disabled
 a task later, so the submitter's own value is still sent and a second click or
 key does nothing. A page restored from the back/forward cache clears both. Show
@@ -266,13 +266,8 @@ In run mode Today shows one status line, `study-status` with `role="status"`
 (polite), naming the current language and the next one; in the Study session it
 sits above the card. The handoff is a section
 with a heading, one sentence and an `ActionGroup`: **Continue** is the primary
-link and comes first in document order, and **Skip** and **Stop** are outline.
-Continue and Stop are links, not forms: they change nothing. Skip is a GET
-form, so it too changes nothing stored: it carries the
-run and the skips so far plus the next language. Its text names the language
-("Skip Italian"), like the other run controls. The
-"Skipped" list on "All done for today" is a plain list of links to each
-language's ordinary Today. Every form on Today
+link and comes first in document order, and **Stop** is outline.
+Continue and Stop are links, not forms: they change nothing. Every form on Today
 includes the `studyRunFields` fragment, so the run cannot be lost by a missed
 form. See [`screen-inventory.md`](screen-inventory.md).
 
