@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Behavior tests for the new-code line count behind tools/coverage-new.sh.
+# Behavior tests for tools/coverage-new.sh and its helpers.
 #
-# Seam: tools/new-code-lines.sh (a Git repository and a base commit -> the
-# number of new lines of code). Each case builds a scratch repository under
-# .tmp, commits a base, changes the working tree, and checks the count.
+# Seams: tools/new-code-lines.sh (a Git repository and a base commit -> the
+# number of new lines of code), tools/lcov-to-cobertura.sh (an LCOV report ->
+# Cobertura XML), and tools/coverage-new.sh's choice of reports, run against a
+# stub diff-cover. Each case builds a scratch repository under .tmp, commits a
+# base, changes the working tree, and checks the result.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -75,6 +77,58 @@ expect "file types Sonar reports no lines of code for do not count" 0 "$dir"
 dir=$(repo untracked)
 printf 'x = 1\n' >"$dir/b.py"
 expect "untracked files do not count" 0 "$dir"
+
+echo "== LCOV conversion"
+
+# check <name> <condition>
+check() {
+  if eval "$2"; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1"
+    failures=$((failures + 1))
+  fi
+}
+
+xml=$(printf '%s\n' 'TN:' 'SF:static/a.js' 'DA:1,3' 'DA:2,0' 'end_of_record' \
+  'SF:static/b&c.js' 'DA:7,1' 'end_of_record' | tools/lcov-to-cobertura.sh)
+check "each SF record becomes a class named by its path" \
+  '[[ "$xml" == *"<class name=\"static/a.js\" filename=\"static/a.js\"><lines>"* ]]'
+check "each DA record becomes a line with its hits" \
+  '[[ "$xml" == *"<line number=\"1\" hits=\"3\"/>"*"<line number=\"2\" hits=\"0\"/>"* ]]'
+check "paths are escaped" '[[ "$xml" == *"filename=\"static/b&amp;c.js\""* ]]'
+check "the result is well-formed XML" \
+  'python3 -I -c "import sys, xml.dom.minidom; xml.dom.minidom.parseString(sys.stdin.read())" <<<"$xml"'
+
+echo "== coverage reports"
+
+# preview <dir> [VAR=value...] runs a copy of coverage-new.sh in <dir> against
+# the reports in <dir>/reports, with a stub diff-cover that prints its
+# arguments, and prints its output and exit status.
+preview() {
+  local dir=$1 status=0
+  shift
+  (cd "$dir" && env COVERAGE_BASE=HEAD COVERAGE_DIR=reports VENV="$dir/venv" "$@" \
+    tools/coverage-new.sh 2>&1) || status=$?
+  echo "exit=$status"
+}
+
+dir=$(repo reports)
+mkdir -p "$dir/tools" "$dir/venv/bin" "$dir/reports"
+cp tools/coverage-new.sh tools/new-code-lines.sh tools/lcov-to-cobertura.sh "$dir/tools/"
+printf '#!/usr/bin/env bash\necho "diff-cover $*"\n' >"$dir/venv/bin/diff-cover"
+chmod +x "$dir/venv/bin/diff-cover"
+printf 'SF:a.js\nDA:1,1\nend_of_record\n' >"$dir/reports/js.lcov"
+
+out=$(preview "$dir")
+check "a missing report fails by default" \
+  '[[ "$out" == *"go-unit.out is missing"* && "$out" == *"exit=2" ]]'
+out=$(preview "$dir" COVERAGE_ALLOW_MISSING=1)
+check "COVERAGE_ALLOW_MISSING checks the reports that exist, LCOV converted" \
+  '[[ "$out" == *"Coverage reports: js.lcov"* && "$out" == *"diff-cover reports/js.xml --compare-branch="* && "$out" == *"exit=0" ]]'
+rm "$dir/reports/js.lcov"
+out=$(preview "$dir" COVERAGE_ALLOW_MISSING=1)
+check "no reports at all fails" '[[ "$out" == *"no coverage reports"* && "$out" == *"exit=2" ]]'
 
 if ((failures > 0)); then
   echo "$failures failure(s)"

@@ -67,6 +67,7 @@ a justified `# noqa` rather than a raised limit.
 | `make test-go RACE=1` | Go unit tests under the race detector; CI runs it with `GO_COVERAGE=1`, which also writes the coverage profile. `RACE=1` is shared with `make test` and the integration targets |
 | `make coverage` | Python, JavaScript, and Go coverage reports in `.tmp/coverage/` (the Go integration part needs the `make test-integration` database prerequisites); `make coverage-python` and `make coverage-js` write only their part |
 | `make coverage-new` | `make coverage`, then previews SonarQube Cloud's 80% new-code coverage gate for the lines changed since `origin/main` and lists the uncovered ones |
+| `make coverage-new-ci PR=<n>` | The same preview for pull request `<n>`, against the coverage reports its latest successful CI run uploaded; run it on a draft before marking it ready |
 | `make test-integration RACE=1` | PostgreSQL-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
 | `make lint` | golangci-lint (including `gofmt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml` |
 | `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (LuaJIT 2.1, busted 2.3.0-1, luacheck 1.2.0-1, dkjson 2.8-1 as the specs' JSON). On first use it builds that toolchain with hererocks (run by uv) into a per-user cache shared by every worktree; it needs a C compiler and network access then. `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
@@ -312,18 +313,32 @@ with `CREATEDB`.
 `make coverage-new` runs `make coverage` and then `tools/coverage-new.sh`, a
 local preview of SonarQube Cloud's quality-gate condition, 80% coverage on new
 code, so uncovered lines show up before a pull request is opened. It does not
-run in CI: SonarQube Cloud's gate decides whether a pull request passes. It converts the Go profiles to Cobertura XML
-with gocover-cobertura (a `tool` directive in `go.mod`) and checks them with the
-Python report in diff-cover (the `dev` group of `nlp/pyproject.toml`) against
-the lines changed since the merge base with `origin/main`; set `COVERAGE_BASE`
-to compare with another branch. The change is the working tree, staged and
+run in CI: SonarQube Cloud's gate decides whether a pull request passes. It
+converts the Go profiles to Cobertura XML with gocover-cobertura (a `tool`
+directive in `go.mod`) and the JavaScript LCOV report with
+`tools/lcov-to-cobertura.sh`, because diff-cover (the `dev` group of
+`nlp/pyproject.toml`) does not mix LCOV and XML reports in one run. diff-cover
+checks them, with the Python reports, against the lines changed since the merge
+base with `origin/main`; set `COVERAGE_BASE` to compare with another branch,
+such as an integration branch. The change is the working tree, staged and
 unstaged; untracked files are not part of it. A line counts as covered when any
 report covers it. Like SonarQube Cloud, the check passes when the change adds
-fewer than 20 new lines of code; `tools/new-code-lines.sh` counts them, and
-`tools/coverage-new_test.sh` checks that count. Sonar decides which lines are
-new with its own diff, so the two line counts can differ by a few lines, and
-Python and JavaScript files outside the coverage reports (`tools`, and other
-tooling) count as uncovered in Sonar but are not checked here.
+fewer than 20 new lines of code; `tools/new-code-lines.sh` counts them. Sonar
+decides which lines are new with its own diff, so the two line counts can differ
+by a few lines, and Python and JavaScript files outside the coverage reports
+(`tools`, and other tooling) count as uncovered in Sonar but are not checked
+here. A full run takes about four and a half minutes on a 16-core machine.
+
+`make coverage-new-ci PR=<n>` runs the same preview against the reports pull
+request `<n>`'s latest CI run uploaded, so the whole branch is checked in
+seconds without running the suites again (`tools/coverage-new-ci.sh`). CI skips
+SonarQube Cloud's analysis on drafts, so run it on a draft before marking it
+ready. It needs a clean checkout of the pull request's head commit and a
+successful CI run for that commit; it exits 3 while CI is still running. A
+report CI did not upload belongs to a check the change did not need and is
+skipped. The artifacts are kept for one day; after that, re-run CI.
+`tools/coverage-new_test.sh` and `tools/coverage-new-ci_test.sh` test both, and
+each target runs its test first.
 
 Test coverage here means line and branch coverage: the share of statements the
 tests execute and the share of conditional branches they take. The Cobertura
@@ -349,7 +364,8 @@ analyses every pull request that is ready for review and every push to `main`.
   gate. `ci.yml` also runs on `ready_for_review`, so marking a draft ready runs
   CI once more, analysis included, and later pushes run it again.
   `make coverage-new` previews the coverage condition locally while a pull
-  request is a draft.
+  request is a draft, and `make coverage-new-ci PR=<n>` previews it against
+  the draft's own CI reports.
 - `main`: `.github/workflows/sonarqube.yml` runs on every push, with no change
   classification and no cancellation, so the analysis history has no gaps. It
   runs on a GitHub-hosted runner, which provides Docker for the integration
