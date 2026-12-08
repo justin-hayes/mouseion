@@ -14,7 +14,7 @@ import (
 
 // studyProductionMigration adds Production progress and its append-only review
 // log (ADR 0166 decision 8, ticket #3506).
-const studyProductionMigration uint = 144
+const studyProductionMigration uint = 145
 
 func TestStudyProductionMigrationCreatesTheTablesAndTheirGuards(t *testing.T) {
 	t.Parallel()
