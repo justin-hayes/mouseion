@@ -209,7 +209,10 @@ them. The hour is a pilot constant, not a learner setting.
   ([ADR 0165](../adr/0165-distinct-forms.md) decision 3). A word's ready
   contexts are used in rank order: the lowest step first, then a Distinct
   form, then a fixed occurrence order. A word whose Corpus is exhausted is not
-  scanned again until the Corpus changes or the word lapses and re-matures.
+  scanned again until the Corpus changes or the word lapses and re-matures. A
+  Corpus change stamped up to 35 minutes before a scan still releases the
+  word, because a change is stamped before it commits and the scan may have
+  missed it.
 - **After the answer.** A Review context card shows that context's Gloss,
   translation and citation headword. Beside "Met N× in your reading · last
   <age>" it says "From *Title*", the source Book's title carrying its language,
