@@ -28,7 +28,7 @@ review not yet due or a new word, and can tell when nothing left is worth the
 time.
 
 Replacing Today with such a stream outright would remove the finish line, the
-batch ledger, the overview's due counts and Start all's handoffs, before
+batch ledger and the overview's due counts, before
 anyone knows the stream feels better than a finish line. The evidence also
 leaves the riskiest part, how fast to introduce new words, unsettled: learning
 collapses once new words arrive faster than reviews can absorb them (Reddy et
@@ -41,8 +41,8 @@ validated with learners.
    Today is Done (its reviews are finished and any batch on offer was taken or
    declined), its Study page offers **Keep going**. Today, its finish line,
    New-word batches and the overview's due counts are unchanged, and Keep going
-   is never part of the finish line. It is per language and is not part of a
-   Study run, which still ends at "All done for today".
+   is never part of the finish line. It is per language. (It was also kept out
+   of the Study run, which has since been retired, #3527.)
 
 2. **Each pull serves the highest-scoring item.** The candidates are the
    language's words in study that are not due, and, under Acquiring only, new

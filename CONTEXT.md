@@ -1272,7 +1272,7 @@ _Avoid_: Maintenance, review-only mode, frozen.
 
 **Paused**:
 The Study status of a language the learner is not studying for now. It takes
-no new words and is left out of the counts and runs that gather the day's
+no new words and is left out of the counts that gather the day's
 Study across languages. Its reviews still fall due, and its Today still opens.
 _Avoid_: suspended, frozen, inactive, archived.
 
@@ -1288,14 +1288,6 @@ shows the reviews still due today and, for an Acquiring language, the New-word
 batches still on offer. It has no active study language, and each language's
 Today stays its own page. The Study destination in the navigation opens it.
 _Avoid_: hub, dashboard, shared Today, Today (for the overview).
-
-**Study run**:
-One pass through the day's Study across languages, started with **Start all**
-from the Study overview: each Acquiring or Maintaining language with work left
-takes its turn in Study priority order, ending when the day's Study is done.
-The learner may skip a language or stop between turns. It keeps no state, so
-starting again resumes at the first language with work left.
-_Avoid_: session, combined Today, interleaved review, queue.
 
 **Study item**:
 What Study introduces and reviews: a word (a vocabulary identity) or an Idiom,

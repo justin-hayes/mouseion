@@ -27,8 +27,8 @@
   }
 
   // formAddress is the address the reveal form would have loaded: its action
-  // with its fields appended in order. Repeated run and skip fields stay
-  // repeated, so a Study run survives a reload of the revealed card.
+  // with its fields appended in order. Repeated fields stay repeated, so a
+  // Study form's own parameters survive a reload of the revealed card.
   function formAddress(form) {
     var params = new URLSearchParams();
     form.querySelectorAll('[name]').forEach(function (field) {
@@ -81,9 +81,9 @@
     return found;
   }
 
-  // Only a form inside the Study card flow, the batch offer or the run handoff
-  // is a Study action; the shell's other controls are never touched.
-  var SCOPE_SELECTOR = '.study-session, .study-batch, .study-run-handoff';
+  // Only a form inside the Study card flow or the batch offer is a Study
+  // action; the shell's other controls are never touched.
+  var SCOPE_SELECTOR = '.study-session, .study-batch';
 
   function install(doc, history, win) {
     var pending = null;

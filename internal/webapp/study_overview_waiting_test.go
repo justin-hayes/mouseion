@@ -43,7 +43,7 @@ func TestStudyOverviewCardShowsTheWaitingLineOnlyWhenWordsWait(t *testing.T) {
 		{Language: "de", Label: "German", Available: true, BatchesLeft: 1, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive, Waiting: domain.StudyWaitingCounts{Words: 4}},
 		{Language: "it", Label: "Italian", Available: true, BatchesLeft: 1, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
 		{Language: "fr", Label: "French", Available: true, Status: domain.StudyStatusMaintaining, Group: domain.StudyPriorityActive, Waiting: domain.StudyWaitingCounts{Words: 9}},
-	}, true)
+	})
 
 	assert.Contains(t, page, `<dd class="study-overview__waiting">4 more new words are ready</dd>`)
 	assert.Equal(t, 1, strings.Count(page, "study-overview__waiting"), "only the Acquiring card with waiting words shows the line")

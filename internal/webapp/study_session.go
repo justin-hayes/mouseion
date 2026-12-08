@@ -152,11 +152,10 @@ func studyFocused(view studyPageView) bool {
 // studyOfferOnly reports Today's New-word batch offer with no card to answer:
 // the reviews are done and an undecided batch is offered. It takes the focus
 // layout like the batch it leads into. A batch the learner declined is not one:
-// it stays offered on the ordinary finished page. So does a run whose turn is
-// over by a declined batch, which shows its handoff.
+// it stays offered on the ordinary finished page.
 func studyOfferOnly(view studyPageView) bool {
 	return view.Available && view.Summary == nil && view.Reported == nil && view.Card == nil &&
-		view.Finished && view.Offer > 0 && !view.OfferDeclined && (!view.Run.On || !view.TodayDone)
+		view.Finished && view.Offer > 0 && !view.OfferDeclined
 }
 
 // studySessionLabel is the label of the header's segmented progress: "Done"
@@ -172,10 +171,10 @@ func studySessionLabel(view studyPageView) string {
 }
 
 // studyKeepGoingLink reports whether Today's finished view offers Keep going:
-// Today is Done, the language still takes reviews, and this is not a Study
-// run's turn (ADR 0164 decision 1 and decision 7).
+// Today is Done and the language still takes reviews (ADR 0164 decision 1 and
+// decision 7).
 func studyKeepGoingLink(view studyPageView) bool {
-	if !view.Available || !view.TodayDone || view.Run.On {
+	if !view.Available || !view.TodayDone {
 		return false
 	}
 	return view.Status == domain.StudyStatusAcquiring || view.Status == domain.StudyStatusMaintaining

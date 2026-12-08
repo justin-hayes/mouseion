@@ -28,9 +28,6 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 				<a class="button button--outline" href={ templ.SafeURL(readingPagePath(ctx)) }>Open Reading</a>
 			</section>
 		} else {
-			if view.Run.On {
-				<p id="study-run" class="study-status" role="status">{ studyRunText(view) }</p>
-			}
 			if view.Finished {
 				<p id="study-finished" class="study-status">Today is finished. Your next reviews start with the next Study day.</p>
 			} else {
@@ -56,8 +53,6 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 					<h2 id="study-today-heading">Today</h2>
 					<p id="study-waiting">The next review comes back in a few minutes.</p>
 				</section>
-			} else if view.Run.On && view.TodayDone {
-				@StudyRunHandoff(view)
 			} else {
 				@StudyStatusLine(view)
 				if view.Offer > 0 {
@@ -799,75 +794,10 @@ templ StudyStatusLine(view studyPageView) {
 	}
 }
 
-// studyVisitFields keeps the request's per-visit state through a Study form:
-// the Study run, and the Keep going marker. The form's redirect returns there.
-// Every Study form includes it.
+// studyVisitFields keeps the request's Keep going marker through a Study form,
+// so the form's redirect returns to Keep going. Every Study form includes it.
 templ studyVisitFields(view studyPageView) {
-	if view.Run.On {
-		<input type="hidden" name={ studyRunParam } value={ studyRunOn }/>
-		for _, skip := range view.Run.Skips {
-			<input type="hidden" name={ studyRunSkipParam } value={ skip }/>
-		}
-	}
 	if view.KeepGoing {
 		<input type="hidden" name={ studyKeepGoingParam } value={ studyKeepGoingOn }/>
-	}
-}
-
-// StudyRunHandoff is the end of a language's turn in a Study run: it names the
-// language done and the one the run goes to next, with the ways on. Without a
-// next language the run is done.
-templ StudyRunHandoff(view studyPageView) {
-	<section class="study-run-handoff" aria-labelledby="study-run-handoff-heading">
-		if view.RunDegraded {
-			<h2 id="study-run-handoff-heading" tabindex="-1" autofocus aria-describedby="study-run-degraded">{ view.RunLabel } done</h2>
-			<p id="study-run-degraded">Today's review counts could not be read, so the next language cannot be chosen. Reload to try again, or go back to Study.</p>
-			@ActionGroup() {
-				<a id="study-run-reload" class="button" href={ templ.SafeURL(view.Run.todayPath(view.Language)) }>Reload</a>
-				<a id="study-run-stop" class="button button--outline" href="/study">Stop</a>
-			}
-		} else if view.RunNext != nil {
-			<h2 id="study-run-handoff-heading" tabindex="-1" autofocus aria-describedby="study-run-next">{ view.RunLabel } done</h2>
-			<p id="study-run-next">Next: { view.RunNext.Label }, { fmt.Sprint(view.RunNext.Due) } due</p>
-			@ActionGroup() {
-				<a id="study-run-continue" class="button" href={ templ.SafeURL(view.Run.ContinueFrom(view.Language)) }>Continue to { view.RunNext.Label }</a>
-				<form id="study-run-skip" method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>
-					@studyVisitFields(view)
-					<input type="hidden" name={ studyRunSkipParam } value={ view.RunNext.Language }/>
-					<button type="submit" class="button button--outline">Skip { view.RunNext.Label }</button>
-				</form>
-				<a id="study-run-stop" class="button button--outline" href="/study">Stop</a>
-			}
-		} else {
-			<h2 id="study-run-handoff-heading" tabindex="-1" autofocus aria-describedby="study-run-done">All done for today</h2>
-			<p id="study-run-done">{ view.RunLabel } is done, and the run has no more turns.</p>
-			@StudyRunSkipped(view.RunSkipped)
-			@ActionGroup() {
-				<a id="study-run-stop" class="button" href="/study">Back to Study</a>
-			}
-		}
-	</section>
-}
-
-func studyRunText(view studyPageView) string {
-	text := "Start all: " + view.RunLabel
-	if view.RunNext != nil {
-		text += ", then " + view.RunNext.Label
-	}
-	return text
-}
-
-// StudyRunSkipped lists the languages a run passed over. Each links to its
-// Today outside the run, so the link carries no run or skips.
-templ StudyRunSkipped(skipped []studyRunSkipped) {
-	if len(skipped) > 0 {
-		<section id="study-run-skipped" aria-labelledby="study-run-skipped-heading">
-			<h3 id="study-run-skipped-heading">Skipped</h3>
-			<ul>
-				for _, s := range skipped {
-					<li><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, s.Language)) }>{ s.Label }</a></li>
-				}
-			</ul>
-		</section>
 	}
 }

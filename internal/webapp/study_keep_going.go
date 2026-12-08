@@ -25,6 +25,20 @@ const (
 	studyKeepGoingCardParam = "card"
 )
 
+// The Keep going marker is where a Study request stands in Keep going, in the
+// address: its forms carry it so each action returns the learner to the Keep
+// going page instead of Today.
+const (
+	studyKeepGoingParam = "keep-going"
+	studyKeepGoingOn    = "1"
+)
+
+// studyKeepGoingOf reads a request's Keep going marker. Only its one value
+// counts, so a malformed parameter returns the learner to Today.
+func studyKeepGoingOf(values url.Values) bool {
+	return values.Get(studyKeepGoingParam) == studyKeepGoingOn
+}
+
 // studyKeepGoingPath is the Keep going page's address as Today links it. The
 // start marker makes the visit the first pull of a session, the one that plans
 // Review contexts for the leading Mature candidates; later pulls carry no

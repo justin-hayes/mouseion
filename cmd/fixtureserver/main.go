@@ -90,7 +90,6 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedDueReviewsIfRequested(store)
 	seedPoetryStudyCardIfRequested(store)
 	seedKeepGoingIfRequested(store)
-	seedRunLanguagesIfRequested(store)
 	seedItalianVerbIfRequested(store)
 	seedWaitingStudyMaterialIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
@@ -379,18 +378,6 @@ func seedStudyCandidateAs(store *fixtures.Store, language, lemma, upos string, r
 		Language: language, CanonicalLemma: lemma, UPOS: upos,
 		Occurrences: int64(10 - rank),
 	})
-}
-
-// seedRunLanguagesIfRequested gives Italian new words when the Study run spec
-// asks for them (MOUSEION_FIXTURE_STUDY_RUN), so German and Italian each have a
-// batch to answer and every other spec keeps Italian with no work left.
-func seedRunLanguagesIfRequested(store *fixtures.Store) {
-	if os.Getenv("MOUSEION_FIXTURE_STUDY_RUN") != "1" {
-		return
-	}
-	for i, lemma := range []string{"casa", "cane"} {
-		seedStudyCandidate(store, "it", lemma, i)
-	}
 }
 
 // seedItalianVerbIfRequested gives Italian one new verb, andare, when the Study

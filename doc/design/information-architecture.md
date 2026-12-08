@@ -153,8 +153,8 @@ separate analysis result page.
 The **Study overview** (`/study`) lists each study language as a card in Study
 priority order, with its reviews due, New-word batches left, Study status
 (Acquiring, Maintaining, Paused), Continue, Reported words, Discarded words
-(that language's Discarded section on its Corpus page), and Move up/down, and
-**Start all** for a Study run. **Today** (`/{language}/study`) holds the Study
+(that language's Discarded section on its Corpus page), and Move up/down.
+**Today** (`/{language}/study`) holds the Study
 session, the New-word offer and the Study status lines. **Keep going**
 (`/{language}/study/keep-going`) is the optional stream after Today is Done: the
 same card served one item at a time, in the focus layout with its own Keep going
@@ -239,7 +239,6 @@ Reading (/reading; /{language}/reading redirects)
         CoNLL-U download (/books/{id}/analysis.conllu)
 
 Study (/study)
-    Study run (POST /study/run, /study/run/continue, /study/run/done)
     Today and the Study session (/{language}/study)
     Reported words (/{language}/study/reports)
         remediation (/study/reports/{id}/remediation)

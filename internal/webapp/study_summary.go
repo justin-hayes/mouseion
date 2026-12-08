@@ -3,8 +3,8 @@ package webapp
 import "github.com/justin-hayes/mouseion/internal/domain"
 
 // studyNextSummary is the one per-language Study summary: the language the
-// Study run would start with and the work left there. The Study overview's
-// focus card reads it to name the next language and what it has left.
+// focus card opens and the work left there. The Study overview reads it to name
+// the next language and what it has left.
 type studyNextSummary struct {
 	Language, Label string
 	Status          domain.StudyStatus
@@ -16,13 +16,13 @@ type studyNextSummary struct {
 	BatchesLeft int
 }
 
-// nextSummary summarises the language the Study run's next would pick with
-// nothing passed over; ok is false when no language has work left. batchesLeft reads
+// nextSummary summarises the language the focus card opens: the first with work
+// left; ok is false when no language has work left. batchesLeft reads
 // the New-word batches left for that one language, so a caller that already
 // has the figure passes it back and a caller that does not reads only this
 // language's.
-func (p studyRunPlan) nextSummary(batchesLeft func(language string) (int, error)) (studyNextSummary, bool, error) {
-	turn, ok := p.next("", nil)
+func (p studyPlan) nextSummary(batchesLeft func(language string) (int, error)) (studyNextSummary, bool, error) {
+	turn, ok := p.nextLanguage()
 	if !ok {
 		return studyNextSummary{}, false, nil
 	}

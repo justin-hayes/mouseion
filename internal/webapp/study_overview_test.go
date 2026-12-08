@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
+	"regexp"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
@@ -12,15 +15,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func renderStudyOverview(t *testing.T, rows []studyOverviewRow, startAll bool) string {
+func renderStudyOverview(t *testing.T, rows []studyOverviewRow) string {
 	t.Helper()
-	return renderStudyOverviewWithHero(t, nil, rows, startAll)
+	return renderStudyOverviewWithHero(t, nil, rows)
 }
 
-func renderStudyOverviewWithHero(t *testing.T, hero *studyOverviewHeroView, rows []studyOverviewRow, startAll bool) string {
+func renderStudyOverviewWithHero(t *testing.T, hero *studyOverviewHeroView, rows []studyOverviewRow) string {
 	t.Helper()
 	var page bytes.Buffer
-	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", startAll, false, hero, rows, "", "", false).Render(context.Background(), &page))
+	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", hero, rows, "", "", false).Render(context.Background(), &page))
 	return page.String()
 }
 
@@ -28,7 +31,7 @@ func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
 		{Language: "de", Label: "German", Available: true, Due: 4, BatchesLeft: 3, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
-	}, true)
+	})
 
 	assert.Contains(t, page, `action="/study/status"`)
 	assert.Contains(t, page, `aria-label="German Study status: Acquiring"`)
@@ -46,7 +49,10 @@ func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 	assert.Contains(t, page, `href="/de/study/reports"`, "the Reported words link stays")
 	assert.Contains(t, page, `href="/de/study/evidence"`, "the Study evidence link is offered")
 	assert.Contains(t, page, `aria-label="Study evidence for German"`)
-	assert.Contains(t, page, `id="study-run-start"`)
+	t.Run("the overview offers no Start all, even with work left", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, `id="study-run-start"`)
+	})
 	assert.Contains(t, page, `aria-describedby="study-language-de-acquiring"`)
 	assert.NotContains(t, page, `id="study-overview-done"`, "reviews are due")
 }
@@ -55,7 +61,7 @@ func TestStudyOverviewCardLinksToTheLanguagesDiscardedWords(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
 		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive, Discarded: 2},
-	}, false)
+	})
 
 	t.Run("to the Corpus page's Discarded section", func(t *testing.T) {
 		t.Parallel()
@@ -75,7 +81,7 @@ func TestStudyOverviewDiscardedWordsSaysNoneWhenNothingIsDiscarded(t *testing.T)
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
 		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
-	}, false)
+	})
 
 	t.Run("in its accessible name", func(t *testing.T) {
 		t.Parallel()
@@ -110,7 +116,7 @@ func TestStudyOverviewPausedLanguageOffersItsStudyEvidence(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
 		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusPaused, Group: domain.StudyPriorityPaused},
-	}, false)
+	})
 
 	assert.Contains(t, page, `href="/de/study/evidence"`, "Paused languages still link to Study evidence")
 	assert.Contains(t, page, `aria-label="Study evidence for German"`)
@@ -120,18 +126,17 @@ func TestStudyOverviewDoneStateNamesTheStudyDayStartFromTheConstant(t *testing.T
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
 		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusMaintaining, Group: domain.StudyPriorityActive},
-	}, false)
+	})
 
 	assert.Contains(t, page, `id="study-overview-done"`)
 	assert.Contains(t, page, "You&#39;re done for today")
 	assert.Contains(t, page, "No reviews are due. Your next ones start with the next Study day, at 5:00.")
 	assert.Contains(t, page, "Back to reading")
-	assert.NotContains(t, page, `id="study-run-start"`)
 }
 
 func TestStudyOverviewWithoutLanguagesIsTheNothingToStudyState(t *testing.T) {
 	t.Parallel()
-	page := renderStudyOverview(t, nil, false)
+	page := renderStudyOverview(t, nil)
 	assert.Contains(t, page, `id="study-overview-empty"`)
 	assert.Contains(t, page, "Nothing to study yet")
 	assert.Contains(t, page, "Browse the Catalog")
@@ -140,7 +145,7 @@ func TestStudyOverviewWithoutLanguagesIsTheNothingToStudyState(t *testing.T) {
 
 func TestStudyOverviewUnservedLanguageHasNoControls(t *testing.T) {
 	t.Parallel()
-	page := renderStudyOverview(t, []studyOverviewRow{{Language: "xx", Label: "Xx", Group: domain.StudyPriorityUnserved}}, false)
+	page := renderStudyOverview(t, []studyOverviewRow{{Language: "xx", Label: "Xx", Group: domain.StudyPriorityUnserved}})
 	assert.Contains(t, page, "Study not available yet")
 	assert.NotContains(t, page, `action="/study/status"`)
 	assert.NotContains(t, page, `id="study-overview-done"`, "no served language is not done")
@@ -172,7 +177,7 @@ func TestStudyOverviewUnservedLanguageStillLinksToItsDiscardedWords(t *testing.T
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
 		{Language: "xx", Label: "Xx", Group: domain.StudyPriorityUnserved, Discarded: 2},
-	}, false)
+	})
 
 	t.Run("to the Corpus page's Discarded section", func(t *testing.T) {
 		t.Parallel()
@@ -226,27 +231,27 @@ func TestStudyOverviewHeroPicksTheFirstLanguageWithWorkLeft(t *testing.T) {
 		{Language: "xx", Label: "Xx", Group: domain.StudyPriorityUnserved},
 	}
 	cases := map[string]struct {
-		plan studyRunPlan
+		plan studyPlan
 		want string
 	}{
 		"priority order picks the first": {
-			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{active("it"), active("de")}, Due: map[string]int{"de": 1, "it": 3}, WorkLeft: map[string]bool{"de": true, "it": true}},
+			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{active("it"), active("de")}, Due: map[string]int{"de": 1, "it": 3}, WorkLeft: map[string]bool{"de": true, "it": true}},
 			want: "it",
 		},
 		"a language with no work is passed over": {
-			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{active("de"), active("it")}, Due: map[string]int{"de": 1, "it": 3}, WorkLeft: map[string]bool{"de": false, "it": true}},
+			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{active("de"), active("it")}, Due: map[string]int{"de": 1, "it": 3}, WorkLeft: map[string]bool{"de": false, "it": true}},
 			want: "it",
 		},
 		"a Paused language is never chosen": {
-			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{paused("fr"), active("de")}, Due: map[string]int{"de": 1, "fr": 2}, WorkLeft: map[string]bool{"de": true, "fr": true}},
+			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{paused("fr"), active("de")}, Due: map[string]int{"de": 1, "fr": 2}, WorkLeft: map[string]bool{"de": true, "fr": true}},
 			want: "de",
 		},
 		"an unserved language is never chosen": {
-			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{unserved("xx"), active("de")}, Due: map[string]int{"de": 1}, WorkLeft: map[string]bool{"de": true, "xx": true}},
+			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{unserved("xx"), active("de")}, Due: map[string]int{"de": 1}, WorkLeft: map[string]bool{"de": true, "xx": true}},
 			want: "de",
 		},
 		"no language with work left": {
-			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{active("de")}, Due: map[string]int{"de": 0}, WorkLeft: map[string]bool{"de": false}},
+			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{active("de")}, Due: map[string]int{"de": 0}, WorkLeft: map[string]bool{"de": false}},
 			want: "",
 		},
 	}
@@ -268,7 +273,7 @@ func TestStudyOverviewHeroPicksTheFirstLanguageWithWorkLeft(t *testing.T) {
 func TestStudyOverviewHeroShowsTheReviewState(t *testing.T) {
 	t.Parallel()
 	hero := &studyOverviewHeroView{Language: "de", Label: "German", Due: 2}
-	page := renderStudyOverviewWithHero(t, hero, []studyOverviewRow{{Language: "de", Label: "German", Available: true, Due: 2, Status: domain.StudyStatusAcquiring}}, true)
+	page := renderStudyOverviewWithHero(t, hero, []studyOverviewRow{{Language: "de", Label: "German", Available: true, Due: 2, Status: domain.StudyStatusAcquiring}})
 
 	for name, want := range map[string]string{
 		"the card":        `id="study-hero"`,
@@ -295,7 +300,7 @@ func TestStudyOverviewHeroShowsTheReviewState(t *testing.T) {
 func TestStudyOverviewHeroContinuesABatchTakenEarlier(t *testing.T) {
 	t.Parallel()
 	hero := &studyOverviewHeroView{Language: "de", Label: "German"}
-	page := renderStudyOverviewWithHero(t, hero, []studyOverviewRow{{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusMaintaining}}, true)
+	page := renderStudyOverviewWithHero(t, hero, []studyOverviewRow{{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusMaintaining}})
 
 	t.Run("it says reviews are done", func(t *testing.T) {
 		t.Parallel()
@@ -315,7 +320,7 @@ func TestStudyOverviewHeroContinuesABatchTakenEarlier(t *testing.T) {
 func TestStudyOverviewHeroShowsTheNewWordState(t *testing.T) {
 	t.Parallel()
 	hero := &studyOverviewHeroView{Language: "de", Label: "German", BatchesLeft: 3}
-	page := renderStudyOverviewWithHero(t, hero, []studyOverviewRow{{Language: "de", Label: "German", Available: true, BatchesLeft: 3, Status: domain.StudyStatusAcquiring}}, true)
+	page := renderStudyOverviewWithHero(t, hero, []studyOverviewRow{{Language: "de", Label: "German", Available: true, BatchesLeft: 3, Status: domain.StudyStatusAcquiring}})
 
 	for name, want := range map[string]string{
 		"the done state":      "Reviews done",
@@ -338,13 +343,13 @@ func TestStudyOverviewHeroSingularFigures(t *testing.T) {
 	t.Parallel()
 	t.Run("one review", func(t *testing.T) {
 		t.Parallel()
-		page := renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "de", Label: "German", Due: 1}, nil, true)
+		page := renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "de", Label: "German", Due: 1}, nil)
 		require.Contains(t, page, "review due")
 		require.Contains(t, page, "Review 1")
 	})
 	t.Run("one batch", func(t *testing.T) {
 		t.Parallel()
-		page := renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "de", Label: "German", BatchesLeft: 1}, nil, true)
+		page := renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "de", Label: "German", BatchesLeft: 1}, nil)
 		require.Contains(t, page, "new-word batch left")
 	})
 }
@@ -354,20 +359,20 @@ func TestStudyOverviewHeroShowsTheLanguageReadingOnlyWhenItIsCurrent(t *testing.
 	t.Run("names the Current reading", func(t *testing.T) {
 		t.Parallel()
 		reading := &studyOverviewHeroView{Language: "de", Label: "German", BatchesLeft: 3, Reading: "Der lange Weg nach Hause"}
-		page := renderStudyOverviewWithHero(t, reading, nil, true)
+		page := renderStudyOverviewWithHero(t, reading, nil)
 		require.Contains(t, page, `Reading: <span class="study-hero__book">Der lange Weg nach Hause</span>`)
 	})
 	t.Run("leaves the line out without a Current reading", func(t *testing.T) {
 		t.Parallel()
-		page := renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "de", Label: "German", BatchesLeft: 3}, nil, true)
+		page := renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "de", Label: "German", BatchesLeft: 3}, nil)
 		require.NotContains(t, page, "Reading:")
 	})
 }
 
-func TestStudyOverviewHeroLinksToTheLanguagesTodayInTheRun(t *testing.T) {
+func TestStudyOverviewHeroLinksToTheLanguagesToday(t *testing.T) {
 	t.Parallel()
-	page := renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "it", Label: "Italian", Due: 2}, nil, true)
-	require.Contains(t, page, `class="button study-hero__action" href="/it/study?run=1"`)
+	page := renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "it", Label: "Italian", Due: 2}, nil)
+	require.Contains(t, page, `class="button study-hero__action" href="/it/study"`)
 }
 
 func TestStudyOverviewBadge(t *testing.T) {
@@ -382,7 +387,7 @@ func TestNextSummaryReadsTheBatchesOfTheNextLanguageOnly(t *testing.T) {
 	acquiring := func(language string) domain.StudyPriorityLanguage {
 		return domain.StudyPriorityLanguage{Language: language, Name: language, Served: true, Status: domain.StudyStatusAcquiring}
 	}
-	plan := studyRunPlan{
+	plan := studyPlan{
 		Ordered:  []domain.StudyPriorityLanguage{acquiring("it"), acquiring("de")},
 		Due:      map[string]int{"it": 0, "de": 5},
 		WorkLeft: map[string]bool{"it": false, "de": true},
@@ -404,5 +409,28 @@ func TestNextSummaryReadsTheBatchesOfTheNextLanguageOnly(t *testing.T) {
 	t.Run("returns the batches read's error", func(t *testing.T) {
 		_, _, err := plan.nextSummary(func(string) (int, error) { return 0, errors.New("boom") })
 		require.Error(t, err)
+	})
+}
+
+func TestStudyOverviewHeroOpensThePlainToday(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
+		services.Clock = func() time.Time { return time.Now() }
+	})
+	store.SeedDueStudyReviews(fixtures.OwnerID, 2, time.Now())
+	response := getAs(t, h, "/study", cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+
+	require.Contains(t, page, `id="study-hero"`)
+	hero := regexp.MustCompile(`id="study-hero" class="study-hero" data-language="([^"]+)"`).FindStringSubmatch(page)
+	require.NotNil(t, hero, "the focus card names the language it leads with")
+	t.Run("the card opens the ordinary Today", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `class="button study-hero__action" href="/`+hero[1]+`/study"`)
+	})
+	t.Run("with no run parameter", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, "run=1")
 	})
 }

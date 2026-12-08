@@ -9,78 +9,93 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestStudyRunQueryAndPaths(t *testing.T) {
-	t.Parallel()
-	none := studyRun{}
-	skipping := studyRun{On: true}.Skipping("it").Skipping("el")
-	assert.Empty(t, none.Query(), "outside a run there is no query")
-	assert.Equal(t, "run=1&skip=it&skip=el", skipping.Query())
-	assert.Equal(t, "/study/run/continue?from=de&skip=it&skip=el", skipping.ContinueFrom("de"))
-	assert.Equal(t, "/study/run/done?skip=it&skip=el", skipping.donePath())
-	assert.Equal(t, "/study/run/done", studyRun{On: true}.donePath())
-	assert.Equal(t, "/it/study?run=1&skip=it&skip=el", skipping.todayPath("it"))
-}
+// The Study run is retired: its old addresses still work as redirects, and a
+// Today that still carries run or skip parameters shows the ordinary Today.
 
-func TestStudyRunSkippingDoesNotChangeTheRunItIsCalledOn(t *testing.T) {
+func TestRetiredStudyRunAddressesRedirectToTheOverview(t *testing.T) {
 	t.Parallel()
-	base := studyRun{On: true, Skips: make([]string, 1, 4)}
-	base.Skips[0] = "it"
-	_ = base.Skipping("el")
-	assert.Equal(t, []string{"it"}, base.Skips)
-}
+	h, cookies, _, _ := readingFixtureSession(t)
 
-func TestStudyRunOfReadsOnlyARun(t *testing.T) {
-	t.Parallel()
-	shell := &shellView{Options: []activeStudyLanguageOption{{Language: "de"}, {Language: "it"}, {Language: "la"}}}
-	for _, run := range []string{"", "2", "true"} {
-		t.Run("run="+run, func(t *testing.T) {
-			got := studyRunOf(url.Values{"run": {run}, "skip": {"it"}}, shell, "de")
-			require.False(t, got.On)
-			require.Empty(t, got.Skips)
+	for _, path := range []string{
+		"/study/run/continue",
+		"/study/run/continue?from=de",
+		"/study/run/continue?from=de&skip=it",
+		"/study/run/done",
+		"/study/run/done?skip=it&skip=el",
+	} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			response := getAs(t, h, path, cookies)
+			assert.Equal(t, http.StatusMovedPermanently, response.Code, path)
+			assert.Equal(t, "/study", response.Header().Get("Location"), path)
 		})
 	}
-	t.Run("skips are cleaned", func(t *testing.T) {
-		got := studyRunOf(url.Values{"run": {"1"}, "skip": {"it", "IT", "zz", "fr", "de", ""}}, shell, "de")
-		require.Equal(t, studyRun{On: true, Skips: []string{"it"}}, got)
-	})
 }
 
-func TestStudyRunSkippedOfFallsBackToTheCode(t *testing.T) {
+func TestRetiredStartAllRedirectsToTheOverview(t *testing.T) {
 	t.Parallel()
-	shell := &shellView{Options: []activeStudyLanguageOption{{Language: "it", HasBooks: true}}}
-	assert.Equal(t, []studyRunSkipped{{Language: "it", Label: "Italian"}, {Language: "zz", Label: "zz"}}, studyRunSkippedOf(shell, []string{"it", "zz"}))
-	assert.Equal(t, []studyRunSkipped{{Language: "it", Label: "it"}}, studyRunSkippedOf(nil, []string{"it"}))
-	assert.Empty(t, studyRunSkippedOf(shell, nil))
-}
+	h, cookies, csrf, _ := readingFixtureSession(t)
 
-func TestStudyRunIsDegradedWhenTheDueCountCannotBeRead(t *testing.T) {
-	t.Parallel()
-	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
-		services.Store.Study = dueCountFailure{StudyStore: services.Store.Study}
-	})
-	t.Run("the overview says Start all is unavailable", func(t *testing.T) {
-		page := getAs(t, h, "/study", cookies).Body.String()
-		require.Contains(t, page, `id="study-run-unavailable"`)
-		require.NotContains(t, page, `id="study-run-start"`)
-	})
-	t.Run("Start all goes back to the overview", func(t *testing.T) {
-		response := readingTestRequest(t, h, studyRunStartPath, url.Values{"csrf_token": {csrf}}, cookies)
+	t.Run("an old overview form goes to the overview", func(t *testing.T) {
+		t.Parallel()
+		response := readingTestRequest(t, h, "/study/run", url.Values{"csrf_token": {csrf}}, cookies)
 		require.Equal(t, http.StatusSeeOther, response.Code)
-		require.Equal(t, "/study", response.Header().Get("Location"))
+		assert.Equal(t, "/study", response.Header().Get("Location"))
 	})
-	t.Run("Continue goes back to the handoff", func(t *testing.T) {
-		response := getAs(t, h, "/study/run/continue?from=de&skip=it", cookies)
-		require.Equal(t, http.StatusSeeOther, response.Code)
-		require.Equal(t, "/de/study?run=1&skip=it", response.Header().Get("Location"))
+
+	t.Run("a forged CSRF token is refused", func(t *testing.T) {
+		t.Parallel()
+		response := readingTestRequest(t, h, "/study/run", url.Values{"csrf_token": {"forged"}}, cookies)
+		require.Equal(t, http.StatusForbidden, response.Code)
+		assert.Empty(t, response.Header().Get("Location"), "a refused request does not redirect")
 	})
 }
 
-func TestStudyRunHandoffExplainsADegradedCount(t *testing.T) {
+func TestTodayIgnoresStaleRunParameters(t *testing.T) {
 	t.Parallel()
-	view := studyPageView{Available: true, Language: "de", Run: studyRun{On: true}, RunDegraded: true, RunLabel: "German"}
-	page := renderPattern(t, StudyRunHandoff(view), "")
-	assert.Contains(t, page, `id="study-run-degraded"`)
-	assert.Contains(t, page, "cannot be chosen")
-	assert.Contains(t, page, `id="study-run-reload" class="button" href="/de/study?run=1"`)
-	assert.NotContains(t, page, "study-run-continue")
+	h, cookies, _, _ := readingFixtureSession(t)
+
+	response := getAs(t, h, "/de/study?run=1&skip=it", cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+
+	t.Run("a done Today shows the ordinary finished state", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `id="study-finished"`)
+	})
+	t.Run("the run's card, handoff and fields are absent", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, `id="study-run"`)
+		require.NotContains(t, page, `name="run"`)
+		require.NotContains(t, page, "study-run-handoff")
+		require.NotContains(t, page, `name="skip"`)
+	})
+}
+
+func TestTodayPostsDropStaleRunParameters(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, _ := readingFixtureSession(t)
+
+	t.Run("the redirect returns to the plain Today", func(t *testing.T) {
+		t.Parallel()
+		response := readingTestRequest(t, h, "/study/batches/decline", url.Values{
+			"csrf_token": {csrf},
+			"language":   {"de"},
+			"run":        {"1"},
+			"skip":       {"it"},
+		}, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	})
+
+	t.Run("a forged CSRF token is refused", func(t *testing.T) {
+		t.Parallel()
+		response := readingTestRequest(t, h, "/study/batches/decline", url.Values{
+			"csrf_token": {"forged"},
+			"language":   {"de"},
+			"run":        {"1"},
+		}, cookies)
+		require.Equal(t, http.StatusForbidden, response.Code)
+		assert.Empty(t, response.Header().Get("Location"), "a refused request does not redirect")
+	})
 }

@@ -14,9 +14,9 @@ import (
 )
 
 // studyOverviewHeroView is the compact-width focus card at the top of the Study
-// overview (StudyMobile): the language the Study run would start with, what
-// work is left there, and the line into its Today inside a run. The page
-// renders it at every width and study.css shows it only at compact widths.
+// overview (StudyMobile): the first language in Study priority order with work
+// left, and the line into that language's Today. The page renders it at every
+// width and study.css shows it only at compact widths.
 type studyOverviewHeroView struct {
 	Language, Label string
 	// Due is the reviews still due today; zero means they are done.
@@ -78,7 +78,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	shell := shellViewFromContext(r.Context())
 	options := shell.Options
 	now := h.now()
-	plan, err := h.studyRunPlanFor(r, owner, now)
+	plan, err := h.studyPlanFor(r, owner, now)
 	if err != nil {
 		fail(w, err)
 		return
@@ -116,19 +116,19 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	studyOverviewPlaces(rows)
 	query := r.URL.Query()
-	_, startAll := plan.next("", nil)
 	hero := studyOverviewHero(rows, plan)
 	if hero != nil {
 		h.studyOverviewHeroReading(r.Context(), owner, hero)
 	}
-	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), startAll, plan.DueErr != nil && len(rows) > 0, hero, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
+	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
 }
 
 // studyOverviewHero picks the focus card's language and figures: the first
-// language the Study run's next would pick with nothing passed over. That
-// leaves out Paused languages and languages Study does not serve, since only an
-// Acquiring or Maintaining language's work is in the plan. Nil means no language has work left.
-func studyOverviewHero(rows []studyOverviewRow, plan studyRunPlan) *studyOverviewHeroView {
+// language with work left in Study priority order. That leaves out Paused
+// languages and languages Study does not serve, since only an Acquiring or
+// Maintaining language's work is in the plan. Nil means no language has work
+// left.
+func studyOverviewHero(rows []studyOverviewRow, plan studyPlan) *studyOverviewHeroView {
 	// The rows already hold every language's batches left, so the summary reads
 	// no more.
 	summary, ok, err := plan.nextSummary(func(language string) (int, error) {

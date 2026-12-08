@@ -67,8 +67,8 @@ func TestStudyKeepGoingIsLinkedOnlyWhenTodayIsDone(t *testing.T) {
 
 	assert.Contains(t, s.page(), `id="study-keep-going"`, "a Done Today offers Keep going")
 
-	run := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
-	assert.NotContains(t, run, `id="study-keep-going"`, "Keep going is never part of a run")
+	stale := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
+	assert.Contains(t, stale, `id="study-keep-going"`, "a retired run's address is the ordinary Today, so it offers Keep going")
 
 	s.clock.Set(berlinTime(t, 26, 9, 0))
 	assert.NotContains(t, s.page(), `id="study-keep-going"`, "reviews still due keep Today open")
