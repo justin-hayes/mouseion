@@ -103,6 +103,12 @@ current-reading presentation.
 - The Catalog offers **Add** for a Classical entry whose Book left Reading.
   Adding it again restores the same Book with its evidence. A pushed Book is
   restored by pushing it again from Calibre.
+- *Proposed in [ADR 0166](../adr/0166-a-book-is-never-removed-from-reading.md),
+  not yet built:* Remove from Reading retires and a Book, once it exists, stays
+  in Reading for good. KOReader's Book status decides its section: an abandoned
+  Book is On hold, an unopened one stays To Read. Dead ends the learner cannot
+  fix become **Unavailable**, named in a calm notice like Updates and never
+  counted as Needs action.
 
 ### Classical works
 
@@ -113,6 +119,8 @@ current-reading presentation.
 - Two Editions of one Work are two rows, told apart by their Edition labels.
 - A leftover Book on a withdrawn per-book definition stays an ordinary row. The
   learner removes it with **Remove from Reading**, one Book at a time.
+  *Proposed in [ADR 0166](../adr/0166-a-book-is-never-removed-from-reading.md):*
+  it stays in Reading like every other Book; none exists in production.
 - Each Book carries the ordinary per-Book Analysis update notice, the current
   Reading's Book included.
 - Search matches title, author, English title, or Greek title ignoring accents.
