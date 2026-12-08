@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"net/http"
 	"net/url"
 	"testing"
 	"time"
@@ -19,6 +18,6 @@ func TestStudyTodayWithOpenReportsStaysFastOnTheScaleLibrary(t *testing.T) {
 	s.clock.Set(s.clock.Now().Add(time.Minute))
 	s.settle()
 	s.timedPage("Today with an open report")
-	s.within("the Reported words page", func() int { return getAs(t, s.h, "/de/study/reports", s.cookies).Code }, http.StatusOK)
+	s.within("the Reported words page", func() int { return getAs(t, s.h, "/de/study/reports", s.cookies).Code })
 	s.timedPost("reporting a word", "/study/reports", url.Values{"language": {"de"}, "progress": {s.currentCard().ID}, "reps": {"1"}, "kind": {"wrong_word"}, "note": {"x"}})
 }

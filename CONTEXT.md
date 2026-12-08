@@ -1238,7 +1238,7 @@ nowhere (ADR 0156).
 _Avoid_: tier (the ordering's internal place), reason line, explanation (the
 Gloss explains the word).
 
-**Keep going** (proposed):
+**Keep going**:
 An optional stream a language's Study offers once its Today is Done. Each
 item is the one most worth the learner's time next, an Early review or a new
 word, and it ends by itself when nothing left is worth studying. It is never
@@ -1246,7 +1246,7 @@ part of Today's finish line (ADR 0164).
 _Avoid_: extra study, bonus round, review ahead, custom study, session (which
 any Study visit is).
 
-**Early review** (proposed):
+**Early review**:
 A graded review, in Keep going, of a word that is not yet due. It counts as a
 review like any other and moves the word's next due date.
 _Avoid_: review ahead, cramming, extra review, practice (ungraded Fluency's

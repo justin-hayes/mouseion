@@ -193,27 +193,50 @@ func mapBatchSlotError(err error) error {
 func introduceStudyWords(ctx context.Context, q *sqlcgen.Queries, owner, language string, now time.Time, words []domain.StudyBatchItem) ([]domain.StudyProgress, error) {
 	var introduced []domain.StudyProgress
 	for _, word := range words {
-		if word.ProgressID != "" {
-			carried, err := takeCarriedStudyWord(ctx, q, owner, language, now, word.ProgressID)
-			if err != nil {
-				return nil, err
-			}
-			introduced = append(introduced, carried...)
-			continue
-		}
-		if !validUUID(word.MaterialID) {
-			continue
-		}
-		row, err := q.IntroduceStudyWord(ctx, sqlcgen.IntroduceStudyWordParams{Now: now.UTC(), Owner: owner, Material: word.MaterialID, Language: language})
-		if errors.Is(err, pgx.ErrNoRows) {
-			continue
-		}
+		introducedWord, err := introduceStudyWord(ctx, q, owner, language, now, word)
 		if err != nil {
-			return nil, fmt.Errorf("introduce study word: %w", err)
+			return nil, err
 		}
-		introduced = append(introduced, studyProgressFromRow(row))
+		introduced = append(introduced, introducedWord...)
 	}
 	return introduced, nil
+}
+
+// introduceStudyWord introduces one word from its ready material, or takes a
+// carried-over word again. It returns nothing when the word cannot be introduced,
+// which a batch passes over.
+func introduceStudyWord(ctx context.Context, q *sqlcgen.Queries, owner, language string, now time.Time, word domain.StudyBatchItem) ([]domain.StudyProgress, error) {
+	if word.ProgressID != "" {
+		return takeCarriedStudyWord(ctx, q, owner, language, now, word.ProgressID)
+	}
+	if !validUUID(word.MaterialID) {
+		return nil, nil
+	}
+	row, err := q.IntroduceStudyWord(ctx, sqlcgen.IntroduceStudyWordParams{Now: now.UTC(), Owner: owner, Material: word.MaterialID, Language: language})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("introduce study word: %w", err)
+	}
+	return []domain.StudyProgress{studyProgressFromRow(row)}, nil
+}
+
+// IntroduceStudyWord introduces one word from its ready Study material, new and
+// due now, without taking a batch slot: a Keep going introduction. A
+// carried-over word is taken again rather than introduced. A word whose
+// material is no longer ready, or that is already in study, held or discarded,
+// is ErrNotFound.
+func (s *PostgresStore) IntroduceStudyWord(ctx context.Context, owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	introduced, err := introduceStudyWord(ctx, sqlcgen.New(s.pool), owner, language, now, word)
+	if err != nil {
+		return domain.StudyProgress{}, err
+	}
+	if len(introduced) == 0 {
+		return domain.StudyProgress{}, ErrNotFound
+	}
+	return introduced[0], nil
 }
 
 // takeCarriedStudyWord takes a word of an earlier Study day's batch again in

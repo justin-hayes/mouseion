@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -119,6 +120,9 @@ type studyPageView struct {
 	// Summary is the end of the batch an answer has just completed, shown once
 	// in place of the next card.
 	Summary *studyBatchSummaryView
+	// KeepGoing is true on the Keep going page and on the forms it renders, so
+	// every action returns there instead of Today. It is never part of a run.
+	KeepGoing bool
 }
 
 // cardFace is what a graded card and a reported card present alike: the
@@ -207,27 +211,33 @@ type studyCardView struct {
 	// material, which cannot be prepared while the language's idiom switch is
 	// off, so it is not offered then.
 	NoReport bool
-	// Reason is the New-word reason shown on an introduction for a reading
-	// tier (spec #3261); nil on a review and a frequency-order word.
-	Reason *newWordReason
+	// Reason is why the card was offered: the New-word reason shown on an
+	// introduction for a reading tier (spec #3261), or an Early review's reason
+	// in Keep going (ADR 0164); nil where it has none.
+	Reason *studyCardReason
 	// ContextKind and ContextID say which sentence the card showed: the
 	// introducing material, or a prepared Review context.
 	ContextKind string
 	ContextID   string
 }
 
-// newWordReason is why Study offered a new word before the answer: the word is
+// studyCardReason is why Study offered a card before the answer: a new word is
 // coming up repeatedly in a Book's upcoming text, was looked up repeatedly in
-// the language, or both in the Current reading.
-type newWordReason struct {
+// the language, or both in the Current reading; an Early review in Keep going
+// says the same, or how many days until it is due.
+type studyCardReason struct {
 	// Count is the upcoming count that placed the word in tier 1, tier 2 or
 	// tier 3; LookupCount is the resolved Lookup count that placed it in tier 1
-	// or tier 4. At least one is set, and a tier-1 reason sets both.
+	// or tier 4. At least one is set, and a tier-1 reason sets both. An Early
+	// review sets at most one of them, in the order Keep going decides.
 	Count       int
 	LookupCount int
 	BookTitle   string
 	// Language is the Book's language, for pronunciation of the title.
 	Language string
+	// DueInDays is how many Study days until an Early review is due, set only
+	// when no reading evidence explains why Keep going offered it.
+	DueInDays int
 }
 
 // study serves /{language}/study. Opening it asks for Study material to be
@@ -594,7 +604,7 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 		return nil
 	}
 	if placement.Tier == domain.StudyTierLookedUp {
-		card.Reason = &newWordReason{LookupCount: placement.LookupCount}
+		card.Reason = &studyCardReason{LookupCount: placement.LookupCount}
 		return nil
 	}
 	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, placement.BookID)
@@ -610,7 +620,7 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 	if bookLanguage == "" {
 		bookLanguage = language
 	}
-	card.Reason = &newWordReason{
+	card.Reason = &studyCardReason{
 		Count:       placement.UpcomingCount,
 		LookupCount: placement.LookupCount,
 		BookTitle:   myBookDisplayTitle(detail),
@@ -720,9 +730,10 @@ func (h *Handler) studyStatus(ctx context.Context, owner, language string) (doma
 // studyBatchOffer is what Today offers now: the batch, and the day's ledger
 // and batch limit it was decided under. The batch is empty when none is on
 // offer: the due reviews are not all answered, words taken earlier are not yet
-// introduced, the day's cap or the backlog brake is reached, or no word is
-// ready. Declining does not empty it: Today stops offering, but the batch stays
-// takeable. Open tells the first four apart from the last.
+// introduced, the day's batch cap or new-word allowance is reached, the backlog
+// brake is on, or no word is ready. Declining does not empty it: Today stops
+// offering, but the batch stays takeable. Open tells the first four apart from
+// the last.
 type studyBatchOffer struct {
 	// Open is true when a batch may be offered, whether or not a word is ready.
 	Open   bool
@@ -739,8 +750,12 @@ func (h *Handler) studyBatchOffer(r *http.Request, owner, language string, statu
 	forecast := domain.StudyForecast(progress, now)
 	offer := studyBatchOffer{Ledger: ledger, Limit: domain.StudyBatchesAllowed(status, forecast)}
 	// New words come only after the due reviews are answered, and the words
-	// already taken lead them.
-	if !domain.StudyFinishLine(progress, now).Finished || len(domain.StudyUnintroduced(progress, now)) > 0 || !domain.StudyBatchOfferable(ledger, status, forecast) {
+	// already taken lead them. A full batch must also fit within the day's
+	// new-word allowance, which Keep going's new words count against too
+	// (ADR 0164 decision 3).
+	allowance := domain.StudyNewWordAllowance(status, forecast)
+	batchesLeft := domain.StudyNewWordBatchesLeft(domain.StudyNewWordCount(progress, now), allowance)
+	if !domain.StudyFinishLine(progress, now).Finished || len(domain.StudyUnintroduced(progress, now)) > 0 || !domain.StudyBatchOfferable(ledger, status, forecast) || batchesLeft == 0 {
 		return offer, nil
 	}
 	offer.Open = true
@@ -1104,7 +1119,8 @@ func wordRune(r rune) bool {
 
 // studyForm reads the language of a Study action and answers the request when
 // it is missing or the language has no Study. It returns the language and the
-// page to return to.
+// page to return to: Keep going when the form carried its marker, else Today,
+// with the run, if the form carries one.
 func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, back string, ok bool) {
 	if !h.checkCSRF(w, r) {
 		return "", "", false
@@ -1114,8 +1130,63 @@ func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, b
 		http.NotFound(w, r)
 		return "", "", false
 	}
-	// The run, if the form carries one, comes back with the redirect.
-	return language, studyBackWith(studyLanguagePath(pageKindStudy, language), studyRunOf(r.Form, shellViewFromContext(r.Context()), language).Query()), true
+	return language, studyVisitOf(r.Form, shellViewFromContext(r.Context()), language).back(language), true
+}
+
+// studyVisit is where a Study action returns to: the Study run and Keep going
+// markers the request carried.
+type studyVisit struct {
+	Run       studyRun
+	KeepGoing bool
+}
+
+// studyVisitOf reads the visit markers a Study form carries.
+func studyVisitOf(values url.Values, shell *shellView, language string) studyVisit {
+	return studyVisit{Run: studyRunOf(values, shell, language), KeepGoing: studyKeepGoingOf(values)}
+}
+
+// back is the page the action returns to with the run's query.
+func (v studyVisit) back(language string) string {
+	path := studyLanguagePath(pageKindStudy, language)
+	if v.KeepGoing {
+		path = studyLanguagePath(pageKindStudyKeepGoing, language)
+	}
+	return studyBackWith(path, v.Run.Query())
+}
+
+// studyActionBack is where an answer to the word returns to: Keep going when the
+// form carried its marker, else Today, with the batch summary when the answer
+// completed the current batch. A Keep going answer never carries the summary:
+// Keep going has no batch.
+func studyActionBack(values url.Values, back string, progress []domain.StudyProgress, progressID string, now time.Time) string {
+	if studyKeepGoingOf(values) {
+		return back
+	}
+	return studyAnswerBack(back, progress, progressID, now)
+}
+
+// studyCardAnswerable reports whether an answer may be recorded for the card a
+// request names: a card due in Today, or, in Keep going, an Early review, which
+// is by definition not due. It never loosens Today's own protection: a stale,
+// finished or held card is still refused there. readyContexts is the Keep going
+// page's bulk readiness read; a Mature word's form is only answerable while its
+// Review context is ready.
+func studyCardAnswerable(p domain.StudyProgress, keepGoing bool, readyContexts map[string]domain.ReviewContext, now time.Time) bool {
+	return domain.StudyCardIsDue(p, now) || (keepGoing && domain.StudyKeepGoingCandidate(p, readyContexts, now))
+}
+
+// studyKeepGoingReadyContexts is the readiness read a Keep going form needs to
+// answer a Mature word. It reads nothing outside Keep going, where no Mature
+// word can be answered without its Review context.
+func (h *Handler) studyKeepGoingReadyContexts(r *http.Request, owner, language string, progress []domain.StudyProgress, keepGoing bool) (map[string]domain.ReviewContext, error) {
+	if !keepGoing {
+		return map[string]domain.ReviewContext{}, nil
+	}
+	contexts, readText, err := h.studyKeepGoingReviewData(r.Context(), h.services.Store.Study, owner, language, progress)
+	if err != nil {
+		return nil, err
+	}
+	return domain.StudyKeepGoingReadyContexts(progress, contexts, readText), nil
 }
 
 // takeStudyBatch introduces the words of today's New-word batch.
@@ -1260,7 +1331,13 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if current.Memory.Reps != reps || !domain.StudyCardIsDue(*current, now) {
+	keepGoing := studyKeepGoingOf(r.Form)
+	readyContexts, err := h.studyKeepGoingReadyContexts(r, owner, language, progress, keepGoing)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if current.Memory.Reps != reps || !studyCardAnswerable(*current, keepGoing, readyContexts, now) {
 		redirect(w, r, back)
 		return
 	}
@@ -1276,7 +1353,7 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		h.prepareAfterReviewContext(r, owner, language, current, contextKind)
-		redirect(w, r, studyAnswerBack(back, progress, progressID, now))
+		redirect(w, r, studyActionBack(r.Form, back, progress, progressID, now))
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:
@@ -1338,7 +1415,7 @@ func (h *Handler) alreadyKnownStudyCard(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	if current.Memory.Reps != reps || !domain.StudyCardIsDue(*current, now) || !domain.StudyAlreadyKnownOffered(*current) {
+	if current.Memory.Reps != reps || !studyCardAnswerable(*current, studyKeepGoingOf(r.Form), nil, now) || !domain.StudyAlreadyKnownOffered(*current) {
 		redirect(w, r, back)
 		return
 	}
@@ -1348,7 +1425,7 @@ func (h *Handler) alreadyKnownStudyCard(w http.ResponseWriter, r *http.Request) 
 	})
 	switch {
 	case err == nil:
-		redirect(w, r, studyAnswerBack(back, progress, progressID, now))
+		redirect(w, r, studyActionBack(r.Form, back, progress, progressID, now))
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:
