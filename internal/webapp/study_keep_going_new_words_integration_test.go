@@ -101,11 +101,11 @@ func TestStudyKeepGoingIntroducesANewWordOneAtATime(t *testing.T) {
 	assert.Contains(t, revealed.Body.String(), "Already known")
 	assert.NotContains(t, revealed.Body.String(), "data-study-answer hidden", "the answer is shown")
 
-	// A load before the word is answered does not introduce a second word; the
-	// one card is still Today's until it is answered.
+	// A reload of the plain address stays in Keep going and does not introduce
+	// a second word: the one card is Keep going's until it is answered.
 	again := getAs(t, s.h, "/de/study/keep-going", s.cookies)
-	require.Equal(t, http.StatusSeeOther, again.Code)
-	assert.Equal(t, "/de/study", again.Header().Get("Location"))
+	require.Equal(t, http.StatusOK, again.Code)
+	assert.Contains(t, again.Body.String(), `name="progress" value="`+introduced.ID+`"`)
 	assert.Len(t, s.progress(), 1)
 }
 

@@ -190,6 +190,41 @@ func StudyUnintroduced(progress []StudyProgress, now time.Time) []StudyProgress 
 	return pending
 }
 
+// StudyUnintroducedBatchWords returns the unintroduced words that belong to a
+// New-word batch taken today, which are still Today's cards. A batch introduces
+// all its words at one instant and records itself in the day's ledger; a Keep
+// going introduction introduces one word at a time and takes no batch slot. So
+// an unintroduced word that keeps an introduction instant of its own, on a day
+// with more introduction instants than batch takes, is a Keep going
+// introduction, not a batch word. A one-word batch looks the same as a Keep
+// going introduction when more introduction instants than takes exist; its card
+// is the same either way.
+func StudyUnintroducedBatchWords(progress []StudyProgress, ledger StudyBatchLedger, now time.Time) []StudyProgress {
+	pending := StudyUnintroduced(progress, now)
+	if len(pending) == 0 || ledger.Taken == 0 {
+		return nil
+	}
+	start := StudyDayStart(now)
+	instants := map[int64]int{}
+	for _, item := range progress {
+		if item.IntroducedAt.Before(start) {
+			continue
+		}
+		instants[item.IntroducedAt.UnixNano()]++
+	}
+	// While no more introduction instants exist than batch takes, every
+	// instant is a batch's: the learner has introduced no word from Keep going
+	// today.
+	allTaken := len(instants) <= ledger.Taken
+	var batch []StudyProgress
+	for _, item := range pending {
+		if allTaken || instants[item.IntroducedAt.UnixNano()] > 1 {
+			batch = append(batch, item)
+		}
+	}
+	return batch
+}
+
 // StudyNotYetIntroduced reports whether the word was taken in a New-word batch
 // and the learner has not answered it yet, whether the batch was taken earlier
 // or on the current Study day. A held, withdrawn or answered word is not: it

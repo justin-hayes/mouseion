@@ -126,10 +126,13 @@ func StudyKeepGoingReason(p StudyProgress, signals StudyReadingSignals, now time
 // keepGoingUpcomingBook is the Started Book about to need the item most, with
 // the count it is upcoming there. The Current reading keeps a tie against the
 // other Books; among them the lower Book ID wins, so the named Book does not
-// depend on read order.
+// depend on read order. A Book with no upcoming occurrence is named only when
+// another Book has one too: a count of zero is no reason to name a Book.
 func keepGoingUpcomingBook(item StudyItem, signals StudyReadingSignals) (bookID string, count int) {
 	if signals.CurrentBookID != "" {
-		bookID, count = signals.CurrentBookID, signals.UpcomingCurrent[item]
+		if current := signals.UpcomingCurrent[item]; current > 0 {
+			bookID, count = signals.CurrentBookID, current
+		}
 	}
 	for _, book := range signals.UpcomingOther {
 		if book.BookID == signals.CurrentBookID {
@@ -395,11 +398,18 @@ func keepGoingBestEarlyReview(scored []StudyKeepGoingScored, now time.Time) (Stu
 // candidates for a pull that will serve the repeat.
 func StudyKeepGoingDueRepeat(progress []StudyProgress, now time.Time) bool {
 	for _, item := range progress {
-		if item.Memory.State != StudyStateReview && StudyCardIsDue(item, now) {
+		if studyDueRepeat(item, now) {
 			return true
 		}
 	}
 	return false
+}
+
+// studyDueRepeat reports whether the word is a due same-day repeat: a new,
+// learning or relearning word whose card is due now. A Review-state word due now
+// is part of Today's due set and stays there, so it is not one.
+func studyDueRepeat(item StudyProgress, now time.Time) bool {
+	return item.Memory.State != StudyStateReview && StudyCardIsDue(item, now)
 }
 
 // keepGoingRepeats are the due cards Keep going serves before an Early review:
@@ -409,7 +419,7 @@ func StudyKeepGoingDueRepeat(progress []StudyProgress, now time.Time) bool {
 func keepGoingRepeats(progress []StudyProgress, now time.Time) []StudyProgress {
 	var repeats []StudyProgress
 	for _, item := range progress {
-		if item.Memory.State != StudyStateReview && StudyCardIsDue(item, now) {
+		if studyDueRepeat(item, now) {
 			repeats = append(repeats, item)
 		}
 	}

@@ -151,6 +151,81 @@ func TestStudyKeepGoingReportsAndDiscardsReturnToKeepGoing(t *testing.T) {
 	assert.True(t, s.progressByID(discarded.ID).Held, "a discarded word is held")
 }
 
+// An unsuitable-context report in Keep going shows the reported card with its
+// Undo and Next, as Today does, and never drops the learner out of the stream.
+func TestStudyKeepGoingShowsTheReportedCardsUndo(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+	word := s.seedEarlyReview("gemeldet", 5)
+
+	form := s.keepGoingForm(word)
+	form.Set("kind", "unsuitable_context")
+	form.Set("note", "")
+	response := s.post("/study/reports", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	location := response.Header().Get("Location")
+	require.Contains(t, location, "/de/study/keep-going")
+	require.Contains(t, location, "reported=")
+
+	page := getAs(t, s.h, location, s.cookies)
+	require.Equal(t, http.StatusOK, page.Code, "the reported card stays in Keep going")
+	body := page.Body.String()
+	assert.Contains(t, body, `id="study-reported-heading"`)
+	assert.Contains(t, body, `id="study-reported-undo"`)
+	assert.Contains(t, body, `id="study-reported-next"`)
+	assert.Contains(t, body, `id="study-keep-going-label"`, "the header stays Keep going")
+}
+
+// A discard in Keep going keeps its Undo above the next card, as Today does.
+func TestStudyKeepGoingShowsTheDiscardsUndo(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+	discarded := s.seedEarlyReview("verworfen", 5)
+	s.seedEarlyReview("danach", 8)
+
+	response := s.post("/study/discards", s.keepGoingForm(discarded))
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	location := response.Header().Get("Location")
+	require.Contains(t, location, "/de/study/keep-going")
+	require.Contains(t, location, "discarded=")
+
+	page := getAs(t, s.h, location, s.cookies)
+	require.Equal(t, http.StatusOK, page.Code, "the Undo stays in Keep going")
+	body := page.Body.String()
+	assert.Contains(t, body, `id="study-discarded-undo"`, "the discard's Undo is offered")
+	assert.Contains(t, body, "Discarded", "the Undo names the discard")
+	assert.Contains(t, body, `id="study-card-heading"`, "the next card is still served")
+}
+
+// Show answer without the script names the card it was on, so a stronger
+// candidate appearing meanwhile cannot swap the card under the answer.
+func TestStudyKeepGoingRevealsTheCardItShowed(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+	first := s.seedEarlyReview("zuerst", 5)
+
+	page := s.keepGoingPage()
+	assert.Contains(t, page, `name="card" value="`+first.ID+`"`, "the reveal form carries the card")
+
+	// A stronger candidate appears after the page was read: the answer page
+	// must still reveal the card the learner was on.
+	stronger := s.seedEarlyReview("staerker", 8)
+	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1&card="+first.ID, s.cookies)
+	require.Equal(t, http.StatusOK, revealed.Code)
+	body := revealed.Body.String()
+	assert.Contains(t, body, `name="progress" value="`+first.ID+`"`, "the card shown is the one revealed")
+	assert.NotContains(t, body, `name="progress" value="`+stronger.ID+`"`)
+	assert.NotContains(t, body, "data-study-answer hidden", "the answer is shown")
+
+	// A named card that is no longer eligible falls back to the next one.
+	fallback := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1&card=gone", s.cookies)
+	require.Equal(t, http.StatusOK, fallback.Code)
+	assert.Contains(t, fallback.Body.String(), `name="progress" value="`+stronger.ID+`"`, "the next card is revealed instead")
+}
+
 func TestStudyKeepGoingShowsNothingWorthStudyingNow(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

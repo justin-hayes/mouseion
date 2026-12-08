@@ -33,6 +33,17 @@ func earlyWord(lemma string, stability float64, elapsed int) domain.StudyProgres
 	return word
 }
 
+// unintroducedWordAt is a word introduced at the given time and not yet
+// answered, so it is unintroduced on the current Study day.
+func unintroducedWordAt(lemma string, at time.Time) domain.StudyProgress {
+	return domain.StudyProgress{
+		ID:           lemma,
+		StudyItem:    domain.WordItem("de", lemma, "NOUN", ""),
+		IntroducedAt: at,
+		Memory:       domain.StudyMemory{State: domain.StudyStateNew, Due: at},
+	}
+}
+
 // keepGoing picks what Keep going serves with the real FSRS scheduler, with no
 // ready Review contexts and no reading evidence.
 func keepGoing(t *testing.T, progress []domain.StudyProgress, status domain.StudyStatus) (domain.StudyProgress, bool) {
@@ -192,24 +203,78 @@ func TestNextStudyKeepGoingOffersNothingForAPausedLanguage(t *testing.T) {
 	assert.False(t, ok, "a Paused language has no Keep going")
 }
 
+func TestStudyUnintroducedBatchWordsLeavesKeepGoingIntroductionsToKeepGoing(t *testing.T) {
+	t.Parallel()
+	// A word introduced by a batch and one introduced from Keep going, both
+	// still unanswered. The batch recorded a take; the Keep going introduction
+	// did not and has an introduction instant of its own.
+	batchAt := keepGoingNow.Add(-2 * time.Hour)
+	batchA := unintroducedWordAt("stapel-a", batchAt)
+	batchB := unintroducedWordAt("stapel-b", batchAt)
+	lone := unintroducedWordAt("einzeln", keepGoingNow.Add(-time.Hour))
+
+	t.Run("a taken batch's unanswered words are Today's", func(t *testing.T) {
+		t.Parallel()
+		got := domain.StudyUnintroducedBatchWords([]domain.StudyProgress{batchA, batchB}, domain.StudyBatchLedger{Taken: 1}, keepGoingNow)
+		require.Len(t, got, 2)
+	})
+	t.Run("a Keep going introduction is its own card", func(t *testing.T) {
+		t.Parallel()
+		got := domain.StudyUnintroducedBatchWords([]domain.StudyProgress{batchA, batchB, lone}, domain.StudyBatchLedger{Taken: 1}, keepGoingNow)
+		require.Len(t, got, 2, "only the batch's words are Today's")
+		ids := make([]string, 0, len(got))
+		for _, word := range got {
+			ids = append(ids, word.ID)
+		}
+		assert.NotContains(t, ids, "einzeln")
+	})
+	t.Run("a day with no take has no batch words", func(t *testing.T) {
+		t.Parallel()
+		got := domain.StudyUnintroducedBatchWords([]domain.StudyProgress{lone}, domain.StudyBatchLedger{}, keepGoingNow)
+		assert.Empty(t, got)
+	})
+}
+
+func TestStudyUnintroducedBatchWordsTreatsEveryInstantAsABatchWhenNoMoreExist(t *testing.T) {
+	t.Parallel()
+	// A one-word batch and a Keep going introduction share the manual clock's
+	// instant in a test; the ledger says only one take exists, so the instant
+	// is the batch's and the word is Today's.
+	word := unintroducedWordAt("einzeln", keepGoingNow)
+	got := domain.StudyUnintroducedBatchWords([]domain.StudyProgress{word}, domain.StudyBatchLedger{Taken: 1}, keepGoingNow)
+	require.Len(t, got, 1)
+}
+
 func TestStudyTodayDoneForKeepGoingLeavesASameDayRepeatToKeepGoing(t *testing.T) {
 	t.Parallel()
-	dueReview := earlyWord("heute", 5, 5)
-	dueReview.Memory.Due = domain.StudyDayStart(keepGoingNow)
-	dueReview.Memory.LastReview = keepGoingNow.AddDate(0, 0, -3)
-	assert.False(t, domain.StudyTodayDoneForKeepGoing([]domain.StudyProgress{dueReview}, domain.StudyBatchLedger{}, false, keepGoingNow),
-		"a review due in Today keeps it open")
-
-	repeat := earlyWord("wieder", 5, 5)
-	repeat.Memory.State = domain.StudyStateRelearning
-	repeat.Memory.Due = keepGoingNow.Add(10 * time.Minute)
-	repeat.Memory.LastReview = keepGoingNow.Add(-time.Minute)
-	assert.True(t, domain.StudyTodayDoneForKeepGoing([]domain.StudyProgress{repeat}, domain.StudyBatchLedger{}, false, keepGoingNow),
-		"a same-day repeat is Keep going's, so grading Again there stays there")
-
-	assert.False(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{}, true, keepGoingNow), "an undecided batch keeps Today open")
-	assert.True(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{Declined: 1}, true, keepGoingNow), "a declined batch keeps Today Done")
-	assert.True(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{}, false, keepGoingNow))
+	t.Run("a review due in Today keeps it open", func(t *testing.T) {
+		t.Parallel()
+		dueReview := earlyWord("heute", 5, 5)
+		dueReview.Memory.Due = domain.StudyDayStart(keepGoingNow)
+		dueReview.Memory.LastReview = keepGoingNow.AddDate(0, 0, -3)
+		require.False(t, domain.StudyTodayDoneForKeepGoing([]domain.StudyProgress{dueReview}, domain.StudyBatchLedger{}, false, keepGoingNow))
+	})
+	t.Run("a same-day repeat is Keep going's", func(t *testing.T) {
+		t.Parallel()
+		repeat := earlyWord("wieder", 5, 5)
+		repeat.Memory.State = domain.StudyStateRelearning
+		repeat.Memory.Due = keepGoingNow.Add(10 * time.Minute)
+		repeat.Memory.LastReview = keepGoingNow.Add(-time.Minute)
+		require.True(t, domain.StudyTodayDoneForKeepGoing([]domain.StudyProgress{repeat}, domain.StudyBatchLedger{}, false, keepGoingNow),
+			"grading Again there stays there")
+	})
+	t.Run("an undecided batch keeps Today open", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{}, true, keepGoingNow))
+	})
+	t.Run("a declined batch keeps Today Done", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{Declined: 1}, true, keepGoingNow))
+	})
+	t.Run("nothing left is Done", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{}, false, keepGoingNow))
+	})
 }
 
 // matureWord is earlyWord on a Mature schedule: an Early review candidate that
@@ -293,9 +358,11 @@ func TestKeepGoingContextPlanTakesTheLeadingWordsUpToTheLimit(t *testing.T) {
 	assert.Equal(t, "top", plan[0].ID, "the highest score leads")
 	assert.Equal(t, "high", plan[1].ID)
 	assert.Equal(t, "low", plan[2].ID)
+	planned := make([]string, 0, len(plan))
 	for _, word := range plan {
-		assert.NotEqual(t, "ready", word.ID, "a word with a ready context is not planned")
+		planned = append(planned, word.ID)
 	}
+	assert.NotContains(t, planned, "ready", "a word with a ready context is not planned")
 }
 
 // equalEarlyWord is a word in study with the same memory state as any other
@@ -389,6 +456,20 @@ func TestStudyKeepGoingReasonFallsBackToTheLookupCountThenTheDueDate(t *testing.
 	assert.Equal(t, 5, reason.DueInDays, "a word due in five Study days says so")
 	assert.Zero(t, reason.Count)
 	assert.Zero(t, reason.LookupCount)
+}
+
+func TestStudyKeepGoingReasonNamesNoBookTheWordIsNotUpcomingIn(t *testing.T) {
+	t.Parallel()
+	word := equalEarlyWord("einsam")
+	signals := domain.StudyReadingSignals{
+		CurrentBookID:   "current",
+		UpcomingCurrent: map[domain.StudyItem]int{domain.WordItem("de", "anfang", "NOUN", ""): 3},
+	}
+
+	reason := domain.StudyKeepGoingReason(word, signals, keepGoingNow)
+	assert.Empty(t, reason.BookID, "the Current reading is not about to need the word")
+	assert.Zero(t, reason.Count)
+	assert.Equal(t, 5, reason.DueInDays, "the reason falls through to the due date")
 }
 
 func TestStudyKeepGoingReasonNeverSaysDayZero(t *testing.T) {

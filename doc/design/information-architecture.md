@@ -151,10 +151,12 @@ priority order, with its reviews due, New-word batches left, Study status
 (Acquiring, Maintaining, Paused), Continue, Reported words, Discarded words
 (that language's Discarded section on its Corpus page), and Move up/down, and
 **Start all** for a Study run. **Today** (`/{language}/study`) holds the Study
-session, the New-word offer and the Study status lines.
-**Reported words** lists words held by Wrong-word reports. **Study evidence**
-(`/{language}/study/evidence`) shows Lookups per 100 Encounters by the word's
-Study state when the learner met it.
+session, the New-word offer and the Study status lines. **Keep going**
+(`/{language}/study/keep-going`) is the optional stream after Today is Done: the
+same card served one item at a time, in the focus layout with its own Keep going
+header and ending view. **Reported words** lists words held by Wrong-word
+reports. **Study evidence** (`/{language}/study/evidence`) shows Lookups per 100
+Encounters by the word's Study state when the learner met it.
 
 ### Corpus
 

@@ -214,18 +214,18 @@ type studyCardView struct {
 	// Reason is why the card was offered: the New-word reason shown on an
 	// introduction for a reading tier (spec #3261), or an Early review's reason
 	// in Keep going (ADR 0164); nil where it has none.
-	Reason *newWordReason
+	Reason *studyCardReason
 	// ContextKind and ContextID say which sentence the card showed: the
 	// introducing material, or a prepared Review context.
 	ContextKind string
 	ContextID   string
 }
 
-// newWordReason is why Study offered a card before the answer: a new word is
+// studyCardReason is why Study offered a card before the answer: a new word is
 // coming up repeatedly in a Book's upcoming text, was looked up repeatedly in
 // the language, or both in the Current reading; an Early review in Keep going
 // says the same, or how many days until it is due.
-type newWordReason struct {
+type studyCardReason struct {
 	// Count is the upcoming count that placed the word in tier 1, tier 2 or
 	// tier 3; LookupCount is the resolved Lookup count that placed it in tier 1
 	// or tier 4. At least one is set, and a tier-1 reason sets both. An Early
@@ -604,7 +604,7 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 		return nil
 	}
 	if placement.Tier == domain.StudyTierLookedUp {
-		card.Reason = &newWordReason{LookupCount: placement.LookupCount}
+		card.Reason = &studyCardReason{LookupCount: placement.LookupCount}
 		return nil
 	}
 	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, placement.BookID)
@@ -620,7 +620,7 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 	if bookLanguage == "" {
 		bookLanguage = language
 	}
-	card.Reason = &newWordReason{
+	card.Reason = &studyCardReason{
 		Count:       placement.UpcomingCount,
 		LookupCount: placement.LookupCount,
 		BookTitle:   myBookDisplayTitle(detail),
