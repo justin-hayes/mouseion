@@ -1807,14 +1807,14 @@ def ls_drop_dash_fragments(text: str) -> str:
     return LS_DASH.join(parts)
 
 
-def ls_base_definition(text: str) -> str:
+def ls_normalize_italic_run(text: str) -> str:
     """One italic run with its list punctuation trimmed."""
     return clean_gloss(" ".join(text.split())).rstrip(".")
 
 
 def ls_definition(text: str) -> str:
     """Clean one italic run into a definition, or the empty string."""
-    text = ls_base_definition(text)
+    text = ls_normalize_italic_run(text)
     text = clean_gloss(ls_drop_dash_fragments(ls_drop_open_parenthesis(text))).rstrip(".")
     return "" if not text or ls_is_abbreviation(text) or ls_is_fragment(text) else text
 
@@ -1822,7 +1822,7 @@ def ls_definition(text: str) -> str:
 def ls_lost_to_shorthand(text: str) -> bool:
     """Whether a definition run is dropped only because it is a fragment; a run the
     older abbreviation list already dropped does not count."""
-    base = ls_base_definition(text)
+    base = ls_normalize_italic_run(text)
     return bool(base) and not ls_is_abbreviation(base) and not ls_definition(text)
 
 
@@ -1988,7 +1988,7 @@ def ls_collect(element, content: LsContent) -> None:
             content.crossrefs.append({"text": reference})
 
 
-def ls_collect_child(child, content: LsContent, lead: str = "") -> None:
+def ls_collect_child(child, content: LsContent, lead: str) -> None:
     """Read one child of a sense; lead is the text written just before it."""
     if child.tag == "sense":
         return
@@ -2021,7 +2021,7 @@ def ls_add_translation(element, content: LsContent) -> None:
         (content.phrases if content.quoting else content.translations).append(gloss)
 
 
-def ls_add_definition(element, content: LsContent, lead: str = "") -> None:
+def ls_add_definition(element, content: LsContent, lead: str) -> None:
     """Record italic text before the first citation as a definition, and keep
     the italic text after it for a sense that has no definition before it. After
     a citation, italic text that follows Latin prose may translate that prose
@@ -2061,7 +2061,7 @@ def ls_split_phrases(content: LsContent) -> tuple[list[str], list[str]]:
             text for text, is_led in content.late_definitions if not (is_led and phrase_list)
         ][:LS_LATE_DEFINITIONS]
     phrases = content.phrases + (led if phrase_list else [])
-    return [phrase for phrase in phrases if phrase not in meanings], meanings
+    return phrases, meanings
 
 
 def ls_sense(element, content: LsContent) -> dict:
