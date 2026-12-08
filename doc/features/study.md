@@ -179,9 +179,11 @@ them. The hour is a pilot constant, not a learner setting.
   revealing adds no history entry: Back leaves the card as it does for any
   other page.
 - **Mature reviews rotate contexts.** A review rotates when the word is Mature
-  before it, with an interval of at least 21 days. It shows the word's oldest
-  ready, unused, still-valid **Review context**: a study context other than its
-  Study material, agreeing with its Learned meaning. Learning and relearning
+  before it, with an interval of at least 21 days. It shows the word's ready,
+  unused, still-valid **Review context** in rank order: the lowest step first,
+  then a Distinct form, then a fixed occurrence order; a Review context is a
+  study context other than its Study material, agreeing with its Learned
+  meaning. Learning and relearning
   reviews, including a same-day repeat after Again, keep the introducing
   sentence, and a lapse needs no special rule: the next review after the word
   re-matures rotates again. Only words rotate; an Idiom keeps its one sentence.
@@ -200,21 +202,21 @@ them. The hour is a pilot constant, not a learner setting.
   candidate gets its own Gloss and translation through the same agreement check
   that decides whether a form uses the Learned meaning; a disagreement is kept
   with its reason as evidence and never shown. Review contexts are prepared one
-  ahead, shortly before the review is due, in every Study status. A word's
-  ready contexts are used in rank order: the lowest step first, then a
-  fixed occurrence order. A word whose Corpus is exhausted is not
+  ahead, shortly before the review is due, in every Study status. Within each
+  step, a **Distinct form** ranks first: a form whose written stem differs
+  from every form Study has shown for the word (*sah* after *sehen*), before a
+  different feature set, a different surface and sentence quality
+  ([ADR 0165](../adr/0165-distinct-forms.md) decision 3). A word's ready
+  contexts are used in rank order: the lowest step first, then a Distinct
+  form, then a fixed occurrence order. A word whose Corpus is exhausted is not
   scanned again until the Corpus changes or the word lapses and re-matures.
-  *Proposed in [ADR 0165](../adr/0165-distinct-forms.md), not yet built:*
-  within each step, a **Distinct form** ranks first, a form whose written stem
-  differs from every form Study has shown for the word (*sah* after *sehen*),
-  before a different feature set, a different surface and sentence quality.
 - **After the answer.** A Review context card shows that context's Gloss,
   translation and citation headword. Beside "Met N× in your reading · last
   <age>" it says "From *Title*", the source Book's title carrying its language,
   for the introducing sentence and a Review context alike. The
   answer side, both lines included, is rendered with the question and hidden
   until the answer is shown. A card whose sentence has no Book to name omits
-  the line, and nothing marks a form as new.
+  the line, and the answer side does not mark a form as new.
 - Once the answer is shown, a graded word card also says "Met N× in
   your reading · last <age>": how often the learner met the word's effective
   vocabulary identity across all Books, and when they last did. It is hidden
@@ -398,7 +400,8 @@ Boost keeps its Study progress and is ordered like any other.
     `KeepGoingIntroductionSeconds` 20, `KeepGoingNewWordReviews` 3.9,
     `KeepGoingNewWordSeconds` 20 + 3.9 × 8 ≈ 51, `KeepGoingNewWordGain` 0.99
     (`ln(1 + 1.7)`), `KeepGoingStopScore` ≈ 0.0097 a second (half an unweighted
-    new word's) and `KeepGoingContextPlanLimit` 10.
+    new word's), `KeepGoingContextPlanLimit` 10, `DistinctFormWeight` 1.5 and
+    `UpcomingDistinctFormWeight` 2.
 - **Early reviews.** A review of a word not yet due is an **Early review**. It
   is graded and scheduled like any review, so it moves the word's next due date
   and shrinks later due sets.
@@ -407,10 +410,12 @@ Boost keeps its Study progress and is ordered like any other.
     Opening Keep going plans Review contexts for the leading candidates.
   - The card says why it was offered, such as "Coming up 3× in *Der Process*"
     or "Due in 9 days", worked out when it is shown.
-  - *Proposed in [ADR 0165](../adr/0165-distinct-forms.md):* a Mature word
-    whose ready Review context shows a Distinct form weighs 1.5 times as much,
-    or twice as much when that form is in Upcoming text, and its reason names
-    the form: *Coming up: "sah" 3× in Der Process*.
+  - A Mature word whose ready Review context shows a Distinct form has its
+    reading weight multiplied by 1.5, or by 2 when that form is in Upcoming
+    text ([ADR 0165](../adr/0165-distinct-forms.md) decision 4). Its card
+    names the form instead of the word's reading reason: "Coming up: "sah" 3×
+    in *Der Process*" when a Started Book is about to need it, with the form's
+    count in that Book, or "New form: "sah"" when none is.
 - **New words.** They arrive one at a time on the introduction card Today
   uses, **Already known** included, and count against the same daily cap as
   batches: 30 words a Study day in all. The backlog brake applies to the
@@ -708,13 +713,17 @@ word at the moment the learner met it:
 - not in study, where a Discarded word counts;
 - in study, not Mature;
 - Mature, in a form Study has shown;
-- Mature, in a form Study has not shown.
+- Mature, in a Distinct form Study has not shown;
+- Mature, in another form Study has not shown.
 
-*Proposed in [ADR 0165](../adr/0165-distinct-forms.md), not yet built:* the
-last row splits into a Distinct form and another form not shown. When, for a
-language, Encounters of Mature words in Distinct forms reach 100 and their
-Lookups per 100 Encounters are at least twice the rate in forms Study has
-shown, a memory per form is reconsidered as a decision.
+The last two rows split words met in a form Study has not shown by whether the
+form is Distinct against the forms Study had shown before that moment
+([ADR 0165](../adr/0165-distinct-forms.md) decision 6). The page does not
+evaluate the reopening trigger of ADR 0165 decision 7; it only shows the
+figures the trigger reads. When, for a language, Encounters of Mature words in
+Distinct forms reach 100 and their Lookups per 100 Encounters are at least
+twice the rate in forms Study has shown, a memory per form is reconsidered as
+a decision.
 
 The columns are Encounters, Lookups and Lookups per 100 Encounters. A rate with
 no Encounters shows a dash, and the raw counts are always shown, so a rate that

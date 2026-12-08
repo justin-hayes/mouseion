@@ -1364,15 +1364,16 @@ _Avoid_: sense (a dictionary entry's meaning), pedagogical sense, definition.
 
 **Review context**:
 A study context other than a word's Study material that agrees with its Learned
-meaning, used by Mature reviews. Each Mature review shows the word's oldest
-ready, unused Review context; with none ready it keeps the introducing
+meaning, used by Mature reviews. Each Mature review shows the word's ready,
+unused Review context in rank order: the lowest step first, then a Distinct
+form, then a fixed occurrence order; with none ready it keeps the introducing
 sentence. Review contexts are prepared one ahead, prefer a form the learner has
 met or one coming up in their reading, and their sentence never comes from
 outside the Book's Read text (ADR 0159). A Review context is shown once and
 never again for that word.
 _Avoid_: alternative sentence, variant card, context variant, example sentence.
 
-**Distinct form** (proposed):
+**Distinct form**:
 A form of a word whose written stem differs from every form Study has shown
 for it, such as *sah* after *sehen* or *είδα* after *βλέπω*, rather than a new
 ending on a stem the learner has seen (ADR 0165).
@@ -1410,14 +1411,15 @@ The per-language page at `/{language}/study/evidence` showing whether Study is
 reducing the learner's dictionary use and whether Mature reviews rotate. Its
 first table shows Lookups per 100 Encounters, with the Encounters and Lookups,
 for words not in study, in study but not Mature, Mature in a form Study has
-shown, and Mature in a form Study has not shown, each word classified by its
-Study state at the moment it was met; forms Study has shown include used Review
-contexts. Its second table shows the Again rate on Mature reviews, with a
-Review context and with the introducing sentence, and the share of those
-reviews that had a Review context ready. Only reviews since rotation began are
-counted. It is computed from current Encounters, Lookups and the review log
-every time it is read and is stored nowhere. It is not a Study report: that is
-a learner's Wrong-word or Unsuitable-context report (ADR 0135).
+shown, Mature in a Distinct form Study has not shown, and Mature in another form
+Study has not shown, each word classified by its Study state at the moment it
+was met; forms Study has shown include used Review contexts. Its second table
+shows the Again rate on Mature reviews, with a Review context and with the
+introducing sentence, and the share of those reviews that had a Review context
+ready. Only reviews since rotation began are counted. It is computed from
+current Encounters, Lookups and the review log every time it is read and is
+stored nowhere. It is not a Study report: that is a learner's Wrong-word or
+Unsuitable-context report (ADR 0135).
 _Avoid_: Study report, learning analytics, dictionary-use report.
 
 **Fluency** (retired):

@@ -210,12 +210,14 @@ type studyCardView struct {
 // studyCardReason is why Study offered a card before the answer: a new word is
 // coming up repeatedly in a Book's upcoming text, was looked up repeatedly in
 // the language, or both in the Current reading; an Early review in Keep going
-// says the same, or how many days until it is due.
+// says the same, or how many days until it is due, or names the Distinct form it
+// would show (ADR 0165 decision 4).
 type studyCardReason struct {
 	// Count is the upcoming count that placed the word in tier 1, tier 2 or
-	// tier 3; LookupCount is the resolved Lookup count that placed it in tier 1
-	// or tier 4. At least one is set, and a tier-1 reason sets both. An Early
-	// review sets at most one of them, in the order Keep going decides.
+	// tier 3, or the Distinct form's upcoming count; LookupCount is the resolved
+	// Lookup count that placed it in tier 1 or tier 4. At least one is set, and a
+	// tier-1 reason sets both. An Early review sets at most one of them, in the
+	// order Keep going decides.
 	Count       int
 	LookupCount int
 	BookTitle   string
@@ -224,6 +226,9 @@ type studyCardReason struct {
 	// DueInDays is how many Study days until an Early review is due, set only
 	// when no reading evidence explains why Keep going offered it.
 	DueInDays int
+	// Form is the Distinct form an Early review would show, set only when that
+	// reason replaces the word's reading reason.
+	Form string
 }
 
 // study serves /{language}/study. Opening it asks for Study material to be
@@ -1168,11 +1173,11 @@ func (h *Handler) studyKeepGoingReadyContexts(r *http.Request, owner, language s
 	if !keepGoing {
 		return map[string]domain.ReviewContext{}, nil
 	}
-	contexts, readText, err := h.studyKeepGoingReviewData(r.Context(), h.services.Store.Study, owner, language, progress)
+	selection, err := h.studyKeepGoingReviewData(r.Context(), h.services.Store.Study, owner, language, progress)
 	if err != nil {
 		return nil, err
 	}
-	return domain.StudyKeepGoingReadyContexts(progress, contexts, readText), nil
+	return domain.StudyKeepGoingReadyContexts(progress, selection.Contexts, selection.ReadText, selection.Shown), nil
 }
 
 // takeStudyBatch introduces the words of today's New-word batch.

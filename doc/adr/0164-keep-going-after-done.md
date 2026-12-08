@@ -1,6 +1,6 @@
 # ADR 0164: Keep going after Done
 
-Status: **Accepted; implemented (#3489 and its tickets)** · Date: 2026-12-07 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#3489 and its tickets); decision 2 extended by ADR 0165** · Date: 2026-12-07 · Author: Justin + OpenCode
 
 Extends [ADR 0134](0134-study-in-mouseion-vocabulary-review.md) and amends
 [ADR 0156](0156-reading-driven-new-words.md) decision 1. It is an exception, in

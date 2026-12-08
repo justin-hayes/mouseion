@@ -69,3 +69,27 @@ func SearchKey(value string) string {
 // of text from two sources that may compose a letter differently, such as an
 // extracted book and a reader's selection from it.
 func NFC(value string) string { return norm.NFC.String(value) }
+
+// WithoutCombiningMarks decomposes value to NFD, drops the given combining
+// marks, and recomposes to NFC. It is the mechanical half of the Distinct-form
+// normalisation (ADR 0165); the caller folds case first. A mark not in marks is
+// kept, so German umlauts and a language without a table entry stay significant.
+func WithoutCombiningMarks(value string, marks []rune) string {
+	if len(marks) == 0 {
+		return norm.NFC.String(value)
+	}
+	drop := make(map[rune]struct{}, len(marks))
+	for _, mark := range marks {
+		drop[mark] = struct{}{}
+	}
+	decomposed := norm.NFD.String(value)
+	var out strings.Builder
+	out.Grow(len(decomposed))
+	for _, r := range decomposed {
+		if _, ok := drop[r]; ok {
+			continue
+		}
+		out.WriteRune(r)
+	}
+	return norm.NFC.String(out.String())
+}

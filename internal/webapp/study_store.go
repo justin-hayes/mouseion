@@ -106,8 +106,12 @@ type StudyMaterialPlacementStore interface {
 // StudyEvidenceStore is the Study evidence page's language-wide read: every
 // Encounter and resolved Lookup with its moment and written form, and each
 // word's Study history, computed from current facts and stored nowhere (#3272).
+// StudyEvidenceForms is the same forms alone. Review-context preparation ranks
+// against it, and Keep going weighs and names the Distinct form a ready context
+// would show (ADR 0165 decisions 3-4).
 type StudyEvidenceStore interface {
 	StudyEvidence(ctx context.Context, owner, language string) (domain.StudyEvidenceFacts, error)
+	StudyEvidenceForms(ctx context.Context, owner, language string) (domain.StudyEvidenceForms, error)
 }
 
 // StudyGradeStore is the Today card: the word that is due, and grading it.

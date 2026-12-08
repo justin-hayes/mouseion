@@ -145,20 +145,27 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	word := s.matureHaus()
 	contexts := s.seedReviewContexts(word, 2)
 	first, second := contexts[0], contexts[1]
+	material, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, word.MaterialID)
+	require.NoError(t, err)
+	require.True(t, domain.IsDistinctForm("de", second.Form.Surface, []string{material.TargetWord}),
+		"%q is a Distinct form of %q", second.Form.Surface, material.TargetWord)
+	require.False(t, domain.IsDistinctForm("de", first.Form.Surface, []string{material.TargetWord}),
+		"%q is the introducing form's shape, not a Distinct one", first.Form.Surface)
 
-	// The first Mature review uses the oldest ready context.
+	// The first Mature review uses the ready context in a Distinct form, before
+	// the regular form that comes first in occurrence order (ADR 0165).
 	s.makeReviewDue(word.ID)
 	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
 	require.NotNil(t, card.Context)
-	assert.Equal(t, first.ID, card.Context.ID)
+	assert.Equal(t, second.ID, card.Context.ID)
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	marked := first.Sentence
-	if index := strings.Index(marked, first.TargetWord); index >= 0 {
-		marked = marked[:index] + `<mark class="study-card__target">` + first.TargetWord + `</mark>` + marked[index+len(first.TargetWord):]
+	marked := second.Sentence
+	if index := strings.Index(marked, second.TargetWord); index >= 0 {
+		marked = marked[:index] + `<mark class="study-card__target">` + second.TargetWord + `</mark>` + marked[index+len(second.TargetWord):]
 	}
 	assert.Contains(t, page, marked, "the card shows the context's sentence with its target marked")
-	assert.Contains(t, page, first.Gloss, "the card shows the context's own Gloss")
+	assert.Contains(t, page, second.Gloss, "the card shows the context's own Gloss")
 	assert.Contains(t, page, "From <em lang=\"de\">Study reading</em>", "the answer names the source Book")
 
 	// Again on a Mature review leaves the word relearning: its same-day repeat
@@ -171,16 +178,18 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	repeatPage := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.Contains(t, repeatPage, "nicht mit dem", "the repeat shows the introducing sentence")
 	assert.Contains(t, repeatPage, `name="context_kind" value="introducing"`)
+	assert.NotContains(t, repeatPage, first.Sentence)
 	assert.NotContains(t, repeatPage, second.Sentence)
 	s.gradeShown(repeat, "got-it")
 
-	// Re-maturing resumes rotation at the next context.
+	// Re-maturing resumes rotation at the next context: the regular form is
+	// still ready, and no other context is.
 	s.makeMature()
 	s.makeReviewDue(word.ID)
 	card, err = s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
 	require.NotNil(t, card.Context, "rotation resumes after re-maturing")
-	assert.Equal(t, second.ID, card.Context.ID, "the next Mature review shows the next context")
+	assert.Equal(t, first.ID, card.Context.ID, "the next Mature review shows the next context")
 	s.gradeShown(card, "got-it")
 
 	// With every context used, the review falls back to the introducing
@@ -205,7 +214,7 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 		contextIDs = append(contextIDs, entry.ReviewContextID)
 	}
 	assert.Equal(t, []domain.ReviewContextKind{domain.ReviewContextReview, domain.ReviewContextIntroducing, domain.ReviewContextReview}, kinds)
-	assert.Equal(t, []string{first.ID, "", second.ID}, contextIDs)
+	assert.Equal(t, []string{second.ID, "", first.ID}, contextIDs)
 }
 
 func TestStudyMatureReviewGradingKeepsTheSchedule(t *testing.T) {
@@ -290,7 +299,32 @@ func TestStudyTodayPreparesOneReviewContextAhead(t *testing.T) {
 	}, 5*time.Second, 50*time.Millisecond, "preparation keeps one ahead, not a batch")
 	material, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, word.MaterialID)
 	require.NoError(t, err)
-	assert.NotEqual(t, material.Sentence, s.reviewContexts()[0].Sentence, "the context is another sentence")
+	context := s.reviewContexts()[0]
+	assert.NotEqual(t, material.Sentence, context.Sentence, "the context is another sentence")
+	assert.True(t, domain.IsDistinctForm("de", context.Form.Surface, []string{material.TargetWord}),
+		"preparation prefers a Distinct form: %q against %q", context.Form.Surface, material.TargetWord)
+
+	// The Book holds regular-shaped occurrences too, so the prepared form was
+	// chosen over a non-Distinct alternative, not merely the only one present.
+	rows, err := s.store.Pool().Query(s.ctx, `
+		SELECT DISTINCT t.surface
+		  FROM corpus_tokens t
+		 WHERE t.owner_id = $1 AND t.analysis_run_id = $2 AND t.corpus_id = $3
+		   AND t.canonical_lemma = $4 AND t.upos = $5
+		   AND NOT (t.sentence_ordinal = $6 AND t.token_ordinal = $7)`,
+		s.owner.ID, material.AnalysisRunID, material.CorpusID, word.CanonicalLemma, word.UPOS, material.SentenceOrdinal, material.TokenOrdinal)
+	require.NoError(t, err)
+	t.Cleanup(rows.Close)
+	regular := false
+	for rows.Next() {
+		var surface string
+		require.NoError(t, rows.Scan(&surface))
+		if !domain.IsDistinctForm("de", surface, []string{material.TargetWord}) {
+			regular = true
+		}
+	}
+	require.NoError(t, rows.Err())
+	assert.True(t, regular, "the Book holds a regular-form occurrence for the ranking to pass over")
 }
 
 // reviewContextAt stores one ready Review context of a word at a real

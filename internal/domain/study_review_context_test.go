@@ -140,7 +140,7 @@ func TestNextReadyReviewContextUsesCopiesInRankOrder(t *testing.T) {
 	}
 	var order []string
 	for range contexts {
-		next, ok := NextReadyReviewContext(contexts, reviewContextReadBook())
+		next, ok := NextReadyReviewContext("de", contexts, reviewContextReadBook(), nil)
 		require.True(t, ok)
 		order = append(order, next.ID)
 		for i := range contexts {
@@ -150,15 +150,65 @@ func TestNextReadyReviewContextUsesCopiesInRankOrder(t *testing.T) {
 		}
 	}
 	require.Equal(t, []string{"step-1-earlier", "step-1-later", "step-2", "step-3"}, order)
-	_, ok := NextReadyReviewContext(contexts, reviewContextReadBook())
+	_, ok := NextReadyReviewContext("de", contexts, reviewContextReadBook(), nil)
 	require.False(t, ok, "a used context is never shown again")
+}
+
+func TestNextReadyReviewContextPrefersADistinctFormWithinAStep(t *testing.T) {
+	t.Parallel()
+	at := reviewContextNow()
+	regular := ReviewContext{
+		ID: "regular", ProgressID: "p1", Agreement: LearnedMeaningAgrees, BookID: "book",
+		AnalysisRunID: "run", SentenceOrdinal: 1, TokenOrdinal: 1, RankingStep: 3, CreatedAt: at,
+		Form: StudyContextForm{Surface: "hauses"},
+	}
+	distinct := ReviewContext{
+		ID: "distinct", ProgressID: "p1", Agreement: LearnedMeaningAgrees, BookID: "book",
+		AnalysisRunID: "run", SentenceOrdinal: 9, TokenOrdinal: 1, RankingStep: 3, CreatedAt: at,
+		Form: StudyContextForm{Surface: "haeuser"},
+	}
+	t.Run("a Distinct form comes before the occurrence order within its step", func(t *testing.T) {
+		t.Parallel()
+		next, ok := NextReadyReviewContext("de", []ReviewContext{regular, distinct}, reviewContextReadBook(), []string{"haus"})
+		require.True(t, ok)
+		require.Equal(t, "distinct", next.ID)
+	})
+
+	t.Run("a form Study has shown since is not Distinct at this moment", func(t *testing.T) {
+		t.Parallel()
+		// The same copies judged against a stem Study has shown by now: the
+		// umlaut form is no longer Distinct, so the fixed occurrence order
+		// returns.
+		next, ok := NextReadyReviewContext("de", []ReviewContext{regular, distinct}, reviewContextReadBook(), []string{"haus", "haeuser"})
+		require.True(t, ok)
+		require.Equal(t, "regular", next.ID)
+	})
+}
+
+func TestNextReadyReviewContextKeepsTheStepAboveADistinctForm(t *testing.T) {
+	t.Parallel()
+	at := reviewContextNow()
+	better := ReviewContext{
+		ID: "step-2", ProgressID: "p1", Agreement: LearnedMeaningAgrees, BookID: "book",
+		AnalysisRunID: "run", SentenceOrdinal: 1, RankingStep: 2, CreatedAt: at,
+		Form: StudyContextForm{Surface: "hauses"},
+	}
+	lower := ReviewContext{
+		ID: "step-3", ProgressID: "p1", Agreement: LearnedMeaningAgrees, BookID: "book",
+		AnalysisRunID: "run", SentenceOrdinal: 2, RankingStep: 3, CreatedAt: at,
+		Form: StudyContextForm{Surface: "haeuser"},
+	}
+
+	next, ok := NextReadyReviewContext("de", []ReviewContext{lower, better}, reviewContextReadBook(), []string{"haus"})
+	require.True(t, ok)
+	require.Equal(t, "step-2", next.ID, "the ranking step comes before a Distinct form")
 }
 
 func TestNextReadyReviewContextNeverComparesCreationTimes(t *testing.T) {
 	at := reviewContextNow()
 	older := ReviewContext{ID: "b", ProgressID: "p1", Agreement: LearnedMeaningAgrees, BookID: "book", RankingStep: 3, SentenceOrdinal: 9, CreatedAt: at}
 	newer := ReviewContext{ID: "a", ProgressID: "p1", Agreement: LearnedMeaningAgrees, BookID: "book", RankingStep: 3, SentenceOrdinal: 1, CreatedAt: at.Add(time.Second)}
-	next, ok := NextReadyReviewContext([]ReviewContext{older, newer}, reviewContextReadBook())
+	next, ok := NextReadyReviewContext("de", []ReviewContext{older, newer}, reviewContextReadBook(), nil)
 	require.True(t, ok)
 	require.Equal(t, "a", next.ID, "within a step the occurrence order decides")
 }
@@ -170,7 +220,7 @@ func TestNextReadyReviewContextSkipsContextsThatCannotBeShown(t *testing.T) {
 	disagreeing := ReviewContext{ID: "disagrees", Agreement: LearnedMeaningDisagrees, RankingStep: 1, CreatedAt: at}
 	ready := ReviewContext{ID: "ready", Agreement: LearnedMeaningAgrees, BookID: "book", BookStartOffset: 10, RankingStep: 4, CreatedAt: at}
 	read := []StudyBookReadText{{BookID: "book", Ranges: []StudyReadRange{{Start: 0, End: 100}}}}
-	next, ok := NextReadyReviewContext([]ReviewContext{outside, stale, disagreeing, ready}, read)
+	next, ok := NextReadyReviewContext("de", []ReviewContext{outside, stale, disagreeing, ready}, read, nil)
 	require.True(t, ok)
 	require.Equal(t, "ready", next.ID)
 }
@@ -194,7 +244,7 @@ func TestNextReadyReviewContextBreaksTiesByOccurrenceThenID(t *testing.T) {
 		{"id", with("a", func(*ReviewContext) {}), with("b", func(*ReviewContext) {})},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			next, ok := NextReadyReviewContext([]ReviewContext{test.second, test.first}, reviewContextReadBook())
+			next, ok := NextReadyReviewContext("de", []ReviewContext{test.second, test.first}, reviewContextReadBook(), nil)
 			require.True(t, ok)
 			require.Equal(t, test.first.ID, next.ID)
 		})

@@ -224,8 +224,11 @@ and forms rather than introducing a second card pattern.
   and without the shortcuts script it names the card it reveals (`card={id}`), so
   the answer page shows the card the learner was on even when the selector would
   now choose another; a card that is no longer eligible falls back to the next
-  one. An Early review says why it was offered under the kind heading, and a
-  same-day repeat carries no reason. A reported card's **Undo**/**Next** and a
+  one. An Early review says why it was offered under the kind heading: a Mature
+  review whose ready Review context shows a Distinct form names it as `Coming
+  up: "…" N× in *Book*`, or `New form: "…"` when no Started Book is about to
+  need it; otherwise, and for an introduction, the Study card's own reason.
+  A same-day repeat carries no reason. A reported card's **Undo**/**Next** and a
   discard's **Undo** work as on Today and keep the learner in Keep going.
 - **Ending view.** When nothing left is worth the time Keep going leaves the
   focus layout for the ordinary page and says "Nothing worth studying now", with
