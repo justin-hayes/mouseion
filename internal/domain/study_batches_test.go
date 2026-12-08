@@ -319,6 +319,102 @@ func TestStudyBatchesLeftAfterSwitchingBackToAcquiringKeepsTheEarlierLedger(t *t
 	assert.Equal(t, 1, StudyBatchesLeft(ledger, StudyStatusAcquiring, 0))
 }
 
+func TestStudyNewWordAllowanceIsTheBatchSizeTimesTheBrakeAllowance(t *testing.T) {
+	cases := []struct {
+		name     string
+		status   StudyStatus
+		forecast int
+		want     int
+	}{
+		{"the full cap", StudyStatusAcquiring, 0, 30},
+		{"below the brake", StudyStatusAcquiring, 99, 30},
+		{"one batch at 100", StudyStatusAcquiring, 100, 10},
+		{"one batch at 149", StudyStatusAcquiring, 149, 10},
+		{"none at 150", StudyStatusAcquiring, 150, 0},
+		{"Maintaining gives none", StudyStatusMaintaining, 0, 0},
+		{"Paused gives none", StudyStatusPaused, 0, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, StudyNewWordAllowance(tc.status, tc.forecast))
+		})
+	}
+}
+
+func TestStudyNewWordCountCountsTakenAlreadyKnownAndRetakenWords(t *testing.T) {
+	now := berlin(11, 26, 9, 0)
+	taken := untouched("taken", berlin(11, 26, 5, 0))
+	known := untouched("known", berlin(11, 26, 6, 0))
+	known.Memory = StudyAlreadyKnownMemory(known.Memory, known.IntroducedAt)
+	carried := untouched("carried", berlin(11, 25, 9, 0))
+	all := []StudyProgress{taken, known, carried}
+
+	assert.Equal(t, 2, StudyNewWordCount(all, now), "a carried-over word still belongs to the earlier Study day")
+	require.True(t, studyCarriedOver(carried, now))
+
+	// Taking the batch re-takes the carried-over word, which resets its
+	// introduction time to the take.
+	carried.IntroducedAt = berlin(11, 26, 7, 0)
+	retaken := []StudyProgress{taken, known, carried}
+	assert.False(t, studyCarriedOver(carried, now), "a re-taken word is no longer carried over")
+	assert.Equal(t, 3, StudyNewWordCount(retaken, now), "a re-taken word counts on the day it is re-taken")
+	require.Len(t, StudyUnintroduced(retaken, now), 2, "the taken and re-taken words still wait to be answered")
+}
+
+// Both daylight-saving changes move the clock by an hour, so the Study day is
+// 23 or 25 hours long, and the count follows the boundary at 05:00 local.
+func TestStudyNewWordCountUsesTheStudyDayBoundaryAcrossDaylightSavingChanges(t *testing.T) {
+	cases := []struct {
+		name string
+		late time.Time
+	}{
+		{"spring forward", berlin(3, 28, 22, 0)},
+		{"autumn back", berlin(10, 24, 22, 0)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			start := StudyDayStart(tc.late)
+			boundary := NextStudyDayStart(tc.late)
+			words := []StudyProgress{
+				untouched("at-start", start),
+				untouched("late", tc.late),
+				untouched("through-the-clock-change", boundary.Add(-3*time.Hour)),
+				untouched("just-before-boundary", boundary.Add(-time.Second)),
+				untouched("yesterday", start.Add(-time.Second)),
+				untouched("next-day", boundary),
+			}
+			assert.Equal(t, 4, StudyNewWordCount(words, tc.late), "the day is as long as the clock change makes it")
+			assert.Zero(t, StudyNewWordCount([]StudyProgress{untouched("yesterday", start.Add(-time.Second))}, tc.late),
+				"a word introduced before 05:00 belongs to the day before")
+			assert.Equal(t, 1, StudyNewWordCount(words, boundary), "only the word introduced at the boundary is in the new day")
+		})
+	}
+}
+
+func TestStudyNewWordBatchesLeftKeepsRoomForAFullBatch(t *testing.T) {
+	cases := []struct {
+		name       string
+		introduced int
+		allowance  int
+		want       int
+	}{
+		{"nothing introduced", 0, 30, 3},
+		{"one batch introduced", 10, 30, 2},
+		{"two batches introduced", 20, 30, 1},
+		{"less than a batch left", 21, 30, 0},
+		{"the allowance reached", 30, 30, 0},
+		{"past the allowance", 35, 30, 0},
+		{"the brake leaves one batch", 0, 10, 1},
+		{"the brake's one batch introduced", 10, 10, 0},
+		{"no allowance", 0, 0, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, StudyNewWordBatchesLeft(tc.introduced, tc.allowance))
+		})
+	}
+}
+
 func TestStudyCurrentBatchIsTheLatestBatchTakenToday(t *testing.T) {
 	now := berlin(11, 26, 12, 0)
 	first, second := berlin(11, 26, 9, 0), berlin(11, 26, 11, 0)

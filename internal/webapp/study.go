@@ -724,9 +724,10 @@ func (h *Handler) studyStatus(ctx context.Context, owner, language string) (doma
 // studyBatchOffer is what Today offers now: the batch, and the day's ledger
 // and batch limit it was decided under. The batch is empty when none is on
 // offer: the due reviews are not all answered, words taken earlier are not yet
-// introduced, the day's cap or the backlog brake is reached, or no word is
-// ready. Declining does not empty it: Today stops offering, but the batch stays
-// takeable. Open tells the first four apart from the last.
+// introduced, the day's batch cap or new-word allowance is reached, the backlog
+// brake is on, or no word is ready. Declining does not empty it: Today stops
+// offering, but the batch stays takeable. Open tells the first four apart from
+// the last.
 type studyBatchOffer struct {
 	// Open is true when a batch may be offered, whether or not a word is ready.
 	Open   bool
@@ -743,8 +744,12 @@ func (h *Handler) studyBatchOffer(r *http.Request, owner, language string, statu
 	forecast := domain.StudyForecast(progress, now)
 	offer := studyBatchOffer{Ledger: ledger, Limit: domain.StudyBatchesAllowed(status, forecast)}
 	// New words come only after the due reviews are answered, and the words
-	// already taken lead them.
-	if !domain.StudyFinishLine(progress, now).Finished || len(domain.StudyUnintroduced(progress, now)) > 0 || !domain.StudyBatchOfferable(ledger, status, forecast) {
+	// already taken lead them. A full batch must also fit within the day's
+	// new-word allowance, which Keep going's new words count against too
+	// (ADR 0164 decision 3).
+	allowance := domain.StudyNewWordAllowance(status, forecast)
+	batchesLeft := domain.StudyNewWordBatchesLeft(domain.StudyNewWordCount(progress, now), allowance)
+	if !domain.StudyFinishLine(progress, now).Finished || len(domain.StudyUnintroduced(progress, now)) > 0 || !domain.StudyBatchOfferable(ledger, status, forecast) || batchesLeft == 0 {
 		return offer, nil
 	}
 	offer.Open = true
