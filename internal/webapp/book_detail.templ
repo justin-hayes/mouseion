@@ -25,7 +25,7 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 			<span class="book-breadcrumb__separator" aria-hidden="true">/</span>
 			<span class="book-breadcrumb__current" aria-current="page">{ myBookDisplayTitle(view.Book) }</span>
 		</nav>
-		@BookMoreActions(view.Book, csrf, view.Now, view.Ready)
+		@BookMoreActions(view.Book, view.State, csrf)
 		if message != "" {
 			@Feedback(FeedbackSuccess, "", message)
 		}
@@ -52,12 +52,12 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 			</div>
 			<aside class="book-page__side" aria-label="Reading time, documents and analysis">
 				@BookReadingTime(view.ReadingTime)
-				{{ _, needsAction := myBookNeedsAction(view.Book, view.Now, view.Ready) }}
-				<details id="book-side-more" class="book-side-more" open?={ needsAction }>
+				{{ opens := view.State.NeedsAction() || view.State.Group == domain.BookStateUpdates }}
+				<details id="book-side-more" class="book-side-more" open?={ opens }>
 					<summary class="book-side-more__summary">Linked documents &amp; analysis</summary>
 					<div class="book-side-more__body">
 						@DocumentLinksList(view.Book.Book.ID, view.Book.DocumentLinks, csrf, view.Now)
-						@BookDetailActions(view.Book, csrf, view.CanExportAnalysis, view.Now, view.Ready)
+						@BookDetailActions(view.Book, view.State, csrf, view.CanExportAnalysis, view.Now)
 					</div>
 				</details>
 			</aside>
@@ -71,11 +71,11 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 // and Remove from Reading (a red text button). It is hidden on wide screens,
 // where the Analysis card carries the same Remove. An Unavailable Book offers
 // no recovery.
-templ BookMoreActions(book domain.MyBook, csrf string, now time.Time, ready domain.ReadyLanguages) {
+templ BookMoreActions(book domain.MyBook, state domain.BookState, csrf string) {
 	<details id="book-more-actions" class="book-more">
 		<summary class="book-more__summary">More actions</summary>
 		<div class="book-more__body">
-			if domain.ClassifyBookState(book, now, ready).Group != domain.BookStateUnavailable {
+			if state.Group != domain.BookStateUnavailable {
 				@MyBookEvidenceRecovery(book, csrf, bookDetailURL(book.Book.ID))
 			}
 			<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
@@ -88,8 +88,8 @@ templ BookMoreActions(book domain.MyBook, csrf string, now time.Time, ready doma
 }
 
 // BookDetailSummary is the Book's title page: cover, Reading status and Book
-// language, title, author, where it came from with the KOReader hint, and the
-// needs-action line.
+// language, title, author, where it came from with the KOReader hint, and its
+// status line, which is calm for an Unavailable Book.
 templ BookDetailSummary(view bookDetailView, csrf string) {
 	{{ book := view.Book }}
 	<section id="book-detail-summary" class="book-hero" aria-labelledby="book-title">
@@ -106,8 +106,12 @@ templ BookDetailSummary(view bookDetailView, csrf string) {
 				<p class="book-hero__author">{ author }</p>
 			}
 			@bookProvenance(view)
-			if status, needs := myBookNeedsAction(book, view.Now, view.Ready); needs {
-				<p class="book-hero__status" data-needs-action><strong>{ status }</strong></p>
+			if status, shown := myBookStatusLine(view.State); shown {
+				if view.State.Group == domain.BookStateUnavailable {
+					<p class="book-hero__status book-hero__status--calm"><strong>{ status }</strong></p>
+				} else {
+					<p class="book-hero__status" data-needs-action><strong>{ status }</strong></p>
+				}
 			}
 		</div>
 	</section>
@@ -282,16 +286,16 @@ templ BookProgress(view bookDetailView) {
 // with a coloured dot, its recovery, the Analysis update and the checked
 // source-structure update, the CoNLL-U download of the published analysis, and
 // the stable codes and UTC times behind a Technical details disclosure.
-templ BookDetailActions(book domain.MyBook, csrf string, canExport bool, now time.Time, ready domain.ReadyLanguages) {
+templ BookDetailActions(book domain.MyBook, state domain.BookState, csrf string, canExport bool, now time.Time) {
 	{{ coverage := myBookMarginFor(book, now).Coverage }}
 	<section id="book-detail-analysis" class="book-card book-side-card" aria-labelledby="book-detail-analysis-heading">
 		<h2 id="book-detail-analysis-heading" class="book-side-card__title">Analysis</h2>
 		<p class="book-analysis__state">
-			<span class={ "book-analysis__dot book-analysis__dot--" + string(bookAnalysisDotTone(book, coverage, now, ready)) } aria-hidden="true"></span>
+			<span class={ "book-analysis__dot book-analysis__dot--" + string(bookAnalysisDotTone(book, state, coverage)) } aria-hidden="true"></span>
 			<span class="library-book__evidence">{ bookAnalysisStateText(book, coverage, now) }</span>
 		</p>
 		<div class="book-analysis__actions">
-			if domain.ClassifyBookState(book, now, ready).Group != domain.BookStateUnavailable {
+			if state.Group != domain.BookStateUnavailable {
 				@MyBookEvidenceRecovery(book, csrf, bookDetailURL(book.Book.ID))
 			}
 			@AnalysisUpdateNotice(book, csrf, bookDetailURL(book.Book.ID), "button--outline")

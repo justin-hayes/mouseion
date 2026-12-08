@@ -359,9 +359,11 @@ compact screens) and a deliberately labelled table region may scroll sideways.
   Coverage describes current vocabulary evidence. It never ranks what the
   learner ought to read or predicts difficulty.
 - Book states are grouped by what the learner can do (Fine, Wait, Maybe stuck,
-  Retry, Dead end, Stopped, Updates, Degraded; see Book state group in
-  [`CONTEXT.md`](../../CONTEXT.md)), and each group has one look: its Status
-  pill tone, its sentence and its one main action.
+  Retry, Dead end, Stopped, Unavailable, Updates, Degraded; see Book state group
+  in [`CONTEXT.md`](../../CONTEXT.md)), and each group has one look: its Status
+  pill tone, its sentence and its one main action. Unavailable is the calm
+  exception: it has no attention pill and no action, and one calm notice names
+  why the Book cannot be prepared.
 - Figures are real. A figure Mouseion does not have is left out or named as
   unavailable, never shown as 0.
 - Reading happens on a Device; the app has no reader and no Open book action.

@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,14 +31,19 @@ func TestSeedUnavailableBookIsUnavailableAndItsFailedJobIsListed(t *testing.T) {
 
 	jobs, err := store.ListBookPreparationJobs(t.Context(), OwnerID)
 	require.NoError(t, err)
-	listed := false
+	var listed []domain.BookPreparationJob
 	for _, job := range jobs {
-		if job.BookID != UnavailableBookID {
-			continue
+		if job.BookID == UnavailableBookID {
+			listed = append(listed, job)
 		}
-		listed = true
-		assert.Equal(t, domain.JobLifecycleFailed, job.Lifecycle)
-		assert.Equal(t, domain.BookPreparationCodeDependencyParsingUnavailable, job.Code)
 	}
-	assert.True(t, listed, "Activity lists the failed job under Done")
+	require.Len(t, listed, 1, "Activity lists the failed job under Done")
+	t.Run("the listed job failed", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, domain.JobLifecycleFailed, listed[0].Lifecycle)
+	})
+	t.Run("the job records the dependency-parsing failure", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, domain.BookPreparationCodeDependencyParsingUnavailable, listed[0].Code)
+	})
 }

@@ -792,13 +792,11 @@ func myBooksBrowseBooks(browse MyBooksBrowseState, books []domain.MyBook) []doma
 	return visible
 }
 
-// myBookNeedsAction is the status line of a Book at now that needs the
-// learner's action, is Unavailable, or offers an update, read from the Book's
-// state group so Book detail and Reading agree on when. ready is the set of
-// languages the NLP service reports ready for dependency parsing. A Book with
+// myBookStatusLine is the status line Book detail shows for a state at now that
+// needs the learner's action, is Unavailable, or offers an update, read from
+// the Book's state so Book detail and Reading agree on when. A Book with
 // nothing to do has no status line.
-func myBookNeedsAction(book domain.MyBook, now time.Time, ready domain.ReadyLanguages) (string, bool) {
-	state := domain.ClassifyBookState(book, now, ready)
+func myBookStatusLine(state domain.BookState) (string, bool) {
 	if !state.NeedsAction() && state.Group != domain.BookStateUnavailable && state.Group != domain.BookStateUpdates {
 		return "", false
 	}

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/a-h/templ"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // currentReadingHeroStatus is the hero's status line: present only when the
@@ -16,8 +17,14 @@ type currentReadingHeroStatus struct {
 
 // currentReadingHeroStatusFor reports what the Current reading needs, the most
 // basic first: a missing Book language, then a Book job that may be stuck at
-// item.Now, then a failed preparation, then a failed or stale analysis.
+// item.Now, then a failed preparation, then a failed or stale analysis. An
+// Unavailable Book needs nothing from the learner, so it has no status line,
+// agreeing with the one classifier every surface reads (ARCHITECTURE.md, Book
+// states).
 func currentReadingHeroStatusFor(item readingBookView) (currentReadingHeroStatus, bool) {
+	if item.State.Group == domain.BookStateUnavailable {
+		return currentReadingHeroStatus{}, false
+	}
 	if item.LanguageMissing {
 		return currentReadingHeroStatus{Label: "Choose a Book language."}, true
 	}
