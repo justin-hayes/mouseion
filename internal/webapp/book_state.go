@@ -41,11 +41,13 @@ type myBooksStatedBook struct {
 
 // myBooksStates groups the page's Books by state: the counts behind the
 // filter and the attention summary, the Books that need action, the optional
-// updates, and the Started Books the masthead summarises.
+// updates, the Unavailable Books the calm notice names, and the Started Books
+// the masthead summarises.
 type myBooksStates struct {
-	Counts    domain.BookStateCounts
-	Attention []myBooksStatedBook
-	Updates   []myBooksStatedBook
+	Counts      domain.BookStateCounts
+	Attention   []myBooksStatedBook
+	Updates     []myBooksStatedBook
+	Unavailable []myBooksStatedBook
 	// Started is how many Books in Reading are Started, and
 	// StartedLanguages is how many study languages they span.
 	Started          int
@@ -55,13 +57,15 @@ type myBooksStates struct {
 // newMyBooksStates classifies every Book at now, keeping the store's order.
 // StartedLanguages is left for the caller to read once from the domain feature
 // set, so language diversity is derived in one place.
-func newMyBooksStates(books []domain.MyBook, now time.Time) myBooksStates {
-	states := myBooksStates{Counts: domain.CountBookStates(books, now)}
+func newMyBooksStates(books []domain.MyBook, now time.Time, ready domain.ReadyLanguages) myBooksStates {
+	states := myBooksStates{Counts: domain.CountBookStates(books, now, ready)}
 	for _, book := range books {
-		state := domain.ClassifyBookState(book, now)
+		state := domain.ClassifyBookState(book, now, ready)
 		switch {
 		case state.NeedsAction():
 			states.Attention = append(states.Attention, myBooksStatedBook{Book: book, State: state})
+		case state.Group == domain.BookStateUnavailable:
+			states.Unavailable = append(states.Unavailable, myBooksStatedBook{Book: book, State: state})
 		case state.Group == domain.BookStateUpdates:
 			states.Updates = append(states.Updates, myBooksStatedBook{Book: book, State: state})
 		}
@@ -114,7 +118,7 @@ func attentionStatePill(state domain.BookState) bookStatePill {
 		return bookStatePill{"Blocked", PillNeutral}
 	case domain.BookStateStopped:
 		return bookStatePill{"Stopped", PillNeutral}
-	case domain.BookStateFine, domain.BookStateWait, domain.BookStateUpdates, domain.BookStateDegraded:
+	case domain.BookStateFine, domain.BookStateWait, domain.BookStateUnavailable, domain.BookStateUpdates, domain.BookStateDegraded:
 	}
 	return bookStatePill{}
 }
@@ -191,6 +195,8 @@ func bookStateStatusLine(condition domain.BookCondition) string {
 		return "Re-analysis failed."
 	case domain.ConditionContentUnavailable:
 		return "Content unavailable."
+	case domain.ConditionLanguageUnsupported:
+		return bookLanguageUnsupportedMessage
 	case domain.ConditionCancelled, domain.ConditionReanalysisCancelled:
 		return analysisStoppedLabel + "."
 	case domain.ConditionAnalysisUpdate:
@@ -213,7 +219,7 @@ func bookStateStatusLine(condition domain.BookCondition) string {
 
 // bookLanguageUnsupportedMessage replaces the dependency-parsing failure with
 // words a learner can act on; the code stays on the Activity page.
-const bookLanguageUnsupportedMessage = "This server can't analyse this Book's language. Remove it, or read it without word counts."
+const bookLanguageUnsupportedMessage = "This server can't analyse this Book's language. You can still read it without word counts."
 
 // bookStateMessage is an attention row's sentence: the Book's evidence note
 // whatever its Reading status, or the legacy status line for a Book with no
@@ -239,7 +245,7 @@ func bookStateOffersRecovery(state domain.BookState) bool {
 		return true
 	case domain.BookStateMaybeStuck:
 		return state.Condition != domain.ConditionTakingLong
-	case domain.BookStateFine, domain.BookStateWait, domain.BookStateDeadEnd, domain.BookStateUpdates, domain.BookStateDegraded:
+	case domain.BookStateFine, domain.BookStateWait, domain.BookStateDeadEnd, domain.BookStateUnavailable, domain.BookStateUpdates, domain.BookStateDegraded:
 	}
 	return false
 }
@@ -288,7 +294,7 @@ func attentionSummary(attention []myBooksStatedBook) string {
 			}
 		case domain.BookStateStopped:
 			stopped++
-		case domain.BookStateFine, domain.BookStateWait, domain.BookStateUpdates, domain.BookStateDegraded:
+		case domain.BookStateFine, domain.BookStateWait, domain.BookStateUnavailable, domain.BookStateUpdates, domain.BookStateDegraded:
 		}
 	}
 	var parts []string
@@ -347,6 +353,55 @@ func updatesReviewURL(browse MyBooksBrowseState) string {
 		return readingPath()
 	}
 	return readingPath() + "#" + myBookRowID(browse.States.Updates[0].Book.Book.ID)
+}
+
+// unavailableMention names one Book's reason in the Unavailable notice.
+func unavailableMention(stated myBooksStatedBook) string {
+	title := myBookDisplayTitle(stated.Book)
+	switch stated.State.Condition {
+	case domain.ConditionLanguageUnsupported:
+		return title + " can't be analysed on this server"
+	case domain.ConditionAwaitingCatalogUpdate:
+		return title + " is waiting for a catalog update"
+	case domain.ConditionCatalogUnavailable:
+		return title + " is blocked by the Classical catalog"
+	default:
+		return title
+	}
+}
+
+// unavailableNoticeLead is the notice's bold lead: "1 book can't be prepared:".
+func unavailableNoticeLead(count int) string {
+	return countNoun(count, "book can't be prepared:", "books can't be prepared:")
+}
+
+// unavailableNoticeText lists every Unavailable Book's reason after the lead.
+func unavailableNoticeText(books []myBooksStatedBook) string {
+	mentions := make([]string, 0, len(books))
+	for _, stated := range books {
+		mentions = append(mentions, unavailableMention(stated))
+	}
+	return strings.Join(mentions, ", ") + "."
+}
+
+// unavailableNoticeBooks are the Unavailable Books in the active language. The
+// notice follows the language filter, unlike the cross-language Updates notice.
+func unavailableNoticeBooks(browse MyBooksBrowseState) []myBooksStatedBook {
+	var books []myBooksStatedBook
+	for _, stated := range browse.States.Unavailable {
+		if myBooksBookInLanguage(browse, stated.Book) {
+			books = append(books, stated)
+		}
+	}
+	return books
+}
+
+// unavailableReviewURL is the first Unavailable Book's row.
+func unavailableReviewURL(books []myBooksStatedBook) string {
+	if len(books) == 0 {
+		return readingPath()
+	}
+	return readingPath() + "#" + myBookRowID(books[0].Book.Book.ID)
 }
 
 // myBooksFilterSegment is one link of the segmented filter.

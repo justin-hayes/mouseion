@@ -462,7 +462,7 @@ func (h *Handler) user(next http.Handler) http.Handler {
 			view.due = dueRead{load: h.studyDueLoader(u.ID), now: h.now()}
 			view.status = statusRead{load: h.studyStatusLoader(u.ID)}
 			books := h.headerBooksLoader(u.ID)
-			view.activity = activityRead{preparing: h.booksInPreparationLoader(u.ID), attention: booksNeedingAttentionLoader(books, h.now), popover: h.activityPopoverLoader(u.ID, books)}
+			view.activity = activityRead{preparing: h.booksInPreparationLoader(u.ID), attention: h.booksNeedingAttentionLoader(books, h.now), popover: h.activityPopoverLoader(u.ID, books)}
 			r = r.WithContext(context.WithValue(r.Context(), shellViewContextKey{}, view))
 		}
 		next.ServeHTTP(w, r)

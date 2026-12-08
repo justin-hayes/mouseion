@@ -42,6 +42,12 @@ func TestNewActivityPopoverListsTheBooksReadyInTheLastDayNewestFirstAndCapsThem(
 
 	view.Done = view.Done[:2]
 	assert.Equal(t, []string{"older"}, []string{newActivityPopover(view).Ready[0].Book.Key}, "a Book older than a day is left out")
+
+	t.Run("an Unavailable Book is never listed as ready", func(t *testing.T) {
+		unavailable := readyEntry("unavailable", now.Add(-time.Minute))
+		unavailable.State = domain.BookState{Group: domain.BookStateUnavailable, Condition: domain.ConditionLanguageUnsupported}
+		require.Empty(t, newActivityPopover(activityView{Now: now, Done: []activityBook{unavailable}}).Ready)
+	})
 }
 
 func TestNewActivityPopoverSharesActivitysStates(t *testing.T) {

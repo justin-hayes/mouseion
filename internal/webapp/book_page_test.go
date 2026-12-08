@@ -261,7 +261,7 @@ func TestBookAnalysisCardSaysTheStateAndKeepsCodesBehindTechnicalDetails(t *test
 	updating := domain.MyBook{Book: analysed.Book, Acquired: &domain.SourceMaterialSummary{Signals: testAnalyzed}}
 	render := func(book domain.MyBook) string {
 		var output bytes.Buffer
-		require.NoError(t, BookDetailActions(book, "csrf", false, now).Render(context.Background(), &output))
+		require.NoError(t, BookDetailActions(book, domain.ClassifyBookState(book, now, nil), "csrf", false, now).Render(context.Background(), &output))
 		return output.String()
 	}
 
@@ -282,6 +282,53 @@ func TestBookAnalysisCardSaysTheStateAndKeepsCodesBehindTechnicalDetails(t *test
 	assert.Contains(t, render(domain.MyBook{Book: analysed.Book}), "No analysis evidence for this Book yet.")
 }
 
+func TestBookDetailOffersNoRecoveryForAnUnavailableBook(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	ready := domain.NewReadyLanguages([]string{"de"})
+	signals := testFailed
+	signals.FailureCode = domain.BookPreparationCodeDependencyParsingUnavailable
+	book := domain.MyBook{
+		Book:     domain.Book{ID: "book", Title: "Le livre indisponible", LanguageState: domain.LanguageChosen, LanguageTag: "fr"},
+		Acquired: &domain.SourceMaterialSummary{Signals: signals},
+	}
+	state := domain.ClassifyBookState(book, now, ready)
+	require.Equal(t, domain.BookStateUnavailable, state.Group)
+	view := bookDetailView{Book: book, Now: now, Ready: ready, State: state}
+
+	var summary bytes.Buffer
+	require.NoError(t, BookDetailSummary(view, "csrf").Render(context.Background(), &summary))
+	t.Run("the status line is calm", func(t *testing.T) {
+		require.Contains(t, summary.String(), `class="book-hero__status book-hero__status--calm"`)
+		require.NotContains(t, summary.String(), `data-needs-action`)
+	})
+	t.Run("the status line explains in plain words", func(t *testing.T) {
+		require.Contains(t, summary.String(), "This server can&#39;t analyse this Book&#39;s language. You can still read it without word counts.")
+	})
+	t.Run("the status line offers no action", func(t *testing.T) {
+		require.NotContains(t, summary.String(), "<form")
+	})
+
+	var actions bytes.Buffer
+	require.NoError(t, BookDetailActions(book, state, "csrf", false, now).Render(context.Background(), &actions))
+	t.Run("the Analysis card offers no retry", func(t *testing.T) {
+		require.NotContains(t, actions.String(), "/reanalyze")
+		require.NotContains(t, actions.String(), "Retry")
+	})
+	t.Run("the Analysis card keeps Remove", func(t *testing.T) {
+		require.Contains(t, actions.String(), "Remove from Reading", "Remove outside the attention row is untouched")
+	})
+
+	var more bytes.Buffer
+	require.NoError(t, BookMoreActions(book, state, "csrf").Render(context.Background(), &more))
+	t.Run("More actions offers no retry", func(t *testing.T) {
+		require.NotContains(t, more.String(), "/reanalyze")
+	})
+	t.Run("More actions keeps Remove", func(t *testing.T) {
+		require.Contains(t, more.String(), "Remove from Reading")
+	})
+}
+
 func TestBookAnalysisCardShowsADeviceFileFailureNoticeOnlyWhileItFailed(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
@@ -291,7 +338,7 @@ func TestBookAnalysisCardShowsADeviceFileFailureNoticeOnlyWhileItFailed(t *testi
 	}
 	render := func(book domain.MyBook) string {
 		var output bytes.Buffer
-		require.NoError(t, BookDetailActions(book, "csrf", false, now).Render(context.Background(), &output))
+		require.NoError(t, BookDetailActions(book, domain.ClassifyBookState(book, now, nil), "csrf", false, now).Render(context.Background(), &output))
 		return output.String()
 	}
 
@@ -332,7 +379,7 @@ func TestBookAnalysisTechnicalDetailsShowTheActiveJobInUTC(t *testing.T) {
 	}
 	assert.Equal(t, "2026-12-03T08:00:00Z", details["Job since"])
 	assert.Contains(t, details["Job"], string(domain.JobLifecycleRunning))
-	assert.Equal(t, PillBlue, bookAnalysisDotTone(book, comprehensionView{}, since))
+	assert.Equal(t, PillBlue, bookAnalysisDotTone(book, domain.ClassifyBookState(book, since, nil), comprehensionView{}))
 }
 
 func TestBookWordsStateFilterIsARealFilter(t *testing.T) {

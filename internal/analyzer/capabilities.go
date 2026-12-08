@@ -69,6 +69,19 @@ func (c Capabilities) Language(language string) (LanguageCapability, bool) {
 	return LanguageCapability{}, false
 }
 
+// ReadyLanguages lists the languages the service reports ready for dependency
+// parsing: the same languages SupportsLanguage(language, FeatureDepparse)
+// accepts.
+func (c Capabilities) ReadyLanguages() []string {
+	ready := make([]string, 0, len(c.Languages))
+	for _, language := range c.Languages {
+		if language.Supports(FeatureDepparse) {
+			ready = append(ready, language.Language)
+		}
+	}
+	return ready
+}
+
 // CachedCapabilityProvider bounds capability RPC traffic and returns the last
 // successful response as degraded data during temporary NLP outages.
 type CachedCapabilityProvider struct {

@@ -41,7 +41,7 @@ func (s staticCapabilities) GetCapabilities(context.Context) (analyzer.Capabilit
 }
 
 func readyGerman() staticCapabilities {
-	return staticCapabilities{value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{Language: "de", DisplayName: "German", Ready: true}}}}
+	return staticCapabilities{value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{Language: "de", DisplayName: "German", SupportedFeatures: []string{analyzer.FeatureDepparse}, Ready: true}}}}
 }
 
 func createAccount(t *testing.T, ctx context.Context, store *persistence.PostgresStore, username, password string) domain.User {

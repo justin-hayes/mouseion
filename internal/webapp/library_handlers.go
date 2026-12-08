@@ -39,7 +39,8 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := h.now()
-	read, err := h.listMyBooksPage(r.Context(), u.ID, request, now)
+	ready := h.readyLanguages(r.Context())
+	read, err := h.listMyBooksPage(r.Context(), u.ID, request, now, ready)
 	if err != nil {
 		h.renderMyBooksFailure(w, r, u)
 		return
@@ -55,9 +56,10 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 		browse.LanguageFilterLabel = englishLanguageName(browse.LanguageFilter)
 	}
 	browse.Now = now
+	browse.Ready = ready
 	browse.States = read.states
 	browse.ShowLanguageLabels = read.showLanguageLabels
-	browse.Jobs = h.preparingJobs(r.Context(), u.ID, books)
+	browse.Jobs = h.preparingJobs(r.Context(), u.ID, books, ready)
 	// The language filter narrows the sections in memory, so the result state
 	// follows what they will list without touching the page-wide counts above.
 	browse.Total = len(myBooksBrowseBooks(browse, books))
@@ -79,7 +81,7 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	allBooks := read.all
 	// The header counts the same evidence across every language, which the
 	// Reading view has already read.
-	shellViewFromContext(r.Context()).primeNeedsAttention(allBooks, now)
+	shellViewFromContext(r.Context()).primeNeedsAttention(allBooks, now, ready)
 	browse.Onboarding = h.onboardingFor(r.Context(), u, allBooks)
 	render(w, r, MyBooksPage(u, h.csrf(w, r), books, r.URL.Query().Get("message"), r.URL.Query().Get("error"), browse))
 }
@@ -99,7 +101,7 @@ type myBooksPageRead struct {
 // that match it, decorated the same way. The page shows one section per group,
 // so it never pages. showLanguageLabels reports whether the scope's Started
 // Books span two or more languages, so a search never changes it.
-func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myBooksLibraryRequest, now time.Time) (myBooksPageRead, error) {
+func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myBooksLibraryRequest, now time.Time, ready domain.ReadyLanguages) (myBooksPageRead, error) {
 	all, err := h.listMyBooksMatching(ctx, owner, "")
 	if err != nil {
 		return myBooksPageRead{}, err
@@ -109,13 +111,14 @@ func (h *Handler) listMyBooksPage(ctx context.Context, owner string, request myB
 	}
 	// The options count every Book of the page's scope, never the search.
 	languageOptions := myBooksLanguageOptions(all.Items)
-	states := newMyBooksStates(all.Items, now)
+	states := newMyBooksStates(all.Items, now, ready)
 	// The status filter counts follow the language filter, while the Needs your
-	// attention list and the Updates notice stay cross-language.
+	// attention list and the Updates notice stay cross-language. The
+	// Unavailable notice follows the language filter too.
 	states.Counts = domain.CountBookStates(myBooksBrowseBooks(
 		MyBooksBrowseState{LanguageFilter: myBooksActiveLanguageFilter(request.languageFilter, languageOptions)},
 		all.Items,
-	), now)
+	), now, ready)
 	features := domain.FeatureReading(startedMyBooks(all.Items), "", now)
 	states.StartedLanguages = features.StartedLanguages
 	read := myBooksPageRead{
@@ -374,14 +377,14 @@ func myBooksRedirectWithNotice(w http.ResponseWriter, r *http.Request, returnTo,
 // preparingJobs reads the preparation job rows of the listed Books that are
 // being prepared, by Book id. A read failure leaves the rows without a
 // percent rather than failing the page.
-func (h *Handler) preparingJobs(ctx context.Context, owner string, books []domain.MyBook) map[string][]domain.BookPreparationJob {
+func (h *Handler) preparingJobs(ctx context.Context, owner string, books []domain.MyBook, ready domain.ReadyLanguages) map[string][]domain.BookPreparationJob {
 	if h.services.Store.Jobs == nil {
 		return nil
 	}
 	now := h.now()
 	preparing := false
 	for _, book := range books {
-		if domain.ClassifyBookState(book, now).Group.Preparing() {
+		if domain.ClassifyBookState(book, now, ready).Group.Preparing() {
 			preparing = true
 			break
 		}

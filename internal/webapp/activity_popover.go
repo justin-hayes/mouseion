@@ -55,6 +55,10 @@ func (p activityPopover) Empty() bool {
 func newActivityPopover(view activityView) activityPopover {
 	popover := activityPopover{Now: view.Now, Preparing: view.InProgress, Attention: view.Attention}
 	for _, entry := range view.Done {
+		if entry.State.Group == domain.BookStateUnavailable {
+			// An Unavailable Book never becomes ready to read.
+			continue
+		}
 		if at, ok := activityReadyAt(entry); ok && view.Now.Sub(at) <= activityPopoverReadyWindow {
 			popover.Ready = append(popover.Ready, activityPopoverReady{Book: entry, At: at})
 		}
