@@ -140,7 +140,9 @@ const ReviewContextCorpusChangeMargin = 15 * time.Minute
 // from the database clock (DatabaseNow); the margin also absorbs any drift
 // from an app-stamped change time.
 func (s ReviewContextScan) Exhausts(corpusChangedAt time.Time) bool {
-	return s.ExhaustedAt.Add(-ReviewContextCorpusChangeMargin).After(corpusChangedAt) && s.ExhaustedAt.After(s.LastLapseAt)
+	// The lapse time is app-stamped too, so it gets the same margin.
+	floor := s.ExhaustedAt.Add(-ReviewContextCorpusChangeMargin)
+	return floor.After(corpusChangedAt) && floor.After(s.LastLapseAt)
 }
 
 // ReviewContextsNeeded reports which words have no ready Review context and

@@ -91,36 +91,33 @@ func TestReviewContextsNeededSkipsAWordWhoseScanStillExhaustsItsCorpus(t *testin
 	word := matureWord("exhausted", StudyStateReview, 21)
 	word.Memory.Due = now.Add(time.Hour)
 	scanned := now.Add(-time.Hour)
+	margin := ReviewContextCorpusChangeMargin
 
-	t.Run("a scan newer than the Corpus by more than the margin, and than the last lapse, exhausts it", func(t *testing.T) {
-		scans := []ReviewContextScan{{ProgressID: "exhausted", ExhaustedAt: scanned}}
-		changed := scanned.Add(-ReviewContextCorpusChangeMargin - time.Minute)
-		if got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, changed, now); len(got) != 0 {
-			t.Fatalf("ReviewContextsNeeded = %v, want none", got)
-		}
-	})
-	t.Run("a Corpus change just before the scan, within the margin, releases the word", func(t *testing.T) {
-		scans := []ReviewContextScan{{ProgressID: "exhausted", ExhaustedAt: scanned}}
-		changed := scanned.Add(-ReviewContextCorpusChangeMargin + time.Minute)
-		got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, changed, now)
-		if len(got) != 1 || got[0].ID != "exhausted" {
-			t.Fatalf("ReviewContextsNeeded = %v, want [exhausted]", got)
-		}
-	})
-	t.Run("a Corpus change since the scan makes it scannable again", func(t *testing.T) {
-		scans := []ReviewContextScan{{ProgressID: "exhausted", ExhaustedAt: scanned}}
-		got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, scanned.Add(time.Minute), now)
-		if len(got) != 1 || got[0].ID != "exhausted" {
-			t.Fatalf("ReviewContextsNeeded = %v, want [exhausted]", got)
-		}
-	})
-	t.Run("a lapse since the scan makes it scannable again", func(t *testing.T) {
-		scans := []ReviewContextScan{{ProgressID: "exhausted", ExhaustedAt: scanned, LastLapseAt: scanned.Add(time.Minute)}}
-		got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, scanned.Add(-ReviewContextCorpusChangeMargin-time.Minute), now)
-		if len(got) != 1 || got[0].ID != "exhausted" {
-			t.Fatalf("ReviewContextsNeeded = %v, want [exhausted]", got)
-		}
-	})
+	tests := []struct {
+		name      string
+		changed   time.Time
+		lapse     time.Time
+		exhausted bool
+	}{
+		{"a scan newer than the Corpus by more than the margin and the last lapse exhausts it", scanned.Add(-margin - time.Minute), time.Time{}, true},
+		{"a Corpus change just before the scan, within the margin, releases the word", scanned.Add(-margin + time.Minute), time.Time{}, false},
+		{"a Corpus change since the scan releases the word", scanned.Add(time.Minute), time.Time{}, false},
+		{"a lapse since the scan releases the word", scanned.Add(-margin - time.Minute), scanned.Add(time.Minute), false},
+		{"a lapse just before the scan, within the margin, releases the word", scanned.Add(-margin - time.Minute), scanned.Add(-margin + time.Minute), false},
+		{"a lapse earlier than the margin does not release the word", scanned.Add(-margin - time.Minute), scanned.Add(-margin - time.Minute), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			scans := []ReviewContextScan{{ProgressID: "exhausted", ExhaustedAt: scanned, LastLapseAt: tt.lapse}}
+			got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, tt.changed, now)
+			if tt.exhausted {
+				require.Empty(t, got)
+				return
+			}
+			require.Len(t, got, 1)
+			require.Equal(t, "exhausted", got[0].ID)
+		})
+	}
 }
 
 // reviewContextReadBook is a Read text covering every offset of "book".
