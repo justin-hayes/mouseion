@@ -92,10 +92,19 @@ func TestReviewContextsNeededSkipsAWordWhoseScanStillExhaustsItsCorpus(t *testin
 	word.Memory.Due = now.Add(time.Hour)
 	scanned := now.Add(-time.Hour)
 
-	t.Run("a scan newer than the Corpus and the last lapse exhausts it", func(t *testing.T) {
+	t.Run("a scan newer than the Corpus by more than the margin, and than the last lapse, exhausts it", func(t *testing.T) {
 		scans := []ReviewContextScan{{ProgressID: "exhausted", ExhaustedAt: scanned}}
-		if got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, scanned.Add(-time.Minute), now); len(got) != 0 {
+		changed := scanned.Add(-ReviewContextCorpusChangeMargin - time.Minute)
+		if got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, changed, now); len(got) != 0 {
 			t.Fatalf("ReviewContextsNeeded = %v, want none", got)
+		}
+	})
+	t.Run("a Corpus change just before the scan, within the margin, releases the word", func(t *testing.T) {
+		scans := []ReviewContextScan{{ProgressID: "exhausted", ExhaustedAt: scanned}}
+		changed := scanned.Add(-ReviewContextCorpusChangeMargin + time.Minute)
+		got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, changed, now)
+		if len(got) != 1 || got[0].ID != "exhausted" {
+			t.Fatalf("ReviewContextsNeeded = %v, want [exhausted]", got)
 		}
 	})
 	t.Run("a Corpus change since the scan makes it scannable again", func(t *testing.T) {
@@ -107,7 +116,7 @@ func TestReviewContextsNeededSkipsAWordWhoseScanStillExhaustsItsCorpus(t *testin
 	})
 	t.Run("a lapse since the scan makes it scannable again", func(t *testing.T) {
 		scans := []ReviewContextScan{{ProgressID: "exhausted", ExhaustedAt: scanned, LastLapseAt: scanned.Add(time.Minute)}}
-		got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, scanned.Add(-time.Minute), now)
+		got := ReviewContextsNeeded([]StudyProgress{word}, nil, scans, scanned.Add(-ReviewContextCorpusChangeMargin-time.Minute), now)
 		if len(got) != 1 || got[0].ID != "exhausted" {
 			t.Fatalf("ReviewContextsNeeded = %v, want [exhausted]", got)
 		}

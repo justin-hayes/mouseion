@@ -102,6 +102,10 @@ func (s *reviewContextFakeStore) RecordStudyReviewContext(_ context.Context, _ s
 	return nil
 }
 
+func (s *reviewContextFakeStore) DatabaseNow(context.Context) (time.Time, error) {
+	return time.Now(), nil
+}
+
 func (s *reviewContextFakeStore) RecordStudyReviewContextExhausted(_ context.Context, _, _ string, scannedAt time.Time) error {
 	s.exhausted = append(s.exhausted, scannedAt)
 	return nil

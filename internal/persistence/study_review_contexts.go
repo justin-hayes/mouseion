@@ -281,6 +281,17 @@ func (s *PostgresStore) NextStudyReviewContext(ctx context.Context, owner string
 	return next, ok, nil
 }
 
+// DatabaseNow returns the database clock's current time. A Review-context scan
+// is dated with it, so the scan time and the Corpus change times it is compared
+// with share one clock (#2820).
+func (s *PostgresStore) DatabaseNow(ctx context.Context) (time.Time, error) {
+	now, err := sqlcgen.New(s.pool).GetDatabaseNow(ctx)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("get database now: %w", err)
+	}
+	return now, nil
+}
+
 // RecordStudyReviewContextExhausted records that a scan of the word, begun at
 // scannedAt, found no unassessed Review-context candidate in the Corpus
 // (ADR 0157 §9). It returns ErrNotFound when the word is not the learner's.

@@ -124,11 +124,23 @@ type ReviewContextScan struct {
 	ExhaustedAt, LastLapseAt time.Time
 }
 
+// ReviewContextCorpusChangeMargin is how far before a scan a Corpus change
+// still releases the word it exhausted. Every Corpus change time is stamped
+// while its transaction runs, before it commits, so a change stamped earlier
+// than the scan's start can commit after the scan read its candidates and so
+// be missed by it. The margin must exceed the longest transaction that stamps a
+// change time (analysis publishing); the cost of a longer one is one extra scan
+// after a change shortly before a scan (#2820).
+const ReviewContextCorpusChangeMargin = 15 * time.Minute
+
 // Exhausts reports whether the scan still stands for a word: it is later than
-// both the newest change to the language's Corpus and the word's last lapse.
-// Nothing clears a scan; it stops applying once either time moves past it.
+// the word's last lapse, and later than the newest change to the language's
+// Corpus by more than ReviewContextCorpusChangeMargin. Nothing clears a scan;
+// it stops applying once either time moves past it. The scan's time is taken
+// from the database clock (DatabaseNow); the margin also absorbs any drift
+// from an app-stamped change time.
 func (s ReviewContextScan) Exhausts(corpusChangedAt time.Time) bool {
-	return s.ExhaustedAt.After(corpusChangedAt) && s.ExhaustedAt.After(s.LastLapseAt)
+	return s.ExhaustedAt.Add(-ReviewContextCorpusChangeMargin).After(corpusChangedAt) && s.ExhaustedAt.After(s.LastLapseAt)
 }
 
 // ReviewContextsNeeded reports which words have no ready Review context and

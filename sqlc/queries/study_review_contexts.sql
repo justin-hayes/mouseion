@@ -98,6 +98,11 @@ UPDATE study_review_context c
                       AND other.sentence_ordinal = sqlc.arg('sentence_ordinal') AND other.token_ordinal = sqlc.arg('token_ordinal')
                       AND other.id <> c.id);
 
+-- name: GetDatabaseNow :one
+-- The database clock, so a scan is dated by the same clock as the times it is
+-- compared with (#2820).
+SELECT clock_timestamp()::timestamptz AS now;
+
 -- name: UpsertStudyReviewContextScan :exec
 -- Records that a scan of the word found no unassessed Review-context
 -- candidate. A later scan replaces the time; a word that is not the owner's

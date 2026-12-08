@@ -33,6 +33,19 @@ func (q *Queries) DeleteStudyReviewContext(ctx context.Context, arg DeleteStudyR
 	return result.RowsAffected(), nil
 }
 
+const getDatabaseNow = `-- name: GetDatabaseNow :one
+SELECT clock_timestamp()::timestamptz AS now
+`
+
+// The database clock, so a scan is dated by the same clock as the times it is
+// compared with (#2820).
+func (q *Queries) GetDatabaseNow(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRow(ctx, getDatabaseNow)
+	var now time.Time
+	err := row.Scan(&now)
+	return now, err
+}
+
 const insertStudyReviewContext = `-- name: InsertStudyReviewContext :one
 INSERT INTO study_review_context (owner_id, progress_id, agreement, reason,
                                   book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
