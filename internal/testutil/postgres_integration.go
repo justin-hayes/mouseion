@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -49,7 +50,7 @@ func Postgres(t *testing.T, ctx context.Context, migrate func(string) error) (st
 	t.Helper()
 
 	adminURL := integrationServerURL(t, ctx)
-	name := "mouseion_t_" + randomHex(t)
+	name := testDatabasePrefix + randomHex(t)
 	if err := createDatabase(ctx, adminURL, name, migrate); err != nil {
 		t.Fatalf("create integration database: %v", err)
 	}
@@ -138,27 +139,144 @@ func createDatabase(ctx context.Context, adminURL, name string, migrate func(str
 	defer func() { err = errors.Join(err, admin.Close(context.Background())) }()
 
 	template := templateDatabaseName(migrate)
-	if err = ensureTemplateDatabase(ctx, admin, adminURL, template, migrate); err != nil {
+	// The clone runs under the template lock too, so a concurrent run's
+	// cleanup cannot drop the template between its preparation and its use.
+	unlock, err := lockTemplates(ctx, admin)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, unlock()) }()
+	if err = buildTemplateDatabase(ctx, admin, adminURL, template, migrate); err != nil {
 		return fmt.Errorf("prepare template database: %w", err)
 	}
+	// Housekeeping must never fail the test that happens to run it; a
+	// database it cannot drop is retried by the next run.
+	cleanupOnOwnConnection(ctx, adminURL, defaultCleanup(template))
 	_, err = admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(name)+" TEMPLATE "+quoteIdent(template))
 	return err
 }
 
-// ensureTemplateDatabase builds template with migrate unless a completed build
+// cleanupOnOwnConnection runs cleanupDatabases on a separate connection with
+// its own time budget, so a slow or failing cleanup cannot leave the clone's
+// connection or context in a bad state. Errors are ignored.
+func cleanupOnOwnConnection(ctx context.Context, adminURL string, policy cleanupPolicy) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	conn, err := pgx.Connect(ctx, adminURL)
+	if err != nil {
+		return
+	}
+	defer func() { _ = conn.Close(context.Background()) }() //nolint:errcheck // best-effort housekeeping
+	_ = cleanupDatabases(ctx, conn, policy)                 //nolint:errcheck // a database it cannot drop is retried by the next run
+}
+
+// Name prefixes of the databases this harness creates. Cleanup touches
+// nothing else, so it is safe on an external server.
+const (
+	testDatabasePrefix     = "mouseion_t_"
+	templateDatabasePrefix = "mouseion_tmpl_"
+)
+
+// cleanupPolicy selects the databases cleanupDatabases drops.
+type cleanupPolicy struct {
+	testPrefix, templatePrefix string
+	// keepTemplate is the template being requested; it is never dropped.
+	keepTemplate     string
+	testAge, tmplAge time.Duration
+}
+
+func defaultCleanup(keepTemplate string) cleanupPolicy {
+	return cleanupPolicy{
+		testPrefix:     testDatabasePrefix,
+		templatePrefix: templateDatabasePrefix,
+		keepTemplate:   keepTemplate,
+		testAge:        6 * time.Hour,
+		tmplAge:        24 * time.Hour,
+	}
+}
+
+// cleanupDatabases drops abandoned test databases (no open connection, older
+// than policy.testAge) and superseded templates (older than policy.tmplAge).
+// A database's age is the modification time of its PG_VERSION file, written
+// when it is created. Nothing is forced: a database that is in use makes its
+// drop fail and is skipped. The caller holds the template lock.
+func cleanupDatabases(ctx context.Context, admin *pgx.Conn, policy cleanupPolicy) error {
+	rows, err := admin.Query(ctx, `
+SELECT d.datname, d.datistemplate
+FROM pg_database d
+WHERE d.datname <> $3
+  AND (
+    (starts_with(d.datname, $1)
+      AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname = d.datname)
+      AND (pg_stat_file('base/' || d.oid || '/PG_VERSION', true)).modification < now() - make_interval(secs => $4))
+    OR
+    (starts_with(d.datname, $2)
+      AND (pg_stat_file('base/' || d.oid || '/PG_VERSION', true)).modification < now() - make_interval(secs => $5))
+  )`, policy.testPrefix, policy.templatePrefix, policy.keepTemplate,
+		policy.testAge.Seconds(), policy.tmplAge.Seconds())
+	if err != nil {
+		return fmt.Errorf("list abandoned databases: %w", err)
+	}
+	type candidate struct {
+		name       string
+		isTemplate bool
+	}
+	candidates, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (candidate, error) {
+		var c candidate
+		return c, row.Scan(&c.name, &c.isTemplate)
+	})
+	if err != nil {
+		return fmt.Errorf("list abandoned databases: %w", err)
+	}
+	var errs []error
+	for _, c := range candidates {
+		if c.isTemplate {
+			// A template cannot be dropped until it stops being one.
+			if _, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(c.name)+" WITH is_template false"); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+		}
+		if _, err = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoteIdent(c.name)); err != nil {
+			errs = append(errs, err)
+			if c.isTemplate {
+				// Still in use: restore it as a completed template.
+				_, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(c.name)+" WITH is_template true")
+				errs = append(errs, err)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// lockTemplates takes the server-wide template lock on admin's session and
+// returns the function that releases it.
+func lockTemplates(ctx context.Context, admin *pgx.Conn) (func() error, error) {
+	if _, err := admin.Exec(ctx, `SELECT pg_advisory_lock($1)`, integrationLockKey); err != nil {
+		return nil, fmt.Errorf("lock template build: %w", err)
+	}
+	return func() error {
+		_, err := admin.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, integrationLockKey)
+		return err
+	}, nil
+}
+
+// ensureTemplateDatabase builds template under the template lock.
+func ensureTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, template string, migrate func(string) error) (err error) {
+	unlock, err := lockTemplates(ctx, admin)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, unlock()) }()
+	return buildTemplateDatabase(ctx, admin, adminURL, template, migrate)
+}
+
+// buildTemplateDatabase builds template with migrate unless a completed build
 // exists; is_template marks completion, so an interrupted build is rebuilt. A
 // completed template is repaired once per process too, because a template
 // built before the database-work extension existed would keep cloning without
-// it.
-func ensureTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, template string, migrate func(string) error) (err error) {
-	if _, err = admin.Exec(ctx, `SELECT pg_advisory_lock($1)`, integrationLockKey); err != nil {
-		return fmt.Errorf("lock template build: %w", err)
-	}
-	defer func() {
-		_, unlockErr := admin.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, integrationLockKey)
-		err = errors.Join(err, unlockErr)
-	}()
-
+// it. The caller holds the template lock.
+func buildTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, template string, migrate func(string) error) (err error) {
 	var complete bool
 	err = admin.QueryRow(ctx, `SELECT datistemplate FROM pg_database WHERE datname=$1`, template).Scan(&complete)
 	if err == nil && complete {
@@ -258,7 +376,7 @@ func templateDatabaseName(migrate func(string) error) string {
 	if err != nil {
 		panic(fmt.Sprintf("hash embedded migrations: %v", err))
 	}
-	return "mouseion_tmpl_" + hex.EncodeToString(h.Sum(nil))[:16]
+	return templateDatabasePrefix + hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 func dropDatabase(ctx context.Context, adminURL, name string) (err error) {
