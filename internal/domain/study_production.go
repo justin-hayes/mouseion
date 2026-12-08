@@ -262,6 +262,31 @@ func StudyProductionSentenceUsable(material StudyMaterial, position StudyMateria
 	return InStudyReadText(readText, position.BookID, position.BookStartOffset)
 }
 
+// StudyFirstProductionCount is how many first production attempts the learner
+// made on the current Study day: the Production progress rows created on or
+// after the day's start and before the next day's start. Counting Study day
+// starts keeps it right across daylight-saving changes, and it reads the rows
+// Keep going already loaded, so it needs no stored count.
+func StudyFirstProductionCount(production []ProductionProgress, now time.Time) int {
+	start, end := StudyDayStart(now), NextStudyDayStart(now)
+	count := 0
+	for _, item := range production {
+		if !item.CreatedAt.Before(start) && item.CreatedAt.Before(end) {
+			count++
+		}
+	}
+	return count
+}
+
+// StudyKeepGoingFirstProductionsAllowed reports whether Keep going may offer a
+// first production attempt at now: the day's first production attempts are
+// below KeepGoingFirstProductionsPerDay. A production review is a word with
+// Production progress, so it never counts and is never capped (ADR 0166
+// decision 7).
+func StudyKeepGoingFirstProductionsAllowed(production []ProductionProgress, now time.Time) bool {
+	return StudyFirstProductionCount(production, now) < KeepGoingFirstProductionsPerDay
+}
+
 // NewProductionMemory is the state of a word's production before its first
 // attempt: new and due now, as a word's introduction is. The scheduler's
 // introducing rule gives a Got it on it the next Study day.

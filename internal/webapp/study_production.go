@@ -49,28 +49,30 @@ func newStudyProductionCardView(language string, candidate domain.StudyProductio
 // studyKeepGoingProduction reads the Production candidates Keep going may serve
 // now: the language's Production progress and each word's last production use,
 // the current Study material and its position, and the used Review contexts the
-// page already read. Only a Mature word can produce, so a page with none reads
+// page already read. It returns every Production progress row too, because the
+// day's first-attempt cap counts them, including the rows of words that are no
+// longer candidates. Only a Mature word can produce, so a page with none reads
 // nothing here.
-func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language string, progress []domain.StudyProgress, contexts []domain.ReviewContext, readText []domain.StudyBookReadText) ([]domain.StudyProductionCandidate, error) {
+func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language string, progress []domain.StudyProgress, contexts []domain.ReviewContext, readText []domain.StudyBookReadText) ([]domain.StudyProductionCandidate, []domain.ProductionProgress, error) {
 	if !keepGoingHasMatureWord(progress) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	store := h.services.Store.Study
 	production, err := store.ListStudyProduction(ctx, owner, language)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	material, err := store.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	positions, err := h.studyProductionPositions(ctx, store, owner, language, material, readText)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	uses, err := h.studyProductionUses(ctx, store, owner, language, production)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	inputs := newStudyProductionInputs(material, positions, contexts, production, uses, readText)
 	candidates := make([]domain.StudyProductionCandidate, 0, len(progress))
@@ -79,7 +81,7 @@ func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language 
 			candidates = append(candidates, candidate)
 		}
 	}
-	return candidates, nil
+	return candidates, production, nil
 }
 
 // studyProductionPositions is where each current Study material's introducing

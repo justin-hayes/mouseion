@@ -58,6 +58,10 @@ const (
 	// KeepGoingFirstProductionGain is the memory a first production attempt
 	// gains, on the log scale: the simulation's 60%-Got-it row, ln(1 + S).
 	KeepGoingFirstProductionGain = 0.80
+	// KeepGoingFirstProductionsPerDay is how many first production attempts
+	// Keep going offers a Study day; production reviews are not capped
+	// (ADR 0166 decision 7, provisional).
+	KeepGoingFirstProductionsPerDay = 10
 
 	// The reading weight's coefficients are provisional (ADR 0164 decision 2).
 	// The Current reading matters most, then the other Started Books and the
@@ -366,19 +370,27 @@ func StudyKeepGoingNewWordsAllowed(progress []StudyProgress, status StudyStatus,
 // under Acquiring and only below the day's new-word allowance. production are
 // the words a Production card may be served for, with their usable sentences;
 // they are scored beside Early reviews and new words and offered under Acquiring
-// and Maintaining. The caller has already checked each Production sentence
-// against Read text; this function still drops a word that is no longer Mature,
-// is held, withdrawn or re-introducing, or is an Idiom. It is a pure function of
-// the progress, the candidates, the language's Study status, each Mature word's
-// ready Review context, the reading evidence, the time and the scheduler, and it
-// writes nothing. ok is false when nothing is worth studying now: no candidate
-// remains, or the best score is below KeepGoingStopScore. A language that is
-// Paused offers nothing (ADR 0164 decision 7).
-func NextStudyKeepGoing(progress []StudyProgress, newWords []StudyBatchItem, production []StudyProductionCandidate, status StudyStatus, readyContexts map[string]ReviewContext, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (choice StudyKeepGoingChoice, ok bool, err error) {
+// and Maintaining. productionProgress is every Production progress row Keep
+// going reads, which the day's first-attempt cap counts: once
+// KeepGoingFirstProductionsPerDay first attempts were made in the current Study
+// day, only words that already have Production progress are offered, so
+// production reviews stay uncapped. The caller has already checked each
+// Production sentence against Read text; this function still drops a word that
+// is no longer Mature, is held, withdrawn or re-introducing, or is an Idiom. It
+// is a pure function of the progress, the candidates, the Production progress,
+// the language's Study status, each Mature word's ready Review context, the
+// reading evidence, the time and the scheduler, and it writes nothing. ok is
+// false when nothing is worth studying now: no candidate remains, or the best
+// score is below KeepGoingStopScore. A language that is Paused offers nothing
+// (ADR 0164 decision 7).
+func NextStudyKeepGoing(progress []StudyProgress, newWords []StudyBatchItem, production []StudyProductionCandidate, productionProgress []ProductionProgress, status StudyStatus, readyContexts map[string]ReviewContext, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (choice StudyKeepGoingChoice, ok bool, err error) {
 	if status == StudyStatusPaused {
 		return StudyKeepGoingChoice{}, false, nil
 	}
 	eligibleProduction := keepGoingProductionCandidates(production)
+	if !StudyKeepGoingFirstProductionsAllowed(productionProgress, now) {
+		eligibleProduction = keepGoingProductionReviews(eligibleProduction)
+	}
 	if repeat, ok := keepGoingRepeatChoice(progress, eligibleProduction, now); ok {
 		return repeat, true, nil
 	}
@@ -452,6 +464,19 @@ func keepGoingProductionCandidates(candidates []StudyProductionCandidate) []Stud
 		eligible = append(eligible, candidate)
 	}
 	return eligible
+}
+
+// keepGoingProductionReviews keeps only the candidates that already have
+// Production progress: once the day's first attempts are spent, Keep going still
+// offers production reviews, which the cap never limits.
+func keepGoingProductionReviews(candidates []StudyProductionCandidate) []StudyProductionCandidate {
+	reviews := make([]StudyProductionCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		if candidate.Production.ID != "" {
+			reviews = append(reviews, candidate)
+		}
+	}
+	return reviews
 }
 
 // keepGoingBestNewWord is the highest-scoring new word, or none. They all gain
