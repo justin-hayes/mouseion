@@ -30,14 +30,6 @@ func requireCurrent(t *testing.T, h Harness, bookID string) {
 	assert.Equal(t, bookID, current.BookID)
 }
 
-// requireNoCurrent asserts that the learner has no Current reading.
-func requireNoCurrent(t *testing.T, h Harness) {
-	t.Helper()
-	current, err := h.Store().GetCurrentReadingAcrossLanguages(h.Seeds().Owner())
-	require.NoError(t, err)
-	assert.Empty(t, current.BookID)
-}
-
 func lifecycleScenarios() []Scenario {
 	return []Scenario{{
 		Name: "a Device opening makes a Book Started and current, and a qualifying day keeps it current",

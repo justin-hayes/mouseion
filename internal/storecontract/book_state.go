@@ -18,8 +18,8 @@ func bookStateScenarios() []Scenario {
 	return append(scenarios, epubAcquisitionFailureScenarios()...)
 }
 
-// removalScenarios pin Remove from My Books: it ends membership, applies to
-// the Current reading, and is owner-scoped.
+// removalScenarios pin Remove from My Books: it ends membership, and is
+// owner-scoped.
 func removalScenarios() []Scenario {
 	return []Scenario{{
 		Name: "Remove ends My Books membership and changes nothing else",
@@ -38,40 +38,6 @@ func removalScenarios() []Scenario {
 			require.ErrorIs(t, err, domain.ErrNotFound, "Remove ends membership")
 		},
 	}, {
-		Name: "Remove works on the Current reading and the next most recently read Started Book becomes current",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			first, firstDevice := linkedReadingBookWithSource(t, h, kosyncDigest, "removal-current-first")
-			second, secondDevice := linkedReadingBookWithSource(t, h, otherKosyncDigest, "removal-current-second")
-			at := bookStatusObservedAt(t)
-			recordBookStatuses(t, h, owner, firstDevice, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
-			recordReadingVisits(t, h, owner, firstDevice, kosyncDigest, at.Add(time.Hour))
-			later := at.Add(24 * time.Hour)
-			recordBookStatuses(t, h, owner, secondDevice, bookStatusBatchOf(otherKosyncDigest, bookStatusReport(domain.BookStatusReading, "2026-01-16", later, false)), later)
-			recordReadingVisits(t, h, owner, secondDevice, otherKosyncDigest, later.Add(time.Hour))
-			requireCurrent(t, h, second)
-
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, second))
-			_, err := h.BookState().GetBookDetail(owner, second)
-			require.ErrorIs(t, err, domain.ErrNotFound, "Remove ends membership of the Current reading")
-			requireCurrent(t, h, first)
-		},
-	}, {
-		Name: "Remove leaves no Current reading when no Started Book remains",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID, device := linkedReadingBook(t, h)
-			at := bookStatusObservedAt(t)
-			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
-			recordReadingVisits(t, h, owner, device, kosyncDigest, at.Add(time.Hour))
-			requireCurrent(t, h, bookID)
-
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			_, err := h.BookState().GetBookDetail(owner, bookID)
-			require.ErrorIs(t, err, domain.ErrNotFound)
-			requireNoCurrent(t, h)
-		},
-	}, {
 		Name: "Remove is owner-scoped",
 		Run: func(t *testing.T, h Harness) {
 			bookID := seedBook(t, h, BookSeed{})
@@ -80,18 +46,6 @@ func removalScenarios() []Scenario {
 			requireDetail(t, h, h.Seeds().Owner(), bookID)
 		},
 	}}
-}
-
-// linkedReadingBookWithSource seeds a To Read Book with the acquisition source
-// identifier, links the scenario digest to it, and returns the Book and the
-// Device that linked it.
-func linkedReadingBookWithSource(t *testing.T, h Harness, digest, sourceIdentifier string) (string, string) {
-	t.Helper()
-	owner := h.Seeds().Owner()
-	device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-	bookID := seedBook(t, h, BookSeed{SourceIdentifier: sourceIdentifier})
-	confirmDocumentLink(t, h, owner, device, bookID, digest, 0.5, positionEpoch)
-	return bookID, device
 }
 
 // epubAcquisitionFailureScenarios pin the durable reason a failed EPUB

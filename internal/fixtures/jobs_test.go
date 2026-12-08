@@ -29,7 +29,6 @@ func TestFixtureAnalysisJobsExposeTheSharedLifecycle(t *testing.T) {
 			continue
 		}
 		require.NotNil(t, job.Progress, "analysis rows report progress")
-		assert.True(t, job.BookInMyBooks, "every fixture analysis row's Book is a current My Books member")
 		// Job 43 is both the failed analysis and one history row; keep the
 		// failed one.
 		if job.JobID != 43 || job.BookID == "fixture-failed" {
@@ -82,7 +81,6 @@ func TestFixturePreparationJobsCoverEveryActivitySection(t *testing.T) {
 	}
 	assert.Equal(t, domain.JobLifecycleCompleted, acquisitions[fixtureRunningSourceID].Lifecycle)
 	assert.Equal(t, domain.BookPreparationCodeSourceFormatUnknown, acquisitions[unusableFileBookID].Code)
-	assert.False(t, acquisitions["fixture-left-reading"].BookInMyBooks, "one Book has left Reading")
 
 	other, err := store.ListBookPreparationJobs(ctx, "another-owner")
 	require.NoError(t, err)

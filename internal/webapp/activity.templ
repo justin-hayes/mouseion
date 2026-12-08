@@ -77,7 +77,7 @@ templ activityCatalogNotice(code string) {
 // be read, so the generated cover scales its title to the thumbnail instead.
 templ activityCover(entry activityBook) {
 	<div class="activity-card__cover" aria-hidden="true">
-		if entry.Book != nil && entry.Book.Cover.State == domain.BookCoverAvailable && entry.Book.Cover.Width > 0 && entry.Book.Cover.Height > 0 {
+		if entry.Book.Cover.State == domain.BookCoverAvailable && entry.Book.Cover.Width > 0 && entry.Book.Cover.Height > 0 {
 			@CoverImage(bookCoverURL(entry.Book.Book.ID), entry.Book.Cover.Width, entry.Book.Cover.Height)
 		} else {
 			@GeneratedCover(newGeneratedCover(entry.Language(), entry.Title, entry.OriginalTitle(), entry.Author()))
@@ -85,15 +85,10 @@ templ activityCover(entry activityBook) {
 	</div>
 }
 
-// activityTitle is a Book's card title, linking to the Book while it is in
-// Reading.
+// activityTitle is a Book's card title, linking to the Book.
 templ activityTitle(entry activityBook) {
 	<h3 id={ activityBookAnchor(entry.Key) + "-title" } class="activity-card__title">
-		if entry.InReading() {
-			<a href={ templ.SafeURL(bookDetailURL(entry.Book.Book.ID)) }>{ entry.Title }</a>
-		} else {
-			{ entry.Title }
-		}
+		<a href={ templ.SafeURL(bookDetailURL(entry.Book.Book.ID)) }>{ entry.Title }</a>
 	</h3>
 }
 
@@ -155,9 +150,9 @@ templ activityProgressCard(csrf string, entry activityBook, now time.Time) {
 		}
 		<div class="activity-card__footer">
 			<p class="activity-card__leave">{ activityLeaveNote(entry) }</p>
-			if myBookOffersStartNow(*entry.Book, entry.State) {
+			if myBookOffersStartNow(entry.Book, entry.State) {
 				<div class="activity-card__actions">
-					<form method="post" action={ templ.SafeURL(myBookEvidenceRecoveryURL(*entry.Book)) }>
+					<form method="post" action={ templ.SafeURL(myBookEvidenceRecoveryURL(entry.Book)) }>
 						<input type="hidden" name="csrf_token" value={ csrf }/>
 						<input type="hidden" name="return_to" value={ activityPath }/>
 						<button type="submit" class="button--outline">Start now</button>
@@ -221,8 +216,8 @@ templ activityDoneSection(view activityView, csrf string) {
 	</section>
 }
 
-// activityDoneCard is a Book whose preparation finished: ready to read, or no
-// longer in Reading, with its timeline.
+// activityDoneCard is a Book whose preparation finished: ready to read, with
+// its timeline.
 templ activityDoneCard(entry activityBook, now time.Time, csrf string) {
 	<article id={ activityBookAnchor(entry.Key) } class="activity-card activity-card--done" aria-labelledby={ activityBookAnchor(entry.Key) + "-title" }>
 		<div class="activity-card__head">
@@ -236,7 +231,7 @@ templ activityDoneCard(entry activityBook, now time.Time, csrf string) {
 					<span class="activity-card__meta" data-activity-unavailable-note>{ note }</span>
 				}
 			</div>
-			if entry.InReading() && entry.State.Group != domain.BookStateUnavailable {
+			if entry.State.Group != domain.BookStateUnavailable {
 				<span class="activity-ready">
 					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
 					Ready to read
@@ -260,7 +255,7 @@ templ activityTimelineList(entry activityBook, now time.Time, csrf string) {
 					if event.Detail != "" {
 						<span class="activity-event__detail">{ event.Detail }</span>
 					}
-					if event.Action != nil && entry.InReading() {
+					if event.Action != nil {
 						<form method="post" action={ templ.SafeURL(event.Action.URL) }>
 							<input type="hidden" name="csrf_token" value={ csrf }/>
 							<input type="hidden" name="return_to" value={ activityPath }/>

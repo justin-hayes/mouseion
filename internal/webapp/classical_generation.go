@@ -19,9 +19,9 @@ const (
 	// classicalGenerationRetryFailedMessage refuses a retry without a known
 	// cause, as Retry does for analysis.
 	classicalGenerationRetryFailedMessage = "The device file could not be retried."
-	// classicalGenerationNotInReadingMessage reports a race where the Book left
-	// Reading before its retry was submitted, so nothing was queued.
-	classicalGenerationNotInReadingMessage = "This Book is no longer in Reading, so no device file was queued."
+	// classicalGenerationNothingQueuedMessage reports a retry that queued
+	// nothing because the Book had nothing to make a device file from.
+	classicalGenerationNothingQueuedMessage = "No device file was queued."
 	// classicalGenerationAlreadyCurrentMessage reports that Retry found the
 	// published analysis's file already current, so nothing was replaced.
 	classicalGenerationAlreadyCurrentMessage = "The device file is already current."
@@ -65,7 +65,7 @@ func (h *Handler) retryDeviceFile(w http.ResponseWriter, r *http.Request) {
 	case err == nil && handle.Current:
 		bookActionRedirect(w, r, bookID, "message", classicalGenerationAlreadyCurrentMessage)
 	case err == nil:
-		bookActionRedirect(w, r, bookID, "error", classicalGenerationNotInReadingMessage)
+		bookActionRedirect(w, r, bookID, "error", classicalGenerationNothingQueuedMessage)
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
 	case errors.Is(err, analysis.ErrWithdrawnClassicalDefinition):

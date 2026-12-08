@@ -31,7 +31,8 @@ type Querier interface {
 	BookHasCompletionOnOrAfterDate(ctx context.Context, arg BookHasCompletionOnOrAfterDateParams) (bool, error)
 	// Whether the Book has acquired text: a source with an extracted snapshot.
 	BookHasSourceText(ctx context.Context, arg BookHasSourceTextParams) (bool, error)
-	// A Book is in Reading while its My Books membership is active.
+	// A Book is the owner's: it belongs to them. A Book is never removed from
+	// Reading, so no My Books membership is required.
 	BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error)
 	// How many of the Book's linked Read spans have no placed piece in its current
 	// analysis, by reason, and how many wait for an analysis when it has none. A
@@ -268,8 +269,8 @@ type Querier interface {
 	// count on the fly.
 	GetBookIdiomCountReadiness(ctx context.Context, arg GetBookIdiomCountReadinessParams) (GetBookIdiomCountReadinessRow, error)
 	// The Book the owner's linked Document digest belongs to, with the Book's
-	// language, only while it is in Reading: active My Books membership. A digest
-	// linked to a Book outside Reading matches no row.
+	// language. A Book is never removed from Reading, so this no longer consults
+	// My Books membership.
 	GetBookInReadingForDocument(ctx context.Context, arg GetBookInReadingForDocumentParams) (GetBookInReadingForDocumentRow, error)
 	// Whether the Book's current or pending Library file is the SHA-256, and which.
 	GetBookLibraryFileStateBySHA256(ctx context.Context, arg GetBookLibraryFileStateBySHA256Params) (string, error)
@@ -913,18 +914,19 @@ type Querier interface {
 	// by nothing but the join.
 	ListReadingFeedBooks(ctx context.Context, arg ListReadingFeedBooksParams) ([]ListReadingFeedBooksRow, error)
 	// Reading state projection facts (ADR 0153). Every query is owner-scoped and
-	// reads only Books in Reading: active My Books membership, alone.
-	// Each Book in Reading with the facts the projection needs: its chosen Book
-	// language, and whether it is Classical and so has no Document digest.
+	// reads every one of the learner's Books: a Book is never removed from Reading
+	// (ADR 0167).
+	// Each of the learner's Books with the facts the projection needs: its chosen
+	// Book language, and whether it is Classical and so has no Document digest.
 	ListReadingProjectionBooks(ctx context.Context, owner string) ([]ListReadingProjectionBooksRow, error)
-	// The Reading completions of the Books in Reading, of every source.
+	// The Reading completions of the learner's Books, of every source.
 	ListReadingProjectionCompletions(ctx context.Context, owner string) ([]ListReadingProjectionCompletionsRow, error)
-	// The Reading time of the Books in Reading's linked Document digests, per
+	// The Reading time of the learner's Books' linked Document digests, per
 	// Reading day and Berlin calendar start date. Splitting each Reading day at the
 	// calendar midnight keeps the run-start filter exact: the morning part of a
 	// Reading day can fall after the run began while its evening part does not.
 	ListReadingProjectionDaySpans(ctx context.Context, arg ListReadingProjectionDaySpansParams) ([]ListReadingProjectionDaySpansRow, error)
-	// Every Book status report of the Books in Reading's linked Document digests,
+	// Every Book status report of the learner's Books' linked Document digests,
 	// from every Device, including first-run backfill reports.
 	ListReadingProjectionStatusReports(ctx context.Context, owner string) ([]ListReadingProjectionStatusReportsRow, error)
 	ListReferenceTranslationsByPin(ctx context.Context, translationPinSha256 string) ([]ListReferenceTranslationsByPinRow, error)
