@@ -289,7 +289,8 @@ func studyOverviewPaused(count int) string {
 }
 
 // studyOverviewBatchesLeft reads the day's ledger and the language's progress,
-// never recording an offer, and applies the rule Today's offer reads.
+// never recording an offer, and applies the rules Today's offer reads: the
+// batch ledger, and the day's new-word allowance.
 func (h *Handler) studyOverviewBatchesLeft(r *http.Request, owner, language string, status domain.StudyStatus, now time.Time) (int, error) {
 	ledger, err := h.services.Store.Study.StudyBatchLedger(r.Context(), owner, language, domain.StudyDay(now))
 	if err != nil {
@@ -299,7 +300,10 @@ func (h *Handler) studyOverviewBatchesLeft(r *http.Request, owner, language stri
 	if err != nil {
 		return 0, err
 	}
-	return domain.StudyBatchesLeft(ledger, status, domain.StudyForecast(progress, now)), nil
+	forecast := domain.StudyForecast(progress, now)
+	byLedger := domain.StudyBatchesLeft(ledger, status, forecast)
+	byCount := domain.StudyNewWordBatchesLeft(domain.StudyNewWordCount(progress, now), domain.StudyNewWordAllowance(status, forecast))
+	return min(byLedger, byCount), nil
 }
 
 // studyOverviewWaiting counts the ready new items a future batch could still

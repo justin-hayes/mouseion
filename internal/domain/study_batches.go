@@ -87,13 +87,48 @@ func StudyBatchOfferable(ledger StudyBatchLedger, status StudyStatus, forecast i
 // StudyBatchesLeft is how many New-word batches Today can still offer on a day
 // whose ledger is given: the batches StudyBatchesAllowed lets the forecast
 // allow, less those already taken or declined. Today's offer and the Study
-// overview read this one rule: Today offers a batch exactly when one is left
-// or a declined one is still takeable (StudyBatchOfferable). It ignores the
-// reviews still due, so before they are answered it is the figure that will be
-// on offer after them. It counts a declined batch as used, though
-// StudyBatchTakeable still lets the learner take it.
+// overview read it alongside the day's new-word allowance
+// (StudyNewWordAllowance): a batch is offered exactly when one is left or a
+// declined one is still takeable (StudyBatchOfferable) and a full batch fits in
+// the allowance. It ignores the reviews still due, so before they are answered
+// it is the figure that will be on offer after them. It counts a declined batch
+// as used, though StudyBatchTakeable still lets the learner take it.
 func StudyBatchesLeft(ledger StudyBatchLedger, status StudyStatus, forecast int) int {
 	return studyBatchesLeftUnder(ledger, StudyBatchesAllowed(status, forecast))
+}
+
+// StudyNewWordAllowance is how many new words may enter study on one Study day:
+// the batch size for every New-word batch the Study status and the backlog
+// brake allow. Keep going introduces new words one at a time, and they count
+// against this same allowance (ADR 0164 decision 3).
+func StudyNewWordAllowance(status StudyStatus, forecast int) int {
+	return StudyBatchesAllowed(status, forecast) * StudyBatchSize
+}
+
+// StudyNewWordCount is how many new words entered study on the current Study
+// day: the words whose introduction falls on or after the day's start and
+// before the next day's start, however they were introduced. The words of a
+// taken batch, an Already-known answer and a carried-over word re-taken today
+// all count, because each sets the introduction time to when it was taken. A
+// word whose progress row goes drops out. It reads the progress already loaded,
+// so it needs no stored count.
+func StudyNewWordCount(progress []StudyProgress, now time.Time) int {
+	start, end := StudyDayStart(now), NextStudyDayStart(now)
+	count := 0
+	for _, item := range progress {
+		if !item.IntroducedAt.Before(start) && item.IntroducedAt.Before(end) {
+			count++
+		}
+	}
+	return count
+}
+
+// StudyNewWordBatchesLeft is how many more full New-word batches the day's
+// new-word allowance leaves: the allowance less the words already introduced,
+// in whole batches, never below zero. Today offers a batch only while one is
+// left, so a batch never takes the count past the allowance.
+func StudyNewWordBatchesLeft(introduced, allowance int) int {
+	return max(0, (allowance-introduced)/StudyBatchSize)
 }
 
 // StudyWaitingCounts is the prepared new items a future New-word batch could
