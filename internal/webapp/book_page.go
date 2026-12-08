@@ -75,7 +75,7 @@ func bookFeedHintFor(book domain.MyBook) bookFeedHint {
 // bookLanguageName is the Book language's English name ("German"), or the
 // language tag when it has none.
 func bookLanguageName(book domain.MyBook) string {
-	return englishLanguageName(bookDetailLanguageText(book))
+	return englishLanguageName(book.Book.LanguageTag)
 }
 
 // bookPositionSource says where a Reading position came from: "from <Device>"
