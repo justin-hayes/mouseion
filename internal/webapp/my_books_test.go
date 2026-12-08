@@ -383,9 +383,10 @@ func TestMyBooksListUsesNativeListAndStablePresentationStates(t *testing.T) {
 	end := strings.Index(html[start:], "</li>")
 	require.Positive(t, end)
 	item := html[start : start+end]
-	for _, content := range []string{`<div class="library-book__identity-link"`, "A very long title that remains fully visible", "An author with a name", "To Read", "More actions for A very long title"} {
+	for _, content := range []string{`<div class="library-book__identity-link"`, "A very long title that remains fully visible", "An author with a name", "To Read"} {
 		assert.Contains(t, item, content)
 	}
+	assert.NotContains(t, item, "More actions", "a To Read Book with no chosen language has no action to offer")
 	assert.Equal(t, 1, strings.Count(item, `class="library-book__identity-link"`), "cover and title must share one identity link")
 	assert.Less(t, strings.Index(item, `class="book-cover-media"`), strings.Index(item, "A very long title"))
 	assert.Less(t, strings.Index(item, "A very long title"), strings.Index(item, "An author with a name"))
@@ -708,4 +709,15 @@ func TestMyBookRowMoreActionsIsANativeMenu(t *testing.T) {
 	)
 	assert.NotContains(t, html, `role="menu"`, "a native disclosure, not an ARIA menu without its keyboard pattern")
 	assert.NotContains(t, html, "Remove from Reading", "Reading no longer removes a Book")
+}
+
+func TestMyBookRowOmitsMoreActionsWhenItHasNone(t *testing.T) {
+	t.Parallel()
+	book := domain.MyBook{Book: domain.Book{ID: "started-book", OwnerID: "owner", Title: "Started book", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketStarted}
+	require.False(t, book.CanMarkPreviouslyRead())
+	var output bytes.Buffer
+	require.NoError(t, MyBookRow("csrf", book, time.Time{}, nil, false, nil).Render(context.Background(), &output))
+	html := output.String()
+	assert.NotContains(t, html, "library-book__actions", "an empty disclosure wrapper is not rendered")
+	assert.NotContains(t, html, "More actions", "a row with no action offers no menu")
 }

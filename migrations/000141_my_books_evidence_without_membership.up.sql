@@ -9,19 +9,23 @@
 -- source evidence and cover resolve exactly as before; only the membership
 -- filter goes.
 --
--- Compatibility boundary (ADR 0038): an old binary reads the same view, and
--- book_membership still exists and creation still writes it active, so an old
--- binary's reads and writes keep working. Production has no Book in the
--- removed state (ADR 0167, Context), so an old binary sees the same rows.
+-- Compatibility boundary (ADR 0038): book_membership still exists, so an old
+-- binary keeps reading and writing it. An old binary's Remove writes
+-- state = 'removed'; this view ignores membership, so that write is an ordinary
+-- no-op. That is harmless because nothing writes 'removed' after this release,
+-- and old and new binaries see the same rows otherwise.
 --
 -- Ownership: the release operator, through the normal startup migration pass.
 -- Expected impact: one CREATE OR REPLACE VIEW, holding a brief lock on the
 -- view; no rows are rewritten.
 --
 -- Idempotent and safe to retry: CREATE OR REPLACE VIEW replaces the body in a
--- single statement, so re-running the migration is harmless. A failure leaves
--- golang-migrate's dirty version behind with the schema otherwise unchanged;
--- fix the reported cause and migrate up again.
+-- single statement, so re-running the migration is harmless.
+--
+-- Recovery: a failure rolls the statement back but leaves golang-migrate's
+-- version dirty, and the server refuses to start. Fix the reported cause, set
+-- schema_migrations.version back to 140 with dirty = false, then restart; see
+-- doc/operations.md ("Start the rest of the stack").
 --
 -- Failure detection: a malformed body makes the statement fail and the
 -- migration abort; a wrong-but-valid body surfaces at startup as a Reading

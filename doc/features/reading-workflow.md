@@ -287,8 +287,8 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   statistics report per Reading day of its stored Page visits, if there are
   any, whichever way the link is made. Book detail lists the Book's links
   under the position: the digest, the Device that last pushed it, whether it was
-  linked automatically or by the learner, and the last push. Removing a Book
-  from Reading keeps its links and reports, and a later push still reaches it.
+  linked automatically or by the learner, and the last push. Links and reports
+  belong to the Book and are kept, and a later push still reaches it.
 - **List entries.** Reading shows the position on each To Read and Read entry
   as a whole percentage ("35% read"), loaded in the same query as the Book.
   A Book with no position shows nothing, never 0%.

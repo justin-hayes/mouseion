@@ -42,9 +42,9 @@ func (s *PostgresStore) ListMyBooks(ctx context.Context, owner string) ([]domain
 	return books, nil
 }
 
-// ListBooksInReading returns the owner and identity of every Book with active
-// membership, across owners, for the startup preparation catch-up. It reads no
-// detail; the catch-up loads each Book to classify its analysis.
+// ListBooksInReading returns the owner and identity of every Book, across
+// owners, for the startup preparation catch-up. It reads no detail; the
+// catch-up loads each Book to classify its analysis.
 func (s *PostgresStore) ListBooksInReading(ctx context.Context) ([]domain.Book, error) {
 	rows, err := s.queries().ListBooksInReading(ctx)
 	if err != nil {
@@ -373,8 +373,8 @@ func (s *PostgresStore) forEachMyBooksBrowseRow(ctx context.Context, owner, lang
 }
 
 // GetBookDetail resolves either the canonical Book ID or a historical source
-// material ID within the owner's active My Books membership. Its Reading
-// position carries no chapter; GetBookDetailWithChapter adds it.
+// material ID within the owner's Books. Its Reading position carries no
+// chapter; GetBookDetailWithChapter adds it.
 func (s *PostgresStore) GetBookDetail(ctx context.Context, owner, id string) (domain.MyBook, error) {
 	book, _, err := s.bookDetail(ctx, owner, id)
 	return book, err

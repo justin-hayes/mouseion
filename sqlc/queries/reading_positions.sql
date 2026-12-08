@@ -17,15 +17,6 @@ WHERE id = sqlc.arg('id')::bigint
   AND book_id = sqlc.arg('book')::uuid
   AND source = 'progress_sync';
 
--- name: BookInOwnersReading :one
--- A Book is the owner's: it belongs to them. A Book is never removed from
--- Reading, so no My Books membership is required.
-SELECT EXISTS (
-    SELECT 1
-    FROM books b
-    WHERE b.owner_id = sqlc.arg('owner')::uuid AND b.id = sqlc.arg('book')::uuid
-);
-
 -- name: InsertStatisticsPositionReport :exec
 -- Records the Reading day's statistics Position report of the Book, from the
 -- Device that sent the day's last Page visit.

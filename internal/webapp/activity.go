@@ -111,8 +111,7 @@ func newActivityView(books []domain.MyBook, jobs []domain.BookPreparationJob, no
 	view := activityView{Now: now, DoneAll: all, Ready: ready}
 	byKey := map[string][]domain.BookPreparationJob{}
 	for _, job := range jobs {
-		key := activityJobKey(job)
-		byKey[key] = append(byKey[key], job)
+		byKey[job.BookID] = append(byKey[job.BookID], job)
 	}
 	var done []activityBook
 	for i := range books {
@@ -139,15 +138,6 @@ func newActivityView(books []domain.MyBook, jobs []domain.BookPreparationJob, no
 		view.Done = append(view.Done, entry)
 	}
 	return view
-}
-
-// activityJobKey groups a job under its Book, or under its title when the job
-// names no Book.
-func activityJobKey(job domain.BookPreparationJob) string {
-	if job.BookID != "" {
-		return job.BookID
-	}
-	return "untitled:" + strings.TrimSpace(job.BookTitle)
 }
 
 // activityBookAnchor is the id of a Book's card, so /jobs/{id} can land on it.
