@@ -134,8 +134,6 @@ func addOrRegisterUnits(t *testing.T, ctx context.Context, store *persistence.Po
 			SourceFileSHA256: definition.Source.SHA256, InterpretationVersion: definition.InterpretationVersion,
 		})
 		require.NoError(t, err)
-		_, err = store.Pool().Exec(ctx, `INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now()) ON CONFLICT DO NOTHING`, owner, registration.BookID)
-		require.NoError(t, err)
 		byKey[key] = registration.BookID
 	}
 	return byKey

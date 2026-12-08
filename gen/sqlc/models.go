@@ -120,15 +120,6 @@ type BookCurrentAnalysis struct {
 	PromotedAt       time.Time
 }
 
-type BookMembership struct {
-	OwnerID     string
-	BookID      string
-	State       string
-	CreatedAt   time.Time
-	ActivatedAt pgtype.Timestamptz
-	RemovedAt   pgtype.Timestamptz
-}
-
 type BookPreparationFailure struct {
 	OwnerID            string
 	BookID             string

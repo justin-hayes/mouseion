@@ -9,9 +9,9 @@ type ReadingFeedBook struct {
 	Title    string
 	Author   string
 	Language string
-	// UpdatedAt is when the Book joined the feed: the later of its membership
-	// activation (its creation when never activated) and when its current
-	// Library file became current (its receipt time when that is unknown).
+	// UpdatedAt is when the Book joined the feed: the later of its creation (a
+	// Book comes into being in Reading) and when its current Library file
+	// became current (its receipt time when that is unknown).
 	UpdatedAt time.Time
 	// Status is the label the feed shows, worked out from the reading state
 	// projection: Currently reading when the Book is its language's Current

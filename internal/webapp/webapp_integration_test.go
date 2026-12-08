@@ -133,7 +133,7 @@ func TestAuthenticatedNeedsLanguageBookIsRetiredFromMyBooks(t *testing.T) {
 
 	browse, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "", "", false, 0, 20)
 	require.NoError(t, err)
-	require.Len(t, browse.Items, 1, "membership alone keeps the Book in Reading")
+	require.Len(t, browse.Items, 1, "the Book's existence keeps it in Reading")
 	assert.Equal(t, domain.MyBookBucketToRead, browse.Items[0].WorkflowBucket())
 	studyLanguages, err := store.ListStudyLanguages(ctx, owner.ID)
 	require.NoError(t, err)

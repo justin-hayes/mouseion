@@ -138,7 +138,6 @@ func (f *fixture) seed(owner string, spec bookSpec) (string, []byte) {
 	var id string
 	require.NoError(f.t, f.store.Pool().QueryRow(f.ctx, `INSERT INTO books(owner_id, title, author, metadata_provenance, language_state, language_tag)
 		VALUES ($1, $2, $3, 'catalog_sync', 'chosen', $4) RETURNING id::text`, owner, spec.title, spec.author, spec.language).Scan(&id))
-	exec(`INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, owner, id)
 	if spec.classical {
 		exec(`ALTER TABLE book_reading_units DROP CONSTRAINT IF EXISTS book_reading_units_reading_unit_id_fkey`)
 		exec(`INSERT INTO book_reading_units(owner_id, book_id, reading_unit_id) VALUES ($1, $2, gen_random_uuid())`, owner, id)

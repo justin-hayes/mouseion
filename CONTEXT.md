@@ -747,7 +747,6 @@ Calibre library, or records it as Previously read; a learner never creates one
 by typing in its details, and listing or syncing an entry never creates one. A
 Book, once it exists, stays in Reading for good (ADR 0167; see Remove from
 Reading).
-Analysis is Book-level evidence, not membership state.
 _Avoid_: source material (the acquired evidence, not the identity), acquired
 book.
 
