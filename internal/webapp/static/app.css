@@ -6488,6 +6488,7 @@
     font-weight: 500;
   }
   .study-card__pos {
+    margin: 0;
     color: var(--muted);
     font-size: 0.8125rem;
   }
@@ -6509,6 +6510,18 @@
     @supports (color: color-mix(in lab, red, red)) {
       background: color-mix(in srgb, var(--in-study) 28%, var(--surface));
     }
+  }
+  .study-card__cue {
+    margin: 0;
+  }
+  .study-card__blank {
+    display: inline-block;
+    width: 6ch;
+    height: 1.1em;
+    border-bottom: 2px solid var(--line);
+    border-radius: 3px 3px 0 0;
+    background: var(--fill);
+    vertical-align: text-bottom;
   }
   .study-card__encounters {
     margin: 0;

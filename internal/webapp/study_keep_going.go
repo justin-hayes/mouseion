@@ -182,12 +182,19 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 		return false, err
 	}
 	h.planStudyKeepGoingReviewContexts(r, owner, view.Language, progress, readyContexts, reading, now)
-	choice, found, err := domain.NextStudyKeepGoing(progress, newWords, status, readyContexts, reading, now, h.services.StudyScheduler, h.services.StudyRecaller)
+	production, err := h.studyKeepGoingProduction(ctx, owner, view.Language, progress, selection.ReadText)
+	if err != nil {
+		return false, err
+	}
+	choice, found, err := domain.NextStudyKeepGoing(progress, newWords, production, status, readyContexts, reading, now, h.services.StudyScheduler, h.services.StudyRecaller)
 	if err != nil {
 		return false, err
 	}
 	if !found {
 		return true, nil
+	}
+	if choice.Production != nil {
+		return h.showStudyProductionCard(r, owner, view, *choice.Production, reading, now)
 	}
 	card, progress, shown, err := h.keepGoingCard(r, owner, view.Language, choice, progress, now)
 	if err != nil {
@@ -397,41 +404,49 @@ func (h *Handler) loadStudyKeepGoingReading(ctx context.Context, owner, language
 // "Due in N days". A Book's title is read only when the reason names it, and
 // nothing is stored.
 func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language string, item domain.StudyProgress, context *domain.ReviewContext, reading domain.KeepGoingReading, now time.Time, card *studyCardView) error {
+	reason, err := h.keepGoingReason(ctx, owner, language, item, context, reading, now)
+	if err != nil {
+		return err
+	}
+	card.Reason = reason
+	return nil
+}
+
+// keepGoingReason is the reason a Keep going card names why it was offered: the
+// Distinct form its ready context would show, else the reading evidence, else
+// the days until the word is due. A Book that has left the library cannot be
+// named, so the reason falls through to the next one it can honestly give.
+func (h *Handler) keepGoingReason(ctx context.Context, owner, language string, item domain.StudyProgress, context *domain.ReviewContext, reading domain.KeepGoingReading, now time.Time) (*studyCardReason, error) {
 	if context != nil {
 		if form, ok := domain.StudyKeepGoingFormReason(item, *context, reading); ok {
-			return h.loadKeepGoingFormReason(ctx, owner, language, form, card)
+			return h.keepGoingFormReason(ctx, owner, language, form)
 		}
 	}
 	reason := domain.StudyKeepGoingReason(item, reading.Signals, now)
 	if reason.BookID != "" {
 		title, bookLanguage, err := h.keepGoingReasonBook(ctx, owner, language, reason.BookID)
-		if err == nil {
-			card.Reason = &studyCardReason{Count: reason.Count, BookTitle: title, Language: bookLanguage}
-			return nil
+		switch {
+		case err == nil:
+			return &studyCardReason{Count: reason.Count, BookTitle: title, Language: bookLanguage}, nil
+		case !errors.Is(err, domain.ErrNotFound):
+			return nil, err
 		}
-		if !errors.Is(err, domain.ErrNotFound) {
-			return err
-		}
-		// The Book has left the library, so its title cannot be named: fall
-		// through to the next reason the card can honestly give.
 	}
 	if reason.LookupCount > 0 {
-		card.Reason = &studyCardReason{LookupCount: reason.LookupCount}
-		return nil
+		return &studyCardReason{LookupCount: reason.LookupCount}, nil
 	}
-	card.Reason = &studyCardReason{DueInDays: reason.DueInDays}
-	return nil
+	return &studyCardReason{DueInDays: reason.DueInDays}, nil
 }
 
-// loadKeepGoingFormReason names the Distinct form the card would show, and
-// the Book about to need it most when one is. A Book that has left the library
-// cannot be named, so the card says "New form" instead.
-func (h *Handler) loadKeepGoingFormReason(ctx context.Context, owner, language string, form domain.KeepGoingFormReason, card *studyCardView) error {
-	reason := studyCardReason{Form: form.Surface}
+// keepGoingFormReason names the Distinct form the card would show, and the Book
+// about to need it most when one is. A Book that has left the library cannot be
+// named, so the card says "New form" instead.
+func (h *Handler) keepGoingFormReason(ctx context.Context, owner, language string, form domain.KeepGoingFormReason) (*studyCardReason, error) {
+	reason := &studyCardReason{Form: form.Surface}
 	if form.BookID != "" {
 		title, bookLanguage, err := h.keepGoingReasonBook(ctx, owner, language, form.BookID)
 		if err != nil && !errors.Is(err, domain.ErrNotFound) {
-			return err
+			return nil, err
 		}
 		if err == nil {
 			reason.Count = form.Count
@@ -439,8 +454,7 @@ func (h *Handler) loadKeepGoingFormReason(ctx context.Context, owner, language s
 			reason.Language = bookLanguage
 		}
 	}
-	card.Reason = &reason
-	return nil
+	return reason, nil
 }
 
 // keepGoingReasonBook reads the title and language of a Book a reason names.

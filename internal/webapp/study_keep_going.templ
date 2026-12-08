@@ -10,7 +10,7 @@ import (
 // focus layout, the card just reported with its Undo, or "Nothing worth studying
 // now" in the ordinary page.
 templ StudyKeepGoingPage(user domain.User, csrf string, view studyPageView) {
-	if view.Card != nil || view.Reported != nil {
+	if view.Card != nil || view.Production != nil || view.Reported != nil {
 		@ShellLayout("Keep going", &user, csrf, NavigationStudy, shellStyleFocus) {
 			@studyKeepGoingSession(csrf, view)
 		}
@@ -33,6 +33,8 @@ templ studyKeepGoingSession(csrf string, view studyPageView) {
 		}
 		if view.Reported != nil {
 			@StudyReportedCard(csrf, view)
+		} else if view.Production != nil {
+			@StudyProductionCard(csrf, view)
 		} else {
 			@StudyCard(csrf, view)
 		}

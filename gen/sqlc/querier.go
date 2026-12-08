@@ -12,6 +12,11 @@ import (
 )
 
 type Querier interface {
+	// The production log records the sentence used as the review log does: the
+	// word's Study material always, and the Review context a Review-context
+	// sentence came from. A context is written only when it belongs to the word.
+	// No row means the Production progress is not the learner's.
+	AppendStudyProductionReviewLog(ctx context.Context, arg AppendStudyProductionReviewLogParams) (int64, error)
 	// The review log records the kind of card shown and, for a Review-context card,
 	// the context itself. A context is written only when it belongs to the word,
 	// agrees with its Learned meaning and is unused: marking it used is the same
@@ -559,6 +564,9 @@ type Querier interface {
 	// Records the discard of an item. Discarding an item already discarded keeps
 	// the discard that stands.
 	InsertStudyDiscard(ctx context.Context, arg InsertStudyDiscardParams) (StudyDiscard, error)
+	// Creates a word's Production progress at its first grade. A word that is not
+	// the learner's, or that already has Production progress, returns no row.
+	InsertStudyProduction(ctx context.Context, arg InsertStudyProductionParams) (StudyProductionProgress, error)
 	// Stores one assessed occurrence of a word. An occurrence already assessed for
 	// the word returns no row: the conflict names no index, so one-ahead
 	// preparation stores nothing twice.
@@ -1082,6 +1090,13 @@ type Querier interface {
 	// Every learner and Study language with progress, so the Study-day rollover
 	// plans each one. A language is included whatever its Study status.
 	ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error)
+	// Study Production progress and its review log (ADR 0166, spec #3505, ticket
+	// #3506). Production progress is a word's second, separate FSRS memory; a
+	// production grade never writes Study progress or the review log.
+	// A learner's Production progress in one study language, oldest first. The
+	// language lives on the Study progress the row belongs to.
+	ListStudyProduction(ctx context.Context, arg ListStudyProductionParams) ([]StudyProductionProgress, error)
+	ListStudyProductionReviewLog(ctx context.Context, arg ListStudyProductionReviewLogParams) ([]StudyProductionReviewLog, error)
 	// Study progress, the review log and the per-day batch ledger (ADR 0134, spec
 	// #2691).
 	// reintroducing is true while the word's own Study material has been
@@ -1274,6 +1289,7 @@ type Querier interface {
 	// same one; the push path reads it to decide whether to replace it.
 	LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error)
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
+	LockStudyProductionByProgress(ctx context.Context, arg LockStudyProductionByProgressParams) (StudyProductionProgress, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
 	// The Study progress an item keeps while it is discarded, locked so restoring
 	// the item moves its due time without racing a grade.
@@ -1443,6 +1459,7 @@ type Querier interface {
 	UpdateBookMetadata(ctx context.Context, arg UpdateBookMetadataParams) (UpdateBookMetadataRow, error)
 	UpdateCorpusArtifactHash(ctx context.Context, arg UpdateCorpusArtifactHashParams) error
 	UpdateExampleSentenceText(ctx context.Context, arg UpdateExampleSentenceTextParams) error
+	UpdateStudyProductionMemory(ctx context.Context, arg UpdateStudyProductionMemoryParams) error
 	UpdateStudyProgressDue(ctx context.Context, arg UpdateStudyProgressDueParams) error
 	UpdateStudyProgressMemory(ctx context.Context, arg UpdateStudyProgressMemoryParams) error
 	UpsertBookPushProvenance(ctx context.Context, arg UpsertBookPushProvenanceParams) error

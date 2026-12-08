@@ -1052,6 +1052,38 @@ type StudyMaterial struct {
 	ReadingEvidenceFingerprint pgtype.Text
 }
 
+type StudyProductionProgress struct {
+	ID             string
+	OwnerID        string
+	ProgressID     string
+	State          string
+	Due            time.Time
+	Stability      float64
+	Difficulty     float64
+	ScheduledDays  int64
+	Reps           int64
+	Lapses         int64
+	RemainingSteps int
+	LastReview     pgtype.Timestamptz
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type StudyProductionReviewLog struct {
+	ID              string
+	OwnerID         string
+	ProductionID    string
+	MaterialID      string
+	Grade           string
+	ReviewedAt      time.Time
+	StudyDay        pgtype.Date
+	StateBefore     []byte
+	StateAfter      []byte
+	ContextKind     string
+	ReviewContextID pgtype.UUID
+	CreatedAt       time.Time
+}
+
 type StudyProgress struct {
 	ID                   string
 	OwnerID              string

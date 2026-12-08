@@ -205,6 +205,21 @@ func (h *contractHarness) BookState() storecontract.BookStateStore         { ret
 func (h *contractHarness) Classical() storecontract.ClassicalStore         { return h }
 func (h *contractHarness) Study() storecontract.StudyStore                 { return h }
 func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore { return h }
+func (h *contractHarness) StudyProduction() storecontract.StudyProductionStore {
+	return h
+}
+
+func (h *contractHarness) ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error) {
+	return h.store.ListStudyProduction(context.Background(), owner, language)
+}
+
+func (h *contractHarness) RecordStudyProductionGrade(owner string, record domain.StudyProductionGradeRecord) error {
+	return h.store.RecordStudyProductionGrade(context.Background(), owner, record)
+}
+
+func (h *contractHarness) ListStudyProductionReviewLog(owner, productionID string) ([]domain.StudyProductionReviewLog, error) {
+	return h.store.ListStudyProductionReviewLog(context.Background(), owner, productionID)
+}
 func (h *contractHarness) StudyLanguageSettings() storecontract.StudyLanguageSettingStore {
 	return h
 }

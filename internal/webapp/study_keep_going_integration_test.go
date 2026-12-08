@@ -270,7 +270,7 @@ func (s *studyHarness) keepGoingCard(t *testing.T) domain.StudyProgress {
 	readyContexts := domain.StudyKeepGoingReadyContexts(progress, contexts, readText, shownForms)
 	reading, err := s.h.loadStudyKeepGoingReading(s.ctx, s.owner.ID, "de", progress, nil, readyContexts, shownForms, now)
 	require.NoError(t, err)
-	choice, ok, err := domain.NextStudyKeepGoing(progress, nil, domain.StudyStatusAcquiring, readyContexts, reading, now, s.h.services.StudyScheduler, s.h.services.StudyRecaller)
+	choice, ok, err := domain.NextStudyKeepGoing(progress, nil, nil, domain.StudyStatusAcquiring, readyContexts, reading, now, s.h.services.StudyScheduler, s.h.services.StudyRecaller)
 	require.NoError(t, err)
 	require.True(t, ok, "Keep going should have a card")
 	return choice.Progress

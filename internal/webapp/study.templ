@@ -164,24 +164,7 @@ templ StudyCard(csrf string, view studyPageView) {
 				<p id="study-corrected" class="study-status study-card__note">Corrected: a new sentence for a word already in study.</p>
 			}
 			if view.Card.Reason != nil {
-				<p id="study-reason" class="study-card__note" data-study-reason>
-					if view.Card.Reason.Form != "" {
-						if view.Card.Reason.Count > 0 {
-							Coming up: "{ view.Card.Reason.Form }" { fmt.Sprint(view.Card.Reason.Count) }× in <em lang={ view.Card.Reason.Language }>{ view.Card.Reason.BookTitle }</em>
-						} else {
-							New form: "{ view.Card.Reason.Form }"
-						}
-					} else if view.Card.Reason.DueInDays > 0 {
-						Due in { countNoun(view.Card.Reason.DueInDays, "day", "days") }
-					} else if view.Card.Reason.LookupCount > 0 && view.Card.Reason.Count == 0 {
-						You looked this up { fmt.Sprint(view.Card.Reason.LookupCount) }×
-					} else {
-						Coming up { fmt.Sprint(view.Card.Reason.Count) }× in <em lang={ view.Card.Reason.Language }>{ view.Card.Reason.BookTitle }</em>
-						if view.Card.Reason.LookupCount > 0 {
-							· you looked this up { fmt.Sprint(view.Card.Reason.LookupCount) }×
-						}
-					}
-				</p>
+				@studyCardReasonView(view.Card.Reason)
 			}
 		}
 		<div class="study-session__actions" data-study-answer hidden?={ !view.Card.ShowAnswer }>
@@ -219,6 +202,30 @@ func studyCardKindClass(introduction bool) string {
 		return "study-card__kind study-card__kind--new"
 	}
 	return "study-card__kind study-card__kind--review"
+}
+
+// studyCardReasonView is why Study offered a card, in the words a card uses: the
+// Distinct form Keep going would show, a Book about to need the word or form, a
+// Lookup count, or the days until it is due.
+templ studyCardReasonView(reason *studyCardReason) {
+	<p id="study-reason" class="study-card__note" data-study-reason>
+		if reason.Form != "" {
+			if reason.Count > 0 {
+				Coming up: "{ reason.Form }" { fmt.Sprint(reason.Count) }× in <em lang={ reason.Language }>{ reason.BookTitle }</em>
+			} else {
+				New form: "{ reason.Form }"
+			}
+		} else if reason.DueInDays > 0 {
+			Due in { countNoun(reason.DueInDays, "day", "days") }
+		} else if reason.LookupCount > 0 && reason.Count == 0 {
+			You looked this up { fmt.Sprint(reason.LookupCount) }×
+		} else {
+			Coming up { fmt.Sprint(reason.Count) }× in <em lang={ reason.Language }>{ reason.BookTitle }</em>
+			if reason.LookupCount > 0 {
+				· you looked this up { fmt.Sprint(reason.LookupCount) }×
+			}
+		}
+	</p>
 }
 
 // studyRevealForm is a card's Show answer form: the marker the script hooks,
