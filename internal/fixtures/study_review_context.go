@@ -174,7 +174,8 @@ func (s *Store) RecordStudyReviewContext(_ context.Context, owner string, record
 		Sentence: record.Sentence, TargetWord: record.TargetWord, Gloss: record.Gloss, SentenceTranslation: record.SentenceTranslation,
 		SentenceTranslationTargets: append([]string{}, record.SentenceTranslationTargets...),
 		Form:                       record.Form, RankingStep: record.RankingStep,
-		Cited: record.Cited.Clone(), CreatedAt: time.Now().UTC(),
+		MatchedTokenOrdinals: append([]int{}, record.MatchedTokenOrdinals...),
+		Cited:                record.Cited.Clone(), CreatedAt: time.Now().UTC(),
 	})
 	return nil
 }

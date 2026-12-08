@@ -2325,7 +2325,8 @@ def test_ls_outline_definitions_leave_out_abbreviations_and_citations(tmp_path: 
     assert nine["n9.0"]["definitions"] == ["To say", "speak"]
     assert nine["n9.2"]["definitions"] == ["to name"]  # "Sup." and "Esp." are abbreviations
     assert ten["n10.0"]["definitions"] == ["To dedicate", "consecrate"]
-    assert ten["n10.0"]["glosses"] == ["To dedicate", "consecrate", "a temple"]
+    assert ten["n10.0"]["glosses"] == ["To dedicate", "consecrate"]
+    assert ten["n10.0"]["phrases"] == ["a temple"]  # translates the quotation (#2799)
     assert ten["n10.1"]["definitions"] == ["Hence"]  # "Comp." is an abbreviation
 
 
@@ -2750,10 +2751,140 @@ def test_ls_glossary_entry_left_with_only_shorthand_keeps_its_id_and_citations(t
         "fut",
     ],
 )
-def test_ls_is_shorthand_recognises_the_dictionarys_own_abbreviations(text: str):
-    assert load_script().ls_is_shorthand(text)
+def test_ls_is_fragment_recognises_the_dictionarys_own_abbreviations(text: str):
+    assert load_script().ls_is_fragment(text)
 
 
 @pytest.mark.parametrize("text", ["", "a part", "gen. sing. of a name", "to say", "plural"])
-def test_ls_is_shorthand_rejects_text_with_a_meaning(text: str):
-    assert not load_script().ls_is_shorthand(text)
+def test_ls_is_fragment_rejects_text_with_a_meaning(text: str):
+    assert not load_script().ls_is_fragment(text)
+
+
+# ---- Lewis & Short: meanings apart from phrase lists and fragments (#2799) ---
+
+SYNTHETIC_LS_MEANINGS = """<TEI.2><text><body>
+<entryFree id="n1" key="multus" type="main"><orth>multus</orth>,
+ <sense id="n1.0" n="I" level="1"><hi rend="ital">much</hi>, <hi rend="ital">many</hi>.</sense>
+ <sense id="n1.1" n="A" level="2">In gen.: <cit><quote lang="la">multi mortales,</quote> <bibl><author>Cic.</author> F 1</bibl></cit>.
+  tam multis verbis scribere, <hi rend="ital">at such length</hi>, <hi rend="ital">many things</hi>,
+  <bibl><author>id.</author> F 2</bibl>: <cit><quote lang="la">multae contentiones,</quote>
+  <trans><tr>many great contests</tr>,</trans> <bibl><author>Cic.</author> P 2</bibl></cit>:
+  <cit><quote lang="la">multa,</quote> <trans><tr>many things</tr>,</trans> <bibl><author>id.</author> F 3</bibl></cit>.</sense></entryFree>
+<entryFree id="n2" key="quam" type="main"><orth>quam</orth>,
+ <sense id="n2.0" n="I" level="1"><cit><quote lang="la">quamde pro quam,</quote> <bibl><author>Fest.</author> p. 261</bibl></cit>,
+  <pos>adv.</pos> <etym>qui</etym>, <hi rend="ital">in what manner</hi>, <hi rend="ital">how</hi>:
+  <cit><quote lang="la">quam nihil praetermittis!</quote> <bibl><author>Cic.</author> A 9</bibl></cit>;
+  quam vellet, cunctaretur, <hi rend="ital">as far as he was able</hi>, <bibl><author>id.</author> D 1</bibl>:
+  <cit><quote lang="la">quam multa,</quote> <trans><tr>how many</tr></trans> <bibl><author>id.</author> F 11</bibl></cit>:
+  <cit><quote lang="la">quam paucis,</quote> <trans><tr>how few</tr></trans> <bibl><author>id.</author> F 12</bibl></cit>:
+  <cit><quote lang="la">quam bene,</quote> <trans><tr>how well</tr></trans> <bibl><author>id.</author> F 13</bibl></cit>.</sense></entryFree>
+<entryFree id="n3" key="tantus" type="main"><orth>tantus</orth>,
+ <sense id="n3.0" n="I" level="1"><hi rend="ital">Of such size</hi> or <hi rend="ital">measure</hi>, <hi rend="ital">so great</hi>;
+  usually with a foll. <hi rend="ital">quantus</hi>, <hi rend="ital">ut</hi>, <hi rend="ital">qui</hi>, or <hi rend="ital">absol.;</hi>
+  rarely <hi rend="ital">quam.</hi></sense>
+ <sense id="n3.1" n="1" level="3">With <hi rend="ital">quantus</hi>: <cit><quote lang="la">tantam, quanta nunc est,</quote>
+  <bibl><author>Cic.</author> P 6</bibl></cit>.</sense>
+ <sense id="n3.2" n="2" level="3"><hi rend="ital">rel. qui</hi>, <hi rend="ital">part., ut, ne</hi>.</sense></entryFree>
+<entryFree id="n4" key="sum" type="main"><orth>sum</orth>,
+ <sense id="n4.0" n="I" level="1"><hi rend="ital">(2d pers</hi>. <hi rend="ital">first pers</hi>. <hi rend="ital">to be</hi>.</sense>
+ <sense id="n4.1" n="II" level="1"><hi rend="ital">to exist</hi> (<hi rend="ital">of a thing</hi>.</sense></entryFree>
+<entryFree id="n5" key="do" type="main"><orth>do</orth>,
+ <sense id="n5.0" n="I" level="1"><hi rend="ital">ex conject.—Inf</hi>. <hi rend="ital">obsol</hi>.
+  <hi rend="ital">Perf. sync</hi>. <hi rend="ital">to give</hi>.</sense></entryFree>
+<entryFree id="n7" key="caeco" type="main"><orth>caeco</orth>,
+ <sense id="n7.0" n="I" level="1">With <cit><quote lang="la">oculos,</quote> <bibl><author>Cic.</author> A 2</bibl></cit>
+  caecare, <hi rend="ital">to blind</hi>, <bibl><author>id.</author> A 3</bibl>.</sense></entryFree>
+<entryFree id="n6" key="loco" type="gloss"><orth>loco</orth>,
+ <sense id="n6.0" n="I" level="1"><cit><quote lang="la">in loco,</quote> <trans><tr>in place</tr></trans>
+  <bibl><author>Cic.</author> A 1</bibl></cit>.</sense></entryFree>
+</body></text></TEI.2>""".replace("\\u2014", "—")
+
+
+def meaning_senses(tmp_path: Path) -> dict:
+    rows = ls_index(tmp_path, load_script(), SYNTHETIC_LS_MEANINGS)
+    return {row[0]: {sense["id"]: sense for sense in json.loads(row[3])} for row in rows}
+
+
+def test_ls_phrase_translations_are_kept_apart_from_the_meanings(tmp_path: Path):
+    multus = meaning_senses(tmp_path)["n1"]
+
+    assert multus["n1.0"]["definitions"] == ["much", "many"]
+    # Neither the Latin-led italics nor the <tr> in a quotation is a meaning.
+    assert "definitions" not in multus["n1.1"]
+    assert multus["n1.1"]["glosses"] == []
+    assert multus["n1.1"]["phrases"] == [
+        "many great contests",
+        "many things",
+        "at such length",
+    ]
+
+
+def test_ls_italics_after_the_first_citation_keep_the_meanings_and_not_the_phrases(
+    tmp_path: Path,
+):
+    quam = meaning_senses(tmp_path)["n2"]["n2.0"]
+
+    assert quam["glosses"] == ["in what manner", "how"]
+    assert quam["phrases"] == ["how many", "how few", "how well", "as far as he was able"]
+
+
+def test_ls_one_italic_after_latin_prose_in_a_sense_with_few_phrases_is_a_meaning(
+    tmp_path: Path,
+):
+    caeco = meaning_senses(tmp_path)["n7"]["n7.0"]
+
+    assert caeco["glosses"] == ["to blind"]
+    assert "phrases" not in caeco
+
+
+def test_ls_construction_words_are_not_definitions(tmp_path: Path):
+    tantus = meaning_senses(tmp_path)["n3"]
+
+    assert tantus["n3.0"]["definitions"] == ["Of such size", "measure", "so great"]
+    assert "definitions" not in tantus["n3.1"]
+    assert "definitions" not in tantus["n3.2"]
+
+
+def test_ls_grammatical_fragments_are_not_definitions(tmp_path: Path):
+    senses = meaning_senses(tmp_path)
+
+    assert senses["n4"]["n4.0"]["definitions"] == ["to be"]
+    assert senses["n4"]["n4.1"]["definitions"] == ["to exist", "of a thing"]
+    assert senses["n5"]["n5.0"]["definitions"] == ["to give"]
+
+
+def test_ls_meaning_split_keeps_every_entry_and_sense_id(tmp_path: Path):
+    senses = meaning_senses(tmp_path)
+
+    assert {entry: list(items) for entry, items in senses.items()} == {
+        "n1": ["n1.0", "n1.1"],
+        "n2": ["n2.0"],
+        "n3": ["n3.0", "n3.1", "n3.2"],
+        "n4": ["n4.0", "n4.1"],
+        "n5": ["n5.0"],
+        "n6": ["n6.0"],  # a glossary word whose only text is a phrase stays
+        "n7": ["n7.0"],
+    }
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2d pers",
+        "first pers",
+        "Perf. sync",
+        "obsol",
+        "ex conject",
+        "rel. qui",
+        "part., ut, ne",
+        "quot",
+        "tot, quotiens",
+    ],
+)
+def test_ls_is_fragment_reads_fragments_and_construction_words(text: str):
+    assert load_script().ls_is_fragment(text)
+
+
+@pytest.mark.parametrize("text", ["first", "second rate", "in", "a part", "to be present"])
+def test_ls_is_fragment_keeps_english_words_that_resemble_notes(text: str):
+    assert not load_script().ls_is_fragment(text)

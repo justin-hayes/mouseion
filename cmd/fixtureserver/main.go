@@ -89,6 +89,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedReadingStandInIfRequested(store)
 	seedDueReviewsIfRequested(store)
 	seedPoetryStudyCardIfRequested(store)
+	seedSeparableStudyCardIfRequested(store)
 	seedKeepGoingIfRequested(store)
 	seedItalianVerbIfRequested(store)
 	seedAncientGreekNounIfRequested(store)
@@ -349,6 +350,16 @@ func seedDueReviewsIfRequested(store *fixtures.Store) {
 func seedPoetryStudyCardIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_POETRY") == "1" {
 		store.SeedPoetryStudyCard(fixtures.OwnerID, time.Now())
+	}
+}
+
+// seedSeparableStudyCardIfRequested seeds a review due now for a separable verb
+// whose verb and particle stand apart, when the browser spec asks for it
+// (MOUSEION_FIXTURE_STUDY_SEPARABLE), so every other spec keeps its usual
+// Study state.
+func seedSeparableStudyCardIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_SEPARABLE") == "1" {
+		store.SeedSeparableStudyCard(fixtures.OwnerID, time.Now())
 	}
 }
 
