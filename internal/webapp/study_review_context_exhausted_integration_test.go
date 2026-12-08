@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,12 +35,12 @@ func TestStudyReviewContextExhaustedSkipsAWordUntilItsCorpusChangesOrItLapses(t 
 	s.enqueuedReviewContextJobs()
 	require.Equal(t, 1, s.enqueuedReviewContextJobs(), "a word due within the window and with no scan is queued")
 
-	scanned := time.Now().Add(time.Minute)
+	scanned := time.Now().Add(domain.ReviewContextCorpusChangeMargin + time.Minute)
 	require.NoError(t, s.store.RecordStudyReviewContextExhausted(s.ctx, s.owner.ID, word.ID, scanned))
 	assert.Zero(t, s.enqueuedReviewContextJobs(), "an exhausted word is not queued again")
 	assert.Zero(t, s.enqueuedReviewContextJobs(), "nor on any later visit")
 
-	scanned = scanned.Add(2 * time.Minute)
+	scanned = scanned.Add(domain.ReviewContextCorpusChangeMargin + 2*time.Minute)
 	require.NoError(t, s.store.RecordStudyReviewContextExhausted(s.ctx, s.owner.ID, word.ID, scanned))
 	require.Zero(t, s.enqueuedReviewContextJobs(), "a newer scan stands again")
 
@@ -49,7 +50,7 @@ func TestStudyReviewContextExhaustedSkipsAWordUntilItsCorpusChangesOrItLapses(t 
 		assert.Equal(t, 1, s.enqueuedReviewContextJobs())
 	})
 
-	scanned = scanned.Add(2 * time.Minute)
+	scanned = scanned.Add(domain.ReviewContextCorpusChangeMargin + 2*time.Minute)
 	require.NoError(t, s.store.RecordStudyReviewContextExhausted(s.ctx, s.owner.ID, word.ID, scanned))
 	require.Zero(t, s.enqueuedReviewContextJobs())
 
@@ -61,7 +62,7 @@ func TestStudyReviewContextExhaustedSkipsAWordUntilItsCorpusChangesOrItLapses(t 
 		assert.Equal(t, 1, s.enqueuedReviewContextJobs())
 	})
 
-	scanned = scanned.Add(2 * time.Minute)
+	scanned = scanned.Add(domain.ReviewContextCorpusChangeMargin + 2*time.Minute)
 	require.NoError(t, s.store.RecordStudyReviewContextExhausted(s.ctx, s.owner.ID, word.ID, scanned))
 	require.Zero(t, s.enqueuedReviewContextJobs())
 
@@ -76,7 +77,7 @@ func TestStudyReviewContextExhaustedSkipsAWordUntilItsCorpusChangesOrItLapses(t 
 		assert.Equal(t, 1, s.enqueuedReviewContextJobs())
 	})
 
-	scanned = scanned.Add(2 * time.Minute)
+	scanned = scanned.Add(domain.ReviewContextCorpusChangeMargin + 2*time.Minute)
 	require.NoError(t, s.store.RecordStudyReviewContextExhausted(s.ctx, s.owner.ID, word.ID, scanned))
 	require.Zero(t, s.enqueuedReviewContextJobs())
 
@@ -89,7 +90,7 @@ func TestStudyReviewContextExhaustedSkipsAWordUntilItsCorpusChangesOrItLapses(t 
 		assert.Equal(t, 1, s.enqueuedReviewContextJobs())
 	})
 
-	scanned = scanned.Add(2 * time.Minute)
+	scanned = scanned.Add(domain.ReviewContextCorpusChangeMargin + 2*time.Minute)
 	require.NoError(t, s.store.RecordStudyReviewContextExhausted(s.ctx, s.owner.ID, word.ID, scanned))
 	require.Zero(t, s.enqueuedReviewContextJobs())
 

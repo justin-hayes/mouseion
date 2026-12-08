@@ -24,6 +24,11 @@ var dictionaryEntries = map[[3]string]enrichment.LexicalEntry{
 		Senses: []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "house", Gender: "Neut", Article: "das", Plural: "Häuser"}},
 		Gender: "Neut", Article: "das", Plural: "Häuser",
 	},
+	// An Ancient Greek noun carries its head-template genitive and gender (ADR 0168).
+	{"grc", "λόγος", "NOUN"}: {
+		Senses:    []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "word"}},
+		Genitives: []string{"λόγου"}, Genders: []string{"Masc"},
+	},
 	{"it", "andare", "VERB"}: {
 		Senses:         []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "to go"}},
 		PrincipalParts: "vado · andai · andato · essere",

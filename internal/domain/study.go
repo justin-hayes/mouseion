@@ -310,8 +310,10 @@ type StudyMaterial struct {
 	// Passage is the translated passage the Representative sentence sits in. It
 	// is empty when no passage applies.
 	Passage StudyPassage
-	// MatchedTokenOrdinals are an Idiom's matched words, as token ordinals in
-	// the sentence in sentence order. It is empty for a word.
+	// MatchedTokenOrdinals are the tokens the card marks, as ordinals in the
+	// sentence in sentence order: an Idiom's matched words, or a separable
+	// verb's verb token and particles (ADR 0067 decision 3). It is empty for
+	// any other word, and for material prepared before particles were stored.
 	MatchedTokenOrdinals []int
 	// EvidenceFingerprint identifies the occurrences the attempt to prepare an
 	// unpreparable word's material saw; see StudyEvidenceFingerprint.
@@ -484,8 +486,8 @@ type StudyMaterialReadyContent struct {
 	// passage when one applies.
 	Cited   StudyCitations
 	Passage StudyPassage
-	// MatchedTokenOrdinals are an Idiom's matched words in the sentence; a
-	// word has none.
+	// MatchedTokenOrdinals are an Idiom's matched words in the sentence, or a
+	// separable verb's verb token and particles; any other word has none.
 	MatchedTokenOrdinals []int
 }
 

@@ -67,8 +67,9 @@ GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
 # Version 10 adds Named entities, so words inside a person name stop being
 # vocabulary evidence (ADR 0148). Version 11 keeps an ordinal inside its
 # sentence (``des 14. Jahrhunderts``). Version 12 also rejoins the cut when the
-# tokenizer splits the period off the ordinal (``des 14 .``).
-GERMAN_NORMALIZATION_VERSION = "12"
+# tokenizer splits the period off the ordinal (``des 14 .``). Version 13
+# reattaches the separable particle *umhin* (*umhinkommen*, *umhinkönnen*).
+GERMAN_NORMALIZATION_VERSION = "13"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
@@ -232,6 +233,7 @@ GERMAN_SEPARABLE_PREFIXES = frozenset(
         "nieder",
         "über",
         "um",
+        "umhin",
         "unter",
         "vor",
         "voran",
@@ -252,9 +254,12 @@ GERMAN_SEPARABLE_PREFIXES = frozenset(
 # only when the combined form is an attested dictionary headword, so a free
 # adverb that happens to follow a verb is never reattached. Keys are the
 # particle surface and the verb's base canonical lemma; values are the combined
-# canonical lemma. Source: Duden, "fernsehen" (trennbar), reviewed 2026-10-29.
+# canonical lemma. Sources: Duden, "fernsehen" (trennbar), reviewed 2026-10-29;
+# Duden, "umhinkommen" and "umhinkönnen" (trennbar), reviewed 2026-12-08.
 GERMAN_ADVMOD_SEPARABLE_VERBS: dict[tuple[str, str], str] = {
     ("fern", "sehen"): "fernsehen",
+    ("umhin", "kommen"): "umhinkommen",
+    ("umhin", "können"): "umhinkönnen",
 }
 
 

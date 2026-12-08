@@ -49,7 +49,7 @@ def test_fixture_derives_filtered_entries_and_metadata(tmp_path: Path):
     ).fetchone() == ("Wiktionary contributors; CC BY-SA 4.0 / GFDL",)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("7",)
+    ).fetchone() == ("11",)
     row = connection.execute(
         "SELECT language, lemma, upos, senses_json, gender, article, plural FROM entries WHERE lemma = 'haus'"
     ).fetchone()
@@ -446,7 +446,7 @@ def test_french_derivation_writes_no_form_of_tables(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("7",)
+    ).fetchone() == ("11",)
     tables = {
         name
         for (name,) in connection.execute(
@@ -842,6 +842,150 @@ def test_ancient_greek_entries_keep_source_entries_separate(tmp_path: Path):
     assert json.loads(greek[2][3])[0]["Gloss"] == "human being"
 
 
+def grc_noun(word: str, expansion: str, **extra) -> dict:
+    item = {
+        "word": word,
+        "lang_code": "grc",
+        "pos": "noun",
+        "senses": [{"glosses": ["x"]}],
+        "head_templates": [{"name": "grc-noun", "args": {}, "expansion": expansion}],
+    }
+    item.update(extra)
+    return item
+
+
+def derive_grc_noun_forms(tmp_path: Path, items: list[dict]) -> list[tuple]:
+    module = load_script()
+    source = tmp_path / "greek.jsonl"
+    source.write_text(
+        "\n".join(json.dumps(item, ensure_ascii=False) for item in items), encoding="utf-8"
+    )
+    output = tmp_path / "dictionary.sqlite"
+    module.derive(source, output, "fixture-v1")
+    connection = sqlite3.connect(output)
+    rows = connection.execute(
+        "SELECT headword, etymology_number, genitives_json, genders_json, plural_only "
+        "FROM greek_noun_forms ORDER BY headword, etymology_number, genitives_json"
+    ).fetchall()
+    connection.close()
+    return rows
+
+
+def test_greek_noun_forms_record_the_head_template_genitive_and_gender(tmp_path: Path):
+    rows = derive_grc_noun_forms(
+        tmp_path,
+        [
+            grc_noun("λόγος", "λόγος • (lógos) m (genitive λόγου); second declension"),
+            # Length marks are kept as the source has them; the card strips them.
+            grc_noun("χώρα", "χώρᾱ • (khṓrā) f (genitive χώρᾱς); first declension"),
+            # The declension tables never feed the line, so a dialect genitive is ignored.
+            grc_noun(
+                "οἶκος",
+                "οἶκος • (oîkos) m (genitive οἴκου); second declension",
+                forms=[{"form": "οἴκοιο", "tags": ["genitive", "singular"]}],
+            ),
+        ],
+    )
+
+    assert rows == [
+        ("λόγος", "", '["λόγου"]', '["m"]', 0),
+        ("οἶκος", "", '["οἴκου"]', '["m"]', 0),
+        ("χώρα", "", '["χώρᾱς"]', '["f"]', 0),
+    ]
+
+
+def test_greek_noun_forms_keep_every_head_template_genitive_in_order(tmp_path: Path):
+    rows = derive_grc_noun_forms(
+        tmp_path,
+        [grc_noun("σκύλος", "σκῠ́λος • (skŭ́los) n (genitive σκῠ́λεος or σκῠ́λους); third declension")],
+    )
+
+    assert rows == [("σκύλος", "", '["σκῠ́λεος","σκῠ́λους"]', '["n"]', 0)]
+
+
+def test_greek_noun_forms_record_common_gender_and_plural_only(tmp_path: Path):
+    rows = derive_grc_noun_forms(
+        tmp_path,
+        [
+            grc_noun("παῖς", "παῖς • (paîs) m or f (genitive παιδός); third declension"),
+            grc_noun("Ἀθῆναι", "Ἀθῆναι • (Athênai) f pl (genitive Ἀθηνῶν); first declension"),
+            grc_noun("ἴδιοι", "ἴδιοι • (ídioi) m pl or f pl (genitive ἰδίων); second declension"),
+        ],
+    )
+
+    assert sorted(rows) == sorted(
+        [
+            ("Ἀθῆναι", "", '["Ἀθηνῶν"]', '["f"]', 1),
+            ("παῖς", "", '["παιδός"]', '["m","f"]', 0),
+            ("ἴδιοι", "", '["ἰδίων"]', '["m","f"]', 1),
+        ]
+    )
+
+
+def test_greek_noun_forms_leave_out_what_the_template_does_not_state(tmp_path: Path):
+    rows = derive_grc_noun_forms(
+        tmp_path,
+        [
+            grc_noun("ἄλφα", "ἄλφα • (álpha) n (indeclinable)"),
+            grc_noun("αἴρω", "αἴρω • (aírō) ? (genitive —); ? declension", etymology_number=2),
+            grc_noun("ὄσσε", "ὄσσε • (ósse) n pl or n du (genitive ὄσσων); irregular declension"),
+            grc_noun(
+                "πλοῦτος",
+                "πλοῦτος • (ploûtos) m (genitive πλούτου or πλούτους, variously declined); second declension",
+            ),
+        ],
+    )
+
+    assert sorted(rows) == sorted(
+        [
+            ("αἴρω", "2", "[]", "[]", 0),
+            ("ἄλφα", "", "[]", '["n"]', 0),
+            ("ὄσσε", "", '["ὄσσων"]', "[]", 0),
+            ("πλοῦτος", "", "[]", '["m"]', 0),
+        ]
+    )
+
+
+def test_greek_noun_forms_keep_a_movable_nu_and_drop_a_stray_parenthesis(tmp_path: Path):
+    rows = derive_grc_noun_forms(
+        tmp_path,
+        [
+            grc_noun(
+                "ἔρεβος", "ἔρεβος • (érebos) n (genitive ἐρέβους or ἐρέβεσφῐ(ν)); third declension"
+            ),
+            grc_noun("ὅδε", "ὅδε • (hóde) m (genitive τοῦδε) (genitive τοῖο); second declension"),
+        ],
+    )
+
+    assert sorted(rows) == sorted(
+        [
+            ("ἔρεβος", "", '["ἐρέβους","ἐρέβεσφῐ(ν)"]', '["n"]', 0),
+            ("ὅδε", "", "[]", '["m"]', 0),
+        ]
+    )
+
+
+def test_greek_noun_forms_skip_other_entries(tmp_path: Path):
+    rows = derive_grc_noun_forms(
+        tmp_path,
+        [
+            # An inflected-form entry, a verb, and a modern-language noun are not lemma nouns.
+            {
+                **grc_noun("λόγου", "λόγου • (lógou)"),
+                "head_templates": [{"name": "grc-noun form", "expansion": "λόγου • (lógou)"}],
+            },
+            {**grc_noun("λύω", "λύω • (lúō) m (genitive x)"), "pos": "verb"},
+            {**grc_noun("Haus", "Haus n (genitive Hauses)"), "lang_code": "de"},
+            {
+                **grc_noun("τόπος", "τόπος • (tópos) m (genitive τόπου); second declension"),
+                "head_templates": [],
+            },
+        ],
+    )
+
+    assert rows == []
+
+
 SYNTHETIC_LSJ = """<?xml version="1.0" encoding="UTF-8"?>
 <TEI.2>
 <text><body>
@@ -899,7 +1043,7 @@ def test_lsj_entries_preserve_identity_hierarchy_and_xenophon_citations(tmp_path
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("10",)
+    ).fetchone() == ("11",)
     assert connection.execute("SELECT value FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         "pin123",
     )
@@ -1103,7 +1247,7 @@ def test_lsj_definitions_are_the_glosses_before_the_first_citation():
     assert module.lsj_sense(forms)["definitions"] == ["come into being"]
 
 
-def test_without_lsj_dir_the_index_stays_at_the_french_format(tmp_path: Path):
+def test_without_lsj_dir_the_index_still_has_every_modern_table(tmp_path: Path):
     module = load_script()
     source = tmp_path / "kaikki.jsonl"
     source.write_text(
@@ -1119,7 +1263,7 @@ def test_without_lsj_dir_the_index_stays_at_the_french_format(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("7",)
+    ).fetchone() == ("11",)
     assert connection.execute("SELECT count(*) FROM lsj_entries").fetchone() == (0,)
     assert connection.execute("SELECT count(*) FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         0,
@@ -2123,7 +2267,7 @@ def ls_index(tmp_path: Path, module, xml: str = SYNTHETIC_LS) -> list:
         )
         assert connection.execute(
             "SELECT value FROM metadata WHERE key = 'index_format'"
-        ).fetchone() == ("10",)
+        ).fetchone() == ("11",)
         return connection.execute(
             "SELECT entry_id, headword, orth, senses_json, homograph FROM ls_entries"
         ).fetchall()
@@ -2181,7 +2325,8 @@ def test_ls_outline_definitions_leave_out_abbreviations_and_citations(tmp_path: 
     assert nine["n9.0"]["definitions"] == ["To say", "speak"]
     assert nine["n9.2"]["definitions"] == ["to name"]  # "Sup." and "Esp." are abbreviations
     assert ten["n10.0"]["definitions"] == ["To dedicate", "consecrate"]
-    assert ten["n10.0"]["glosses"] == ["To dedicate", "consecrate", "a temple"]
+    assert ten["n10.0"]["glosses"] == ["To dedicate", "consecrate"]
+    assert ten["n10.0"]["phrases"] == ["a temple"]  # translates the quotation (#2799)
     assert ten["n10.1"]["definitions"] == ["Hence"]  # "Comp." is an abbreviation
 
 
@@ -2606,10 +2751,140 @@ def test_ls_glossary_entry_left_with_only_shorthand_keeps_its_id_and_citations(t
         "fut",
     ],
 )
-def test_ls_is_shorthand_recognises_the_dictionarys_own_abbreviations(text: str):
-    assert load_script().ls_is_shorthand(text)
+def test_ls_is_fragment_recognises_the_dictionarys_own_abbreviations(text: str):
+    assert load_script().ls_is_fragment(text)
 
 
 @pytest.mark.parametrize("text", ["", "a part", "gen. sing. of a name", "to say", "plural"])
-def test_ls_is_shorthand_rejects_text_with_a_meaning(text: str):
-    assert not load_script().ls_is_shorthand(text)
+def test_ls_is_fragment_rejects_text_with_a_meaning(text: str):
+    assert not load_script().ls_is_fragment(text)
+
+
+# ---- Lewis & Short: meanings apart from phrase lists and fragments (#2799) ---
+
+SYNTHETIC_LS_MEANINGS = """<TEI.2><text><body>
+<entryFree id="n1" key="multus" type="main"><orth>multus</orth>,
+ <sense id="n1.0" n="I" level="1"><hi rend="ital">much</hi>, <hi rend="ital">many</hi>.</sense>
+ <sense id="n1.1" n="A" level="2">In gen.: <cit><quote lang="la">multi mortales,</quote> <bibl><author>Cic.</author> F 1</bibl></cit>.
+  tam multis verbis scribere, <hi rend="ital">at such length</hi>, <hi rend="ital">many things</hi>,
+  <bibl><author>id.</author> F 2</bibl>: <cit><quote lang="la">multae contentiones,</quote>
+  <trans><tr>many great contests</tr>,</trans> <bibl><author>Cic.</author> P 2</bibl></cit>:
+  <cit><quote lang="la">multa,</quote> <trans><tr>many things</tr>,</trans> <bibl><author>id.</author> F 3</bibl></cit>.</sense></entryFree>
+<entryFree id="n2" key="quam" type="main"><orth>quam</orth>,
+ <sense id="n2.0" n="I" level="1"><cit><quote lang="la">quamde pro quam,</quote> <bibl><author>Fest.</author> p. 261</bibl></cit>,
+  <pos>adv.</pos> <etym>qui</etym>, <hi rend="ital">in what manner</hi>, <hi rend="ital">how</hi>:
+  <cit><quote lang="la">quam nihil praetermittis!</quote> <bibl><author>Cic.</author> A 9</bibl></cit>;
+  quam vellet, cunctaretur, <hi rend="ital">as far as he was able</hi>, <bibl><author>id.</author> D 1</bibl>:
+  <cit><quote lang="la">quam multa,</quote> <trans><tr>how many</tr></trans> <bibl><author>id.</author> F 11</bibl></cit>:
+  <cit><quote lang="la">quam paucis,</quote> <trans><tr>how few</tr></trans> <bibl><author>id.</author> F 12</bibl></cit>:
+  <cit><quote lang="la">quam bene,</quote> <trans><tr>how well</tr></trans> <bibl><author>id.</author> F 13</bibl></cit>.</sense></entryFree>
+<entryFree id="n3" key="tantus" type="main"><orth>tantus</orth>,
+ <sense id="n3.0" n="I" level="1"><hi rend="ital">Of such size</hi> or <hi rend="ital">measure</hi>, <hi rend="ital">so great</hi>;
+  usually with a foll. <hi rend="ital">quantus</hi>, <hi rend="ital">ut</hi>, <hi rend="ital">qui</hi>, or <hi rend="ital">absol.;</hi>
+  rarely <hi rend="ital">quam.</hi></sense>
+ <sense id="n3.1" n="1" level="3">With <hi rend="ital">quantus</hi>: <cit><quote lang="la">tantam, quanta nunc est,</quote>
+  <bibl><author>Cic.</author> P 6</bibl></cit>.</sense>
+ <sense id="n3.2" n="2" level="3"><hi rend="ital">rel. qui</hi>, <hi rend="ital">part., ut, ne</hi>.</sense></entryFree>
+<entryFree id="n4" key="sum" type="main"><orth>sum</orth>,
+ <sense id="n4.0" n="I" level="1"><hi rend="ital">(2d pers</hi>. <hi rend="ital">first pers</hi>. <hi rend="ital">to be</hi>.</sense>
+ <sense id="n4.1" n="II" level="1"><hi rend="ital">to exist</hi> (<hi rend="ital">of a thing</hi>.</sense></entryFree>
+<entryFree id="n5" key="do" type="main"><orth>do</orth>,
+ <sense id="n5.0" n="I" level="1"><hi rend="ital">ex conject.—Inf</hi>. <hi rend="ital">obsol</hi>.
+  <hi rend="ital">Perf. sync</hi>. <hi rend="ital">to give</hi>.</sense></entryFree>
+<entryFree id="n7" key="caeco" type="main"><orth>caeco</orth>,
+ <sense id="n7.0" n="I" level="1">With <cit><quote lang="la">oculos,</quote> <bibl><author>Cic.</author> A 2</bibl></cit>
+  caecare, <hi rend="ital">to blind</hi>, <bibl><author>id.</author> A 3</bibl>.</sense></entryFree>
+<entryFree id="n6" key="loco" type="gloss"><orth>loco</orth>,
+ <sense id="n6.0" n="I" level="1"><cit><quote lang="la">in loco,</quote> <trans><tr>in place</tr></trans>
+  <bibl><author>Cic.</author> A 1</bibl></cit>.</sense></entryFree>
+</body></text></TEI.2>""".replace("\\u2014", "—")
+
+
+def meaning_senses(tmp_path: Path) -> dict:
+    rows = ls_index(tmp_path, load_script(), SYNTHETIC_LS_MEANINGS)
+    return {row[0]: {sense["id"]: sense for sense in json.loads(row[3])} for row in rows}
+
+
+def test_ls_phrase_translations_are_kept_apart_from_the_meanings(tmp_path: Path):
+    multus = meaning_senses(tmp_path)["n1"]
+
+    assert multus["n1.0"]["definitions"] == ["much", "many"]
+    # Neither the Latin-led italics nor the <tr> in a quotation is a meaning.
+    assert "definitions" not in multus["n1.1"]
+    assert multus["n1.1"]["glosses"] == []
+    assert multus["n1.1"]["phrases"] == [
+        "many great contests",
+        "many things",
+        "at such length",
+    ]
+
+
+def test_ls_italics_after_the_first_citation_keep_the_meanings_and_not_the_phrases(
+    tmp_path: Path,
+):
+    quam = meaning_senses(tmp_path)["n2"]["n2.0"]
+
+    assert quam["glosses"] == ["in what manner", "how"]
+    assert quam["phrases"] == ["how many", "how few", "how well", "as far as he was able"]
+
+
+def test_ls_one_italic_after_latin_prose_in_a_sense_with_few_phrases_is_a_meaning(
+    tmp_path: Path,
+):
+    caeco = meaning_senses(tmp_path)["n7"]["n7.0"]
+
+    assert caeco["glosses"] == ["to blind"]
+    assert "phrases" not in caeco
+
+
+def test_ls_construction_words_are_not_definitions(tmp_path: Path):
+    tantus = meaning_senses(tmp_path)["n3"]
+
+    assert tantus["n3.0"]["definitions"] == ["Of such size", "measure", "so great"]
+    assert "definitions" not in tantus["n3.1"]
+    assert "definitions" not in tantus["n3.2"]
+
+
+def test_ls_grammatical_fragments_are_not_definitions(tmp_path: Path):
+    senses = meaning_senses(tmp_path)
+
+    assert senses["n4"]["n4.0"]["definitions"] == ["to be"]
+    assert senses["n4"]["n4.1"]["definitions"] == ["to exist", "of a thing"]
+    assert senses["n5"]["n5.0"]["definitions"] == ["to give"]
+
+
+def test_ls_meaning_split_keeps_every_entry_and_sense_id(tmp_path: Path):
+    senses = meaning_senses(tmp_path)
+
+    assert {entry: list(items) for entry, items in senses.items()} == {
+        "n1": ["n1.0", "n1.1"],
+        "n2": ["n2.0"],
+        "n3": ["n3.0", "n3.1", "n3.2"],
+        "n4": ["n4.0", "n4.1"],
+        "n5": ["n5.0"],
+        "n6": ["n6.0"],  # a glossary word whose only text is a phrase stays
+        "n7": ["n7.0"],
+    }
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2d pers",
+        "first pers",
+        "Perf. sync",
+        "obsol",
+        "ex conject",
+        "rel. qui",
+        "part., ut, ne",
+        "quot",
+        "tot, quotiens",
+    ],
+)
+def test_ls_is_fragment_reads_fragments_and_construction_words(text: str):
+    assert load_script().ls_is_fragment(text)
+
+
+@pytest.mark.parametrize("text", ["first", "second rate", "in", "a part", "to be present"])
+def test_ls_is_fragment_keeps_english_words_that_resemble_notes(text: str):
+    assert not load_script().ls_is_fragment(text)

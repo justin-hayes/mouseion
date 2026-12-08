@@ -13,14 +13,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestBookMembershipDropMigration pins ADR 0167 decision 6: migration 142 drops
+// TestBookMembershipDropMigration pins ADR 0167 decision 6: migration 143 drops
 // book_membership, its down script rebuilds the table with one active row per
 // Book, and the up then runs again.
 func TestBookMembershipDropMigration(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationTo(url, 141)
+		return migrateApplicationTo(url, 142)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
 
@@ -35,7 +35,7 @@ func TestBookMembershipDropMigration(t *testing.T) {
 		require.NoError(t, err)
 		books = append(books, book)
 	}
-	// The pre-142 writers would have filled the table; the new writers do not,
+	// The pre-143 writers would have filled the table; the new writers do not,
 	// so seed the rows the drop must actually remove.
 	for _, book := range books {
 		insertLegacyActiveMembership(t, ctx, pool, owner.ID, book.ID)
@@ -50,7 +50,7 @@ func TestBookMembershipDropMigration(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.book_membership') IS NOT NULL`).Scan(&present))
 	require.False(t, present, "book_membership is dropped")
 
-	moveApplicationMigrationsTo(t, databaseURL, 141)
+	moveApplicationMigrationsTo(t, databaseURL, 142)
 
 	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.book_membership') IS NOT NULL`).Scan(&present))
 	require.True(t, present, "the down script recreates book_membership")

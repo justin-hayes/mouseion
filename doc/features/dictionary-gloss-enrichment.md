@@ -117,7 +117,9 @@ evidence.
   verb principal parts or conjugation summary.
 - Ancient Greek (`grc`) entries are stored one row per source entry, never
   merged by key, with the NFC source headword, mapped UPOS, etymology number,
-  senses and forms, and no normalization key. The server computes
+  senses, and no normalization key. A separate `greek_noun_forms` table holds
+  each noun's head-template genitive and gender for the Study forms line
+  ([ADR 0168](../adr/0168-ancient-greek-noun-forms-line.md)). The server computes
   `ancient-greek/1` keys when it opens the index and reports `grc` as
   unavailable on an index older than the Ancient Greek format. Matching is on
   key and part of speech; the lexical discriminator is never used and every

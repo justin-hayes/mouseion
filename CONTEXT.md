@@ -1741,6 +1741,14 @@ supported. It abstains from choosing an entry or a sense rather than ranking or
 truncating.
 _Avoid_: definition, first sense, Gloss.
 
+**Forms line**:
+A word's key dictionary forms, shown on a Study card's answer side after its
+part of speech, such as a noun's article and plural or a verb's principal parts.
+Its forms are Wiktionary-derived in every language, including Ancient Greek,
+whose Meaning evidence stays LSJ-only.
+_Avoid_: inflection table, paradigm, Forms found (Concordance's forms seen in
+the Corpus).
+
 **Sense summary**:
 A historical label for a provider-written, context-free condensation of one
 dictionary entry, each part citing the entry's senses. It belonged to the

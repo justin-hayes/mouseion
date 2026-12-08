@@ -341,6 +341,9 @@ type Querier interface {
 	GetCurrentLibraryFileForGeneration(ctx context.Context, arg GetCurrentLibraryFileForGenerationParams) (GetCurrentLibraryFileForGenerationRow, error)
 	GetCurrentSourceEvidenceForUpdate(ctx context.Context, arg GetCurrentSourceEvidenceForUpdateParams) (GetCurrentSourceEvidenceForUpdateRow, error)
 	GetCurrentSourceMaterialContent(ctx context.Context, arg GetCurrentSourceMaterialContentParams) (GetCurrentSourceMaterialContentRow, error)
+	// The database clock, so a scan is dated by the same clock as the times it is
+	// compared with (#2820).
+	GetDatabaseNow(ctx context.Context) (time.Time, error)
 	// Any Device with the username, revoked ones included; the auth service decides.
 	GetDeviceByUsername(ctx context.Context, username string) (GetDeviceByUsernameRow, error)
 	// Document links (ADR 0143, spec #2873): a learner's Document digest joined to

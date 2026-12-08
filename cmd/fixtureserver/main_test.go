@@ -321,6 +321,36 @@ func seedPoetryStudyCard(t *testing.T) ([]domain.StudyProgress, domain.StudyMate
 	return progress, material
 }
 
+func TestSeedSeparableStudyCardIfRequested(t *testing.T) {
+	t.Run("seeds a due review whose material stores the verb and particle", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_SEPARABLE", "1")
+		store := fixtures.NewStore()
+
+		seedSeparableStudyCardIfRequested(store)
+
+		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, progress, 1)
+		require.False(t, progress[0].Memory.Due.After(time.Now()), "the card is due")
+		material, err := store.GetStudyMaterial(t.Context(), fixtures.OwnerID, progress[0].MaterialID)
+		require.NoError(t, err)
+		require.Equal(t, []int{2, 4}, material.MatchedTokenOrdinals)
+		sentences, err := store.ListCorpusSentences(t.Context(), fixtures.OwnerID, material.CorpusID, []int64{material.SentenceOrdinal})
+		require.NoError(t, err)
+		require.Equal(t, "auf", sentences[material.SentenceOrdinal].Tokens[4].Surface)
+	})
+
+	t.Run("seeds nothing without the request", func(t *testing.T) {
+		store := fixtures.NewStore()
+
+		seedSeparableStudyCardIfRequested(store)
+
+		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Empty(t, progress)
+	})
+}
+
 func TestSeedDeviceCompletion(t *testing.T) {
 	t.Run("seeds a Device completion for a To Read Book", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_DEVICE_COMPLETION", "1")

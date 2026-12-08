@@ -1037,7 +1037,7 @@ type StudyMaterial struct {
 	OmissionDictionaryPin      string
 	// Study item kind: word keyed by lemma, UPOS and discriminator, idiom keyed by headword in canonical_lemma
 	ItemKind string
-	// Idiom material: the sentence token ordinals the headword matched, in sentence order; empty for a word
+	// The sentence token ordinals the card marks, in sentence order: an Idiom's matched words, or a separable verb's verb token and particles; empty for any other word
 	MatchedTokenOrdinals       []int
 	RefreshOfID                pgtype.UUID
 	ReadingEvidenceFingerprint pgtype.Text
@@ -1134,6 +1134,8 @@ type StudyReviewContext struct {
 	FormSplit                  bool
 	RankingStep                int
 	CreatedAt                  time.Time
+	// A separable verb's verb token and particle ordinals in the sentence, in sentence order; empty for any other word
+	MatchedTokenOrdinals []int
 }
 
 type StudyReviewContextScan struct {

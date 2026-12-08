@@ -41,14 +41,14 @@ func (h *Handler) loadCardForms(ctx context.Context, language string, progress d
 }
 
 // studyFormsApply reports whether a word of the language and part of speech can
-// have a forms line: nouns in German, Italian, Modern Greek and French, and
-// German and Italian verbs. Every other language and part of speech has none.
+// have a forms line: nouns in German, Italian, Modern Greek, French and
+// Ancient Greek, and German and Italian verbs. Every other language and part of speech has none.
 func studyFormsApply(language, upos string) bool {
 	upos = strings.ToUpper(strings.TrimSpace(upos))
 	switch canonicalization.NormalizeLanguage(language) {
 	case "de", "it":
 		return upos == "NOUN" || upos == "VERB"
-	case "el", "fr":
+	case "el", "fr", "grc":
 		return upos == "NOUN"
 	default:
 		return false
@@ -70,8 +70,11 @@ func studyFormsLine(language, upos, headword string, entry enrichment.LexicalEnt
 		}
 		return germanPrincipalParts(entry.PrincipalParts)
 	}
-	if language == "fr" {
+	switch language {
+	case "fr":
 		return frenchNounForms(strings.TrimSpace(headword), entry)
+	case "grc":
+		return ancientGreekNounForms(strings.TrimSpace(headword), entry)
 	}
 	article, plural := strings.TrimSpace(entry.Article), strings.TrimSpace(entry.Plural)
 	if article == "" && plural == "" {
@@ -123,6 +126,46 @@ func frenchNounForms(headword string, entry enrichment.LexicalEntry) string {
 		return ""
 	}
 	return singular
+}
+
+// ancientGreekNounForms is an Ancient Greek noun's headword, full genitive and
+// article ("λόγος, λόγου, ὁ"), from the head template's forms (ADR 0168). Several
+// genitives are joined by " / " in the template's order. A common-gender noun
+// shows both articles, and a plural-only noun the nominative plural article. A
+// missing genitive or gender is left out; it is empty when both are missing.
+func ancientGreekNounForms(headword string, entry enrichment.LexicalEntry) string {
+	var genitives, articles []string
+	for _, genitive := range entry.Genitives {
+		if genitive = strings.TrimSpace(genitive); genitive != "" {
+			genitives = append(genitives, genitive)
+		}
+	}
+	for _, gender := range entry.Genders {
+		if article := ancientGreekArticle(gender, entry.PluralOnly); article != "" {
+			articles = append(articles, article)
+		}
+	}
+	if len(genitives) == 0 && len(articles) == 0 {
+		return ""
+	}
+	parts := []string{headword}
+	if len(genitives) > 0 {
+		parts = append(parts, strings.Join(genitives, " / "))
+	}
+	if len(articles) > 0 {
+		parts = append(parts, strings.Join(articles, ", "))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// ancientGreekArticle is the definite article of a gender: ὁ, ἡ, τό in the
+// singular, and οἱ, αἱ, τά in the nominative plural.
+func ancientGreekArticle(gender string, plural bool) string {
+	articles := map[string][2]string{"Masc": {"ὁ", "οἱ"}, "Fem": {"ἡ", "αἱ"}, "Neut": {"τό", "τά"}}[strings.TrimSpace(gender)]
+	if plural {
+		return articles[1]
+	}
+	return articles[0]
 }
 
 // frenchElisionVowels are the letters before which le and la elide to l'.

@@ -29,6 +29,30 @@ func TestIsSeparableParticle(t *testing.T) {
 			index: 1,
 			want:  true,
 		},
+		"umhin as a compound particle": {
+			tokens: []analyzer.Token{
+				{Surface: "kam", CanonicalLemma: "umhinkommen", UPOS: "VERB", Dependency: "root", Head: 0},
+				{Surface: "umhin", CanonicalLemma: "umhin", UPOS: "ADV", Dependency: "compound:prt", Head: 0},
+			},
+			index: 1,
+			want:  true,
+		},
+		"recovered umhin advmod particle": {
+			tokens: []analyzer.Token{
+				{Surface: "kann", CanonicalLemma: "umhinkönnen", UPOS: "VERB", Dependency: "root", Head: 0},
+				{Surface: "umhin", CanonicalLemma: "umhin", UPOS: "ADV", Dependency: "advmod", Head: 0},
+			},
+			index: 1,
+			want:  true,
+		},
+		"umhin beside a verb whose lemma stays the base form is not a particle": {
+			tokens: []analyzer.Token{
+				{Surface: "geht", CanonicalLemma: "gehen", UPOS: "VERB", Dependency: "root", Head: 0},
+				{Surface: "umhin", CanonicalLemma: "umhin", UPOS: "ADV", Dependency: "advmod", Head: 0},
+			},
+			index: 1,
+			want:  false,
+		},
 		"true adverb keeps the base lemma": {
 			tokens: []analyzer.Token{
 				{Surface: "liegt", CanonicalLemma: "liegen", UPOS: "VERB", Dependency: "root", Head: 0},

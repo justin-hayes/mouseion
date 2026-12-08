@@ -141,6 +141,34 @@ func (s *Store) SeedPoetryStudyCard(owner string, now time.Time) {
 	}
 }
 
+// fixtureSeparableSentence is the separable-verb card's sentence: its verb stehe
+// and particle auf stand apart.
+const fixtureSeparableSentence = "Morgen früh stehe ich auf."
+
+// SeedSeparableStudyCard puts the German separable verb aufstehen in study with
+// a review due now, its material storing the verb and particle positions, so
+// browser acceptance can see both marked on a Study card (ADR 0067 decision 3).
+func (s *Store) SeedSeparableStudyCard(owner string, now time.Time) {
+	identity := domain.StudyItem{Language: "de", CanonicalLemma: "aufstehen", UPOS: "VERB"}
+	s.SeedStudyCandidate(owner, domain.StudyCandidate{StudyItem: identity, Occurrences: 1})
+	id := s.SeedMatureStudyWord(owner, identity, domain.StudyMaterialReadyContent{
+		BookID: fixtureStudyDefaultSource.BookID, AnalysisRunID: fixtureStudyDefaultSource.AnalysisRunID, CorpusID: fixtureStudyDefaultSource.CorpusID,
+		SentenceOrdinal: fixtureStudyDefaultSource.SentenceOrdinal, TokenOrdinal: fixtureStudyDefaultSource.TokenOrdinal,
+		Sentence: fixtureSeparableSentence, TargetWord: "stehe",
+		Gloss: "to get up", SentenceTranslation: "I get up early tomorrow.",
+		SentenceTranslationTargets: []string{"get up"},
+		MatchedTokenOrdinals:       []int{2, 4},
+	}, now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.studyProgress {
+		if s.studyProgress[i].ID == id {
+			s.studyProgress[i].Memory.Due = now.Add(-time.Hour)
+			s.studyProgress[i].Memory.LastReview = now.Add(-72 * time.Hour)
+		}
+	}
+}
+
 // CountStudyReviewsDue counts the reviews still due on the Study day containing
 // now: Today's finish line over the language's progress.
 func (s *Store) CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error) {
@@ -487,7 +515,7 @@ func (s *Store) SeedMatureStudyWord(owner string, identity domain.StudyItem, con
 		SentenceOrdinal: content.SentenceOrdinal, TokenOrdinal: content.TokenOrdinal,
 		Sentence: content.Sentence, TargetWord: content.TargetWord, Gloss: content.Gloss,
 		SentenceTranslation: content.SentenceTranslation, SentenceTranslationTargets: content.SentenceTranslationTargets,
-		Cited: content.Cited.Clone(), Passage: content.Passage,
+		Cited: content.Cited.Clone(), Passage: content.Passage, MatchedTokenOrdinals: append([]int{}, content.MatchedTokenOrdinals...),
 		CreatedAt: now, UpdatedAt: now,
 	})
 	id := s.nextStudyProgressIDLocked()
