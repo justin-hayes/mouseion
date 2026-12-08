@@ -335,7 +335,7 @@ def test_german_normalization_preserves_modern_sharp_s_and_maps_historical_forms
         "esszimmer",
     ]
     assert artifact.normalization_profile.name == "german-standard-post-1996"
-    assert artifact.normalization_profile.version == "12"
+    assert artifact.normalization_profile.version == "13"
 
 
 def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
@@ -566,7 +566,7 @@ def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
     assert prepositional[1].canonical_lemma == "stehen"
     assert fixed[1].canonical_lemma == "bleiben"
     assert unknown[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "12"
+    assert artifact.normalization_profile.version == "13"
 
 
 def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
@@ -765,7 +765,123 @@ def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
     assert pre_verbal[1].canonical_lemma == "sehen"
     assert homograph[1].canonical_lemma == "stehen"
     assert other_homograph[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "12"
+    assert artifact.normalization_profile.version == "13"
+
+
+def _german_sentence(text: str, rows: list[tuple[str, str, str, int, str]]) -> Any:
+    """Build a fake Stanza sentence from (surface, lemma, upos, head, deprel) rows."""
+    tokens = []
+    cursor = 0
+    for ordinal, (surface, lemma, upos, head, deprel) in enumerate(rows, start=1):
+        start = text.index(surface, cursor)
+        cursor = start + len(surface)
+        tokens.append(
+            SimpleNamespace(
+                words=[
+                    word(
+                        surface,
+                        lemma,
+                        upos,
+                        None,
+                        start,
+                        cursor,
+                        id=ordinal,
+                        head=head,
+                        deprel=deprel,
+                    )
+                ]
+            )
+        )
+    return SimpleNamespace(text=text, tokens=tokens)
+
+
+def test_german_umhin_reattaches_as_a_separable_particle() -> None:
+    # Parses recorded from the pinned Stanza German models (#2721): umhin is
+    # tagged ADV with compound:prt, or ADV with advmod in a few variants.
+    result = SimpleNamespace(
+        sentences=[
+            _german_sentence(
+                "Die Kirche kam nicht umhin, zu verdammen.",
+                [
+                    ("Die", "der", "DET", 2, "det"),
+                    ("Kirche", "Kirche", "NOUN", 3, "nsubj"),
+                    ("kam", "kommen", "VERB", 0, "root"),
+                    ("nicht", "nicht", "PART", 3, "advmod"),
+                    ("umhin", "umhin", "ADV", 3, "compound:prt"),
+                    (",", ",", "PUNCT", 7, "punct"),
+                    ("zu", "zu", "PART", 7, "mark"),
+                    ("verdammen", "verdammen", "VERB", 3, "xcomp"),
+                    (".", ".", "PUNCT", 3, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Ich kann nicht umhin, ihm zu danken.",
+                [
+                    ("Ich", "ich", "PRON", 2, "nsubj"),
+                    ("kann", "können", "VERB", 0, "root"),
+                    ("nicht", "nicht", "PART", 2, "advmod"),
+                    ("umhin", "umhin", "ADV", 2, "compound:prt"),
+                    (",", ",", "PUNCT", 8, "punct"),
+                    ("ihm", "er", "PRON", 8, "obl:arg"),
+                    ("zu", "zu", "PART", 8, "mark"),
+                    ("danken", "danken", "VERB", 2, "xcomp"),
+                    (".", ".", "PUNCT", 2, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Er kommt umhin.",
+                [
+                    ("Er", "er", "PRON", 2, "nsubj"),
+                    ("kommt", "kommen", "VERB", 0, "root"),
+                    ("umhin", "umhin", "ADV", 2, "advmod"),
+                    (".", ".", "PUNCT", 2, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Er kann umhin.",
+                [
+                    ("Er", "er", "PRON", 2, "nsubj"),
+                    ("kann", "können", "VERB", 0, "root"),
+                    ("umhin", "umhin", "ADV", 2, "advmod"),
+                    (".", ".", "PUNCT", 2, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Er geht umhin.",
+                [
+                    ("Er", "er", "PRON", 2, "nsubj"),
+                    ("geht", "gehen", "VERB", 0, "root"),
+                    ("umhin", "umhin", "ADV", 2, "advmod"),
+                    (".", ".", "PUNCT", 2, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Umhin kommt er.",
+                [
+                    ("Umhin", "umhin", "ADV", 2, "advmod"),
+                    ("kommt", "kommen", "VERB", 0, "root"),
+                    ("er", "er", "PRON", 2, "nsubj"),
+                    (".", ".", "PUNCT", 2, "punct"),
+                ],
+            ),
+        ]
+    )
+    producer = Producer(pipeline_factory=lambda _language: lambda _text: result)
+
+    sentences = producer.analyze("fixture", "de").sentences
+
+    assert sentences[0].tokens[2].raw_lemma == "kommen"
+    assert sentences[0].tokens[2].canonical_lemma == "umhinkommen"
+    assert sentences[1].tokens[1].raw_lemma == "können"
+    assert sentences[1].tokens[1].canonical_lemma == "umhinkönnen"
+    assert sentences[2].tokens[1].canonical_lemma == "umhinkommen"
+    assert sentences[3].tokens[1].canonical_lemma == "umhinkönnen"
+    # The particle keeps its own lemma and relation; the Go boundary reads them.
+    assert sentences[0].tokens[4].canonical_lemma == "umhin"
+    assert sentences[0].tokens[4].dependency == "compound:prt"
+    # A verb outside the reviewed evidence table, and a pre-verbal umhin, keep the base lemma.
+    assert sentences[4].tokens[1].canonical_lemma == "gehen"
+    assert sentences[5].tokens[1].canonical_lemma == "kommen"
 
 
 def test_modern_greek_canonicalization_matches_identity_contract() -> None:
@@ -3042,7 +3158,7 @@ def test_multiword_token_with_every_word_rejected_is_not_emitted() -> None:
 def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
-    assert producer.normalization_identity("de")[1] == "12"
+    assert producer.normalization_identity("de")[1] == "13"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("unicode-casefold", "1.5.0")
