@@ -259,15 +259,11 @@ func bookStateOffersPushAgain(state domain.BookState) bool {
 // bookStateOffersDetails reports an attention row that also offers Details
 // beside its main action. Retry and Maybe stuck do; a dead end only a new file
 // fixes and a stopped analysis with Start again carry that action alone. A
-// dead end with no language and a cancelled re-analysis have no other action,
-// so Details is where the learner goes.
+// dead end with no language has no other action, so Details is where the
+// learner goes.
 func bookStateOffersDetails(state domain.BookState) bool {
 	if state.Condition == domain.ConditionNoLanguage {
 		// The Book's language is chosen on its detail page.
-		return true
-	}
-	if state.Condition == domain.ConditionReanalysisCancelled {
-		// The Book stays readable on its published analysis.
 		return true
 	}
 	return state.Group == domain.BookStateRetry || state.Group == domain.BookStateMaybeStuck

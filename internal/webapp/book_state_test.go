@@ -173,9 +173,9 @@ func TestEnhancedSearchSwapsTheFilterSoItsLinksCarryTheSearch(t *testing.T) {
 func TestDetailsBelongsOnlyWhereNoOtherActionExplainsTheBook(t *testing.T) {
 	t.Parallel()
 	assert.True(t, bookStateOffersDetails(domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage}))
-	assert.True(t, bookStateOffersDetails(domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionReanalysisCancelled}))
 	assert.True(t, bookStateOffersDetails(domain.BookState{Group: domain.BookStateRetry, Condition: domain.ConditionAnalysisFailed}))
 	assert.False(t, bookStateOffersDetails(domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionUnusableFile}))
+	assert.False(t, bookStateOffersDetails(domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionReanalysisCancelled}))
 	assert.False(t, bookStateOffersDetails(domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionCancelled}))
 }
 
@@ -338,7 +338,7 @@ func TestCancelledAnalysisOffersStartAgainAlone(t *testing.T) {
 	got := render(reanalysis, publicationBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}))
 	assert.Contains(t, got, `action="/reading/books/book/reanalyze"`)
 	assert.NotContains(t, got, "/remove")
-	assert.Contains(t, got, ">Details</a>")
+	assert.NotContains(t, got, ">Details</a>", "a stopped analysis offers Start again alone")
 
 	got = render(first, publicationBook(testCancelled))
 	assert.Contains(t, got, ">Start again</button>")
