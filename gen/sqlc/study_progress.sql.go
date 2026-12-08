@@ -272,10 +272,9 @@ SELECT GREATEST(
   COALESCE((SELECT max(r.ended_at) FROM study_report r
              WHERE r.owner_id = $1 AND r.language = $2
                AND r.end_reason IN ('undone', 'corrected', 'excluded')), 'epoch'::timestamptz),
-  COALESCE((SELECT max(GREATEST(m.activated_at, m.removed_at))
-              FROM book_membership m
-              JOIN books b ON b.owner_id = m.owner_id AND b.id = m.book_id
-             WHERE m.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag = $2::text), 'epoch'::timestamptz),
+  COALESCE((SELECT max(b.created_at)
+              FROM books b
+             WHERE b.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag = $2::text), 'epoch'::timestamptz),
   COALESCE((SELECT max(r.completed_at)
               FROM analysis_runs r
               JOIN source_materials sm ON sm.owner_id = r.owner_id AND sm.id = r.source_material_id
@@ -291,9 +290,9 @@ type GetStudyCorpusChangedAtParams struct {
 }
 
 // The newest change to the Corpus of the study language: a Book of the
-// language added to or removed from Reading, or an analysis run of one of its
-// Books completing, or a confirmed Lemma correction or Occurrence exclusion that
-// changes which occurrences belong to a word: a correction row written, a word
+// language created, or an analysis run of one of its Books completing, or a
+// confirmed Lemma correction or Occurrence exclusion that changes which
+// occurrences belong to a word: a correction row written, a word
 // re-introduced after its correction, a report ended by an undo, correction or
 // exclusion, or a Book's candidate counts rebuilt, which follows every decision
 // change (a deleted decision leaves no row of its own) and every completed

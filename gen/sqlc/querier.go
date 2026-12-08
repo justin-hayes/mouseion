@@ -263,10 +263,9 @@ type Querier interface {
 	// as the replace-on-Device notice (ticket #3413).
 	GetBookGeneratedFileReplacement(ctx context.Context, arg GetBookGeneratedFileReplacementParams) (bool, error)
 	// Whether one Book's Idiom candidate counts are ready for its current analysis
-	// at the builder and idiom index versions. A Book that is not in Reading, has
-	// no current analysis in the language, or whose counts were built against
-	// another version is not ready, so a review sample must refuse rather than
-	// count on the fly.
+	// at the builder and idiom index versions. A Book with no current analysis in
+	// the language, or whose counts were built against another version, is not
+	// ready, so a review sample must refuse rather than count on the fly.
 	GetBookIdiomCountReadiness(ctx context.Context, arg GetBookIdiomCountReadinessParams) (GetBookIdiomCountReadinessRow, error)
 	// The Book the owner's linked Document digest belongs to, with the Book's
 	// language. A Book is never removed from Reading, so this no longer consults
@@ -429,9 +428,9 @@ type Querier interface {
 	GetStoredActiveStudyLanguage(ctx context.Context, id string) (pgtype.Text, error)
 	GetStudyBatchLedger(ctx context.Context, arg GetStudyBatchLedgerParams) (GetStudyBatchLedgerRow, error)
 	// The newest change to the Corpus of the study language: a Book of the
-	// language added to or removed from Reading, or an analysis run of one of its
-	// Books completing, or a confirmed Lemma correction or Occurrence exclusion that
-	// changes which occurrences belong to a word: a correction row written, a word
+	// language created, or an analysis run of one of its Books completing, or a
+	// confirmed Lemma correction or Occurrence exclusion that changes which
+	// occurrences belong to a word: a correction row written, a word
 	// re-introduced after its correction, a report ended by an undo, correction or
 	// exclusion, or a Book's candidate counts rebuilt, which follows every decision
 	// change (a deleted decision leaves no row of its own) and every completed
@@ -760,13 +759,12 @@ type Querier interface {
 	// Per-Book Idiom candidate counts (ADR 0137). The Corpus sums the counts of
 	// every Book whose counts are ready for its current analysis.
 	// Each Idiom headword's candidate count across the owner's currently analyzed
-	// Books in a language, with the number of Books containing it. A Book counts
-	// only while it is in Reading (removing a Book leaves its rows but not the
-	// sum; adding it back restores them) and its readiness row names its current analysis and the builder
-	// version; a Book that was removed has no rows left.
+	// Books in a language, whatever their reading-state bucket, with the number of
+	// Books containing it. A Book counts while its readiness row names its current
+	// analysis and the builder version.
 	ListCorpusIdiomCandidateCounts(ctx context.Context, arg ListCorpusIdiomCandidateCountsParams) ([]ListCorpusIdiomCandidateCountsRow, error)
-	// The same occurrences across every Book in the learner's My Books of one
-	// language, for one observed form and its analyzer lemma (ADR 0136 §6).
+	// The same occurrences across every Book of one language, for one observed
+	// form and its analyzer lemma (ADR 0136 §6).
 	ListCorpusLemmaReviewOccurrences(ctx context.Context, arg ListCorpusLemmaReviewOccurrencesParams) ([]ListCorpusLemmaReviewOccurrencesRow, error)
 	// The Multiword tokens of the requested sentences, for the same analysis run
 	// ListCorpusSentences reads, in word order. Card export and representative
@@ -976,9 +974,10 @@ type Querier interface {
 	// Study (ADR 0134, spec #2691): the stream of new-word candidates and the
 	// Study material prepared for them.
 	// Effective vocabulary identities of the owner's currently analyzed Books in
-	// Reading (Read Books included, ADR 0136 §2) in the study language, with their
-	// occurrences across those Books. The counts are the Browse count projection,
-	// which already applies confirmed Lemma corrections and Occurrence exclusions.
+	// the study language, whatever their reading-state bucket (Read Books included,
+	// ADR 0136 §2), with their occurrences across those Books. The counts are the
+	// Browse count projection, which already applies confirmed Lemma corrections and
+	// Occurrence exclusions.
 	// A Book whose projection is not ready contributes nothing yet.
 	// Known and Reserved vocabulary are deliberately not consulted (ADR 0134 §3).
 	// The builder version is the one Browse reads. With only_lemmas, the rows of
@@ -989,10 +988,10 @@ type Querier interface {
 	ListStudyCandidates(ctx context.Context, arg ListStudyCandidatesParams) ([]ListStudyCandidatesRow, error)
 	// The current analysis of each Book in the language that can supply a Study
 	// sentence, so a waiting item is tried again when the analysed Books change
-	// (spec #3261, issue #3314). Only an active member of Reading contributes, and
-	// its Browse counts must be ready at the builder version Study reads: a newly
-	// published analysis becomes evidence exactly when its counts are built, which
-	// is when planning is queued for it.
+	// (spec #3261, issue #3314). Every Book of the language contributes, whatever
+	// its reading-state bucket, and its Browse counts must be ready at the builder
+	// version Study reads: a newly published analysis becomes evidence exactly when
+	// its counts are built, which is when planning is queued for it.
 	ListStudyCurrentAnalyses(ctx context.Context, arg ListStudyCurrentAnalysesParams) ([]ListStudyCurrentAnalysesRow, error)
 	ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsParams) ([]StudyDiscard, error)
 	// Every Already-known answer of the learner's words in the study language, with
@@ -1041,9 +1040,9 @@ type Querier interface {
 	ListStudyEvidenceReviews(ctx context.Context, arg ListStudyEvidenceReviewsParams) ([]ListStudyEvidenceReviewsRow, error)
 	// The distinct Corpus surface forms of the given effective vocabulary
 	// identities, so the Study frequency floor can sum each form with the lemma
-	// (ADR 0160). The eligibility is ListStudyCandidates': a Book in Reading, its
-	// chosen language, the current analysis, and Browse counts ready at the
-	// builder version this file reads. Only vocabulary evidence counts: a token on
+	// (ADR 0160). The eligibility is ListStudyCandidates': a Book in the study
+	// language, its current analysis, and Browse counts ready at the builder
+	// version this file reads. Only vocabulary evidence counts: a token on
 	// a speaker label, one inside a person entity without a learner correction
 	// naming it, and a separable verb particle contribute no surface, as the
 	// candidate projection excludes them. A shared span's occurrence decision
@@ -1053,8 +1052,9 @@ type Querier interface {
 	ListStudyFrequencyForms(ctx context.Context, arg ListStudyFrequencyFormsParams) ([]ListStudyFrequencyFormsRow, error)
 	// Study's Idiom material (ADR 0137, spec #2748, ticket #2753): where an Idiom's
 	// candidate sentences are, and the decisions that make their lemmas effective.
-	// The sentences of the owner's currently analyzed Books in My Books, in the
-	// study language, that contain every component word of an Idiom headword: each
+	// The sentences of the owner's currently analyzed Books in the study language,
+	// whatever their reading-state bucket, that contain every component word of an
+	// Idiom headword: each
 	// word as a token's surface form or its effective lemma (a confirmed Lemma
 	// correction supplies the lemma, an excluded Occurrence matches nothing). It is
 	// a cheap superset of the sentences the matcher accepts, which Go still
@@ -1105,10 +1105,10 @@ type Querier interface {
 	// both parts are. The rule itself is domain.StudyReadTextOf; this query reads
 	// only the sentences a placed piece could cover, in units a piece touches.
 	// The current analysis of every Book in the language Read text may come from:
-	// chosen language, active My Books membership, a current analysis. Browse-count
-	// readiness is not required, so a Book that cannot supply upcoming counts still
-	// supplies Read text, and a span it gains changes the reading evidence
-	// (spec #3349).
+	// chosen language, a current analysis, whatever its reading-state bucket.
+	// Browse-count readiness is not required, so a Book that cannot supply upcoming
+	// counts still supplies Read text, and a span it gains changes the reading
+	// evidence (spec #3349).
 	ListStudyReadTextBooks(ctx context.Context, arg ListStudyReadTextBooksParams) ([]ListStudyReadTextBooksRow, error)
 	// Reading-driven new words (spec #3261): where a Started Book's Reading
 	// position is in reading order, and the word tokens after it.
@@ -1246,14 +1246,12 @@ type Querier interface {
 	// Each stage joins one relation to the previous stage. Later stages restrict
 	// big and unit tables only through join keys, never a literal owner, so the
 	// planner cannot mistake them for one row and rescan the candidates per row.
-	// Eligibility is the Corpus: current analyses of chosen-language Books that are
-	// active members of My Books, Read Books included (ADR 0136 §2). A removed Book
-	// is not searched. The concordance_occurrences view (whose migration is
-	// immutable) does not state the membership, so it is wider than the lookups.
-	// The same eligibility is stated three times: in the concordance_occurrences
-	// view, here across located, eligible, current
-	// and the units join in matched, and in ConcordanceLemmaEvidenced. Change all
-	// three together; TestConcordanceLookupMatchesTheOccurrenceView compares them.
+	// Eligibility is the Corpus: the current analyses of chosen-language Books,
+	// whatever their bucket, Read Books included (ADR 0136 §2). The
+	// concordance_occurrences view states the same eligibility. It is stated here
+	// across located, eligible, current and the units join in matched, and again in
+	// ConcordanceLemmaEvidenced. Change them together;
+	// TestConcordanceLookupMatchesTheOccurrenceView compares them.
 	ListVocabularyConcordance(ctx context.Context, arg ListVocabularyConcordanceParams) ([]ListVocabularyConcordanceRow, error)
 	// Holds the owner's Book shared until the transaction ends. Analysis publication
 	// and unlinking lock the Book for update, so they wait for a resolution job that
