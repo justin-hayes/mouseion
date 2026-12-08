@@ -18,9 +18,7 @@ SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
        c.form_surface, c.form_features, c.form_split,
        c.ranking_step, c.created_at,
        EXISTS (SELECT 1 FROM study_review_log l
-                WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id)::boolean AS used,
-       EXISTS (SELECT 1 FROM book_membership m
-                WHERE m.owner_id = c.owner_id AND m.book_id = c.book_id AND m.state = 'active')::boolean AS book_in_reading
+                WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id)::boolean AS used
   FROM study_review_context c
   JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
  WHERE c.owner_id = sqlc.arg('owner')::uuid

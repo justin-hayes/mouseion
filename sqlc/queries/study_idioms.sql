@@ -2,8 +2,9 @@
 -- candidate sentences are, and the decisions that make their lemmas effective.
 
 -- name: ListStudyIdiomSentences :many
--- The sentences of the owner's currently analyzed Books in My Books, in the
--- study language, that contain every component word of an Idiom headword: each
+-- The sentences of the owner's currently analyzed Books in the study language,
+-- whatever their reading-state bucket, that contain every component word of an
+-- Idiom headword: each
 -- word as a token's surface form or its effective lemma (a confirmed Lemma
 -- correction supplies the lemma, an excluded Occurrence matches nothing). It is
 -- a cheap superset of the sentences the matcher accepts, which Go still
@@ -16,7 +17,6 @@ WITH eligible AS MATERIALIZED (
     JOIN analysis_runs ar ON ar.owner_id = cai.owner_id AND ar.id = cai.analysis_run_id
     JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
      AND b.language_state = 'chosen' AND b.language_tag = sqlc.arg('language')::text
-    JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
    WHERE cai.owner_id = sqlc.arg('owner')::uuid
      AND EXISTS (SELECT 1 FROM idiom_candidate_counts c
                   WHERE c.owner_id = cai.owner_id AND c.book_id = cai.book_id

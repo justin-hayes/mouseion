@@ -94,7 +94,6 @@ func TestRepushingACalibreBookReportsEachFailure(t *testing.T) {
 		// failTable fails failOperation on it; hideTable makes it unreadable.
 		failTable, failOperation, hideTable string
 		title, sha                          string
-		remove                              bool
 	}{
 		{name: "dropping the pending file", title: "Faust", sha: "bb",
 			failTable: "library_files", failOperation: "DELETE"},
@@ -112,10 +111,6 @@ func TestRepushingACalibreBookReportsEachFailure(t *testing.T) {
 			failTable: "book_push_provenance", failOperation: "INSERT"},
 		{name: "touching the library", title: "Faust", sha: "aa",
 			failTable: "calibre_libraries", failOperation: "UPDATE"},
-		{name: "reading the membership", title: "Faust", sha: "aa",
-			hideTable: "book_membership"},
-		{name: "restoring the membership", title: "Faust", sha: "aa", remove: true,
-			failTable: "book_membership", failOperation: "INSERT"},
 		{name: "reading the alias", title: "Faust", sha: "aa",
 			hideTable: "book_aliases"},
 	} {
@@ -123,12 +118,8 @@ func TestRepushingACalibreBookReportsEachFailure(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			f := newPushFailureFixture(t, ctx)
-			first, err := f.push(ctx, "Faust", "aa")
+			_, err := f.push(ctx, "Faust", "aa")
 			require.NoError(t, err)
-			if tc.remove {
-				_, err := f.store.Pool().Exec(ctx, `UPDATE book_membership SET state = 'removed', removed_at = now() WHERE book_id = $1`, first.BookID)
-				require.NoError(t, err)
-			}
 			if tc.hideTable != "" {
 				f.hide(t, ctx, tc.hideTable)
 			} else {

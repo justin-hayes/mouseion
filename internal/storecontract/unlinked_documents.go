@@ -16,9 +16,9 @@ type UnlinkedDocumentStore interface {
 	// ListUnlinkedDocuments lists the owner's undismissed pushed Documents with
 	// no link that at most one of the owner's Books carries, newest push first.
 	ListUnlinkedDocuments(owner string) ([]domain.UnlinkedDocument, error)
-	// LinkUnlinkedDocument links the owner's pushed Document to a Book in their
-	// Reading as a confirmed link. domain.ErrNotFound refuses a digest nothing
-	// was pushed for, a dismissed one, and a Book outside the owner's Reading;
+	// LinkUnlinkedDocument links the owner's pushed Document to one of their
+	// Books as a confirmed link. domain.ErrNotFound refuses a digest nothing was
+	// pushed for, a dismissed one, and a Book that is not the owner's;
 	// domain.ErrDocumentAlreadyLinked refuses a linked digest.
 	LinkUnlinkedDocument(owner, digest, bookID string) error
 	// DismissUnlinkedDocument hides the owner's Unlinked document for good.
@@ -168,19 +168,16 @@ func unlinkedDocumentScenarios() []Scenario {
 			assert.Nil(t, requireDetail(t, h, owner, second).ReadingPosition)
 		},
 	}, {
-		Name: "linking refuses a Document nobody pushed, a dismissed one, another owner's Book and a Book out of Reading",
+		Name: "linking refuses a Document nobody pushed, a dismissed one and another owner's Book",
 		Run: func(t *testing.T, h Harness) {
 			owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			bookID := seedBook(t, h, BookSeed{})
 			theirs := h.Seeds().SeedBook(t, other, BookSeed{})
-			removed := seedBook(t, h, BookSeed{SourceIdentifier: "unlinked-removed"})
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, removed))
 			require.ErrorIs(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, bookID), domain.ErrNotFound)
 
 			pushDigest(t, h, owner, device, kosyncDigest, 0.4, domain.KosyncMetadata{}, positionEpoch)
 			require.ErrorIs(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, theirs), domain.ErrNotFound)
-			require.ErrorIs(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, removed), domain.ErrNotFound)
 			require.ErrorIs(t, h.Unlinked().LinkUnlinkedDocument(other, kosyncDigest, theirs), domain.ErrNotFound)
 			assert.Equal(t, []string{kosyncDigest}, unlinkedDigests(t, h, owner))
 

@@ -21,7 +21,6 @@ INSERT INTO reading_history(
 SELECT sqlc.arg('owner'), b.language_tag, b.id, sqlc.arg('completed_at'), NULL,
        0, 0, 0, 0, 'previously_read_import'
 FROM books b
-JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
 WHERE b.owner_id = sqlc.arg('owner') AND b.id = sqlc.arg('book')
   AND b.language_state = 'chosen'
   AND NOT EXISTS (

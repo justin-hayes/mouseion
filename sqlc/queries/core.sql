@@ -43,11 +43,13 @@ UPDATE users SET ereader_step_skipped_at = COALESCE(ereader_step_skipped_at, $2)
 UPDATE users SET password_hash = $2 WHERE id = $1;
 
 -- name: MostRecentlyActivatedStudyLanguage :one
+-- The most recently created Book with a chosen language. No Book is ever
+-- restored (ADR 0167), so creation time stands in for the retired membership
+-- activation time.
 SELECT b.language_tag
 FROM books b
-JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
 WHERE b.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag <> ''
-ORDER BY m.activated_at DESC NULLS LAST, b.updated_at DESC, b.id DESC
+ORDER BY b.created_at DESC, b.updated_at DESC, b.id DESC
 LIMIT 1;
 
 -- name: GetSession :one

@@ -1,8 +1,8 @@
 -- Book identity and My Books evidence queries. The read models select from
--- the my_books_evidence view (migration 000066, rebuilt over the shared
--- source_material_evidence view in 000068) so the composed projection and its
--- analysis status/state classification are one SQL artifact instead of Go
--- string stitching.
+-- the my_books_evidence view (defined over the shared source_material_evidence
+-- view in 000068, with the membership filter removed in 000141) so the composed
+-- projection and its analysis status/state classification are one SQL artifact
+-- instead of Go string stitching.
 
 -- name: BookExists :one
 SELECT EXISTS(
@@ -36,9 +36,9 @@ WHERE b.owner_id = sqlc.arg('owner')
 ORDER BY b.title, b.id;
 
 -- name: ListBooksInReading :many
--- Every Book with active My Books membership, owner and Book only, in stable
--- owner then Book order. The startup preparation catch-up reads each Book's
--- detail and queues preparation for the ones whose analysis is not current.
+-- Every Book, owner and Book only, in stable owner then Book order. The
+-- startup preparation catch-up reads each Book's detail and queues preparation
+-- for the ones whose analysis is not current.
 SELECT e.book_owner_id, e.book_id
 FROM my_books_evidence e
 ORDER BY e.book_owner_id, e.book_id;

@@ -275,48 +275,6 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	require.Equal(t, http.StatusOK, file.Code)
 	assert.Equal(t, generated, file.Body.Bytes())
 	assert.Equal(t, `attachment; filename="Xenophon - Anabasis.epub"`, file.Header().Get("Content-Disposition"))
-
-	// Leaving Reading removes the Book and keeps the file; returning reuses it.
-	_, err = pool.Exec(ctx, `UPDATE book_membership SET state = 'removed', removed_at = now(), activated_at = NULL
-		WHERE owner_id = $1 AND book_id = $2`, seed.ownerID, seed.bookID)
-	require.NoError(t, err)
-	assert.Empty(t, feedFor(t, get("/opds")).Entries)
-
-	_, err = pool.Exec(ctx, `UPDATE book_membership SET state = 'active', removed_at = NULL, activated_at = now()
-		WHERE owner_id = $1 AND book_id = $2`, seed.ownerID, seed.bookID)
-	require.NoError(t, err)
-	rejoined := feedFor(t, get("/opds"))
-	require.Len(t, rejoined.Entries, 1)
-	var joinedSHA string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT sha256 FROM library_files
-		WHERE owner_id = $1 AND book_id = $2 AND state = 'current'`, seed.ownerID, seed.bookID).Scan(&joinedSHA))
-	assert.Equal(t, sha, joinedSHA, "the same file rejoins without regeneration")
-	var rows int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM library_files WHERE owner_id = $1 AND book_id = $2`,
-		seed.ownerID, seed.bookID).Scan(&rows))
-	assert.Equal(t, 1, rows, "no second generation happened")
-}
-
-// TestClassicalGenerationIsNotQueuedOutsideReading proves publication for a
-// Book that is not in Reading queues no device-file work.
-func TestClassicalGenerationIsNotQueuedOutsideReading(t *testing.T) {
-	t.Parallel()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
-	require.NoError(t, err)
-	testutil.Cleanup(t, "store", store.Close)
-	seed := seedGenerationBook(t, ctx, store, pool)
-	_, err = pool.Exec(ctx, `UPDATE book_membership SET state = 'removed', removed_at = now(), activated_at = NULL
-		WHERE owner_id = $1 AND book_id = $2`, seed.ownerID, seed.bookID)
-	require.NoError(t, err)
-
-	publishSeed(t, ctx, store, seed)
-
-	var jobs int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = $1`, "generate_classical_library_file").Scan(&jobs))
-	assert.Zero(t, jobs, "a Book outside Reading queues no generation")
 }
 
 // TestClassicalGenerationRefusesACutThatDiffersFromThePublishedAnalysis proves a

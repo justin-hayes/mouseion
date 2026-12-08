@@ -476,7 +476,6 @@ WITH eligible AS MATERIALIZED (
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
      AND b.language_state = 'chosen' AND b.language_tag = $2::text
-    JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
      AND r.language = $2::text AND r.builder_version = 5
@@ -511,9 +510,10 @@ type ListStudyCandidatesRow struct {
 // Study (ADR 0134, spec #2691): the stream of new-word candidates and the
 // Study material prepared for them.
 // Effective vocabulary identities of the owner's currently analyzed Books in
-// Reading (Read Books included, ADR 0136 §2) in the study language, with their
-// occurrences across those Books. The counts are the Browse count projection,
-// which already applies confirmed Lemma corrections and Occurrence exclusions.
+// the study language, whatever their reading-state bucket (Read Books included,
+// ADR 0136 §2), with their occurrences across those Books. The counts are the
+// Browse count projection, which already applies confirmed Lemma corrections and
+// Occurrence exclusions.
 // A Book whose projection is not ready contributes nothing yet.
 // Known and Reserved vocabulary are deliberately not consulted (ADR 0134 §3).
 // The builder version is the one Browse reads. With only_lemmas, the rows of
@@ -558,7 +558,6 @@ WITH eligible AS MATERIALIZED (
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
      AND b.language_state = 'chosen' AND b.language_tag = $1::text
-    JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
      AND r.language = $1::text AND r.builder_version = 5
@@ -660,9 +659,9 @@ type ListStudyFrequencyFormsRow struct {
 
 // The distinct Corpus surface forms of the given effective vocabulary
 // identities, so the Study frequency floor can sum each form with the lemma
-// (ADR 0160). The eligibility is ListStudyCandidates': a Book in Reading, its
-// chosen language, the current analysis, and Browse counts ready at the
-// builder version this file reads. Only vocabulary evidence counts: a token on
+// (ADR 0160). The eligibility is ListStudyCandidates': a Book in the study
+// language, its current analysis, and Browse counts ready at the builder
+// version this file reads. Only vocabulary evidence counts: a token on
 // a speaker label, one inside a person entity without a learner correction
 // naming it, and a separable verb particle contribute no surface, as the
 // candidate projection excludes them. A shared span's occurrence decision
@@ -1419,22 +1418,4 @@ func (q *Queries) SetStudyMaterialReadingEvidence(ctx context.Context, arg SetSt
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const studyBookInLibrary = `-- name: StudyBookInLibrary :one
-SELECT EXISTS (SELECT 1 FROM book_membership
-                WHERE owner_id = $1 AND book_id = $2::uuid AND state = 'active')::boolean
-`
-
-type StudyBookInLibraryParams struct {
-	Owner string
-	Book  string
-}
-
-// Whether the Book is still an active member of the learner's library.
-func (q *Queries) StudyBookInLibrary(ctx context.Context, arg StudyBookInLibraryParams) (bool, error) {
-	row := q.db.QueryRow(ctx, studyBookInLibrary, arg.Owner, arg.Book)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
 }

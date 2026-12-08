@@ -253,7 +253,8 @@ func (s *PostgresStore) SkipOnboardingEreaderStep(ctx context.Context, owner str
 }
 
 // MostRecentlyActivatedStudyLanguage is deliberately a read-time fallback;
-// removing or retagging a Book never updates the stored context eagerly.
+// creating or retagging a Book never updates the stored context eagerly. It
+// orders by the Book's creation time, since no Book is ever restored.
 func (s *PostgresStore) MostRecentlyActivatedStudyLanguage(ctx context.Context, owner string) (string, error) {
 	value, err := s.queries().MostRecentlyActivatedStudyLanguage(ctx, owner)
 	if err != nil {

@@ -429,62 +429,6 @@ func TestListBookPreparationJobsPlacesClassicalFailureOnTheLatestJobForTheRevisi
 	})
 }
 
-// TestListBookPreparationJobsReportsMyBooksMembershipOnEveryKind proves the
-// row's link predicate on all three kinds: a current member reports true, and
-// a Book removed from My Books keeps its history rows while reporting false,
-// exactly as the My Books route reports the Book missing.
-func TestListBookPreparationJobsReportsMyBooksMembershipOnEveryKind(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	f := newBookPreparationFailureFixture(t, Migrate)
-
-	classicalJobID := insertPreparationRiverJob(t, ctx, f.pool, "classical_preparation", f.owner, f.classicalBookID,
-		map[string]any{"reading_unit_key": f.readingUnitKey, "definition_revision": f.revision},
-		"discarded", time.Date(2026, time.November, 1, 10, 0, 0, 0, time.UTC))
-	acquisitionJobID := insertPreparationRiverJob(t, ctx, f.pool, "epub_acquisition", f.owner, f.epubBookID,
-		nil, "discarded", time.Date(2026, time.November, 2, 10, 0, 0, 0, time.UTC))
-	analysis := insertFailedAnalysisJob(t, ctx, f.pool, f.store, f.owner, "Membership analysis book", 42, time.Date(2026, time.November, 3, 10, 0, 0, 0, time.UTC))
-
-	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.owner, f.epubBookID))
-	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.owner, analysis.bookID))
-
-	jobs, err := f.store.ListBookPreparationJobs(ctx, f.owner)
-	require.NoError(t, err)
-	require.Len(t, jobs, 3, "one row per Book preparation kind: %+v", jobs)
-	byKind := make(map[domain.BookPreparationKind]domain.BookPreparationJob, len(jobs))
-	for _, job := range jobs {
-		byKind[job.Kind] = job
-	}
-
-	t.Run("a current member reports true", func(t *testing.T) {
-		row := byKind[domain.BookPreparationKindClassical]
-		require.Equal(t, classicalJobID, row.JobID)
-		assert.Equal(t, f.classicalBookID, row.BookID)
-		assert.True(t, row.BookInMyBooks)
-	})
-
-	t.Run("a Book removed from My Books keeps its rows but reports false", func(t *testing.T) {
-		acquisition := byKind[domain.BookPreparationKindEPUBAcquisition]
-		require.Equal(t, acquisitionJobID, acquisition.JobID)
-		assert.Equal(t, f.epubBookID, acquisition.BookID)
-		assert.False(t, acquisition.BookInMyBooks)
-
-		analysisRow := byKind[domain.BookPreparationKindAnalysis]
-		require.Equal(t, analysis.jobID, analysisRow.JobID)
-		assert.Equal(t, analysis.bookID, analysisRow.BookID)
-		assert.False(t, analysisRow.BookInMyBooks)
-	})
-
-	t.Run("the My Books route agrees with every flag", func(t *testing.T) {
-		_, err := f.store.GetBookDetail(ctx, f.owner, f.classicalBookID)
-		require.NoError(t, err)
-		_, err = f.store.GetBookDetail(ctx, f.owner, f.epubBookID)
-		require.ErrorIs(t, err, ErrNotFound)
-		_, err = f.store.GetBookDetail(ctx, f.owner, analysis.bookID)
-		require.ErrorIs(t, err, ErrNotFound)
-	})
-}
-
 // TestListBookPreparationJobsNamesTheLibraryThatPushedEachBook proves the
 // origin Activity shows: the library that last pushed the Book, read for every
 // Book in one query, kept after the library is revoked, and empty for a Book

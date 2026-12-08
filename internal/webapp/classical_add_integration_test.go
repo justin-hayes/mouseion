@@ -478,7 +478,7 @@ func TestClassicalCatalogWholeWorkAddIgnoresWithdrawnPerBookBooks(t *testing.T) 
 	}
 	require.NoError(t, store.ReconcileClassicalManifest(ctx, []classical.Definition{perBook(&one, "plato-republic-1", true), perBook(&two, "plato-republic-2", true)}))
 	legacyUnit := perBook(&one, "plato-republic-1", true)
-	registration, err := store.RegisterReadingUnitBook(ctx, learner.ID, domain.ReadingUnitDefinition{
+	_, err := store.RegisterReadingUnitBook(ctx, learner.ID, domain.ReadingUnitDefinition{
 		Key: legacyUnit.Key, Language: legacyUnit.Language, WorkTitle: legacyUnit.WorkTitle, WorkAuthor: legacyUnit.WorkAuthor,
 		EditionLabel: legacyUnit.EditionLabel, CitationStart: legacyUnit.CitationStart, CitationEnd: legacyUnit.CitationEnd,
 		SourceFileName: legacyUnit.Source.FileName, SourceFileSize: legacyUnit.Source.Size,
@@ -511,11 +511,4 @@ func TestClassicalCatalogWholeWorkAddIgnoresWithdrawnPerBookBooks(t *testing.T) 
 	owned := perform(t, h, "GET", "/catalogs/classical/works/plato-republic", nil, cookies)
 	assert.Contains(t, owned.Body.String(), "In Reading")
 	assert.NotContains(t, owned.Body.String(), `action="/catalogs/classical/units/plato-republic/add"`)
-
-	// Reading no longer offers Remove; the store operation still ends the
-	// withdrawn per-book Book's membership, and a retried call is a no-op.
-	require.NoError(t, store.RemoveBookFromMyBooks(ctx, learner.ID, registration.BookID))
-	_, err = store.GetBookDetail(ctx, learner.ID, registration.BookID)
-	require.ErrorIs(t, err, domain.ErrNotFound)
-	require.NoError(t, store.RemoveBookFromMyBooks(ctx, learner.ID, registration.BookID))
 }

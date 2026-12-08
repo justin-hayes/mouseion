@@ -72,11 +72,10 @@ type ReviewContext struct {
 	// context, so a retired context is unused and is never shown or counted as
 	// ready again. It is derived from the word's reports, never stored.
 	Retired bool
-	// Stale is true when the context must not be shown: its Book is no longer
-	// in the learner's Reading. The store sets it when it reads the context; a
-	// used context is never stale. An unused agreeing context whose sentence or
-	// Learned meaning changed is removed rather than marked stale, so its
-	// occurrence can be assessed again (ADR 0157 §10).
+	// Stale is true when the context must not be shown. Nothing sets it today;
+	// an unused agreeing context whose sentence or Learned meaning changed is
+	// removed rather than marked stale, so its occurrence can be assessed again
+	// (ADR 0157 §10).
 	Stale bool
 	// BookStartOffset is where the context's token sits in its Book's reading
 	// order, read from the current analysis. It is derived on read, kept out of

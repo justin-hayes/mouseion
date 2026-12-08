@@ -32,8 +32,9 @@ func IdiomIndexVersion(dictionaryVersion, functionWordsVersion, idiomDigest stri
 }
 
 // ListCorpusIdiomCandidateCounts sums each Idiom headword's candidates across
-// the owner's currently analyzed Books in Reading in the language. Only Books
-// whose counts are ready for their current analysis at indexVersion
+// the owner's currently analyzed Books in the language, whatever their
+// reading-state bucket. Only Books whose counts are ready for their current
+// analysis at indexVersion
 // contribute; PendingBooks says how many do not, so a reader can tell a
 // headword with no candidates from one whose Books are still being counted.
 func (s *PostgresStore) ListCorpusIdiomCandidateCounts(ctx context.Context, owner, language, indexVersion string) (result domain.CorpusIdiomCounts, err error) {

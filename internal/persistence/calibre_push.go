@@ -23,11 +23,10 @@ const calibrePushLockSalt = 471
 // To Read intent and Calibre-book alias, its pending Library file, its push
 // provenance and the Calibre library's last-push time. A Calibre book that
 // already has a Book, whichever Calibre library pushed it, keeps that Book: the
-// push refreshes title, author, language and provenance and restores a removed
-// Book as To Read, leaving a Book in Reading where it is. A file that is not the
-// Book's current or pending Library file becomes its pending one, replacing any
-// pending file already there; pushing back the current file cancels a pending
-// one.
+// push refreshes title, author, language and provenance, leaving the Book where
+// it is in Reading. A file that is not the Book's current or pending Library file
+// becomes its pending one, replacing any pending file already there; pushing
+// back the current file cancels a pending one.
 func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.CalibrePushBook) (result domain.CalibrePushResult, err error) {
 	owner, uuid := strings.TrimSpace(push.OwnerID), strings.TrimSpace(push.CalibreUUID)
 	if owner == "" || uuid == "" || push.CalibreLibraryID == "" || push.Language == "" || push.File.SHA256 == "" {
@@ -100,8 +99,7 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 }
 
 // repushCalibreBook applies a push of the Book's own file to the Book it
-// already names. A removed Book returns as To Read; an active Book keeps its
-// Reading state.
+// already names. The Book keeps its Reading state.
 func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
 	files, err := applyPushedLibraryFile(ctx, q, owner, bookID, push)
 	if err != nil {
@@ -119,10 +117,6 @@ func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 			return domain.CalibrePushResult{}, err
 		}
 	}
-	restored, err := restoreRemovedBook(ctx, q, owner, bookID)
-	if err != nil {
-		return domain.CalibrePushResult{}, err
-	}
 	moved, err := recordPushProvenance(ctx, q, owner, bookID, push.CalibreLibraryID)
 	if err != nil {
 		return domain.CalibrePushResult{}, err
@@ -131,18 +125,16 @@ func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 	if err := savePushedCover(ctx, q, owner, bookID, push.Cover); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
-	// A file the Book already holds is not new, even when the push restores the
-	// Book: that is an update, and Preparation sees the Book's own state.
+	// A file the Book already holds is not new: that is an update, and
+	// Preparation sees the Book's own state.
 	outcome := domain.CalibrePushUnchanged
 	switch {
-	case !sameFile && restored:
-		outcome = domain.CalibrePushRestored
 	case !sameFile:
 		outcome = domain.CalibrePushNewFile
-	case changed || restored:
+	case changed:
 		outcome = domain.CalibrePushUpdated
 	}
-	return domain.CalibrePushResult{BookID: bookID, Outcome: outcome, Restored: restored, SupersededSHA256: superseded}, nil
+	return domain.CalibrePushResult{BookID: bookID, Outcome: outcome, SupersededSHA256: superseded}, nil
 }
 
 // replacePendingLibraryFile makes the pushed file the Book's pending Library
@@ -239,23 +231,6 @@ func recordPushProvenance(ctx context.Context, q *sqlcgen.Queries, owner, bookID
 		return false, err
 	}
 	return last != libraryID, nil
-}
-
-// restoreRemovedBook makes a Book without an active membership reachable
-// again, as To Read. It reports whether it did. A Book with an active
-// membership is in Reading, whatever its bucket, and is left alone.
-func restoreRemovedBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (bool, error) {
-	membership, err := q.GetBookMembershipForUpdate(ctx, sqlcgen.GetBookMembershipForUpdateParams{Owner: owner, Book: bookID})
-	switch {
-	case err == nil && membership == "active":
-		return false, nil
-	case err != nil && !errors.Is(err, pgx.ErrNoRows):
-		return false, err
-	}
-	if err := q.ActivateBookMembership(ctx, sqlcgen.ActivateBookMembershipParams{OwnerID: owner, BookID: bookID}); err != nil {
-		return false, err
-	}
-	return true, nil
 }
 
 // GetPendingLibraryFile returns the Book's pending Library file, or

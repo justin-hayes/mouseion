@@ -67,10 +67,6 @@ func TestRetiredBookVisibilityRowsDoNotAffectMyBooks(t *testing.T) {
 	assert.Equal(t, 1, browse.AllCount)
 	assert.Equal(t, domain.MyBookBucketToRead, browse.Items[0].WorkflowBucket(), "the hidden row never changed the To Read choice")
 
-	require.NoError(t, store.RemoveBookFromMyBooks(ctx, owner.ID, bookID))
-	_, err = store.ResolveOrCreateBookForAcquisition(ctx, owner.ID, "retired-hidden", "de", "Previously hidden")
-	require.NoError(t, err)
-
 	var hidden bool
 	var revision int64
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT hidden, revision FROM book_visibility WHERE owner_id=$1 AND book_id=$2`, owner.ID, bookID).Scan(&hidden, &revision))

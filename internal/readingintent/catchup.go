@@ -47,7 +47,7 @@ func NewCatchUp(books CatchUpStore, preparation Preparation, generation Classica
 
 // Run prepares every Book in Reading without a current analysis. It is the
 // switchover sweep and keeps its once-per-settled-row scheduling. A Book
-// removed while it runs is skipped. A per-Book failure is logged and never
+// deleted while it runs is skipped. A per-Book failure is logged and never
 // stops the rest; only reading the Book index fails the run.
 func (c *CatchUp) Run(ctx context.Context) error {
 	if c == nil || c.books == nil || c.preparation == nil {
@@ -67,8 +67,8 @@ func (c *CatchUp) Run(ctx context.Context) error {
 }
 
 // RunGeneration asks for the Device file every prepared classical Book in
-// Reading lacks. Its own startup job runs it every start, so a lost job or a
-// Book re-added after its preparation finished does not wait for a restart.
+// Reading lacks. Its own startup job runs it every start, so a lost job does
+// not wait for a restart.
 func (c *CatchUp) RunGeneration(ctx context.Context) error {
 	if c == nil || c.books == nil || c.generation == nil {
 		return errors.New("reading intent: generation catch-up is not configured")
@@ -82,7 +82,7 @@ func (c *CatchUp) RunGeneration(ctx context.Context) error {
 }
 
 // eachBookInReading visits every Book in Reading with its loaded detail. A Book
-// removed while the sweep runs is skipped, and a per-Book load failure is
+// deleted while the sweep runs is skipped, and a per-Book load failure is
 // logged and never stops the rest.
 func (c *CatchUp) eachBookInReading(ctx context.Context, visit func(domain.Book, domain.MyBook)) error {
 	books, err := c.books.ListBooksInReading(ctx)
