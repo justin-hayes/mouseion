@@ -43,6 +43,9 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// StudyReadText is every Book's Read text, so material prepared before a
 	// Book was Started is not offered from outside it (spec #3261, #3349).
 	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
+	// ListStudyReviewContexts is the language's Review contexts, oldest first;
+	// progressID restricts them to one word, and empty reads every word.
+	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
 	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
 	// StudyWordsInStudy reports which of the given words the learner has Study
 	// progress in, without reading the language's other words.
@@ -216,6 +219,11 @@ type Study interface {
 	// EnqueueReviewContextPreparation asks for one Review context ahead for the
 	// mature words whose next review is due by the end of the next Study day.
 	EnqueueReviewContextPreparation(ctx context.Context, owner, language string) error
+	// PlanReviewContexts asks for a Review context for at most limit of the given
+	// Mature words that still need one, in the order given: the leading
+	// candidates Keep going scored as if their context were ready (ADR 0164
+	// decision 4).
+	PlanReviewContexts(ctx context.Context, owner, language string, words []domain.StudyProgress, limit int) error
 	// IdiomCandidates are the language's Idioms in the stream, with their
 	// Corpus candidate counts; none while the language's idiom switch is off.
 	IdiomsActive(language string) bool

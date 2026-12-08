@@ -27,6 +27,9 @@ const (
 	// Keep going stops rather than offer a card: half an unweighted new word's
 	// score. In practice the recall floor ends most sessions; it is a backstop.
 	KeepGoingStopScore = 0.0097
+	// KeepGoingContextPlanLimit bounds how many Mature candidates Keep going
+	// prepares a Review context for when it is opened (ADR 0164 decision 4).
+	KeepGoingContextPlanLimit = 10
 )
 
 // studyKeepGoingWeight is an Early review's reading weight. Until Keep going
@@ -37,17 +40,53 @@ const studyKeepGoingWeight = 1.0
 // StudyKeepGoingCandidate reports whether Keep going may offer the word as an
 // Early review at now: it is in the Review state (never a new word, a same-day
 // repeat, learning or relearning), it is not due in Today, and it is not held,
-// withdrawn, reintroducing or re-introduced today. Mature words join once a
-// Review context is ready for them, in a later ticket. An Idiom qualifies: it
-// never rotates, so it needs no context.
-func StudyKeepGoingCandidate(p StudyProgress, now time.Time) bool {
-	if p.Memory.State != StudyStateReview || IsStudyMature(p) {
+// withdrawn, reintroducing or re-introduced today. A Mature word needs a ready
+// Review context in Read text, which readyContexts holds by progress ID; a
+// non-Mature word does not rotate, and an Idiom never does, so neither needs
+// one.
+func StudyKeepGoingCandidate(p StudyProgress, readyContexts map[string]ReviewContext, now time.Time) bool {
+	if !studyKeepGoingEligible(p, now) {
+		return false
+	}
+	if !StudyReviewRotates(p) {
+		return true
+	}
+	_, ready := readyContexts[p.ID]
+	return ready
+}
+
+// studyKeepGoingEligible reports whether the word is the state Keep going may
+// offer at all, before asking whether a Mature word has a ready context.
+func studyKeepGoingEligible(p StudyProgress, now time.Time) bool {
+	if p.Memory.State != StudyStateReview {
 		return false
 	}
 	if p.Withdrawn || p.Held || p.Reintroducing || p.StudyContextReplaced(now) || studyCarriedOver(p, now) {
 		return false
 	}
 	return !studyReviewInToday(p, now)
+}
+
+// StudyKeepGoingReadyContexts returns, by progress ID, the Review context a
+// Mature word's Early review uses next: one that is ready and in the Book's Read
+// text (ADR 0157 §3, §5). It groups the contexts by word, so each word's
+// contexts are filtered once however many candidates read them. A word with no
+// usable context is absent.
+func StudyKeepGoingReadyContexts(progress []StudyProgress, contexts []ReviewContext, readText []StudyBookReadText) map[string]ReviewContext {
+	byWord := map[string][]ReviewContext{}
+	for _, context := range contexts {
+		byWord[context.ProgressID] = append(byWord[context.ProgressID], context)
+	}
+	ready := map[string]ReviewContext{}
+	for _, item := range progress {
+		if !StudyReviewRotates(item) {
+			continue
+		}
+		if context, ok := NextReadyReviewContext(byWord[item.ID], readText); ok {
+			ready[item.ID] = context
+		}
+	}
+	return ready
 }
 
 // StudyTodayDoneForKeepGoing reports whether Today is Done as Keep going reads
@@ -72,11 +111,11 @@ func StudyTodayDoneForKeepGoing(progress []StudyProgress, ledger StudyBatchLedge
 // NextStudyKeepGoing picks what Keep going serves next at now: a due same-day
 // repeat first, as in Today, then the highest-scoring Early review above the
 // stop score. It is a pure function of the progress, the language's Study
-// status, the time and the scheduler, and it writes nothing. ok is false when
-// nothing is worth studying now: no candidate remains, or the best Early review
-// scores below KeepGoingStopScore. A language that is Paused offers nothing
-// (ADR 0164 decision 7).
-func NextStudyKeepGoing(progress []StudyProgress, status StudyStatus, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (item StudyProgress, ok bool, err error) {
+// status, each Mature word's ready Review context, the time and the scheduler,
+// and it writes nothing. ok is false when nothing is worth studying now: no
+// candidate remains, or the best Early review scores below KeepGoingStopScore. A
+// language that is Paused offers nothing (ADR 0164 decision 7).
+func NextStudyKeepGoing(progress []StudyProgress, status StudyStatus, readyContexts map[string]ReviewContext, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (item StudyProgress, ok bool, err error) {
 	if status == StudyStatusPaused {
 		return StudyProgress{}, false, nil
 	}
@@ -86,28 +125,89 @@ func NextStudyKeepGoing(progress []StudyProgress, status StudyStatus, now time.T
 	if scheduler == nil || recaller == nil {
 		return StudyProgress{}, false, errKeepGoingNoScheduling
 	}
-	return keepGoingBestEarlyReview(progress, now, scheduler, recaller)
+	scored, err := StudyKeepGoingEarlyReviews(progress, readyContexts, now, scheduler, recaller)
+	if err != nil {
+		return StudyProgress{}, false, err
+	}
+	return keepGoingBestEarlyReview(scored, now)
 }
 
-// keepGoingBestEarlyReview is the highest-scoring Early review above the stop
-// score, or nothing.
-func keepGoingBestEarlyReview(progress []StudyProgress, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (StudyProgress, bool, error) {
-	best := StudyProgress{}
-	bestScore := 0.0
-	found := false
+// StudyKeepGoingScored is one Early-review candidate with its score.
+type StudyKeepGoingScored struct {
+	Progress StudyProgress
+	Score    float64
+	// NeedsContext is true for a Mature word scored without a ready Review
+	// context: Keep going may prepare one for it so a later pull can offer it.
+	NeedsContext bool
+}
+
+// StudyKeepGoingEarlyReviews scores every Early-review candidate at now. A
+// Mature word without a ready Review context is scored as if it had one and
+// marked NeedsContext, so Keep going can plan a context for it without reading
+// the words a second time. Words above the recall floor are left out: Keep going
+// never offers them.
+func StudyKeepGoingEarlyReviews(progress []StudyProgress, readyContexts map[string]ReviewContext, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) ([]StudyKeepGoingScored, error) {
+	if scheduler == nil || recaller == nil {
+		return nil, errKeepGoingNoScheduling
+	}
+	scored := make([]StudyKeepGoingScored, 0, len(progress))
 	for _, candidate := range progress {
-		if !StudyKeepGoingCandidate(candidate, now) {
+		if !studyKeepGoingEligible(candidate, now) {
 			continue
+		}
+		needsContext := StudyReviewRotates(candidate)
+		if needsContext {
+			_, ready := readyContexts[candidate.ID]
+			needsContext = !ready
 		}
 		score, kept, err := keepGoingEarlyScore(candidate, now, scheduler, recaller)
 		if err != nil {
-			return StudyProgress{}, false, err
+			return nil, err
 		}
 		if !kept {
 			continue
 		}
-		if !found || score > bestScore || (score == bestScore && studyReviewBefore(candidate, best, now)) {
-			best, bestScore, found = candidate, score, true
+		scored = append(scored, StudyKeepGoingScored{Progress: candidate, Score: score, NeedsContext: needsContext})
+	}
+	return scored, nil
+}
+
+// KeepGoingContextPlan returns the words to prepare a Review context for: the
+// scored candidates that need one, leading by score, at most limit. It is pure,
+// so the ordering and the limit are tested without a store or scheduler.
+func KeepGoingContextPlan(scored []StudyKeepGoingScored, limit int) []StudyProgress {
+	if limit <= 0 {
+		return nil
+	}
+	leading := make([]StudyKeepGoingScored, 0, len(scored))
+	for _, candidate := range scored {
+		if candidate.NeedsContext {
+			leading = append(leading, candidate)
+		}
+	}
+	sort.SliceStable(leading, func(i, j int) bool { return leading[i].Score > leading[j].Score })
+	if len(leading) > limit {
+		leading = leading[:limit]
+	}
+	words := make([]StudyProgress, 0, len(leading))
+	for _, candidate := range leading {
+		words = append(words, candidate.Progress)
+	}
+	return words
+}
+
+// keepGoingBestEarlyReview is the highest-scoring candidate with a ready context
+// above the stop score, or nothing.
+func keepGoingBestEarlyReview(scored []StudyKeepGoingScored, now time.Time) (StudyProgress, bool, error) {
+	best := StudyProgress{}
+	bestScore := 0.0
+	found := false
+	for _, candidate := range scored {
+		if candidate.NeedsContext {
+			continue
+		}
+		if !found || candidate.Score > bestScore || (candidate.Score == bestScore && studyReviewBefore(candidate.Progress, best, now)) {
+			best, bestScore, found = candidate.Progress, candidate.Score, true
 		}
 	}
 	if !found || bestScore < KeepGoingStopScore {
