@@ -1,0 +1,117 @@
+package webapp
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// studyNextLanguage is a language the overview can open.
+type studyNextLanguage struct {
+	Language, Label string
+	// Due is the reviews due in it today.
+	Due int
+}
+
+// studyPlan is the learner's languages in Study priority order with the work
+// each has left. The Study overview's focus card reads it, so the language it
+// names and that language's figures cannot disagree. Building it is a pure
+// read: it prepares nothing, records no batch offer and leaves the Last study
+// language alone.
+type studyPlan struct {
+	// Ordered is domain.OrderStudyPriority's result.
+	Ordered []domain.StudyPriorityLanguage
+	// Due is the grouped due count and DueErr its failure: with it no language's
+	// work left can be told, so none has any.
+	Due    map[string]int
+	DueErr error
+	// WorkLeft is the languages whose Today is not done.
+	WorkLeft map[string]bool
+}
+
+// nextLanguage is the language the focus card opens now: the first in Study
+// priority order with work left.
+func (p studyPlan) nextLanguage() (studyNextLanguage, bool) {
+	language, ok := domain.NextStudyLanguage(p.Ordered, p.WorkLeft)
+	if !ok {
+		return studyNextLanguage{}, false
+	}
+	for _, l := range p.Ordered {
+		if l.Language == language {
+			return studyNextLanguage{Language: language, Label: l.Name, Due: p.Due[language]}, true
+		}
+	}
+	return studyNextLanguage{}, false
+}
+
+// studyPlanFor reads the plan. A language has work left unless Today is done
+// (domain.TodayDone), read here on the same grouped due count Today shows.
+// Without that count no language's work left can be told, so the plan is
+// degraded (DueErr) and has none.
+func (h *Handler) studyPlanFor(r *http.Request, owner string, now time.Time) (studyPlan, error) {
+	shell := shellViewFromContext(r.Context())
+	if shell == nil {
+		return studyPlan{}, nil
+	}
+	due, dueErr := shell.dueCounts(r.Context())
+	statuses, err := shell.statuses(r.Context())
+	if err != nil {
+		return studyPlan{}, err
+	}
+	positions, err := h.services.Store.Study.StudyLanguagePriorities(r.Context(), owner)
+	if err != nil {
+		return studyPlan{}, err
+	}
+	plan := studyPlan{
+		Ordered:  domain.OrderStudyPriority(studyPriorityLanguages(shell.Options, statuses, positions, shell.studyAvailable)),
+		Due:      due,
+		DueErr:   dueErr,
+		WorkLeft: map[string]bool{},
+	}
+	if dueErr == nil {
+		err = h.studyWorkLeftOf(r, owner, &plan, now)
+	}
+	return plan, err
+}
+
+// studyWorkLeftOf fills in which languages have work left: those in the
+// Active group, whose Today is not done.
+func (h *Handler) studyWorkLeftOf(r *http.Request, owner string, plan *studyPlan, now time.Time) error {
+	for _, l := range plan.Ordered {
+		if l.Group() != domain.StudyPriorityActive {
+			continue
+		}
+		left, err := h.studyWorkLeft(r, owner, l, plan.Due[l.Language], now)
+		if err != nil {
+			return err
+		}
+		plan.WorkLeft[l.Language] = left
+	}
+	return nil
+}
+
+// studyWorkLeft is whether the language's Today is not done: reviews are due,
+// or a New-word batch is on hand and undecided. The offer is read, never
+// recorded; recording happens only when Today shows it.
+func (h *Handler) studyWorkLeft(r *http.Request, owner string, l domain.StudyPriorityLanguage, due int, now time.Time) (bool, error) {
+	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, l.Language)
+	if err != nil {
+		return false, err
+	}
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), owner, l.Language, progress)
+	if err != nil {
+		return false, err
+	}
+	offer, err := h.studyBatchOffer(r, owner, l.Language, l.Status, progress, now)
+	if err != nil {
+		return false, err
+	}
+	today := domain.StudyToday{Remaining: due, Finished: due == 0}
+	// Words taken earlier but not yet introduced are cards Today still shows,
+	// while the offer is withheld, so Today is not done until they are done.
+	if len(domain.StudyUnintroduced(progress, now)) > 0 {
+		return true, nil
+	}
+	return !domain.TodayDone(today, offer.Ledger, len(offer.Batch) > 0), nil
+}

@@ -152,11 +152,10 @@ func studyFocused(view studyPageView) bool {
 // studyOfferOnly reports Today's New-word batch offer with no card to answer:
 // the reviews are done and an undecided batch is offered. It takes the focus
 // layout like the batch it leads into. A batch the learner declined is not one:
-// it stays offered on the ordinary finished page. So does a run whose turn is
-// over by a declined batch, which shows its handoff.
+// it stays offered on the ordinary finished page.
 func studyOfferOnly(view studyPageView) bool {
 	return view.Available && view.Summary == nil && view.Reported == nil && view.Card == nil &&
-		view.Finished && view.Offer > 0 && !view.OfferDeclined && (!view.Run.On || !view.TodayDone)
+		view.Finished && view.Offer > 0 && !view.OfferDeclined
 }
 
 // studySessionLabel is the label of the header's segmented progress: "Done"

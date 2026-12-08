@@ -96,20 +96,6 @@ type studyPageView struct {
 	// learner already declined. It stays takeable, but Today offers no further
 	// decline.
 	OfferDeclined bool
-	// TodayDone is domain.TodayDone: the finish line is reached and no offered
-	// batch awaits an answer. The Study run reads it to decide whether a turn
-	// is over.
-	TodayDone bool
-	// Run is true when Today is a turn of a Study run (Start all, spec #2966):
-	// its forms keep the run, and the end of the turn is the handoff. RunNext
-	// is the language the run goes to next, nil when none is left.
-	Run studyRun
-	// RunDegraded is true when the due counts could not be read, so the next
-	// language cannot be told.
-	RunDegraded bool
-	// RunLabel is the language's name as the Study overview spells it.
-	RunLabel string
-	RunNext  *studyRunTurn
 	// Batch is where the card shown stands in the current New-word batch, nil
 	// when the card is not a word of it.
 	Batch *studyBatchProgressView
@@ -235,20 +221,10 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language, label := activeStudyLanguageForContext(r.Context())
 	view := studyPageView{Language: language, LanguageLabel: label, Available: h.services.StudyAvailable(language)}
-	// A run on a language Study does not serve ends there, on the plain page.
-	if view.Available {
-		view.Run = studyRunOf(r.URL.Query())
-	}
 	if view.Available {
 		if err := h.prepareStudyView(r, owner, &view); err != nil {
 			fail(w, err)
 			return
-		}
-		if view.Run.On {
-			if err := h.loadStudyRun(r, owner, &view); err != nil {
-				fail(w, err)
-				return
-			}
 		}
 		view.SourceNotices = h.pageSourceNotices(r.Context(), owner, view)
 	}
@@ -518,7 +494,6 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 		}
 	}
 	view.OfferDeclined = view.Offer > 0 && offer.Ledger.Declined > 0
-	view.TodayDone = domain.TodayDone(today, offer.Ledger, view.Offer > 0)
 	return nil
 }
 
@@ -1111,8 +1086,18 @@ func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, b
 		http.NotFound(w, r)
 		return "", "", false
 	}
-	// The run, if the form carries one, comes back with the redirect.
-	return language, studyBackWith(studyLanguagePath(pageKindStudy, language), studyRunOf(r.Form).Query()), true
+	return language, studyLanguagePath(pageKindStudy, language), true
+}
+
+// studyBackWith adds a query to the page a Study form returns to.
+func studyBackWith(back, query string) string {
+	if query == "" {
+		return back
+	}
+	if strings.Contains(back, "?") {
+		return back + "&" + query
+	}
+	return back + "?" + query
 }
 
 // takeStudyBatch introduces the words of today's New-word batch.

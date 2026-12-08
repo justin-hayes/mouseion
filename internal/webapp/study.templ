@@ -28,9 +28,6 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 				<a class="button button--outline" href={ templ.SafeURL(readingPagePath(ctx)) }>Open Reading</a>
 			</section>
 		} else {
-			if view.Run.On {
-				<p id="study-run" class="study-status" role="status">{ studyRunText(view) }</p>
-			}
 			if view.Finished {
 				<p id="study-finished" class="study-status">Today is finished. Your next reviews start with the next Study day.</p>
 			} else {
@@ -56,8 +53,6 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 					<h2 id="study-today-heading">Today</h2>
 					<p id="study-waiting">The next review comes back in a few minutes.</p>
 				</section>
-			} else if view.Run.On && view.TodayDone {
-				@StudyRunHandoff(view)
 			} else {
 				@StudyStatusLine(view)
 				if view.Offer > 0 {
@@ -201,9 +196,7 @@ templ StudyCard(csrf string, view studyPageView) {
 			}
 		</div>
 		if !view.Card.ShowAnswer {
-			@studyRevealForm(view.Language) {
-				@studyRunFields(view)
-			}
+			@studyRevealForm(view.Language)
 		}
 	</section>
 }
@@ -215,14 +208,12 @@ func studyCardKindClass(introduction bool) string {
 	return "study-card__kind study-card__kind--review"
 }
 
-// studyRevealForm is a card's Show answer form: the marker the script hooks,
-// the answer page's address, and the workflow's own hidden fields as children.
-// Without the script it loads the answer page.
+// studyRevealForm is a card's Show answer form: the marker the script hooks and
+// the answer page's address. Without the script it loads the answer page.
 templ studyRevealForm(language string) {
 	<div class="study-session__actions study-session__actions--reveal">
 		<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindStudy, language)) } data-study-reveal-form>
 			<input type="hidden" name="answer" value="1"/>
-			{ children... }
 			@studyRevealButton()
 		</form>
 	</div>
@@ -257,13 +248,11 @@ templ StudyReportedCard(csrf string, view studyPageView) {
 				<form method="post" action={ "/study/reports/" + view.Reported.ReportID + "/undo" }>
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ view.Language }/>
-					@studyRunFields(view)
 					<button id="study-reported-undo" class="study-grade study-grade--plain" type="submit"><span class="study-grade__label">Undo</span></button>
 				</form>
 				<form method="post" action={ "/study/reports/" + view.Reported.ReportID + "/next" }>
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ view.Language }/>
-					@studyRunFields(view)
 					<button id="study-reported-next" class="study-grade study-grade--got-it" type="submit"><span class="study-grade__label">Next</span></button>
 				</form>
 			</div>
@@ -449,7 +438,6 @@ templ studyReportForm(csrf string, view studyPageView) {
 			if view.Card.ContextID != "" {
 				<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
 			}
-			@studyRunFields(view)
 			<fieldset class="study-report__kinds">
 				<legend>What's wrong?</legend>
 				if view.Card.Idiom {
@@ -495,7 +483,6 @@ templ studyGradeForm(csrf string, view studyPageView, grade, key, label, hint, v
 		if view.Card.ContextID != "" {
 			<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
 		}
-		@studyRunFields(view)
 		@studyGradeButton(key, label, hint, variant)
 	</form>
 }
@@ -508,7 +495,6 @@ templ studyAlreadyKnownForm(csrf string, view studyPageView) {
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
-		@studyRunFields(view)
 		@studyGradeButton("3", "Already known", "Mark as Mature", "known")
 	</form>
 }
@@ -524,7 +510,6 @@ templ StudyBatchOffer(csrf string, view studyPageView) {
 			<form method="post" action="/study/batches/take">
 				<input type="hidden" name="csrf_token" value={ csrf }/>
 				<input type="hidden" name="language" value={ view.Language }/>
-				@studyRunFields(view)
 				<button class="button" type="submit">Learn these words</button>
 			</form>
 			if !view.OfferDeclined {
@@ -532,7 +517,6 @@ templ StudyBatchOffer(csrf string, view studyPageView) {
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ view.Language }/>
 					<input type="hidden" name="offer" value={ fmt.Sprint(view.OfferNumber) }/>
-					@studyRunFields(view)
 					<button class="button button--outline" type="submit">Not today</button>
 				</form>
 			}
@@ -779,49 +763,4 @@ templ StudyStatusLine(view studyPageView) {
 			This language is { view.Status.Label() }, so Today offers no new words. <a href="/study">Change its status on the Study overview</a>.
 		</p>
 	}
-}
-
-// studyRunFields keeps a Study run through a Today form: the form's redirect
-// returns to Today with it. Every form of Today includes it.
-templ studyRunFields(view studyPageView) {
-	if view.Run.On {
-		<input type="hidden" name={ studyRunParam } value={ studyRunOn }/>
-	}
-}
-
-// StudyRunHandoff is the end of a language's turn in a Study run: it names the
-// language done and the one the run goes to next, with the ways on. Without a
-// next language the run is done.
-templ StudyRunHandoff(view studyPageView) {
-	<section class="study-run-handoff" aria-labelledby="study-run-handoff-heading">
-		if view.RunDegraded {
-			<h2 id="study-run-handoff-heading" tabindex="-1" autofocus aria-describedby="study-run-degraded">{ view.RunLabel } done</h2>
-			<p id="study-run-degraded">Today's review counts could not be read, so the next language cannot be chosen. Reload to try again, or go back to Study.</p>
-			@ActionGroup() {
-				<a id="study-run-reload" class="button" href={ templ.SafeURL(view.Run.todayPath(view.Language)) }>Reload</a>
-				<a id="study-run-stop" class="button button--outline" href="/study">Stop</a>
-			}
-		} else if view.RunNext != nil {
-			<h2 id="study-run-handoff-heading" tabindex="-1" autofocus aria-describedby="study-run-next">{ view.RunLabel } done</h2>
-			<p id="study-run-next">Next: { view.RunNext.Label }, { fmt.Sprint(view.RunNext.Due) } due</p>
-			@ActionGroup() {
-				<a id="study-run-continue" class="button" href={ templ.SafeURL(view.Run.ContinueFrom(view.Language)) }>Continue to { view.RunNext.Label }</a>
-				<a id="study-run-stop" class="button button--outline" href="/study">Stop</a>
-			}
-		} else {
-			<h2 id="study-run-handoff-heading" tabindex="-1" autofocus aria-describedby="study-run-done">All done for today</h2>
-			<p id="study-run-done">{ view.RunLabel } is done, and the run has no more turns.</p>
-			@ActionGroup() {
-				<a id="study-run-stop" class="button" href="/study">Back to Study</a>
-			}
-		}
-	</section>
-}
-
-func studyRunText(view studyPageView) string {
-	text := "Start all: " + view.RunLabel
-	if view.RunNext != nil {
-		text += ", then " + view.RunNext.Label
-	}
-	return text
 }

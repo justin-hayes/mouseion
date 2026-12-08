@@ -78,7 +78,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	shell := shellViewFromContext(r.Context())
 	options := shell.Options
 	now := h.now()
-	plan, err := h.studyRunPlanFor(r, owner, now)
+	plan, err := h.studyPlanFor(r, owner, now)
 	if err != nil {
 		fail(w, err)
 		return
@@ -124,10 +124,11 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 }
 
 // studyOverviewHero picks the focus card's language and figures: the first
-// language the Study run's next would pick with nothing passed over. That
-// leaves out Paused languages and languages Study does not serve, since only an
-// Acquiring or Maintaining language's work is in the plan. Nil means no language has work left.
-func studyOverviewHero(rows []studyOverviewRow, plan studyRunPlan) *studyOverviewHeroView {
+// language with work left in Study priority order. That leaves out Paused
+// languages and languages Study does not serve, since only an Acquiring or
+// Maintaining language's work is in the plan. Nil means no language has work
+// left.
+func studyOverviewHero(rows []studyOverviewRow, plan studyPlan) *studyOverviewHeroView {
 	// The rows already hold every language's batches left, so the summary reads
 	// no more.
 	summary, ok, err := plan.nextSummary(func(language string) (int, error) {

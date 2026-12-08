@@ -948,9 +948,9 @@ a.study-action--primary:hover {
   list-style: none;
 }
 
-/* The compact-width focus card: the next language in the Study run, in the
+/* The compact-width focus card: the first language with work left, in the
  * artboard's place above the language cards. It is in the page at every width
- * and shown only below 48rem, where it replaces Start all; its text uses only
+ * and shown only below 48rem; its text uses only
  * the --on-focus* tokens on --focus (StudyMobile). */
 .study-hero {
   display: none;
@@ -1374,7 +1374,6 @@ button.study-overview__option[aria-pressed="true"] {
 button.study-grade[aria-busy="true"],
 .study-batch button[aria-busy="true"],
 button.study-action[aria-busy="true"],
-.study-report__send[aria-busy="true"],
-.study-run-handoff button[aria-busy="true"] {
+.study-report__send[aria-busy="true"] {
   border-style: dashed;
 }

@@ -7,7 +7,6 @@ templ StudyDiscardedOffer(csrf string, view studyPageView) {
 	<form id="study-discarded" class="study-status" role="status" method="post" action={ "/study/discards/" + view.Discarded.DiscardID + "/undo" }>
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
-		@studyRunFields(view)
 		<span>Discarded { view.Discarded.Name } everywhere.</span>
 		<button id="study-discarded-undo" class="button button--outline" type="submit">Undo</button>
 	</form>

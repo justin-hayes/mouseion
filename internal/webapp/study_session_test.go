@@ -60,7 +60,6 @@ func TestStudyAnswerBackMarksTheAnswerThatCompletesTheBatch(t *testing.T) {
 	progress := []domain.StudyProgress{studySessionWord("a", taken, 1), studySessionWord("b", taken, 0)}
 
 	assert.Equal(t, "/de/study?batch=done", studyAnswerBack("/de/study", progress, "b", now))
-	assert.Equal(t, "/de/study?run=1&batch=done", studyAnswerBack("/de/study?run=1", progress, "b", now))
 	assert.Equal(t, "/de/study", studyAnswerBack("/de/study", progress, "a", now), "a repeat completes nothing")
 }
 
@@ -397,14 +396,6 @@ func TestStudyOfferTakesTheFocusLayoutUntilDeclined(t *testing.T) {
 	assert.Contains(t, page, "Learn these words", "the declined batch stays takeable")
 	assert.NotContains(t, page, "Reviews done for today", "no session header claims the page")
 
-	runOffer := offer
-	runOffer.Run = studyRun{On: true}
-	assert.True(t, studyOfferOnly(runOffer), "a run still shows an offer that awaits an answer")
-	runDeclined := declined
-	runDeclined.Run = studyRun{On: true}
-	runDeclined.TodayDone = true
-	assert.False(t, studyOfferOnly(runDeclined), "a run whose turn is over shows its handoff")
-	assert.False(t, studyFocused(runDeclined))
 	waiting := offer
 	waiting.Finished = false
 	assert.False(t, studyOfferOnly(waiting))

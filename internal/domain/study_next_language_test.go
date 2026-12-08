@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestNextStudyRunLanguage(t *testing.T) {
+func TestNextStudyLanguage(t *testing.T) {
 	active := func(code string) StudyPriorityLanguage {
 		return StudyPriorityLanguage{Language: code, Name: code, Served: true}
 	}
@@ -30,7 +30,7 @@ func TestNextStudyRunLanguage(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := NextStudyRunLanguage(ordered, tc.workLeft)
+			got, ok := NextStudyLanguage(ordered, tc.workLeft)
 			assert.Equal(t, tc.want, got)
 			assert.Equal(t, tc.ok, ok)
 		})
