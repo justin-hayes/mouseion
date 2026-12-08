@@ -56,13 +56,15 @@ one-to-three-word cue would mislead, especially for function words or idioms.
   empty when a Gloss is resolved and required when the Gloss is empty. Return
   `lemma_mismatch` when the sentence evidently uses a different lexeme than the
   supplied lemma, such as a separable verb whose particle analysis missed or an
-  idiom headed elsewhere. A `lemma_mismatch` answer moves Study material
-  preparation to the word's next sentence (#2723, `doc/features/study.md`); a
-  word with no sentence left, like any other unresolved outcome, is omitted
-  from Study with the meaning reason; nothing is flagged for
-  review, and nothing proposes a lemma. A wrong word is fixed only from a
-  Wrong-word Study report. An unknown kind is an invalid response. No schema
-  change.
+  idiom headed elsewhere. Any other unresolved word is omitted from Study with
+  the meaning reason. A `lemma_mismatch` answer instead moves Study material
+  preparation to the word's next sentence, at most three provider calls per
+  preparation, and the word is omitted with the meaning reason only once no
+  sentence is left or the calls are spent (#2723, `doc/features/study.md`).
+  Nothing is flagged for review, and nothing proposes a lemma. A wrong word is
+  fixed only from a Wrong-word Study report. An unknown kind is an invalid
+  response. The contract itself needs no schema change; the rejected sentences
+  Study preparation remembers are stored in `study_lemma_mismatch` (#2723).
 - The prompt contract has its own version, so cached results from an earlier
   version are never reused. The evidence-assisted passes for Ancient Greek and
   Latin have their own prompt versions.
@@ -137,13 +139,13 @@ one-to-three-word cue would mislead, especially for function words or idioms.
       "to …", nouns singular without an article, adjectives in base form; equal
       to the lemma translation unless the sense differs; no definition paraphrase;
       no sentence inflection, number or arguments (#2325).
-- [x] A `lemma_mismatch` response omits the word with the meaning reason;
+- [x] An unresolved response omits the word with the meaning reason;
       malformed `unresolved_kind` values are rejected and a stray kind beside a
       resolved Gloss is discarded (#2325).
 - [x] A `lemma_mismatch` response moves Study material preparation to the
       word's next sentence, and the rejected sentence is never sent again for
       the word in the same analysis run; the meaning omission applies once no
-      sentence is left (#2723).
+      sentence is left or three provider calls are spent (#2723).
 - [x] The prompt contract version is bumped from
       `translation-v15-short-handles`, and the encoded request states the
       citation-form rule, the gloss/translation relationship and the

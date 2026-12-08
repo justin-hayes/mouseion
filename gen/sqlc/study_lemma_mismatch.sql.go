@@ -10,12 +10,14 @@ import (
 )
 
 const listStudyLemmaMismatches = `-- name: ListStudyLemmaMismatches :many
-SELECT book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal
-  FROM study_lemma_mismatch
- WHERE owner_id = $1::uuid AND language = $2::text
-   AND canonical_lemma = $3::text AND upos = $4::text
-   AND lexical_discriminator = $5::text
- ORDER BY created_at, analysis_run_id, sentence_ordinal, token_ordinal
+SELECT m.book_id, m.analysis_run_id, m.corpus_id, m.sentence_ordinal, m.token_ordinal
+  FROM study_lemma_mismatch m
+  JOIN book_current_analyses c
+    ON c.owner_id = m.owner_id AND c.book_id = m.book_id AND c.analysis_run_id = m.analysis_run_id
+ WHERE m.owner_id = $1::uuid AND m.language = $2::text
+   AND m.canonical_lemma = $3::text AND m.upos = $4::text
+   AND m.lexical_discriminator = $5::text
+ ORDER BY m.created_at, m.analysis_run_id, m.sentence_ordinal, m.token_ordinal
 `
 
 type ListStudyLemmaMismatchesParams struct {
@@ -34,7 +36,8 @@ type ListStudyLemmaMismatchesRow struct {
 	TokenOrdinal    int64
 }
 
-// The word's rejected occurrences, oldest first.
+// The word's rejected occurrences in its Books' current analyses, oldest
+// first. A rejection in a replaced run is not carried to the new one.
 func (q *Queries) ListStudyLemmaMismatches(ctx context.Context, arg ListStudyLemmaMismatchesParams) ([]ListStudyLemmaMismatchesRow, error) {
 	rows, err := q.db.Query(ctx, listStudyLemmaMismatches,
 		arg.Owner,

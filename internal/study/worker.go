@@ -191,7 +191,7 @@ func (w *MaterialWorker) workWord(ctx context.Context, owner string, material do
 		rejected = append(rejected, result.occurrence)
 		// A refresh never looks past its pinned occurrence.
 		if material.IsRefresh() || attempt >= maxMismatchAttempts {
-			return w.unpreparableFor(ctx, owner, material, result.seen, domain.StudyOmissionMeaning, "")
+			return w.unpreparableFor(ctx, owner, material, result.pinned, domain.StudyOmissionMeaning, "")
 		}
 	}
 }
@@ -201,8 +201,9 @@ func (w *MaterialWorker) workWord(ctx context.Context, owner string, material do
 type wordAttempt struct {
 	mismatched bool
 	occurrence domain.StudyOccurrenceRef
-	// seen is the refresh's pinned occurrence, for its failure fingerprint.
-	seen domain.ConcordanceResultOccurrence
+	// pinned is a refresh's pinned occurrence, for its failure fingerprint;
+	// it is empty for ordinary material.
+	pinned domain.ConcordanceResultOccurrence
 }
 
 // prepareWordFrom prepares the word from its best sentence that the provider
@@ -241,11 +242,19 @@ func (w *MaterialWorker) prepareWordFrom(ctx context.Context, owner string, mate
 	if err := w.Store.RecordStudyLemmaMismatch(ctx, owner, material.StudyItem, ref); err != nil {
 		return wordAttempt{}, err
 	}
-	return wordAttempt{mismatched: true, occurrence: ref, seen: seen}, nil
+	return wordAttempt{mismatched: true, occurrence: ref, pinned: seen}, nil
+}
+
+// excludedOccurrences are the sentences a word's preparation never uses: those
+// the learner retired as its context, and those the provider rejected for it
+// (issue #2723). Both match by run and sentence.
+func excludedOccurrences(retired, rejected []domain.StudyOccurrenceRef) []domain.StudyOccurrenceRef {
+	return append(slices.Clip(retired), rejected...)
 }
 
 // exhaustedReason is why a word with no sentence left is unpreparable. Once the
-// provider has rejected a sentence of the word, running out of sentences is the
+// provider has rejected a sentence of the word in current evidence (the store
+// lists no rejection from a replaced run), running out of sentences is the
 // meaning omission a single rejection always was.
 func exhaustedReason(rejected []domain.StudyOccurrenceRef) string {
 	if len(rejected) > 0 {
@@ -368,7 +377,7 @@ func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, mater
 	if err != nil {
 		return sentenceChoice{}, occurrence, false, err
 	}
-	if domain.RetiredStudyOccurrence(retired, occurrence.StudyRef()) || domain.RetiredStudyOccurrence(rejected, occurrence.StudyRef()) {
+	if domain.RetiredStudyOccurrence(excludedOccurrences(retired, rejected), occurrence.StudyRef()) {
 		return sentenceChoice{}, occurrence, false, nil
 	}
 	sentences, err := w.Store.ListCorpusSentences(ctx, owner, occurrence.CorpusID, []int64{occurrence.SentenceOrdinal})
@@ -553,7 +562,7 @@ func (w *MaterialWorker) representativeSentence(ctx context.Context, owner strin
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err
 	}
-	retired = append(slices.Clip(retired), rejected...)
+	retired = excludedOccurrences(retired, rejected)
 	met, err := readMetScan(ctx, w.Store, owner, identity)
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err

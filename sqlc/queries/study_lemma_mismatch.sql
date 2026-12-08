@@ -10,10 +10,13 @@ VALUES (sqlc.arg('owner')::uuid, sqlc.arg('language')::text, sqlc.arg('canonical
 ON CONFLICT DO NOTHING;
 
 -- name: ListStudyLemmaMismatches :many
--- The word's rejected occurrences, oldest first.
-SELECT book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal
-  FROM study_lemma_mismatch
- WHERE owner_id = sqlc.arg('owner')::uuid AND language = sqlc.arg('language')::text
-   AND canonical_lemma = sqlc.arg('canonical_lemma')::text AND upos = sqlc.arg('upos')::text
-   AND lexical_discriminator = sqlc.arg('lexical_discriminator')::text
- ORDER BY created_at, analysis_run_id, sentence_ordinal, token_ordinal;
+-- The word's rejected occurrences in its Books' current analyses, oldest
+-- first. A rejection in a replaced run is not carried to the new one.
+SELECT m.book_id, m.analysis_run_id, m.corpus_id, m.sentence_ordinal, m.token_ordinal
+  FROM study_lemma_mismatch m
+  JOIN book_current_analyses c
+    ON c.owner_id = m.owner_id AND c.book_id = m.book_id AND c.analysis_run_id = m.analysis_run_id
+ WHERE m.owner_id = sqlc.arg('owner')::uuid AND m.language = sqlc.arg('language')::text
+   AND m.canonical_lemma = sqlc.arg('canonical_lemma')::text AND m.upos = sqlc.arg('upos')::text
+   AND m.lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+ ORDER BY m.created_at, m.analysis_run_id, m.sentence_ordinal, m.token_ordinal;

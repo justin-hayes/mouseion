@@ -26,8 +26,9 @@ func (s *PostgresStore) RecordStudyLemmaMismatch(ctx context.Context, owner stri
 }
 
 // ListStudyLemmaMismatches returns the occurrences the provider answered
-// lemma_mismatch for the word, each in the run it was asked in. They are not
-// carried across an Analysis update: a new run is new evidence.
+// lemma_mismatch for the word in its Books' current analyses. A rejection is
+// not carried across an Analysis update: a new run is new evidence, so a
+// rejection in a replaced run is not listed.
 func (s *PostgresStore) ListStudyLemmaMismatches(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error) {
 	identity = normalizedStudyIdentity(identity)
 	rows, err := s.queries().ListStudyLemmaMismatches(ctx, sqlcgen.ListStudyLemmaMismatchesParams{

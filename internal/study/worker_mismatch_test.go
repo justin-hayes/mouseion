@@ -6,7 +6,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,14 +27,23 @@ func TestWorkMovesToTheNextSentenceAfterALemmaMismatch(t *testing.T) {
 	enricher := &fakeEnricher{answers: []enrichment.ContextualMeaning{lemmaMismatch()}, meaning: resolved()}
 	require.NoError(t, work(newWorker(store, enricher)))
 
-	require.Len(t, enricher.requests, 2)
-	assert.Equal(t, goodText, enricher.requests[0].ExampleSentence, "the tier Book's sentence is asked first")
-	assert.Equal(t, otherText, enricher.requests[1].ExampleSentence, "then the next sentence in the order")
-	require.NotNil(t, store.ready)
-	assert.Equal(t, otherBook, store.ready.BookID)
-	assert.Equal(t, otherText, store.ready.Sentence)
-	assert.Equal(t, []domain.StudyOccurrenceRef{first.StudyRef()}, store.mismatches, "the rejected occurrence is remembered")
-	assert.Empty(t, store.unpreparable)
+	t.Run("the tier Book's sentence is asked first, then the next", func(t *testing.T) {
+		t.Parallel()
+		require.Len(t, enricher.requests, 2)
+		require.Equal(t, goodText, enricher.requests[0].ExampleSentence)
+		require.Equal(t, otherText, enricher.requests[1].ExampleSentence)
+	})
+	t.Run("the word is prepared from the next sentence", func(t *testing.T) {
+		t.Parallel()
+		require.NotNil(t, store.ready)
+		require.Equal(t, otherBook, store.ready.BookID)
+		require.Equal(t, otherText, store.ready.Sentence)
+		require.Empty(t, store.unpreparable)
+	})
+	t.Run("the rejected occurrence is remembered", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, []domain.StudyOccurrenceRef{first.StudyRef()}, store.mismatches)
+	})
 }
 
 // A sentence the provider already rejected for the word is never sent again,
@@ -51,9 +59,9 @@ func TestWorkNeverSendsARejectedSentenceAgain(t *testing.T) {
 	require.NoError(t, work(newWorker(store, enricher)))
 
 	require.Len(t, enricher.requests, 1)
-	assert.Equal(t, otherText, enricher.requests[0].ExampleSentence)
+	require.Equal(t, otherText, enricher.requests[0].ExampleSentence)
 	require.NotNil(t, store.ready)
-	assert.Equal(t, otherText, store.ready.Sentence)
+	require.Equal(t, otherText, store.ready.Sentence)
 }
 
 // A rejection is matched in the run it was made in, so a new analysis of the
@@ -78,11 +86,17 @@ func TestWorkRecordsAMeaningOmissionWhenEverySentenceIsRejected(t *testing.T) {
 	enricher := &fakeEnricher{meaning: lemmaMismatch()}
 	require.NoError(t, work(newWorker(store, enricher)))
 
-	assert.Len(t, enricher.requests, 2)
-	assert.Len(t, store.mismatches, 2)
-	assert.Equal(t, domain.StudyOmissionMeaning, store.unpreparable)
-	assert.Equal(t, domain.StudyEvidenceFingerprint(nil), store.evidence, "the occurrences the attempt saw are recorded with the omission")
-	assert.Nil(t, store.ready)
+	t.Run("each sentence is asked once and remembered", func(t *testing.T) {
+		t.Parallel()
+		require.Len(t, enricher.requests, 2)
+		require.Len(t, store.mismatches, 2)
+	})
+	t.Run("the word is unpreparable for its meaning with its evidence", func(t *testing.T) {
+		t.Parallel()
+		require.Nil(t, store.ready)
+		require.Equal(t, domain.StudyOmissionMeaning, store.unpreparable)
+		require.Equal(t, domain.StudyEvidenceFingerprint(nil), store.evidence)
+	})
 }
 
 // A word whose only passing sentence was rejected earlier keeps the meaning
@@ -93,8 +107,8 @@ func TestWorkRecordsAMeaningOmissionWithoutAskingWhenTheOnlySentenceWasRejected(
 	store := &fakeStore{occurrences: []domain.ConcordanceResultOccurrence{rejected}, mismatches: []domain.StudyOccurrenceRef{rejected.StudyRef()}}
 	enricher := &fakeEnricher{meaning: resolved()}
 	require.NoError(t, work(newWorker(store, enricher)))
-	assert.Empty(t, enricher.requests)
-	assert.Equal(t, domain.StudyOmissionMeaning, store.unpreparable)
+	require.Empty(t, enricher.requests)
+	require.Equal(t, domain.StudyOmissionMeaning, store.unpreparable)
 }
 
 // One preparation makes at most maxMismatchAttempts provider calls. The
@@ -108,16 +122,17 @@ func TestWorkBoundsTheProviderCallsOfOnePreparation(t *testing.T) {
 	store := &fakeStore{occurrences: occurrences}
 	enricher := &fakeEnricher{meaning: lemmaMismatch()}
 	require.NoError(t, work(newWorker(store, enricher)))
-	assert.Len(t, enricher.requests, maxMismatchAttempts)
-	assert.Len(t, store.mismatches, maxMismatchAttempts)
-	assert.Equal(t, domain.StudyOmissionMeaning, store.unpreparable)
+	require.Len(t, enricher.requests, maxMismatchAttempts)
+	require.Len(t, store.mismatches, maxMismatchAttempts)
+	require.Equal(t, domain.StudyOmissionMeaning, store.unpreparable)
 
+	// The next attempt asks only the sentence not yet rejected.
 	next := &fakeEnricher{meaning: resolved()}
 	store.unpreparable = ""
 	require.NoError(t, work(newWorker(store, next)))
-	require.Len(t, next.requests, 1, "the next attempt asks only the sentence not yet rejected")
+	require.Len(t, next.requests, 1)
 	require.NotNil(t, store.ready)
-	assert.Equal(t, readingBook, store.ready.BookID)
+	require.Equal(t, readingBook, store.ready.BookID)
 }
 
 // Every other unresolved answer keeps today's behaviour: the word is
@@ -125,19 +140,19 @@ func TestWorkBoundsTheProviderCallsOfOnePreparation(t *testing.T) {
 func TestWorkStopsAtOtherUnresolvedAnswers(t *testing.T) {
 	t.Parallel()
 	for name, meaning := range map[string]enrichment.ContextualMeaning{
-		"ambiguous":       {UnresolvedKind: enrichment.ContextualGlossUnresolvedAmbiguous},
-		"no translation":  {Gloss: "a building"},
-		"no kind at all":  {},
-		"no gloss either": {SentenceTranslation: "The house."},
+		"an ambiguous answer":             {UnresolvedKind: enrichment.ContextualGlossUnresolvedAmbiguous},
+		"a Gloss without a translation":   {Gloss: "a building"},
+		"an answer with nothing":          {},
+		"a translation without any Gloss": {SentenceTranslation: "The house."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			store := &fakeStore{occurrences: []domain.ConcordanceResultOccurrence{occurrence(otherBook, goodText, 1), occurrence(otherBook, otherText, 2)}}
 			enricher := &fakeEnricher{meaning: meaning}
 			require.NoError(t, work(newWorker(store, enricher)))
-			assert.Len(t, enricher.requests, 1)
-			assert.Empty(t, store.mismatches)
-			assert.Equal(t, domain.StudyOmissionMeaning, store.unpreparable)
+			require.Len(t, enricher.requests, 1)
+			require.Empty(t, store.mismatches)
+			require.Equal(t, domain.StudyOmissionMeaning, store.unpreparable)
 		})
 	}
 }
@@ -153,29 +168,30 @@ func TestWorkRecordsARefreshsLemmaMismatchAndNeverAsksItAgain(t *testing.T) {
 	enricher := &fakeEnricher{meaning: lemmaMismatch()}
 	worker.Enricher = enricher
 	require.NoError(t, work(worker))
-	assert.Len(t, enricher.requests, 1)
-	assert.Equal(t, []domain.StudyOccurrenceRef{pinned.StudyRef()}, store.mismatches)
-	assert.Equal(t, domain.StudyOmissionMeaning, store.unpreparable)
-	assert.Nil(t, store.ready)
+	require.Len(t, enricher.requests, 1)
+	require.Equal(t, []domain.StudyOccurrenceRef{pinned.StudyRef()}, store.mismatches)
+	require.Equal(t, domain.StudyOmissionMeaning, store.unpreparable)
+	require.Nil(t, store.ready)
 
+	// The rejected pinned sentence is not sent again.
 	again := &fakeEnricher{meaning: resolved()}
 	worker.Enricher = again
 	store.unpreparable = ""
 	require.NoError(t, work(worker))
-	assert.Empty(t, again.requests, "the rejected pinned sentence is not sent again")
-	assert.Equal(t, domain.StudyOmissionMeaning, store.unpreparable)
+	require.Empty(t, again.requests)
+	require.Equal(t, domain.StudyOmissionMeaning, store.unpreparable)
 }
 
 func TestWorkReportsMismatchStoreErrors(t *testing.T) {
 	t.Parallel()
-	t.Run("reading", func(t *testing.T) {
+	t.Run("a failed read asks the provider nothing", func(t *testing.T) {
 		t.Parallel()
 		store := &fakeStore{occurrences: []domain.ConcordanceResultOccurrence{occurrence(otherBook, goodText, 1)}, listMismatchesErr: errors.New("mismatches unavailable")}
 		enricher := &fakeEnricher{meaning: resolved()}
 		require.EqualError(t, work(newWorker(store, enricher)), "mismatches unavailable")
-		assert.Empty(t, enricher.requests)
+		require.Empty(t, enricher.requests)
 	})
-	t.Run("recording", func(t *testing.T) {
+	t.Run("a failed record fails the job for River to retry", func(t *testing.T) {
 		t.Parallel()
 		store := &fakeStore{
 			occurrences:       []domain.ConcordanceResultOccurrence{occurrence(otherBook, goodText, 1), occurrence(otherBook, otherText, 2)},
@@ -183,7 +199,7 @@ func TestWorkReportsMismatchStoreErrors(t *testing.T) {
 		}
 		enricher := &fakeEnricher{meaning: lemmaMismatch()}
 		require.EqualError(t, work(newWorker(store, enricher)), "write unavailable")
-		assert.Len(t, enricher.requests, 1, "the job fails and River retries it")
-		assert.Empty(t, store.unpreparable)
+		require.Len(t, enricher.requests, 1)
+		require.Empty(t, store.unpreparable)
 	})
 }

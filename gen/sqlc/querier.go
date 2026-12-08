@@ -1069,7 +1069,8 @@ type Querier interface {
 	// Book and alias identity queries. Domain-level conflict and ownership
 	// decisions remain in the persistence methods.
 	ListStudyLanguages(ctx context.Context, ownerID string) ([]ListStudyLanguagesRow, error)
-	// The word's rejected occurrences, oldest first.
+	// The word's rejected occurrences in its Books' current analyses, oldest
+	// first. A rejection in a replaced run is not carried to the new one.
 	ListStudyLemmaMismatches(ctx context.Context, arg ListStudyLemmaMismatchesParams) ([]ListStudyLemmaMismatchesRow, error)
 	// For each of the owner's current ready Study material records in the study
 	// language, the token it was taken from in its own run, the same token in the
