@@ -1187,6 +1187,12 @@ type Querier interface {
 	// material that recorded an attempt can wait, so ready, untried and in-flight
 	// refresh material is not read.
 	ListStudyWaitingMaterial(ctx context.Context, arg ListStudyWaitingMaterialParams) ([]ListStudyWaitingMaterialRow, error)
+	// The forms Study has shown one word, from the same sources as the evidence
+	// page: the target of material a graded review or Already-known answer
+	// displayed (superseded material included), and the form a used Review context
+	// showed. Today reads it per card, so it reads one word instead of the
+	// language-wide set.
+	ListStudyWordEvidenceForms(ctx context.Context, arg ListStudyWordEvidenceFormsParams) ([]string, error)
 	ListSupportedLanguages(ctx context.Context) ([]SupportedLanguage, error)
 	// The stored backfill Finished reports for one owner's digest that the server
 	// has not applied yet, for applying when the digest links. A report applied at

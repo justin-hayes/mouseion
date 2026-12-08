@@ -313,7 +313,7 @@ func (s *Store) NextStudyCardAmong(ctx context.Context, owner, language string, 
 	}
 	var context *domain.ReviewContext
 	if domain.StudyReviewRotates(progress) {
-		ready, has, err := s.NextStudyReviewContext(ctx, owner, progress.ID, language)
+		ready, has, err := s.NextStudyReviewContext(ctx, owner, progress, language)
 		if err != nil {
 			return domain.StudyCard{}, err
 		}

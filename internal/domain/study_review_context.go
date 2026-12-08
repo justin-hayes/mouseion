@@ -134,7 +134,7 @@ func (s ReviewContextScan) Exhausts(corpusChangedAt time.Time) bool {
 // ReviewContextsNeeded reports which words have no ready Review context and
 // need one prepared one ahead: a Mature word, not held, whose next review is
 // due by the end of the next Study day (ADR 0157 §7). A ready context is an
-// agreeing one no graded review has used, that is not stale, and that no report
+// agreeing one no graded review has used and that no report
 // has retired. A word whose scan still exhausts its Corpus is left out until
 // the Corpus changes or the word lapses (ADR 0157 §9).
 func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, scans []ReviewContextScan, corpusChangedAt, now time.Time) []StudyProgress {
@@ -178,19 +178,24 @@ func ReviewContextsLackingReady(progress []StudyProgress, contexts []ReviewConte
 // NextReadyReviewContext returns the Review context a word's Mature review uses
 // next: one that is ready and whose sentence is in its Book's Read text now
 // (ADR 0157 §3 and §5, spec #3349). A word's contexts are used in rank order
-// (ADR 0157 §8, amended 2026-12-06): the lowest stored ranking step first, then
-// the ranking's own deterministic occurrence order, then the id. The creation
-// time is never compared: copies seeded in one transaction share it. One-ahead
-// preparation keeps one context ready, so the order matters only for a word
-// with several copies. ok is false when none is usable.
-func NextReadyReviewContext(contexts []ReviewContext, readText []StudyBookReadText) (ReviewContext, bool) {
+// (ADR 0157 §8, amended 2026-12-06; ADR 0165 decision 3): the lowest stored
+// ranking step first, then a Distinct form against the surfaces Study has shown
+// the word, then the ranking's own deterministic occurrence order, then the id.
+// The creation time is never compared: copies seeded in one transaction share
+// it. One-ahead preparation keeps one context ready, so the order matters only
+// for a word with several copies. ok is false when none is usable.
+func NextReadyReviewContext(language string, contexts []ReviewContext, readText []StudyBookReadText, shown []string) (ReviewContext, bool) {
+	distinct := make(map[string]bool, len(contexts))
+	for _, item := range contexts {
+		distinct[item.ID] = IsDistinctForm(language, item.Form.Surface, shown)
+	}
 	var next ReviewContext
 	found := false
 	for _, item := range contexts {
 		if !item.Ready() || !InStudyReadText(readText, item.BookID, item.BookStartOffset) {
 			continue
 		}
-		if !found || reviewContextUsedBefore(item, next) {
+		if !found || reviewContextUsedBefore(item, next, distinct[item.ID], distinct[next.ID]) {
 			next, found = item, true
 		}
 	}
@@ -198,10 +203,13 @@ func NextReadyReviewContext(contexts []ReviewContext, readText []StudyBookReadTe
 }
 
 // reviewContextUsedBefore reports whether a is used before b: by ranking step,
-// then occurrence, then id.
-func reviewContextUsedBefore(a, b ReviewContext) bool {
+// then a Distinct form, then occurrence, then id.
+func reviewContextUsedBefore(a, b ReviewContext, distinctA, distinctB bool) bool {
 	if a.RankingStep != b.RankingStep {
 		return a.RankingStep < b.RankingStep
+	}
+	if distinctA != distinctB {
+		return distinctA
 	}
 	if a.AnalysisRunID != b.AnalysisRunID {
 		return a.AnalysisRunID < b.AnalysisRunID

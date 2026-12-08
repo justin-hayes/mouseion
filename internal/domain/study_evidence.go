@@ -28,13 +28,15 @@ func StudyEvidenceRows() []StudyEvidenceRow {
 		StudyEvidenceRowNotInStudy,
 		StudyEvidenceRowInStudy,
 		StudyEvidenceRowMatureShown,
-		StudyEvidenceRowMatureNotShown,
+		StudyEvidenceRowMatureDistinctNotShown,
+		StudyEvidenceRowMatureOtherNotShown,
 	}
 }
 
 // StudyEvidenceRow is one row of the evidence table: a word's Study state at the
 // moment it was met, with Mature split by whether Study had shown the event's
-// written form before that moment.
+// written form before that moment, and the unshown forms split into a Distinct
+// form and another form (ADR 0165 decision 6).
 type StudyEvidenceRow int
 
 const (
@@ -45,9 +47,13 @@ const (
 	// StudyEvidenceRowMatureShown is a Mature word met in a form Study had
 	// already shown the learner.
 	StudyEvidenceRowMatureShown
-	// StudyEvidenceRowMatureNotShown is a Mature word met in a form Study had
-	// not shown, or whose written form is empty.
-	StudyEvidenceRowMatureNotShown
+	// StudyEvidenceRowMatureDistinctNotShown is a Mature word met in a form
+	// Study had not shown, which is Distinct from the forms Study had shown the
+	// word before that moment (ADR 0165 decision 2).
+	StudyEvidenceRowMatureDistinctNotShown
+	// StudyEvidenceRowMatureOtherNotShown is a Mature word met in a form Study
+	// had not shown which is not Distinct, or whose written form is empty.
+	StudyEvidenceRowMatureOtherNotShown
 )
 
 // Row is the table row the classification belongs to.
@@ -56,10 +62,14 @@ func (a StudyEvidenceAt) Row() StudyEvidenceRow {
 	case StudyEvidenceInStudy:
 		return StudyEvidenceRowInStudy
 	case StudyEvidenceMature:
-		if a.FormShown {
+		switch {
+		case a.FormShown:
 			return StudyEvidenceRowMatureShown
+		case a.FormDistinct:
+			return StudyEvidenceRowMatureDistinctNotShown
+		default:
+			return StudyEvidenceRowMatureOtherNotShown
 		}
-		return StudyEvidenceRowMatureNotShown
 	default:
 		return StudyEvidenceRowNotInStudy
 	}
@@ -108,6 +118,39 @@ func (f StudyEvidenceForms) Add(identity StudyItem, surface string, at time.Time
 	}
 }
 
+// Surfaces returns the case-folded written forms Study has shown the word, the
+// input the Distinct-form predicate compares against. A word with no shown form
+// gives an empty list.
+func (f StudyEvidenceForms) Surfaces(identity StudyItem) []string {
+	forms := f[identity]
+	if len(forms) == 0 {
+		return nil
+	}
+	surfaces := make([]string, 0, len(forms))
+	for surface := range forms {
+		surfaces = append(surfaces, surface)
+	}
+	return surfaces
+}
+
+// SurfacesShown returns the case-folded written forms Study had shown the word
+// before the moment, or at it, the input the Distinct-form predicate compares
+// an unshown event against. A word with no form shown by the moment gives an
+// empty list.
+func (f StudyEvidenceForms) SurfacesShown(identity StudyItem, moment time.Time) []string {
+	forms := f[identity]
+	if len(forms) == 0 {
+		return nil
+	}
+	surfaces := make([]string, 0, len(forms))
+	for surface, first := range forms {
+		if !first.After(moment) {
+			surfaces = append(surfaces, surface)
+		}
+	}
+	return surfaces
+}
+
 // Shown reports whether the word was shown the surface before the moment, or
 // at it. Forms and surfaces compare case-folded, as Study compares them.
 func (f StudyEvidenceForms) Shown(identity StudyItem, surface string, moment time.Time) bool {
@@ -133,12 +176,22 @@ type StudyEvidenceAt struct {
 	// FormShown is whether the event's written form is one Study had shown
 	// before the moment. The evidence page uses it to split the Mature row.
 	FormShown bool
+	// FormDistinct is whether the event's written form is Distinct from the
+	// forms Study had shown the word before the moment (ADR 0165 decision 2).
+	// It is worked out only for a Mature word met in a form Study had not
+	// shown; elsewhere it is false.
+	FormDistinct bool
 }
 
 // At classifies the word at the moment of an event with the given written
 // surface. It is pure: it reads the facts' history and shown forms only.
 func (e StudyEvidenceFacts) At(identity StudyItem, moment time.Time, surface string) StudyEvidenceAt {
-	return StudyEvidenceAt{State: e.Histories[identity].StateAt(moment), FormShown: e.Forms.Shown(identity, surface, moment)}
+	at := StudyEvidenceAt{State: e.Histories[identity].StateAt(moment)}
+	at.FormShown = e.Forms.Shown(identity, surface, moment)
+	if at.State == StudyEvidenceMature && !at.FormShown {
+		at.FormDistinct = IsDistinctForm(identity.Language, surface, e.Forms.SurfacesShown(identity, moment))
+	}
+	return at
 }
 
 // StateAt is the word's Study state at the moment, without the form lookup. An
