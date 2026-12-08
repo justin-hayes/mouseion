@@ -129,9 +129,13 @@ type ReviewContextScan struct {
 // while its transaction runs, before it commits, so a change stamped earlier
 // than the scan's start can commit after the scan read its candidates and so
 // be missed by it. The margin must exceed the longest transaction that stamps a
-// change time (analysis publishing); the cost of a longer one is one extra scan
-// after a change shortly before a scan (#2820).
-const ReviewContextCorpusChangeMargin = 15 * time.Minute
+// change time. That is analysis publishing, which stamps completed_at with the
+// transaction's start (now()) and runs inside the analysis job's context, so it
+// is bounded by the job timeout (30 minutes by default,
+// MOUSEION_ANALYSIS_JOB_TIMEOUT) and in practice lasts seconds; the margin adds
+// five minutes. Raise it if that default is raised. The cost of a longer margin
+// is one extra scan after a change shortly before a scan (#2820).
+const ReviewContextCorpusChangeMargin = 35 * time.Minute
 
 // Exhausts reports whether the scan still stands for a word: it is later than
 // the word's last lapse, and later than the newest change to the language's
