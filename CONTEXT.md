@@ -1417,8 +1417,8 @@ shows the Again rate on Mature reviews, with a Review context and with the
 introducing sentence, and the share of those reviews that had a Review context
 ready. Only reviews since rotation began are counted. It is computed from
 current Encounters, Lookups and the review log every time it is read and is
-stored nowhere. It is not a Study report: that is
-a learner's Wrong-word or Unsuitable-context report (ADR 0135).
+stored nowhere. It is not a Study report: that is a learner's Wrong-word or
+Unsuitable-context report (ADR 0135).
 _Avoid_: Study report, learning analytics, dictionary-use report.
 
 **Fluency** (retired):

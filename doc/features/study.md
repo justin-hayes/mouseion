@@ -200,14 +200,14 @@ them. The hour is a pilot constant, not a learner setting.
   candidate gets its own Gloss and translation through the same agreement check
   that decides whether a form uses the Learned meaning; a disagreement is kept
   with its reason as evidence and never shown. Review contexts are prepared one
-  ahead, shortly before the review is due, in every Study status. A word's
-  ready contexts are used in rank order: the lowest step first, then a
-  fixed occurrence order. A word whose Corpus is exhausted is not
+  ahead, shortly before the review is due, in every Study status. Within each
+  step, a **Distinct form** ranks first: a form whose written stem differs
+  from every form Study has shown for the word (*sah* after *sehen*), before a
+  different feature set, a different surface and sentence quality
+  ([ADR 0165](../adr/0165-distinct-forms.md) decision 3). A word's ready
+  contexts are used in rank order: the lowest step first, then a Distinct
+  form, then a fixed occurrence order. A word whose Corpus is exhausted is not
   scanned again until the Corpus changes or the word lapses and re-matures.
-  Within each step, a **Distinct form** ranks first: a form whose written stem
-  differs from every form Study has shown for the word (*sah* after *sehen*),
-  before a different feature set, a different surface and sentence quality
-  ([ADR 0165](../adr/0165-distinct-forms.md) decision 3).
 - **After the answer.** A Review context card shows that context's Gloss,
   translation and citation headword. Beside "Met N× in your reading · last
   <age>" it says "From *Title*", the source Book's title carrying its language,
@@ -398,7 +398,8 @@ Boost keeps its Study progress and is ordered like any other.
     `KeepGoingIntroductionSeconds` 20, `KeepGoingNewWordReviews` 3.9,
     `KeepGoingNewWordSeconds` 20 + 3.9 × 8 ≈ 51, `KeepGoingNewWordGain` 0.99
     (`ln(1 + 1.7)`), `KeepGoingStopScore` ≈ 0.0097 a second (half an unweighted
-    new word's) and `KeepGoingContextPlanLimit` 10.
+    new word's), `KeepGoingContextPlanLimit` 10, `DistinctFormWeight` 1.5 and
+    `UpcomingDistinctFormWeight` 2.
 - **Early reviews.** A review of a word not yet due is an **Early review**. It
   is graded and scheduled like any review, so it moves the word's next due date
   and shrinks later due sets.
@@ -714,12 +715,13 @@ word at the moment the learner met it:
 - Mature, in another form Study has not shown.
 
 The last two rows split words met in a form Study has not shown by whether the
-form is Distinct ([ADR 0165](../adr/0165-distinct-forms.md) decision 6). The
-page does not evaluate the reopening trigger of ADR 0165 decision 7; it only
-shows the figures the trigger reads. Once, for a language, Encounters of Mature
-words in Distinct forms reach 100 and their Lookups per 100 Encounters are at
-least twice the rate in forms Study has shown, a memory per form is
-reconsidered as a decision.
+form is Distinct against the forms Study had shown before that moment
+([ADR 0165](../adr/0165-distinct-forms.md) decision 6). The page does not
+evaluate the reopening trigger of ADR 0165 decision 7; it only shows the
+figures the trigger reads. When, for a language, Encounters of Mature words in
+Distinct forms reach 100 and their Lookups per 100 Encounters are at least
+twice the rate in forms Study has shown, a memory per form is reconsidered as
+a decision.
 
 The columns are Encounters, Lookups and Lookups per 100 Encounters. A rate with
 no Encounters shows a dash, and the raw counts are always shown, so a rate that
