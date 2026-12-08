@@ -11,7 +11,10 @@ test.describe('Sign in page', () => {
   test('signs in from the split layout and keeps the requested page', async ({ page }) => {
     await page.goto('/login?next=/catalogs');
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
-    await expect(page.locator('.login-brand')).toContainText('Μουσεῖον');
+    await expect(page.locator('.login-brand__wordmark')).toHaveText('Μουσεῖον');
+    await expect(page.locator('.login-brand__submark')).toHaveText('/muˈsi.on/');
+    await expect(page.locator('.login-brand__wordmark')).toBeVisible();
+    await expect(page.locator('.login-brand__submark')).toBeVisible();
     await page.getByLabel('Username').fill('fixture-learner');
     await page.getByLabel('Password').fill('fixture-password');
     await page.getByRole('button', { name: 'Sign in' }).click();
@@ -48,7 +51,7 @@ test.describe('Sign in page', () => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/login');
     const contrast = (selector: string) => page.locator(selector).first().evaluate(renderedTextContrast);
-    for (const selector of ['.login-form h1', '.login-screen__intro', '.login-field', 'input[name="username"]', '.login-screen button', '.login-brand__tagline', '.login-brand__greek', '.login-brand__foot']) {
+    for (const selector of ['.login-form h1', '.login-screen__intro', '.login-field', 'input[name="username"]', '.login-screen button', '.login-brand__tagline', '.login-brand__submark', '.login-brand__foot']) {
       expect(await contrast(selector), selector).toBeGreaterThanOrEqual(4.5);
     }
     await page.getByLabel('Username').focus();

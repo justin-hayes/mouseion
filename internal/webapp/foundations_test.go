@@ -191,8 +191,8 @@ func TestLoginOnboardingAndRecoveryKeepNativeFormsAndAccessibleFeedback(t *testi
 		{
 			name:    "invalid credentials",
 			message: "Invalid credentials",
-			want:    []string{`role="alert"`, `class="alert alert-error login-screen__error"`, "Invalid credentials", `action="/login"`, `autocomplete="current-password"`, `name="next" value="/reading"`, `name="csrf_token" value="csrf"`, "Learn a language one book at a time.", "Μουσεῖον", `<main id="main-content"`, `class="login-shell"`, "<h1>Sign in</h1>"},
-			avoid:   []string{`class="site-header`, "Create your account", `action="/onboarding"`},
+			want:    []string{`role="alert"`, `class="alert alert-error login-screen__error"`, "Invalid credentials", `action="/login"`, `autocomplete="current-password"`, `name="next" value="/reading"`, `name="csrf_token" value="csrf"`, "Learn a language one book at a time.", `<span class="login-brand__wordmark" lang="grc">Μουσεῖον</span><span class="login-brand__submark" lang="und-fonipa">/muˈsi.on/</span>`, `<main id="main-content"`, `class="login-shell"`, "<h1>Sign in</h1>"},
+			avoid:   []string{`class="site-header`, "Create your account", `action="/onboarding"`, `<span class="login-brand__wordmark">Mouseion</span>`},
 		},
 		{
 			name:       "first account",

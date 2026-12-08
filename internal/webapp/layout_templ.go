@@ -157,7 +157,7 @@ func LoginPage(csrf, message, next string, onboarding bool) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"login-screen\"><section class=\"login-brand\" aria-hidden=\"true\"><p class=\"login-brand__mark\"><span class=\"login-brand__wordmark\">Mouseion</span><span class=\"login-brand__greek\" lang=\"grc\">Μουσεῖον</span></p><p class=\"login-brand__tagline\">Learn a language one book at a time.</p><span class=\"login-brand__bar\"><span></span><span></span><span></span></span><p class=\"login-brand__foot\">Your reading desk</p></section><main id=\"main-content\" class=\"login-panel\" tabindex=\"-1\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"login-screen\"><section class=\"login-brand\" aria-hidden=\"true\"><p class=\"login-brand__mark\"><span class=\"login-brand__wordmark\" lang=\"grc\">Μουσεῖον</span><span class=\"login-brand__submark\" lang=\"und-fonipa\">/muˈsi.on/</span></p><p class=\"login-brand__tagline\">Learn a language one book at a time.</p><span class=\"login-brand__bar\"><span></span><span></span><span></span></span><p class=\"login-brand__foot\">Your reading desk</p></section><main id=\"main-content\" class=\"login-panel\" tabindex=\"-1\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

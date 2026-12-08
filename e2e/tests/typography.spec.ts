@@ -47,9 +47,10 @@ test('loads the Greek Extended subset only when a page contains polytonic Greek'
   await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  // The header's italic sub-mark Μουσεῖον is the only polytonic Greek on the
-  // sign-in page, so only the italic Greek Extended subset loads.
-  expect(fontRequests.some((url) => url.includes('literata-greek-ext-opsz-normal'))).toBe(false);
+  // The upright wordmark Μουσεῖον is the only polytonic Greek on the sign-in
+  // page, so only the upright Greek Extended subset loads.
+  expect(fontRequests.some((url) => url.includes('literata-greek-ext-opsz-normal'))).toBe(true);
+  expect(fontRequests.some((url) => url.includes('literata-greek-ext-opsz-italic'))).toBe(false);
 
   const polytonic = 'ὅτι μὲν ὑμεῖς, ὦ ἄνδρες Ἀθηναῖοι, πεπόνθατε ὑπὸ τῶν ἐμῶν κατηγόρων· ᾳ ῃ ῳ';
   await page.locator('main').evaluate((main, sample) => {
@@ -135,8 +136,8 @@ test('loads self-hosted Literata italic only for italic Book labels', async ({ p
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   expect(fontRequests.every(url => url.startsWith(new URL('/static/vendor/fonts/', page.url()).origin))).toBe(true);
-  // The sign-in page's Greek sub-mark is italic, so only the Greek italic subsets load.
-  expect(fontRequests.filter(url => url.includes('-italic.woff2')).every(url => /literata-greek(-ext)?-opsz-italic/.test(url))).toBe(true);
+  // The sign-in page sets no italic text, so no italic subset loads.
+  expect(fontRequests.filter(url => url.includes('-italic.woff2'))).toEqual([]);
   expect(await page.locator('link[rel="preload"][href*="italic"]').count()).toBe(0);
 
   await page.getByLabel('Username').fill('fixture-learner');
