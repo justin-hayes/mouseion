@@ -14,7 +14,6 @@ SELECT count(*)::bigint AS pending
 FROM current_analysis_identity cai
 JOIN books b ON b.owner_id=cai.owner_id AND b.id=cai.book_id
  AND b.language_state='chosen' AND b.language_tag=$1::text
-JOIN book_membership m ON m.owner_id=cai.owner_id AND m.book_id=cai.book_id AND m.state='active'
 LEFT JOIN idiom_candidate_count_readiness r ON r.owner_id=cai.owner_id AND r.book_id=cai.book_id
  AND r.analysis_run_id=cai.analysis_run_id AND r.corpus_id=cai.corpus_id
  AND r.builder_version=$2::int AND r.index_version=$3::text
@@ -51,7 +50,6 @@ SELECT
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id=cai.owner_id AND b.id=cai.book_id
      AND b.language_state='chosen' AND b.language_tag=$1::text
-    JOIN book_membership m ON m.owner_id=cai.owner_id AND m.book_id=cai.book_id AND m.state='active'
     WHERE cai.owner_id=$2::uuid AND cai.book_id=$3::uuid
   ) AS has_current_analysis,
   EXISTS (
@@ -62,7 +60,6 @@ SELECT
      AND r.builder_version=$4::int AND r.index_version=$5::text
     JOIN books b ON b.owner_id=cai.owner_id AND b.id=cai.book_id
      AND b.language_state='chosen' AND b.language_tag=$1::text
-    JOIN book_membership m ON m.owner_id=cai.owner_id AND m.book_id=cai.book_id AND m.state='active'
     WHERE cai.owner_id=$2::uuid AND cai.book_id=$3::uuid
   ) AS ready
 `
@@ -81,10 +78,9 @@ type GetBookIdiomCountReadinessRow struct {
 }
 
 // Whether one Book's Idiom candidate counts are ready for its current analysis
-// at the builder and idiom index versions. A Book that is not in Reading, has
-// no current analysis in the language, or whose counts were built against
-// another version is not ready, so a review sample must refuse rather than
-// count on the fly.
+// at the builder and idiom index versions. A Book with no current analysis in
+// the language, or whose counts were built against another version, is not
+// ready, so a review sample must refuse rather than count on the fly.
 func (q *Queries) GetBookIdiomCountReadiness(ctx context.Context, arg GetBookIdiomCountReadinessParams) (GetBookIdiomCountReadinessRow, error) {
 	row := q.db.QueryRow(ctx, getBookIdiomCountReadiness,
 		arg.Language,
@@ -108,7 +104,6 @@ JOIN current_analysis_identity cai ON cai.owner_id=c.owner_id AND cai.book_id=c.
  AND cai.analysis_run_id=c.analysis_run_id AND cai.corpus_id=c.corpus_id
 JOIN books b ON b.owner_id=c.owner_id AND b.id=c.book_id
  AND b.language_state='chosen' AND b.language_tag=$3::text
-JOIN book_membership m ON m.owner_id=c.owner_id AND m.book_id=c.book_id AND m.state='active'
 WHERE c.owner_id=$4::uuid AND c.book_id=$5::uuid
  AND c.language=$3::text
 ORDER BY c.headword
@@ -161,7 +156,6 @@ JOIN idiom_candidate_count_readiness r ON r.owner_id=c.owner_id AND r.book_id=c.
  AND r.builder_version=$1::int AND r.index_version=$2::text
 JOIN books b ON b.owner_id=c.owner_id AND b.id=c.book_id
  AND b.language_state='chosen' AND b.language_tag=$3::text
-JOIN book_membership m ON m.owner_id=c.owner_id AND m.book_id=c.book_id AND m.state='active'
 JOIN current_analysis_identity cai ON cai.owner_id=c.owner_id AND cai.book_id=c.book_id
  AND cai.analysis_run_id=c.analysis_run_id AND cai.corpus_id=c.corpus_id
 WHERE c.owner_id=$4::uuid AND c.language=$3::text
@@ -185,10 +179,9 @@ type ListCorpusIdiomCandidateCountsRow struct {
 // Per-Book Idiom candidate counts (ADR 0137). The Corpus sums the counts of
 // every Book whose counts are ready for its current analysis.
 // Each Idiom headword's candidate count across the owner's currently analyzed
-// Books in a language, with the number of Books containing it. A Book counts
-// only while it is in Reading (removing a Book leaves its rows but not the
-// sum; adding it back restores them) and its readiness row names its current analysis and the builder
-// version; a Book that was removed has no rows left.
+// Books in a language, whatever their reading-state bucket, with the number of
+// Books containing it. A Book counts while its readiness row names its current
+// analysis and the builder version.
 func (q *Queries) ListCorpusIdiomCandidateCounts(ctx context.Context, arg ListCorpusIdiomCandidateCountsParams) ([]ListCorpusIdiomCandidateCountsRow, error) {
 	rows, err := q.db.Query(ctx, listCorpusIdiomCandidateCounts,
 		arg.BuilderVersion,

@@ -21,7 +21,6 @@ SELECT b.id::text AS book_id,
           WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id
        )::boolean AS classical
   FROM books b
-  JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
  WHERE b.owner_id = $1::uuid
  ORDER BY b.id
 `
@@ -33,9 +32,10 @@ type ListReadingProjectionBooksRow struct {
 }
 
 // Reading state projection facts (ADR 0153). Every query is owner-scoped and
-// reads only Books in Reading: active My Books membership, alone.
-// Each Book in Reading with the facts the projection needs: its chosen Book
-// language, and whether it is Classical and so has no Document digest.
+// reads every one of the learner's Books: a Book is never removed from Reading
+// (ADR 0167).
+// Each of the learner's Books with the facts the projection needs: its chosen
+// Book language, and whether it is Classical and so has no Document digest.
 func (q *Queries) ListReadingProjectionBooks(ctx context.Context, owner string) ([]ListReadingProjectionBooksRow, error) {
 	rows, err := q.db.Query(ctx, listReadingProjectionBooks, owner)
 	if err != nil {
@@ -62,7 +62,6 @@ SELECT h.book_id::text AS book_id,
        h.completion_source::text AS source,
        COALESCE(h.device_id::text, '')::text AS device_id
   FROM reading_history h
-  JOIN book_membership m ON m.owner_id = h.owner_id AND m.book_id = h.book_id AND m.state = 'active'
  WHERE h.owner_id = $1::uuid
  ORDER BY h.book_id, h.completed_at, h.completion_id
 `
@@ -74,7 +73,7 @@ type ListReadingProjectionCompletionsRow struct {
 	DeviceID    string
 }
 
-// The Reading completions of the Books in Reading, of every source.
+// The Reading completions of the learner's Books, of every source.
 func (q *Queries) ListReadingProjectionCompletions(ctx context.Context, owner string) ([]ListReadingProjectionCompletionsRow, error) {
 	rows, err := q.db.Query(ctx, listReadingProjectionCompletions, owner)
 	if err != nil {
@@ -108,7 +107,6 @@ SELECT l.book_id::text AS book_id,
        MAX(p.started_at + make_interval(secs => p.duration_seconds))::timestamptz AS latest_end
   FROM page_visits p
   JOIN document_links l ON l.owner_id = p.owner_id AND l.document_digest = p.document_digest
-  JOIN book_membership m ON m.owner_id = l.owner_id AND m.book_id = l.book_id AND m.state = 'active'
  WHERE p.owner_id = $3::uuid
  GROUP BY l.book_id, day, start_date
  ORDER BY l.book_id, day, start_date
@@ -128,7 +126,7 @@ type ListReadingProjectionDaySpansRow struct {
 	LatestEnd time.Time
 }
 
-// The Reading time of the Books in Reading's linked Document digests, per
+// The Reading time of the learner's Books' linked Document digests, per
 // Reading day and Berlin calendar start date. Splitting each Reading day at the
 // calendar midnight keeps the run-start filter exact: the morning part of a
 // Reading day can fall after the run began while its evening part does not.
@@ -167,7 +165,6 @@ SELECT l.book_id::text AS book_id,
        r.observed_at
   FROM book_status_reports r
   JOIN document_links l ON l.owner_id = r.owner_id AND l.document_digest = r.document_digest
-  JOIN book_membership m ON m.owner_id = l.owner_id AND m.book_id = l.book_id AND m.state = 'active'
  WHERE r.owner_id = $1::uuid
  ORDER BY l.book_id, r.status_date, r.observed_at, r.id
 `
@@ -181,7 +178,7 @@ type ListReadingProjectionStatusReportsRow struct {
 	ObservedAt     time.Time
 }
 
-// Every Book status report of the Books in Reading's linked Document digests,
+// Every Book status report of the learner's Books' linked Document digests,
 // from every Device, including first-run backfill reports.
 func (q *Queries) ListReadingProjectionStatusReports(ctx context.Context, owner string) ([]ListReadingProjectionStatusReportsRow, error) {
 	rows, err := q.db.Query(ctx, listReadingProjectionStatusReports, owner)
