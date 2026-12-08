@@ -68,13 +68,10 @@ func newActivityPopover(view activityView) activityPopover {
 	return popover
 }
 
-// activityReadyAt is when a Book in Reading became ready to read: the end of
-// its newest completed preparation job. A device-file generation runs after
-// the Book is readable, so it never moves that moment.
+// activityReadyAt is when a Book became ready to read: the end of its newest
+// completed preparation job. A device-file generation runs after the Book is
+// readable, so it never moves that moment.
 func activityReadyAt(entry activityBook) (time.Time, bool) {
-	if !entry.InReading() {
-		return time.Time{}, false
-	}
 	for _, job := range entry.Jobs {
 		if job.Kind == domain.BookPreparationKindClassicalGeneration {
 			continue

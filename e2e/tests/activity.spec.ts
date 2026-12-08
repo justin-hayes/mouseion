@@ -42,10 +42,6 @@ test.describe('Activity', () => {
     const timeline = ready.getByRole('list', { name: 'Timeline for Der lange Weg nach Hause' });
     await expect(timeline.locator('.activity-event')).toHaveCount(5);
     await expect(timeline.locator('.activity-event').last()).toContainText('succeeded on the 2nd try');
-    const left = done.locator('#activity-book-fixture-left-reading');
-    await expect(left).toContainText('no longer in Reading');
-    await expect(left.getByRole('link', { name: 'Ausgelesener Roman' })).toHaveCount(0);
-    await expect(left.locator('.activity-event', { hasText: 'Book file received' })).toContainText("From Justin's Library (Calibre)");
     await expect(ready).not.toContainText('(Calibre)');
 
     for (const action of await page.locator('.activity-card__actions :is(a, button)').all()) {

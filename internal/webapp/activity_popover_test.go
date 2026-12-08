@@ -17,7 +17,7 @@ import (
 // finished.
 func readyEntry(key string, finished time.Time) activityBook {
 	book := domain.MyBook{Book: domain.Book{ID: key, Title: key}}
-	return activityBook{Key: key, Title: key, Book: &book, Jobs: []domain.BookPreparationJob{{
+	return activityBook{Key: key, Title: key, Book: book, Jobs: []domain.BookPreparationJob{{
 		BookID: key, Kind: domain.BookPreparationKindAnalysis, Lifecycle: domain.JobLifecycleCompleted, CreatedAt: finished.Add(-time.Minute), FinishedAt: &finished,
 	}}}
 }
@@ -31,14 +31,13 @@ func TestNewActivityPopoverListsTheBooksReadyInTheLastDayNewestFirstAndCapsThem(
 		readyEntry("newest", now.Add(-10*time.Minute)),
 		readyEntry("third", now.Add(-5*time.Hour)),
 		readyEntry("edge", now.Add(-24*time.Hour)),
-		{Key: "gone", Title: "gone", Jobs: readyEntry("gone", now.Add(-time.Hour)).Jobs},
 	}}
 	popover := newActivityPopover(view)
 	var keys []string
 	for _, ready := range popover.Ready {
 		keys = append(keys, ready.Book.Key)
 	}
-	assert.Equal(t, []string{"newest", "older", "third"}, keys, "newest first, at most three, only within 24 hours, none that left Reading")
+	assert.Equal(t, []string{"newest", "older", "third"}, keys, "newest first, at most three, only within 24 hours")
 
 	view.Done = view.Done[:2]
 	assert.Equal(t, []string{"older"}, []string{newActivityPopover(view).Ready[0].Book.Key}, "a Book older than a day is left out")
