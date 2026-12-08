@@ -104,6 +104,25 @@ func (h *postgresHarness) BookState() storecontract.BookStateStore         { ret
 func (h *postgresHarness) Classical() storecontract.ClassicalStore         { return h }
 func (h *postgresHarness) Study() storecontract.StudyStore                 { return h }
 func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { return h }
+func (h *postgresHarness) StudyProduction() storecontract.StudyProductionStore {
+	return h
+}
+
+func (h *postgresHarness) ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error) {
+	return h.store.ListStudyProduction(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) RecordStudyProductionGrade(owner string, record domain.StudyProductionGradeRecord) error {
+	return h.store.RecordStudyProductionGrade(h.ctx, owner, record)
+}
+
+func (h *postgresHarness) ListStudyProductionReviewLog(owner, productionID string) ([]domain.StudyProductionReviewLog, error) {
+	return h.store.ListStudyProductionReviewLog(h.ctx, owner, productionID)
+}
+
+func (h *postgresHarness) ListStudyProductionSentenceUses(owner, language string) (map[string][]domain.StudyProductionSentenceUse, error) {
+	return h.store.ListStudyProductionSentenceUses(h.ctx, owner, language)
+}
 func (h *postgresHarness) StudyLanguageSettings() storecontract.StudyLanguageSettingStore {
 	return h
 }

@@ -1235,9 +1235,9 @@ Gloss explains the word).
 
 **Keep going**:
 An optional stream a language's Study offers once its Today is Done. Each
-item is the one most worth the learner's time next, an Early review or a new
-word, and it ends by itself when nothing left is worth studying. It is never
-part of Today's finish line (ADR 0164).
+item is the one most worth the learner's time next, an Early review, a
+Production card or a new word, and it ends by itself when nothing left is worth
+studying. It is never part of Today's finish line (ADR 0164).
 _Avoid_: extra study, bonus round, review ahead, custom study, session (which
 any Study visit is).
 
@@ -1307,13 +1307,13 @@ learner knows. Only Today's reviews, and an Already-known answer when a word is
 introduced, change it.
 _Avoid_: mastery, card state, Known.
 
-**Production progress** (proposed):
+**Production progress**:
 A learner's separate graded record of producing one Mature word, kept beside
 its Study progress and never changing it. It claims no knowledge (ADR 0166).
 _Avoid_: production memory, reverse progress, Study progress (the recognition
 record).
 
-**Production card** (proposed):
+**Production card**:
 A Keep going card that asks the learner to produce a Mature word from a
 sentence Study has shown for it, with the word blanked and the sentence's
 translation as the cue (ADR 0166).
