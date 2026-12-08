@@ -102,8 +102,7 @@ func insertLegacyBook(t *testing.T, ctx context.Context, store *PostgresStore, o
 	var membershipTable bool
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT to_regclass('public.book_membership') IS NOT NULL`).Scan(&membershipTable))
 	if membershipTable {
-		_, err = store.Pool().Exec(ctx, `INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, owner, bookID)
-		require.NoError(t, err)
+		insertLegacyActiveMembership(t, ctx, store.Pool(), owner, bookID)
 	}
 	return domain.Book{ID: bookID, OwnerID: owner, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language}
 }

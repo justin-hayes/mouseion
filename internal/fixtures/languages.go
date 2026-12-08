@@ -92,8 +92,7 @@ func (s *Store) SyncSupportedLanguages(context.Context, []domain.SupportedLangua
 func (s *Store) ListStudyLanguages(_ context.Context, owner string) ([]domain.StudyLanguage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// Fixture source summaries represent the active acquired library books; the
-	// fixture does not model a separate membership row for them.
+	// Fixture source summaries represent the active acquired library books.
 	seen := make(map[string]struct{})
 	displayNames := fixtureLanguageDisplayNames(s.supported)
 	var out []domain.StudyLanguage

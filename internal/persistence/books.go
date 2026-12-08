@@ -517,17 +517,11 @@ func (s *PostgresStore) CreateBook(ctx context.Context, b domain.Book) (domain.B
 	if err := b.Validate(); err != nil {
 		return domain.Book{}, err
 	}
-	var created domain.Book
-	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		q := sqlcgen.New(tx)
-		row, err := q.InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: b.OwnerID, Title: b.Title, Author: b.Author, MetadataProvenance: b.MetadataProvenance, LanguageState: b.LanguageState, LanguageTag: nullableTextArg(nullableLanguageTag(b.LanguageState, b.LanguageTag))})
-		if err != nil {
-			return err
-		}
-		created = domain.Book(row)
-		return nil
-	})
-	return created, err
+	row, err := s.queries().InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: b.OwnerID, Title: b.Title, Author: b.Author, MetadataProvenance: b.MetadataProvenance, LanguageState: b.LanguageState, LanguageTag: nullableTextArg(nullableLanguageTag(b.LanguageState, b.LanguageTag))})
+	if err != nil {
+		return domain.Book{}, err
+	}
+	return domain.Book(row), nil
 }
 
 func nullableLanguageTag(state, tag string) string {

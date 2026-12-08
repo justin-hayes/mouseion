@@ -236,7 +236,7 @@ func TestRetryPreparesAReadBookInReading(t *testing.T) {
 
 	outcome := retry(t, h)
 
-	assert.Equal(t, OutcomeJobQueued, outcome.Kind, "preparation follows membership, not the To Read disposition")
+	assert.Equal(t, OutcomeJobQueued, outcome.Kind, "preparation follows the Book, not the To Read disposition")
 	assert.Equal(t, int64(9), outcome.JobNumber)
 	assert.Equal(t, 1, h.preparation.calls)
 }

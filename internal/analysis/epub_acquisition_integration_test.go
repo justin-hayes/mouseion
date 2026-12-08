@@ -157,7 +157,7 @@ func TestEPUBAcquisitionWorkerPreparesAReadBookInReading(t *testing.T) {
 	require.ErrorIs(t, h.work(t, h.worker(h.store), h.bookID), ErrNoLibraryFile)
 
 	detail := h.detail(t, h.bookID)
-	require.NotNil(t, detail.EPUBAcquisition, "every Book is prepared, whatever its Read bucket")
+	require.NotNil(t, detail.EPUBAcquisition, "a Book in the Read bucket is still eligible for preparation")
 	assert.Equal(t, domain.BookPreparationStageEntry, detail.EPUBAcquisition.Stage)
 	assert.Equal(t, domain.BookPreparationCodeCatalogEntryMissing, detail.EPUBAcquisition.Code)
 	assert.Zero(t, h.analysis.calls)

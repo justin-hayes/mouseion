@@ -5,27 +5,40 @@
 -- is retired by ADR 0167 decision 6; this STRUCTURAL drop discards it and no
 -- data backfill replaces it, because no Book is removed in production.
 --
+-- Compatibility boundary (ADR 0038): a pre-142 binary still writes
+-- book_membership when it creates a Book. Stop those writers before startup
+-- applies 142. Rolling the binary back alone, without running this migration's
+-- down script, is incompatible: the old binary's writes fail on the missing
+-- table.
+--
 -- Ownership: the release operator, through the normal startup migration pass.
 -- Expected impact: one DROP TABLE on an unreferenced table; no rows elsewhere
 -- change. Plain DROP TABLE, not CASCADE: a dependent added since the drop was
 -- planned makes the migration fail loudly instead of being dropped with it.
 --
--- Idempotent and safe to retry: golang-migrate records this version once, so
--- the statement does not run twice, and a failure rolls it back whole. If the
--- version is rewound by hand while the table is already gone, DROP TABLE fails;
--- apply the down script first, then retry.
+-- Idempotent and safe to retry: golang-migrate marks 142 dirty, runs this file
+-- as one statement, then marks it clean; the statement does not run twice and a
+-- failed run drops nothing. A process killed after the DROP TABLE commits but
+-- before the clean mark lands leaves the table gone with version 142 still
+-- dirty.
 --
 -- Recovery: a failure leaves golang-migrate's version dirty and the server
--- refuses to start. Fix the reported cause, set schema_migrations.version back
--- to 141 with dirty = false, then restart; see doc/operations.md ("Start the
--- rest of the stack").
+-- refuses to start. Fix the reported cause, then reconcile the recorded version
+-- with the schema: if book_membership still exists the drop did not commit, so
+-- set schema_migrations.version to 141 with dirty = false; if it is gone the
+-- drop committed, so set 142 with dirty = false. Then restart; see
+-- doc/operations.md ("Start the rest of the stack").
 --
 -- Failure detection: a missed dependent makes the statement fail and the
 -- migration abort before anything is dropped; a surviving table shows as an
 -- unexpected relation on a fresh schema.
 --
+-- No pre-drop backup is needed: the down script rebuilds one active row per
+-- Book, which is every row the table can hold, since no Book is in the removed
+-- state in production (ADR 0167) and state is never read.
+--
 -- Rollback: forward-only in production (ADR 0038, ADR 0070). The down script
--- recreates the shipped table and one active row per Book for development and
+-- recreates the shipped table and rebuilds those rows for development and
 -- recovery only; it restores the schema and a usable approximation of the
 -- rows, not the original membership history.
 DROP TABLE public.book_membership;
