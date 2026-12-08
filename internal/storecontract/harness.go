@@ -157,6 +157,7 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	Classical() ClassicalStore
 	Study() StudyStore
 	StudyProgress() StudyProgressStore
+	StudyProduction() StudyProductionStore
 	StudyLanguageSettings() StudyLanguageSettingStore
 	StudyCorrections() StudyCorrectionsStore
 	StudyReports() StudyReportStore
@@ -306,6 +307,25 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	RecordStudyReviewContext(owner string, record domain.ReviewContextRecord) error
 }
 
+// StudyProductionStore is the Production progress, log and grade surface under
+// test (ADR 0166): a word's second FSRS memory, created by its first grade and
+// never read by Study progress. The append-only trigger and the Study-progress
+// cascade are SQL behavior with no contract seam; the migration test covers
+// them.
+type StudyProductionStore interface {
+	// ListStudyProduction returns each word's Production progress in the study
+	// language, oldest first.
+	ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error)
+	// RecordStudyProductionGrade appends the production review-log row and
+	// stores the word's Production memory, creating the progress at a first
+	// grade. A card graded twice is domain.ErrStudyStale; a word that is not
+	// the learner's is domain.ErrNotFound.
+	RecordStudyProductionGrade(owner string, record domain.StudyProductionGradeRecord) error
+	// ListStudyProductionReviewLog returns a Production progress's graded
+	// reviews, oldest first.
+	ListStudyProductionReviewLog(owner, productionID string) ([]domain.StudyProductionReviewLog, error)
+}
+
 // Store is the Current reading surface under test.
 type Store interface {
 	GetCurrentReadingAcrossLanguages(owner string) (domain.CurrentReading, error)
@@ -384,6 +404,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyDiscardScenarios()...)
 	scenarios = append(scenarios, studyReviewContextScenarios()...)
+	scenarios = append(scenarios, studyProductionScenarios()...)
 	scenarios = append(scenarios, chosenBookScenarios()...)
 	scenarios = append(scenarios, readingPositionScenarios()...)
 	scenarios = append(scenarios, positionThinningScenarios()...)

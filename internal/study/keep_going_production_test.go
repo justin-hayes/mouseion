@@ -1,0 +1,188 @@
+package study
+
+import (
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// productionSentence is a Mature word's Study material: a translated sentence
+// the Production card can blank. Its zero position is unknown, so it is Read
+// text.
+func productionSentence() domain.StudyMaterial {
+	return domain.StudyMaterial{
+		ID: "material", State: domain.StudyMaterialReady,
+		BookID: "book", SentenceOrdinal: 1, TokenOrdinal: 1,
+		Sentence: "Das Haus steht am Ende der Strasse.", TargetWord: "Haus",
+		Gloss: "a building", SentenceTranslation: "The house is at the end of the street.",
+	}
+}
+
+// matureProductionWord is a Mature word with a production card's memory shape: a
+// 30-day schedule seen five days ago, so an Early review of it is 0.90 recall.
+func matureProductionWord(lemma string) domain.StudyProgress {
+	word := earlyWord(lemma, 5, 5)
+	word.Memory.ScheduledDays = domain.MatureDays
+	return word
+}
+
+// productionCandidate is a word Keep going may serve a Production card for. A
+// zero production is a first attempt.
+func productionCandidate(lemma string, production domain.ProductionProgress) domain.StudyProductionCandidate {
+	return domain.StudyProductionCandidate{Progress: matureProductionWord(lemma), Production: production, Material: productionSentence()}
+}
+
+// productionReview is a word's Production progress on a day-scale schedule: a
+// Review-state memory with the given stability, seen elapsed days ago.
+func productionReview(progressID string, stability float64, elapsed int) domain.ProductionProgress {
+	elapsedAt := time.Duration(elapsed) * 24 * time.Hour
+	return domain.ProductionProgress{
+		ID: "production-" + progressID, ProgressID: progressID,
+		Memory: domain.StudyMemory{
+			State: domain.StudyStateReview, Stability: stability, Difficulty: 5, ScheduledDays: 1, Reps: 1,
+			Due: keepGoingNow.Add(elapsedAt), LastReview: keepGoingNow.Add(-elapsedAt),
+		},
+	}
+}
+
+// productionRepeat is Production progress still repeating on the same day: a
+// learning memory due now.
+func productionRepeat(progressID string) domain.ProductionProgress {
+	return domain.ProductionProgress{
+		ID: "production-" + progressID, ProgressID: progressID,
+		Memory: domain.StudyMemory{State: domain.StudyStateLearning, Due: keepGoingNow.Add(-time.Minute), LastReview: keepGoingNow.Add(-10 * time.Minute)},
+	}
+}
+
+func TestNextStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
+	t.Parallel()
+	candidate := productionCandidate("haus", domain.ProductionProgress{})
+
+	choice, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{candidate}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok)
+	require.NotNil(t, choice.Production, "a first production attempt at an eligible Mature word is offered")
+	assert.Empty(t, choice.Progress.ID)
+	assert.Nil(t, choice.NewWord)
+	assert.Equal(t, candidate.Progress.ID, choice.Production.Progress.ID)
+	assert.Equal(t, candidate.Material.ID, choice.Production.Material.ID)
+}
+
+func TestNextStudyKeepGoingExcludesWordsThatMayNotProduce(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		mutate func(*domain.StudyProgress)
+	}{
+		{"not Mature", func(p *domain.StudyProgress) { p.Memory.ScheduledDays = domain.MatureDays - 1 }},
+		{"lapsed", func(p *domain.StudyProgress) { p.Memory.State = domain.StudyStateRelearning }},
+		{"held", func(p *domain.StudyProgress) { p.Held = true }},
+		// A discard holds the word.
+		{"discarded", func(p *domain.StudyProgress) { p.Held = true }},
+		{"withdrawn", func(p *domain.StudyProgress) { p.Withdrawn = true }},
+		{"reintroducing", func(p *domain.StudyProgress) { p.Reintroducing = true }},
+		{"an Idiom", func(p *domain.StudyProgress) { p.StudyItem = domain.IdiomItem("de", "auf jeden fall") }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			candidate := productionCandidate("haus", domain.ProductionProgress{})
+			tc.mutate(&candidate.Progress)
+			_, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{candidate}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+			assert.False(t, ok, "the word gets no Production card")
+		})
+	}
+}
+
+func TestNextStudyKeepGoingSkipsAProductionSentenceWithoutTranslation(t *testing.T) {
+	t.Parallel()
+	candidate := productionCandidate("haus", domain.ProductionProgress{})
+	candidate.Material.SentenceTranslation = " "
+
+	_, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{candidate}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	assert.False(t, ok, "a sentence with no translation never cues a Production card")
+}
+
+func TestNextStudyKeepGoingExcludesAProductionReviewAboveTheRecallFloor(t *testing.T) {
+	t.Parallel()
+	// A 30-day production stability reviewed a day ago is recalled with 0.995
+	// certainty, above KeepGoingRecallFloor.
+	strong := productionCandidate("haus", productionReview("haus", 30, 1))
+	_, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{strong}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	assert.False(t, ok, "a word the learner is almost sure to produce is never offered")
+
+	// At a stability of 5 seen five days ago the recall is exactly 0.90.
+	atFloor := productionCandidate("haus", productionReview("haus", 5, 5))
+	choice, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{atFloor}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok)
+	require.NotNil(t, choice.Production)
+	assert.Equal(t, atFloor.Production.ID, choice.Production.Production.ID)
+}
+
+func TestNextStudyKeepGoingServesAProductionRepeatFirst(t *testing.T) {
+	t.Parallel()
+	// A production repeat is served before any scored candidate.
+	repeat := productionCandidate("haus", productionRepeat("haus"))
+	other := productionCandidate("maus", domain.ProductionProgress{})
+
+	choice, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{other, repeat}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok)
+	require.NotNil(t, choice.Production)
+	assert.Equal(t, "haus", choice.Production.Progress.CanonicalLemma, "a due production repeat comes first")
+
+	// A production repeat that is not due yet is not served first.
+	notYet := productionCandidate("haus", productionRepeat("haus"))
+	notYet.Production.Memory.Due = keepGoingNow.Add(time.Minute)
+	choice, ok = keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{notYet, other}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok)
+	require.NotNil(t, choice.Production)
+	assert.Equal(t, "maus", choice.Production.Progress.CanonicalLemma)
+}
+
+func TestNextStudyKeepGoingScoresAFirstProductionAttemptBetweenAStopAndANewWord(t *testing.T) {
+	t.Parallel()
+	first := productionCandidate("haus", domain.ProductionProgress{})
+
+	// The unweighted first attempt's score is KeepGoingFirstProductionGain over
+	// its full cost: about 0.0123, above the stop score.
+	assert.InDelta(t, domain.KeepGoingFirstProductionGain/domain.KeepGoingFirstProductionCost, 0.0123, 0.0001)
+	_, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{first}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok, "an unweighted first attempt is above the stop score")
+
+	// A new word scores about 0.0193 at equal weight, so it is served first.
+	choice, ok := keepGoingChoiceWithProduction(t, nil, []domain.StudyBatchItem{newWord("neu")}, []domain.StudyProductionCandidate{first}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok)
+	assert.NotNil(t, choice.NewWord, "an unweighted first attempt ranks below an unweighted new word")
+	assert.Nil(t, choice.Production)
+}
+
+func TestNextStudyKeepGoingLiftsAProductionCandidateByItsReading(t *testing.T) {
+	t.Parallel()
+	plain := productionCandidate("haus", domain.ProductionProgress{})
+	read := productionCandidate("gelesen", domain.ProductionProgress{})
+	reading := domain.KeepGoingReading{Signals: domain.StudyReadingSignals{
+		LookupCounts: map[domain.StudyItem]int{read.Progress.StudyItem: 8},
+	}}
+
+	choice, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{plain, read}, domain.StudyStatusAcquiring, nil, reading)
+	require.True(t, ok)
+	require.NotNil(t, choice.Production)
+	assert.Equal(t, "gelesen", choice.Production.Progress.CanonicalLemma, "the word the learner keeps looking up comes first")
+}
+
+func TestNextStudyKeepGoingOffersProductionUnderAcquiringAndMaintaining(t *testing.T) {
+	t.Parallel()
+	candidate := productionCandidate("haus", domain.ProductionProgress{})
+	for _, status := range []domain.StudyStatus{domain.StudyStatusAcquiring, domain.StudyStatusMaintaining} {
+		t.Run(status.Label(), func(t *testing.T) {
+			t.Parallel()
+			_, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{candidate}, status, nil, domain.KeepGoingReading{})
+			assert.True(t, ok)
+		})
+	}
+
+	_, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{candidate}, domain.StudyStatusPaused, nil, domain.KeepGoingReading{})
+	assert.False(t, ok, "a Paused language has no Keep going")
+}

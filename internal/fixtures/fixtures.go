@@ -164,6 +164,12 @@ type Store struct {
 	studyStatuses map[string]map[string]domain.StudyStatus
 	// studyPriorities is the Study priority position per owner and language.
 	studyPriorities map[string]map[string]int
+	// studyProduction is every word's Production memory, and studyProductionLog
+	// its append-only graded reviews.
+	studyProduction    []domain.ProductionProgress
+	studyProductionLog []domain.StudyProductionReviewLog
+	// studyProductionSeq numbers Production progress IDs, which are never reused.
+	studyProductionSeq int
 	// studyReviewContexts are the Review contexts of mature words.
 	studyReviewContexts []domain.ReviewContext
 	// studyEvidence is the canned Study evidence a browser scenario seeds: the
