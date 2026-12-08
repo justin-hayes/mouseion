@@ -49,6 +49,36 @@ SELECT COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface,
    AND p.language = sqlc.arg('language')::text
  ORDER BY l.reviewed_at, l.created_at, l.id;
 
+-- name: ListStudyWordEvidenceForms :many
+-- The forms Study has shown one word, from the same sources as the evidence
+-- page: the target of material a graded review or Already-known answer
+-- displayed (superseded material included), and the form a used Review context
+-- showed. Today reads it per card, so it reads one word instead of the
+-- language-wide set.
+WITH word AS (
+  SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator
+    FROM study_progress
+   WHERE owner_id = sqlc.arg('owner')::uuid AND id = sqlc.arg('progress')::uuid
+)
+SELECT COALESCE(m.target_word, '')::text AS surface
+  FROM study_review_log l
+  JOIN word w ON w.owner_id = l.owner_id AND w.id = l.progress_id
+  JOIN study_material m ON m.owner_id = l.owner_id AND m.id = l.material_id
+UNION
+SELECT COALESCE(m.target_word, '')::text AS surface
+  FROM word w
+  JOIN study_already_known_event e
+    ON e.owner_id = w.owner_id AND e.item_kind = w.item_kind AND e.language = w.language
+   AND e.canonical_lemma = w.canonical_lemma AND e.upos = w.upos
+   AND e.lexical_discriminator = w.lexical_discriminator
+  JOIN study_material m ON m.owner_id = e.owner_id AND m.id = e.material_id
+UNION
+SELECT COALESCE(NULLIF(c.form_surface, ''), c.target_word)::text AS surface
+  FROM word w
+  JOIN study_review_context c ON c.owner_id = w.owner_id AND c.progress_id = w.id
+  JOIN study_review_log l ON l.owner_id = c.owner_id AND l.review_context_id = c.id
+ WHERE l.context_kind = 'review-context';
+
 -- name: ListStudyEvidenceReadBooks :many
 -- The Books that have a linked Read span in their current analysis, so the
 -- evidence page only reads Books the learner has actually read. The token read

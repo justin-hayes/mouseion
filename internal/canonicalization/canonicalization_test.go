@@ -222,7 +222,7 @@ func TestWithoutCombiningMarks(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, test.wanted, WithoutCombiningMarks(test.value, test.marks))
+			require.Equal(t, test.wanted, WithoutCombiningMarks(test.value, test.marks))
 		})
 	}
 }

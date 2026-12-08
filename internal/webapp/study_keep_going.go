@@ -156,18 +156,18 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 	if h.services.StudyScheduler == nil || h.services.StudyRecaller == nil {
 		return false, errors.New("study keep going needs a scheduler and a recaller")
 	}
-	contexts, readText, shownForms, err := h.studyKeepGoingReviewData(ctx, store, owner, view.Language, progress)
+	selection, err := h.studyKeepGoingReviewData(ctx, store, owner, view.Language, progress)
 	if err != nil {
 		return false, err
 	}
-	readyContexts := domain.StudyKeepGoingReadyContexts(progress, contexts, readText, shownForms)
+	readyContexts := domain.StudyKeepGoingReadyContexts(progress, selection.Contexts, selection.ReadText, selection.Shown)
 	// A Show answer without the script names the card it was on. Reveal that
 	// card while it is still one Keep going may show; otherwise fall through to
 	// the next card the selector picks.
 	if card, ok, err := h.keepGoingRevealCard(r, owner, progress, readyContexts, now); err != nil {
 		return false, err
 	} else if ok {
-		reading, err := h.loadStudyKeepGoingReading(ctx, owner, view.Language, progress, nil, readyContexts, shownForms, now)
+		reading, err := h.loadStudyKeepGoingReading(ctx, owner, view.Language, progress, nil, readyContexts, selection.Shown, now)
 		if err != nil {
 			return false, err
 		}
@@ -177,7 +177,7 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 	if err != nil {
 		return false, err
 	}
-	reading, err := h.loadStudyKeepGoingReading(ctx, owner, view.Language, progress, newWords, readyContexts, shownForms, now)
+	reading, err := h.loadStudyKeepGoingReading(ctx, owner, view.Language, progress, newWords, readyContexts, selection.Shown, now)
 	if err != nil {
 		return false, err
 	}
@@ -296,29 +296,38 @@ func (h *Handler) keepGoingCard(r *http.Request, owner, language string, choice 
 	return card, progress, true, nil
 }
 
+// studyReviewSelectionInput is the data the Review-context selector reads once
+// per Keep going request: the ready contexts, the Read text they must lie in,
+// and the forms Study has shown.
+type studyReviewSelectionInput struct {
+	Contexts []domain.ReviewContext
+	ReadText []domain.StudyBookReadText
+	Shown    domain.StudyEvidenceForms
+}
+
 // studyKeepGoingReviewData reads the Review contexts, Read text and shown forms
 // the selector needs, but only when a Mature word may rotate: an ordinary Early
 // review pays for none of them.
-func (h *Handler) studyKeepGoingReviewData(ctx context.Context, store StudyStore, owner, language string, progress []domain.StudyProgress) ([]domain.ReviewContext, []domain.StudyBookReadText, domain.StudyEvidenceForms, error) {
+func (h *Handler) studyKeepGoingReviewData(ctx context.Context, store StudyStore, owner, language string, progress []domain.StudyProgress) (studyReviewSelectionInput, error) {
 	for _, item := range progress {
 		if !domain.StudyReviewRotates(item) {
 			continue
 		}
 		contexts, err := store.ListStudyReviewContexts(ctx, owner, language, "")
 		if err != nil {
-			return nil, nil, nil, err
+			return studyReviewSelectionInput{}, err
 		}
 		readText, err := store.StudyReadText(ctx, owner, language)
 		if err != nil {
-			return nil, nil, nil, err
+			return studyReviewSelectionInput{}, err
 		}
 		shownForms, err := store.StudyEvidenceForms(ctx, owner, language)
 		if err != nil {
-			return nil, nil, nil, err
+			return studyReviewSelectionInput{}, err
 		}
-		return contexts, readText, shownForms, nil
+		return studyReviewSelectionInput{Contexts: contexts, ReadText: readText, Shown: shownForms}, nil
 	}
-	return nil, nil, nil, nil
+	return studyReviewSelectionInput{}, nil
 }
 
 // planStudyKeepGoingReviewContexts asks for a Review context for the leading
@@ -395,13 +404,9 @@ func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language strin
 	}
 	reason := domain.StudyKeepGoingReason(item, reading.Signals, now)
 	if reason.BookID != "" {
-		detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, reason.BookID)
+		title, bookLanguage, err := h.keepGoingReasonBook(ctx, owner, language, reason.BookID)
 		if err == nil {
-			bookLanguage := detail.Book.LanguageTag
-			if bookLanguage == "" {
-				bookLanguage = language
-			}
-			card.Reason = &studyCardReason{Count: reason.Count, BookTitle: myBookDisplayTitle(detail), Language: bookLanguage}
+			card.Reason = &studyCardReason{Count: reason.Count, BookTitle: title, Language: bookLanguage}
 			return nil
 		}
 		if !errors.Is(err, domain.ErrNotFound) {
@@ -424,20 +429,31 @@ func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language strin
 func (h *Handler) loadKeepGoingFormReason(ctx context.Context, owner, language string, form domain.KeepGoingFormReason, card *studyCardView) error {
 	reason := studyCardReason{Form: form.Surface}
 	if form.BookID != "" {
-		detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, form.BookID)
+		title, bookLanguage, err := h.keepGoingReasonBook(ctx, owner, language, form.BookID)
 		if err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
 		if err == nil {
-			bookLanguage := detail.Book.LanguageTag
-			if bookLanguage == "" {
-				bookLanguage = language
-			}
 			reason.Count = form.Count
-			reason.BookTitle = myBookDisplayTitle(detail)
+			reason.BookTitle = title
 			reason.Language = bookLanguage
 		}
 	}
 	card.Reason = &reason
 	return nil
+}
+
+// keepGoingReasonBook reads the title and language of a Book a reason names.
+// The caller decides what a missing Book means: an Early review falls through
+// to its next reason, and a Distinct form says "New form".
+func (h *Handler) keepGoingReasonBook(ctx context.Context, owner, language, bookID string) (title, bookLanguage string, err error) {
+	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, bookID)
+	if err != nil {
+		return "", "", err
+	}
+	bookLanguage = detail.Book.LanguageTag
+	if bookLanguage == "" {
+		bookLanguage = language
+	}
+	return myBookDisplayTitle(detail), bookLanguage, nil
 }

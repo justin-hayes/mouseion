@@ -208,19 +208,7 @@ func StudyKeepGoingFormReason(p StudyProgress, context ReviewContext, reading Ke
 // tie rule: the Current reading keeps a tie against the other Books, and among
 // them the lower Book ID wins, so the named Book does not depend on read order.
 func keepGoingFormBook(item StudyItem, form StudyContextForm, signals StudyReadingSignals) (bookID string, count int) {
-	key := form.fullKey()
-	if key == "" {
-		return "", 0
-	}
-	counts := map[string]int{}
-	for upcoming, books := range signals.UpcomingForms[item] {
-		if upcoming.fullKey() != key {
-			continue
-		}
-		for id, occurrences := range books {
-			counts[id] += occurrences
-		}
-	}
+	counts := signals.UpcomingForms[item].BookCounts(form)
 	for id, occurrences := range counts {
 		if occurrences <= 0 {
 			continue

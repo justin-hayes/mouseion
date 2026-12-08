@@ -61,6 +61,7 @@ func TestIsDistinctForm(t *testing.T) {
 		{"it", "vedi", []string{"vedere"}, false},
 		{"it", "vede", []string{"vedere"}, false},
 		{"it", "parlò", []string{"parlo"}, false},
+		{"it", "parlò", []string{"parlare"}, false},
 		{"it", "parlo", []string{"parlare"}, false},
 		{"it", "parli", []string{"parlare"}, false},
 		{"it", "parlano", []string{"parlare"}, false},

@@ -65,7 +65,9 @@ decision adds only what can be undone without one.
    word whose ready Review context shows a Distinct form has its reading weight
    multiplied by 1.5, or by 2 when that form is in Upcoming text
    (`DistinctFormWeight`, `UpcomingDistinctFormWeight`, provisional). Its
-   reason names the form: *Coming up: "sah" 3× in Der Process*.
+   reason names the form: *Coming up: "sah" 3× in Der Process*. Keep going
+   reads the shown surfaces and the per-Book upcoming counts of a form for
+   this; it adds no stored state and needs no migration.
 
 5. **Nothing else about scheduling changes.** A Distinct form never makes a
    word due in Today, so ADR 0156 decision 1 stands as ADR 0164 amended it.
