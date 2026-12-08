@@ -481,3 +481,26 @@ func (s *Store) SeedMatureStudyWord(owner string, identity domain.StudyItem, con
 	})
 	return id
 }
+
+// SeedEarlyStudyWord puts a word in study in the Review state with ready Study
+// material, not due today and with a predicted recall below Keep going's floor:
+// its review was answered stability days ago and is due stability days from now,
+// so FSRS recalls it at about 0.90. A browser fixture can then see an Early
+// review.
+func (s *Store) SeedEarlyStudyWord(owner, language, lemma string, stability int, now time.Time) string {
+	identity := domain.StudyItem{Language: language, CanonicalLemma: lemma, UPOS: "NOUN"}
+	id := s.SeedMatureStudyWord(owner, identity, s.fixtureStudyContent(owner, identity), now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.studyProgress {
+		if s.studyProgress[i].ID != id {
+			continue
+		}
+		s.studyProgress[i].Memory.Stability = float64(stability)
+		s.studyProgress[i].Memory.ScheduledDays = 1
+		s.studyProgress[i].Memory.Due = now.AddDate(0, 0, stability)
+		s.studyProgress[i].Memory.LastReview = now.AddDate(0, 0, -stability)
+		s.studyProgress[i].Memory.Reps = 6
+	}
+	return id
+}

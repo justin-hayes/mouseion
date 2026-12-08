@@ -14,12 +14,13 @@ import (
 type studyLanguagePageKind string
 
 const (
-	pageKindCorpus        studyLanguagePageKind = "corpus"
-	pageKindConcordance   studyLanguagePageKind = "concordance"
-	pageKindSentenceStudy studyLanguagePageKind = "sentence-study"
-	pageKindStudy         studyLanguagePageKind = "study"
-	pageKindStudyReports  studyLanguagePageKind = "study-reports"
-	pageKindStudyEvidence studyLanguagePageKind = "study-evidence"
+	pageKindCorpus         studyLanguagePageKind = "corpus"
+	pageKindConcordance    studyLanguagePageKind = "concordance"
+	pageKindSentenceStudy  studyLanguagePageKind = "sentence-study"
+	pageKindStudy          studyLanguagePageKind = "study"
+	pageKindStudyKeepGoing studyLanguagePageKind = "study-keep-going"
+	pageKindStudyReports   studyLanguagePageKind = "study-reports"
+	pageKindStudyEvidence  studyLanguagePageKind = "study-evidence"
 )
 
 // studyLanguagePage describes one per-language surface. Path is the route
@@ -36,12 +37,13 @@ type studyLanguagePage struct {
 // Handler.perLanguage. Reading is not in it: it is one page at /reading, and
 // its retired prefixed addresses redirect there.
 var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
-	pageKindCorpus:        {Path: "corpus", Landing: pageKindConcordance},
-	pageKindConcordance:   {Path: "corpus/concordance", Landing: pageKindConcordance},
-	pageKindSentenceStudy: {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
-	pageKindStudy:         {Path: "study", Landing: pageKindStudy},
-	pageKindStudyReports:  {Path: "study/reports", Landing: pageKindStudy},
-	pageKindStudyEvidence: {Path: "study/evidence", Landing: pageKindStudy},
+	pageKindCorpus:         {Path: "corpus", Landing: pageKindConcordance},
+	pageKindConcordance:    {Path: "corpus/concordance", Landing: pageKindConcordance},
+	pageKindSentenceStudy:  {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
+	pageKindStudy:          {Path: "study", Landing: pageKindStudy},
+	pageKindStudyKeepGoing: {Path: "study/keep-going", Landing: pageKindStudy},
+	pageKindStudyReports:   {Path: "study/reports", Landing: pageKindStudy},
+	pageKindStudyEvidence:  {Path: "study/evidence", Landing: pageKindStudy},
 }
 
 // legacyLanguagePages are retired addresses and the page kind that replaced

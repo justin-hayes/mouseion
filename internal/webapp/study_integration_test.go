@@ -308,7 +308,7 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),
 		Analysis: analysis.NewService(store.Pool(), nil), AnalysisInsights: analysisinsights.NewService(store), Capabilities: options.capabilities, Dictionary: options.dictionary,
-		Study: studyService, StudyScheduler: study.NewScheduler(), Clock: clock.Func(), SessionLifetime: time.Hour,
+		Study: studyService, StudyScheduler: study.NewScheduler(), StudyRecaller: study.NewScheduler(), Clock: clock.Func(), SessionLifetime: time.Hour,
 		StudyAvailable: options.studyAvailable,
 	})
 	owner := createAccount(t, ctx, store, "study-learner", "study-password")

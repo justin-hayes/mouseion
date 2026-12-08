@@ -270,6 +270,10 @@ type Services struct {
 	// It is required for grading; the FSRS adapter in internal/study is the
 	// implementation.
 	StudyScheduler domain.StudyScheduler
+	// StudyRecaller reports a word's predicted recall, which Keep going reads to
+	// pick the Early review most worth the learner's time. The FSRS adapter in
+	// internal/study implements it alongside StudyScheduler.
+	StudyRecaller domain.StudyRecaller
 	// Dictionary is the imported dictionary a source-evidence word's Study card
 	// reads its cited entries from. It may be nil, in which case the card shows
 	// no dictionary outline.
@@ -359,6 +363,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /library", h.user(http.HandlerFunc(retiredLibraryRedirect)))
 	h.mux.Handle("GET /reading/switch", h.user(http.HandlerFunc(h.switchReadingPage)))
 	h.perLanguagePrefixedOnly(pageKindStudy, h.study)
+	h.perLanguagePrefixedOnly(pageKindStudyKeepGoing, h.studyKeepGoing)
 	h.mux.Handle("GET /study", h.user(http.HandlerFunc(h.studyOverview)))
 	h.perLanguage(pageKindStudyReports, h.studyReports)
 	h.perLanguage(pageKindStudyEvidence, h.studyEvidence)

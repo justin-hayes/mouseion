@@ -91,7 +91,7 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err == nil:
-		redirectAfterDiscard(w, r, studyAnswerBack(back, progress, progressID, now), discard)
+		redirectAfterDiscard(w, r, studyActionBack(r.Form, back, progress, progressID, now), discard)
 	case errors.Is(err, domain.ErrNotFound) && state == studyCardUnknown:
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):

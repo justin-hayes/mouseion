@@ -116,6 +116,21 @@ func studyBackWith(back, query string) string {
 	return back + "?" + query
 }
 
+// The Keep going marker is where a Study request stands in Keep going, in the
+// address exactly as the Study run is: its forms carry it so each action returns
+// the learner to the Keep going page instead of Today. Keep going is never part
+// of a run.
+const (
+	studyKeepGoingParam = "keep-going"
+	studyKeepGoingOn    = "1"
+)
+
+// studyKeepGoingOf reads a request's Keep going marker. Only its one value
+// counts, so a malformed parameter returns the learner to Today.
+func studyKeepGoingOf(values url.Values) bool {
+	return values.Get(studyKeepGoingParam) == studyKeepGoingOn
+}
+
 // studyRunTurn is a language's turn the run can go to.
 type studyRunTurn struct {
 	Language, Label string
