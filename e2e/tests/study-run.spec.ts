@@ -14,7 +14,7 @@ async function prepare(page: Page) {
 test.describe('Study run', () => {
   test('Start all walks German then Italian and ends on All done for today', async ({ page }) => {
     await prepare(page);
-    await page.goto('/study');
+    // The focus card opens the ordinary Today, so enter the run by address.
     await page.goto('/de/study?run=1');
 
     await expect(page).toHaveURL(url => url.pathname === '/de/study' && url.searchParams.get('run') === '1');

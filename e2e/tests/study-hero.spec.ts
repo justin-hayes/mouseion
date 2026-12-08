@@ -28,9 +28,9 @@ test.describe('Study overview focus card', () => {
     // The learner's Current reading is in another language, so French has none.
     await expect(hero).not.toContainText('Reading:');
 
-    // The card's action is the run's entry point, so Start all gives way to it.
+    // The card's action opens the language's ordinary Today.
     const learn = hero.getByRole('link', { name: 'Learn new words' });
-    await expect(learn).toHaveAttribute('href', '/fr/study?run=1');
+    await expect(learn).toHaveAttribute('href', '/fr/study');
 
     // Every kind of text on the card keeps 4.5:1 on the focus surface.
     for (const text of [hero.locator('.study-hero__language'), hero.locator('.study-hero__done'), hero.locator('.study-hero__figure'), learn]) {
@@ -38,7 +38,7 @@ test.describe('Study overview focus card', () => {
     }
 
     await learn.click();
-    await expect(page).toHaveURL(url => url.pathname === '/fr/study' && url.searchParams.get('run') === '1');
+    await expect(page).toHaveURL(url => url.pathname === '/fr/study' && !url.searchParams.has('run'));
 
     // Opening German's Today prepares its batch; Pausing French then makes
     // German lead, and its Current reading is named on the card.

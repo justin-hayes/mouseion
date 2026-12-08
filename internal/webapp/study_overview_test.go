@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
+	"regexp"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
@@ -363,10 +366,10 @@ func TestStudyOverviewHeroShowsTheLanguageReadingOnlyWhenItIsCurrent(t *testing.
 	})
 }
 
-func TestStudyOverviewHeroLinksToTheLanguagesTodayInTheRun(t *testing.T) {
+func TestStudyOverviewHeroLinksToTheLanguagesToday(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverviewWithHero(t, &studyOverviewHeroView{Language: "it", Label: "Italian", Due: 2}, nil)
-	require.Contains(t, page, `class="button study-hero__action" href="/it/study?run=1"`)
+	require.Contains(t, page, `class="button study-hero__action" href="/it/study"`)
 }
 
 func TestStudyOverviewBadge(t *testing.T) {
@@ -404,4 +407,21 @@ func TestNextSummaryReadsTheBatchesOfTheNextLanguageOnly(t *testing.T) {
 		_, _, err := plan.nextSummary(func(string) (int, error) { return 0, errors.New("boom") })
 		require.Error(t, err)
 	})
+}
+
+func TestStudyOverviewHeroOpensThePlainToday(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
+		services.Clock = func() time.Time { return time.Now() }
+	})
+	store.SeedDueStudyReviews(fixtures.OwnerID, 2, time.Now())
+	response := getAs(t, h, "/study", cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+
+	require.Contains(t, page, `id="study-hero"`)
+	hero := regexp.MustCompile(`id="study-hero" class="study-hero" data-language="([^"]+)"`).FindStringSubmatch(page)
+	require.NotNil(t, hero, "the focus card names the language it leads with")
+	require.Contains(t, page, `class="button study-hero__action" href="/`+hero[1]+`/study"`)
+	require.NotContains(t, page, "run=1", "the card opens the ordinary Today, not a Study run")
 }

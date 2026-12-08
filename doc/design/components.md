@@ -1449,7 +1449,7 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   in `--on-focus-mature`, the New-word batches left and **Learn new words**
   with no number. A batch taken earlier and not yet introduced has no figure:
   the card shows "Reviews done" and **Continue**. The action opens that
-  language's Today inside a Study run, so the run continues, and "Reading:
+  language's ordinary Today, and "Reading:
   <book>" follows when the learner's Current reading is in that language. Start
   all is hidden at compact widths while the card shows. Its action border and
   focus ring use `--on-focus-muted` and `--on-focus`: the focus-card palette is
