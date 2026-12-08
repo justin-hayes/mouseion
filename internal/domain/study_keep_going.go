@@ -44,6 +44,25 @@ const (
 	// prepares a Review context for when it is opened (ADR 0164 decision 4).
 	KeepGoingContextPlanLimit = 10
 
+	// KeepGoingProductionSeconds is the expected time one Production card takes,
+	// the time cost a production review's score divides by (ADR 0166 decision 7,
+	// provisional).
+	KeepGoingProductionSeconds = 12
+	// KeepGoingFirstProductionReviews is how many production reviews a first
+	// production attempt is expected to need over its first 30 days, at the
+	// default FSRS parameters and 0.9 target recall (spec #3505, Further Notes).
+	KeepGoingFirstProductionReviews = 4.4
+	// KeepGoingFirstProductionCost is a first production attempt's full time
+	// cost: the card and the production reviews it will need.
+	KeepGoingFirstProductionCost = KeepGoingProductionSeconds + KeepGoingFirstProductionReviews*KeepGoingProductionSeconds
+	// KeepGoingFirstProductionGain is the memory a first production attempt
+	// gains, on the log scale: the simulation's 60%-Got-it row, ln(1 + S).
+	KeepGoingFirstProductionGain = 0.80
+	// KeepGoingFirstProductionsPerDay is how many first production attempts
+	// Keep going offers a Study day; production reviews are not capped
+	// (ADR 0166 decision 7, provisional).
+	KeepGoingFirstProductionsPerDay = 10
+
 	// The reading weight's coefficients are provisional (ADR 0164 decision 2).
 	// The Current reading matters most, then the other Started Books and the
 	// Lookup count equally, then the library occurrence count.
@@ -318,13 +337,17 @@ func StudyTodayDoneForKeepGoing(progress []StudyProgress, ledger StudyBatchLedge
 	return TodayDone(today, ledger, offerOnHand)
 }
 
-// StudyKeepGoingChoice is what Keep going serves next: a review, or a new word
-// to introduce. Exactly one of Progress and NewWord is set.
+// StudyKeepGoingChoice is what Keep going serves next: a review, a Production
+// card, or a new word to introduce. Exactly one of Progress, Production and
+// NewWord is set.
 type StudyKeepGoingChoice struct {
 	Progress StudyProgress
 	// NewWord is the word to introduce, in stream order. The page introduces it
 	// and serves it at once on Today's introduction card.
 	NewWord *StudyBatchItem
+	// Production is the Production card to serve: a Mature word's second
+	// memory, with the sentences it may show and each one's last production use.
+	Production *StudyProductionCandidate
 }
 
 // StudyKeepGoingNewWordsAllowed reports whether Keep going may introduce a new
@@ -344,18 +367,32 @@ func StudyKeepGoingNewWordsAllowed(progress []StudyProgress, status StudyStatus,
 // repeat first, as in Today, then the highest-scoring candidate above the stop
 // score. newWords are the ready new words at the front of the stream, carried
 // over words first, as a New-word batch would take them; they are offered only
-// under Acquiring and only below the day's new-word allowance. It is a pure
-// function of the progress, the candidates, the language's Study status, each
-// Mature word's ready Review context, the reading evidence, the time and the
-// scheduler, and it writes nothing. ok is false when nothing is worth studying
-// now: no candidate remains, or the best score is below KeepGoingStopScore. A
-// language that is Paused offers nothing (ADR 0164 decision 7).
-func NextStudyKeepGoing(progress []StudyProgress, newWords []StudyBatchItem, status StudyStatus, readyContexts map[string]ReviewContext, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (choice StudyKeepGoingChoice, ok bool, err error) {
+// under Acquiring and only below the day's new-word allowance. production are
+// the words a Production card may be served for, with their usable sentences;
+// they are scored beside Early reviews and new words and offered under Acquiring
+// and Maintaining. productionProgress is every Production progress row Keep
+// going reads, which the day's first-attempt cap counts: once
+// KeepGoingFirstProductionsPerDay first attempts were made in the current Study
+// day, only words that already have Production progress are offered, so
+// production reviews stay uncapped. The caller has already checked each
+// Production sentence against Read text; this function still drops a word that
+// is no longer Mature, is held, withdrawn or re-introducing, or is an Idiom. It
+// is a pure function of the progress, the candidates, the Production progress,
+// the language's Study status, each Mature word's ready Review context, the
+// reading evidence, the time and the scheduler, and it writes nothing. ok is
+// false when nothing is worth studying now: no candidate remains, or the best
+// score is below KeepGoingStopScore. A language that is Paused offers nothing
+// (ADR 0164 decision 7).
+func NextStudyKeepGoing(progress []StudyProgress, newWords []StudyBatchItem, production []StudyProductionCandidate, productionProgress []ProductionProgress, status StudyStatus, readyContexts map[string]ReviewContext, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (choice StudyKeepGoingChoice, ok bool, err error) {
 	if status == StudyStatusPaused {
 		return StudyKeepGoingChoice{}, false, nil
 	}
-	if repeats := keepGoingRepeats(progress, now); len(repeats) > 0 {
-		return StudyKeepGoingChoice{Progress: repeats[0]}, true, nil
+	eligibleProduction := keepGoingProductionCandidates(production)
+	if !StudyKeepGoingFirstProductionsAllowed(productionProgress, now) {
+		eligibleProduction = keepGoingProductionReviews(eligibleProduction)
+	}
+	if repeat, ok := keepGoingRepeatChoice(progress, eligibleProduction, now); ok {
+		return repeat, true, nil
 	}
 	if scheduler == nil || recaller == nil {
 		return StudyKeepGoingChoice{}, false, errKeepGoingNoScheduling
@@ -364,22 +401,82 @@ func NextStudyKeepGoing(progress []StudyProgress, newWords []StudyBatchItem, sta
 	if err != nil {
 		return StudyKeepGoingChoice{}, false, err
 	}
+	productionScored, err := StudyKeepGoingProductionScores(eligibleProduction, reading, now, scheduler, recaller)
+	if err != nil {
+		return StudyKeepGoingChoice{}, false, err
+	}
+	chosen, chosenScore, hasChoice := keepGoingScoredChoice(progress, scored, productionScored, newWords, status, reading, now)
+	if !hasChoice || chosenScore < KeepGoingStopScore {
+		return StudyKeepGoingChoice{}, false, nil
+	}
+	return chosen, true, nil
+}
+
+// keepGoingRepeatChoice is the due same-day repeat Keep going serves before any
+// scored card: a production repeat first, then a recognition one.
+func keepGoingRepeatChoice(progress []StudyProgress, production []StudyProductionCandidate, now time.Time) (StudyKeepGoingChoice, bool) {
+	if repeats := productionRepeats(production, now); len(repeats) > 0 {
+		repeat := repeats[0]
+		return StudyKeepGoingChoice{Production: &repeat}, true
+	}
+	if repeats := keepGoingRepeats(progress, now); len(repeats) > 0 {
+		return StudyKeepGoingChoice{Progress: repeats[0]}, true
+	}
+	return StudyKeepGoingChoice{}, false
+}
+
+// keepGoingScoredChoice is the highest-scoring of an Early review, a Production
+// card and a new word. A tie keeps the order Early review, production, new
+// word: an Early review never gives way to an equally good candidate, as it has
+// never given way to an equal new word.
+func keepGoingScoredChoice(progress []StudyProgress, scored []StudyKeepGoingScored, production []StudyKeepGoingProduction, newWords []StudyBatchItem, status StudyStatus, reading KeepGoingReading, now time.Time) (StudyKeepGoingChoice, float64, bool) {
 	best, bestScore, found := keepGoingBestEarlyReview(scored, now)
+	productionWord, productionScore, hasProduction := keepGoingBestProduction(production)
 	newWord, newWordScore, hasNewWord := keepGoingBestNewWord(newWords, reading)
 	hasNewWord = hasNewWord && StudyKeepGoingNewWordsAllowed(progress, status, now)
-	// An Early review that scores at least as well as a new word is served; a
-	// weaker one gives way to the new word.
-	if found && (!hasNewWord || bestScore >= newWordScore) {
-		if bestScore < KeepGoingStopScore {
-			return StudyKeepGoingChoice{}, false, nil
-		}
-		return StudyKeepGoingChoice{Progress: best}, true, nil
+	var chosen StudyKeepGoingChoice
+	chosenScore := 0.0
+	hasChoice := false
+	if found {
+		chosen, chosenScore, hasChoice = StudyKeepGoingChoice{Progress: best}, bestScore, true
 	}
-	if hasNewWord {
+	if hasProduction && (!hasChoice || productionScore > chosenScore) {
+		word := productionWord
+		chosen, chosenScore, hasChoice = StudyKeepGoingChoice{Production: &word}, productionScore, true
+	}
+	if hasNewWord && (!hasChoice || newWordScore > chosenScore) {
 		word := newWord
-		return StudyKeepGoingChoice{NewWord: &word}, true, nil
+		chosen, chosenScore, hasChoice = StudyKeepGoingChoice{NewWord: &word}, newWordScore, true
 	}
-	return StudyKeepGoingChoice{}, false, nil
+	return chosen, chosenScore, hasChoice
+}
+
+// keepGoingProductionCandidates keeps the Production candidates that are still
+// eligible: Mature, not held, withdrawn or re-introducing, not an Idiom, with a
+// usable sentence. Read text is checked by the caller, which is the only one
+// that reads the sentences' positions.
+func keepGoingProductionCandidates(candidates []StudyProductionCandidate) []StudyProductionCandidate {
+	eligible := make([]StudyProductionCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		if !StudyProductionEligible(candidate.Progress, candidate.Sentences) {
+			continue
+		}
+		eligible = append(eligible, candidate)
+	}
+	return eligible
+}
+
+// keepGoingProductionReviews keeps only the candidates that already have
+// Production progress: once the day's first attempts are spent, Keep going still
+// offers production reviews, which the cap never limits.
+func keepGoingProductionReviews(candidates []StudyProductionCandidate) []StudyProductionCandidate {
+	reviews := make([]StudyProductionCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		if candidate.Production.ID != "" {
+			reviews = append(reviews, candidate)
+		}
+	}
+	return reviews
 }
 
 // keepGoingBestNewWord is the highest-scoring new word, or none. They all gain
@@ -485,6 +582,77 @@ func keepGoingBestEarlyReview(scored []StudyKeepGoingScored, now time.Time) (Stu
 	return best, bestScore, found
 }
 
+// StudyKeepGoingProduction is one Production candidate with its score.
+type StudyKeepGoingProduction struct {
+	Candidate StudyProductionCandidate
+	Score     float64
+}
+
+// StudyKeepGoingProductionScores scores every Production candidate at now. A
+// first production attempt (a word with no Production progress) gains
+// KeepGoingFirstProductionGain over its full cost, KeepGoingFirstProductionCost.
+// A production review scores the FSRS gain on the log scale times the predicted
+// recall, per KeepGoingProductionSeconds, as an Early review does; a word above
+// the recall floor is left out, because Keep going never offers it.
+func StudyKeepGoingProductionScores(candidates []StudyProductionCandidate, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) ([]StudyKeepGoingProduction, error) {
+	if scheduler == nil || recaller == nil {
+		return nil, errKeepGoingNoScheduling
+	}
+	scored := make([]StudyKeepGoingProduction, 0, len(candidates))
+	for _, candidate := range candidates {
+		if productionDueRepeat(candidate.Production, now) {
+			continue
+		}
+		score, kept, err := keepGoingProductionScore(candidate, reading, now, scheduler, recaller)
+		if err != nil {
+			return nil, err
+		}
+		if !kept {
+			continue
+		}
+		scored = append(scored, StudyKeepGoingProduction{Candidate: candidate, Score: score})
+	}
+	return scored, nil
+}
+
+// keepGoingProductionScore is one Production candidate's score: a first attempt
+// gains KeepGoingFirstProductionGain over its full cost, and a production review
+// the FSRS gain on the log scale, both times the word's reading weight. kept is
+// false when the production review is above the recall floor, which the caller
+// must not offer.
+func keepGoingProductionScore(candidate StudyProductionCandidate, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (float64, bool, error) {
+	weight := reading.weight(candidate.Progress.StudyItem)
+	production := candidate.Production
+	if production.ID == "" {
+		return weight * KeepGoingFirstProductionGain / KeepGoingFirstProductionCost, true, nil
+	}
+	// A production memory still repeating is served as a repeat when due, and
+	// is not scored as a review before then.
+	if production.Memory.State != StudyStateReview {
+		return 0, false, nil
+	}
+	recall, gain, kept, err := keepGoingRecallGain(production.Memory, now, scheduler, recaller)
+	if err != nil || !kept {
+		return 0, false, err
+	}
+	return weight * recall * gain / KeepGoingProductionSeconds, true, nil
+}
+
+// keepGoingBestProduction is the highest-scoring Production candidate, or none.
+// Equal scores keep the candidate order, so the choice does not depend on read
+// order.
+func keepGoingBestProduction(scored []StudyKeepGoingProduction) (StudyProductionCandidate, float64, bool) {
+	best := StudyProductionCandidate{}
+	bestScore := 0.0
+	found := false
+	for _, candidate := range scored {
+		if !found || candidate.Score > bestScore {
+			best, bestScore, found = candidate.Candidate, candidate.Score, true
+		}
+	}
+	return best, bestScore, found
+}
+
 // StudyKeepGoingDueRepeat reports whether Keep going serves a due same-day
 // repeat before any scored candidate. It lets the page skip reading new-word
 // candidates for a pull that will serve the repeat.
@@ -521,22 +689,30 @@ func keepGoingRepeats(progress []StudyProgress, now time.Time) []StudyProgress {
 
 // keepGoingEarlyScore is an Early review's score: its predicted recall times the
 // memory it gains, divided by the seconds a review takes, times the word's
-// reading weight. R is the predicted recall now, S the current stability and
-// S_gotit the stability after a Got it previewed through the scheduler. kept is
-// false when the word is above the recall floor, which the caller must not
-// offer.
+// reading weight. kept is false when the word is above the recall floor, which
+// the caller must not offer.
 func keepGoingEarlyScore(item StudyProgress, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (float64, bool, error) {
-	recall, err := recaller.Recall(item.Memory, now)
-	if err != nil {
+	recall, gain, kept, err := keepGoingRecallGain(item.Memory, now, scheduler, recaller)
+	if err != nil || !kept {
 		return 0, false, err
+	}
+	return reading.weight(item.StudyItem) * recall * gain / KeepGoingReviewSeconds, true, nil
+}
+
+// keepGoingRecallGain previews a Got it for a memory: the predicted recall now
+// and the stability it would gain. kept is false when recall is above
+// KeepGoingRecallFloor, which Keep going must not offer.
+func keepGoingRecallGain(memory StudyMemory, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (recall, gain float64, kept bool, err error) {
+	recall, err = recaller.Recall(memory, now)
+	if err != nil {
+		return 0, 0, false, err
 	}
 	if recall > KeepGoingRecallFloor {
-		return 0, false, nil
+		return 0, 0, false, nil
 	}
-	after, err := scheduler.Schedule(item.Memory, StudyGradeGotIt, now)
+	after, err := scheduler.Schedule(memory, StudyGradeGotIt, now)
 	if err != nil {
-		return 0, false, err
+		return 0, 0, false, err
 	}
-	gain := math.Log1p(after.Stability) - math.Log1p(item.Memory.Stability)
-	return reading.weight(item.StudyItem) * recall * gain / KeepGoingReviewSeconds, true, nil
+	return recall, math.Log1p(after.Stability) - math.Log1p(memory.Stability), true, nil
 }

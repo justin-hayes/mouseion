@@ -3,14 +3,18 @@ package persistence
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
-	_ "github.com/golang-migrate/migrate/v4/database/postgres"
+	"github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -20,6 +24,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/justin-hayes/mouseion/migrations"
+	"github.com/lib/pq"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 )
@@ -106,14 +111,59 @@ func Open(ctx context.Context, databaseURL string, opts ...OpenOption) (*Postgre
 	}
 	return s, nil
 }
-func Migrate(databaseURL string) (err error) {
-	source, err := iofs.New(migrations.FS, ".")
+
+// Migrate applies the application migrations, then River's. Notices a
+// migration raises (RAISE NOTICE, the ADR 0038 verification report) are written
+// to the server log.
+func Migrate(databaseURL string) error {
+	if err := applyApplicationMigrations(databaseURL, migrations.FS, log.Printf); err != nil {
+		return err
+	}
+	return migrateRiver(databaseURL)
+}
+
+// applyApplicationMigrations brings the database up to the latest migration in
+// fsys, as golang-migrate's Up does. The database driver is built on a
+// connection whose notice handler forwards to logf, labelled with the
+// migration being applied: golang-migrate records it in schema_migrations,
+// marked dirty, before it runs the migration, so the handler reads it back
+// there on a second connection.
+func applyApplicationMigrations(databaseURL string, fsys fs.FS, logf func(format string, args ...any)) (err error) {
+	parsed, err := url.Parse(databaseURL)
+	if err != nil {
+		return fmt.Errorf("initialize migrations: %w", err)
+	}
+	source, err := iofs.New(fsys, ".")
 	if err != nil {
 		return fmt.Errorf("open embedded migrations: %w", err)
 	}
-	m, err := migrate.NewWithSourceInstance("iofs", source, databaseURL)
+	connector, err := pq.NewConnector(databaseURL)
 	if err != nil {
-		return fmt.Errorf("initialize migrations: %w", err)
+		return errors.Join(fmt.Errorf("initialize migrations: %w", err), source.Close())
+	}
+	lookup := sql.OpenDB(connector)
+	defer func() { err = errors.Join(err, lookup.Close()) }()
+	runningVersion := func() string {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		var version int64
+		if lookup.QueryRowContext(ctx, `SELECT version FROM schema_migrations LIMIT 1`).Scan(&version) != nil {
+			return "unknown"
+		}
+		return fmt.Sprintf("%06d", version)
+	}
+	db := sql.OpenDB(pq.ConnectorWithNoticeHandler(connector, func(notice *pq.Error) {
+		logf("migration %s: %s: %s", runningVersion(), notice.Severity, notice.Message)
+	}))
+	// DatabaseName is the URL path, as golang-migrate's own Open sets it, so the
+	// advisory lock stays the one earlier binaries take.
+	driver, err := postgres.WithInstance(db, &postgres.Config{DatabaseName: parsed.Path})
+	if err != nil {
+		return errors.Join(fmt.Errorf("initialize migrations: %w", err), db.Close(), source.Close())
+	}
+	m, err := migrate.NewWithInstance("iofs", source, "postgres", driver)
+	if err != nil {
+		return errors.Join(fmt.Errorf("initialize migrations: %w", err), driver.Close(), source.Close())
 	}
 	defer func() {
 		sourceErr, databaseErr := m.Close()
@@ -122,6 +172,10 @@ func Migrate(databaseURL string) (err error) {
 	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
+	return nil
+}
+
+func migrateRiver(databaseURL string) error {
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {

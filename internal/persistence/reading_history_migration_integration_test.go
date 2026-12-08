@@ -98,7 +98,7 @@ func TestReadingHistoryBackfillPreservesOwnerLanguageAndKnownState(t *testing.T)
 func insertLegacyBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, title, language string) domain.Book {
 	t.Helper()
 	var bookID string
-	// Migration 145 drops books.language_state, so a scenario at the latest
+	// Migration 146 drops books.language_state, so a scenario at the latest
 	// schema must not name it; the store's own writers stopped writing it too.
 	if bookLanguageStateColumn(t, ctx, store.Pool()) {
 		err := store.Pool().QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag) VALUES ($1, $2, $3, 'chosen', $4) RETURNING id::text`, owner, title, domain.MetadataProvenanceCatalogueSync, language).Scan(&bookID)
@@ -116,7 +116,7 @@ func insertLegacyBook(t *testing.T, ctx context.Context, store *PostgresStore, o
 }
 
 // bookLanguageStateColumn reports whether the schema still has the retired
-// books.language_state column (before migration 145).
+// books.language_state column (before migration 146).
 func bookLanguageStateColumn(t *testing.T, ctx context.Context, pool *pgxpool.Pool) bool {
 	t.Helper()
 	var present bool
@@ -130,10 +130,10 @@ func bookLanguageStateColumn(t *testing.T, ctx context.Context, pool *pgxpool.Po
 
 // defaultRetiredBookLanguageState gives books.language_state the default a
 // pre-drop writer had, for a migration test that rewinds to a schema before
-// migration 145 and then seeds a Book through the store. The store's InsertBook
+// migration 146 and then seeds a Book through the store. The store's InsertBook
 // targets the latest schema and names no language_state, so the old NOT NULL
 // column would reject the row. It is a no-op once the column is gone, and
-// migration 145 drops the column anyway, so the default never reaches a live
+// migration 146 drops the column anyway, so the default never reaches a live
 // schema.
 func defaultRetiredBookLanguageState(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	t.Helper()

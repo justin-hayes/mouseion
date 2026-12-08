@@ -47,7 +47,7 @@
 -- needs language_tag set and language_state = 'chosen' set together, as above.
 -- Then reconcile the recorded version with the schema: if books.language_state
 -- still exists the migration did not commit, so set schema_migrations.version
--- to 144 with dirty = false; if it is gone the migration committed, so set 145
+-- to 145 with dirty = false; if it is gone the migration committed, so set 146
 -- with dirty = false. Then restart; see doc/operations.md ("Start the rest of
 -- the stack").
 --

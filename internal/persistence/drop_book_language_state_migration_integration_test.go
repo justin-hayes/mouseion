@@ -14,14 +14,14 @@ import (
 )
 
 // TestDropBookLanguageStateMigration pins ADR 0167's retirement of the
-// unknown-language state: migration 145 drops books.language_state and its
+// unknown-language state: migration 146 drops books.language_state and its
 // checks, makes language_tag required and non-empty, recreates both views that
 // read the column without it, and its down script restores the previous shape.
 func TestDropBookLanguageStateMigration(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, 145)
+		return migrateApplicationBefore(url, 146)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
 	// The current InsertBook no longer names language_state, so the pre-drop
@@ -90,7 +90,7 @@ func TestDropBookLanguageStateMigration(t *testing.T) {
 		require.Equal(t, occurrencesBefore, concordanceOccurrenceRows(t, ctx, pool, owner.ID, book.ID))
 	})
 
-	down, err := migrations.FS.ReadFile("000145_drop_book_language_state.down.sql")
+	down, err := migrations.FS.ReadFile("000146_drop_book_language_state.down.sql")
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, string(down))
 	require.NoError(t, err)
@@ -151,7 +151,7 @@ func TestDropBookLanguageStateMigration(t *testing.T) {
 	// representable schema.
 	_, err = pool.Exec(ctx, `DELETE FROM books WHERE owner_id=$1 AND language_tag IS NULL`, owner.ID)
 	require.NoError(t, err)
-	up, err := migrations.FS.ReadFile("000145_drop_book_language_state.up.sql")
+	up, err := migrations.FS.ReadFile("000146_drop_book_language_state.up.sql")
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, string(up))
 	require.NoError(t, err)
@@ -172,7 +172,7 @@ func TestDropBookLanguageStateMigrationRefusesABookWithoutLanguage(t *testing.T)
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, 145)
+		return migrateApplicationBefore(url, 146)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
 
@@ -185,7 +185,7 @@ func TestDropBookLanguageStateMigrationRefusesABookWithoutLanguage(t *testing.T)
 		VALUES ($1, 'No language', 'catalog_sync', 'unknown', NULL)`, owner.ID)
 	require.NoError(t, err)
 
-	up, err := migrations.FS.ReadFile("000145_drop_book_language_state.up.sql")
+	up, err := migrations.FS.ReadFile("000146_drop_book_language_state.up.sql")
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, string(up))
 	require.Error(t, err, "the migration refuses a Book with no language tag")
