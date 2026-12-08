@@ -16,9 +16,9 @@ type UnlinkedDocumentStore interface {
 	// ListUnlinkedDocuments lists the owner's undismissed pushed Documents with
 	// no link that at most one of the owner's Books carries, newest push first.
 	ListUnlinkedDocuments(owner string) ([]domain.UnlinkedDocument, error)
-	// LinkUnlinkedDocument links the owner's pushed Document to a Book in their
-	// Reading as a confirmed link. domain.ErrNotFound refuses a digest nothing
-	// was pushed for, a dismissed one, and a Book outside the owner's Reading;
+	// LinkUnlinkedDocument links the owner's pushed Document to one of their
+	// Books as a confirmed link. domain.ErrNotFound refuses a digest nothing was
+	// pushed for, a dismissed one, and a Book that is not the owner's;
 	// domain.ErrDocumentAlreadyLinked refuses a linked digest.
 	LinkUnlinkedDocument(owner, digest, bookID string) error
 	// DismissUnlinkedDocument hides the owner's Unlinked document for good.

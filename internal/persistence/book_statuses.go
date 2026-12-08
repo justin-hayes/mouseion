@@ -198,8 +198,8 @@ func recordBookStatus(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID
 	return true, markBookStatusReportApplied(ctx, q, reportID)
 }
 
-// linkedBook reports whether the owner's digest is linked to any Book, whether
-// or not that Book is in Reading.
+// linkedBook reports whether the owner's digest is linked to any of their
+// Books.
 func linkedBook(ctx context.Context, q *sqlcgen.Queries, owner, digest string) (bool, error) {
 	_, err := q.GetDocumentLinkBook(ctx, sqlcgen.GetDocumentLinkBookParams{Owner: owner, Document: digest})
 	if errors.Is(err, pgx.ErrNoRows) {

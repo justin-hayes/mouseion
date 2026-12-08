@@ -112,7 +112,7 @@ func appendReadingSpans(ctx context.Context, q *sqlcgen.Queries, owner string, i
 	return nil
 }
 
-// readingBucket is the projection's bucket for one Book, when it is in Reading.
+// readingBucket is the projection's bucket for one Book.
 func readingBucket(projection domain.ReadingProjection, bookID string) domain.ReadingBucket {
 	for _, book := range projection.Books {
 		if book.BookID == bookID {
