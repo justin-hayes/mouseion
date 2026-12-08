@@ -106,10 +106,7 @@ func (s *Store) myBooksForOwner(owner string) ([]domain.MyBook, error) {
 	if err != nil {
 		return nil, err
 	}
-	projection, err := s.fixtureReadingProjectionLocked(owner)
-	if err != nil {
-		return nil, err
-	}
+	projection := s.readingProjectionLocked(out)
 	buckets := make(map[string]domain.ReadingBucket, len(projection.Books))
 	lastReads := make(map[string]*time.Time, len(projection.Books))
 	for _, book := range projection.Books {
@@ -154,11 +151,11 @@ func (s *Store) fixtureBooksFromSources(owner string) ([]domain.MyBook, error) {
 		if owner != "" && source.Source.OwnerID != owner {
 			continue
 		}
-		book, err := s.fixtureMyBookFromSource(source)
+		language, err := fixtureSourceBookLanguage(source)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, book)
+		out = append(out, fixtureMyBookFromSource(source, language))
 	}
 	return out, nil
 }
@@ -174,13 +171,10 @@ func fixtureSourceBookLanguage(source domain.SourceMaterialSummary) (string, err
 }
 
 // fixtureMyBookFromSource derives one acquired-source entry from the Book its
-// source identifies, preferring the resolved Book ID over the source ID and
-// falling back to the source title.
-func (s *Store) fixtureMyBookFromSource(source domain.SourceMaterialSummary) (domain.MyBook, error) {
-	book, err := fixtureBookFromSource(source.Source.OwnerID, source)
-	if err != nil {
-		return domain.MyBook{}, err
-	}
+// source identifies and the source's canonical Book language, preferring the
+// resolved Book ID over the source ID and falling back to the source title.
+func fixtureMyBookFromSource(source domain.SourceMaterialSummary, language string) domain.MyBook {
+	book := fixtureBookFromSource(source.Source.OwnerID, source, language)
 	if source.BookTitle == "" {
 		source.BookTitle = source.Source.Title
 	}
@@ -188,7 +182,7 @@ func (s *Store) fixtureMyBookFromSource(source domain.SourceMaterialSummary) (do
 		Book:     book,
 		Cover:    fixtureCover(book.ID),
 		Acquired: &source,
-	}, nil
+	}
 }
 
 // fixtureBooksFromMetadata builds the metadata-only entries of an owner's
@@ -241,13 +235,20 @@ func (s *Store) applyFixtureBookEvidenceLocked(book *domain.MyBook, buckets map[
 	s.applyFixtureBookCompletions(book)
 }
 
-// fixtureReadingProjectionLocked gathers the fixture's stored reading facts and
-// projects them (ADR 0153), as the PostgreSQL loader does. Callers hold s.mu.
+// fixtureReadingProjectionLocked assembles the owner's Books and projects the
+// fixture's stored reading facts (ADR 0153), as the PostgreSQL loader does.
+// Callers hold s.mu.
 func (s *Store) fixtureReadingProjectionLocked(owner string) (domain.ReadingProjection, error) {
 	books, err := s.fixtureAssembledBooksLocked(owner)
 	if err != nil {
 		return domain.ReadingProjection{}, err
 	}
+	return s.readingProjectionLocked(books), nil
+}
+
+// readingProjectionLocked projects the fixture's stored reading facts for the
+// given assembled Books (ADR 0153). Callers hold s.mu.
+func (s *Store) readingProjectionLocked(books []domain.MyBook) domain.ReadingProjection {
 	facts := domain.ReadingFacts{Books: make([]domain.BookReadingFacts, 0, len(books))}
 	index := make(map[string]int, len(books))
 	for _, book := range books {
@@ -262,7 +263,7 @@ func (s *Store) fixtureReadingProjectionLocked(owner string) (domain.ReadingProj
 	s.appendFixtureReadingCompletions(index, facts.Books)
 	s.appendFixtureReadingStatusReports(index, facts.Books)
 	s.appendFixtureReadingSpans(index, facts.Books)
-	return domain.ProjectReadingState(facts), nil
+	return domain.ProjectReadingState(facts)
 }
 
 func (s *Store) appendFixtureReadingCompletions(index map[string]int, books []domain.BookReadingFacts) {
@@ -521,7 +522,11 @@ func (s *Store) GetBook(_ context.Context, owner, bookID string) (domain.Book, e
 	}
 	for _, source := range s.books {
 		if source.Source.OwnerID == owner && (source.Source.ID == bookID || source.BookID == bookID) {
-			return fixtureBookFromSource(owner, source)
+			language, err := fixtureSourceBookLanguage(source)
+			if err != nil {
+				return domain.Book{}, err
+			}
+			return fixtureBookFromSource(owner, source, language), nil
 		}
 	}
 	return domain.Book{}, errNotFound
@@ -530,12 +535,8 @@ func (s *Store) GetBook(_ context.Context, owner, bookID string) (domain.Book, e
 // fixtureBookFromSource derives the Book a source entry identifies: the
 // resolved Book ID prefers BookID over the source ID, the language is the
 // source's canonical Book language, and the title falls back to the source
-// title. A source with no language names no Book, so it is an error.
-func fixtureBookFromSource(owner string, source domain.SourceMaterialSummary) (domain.Book, error) {
-	language, err := fixtureSourceBookLanguage(source)
-	if err != nil {
-		return domain.Book{}, err
-	}
+// title.
+func fixtureBookFromSource(owner string, source domain.SourceMaterialSummary, language string) domain.Book {
 	resolvedBookID := source.BookID
 	if resolvedBookID == "" {
 		resolvedBookID = source.Source.ID
@@ -544,7 +545,7 @@ func fixtureBookFromSource(owner string, source domain.SourceMaterialSummary) (d
 	if title == "" {
 		title = source.Source.Title
 	}
-	return domain.Book{ID: resolvedBookID, OwnerID: owner, Title: title, Author: source.BookAuthor, LanguageTag: language}, nil
+	return domain.Book{ID: resolvedBookID, OwnerID: owner, Title: title, Author: source.BookAuthor, LanguageTag: language}
 }
 
 // CreateBook creates a To Read Book, as the PostgreSQL store does: My Books
