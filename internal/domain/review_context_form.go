@@ -35,17 +35,24 @@ func (t ReviewContextFormTimes) has(surface string) bool {
 	return ok
 }
 
-// StudyUpcomingFormSet is the set of forms a word takes in the Started Books'
-// upcoming text, keyed by the form as the analysis read it. The Review-context
-// set folds surfaces when a word is ranked, so the language-wide read does no
-// case folding for forms no Review context may use.
-type StudyUpcomingFormSet map[StudyContextForm]struct{}
+// StudyUpcomingFormSet is the forms a word takes in the Started Books' upcoming
+// text, keyed by the form as the analysis read it, each with its count per
+// Started Book. The Review-context set folds surfaces when a word is ranked, so
+// the language-wide read does no case folding for forms no Review context may
+// use; Contains and the count readers fold when they compare.
+type StudyUpcomingFormSet map[StudyContextForm]map[string]int
 
-// Add records one form found in upcoming text.
-func (s StudyUpcomingFormSet) Add(form StudyContextForm) {
-	if form.Surface != "" {
-		s[form] = struct{}{}
+// Add records one occurrence of a form in a Book's upcoming text.
+func (s StudyUpcomingFormSet) Add(form StudyContextForm, bookID string) {
+	if form.Surface == "" {
+		return
 	}
+	counts := s[form]
+	if counts == nil {
+		counts = map[string]int{}
+		s[form] = counts
+	}
+	counts[bookID]++
 }
 
 // ReviewContextForms folds the set into the form times the ranking compares,
@@ -56,6 +63,22 @@ func (s StudyUpcomingFormSet) ReviewContextForms() ReviewContextUpcomingForms {
 		forms.Add(form)
 	}
 	return forms
+}
+
+// Contains reports whether the form occurs in the word's upcoming text. Forms
+// compare as the Review-context ranking compares them: case-folded surface,
+// features and split, so a sentence-initial "Sah" matches a context's "sah".
+func (s StudyUpcomingFormSet) Contains(form StudyContextForm) bool {
+	key := form.fullKey()
+	if key == "" {
+		return false
+	}
+	for upcoming := range s {
+		if upcoming.fullKey() == key {
+			return true
+		}
+	}
+	return false
 }
 
 // ReviewContextUpcomingForms is the set of full forms a word takes in the
