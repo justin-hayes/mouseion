@@ -13,7 +13,6 @@ test.describe('Study overview focus card with reviews due', () => {
     const hero = page.locator('#study-hero');
     if (!isCompact()) {
       await expect(hero).toBeHidden();
-      await expect(page.getByRole('button', { name: 'Start all' })).toBeVisible();
       return;
     }
 
@@ -29,7 +28,6 @@ test.describe('Study overview focus card with reviews due', () => {
 
     const review = hero.getByRole('link', { name: 'Review 2' });
     await expect(review).toHaveAttribute('href', '/de/study');
-    await expect(page.locator('#study-run-start')).toBeHidden();
 
     for (const text of [hero.locator('.study-hero__language'), hero.locator('.study-hero__figure'), review]) {
       expect(await contrast(text), await text.innerText()).toBeGreaterThanOrEqual(4.5);

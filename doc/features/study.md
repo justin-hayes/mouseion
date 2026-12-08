@@ -96,11 +96,6 @@ The Study tab opens the overview from every page, including pages without a
 study language, and is the current destination on the overview, on each Today and
 on Study reports and remediation pages.
 
-When some language has work left, the overview offers **Start all** above the
-list (see Study run below). The button is hidden when no language has work
-left. When the due counts cannot be read the overview says Start all is
-unavailable and to reload, instead of leaving it out silently.
-
 The overview is only a list. Opening it prepares no Study material, reconciles
 nothing, records no batch offer and does not change the Last study language. It
 is not a shared Today: each language's reviews and batches stay on its own
