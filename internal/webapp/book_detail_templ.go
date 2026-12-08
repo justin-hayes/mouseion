@@ -154,7 +154,7 @@ func BookDetailPage(user domain.User, csrf string, view bookDetailView, message 
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			_, needsAction := myBookNeedsAction(view.Book, view.Now)
+			_, needsAction := myBookNeedsAction(view.Book, view.Now, view.Ready)
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<details id=\"book-side-more\" class=\"book-side-more\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -173,7 +173,7 @@ func BookDetailPage(user domain.User, csrf string, view bookDetailView, message 
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = BookDetailActions(view.Book, csrf, view.CanExportAnalysis, view.Now).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = BookDetailActions(view.Book, csrf, view.CanExportAnalysis, view.Now, view.Ready).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -380,7 +380,7 @@ func BookDetailSummary(view bookDetailView, csrf string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if status, needs := myBookNeedsAction(book, view.Now); needs {
+		if status, needs := myBookNeedsAction(book, view.Now, view.Ready); needs {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<p class=\"book-hero__status\" data-needs-action><strong>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -1267,7 +1267,7 @@ func BookProgress(view bookDetailView) templ.Component {
 // with a coloured dot, its recovery, the Analysis update and the checked
 // source-structure update, the CoNLL-U download of the published analysis, and
 // the stable codes and UTC times behind a Technical details disclosure.
-func BookDetailActions(book domain.MyBook, csrf string, canExport bool, now time.Time) templ.Component {
+func BookDetailActions(book domain.MyBook, csrf string, canExport bool, now time.Time, ready domain.ReadyLanguages) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -1293,7 +1293,7 @@ func BookDetailActions(book domain.MyBook, csrf string, canExport bool, now time
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var58 = []any{"book-analysis__dot book-analysis__dot--" + string(bookAnalysisDotTone(book, coverage, now))}
+		var templ_7745c5c3_Var58 = []any{"book-analysis__dot book-analysis__dot--" + string(bookAnalysisDotTone(book, coverage, now, ready))}
 		templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var58...)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err

@@ -244,6 +244,9 @@ type MyBooksBrowseState struct {
 	Onboarding *onboardingView
 	// Now is the time a queued or running job's elapsed time counts to.
 	Now time.Time
+	// Ready are the languages the NLP service reports ready for dependency
+	// parsing, so a failed analysis in one of them offers Retry.
+	Ready domain.ReadyLanguages
 	// Jobs are the Books' preparation job rows by Book id, read for the step
 	// progress a preparing row shows.
 	Jobs map[string][]domain.BookPreparationJob
@@ -664,7 +667,7 @@ func myBooksSections(books []domain.MyBook, browse MyBooksBrowseState) []myBooks
 		{Bucket: domain.MyBookBucketRead, ID: "reading-read", Label: domain.ReadingBucketRead.Label()},
 	}
 	for _, book := range books {
-		state := domain.ClassifyBookState(book, browse.Now)
+		state := domain.ClassifyBookState(book, browse.Now, browse.Ready)
 		switch {
 		case state.NeedsAction():
 		case state.Group.Preparing():
@@ -790,10 +793,11 @@ func myBooksBrowseBooks(browse MyBooksBrowseState, books []domain.MyBook) []doma
 
 // myBookNeedsAction is the status line of a Book at now that needs the
 // learner's action or offers an update, read from the Book's state group so
-// Book detail and Reading agree on when. A Book with nothing to do has no
-// status line.
-func myBookNeedsAction(book domain.MyBook, now time.Time) (string, bool) {
-	state := domain.ClassifyBookState(book, now)
+// Book detail and Reading agree on when. ready is the set of languages the NLP
+// service reports ready for dependency parsing. A Book with nothing to do has
+// no status line.
+func myBookNeedsAction(book domain.MyBook, now time.Time, ready domain.ReadyLanguages) (string, bool) {
+	state := domain.ClassifyBookState(book, now, ready)
 	if !state.NeedsAction() && state.Group != domain.BookStateUpdates {
 		return "", false
 	}

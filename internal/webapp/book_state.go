@@ -55,10 +55,10 @@ type myBooksStates struct {
 // newMyBooksStates classifies every Book at now, keeping the store's order.
 // StartedLanguages is left for the caller to read once from the domain feature
 // set, so language diversity is derived in one place.
-func newMyBooksStates(books []domain.MyBook, now time.Time) myBooksStates {
-	states := myBooksStates{Counts: domain.CountBookStates(books, now)}
+func newMyBooksStates(books []domain.MyBook, now time.Time, ready domain.ReadyLanguages) myBooksStates {
+	states := myBooksStates{Counts: domain.CountBookStates(books, now, ready)}
 	for _, book := range books {
-		state := domain.ClassifyBookState(book, now)
+		state := domain.ClassifyBookState(book, now, ready)
 		switch {
 		case state.NeedsAction():
 			states.Attention = append(states.Attention, myBooksStatedBook{Book: book, State: state})

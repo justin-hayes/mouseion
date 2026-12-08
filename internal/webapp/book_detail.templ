@@ -52,12 +52,12 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 			</div>
 			<aside class="book-page__side" aria-label="Reading time, documents and analysis">
 				@BookReadingTime(view.ReadingTime)
-				{{ _, needsAction := myBookNeedsAction(view.Book, view.Now) }}
+				{{ _, needsAction := myBookNeedsAction(view.Book, view.Now, view.Ready) }}
 				<details id="book-side-more" class="book-side-more" open?={ needsAction }>
 					<summary class="book-side-more__summary">Linked documents &amp; analysis</summary>
 					<div class="book-side-more__body">
 						@DocumentLinksList(view.Book.Book.ID, view.Book.DocumentLinks, csrf, view.Now)
-						@BookDetailActions(view.Book, csrf, view.CanExportAnalysis, view.Now)
+						@BookDetailActions(view.Book, csrf, view.CanExportAnalysis, view.Now, view.Ready)
 					</div>
 				</details>
 			</aside>
@@ -103,7 +103,7 @@ templ BookDetailSummary(view bookDetailView, csrf string) {
 				<p class="book-hero__author">{ author }</p>
 			}
 			@bookProvenance(view)
-			if status, needs := myBookNeedsAction(book, view.Now); needs {
+			if status, needs := myBookNeedsAction(book, view.Now, view.Ready); needs {
 				<p class="book-hero__status" data-needs-action><strong>{ status }</strong></p>
 			}
 		</div>
@@ -279,12 +279,12 @@ templ BookProgress(view bookDetailView) {
 // with a coloured dot, its recovery, the Analysis update and the checked
 // source-structure update, the CoNLL-U download of the published analysis, and
 // the stable codes and UTC times behind a Technical details disclosure.
-templ BookDetailActions(book domain.MyBook, csrf string, canExport bool, now time.Time) {
+templ BookDetailActions(book domain.MyBook, csrf string, canExport bool, now time.Time, ready domain.ReadyLanguages) {
 	{{ coverage := myBookMarginFor(book, now).Coverage }}
 	<section id="book-detail-analysis" class="book-card book-side-card" aria-labelledby="book-detail-analysis-heading">
 		<h2 id="book-detail-analysis-heading" class="book-side-card__title">Analysis</h2>
 		<p class="book-analysis__state">
-			<span class={ "book-analysis__dot book-analysis__dot--" + string(bookAnalysisDotTone(book, coverage, now)) } aria-hidden="true"></span>
+			<span class={ "book-analysis__dot book-analysis__dot--" + string(bookAnalysisDotTone(book, coverage, now, ready)) } aria-hidden="true"></span>
 			<span class="library-book__evidence">{ bookAnalysisStateText(book, coverage, now) }</span>
 		</p>
 		<div class="book-analysis__actions">
