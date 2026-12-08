@@ -194,8 +194,8 @@ func (w *EPUBAcquisitionWorker) validate() error {
 	return nil
 }
 
-// skip re-checks the learner's intent at work time. A Book removed from My
-// Books records no failure. Preparation follows membership, not the To Read
+// skip re-checks the learner's intent at work time. A Book that no longer
+// exists records no failure. Preparation follows the Book, not the To Read
 // bucket (ADR 0153), so a Read Book is prepared too. A Book with a pushed
 // Library file waiting is prepared whatever its bucket.
 func (w *EPUBAcquisitionWorker) skip(ctx context.Context, owner, bookID string) (bool, error) {

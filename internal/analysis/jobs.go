@@ -243,8 +243,8 @@ func (s *Service) SubmitAnalysis(ctx context.Context, owner, sourceID string) (r
 	return s.submitAnalysis(ctx, owner, "", sourceID)
 }
 
-// SubmitReadingBookAnalysis submits an analysis attempt only while the Book is
-// in Reading. Preparation follows membership, not the To Read bucket (ADR
+// SubmitReadingBookAnalysis submits an analysis attempt for one of the
+// learner's Books. Preparation follows the Book, not the To Read bucket (ADR
 // 0153). The Book row lock is shared with current-reading transitions, so the
 // check and job insertion linearize with a concurrent start.
 func (s *Service) SubmitReadingBookAnalysis(ctx context.Context, owner, bookID, sourceID string) (result Handle, err error) {
@@ -290,9 +290,9 @@ func (s *Service) submitAnalysis(ctx context.Context, owner, bookID, sourceID st
 }
 
 // admitToReadBookAnalysis locks the optional Book and rejects the submission
-// when the Book is no longer in Reading. The Book row lock is shared with
-// current-reading transitions, so the check and job insertion linearize with a
-// concurrent start.
+// when the Book does not exist. The Book row lock is shared with current-reading
+// transitions, so the check and job insertion linearize with a concurrent
+// start.
 func admitToReadBookAnalysis(ctx context.Context, tx pgx.Tx, owner, bookID string) error {
 	if bookID == "" {
 		return nil
@@ -304,18 +304,6 @@ func admitToReadBookAnalysis(ctx context.Context, tx pgx.Tx, owner, bookID strin
 	}
 	if err != nil {
 		return fmt.Errorf("lock Book in Reading for analysis: %w", err)
-	}
-	var inReading bool
-	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM book_membership m WHERE m.owner_id=b.owner_id AND m.book_id=b.id AND m.state='active')
-		FROM books b WHERE b.owner_id=$1 AND b.id=$2`, owner, bookID).Scan(&inReading)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotFound
-	}
-	if err != nil {
-		return fmt.Errorf("check Book in Reading for analysis: %w", err)
-	}
-	if !inReading {
-		return ErrNotFound
 	}
 	return nil
 }

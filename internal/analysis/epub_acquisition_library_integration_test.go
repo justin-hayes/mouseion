@@ -507,17 +507,6 @@ func TestASecondPushDuringAnImportCompletesAgainstTheImportedFile(t *testing.T) 
 	assert.Equal(t, domain.BookPreparationStageImport, detail.EPUBAcquisition.Stage)
 }
 
-func TestABookRemovedFromReadingWithAPendingLibraryFileIsNotPrepared(t *testing.T) {
-	t.Parallel()
-	h := newLibraryHarness(t, true)
-	ctx := context.Background()
-	require.NoError(t, h.store.RemoveBookFromMyBooks(ctx, h.owner.ID, h.bookID))
-
-	require.NoError(t, h.work(h.worker()))
-
-	assert.Equal(t, map[string]string{"pending": h.digest}, h.libraryFileRows(t))
-}
-
 func TestPushingABookWithAnEntryFailureClearsItAndPreparesIt(t *testing.T) {
 	t.Parallel()
 	h := newLibraryHarness(t, true)
