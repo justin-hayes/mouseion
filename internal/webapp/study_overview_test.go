@@ -228,27 +228,27 @@ func TestStudyOverviewHeroPicksTheFirstLanguageWithWorkLeft(t *testing.T) {
 		{Language: "xx", Label: "Xx", Group: domain.StudyPriorityUnserved},
 	}
 	cases := map[string]struct {
-		plan studyRunPlan
+		plan studyPlan
 		want string
 	}{
 		"priority order picks the first": {
-			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{active("it"), active("de")}, Due: map[string]int{"de": 1, "it": 3}, WorkLeft: map[string]bool{"de": true, "it": true}},
+			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{active("it"), active("de")}, Due: map[string]int{"de": 1, "it": 3}, WorkLeft: map[string]bool{"de": true, "it": true}},
 			want: "it",
 		},
 		"a language with no work is passed over": {
-			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{active("de"), active("it")}, Due: map[string]int{"de": 1, "it": 3}, WorkLeft: map[string]bool{"de": false, "it": true}},
+			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{active("de"), active("it")}, Due: map[string]int{"de": 1, "it": 3}, WorkLeft: map[string]bool{"de": false, "it": true}},
 			want: "it",
 		},
 		"a Paused language is never chosen": {
-			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{paused("fr"), active("de")}, Due: map[string]int{"de": 1, "fr": 2}, WorkLeft: map[string]bool{"de": true, "fr": true}},
+			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{paused("fr"), active("de")}, Due: map[string]int{"de": 1, "fr": 2}, WorkLeft: map[string]bool{"de": true, "fr": true}},
 			want: "de",
 		},
 		"an unserved language is never chosen": {
-			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{unserved("xx"), active("de")}, Due: map[string]int{"de": 1}, WorkLeft: map[string]bool{"de": true, "xx": true}},
+			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{unserved("xx"), active("de")}, Due: map[string]int{"de": 1}, WorkLeft: map[string]bool{"de": true, "xx": true}},
 			want: "de",
 		},
 		"no language with work left": {
-			plan: studyRunPlan{Ordered: []domain.StudyPriorityLanguage{active("de")}, Due: map[string]int{"de": 0}, WorkLeft: map[string]bool{"de": false}},
+			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{active("de")}, Due: map[string]int{"de": 0}, WorkLeft: map[string]bool{"de": false}},
 			want: "",
 		},
 	}
@@ -384,7 +384,7 @@ func TestNextSummaryReadsTheBatchesOfTheNextLanguageOnly(t *testing.T) {
 	acquiring := func(language string) domain.StudyPriorityLanguage {
 		return domain.StudyPriorityLanguage{Language: language, Name: language, Served: true, Status: domain.StudyStatusAcquiring}
 	}
-	plan := studyRunPlan{
+	plan := studyPlan{
 		Ordered:  []domain.StudyPriorityLanguage{acquiring("it"), acquiring("de")},
 		Due:      map[string]int{"it": 0, "de": 5},
 		WorkLeft: map[string]bool{"it": false, "de": true},
@@ -423,5 +423,5 @@ func TestStudyOverviewHeroOpensThePlainToday(t *testing.T) {
 	hero := regexp.MustCompile(`id="study-hero" class="study-hero" data-language="([^"]+)"`).FindStringSubmatch(page)
 	require.NotNil(t, hero, "the focus card names the language it leads with")
 	require.Contains(t, page, `class="button study-hero__action" href="/`+hero[1]+`/study"`)
-	require.NotContains(t, page, "run=1", "the card opens the ordinary Today, not a Study run")
+	require.NotContains(t, page, "run=1", "the card opens the ordinary Today")
 }

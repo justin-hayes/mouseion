@@ -68,7 +68,6 @@ The handoff's shared blocks, as built:
 | `Feedback` | Explain a result, degraded state or blocking error | Information, success, warning, error | Reading, Book detail, Catalog, Classical Work page, Corpus, Activity, Devices & sync |
 | `EmptyState` | Explain why a collection is empty and the next useful action | With or without a title or an action; one of six icons | Reading, Study overview, Activity, Devices & sync (and its documents tabs), Catalog, the Book word list, Corpus |
 | `OnboardingChecklist` | Walk a new learner through three steps, each derived from real state | Step to do, done, skipped, locked; the next step is marked | Reading until all three steps are done (a skipped e-reader step counts) or a Book is started |
-| `ActionGroup` | Keep peer actions together while preserving reading order | Primary, secondary and consequential children | Today (Study run handoff) |
 | `ResponsiveTable` | Contain tabular overflow without page-level horizontal scrolling | Labelled focusable region | Classical Work page, Corpus (the Book word list and Activity's Technical details follow the same rules in their own markup) |
 | `Confirmation` | Reveal consequences before submitting a consequential server action | Neutral or danger; copy stays workflow-specific | Reading rows, Analysis and Source structure updates, Devices & sync |
 | `ComprehensionBar` | Show how much of one Book the learner can read: Mature, then In study, the rest empty, with its figures | Ready only; updating and unavailable counts show no bar | Current reading hero; Book detail's key figures reuse its shares |
@@ -130,8 +129,8 @@ batch summary or an undecided New-word batch offer is shown) is the **Study
 session**, in a focus layout
 (`shellStyleFocus`) without the site header and main navigation
 (`doc/design/redesign/designs/StudySession*.dc.html`). The skip link still
-leads to `main#main-content`. Today with no card to answer (waiting, the
-Study run handoff, a declined batch) keeps the ordinary page, with the tab bar
+leads to `main#main-content`. Today with no card to answer (waiting, a declined
+batch) keeps the ordinary page, with the tab bar
 on compact screens; the New-word offer's **Learn these words** and **Not today**
 sit side by side, as two equal-width buttons on compact screens, and once the
 batch is declined its **Learn these words** stays under Today's finished line.
@@ -185,8 +184,8 @@ batch is declined its **Learn these words** stays under Today's finished line.
   Already-known answer is never a grade, so a word answered with no grade logged
   was answered Already known). **Continue** returns to Today, **Take another
   batch** is shown while one is on offer, and **Back to reading** leaves.
-- The status lines of a card (the run, held words, waiting reviews, the
-  discard's Undo) sit above the card, and the rest of Today (preparation,
+- The status lines of a card (held words, waiting reviews, the discard's
+  Undo) sit above the card, and the rest of Today (preparation,
   Reported words, withdrawn words, source notices) at the foot of the
   session, below the card.
 - **New-word reason.** An introduction card whose word a reading tier placed
@@ -209,7 +208,8 @@ batch is declined its **Learn these words** stays under Today's finished line.
 Once the shortcuts script runs, submitting a Study action (a grade, Already
 known, Send report, the Reported card's Undo and Next, the batch offer's and
 summary's buttons) marks the pressed button `aria-busy="true"`
-with a dashed-border pending style and keeps its label. The other buttons in the Study card, offer or handoff are disabled
+with a dashed-border pending style and keeps its label. The other buttons in
+the Study card or offer are disabled
 a task later, so the submitter's own value is still sent and a second click or
 key does nothing. A page restored from the back/forward cache clears both. Show
 answer reveals in place and is never pending. Without the script every form
@@ -259,17 +259,6 @@ will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discar
 - The Discarded list is never shown as empty when its read failed: the section
   says the items could not be loaded and to reload to try again, and the rest of
   the Corpus page stays usable.
-
-## Study run
-
-In run mode Today shows one status line, `study-status` with `role="status"`
-(polite), naming the current language and the next one; in the Study session it
-sits above the card. The handoff is a section
-with a heading, one sentence and an `ActionGroup`: **Continue** is the primary
-link and comes first in document order, and **Stop** is outline.
-Continue and Stop are links, not forms: they change nothing. Every form on Today
-includes the `studyRunFields` fragment, so the run cannot be lost by a missed
-form. See [`screen-inventory.md`](screen-inventory.md).
 
 ## Idiom card face
 
@@ -1199,8 +1188,7 @@ Reference: `design/reading-all-languages/mockups/reading-A6-6-books.html`.
 
 Reading leaves out the redesign artboards' **Study today** panel and its
 "Today" aside on purpose: the Study overview is where the learner sees the
-work left and starts a Study run, and each language's Today stays its own
-page. Reading shows the Current reading hero at the full width of the content
+work left, and each language's Today stays its own page. Reading shows the Current reading hero at the full width of the content
 column instead (`Main.dc.html`, `ReadingMobile.dc.html` keep the panel; they
 are not edited).
 
@@ -1445,9 +1433,8 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   with no number. A batch taken earlier and not yet introduced has no figure:
   the card shows "Reviews done" and **Continue**. The action opens that
   language's ordinary Today, and "Reading:
-  <book>" follows when the learner's Current reading is in that language. Start
-  all is hidden at compact widths while the card shows. Its action border and
-  focus ring use `--on-focus-muted` and `--on-focus`: the focus-card palette is
+  <book>" follows when the learner's Current reading is in that language. Its
+  action border and focus ring use `--on-focus-muted` and `--on-focus`: the focus-card palette is
   limited to the `--on-focus*` tokens, and `--ink-blue` is only 2.1:1 on the
   light `--focus` surface, so the usual ring would not be visible.
 - **Waiting line.** An Acquiring card's New words figure is followed by

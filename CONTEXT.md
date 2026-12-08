@@ -1288,14 +1288,6 @@ batches still on offer. It has no active study language, and each language's
 Today stays its own page. The Study destination in the navigation opens it.
 _Avoid_: hub, dashboard, shared Today, Today (for the overview).
 
-**Study run**:
-One pass through the day's Study across languages, started with **Start all**
-from the Study overview: each Acquiring or Maintaining language with work left
-takes its turn in Study priority order, ending when the day's Study is done.
-The learner may skip a language or stop between turns. It keeps no state, so
-starting again resumes at the first language with work left.
-_Avoid_: session, combined Today, interleaved review, queue.
-
 **Study item**:
 What Study introduces and reviews: a word (a vocabulary identity) or an Idiom,
 which is identified by its study language and dictionary headword. Each Study

@@ -367,8 +367,7 @@ flowchart TD
   ([ADR 0156](doc/adr/0156-reading-driven-new-words.md)). The order is computed
   from current evidence each time.
 - **Study languages** each have a Study status and a Study priority; the Study
-  overview at `/study` lists them, and a Study run works through the day's
-  Study language by language
+  overview at `/study` lists them, each with its own Today
   ([ADR 0145](doc/adr/0145-each-study-language-has-a-study-status-and-priority.md)).
 - **Candidates** are effective vocabulary identities
   ([`internal/selection`](internal/selection) holds the eligibility rules) and

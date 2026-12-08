@@ -66,7 +66,6 @@ func TestStudyTakeBatchIsRefusedUnderMaintainingOrPaused(t *testing.T) {
 			page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 			assert.Contains(t, page, `id="study-finished"`, "Today finishes after its reviews")
 			assert.Contains(t, page, `id="study-status-line"`)
-			assert.NotContains(t, page, "study-run-handoff")
 			assert.NotContains(t, page, "Learn these words")
 
 			response := s.post("/study/batches/take", url.Values{"language": {"de"}})

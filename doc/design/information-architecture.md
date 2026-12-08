@@ -233,7 +233,6 @@ Reading (/reading; /{language}/reading redirects)
         CoNLL-U download (/books/{id}/analysis.conllu)
 
 Study (/study)
-    Study run (POST /study/run, /study/run/continue, /study/run/done)
     Today and the Study session (/{language}/study)
     Reported words (/{language}/study/reports)
         remediation (/study/reports/{id}/remediation)

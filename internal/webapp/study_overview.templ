@@ -61,8 +61,7 @@ templ StudyOverviewPage(user domain.User, csrf string, hero *studyOverviewHeroVi
 // language in Study priority order with work left, its reviews due or the
 // New-word batches left, the action that opens that language's Today, and its
 // Current reading when the learner has one there. study.css shows it only
-// below 48rem and hides Start all there, since the card's action is the
-// compact screen's way into Study.
+// below 48rem; the card's action is the compact screen's way into Study.
 templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
 	<section id="study-hero" class="study-hero" data-language={ hero.Language } aria-labelledby="study-hero-language">
 		<div class="study-hero__head">
@@ -190,13 +189,5 @@ templ StudyPriorityRefusedPage(user domain.User, csrf, message string) {
 		@PageHeader("Study order not changed", message, nil)
 		<p id="study-priority-refused">Nothing was changed. Go back to Study and use the Move up or Move down buttons beside a language.</p>
 		<p><a class="button" href="/study">Back to Study</a></p>
-	}
-}
-
-// StudyRunDonePage is where a Study run ends when no language has work left.
-templ StudyRunDonePage(user domain.User, csrf string) {
-	@ShellLayout("All done for today", &user, csrf, NavigationStudy) {
-		@PageHeader("All done for today", "Start all has no more turns today.", nil)
-		<p id="study-run-done"><a class="button" href="/study">Back to Study</a></p>
 	}
 }

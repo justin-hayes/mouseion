@@ -14,9 +14,6 @@ templ StudySession(csrf string, view studyPageView) {
 		<h1 class="sr-only">Study · { cmp.Or(view.LanguageLabel, view.Language) }</h1>
 		if studySessionHasNotices(view) {
 			<div class="study-session__notices">
-				if view.Run.On {
-					<p id="study-run" class="study-status" role="status">{ studyRunText(view) }</p>
-				}
 				if studySessionProgress(view) != nil && view.Remaining > 0 {
 					<p id="study-remaining" class="study-status">{ studyRemainingText(view.Remaining) }</p>
 				}
@@ -54,7 +51,7 @@ templ StudySession(csrf string, view studyPageView) {
 }
 
 func studySessionHasNotices(view studyPageView) bool {
-	return view.Run.On || (studySessionProgress(view) != nil && view.Remaining > 0) || view.TakeRefused ||
+	return (studySessionProgress(view) != nil && view.Remaining > 0) || view.TakeRefused ||
 		view.FirstMaterial > 0 || view.Reintroducing > 0 || view.Held > 0 || view.Discarded != nil
 }
 
@@ -150,12 +147,11 @@ templ StudyBatchSummary(csrf string, view studyPageView) {
 			<p id="study-repeating" class="study-summary__next">{ studyRepeatingText(view.Repeating-view.RepeatingIdioms, view.RepeatingIdioms) }</p>
 		}
 		<div class="study-summary__actions">
-			<a id="study-summary-continue" class="study-action study-action--primary" href={ templ.SafeURL(view.Run.todayPath(view.Language)) }>Continue</a>
+			<a id="study-summary-continue" class="study-action study-action--primary" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Continue</a>
 			if view.Offer > 0 {
 				<form method="post" action="/study/batches/take">
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ view.Language }/>
-					@studyRunFields(view)
 					<button id="study-summary-take" class="study-action" type="submit">Take another batch</button>
 				</form>
 			}

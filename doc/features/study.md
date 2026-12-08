@@ -378,7 +378,7 @@ built.*
 - **When it appears.** Once a language's Today is Done, its Study page offers
   **Keep going**: an optional stream that serves one item at a time. Today,
   its finish line and New-word batches are unchanged, and Keep going is never
-  part of the finish line. It is per language and not part of a Study run.
+  part of the finish line. It is per language.
 - **What it serves.** Each pull serves the highest-scoring item among the
   language's words in study that are not yet due and, under Acquiring, new
   words whose Study material is ready. Same-day repeats of words it
@@ -729,50 +729,6 @@ analysed Books count; Idioms are not counted.
 
 A language with no Device data yet says that the page fills from Device reading
 and links to Devices.
-
-## Study run
-
-**Start all** on the Study overview walks the learner's languages in turn, each
-language's Today in Study priority order, instead of the learner opening each one
-by hand (spec #2966).
-
-- **Which languages.** Each Acquiring or Maintaining language with work left
-  takes a turn. Paused languages and languages Study does not serve never do.
-  The order is the overview's, so a placed language comes before an unplaced
-  one. Work left means reviews are still due, or a New-word batch is on hand
-  and has not been declined, or words taken earlier are not yet introduced
-  (Today still shows them as cards). A Maintaining language offers no batch, so its turn ends after
-  its reviews; an Acquiring language's turn ends when its batches are taken or
-  declined.
-- **Starting.** Start all opens the first language with work left, in run mode,
-  and does not change what a language has left. The run keeps no state of its
-  own: it lives in the address of each Today as `?run=1`, and every form on
-  Today (grading, Already known, Show answer, a batch's Take and Not today,
-  Report, Undo and Next) keeps it, so no action leaves the
-  run. Starting again after a language was finished outside the run begins at
-  the first language that still has work left. A status change takes effect at
-  the next step. Any other `run` value is ignored, and the run ends on a
-  language Study does not serve.
-- **Run indicator.** In run mode Today says "Start all: German, then Italian",
-  naming the language the run goes to next, or only the current language when
-  none is left.
-- **The handoff.** At the end of a language's turn, a run shows "German done.
-  Next: Italian, 3 due", with **Continue to Italian** (still in the run) and
-  **Stop** (to the overview). The next language's
-  due count is its reviews due; its new words are on offer there. The heading
-  takes focus on arrival and is described by the next language, so a screen
-  reader announces both. Continue does not trust the language the handoff
-  named: it asks the run's entry point (`/study/run/continue`) which language
-  has work left now, so a status or priority change since the handoff
-  applies. When the due counts cannot be read the handoff says the next
-  language cannot be chosen, and offers Reload and Stop.
-- **All done for today.** With no language left in the run, the handoff says
-  "All done for today" and that the run has no more turns (a Paused language
-  may still have work), with a link back to the overview. Start all itself goes
-  to the same message, at `/study/run/done`, when nothing was left by the time
-  it was pressed.
-- **Last study language.** The Today a run opens becomes the Last study
-  language like any Today the learner opens, but pressing Start all does not.
 
 ## Scope
 
