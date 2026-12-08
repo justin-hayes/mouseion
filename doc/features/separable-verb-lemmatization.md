@@ -101,7 +101,7 @@ the set: Stanza tags it `ADV`/`compound:prt`, so *kommen* and *können* become
 *umhinkommen* and *umhinkönnen*. Where Stanza tags it `advmod` instead, the
 reviewed evidence table below holds the same two pairs. The German
 normalization version moved from 12 to 13, so Books analysed earlier are
-offered an Analysis update (ADR 0107); an update can end a Study report
+offered an Analysis update where eligible (ADR 0107); an update can end a Study report
 (ADR 0135). A past-tense *konnte … nicht umhin* that Stanza tags `AUX` is
 not reattached.
 

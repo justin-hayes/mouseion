@@ -796,7 +796,7 @@ def _german_sentence(text: str, rows: list[tuple[str, str, str, int, str]]) -> A
 
 
 def test_german_umhin_reattaches_as_a_separable_particle() -> None:
-    # Parses recorded from the pinned Stanza German models (#2721): umhin is
+    # Shaped after parses of the pinned Stanza German models (#2721): umhin is
     # tagged ADV with compound:prt, or ADV with advmod in a few variants.
     result = SimpleNamespace(
         sentences=[
@@ -808,8 +808,8 @@ def test_german_umhin_reattaches_as_a_separable_particle() -> None:
                     ("kam", "kommen", "VERB", 0, "root"),
                     ("nicht", "nicht", "PART", 3, "advmod"),
                     ("umhin", "umhin", "ADV", 3, "compound:prt"),
-                    (",", ",", "PUNCT", 7, "punct"),
-                    ("zu", "zu", "PART", 7, "mark"),
+                    (",", ",", "PUNCT", 8, "punct"),
+                    ("zu", "zu", "PART", 8, "mark"),
                     ("verdammen", "verdammen", "VERB", 3, "xcomp"),
                     (".", ".", "PUNCT", 3, "punct"),
                 ],

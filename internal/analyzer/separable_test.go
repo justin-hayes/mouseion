@@ -45,7 +45,7 @@ func TestIsSeparableParticle(t *testing.T) {
 			index: 1,
 			want:  true,
 		},
-		"umhin on a verb outside the evidence table is not a particle": {
+		"umhin beside a verb whose lemma stays the base form is not a particle": {
 			tokens: []analyzer.Token{
 				{Surface: "geht", CanonicalLemma: "gehen", UPOS: "VERB", Dependency: "root", Head: 0},
 				{Surface: "umhin", CanonicalLemma: "umhin", UPOS: "ADV", Dependency: "advmod", Head: 0},
