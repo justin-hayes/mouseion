@@ -482,8 +482,8 @@ and links automatically when its digest matches a Book.
 Read spans are kept under their Document digest, not a Book: a Book's Read spans
 are those of its linked digests, so linking brings them onto the Book and
 unlinking takes them off without moving data, and linking again brings them
-back. They are kept indefinitely: unlinking, removing a Book from Reading and
-revoking a Device keep them. Read spans never change coverage, the Current
+back. They are kept indefinitely: unlinking a Document and revoking a Device
+keep them. Read spans never change coverage, the Current
 reading, Reading position, Reading time, Study progress, scheduling or grading,
 but they decide what Study may quote. A Book's **Read text** is the sentences
 its counting, placed Read spans cover entirely, taken together across spans: a
@@ -699,10 +699,10 @@ reports for one Book are stored, they apply oldest status date first. A report
 for a digest not linked yet is kept and takes effect when the Document is
 linked: linking applies the digest's stored reports in time order, with the same
 rules, live reports first and the backfill reports after them oldest status date
-first. A report for a Book outside Reading is kept and changes nothing.
+first.
 
-Unlinking a Document, removing a Book from Reading and revoking a Device never
-withdraw a completion. Finishing this way changes no vocabulary, Study or
+Unlinking a Document and revoking a Device never withdraw a completion.
+Finishing this way changes no vocabulary, Study or
 coverage. Reading history shows the completion as
 `<date> · Finished on <Device>`.
 
@@ -720,8 +720,7 @@ recorded a completion can withdraw it, so a manual completion, a Previously
 read record and another Device's completion stay. If the Book has no completion
 left, the Reading report is still the latest Reading event, so the Book is
 Started; it is not returned to To Read. A Reading
-or **On hold** report with no Device completion to withdraw changes nothing, and
-a Book not in Reading records nothing, so its completion stays.
+or **On hold** report with no Device completion to withdraw changes nothing.
 
 Withdrawal is the only deletion from Reading history; no other path deletes a
 completion.

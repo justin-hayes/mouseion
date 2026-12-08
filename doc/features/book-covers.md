@@ -55,8 +55,6 @@ language is not listed in Reading.
   without one keeps it.
 - A Book whose selection was pending or unavailable when the Catalog-entry
   store was retired has no cover and shows none.
-- Removing a Book from active Reading membership does not delete its retained
-  cover, consistent with existing Book and artifact retention.
 
 ## Storage
 
@@ -121,9 +119,8 @@ presents, in order:
    latest completion of a Book with reading history. The row never ranks Books
    or recommends a next action.
 5. A labeled native **More actions** disclosure containing **Mark as previously
-   read** for a Book that can be marked and **Remove from Reading** on every
-   Book, the Current reading included. Remove ends membership without changing
-   the Book's evidence, history or artifacts.
+   read** for a Book that can be marked. Remove from Reading is retired: a Book
+   stays in Reading for good (ADR 0167).
 
 The Current reading hero and the Book detail page show the same cover in a
 larger frame, with the same fitting rule. The cover is supporting identity: it

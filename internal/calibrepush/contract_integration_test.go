@@ -22,7 +22,6 @@ import (
 type contractStep struct {
 	Metadata map[string]any `json:"metadata"`
 	EPUB     string         `json:"epub"`
-	Remove   bool           `json:"remove"`
 }
 
 type contractCase struct {
@@ -66,17 +65,10 @@ func TestContractFixturesReplayAsTheCalibrePluginSendsThem(t *testing.T) {
 			var fixture contractCase
 			require.NoError(t, json.Unmarshal(raw, &fixture))
 			f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-			var bookID string
 			before := -1
 			for _, step := range fixture.Setup {
-				switch {
-				case step.Remove:
-					require.NoError(t, f.store.RemoveBookFromMyBooks(t.Context(), f.alice.ID, bookID))
-				default:
-					response := f.push(t, f.aliceShelf, f.contractRequest(t, step))
-					require.Equal(t, http.StatusOK, response.Code, response.Body.String())
-					bookID = decode(t, response).BookID
-				}
+				response := f.push(t, f.aliceShelf, f.contractRequest(t, step))
+				require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 			}
 			if fixture.MaxEPUBBytes == "below_a" {
 				f.service.MaxEPUBBytes = int64(len(f.epub)) - 1

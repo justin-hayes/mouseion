@@ -70,7 +70,6 @@ INSERT INTO reading_history(
 SELECT $1, b.language_tag, b.id, $2, NULL,
        0, 0, 0, 0, 'previously_read_import'
 FROM books b
-JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
 WHERE b.owner_id = $1 AND b.id = $3
   AND b.language_state = 'chosen'
   AND NOT EXISTS (

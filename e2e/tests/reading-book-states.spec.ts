@@ -41,7 +41,7 @@ test.describe('Book states on Reading', () => {
     await expect(deadEnd.locator('.status-pill')).toHaveText('New file');
     await expect(deadEnd.locator('.attention-row__message')).toContainText("The pushed file isn't a usable EPUB");
     await expect(deadEnd.getByRole('link', { name: 'How to push again' })).toHaveAttribute('href', '/devices#calibre-plugin');
-    await expect(deadEnd.getByRole('button', { name: 'Remove Unbrauchbare Datei from Reading' })).toBeVisible();
+    await expect(deadEnd.getByRole('button', { name: /Remove/ })).toHaveCount(0);
     await expect(deadEnd.getByRole('button', { name: /Retry/ })).toHaveCount(0);
 
     const takingLong = attention.locator('#book-row-fixture-reanalysis-running');
@@ -176,7 +176,6 @@ test.describe('Book states on Reading', () => {
       attention.locator('#book-row-fixture-failed .status-pill'),
       attention.locator('#book-row-fixture-reanalysis-running .status-pill'),
       attention.locator('#book-row-fixture-unusable-file .status-pill'),
-      attention.locator('#book-row-fixture-cancelled .attention-row__quiet'),
       attention.locator('#book-row-fixture-failed .attention-row__quiet'),
       page.locator('.reading-notice__text'),
       page.locator('.reading-notice__link'),

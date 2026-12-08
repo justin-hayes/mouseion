@@ -58,43 +58,6 @@ func TestAuthenticatedMyBooksSectionsAndRetiredRoutes(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, retiredSetAside.Code, "retired Set Aside route is not served")
 }
 
-func TestRemoveEndsMembershipAndPreservesBookEvidence(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
-	require.NoError(t, err)
-	testutil.Cleanup(t, "store", store.Close)
-	alice := createAccount(t, ctx, store, "remove-preservation-owner", "owner-password")
-	book, _, _ := seedMigrationAnalyzedBook(t, ctx, store, alice.ID, "remove-preservation", "Retained book", []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1}})
-	_, err = store.ImportPreviouslyRead(ctx, alice.ID, book.ID)
-	require.NoError(t, err)
-	authService := auth.New(store, time.Hour)
-	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
-	cookies, csrf := loginCookies(t, h, "remove-preservation-owner", "owner-password")
-
-	response := perform(t, h, http.MethodPost, "/library/books/"+book.ID+"/remove", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
-	assert.Contains(t, response.Header().Get("Location"), url.QueryEscape("Removed from Reading."))
-	_, err = store.GetBookDetail(ctx, alice.ID, book.ID)
-	require.ErrorIs(t, err, domain.ErrNotFound, "Remove ends Reading membership")
-
-	retained, err := store.GetBook(ctx, alice.ID, book.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "Retained book", retained.Title)
-	sources, err := store.ListSourceMaterials(ctx, alice.ID)
-	require.NoError(t, err)
-	require.Len(t, sources, 1)
-	assert.Equal(t, book.ID, sources[0].BookID)
-	var analyses, histories int
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&analyses))
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&histories))
-	assert.Equal(t, 1, analyses)
-	assert.Equal(t, 1, histories)
-	readPage := perform(t, h, http.MethodGet, "/reading?history=read", nil, cookies)
-	assert.NotContains(t, readPage.Body.String(), "Retained book", "the removed Book leaves Reading")
-}
-
 func TestAuthenticatedPreviouslyReadHistory(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

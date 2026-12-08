@@ -27,7 +27,7 @@ test.describe('Activity', () => {
     await expect(deadEnd.locator('.status-pill')).toHaveText('New file');
     await expect(deadEnd.locator('.activity-card__message')).toContainText("The pushed file isn't a usable EPUB");
     await expect(deadEnd.getByRole('link', { name: 'How to push again' })).toHaveAttribute('href', '/devices#calibre-plugin');
-    await expect(deadEnd.getByRole('button', { name: 'Remove Unbrauchbare Datei from Reading' })).toBeVisible();
+    await expect(deadEnd.getByRole('button', { name: /Remove/ })).toHaveCount(0);
     await expect(deadEnd.getByRole('button', { name: /Retry/ })).toHaveCount(0);
 
     const progress = page.getByRole('region', { name: /^In progress · \d+$/ });
@@ -42,10 +42,6 @@ test.describe('Activity', () => {
     const timeline = ready.getByRole('list', { name: 'Timeline for Der lange Weg nach Hause' });
     await expect(timeline.locator('.activity-event')).toHaveCount(5);
     await expect(timeline.locator('.activity-event').last()).toContainText('succeeded on the 2nd try');
-    const left = done.locator('#activity-book-fixture-left-reading');
-    await expect(left).toContainText('no longer in Reading');
-    await expect(left.getByRole('link', { name: 'Ausgelesener Roman' })).toHaveCount(0);
-    await expect(left.locator('.activity-event', { hasText: 'Book file received' })).toContainText("From Justin's Library (Calibre)");
     await expect(ready).not.toContainText('(Calibre)');
 
     for (const action of await page.locator('.activity-card__actions :is(a, button)').all()) {
@@ -171,19 +167,17 @@ test.describe('Activity', () => {
     }
   });
 
-  test('compact screens show one column with paired actions', async ({ page }) => {
+  test('compact screens show one column with a single action per card', async ({ page }) => {
     test.skip(!isCompact(), 'the compact layout');
     await openActivity(page);
     const sizes = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: window.innerWidth }));
     expect(sizes.document).toBeLessThanOrEqual(sizes.viewport);
 
+    // A dead end offers only How to push again; Remove is gone from Activity.
     const deadEnd = page.locator('#activity-book-fixture-unusable-file');
     const push = (await deadEnd.getByRole('link', { name: 'How to push again' }).boundingBox())!;
-    const remove = (await deadEnd.getByRole('button', { name: 'Remove Unbrauchbare Datei from Reading' }).boundingBox())!;
-    expect(Math.abs(push.y - remove.y)).toBeLessThan(2);
-    expect(Math.abs(push.width - remove.width)).toBeLessThan(2);
-    const card = (await deadEnd.boundingBox())!;
-    expect(push.width + remove.width).toBeGreaterThan(card.width * 0.7);
+    expect(push.height).toBeGreaterThanOrEqual(44);
+    await expect(deadEnd.getByRole('button', { name: /Remove/ })).toHaveCount(0);
 
     const cards = page.locator('article.activity-card');
     const first = (await cards.nth(0).boundingBox())!;

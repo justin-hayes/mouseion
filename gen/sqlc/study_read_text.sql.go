@@ -147,7 +147,6 @@ SELECT cai.book_id::text AS book_id,
   FROM current_analysis_identity cai
   JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
    AND b.language_state = 'chosen' AND b.language_tag = $1::text
-  JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
  WHERE cai.owner_id = $2::uuid
  ORDER BY cai.book_id
 `
@@ -170,10 +169,10 @@ type ListStudyReadTextBooksRow struct {
 // both parts are. The rule itself is domain.StudyReadTextOf; this query reads
 // only the sentences a placed piece could cover, in units a piece touches.
 // The current analysis of every Book in the language Read text may come from:
-// chosen language, active My Books membership, a current analysis. Browse-count
-// readiness is not required, so a Book that cannot supply upcoming counts still
-// supplies Read text, and a span it gains changes the reading evidence
-// (spec #3349).
+// chosen language, a current analysis, whatever its reading-state bucket.
+// Browse-count readiness is not required, so a Book that cannot supply upcoming
+// counts still supplies Read text, and a span it gains changes the reading
+// evidence (spec #3349).
 func (q *Queries) ListStudyReadTextBooks(ctx context.Context, arg ListStudyReadTextBooksParams) ([]ListStudyReadTextBooksRow, error) {
 	rows, err := q.db.Query(ctx, listStudyReadTextBooks, arg.Language, arg.Owner)
 	if err != nil {

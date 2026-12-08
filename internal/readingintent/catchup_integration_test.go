@@ -61,10 +61,6 @@ func TestCatchUpQueuesPreparationOnceForUnpreparedBooksInReading(t *testing.T) {
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, analysedBook.ID, analysedSource.ID))
 	publishCatchUpAnalysis(t, ctx, store, owner.ID, analysedBook.ID, analysedSource.ID)
 
-	// A removed Book is not in Reading and queues nothing.
-	removedBook := createCatchUpBook(t, ctx, store, owner.ID, "Removed")
-	require.NoError(t, store.RemoveBookFromMyBooks(ctx, owner.ID, removedBook.ID))
-
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
 	require.NoError(t, err)
 	testutil.StopOnCleanup(t, "reading intent client", client.Stop)
@@ -171,11 +167,6 @@ func TestCatchUpQueuesGenerationOnceForPreparedClassicalBooks(t *testing.T) {
 	clearCatchUpGenerationJobs(t, pool, owner.ID, generated.bookID)
 	storeCatchUpGeneratedFile(t, ctx, store, owner.ID, generated.bookID)
 
-	// A Book not in Reading is never enqueued.
-	removed := seedCatchUpClassicalBook(t, ctx, store, pool, owner.ID, "catch-up-removed")
-	clearCatchUpGenerationJobs(t, pool, owner.ID, removed.bookID)
-	require.NoError(t, store.RemoveBookFromMyBooks(ctx, owner.ID, removed.bookID))
-
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
 	require.NoError(t, err)
 	testutil.StopOnCleanup(t, "generation catch-up client", client.Stop)
@@ -190,7 +181,7 @@ func TestCatchUpQueuesGenerationOnceForPreparedClassicalBooks(t *testing.T) {
 	assert.Equal(t, 1, countCatchUpJobsForBook(t, pool, kind, owner.ID, neverRan.bookID), "a lost generation job is recovered")
 	assert.Equal(t, 1, countCatchUpJobsForBook(t, pool, kind, owner.ID, queued.bookID), "a queued generation job is reused")
 	for name, bookID := range map[string]string{
-		"withdrawn": withdrawn.bookID, "generated": generated.bookID, "removed": removed.bookID,
+		"withdrawn": withdrawn.bookID, "generated": generated.bookID,
 	} {
 		assert.Zero(t, countCatchUpJobsForBook(t, pool, kind, owner.ID, bookID), "%s queues no generation", name)
 	}
@@ -199,48 +190,6 @@ func TestCatchUpQueuesGenerationOnceForPreparedClassicalBooks(t *testing.T) {
 	require.NoError(t, catchUp.RunGeneration(ctx))
 	assert.Equal(t, 1, countCatchUpJobsForBook(t, pool, kind, owner.ID, backfill.bookID))
 	assert.Equal(t, 1, countCatchUpJobsForBook(t, pool, kind, owner.ID, neverRan.bookID))
-}
-
-// TestReAddingAPreparedClassicalBookQueuesItsDeviceFile proves a Book removed
-// while preparation finished and added back asks for the missing file then: its
-// preparation is already current, so the ordinary reading-intent route must
-// submit generation without waiting for a restart.
-func TestReAddingAPreparedClassicalBookQueuesItsDeviceFile(t *testing.T) {
-	t.Parallel()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
-	require.NoError(t, err)
-	testutil.Cleanup(t, "generation re-add store", store.Close)
-	owner, err := store.CreateUser(ctx, "generation-readd")
-	require.NoError(t, err)
-	kind := (analysis.ClassicalGenerationArgs{}).Kind()
-
-	// The Book's preparation published and finished, but its generation job
-	// never ran, as when it was removed during preparation.
-	seed := seedCatchUpClassicalBook(t, ctx, store, pool, owner.ID, "catch-up-readd")
-	clearCatchUpGenerationJobs(t, pool, owner.ID, seed.bookID)
-	require.NoError(t, store.RemoveBookFromMyBooks(ctx, owner.ID, seed.bookID))
-
-	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
-	require.NoError(t, err)
-	testutil.StopOnCleanup(t, "generation re-add client", client.Stop)
-	service := analysis.NewService(pool, client).WithClassicalPreparationStore(store).WithClassicalGenerationStore(store)
-	preparation, err := NewPreparation(PreparationConfig{Classical: service, Analysis: service, EPUBAcquisition: service})
-	require.NoError(t, err)
-	module, err := New(Config{Books: store, Preparation: preparation, Generation: service})
-	require.NoError(t, err)
-
-	report, err := store.AddClassicalReadingUnits(ctx, owner.ID, []string{seed.key})
-	require.NoError(t, err)
-	require.Len(t, report.Books, 1)
-	require.Equal(t, seed.bookID, report.Books[0].BookID)
-
-	outcome, err := module.Retry(ctx, owner.ID, seed.bookID)
-	require.NoError(t, err)
-	assert.Equal(t, OutcomeAlreadyCurrent, outcome.Kind, "the re-added Book's preparation is already current")
-	assert.Equal(t, 1, countCatchUpJobsForBook(t, pool, kind, owner.ID, seed.bookID), "re-adding submits the missing device file")
 }
 
 // TestCatchUpBackfillJoinsTheReadingFeedAtTheTop proves the generation job sets
@@ -261,8 +210,8 @@ func TestCatchUpBackfillJoinsTheReadingFeedAtTheTop(t *testing.T) {
 	companion := seedCatchUpClassicalBook(t, ctx, store, pool, owner.ID, "catch-up-companion")
 	clearCatchUpGenerationJobs(t, pool, owner.ID, companion.bookID)
 	storeCatchUpGeneratedFile(t, ctx, store, owner.ID, companion.bookID)
-	_, err = pool.Exec(ctx, `UPDATE book_membership SET activated_at = now() - interval '2 hours', created_at = now() - interval '2 hours'
-		WHERE owner_id = $1 AND book_id = $2`, owner.ID, companion.bookID)
+	_, err = pool.Exec(ctx, `UPDATE books SET created_at = now() - interval '2 hours'
+		WHERE owner_id = $1 AND id = $2`, owner.ID, companion.bookID)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `UPDATE library_files SET became_current_at = now() - interval '1 hour'
 		WHERE owner_id = $1 AND book_id = $2`, owner.ID, companion.bookID)

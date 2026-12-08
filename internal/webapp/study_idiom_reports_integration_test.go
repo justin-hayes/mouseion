@@ -203,48 +203,6 @@ func TestStudyAnIdiomWhoseIntroducingMatchStandsIsLeftAlone(t *testing.T) {
 	assert.False(t, after.Withdrawn)
 }
 
-func TestStudyRemovingTheOnlyBookWithCandidatesWithdrawsAnIdiomAndAddingOneBringsItBack(t *testing.T) {
-	t.Parallel()
-	s, _ := idiomTodayHarness(t)
-	s.idiomsDueNextDay()
-	idiom := s.showIdiomCard() // the words are graded, so the Idiom is the next review
-	original := s.material(idiom.MaterialID)
-	log := len(s.reviewLog(idiom.ID))
-
-	// Another Book, with no candidate, stays in Reading.
-	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
-	s.buildIdiomCounts(s.seedBook("other", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1}), lookup)
-	require.NoError(t, s.store.RemoveBookFromMyBooks(s.ctx, s.owner.ID, original.BookID))
-	s.page()
-	withdrawn := s.progressByID(idiom.ID)
-	assert.True(t, withdrawn.Withdrawn, "no candidate is left in the Corpus")
-	assert.Equal(t, idiom.Memory, withdrawn.Memory, "its progress is kept")
-	assert.Len(t, s.reviewLog(idiom.ID), log)
-	assert.NotContains(t, s.page(), original.Sentence)
-
-	// A Book with a candidate brings it back, introduced in the new Book's sentence.
-	library := s.seedBook("library", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
-	s.buildIdiomCounts(library, lookup)
-	returned := s.waitForIdiomToReturn(idiom.MaterialID)
-	assert.False(t, returned.Withdrawn)
-	assert.Equal(t, idiom.Memory, returned.Memory)
-	assert.Equal(t, library.ID, s.material(returned.MaterialID).BookID)
-}
-
-func TestStudyAnIdiomWithABookStillBeingCountedIsNotWithdrawn(t *testing.T) {
-	t.Parallel()
-	s, _ := idiomTodayHarness(t)
-	s.idiomsDueNextDay()
-	idiom := s.showIdiomCard() // the words are graded, so the Idiom is the next review
-
-	// A Book whose Idiom counts are not ready must not count as zero.
-	s.seedBook("pending", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
-	require.NoError(t, s.store.RemoveBookFromMyBooks(s.ctx, s.owner.ID, s.material(idiom.MaterialID).BookID))
-	s.page()
-
-	assert.False(t, s.progressByID(idiom.ID).Withdrawn, "the pending Book may hold candidates")
-}
-
 func TestStudyADictionaryRefreshThatDropsAnIdiomsHeadwordWithdrawsItWithItsProgress(t *testing.T) {
 	t.Parallel()
 	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
@@ -268,18 +226,6 @@ func TestStudyADictionaryRefreshThatDropsAnIdiomsHeadwordWithdrawsItWithItsProgr
 	assert.True(t, withdrawn.Withdrawn)
 	assert.Equal(t, idiom.Memory, withdrawn.Memory, "its progress is kept")
 	assert.Len(t, s.reviewLog(idiom.ID), 1)
-}
-
-// waitForIdiomToReturn opens Study until the withdrawn Idiom is back on new
-// material.
-func (s *studyHarness) waitForIdiomToReturn(oldMaterialID string) domain.StudyProgress {
-	s.t.Helper()
-	testutil.Eventually(s.t, 60*time.Second, "the Idiom to return", func() (bool, string) {
-		s.page()
-		item := s.idiomItem()
-		return !item.Withdrawn && item.MaterialID != oldMaterialID, "the Idiom has not returned"
-	})
-	return s.idiomItem()
 }
 
 // inflectHaus gives every "haus" token of the Corpus the surface "häus", one of

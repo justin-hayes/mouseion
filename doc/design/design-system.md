@@ -204,7 +204,7 @@ emphasis; page styles may raise a primary action to 46–50px and use
 Shared buttons use the default primary treatment, `.button--outline` or
 `.button--quiet` for secondary actions, and `.button--danger` for a
 destructive submit. A destructive action that sits among ordinary actions
-(Remove from Reading, Revoke, Unlink, Dismiss, Log out) is red text
+(Revoke, Unlink, Dismiss, Log out) is red text
 (`.button--danger-text`, or `.devices button.button--danger` inside a Devices
 confirmation), never a red fill. A quiet action is borderless accent text that
 keeps a 44px target. Native disabled state is authoritative and visibly dimmed;

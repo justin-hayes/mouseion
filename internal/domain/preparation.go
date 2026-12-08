@@ -129,10 +129,6 @@ type BookPreparationJob struct {
 	DisplayNumber int64
 	BookID        string
 	BookTitle     string
-	// BookInMyBooks reports whether the Book is a current My Books member, so
-	// its owner-scoped My Books link resolves. A removed Book keeps its
-	// history row but renders without a link.
-	BookInMyBooks bool
 	// PushedFromLibrary is the name of the Calibre library that last pushed
 	// the Book (its push provenance), or empty when the Book was never pushed.
 	// A revoked library still names its origin.

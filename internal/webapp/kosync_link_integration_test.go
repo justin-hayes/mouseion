@@ -109,22 +109,6 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 		assert.JSONEq(t, `{"document":"`+kosyncDocument+`","percentage":0.6,"progress":"/body/DocFragment[5]/body/p.0","device":"PocketBook","device_id":"PB-1","timestamp":`+strconv.FormatInt(lastPushUnix(t, ctx, store, alice.ID), 10)+`}`, pulled.Body.String(), "GET returns the push")
 	})
 
-	t.Run("removing the Book keeps its links and reports, and later pushes still reach it", func(t *testing.T) {
-		removed := perform(t, h, http.MethodPost, "/library/books/"+book.ID+"/remove", url.Values{"csrf_token": {aliceCSRF}}, aliceCookies)
-		require.Equal(t, http.StatusSeeOther, removed.Code)
-		push("/body/DocFragment[7]/body/p.0", "0.7")
-		var links, reports, deviceReports int
-		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM document_links WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&links))
-		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&reports))
-		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2 AND source='progress_sync'`, alice.ID, book.ID).Scan(&deviceReports))
-		assert.Equal(t, 1, links)
-		assert.Equal(t, 1, reports, "the push thinned the previous one away")
-		assert.Equal(t, 1, deviceReports, "the push reached the removed Book")
-		var progress string
-		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT progress FROM reading_position_reports WHERE owner_id=$1 AND book_id=$2 AND source='progress_sync' ORDER BY id DESC LIMIT 1`, alice.ID, book.ID).Scan(&progress))
-		assert.Equal(t, "/body/DocFragment[7]/body/p.0", progress, "the push reached the removed Book")
-	})
-
 	t.Run("a digest only the revision's set accepts links its Book automatically", func(t *testing.T) {
 		const setOnly = "fedcba9876543210fedcba9876543210"
 		setBook, setSource, _ := seedAnalyzedBookIn(t, ctx, store, "de", alice.ID, "alice-set-book", "Link set", []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 3}})

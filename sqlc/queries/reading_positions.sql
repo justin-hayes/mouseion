@@ -17,14 +17,6 @@ WHERE id = sqlc.arg('id')::bigint
   AND book_id = sqlc.arg('book')::uuid
   AND source = 'progress_sync';
 
--- name: BookInOwnersReading :one
--- A Book is in Reading while its My Books membership is active.
-SELECT EXISTS (
-    SELECT 1
-    FROM book_membership m
-    WHERE m.owner_id = sqlc.arg('owner')::uuid AND m.book_id = sqlc.arg('book')::uuid AND m.state = 'active'
-);
-
 -- name: InsertStatisticsPositionReport :exec
 -- Records the Reading day's statistics Position report of the Book, from the
 -- Device that sent the day's last Page visit.

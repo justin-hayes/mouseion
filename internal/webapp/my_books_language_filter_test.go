@@ -37,10 +37,6 @@ func TestMyBooksLanguageFilterIsKeptInTheAddress(t *testing.T) {
 		require.Empty(t, request.languageFilter)
 	})
 
-	t.Run("the results address keeps every choice", func(t *testing.T) {
-		require.Equal(t, "/reading?filter=needs-action&language=it&q=faust&sort=readable", myBooksResultsURL(browse))
-	})
-
 	t.Run("clearing the search keeps the language, filter and sort", func(t *testing.T) {
 		require.Equal(t, "/reading?filter=needs-action&language=it&sort=readable", myBooksClearSearchURL(browse))
 	})
@@ -53,17 +49,6 @@ func TestMyBooksLanguageFilterIsKeptInTheAddress(t *testing.T) {
 		require.Equal(t, "/reading?language=it&q=faust&sort=readable", myBooksFilterURL(browse, myBooksFilterAll))
 	})
 
-	t.Run("a Reading return address keeps its language", func(t *testing.T) {
-		require.Equal(t, "/reading?filter=needs-action&language=it", myBooksReturnURL("/reading?language=it&filter=needs-action"))
-	})
-
-	t.Run("an old prefixed return address keeps its language as the filter", func(t *testing.T) {
-		require.Equal(t, "/reading?language=de&q=faust", myBooksReturnURL("/de/reading?q=faust"))
-	})
-
-	t.Run("an old library return address keeps its filter and language", func(t *testing.T) {
-		require.Equal(t, "/reading?filter=needs-action&language=it", myBooksReturnURL("/it/library?filter=needs-action"))
-	})
 }
 
 func TestMyBooksLanguageOptionsCountEveryBookOfTheLanguage(t *testing.T) {

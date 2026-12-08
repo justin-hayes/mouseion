@@ -14,8 +14,6 @@ import (
 type studyFakeStore struct {
 	fakeStore
 	progress domain.StudyProgress
-	// removed names the Books that have left Reading.
-	removed map[string]bool
 	// onePage serves every occurrence on the first concordance page.
 	onePage bool
 }
@@ -28,10 +26,6 @@ func (s *studyFakeStore) ListVocabularyConcordance(ctx context.Context, owner, l
 		return domain.ConcordanceResult{}, nil
 	}
 	return domain.ConcordanceResult{Occurrences: s.occurrences}, nil
-}
-
-func (s *studyFakeStore) StudyBookInCorpus(_ context.Context, _, book string) (bool, error) {
-	return !s.removed[book], nil
 }
 
 func (s *studyFakeStore) GetStudyProgress(context.Context, string, string) (domain.StudyProgress, error) {

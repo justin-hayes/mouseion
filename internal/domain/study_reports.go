@@ -180,8 +180,8 @@ func StudyHeldIdentities(reports []StudyReport) []StudyItem {
 }
 
 // StudyOccurrenceState is what current evidence says about one occurrence a
-// report names: whether it is still in the current analysis of a Book in the
-// library, and whether the learner excluded it or corrected its lemma.
+// report names: whether it is still in the current analysis of its Book, and
+// whether the learner excluded it or corrected its lemma.
 type StudyOccurrenceState struct {
 	Present, Excluded, Corrected bool
 }

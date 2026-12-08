@@ -2,7 +2,6 @@ package webapp
 
 import (
 	"fmt"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -67,24 +66,19 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 }
 
 // BookMoreActions is the compact header's "More actions" disclosure: the
-// Book's secondary actions that wide screens show in place, the analysis retry
-// and Remove from Reading (a red text button). It is hidden on wide screens,
-// where the Analysis card carries the same Remove. An Unavailable Book offers
-// no recovery.
+// Book's secondary actions that wide screens show in place, the analysis retry.
+// It is hidden on wide screens, and renders only when the Book has a recovery;
+// an Unavailable Book offers none.
 templ BookMoreActions(book domain.MyBook, state domain.BookState, csrf string) {
-	<details id="book-more-actions" class="book-more">
-		<summary class="book-more__summary">More actions</summary>
-		<div class="book-more__body">
-			if state.Group != domain.BookStateUnavailable {
+	{{ recovery := myBookEvidenceRecovery(book) }}
+	if state.Group != domain.BookStateUnavailable && recovery != "" {
+		<details id="book-more-actions" class="book-more">
+			<summary class="book-more__summary">More actions</summary>
+			<div class="book-more__body">
 				@MyBookEvidenceRecovery(book, csrf, bookDetailURL(book.Book.ID))
-			}
-			<form method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
-				<input type="hidden" name="csrf_token" value={ csrf }/>
-				<input type="hidden" name="return_to" value={ myBookSearchURL(book) }/>
-				<button type="submit" class="button--danger-text">Remove from Reading</button>
-			</form>
-		</div>
-	</details>
+			</div>
+		</details>
+	}
 }
 
 // BookDetailSummary is the Book's title page: cover, Reading status and Book
@@ -303,11 +297,6 @@ templ BookDetailActions(book domain.MyBook, state domain.BookState, csrf string,
 			@SourceStructureUpdateNotice(book, csrf, bookDetailURL(book.Book.ID), "button--outline")
 			@ClassicalGenerationNotice(book, csrf, bookDetailURL(book.Book.ID))
 		</div>
-		<form class="book-analysis__remove" method="post" action={ templ.SafeURL("/library/books/" + url.PathEscape(book.Book.ID) + "/remove") }>
-			<input type="hidden" name="csrf_token" value={ csrf }/>
-			<input type="hidden" name="return_to" value={ myBookSearchURL(book) }/>
-			<button type="submit" class="button--danger-text">Remove from Reading</button>
-		</form>
 		if canExport {
 			<p><a href={ templ.SafeURL(bookAnalysisExportURL(book.Book.ID)) } data-analysis-export>Download analysis (CoNLL-U)</a></p>
 		}

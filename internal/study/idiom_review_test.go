@@ -208,12 +208,12 @@ func TestReviewIdiomReintroducesAnIdiomWhoseIntroducingSentenceNoLongerMatches(t
 		require.Empty(t, store.superseded)
 		require.Equal(t, []string{"m1"}, store.relocated, "the material names the new analysis")
 	})
-	t.Run("its sentence is no longer in a Book in My Books", func(t *testing.T) {
+	t.Run("its sentence is no longer a candidate in the Book's language", func(t *testing.T) {
 		store := newReviewFixture()
 		store.refs = nil
 		changed, err := review(store, reviewedIdiom(), true)
 		require.NoError(t, err)
-		require.True(t, changed, "the introducing sentence is gone from the library")
+		require.True(t, changed, "the introducing sentence is gone from the Corpus")
 		require.Equal(t, []string{"m1"}, store.superseded)
 	})
 	t.Run("the same token no longer holds the headword", func(t *testing.T) {

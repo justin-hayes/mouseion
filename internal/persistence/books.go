@@ -42,9 +42,9 @@ func (s *PostgresStore) ListMyBooks(ctx context.Context, owner string) ([]domain
 	return books, nil
 }
 
-// ListBooksInReading returns the owner and identity of every Book with active
-// membership, across owners, for the startup preparation catch-up. It reads no
-// detail; the catch-up loads each Book to classify its analysis.
+// ListBooksInReading returns the owner and identity of every Book, across
+// owners, for the startup preparation catch-up. It reads no detail; the
+// catch-up loads each Book to classify its analysis.
 func (s *PostgresStore) ListBooksInReading(ctx context.Context) ([]domain.Book, error) {
 	rows, err := s.queries().ListBooksInReading(ctx)
 	if err != nil {
@@ -57,9 +57,9 @@ func (s *PostgresStore) ListBooksInReading(ctx context.Context) ([]domain.Book, 
 	return books, nil
 }
 
-// ListStudyLanguages derives the learner's study languages from active Books
-// with a chosen canonical language. Reference names are optional so newly
-// discovered tags remain importable.
+// ListStudyLanguages derives the learner's study languages from Books with a
+// chosen canonical language. Reference names are optional so newly discovered
+// tags remain importable.
 func (s *PostgresStore) ListStudyLanguages(ctx context.Context, owner string) ([]domain.StudyLanguage, error) {
 	rows, err := s.queries().ListStudyLanguages(ctx, owner)
 	if err != nil {
@@ -72,9 +72,9 @@ func (s *PostgresStore) ListStudyLanguages(ctx context.Context, owner string) ([
 	return out, nil
 }
 
-// ListMyBooksWithEvidence is the My Books collection read model. Membership
-// is the driving table, so metadata-only Books remain visible; the current
-// acquired source and analysis projection are optional evidence on each row.
+// ListMyBooksWithEvidence is the My Books collection read model. Every Book the
+// learner has is listed; the current acquired source and analysis projection
+// are optional evidence on each row.
 func (s *PostgresStore) ListMyBooksWithEvidence(ctx context.Context, owner string) ([]domain.MyBook, error) {
 	var books []domain.MyBook
 	err := s.forEachMyBooksBrowseRow(ctx, owner, "", func(row sqlcgen.BrowseMyBooksEvidenceRow) error {
@@ -123,7 +123,7 @@ func (s *PostgresStore) ListMyBooksWithEvidence(ctx context.Context, owner strin
 
 // ListMyBooksBrowse returns one owner-scoped page of My Books. The reading
 // state projection supplies each Book's bucket and its language's Current
-// reading; SQL supplies the membership and Book facts only.
+// reading; SQL supplies the Book facts only.
 func (s *PostgresStore) ListMyBooksBrowse(ctx context.Context, owner, query, language, disposition string, history bool, offset, limit int) (MyBooksBrowseResult, error) {
 	query, language, disposition, err := normalizeMyBooksBrowseRequest(query, language, disposition)
 	if err != nil {
@@ -373,8 +373,8 @@ func (s *PostgresStore) forEachMyBooksBrowseRow(ctx context.Context, owner, lang
 }
 
 // GetBookDetail resolves either the canonical Book ID or a historical source
-// material ID within the owner's active My Books membership. Its Reading
-// position carries no chapter; GetBookDetailWithChapter adds it.
+// material ID within the owner's Books. Its Reading position carries no
+// chapter; GetBookDetailWithChapter adds it.
 func (s *PostgresStore) GetBookDetail(ctx context.Context, owner, id string) (domain.MyBook, error) {
 	book, _, err := s.bookDetail(ctx, owner, id)
 	return book, err
@@ -582,40 +582,6 @@ func (s *PostgresStore) LockBookForUpdateTx(ctx context.Context, tx pgx.Tx, owne
 	return lockBookForUpdate(ctx, sqlcgen.New(tx), owner, bookID)
 }
 
-// activateMembership makes the Book an active My Books member. A Book that was
-// not active (removed, or never a member) returns as To Read, so activation
-// never leaves a member without a projection bucket (ADR 0117). An already
-// active Book keeps its Reading state.
-func activateMembership(ctx context.Context, tx pgx.Tx, owner, bookID string) error {
-	q := sqlcgen.New(tx)
-	state, err := q.GetBookMembershipForUpdate(ctx, sqlcgen.GetBookMembershipForUpdateParams{Owner: owner, Book: bookID})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return err
-	}
-	if err == nil && state == "active" {
-		return nil
-	}
-	return q.ActivateBookMembership(ctx, sqlcgen.ActivateBookMembershipParams{OwnerID: owner, BookID: bookID})
-}
-
-func (s *PostgresStore) RemoveBookFromMyBooks(ctx context.Context, owner, bookID string) (err error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	q := sqlcgen.New(tx)
-	// The Book lock is the first lock a Book deck writer takes, so a removal
-	// cannot interleave with a concurrent restore.
-	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
-		return err
-	}
-	if err := q.RemoveBookMembership(ctx, sqlcgen.RemoveBookMembershipParams{OwnerID: owner, BookID: bookID}); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
-}
-
 // ResolveBookID maps an owner-scoped Book or source-material identity to its
 // canonical Book ID. Source materials may link directly to a Book or through
 // the legacy source-identifier alias.
@@ -681,9 +647,6 @@ func (s *PostgresStore) AddBookAlias(ctx context.Context, owner, bookID, aliasTy
 		}
 		if existingBook != bookID {
 			return ErrAliasConflict
-		}
-		if err := activateMembership(ctx, tx, owner, bookID); err != nil {
-			return err
 		}
 	} else if err != nil {
 		return aliasConflictError(err)
@@ -756,7 +719,7 @@ func (s *PostgresStore) resolveOrCreateBookForAcquisition(ctx context.Context, o
 			return "", err
 		}
 		if bookID == "" {
-			bookID, err = createAcquisitionBook(ctx, tx, q, owner, language, title)
+			bookID, err = createAcquisitionBook(ctx, q, owner, language, title)
 			if err != nil {
 				return "", err
 			}
@@ -769,8 +732,8 @@ func (s *PostgresStore) resolveOrCreateBookForAcquisition(ctx context.Context, o
 }
 
 // confirmAcquisitionBook validates an explicitly selected Book against the
-// source identifier's linked material and connectionless alias, activating its
-// membership when both agree. A disagreement is a conflict.
+// source identifier's linked material and connectionless alias. A disagreement
+// is a conflict.
 func confirmAcquisitionBook(ctx context.Context, tx pgx.Tx, q *sqlcgen.Queries, owner, requestedBookID, sourceIdentifier string) error {
 	if err := ensureBookExists(ctx, tx, owner, requestedBookID); err != nil {
 		return err
@@ -793,12 +756,12 @@ func confirmAcquisitionBook(ctx context.Context, tx pgx.Tx, q *sqlcgen.Queries, 
 	if aliasedBook != "" && aliasedBook != requestedBookID {
 		return ErrAliasConflict
 	}
-	return activateMembership(ctx, tx, owner, requestedBookID)
+	return nil
 }
 
 // matchAcquisitionBook returns the Book already linked to or connectionless-
-// aliased by the source identifier, activating its membership. It returns ""
-// when no Book matches and the caller must create one.
+// aliased by the source identifier. It returns "" when no Book matches and the
+// caller must create one.
 func matchAcquisitionBook(ctx context.Context, tx pgx.Tx, q *sqlcgen.Queries, owner, sourceIdentifier string) (string, error) {
 	linkedBook, err := q.GetSourceMaterialBookByIdentifierForUpdate(ctx, sqlcgen.GetSourceMaterialBookByIdentifierForUpdateParams{OwnerID: owner, SourceIdentifier: sourceIdentifier})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -810,9 +773,6 @@ func matchAcquisitionBook(ctx context.Context, tx pgx.Tx, q *sqlcgen.Queries, ow
 		if err := ensureBookExists(ctx, tx, owner, linkedBook); err != nil {
 			return "", err
 		}
-		if err := activateMembership(ctx, tx, owner, linkedBook); err != nil {
-			return "", err
-		}
 		return linkedBook, nil
 	}
 	bookRow, err := q.GetBookByAliasForUpdate(ctx, sqlcgen.GetBookByAliasForUpdateParams{OwnerID: owner, Namespace: domain.NamespaceSourceIdentifier, Value: sourceIdentifier})
@@ -822,20 +782,17 @@ func matchAcquisitionBook(ctx context.Context, tx pgx.Tx, q *sqlcgen.Queries, ow
 	if err != nil {
 		return "", err
 	}
-	if err := activateMembership(ctx, tx, owner, bookRow.BID); err != nil {
-		return "", err
-	}
 	return bookRow.BID, nil
 }
 
-// createAcquisitionBook creates a new acquisition-provenance Book, activates
-// its membership, and makes it To Read.
-func createAcquisitionBook(ctx context.Context, tx pgx.Tx, q *sqlcgen.Queries, owner, language, title string) (string, error) {
+// createAcquisitionBook creates a new acquisition-provenance Book, writes its
+// active membership, and makes it To Read.
+func createAcquisitionBook(ctx context.Context, q *sqlcgen.Queries, owner, language, title string) (string, error) {
 	createdRow, err := q.InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: owner, Title: title, Author: "", MetadataProvenance: domain.MetadataProvenanceAcquisition, LanguageState: domain.LanguageChosen, LanguageTag: textArg(language)})
 	if err != nil {
 		return "", err
 	}
-	if err := activateMembership(ctx, tx, owner, createdRow.ID); err != nil {
+	if err := q.InsertBookMembership(ctx, sqlcgen.InsertBookMembershipParams{OwnerID: owner, BookID: createdRow.ID}); err != nil {
 		return "", err
 	}
 	return createdRow.ID, nil

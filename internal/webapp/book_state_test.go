@@ -73,13 +73,13 @@ func TestReadingAttentionBlockListsEveryBookThatNeedsAction(t *testing.T) {
 	assert.Contains(t, deadEnd, "The pushed file isn&#39;t a usable EPUB")
 	assert.NotContains(t, deadEnd, "catalog file")
 	assert.Contains(t, deadEnd, `href="/devices#calibre-plugin">How to push again</a>`)
-	assert.Contains(t, deadEnd, `action="/library/books/fixture-unusable-file/remove"`)
+	assert.NotContains(t, deadEnd, "/remove", "Reading no longer removes a Book")
 	assert.NotContains(t, deadEnd, "Retry", "a dead end never offers Retry")
 
 	stopped := myBookRowHTML(t, body, "fixture-cancelled")
 	assert.Contains(t, stopped, `Stopped`)
 	assert.Contains(t, stopped, `>Start again</button>`)
-	assert.Contains(t, stopped, `>Remove</button>`)
+	assert.NotContains(t, stopped, "Remove", "Reading no longer removes a Book")
 }
 
 func TestReadingListGroupsTheRemainingBooksByState(t *testing.T) {
@@ -170,11 +170,23 @@ func TestEnhancedSearchSwapsTheFilterSoItsLinksCarryTheSearch(t *testing.T) {
 	assert.NotContains(t, body, "<html", "the partial stays a fragment")
 }
 
-func TestNoLanguageRowOffersDetailsNotRemove(t *testing.T) {
+func TestDetailsBelongsOnlyWhereNoOtherActionExplainsTheBook(t *testing.T) {
 	t.Parallel()
-	state := domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage}
-	assert.False(t, bookStateOffersRemove(state))
-	assert.True(t, bookStateOffersRemove(domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionUnusableFile}))
+	for _, tc := range []struct {
+		name  string
+		state domain.BookState
+		want  bool
+	}{
+		{"a dead end with no language", domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage}, true},
+		{"a retry", domain.BookState{Group: domain.BookStateRetry, Condition: domain.ConditionAnalysisFailed}, true},
+		{"a dead end only a new file fixes", domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionUnusableFile}, false},
+		{"a stopped re-analysis", domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionReanalysisCancelled}, false},
+		{"a stopped analysis", domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionCancelled}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, bookStateOffersDetails(tc.state))
+		})
+	}
 }
 
 func TestAttentionSummaryNamesEachGroup(t *testing.T) {
@@ -217,7 +229,7 @@ func TestEveryNeedsActionConditionHasAPillAPhraseAndAnAction(t *testing.T) {
 		assert.NotEmpty(t, attentionStatePill(state).Label, state)
 		assert.NotEmpty(t, bookStatePhrase(state.Condition), state)
 		assert.False(t, bookStateOffersRecovery(state) && state.Group == domain.BookStateDeadEnd, "a dead end never retries: %v", state)
-		offersSomething := bookStateOffersRecovery(state) || bookStateOffersPushAgain(state) || bookStateOffersRemove(state)
+		offersSomething := bookStateOffersRecovery(state) || bookStateOffersPushAgain(state)
 		// A Book with no language offers Details, where its language is chosen.
 		wantsAction := state.Condition != domain.ConditionTakingLong && state.Condition != domain.ConditionNoLanguage
 		assert.Equal(t, wantsAction, offersSomething, "only a job taking longer than usual offers no main action: %v", state)
@@ -233,7 +245,7 @@ func TestEveryNeedsActionConditionHasAPillAPhraseAndAnAction(t *testing.T) {
 			require.Empty(t, attentionStatePill(state).Label, "an Unavailable Book is never an attention row")
 			require.False(t, bookStateOffersRecovery(state))
 			require.False(t, bookStateOffersPushAgain(state))
-			require.False(t, bookStateOffersRemove(state))
+			require.False(t, bookStateOffersDetails(state))
 		})
 		t.Run(string(condition)+" has one phrase and one status line", func(t *testing.T) {
 			require.NotEmpty(t, bookStatePhrase(condition))
@@ -321,7 +333,7 @@ func TestUnavailableNoticeNamesEachBookAndFollowsTheLanguageFilter(t *testing.T)
 	})
 }
 
-func TestCancelledReanalysisOfAReadableBookOffersStartAgainNotRemove(t *testing.T) {
+func TestCancelledAnalysisOffersStartAgainAlone(t *testing.T) {
 	t.Parallel()
 	reanalysis := domain.ClassifyBookState(publicationBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}), time.Time{}, nil)
 	first := domain.ClassifyBookState(publicationBook(testCancelled), time.Time{}, nil)
@@ -330,17 +342,18 @@ func TestCancelledReanalysisOfAReadableBookOffersStartAgainNotRemove(t *testing.
 
 	render := func(state domain.BookState, book domain.MyBook) string {
 		var out bytes.Buffer
-		require.NoError(t, BookStateActions("csrf", myBooksStatedBook{Book: book, State: state}, "/reading", "").Render(context.Background(), &out))
+		require.NoError(t, BookStateActions("csrf", myBooksStatedBook{Book: book, State: state}, "").Render(context.Background(), &out))
 		return out.String()
 	}
 	got := render(reanalysis, publicationBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCancelled}))
 	assert.Contains(t, got, `action="/reading/books/book/reanalyze"`)
 	assert.NotContains(t, got, "/remove")
-	assert.Contains(t, got, ">Details</a>")
+	assert.NotContains(t, got, ">Details</a>", "a stopped analysis offers Start again alone")
 
 	got = render(first, publicationBook(testCancelled))
 	assert.Contains(t, got, ">Start again</button>")
-	assert.Contains(t, got, `action="/library/books/book/remove"`)
+	assert.NotContains(t, got, "/remove")
+	assert.NotContains(t, got, ">Details</a>")
 }
 
 func TestReadingShowsADependencyParsingFailureAsRetryOnlyWhenItsLanguageIsReady(t *testing.T) {

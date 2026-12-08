@@ -119,10 +119,7 @@ func TestNewActivityViewSortsEveryBookIntoOneSection(t *testing.T) {
 	})
 
 	t.Run("Done is the other Books with a job, newest first, in the last seven days", func(t *testing.T) {
-		assert.Equal(t, []string{fixtures.BookID, "fixture-left-reading"}, activityKeys(view.Done))
-		left := view.Done[1]
-		assert.False(t, left.InReading(), "a Book that left Reading keeps its history")
-		assert.Equal(t, "Ausgelesener Roman", left.Title)
+		assert.Equal(t, []string{fixtures.BookID}, activityKeys(view.Done))
 		assert.Equal(t, 1, view.DoneHidden, "the stale Book finished three weeks ago")
 		assert.False(t, view.Empty())
 	})
@@ -135,24 +132,16 @@ func TestNewActivityViewSortsEveryBookIntoOneSection(t *testing.T) {
 	})
 }
 
-func TestNewActivityViewGroupsJobsWithoutABookByTitle(t *testing.T) {
+func TestNewActivityViewSkipsJobsWithoutABook(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, time.December, 3, 12, 0, 0, 0, time.UTC)
 	jobs := []domain.BookPreparationJob{
-		{Kind: domain.BookPreparationKindAnalysis, JobID: 2, BookTitle: "Legacy", Lifecycle: domain.JobLifecycleCompleted, CreatedAt: now.Add(-time.Hour)},
-		{Kind: domain.BookPreparationKindAnalysis, JobID: 1, BookTitle: "Legacy", Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-2 * time.Hour)},
-		{Kind: domain.BookPreparationKindAnalysis, JobID: 3, Lifecycle: domain.JobLifecycleCompleted, CreatedAt: now.Add(-3 * time.Hour)},
+		{Kind: domain.BookPreparationKindAnalysis, JobID: 1, BookID: "no-such-book", Lifecycle: domain.JobLifecycleCompleted, CreatedAt: now.Add(-time.Hour)},
+		{Kind: domain.BookPreparationKindAnalysis, JobID: 2, BookTitle: "Legacy", Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-2 * time.Hour)},
 	}
 	view := newActivityView(nil, jobs, now, false, nil)
-	require.Len(t, view.Done, 2)
-	assert.Equal(t, "Legacy", view.Done[0].Title)
-	assert.Len(t, view.Done[0].Jobs, 2)
-	assert.Equal(t, "Untitled Book", view.Done[1].Title)
-	assert.Equal(t, "activity-book-untitled-", activityBookAnchor(view.Done[1].Key))
-
-	empty := newActivityView(nil, nil, now, false, nil)
-	assert.True(t, empty.Empty())
-	assert.Equal(t, "Nothing has finished yet.", activityDoneEmptyText(empty))
+	assert.True(t, view.Empty(), "a job that names no Book the learner has resolves to no card")
+	assert.Equal(t, "Nothing has finished yet.", activityDoneEmptyText(view))
 	assert.Equal(t, "Nothing finished in the last 7 days.", activityDoneEmptyText(activityView{DoneHidden: 2}))
 }
 
@@ -214,14 +203,14 @@ func TestActivityStepsFollowTheBooksJob(t *testing.T) {
 		entry := activityEntry(t, view.InProgress, "fixture-running")
 		acquired := *entry.Book.Acquired
 		acquired.Signals.LatestRun = domain.RunQueued
-		book := *entry.Book
+		book := entry.Book
 		book.Acquired = &acquired
-		entry.Book = &book
+		entry.Book = book
 		entry.Jobs = nil
 		assert.Equal(t, "Queued · 12 min", activityStepsFor(entry, now)[1].Detail)
 	})
 
-	t.Run("a Book that left Reading has no steps", func(t *testing.T) {
+	t.Run("a Book with no state has no steps", func(t *testing.T) {
 		assert.Equal(t, -1, activityCurrentStep(activityBook{}))
 		assert.False(t, activityShowsSteps(activityBook{}))
 		assert.Empty(t, activityTypicalDuration(activityBook{}))
@@ -233,9 +222,9 @@ func TestActivityLinesNameTheBooksMomentsInLocalTime(t *testing.T) {
 	view, now := fixtureActivity(t, false)
 	running := activityEntry(t, view.InProgress, "fixture-running")
 	assert.Equal(t, "Nina Weber", activityAddedLine(running, now), "the fixture Book records no time it was added")
-	added := *running.Book
+	added := running.Book
 	added.Book.CreatedAt = now
-	running.Book = &added
+	running.Book = added
 	assert.Regexp(t, `^Nina Weber · added to Reading today, \d\d:\d\d$`, activityAddedLine(running, now))
 	t.Run("found", func(t *testing.T) {
 		for _, tt := range []struct {
@@ -255,12 +244,11 @@ func TestActivityLinesNameTheBooksMomentsInLocalTime(t *testing.T) {
 		})
 	})
 	assert.Regexp(t, `^Mara Weiss, .* · ready since today, \d\d:\d\d$`, activityReadyLine(view.Done[0], now))
-	assert.Equal(t, "no longer in Reading", activityReadyLine(view.Done[1], now))
 	t.Run("a later device-file job never moves ready since", func(t *testing.T) {
 		readyAt := now.Add(-2 * time.Hour)
 		generationAt := now.Add(-time.Hour)
 		entry := activityBook{
-			Book: &domain.MyBook{Book: domain.Book{Author: "Mara Weiss"}},
+			Book: domain.MyBook{Book: domain.Book{Author: "Mara Weiss"}},
 			Jobs: []domain.BookPreparationJob{
 				{Kind: domain.BookPreparationKindClassicalGeneration, Lifecycle: domain.JobLifecycleCompleted, FinishedAt: &generationAt},
 				{Kind: domain.BookPreparationKindClassical, Lifecycle: domain.JobLifecycleCompleted, FinishedAt: &readyAt},
@@ -429,7 +417,7 @@ func TestActivityTimelineShowsTheLatestJobsOldestFirst(t *testing.T) {
 	require.Len(t, events, activityTimelineLimit)
 	assert.Equal(t, "Took 1 h 20 min · succeeded on the 2nd try", events[len(events)-1].Detail, "the newest job is last")
 	assert.Equal(t, countNoun(len(book.Jobs)-activityTimelineLimit, "earlier job", "earlier jobs")+" in Technical details", activityEarlierEvents(book))
-	assert.Empty(t, activityEarlierEvents(view.Done[1]))
+	assert.Empty(t, activityEarlierEvents(activityBook{Jobs: book.Jobs[:1]}), "one job leaves no earlier events")
 }
 
 func TestOrdinal(t *testing.T) {
@@ -491,7 +479,7 @@ func TestActivityCancellableJobIsTheQueuedOrRunningAnalysis(t *testing.T) {
 		{"queued acquisition", domain.BookPreparationJob{JobID: 7, Kind: domain.BookPreparationKindEPUBAcquisition, Lifecycle: domain.JobLifecycleQueued}, false},
 		{"failed analysis", domain.BookPreparationJob{JobID: 7, Kind: domain.BookPreparationKindAnalysis, Stage: domain.BookPreparationStageAnalysis, Lifecycle: domain.JobLifecycleFailed}, false},
 	} {
-		entry := activityBook{Book: &book, State: domain.BookState{Group: domain.BookStateWait, Condition: domain.ConditionQueued}, Jobs: []domain.BookPreparationJob{tt.job}}
+		entry := activityBook{Book: book, State: domain.BookState{Group: domain.BookStateWait, Condition: domain.ConditionQueued}, Jobs: []domain.BookPreparationJob{tt.job}}
 		_, ok := activityCancellableJob(entry)
 		assert.Equal(t, tt.want, ok, tt.name)
 	}
@@ -551,7 +539,7 @@ func TestActivityTimelineOffersRetryOnlyForTheNewestGeneration(t *testing.T) {
 		{Kind: domain.BookPreparationKindAnalysis, JobID: 2, BookID: "book-1", Lifecycle: domain.JobLifecycleCompleted, CreatedAt: now.Add(-3 * time.Hour)},
 		{Kind: domain.BookPreparationKindClassicalGeneration, JobID: 1, BookID: "book-1", Lifecycle: domain.JobLifecycleFailed, CreatedAt: now.Add(-4 * time.Hour)},
 	}
-	events := activityTimeline(activityBook{Key: "book-1", Title: "Anabasis", Book: &book, Jobs: jobs}, now)
+	events := activityTimeline(activityBook{Key: "book-1", Title: "Anabasis", Book: book, Jobs: jobs}, now)
 	require.Len(t, events, 3)
 	assert.Nil(t, events[0].Action, "an older failed generation is history")
 	assert.NotNil(t, events[2].Action, "the newest failed generation carries Retry")
@@ -562,7 +550,7 @@ func TestActivityCoverGeneratesACoverForABookWithoutAnImage(t *testing.T) {
 	bare := activityBook{
 		Key:   fixtures.BookID,
 		Title: "Der lange Weg nach Hause",
-		Book: &domain.MyBook{
+		Book: domain.MyBook{
 			Book: domain.Book{ID: fixtures.BookID, Title: "Der lange Weg nach Hause", Author: "Ada Lovelace", LanguageTag: "de"},
 		},
 	}
@@ -577,7 +565,7 @@ func TestActivityCoverGeneratesACoverForABookWithoutAnImage(t *testing.T) {
 	classicalWork := activityBook{
 		Key:   "book-iliad",
 		Title: "Iliad",
-		Book: &domain.MyBook{
+		Book: domain.MyBook{
 			Book:        domain.Book{ID: "book-iliad", Title: "Iliad", Author: "Homer", LanguageTag: "grc"},
 			ReadingUnit: &domain.BookReadingUnit{WorkTitle: "Iliad", OriginalTitle: "Ἰλιάς"},
 		},
@@ -585,8 +573,8 @@ func TestActivityCoverGeneratesACoverForABookWithoutAnImage(t *testing.T) {
 	html = renderPattern(t, activityCover(classicalWork), "")
 	assert.Contains(t, html, `class="generated-cover__title" lang="grc">Ἰλιάς</span>`)
 
-	left := activityBook{Key: "Ausgelesener Roman", Title: "Ausgelesener Roman"}
-	html = renderPattern(t, activityCover(left), "")
+	titleOnly := activityBook{Key: "Ausgelesener Roman", Title: "Ausgelesener Roman"}
+	html = renderPattern(t, activityCover(titleOnly), "")
 	assert.Contains(t, html, `class="generated-cover__title" lang="en">Ausgelesener Roman</span>`)
 	assert.NotContains(t, html, "generated-cover__author")
 }
@@ -596,7 +584,7 @@ func TestActivityCoverKeepsTheCoverImageWhenThereIsOne(t *testing.T) {
 	withCover := activityBook{
 		Key:   fixtures.BookID,
 		Title: "Der lange Weg nach Hause",
-		Book: &domain.MyBook{
+		Book: domain.MyBook{
 			Book:  domain.Book{ID: fixtures.BookID, Title: "Der lange Weg nach Hause", LanguageTag: "de"},
 			Cover: domain.BookCover{State: domain.BookCoverAvailable, Width: 52, Height: 76},
 		},
@@ -611,10 +599,10 @@ func TestActivityStepsReadThePendingLibraryFileAndAReadableBook(t *testing.T) {
 	view, now := fixtureActivity(t, false)
 	t.Run("a new pushed file being acquired is on its first step", func(t *testing.T) {
 		entry := view.Done[0]
-		book := *entry.Book
+		book := entry.Book
 		book.HasPendingLibraryFile = true
 		book.EPUBAcquisition = &domain.EPUBAcquisitionStatus{State: domain.JobLifecycleRunning, Since: now.Add(-3 * time.Minute)}
-		entry.Book = &book
+		entry.Book = book
 		require.Equal(t, 0, activityCurrentStep(entry))
 		require.Equal(t, "Running · 3 min", activityStepsFor(entry, now)[0].Detail)
 	})

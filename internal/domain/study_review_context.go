@@ -72,12 +72,6 @@ type ReviewContext struct {
 	// context, so a retired context is unused and is never shown or counted as
 	// ready again. It is derived from the word's reports, never stored.
 	Retired bool
-	// Stale is true when the context must not be shown: its Book is no longer
-	// in the learner's Reading. The store sets it when it reads the context; a
-	// used context is never stale. An unused agreeing context whose sentence or
-	// Learned meaning changed is removed rather than marked stale, so its
-	// occurrence can be assessed again (ADR 0157 §10).
-	Stale bool
 	// BookStartOffset is where the context's token sits in its Book's reading
 	// order, read from the current analysis. It is derived on read, kept out of
 	// storage, and lets the card check it against Read text (ADR 0157 §5).
@@ -140,7 +134,7 @@ func (s ReviewContextScan) Exhausts(corpusChangedAt time.Time) bool {
 // ReviewContextsNeeded reports which words have no ready Review context and
 // need one prepared one ahead: a Mature word, not held, whose next review is
 // due by the end of the next Study day (ADR 0157 §7). A ready context is an
-// agreeing one no graded review has used, that is not stale, and that no report
+// agreeing one no graded review has used and that no report
 // has retired. A word whose scan still exhausts its Corpus is left out until
 // the Corpus changes or the word lapses (ADR 0157 §9).
 func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, scans []ReviewContextScan, corpusChangedAt, now time.Time) []StudyProgress {
@@ -230,9 +224,9 @@ func reviewContextUsedBefore(a, b ReviewContext, distinctA, distinctB bool) bool
 }
 
 // Ready reports whether the context may be shown in a review: it agrees with
-// the Learned meaning, no graded review has used it, it is not stale, and no
-// report retired its sentence (ADR 0157 §3, §10, §12). It is the one readiness
-// check preparation, the stores and the page share.
+// the Learned meaning, no graded review has used it, and no report retired its
+// sentence (ADR 0157 §3, §10, §12). It is the one readiness check preparation,
+// the stores and the page share.
 func (c ReviewContext) Ready() bool {
-	return c.Agreement == LearnedMeaningAgrees && !c.Used && !c.Stale && !c.Retired
+	return c.Agreement == LearnedMeaningAgrees && !c.Used && !c.Retired
 }

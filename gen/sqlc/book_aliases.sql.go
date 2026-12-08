@@ -12,25 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const activateBookMembership = `-- name: ActivateBookMembership :exec
-INSERT INTO book_membership(owner_id, book_id, state, activated_at)
-VALUES ($1, $2, 'active', now())
-ON CONFLICT(owner_id, book_id) DO UPDATE SET
-  state = 'active',
-  activated_at = CASE WHEN book_membership.state = 'removed' THEN now() ELSE book_membership.activated_at END,
-  removed_at = NULL
-`
-
-type ActivateBookMembershipParams struct {
-	OwnerID string
-	BookID  string
-}
-
-func (q *Queries) ActivateBookMembership(ctx context.Context, arg ActivateBookMembershipParams) error {
-	_, err := q.db.Exec(ctx, activateBookMembership, arg.OwnerID, arg.BookID)
-	return err
-}
-
 const getAliasBookForUpdate = `-- name: GetAliasBookForUpdate :one
 SELECT (COALESCE(book_id::text, ''))::text AS book_id
 FROM book_aliases
@@ -176,25 +157,6 @@ func (q *Queries) GetBookByAliasForUpdate(ctx context.Context, arg GetBookByAlia
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const getBookMembershipForUpdate = `-- name: GetBookMembershipForUpdate :one
-SELECT state
-FROM book_membership
-WHERE owner_id = $1 AND book_id = $2
-FOR UPDATE
-`
-
-type GetBookMembershipForUpdateParams struct {
-	Owner string
-	Book  string
-}
-
-func (q *Queries) GetBookMembershipForUpdate(ctx context.Context, arg GetBookMembershipForUpdateParams) (string, error) {
-	row := q.db.QueryRow(ctx, getBookMembershipForUpdate, arg.Owner, arg.Book)
-	var state string
-	err := row.Scan(&state)
-	return state, err
 }
 
 const getBookMetadata = `-- name: GetBookMetadata :one
@@ -364,7 +326,6 @@ const listStudyLanguages = `-- name: ListStudyLanguages :many
 WITH chosen_languages AS (
   SELECT DISTINCT b.language_tag AS language
   FROM books b
-  JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
   WHERE b.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag <> ''
 )
 SELECT c.language, COALESCE(NULLIF(s.display_name, ''), c.language) AS display_name
@@ -398,24 +359,6 @@ func (q *Queries) ListStudyLanguages(ctx context.Context, ownerID string) ([]Lis
 		return nil, err
 	}
 	return items, nil
-}
-
-const removeBookMembership = `-- name: RemoveBookMembership :exec
-INSERT INTO book_membership(owner_id, book_id, state, removed_at)
-VALUES ($1, $2, 'removed', now())
-ON CONFLICT(owner_id, book_id) DO UPDATE SET
-  state = 'removed',
-  removed_at = CASE WHEN book_membership.state = 'removed' THEN book_membership.removed_at ELSE now() END
-`
-
-type RemoveBookMembershipParams struct {
-	OwnerID string
-	BookID  string
-}
-
-func (q *Queries) RemoveBookMembership(ctx context.Context, arg RemoveBookMembershipParams) error {
-	_, err := q.db.Exec(ctx, removeBookMembership, arg.OwnerID, arg.BookID)
-	return err
 }
 
 const setSourceMaterialBook = `-- name: SetSourceMaterialBook :exec

@@ -165,7 +165,7 @@ test.describe('Reading collection browsing', () => {
     expect(visibleIdentity.cover, `Book cover/placeholder should intersect ${viewport.width}x${viewport.height}`).toBe(true);
   });
 
-  test('lays out a row as identity, status, coverage and its menu, stacking them at compact width', async ({ page }) => {
+  test('lays out a row as identity, status, notes and its menu, stacking them at compact width', async ({ page }) => {
     await signIn(page);
     // The project's viewport covers desktop or compact; 900px is the explicit
     // mid-width breakpoint contract and is not provided by any project.
@@ -173,7 +173,9 @@ test.describe('Reading collection browsing', () => {
     for (const viewport of [projectViewport, { width: 900, height: 900 }]) {
       await page.setViewportSize(viewport);
       await page.goto('/reading');
-      const row = page.locator('#reading-started .library-books .library-book').filter({ has: page.locator('.library-book__author') }).first();
+      // A To Read Book carries the More actions menu; a row with no action
+      // renders no disclosure at all (doc/design/design-system.md).
+      const row = page.locator('#reading-to-read #book-row-fixture-metadata-only');
       const title = row.locator('.bibliographic-title');
       const author = row.locator('.library-book__author');
       const cover = row.locator('.book-cover-media');
@@ -186,7 +188,7 @@ test.describe('Reading collection browsing', () => {
       expect(Math.abs(titleBox!.x - authorBox!.x)).toBeLessThanOrEqual(1);
       expect(coverBox!.x + coverBox!.width).toBeLessThanOrEqual(titleBox!.x);
       expect(coverBox!.width).toBeCloseTo(52, 0);
-      const menu = actions.locator('summary');
+      const menu = actions.locator('summary.row-menu__trigger');
       const menuBox = (await menu.boundingBox())!;
       expect(menuBox.width).toBeGreaterThanOrEqual(44);
       expect(menuBox.height).toBeGreaterThanOrEqual(44);
@@ -201,6 +203,8 @@ test.describe('Reading collection browsing', () => {
         expect(Math.abs(stateBox!.y - titleBox!.y)).toBeLessThanOrEqual(24);
       }
     }
+    // A Started Book offers no menu action, so its row has no disclosure.
+    await expect(page.locator('#reading-started #book-row-fixture-book .library-book__actions')).toHaveCount(0);
     await page.emulateMedia({ forcedColors: 'active' });
     const pill = page.locator('.library-book__membership .status-pill').first();
     await expect(pill).toBeVisible();
@@ -303,7 +307,7 @@ test.describe('Reading collection browsing', () => {
       const book = page.locator('.library-books .library-book').filter({ hasText: 'Veraltete Analyse' });
       await expect(book).toBeVisible();
       await book.locator('summary', { hasText: 'More actions' }).click();
-      await expect(book.getByRole('button', { name: 'Remove from Reading', exact: true })).toBeVisible();
+      await expect(book.getByRole('button', { name: 'Remove from Reading', exact: true })).toHaveCount(0);
       await expect(book.getByText('Set aside', { exact: true })).toHaveCount(0);
       await expect(book.getByRole('button', { name: 'Confirm set aside' })).toHaveCount(0);
       await expect(page.getByRole('link', { name: /Set Aside/ })).toHaveCount(0);

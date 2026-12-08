@@ -626,32 +626,6 @@ func TestACancelledPendingFileAnotherLearnerReferencesStaysOnTheVolume(t *testin
 	assert.True(t, f.onDisk(t, shared), "Bob's Book still names the file")
 }
 
-func TestARestoredBookPushedWithNewBytesIsRestoredWithItsNewFilePending(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	ctx := context.Background()
-	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-	f.prepare(t, first.BookID)
-	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
-	other := f.otherEPUB(t, "epub3-main-text")
-	jobs := len(f.jobs.submitted)
-
-	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: other})
-
-	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
-	answer := decode(t, again)
-	assert.Equal(t, "restored", answer.Result)
-	assert.Equal(t, first.BookID, answer.BookID)
-	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketToRead, book.WorkflowBucket(), "restoring leaves no reading event")
-	assert.True(t, book.HasPendingLibraryFile)
-	assert.Equal(t, map[string]string{"current": sha256Hex(f.epub), "pending": sha256Hex(other)}, f.libraryFiles(t, first.BookID))
-	assert.True(t, f.onDisk(t, f.epub))
-	assert.True(t, f.onDisk(t, other))
-	assert.Len(t, f.jobs.submitted, jobs+1, "the restored Book's new file is prepared")
-}
-
 func TestARefusedPushWithNewBytesLeavesTheLibraryFileDirectoryUnchanged(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
@@ -877,36 +851,6 @@ func TestARepeatPushLeavesABookInReadingWhereItIs(t *testing.T) {
 	})
 }
 
-func TestARepeatPushRestoresARemovedBookWithItsHistory(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	ctx := context.Background()
-	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-	require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.alice.ID, first.BookID))
-	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
-	pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, first.BookID)
-	require.NoError(t, err)
-
-	second := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-
-	assert.Equal(t, "updated", second.Result, "the Book already holds the file, so restoring it is an update")
-	assert.Equal(t, first.BookID, second.BookID)
-	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketRead, book.WorkflowBucket(), "its completion keeps it Read")
-	books, err := f.store.ListMyBooks(ctx, f.alice.ID)
-	require.NoError(t, err)
-	require.Len(t, books, 1)
-	assert.Equal(t, first.BookID, books[0].ID)
-	kept, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, first.BookID)
-	require.NoError(t, err)
-	assert.Equal(t, pending.ID, kept.ID, "the Library file is untouched")
-	assert.Len(t, f.jobs.submitted, 2, "a restored Book that was never prepared is prepared again")
-	var history int
-	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT count(*) FROM reading_history WHERE book_id = $1`, first.BookID).Scan(&history))
-	assert.Equal(t, 1, history, "reading history survives")
-}
-
 func TestASecondCalibreLibraryOfTheSameLearnerReachesTheSameBook(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
@@ -962,23 +906,6 @@ func TestANewBookSentAsReadByAnOldPluginIsToReadWithNoRecord(t *testing.T) {
 	assert.Equal(t, domain.MyBookBucketToRead, book.WorkflowBucket())
 	assert.Zero(t, f.previouslyRead(t, answer.BookID))
 	assert.Equal(t, [][2]string{{f.alice.ID, answer.BookID}}, f.jobs.submitted)
-}
-
-func TestARemovedBookSentAsReadByAnOldPluginIsRestoredAsToRead(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	ctx := context.Background()
-	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
-
-	second := f.pushOK(t, f.aliceShelf, oldPluginAsReadMetadata())
-
-	assert.Equal(t, "updated", second.Result, "the Book already holds the file")
-	assert.Equal(t, first.BookID, second.BookID)
-	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketToRead, book.WorkflowBucket(), "the old plugin's Read flag records no completion")
-	assert.Zero(t, f.previouslyRead(t, first.BookID))
 }
 
 // addAliasedBook seeds the owner's To Read Book with the Calibre book alias a
@@ -1054,22 +981,6 @@ func TestAnotherLearnersCalibreBookIsNeverFound(t *testing.T) {
 	require.ErrorIs(t, err, domain.ErrNotFound, "the other learner's Book is untouched")
 }
 
-func TestAPushForARemovedAliasedBookRestoresItAndKeepsTheFile(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	ctx := context.Background()
-	bookID := f.addAliasedBook(t, f.alice.ID)
-	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, bookID))
-
-	answer := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-
-	assert.Equal(t, "restored", answer.Result)
-	assert.Equal(t, bookID, answer.BookID)
-	_, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, bookID)
-	require.NoError(t, err)
-	assert.Len(t, f.jobs.submitted, 1, "preparation is submitted")
-}
-
 func TestAPushForAnAliasedBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
@@ -1084,41 +995,6 @@ func TestAPushForAnAliasedBookInReadingKeepsItsCurrentReadingAndPreparesIt(t *te
 	require.NoError(t, err)
 	assert.Equal(t, bookID, goal.BookID)
 	assert.Len(t, f.jobs.submitted, 1)
-}
-
-func TestRestoringAPreparedBookWithItsOwnFileIsUpdatedAndStartsNoJob(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	ctx := context.Background()
-	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-	f.prepare(t, first.BookID)
-	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
-	jobs := len(f.jobs.submitted)
-
-	again := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-
-	assert.Equal(t, "updated", again.Result)
-	assert.Len(t, f.jobs.submitted, jobs, "an already-prepared Book gets no job")
-	book, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketToRead, book.WorkflowBucket(), "the Book is restored")
-
-	retry := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-	assert.Equal(t, "unchanged", retry.Result, "a retry with nothing changed")
-}
-
-func TestARemovedNeverPreparedBookPushedWithItsOwnFileIsStillPrepared(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	ctx := context.Background()
-	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-	require.NoError(t, f.store.RemoveBookFromMyBooks(ctx, f.alice.ID, first.BookID))
-	jobs := len(f.jobs.submitted)
-
-	again := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
-
-	assert.Equal(t, "updated", again.Result)
-	assert.Len(t, f.jobs.submitted, jobs+1, "a never-prepared Book is not stranded")
 }
 
 func TestAPushThatChangesTheLanguageOfTheCurrentReadingIsAcceptedAndTheProjectionFollows(t *testing.T) {

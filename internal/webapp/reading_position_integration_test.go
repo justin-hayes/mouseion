@@ -66,17 +66,6 @@ func TestReadingListEntriesShowTheWholePercentWhenThereIsADevicePosition(t *test
 	assert.Contains(t, body, `data-reading-position="43"`)
 	assert.Contains(t, body, "<strong>43%</strong> read")
 
-	removed := perform(t, s.h, http.MethodPost, "/library/books/"+s.aliceBook.ID+"/remove", url.Values{"csrf_token": {s.aliceCSRF}}, s.aliceCookies)
-	require.Equal(t, http.StatusSeeOther, removed.Code, removed.Body.String())
-	assert.NotContains(t, s.readingPage(t, s.aliceCookies), "data-reading-position")
-
-	// Adding the Book back restores its membership; the store contract covers
-	// the catalogue Add route, so this test restores the row directly.
-	restored, err := s.store.Pool().Exec(t.Context(), `UPDATE book_membership SET state = 'active', removed_at = NULL WHERE owner_id = $1 AND book_id = $2`, s.alice.ID, s.aliceBook.ID)
-	require.NoError(t, err)
-	require.EqualValues(t, 1, restored.RowsAffected())
-	assert.Contains(t, s.readingPage(t, s.aliceCookies), `data-reading-position="43"`, "the position returns with the Book")
-
 	// A Read entry shows it too.
 	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID))
 	read := getAs(t, s.h, "/reading?history=read", s.aliceCookies).Body.String()

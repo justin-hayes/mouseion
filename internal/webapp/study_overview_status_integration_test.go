@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -102,24 +101,4 @@ func TestStudyStatusIsOfferedOnlyForServedLanguages(t *testing.T) {
 	_, rows := s.overviewRows()
 	assert.NotContains(t, rows["xx"], "<form")
 	assert.Contains(t, rows["de"], "<form")
-}
-
-func TestStudyStatusSurvivesTheLastBookLeavingAndComingBack(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.prepared()
-	book := s.seedBookIn("it", "casa", testutil.CorpusWord{Lemma: "casa", UPOS: "NOUN", Occurrences: 2})
-	require.Equal(t, http.StatusSeeOther, s.post("/study/status", url.Values{"language": {"it"}, "status": {"paused"}}).Code)
-
-	removed := s.post("/library/books/"+book.ID+"/remove", url.Values{})
-	require.Equal(t, http.StatusSeeOther, removed.Code, removed.Body.String())
-	assert.Equal(t, domain.StudyStatusPaused, s.studyStatuses()["it"], "the language left the derived set, its status did not")
-
-	languages, _ := s.overviewRows()
-	assert.NotContains(t, languages, "it", "the language left the derived set")
-
-	// The Book comes back (Add itself is covered elsewhere): membership is active again.
-	s.exec(`UPDATE book_membership SET state = 'active', removed_at = NULL WHERE owner_id = $1 AND book_id = $2`, s.owner.ID, book.ID)
-	_, rows := s.overviewRows()
-	assert.Contains(t, rows["it"], `aria-label="Italian Study status: Paused"`)
 }

@@ -68,10 +68,10 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 		require.Contains(t, toReadBody, "Book 1 of 24")
 		require.Contains(t, toReadBody, `<span class="library-book__author" lang="grc">Homer</span>`)
 		require.Contains(t, toReadBody, "Classical catalog")
-		require.Contains(t, toReadBody, "/library/books/"+byPosition[1].Book.ID+"/remove")
+		require.NotContains(t, toReadBody, "/library/books/"+byPosition[1].Book.ID+"/remove", "Reading no longer removes a Book")
 		require.Contains(t, readBody, `id="book-row-`+byPosition[2].Book.ID+`"`)
 		require.Contains(t, readBody, "Iliad, Book 2")
-		require.Contains(t, readBody, "/library/books/"+byPosition[2].Book.ID+"/remove")
+		require.NotContains(t, readBody, "/library/books/"+byPosition[2].Book.ID+"/remove", "Reading no longer removes a Book")
 	})
 	t.Run("no grouped Work surface remains", func(t *testing.T) {
 		for _, body := range []string{toReadBody, readBody} {
@@ -163,14 +163,9 @@ func TestMyBooksSingleBookWorkStaysOrdinaryWithPosition(t *testing.T) {
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "my-books-single-work", "learner-password")
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
-	addOrRegisterUnits(t, ctx, store, learner.ID, "homer-iliad-1", "homer-iliad-2")
+	addOrRegisterUnits(t, ctx, store, learner.ID, "homer-iliad-1")
 	ids := ownerBooks(t, pool, learner.ID)
-	require.Len(t, ids, 2)
-	byPosition := classicalBooksByPosition(t, ctx, store, learner.ID, ids)
-
-	// Remove Book 2 from Reading so the Work is owned once.
-	_, err := pool.Exec(ctx, `UPDATE book_membership SET state = 'removed', removed_at = now() WHERE owner_id = $1 AND book_id = $2`, learner.ID, byPosition[2].Book.ID)
-	require.NoError(t, err)
+	require.Len(t, ids, 1, "one Book of the Work is owned")
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, classical.Language))
 
 	page := perform(t, h, http.MethodGet, "/reading", nil, cookies)

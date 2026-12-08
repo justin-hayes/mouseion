@@ -69,63 +69,20 @@ func TestFixtureClassicalAddCreatesMetadataOnlyToReadBooks(t *testing.T) {
 	assert.Contains(t, supported, domain.SupportedLanguage{Language: classical.Language, DisplayName: classical.LanguageDisplayName})
 }
 
-func TestFixtureClassicalReAddReopensTheSameBooks(t *testing.T) {
+func TestFixtureClassicalReAddKeepsTheSameBooks(t *testing.T) {
 	store := NewStore()
 	first, err := store.AddClassicalReadingUnits(context.Background(), OwnerID, []string{"fixture-iliad", "fixture-odyssey"})
 	require.NoError(t, err)
 	require.Len(t, first.Books, 2)
 	bookID := first.Books[0].BookID
 
-	require.NoError(t, store.RemoveBookFromMyBooks(context.Background(), OwnerID, bookID))
-
 	again, err := store.AddClassicalReadingUnits(context.Background(), OwnerID, []string{"fixture-iliad", "fixture-odyssey", "fixture-odyssey"})
 	require.NoError(t, err)
 	assert.Zero(t, again.CreatedBooks())
 	assert.Equal(t, []string{bookID, first.Books[1].BookID}, []string{again.Books[0].BookID, again.Books[1].BookID})
-	restored, err := store.GetBookDetail(context.Background(), OwnerID, bookID)
+	detail, err := store.GetBookDetail(context.Background(), OwnerID, bookID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketToRead, restored.WorkflowBucket(), "re-adding restores the same Book")
-}
-
-func TestFixtureClassicalRemoveEndsMembershipAndAddRestores(t *testing.T) {
-	store := NewStore()
-	ctx := context.Background()
-	first, err := store.AddClassicalReadingUnits(ctx, OwnerID, []string{"fixture-iliad"})
-	require.NoError(t, err)
-	bookID := first.Books[0].BookID
-
-	require.NoError(t, store.RemoveBookFromMyBooks(ctx, OwnerID, bookID))
-	_, err = store.GetBookDetail(ctx, OwnerID, bookID)
-	require.ErrorIs(t, err, domain.ErrNotFound)
-	owned, err := store.ListOwnedClassicalReadingUnits(ctx, OwnerID)
-	require.NoError(t, err)
-	assert.Empty(t, owned)
-	languages, err := store.ListStudyLanguages(ctx, OwnerID)
-	require.NoError(t, err)
-	assert.NotContains(t, languages, domain.StudyLanguage{Language: classical.Language, DisplayName: classical.LanguageDisplayName})
-
-	again, err := store.AddClassicalReadingUnits(ctx, OwnerID, []string{"fixture-iliad"})
-	require.NoError(t, err)
-	assert.Zero(t, again.CreatedBooks(), "re-adding restores rather than creates")
-	assert.Equal(t, bookID, again.Books[0].BookID)
-	detail, err := store.GetBookDetail(ctx, OwnerID, bookID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket())
-}
-
-func TestFixtureRemoveCurrentReadingAndUnknownBook(t *testing.T) {
-	store := NewStore()
-	ctx := context.Background()
-
-	require.NoError(t, store.RemoveBookFromMyBooks(ctx, OwnerID, BookID))
-	_, err := store.GetBookDetail(ctx, OwnerID, BookID)
-	require.ErrorIs(t, err, domain.ErrNotFound, "the Current reading leaves My Books")
-	current, err := store.GetCurrentReadingAcrossLanguages(ctx, OwnerID)
-	require.NoError(t, err)
-	require.Equal(t, ItalianGoalBookID, current.BookID, "the Italian qualifying reading stands in")
-
-	err = store.RemoveBookFromMyBooks(ctx, OwnerID, "not-a-book")
-	require.ErrorIs(t, err, domain.ErrNotFound)
+	assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket(), "re-adding returns the same Book")
 }
 
 func TestFixtureClassicalToReadProjectionMakesOneBookReadyForTheChooser(t *testing.T) {

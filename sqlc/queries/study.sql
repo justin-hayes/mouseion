@@ -3,9 +3,10 @@
 
 -- name: ListStudyCandidates :many
 -- Effective vocabulary identities of the owner's currently analyzed Books in
--- Reading (Read Books included, ADR 0136 §2) in the study language, with their
--- occurrences across those Books. The counts are the Browse count projection,
--- which already applies confirmed Lemma corrections and Occurrence exclusions.
+-- the study language, whatever their reading-state bucket (Read Books included,
+-- ADR 0136 §2), with their occurrences across those Books. The counts are the
+-- Browse count projection, which already applies confirmed Lemma corrections and
+-- Occurrence exclusions.
 -- A Book whose projection is not ready contributes nothing yet.
 -- Known and Reserved vocabulary are deliberately not consulted (ADR 0134 §3).
 -- The builder version is the one Browse reads. With only_lemmas, the rows of
@@ -20,7 +21,6 @@ WITH eligible AS MATERIALIZED (
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
      AND b.language_state = 'chosen' AND b.language_tag = sqlc.arg('language')::text
-    JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
      AND r.language = sqlc.arg('language')::text AND r.builder_version = 5
@@ -40,9 +40,9 @@ SELECT c.canonical_lemma::text AS canonical_lemma,
 -- name: ListStudyFrequencyForms :many
 -- The distinct Corpus surface forms of the given effective vocabulary
 -- identities, so the Study frequency floor can sum each form with the lemma
--- (ADR 0160). The eligibility is ListStudyCandidates': a Book in Reading, its
--- chosen language, the current analysis, and Browse counts ready at the
--- builder version this file reads. Only vocabulary evidence counts: a token on
+-- (ADR 0160). The eligibility is ListStudyCandidates': a Book in the study
+-- language, its current analysis, and Browse counts ready at the builder
+-- version this file reads. Only vocabulary evidence counts: a token on
 -- a speaker label, one inside a person entity without a learner correction
 -- naming it, and a separable verb particle contribute no surface, as the
 -- candidate projection excludes them. A shared span's occurrence decision
@@ -55,7 +55,6 @@ WITH eligible AS MATERIALIZED (
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
      AND b.language_state = 'chosen' AND b.language_tag = sqlc.arg('language')::text
-    JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
      AND r.language = sqlc.arg('language')::text AND r.builder_version = 5
@@ -525,8 +524,3 @@ SELECT DISTINCT ON (m.id) m.id::text AS material_id,
  WHERE m.owner_id = sqlc.arg('owner') AND m.language = sqlc.arg('language')::text
    AND m.superseded_at IS NULL AND m.state = 'ready' AND m.refresh_of_id IS NULL AND m.book_id IS NOT NULL
  ORDER BY m.id, ct.sentence_ordinal, ct.token_ordinal;
-
--- name: StudyBookInLibrary :one
--- Whether the Book is still an active member of the learner's library.
-SELECT EXISTS (SELECT 1 FROM book_membership
-                WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book')::uuid AND state = 'active')::boolean;

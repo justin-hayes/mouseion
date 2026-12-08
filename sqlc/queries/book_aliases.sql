@@ -5,7 +5,6 @@
 WITH chosen_languages AS (
   SELECT DISTINCT b.language_tag AS language
   FROM books b
-  JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
   WHERE b.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag <> ''
 )
 SELECT c.language, COALESCE(NULLIF(s.display_name, ''), c.language) AS display_name
@@ -28,33 +27,12 @@ RETURNING id::text, owner_id::text, title, author, metadata_provenance, language
 INSERT INTO book_membership(owner_id, book_id, state, activated_at)
 VALUES ($1, $2, 'active', now());
 
--- name: GetBookMembershipForUpdate :one
-SELECT state
-FROM book_membership
-WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book')
-FOR UPDATE;
-
 -- name: UpdateBookMetadata :one
 UPDATE books
 SET title = $3, author = $4, language_state = $5, language_tag = $6, updated_at = now()
 WHERE owner_id = $1 AND id = $2
 RETURNING id::text, owner_id::text, title, author, metadata_provenance, language_state,
           COALESCE(language_tag, '') AS language_tag, created_at, updated_at;
-
--- name: ActivateBookMembership :exec
-INSERT INTO book_membership(owner_id, book_id, state, activated_at)
-VALUES ($1, $2, 'active', now())
-ON CONFLICT(owner_id, book_id) DO UPDATE SET
-  state = 'active',
-  activated_at = CASE WHEN book_membership.state = 'removed' THEN now() ELSE book_membership.activated_at END,
-  removed_at = NULL;
-
--- name: RemoveBookMembership :exec
-INSERT INTO book_membership(owner_id, book_id, state, removed_at)
-VALUES ($1, $2, 'removed', now())
-ON CONFLICT(owner_id, book_id) DO UPDATE SET
-  state = 'removed',
-  removed_at = CASE WHEN book_membership.state = 'removed' THEN book_membership.removed_at ELSE now() END;
 
 -- name: GetBookByAlias :one
 SELECT b.id::text, b.owner_id::text, b.title, b.author, b.metadata_provenance, b.language_state,

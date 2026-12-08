@@ -150,12 +150,12 @@ func returnIdiom(ctx context.Context, store idiomReviewStore, avoidance *IdiomAv
 }
 
 // introducingSentenceMatches reports whether the Idiom's introducing token still
-// holds a candidate of its headword in a current analysis of a Book in My Books.
-// The token is found by its locator, as a word's is, so an Analysis update that
-// re-published an unchanged sentence moves the material to the new analysis,
-// and a changed sentence is refreshed from the same token instead of
+// holds a candidate of its headword in a current analysis of a Book in the
+// language. The token is found by its locator, as a word's is, so an Analysis
+// update that re-published an unchanged sentence moves the material to the new
+// analysis, and a changed sentence is refreshed from the same token instead of
 // re-introducing the Idiom (ADR 0154 §7). A token the current analysis no longer
-// holds, or a sentence no longer in My Books, does not match.
+// holds, or a sentence no longer a candidate of the Book, does not match.
 func introducingSentenceMatches(ctx context.Context, store idiomReviewStore, avoidance *IdiomAvoidance, owner string, word domain.StudyProgress, material domain.StudyMaterial) (bool, error) {
 	located, err := store.StudyOccurrenceLocator(ctx, owner, material.Source())
 	if errors.Is(err, domain.ErrNotFound) {
@@ -192,9 +192,9 @@ func introducingSentenceMatches(ctx context.Context, store idiomReviewStore, avo
 		// no sentence to compare it with.
 		return true, err
 	}
-	// The sentence must still be a candidate of a Book in My Books in the
-	// language, found in the Book's current analysis. The identity view carries
-	// neither the My Books membership nor the language.
+	// The sentence must still be a candidate of a Book in the language, found
+	// in the Book's current analysis. The identity view carries no language, so
+	// the query adds it.
 	inLibrary, err := idiomSentenceInLibrary(ctx, store, owner, word.Language, entry, current.Occurrence)
 	if err != nil || !inLibrary {
 		return false, err
@@ -226,8 +226,8 @@ func idiomCandidateHoldsAnchor(ctx context.Context, reader *idiomReader, headwor
 }
 
 // idiomSentenceInLibrary reports whether the occurrence's sentence is one of
-// the Idiom's candidate sentences in a current analysis of a Book in My Books in
-// the language.
+// the Idiom's candidate sentences in a current analysis of a Book in the
+// language.
 func idiomSentenceInLibrary(ctx context.Context, store idiomReviewStore, owner, language string, entry idiom.Entry, occurrence domain.StudyOccurrenceRef) (bool, error) {
 	refs, err := store.ListStudyIdiomSentenceRefs(ctx, owner, language, entry.Headword, entry.MatchingWords())
 	if err != nil {

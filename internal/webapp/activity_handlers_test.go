@@ -78,11 +78,9 @@ func TestActivityPageShowsEachSectionGroupedByBook(t *testing.T) {
 			`<span class="activity-card__phrase">Not a usable EPUB</span>`,
 			`The pushed file isn&#39;t a usable EPUB`,
 			`href="/devices#calibre-plugin">How to push again</a>`,
-			`action="/library/books/fixture-unusable-file/remove"`,
-			`<input type="hidden" name="return_to" value="/activity">`,
-			`aria-label="Remove Unbrauchbare Datei from Reading">Remove</button>`,
 		)
 		assert.NotContains(t, card, "Retry")
+		assert.NotContains(t, card, "/remove", "Activity no longer removes a Book")
 	})
 
 	t.Run("a failure offers Retry, which returns to Activity", func(t *testing.T) {
@@ -140,16 +138,12 @@ func TestActivityPageShowsEachSectionGroupedByBook(t *testing.T) {
 		done := activitySection(t, body, "activity-done")
 		card := activityCard(t, done, fixtures.BookID)
 		requireMarkup(t, card,
+			`<a href="/books/`+fixtures.BookID+`">Der lange Weg nach Hause</a>`,
 			`<span class="activity-ready">`, `Ready to read`,
 			`succeeded on the 2nd try`,
 			`in Technical details</p>`,
 		)
-		left := activityCard(t, done, "fixture-left-reading")
-		assert.Contains(t, left, `<h3 id="activity-book-fixture-left-reading-title" class="activity-card__title">Ausgelesener Roman</h3>`, "a Book that left Reading has no link")
-		assert.Contains(t, left, "no longer in Reading")
-		assert.Contains(t, left, "From Justin&#39;s Library (Calibre)", "the origin is read from the job, so a Book that left Reading keeps it")
 		assert.NotContains(t, card, "(Calibre)", "a Book with no push provenance shows no origin")
-		assert.NotContains(t, left, "Ready to read")
 		requireMarkup(t, done,
 			`<nav class="segmented activity-done-window" aria-label="Show finished Books">`,
 			`href="/activity#activity-done" aria-current="page">Last 7 days</a>`,
@@ -327,7 +321,7 @@ func TestJobRedirectResolvesTheJobsBook(t *testing.T) {
 		h, cookies := session(t, analysisLookup{}, nil)
 		assert.Equal(t, "/activity", activityGet(t, h, cookies, "/jobs/7").Header().Get("Location"))
 	})
-	t.Run("a job whose Book left Reading lands on Activity", func(t *testing.T) {
+	t.Run("a job whose Book is gone lands on Activity", func(t *testing.T) {
 		t.Parallel()
 		h, cookies := session(t, analysisLookup{status: analysis.Status{SourceMaterialID: "no-such-source"}}, nil)
 		assert.Equal(t, "/activity", activityGet(t, h, cookies, "/jobs/7").Header().Get("Location"))
@@ -385,15 +379,10 @@ func TestBookActionsFromActivityReturnThere(t *testing.T) {
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		require.Equal(t, activityPath, bookActionPath(request, "b"))
 	})
-	t.Run("a removal returns to Activity itself only", func(t *testing.T) {
-		require.Equal(t, activityPath, myBooksReturnURL("/activity"))
-		require.Equal(t, "/reading", myBooksReturnURL("/activity?x=1"))
-	})
 }
 
-// TestDeviceFileRetrySaysWhenNothingWasQueued covers the race where the Book
-// left Reading after the Retry form rendered: nothing is queued and the page
-// says so instead of claiming a submission.
+// TestDeviceFileRetrySaysWhenNothingWasQueued covers the case where Retry
+// queues nothing: the page says so instead of claiming a submission.
 func TestDeviceFileRetrySaysWhenNothingWasQueued(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, _ := readingFixtureSession(t)
@@ -401,7 +390,7 @@ func TestDeviceFileRetrySaysWhenNothingWasQueued(t *testing.T) {
 		"csrf_token": {csrf}, "return_to": {activityPath},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, activityPath+"?error="+url.QueryEscape(classicalGenerationNotInReadingMessage), response.Header().Get("Location"))
+	assert.Equal(t, activityPath+"?error="+url.QueryEscape(classicalGenerationNothingQueuedMessage), response.Header().Get("Location"))
 }
 
 func TestActivityPagePrimesTheHeaderAttentionCount(t *testing.T) {

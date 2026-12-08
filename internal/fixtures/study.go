@@ -16,16 +16,15 @@ import (
 )
 
 // ListStudyCandidates derives the Study stream's candidates from the analyzed
-// Books' seeded occurrences, applying the learner's lemma corrections and
-// exclusions, from the Books still in My Books. Known and Reserved vocabulary
-// are not consulted.
+// Books' seeded occurrences in My Books, applying the learner's lemma
+// corrections and exclusions. Known and Reserved vocabulary are not consulted.
 func (s *Store) ListStudyCandidates(_ context.Context, owner, language string) ([]domain.StudyCandidate, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tallies := map[domain.StudyItem]*domain.StudyCandidate{}
 	for _, book := range s.books {
-		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" || !s.fixtureBookActiveLocked(owner, book.BookID) {
-			continue // the Corpus is the analysed Books still in My Books (ADR 0136 §2)
+		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" {
+			continue // the Corpus is the analysed Books in My Books (ADR 0136 §2)
 		}
 		s.tallyStudyBookLocked(tallies, owner, language, book.BookID)
 	}
@@ -105,7 +104,7 @@ func (s *Store) ListStudyFrequencyForms(_ context.Context, owner, language strin
 	}
 	forms := make(map[domain.StudyItem][]string)
 	for _, book := range s.books {
-		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" || !s.fixtureBookActiveLocked(owner, book.BookID) {
+		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" {
 			continue
 		}
 		for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, book.BookID)] {
@@ -149,7 +148,7 @@ func (s *Store) StudyReadText(_ context.Context, owner, language string) ([]doma
 	defer s.mu.Unlock()
 	var readText []domain.StudyBookReadText
 	for _, book := range s.books {
-		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" || !s.fixtureBookActiveLocked(owner, book.BookID) {
+		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" {
 			continue
 		}
 		readText = append(readText, domain.StudyBookReadText{
@@ -885,11 +884,4 @@ func (s *Store) fixtureStudyContent(owner string, identity domain.StudyItem) dom
 // whose matched words need its tokens.
 func (s *Store) ListCorpusSentences(context.Context, string, string, []int64) (map[int64]analyzer.Sentence, error) {
 	return map[int64]analyzer.Sentence{}, nil
-}
-
-// StudyBookInCorpus reports whether the Book is still in My Books.
-func (s *Store) StudyBookInCorpus(_ context.Context, owner, bookID string) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.fixtureBookActiveLocked(owner, bookID), nil
 }

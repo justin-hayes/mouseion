@@ -7,17 +7,16 @@
 
 -- name: ListStudyReadTextBooks :many
 -- The current analysis of every Book in the language Read text may come from:
--- chosen language, active My Books membership, a current analysis. Browse-count
--- readiness is not required, so a Book that cannot supply upcoming counts still
--- supplies Read text, and a span it gains changes the reading evidence
--- (spec #3349).
+-- chosen language, a current analysis, whatever its reading-state bucket.
+-- Browse-count readiness is not required, so a Book that cannot supply upcoming
+-- counts still supplies Read text, and a span it gains changes the reading
+-- evidence (spec #3349).
 SELECT cai.book_id::text AS book_id,
        cai.analysis_run_id::text AS analysis_run_id,
        cai.corpus_id::text AS corpus_id
   FROM current_analysis_identity cai
   JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
    AND b.language_state = 'chosen' AND b.language_tag = sqlc.arg('language')::text
-  JOIN book_membership m ON m.owner_id = cai.owner_id AND m.book_id = cai.book_id AND m.state = 'active'
  WHERE cai.owner_id = sqlc.arg('owner')::uuid
  ORDER BY cai.book_id;
 

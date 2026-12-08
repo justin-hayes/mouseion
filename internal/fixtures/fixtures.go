@@ -25,8 +25,6 @@ const (
 	SourceID               = "fixture-source"
 	ResultRunID            = "fixture-run"
 	BrowserSyncBookID      = "fixture-browser-sync-book"
-	catalogueRestoreBookID = "fixture-catalogue-restore"
-	catalogueRestoreSecond = "fixture-catalogue-restore-second"
 	routeMatchBookID       = "fixture-route-match"
 	routeDiffersBookID     = "fixture-route-differs"
 	routeTieABookID        = "fixture-route-tie-a"
@@ -68,9 +66,6 @@ type Store struct {
 	// epubAcquisitionFailures is the latest failed EPUB acquisition per Book,
 	// keyed by fixtureBookKey. A successful acquisition deletes the row.
 	epubAcquisitionFailures map[string]domain.EPUBAcquisitionFailureRecord
-	// removedBooks holds the Books whose My Books membership is inactive. The
-	// Book and its evidence stay so a later Add can restore them.
-	removedBooks map[string]struct{}
 	// positionReports are the recorded Position reports in insertion order.
 	positionReports []fixturePositionReport
 	// kosyncProgress is the last kosync push per owner and Document digest.
@@ -293,15 +288,6 @@ func NewStoreAt(now time.Time) *Store {
 		}, {
 			Book: domain.Book{ID: BrowserSyncBookID, OwnerID: OwnerID, Title: "Browser sync metadata book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de", CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime}, CompletionCount: 1,
 		}, {
-			// These acquired German Books have left My Books, so the Catalog
-			// offers Add for their entries and browser acceptance can exercise
-			// the restore path without a fixture acquisition transition.
-			Book:     domain.Book{ID: catalogueRestoreBookID, OwnerID: OwnerID, Title: "Ein kurzer Sommer", Author: "Bernd Alt", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de", CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
-			Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "fixture-catalogue-restore-source", OwnerID: OwnerID, Language: "de", Title: "Ein kurzer Sommer", MediaType: "application/epub+zip", ContentRevisionID: "fixture-catalogue-restore-revision", ContentSnapshotID: "fixture-catalogue-restore-snapshot"}, BookID: catalogueRestoreBookID, BookTitle: "Ein kurzer Sommer", BookAuthor: "Bernd Alt", Signals: analyzedSignals, AnalysisRunID: "fixture-catalogue-restore-run", CorpusID: "fixture-catalogue-restore-corpus"},
-		}, {
-			Book:     domain.Book{ID: catalogueRestoreSecond, OwnerID: OwnerID, Title: "Gedichte aus dem Norden", Author: "Klara Frost", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de", CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
-			Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "fixture-catalogue-restore-second-source", OwnerID: OwnerID, Language: "de", Title: "Gedichte aus dem Norden", MediaType: "application/epub+zip", ContentRevisionID: "fixture-catalogue-restore-second-revision", ContentSnapshotID: "fixture-catalogue-restore-second-snapshot"}, BookID: catalogueRestoreSecond, BookTitle: "Gedichte aus dem Norden", BookAuthor: "Klara Frost", Signals: analyzedSignals, AnalysisRunID: "fixture-catalogue-restore-second-run", CorpusID: "fixture-catalogue-restore-second-corpus"},
-		}, {
 			Book:            domain.Book{ID: "fixture-read-history", OwnerID: OwnerID, Title: "Previously finished fixture", Author: "Elise Sommer", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de", CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime},
 			CompletionCount: 1, LatestCompletionAt: new(fixtureJourneyTime.AddDate(0, 0, -12)), LatestCompletionSource: domain.ReadingCompletionPreviouslyRead,
 		}, {
@@ -322,7 +308,6 @@ func NewStoreAt(now time.Time) *Store {
 			},
 		},
 		unchosen:                 make(map[string]bool),
-		removedBooks:             make(map[string]struct{}),
 		importedHistory:          make(map[string]domain.ReadingCompletion),
 		readingHistory:           make(map[string]domain.ReadingCompletion),
 		appliedBookStatusReports: make(map[string]bool),
@@ -336,9 +321,6 @@ func NewStoreAt(now time.Time) *Store {
 	}
 	store.startRunningFixtureJobs(now)
 	store.stampFixtureJobs(now)
-	// Their entries stay browsable and offer Add.
-	store.removedBooks[fixtureBookKey(OwnerID, catalogueRestoreBookID)] = struct{}{}
-	store.removedBooks[fixtureBookKey(OwnerID, catalogueRestoreSecond)] = struct{}{}
 	// The reading state projection needs stored facts, so the fixture seeds one
 	// Book in each bucket and a Current reading in each study language:
 	// Der lange Weg nach Hause is Started and current, Route match is Started,

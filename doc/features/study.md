@@ -822,7 +822,8 @@ and introduced Idioms as items with their own Study progress
   draws Study material and Review contexts from all of it, Read Books included.
   The reading tiers and then frequency across the Books in Reading decide
   (ADR 0156), and a Book's bucket does not take it out of the frequency count.
-  Removing a Book never costs Study progress.
+  A Book stays in Reading for good (ADR 0167), so its Study progress is never
+  lost.
 - A Book's coverage counts Mature words, with in-study coverage shown as a
   second figure. The same Mature coverage drives the comprehension bar,
   Analysis Insights and Reading.

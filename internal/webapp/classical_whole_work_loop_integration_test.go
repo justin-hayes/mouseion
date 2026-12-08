@@ -134,7 +134,7 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
 	for _, id := range append([]string{wholeBook}, legacyBooks...) {
 		row := myBookRowHTML(t, page.Body.String(), id)
-		assert.Contains(t, row, `action="/library/books/`+id+`/remove"`, "every Book is an ordinary row")
+		assert.NotContains(t, row, `action="/library/books/`+id+`/remove"`, "every Book is an ordinary row without Remove")
 		_, err := h.store.GetBookDetail(h.ctx, legacy.ID, id)
 		require.NoError(t, err, "the Book stays openable")
 	}

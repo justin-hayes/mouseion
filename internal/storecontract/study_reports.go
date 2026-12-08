@@ -53,8 +53,8 @@ type StudyReportEvidenceStore interface {
 	ListRetiredStudyOccurrences(owner, progressID string) ([]domain.StudyOccurrenceRef, error)
 	ListRetiredStudyOccurrencesOfWord(owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
 	// StudyOccurrenceState says whether a reported occurrence is still in the
-	// current analysis of a Book in the library, and whether the learner
-	// excluded or corrected it.
+	// current analysis of its Book, and whether the learner excluded or
+	// corrected it.
 	StudyOccurrenceState(owner, language string, source domain.StudyOccurrenceRef) (domain.StudyOccurrenceState, error)
 }
 

@@ -219,9 +219,9 @@ func (h *Handler) addClassicalEdition(w http.ResponseWriter, r *http.Request, wo
 }
 
 // markClassicalUnitPreviouslyRead records one current Reading unit as read
-// outside Mouseion. It creates or restores the Book as Read with a Previously
-// read record, then prepares its text like any other Book in Reading (ADR
-// 0153).
+// outside Mouseion. It creates the Book as Read or records the completion on
+// the existing one with a Previously read record, then prepares its text like
+// any other Book in Reading (ADR 0153).
 func (h *Handler) markClassicalUnitPreviouslyRead(w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
 		return

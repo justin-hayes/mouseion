@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -183,26 +182,6 @@ func TestStudyMovesWorkInsideThePausedGroupAndPausingKeepsThePlace(t *testing.T)
 	s.post("/study/status", url.Values{"language": {"it"}, "status": {"acquiring"}})
 	s.post("/study/status", url.Values{"language": {"fr"}, "status": {"acquiring"}})
 	assert.Equal(t, []string{"fr", "it", "de"}, s.order(), "un-pausing returns each language to the place its position gives")
-}
-
-func TestStudyPriorityIsKeptWhenTheLastBookLeavesAndComesBack(t *testing.T) {
-	t.Parallel()
-	s := threeLanguages(t)
-	book := s.seedBookIn("el", "haus", testutil.CorpusWord{Lemma: "σπίτι", UPOS: "NOUN", Occurrences: 2})
-	require.Equal(t, []string{"fr", "de", "el", "it"}, s.order())
-	for range 3 {
-		require.Equal(t, http.StatusSeeOther, s.move("el", "up").Code)
-	}
-	require.Equal(t, []string{"el", "fr", "de", "it"}, s.order())
-	require.Equal(t, 1, s.priorities()["el"])
-
-	removed := s.post("/library/books/"+book.ID+"/remove", url.Values{})
-	require.Equal(t, http.StatusSeeOther, removed.Code, removed.Body.String())
-	assert.NotContains(t, s.order(), "el", "the language left the derived set")
-	assert.Equal(t, 1, s.priorities()["el"], "its position stayed")
-
-	s.exec(`UPDATE book_membership SET state = 'active', removed_at = NULL WHERE owner_id = $1 AND book_id = $2`, s.owner.ID, book.ID)
-	assert.Equal(t, []string{"el", "fr", "de", "it"}, s.order(), "it returns to its place")
 }
 
 func TestStudyPriorityNoticeFollowsTheSavedOrderAndNeverAddsALanguage(t *testing.T) {

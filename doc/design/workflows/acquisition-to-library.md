@@ -42,7 +42,7 @@ Calibre library credential on /devices
     -> Read on a Device (KOReader)
 ```
 
-A Classical Work is added from the Catalog instead: Add creates or restores the
+A Classical Work is added from the Catalog instead: Add creates the
 Book as To Read and prepares it from the pinned source.
 
 ### 1. Push from Calibre
@@ -50,7 +50,7 @@ Book as To Read and prepares it from the pinned source.
 **Learner question:** How do my books get into Mouseion?
 
 The learner adds a Calibre library on `/devices`, copies its username, password
-and address once into the plugin, and sends books. A push creates or restores
+and address once into the plugin, and sends books. A push creates
 the Book, keeps the EPUB as the Book's Library file and queues preparation.
 Re-pushing the same file changes nothing; a new file for a prepared Book is
 imported again and re-analyzed.
@@ -63,15 +63,12 @@ Reading owns the browse, search and filter across every study language at
 `/reading`; `?language=` narrows its book sections and their counts, its retired
 per-language addresses redirect there, and there is no per-language page left
 (ADR 0155). A Book appears in exactly one section (Started, On hold, To Read or
-Read), and reading completion is retained as independent history. A learner can
-remove a Book from Reading while retaining its content, analysis, provenance,
-and history.
+Read), and reading completion is retained as independent history.
 
 ### 3. Express reading intent
 
 A Calibre push or Catalog **Add** prepares a Book: the pushed Library file is
-imported and whole-book analysis is ensured once. Re-adding a removed Book
-reuses current completed or in-flight work. Changed EPUB content creates a new
+imported and whole-book analysis is ensured once. Changed EPUB content creates a new
 current revision, but there is no background watcher: the learner pushes again,
 or expresses intent again, to refresh evidence.
 
@@ -95,7 +92,7 @@ are listed in **Needs your attention** above the list.
 | State | Required presentation | Primary action |
 |---|---|---|
 | No Books yet | Explain that books arrive from Calibre and point to the Calibre plugin on Devices. | Add a Calibre library |
-| Never-pushed Book | Name the missing push; no Retry. | How to push again, or Remove |
+| Never-pushed Book | Name the missing push; no Retry. | How to push again |
 | Library file missing | Say the server no longer holds the pushed file. | Retry, or push again |
 | Queued or running | Say how long it has been queued or running; no duplicate action. | Start now, only when no job exists |
 | Taking longer than usual | Say so; the job timeout ends a hung job. | None |

@@ -4,17 +4,15 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // chosenBookScenarios pin ADR 0117's invariant: My Books holds only chosen
-// Books, so every store operation that creates a Book or activates membership
-// leaves the Book Currently reading, To Read or Read. No path creates a member
-// the learner never chose, and none brings a removed Book back unchosen.
+// Books, so every store operation that creates a Book leaves it Currently
+// reading, To Read or Read. No path creates a member the learner never chose.
 func chosenBookScenarios() []Scenario {
 	return []Scenario{{
-		Name: "every operation that creates a Book or activates membership leaves it chosen",
+		Name: "every operation that creates a Book leaves it chosen",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			h.Seeds().SeedClassicalCatalog(t)
@@ -29,21 +27,6 @@ func chosenBookScenarios() []Scenario {
 			acquired, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, "chosen-new-source", Language, "Acquired")
 			require.NoError(t, err)
 			requireChosen(t, h, owner, acquired, "EPUB ingest that creates a Book")
-		},
-	}, {
-		Name: "EPUB ingest that matches a removed Book restores it To Read",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			legacy := seedBook(t, h, BookSeed{MetadataOnly: true, SourceIdentifier: "chosen-legacy-source"})
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, legacy))
-			_, err := h.BookState().GetBookDetail(owner, legacy)
-			require.ErrorIs(t, err, domain.ErrNotFound, "the Book is out of My Books")
-
-			resolved, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, "chosen-legacy-source", Language, "Legacy")
-			require.NoError(t, err)
-			assert.Equal(t, legacy, resolved, "ingest matches the existing Book by its source")
-			requireChosen(t, h, owner, legacy, "EPUB ingest that re-activates a removed Book")
-			assert.Equal(t, domain.MyBookBucketToRead, requireDetail(t, h, owner, legacy).WorkflowBucket())
 		},
 	}}
 }

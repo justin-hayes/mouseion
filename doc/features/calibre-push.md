@@ -40,8 +40,8 @@ the server with the learner's Calibre library credential (ADR 0144, spec #2934).
 - A network error, or a 502/503/504 answer, is retried after 1, 2 and then 4
   seconds. Rejected credentials stop the job; the rest are reported as not sent.
 - A book with no EPUB format is skipped as `no_epub`. The server never sees it.
-- When the job ends, one summary dialog lists every book as added, restored,
-  updated, new file or unchanged, or refused with its reason.
+- When the job ends, one summary dialog lists every book as added, updated,
+  new file or unchanged, or refused with its reason.
 
 ## Identity
 
@@ -62,8 +62,6 @@ Books are never matched.
 - A book Mouseion has not seen becomes a **To Read** Book. A push never places
   a Book as Read: to record a pushed Book as read, the learner uses **Mark as
   previously read** in Reading (ADR 0144, amendment of 2026-12-02).
-- A removed Book is restored as To Read. Its analysis, corrections and reading
-  history are untouched.
 - A push from a plugin older than 0.2.0 may carry `as_read`; the server ignores
   it, so such a push places the Book as above. Test connection tells the
   learner a newer plugin is available.
@@ -80,15 +78,14 @@ A push answers `200` with `{"result", "book_id"}`:
 | Result | Meaning |
 |---|---|
 | `added` | A new Book was created. |
-| `restored` | A removed Book came back, and the push brought a new file. |
 | `new_file` | A known Book gained a changed file, kept as its pending Library file. |
-| `updated` | The Book already held the file, and its metadata, provenance or placement changed (including a removed Book restored with its own file). |
+| `updated` | The Book already held the file, and its metadata or provenance changed. |
 | `unchanged` | Nothing changed (a retry). |
 
 Pushes are idempotent on the Calibre UUID and the file's SHA-256: a file equal
 to the Book's current or pending Library file is never new. Preparation is
-submitted for a new Book, a new file, and a restored Book that was never
-prepared; a repeat push of an already-prepared Book starts no job.
+submitted for a new Book and a new file; a repeat push of an already-prepared
+Book starts no job.
 
 A push answers `422` with `{"reason"}` when it is refused (`413` for
 `file_too_large`, whose body is the same `{"reason": "file_too_large"}`; the
@@ -138,7 +135,7 @@ pushed cover it shows its Title plate, and a later sync's cover does not appear.
 
 A push is accepted once the file is kept and the Book exists. EPUB preparation
 then runs in the background from the Library file and prepares the Book whatever
-its bucket, so restoring a Read or Previously read Book gives it its text too.
+its bucket, so a Read or Previously read Book gains its text too.
 Its failures are Book preparation failures in Reading, and **Retry** works from
 the kept file. A missing file on the volume is recorded as
 `library_file_missing`.

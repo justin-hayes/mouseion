@@ -568,22 +568,9 @@ func (s *PostgresStore) GetStudyProgress(ctx context.Context, owner, id string) 
 	return item, nil
 }
 
-// StudyBookInCorpus reports whether the Book is an active member of the
-// learner's Reading, so it is in the Corpus Review contexts draw from.
-func (s *PostgresStore) StudyBookInCorpus(ctx context.Context, owner, bookID string) (bool, error) {
-	if !validUUID(bookID) {
-		return false, nil
-	}
-	inCorpus, err := sqlcgen.New(s.pool).StudyBookInLibrary(ctx, sqlcgen.StudyBookInLibraryParams{Owner: owner, Book: bookID})
-	if err != nil {
-		return false, fmt.Errorf("study book in corpus: %w", err)
-	}
-	return inCorpus, nil
-}
-
 // StudyCorpusChangedAt is when the Corpus of the study language last changed: a
-// Book of the language added to or removed from Reading, or one of its
-// analysis runs completed. The zero time means it never has.
+// Book of the language created, or one of its analysis runs completed. The zero
+// time means it never has.
 func (s *PostgresStore) StudyCorpusChangedAt(ctx context.Context, owner, language string) (time.Time, error) {
 	changed, err := sqlcgen.New(s.pool).GetStudyCorpusChangedAt(ctx, sqlcgen.GetStudyCorpusChangedAtParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
 	if err != nil {

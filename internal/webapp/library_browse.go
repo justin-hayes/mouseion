@@ -422,20 +422,6 @@ func myBookStudyLanguage(book domain.MyBook) string {
 	return canonicalization.NormalizeLanguage(book.Book.LanguageTag)
 }
 
-// readingPathLanguage reads the language of a Reading path: "/reading" has
-// none, and "/de/reading" is German. The retired "/library" spellings of an
-// older page are read the same way. Any other path is not Reading.
-func readingPathLanguage(path string) (language string, ok bool) {
-	if path == "/reading" || path == "/library" {
-		return "", true
-	}
-	prefix, rest, found := strings.Cut(strings.TrimPrefix(path, "/"), "/")
-	if !found || (rest != "reading" && rest != "library") || !isLanguageSegment(prefix) {
-		return "", false
-	}
-	return canonicalization.NormalizeLanguage(prefix), true
-}
-
 // parseMyBooksBrowseRequest reads the Reading request. The retired disposition
 // and read-history parameters are accepted and ignored, so an old bookmark
 // still opens the page instead of a not-found response. The retired
@@ -472,46 +458,9 @@ func parseMyBooksBrowseRequest(rURL *url.URL) (myBooksLibraryRequest, bool) {
 	return request, true
 }
 
-// myBooksReturnURL validates a posted return location. Only a local Reading
-// address or Activity is honored, so an action can return to the exact browse
-// state without becoming an open redirect. An old prefixed Reading address is
-// still accepted, and every Reading result is the one page.
-func myBooksReturnURL(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == activityPath {
-		// A removal from Activity returns there.
-		return activityPath
-	}
-	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Scheme != "" || parsed.Host != "" {
-		return readingPath()
-	}
-	returnLanguage, ok := readingPathLanguage(parsed.Path)
-	if !ok {
-		return readingPath()
-	}
-	values := parsed.Query()
-	values.Del("message")
-	values.Del("error")
-	request, ok := parseMyBooksBrowseRequest(&url.URL{RawQuery: values.Encode()})
-	if !ok {
-		return readingPath()
-	}
-	// An old prefixed Reading address keeps its language as the filter.
-	if request.languageFilter == "" {
-		request.languageFilter = returnLanguage
-	}
-	return myBooksFilteredURL(request.settings())
-}
-
 // myBookSearchURL searches the page for the Book's title.
 func myBookSearchURL(book domain.MyBook) string {
 	return myBooksFilteredURL(myBooksBrowseSettings{Query: book.Book.Title})
-}
-
-// myBooksResultsURL is the page's current search and filter state.
-func myBooksResultsURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.settings())
 }
 
 // myBooksClearSearchURL keeps every control except the search text.

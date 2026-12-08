@@ -114,14 +114,6 @@ func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
 	require.Len(t, orderedTies.Items, 2)
 	assert.Equal(t, minString(tieIDs[0], tieIDs[1]), orderedTies.Items[0].Book.ID)
 	assert.Equal(t, maxString(tieIDs[0], tieIDs[1]), orderedTies.Items[1].Book.ID)
-
-	err = store.RemoveBookFromMyBooks(ctx, alice.ID, percent.ID)
-	require.NoError(t, err)
-	remaining, err := store.ListMyBooksBrowse(ctx, alice.ID, "", "", "", false, 0, 25)
-	require.NoError(t, err)
-	assert.Equal(t, 33, remaining.AllCount)
-	assert.Equal(t, 33, remaining.Total)
-	assert.NotContains(t, fmt.Sprint(remaining.Items), percent.ID, "removed membership remained in browse")
 }
 
 func TestMyBooksBrowseUsesKeysetBatchesAcrossLargeCollection(t *testing.T) {

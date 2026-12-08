@@ -46,7 +46,7 @@ type ShellStore interface {
 }
 
 // MyBooksStore provides the Reading (/library/**) browse, intent,
-// membership-removal, reading-history, and metadata-refresh reads and writes.
+// reading-history, and metadata-refresh reads and writes.
 type MyBooksStore interface {
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
 	// GetBookDetailWithChapter is GetBookDetail with the Reading position's
@@ -58,7 +58,6 @@ type MyBooksStore interface {
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
 	// read in one transition.
 	MarkBookPreviouslyRead(context.Context, string, string) error
-	RemoveBookFromMyBooks(context.Context, string, string) error
 }
 
 // ReadingStore provides the Reading (/reading/**) surface: the owner-scoped
@@ -92,16 +91,17 @@ type VocabularyStore interface {
 // CatalogsStore provides the Catalog's owner-scoped reads and Classical adds.
 type CatalogsStore interface {
 	// The built-in Classical catalog is read from the release and writes only
-	// Reading membership: Add creates or restores one To Read Book per Reading
-	// unit. Legacy rows are checked installation-wide before any write.
+	// Reading membership: Add creates one To Read Book per Reading unit, or
+	// returns the existing one. Legacy rows are checked installation-wide before
+	// any write.
 	ListLegacyLanguageRows(context.Context, string) ([]domain.LegacyLanguageRows, error)
 	ListOwnedClassicalReadingUnits(context.Context, string) ([]classical.OwnedReadingUnit, error)
 	AddClassicalReadingUnits(context.Context, string, []string) (classical.AddReport, error)
 }
 
 // CatalogueReadStore records a Classical Reading unit as Previously read,
-// creating or restoring its Book as Read without acquiring or preparing
-// anything.
+// creating its Book as Read or recording the completion on the existing one
+// without acquiring or preparing anything.
 type CatalogueReadStore interface {
 	MarkClassicalReadingUnitPreviouslyRead(context.Context, string, string) (domain.CatalogueReadResult, error)
 }
@@ -393,7 +393,6 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /books/{id}", h.user(http.HandlerFunc(h.bookDetailPage)))
 	h.mux.Handle("GET /books/{id}/cover", h.user(http.HandlerFunc(h.bookCover)))
 	h.mux.Handle("GET /books/{id}/analysis.conllu", h.user(http.HandlerFunc(h.bookAnalysisExport)))
-	h.mux.Handle("POST /library/books/{id}/remove", h.user(http.HandlerFunc(h.removeBookFromMyBooks)))
 	h.mux.Handle("POST /library/books/{id}/previously-read", h.user(http.HandlerFunc(h.markBookPreviouslyRead)))
 	h.mux.Handle("GET /books/{id}/analyses/{runID}", h.user(http.HandlerFunc(h.analysisResult)))
 	h.mux.Handle("POST /appearance", h.user(http.HandlerFunc(h.setAppearance)))

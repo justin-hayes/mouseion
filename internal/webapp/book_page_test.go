@@ -315,8 +315,8 @@ func TestBookDetailOffersNoRecoveryForAnUnavailableBook(t *testing.T) {
 		require.NotContains(t, actions.String(), "/reanalyze")
 		require.NotContains(t, actions.String(), "Retry")
 	})
-	t.Run("the Analysis card keeps Remove", func(t *testing.T) {
-		require.Contains(t, actions.String(), "Remove from Reading", "Remove outside the attention row is untouched")
+	t.Run("the Analysis card offers no Remove", func(t *testing.T) {
+		require.NotContains(t, actions.String(), "Remove from Reading", "Book detail no longer removes a Book")
 	})
 
 	var more bytes.Buffer
@@ -324,8 +324,11 @@ func TestBookDetailOffersNoRecoveryForAnUnavailableBook(t *testing.T) {
 	t.Run("More actions offers no retry", func(t *testing.T) {
 		require.NotContains(t, more.String(), "/reanalyze")
 	})
-	t.Run("More actions keeps Remove", func(t *testing.T) {
-		require.Contains(t, more.String(), "Remove from Reading")
+	t.Run("More actions offers no Remove", func(t *testing.T) {
+		require.NotContains(t, more.String(), "Remove from Reading")
+	})
+	t.Run("More actions renders no empty disclosure", func(t *testing.T) {
+		require.Empty(t, strings.TrimSpace(more.String()), "a Book with no action gets no disclosure")
 	})
 }
 

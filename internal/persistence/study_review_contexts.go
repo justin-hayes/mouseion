@@ -19,9 +19,8 @@ import (
 // context is included as evidence; the card shows only agreeing, unused ones.
 // An unused agreeing context is removed when its sentence changed under an
 // Analysis update or its Learned meaning changed after it was created, so its
-// occurrence can be assessed again (ADR 0157 §10). A context whose Book has
-// left Reading is kept but marked stale and is never shown; a used context
-// stays as history.
+// occurrence can be assessed again (ADR 0157 §10). A used context stays as
+// history.
 func (s *PostgresStore) ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error) {
 	contexts, err := s.allStudyReviewContexts(ctx, owner, language, progressID)
 	if err != nil {
@@ -81,11 +80,6 @@ func (s *PostgresStore) allStudyReviewContexts(ctx context.Context, owner, langu
 			Cited:       domain.StudyCitations{SenseIDs: row.CitedSenseIds, EntryIDs: row.CitedEntryIds, DictionaryPin: row.DictionaryPin},
 			Used:        row.Used,
 			CreatedAt:   row.CreatedAt,
-		}
-		if !row.BookInReading && !row.Used && item.Agreement == domain.LearnedMeaningAgrees {
-			// A Book that has left Reading no longer supplies a Review context.
-			// The row stays so the context returns with the Book.
-			item.Stale = true
 		}
 		if err := json.Unmarshal(row.SentenceTranslationTargets, &item.SentenceTranslationTargets); err != nil {
 			return nil, fmt.Errorf("decode review context targets: %w", err)
@@ -267,7 +261,7 @@ func (s *PostgresStore) RelocateStudyReviewContext(ctx context.Context, owner, c
 }
 
 // NextStudyReviewContext returns the next usable Review context of a word:
-// ready (agreeing, unused, not stale, not retired) and in Read text now
+// ready (agreeing, unused, not retired) and in Read text now
 // (ADR 0157 §5, spec #3349), in rank order (domain.NextReadyReviewContext). ok
 // is false when the word has none.
 func (s *PostgresStore) NextStudyReviewContext(ctx context.Context, owner string, progress domain.StudyProgress, language string) (domain.ReviewContext, bool, error) {

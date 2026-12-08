@@ -118,12 +118,11 @@ UPDATE book_status_reports
 
 -- name: GetBookInReadingForDocument :one
 -- The Book the owner's linked Document digest belongs to, with the Book's
--- language, only while it is in Reading: active My Books membership. A digest
--- linked to a Book outside Reading matches no row.
+-- language. A Book is never removed from Reading, so this no longer consults
+-- My Books membership.
 SELECT b.id::text AS book_id, COALESCE(b.language_tag, '')::text AS language
   FROM document_links l
   JOIN books b ON b.owner_id = l.owner_id AND b.id = l.book_id
-  JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
  WHERE l.owner_id = sqlc.arg('owner')::uuid
    AND l.document_digest = sqlc.arg('document');
 

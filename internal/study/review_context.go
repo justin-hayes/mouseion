@@ -143,7 +143,7 @@ type reviewContextFormStore interface {
 }
 
 // ReviewContextStore is what the Review-context worker needs from the store.
-type ReviewContextStore interface { //nolint:interfacebloat // one seam over the reads and settles Review-context preparation needs
+type ReviewContextStore interface {
 	GetStudyProgress(ctx context.Context, owner, id string) (domain.StudyProgress, error)
 	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
 	ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error)
@@ -157,9 +157,6 @@ type ReviewContextStore interface { //nolint:interfacebloat // one seam over the
 	// readTextStore reads every Book's Read text, so a Review context never
 	// comes from text outside it (spec #3261, #3349).
 	readTextStore
-	// StudyBookInCorpus reports whether the Book is still an active member of
-	// Reading, so a removed Book never supplies a Review context.
-	StudyBookInCorpus(ctx context.Context, owner, book string) (bool, error)
 	// ListRetiredStudyOccurrences names the occurrences the learner reported as
 	// an unsuitable context for the word; none is ever chosen.
 	ListRetiredStudyOccurrences(ctx context.Context, owner, progressID string) ([]domain.StudyOccurrenceRef, error)
@@ -376,10 +373,6 @@ func (w *ReviewContextWorker) record(ctx context.Context, owner string, word dom
 		return false, fmt.Errorf("record review context: unknown reason %q", answer.Reason)
 	}
 	occurrence := choice.occurrence
-	inCorpus, err := w.Store.StudyBookInCorpus(ctx, owner, occurrence.BookID)
-	if err != nil || !inCorpus {
-		return false, err
-	}
 	record := domain.ReviewContextRecord{
 		ProgressID: word.ID, Agreement: reason.Agreement(), Reason: reason,
 		BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
@@ -390,7 +383,7 @@ func (w *ReviewContextWorker) record(ctx context.Context, owner string, word dom
 		SentenceTranslationTargets: answer.SentenceTranslationTargets,
 		Cited:                      answer.Cited,
 	}
-	err = w.Store.RecordStudyReviewContext(ctx, owner, record)
+	err := w.Store.RecordStudyReviewContext(ctx, owner, record)
 	if errors.Is(err, domain.ErrReviewContextNotStored) {
 		return false, nil
 	}

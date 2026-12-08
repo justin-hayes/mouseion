@@ -186,24 +186,23 @@ var classicalGenerationInserter = sync.OnceValues(func() (*river.Client[pgx.Tx],
 	return river.NewClient(riverpgxv5.New(nil), &river.Config{})
 })
 
-// EnqueueClassicalGenerationTx queues generation for a classical Book in
-// Reading in the caller's transaction, so it is durable exactly when the
-// analysis publishes. A Book that is not in Reading queues nothing.
+// EnqueueClassicalGenerationTx queues generation for a classical Book in the
+// caller's transaction, so it is durable exactly when the analysis publishes. A
+// Book with no Reading unit queues nothing.
 func EnqueueClassicalGenerationTx(ctx context.Context, tx pgx.Tx, owner, book, run string) error {
 	_, err := enqueueClassicalGenerationTx(ctx, tx, owner, book, run)
 	return err
 }
 
 // enqueueClassicalGenerationTx inserts the job and reports its id, zero when
-// the Book is not in Reading.
+// the Book has no Reading unit.
 func enqueueClassicalGenerationTx(ctx context.Context, tx pgx.Tx, owner, book, run string) (int64, error) {
 	var eligible bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(
 		SELECT 1
 		FROM book_reading_units bru
-		JOIN book_membership m ON m.owner_id = bru.owner_id AND m.book_id = bru.book_id AND m.state = 'active'
 		WHERE bru.owner_id = $1 AND bru.book_id = $2)`, owner, book).Scan(&eligible); err != nil {
-		return 0, fmt.Errorf("check Book in Reading for classical generation: %w", err)
+		return 0, fmt.Errorf("check Book has a Reading unit for classical generation: %w", err)
 	}
 	if !eligible {
 		return 0, nil
@@ -256,8 +255,8 @@ func (s *Service) RetryClassicalGeneration(ctx context.Context, owner, bookID st
 		return result, err
 	}
 	if jobID == 0 {
-		// The Book is no longer in Reading; there is nothing to make a device
-		// file for. A queued job already waiting is left to run.
+		// The Book has no Reading unit; there is nothing to make a device file
+		// for. A queued job already waiting is left to run.
 		return result, tx.Commit(ctx)
 	}
 	return ClassicalGenerationHandle{JobID: jobID, Queued: true}, tx.Commit(ctx)

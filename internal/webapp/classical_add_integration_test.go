@@ -478,7 +478,7 @@ func TestClassicalCatalogWholeWorkAddIgnoresWithdrawnPerBookBooks(t *testing.T) 
 	}
 	require.NoError(t, store.ReconcileClassicalManifest(ctx, []classical.Definition{perBook(&one, "plato-republic-1", true), perBook(&two, "plato-republic-2", true)}))
 	legacyUnit := perBook(&one, "plato-republic-1", true)
-	registration, err := store.RegisterReadingUnitBook(ctx, learner.ID, domain.ReadingUnitDefinition{
+	_, err := store.RegisterReadingUnitBook(ctx, learner.ID, domain.ReadingUnitDefinition{
 		Key: legacyUnit.Key, Language: legacyUnit.Language, WorkTitle: legacyUnit.WorkTitle, WorkAuthor: legacyUnit.WorkAuthor,
 		EditionLabel: legacyUnit.EditionLabel, CitationStart: legacyUnit.CitationStart, CitationEnd: legacyUnit.CitationEnd,
 		SourceFileName: legacyUnit.Source.FileName, SourceFileSize: legacyUnit.Source.Size,
@@ -511,13 +511,4 @@ func TestClassicalCatalogWholeWorkAddIgnoresWithdrawnPerBookBooks(t *testing.T) 
 	owned := perform(t, h, "GET", "/catalogs/classical/works/plato-republic", nil, cookies)
 	assert.Contains(t, owned.Body.String(), "In Reading")
 	assert.NotContains(t, owned.Body.String(), `action="/catalogs/classical/units/plato-republic/add"`)
-
-	removed := perform(t, h, "POST", "/library/books/"+registration.BookID+"/remove", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, removed.Code)
-	require.Contains(t, removed.Header().Get("Location"), url.QueryEscape("This Reading unit is no longer in the Catalog, so it can't be added back."))
-	require.NotContains(t, removed.Header().Get("Location"), url.QueryEscape("the Catalog can add it back"))
-
-	retried := perform(t, h, "POST", "/library/books/"+registration.BookID+"/remove", url.Values{"csrf_token": {csrf}}, cookies)
-	require.Equal(t, http.StatusSeeOther, retried.Code)
-	require.NotContains(t, retried.Header().Get("Location"), url.QueryEscape("The Catalog can add it back."))
 }

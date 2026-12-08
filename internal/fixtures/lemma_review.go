@@ -95,14 +95,14 @@ func (s *Store) ListLemmaReviewOccurrences(_ context.Context, owner, bookID, sur
 }
 
 // ListCorpusLemmaReviewOccurrences returns the seeded occurrences of surface with
-// the analyzer lemma in every Book of the owner still in My Books, in Book then
+// the analyzer lemma in every Book of the owner in My Books, in Book then
 // sentence order, with the learner's decisions applied. The fixtures
 // hold one language, so language is not consulted.
 func (s *Store) ListCorpusLemmaReviewOccurrences(ctx context.Context, owner, _, surface, lemma string) ([]domain.LemmaReviewOccurrence, error) {
 	s.mu.Lock()
 	books := make([]string, 0, len(s.lemmaOccurrences))
 	for key := range s.lemmaOccurrences {
-		if ownerID, bookID, ok := strings.Cut(key, "\x00"); ok && ownerID == owner && s.fixtureBookActiveLocked(owner, bookID) {
+		if ownerID, bookID, ok := strings.Cut(key, "\x00"); ok && ownerID == owner {
 			books = append(books, bookID)
 		}
 	}

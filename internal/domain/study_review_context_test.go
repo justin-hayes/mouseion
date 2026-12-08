@@ -62,16 +62,13 @@ func TestReviewContextsNeededKeepsOneAheadWithinTheWindow(t *testing.T) {
 	withContext.Memory.Due = now.Add(2 * time.Hour)
 	usedContext := matureWord("used", StudyStateReview, 21)
 	usedContext.Memory.Due = now.Add(2 * time.Hour)
-	staleContext := matureWord("stale", StudyStateReview, 21)
-	staleContext.Memory.Due = now.Add(2 * time.Hour)
 	retiredContext := matureWord("retired", StudyStateReview, 21)
 	retiredContext.Memory.Due = now.Add(2 * time.Hour)
 
-	progress := []StudyProgress{dueSoon, dueTomorrow, dueAfter, held, learning, withContext, usedContext, staleContext, retiredContext}
+	progress := []StudyProgress{dueSoon, dueTomorrow, dueAfter, held, learning, withContext, usedContext, retiredContext}
 	contexts := []ReviewContext{
 		reviewContextFor("ready", false),
 		reviewContextFor("used", true),
-		{ID: "stale-context", ProgressID: "stale", Agreement: LearnedMeaningAgrees, Stale: true},
 		{ID: "disagree", ProgressID: "used", Agreement: LearnedMeaningDisagrees},
 		{ID: "retired", ProgressID: "retired", Agreement: LearnedMeaningAgrees, Retired: true},
 	}
@@ -81,8 +78,8 @@ func TestReviewContextsNeededKeepsOneAheadWithinTheWindow(t *testing.T) {
 		for _, item := range got {
 			ids = append(ids, item.ID)
 		}
-		require.Equal(t, []string{"due", "tomorrow", "used", "stale", "retired"}, ids,
-			"only a due word without a ready, used, stale or retired context is needed")
+		require.Equal(t, []string{"due", "tomorrow", "used", "retired"}, ids,
+			"only a due word without a ready, used or retired context is needed")
 	})
 	t.Run("the preparation window ends two Study days ahead", func(t *testing.T) {
 		require.Equal(t, NextStudyDayStart(NextStudyDayStart(now)), ReviewContextPreparationWindowEnd(now))
@@ -216,11 +213,10 @@ func TestNextReadyReviewContextNeverComparesCreationTimes(t *testing.T) {
 func TestNextReadyReviewContextSkipsContextsThatCannotBeShown(t *testing.T) {
 	at := reviewContextNow()
 	outside := ReviewContext{ID: "outside", Agreement: LearnedMeaningAgrees, BookID: "book", BookStartOffset: 500, RankingStep: 1, CreatedAt: at}
-	stale := ReviewContext{ID: "stale", Agreement: LearnedMeaningAgrees, RankingStep: 1, Stale: true, CreatedAt: at}
 	disagreeing := ReviewContext{ID: "disagrees", Agreement: LearnedMeaningDisagrees, RankingStep: 1, CreatedAt: at}
 	ready := ReviewContext{ID: "ready", Agreement: LearnedMeaningAgrees, BookID: "book", BookStartOffset: 10, RankingStep: 4, CreatedAt: at}
 	read := []StudyBookReadText{{BookID: "book", Ranges: []StudyReadRange{{Start: 0, End: 100}}}}
-	next, ok := NextReadyReviewContext("de", []ReviewContext{outside, stale, disagreeing, ready}, read, nil)
+	next, ok := NextReadyReviewContext("de", []ReviewContext{outside, disagreeing, ready}, read, nil)
 	require.True(t, ok)
 	require.Equal(t, "ready", next.ID)
 }

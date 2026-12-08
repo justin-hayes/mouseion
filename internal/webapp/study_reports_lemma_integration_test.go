@@ -184,21 +184,6 @@ func TestStudyReportEndedFirstByPlanningReleasesTheWordForTheNextStudyDay(t *tes
 	s.requireReleased(id, word, domain.StudyReportEndOccurrenceGone)
 }
 
-func TestStudyRemovingTheBookEndsTheReportAsOccurrenceGone(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	bookID, word, _ := s.reportedHaus(3)
-	id := s.openReports()[0].ID
-	// Another Book keeps German the learner's active Study language.
-	s.seedBook("library", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 2})
-
-	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO book_membership(owner_id, book_id, state, removed_at) VALUES ($1, $2, 'removed', now())
-		ON CONFLICT (owner_id, book_id) DO UPDATE SET state = 'removed', removed_at = now()`, s.owner.ID, bookID)
-	require.NoError(t, err)
-	s.page()
-	s.requireReleased(id, word, domain.StudyReportEndOccurrenceGone)
-}
-
 func TestStudyOccurrenceRemovedInANewRunEndsTheReportAsGoneNotAsAnUpdate(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

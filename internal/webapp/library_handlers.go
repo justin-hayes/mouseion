@@ -270,39 +270,6 @@ func myBooksBrowseState(query string, result domain.MyBooksBrowseResult) MyBooks
 	}
 }
 
-func (h *Handler) removeBookFromMyBooks(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	owner, bookID := user(r).ID, r.PathValue("id")
-	book, err := h.services.Store.MyBooks.GetBookDetail(r.Context(), owner, bookID)
-	// A retried removal may no longer have an active Reading detail. The
-	// store still decides whether the Book exists and can be removed.
-	if err != nil && !errors.Is(err, domain.ErrNotFound) {
-		fail(w, err)
-		return
-	}
-	hasDetail := err == nil
-	returnTo := myBooksReturnURL(r.FormValue("return_to"))
-	err = h.services.Store.MyBooks.RemoveBookFromMyBooks(r.Context(), owner, bookID)
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		http.NotFound(w, r)
-		return
-	case err != nil:
-		fail(w, err)
-		return
-	}
-	notice := "Removed from Reading. Its analysis and history are unchanged."
-	switch {
-	case book.ReadingUnit != nil && book.ReadingUnit.Withdrawn:
-		notice += " This Reading unit is no longer in the Catalog, so it can't be added back."
-	case hasDetail:
-		notice += " The Catalog can add it back."
-	}
-	myBooksRedirectWithNotice(w, r, returnTo, notice)
-}
-
 var errReadingIntentAnalysisUnavailable = errors.New("reading intent: To Read analysis is not configured")
 
 // unavailableClassicalPreparation stands in for a deployment with no
@@ -366,14 +333,6 @@ func (h *Handler) readingIntentModule() (*readingintent.Module, error) {
 	})
 }
 
-func myBooksRedirectWithNotice(w http.ResponseWriter, r *http.Request, returnTo, text string) {
-	separator := "?"
-	if strings.Contains(returnTo, "?") {
-		separator = "&"
-	}
-	redirect(w, r, returnTo+separator+"message="+url.QueryEscape(text))
-}
-
 // preparingJobs reads the preparation job rows of the listed Books that are
 // being prepared, by Book id. A read failure leaves the rows without a
 // percent rather than failing the page.
@@ -398,8 +357,7 @@ func (h *Handler) preparingJobs(ctx context.Context, owner string, books []domai
 	}
 	byBook := map[string][]domain.BookPreparationJob{}
 	for _, row := range rows {
-		key := activityJobKey(row)
-		byBook[key] = append(byBook[key], row)
+		byBook[row.BookID] = append(byBook[row.BookID], row)
 	}
 	return byBook
 }

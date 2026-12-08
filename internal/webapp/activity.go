@@ -31,43 +31,32 @@ const (
 // activityDoneWindow is how far back the Done section reaches by default.
 const activityDoneWindow = 7 * 24 * time.Hour
 
-// activityBook is one Book on the Activity page: its state, when it is still
-// in Reading, and its preparation jobs, newest first.
+// activityBook is one Book on the Activity page: its state and its preparation
+// jobs, newest first.
 type activityBook struct {
-	// Key identifies the Book on the page: its id, or the title of jobs whose
-	// Book no longer resolves.
+	// Key identifies the Book on the page: its id.
 	Key   string
 	Title string
-	// Book is the Book in Reading; nil for a Book that has left Reading.
-	Book  *domain.MyBook
+	// Book is the Book the row belongs to.
+	Book  domain.MyBook
 	State domain.BookState
 	Jobs  []domain.BookPreparationJob
 }
 
-// InReading reports a Book that is still in Reading, so it links to its page.
-func (b activityBook) InReading() bool { return b.Book != nil }
-
-// Author is the Book's author, empty when unknown or no longer in Reading.
+// Author is the Book's author, empty when unknown.
 func (b activityBook) Author() string {
-	if b.Book == nil {
-		return ""
-	}
 	return strings.TrimSpace(b.Book.Book.Author)
 }
 
-// Language is the Book's language tag, empty when unknown or no longer in
-// Reading.
+// Language is the Book's language tag, empty when unknown.
 func (b activityBook) Language() string {
-	if b.Book == nil {
-		return ""
-	}
 	return strings.TrimSpace(b.Book.Book.LanguageTag)
 }
 
 // OriginalTitle is a Classical Book's title in its own language, empty for
-// other Books and for a Book no longer in Reading.
+// other Books.
 func (b activityBook) OriginalTitle() string {
-	if b.Book == nil || b.Book.ReadingUnit == nil {
+	if b.Book.ReadingUnit == nil {
 		return ""
 	}
 	return strings.TrimSpace(b.Book.ReadingUnit.OriginalTitle)
@@ -113,26 +102,21 @@ func (v activityView) Empty() bool {
 	return len(v.Attention) == 0 && len(v.InProgress) == 0 && len(v.Done) == 0 && v.DoneHidden == 0 && v.CatalogCode == ""
 }
 
-// newActivityView sorts every Book in Reading by its state at now, attaches
-// its jobs, and lists the Books that left Reading by their jobs alone. A Book
-// that needs action is under Needs attention and a Book in the Wait group
-// under In progress, whether or not it has a job; any other Book is Done once
-// it has a job, newest first, within the last seven days unless all is set.
+// newActivityView sorts every Book in Reading by its state at now and attaches
+// its jobs. A Book that needs action is under Needs attention and a Book in the
+// Wait group under In progress, whether or not it has a job; any other Book is
+// Done once it has a job, newest first, within the last seven days unless all
+// is set. A job that names no Book the learner has resolves to no card.
 func newActivityView(books []domain.MyBook, jobs []domain.BookPreparationJob, now time.Time, all bool, ready domain.ReadyLanguages) activityView {
 	view := activityView{Now: now, DoneAll: all, Ready: ready}
 	byKey := map[string][]domain.BookPreparationJob{}
-	var order []string
 	for _, job := range jobs {
-		key := activityJobKey(job)
-		if _, seen := byKey[key]; !seen {
-			order = append(order, key)
-		}
-		byKey[key] = append(byKey[key], job)
+		byKey[job.BookID] = append(byKey[job.BookID], job)
 	}
 	var done []activityBook
 	for i := range books {
 		book := books[i]
-		entry := activityBook{Key: book.Book.ID, Title: myBookDisplayTitle(book), Book: &book, State: domain.ClassifyBookState(book, now, ready), Jobs: byKey[book.Book.ID]}
+		entry := activityBook{Key: book.Book.ID, Title: myBookDisplayTitle(book), Book: book, State: domain.ClassifyBookState(book, now, ready), Jobs: byKey[book.Book.ID]}
 		delete(byKey, book.Book.ID)
 		switch {
 		case entry.State.NeedsAction():
@@ -145,11 +129,6 @@ func newActivityView(books []domain.MyBook, jobs []domain.BookPreparationJob, no
 			done = append(done, entry)
 		}
 	}
-	for _, key := range order {
-		if rows, ok := byKey[key]; ok {
-			done = append(done, activityBook{Key: key, Title: activityJobTitle(rows[0]), Jobs: rows})
-		}
-	}
 	slices.SortStableFunc(done, func(a, b activityBook) int { return b.latestActivity().Compare(a.latestActivity()) })
 	for _, entry := range done {
 		if !all && now.Sub(entry.latestActivity()) > activityDoneWindow {
@@ -159,23 +138,6 @@ func newActivityView(books []domain.MyBook, jobs []domain.BookPreparationJob, no
 		view.Done = append(view.Done, entry)
 	}
 	return view
-}
-
-// activityJobKey groups a job under its Book, or under its title when the job
-// names no Book.
-func activityJobKey(job domain.BookPreparationJob) string {
-	if job.BookID != "" {
-		return job.BookID
-	}
-	return "untitled:" + strings.TrimSpace(job.BookTitle)
-}
-
-// activityJobTitle is the title a job names its Book by.
-func activityJobTitle(job domain.BookPreparationJob) string {
-	if title := strings.TrimSpace(job.BookTitle); title != "" {
-		return title
-	}
-	return "Untitled Book"
 }
 
 // activityBookAnchor is the id of a Book's card, so /jobs/{id} can land on it.
@@ -262,13 +224,10 @@ func activityStepsFor(entry activityBook, now time.Time) []activityStep {
 // whose live job the classification does not read falls back to that job's
 // row.
 func activityCurrentStep(entry activityBook) int {
-	if entry.Book == nil {
-		return -1
-	}
 	if step, ok := activityConditionSteps[entry.State.Condition]; ok {
 		return step
 	}
-	switch activityActiveJob(*entry.Book).Kind {
+	switch activityActiveJob(entry.Book).Kind {
 	case domain.BookJobEPUBAcquisition, domain.BookJobClassicalPreparation:
 		return 0
 	case domain.BookJobAnalysis:
@@ -368,7 +327,7 @@ func activityStepRunningDetail(entry activityBook, percent *int, now time.Time) 
 // activityRunningState is the current step's state word ("queued", "running",
 // "stopped unexpectedly") and how long it has been so, empty when unknown.
 func activityRunningState(entry activityBook, now time.Time) (state, elapsed string) {
-	job := activityActiveJob(*entry.Book)
+	job := activityActiveJob(entry.Book)
 	queued := job.Active() && !job.Running()
 	duration, known := job.Elapsed(now)
 	if row := activityActiveRow(entry.Jobs); !job.Active() && row != nil {
@@ -395,7 +354,7 @@ func activityRunningState(entry activityBook, now time.Time) (state, elapsed str
 // it, such as "Step 2 of 3 · 62% · 18 min". It is empty for a Book that has
 // not started.
 func myBookPreparationProgress(book domain.MyBook, state domain.BookState, jobs []domain.BookPreparationJob, now time.Time) string {
-	entry := activityBook{Book: &book, State: state, Jobs: jobs}
+	entry := activityBook{Book: book, State: state, Jobs: jobs}
 	current := activityCurrentStep(entry)
 	if current < 0 {
 		return ""
@@ -413,16 +372,13 @@ func myBookPreparationProgress(book domain.MyBook, state domain.BookState, jobs 
 // activityShowsSteps reports an attention card that shows Step progress: a
 // job running longer than usual.
 func activityShowsSteps(entry activityBook) bool {
-	return entry.Book != nil && entry.State.Condition == domain.ConditionTakingLong
+	return entry.State.Condition == domain.ConditionTakingLong
 }
 
 // activityTypicalDuration is "Usually takes about 10 minutes" for the Book's
 // current job, empty when it has none.
 func activityTypicalDuration(entry activityBook) string {
-	if entry.Book == nil {
-		return ""
-	}
-	duration, ok := activityActiveJob(*entry.Book).Kind.Duration()
+	duration, ok := activityActiveJob(entry.Book).Kind.Duration()
 	if !ok {
 		return ""
 	}
@@ -436,7 +392,7 @@ func activityAddedLine(entry activityBook, now time.Time) string {
 	if author := entry.Author(); author != "" {
 		parts = append(parts, author)
 	}
-	if entry.Book != nil && !entry.Book.Book.CreatedAt.IsZero() {
+	if !entry.Book.Book.CreatedAt.IsZero() {
 		parts = append(parts, "added to Reading "+activityWhen(entry.Book.Book.CreatedAt, now))
 	}
 	return strings.Join(parts, " · ")
@@ -457,15 +413,12 @@ func activityFoundLine(entry activityBook, now time.Time) string {
 // activityReadyLine is a Done Book's line: its author, then since when it is
 // ready to read, from its newest completed preparation job. A device-file
 // generation job runs after the Book is readable, so it never changes that
-// date. A Book that left Reading says so instead, and an Unavailable Book
-// leaves the line to its state note rather than claiming it is ready.
+// date. An Unavailable Book leaves the line to its state note rather than
+// claiming it is ready.
 func activityReadyLine(entry activityBook, now time.Time) string {
 	var parts []string
 	if author := entry.Author(); author != "" {
 		parts = append(parts, author)
-	}
-	if !entry.InReading() {
-		return strings.Join(append(parts, "no longer in Reading"), " · ")
 	}
 	if entry.State.Group == domain.BookStateUnavailable {
 		return strings.Join(parts, " · ")
@@ -768,7 +721,7 @@ func activityUTC(t *time.Time) string {
 // Book can cancel, through the job's own Cancel route. Finalization is left to
 // settle, as it always was.
 func activityCancellableJob(entry activityBook) (domain.BookPreparationJob, bool) {
-	if entry.Book == nil || entry.State.NeedsAction() {
+	if entry.State.NeedsAction() {
 		return domain.BookPreparationJob{}, false
 	}
 	for _, job := range entry.Jobs {
@@ -791,7 +744,7 @@ func activityStatePhrase(condition domain.BookCondition) string {
 
 // activityStatedBook is an Activity Book as the shared state actions read it.
 func activityStatedBook(entry activityBook) myBooksStatedBook {
-	return myBooksStatedBook{Book: *entry.Book, State: entry.State}
+	return myBooksStatedBook{Book: entry.Book, State: entry.State}
 }
 
 // activity serves the Activity page.

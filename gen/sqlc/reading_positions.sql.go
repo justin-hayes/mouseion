@@ -12,27 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const bookInOwnersReading = `-- name: BookInOwnersReading :one
-SELECT EXISTS (
-    SELECT 1
-    FROM book_membership m
-    WHERE m.owner_id = $1::uuid AND m.book_id = $2::uuid AND m.state = 'active'
-)
-`
-
-type BookInOwnersReadingParams struct {
-	Owner string
-	Book  string
-}
-
-// A Book is in Reading while its My Books membership is active.
-func (q *Queries) BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error) {
-	row := q.db.QueryRow(ctx, bookInOwnersReading, arg.Owner, arg.Book)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const deletePositionReport = `-- name: DeletePositionReport :execrows
 DELETE FROM reading_position_reports
 WHERE id = $1::bigint
