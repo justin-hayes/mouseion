@@ -388,6 +388,14 @@ func TestStudyKeepGoingEarlyReviewsWeighADistinctForm(t *testing.T) {
 			want:    domain.UpcomingDistinctFormWeight,
 		},
 		{
+			name:    "an upcoming Distinct form in another case",
+			context: distinct,
+			reading: domain.KeepGoingReading{Shown: shown, Signals: domain.StudyReadingSignals{UpcomingForms: map[domain.StudyItem]domain.StudyUpcomingFormSet{
+				word.StudyItem: {{Surface: "Rief"}: {"book": 3}},
+			}}},
+			want: domain.UpcomingDistinctFormWeight,
+		},
+		{
 			name:    "a form already shown",
 			context: domain.ReviewContext{ID: "context", ProgressID: word.ID, Form: domain.StudyContextForm{Surface: "reif"}},
 			reading: domain.KeepGoingReading{Shown: shown},
@@ -600,12 +608,15 @@ func TestStudyKeepGoingFormReasonNamesTheFormAndItsBook(t *testing.T) {
 
 	reading.Signals = domain.StudyReadingSignals{
 		UpcomingForms: map[domain.StudyItem]domain.StudyUpcomingFormSet{
-			word.StudyItem: {form: {"beta": 2, "alpha": 2, "gamma": 1}},
+			word.StudyItem: {
+				form:              {"beta": 2, "alpha": 2, "gamma": 1},
+				{Surface: "Rief"}: {"beta": 1, "alpha": 1},
+			},
 		},
 	}
 	reason, ok = domain.StudyKeepGoingFormReason(word, context, reading)
 	require.True(t, ok)
-	assert.Equal(t, 2, reason.Count, "the count is of the form, not of the word")
+	assert.Equal(t, 3, reason.Count, "the count is of the form, not of the word, summed across its casing")
 	assert.Equal(t, "alpha", reason.BookID, "among the Books the lower Book ID wins a tie")
 
 	reading.Signals.CurrentBookID = "beta"

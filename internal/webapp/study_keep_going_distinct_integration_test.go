@@ -18,9 +18,10 @@ func TestStudyKeepGoingNamesTheDistinctFormComingUp(t *testing.T) {
 	word := s.matureHausBelowRecallFloor()
 	context := s.seedReviewContexts(word, 2)[1]
 	require.Equal(t, "haeuser", context.Form.Surface, "the context shows a Distinct form of haus")
-	// The same form again, ahead of the reading position: it is the form, not
-	// the word's other forms, that counts as coming up.
-	s.addContextSentence("reading", contextForm{name: "Sara", surface: "haeuser", morphology: map[string]string{}})
+	// The same form again, ahead of the reading position, in its sentence-initial
+	// casing: it is the form, not the word's other forms, that counts as coming
+	// up.
+	s.addContextSentence("reading", contextForm{name: "Sara", surface: "Haeuser", morphology: map[string]string{}})
 	material := s.material(word.MaterialID)
 	detail, err := s.store.GetBookDetail(s.ctx, s.owner.ID, material.BookID)
 	require.NoError(t, err)

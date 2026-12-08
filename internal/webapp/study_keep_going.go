@@ -418,7 +418,7 @@ func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language strin
 	return nil
 }
 
-// loadStudyKeepGoingFormReason names the Distinct form the card would show, and
+// loadKeepGoingFormReason names the Distinct form the card would show, and
 // the Book about to need it most when one is. A Book that has left the library
 // cannot be named, so the card says "New form" instead.
 func (h *Handler) loadKeepGoingFormReason(ctx context.Context, owner, language string, form domain.KeepGoingFormReason, card *studyCardView) error {

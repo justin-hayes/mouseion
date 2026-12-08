@@ -203,16 +203,30 @@ func StudyKeepGoingFormReason(p StudyProgress, context ReviewContext, reading Ke
 }
 
 // keepGoingFormBook is the Started Book about to need the form most, with the
-// count it is upcoming there. It applies the word reason's tie rule: the Current
-// reading keeps a tie against the other Books, and among them the lower Book ID
-// wins, so the named Book does not depend on read order.
+// count it is upcoming there. Surfaces fold as the Review-context ranking folds
+// them, so a sentence-initial "Sah" adds to "sah". It applies the word reason's
+// tie rule: the Current reading keeps a tie against the other Books, and among
+// them the lower Book ID wins, so the named Book does not depend on read order.
 func keepGoingFormBook(item StudyItem, form StudyContextForm, signals StudyReadingSignals) (bookID string, count int) {
-	for id, upcoming := range signals.UpcomingForms[item][form] {
-		if upcoming <= 0 {
+	key := form.fullKey()
+	if key == "" {
+		return "", 0
+	}
+	counts := map[string]int{}
+	for upcoming, books := range signals.UpcomingForms[item] {
+		if upcoming.fullKey() != key {
 			continue
 		}
-		if upcoming > count || (upcoming == count && keepGoingBookTieBefore(id, bookID, signals.CurrentBookID)) {
-			bookID, count = id, upcoming
+		for id, occurrences := range books {
+			counts[id] += occurrences
+		}
+	}
+	for id, occurrences := range counts {
+		if occurrences <= 0 {
+			continue
+		}
+		if occurrences > count || (occurrences == count && keepGoingBookTieBefore(id, bookID, signals.CurrentBookID)) {
+			bookID, count = id, occurrences
 		}
 	}
 	return bookID, count

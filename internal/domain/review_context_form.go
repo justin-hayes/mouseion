@@ -39,7 +39,7 @@ func (t ReviewContextFormTimes) has(surface string) bool {
 // text, keyed by the form as the analysis read it, each with its count per
 // Started Book. The Review-context set folds surfaces when a word is ranked, so
 // the language-wide read does no case folding for forms no Review context may
-// use.
+// use; Contains and the count readers fold when they compare.
 type StudyUpcomingFormSet map[StudyContextForm]map[string]int
 
 // Add records one occurrence of a form in a Book's upcoming text.
@@ -65,13 +65,20 @@ func (s StudyUpcomingFormSet) ReviewContextForms() ReviewContextUpcomingForms {
 	return forms
 }
 
-// Contains reports whether the form occurs in the word's upcoming text.
+// Contains reports whether the form occurs in the word's upcoming text. Forms
+// compare as the Review-context ranking compares them: case-folded surface,
+// features and split, so a sentence-initial "Sah" matches a context's "sah".
 func (s StudyUpcomingFormSet) Contains(form StudyContextForm) bool {
-	if form.surfaceKey() == "" {
+	key := form.fullKey()
+	if key == "" {
 		return false
 	}
-	_, ok := s[form]
-	return ok
+	for upcoming := range s {
+		if upcoming.fullKey() == key {
+			return true
+		}
+	}
+	return false
 }
 
 // ReviewContextUpcomingForms is the set of full forms a word takes in the
