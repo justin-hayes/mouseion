@@ -45,10 +45,8 @@ without touching Today.
      separable verb or multiword token included). Above it is the sentence's
      translation, and below it the word's part of speech.
    - **Sentence choice:** the sentence used least recently for production
-     comes first, a never-used sentence first of all; among equally recent
-     sentences it avoids the one shown in the word's latest recognition
-     review when another is equally recent. A sentence with no translation is
-     never used.
+     comes first, avoiding the one shown in the word's latest recognition
+     review. A sentence with no translation is never used.
    - **Answer:** the learner recalls the word, shows the answer and grades
      **Again** or **Got it**. Got it means they recalled the word; its exact
      form is not required, and nothing is typed.
@@ -58,8 +56,8 @@ without touching Today.
      belong to the word's recognition card. Idioms get no Production card.
 
 4. **Only Mature words get Production cards**, in every Study language. A word
-   that stops being Mature, or is held, withdrawn, re-introducing or Discarded,
-   gets none until it is eligible again, and keeps its Production progress.
+   that stops being Mature, or is held, withdrawn or Discarded, gets none until
+   it is eligible again, and keeps its Production progress.
 
 5. **Production progress is a separate memory.** A word's **Production
    progress** is its own FSRS state, created by its first production attempt,
@@ -73,10 +71,10 @@ without touching Today.
 
 7. **Keep going scores production like its other items** (ADR 0164
    decision 2):
-   - A **production review** of a word with Production progress scores its
-     predicted recall times the FSRS gain on the log scale, times the reading
-     weight, per `KeepGoingProductionSeconds` (12, provisional), under the
-     0.97 recall floor.
+   - A **production review** of a word with Production progress scores the
+     FSRS gain on the log scale times the reading weight, per
+     `KeepGoingProductionSeconds` (12, provisional), under the 0.97 recall
+     floor.
    - A **first production attempt** at a Mature word scores its reading weight
      times `KeepGoingFirstProductionGain`, per its own seconds plus a charge
      for its future production reviews. Both values come from an offline
@@ -86,8 +84,6 @@ without touching Today.
      first production attempts a Study day.
    - **Repeats:** a production Again repeats within Keep going, as other Keep
      going items do.
-   - **Status:** Production cards are offered under Acquiring and Maintaining;
-     Paused has no Keep going, extending ADR 0164 decision 7.
    - **Header and reason:** a Production card uses Keep going's header and End
      session, and its reason follows the Early-review reason rules.
 

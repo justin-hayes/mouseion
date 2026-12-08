@@ -309,9 +309,9 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 
 // StudyProductionStore is the Production progress, log and grade surface under
 // test (ADR 0166): a word's second FSRS memory, created by its first grade and
-// never read by Study progress. The append-only trigger and the Study-progress
-// cascade are SQL behavior with no contract seam; the migration test covers
-// them.
+// never read by Study progress. The append-only trigger is SQL behavior with no
+// contract seam; the migration test covers it. Deleting a word's Study progress
+// takes its Production progress with it, as both stores show.
 type StudyProductionStore interface {
 	// ListStudyProduction returns each word's Production progress in the study
 	// language, oldest first.

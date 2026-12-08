@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/a-h/templ"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -66,7 +67,7 @@ func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language 
 	if err != nil {
 		return nil, nil, err
 	}
-	positions, err := h.studyProductionPositions(ctx, store, owner, language, material, readText)
+	positions, err := h.studyProductionPositions(ctx, store, owner, language)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -85,12 +86,10 @@ func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language 
 }
 
 // studyProductionPositions is where each current Study material's introducing
-// occurrence sits in its Book, read only when a Book leaves text outside Read
-// text.
-func (h *Handler) studyProductionPositions(ctx context.Context, store StudyStore, owner, language string, material []domain.StudyMaterial, readText []domain.StudyBookReadText) (map[string]domain.StudyMaterialPosition, error) {
-	if !materialBookRestrictsReadText(readText, material) {
-		return map[string]domain.StudyMaterialPosition{}, nil
-	}
+// occurrence sits in its Book now. The set-based read is always made: a
+// material whose sentence the current analysis no longer holds has no position,
+// so the domain refuses it (CONTEXT.md, Read text).
+func (h *Handler) studyProductionPositions(ctx context.Context, store StudyStore, owner, language string) (map[string]domain.StudyMaterialPosition, error) {
 	return store.ListStudyMaterialPositions(ctx, owner, language)
 }
 
@@ -178,7 +177,7 @@ func keepGoingHasMatureWord(progress []domain.StudyProgress) bool {
 // showStudyProductionCard puts one chosen Production card on the view: the
 // sentence the rotation chose and its answer side, the reason Keep going offered
 // it, and the forms line the answer shows. A sentence holding a Multiword token
-// blanks its written form, as the recognition card marks it.
+// or a separable verb blanks every span the recognition card marks.
 func (h *Handler) showStudyProductionCard(r *http.Request, owner string, view *studyPageView, candidate domain.StudyProductionCandidate, reading domain.KeepGoingReading, now time.Time) (bool, error) {
 	logs, err := h.services.Store.Study.ListStudyReviewLog(r.Context(), owner, candidate.Progress.ID)
 	if err != nil {
@@ -193,8 +192,17 @@ func (h *Handler) showStudyProductionCard(r *http.Request, owner string, view *s
 		return false, nil
 	}
 	showAnswer := r.URL.Query().Get("answer") == "1"
+	return h.presentStudyProductionCard(r, owner, view, candidate, sentence, showAnswer, reading, now)
+}
+
+// presentStudyProductionCard builds one Production card, marks the sentence the
+// way the recognition card does and loads why it was offered.
+func (h *Handler) presentStudyProductionCard(r *http.Request, owner string, view *studyPageView, candidate domain.StudyProductionCandidate, sentence domain.StudyProductionSentence, showAnswer bool, reading domain.KeepGoingReading, now time.Time) (bool, error) {
 	view.Production = newStudyProductionCardView(view.Language, candidate, sentence, showAnswer)
 	if err := h.markMultiwordCard(r.Context(), owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.TokenOrdinal, &view.Production.cardFace); err != nil {
+		return false, err
+	}
+	if err := h.markSeparableCard(r.Context(), owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.MatchedTokenOrdinals, &view.Production.cardFace); err != nil {
 		return false, err
 	}
 	h.loadCardForms(r.Context(), view.Language, candidate.Progress, &view.Production.cardFace)
@@ -205,6 +213,83 @@ func (h *Handler) showStudyProductionCard(r *http.Request, owner string, view *s
 	view.Production.Reason = reason
 	view.Batch = nil
 	return true, nil
+}
+
+// studyProductionRevealParam marks a Show answer from a Production card: the
+// answer page shows that card's sentence, not the recognition card the selector
+// would choose for the same word.
+const (
+	studyProductionRevealParam = "production"
+	studyProductionRevealOn    = "1"
+)
+
+// studyProductionReveals reports whether the request reveals a Production card.
+// Its Show answer carries the marker and the card's identity.
+func studyProductionReveals(r *http.Request) bool {
+	return r.URL.Query().Get(studyProductionRevealParam) == studyProductionRevealOn
+}
+
+// showStudyProductionReveal shows the answer side of the Production card a Show
+// answer names, while the word is still eligible and the named sentence is
+// still usable. The caller has checked that the request is a Keep going Show
+// answer. ok is false when the named sentence is gone, so the selector picks the
+// next card.
+func (h *Handler) showStudyProductionReveal(r *http.Request, owner string, view *studyPageView, progress []domain.StudyProgress, readyContexts map[string]domain.ReviewContext, selection studyReviewSelectionInput, now time.Time) (bool, error) {
+	id := strings.TrimSpace(r.URL.Query().Get(studyKeepGoingCardParam))
+	if id == "" {
+		return false, nil
+	}
+	kind, ok := domain.ParseReviewContextKind(strings.TrimSpace(r.URL.Query().Get("context_kind")))
+	if !ok {
+		kind = domain.ReviewContextIntroducing
+	}
+	contextID := strings.TrimSpace(r.URL.Query().Get("context_id"))
+	candidates, _, err := h.studyKeepGoingProduction(r.Context(), owner, view.Language, progress, selection.Contexts, selection.ReadText)
+	if err != nil {
+		return false, err
+	}
+	for _, candidate := range candidates {
+		if candidate.Progress.ID != id {
+			continue
+		}
+		sentence, ok := productionSentenceNamed(candidate.Sentences, kind, contextID)
+		if !ok {
+			return false, nil
+		}
+		reading, err := h.loadStudyKeepGoingReading(r.Context(), owner, view.Language, progress, nil, readyContexts, selection.Shown, now)
+		if err != nil {
+			return false, err
+		}
+		return h.presentStudyProductionCard(r, owner, view, candidate, sentence, true, reading, now)
+	}
+	return false, nil
+}
+
+// productionSentenceNamed finds the usable sentence a Production card's Show
+// answer names: the material for introducing, the Review context otherwise.
+func productionSentenceNamed(sentences []domain.StudyProductionSentence, kind domain.ReviewContextKind, contextID string) (domain.StudyProductionSentence, bool) {
+	for _, sentence := range sentences {
+		if sentence.ContextKind == kind && sentence.ReviewContextID == contextID {
+			return sentence, true
+		}
+	}
+	return domain.StudyProductionSentence{}, false
+}
+
+// productionFrontSegments is the front of a Production card: every span the
+// answer side marks is a separate segment, so each gets its own fixed-width
+// blank. Authorial line breaks stay structure, as on the recognition card.
+func productionFrontSegments(face cardFace) []sourceTextSegment {
+	if len(face.Segments) > 0 {
+		return sentenceSourceSegments(face.Segments)
+	}
+	return sourceSentenceSegments(face.Before, face.Target, face.After, face.Marked)
+}
+
+// productionBlank is the front sentence's target view: every marked span becomes
+// one blank of the same width.
+func productionBlank(string) templ.Component {
+	return studyProductionBlank()
 }
 
 // gradeStudyProductionCard records the learner's grade for the Production card

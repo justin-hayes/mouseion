@@ -11,8 +11,8 @@ import (
 )
 
 // productionSentence is a Mature word's Study material: a translated sentence
-// the Production card can blank. Its zero position is unknown, so it is Read
-// text.
+// the Production card can blank, in a Book whose Read text is the whole Book so
+// its zero offset is inside it.
 func productionSentence() domain.StudyMaterial {
 	return domain.StudyMaterial{
 		ID: "material", State: domain.StudyMaterialReady,
@@ -20,6 +20,11 @@ func productionSentence() domain.StudyMaterial {
 		Sentence: "Das Haus steht am Ende der Strasse.", TargetWord: "Haus",
 		Gloss: "a building", SentenceTranslation: "The house is at the end of the street.",
 	}
+}
+
+// productionReadText is the whole of productionSentence's Book.
+func productionReadText() []domain.StudyBookReadText {
+	return []domain.StudyBookReadText{{BookID: "book", Ranges: []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}}}}
 }
 
 // matureProductionWord is a Mature word with a production card's memory shape: a
@@ -36,7 +41,7 @@ func productionCandidate(lemma string, production domain.ProductionProgress) dom
 	material := productionSentence()
 	return domain.StudyProductionCandidate{
 		Progress: matureProductionWord(lemma), Production: production,
-		Sentences: domain.StudyProductionSentences(material, domain.StudyMaterialPosition{}, nil, nil),
+		Sentences: domain.StudyProductionSentences(material, domain.StudyMaterialPosition{BookID: "book"}, nil, productionReadText()),
 	}
 }
 

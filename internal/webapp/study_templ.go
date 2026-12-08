@@ -1473,12 +1473,12 @@ func cardSentenceView(face cardFace) templ.Component {
 		}
 		ctx = templ.ClearChildren(ctx)
 		if face.Idiom {
-			templ_7745c5c3_Err = sourceTextLinesView(sourceTextLines(idiomSourceSegments(face.Segments)...), "study-card__source-line", studyCardIdiomSourceTarget).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = sourceTextLinesView(sourceTextLines(sentenceSourceSegments(face.Segments)...), "study-card__source-line", studyCardIdiomSourceTarget).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		} else if len(face.Segments) > 0 {
-			templ_7745c5c3_Err = sourceTextLinesView(sourceTextLines(idiomSourceSegments(face.Segments)...), "study-card__source-line", studyCardSourceTarget).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = sourceTextLinesView(sourceTextLines(sentenceSourceSegments(face.Segments)...), "study-card__source-line", studyCardSourceTarget).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -50,7 +50,7 @@ const (
 	KeepGoingProductionSeconds = 12
 	// KeepGoingFirstProductionReviews is how many production reviews a first
 	// production attempt is expected to need over its first 30 days, at the
-	// default FSRS parameters and 0.9 target recall (ADR 0166, Further Notes).
+	// default FSRS parameters and 0.9 target recall (spec #3505, Further Notes).
 	KeepGoingFirstProductionReviews = 4.4
 	// KeepGoingFirstProductionCost is a first production attempt's full time
 	// cost: the card and the production reviews it will need.
@@ -631,18 +631,10 @@ func keepGoingProductionScore(candidate StudyProductionCandidate, reading KeepGo
 	if production.Memory.State != StudyStateReview {
 		return 0, false, nil
 	}
-	recall, err := recaller.Recall(production.Memory, now)
-	if err != nil {
+	recall, gain, kept, err := keepGoingRecallGain(production.Memory, now, scheduler, recaller)
+	if err != nil || !kept {
 		return 0, false, err
 	}
-	if recall > KeepGoingRecallFloor {
-		return 0, false, nil
-	}
-	after, err := scheduler.Schedule(production.Memory, StudyGradeGotIt, now)
-	if err != nil {
-		return 0, false, err
-	}
-	gain := math.Log1p(after.Stability) - math.Log1p(production.Memory.Stability)
 	return weight * recall * gain / KeepGoingProductionSeconds, true, nil
 }
 
@@ -697,22 +689,30 @@ func keepGoingRepeats(progress []StudyProgress, now time.Time) []StudyProgress {
 
 // keepGoingEarlyScore is an Early review's score: its predicted recall times the
 // memory it gains, divided by the seconds a review takes, times the word's
-// reading weight. R is the predicted recall now, S the current stability and
-// S_gotit the stability after a Got it previewed through the scheduler. kept is
-// false when the word is above the recall floor, which the caller must not
-// offer.
+// reading weight. kept is false when the word is above the recall floor, which
+// the caller must not offer.
 func keepGoingEarlyScore(item StudyProgress, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (float64, bool, error) {
-	recall, err := recaller.Recall(item.Memory, now)
-	if err != nil {
+	recall, gain, kept, err := keepGoingRecallGain(item.Memory, now, scheduler, recaller)
+	if err != nil || !kept {
 		return 0, false, err
+	}
+	return reading.weight(item.StudyItem) * recall * gain / KeepGoingReviewSeconds, true, nil
+}
+
+// keepGoingRecallGain previews a Got it for a memory: the predicted recall now
+// and the stability it would gain. kept is false when recall is above
+// KeepGoingRecallFloor, which Keep going must not offer.
+func keepGoingRecallGain(memory StudyMemory, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (recall, gain float64, kept bool, err error) {
+	recall, err = recaller.Recall(memory, now)
+	if err != nil {
+		return 0, 0, false, err
 	}
 	if recall > KeepGoingRecallFloor {
-		return 0, false, nil
+		return 0, 0, false, nil
 	}
-	after, err := scheduler.Schedule(item.Memory, StudyGradeGotIt, now)
+	after, err := scheduler.Schedule(memory, StudyGradeGotIt, now)
 	if err != nil {
-		return 0, false, err
+		return 0, 0, false, err
 	}
-	gain := math.Log1p(after.Stability) - math.Log1p(item.Memory.Stability)
-	return reading.weight(item.StudyItem) * recall * gain / KeepGoingReviewSeconds, true, nil
+	return recall, math.Log1p(after.Stability) - math.Log1p(memory.Stability), true, nil
 }

@@ -73,7 +73,9 @@ var productionUsesDay = time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 func TestStudyProductionSentencesKeepsTranslatedSentencesInReadText(t *testing.T) {
 	t.Parallel()
 	material := productionEligibleMaterial()
+	material.MatchedTokenOrdinals = []int{1, 2}
 	used := productionUsedContext("used")
+	used.MatchedTokenOrdinals = []int{3, 4}
 	unused := productionUsedContext("unused")
 	unused.Used = false
 	untranslated := productionUsedContext("untranslated")
@@ -91,6 +93,7 @@ func TestStudyProductionSentencesKeepsTranslatedSentencesInReadText(t *testing.T
 	assert.Equal(t, material.TargetWord, note.TargetWord)
 	assert.Equal(t, material.SentenceTranslation, note.SentenceTranslation)
 	assert.Equal(t, material.Gloss, note.Gloss)
+	assert.Equal(t, material.MatchedTokenOrdinals, note.MatchedTokenOrdinals, "a separable verb's marks travel with the sentence")
 
 	context := sentences[1]
 	assert.Equal(t, ReviewContextReview, context.ContextKind)
@@ -103,6 +106,7 @@ func TestStudyProductionSentencesKeepsTranslatedSentencesInReadText(t *testing.T
 	assert.Equal(t, used.CorpusID, context.CorpusID)
 	assert.Equal(t, used.SentenceOrdinal, context.SentenceOrdinal)
 	assert.Equal(t, used.TokenOrdinal, context.TokenOrdinal)
+	assert.Equal(t, used.MatchedTokenOrdinals, context.MatchedTokenOrdinals)
 }
 
 func TestStudyProductionSentencesKeepsAMaterialWithNoTranslationOut(t *testing.T) {
@@ -125,9 +129,10 @@ func TestStudyProductionSentencesKeepsAMaterialOutsideReadTextOut(t *testing.T) 
 	sentences := StudyProductionSentences(material, position, nil, productionReadText())
 	assert.Empty(t, sentences, "a sentence outside Read text never cues a Production card")
 
-	// An unknown position is usable: nothing has evidence it is outside Read text.
-	sentences = StudyProductionSentences(material, StudyMaterialPosition{}, nil, nil)
-	require.Len(t, sentences, 1)
+	// A position the current analysis no longer holds is unknown, so the
+	// sentence cannot be shown to lie in Read text and is not usable.
+	sentences = StudyProductionSentences(material, StudyMaterialPosition{}, nil, productionReadText())
+	assert.Empty(t, sentences, "an unknown position is not Read text")
 }
 
 func TestStudyProductionSentencesOrdersTheMaterialThenContextsDeterministically(t *testing.T) {
@@ -211,15 +216,23 @@ func TestStudyKeepGoingFirstProductionsAllowedCountsTheStudyDaysAttempts(t *test
 		return rows
 	}
 
-	assert.True(t, StudyKeepGoingFirstProductionsAllowed(nil, now), "a day with no first attempt allows one")
-	assert.True(t, StudyKeepGoingFirstProductionsAllowed(firstAttempts(KeepGoingFirstProductionsPerDay-1, now), now),
-		"the day's last first attempt is offered")
-	assert.False(t, StudyKeepGoingFirstProductionsAllowed(firstAttempts(KeepGoingFirstProductionsPerDay, now), now),
-		"the day's eleventh first attempt is not offered")
-	assert.True(t, StudyKeepGoingFirstProductionsAllowed(firstAttempts(KeepGoingFirstProductionsPerDay, start.Add(-time.Second)), now),
-		"an attempt before 05:00 belongs to the day before")
-	assert.True(t, StudyKeepGoingFirstProductionsAllowed(firstAttempts(KeepGoingFirstProductionsPerDay, boundary), now),
-		"an attempt at the boundary belongs to the next day")
+	cases := []struct {
+		name       string
+		production []ProductionProgress
+		allowed    bool
+	}{
+		{"a day with no first attempt allows one", nil, true},
+		{"the day's last first attempt is offered", firstAttempts(KeepGoingFirstProductionsPerDay-1, now), true},
+		{"the day's next first attempt is not offered", firstAttempts(KeepGoingFirstProductionsPerDay, now), false},
+		{"an attempt before 05:00 belongs to the day before", firstAttempts(KeepGoingFirstProductionsPerDay, start.Add(-time.Second)), true},
+		{"an attempt at the boundary belongs to the next day", firstAttempts(KeepGoingFirstProductionsPerDay, boundary), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.allowed, StudyKeepGoingFirstProductionsAllowed(tc.production, now))
+		})
+	}
 }
 
 // Both daylight-saving changes move the clock by an hour, so the Study day is

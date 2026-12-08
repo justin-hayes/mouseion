@@ -12,16 +12,17 @@ import (
 
 // studyProductionScenarios pin the Production progress and log transitions both
 // stores share (ADR 0166 decision 8, ADR 0088 decision 2): a first grade
-// creating the memory, later grades updating it, and the log naming its
-// sentence. The append-only trigger and the Study-progress cascade have no
-// contract seam: they are SQL behavior, tested by the migration's integration
-// test.
+// creating the memory, later grades updating it, the log naming its sentence,
+// and the deletion of a word's Study progress taking its Production progress
+// with it. The append-only trigger has no contract seam: it is SQL behavior,
+// tested by the migration's integration test.
 func studyProductionScenarios() []Scenario {
 	return []Scenario{
 		{Name: "a first production grade creates Production progress and its log row", Run: productionFirstGradeScenario},
 		{Name: "a later production grade updates Production progress and appends its log row", Run: productionLaterGradeScenario},
 		{Name: "a production log row names its context or is refused", Run: productionContextScenario},
 		{Name: "a production log's last use is read per sentence", Run: productionSentenceUsesScenario},
+		{Name: "Production progress goes with the word's deleted Study progress", Run: productionCascadeScenario},
 	}
 }
 
@@ -257,4 +258,33 @@ func productionSentenceUsesScenario(t *testing.T, h Harness) {
 	another, err := production.ListStudyProductionSentenceUses(owner, "it")
 	require.NoError(t, err)
 	assert.Empty(t, another, "another language reads none")
+}
+
+// productionCascadeScenario holds that deleting a word's Study progress takes
+// its Production progress and log with it, as the foreign keys require. A
+// Wrong-word report of a word with no graded recognition review deletes that
+// progress.
+func productionCascadeScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, production := h.Seeds().Owner(), h.StudyProduction()
+	word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+	at := studyReportDay
+	require.NoError(t, production.RecordStudyProductionGrade(owner, domain.StudyProductionGradeRecord{
+		ProgressID: word.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: at, StudyDay: "2026-11-25", After: productionAfter(at, 1),
+	}))
+	rows, err := production.ListStudyProduction(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	productionID := rows[0].ID
+
+	_, err = h.StudyReports().CreateStudyReport(owner, reportRecord(word, domain.StudyReportWrongWord, "wrong"))
+	require.NoError(t, err)
+
+	rows, err = production.ListStudyProduction(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, rows, "the word's Production progress goes with its Study progress")
+	logs, err := production.ListStudyProductionReviewLog(owner, productionID)
+	require.NoError(t, err)
+	assert.Empty(t, logs, "its production review log goes too")
 }

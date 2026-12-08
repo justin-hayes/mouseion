@@ -63,6 +63,11 @@ type StudyProductionSentence struct {
 	BookID, CorpusID                                 string
 	SentenceOrdinal, TokenOrdinal                    int64
 	Sentence, TargetWord, Gloss, SentenceTranslation string
+	// MatchedTokenOrdinals are the tokens the card marks, as ordinals in the
+	// sentence in sentence order: a separable verb's verb token and particles
+	// (ADR 0067 decision 3). It is empty for any other word, and for a sentence
+	// prepared before particles were stored, which marks the verb alone.
+	MatchedTokenOrdinals []int
 }
 
 // StudyProductionSentenceUse is the last time a Production card showed one
@@ -112,6 +117,7 @@ func StudyProductionSentences(material StudyMaterial, position StudyMaterialPosi
 			SentenceOrdinal: material.SentenceOrdinal, TokenOrdinal: material.TokenOrdinal,
 			Sentence: material.Sentence, TargetWord: material.TargetWord,
 			Gloss: material.Gloss, SentenceTranslation: material.SentenceTranslation,
+			MatchedTokenOrdinals: material.MatchedTokenOrdinals,
 		})
 	}
 	used := make([]ReviewContext, 0, len(contexts))
@@ -120,7 +126,11 @@ func StudyProductionSentences(material StudyMaterial, position StudyMaterialPosi
 			used = append(used, context)
 		}
 	}
-	sort.SliceStable(used, func(i, j int) bool { return productionContextBefore(used[i], used[j]) })
+	sort.SliceStable(used, func(i, j int) bool {
+		// A Production card cannot read the forms Study has shown, so a Distinct
+		// form takes no part in this order.
+		return reviewContextUsedBefore(used[i], used[j], false, false)
+	})
 	for _, context := range used {
 		sentences = append(sentences, StudyProductionSentence{
 			ContextKind: ReviewContextReview, ReviewContextID: context.ID,
@@ -128,6 +138,7 @@ func StudyProductionSentences(material StudyMaterial, position StudyMaterialPosi
 			SentenceOrdinal: context.SentenceOrdinal, TokenOrdinal: context.TokenOrdinal,
 			Sentence: context.Sentence, TargetWord: context.TargetWord,
 			Gloss: context.Gloss, SentenceTranslation: context.SentenceTranslation,
+			MatchedTokenOrdinals: context.MatchedTokenOrdinals,
 		})
 	}
 	return sentences
@@ -139,25 +150,6 @@ func StudyProductionSentences(material StudyMaterial, position StudyMaterialPosi
 func productionContextUsable(context ReviewContext, readText []StudyBookReadText) bool {
 	return context.Used && strings.TrimSpace(context.SentenceTranslation) != "" &&
 		InStudyReadText(readText, context.BookID, context.BookStartOffset)
-}
-
-// productionContextBefore reports whether a is ordered before b: by ranking
-// step, then occurrence, then id. A Production card cannot read the forms Study
-// has shown, so a Distinct form takes no part in this order.
-func productionContextBefore(a, b ReviewContext) bool {
-	if a.RankingStep != b.RankingStep {
-		return a.RankingStep < b.RankingStep
-	}
-	if a.AnalysisRunID != b.AnalysisRunID {
-		return a.AnalysisRunID < b.AnalysisRunID
-	}
-	if a.SentenceOrdinal != b.SentenceOrdinal {
-		return a.SentenceOrdinal < b.SentenceOrdinal
-	}
-	if a.TokenOrdinal != b.TokenOrdinal {
-		return a.TokenOrdinal < b.TokenOrdinal
-	}
-	return a.ID < b.ID
 }
 
 // StudyProductionSentenceChoice returns the sentence a Production card shows from
@@ -250,14 +242,16 @@ func StudyProductionStateEligible(p StudyProgress) bool {
 
 // StudyProductionSentenceUsable reports whether a Study material can cue a
 // Production card: it has a translation, and its introducing occurrence lies in
-// the Book's Read text. An unknown position is usable: nothing has evidence it
-// is outside Read text.
+// the Book's Read text in the current analysis (CONTEXT.md, Read text). A ready
+// material always has a Book; a position the current analysis no longer holds
+// is unknown, so the sentence cannot be shown to lie in Read text and is not
+// usable.
 func StudyProductionSentenceUsable(material StudyMaterial, position StudyMaterialPosition, readText []StudyBookReadText) bool {
 	if strings.TrimSpace(material.SentenceTranslation) == "" {
 		return false
 	}
 	if position.BookID == "" {
-		return true
+		return false
 	}
 	return InStudyReadText(readText, position.BookID, position.BookStartOffset)
 }
