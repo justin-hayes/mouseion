@@ -39,7 +39,8 @@ func readyGreek() staticCapabilities {
 
 // greekStudyLexicon is a synthetic LSJ lexicon: one entry for the study lemma.
 // pin is its dictionary revision, which a test changes to move the pin.
-// forms, when set, is the Kaikki entry its Lookup returns for the study noun.
+// forms, when set, is the Kaikki entry its Lookup returns for the study noun or
+// adjective.
 type greekStudyLexicon struct {
 	pin   *string
 	forms *enrichment.LexicalEntry
@@ -48,7 +49,7 @@ type greekStudyLexicon struct {
 func (greekStudyLexicon) Name() string    { return "greek-study-stub" }
 func (greekStudyLexicon) Version() string { return "1" }
 func (l greekStudyLexicon) Lookup(_ context.Context, request enrichment.LexicalLookupRequest) (enrichment.LexicalEntry, bool, error) {
-	if l.forms == nil || request.CanonicalLemma != greekStudyLemma || request.UPOS != "NOUN" {
+	if l.forms == nil || request.CanonicalLemma != greekStudyLemma || (request.UPOS != "NOUN" && request.UPOS != "ADJ") {
 		return enrichment.LexicalEntry{}, false, nil
 	}
 	return *l.forms, true, nil
@@ -225,24 +226,29 @@ func TestGreekStudyIntroducesAWordWithItsCitedMeaning(t *testing.T) {
 	assert.Equal(t, progress[0].MaterialID, again[0].MaterialID)
 }
 
-// TestGreekStudyCardShowsTheNounsFormsLineAndCreditsWiktionary holds the
-// Ancient Greek forms line (#3478): the headword, genitive and article after the
-// part of speech, from Kaikki's head-template data, with Wiktionary credited.
-// A card whose noun has no such entry shows neither.
-func TestGreekStudyCardShowsTheNounsFormsLineAndCreditsWiktionary(t *testing.T) {
+// TestGreekStudyCardShowsTheFormsLineAndCreditsWiktionary holds the
+// Ancient Greek forms line (#3478, #3482): a noun's headword, genitive and
+// article, or an adjective's headword, feminine and neuter, after the part of
+// speech, from Kaikki's head-template data, with Wiktionary credited. A card
+// whose word has no such entry shows neither.
+func TestGreekStudyCardShowsTheFormsLineAndCreditsWiktionary(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		name  string
+		upos  string
 		forms *enrichment.LexicalEntry
 		want  string
 	}{
-		{"with forms", &enrichment.LexicalEntry{Genitives: []string{"λόγου"}, Genders: []string{"Masc"}}, "λόγος, λόγου, ὁ"},
-		{"without an entry", nil, ""},
+		{"with forms", "NOUN", &enrichment.LexicalEntry{Genitives: []string{"λόγου"}, Genders: []string{"Masc"}}, "λόγος, λόγου, ὁ"},
+		{"without an entry", "NOUN", nil, ""},
+		{"an adjective with forms", "ADJ", &enrichment.LexicalEntry{Feminines: []string{"λόγη"}, Neuters: []string{"λόγον"}}, "λόγος, λόγη, λόγον"},
+		{"a two-ending adjective", "ADJ", &enrichment.LexicalEntry{Neuters: []string{"λόγον"}}, "λόγος, λόγον"},
+		{"an adjective without an entry", "ADJ", nil, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			g := newGreekStudyHarnessForms(t, false, tt.forms)
-			g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
+			g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: tt.upos, Occurrences: 3})
 			g.prepareGreek()
 			require.Equal(t, http.StatusSeeOther, g.post("/study/batches/take", url.Values{"language": {"grc"}}).Code)
 

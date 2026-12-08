@@ -52,9 +52,11 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 # positions (spec #3361, ticket #3370); format 10 (and non-LSJ format 7) drops
 # the unread Greek form lists and the French form-of tables
 # (issue #3467); format 11 adds the greek_noun_forms table, an Ancient Greek
-# noun's head-template genitive and gender (issue #3478, ADR 0168).
-INDEX_FORMAT_VERSION = 11
-LSJ_INDEX_FORMAT_VERSION = 11
+# noun's head-template genitive and gender (issue #3478, ADR 0168); format 12
+# adds the greek_adjective_forms table, an Ancient Greek adjective's feminine and
+# neuter forms (issue #3482, ADR 0170).
+INDEX_FORMAT_VERSION = 12
+LSJ_INDEX_FORMAT_VERSION = 12
 # Idiom candidates are two to four words. Longer expressions are not idioms for
 # the matcher; shorter ones are a single lemma already.
 IDIOM_MIN_WORDS = 2
@@ -213,6 +215,12 @@ CREATE TABLE greek_noun_forms (
     genders_json TEXT NOT NULL,
     plural_only INTEGER NOT NULL
 );
+CREATE TABLE greek_adjective_forms (
+    headword TEXT NOT NULL,
+    etymology_number TEXT NOT NULL,
+    feminines_json TEXT NOT NULL,
+    neuters_json TEXT NOT NULL
+);
 CREATE TABLE lsj_entries (
     entry_id TEXT NOT NULL,
     headword TEXT NOT NULL,
@@ -259,6 +267,10 @@ INSERT_GREEK_NOUN_FORMS_SQL = (
     "INSERT INTO greek_noun_forms"
     "(headword, etymology_number, genitives_json, genders_json, plural_only) "
     "VALUES (?, ?, ?, ?, ?)"
+)
+INSERT_GREEK_ADJECTIVE_FORMS_SQL = (
+    "INSERT INTO greek_adjective_forms(headword, etymology_number, feminines_json, neuters_json) "
+    "VALUES (?, ?, ?, ?)"
 )
 INSERT_LSJ_ENTRIES_SQL = (
     "INSERT INTO lsj_entries(entry_id, headword, senses_json, subordinate) VALUES (?, ?, ?, ?)"
@@ -1359,6 +1371,90 @@ def collect_greek_noun_forms(input_path: Path) -> list[tuple[str, str, str, str,
         if item.get("lang_code") != ANCIENT_GREEK_LANGUAGE:
             continue
         rows.extend(greek_noun_forms_for_item(item))
+    return sorted(rows)
+
+
+# ---- Ancient Greek adjective forms (issue #3482) ----------------------------
+#
+# The forms line of an Ancient Greek adjective is its feminine and neuter, read
+# from the head template of a tagged Wiktextract entry, as for nouns. Only the
+# four grc-adj templates are read. A three-ending expansion looks like
+# "ἀγαθός • (agathós) m (feminine ἀγαθή, neuter ἀγαθόν); first/second declension"
+# and a two-ending one like "ἄδικος • (ádikos) m or f (neuter ἄδικον); second
+# declension", which stores no feminine. A template that cannot be read stores
+# empty forms, so it disagrees with the lemma's readable templates.
+
+GREEK_ADJECTIVE_THREE_ENDING_TEMPLATES = frozenset({"grc-adj-1&2", "grc-adj-1&3"})
+GREEK_ADJECTIVE_TWO_ENDING_TEMPLATES = frozenset({"grc-adj-2nd", "grc-adj-3rd"})
+GREEK_ADJECTIVE_HEAD = re.compile(
+    r" • \([^)]*\) (?P<gender>m|m or f)"
+    r"(?: \((?:feminine (?P<feminine>[^,()]+), )?neuter (?P<neuter>[^,()]+)\))?(?:;.*)?$"
+)
+GREEK_ADJECTIVE_FORM = re.compile(r"^[\u0300-\u036f\u0370-\u03ff\u1f00-\u1fff]+$")
+
+
+def greek_adjective_forms_list(text: str | None) -> list[str]:
+    """Return the alternatives of one template slot in order, or none if any is odd."""
+    if not text:
+        return []
+    forms: list[str] = []
+    for part in text.split(" or "):
+        form = unicodedata.normalize("NFC", part.strip())
+        if not GREEK_ADJECTIVE_FORM.match(form):
+            return []
+        if form not in forms:
+            forms.append(form)
+    return forms
+
+
+def greek_adjective_forms_for_item(item: dict) -> list[tuple[str, str, str, str]]:
+    """One row per distinct grc-adj head template of a Wiktextract adjective entry.
+
+    A template whose neuter (or, for three endings, feminine) is missing or not
+    plain Greek, such as an indeclinable adjective's, still gives a row, with no
+    forms: it then disagrees with any readable template of the same lemma, so
+    the card shows no line rather than half of one. An inflected-form entry carries
+    no grc-adj template, so it gives none.
+    """
+    word = item.get("word")
+    if item.get("pos") != "adj" or not isinstance(word, str) or not word.strip():
+        return []
+    headword = unicodedata.normalize("NFC", word.strip())
+    etymology_number = greek_etymology_number(item)
+    rows: list[tuple[str, str, str, str]] = []
+    for template in item.get("head_templates") or []:
+        if not isinstance(template, dict):
+            continue
+        name = template.get("name")
+        three = name in GREEK_ADJECTIVE_THREE_ENDING_TEMPLATES
+        if not three and name not in GREEK_ADJECTIVE_TWO_ENDING_TEMPLATES:
+            continue
+        expansion = template.get("expansion")
+        match = GREEK_ADJECTIVE_HEAD.search(expansion) if isinstance(expansion, str) else None
+        feminines: list[str] = []
+        neuters: list[str] = []
+        if match is not None and (match.group("gender") == "m") == three:
+            neuters = greek_adjective_forms_list(match.group("neuter"))
+            feminines = greek_adjective_forms_list(match.group("feminine")) if three else []
+            if not neuters or (three and not feminines):
+                feminines, neuters = [], []
+        row = (
+            headword,
+            etymology_number,
+            json.dumps(feminines, ensure_ascii=False, separators=(",", ":")),
+            json.dumps(neuters, ensure_ascii=False, separators=(",", ":")),
+        )
+        if row not in rows:
+            rows.append(row)
+    return rows
+
+
+def collect_greek_adjective_forms(input_path: Path) -> list[tuple[str, str, str, str]]:
+    rows: list[tuple[str, str, str, str]] = []
+    for item in parsed_items(input_path):
+        if item.get("lang_code") != ANCIENT_GREEK_LANGUAGE:
+            continue
+        rows.extend(greek_adjective_forms_for_item(item))
     return sorted(rows)
 
 
@@ -2552,6 +2648,7 @@ class DerivedRows:
     entries: dict[tuple[str, str, str], dict]
     greek_entries: list[tuple[str, str, str, str]]
     greek_noun_forms: list[tuple[str, str, str, str, int]]
+    greek_adjective_forms: list[tuple[str, str, str, str]]
     lsj_entries: list[tuple[str, str, str, int]]
     ls_entries: list[tuple[str, str, str, str, int]]
     idiom_entries: list[tuple[str, str, str, str, str, str, str, str]]
@@ -2648,6 +2745,7 @@ def write_index(  # noqa: PLR0913 - one pin per derived dictionary source
         connection.executemany(INSERT_ENTRIES_SQL, entry_rows(rows.entries))
         connection.executemany(INSERT_GREEK_ENTRIES_SQL, rows.greek_entries)
         connection.executemany(INSERT_GREEK_NOUN_FORMS_SQL, rows.greek_noun_forms)
+        connection.executemany(INSERT_GREEK_ADJECTIVE_FORMS_SQL, rows.greek_adjective_forms)
         connection.executemany(INSERT_LSJ_ENTRIES_SQL, rows.lsj_entries)
         connection.executemany(INSERT_LS_ENTRIES_SQL, rows.ls_entries)
         connection.executemany(INSERT_IDIOM_ENTRIES_SQL, rows.idiom_entries)
@@ -2692,6 +2790,7 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
         entries=collect_entries(input_path),
         greek_entries=collect_greek_entries(input_path),
         greek_noun_forms=collect_greek_noun_forms(input_path),
+        greek_adjective_forms=collect_greek_adjective_forms(input_path),
         lsj_entries=collect_lsj_entries(lsj.directory) if lsj else [],
         ls_entries=collect_ls_entries(ls.directory) if ls else [],
         idiom_entries=idiom_entries,

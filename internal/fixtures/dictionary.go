@@ -29,6 +29,11 @@ var dictionaryEntries = map[[3]string]enrichment.LexicalEntry{
 		Senses:    []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "word"}},
 		Genitives: []string{"λόγου"}, Genders: []string{"Masc"},
 	},
+	// An Ancient Greek adjective carries its head-template feminine and neuter (ADR 0170).
+	{"grc", "ἀγαθός", "ADJ"}: {
+		Senses:    []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "good"}},
+		Feminines: []string{"ἀγαθή"}, Neuters: []string{"ἀγαθόν"},
+	},
 	{"it", "andare", "VERB"}: {
 		Senses:         []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "to go"}},
 		PrincipalParts: "vado · andai · andato · essere",

@@ -72,9 +72,16 @@ type LexicalEntry struct {
 	// Genitives are in the template's order with length marks stripped; Genders
 	// are "Masc", "Fem" or "Neut" (two for a common-gender noun). All are empty
 	// when no entry matches or the matching entries disagree.
-	Genitives             []string
-	Genders               []string
-	PluralOnly            bool
+	Genitives  []string
+	Genders    []string
+	PluralOnly bool
+	// Feminines and Neuters are an Ancient Greek adjective's head-template forms
+	// from the Kaikki entries (ADR 0170), for the Study forms line only, in the
+	// template's order with length marks stripped. A two-ending adjective has no
+	// Feminines. Both are empty when no entry matches or the matching entries
+	// disagree.
+	Feminines             []string
+	Neuters               []string
 	OmittedCandidateCount int
 }
 

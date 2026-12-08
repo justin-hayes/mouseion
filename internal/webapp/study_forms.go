@@ -42,14 +42,17 @@ func (h *Handler) loadCardForms(ctx context.Context, language string, progress d
 
 // studyFormsApply reports whether a word of the language and part of speech can
 // have a forms line: nouns in German, Italian, Modern Greek, French and
-// Ancient Greek, and German and Italian verbs. Every other language and part of speech has none.
+// Ancient Greek, German and Italian verbs, and Ancient Greek adjectives. Every
+// other language and part of speech has none.
 func studyFormsApply(language, upos string) bool {
 	upos = strings.ToUpper(strings.TrimSpace(upos))
 	switch canonicalization.NormalizeLanguage(language) {
 	case "de", "it":
 		return upos == "NOUN" || upos == "VERB"
-	case "el", "fr", "grc":
+	case "el", "fr":
 		return upos == "NOUN"
+	case "grc":
+		return upos == "NOUN" || upos == "ADJ"
 	default:
 		return false
 	}
@@ -69,6 +72,9 @@ func studyFormsLine(language, upos, headword string, entry enrichment.LexicalEnt
 			return italianPrincipalParts(entry.PrincipalParts)
 		}
 		return germanPrincipalParts(entry.PrincipalParts)
+	}
+	if language == "grc" && strings.EqualFold(strings.TrimSpace(upos), "ADJ") {
+		return ancientGreekAdjectiveForms(strings.TrimSpace(headword), entry)
 	}
 	switch language {
 	case "fr":
@@ -156,6 +162,34 @@ func ancientGreekNounForms(headword string, entry enrichment.LexicalEntry) strin
 		parts = append(parts, strings.Join(articles, ", "))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// ancientGreekAdjectiveForms is an Ancient Greek adjective's headword and full
+// nominative singular forms ("ἀγαθός, ἀγαθή, ἀγαθόν"; "ἄδικος, ἄδικον" for a
+// two-ending adjective), from the head template (ADR 0170). Alternatives within
+// one slot are joined by " / " in the template's order. It is empty without a
+// neuter, so a card never shows a half line.
+func ancientGreekAdjectiveForms(headword string, entry enrichment.LexicalEntry) string {
+	neuters := trimmedForms(entry.Neuters)
+	if len(neuters) == 0 {
+		return ""
+	}
+	parts := []string{headword}
+	if feminines := trimmedForms(entry.Feminines); len(feminines) > 0 {
+		parts = append(parts, strings.Join(feminines, " / "))
+	}
+	parts = append(parts, strings.Join(neuters, " / "))
+	return strings.Join(parts, ", ")
+}
+
+func trimmedForms(forms []string) []string {
+	var kept []string
+	for _, form := range forms {
+		if form = strings.TrimSpace(form); form != "" {
+			kept = append(kept, form)
+		}
+	}
+	return kept
 }
 
 // ancientGreekArticle is the definite article of a gender: ὁ, ἡ, τό in the

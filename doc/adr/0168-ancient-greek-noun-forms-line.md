@@ -28,8 +28,8 @@ old `greek_entries.forms_json` kept form strings without tags (#3467 dropped it)
    evidence.** The forms feed the Study forms line only. LSJ remains the only
    Meaning evidence and Dictionary entry display for `grc`. Forms are never
    derived from Corpus analysis, LSJ prose or a guess.
-2. **Scope is nouns.** UPOS `NOUN` only. Verbs, adjectives and proper nouns show
-   no line.
+2. **Scope is nouns.** UPOS `NOUN` only. Verbs and proper nouns show no line;
+   adjectives are [ADR 0170](0170-ancient-greek-adjective-forms-line.md)'s.
 3. **Format.** The headword, the full genitive, then the article:
    `Noun · λόγος, λόγου, ὁ`. Gender unknown: `λόγος, λόγου`. Genitive unknown:
    `λόγος, ὁ`. Both unknown: no line. A noun the head template marks common
@@ -90,5 +90,6 @@ follows the dump's.
 
 - Wiktionary text reaches the learner for `grc` nouns, so the third-party
   register's Wiktionary row names it.
-- Verb principal parts and adjective endings stay out of scope, as do
-  shortened endings (`-ου`), article-first layouts and keeping length marks.
+- Verb principal parts stay out of scope, as do shortened endings (`-ου`),
+  article-first layouts and keeping length marks. Adjectives follow in
+  [ADR 0170](0170-ancient-greek-adjective-forms-line.md).
