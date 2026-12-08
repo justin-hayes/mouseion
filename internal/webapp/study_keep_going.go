@@ -167,7 +167,7 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 	if card, ok, err := h.keepGoingRevealCard(r, owner, progress, readyContexts, now); err != nil {
 		return false, err
 	} else if ok {
-		reading, err := h.loadStudyKeepGoingReading(ctx, owner, view.Language, progress, nil, readyContexts, now)
+		reading, err := h.loadStudyKeepGoingReading(ctx, owner, view.Language, progress, nil, readyContexts, shownForms, now)
 		if err != nil {
 			return false, err
 		}
@@ -177,7 +177,7 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 	if err != nil {
 		return false, err
 	}
-	reading, err := h.loadStudyKeepGoingReading(ctx, owner, view.Language, progress, newWords, readyContexts, now)
+	reading, err := h.loadStudyKeepGoingReading(ctx, owner, view.Language, progress, newWords, readyContexts, shownForms, now)
 	if err != nil {
 		return false, err
 	}
@@ -245,7 +245,7 @@ func (h *Handler) showStudyKeepGoingCard(r *http.Request, owner string, view *st
 	// no reason; an introduction carries the New-word reason the card already
 	// read.
 	if card.Progress.Memory.State == domain.StudyStateReview {
-		if err := h.loadKeepGoingReason(r.Context(), owner, view.Language, card.Progress, reading.Signals, now, view.Card); err != nil {
+		if err := h.loadKeepGoingReason(r.Context(), owner, view.Language, card.Progress, card.Context, reading, now, view.Card); err != nil {
 			return false, err
 		}
 	}
@@ -348,9 +348,10 @@ func (h *Handler) planStudyKeepGoingReviewContexts(r *http.Request, owner, langu
 // loadStudyKeepGoingReading reads the reading weight's inputs for the words Keep
 // going may score as an Early review or introduce as new words: one
 // language-wide reading-signals read, and the library occurrence count of just
-// those words. It skips the read when no word can be scored, so an ending page
-// or a same-day repeat pays nothing.
-func (h *Handler) loadStudyKeepGoingReading(ctx context.Context, owner, language string, progress []domain.StudyProgress, newWords []domain.StudyBatchItem, readyContexts map[string]domain.ReviewContext, now time.Time) (domain.KeepGoingReading, error) {
+// those words. It reuses the shown forms the selector already read, so naming a
+// Distinct form costs no further read, and skips the read when no word can be
+// scored: an ending page or a same-day repeat pays nothing.
+func (h *Handler) loadStudyKeepGoingReading(ctx context.Context, owner, language string, progress []domain.StudyProgress, newWords []domain.StudyBatchItem, readyContexts map[string]domain.ReviewContext, shown domain.StudyEvidenceForms, now time.Time) (domain.KeepGoingReading, error) {
 	identities := make([]domain.StudyItem, 0, len(progress)+len(newWords))
 	for _, item := range progress {
 		if domain.StudyKeepGoingCandidate(item, readyContexts, now) {
@@ -376,15 +377,23 @@ func (h *Handler) loadStudyKeepGoingReading(ctx context.Context, owner, language
 	for _, candidate := range candidates {
 		occurrences[candidate.StudyItem] = candidate.Occurrences
 	}
-	return domain.KeepGoingReading{Signals: signals, Occurrences: occurrences}, nil
+	return domain.KeepGoingReading{Signals: signals, Occurrences: occurrences, Shown: shown}, nil
 }
 
-// loadKeepGoingReason puts the Early review's reason on its card, in the order
-// the ticket gives: "Coming up N× in Title" when a Started Book is about to need
-// the word, else "You looked this up M×", else "Due in N days". The Book's title
-// is read only when the reason names it, and nothing is stored.
-func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language string, item domain.StudyProgress, signals domain.StudyReadingSignals, now time.Time, card *studyCardView) error {
-	reason := domain.StudyKeepGoingReason(item, signals, now)
+// loadKeepGoingReason puts the Early review's reason on its card. When the ready
+// Review context shows a Distinct form, the form is named first: the Started
+// Book about to need it most, or "New form" when none is (ADR 0165 decision 4).
+// Otherwise it keeps the order the ticket gives: "Coming up N× in Title" when a
+// Started Book is about to need the word, else "You looked this up M×", else
+// "Due in N days". A Book's title is read only when the reason names it, and
+// nothing is stored.
+func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language string, item domain.StudyProgress, context *domain.ReviewContext, reading domain.KeepGoingReading, now time.Time, card *studyCardView) error {
+	if context != nil {
+		if form, ok := domain.StudyKeepGoingFormReason(item, *context, reading); ok {
+			return h.loadKeepGoingFormReason(ctx, owner, language, form, card)
+		}
+	}
+	reason := domain.StudyKeepGoingReason(item, reading.Signals, now)
 	if reason.BookID != "" {
 		detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, reason.BookID)
 		if err == nil {
@@ -406,5 +415,29 @@ func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language strin
 		return nil
 	}
 	card.Reason = &studyCardReason{DueInDays: reason.DueInDays}
+	return nil
+}
+
+// loadStudyKeepGoingFormReason names the Distinct form the card would show, and
+// the Book about to need it most when one is. A Book that has left the library
+// cannot be named, so the card says "New form" instead.
+func (h *Handler) loadKeepGoingFormReason(ctx context.Context, owner, language string, form domain.KeepGoingFormReason, card *studyCardView) error {
+	reason := studyCardReason{Form: form.Surface}
+	if form.BookID != "" {
+		detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, form.BookID)
+		if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		if err == nil {
+			bookLanguage := detail.Book.LanguageTag
+			if bookLanguage == "" {
+				bookLanguage = language
+			}
+			reason.Count = form.Count
+			reason.BookTitle = myBookDisplayTitle(detail)
+			reason.Language = bookLanguage
+		}
+	}
+	card.Reason = &reason
 	return nil
 }

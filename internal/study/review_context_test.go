@@ -132,7 +132,7 @@ func reviewContextWork(w *ReviewContextWorker) error {
 func reviewContextUpcomingForms(item domain.StudyItem, forms ...domain.StudyContextForm) map[domain.StudyItem]domain.StudyUpcomingFormSet {
 	upcoming := domain.StudyUpcomingFormSet{}
 	for _, form := range forms {
-		upcoming.Add(form)
+		upcoming.Add(form, otherBook)
 	}
 	return map[domain.StudyItem]domain.StudyUpcomingFormSet{item: upcoming}
 }

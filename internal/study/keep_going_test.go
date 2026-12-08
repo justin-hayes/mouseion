@@ -357,6 +357,81 @@ func TestStudyKeepGoingEarlyReviewsScoresAMatureWordWithoutAContextAsIfReady(t *
 	assert.False(t, scored[0].NeedsContext, "a Mature word with a ready context needs none")
 }
 
+// A ready Review context that shows a Distinct form lifts the Early review's
+// reading weight: by DistinctFormWeight, or by UpcomingDistinctFormWeight when
+// that form is in a Started Book's upcoming text. A form Study has shown does
+// not lift it (ADR 0165 decision 4).
+func TestStudyKeepGoingEarlyReviewsWeighADistinctForm(t *testing.T) {
+	t.Parallel()
+	word := matureWord()
+	shown := domain.StudyEvidenceForms{word.StudyItem: {"reif": keepGoingNow}}
+	distinct := domain.ReviewContext{ID: "context", ProgressID: word.ID, Form: domain.StudyContextForm{Surface: "rief"}}
+	upcoming := map[domain.StudyItem]domain.StudyUpcomingFormSet{
+		word.StudyItem: {distinct.Form: {"book": 3}},
+	}
+	cases := []struct {
+		name    string
+		context domain.ReviewContext
+		reading domain.KeepGoingReading
+		want    float64
+	}{
+		{
+			name:    "a Distinct form",
+			context: distinct,
+			reading: domain.KeepGoingReading{Shown: shown},
+			want:    domain.DistinctFormWeight,
+		},
+		{
+			name:    "an upcoming Distinct form",
+			context: distinct,
+			reading: domain.KeepGoingReading{Shown: shown, Signals: domain.StudyReadingSignals{UpcomingForms: upcoming}},
+			want:    domain.UpcomingDistinctFormWeight,
+		},
+		{
+			name:    "a form already shown",
+			context: domain.ReviewContext{ID: "context", ProgressID: word.ID, Form: domain.StudyContextForm{Surface: "reif"}},
+			reading: domain.KeepGoingReading{Shown: shown},
+			want:    1,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			plain, err := domain.StudyKeepGoingEarlyReviews(
+				[]domain.StudyProgress{word}, nil, tc.reading, keepGoingNow, NewScheduler(), NewScheduler())
+			require.NoError(t, err)
+			require.Len(t, plain, 1)
+			weighted, err := domain.StudyKeepGoingEarlyReviews(
+				[]domain.StudyProgress{word}, map[string]domain.ReviewContext{word.ID: tc.context}, tc.reading, keepGoingNow, NewScheduler(), NewScheduler())
+			require.NoError(t, err)
+			require.Len(t, weighted, 1)
+			assert.InDelta(t, plain[0].Score*tc.want, weighted[0].Score, 1e-9)
+		})
+	}
+}
+
+// A candidate whose ready context shows a Distinct form beats an otherwise equal
+// one, even when the tie-break would name the other word.
+func TestNextStudyKeepGoingPrefersADistinctForm(t *testing.T) {
+	t.Parallel()
+	regular := earlyWord("anfang", 5, 5)
+	regular.Memory.ScheduledDays = domain.MatureDays
+	distinct := earlyWord("greifen", 5, 5)
+	distinct.Memory.ScheduledDays = domain.MatureDays
+	ready := map[string]domain.ReviewContext{
+		regular.ID:  {ID: "regular", ProgressID: regular.ID, Form: domain.StudyContextForm{Surface: "anfang"}},
+		distinct.ID: {ID: "distinct", ProgressID: distinct.ID, Form: domain.StudyContextForm{Surface: "griff"}},
+	}
+	reading := domain.KeepGoingReading{Shown: domain.StudyEvidenceForms{
+		regular.StudyItem:  {"anfang": keepGoingNow},
+		distinct.StudyItem: {"greifen": keepGoingNow},
+	}}
+
+	item, ok := keepGoingWithEvidence(t, []domain.StudyProgress{regular, distinct}, domain.StudyStatusAcquiring, ready, reading)
+	require.True(t, ok)
+	assert.Equal(t, "greifen", item.CanonicalLemma, "the candidate whose context shows a Distinct form wins")
+}
+
 func TestKeepGoingContextPlanTakesTheLeadingWordsUpToTheLimit(t *testing.T) {
 	t.Parallel()
 	scored := []domain.StudyKeepGoingScored{
@@ -500,6 +575,42 @@ func TestStudyKeepGoingReasonNeverSaysDayZero(t *testing.T) {
 
 	reason := domain.StudyKeepGoingReason(word, domain.StudyReadingSignals{}, keepGoingNow)
 	assert.Equal(t, 1, reason.DueInDays, "a word due later today is not due in zero days")
+}
+
+// The Distinct-form reason names the form and the Started Book about to need it
+// most, keeping the word reason's tie rule; it exists only when the context's
+// form is Distinct (ADR 0165 decision 4).
+func TestStudyKeepGoingFormReasonNamesTheFormAndItsBook(t *testing.T) {
+	t.Parallel()
+	word := matureWord()
+	form := domain.StudyContextForm{Surface: "rief"}
+	context := domain.ReviewContext{ProgressID: word.ID, Form: form}
+	shown := domain.StudyEvidenceForms{word.StudyItem: {"reif": keepGoingNow}}
+
+	_, ok := domain.StudyKeepGoingFormReason(word, domain.ReviewContext{Form: domain.StudyContextForm{Surface: "reif"}},
+		domain.KeepGoingReading{Shown: shown})
+	assert.False(t, ok, "a form Study has shown is not Distinct")
+
+	reading := domain.KeepGoingReading{Shown: shown}
+	reason, ok := domain.StudyKeepGoingFormReason(word, context, reading)
+	require.True(t, ok)
+	assert.Equal(t, "rief", reason.Surface, "the reason names the form as the context shows it")
+	assert.Zero(t, reason.Count, "a form no Started Book is about to need has no count")
+	assert.Empty(t, reason.BookID)
+
+	reading.Signals = domain.StudyReadingSignals{
+		UpcomingForms: map[domain.StudyItem]domain.StudyUpcomingFormSet{
+			word.StudyItem: {form: {"beta": 2, "alpha": 2, "gamma": 1}},
+		},
+	}
+	reason, ok = domain.StudyKeepGoingFormReason(word, context, reading)
+	require.True(t, ok)
+	assert.Equal(t, 2, reason.Count, "the count is of the form, not of the word")
+	assert.Equal(t, "alpha", reason.BookID, "among the Books the lower Book ID wins a tie")
+
+	reading.Signals.CurrentBookID = "beta"
+	reason, _ = domain.StudyKeepGoingFormReason(word, context, reading)
+	assert.Equal(t, "beta", reason.BookID, "the Current reading keeps a tie against another Book")
 }
 
 // newWord is a ready new word in stream order, with ProgressID set for a word

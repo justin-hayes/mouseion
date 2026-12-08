@@ -57,16 +57,27 @@ const (
 	KeepGoingLookupCoefficient = 0.5
 	// KeepGoingOccurrenceCoefficient weights the library occurrence count.
 	KeepGoingOccurrenceCoefficient = 0.25
+
+	// DistinctFormWeight multiplies a Mature Early review's reading weight when
+	// its ready Review context shows a Distinct form; UpcomingDistinctFormWeight
+	// multiplies it instead when that form is in a Started Book's upcoming text
+	// (ADR 0165 decision 4, provisional).
+	DistinctFormWeight         = 1.5
+	UpcomingDistinctFormWeight = 2
 )
 
 // KeepGoingReading is the reading evidence that weights Keep going's score: the
-// language-wide reading signals and each item's library occurrence count. The
-// page reads both in one pass when the card is chosen and stores neither.
+// language-wide reading signals, each item's library occurrence count, and the
+// forms Study has shown each word. The page reads them when the card is chosen
+// and stores none of them.
 type KeepGoingReading struct {
 	Signals StudyReadingSignals
 	// Occurrences is each item's count across the learner's currently analyzed
 	// Books in Reading, by identity. An item absent here has none.
 	Occurrences map[StudyItem]int64
+	// Shown is every form Study has shown each word, the surfaces the
+	// Distinct-form predicate compares against (ADR 0165 decision 2).
+	Shown StudyEvidenceForms
 }
 
 // weight is the reading weight of an item: one plus the log-scaled reading
@@ -86,6 +97,26 @@ func (r KeepGoingReading) weight(item StudyItem) float64 {
 		KeepGoingUpcomingOtherCoefficient*math.Log1p(float64(other)) +
 		KeepGoingLookupCoefficient*math.Log1p(float64(r.Signals.LookupCounts[item])) +
 		KeepGoingOccurrenceCoefficient*math.Log1p(float64(r.Occurrences[item]))
+}
+
+// distinctFormWeight is the multiplier an Early review of the item earns for the
+// form its ready Review context shows: UpcomingDistinctFormWeight when that form
+// is in a Started Book's upcoming text, DistinctFormWeight when it is Distinct,
+// and 1 otherwise (ADR 0165 decision 4).
+func (r KeepGoingReading) distinctFormWeight(item StudyProgress, context ReviewContext) float64 {
+	if !r.showsDistinctForm(item, context) {
+		return 1
+	}
+	if r.Signals.UpcomingForms[item.StudyItem].Contains(context.Form) {
+		return UpcomingDistinctFormWeight
+	}
+	return DistinctFormWeight
+}
+
+// showsDistinctForm reports whether the context shows a Distinct form of the
+// word against every form Study has shown it (ADR 0165 decision 2).
+func (r KeepGoingReading) showsDistinctForm(item StudyProgress, context ReviewContext) bool {
+	return IsDistinctForm(item.Language, context.Form.Surface, r.Shown.Surfaces(item.StudyItem))
 }
 
 // KeepGoingReason is the reading evidence for why Keep going offered an Early
@@ -144,6 +175,60 @@ func keepGoingUpcomingBook(item StudyItem, signals StudyReadingSignals) (bookID 
 		}
 	}
 	return bookID, count
+}
+
+// KeepGoingFormReason is why an Early review that would show a Distinct form was
+// offered: the form and the Started Book about to need it most (ADR 0165
+// decision 4). It replaces the word's reading reason on that card.
+type KeepGoingFormReason struct {
+	// Surface is the Distinct form as the ready Review context would show it.
+	Surface string
+	// Count is the form's upcoming occurrences in BookID, the Started Book with
+	// the most. Both are zero when no Started Book is about to need the form,
+	// so the card says "New form" instead of "Coming up".
+	Count  int
+	BookID string
+}
+
+// StudyKeepGoingFormReason returns the Distinct form the Early review of p would
+// show in its ready Review context, with the Started Book about to need it most.
+// ok is false when the context shows no Distinct form, so the card keeps the
+// word's reading reason.
+func StudyKeepGoingFormReason(p StudyProgress, context ReviewContext, reading KeepGoingReading) (KeepGoingFormReason, bool) {
+	if !reading.showsDistinctForm(p, context) {
+		return KeepGoingFormReason{}, false
+	}
+	bookID, count := keepGoingFormBook(p.StudyItem, context.Form, reading.Signals)
+	return KeepGoingFormReason{Surface: context.Form.Surface, Count: count, BookID: bookID}, true
+}
+
+// keepGoingFormBook is the Started Book about to need the form most, with the
+// count it is upcoming there. It applies the word reason's tie rule: the Current
+// reading keeps a tie against the other Books, and among them the lower Book ID
+// wins, so the named Book does not depend on read order.
+func keepGoingFormBook(item StudyItem, form StudyContextForm, signals StudyReadingSignals) (bookID string, count int) {
+	for id, upcoming := range signals.UpcomingForms[item][form] {
+		if upcoming <= 0 {
+			continue
+		}
+		if upcoming > count || (upcoming == count && keepGoingBookTieBefore(id, bookID, signals.CurrentBookID)) {
+			bookID, count = id, upcoming
+		}
+	}
+	return bookID, count
+}
+
+// keepGoingBookTieBefore reports whether a Book with the same upcoming count
+// should be named instead of the best so far: the Current reading keeps the tie,
+// and among the others the lower Book ID wins.
+func keepGoingBookTieBefore(bookID, bestID, current string) bool {
+	if bestID == "" {
+		return true
+	}
+	if bookID == current || bestID == current {
+		return bookID == current
+	}
+	return bookID < bestID
 }
 
 // studyDaysUntil is how many Study days lie between now and due: 1 when due falls
@@ -323,8 +408,9 @@ type StudyKeepGoingScored struct {
 // StudyKeepGoingEarlyReviews scores every Early-review candidate at now. A
 // Mature word without a ready Review context is scored as if it had one and
 // marked NeedsContext, so Keep going can plan a context for it without reading
-// the words a second time. Words above the recall floor are left out: Keep going
-// never offers them.
+// the words a second time. A ready context that shows a Distinct form multiplies
+// the word's reading weight (ADR 0165 decision 4). Words above the recall floor
+// are left out: Keep going never offers them.
 func StudyKeepGoingEarlyReviews(progress []StudyProgress, readyContexts map[string]ReviewContext, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) ([]StudyKeepGoingScored, error) {
 	if scheduler == nil || recaller == nil {
 		return nil, errKeepGoingNoScheduling
@@ -334,10 +420,14 @@ func StudyKeepGoingEarlyReviews(progress []StudyProgress, readyContexts map[stri
 		if !studyKeepGoingEligible(candidate, now) {
 			continue
 		}
+		formWeight := 1.0
 		needsContext := StudyReviewRotates(candidate)
 		if needsContext {
-			_, ready := readyContexts[candidate.ID]
+			context, ready := readyContexts[candidate.ID]
 			needsContext = !ready
+			if ready {
+				formWeight = reading.distinctFormWeight(candidate, context)
+			}
 		}
 		score, kept, err := keepGoingEarlyScore(candidate, reading, now, scheduler, recaller)
 		if err != nil {
@@ -346,7 +436,7 @@ func StudyKeepGoingEarlyReviews(progress []StudyProgress, readyContexts map[stri
 		if !kept {
 			continue
 		}
-		scored = append(scored, StudyKeepGoingScored{Progress: candidate, Score: score, NeedsContext: needsContext})
+		scored = append(scored, StudyKeepGoingScored{Progress: candidate, Score: score * formWeight, NeedsContext: needsContext})
 	}
 	return scored, nil
 }

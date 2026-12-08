@@ -188,7 +188,7 @@ func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, 
 	var pending []upcomingFormOccurrence
 	// A prefix may follow its verb on a later page, so forms are built after
 	// the Book's read with every prefix it saw, not while counting.
-	defer func() { addUpcomingForms(forms, pending, prefixes) }()
+	defer func() { addUpcomingForms(forms, bookID, pending, prefixes) }()
 	for tokens < domain.UpcomingHorizon {
 		rows, err := s.upcomingPage(ctx, owner, language, bookID, start, afterSentence, afterToken)
 		if err != nil {
@@ -291,10 +291,12 @@ func countUpcomingOccurrence(counts map[domain.StudyItem]int, language string, s
 	return item, true
 }
 
-// addUpcomingForms records the forms the Book's counted occurrences take, so a
-// Review context can prefer a form in the upcoming text. It runs after the read
-// so a separable prefix on a later page still splits its verb.
-func addUpcomingForms(forms map[domain.StudyItem]domain.StudyUpcomingFormSet, pending []upcomingFormOccurrence, prefixes map[upcomingPrefix]struct{}) {
+// addUpcomingForms records the forms the Book's counted occurrences take, and
+// each Book's count of them, so a Review context can prefer a form in the
+// upcoming text and Keep going can name where a Distinct form is coming up. It
+// runs after the read so a separable prefix on a later page still splits its
+// verb.
+func addUpcomingForms(forms map[domain.StudyItem]domain.StudyUpcomingFormSet, bookID string, pending []upcomingFormOccurrence, prefixes map[upcomingPrefix]struct{}) {
 	if forms == nil {
 		return
 	}
@@ -305,7 +307,7 @@ func addUpcomingForms(forms map[domain.StudyItem]domain.StudyUpcomingFormSet, pe
 			forms[occurrence.item] = byForm
 		}
 		_, split := prefixes[upcomingPrefix{sentence: occurrence.sentence, head: occurrence.token}]
-		byForm.Add(domain.NewStudyContextForm(occurrence.surface, upcomingMorphology(occurrence.morphology), split))
+		byForm.Add(domain.NewStudyContextForm(occurrence.surface, upcomingMorphology(occurrence.morphology), split), bookID)
 	}
 }
 
