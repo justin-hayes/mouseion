@@ -508,8 +508,8 @@ func (s *PostgresStore) GetBook(ctx context.Context, owner, bookID string) (doma
 	return domain.Book(row), nil
 }
 
-// CreateBook creates a Book with active My Books membership. My Books holds
-// only chosen Books (ADR 0117), so the new Book is To Read.
+// CreateBook creates a Book. Every Book is in Reading (ADR 0167), and a new
+// Book has no reading events, so it is To Read.
 func (s *PostgresStore) CreateBook(ctx context.Context, b domain.Book) (domain.Book, error) {
 	b.Title = strings.TrimSpace(b.Title)
 	b.Author = strings.TrimSpace(b.Author)
@@ -517,17 +517,11 @@ func (s *PostgresStore) CreateBook(ctx context.Context, b domain.Book) (domain.B
 	if err := b.Validate(); err != nil {
 		return domain.Book{}, err
 	}
-	var created domain.Book
-	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		q := sqlcgen.New(tx)
-		row, err := q.InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: b.OwnerID, Title: b.Title, Author: b.Author, MetadataProvenance: b.MetadataProvenance, LanguageState: b.LanguageState, LanguageTag: nullableTextArg(nullableLanguageTag(b.LanguageState, b.LanguageTag))})
-		if err != nil {
-			return err
-		}
-		created = domain.Book(row)
-		return q.InsertBookMembership(ctx, sqlcgen.InsertBookMembershipParams{OwnerID: created.OwnerID, BookID: created.ID})
-	})
-	return created, err
+	row, err := s.queries().InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: b.OwnerID, Title: b.Title, Author: b.Author, MetadataProvenance: b.MetadataProvenance, LanguageState: b.LanguageState, LanguageTag: nullableTextArg(nullableLanguageTag(b.LanguageState, b.LanguageTag))})
+	if err != nil {
+		return domain.Book{}, err
+	}
+	return domain.Book(row), nil
 }
 
 func nullableLanguageTag(state, tag string) string {
@@ -785,14 +779,10 @@ func matchAcquisitionBook(ctx context.Context, tx pgx.Tx, q *sqlcgen.Queries, ow
 	return bookRow.BID, nil
 }
 
-// createAcquisitionBook creates a new acquisition-provenance Book, writes its
-// active membership, and makes it To Read.
+// createAcquisitionBook creates a new acquisition-provenance Book.
 func createAcquisitionBook(ctx context.Context, q *sqlcgen.Queries, owner, language, title string) (string, error) {
 	createdRow, err := q.InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: owner, Title: title, Author: "", MetadataProvenance: domain.MetadataProvenanceAcquisition, LanguageState: domain.LanguageChosen, LanguageTag: textArg(language)})
 	if err != nil {
-		return "", err
-	}
-	if err := q.InsertBookMembership(ctx, sqlcgen.InsertBookMembershipParams{OwnerID: owner, BookID: createdRow.ID}); err != nil {
 		return "", err
 	}
 	return createdRow.ID, nil

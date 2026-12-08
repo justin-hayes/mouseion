@@ -14,7 +14,8 @@ import (
 
 // TestStudyIdiomMaterialKeepsItsMatchedTokens holds that an Idiom's ready
 // material carries the sentence tokens its headword matched, that a word
-// carries none, and that the table refuses a ready Idiom without any (ADR 0137
+// carries none unless it is a separable verb whose particles are stored with
+// it (ADR 0067 decision 3, issue #2722), and that the table refuses a ready Idiom without any (ADR 0137
 // "Idiom Study material", ticket #2753).
 func TestStudyIdiomMaterialKeepsItsMatchedTokens(t *testing.T) {
 	t.Parallel()
@@ -44,9 +45,15 @@ func TestStudyIdiomMaterialKeepsItsMatchedTokens(t *testing.T) {
 
 	wordID, _, err := store.ReserveStudyMaterial(ctx, owner.ID, domain.WordItem("de", "haus", "NOUN", ""))
 	require.NoError(t, err)
-	require.Error(t, store.RecordStudyMaterialReady(ctx, owner.ID, wordID, content([]int{3})), "a word has no matched tokens")
 	require.NoError(t, store.RecordStudyMaterialReady(ctx, owner.ID, wordID, content(nil)))
 	word, err := store.GetStudyMaterial(ctx, owner.ID, wordID)
 	require.NoError(t, err)
 	assert.Empty(t, word.MatchedTokenOrdinals)
+
+	verbID, _, err := store.ReserveStudyMaterial(ctx, owner.ID, domain.WordItem("de", "aufstehen", "VERB", ""))
+	require.NoError(t, err)
+	require.NoError(t, store.RecordStudyMaterialReady(ctx, owner.ID, verbID, content([]int{1, 6})), "a separable verb stores its verb and particle")
+	verb, err := store.GetStudyMaterial(ctx, owner.ID, verbID)
+	require.NoError(t, err)
+	assert.Equal(t, []int{1, 6}, verb.MatchedTokenOrdinals)
 }

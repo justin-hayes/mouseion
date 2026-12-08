@@ -89,9 +89,11 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedReadingStandInIfRequested(store)
 	seedDueReviewsIfRequested(store)
 	seedPoetryStudyCardIfRequested(store)
+	seedSeparableStudyCardIfRequested(store)
 	seedKeepGoingIfRequested(store)
 	seedProductionIfRequested(store)
 	seedItalianVerbIfRequested(store)
+	seedAncientGreekNounIfRequested(store)
 	seedWaitingStudyMaterialIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
@@ -352,6 +354,16 @@ func seedPoetryStudyCardIfRequested(store *fixtures.Store) {
 	}
 }
 
+// seedSeparableStudyCardIfRequested seeds a review due now for a separable verb
+// whose verb and particle stand apart, when the browser spec asks for it
+// (MOUSEION_FIXTURE_STUDY_SEPARABLE), so every other spec keeps its usual
+// Study state.
+func seedSeparableStudyCardIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_SEPARABLE") == "1" {
+		store.SeedSeparableStudyCard(fixtures.OwnerID, time.Now())
+	}
+}
+
 // seedKeepGoingIfRequested gives German two Early reviews when the Keep going
 // browser spec asks for them (MOUSEION_FIXTURE_STUDY_KEEP_GOING), so the spec can
 // grade one and find the next, then the ending view. Every other spec keeps its
@@ -407,6 +419,15 @@ func seedStudyCandidateAs(store *fixtures.Store, language, lemma, upos string, r
 func seedItalianVerbIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_IT_VERB") == "1" {
 		seedStudyCandidateAs(store, "it", "andare", "VERB", 0)
+	}
+}
+
+// seedAncientGreekNounIfRequested gives Ancient Greek one new noun, λόγος, when
+// the Study forms spec asks for it (MOUSEION_FIXTURE_STUDY_GRC_NOUN), so every
+// other spec keeps Ancient Greek with no work left.
+func seedAncientGreekNounIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_GRC_NOUN") == "1" {
+		seedStudyCandidate(store, "grc", "λόγος", 0)
 	}
 }
 

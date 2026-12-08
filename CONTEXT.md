@@ -747,7 +747,6 @@ Calibre library, or records it as Previously read; a learner never creates one
 by typing in its details, and listing or syncing an entry never creates one. A
 Book, once it exists, stays in Reading for good (ADR 0167; see Remove from
 Reading).
-Analysis is Book-level evidence, not membership state.
 _Avoid_: source material (the acquired evidence, not the identity), acquired
 book.
 
@@ -1741,6 +1740,14 @@ each with its whole sense hierarchy, shown on a card when no contextual Gloss is
 supported. It abstains from choosing an entry or a sense rather than ranking or
 truncating.
 _Avoid_: definition, first sense, Gloss.
+
+**Forms line**:
+A word's key dictionary forms, shown on a Study card's answer side after its
+part of speech, such as a noun's article and plural or a verb's principal parts.
+Its forms are Wiktionary-derived in every language, including Ancient Greek,
+whose Meaning evidence stays LSJ-only.
+_Avoid_: inflection table, paradigm, Forms found (Concordance's forms seen in
+the Corpus).
 
 **Sense summary**:
 A historical label for a provider-written, context-free condensation of one

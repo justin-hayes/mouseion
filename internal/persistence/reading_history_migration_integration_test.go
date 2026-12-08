@@ -91,14 +91,19 @@ func TestReadingHistoryBackfillPreservesOwnerLanguageAndKnownState(t *testing.T)
 
 // insertLegacyBook seeds the pre-author schema used by migration backfill
 // scenarios. The current application write path intentionally targets the
-// latest schema and cannot create rows while those tests are rolled back.
+// latest schema and cannot create rows while those tests are rolled back. The
+// membership row is written only where the table still exists, so scenarios
+// that run at the latest schema can share the helper.
 func insertLegacyBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, title, language string) domain.Book {
 	t.Helper()
 	var bookID string
 	err := store.Pool().QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag) VALUES ($1, $2, $3, $4, $5) RETURNING id::text`, owner, title, domain.MetadataProvenanceCatalogueSync, domain.LanguageChosen, language).Scan(&bookID)
 	require.NoError(t, err)
-	_, err = store.Pool().Exec(ctx, `INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, owner, bookID)
-	require.NoError(t, err)
+	var membershipTable bool
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT to_regclass('public.book_membership') IS NOT NULL`).Scan(&membershipTable))
+	if membershipTable {
+		insertLegacyActiveMembership(t, ctx, store.Pool(), owner, bookID)
+	}
 	return domain.Book{ID: bookID, OwnerID: owner, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language}
 }
 

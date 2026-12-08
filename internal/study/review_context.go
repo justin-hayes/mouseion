@@ -391,8 +391,9 @@ func (w *ReviewContextWorker) record(ctx context.Context, owner string, word dom
 		BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
 		SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
 		Sentence: choice.sentence, TargetWord: choice.target, Form: choice.form,
-		RankingStep: choice.step,
-		Gloss:       answer.Gloss, SentenceTranslation: answer.SentenceTranslation,
+		MatchedTokenOrdinals: choice.marks,
+		RankingStep:          choice.step,
+		Gloss:                answer.Gloss, SentenceTranslation: answer.SentenceTranslation,
 		SentenceTranslationTargets: answer.SentenceTranslationTargets,
 		Cited:                      answer.Cited,
 	}

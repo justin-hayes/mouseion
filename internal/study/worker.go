@@ -190,6 +190,7 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 		Sentence: evidence.sentence, TargetWord: evidence.target,
 		Gloss: meaning.Gloss, SentenceTranslation: meaning.SentenceTranslation,
 		SentenceTranslationTargets: meaning.SentenceTranslationTargets,
+		MatchedTokenOrdinals:       evidence.marks,
 	})
 }
 
@@ -314,7 +315,7 @@ func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, mater
 	}
 	return sentenceChoice{
 		occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface,
-		quality: quality, form: studyContextFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations,
+		quality: quality, form: studyContextFormOf(sentence.Tokens, occurrence.TokenOrdinal), marks: separableMarks(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations,
 	}, occurrence, true, nil
 }
 
@@ -394,6 +395,9 @@ type sentenceChoice struct {
 	quality    sentencequality.SentenceQuality
 	// form is the form the word takes in the occurrence, for a Study context.
 	form domain.StudyContextForm
+	// marks are a separable verb's verb token and particles, which the card
+	// marks together; nil for any other word.
+	marks []int
 	// citations are the cited source sections the sentence touches; they are
 	// empty for a modern-language analysis.
 	citations []string
@@ -420,14 +424,35 @@ func studyContextFormOf(tokens []analyzer.Token, ordinal int64) domain.StudyCont
 		return domain.StudyContextForm{}
 	}
 	token := tokens[ordinal]
-	split := false
-	for _, other := range tokens {
-		if other.Dependency == domain.SeparablePrefixDependency && int64(other.Head) == ordinal {
-			split = true
-			break
+	return domain.NewStudyContextForm(token.Surface, token.Morphology, len(separableParticles(tokens, ordinal)) > 0)
+}
+
+// separableMarks are the tokens a card marks for the word at ordinal (ADR 0067
+// decision 3): the observed verb token plus each compound:prt particle whose
+// head is that token, in sentence order. The analyzer normalises a particle
+// recovered from ADV/advmod to compound:prt (ADR 0113), so those count. A word
+// with no particle, a joined form such as aufgestanden, and a non-separable
+// verb return nil: they keep their single-span marking.
+func separableMarks(tokens []analyzer.Token, ordinal int64) []int {
+	particles := separableParticles(tokens, ordinal)
+	if len(particles) == 0 {
+		return nil
+	}
+	particles = append(particles, int(ordinal))
+	sort.Ints(particles)
+	return particles
+}
+
+// separableParticles are the ordinals of the compound:prt tokens headed by the
+// token at ordinal.
+func separableParticles(tokens []analyzer.Token, ordinal int64) []int {
+	var particles []int
+	for index, other := range tokens {
+		if other.Dependency == domain.SeparablePrefixDependency && int64(other.Head) == ordinal && int64(index) != ordinal {
+			particles = append(particles, index)
 		}
 	}
-	return domain.NewStudyContextForm(token.Surface, token.Morphology, split)
+	return particles
 }
 
 // representativeSentence chooses the word's Representative sentence from
@@ -860,7 +885,7 @@ func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence 
 	if err != nil {
 		return sentenceChoice{}, scoredSkipped, err
 	}
-	return sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface, quality: quality, form: studyContextFormOf(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom, metAt: occurrence.LastMet}, scoredAccepted, nil
+	return sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface, quality: quality, form: studyContextFormOf(sentence.Tokens, occurrence.TokenOrdinal), marks: separableMarks(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom, metAt: occurrence.LastMet}, scoredAccepted, nil
 }
 
 // insideNamedEntity reports whether the word at ordinal lies inside any Named

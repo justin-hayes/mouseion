@@ -91,7 +91,7 @@ type VocabularyStore interface {
 // CatalogsStore provides the Catalog's owner-scoped reads and Classical adds.
 type CatalogsStore interface {
 	// The built-in Classical catalog is read from the release and writes only
-	// Reading membership: Add creates one To Read Book per Reading unit, or
+	// Books in Reading: Add creates one To Read Book per Reading unit, or
 	// returns the existing one. Legacy rows are checked installation-wide before
 	// any write.
 	ListLegacyLanguageRows(context.Context, string) ([]domain.LegacyLanguageRows, error)

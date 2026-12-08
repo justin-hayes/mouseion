@@ -11,7 +11,7 @@ import (
 
 // EPUBAcquisition reports a queued acquisition without a queue. The fixture
 // server has no River client; the browser scenarios only assert the
-// confirmation and the Book's membership.
+// confirmation and the Book's place in Reading.
 type EPUBAcquisition struct{}
 
 func (EPUBAcquisition) SubmitEPUBAcquisition(context.Context, string, string) (analysis.EPUBAcquisitionHandle, error) {

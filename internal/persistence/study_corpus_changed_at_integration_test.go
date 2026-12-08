@@ -12,8 +12,8 @@ import (
 )
 
 // TestStudyCorpusChangedAtAdvancesWhenABookIsCreated holds that the Study
-// Corpus change time follows Book creation, not My Books membership (ADR 0167):
-// every Book of the language is in the Corpus whatever its bucket.
+// Corpus change time follows Book creation (ADR 0167): every Book of the
+// language is in the Corpus whatever its bucket.
 func TestStudyCorpusChangedAtAdvancesWhenABookIsCreated(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -58,10 +58,10 @@ func New(cfg Config) (*Module, error) {
 	}, nil
 }
 
-// Retry re-runs the submission route for any Book in Reading. GetBookDetail
-// only loads a Book with active Reading membership, so preparation follows
-// membership, not the To Read bucket (ADR 0153). It never changes the Book's
-// Reading state.
+// Retry re-runs the submission route for any Book the learner has. A Book,
+// once it exists, is in Reading for good (ADR 0167), so GetBookDetail loads
+// every Book and preparation follows the Book, not the To Read bucket
+// (ADR 0153). It never changes the Book's Reading state.
 func (m *Module) Retry(ctx context.Context, owner, bookID string) (Outcome, error) {
 	book, err := m.books.GetBookDetail(ctx, owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {
