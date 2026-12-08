@@ -1005,6 +1005,20 @@ type StudyLanguageSetting struct {
 	PriorityPosition pgtype.Int4
 }
 
+type StudyLemmaMismatch struct {
+	OwnerID              string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	BookID               string
+	AnalysisRunID        string
+	CorpusID             string
+	SentenceOrdinal      int64
+	TokenOrdinal         int64
+	CreatedAt            time.Time
+}
+
 type StudyMaterial struct {
 	ID                         string
 	OwnerID                    string
