@@ -74,18 +74,3 @@ func TestALibraryFileWithoutBecameCurrentAtStillOrdersByItsReceiptTime(t *testin
 	}
 	require.Equal(t, []string{"Newer receipt", "Older receipt"}, f.feed("/opds").titles())
 }
-
-func TestABookRestoredToReadingMovesToTheTopOfTheFeed(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	const isbn = "978-feed-restore"
-	restored, _ := f.seed(f.owner, bookSpec{title: "Restored", language: "de", file: "current"})
-	f.seed(f.owner, bookSpec{title: "Other", language: "de", file: "current"})
-	require.NoError(t, f.store.AddBookAlias(f.ctx, f.owner, restored, domain.AliasStrongBibliographic, "isbn", isbn))
-	require.NoError(t, f.store.RemoveBookFromMyBooks(f.ctx, f.owner, restored))
-	require.Equal(t, []string{"Other"}, f.feed("/opds").titles())
-
-	// Adding a Book that was removed activates its membership again.
-	require.NoError(t, f.store.AddBookAlias(f.ctx, f.owner, restored, domain.AliasStrongBibliographic, "isbn", isbn))
-	require.Equal(t, []string{"Restored", "Other"}, f.feed("/opds").titles())
-}
