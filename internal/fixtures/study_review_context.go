@@ -16,8 +16,7 @@ import (
 // all of a language's, or of one word when progressID is not empty. An unused
 // agreeing context whose sentence changed under an Analysis update or whose
 // Learned meaning changed after it was created is removed, so its occurrence
-// can be assessed again (ADR 0157 §10). A context whose Book has left Reading
-// is kept but marked stale and is never shown; a used context stays as history.
+// can be assessed again (ADR 0157 §10). A used context stays as history.
 func (s *Store) ListStudyReviewContexts(_ context.Context, owner, language, progressID string) ([]domain.ReviewContext, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -104,9 +103,6 @@ func (s *Store) applyReviewContextRulesLocked(owner string, words, used map[stri
 			return item, false, false
 		}
 		item = adjusted
-	}
-	if !item.Used && !s.fixtureBookActiveLocked(owner, item.BookID) {
-		item.Stale = true
 	}
 	return item, true, true
 }

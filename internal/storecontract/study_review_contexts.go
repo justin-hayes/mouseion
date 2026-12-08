@@ -134,18 +134,6 @@ func reviewContextRotationScenario(t *testing.T, h Harness) {
 	foreign := reviewContextRecord(t, h, owner, word, occurrences[0])
 	foreign.ProgressID = uuid.NewString()
 	require.ErrorIs(t, progress.RecordStudyReviewContext(owner, foreign), domain.ErrNotFound, "another word is not the learner's")
-
-	// Removing the Book from Reading keeps the rows but stops the unused
-	// context from being shown.
-	require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, occurrences[0].BookID))
-	for _, context := range storedReviewContexts(t, h, owner, word) {
-		if context.Used {
-			assert.False(t, context.Stale, "a used context stays as history")
-			continue
-		}
-		assert.True(t, context.Stale, "a Book that left Reading supplies no Review context")
-		assert.False(t, context.Ready())
-	}
 }
 
 func reviewContextSentenceChangeScenario(t *testing.T, h Harness) {

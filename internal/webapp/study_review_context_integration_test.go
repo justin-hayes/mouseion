@@ -482,22 +482,6 @@ func TestStudyCorrectedReintroductionRetiresUnusedReviewContexts(t *testing.T) {
 	}), "the occurrence is assessable again after the correction")
 }
 
-func TestStudyReviewContextOfABookThatLeftReadingIsNotShown(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	word := s.matureHaus()
-	context := s.reviewContextAt(word, s.clock.Now().Add(-time.Minute))
-	require.NoError(t, s.store.RemoveBookFromMyBooks(s.ctx, s.owner.ID, context.BookID))
-
-	stored := s.reviewedContext(context.ID)
-	assert.True(t, stored.Stale, "the context is kept but stale while its Book is out of Reading")
-	assert.False(t, stored.Used)
-	s.makeReviewDue(word.ID)
-	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
-	require.NoError(t, err)
-	assert.Nil(t, card.Context, "a Book that left Reading supplies no Review context")
-}
-
 func TestStudyReviewContextWhoseTokenTheCurrentAnalysisNoLongerHoldsIsRemoved(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
