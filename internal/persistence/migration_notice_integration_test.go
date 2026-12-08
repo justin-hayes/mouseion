@@ -4,7 +4,9 @@ package persistence
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 	"sync"
 	"testing"
@@ -116,5 +118,23 @@ func TestApplyMigrationsFailures(t *testing.T) {
 		var dirty bool
 		require.NoError(t, pool.QueryRow(ctx, `SELECT dirty FROM schema_migrations`).Scan(&dirty))
 		require.True(t, dirty)
+	})
+}
+
+type unreadableFS struct{}
+
+func (unreadableFS) Open(string) (fs.File, error) { return nil, errors.New("unreadable") }
+
+// TestMigrateReportsFailures proves Migrate returns the runner's errors.
+func TestMigrateReportsFailures(t *testing.T) {
+	t.Parallel()
+	t.Run("a database that cannot be reached", func(t *testing.T) {
+		t.Parallel()
+		require.Error(t, Migrate("postgres://postgres@127.0.0.1:1/none?sslmode=disable&connect_timeout=1"))
+	})
+	t.Run("migrations that cannot be read", func(t *testing.T) {
+		t.Parallel()
+		var logged noticeLog
+		require.Error(t, applyApplicationMigrations("postgres://postgres@127.0.0.1:1/none", unreadableFS{}, logged.logf))
 	})
 }
