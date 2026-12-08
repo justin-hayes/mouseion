@@ -1746,7 +1746,8 @@ LS_CONSTRUCTION_WORDS = frozenset(
         "quamquam", "quamvis", "quando", "quanta", "quanto", "quantum", "quantus",
         "quasi", "que", "qui", "quidem", "quin", "quod", "quominus", "se", "sed", "seu",
         "si", "sic", "sive", "tam", "tamen", "tamquam", "tanta", "tanto", "tantum",
-        "tantus", "ubi", "ut", "uti", "vel", "vero",
+        "tantus", "ubi", "ut", "uti", "vel", "vero", "quot", "quotiens", "quoties", "tot",
+        "totiens", "toties",
     }
 )  # fmt: skip
 # Italic text that follows Latin prose translates that prose (a phrase, not the
@@ -1889,6 +1890,8 @@ class LsContent:
     quoting: int = 0
     # The italic run just read follows Latin prose, so a run that continues it does too.
     phrase_run: bool = False
+    # A phrase translation has been read: italic text after it is an example's too.
+    phrased: bool = False
     author: str = ""
     shorthand: bool = False
 
@@ -2019,6 +2022,7 @@ def ls_add_translation(element, content: LsContent) -> None:
     one outside any quotation is a translation of the headword."""
     if gloss := clean_gloss(element_text(element)):
         (content.phrases if content.quoting else content.translations).append(gloss)
+        content.phrased |= bool(content.quoting)
 
 
 def ls_add_definition(element, content: LsContent, lead: str) -> None:
@@ -2035,6 +2039,8 @@ def ls_add_definition(element, content: LsContent, lead: str) -> None:
     else:
         led = content.phrase_run or ls_lead_is_latin(lead)
         content.phrase_run = led
+        led = led or content.phrased
+        content.phrased = led
         content.late_definitions.append((definition, led))
 
 

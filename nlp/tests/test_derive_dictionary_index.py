@@ -2725,7 +2725,17 @@ def test_ls_meaning_split_keeps_every_entry_and_sense_id(tmp_path: Path):
 
 @pytest.mark.parametrize(
     "text",
-    ["2d pers", "first pers", "Perf. sync", "obsol", "ex conject", "rel. qui", "part., ut, ne"],
+    [
+        "2d pers",
+        "first pers",
+        "Perf. sync",
+        "obsol",
+        "ex conject",
+        "rel. qui",
+        "part., ut, ne",
+        "quot",
+        "tot, quotiens",
+    ],
 )
 def test_ls_is_fragment_reads_fragments_and_construction_words(text: str):
     assert load_script().ls_is_fragment(text)
