@@ -15,7 +15,7 @@ import sqlite3
 import tempfile
 import unicodedata
 from collections import OrderedDict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -52,9 +52,11 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 # positions (spec #3361, ticket #3370); format 10 (and non-LSJ format 7) drops
 # the unread Greek form lists and the French form-of tables
 # (issue #3467); format 11 adds the greek_noun_forms table, an Ancient Greek
-# noun's head-template genitive and gender (issue #3478, ADR 0168).
-INDEX_FORMAT_VERSION = 11
-LSJ_INDEX_FORMAT_VERSION = 11
+# noun's head-template genitive and gender (issue #3478, ADR 0168); format 12
+# adds the greek_verb_forms table, an Ancient Greek verb's principal parts
+# (issue #3481, ADR 0169).
+INDEX_FORMAT_VERSION = 12
+LSJ_INDEX_FORMAT_VERSION = 12
 # Idiom candidates are two to four words. Longer expressions are not idioms for
 # the matcher; shorter ones are a single lemma already.
 IDIOM_MIN_WORDS = 2
@@ -213,6 +215,15 @@ CREATE TABLE greek_noun_forms (
     genders_json TEXT NOT NULL,
     plural_only INTEGER NOT NULL
 );
+CREATE TABLE greek_verb_forms (
+    headword TEXT NOT NULL,
+    etymology_number TEXT NOT NULL,
+    future TEXT NOT NULL,
+    aorist TEXT NOT NULL,
+    perfect_active TEXT NOT NULL,
+    perfect_middle_passive TEXT NOT NULL,
+    aorist_passive TEXT NOT NULL
+);
 CREATE TABLE lsj_entries (
     entry_id TEXT NOT NULL,
     headword TEXT NOT NULL,
@@ -259,6 +270,11 @@ INSERT_GREEK_NOUN_FORMS_SQL = (
     "INSERT INTO greek_noun_forms"
     "(headword, etymology_number, genitives_json, genders_json, plural_only) "
     "VALUES (?, ?, ?, ?, ?)"
+)
+INSERT_GREEK_VERB_FORMS_SQL = (
+    "INSERT INTO greek_verb_forms"
+    "(headword, etymology_number, future, aorist, perfect_active, "
+    "perfect_middle_passive, aorist_passive) VALUES (?, ?, ?, ?, ?, ?, ?)"
 )
 INSERT_LSJ_ENTRIES_SQL = (
     "INSERT INTO lsj_entries(entry_id, headword, senses_json, subordinate) VALUES (?, ?, ?, ?)"
@@ -1359,6 +1375,109 @@ def collect_greek_noun_forms(input_path: Path) -> list[tuple[str, str, str, str,
         if item.get("lang_code") != ANCIENT_GREEK_LANGUAGE:
             continue
         rows.extend(greek_noun_forms_for_item(item))
+    return sorted(rows)
+
+
+# ---- Ancient Greek verb principal parts (issue #3481) -----------------------
+#
+# A verb's principal parts are read from the conjugation tables in "forms". A
+# table starts with a row tagged "table-tags" whose form names it ("present",
+# "Epic aorist", "contracted present", ...); the rows after it, up to the next
+# marker, are that table's forms. Only the plain future, aorist and perfect
+# tables count: dialect, Koine and contracted tables are ignored. The present is
+# the card's headword, so it is not read here.
+
+GREEK_VERB_HEAD_TEMPLATE = "grc-verb"
+GREEK_LENGTH_MARKS = dict.fromkeys((0x0304, 0x0306))
+GREEK_VERB_TABLES = ("future", "aorist", "perfect")
+GREEK_VERB_FIRST_PERSON = frozenset({"first-person", "singular", "indicative"})
+
+
+def strip_greek_length_marks(form: str) -> str:
+    """Remove the combining macron and breve; accents, breathings and iota stay."""
+    decomposed = unicodedata.normalize("NFD", form).translate(GREEK_LENGTH_MARKS)
+    return unicodedata.normalize("NFC", decomposed)
+
+
+def greek_verb_table_forms(item: dict) -> dict[str, list[tuple[str, set[str]]]]:
+    """Each plain table's first-person singular indicatives, in order, with tags.
+
+    A table starts at a "table-tags" row and runs to the next one; rows before
+    the first marker, and rows of any other table, are skipped.
+    """
+    collected: dict[str, list[tuple[str, set[str]]]] = {name: [] for name in GREEK_VERB_TABLES}
+    table = ""
+    for entry in item.get("forms") or []:
+        form = entry.get("form") if isinstance(entry, dict) else None
+        tags = entry.get("tags") if isinstance(entry, dict) else None
+        if not isinstance(form, str) or not isinstance(tags, list):
+            continue
+        if "table-tags" in tags:
+            table = form.strip()
+            continue
+        tag_set = {tag for tag in tags if isinstance(tag, str)}
+        if table in collected and tag_set >= GREEK_VERB_FIRST_PERSON:
+            cleaned = strip_greek_length_marks(unicodedata.normalize("NFC", form.strip()))
+            if cleaned:
+                collected[table].append((cleaned, tag_set))
+    return collected
+
+
+def greek_verb_parts(item: dict) -> tuple[str, str, str, str, str]:
+    """Future, aorist, perfect active, perfect middle/passive, aorist passive.
+
+    Each is the first first-person singular indicative of the plain table in
+    its order, length marks stripped, or "" when the table has none. A future or
+    aorist with no active form takes its first middle form; the perfect active
+    never does, because its middle form is already the fourth part.
+    """
+    collected = greek_verb_table_forms(item)
+
+    def first(table_name: str, wanted: Callable[[set[str]], bool]) -> str:
+        return next((form for form, tags in collected[table_name] if wanted(tags)), "")
+
+    def active(tags: set[str]) -> bool:
+        return "active" in tags
+
+    def middle(tags: set[str]) -> bool:
+        return "middle" in tags
+
+    def passive(tags: set[str]) -> bool:
+        return "passive" in tags and "active" not in tags
+
+    def passive_only(tags: set[str]) -> bool:
+        return passive(tags) and "middle" not in tags
+
+    return (
+        first("future", active) or first("future", middle),
+        first("aorist", active) or first("aorist", middle),
+        first("perfect", active),
+        first("perfect", passive),
+        first("aorist", passive_only),
+    )
+
+
+def greek_verb_forms_for_item(item: dict) -> list[tuple[str, str, str, str, str, str, str]]:
+    """One row per lemma verb entry: its headword, etymology number and parts."""
+    word = item.get("word")
+    if item.get("pos") != "verb" or not isinstance(word, str) or not word.strip():
+        return []
+    templates = item.get("head_templates") or []
+    if not any(
+        isinstance(template, dict) and template.get("name") == GREEK_VERB_HEAD_TEMPLATE
+        for template in templates
+    ):
+        return []
+    headword = unicodedata.normalize("NFC", word.strip())
+    return [(headword, greek_etymology_number(item), *greek_verb_parts(item))]
+
+
+def collect_greek_verb_forms(input_path: Path) -> list[tuple[str, str, str, str, str, str, str]]:
+    rows: list[tuple[str, str, str, str, str, str, str]] = []
+    for item in parsed_items(input_path):
+        if item.get("lang_code") != ANCIENT_GREEK_LANGUAGE:
+            continue
+        rows.extend(greek_verb_forms_for_item(item))
     return sorted(rows)
 
 
@@ -2552,6 +2671,7 @@ class DerivedRows:
     entries: dict[tuple[str, str, str], dict]
     greek_entries: list[tuple[str, str, str, str]]
     greek_noun_forms: list[tuple[str, str, str, str, int]]
+    greek_verb_forms: list[tuple[str, str, str, str, str, str, str]]
     lsj_entries: list[tuple[str, str, str, int]]
     ls_entries: list[tuple[str, str, str, str, int]]
     idiom_entries: list[tuple[str, str, str, str, str, str, str, str]]
@@ -2648,6 +2768,7 @@ def write_index(  # noqa: PLR0913 - one pin per derived dictionary source
         connection.executemany(INSERT_ENTRIES_SQL, entry_rows(rows.entries))
         connection.executemany(INSERT_GREEK_ENTRIES_SQL, rows.greek_entries)
         connection.executemany(INSERT_GREEK_NOUN_FORMS_SQL, rows.greek_noun_forms)
+        connection.executemany(INSERT_GREEK_VERB_FORMS_SQL, rows.greek_verb_forms)
         connection.executemany(INSERT_LSJ_ENTRIES_SQL, rows.lsj_entries)
         connection.executemany(INSERT_LS_ENTRIES_SQL, rows.ls_entries)
         connection.executemany(INSERT_IDIOM_ENTRIES_SQL, rows.idiom_entries)
@@ -2692,6 +2813,7 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
         entries=collect_entries(input_path),
         greek_entries=collect_greek_entries(input_path),
         greek_noun_forms=collect_greek_noun_forms(input_path),
+        greek_verb_forms=collect_greek_verb_forms(input_path),
         lsj_entries=collect_lsj_entries(lsj.directory) if lsj else [],
         ls_entries=collect_ls_entries(ls.directory) if ls else [],
         idiom_entries=idiom_entries,

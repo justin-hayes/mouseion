@@ -253,7 +253,18 @@ them. The hour is a pilot constant, not a learner setting.
     ὁ, ἡ"), and a plural-only noun the plural article ("Ἀθῆναι, Ἀθηνῶν, αἱ").
     Vowel-length marks are stripped, a missing gender or genitive is left out,
     and entries that share a lemma but disagree give no line. Ancient Greek
-    verbs, adjectives and proper nouns show none.
+    adjectives and proper nouns show none.
+  - An Ancient Greek verb shows its headword and five principal parts after it,
+    joined by " · " ("λύω · λύσω · ἔλυσα · λέλυκα · λέλυμαι · ἐλύθην"): future,
+    aorist, perfect active, perfect middle/passive and aorist passive, each the
+    first first-person singular indicative of Kaikki's plain `future`, `aorist`
+    or `perfect` conjugation table ([ADR 0169](../adr/0169-ancient-greek-verb-principal-parts.md)).
+    Dialect, Koine and contracted tables are ignored, and only the first form of
+    a slot shows. A future or aorist with no active form shows its middle form
+    ("ἀκούω · ἀκούσομαι · …"); the perfect active never does. A missing part
+    shows "—" in its slot, and a verb with none of the five shows no line.
+    Vowel-length marks are stripped, and entries that share a lemma but disagree
+    give no line.
   - A German verb shows its principal parts in the dictionary's order
     ("geht, ging, gegangen"). An Italian verb shows its first three parts
     comma-separated and its auxiliary, when it has one, in parentheses

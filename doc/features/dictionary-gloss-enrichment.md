@@ -119,7 +119,9 @@ evidence.
   merged by key, with the NFC source headword, mapped UPOS, etymology number,
   senses, and no normalization key. A separate `greek_noun_forms` table holds
   each noun's head-template genitive and gender for the Study forms line
-  ([ADR 0168](../adr/0168-ancient-greek-noun-forms-line.md)). The server computes
+  ([ADR 0168](../adr/0168-ancient-greek-noun-forms-line.md)), and a
+  `greek_verb_forms` table each verb's principal parts
+  ([ADR 0169](../adr/0169-ancient-greek-verb-principal-parts.md)). The server computes
   `ancient-greek/1` keys when it opens the index and reports `grc` as
   unavailable on an index older than the Ancient Greek format. Matching is on
   key and part of speech; the lexical discriminator is never used and every

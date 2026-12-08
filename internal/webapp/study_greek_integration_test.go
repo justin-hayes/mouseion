@@ -39,7 +39,7 @@ func readyGreek() staticCapabilities {
 
 // greekStudyLexicon is a synthetic LSJ lexicon: one entry for the study lemma.
 // pin is its dictionary revision, which a test changes to move the pin.
-// forms, when set, is the Kaikki entry its Lookup returns for the study noun.
+// forms, when set, is the Kaikki entry its Lookup returns for the study noun or verb.
 type greekStudyLexicon struct {
 	pin   *string
 	forms *enrichment.LexicalEntry
@@ -48,7 +48,7 @@ type greekStudyLexicon struct {
 func (greekStudyLexicon) Name() string    { return "greek-study-stub" }
 func (greekStudyLexicon) Version() string { return "1" }
 func (l greekStudyLexicon) Lookup(_ context.Context, request enrichment.LexicalLookupRequest) (enrichment.LexicalEntry, bool, error) {
-	if l.forms == nil || request.CanonicalLemma != greekStudyLemma || request.UPOS != "NOUN" {
+	if l.forms == nil || request.CanonicalLemma != greekStudyLemma || (request.UPOS != "NOUN" && request.UPOS != "VERB") {
 		return enrichment.LexicalEntry{}, false, nil
 	}
 	return *l.forms, true, nil
@@ -266,6 +266,41 @@ func TestGreekStudyCardShowsTheNounsFormsLineAndCreditsWiktionary(t *testing.T) 
 				t.Parallel()
 				require.Equal(t, 1, strings.Count(page, dictionary.AttributionNotice))
 			})
+		})
+	}
+}
+
+// TestGreekStudyCardShowsTheVerbsPrincipalPartsAndCreditsWiktionary holds the
+// Ancient Greek verb forms line (#3481): the headword and the five principal
+// parts after the part of speech, with "—" for a missing part, and Wiktionary
+// credited. A verb with no part, or no entry, shows neither.
+func TestGreekStudyCardShowsTheVerbsPrincipalPartsAndCreditsWiktionary(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		forms *enrichment.LexicalEntry
+		want  string
+	}{
+		{"with every part", &enrichment.LexicalEntry{GreekVerbParts: []string{"λύσω", "ἔλυσα", "λέλυκα", "λέλυμαι", "ἐλύθην"}}, "λόγος · λύσω · ἔλυσα · λέλυκα · λέλυμαι · ἐλύθην"},
+		{"with a missing part", &enrichment.LexicalEntry{GreekVerbParts: []string{"λύσω", "ἔλυσα", "", "", "ἐλύθην"}}, "λόγος · λύσω · ἔλυσα · — · — · ἐλύθην"},
+		{"with no part", &enrichment.LexicalEntry{GreekVerbParts: []string{"", "", "", "", ""}}, ""},
+		{"without an entry", nil, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			g := newGreekStudyHarnessForms(t, false, tt.forms)
+			g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "VERB", Occurrences: 3})
+			g.prepareGreek()
+			require.Equal(t, http.StatusSeeOther, g.post("/study/batches/take", url.Values{"language": {"grc"}}).Code)
+
+			page := getAs(t, g.h, "/grc/study?answer=1", g.cookies).Body.String()
+			if tt.want == "" {
+				require.NotContains(t, page, "data-study-forms")
+				require.Zero(t, strings.Count(page, dictionary.AttributionNotice))
+				return
+			}
+			require.Contains(t, page, `<span class="study-card__forms" data-study-forms lang="grc">`+tt.want+`</span>`)
+			require.Equal(t, 1, strings.Count(page, dictionary.AttributionNotice))
 		})
 	}
 }

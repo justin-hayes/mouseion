@@ -29,6 +29,11 @@ var dictionaryEntries = map[[3]string]enrichment.LexicalEntry{
 		Senses:    []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "word"}},
 		Genitives: []string{"λόγου"}, Genders: []string{"Masc"},
 	},
+	// An Ancient Greek verb carries its principal parts after the present (ADR 0169).
+	{"grc", "λύω", "VERB"}: {
+		Senses:         []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "to loose"}},
+		GreekVerbParts: []string{"λύσω", "ἔλυσα", "λέλυκα", "λέλυμαι", "ἐλύθην"},
+	},
 	{"it", "andare", "VERB"}: {
 		Senses:         []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "to go"}},
 		PrincipalParts: "vado · andai · andato · essere",
