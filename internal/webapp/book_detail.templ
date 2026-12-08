@@ -86,7 +86,7 @@ templ BookDetailSummary(view bookDetailView, csrf string) {
 				if label := myBookWorkflowLabel(book); label != "" {
 					@StatusPill(label, readingStatusPillTone(book.WorkflowBucket()))
 				}
-				<span class="book-hero__language" data-book-language={ bookDetailLanguageText(book) }>{ bookLanguageName(book) }</span>
+				<span class="book-hero__language" data-book-language={ book.Book.LanguageTag }>{ bookLanguageName(book) }</span>
 			</p>
 			<h1 id="book-title" class="book-hero__title">{ myBookDisplayTitle(book) }</h1>
 			if author := bookDetailAuthor(book); author != "" {
@@ -587,11 +587,6 @@ func bookWordsHeadingFocused(view bookWordsView) bool {
 
 func bookDetailAuthor(book domain.MyBook) string {
 	return strings.TrimSpace(book.Book.Author)
-}
-
-// bookDetailLanguageText names the Book's chosen language.
-func bookDetailLanguageText(book domain.MyBook) string {
-	return book.Book.LanguageTag
 }
 
 // bookWordRestore is the Restore control of a Discarded word, the only

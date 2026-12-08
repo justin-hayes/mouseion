@@ -54,7 +54,11 @@ func (s *Store) LinkUnlinkedDocument(_ context.Context, owner, digest, bookID st
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	doc, pushed := s.kosyncProgress[kosyncKey{owner, digest}]
-	if !pushed || doc.dismissed || !s.inReadingLocked(owner, bookID) {
+	inReading, err := s.inReadingLocked(owner, bookID)
+	if err != nil {
+		return err
+	}
+	if !pushed || doc.dismissed || !inReading {
 		return domain.ErrNotFound
 	}
 	if _, linked := s.linkedBookLocked(owner, digest); linked {

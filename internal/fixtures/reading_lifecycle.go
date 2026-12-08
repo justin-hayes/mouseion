@@ -18,7 +18,11 @@ func (s *Store) ImportPreviouslyRead(_ context.Context, owner, bookID string) (d
 	if completion, ok := s.importedHistory[key]; ok {
 		return completion, nil
 	}
-	if !s.markFixturePreviouslyReadLocked(owner, bookID) {
+	changed, err := s.markFixturePreviouslyReadLocked(owner, bookID)
+	if err != nil {
+		return domain.ReadingCompletion{}, err
+	}
+	if !changed {
 		return domain.ReadingCompletion{}, domain.ErrNotFound
 	}
 	return s.importedHistory[key], nil
@@ -29,7 +33,11 @@ func (s *Store) ImportPreviouslyRead(_ context.Context, owner, bookID string) (d
 func (s *Store) GetCurrentReadingAcrossLanguages(_ context.Context, owner string) (domain.CurrentReading, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return fixtureCurrentReading(owner, s.fixtureReadingProjectionLocked(owner)), nil
+	projection, err := s.fixtureReadingProjectionLocked(owner)
+	if err != nil {
+		return domain.CurrentReading{}, err
+	}
+	return fixtureCurrentReading(owner, projection), nil
 }
 
 // fixtureCurrentReading projects the one Current reading as a CurrentReading.

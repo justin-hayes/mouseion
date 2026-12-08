@@ -41,12 +41,11 @@ func (s *Store) ListAmbiguousDocuments(_ context.Context, owner string) ([]domai
 			ambiguous.TitleAmbiguous, ambiguous.Titles = true, titles
 			carrying = nil
 		}
-		for _, id := range carrying {
-			ambiguous.Candidates = append(ambiguous.Candidates, domain.AmbiguousCandidate{BookID: id, Title: s.bookTitleLocked(owner, id)})
+		candidates, err := s.fixtureAmbiguousCandidatesLocked(owner, carrying)
+		if err != nil {
+			return nil, err
 		}
-		slices.SortFunc(ambiguous.Candidates, func(a, b domain.AmbiguousCandidate) int {
-			return strings.Compare(a.Title+"\x00"+a.BookID, b.Title+"\x00"+b.BookID)
-		})
+		ambiguous.Candidates = candidates
 		documents = append(documents, ambiguous)
 	}
 	slices.SortFunc(documents, func(a, b domain.AmbiguousDocument) int {
@@ -56,6 +55,23 @@ func (s *Store) ListAmbiguousDocuments(_ context.Context, owner string) ([]domai
 		return strings.Compare(a.Digest, b.Digest)
 	})
 	return documents, nil
+}
+
+// fixtureAmbiguousCandidatesLocked names the Books carrying a digest, in title
+// then Book order. Callers hold s.mu.
+func (s *Store) fixtureAmbiguousCandidatesLocked(owner string, bookIDs []string) ([]domain.AmbiguousCandidate, error) {
+	candidates := make([]domain.AmbiguousCandidate, 0, len(bookIDs))
+	for _, id := range bookIDs {
+		title, err := s.bookTitleLocked(owner, id)
+		if err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, domain.AmbiguousCandidate{BookID: id, Title: title})
+	}
+	slices.SortFunc(candidates, func(a, b domain.AmbiguousCandidate) int {
+		return strings.Compare(a.Title+"\x00"+a.BookID, b.Title+"\x00"+b.BookID)
+	})
+	return candidates, nil
 }
 
 // ResolveAmbiguousDocument links the owner's ambiguous digest to the Book they
@@ -80,8 +96,15 @@ func (s *Store) ResolveAmbiguousDocument(_ context.Context, owner, digest, bookI
 		if !slices.Contains(carrying, bookID) {
 			return domain.ErrNotFound
 		}
-	} else if !s.titleAmbiguous(owner, digest) || !s.inReadingLocked(owner, bookID) {
-		return domain.ErrNotFound
+	} else {
+		titleAmbiguous := s.titleAmbiguous(owner, digest)
+		inReading, err := s.inReadingLocked(owner, bookID)
+		if err != nil {
+			return err
+		}
+		if !titleAmbiguous || !inReading {
+			return domain.ErrNotFound
+		}
 	}
 	s.linkDocumentLocked(owner, digest, bookID, domain.LinkConfirmed, time.Now().UTC())
 	return nil
@@ -89,11 +112,15 @@ func (s *Store) ResolveAmbiguousDocument(_ context.Context, owner, digest, bookI
 
 // bookTitleLocked is the title of the owner's Book as My Books shows it, or the
 // id when the fixtures hold no such Book. Callers hold s.mu.
-func (s *Store) bookTitleLocked(owner, bookID string) string {
-	for _, book := range s.myBooksForOwner(owner) {
+func (s *Store) bookTitleLocked(owner, bookID string) (string, error) {
+	books, err := s.myBooksForOwner(owner)
+	if err != nil {
+		return "", err
+	}
+	for _, book := range books {
 		if book.Book.ID == bookID {
-			return book.Book.Title
+			return book.Book.Title, nil
 		}
 	}
-	return bookID
+	return bookID, nil
 }

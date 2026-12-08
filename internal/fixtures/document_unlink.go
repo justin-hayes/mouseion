@@ -14,8 +14,12 @@ import (
 func (s *Store) ListConfirmedDocumentLinks(_ context.Context, owner string) ([]domain.ConfirmedDocumentLink, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	books, err := s.myBooksForOwner(owner)
+	if err != nil {
+		return nil, err
+	}
 	titles := map[string]string{}
-	for _, book := range s.myBooksForOwner(owner) {
+	for _, book := range books {
 		titles[book.Book.ID] = book.Book.Title
 	}
 	var links []domain.ConfirmedDocumentLink

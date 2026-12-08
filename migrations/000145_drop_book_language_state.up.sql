@@ -23,23 +23,33 @@
 -- Precondition: every Book has a non-empty language tag. A Book without one
 -- cannot be represented after this migration and is refused below, loudly,
 -- before anything changes; no Book is deleted or given a guessed language.
+-- Before this migration, books_check couples the two columns: a tag is allowed
+-- only with language_state = 'chosen', and no tag only with 'unknown'. Fixing
+-- a language-less Book therefore means setting language_tag and
+-- language_state = 'chosen' together in one UPDATE; setting the tag alone
+-- violates books_check.
 --
 -- Ownership: the release operator, through the normal startup migration pass.
 -- Expected impact: two DROP VIEWs, one DROP COLUMN (which drops the two checks
 -- that name it), one SET NOT NULL and one ADD CONSTRAINT on books, then two
 -- CREATE VIEWs. Locks are ACCESS EXCLUSIVE on books, my_books_evidence and
--- concordance_occurrences for the short DDL; no rows are rewritten.
+-- concordance_occurrences. No rows are rewritten, but SET NOT NULL and the new
+-- CHECK each validate every existing row by scanning books, and both run while
+-- holding the ACCESS EXCLUSIVE lock, so writes to books wait for those scans.
+-- The pause is short for a personal library and grows with the table.
 --
 -- Idempotent and safe to retry: golang-migrate records the version and runs
 -- this file once, as one transaction. A failed run rolls the schema back apart
 -- from golang-migrate's dirty version.
 --
 -- Recovery: a failure leaves golang-migrate's version dirty and the server
--- refuses to start. Fix the reported cause, then reconcile the recorded
--- version with the schema: if books.language_state still exists the migration
--- did not commit, so set schema_migrations.version to 144 with dirty = false;
--- if it is gone the migration committed, so set 145 with dirty = false. Then
--- restart; see doc/operations.md ("Start the rest of the stack").
+-- refuses to start. Fix the reported cause. A Book named by the precondition
+-- needs language_tag set and language_state = 'chosen' set together, as above.
+-- Then reconcile the recorded version with the schema: if books.language_state
+-- still exists the migration did not commit, so set schema_migrations.version
+-- to 144 with dirty = false; if it is gone the migration committed, so set 145
+-- with dirty = false. Then restart; see doc/operations.md ("Start the rest of
+-- the stack").
 --
 -- Failure detection: a Book without a language tag makes the precondition
 -- raise; a missed dependent makes the DROP COLUMN fail; a wrong-but-valid view
@@ -57,7 +67,7 @@ BEGIN
       FROM public.books
      WHERE language_tag IS NULL OR language_tag = '';
     IF missing > 0 THEN
-        RAISE EXCEPTION 'books.language_tag is required but % Book(s) have no language tag; set one before migrating', missing;
+        RAISE EXCEPTION 'books.language_tag is required but % Book(s) have no language tag; set language_tag and language_state = ''chosen'' together before migrating', missing;
     END IF;
 END
 $$;

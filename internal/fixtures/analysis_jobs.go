@@ -24,14 +24,17 @@ import (
 // rows. The in-memory fixture binds no River queue, so the acquisition rows
 // never change.
 func (s *Store) ListBookPreparationJobs(_ context.Context, owner string) ([]domain.BookPreparationJob, error) {
-	return s.bookPreparationJobs(owner), nil
+	return s.bookPreparationJobs(owner)
 }
 
 // bookPreparationJobs is the owner's fixed preparation history, newest first.
-func (s *Store) bookPreparationJobs(owner string) []domain.BookPreparationJob {
+func (s *Store) bookPreparationJobs(owner string) ([]domain.BookPreparationJob, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	books := s.myBooksForOwner(owner)
+	books, err := s.myBooksForOwner(owner)
+	if err != nil {
+		return nil, err
+	}
 	bySource := make(map[string]domain.MyBook, len(books))
 	for _, book := range books {
 		if book.Acquired != nil {
@@ -65,14 +68,18 @@ func (s *Store) bookPreparationJobs(owner string) []domain.BookPreparationJob {
 		jobs = append(jobs, s.preparationJobs...)
 	}
 	sort.SliceStable(jobs, func(i, j int) bool { return jobs[i].CreatedAt.After(jobs[j].CreatedAt) })
-	return jobs
+	return jobs, nil
 }
 
 // BooksInPreparation is the owner's My Books whose fixture analysis job is
 // queued or running, the same jobs ListBookPreparationJobs shows, in id order.
 func (s *Store) BooksInPreparation(_ context.Context, owner string) ([]string, error) {
+	jobs, err := s.bookPreparationJobs(owner)
+	if err != nil {
+		return nil, err
+	}
 	var ids []string
-	for _, job := range s.bookPreparationJobs(owner) {
+	for _, job := range jobs {
 		if job.BookID != "" && job.Lifecycle.Active() && !slices.Contains(ids, job.BookID) {
 			ids = append(ids, job.BookID)
 		}

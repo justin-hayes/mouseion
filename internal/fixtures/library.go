@@ -50,7 +50,7 @@ func (s *Store) ListSourceMaterials(_ context.Context, owner string) ([]domain.S
 func (s *Store) ListMyBooksWithEvidence(_ context.Context, owner string) ([]domain.MyBook, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.myBooksForOwner(owner), nil
+	return s.myBooksForOwner(owner)
 }
 
 func (s *Store) GetBookDetail(_ context.Context, owner, id string) (domain.MyBook, error) {
@@ -82,7 +82,10 @@ func (s *Store) GetBookDetailWithChapter(_ context.Context, owner, id string) (d
 }
 
 func (s *Store) bookDetailLocked(owner, id string) (domain.MyBook, error) {
-	books := s.myBooksForOwner(owner)
+	books, err := s.myBooksForOwner(owner)
+	if err != nil {
+		return domain.MyBook{}, err
+	}
 	for _, book := range books {
 		if book.Book.ID == id {
 			return book, nil
@@ -96,9 +99,17 @@ func (s *Store) bookDetailLocked(owner, id string) (domain.MyBook, error) {
 	return domain.MyBook{}, errNotFound
 }
 
-func (s *Store) myBooksForOwner(owner string) []domain.MyBook {
-	out := s.fixtureAssembledBooksLocked(owner)
-	projection := s.fixtureReadingProjectionLocked(owner)
+// myBooksForOwner assembles and decorates the owner's Books. A source with no
+// Book language makes it fail, as the collection listing does.
+func (s *Store) myBooksForOwner(owner string) ([]domain.MyBook, error) {
+	out, err := s.fixtureAssembledBooksLocked(owner)
+	if err != nil {
+		return nil, err
+	}
+	projection, err := s.fixtureReadingProjectionLocked(owner)
+	if err != nil {
+		return nil, err
+	}
 	buckets := make(map[string]domain.ReadingBucket, len(projection.Books))
 	lastReads := make(map[string]*time.Time, len(projection.Books))
 	for _, book := range projection.Books {
@@ -111,13 +122,16 @@ func (s *Store) myBooksForOwner(owner string) []domain.MyBook {
 		out[i].ReadingPosition = s.readingPositionLocked(out[i].Book.OwnerID, out[i].Book.ID)
 		out[i].DocumentLinks = s.documentLinksLocked(out[i].Book.OwnerID, out[i].Book.ID)
 	}
-	return out
+	return out, nil
 }
 
 // fixtureAssembledBooksLocked builds the owner's active Books without the
 // evidence the read model decorates them with. Callers hold s.mu.
-func (s *Store) fixtureAssembledBooksLocked(owner string) []domain.MyBook {
-	all := s.fixtureBooksFromSources(owner)
+func (s *Store) fixtureAssembledBooksLocked(owner string) ([]domain.MyBook, error) {
+	all, err := s.fixtureBooksFromSources(owner)
+	if err != nil {
+		return nil, err
+	}
 	all = append(all, s.fixtureBooksFromMetadata(owner)...)
 	out := make([]domain.MyBook, 0, len(all))
 	for _, book := range all {
@@ -126,14 +140,14 @@ func (s *Store) fixtureAssembledBooksLocked(owner string) []domain.MyBook {
 		}
 		out = append(out, book)
 	}
-	return out
+	return out, nil
 }
 
 // fixtureBooksFromSources builds the acquired-source entries of an owner's
 // collection: one entry per acquired source, scoped to the owner when one is
 // given. A source with no Book language names no Book (spec #3543), so it is
-// left out here; GetBook reports the error when asked for it.
-func (s *Store) fixtureBooksFromSources(owner string) []domain.MyBook {
+// an error here, as GetBook reports for the same source.
+func (s *Store) fixtureBooksFromSources(owner string) ([]domain.MyBook, error) {
 	out := make([]domain.MyBook, 0, len(s.books))
 	for i := range s.books {
 		source := s.books[i]
@@ -142,11 +156,11 @@ func (s *Store) fixtureBooksFromSources(owner string) []domain.MyBook {
 		}
 		book, err := s.fixtureMyBookFromSource(source)
 		if err != nil {
-			continue
+			return nil, err
 		}
 		out = append(out, book)
 	}
-	return out
+	return out, nil
 }
 
 // fixtureSourceBookLanguage is the canonical Book language a source entry
@@ -159,24 +173,20 @@ func fixtureSourceBookLanguage(source domain.SourceMaterialSummary) (string, err
 	return language, nil
 }
 
-// fixtureMyBookFromSource derives one acquired-source entry. The Book identity
-// prefers the resolved Book ID over the source ID, the title falls back to the
-// source title, and the language is the source's canonical Book language.
+// fixtureMyBookFromSource derives one acquired-source entry from the Book its
+// source identifies, preferring the resolved Book ID over the source ID and
+// falling back to the source title.
 func (s *Store) fixtureMyBookFromSource(source domain.SourceMaterialSummary) (domain.MyBook, error) {
-	language, err := fixtureSourceBookLanguage(source)
+	book, err := fixtureBookFromSource(source.Source.OwnerID, source)
 	if err != nil {
 		return domain.MyBook{}, err
-	}
-	bookID := source.BookID
-	if bookID == "" {
-		bookID = source.Source.ID
 	}
 	if source.BookTitle == "" {
 		source.BookTitle = source.Source.Title
 	}
 	return domain.MyBook{
-		Book:     domain.Book{ID: bookID, OwnerID: source.Source.OwnerID, Title: source.BookTitle, Author: source.BookAuthor, LanguageTag: language},
-		Cover:    fixtureCover(bookID),
+		Book:     book,
+		Cover:    fixtureCover(book.ID),
 		Acquired: &source,
 	}, nil
 }
@@ -233,8 +243,11 @@ func (s *Store) applyFixtureBookEvidenceLocked(book *domain.MyBook, buckets map[
 
 // fixtureReadingProjectionLocked gathers the fixture's stored reading facts and
 // projects them (ADR 0153), as the PostgreSQL loader does. Callers hold s.mu.
-func (s *Store) fixtureReadingProjectionLocked(owner string) domain.ReadingProjection {
-	books := s.fixtureAssembledBooksLocked(owner)
+func (s *Store) fixtureReadingProjectionLocked(owner string) (domain.ReadingProjection, error) {
+	books, err := s.fixtureAssembledBooksLocked(owner)
+	if err != nil {
+		return domain.ReadingProjection{}, err
+	}
 	facts := domain.ReadingFacts{Books: make([]domain.BookReadingFacts, 0, len(books))}
 	index := make(map[string]int, len(books))
 	for _, book := range books {
@@ -249,7 +262,7 @@ func (s *Store) fixtureReadingProjectionLocked(owner string) domain.ReadingProje
 	s.appendFixtureReadingCompletions(index, facts.Books)
 	s.appendFixtureReadingStatusReports(index, facts.Books)
 	s.appendFixtureReadingSpans(index, facts.Books)
-	return domain.ProjectReadingState(facts)
+	return domain.ProjectReadingState(facts), nil
 }
 
 func (s *Store) appendFixtureReadingCompletions(index map[string]int, books []domain.BookReadingFacts) {
@@ -355,7 +368,10 @@ func (s *Store) ListMyBooksBrowse(_ context.Context, owner, query, language, dis
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	query, language, disposition = normalizeFixtureBrowseInputs(query, language, disposition)
-	everything := s.myBooksForOwner(owner)
+	everything, err := s.myBooksForOwner(owner)
+	if err != nil {
+		return domain.MyBooksBrowseResult{}, err
+	}
 	result := domain.MyBooksBrowseResult{AllCount: len(everything)}
 	filtered, scopeTotal := filterFixtureBooks(everything, query, language, disposition, history)
 	result.ScopeTotal = scopeTotal
@@ -481,7 +497,11 @@ func (s *Store) ListMyBooks(context.Context, string) ([]domain.Book, error) { re
 func (s *Store) GetBookCoverResource(_ context.Context, owner, bookID string) (domain.BookCoverResource, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, book := range s.myBooksForOwner(owner) {
+	books, err := s.myBooksForOwner(owner)
+	if err != nil {
+		return domain.BookCoverResource{}, err
+	}
+	for _, book := range books {
 		if book.Book.ID == bookID && book.Cover.State == domain.BookCoverAvailable {
 			return domain.BookCoverResource{OwnerID: owner, BookID: bookID, MediaType: "image/png", ContentHash: "fixture-cover-v1", Bytes: append([]byte(nil), fixtureCoverPNG...), Width: book.Cover.Width, Height: book.Cover.Height}, nil
 		}
@@ -604,7 +624,11 @@ func (s *Store) ResolveBookByAlias(ctx context.Context, owner, namespace, value 
 	defer s.mu.Unlock()
 	for _, alias := range s.aliases {
 		if alias.OwnerID == owner && alias.Namespace == namespace && alias.Value == value {
-			for _, book := range s.myBooksForOwner(owner) {
+			books, err := s.myBooksForOwner(owner)
+			if err != nil {
+				return domain.Book{}, false, err
+			}
+			for _, book := range books {
 				if book.Book.ID == alias.BookID {
 					return book.Book, true, nil
 				}

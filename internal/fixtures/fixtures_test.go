@@ -562,12 +562,9 @@ func TestFixtureGetBookResolvesUntaggedSourceAndReportsMissing(t *testing.T) {
 		require.Error(t, err, "a source without a Book language names no Book")
 	})
 
-	t.Run("a source with a blank language is not a Book in the collection", func(t *testing.T) {
-		books, err := store.ListMyBooksWithEvidence(ctx, OwnerID)
-		require.NoError(t, err)
-		for _, book := range books {
-			assert.NotEqual(t, "fixture-untagged-book", book.Book.ID)
-		}
+	t.Run("a source with a blank language makes the collection listing fail", func(t *testing.T) {
+		_, err := store.ListMyBooksWithEvidence(ctx, OwnerID)
+		require.Error(t, err, "a source without a Book language names no Book")
 	})
 
 	t.Run("a source with no resolved Book ID is addressed by its source ID", func(t *testing.T) {
