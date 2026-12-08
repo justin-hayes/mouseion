@@ -748,7 +748,7 @@ when the learner adds a Catalog entry or Reading unit, pushes it from a
 Calibre library, or records it as Previously read; a learner never creates one
 by typing in its details, and listing or syncing an entry never creates one. Removing a Book from Reading ends its
 membership but not the Book, and adding the same entry again restores it.
-ADR 0166 proposes that a Book, once it exists, stays in Reading for good (see
+ADR 0167 proposes that a Book, once it exists, stays in Reading for good (see
 Remove from Reading).
 Analysis is Book-level evidence, not membership state.
 _Avoid_: source material (the acquired evidence, not the identity), acquired
@@ -832,7 +832,7 @@ hero at the top with its coverage, Also reading below the hero, then "Needs your
 attention" listing every Book that needs action with its one main action, a calm
 notice of Updates, and the other Books in sections: Preparing (the Wait group),
 then Started, On hold, To Read and Read by Reading status. It owns Mark as
-previously read and Remove from Reading (proposed for retirement by ADR 0166),
+previously read and Remove from Reading (proposed for retirement by ADR 0167),
 but not finding texts (Catalog). A
 language filter (All, then every language with a Book) and a segmented status
 filter (All, Needs action, Preparing) show their counts and keep their choices in
@@ -863,7 +863,7 @@ selection update, an out-of-date analysis or a withdrawn catalog text; counted
 on their own and never needing action. **Degraded**: readable but missing its
 cover or its coverage counts; no pill and no count. **Needs action** is Retry,
 Dead end, Stopped and Maybe stuck together; the header's activity pill shows
-"N books need attention" for it across every language. ADR 0166 proposes
+"N books need attention" for it across every language. ADR 0167 proposes
 moving the dead ends the learner cannot fix into a new group, **Unavailable**,
 and narrowing Dead end to a pushed file Calibre can replace and a missing
 language.
@@ -874,7 +874,7 @@ is a different thing).
 The Book state group of a Book that cannot be prepared and that nothing the
 learner does in Mouseion or Calibre can fix: a language this server cannot
 analyse, a Classical source refused until the catalog changes, and the legacy
-not-on-the-server and catalog-unavailable states (ADR 0166). Like Updates it is
+not-on-the-server and catalog-unavailable states (ADR 0167). Like Updates it is
 named in one calm notice and never counts as Needs action; the Book stays in
 its Reading section. A Book whose language the NLP service reports ready again
 is an ordinary Retry instead.
@@ -956,7 +956,7 @@ _Avoid_: pause, stop, set aside.
 **Remove from Reading** (proposed for retirement):
 The action that ends a Book's membership of Reading without deleting the Book,
 its evidence or its history; adding the same entry again, or pushing the Book
-again from Calibre, restores it. ADR 0166 proposes retiring it: a Book, once it
+again from Calibre, restores it. ADR 0167 proposes retiring it: a Book, once it
 exists, stays in Reading for good, KOReader's Book status decides where it is
 shown (an abandoned Book is On hold, an unopened one To Read), and there is no
 Mouseion-side "not interested" state.
@@ -1130,7 +1130,7 @@ _Avoid_: client, token, app password.
 The OPDS catalog Mouseion offers the learner's Devices: one list of every Book
 in Reading that has a Library file, whatever its bucket, which a Device
 can sync. A Book removed from Reading leaves it; the copy on the Device stays.
-Under ADR 0166, proposed, no Book leaves it, and removing a Book from a Device
+Under ADR 0167, proposed, no Book leaves it, and removing a Book from a Device
 is KOReader's concern.
 _Avoid_: Catalog (where the learner finds texts), OPDS connection, library.
 
@@ -1318,6 +1318,19 @@ change of Current reading does not reset it. It is the only record of what the
 learner knows. Only Today's reviews, and an Already-known answer when a word is
 introduced, change it.
 _Avoid_: mastery, card state, Known.
+
+**Production progress** (proposed):
+A learner's separate graded record of producing one Mature word, kept beside
+its Study progress and never changing it. It claims no knowledge (ADR 0166).
+_Avoid_: production memory, reverse progress, Study progress (the recognition
+record).
+
+**Production card** (proposed):
+A Keep going card that asks the learner to produce a Mature word from a
+sentence Study has shown for it, with the word blanked and the sentence's
+translation as the cue (ADR 0166).
+_Avoid_: cloze card (names its current shape, not the concept), reverse card,
+recall card (recognition recalls too).
 
 **Mature**:
 A word in study whose current review interval is at least 21 days. A lapse

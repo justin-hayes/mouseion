@@ -1,4 +1,4 @@
-# ADR 0166: A Book is never removed from Reading
+# ADR 0167: A Book is never removed from Reading
 
 Status: **Proposed** · Date: 2026-12-08 · Author: Justin + OpenCode
 

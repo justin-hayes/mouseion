@@ -411,6 +411,37 @@ built.*
 - **How it ends.** When nothing left is worth the time, Keep going says
   "Nothing worth studying now" and ends. **End session** ends it at any time.
 
+### Production cards
+
+*Proposed in [ADR 0166](../adr/0166-production-cards-in-keep-going.md); not
+yet built.*
+
+- **What they are.** Keep going may serve a **Production card** for a Mature
+  word: a sentence Study has shown for it (its Study material or a used Review
+  context) with the word blanked, every part of a separable verb or multiword
+  token included, under the sentence's translation and above the word's part
+  of speech. The learner recalls the word, shows the answer and grades
+  **Again** or **Got it**; Got it means they recalled the word, in any form.
+  Nothing is typed. The answer shows the sentence with the word marked, its
+  Gloss, citation headword and forms line.
+- **Which sentence.** The one used least recently for production, avoiding the
+  sentence shown in the word's latest recognition review. A sentence without a
+  translation is never used.
+- **Which words.** Mature words only, in every Study language. Idioms get none,
+  and a word that stops being Mature, or is held, withdrawn or Discarded, gets
+  none until it is eligible again.
+- **Not offered.** Already known, Discard and the Study reports; they belong to
+  the word's recognition card.
+- **Production progress.** Each word's production has its own FSRS memory,
+  created by its first attempt. A production grade never changes Study
+  progress, so it never makes a word Mature, ends its maturity, or changes
+  coverage or the Study evidence page. Today stays recognition only.
+- **In Keep going.** A production review scores like an Early review, at about
+  12 seconds a card and under the same recall floor. A first production
+  attempt scores its reading weight against its time and the production
+  reviews it will need, and at most 10 first attempts are made a Study day. A
+  production Again repeats within Keep going.
+
 ## Study material
 
 Each word has one **Study material** record: one complete study context, its
@@ -801,7 +832,8 @@ Study will serve them, with parity to the modern languages:
 - One shared Today across several languages.
 - Browsing upcoming words and saving words for later.
 - Progress per meaning, and "this word also means...".
-- Production cards (English to German) and audio.
+- Audio. (Production cards, also left out of the pilot, are proposed for
+  Keep going in [ADR 0166](../adr/0166-production-cards-in-keep-going.md).)
 - External frequency lists.
 
 ### After the pilot: the cutover

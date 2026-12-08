@@ -117,7 +117,7 @@ study language, showing the others in neutral title order.
    too; once the Book leaves Reading, the next most recently read Started Book
    becomes current. It never costs Study progress.
    Read history is append-only.
-   *Proposed in [ADR 0166](../adr/0166-a-book-is-never-removed-from-reading.md),
+   *Proposed in [ADR 0167](../adr/0167-a-book-is-never-removed-from-reading.md),
    not yet built:* Remove retires, here and in Needs your attention, and a Book
    stays in Reading for good. A dead end the learner cannot fix (an unsupported
    language, a refused Classical source, the legacy not-on-the-server and
