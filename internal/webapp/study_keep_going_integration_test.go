@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -182,4 +183,28 @@ func (s *studyHarness) keepGoingCard(t *testing.T) domain.StudyProgress {
 	require.NoError(t, err)
 	require.True(t, ok, "Keep going should have a card")
 	return item
+}
+
+func TestStudyKeepGoingAgainStaysAndServesTheRepeat(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+	word := s.seedEarlyReview("nochmal", 5)
+
+	form := s.keepGoingForm(word)
+	form.Set("grade", "again")
+	response := s.post("/study/grades", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Contains(t, response.Header().Get("Location"), "/de/study/keep-going", "grading Again stays in Keep going")
+	assert.Equal(t, domain.StudyStateRelearning, s.progressByID(word.ID).Memory.State)
+
+	page := getAs(t, s.h, "/de/study/keep-going", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code, "the pending repeat does not hand the learner back to Today")
+	assert.Contains(t, page.Body.String(), "Nothing worth studying now", "the repeat is not due yet")
+
+	s.clock.Set(s.clock.Now().Add(11 * time.Minute))
+	page = getAs(t, s.h, "/de/study/keep-going", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), `id="study-card-heading"`, "the same-day repeat comes back in Keep going")
+	assert.Contains(t, page.Body.String(), `action="/de/study/keep-going"`, "its Show answer stays in Keep going")
 }

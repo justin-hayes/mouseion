@@ -50,6 +50,25 @@ func StudyKeepGoingCandidate(p StudyProgress, now time.Time) bool {
 	return !studyReviewInToday(p, now)
 }
 
+// StudyTodayDoneForKeepGoing reports whether Today is Done as Keep going reads
+// it: no review is due in Today, and no New-word batch on offer awaits an
+// answer. offerOnHand is whether Today holds such a batch, whose declined
+// instance keeps Today Done. A same-day repeat (a learning or relearning word)
+// does not count: Keep going serves it, as Today does, so a review graded Again
+// in Keep going stays in the stream rather than handing the learner back to
+// Today. Cards Today still shows now, and words a taken batch has not
+// introduced, are checked before this rule.
+func StudyTodayDoneForKeepGoing(progress []StudyProgress, ledger StudyBatchLedger, offerOnHand bool, now time.Time) bool {
+	today := StudyToday{Finished: true}
+	for _, item := range progress {
+		if item.Memory.State == StudyStateReview && StudyCountsToday(item, now) {
+			today.Finished = false
+			break
+		}
+	}
+	return TodayDone(today, ledger, offerOnHand)
+}
+
 // NextStudyKeepGoing picks what Keep going serves next at now: a due same-day
 // repeat first, as in Today, then the highest-scoring Early review above the
 // stop score. It is a pure function of the progress, the language's Study

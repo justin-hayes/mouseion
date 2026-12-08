@@ -57,8 +57,8 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, owner string, view *st
 		return false, err
 	}
 	// A word taken earlier but not introduced is still Today's card, and an
-	// undecided batch is Today's answer: neither is Done, as studyRunWorkLeft
-	// decides it for a run.
+	// undecided batch is Today's answer: neither is Done. A same-day repeat is
+	// Keep going's, so grading Again here stays in the stream.
 	offer, err := h.studyBatchOffer(r, owner, view.Language, status, progress, now)
 	if err != nil {
 		return false, err
@@ -66,12 +66,7 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, owner string, view *st
 	if len(domain.StudyUnintroduced(progress, now)) > 0 {
 		return false, nil
 	}
-	due, err := h.studyDueIn(ctx, shellViewFromContext(ctx), owner, view.Language, now)
-	if err != nil {
-		return false, err
-	}
-	today := domain.StudyToday{Remaining: due, Finished: due == 0}
-	if !domain.TodayDone(today, offer.Ledger, len(offer.Batch) > 0) {
+	if !domain.StudyTodayDoneForKeepGoing(progress, offer.Ledger, len(offer.Batch) > 0, now) {
 		return false, nil
 	}
 	if h.services.StudyScheduler == nil || h.services.StudyRecaller == nil {

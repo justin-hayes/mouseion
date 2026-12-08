@@ -91,6 +91,7 @@ func TestNextStudyKeepGoingExcludesWordsItMayNotOffer(t *testing.T) {
 	}{
 		{"Mature", func(p *domain.StudyProgress) { p.Memory.ScheduledDays = domain.MatureDays }},
 		{"held", func(p *domain.StudyProgress) { p.Held = true }},
+		// A discard holds the word (ListStudyProgress derives Held from it).
 		{"discarded", func(p *domain.StudyProgress) { p.Held = true }},
 		{"withdrawn", func(p *domain.StudyProgress) { p.Withdrawn = true }},
 		{"reintroducing", func(p *domain.StudyProgress) { p.Reintroducing = true }},
@@ -146,4 +147,24 @@ func TestNextStudyKeepGoingOffersNothingForAPausedLanguage(t *testing.T) {
 
 	_, ok := keepGoing(t, []domain.StudyProgress{word}, domain.StudyStatusPaused)
 	assert.False(t, ok, "a Paused language has no Keep going")
+}
+
+func TestStudyTodayDoneForKeepGoingLeavesASameDayRepeatToKeepGoing(t *testing.T) {
+	t.Parallel()
+	dueReview := earlyWord("heute", 5, 5)
+	dueReview.Memory.Due = domain.StudyDayStart(keepGoingNow)
+	dueReview.Memory.LastReview = keepGoingNow.AddDate(0, 0, -3)
+	assert.False(t, domain.StudyTodayDoneForKeepGoing([]domain.StudyProgress{dueReview}, domain.StudyBatchLedger{}, false, keepGoingNow),
+		"a review due in Today keeps it open")
+
+	repeat := earlyWord("wieder", 5, 5)
+	repeat.Memory.State = domain.StudyStateRelearning
+	repeat.Memory.Due = keepGoingNow.Add(10 * time.Minute)
+	repeat.Memory.LastReview = keepGoingNow.Add(-time.Minute)
+	assert.True(t, domain.StudyTodayDoneForKeepGoing([]domain.StudyProgress{repeat}, domain.StudyBatchLedger{}, false, keepGoingNow),
+		"a same-day repeat is Keep going's, so grading Again there stays there")
+
+	assert.False(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{}, true, keepGoingNow), "an undecided batch keeps Today open")
+	assert.True(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{Declined: 1}, true, keepGoingNow), "a declined batch keeps Today Done")
+	assert.True(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{}, false, keepGoingNow))
 }
