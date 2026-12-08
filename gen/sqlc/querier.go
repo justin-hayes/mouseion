@@ -18,10 +18,11 @@ type Querier interface {
 	// append. No row means the context was already used or was not the word's.
 	AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) (int64, error)
 	// Book identity and My Books evidence queries. The read models select from
-	// the my_books_evidence view (last defined in 000066 over the shared
-	// source_material_evidence view, with the membership filter removed in 000141)
-	// so the composed projection and its analysis status/state classification are
-	// one SQL artifact instead of Go string stitching.
+	// the my_books_evidence view (last defined in 000145, which dropped the
+	// retired language state; 000141 removed the membership filter, over the
+	// shared source_material_evidence view) so the composed projection and its
+	// analysis status/state classification are one SQL artifact instead of Go
+	// string stitching.
 	BookExists(ctx context.Context, arg BookExistsParams) (bool, error)
 	// Whether the Book has a Reading completion on or after a status date, the
 	// condition a backfill Finished report defers to. completed_at is a timestamptz
