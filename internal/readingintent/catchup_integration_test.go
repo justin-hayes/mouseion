@@ -261,8 +261,8 @@ func TestCatchUpBackfillJoinsTheReadingFeedAtTheTop(t *testing.T) {
 	companion := seedCatchUpClassicalBook(t, ctx, store, pool, owner.ID, "catch-up-companion")
 	clearCatchUpGenerationJobs(t, pool, owner.ID, companion.bookID)
 	storeCatchUpGeneratedFile(t, ctx, store, owner.ID, companion.bookID)
-	_, err = pool.Exec(ctx, `UPDATE book_membership SET activated_at = now() - interval '2 hours', created_at = now() - interval '2 hours'
-		WHERE owner_id = $1 AND book_id = $2`, owner.ID, companion.bookID)
+	_, err = pool.Exec(ctx, `UPDATE books SET created_at = now() - interval '2 hours'
+		WHERE owner_id = $1 AND id = $2`, owner.ID, companion.bookID)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `UPDATE library_files SET became_current_at = now() - interval '1 hour'
 		WHERE owner_id = $1 AND book_id = $2`, owner.ID, companion.bookID)

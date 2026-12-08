@@ -96,7 +96,6 @@ func TestCoverRouteAnswers404OutsideTheFeedAndForABookWithoutACover(t *testing.T
 	require.NoError(t, err)
 	hidden := map[string]string{}
 	hidden["no cover"], _ = f.seed(f.owner, bookSpec{title: "No cover", language: "de", file: "current"})
-	hidden["removed"], _ = f.seed(f.owner, bookSpec{title: "Removed", language: "de", file: "current", removed: true})
 	hidden["classical"], _ = f.seed(f.owner, bookSpec{title: "Classical", language: "grc", file: "current", classical: true})
 	hidden["no file"], _ = f.seed(f.owner, bookSpec{title: "No file", language: "de"})
 	hidden["pending only"], _ = f.seed(f.owner, bookSpec{title: "Pending", language: "de", file: "pending"})

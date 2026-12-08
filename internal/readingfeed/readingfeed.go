@@ -153,8 +153,7 @@ func readingFeedLabels(projection domain.ReadingProjection) map[string]string {
 }
 
 // labelledFeedBooks keeps the Books the projection knows and labels each with
-// its bucket. A Book removed between the feed read and the projection read is
-// absent from the projection, so it adds no unlabelled entry.
+// its bucket. A Book absent from the projection adds no unlabelled entry.
 func labelledFeedBooks(books []domain.ReadingFeedBook, labels map[string]string) []domain.ReadingFeedBook {
 	labelled := make([]domain.ReadingFeedBook, 0, len(books))
 	for _, b := range books {
@@ -205,9 +204,9 @@ func fileHref(bookID string) string { return rootPath + "/books/" + bookID + "/f
 func coverHref(bookID string) string { return rootPath + "/books/" + bookID + "/cover" }
 
 // cover serves the Book's cover for exactly the Books the file route serves:
-// the feed's membership check runs first, so a Book outside the feed is a 404
-// here whatever its cover. The cover read repeats the active-membership test
-// in its own query, so a removal cannot race it.
+// the current-file lookup runs first, so a Book the feed does not serve is a
+// 404 here whatever its cover. The cover read is owner-scoped in its own query,
+// so another learner cannot read a retained cover.
 func (h *Handler) cover(w http.ResponseWriter, r *http.Request) {
 	owner, ok := h.owner(w, r)
 	if !ok {

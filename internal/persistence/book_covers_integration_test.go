@@ -71,9 +71,9 @@ func (f *coverStoreFixture) bytes(bookID string) string {
 	return string(resource.Bytes)
 }
 
-func TestBookCoverEndpointReadRequiresActiveMembershipAndOwner(t *testing.T) {
+func TestBookCoverEndpointReadRequiresTheOwner(t *testing.T) {
 	t.Parallel()
-	f := newCoverStoreFixture(t, "membership-owner")
+	f := newCoverStoreFixture(t, "cover-owner")
 	bookID := f.bookWithCover("Cover", "image")
 
 	resource, err := f.store.GetActiveBookCoverResource(f.ctx, f.owner, bookID)
@@ -83,10 +83,6 @@ func TestBookCoverEndpointReadRequiresActiveMembershipAndOwner(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.store.GetActiveBookCoverResource(f.ctx, other.ID, bookID)
 	require.ErrorIs(t, err, ErrNotFound)
-	require.NoError(t, f.store.RemoveBookFromMyBooks(f.ctx, f.owner, bookID))
-	_, err = f.store.GetActiveBookCoverResource(f.ctx, f.owner, bookID)
-	require.ErrorIs(t, err, ErrNotFound)
-	assert.Equal(t, "image", f.bytes(bookID), "removal keeps the retained cover")
 }
 
 // A Book shows only the cover on the Book. Push provenance no longer hides a

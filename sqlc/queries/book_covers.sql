@@ -16,10 +16,9 @@ FROM book_covers
 WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book');
 
 -- name: GetActiveBookCoverResource :one
--- As GetBookCoverResource, for an active member only.
+-- As GetBookCoverResource, scoped to the owner's Book.
 SELECT pc.owner_id, pc.book_id, pc.media_type, pc.content_hash, pc.width, pc.height, pc.bytes
 FROM book_covers pc
-JOIN book_membership m ON m.owner_id = pc.owner_id AND m.book_id = pc.book_id AND m.state = 'active'
 WHERE pc.owner_id = sqlc.arg('owner') AND pc.book_id = sqlc.arg('book');
 
 -- name: UpsertBookPushedCover :exec

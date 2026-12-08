@@ -12,7 +12,6 @@ import (
 const getActiveBookCoverResource = `-- name: GetActiveBookCoverResource :one
 SELECT pc.owner_id, pc.book_id, pc.media_type, pc.content_hash, pc.width, pc.height, pc.bytes
 FROM book_covers pc
-JOIN book_membership m ON m.owner_id = pc.owner_id AND m.book_id = pc.book_id AND m.state = 'active'
 WHERE pc.owner_id = $1 AND pc.book_id = $2
 `
 
@@ -31,7 +30,7 @@ type GetActiveBookCoverResourceRow struct {
 	Bytes       []byte
 }
 
-// As GetBookCoverResource, for an active member only.
+// As GetBookCoverResource, scoped to the owner's Book.
 func (q *Queries) GetActiveBookCoverResource(ctx context.Context, arg GetActiveBookCoverResourceParams) (GetActiveBookCoverResourceRow, error) {
 	row := q.db.QueryRow(ctx, getActiveBookCoverResource, arg.Owner, arg.Book)
 	var i GetActiveBookCoverResourceRow
