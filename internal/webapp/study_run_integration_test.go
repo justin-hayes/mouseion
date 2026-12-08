@@ -162,8 +162,7 @@ func TestStudyRunHasWorkLeftWhileTakenWordsAreNotIntroduced(t *testing.T) {
 	s.prepared()
 	s.runPost("/study/batches/take", url.Values{"language": {"de"}})
 	overview := getAs(t, s.h, "/study", s.cookies).Body.String()
-	assert.Contains(t, overview, `id="study-hero"`, "the focus card still shows the language")
-	assert.Contains(t, overview, `data-language="de"`, "words taken and not yet introduced are work left")
+	assert.Regexp(t, `id="study-hero"[^>]*data-language="de"`, overview, "the focus card still names German: words taken and not yet introduced are work left")
 	assert.NotContains(t, getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String(), "study-run-handoff")
 }
 

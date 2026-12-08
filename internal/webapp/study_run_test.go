@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+	"time"
 
+	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -83,6 +85,19 @@ func TestStudyRunStartRefusesAForgedCSRFToken(t *testing.T) {
 	response := readingTestRequest(t, h, studyRunStartPath, url.Values{"csrf_token": {"forged"}}, cookies)
 	require.Equal(t, http.StatusForbidden, response.Code)
 	require.Empty(t, response.Header().Get("Location"), "a refused request does not redirect")
+}
+
+func TestStudyRunStartGoesToTheOverviewWithWorkLeft(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
+		services.Clock = func() time.Time { return now }
+	})
+	store.SeedDueStudyReviews(fixtures.OwnerID, 2, now)
+
+	response := readingTestRequest(t, h, studyRunStartPath, url.Values{"csrf_token": {csrf}}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	require.Equal(t, "/study", response.Header().Get("Location"), "it reads no run state, even when a language has work left")
 }
 
 func TestStudyRunHandoffExplainsADegradedCount(t *testing.T) {
