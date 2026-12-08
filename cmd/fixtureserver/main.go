@@ -91,6 +91,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedPoetryStudyCardIfRequested(store)
 	seedSeparableStudyCardIfRequested(store)
 	seedKeepGoingIfRequested(store)
+	seedProductionIfRequested(store)
 	seedItalianVerbIfRequested(store)
 	seedAncientGreekNounIfRequested(store)
 	seedAncientGreekAdjectiveIfRequested(store)
@@ -376,6 +377,26 @@ func seedKeepGoingIfRequested(store *fixtures.Store) {
 	for _, lemma := range []string{"frueh", "spaet"} {
 		store.SeedEarlyStudyWord(fixtures.OwnerID, "de", lemma, 5, now)
 	}
+}
+
+// seedProductionIfRequested gives German one Mature word whose Study material
+// carries a translated sentence when the Production browser spec asks for it
+// (MOUSEION_FIXTURE_STUDY_PRODUCTION), so the spec can see its blank, reveal it
+// and grade it in Keep going. Every other spec keeps its usual Study state.
+func seedProductionIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_PRODUCTION") != "1" {
+		return
+	}
+	now := time.Now()
+	progressID := store.SeedMatureStudyWord(fixtures.OwnerID, domain.StudyItem{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}, domain.StudyMaterialReadyContent{
+		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
+		SentenceOrdinal: 1, TokenOrdinal: 1, Sentence: "Hier steht das Haus im Satz.", TargetWord: "Haus",
+		Gloss: "a building", SentenceTranslation: "Here stands the house in the sentence.",
+		SentenceTranslationTargets: []string{"house"},
+	}, now)
+	// A review of the word outranks the fixture's ready new words, so the spec
+	// sees the Production card rather than an introduction.
+	store.SeedProductionProgress(fixtures.OwnerID, progressID, 2, now)
 }
 
 // seedStudyCandidate gives the language one new word, ranked by its position in

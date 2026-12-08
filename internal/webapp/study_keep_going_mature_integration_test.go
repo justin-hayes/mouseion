@@ -62,7 +62,7 @@ func TestStudyKeepGoingServesAMatureWordInAReadyReviewContext(t *testing.T) {
 	assert.Equal(t, context.ID, last.ReviewContextID)
 }
 
-func TestStudyKeepGoingDoesNotOfferAMatureWordWithoutAReadyContext(t *testing.T) {
+func TestStudyKeepGoingDoesNotOfferAnEarlyReviewWithoutAReadyContext(t *testing.T) {
 	t.Parallel()
 	s := newReviewContextHarness(t)
 	s.matureHausBelowRecallFloor()
@@ -70,8 +70,8 @@ func TestStudyKeepGoingDoesNotOfferAMatureWordWithoutAReadyContext(t *testing.T)
 	require.NoError(t, s.client.Stop(s.ctx))
 
 	page := getAs(t, s.h, keepGoingEntry, s.cookies).Body.String()
-	assert.Contains(t, page, "Nothing worth studying now", "a Mature word without a context is not offered")
-	assert.NotContains(t, page, `id="study-card-heading"`)
+	assert.NotContains(t, page, `id="study-card-heading"`, "a Mature word without a ready context is no Early review")
+	assert.Contains(t, page, `id="study-production-heading"`, "its Production card needs no Review context")
 }
 
 func TestStudyKeepGoingPlansReviewContextsForLeadingMatureCandidates(t *testing.T) {

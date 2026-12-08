@@ -1,6 +1,6 @@
 # ADR 0166: Production cards in Keep going
 
-Status: **Proposed** · Date: 2026-12-08 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#3505 and its tickets)** · Date: 2026-12-08 · Author: Justin + OpenCode
 
 Extends [ADR 0164](0164-keep-going-after-done.md). Leaves
 [ADR 0136](0136-study-replaces-known-vocabulary-and-prepared-deck.md)'s Mature
