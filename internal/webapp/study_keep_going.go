@@ -11,11 +11,20 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
+// studyKeepGoingStartParam marks the first pull of a Keep going session, the
+// one Today's link opens. It is separate from the marker every form carries, so
+// a reveal or any later pull never plans again.
+const (
+	studyKeepGoingStartParam = "keep-going-start"
+	studyKeepGoingStartOn    = "1"
+)
+
 // studyKeepGoingPath is the Keep going page's address as Today links it. The
-// marker makes the visit the first pull of a session, the one that plans Review
-// contexts for the leading Mature candidates; later pulls carry no marker.
+// start marker makes the visit the first pull of a session, the one that plans
+// Review contexts for the leading Mature candidates; later pulls carry no
+// marker.
 func studyKeepGoingPath(language string) string {
-	query := url.Values{studyKeepGoingParam: {studyKeepGoingOn}}
+	query := url.Values{studyKeepGoingStartParam: {studyKeepGoingStartOn}}
 	return studyBackWith(studyLanguagePath(pageKindStudyKeepGoing, language), query.Encode())
 }
 
@@ -50,8 +59,8 @@ func (h *Handler) studyKeepGoing(w http.ResponseWriter, r *http.Request) {
 // card. open is false when the learner arrived too early: Today is not Done, or
 // the language is Paused. A card is loaded when the selector has something
 // worth studying; otherwise the view is ready for "Nothing worth studying now".
-// The first pull of a session, the one carrying the Keep going marker, also
-// plans Review contexts for the leading Mature candidates; nothing waits for it.
+// The first pull of a session, the one carrying the start marker, also plans
+// Review contexts for the leading Mature candidates; nothing waits for it.
 func (h *Handler) loadStudyKeepGoingView(r *http.Request, owner string, view *studyPageView) (open bool, err error) {
 	ctx, store, now := r.Context(), h.services.Store.Study, h.now()
 	status, err := h.studyStatus(ctx, owner, view.Language)
@@ -141,7 +150,7 @@ func (h *Handler) studyKeepGoingReviewData(ctx context.Context, store StudyStore
 // first pull of a session. It is best effort: the page never waits for
 // preparation (ADR 0134 §8).
 func (h *Handler) planStudyKeepGoingReviewContexts(r *http.Request, owner, language string, progress []domain.StudyProgress, readyContexts map[string]domain.ReviewContext, now time.Time) {
-	if !studyKeepGoingOf(r.URL.Query()) || h.services.Study == nil {
+	if r.URL.Query().Get(studyKeepGoingStartParam) != studyKeepGoingStartOn || h.services.Study == nil {
 		return
 	}
 	scored, err := domain.StudyKeepGoingEarlyReviews(progress, readyContexts, now, h.services.StudyScheduler, h.services.StudyRecaller)
@@ -149,7 +158,9 @@ func (h *Handler) planStudyKeepGoingReviewContexts(r *http.Request, owner, langu
 		log.Printf("mouseion: score study keep going candidates: %v", err)
 		return
 	}
-	words := domain.KeepGoingContextPlan(scored, domain.KeepGoingContextPlanLimit)
+	// The service applies the needs-a-context predicate before its limit, so hand
+	// it every leading candidate and let it fill the run's slots after filtering.
+	words := domain.KeepGoingContextPlan(scored, len(scored))
 	if len(words) == 0 {
 		return
 	}

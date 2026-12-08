@@ -25,9 +25,9 @@ func (s *studyHarness) matureHausBelowRecallFloor() domain.StudyProgress {
 	return s.progressByID(word.ID)
 }
 
-// keepGoingEntry is the first pull of a Keep going session: the marker is what
-// makes the page plan Review contexts.
-const keepGoingEntry = "/de/study/keep-going?keep-going=1"
+// keepGoingEntry is the first pull of a Keep going session: the start marker is
+// what makes the page plan Review contexts, and no form carries it.
+const keepGoingEntry = "/de/study/keep-going?keep-going-start=1"
 
 func TestStudyKeepGoingServesAMatureWordInAReadyReviewContext(t *testing.T) {
 	t.Parallel()
@@ -95,4 +95,11 @@ func TestStudyKeepGoingPlansReviewContextsForLeadingMatureCandidates(t *testing.
 
 	require.Equal(t, http.StatusOK, getAs(t, s.h, keepGoingEntry, s.cookies).Code)
 	assert.Equal(t, domain.KeepGoingContextPlanLimit, s.reviewContextJobs(), "a repeated first pull does not enqueue the same words again")
+
+	// Clear the jobs so a reveal that planned would enqueue them again: a Show
+	// answer GET carries the forms' keep-going marker, but it is not a first pull.
+	s.exec(`DELETE FROM river_job WHERE kind='study_prepare_review_context'`)
+	require.Zero(t, s.reviewContextJobs())
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Code)
+	assert.Zero(t, s.reviewContextJobs(), "a Show answer pull plans nothing")
 }
