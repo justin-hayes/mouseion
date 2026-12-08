@@ -258,7 +258,7 @@ them. The hour is a pilot constant, not a learner setting.
     joined by " · " ("λύω · λύσω · ἔλυσα · λέλυκα · λέλυμαι · ἐλύθην"): future,
     aorist, perfect active, perfect middle/passive and aorist passive, each the
     first first-person singular indicative of Kaikki's plain `future`, `aorist`
-    or `perfect` conjugation table ([ADR 0169](../adr/0170-ancient-greek-verb-principal-parts.md)).
+    or `perfect` conjugation table ([ADR 0170](../adr/0170-ancient-greek-verb-principal-parts.md)).
     Dialect, Koine and contracted tables are ignored, and only the first form of
     a slot shows. A future or aorist with no active form shows its middle form
     ("ἀκούω · ἀκούσομαι · …"); the perfect active never does. A missing part
