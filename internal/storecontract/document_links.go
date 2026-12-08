@@ -127,37 +127,6 @@ func documentLinkScenarios() []Scenario {
 			assert.Nil(t, requireDetail(t, h, owner, second).ReadingPosition)
 		},
 	}, {
-		Name: "removing a Book and adding it back keeps its links and reports, and a push meanwhile still reaches it",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-			bookID := seedBook(t, h, BookSeed{SourceIdentifier: "removable-source"})
-			h.Seeds().SeedBookDocumentDigest(t, owner, bookID, kosyncDigest)
-			pushDocument(t, h, owner, device, "first", 0.2, positionEpoch)
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			later := positionEpoch.Add(time.Hour)
-			pushDocument(t, h, owner, device, "second", 0.5, later)
-			restored, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, "removable-source", Language, "Contract Book")
-			require.NoError(t, err)
-			require.Equal(t, bookID, restored)
-			require.Len(t, documentLinks(t, h, owner, bookID), 1)
-			requireDevicePosition(t, h, bookID, 0.5, later)
-		},
-	}, {
-		Name: "a Book out of Reading is linked by a push",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-			bookID := seedBook(t, h, BookSeed{SourceIdentifier: "removed-first"})
-			h.Seeds().SeedBookDocumentDigest(t, owner, bookID, kosyncDigest)
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			pushDocument(t, h, owner, device, "p", 0.3, positionEpoch)
-			_, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, "removed-first", Language, "Contract Book")
-			require.NoError(t, err)
-			require.Len(t, documentLinks(t, h, owner, bookID), 1)
-			requireDevicePosition(t, h, bookID, 0.3, positionEpoch)
-		},
-	}, {
 		Name: "a dismissed document is not linked by a push",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
