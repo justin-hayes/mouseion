@@ -174,7 +174,17 @@ build tag is not analysed.
   are isolated and packages run in parallel. Without Docker, set
   `MOUSEION_TEST_DATABASE_URL` to a PostgreSQL role with `CREATEDB`. Remove the
   reusable container and its data volume with `docker rm -fv mouseion-test-postgres`.
-  A reused container keeps the settings it was created with, so recreate it the
+  The harness cleans up after itself: whenever it prepares a template, under the
+  same server-wide lock, it drops `mouseion_t_*` test databases that have no
+  open connection and are older than 6 hours (abandoned by a killed test
+  process), and `mouseion_tmpl_*` templates other than the requested one that
+  are older than 24 hours (superseded by a migration change or another
+  worktree). Age is the database's creation time on disk
+  (`pg_stat_file`), the clone runs under the same lock, and nothing is forced,
+  so a database in use is skipped; a run that needs a dropped template rebuilds
+  it. Only those two name prefixes are touched, so it is safe on an external
+  server, whose role needs the privilege to read `pg_stat_file` (a failed
+  cleanup never fails a test). A reused container keeps the settings it was created with, so recreate it the
   same way after its configuration changes (for example, its 1 GB `/dev/shm`).
   `make test-integration-shared` runs the shared-database runner. CI's
   "Integration tests" job runs the suite under the race detector with

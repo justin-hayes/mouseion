@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -94,6 +95,171 @@ func TestRepairTemplateReportsAnInstallFailure(t *testing.T) {
 	err = repairTemplateOnce(ctx, limitedURL.String(), name)
 	require.ErrorContains(t, err, "create pg_stat_statements in template database")
 	require.Contains(t, err.Error(), "CREATE EXTENSION pg_stat_statements")
+}
+
+// cleanupFixture is a cleanup policy over a unique pair of name prefixes, so a
+// test never touches the databases other parallel tests are using.
+type cleanupFixture struct {
+	admin  *pgx.Conn
+	url    string
+	policy cleanupPolicy
+}
+
+func newCleanupFixture(t *testing.T) cleanupFixture {
+	t.Helper()
+	ctx := context.Background()
+	adminURL := integrationServerURL(t, ctx)
+	admin, err := pgx.Connect(ctx, adminURL)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, admin.Close(context.Background())) })
+	id := randomHex(t)
+	return cleanupFixture{admin: admin, url: adminURL, policy: cleanupPolicy{
+		testPrefix:     "mouseion_cleanup_t_" + id + "_",
+		templatePrefix: "mouseion_cleanup_tmpl_" + id + "_",
+		keepTemplate:   "mouseion_cleanup_tmpl_" + id + "_keep",
+		testAge:        time.Second,
+		tmplAge:        time.Second,
+	}}
+}
+
+// create makes a database, registers its removal, and returns its name.
+func (f cleanupFixture) create(t *testing.T, name string, isTemplate bool) string {
+	t.Helper()
+	ctx := context.Background()
+	_, err := f.admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(name))
+	require.NoError(t, err)
+	if isTemplate {
+		_, err = f.admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(name)+" WITH is_template true")
+		require.NoError(t, err)
+	}
+	Cleanup(t, "cleanup fixture database", func() error {
+		if _, err := f.admin.Exec(context.Background(),
+			"ALTER DATABASE "+quoteIdent(name)+" WITH is_template false"); err != nil {
+			return nil //nolint:nilerr // the database is already gone
+		}
+		return dropDatabase(context.Background(), f.url, name)
+	})
+	return name
+}
+
+func (f cleanupFixture) exists(t *testing.T, name string) bool {
+	t.Helper()
+	var exists bool
+	require.NoError(t, f.admin.QueryRow(context.Background(),
+		`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, name).Scan(&exists))
+	return exists
+}
+
+// age waits until every database created so far is older than the policy's
+// thresholds.
+func age() { time.Sleep(1500 * time.Millisecond) }
+
+func TestCleanupDropsAnAbandonedTestDatabase(t *testing.T) {
+	t.Parallel()
+	f := newCleanupFixture(t)
+	name := f.create(t, f.policy.testPrefix+"abandoned", false)
+	age()
+
+	require.NoError(t, cleanupDatabases(context.Background(), f.admin, f.policy))
+	require.False(t, f.exists(t, name))
+}
+
+func TestCleanupKeepsATestDatabaseWithOpenConnections(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newCleanupFixture(t)
+	name := f.create(t, f.policy.testPrefix+"busy", false)
+	databaseURL, err := withDatabase(f.url, name)
+	require.NoError(t, err)
+	conn, err := pgx.Connect(ctx, databaseURL)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, conn.Close(context.Background())) })
+	age()
+
+	require.NoError(t, cleanupDatabases(ctx, f.admin, f.policy))
+	require.True(t, f.exists(t, name))
+	require.NoError(t, conn.Ping(ctx))
+}
+
+func TestCleanupKeepsADatabaseNewerThanTheThreshold(t *testing.T) {
+	t.Parallel()
+	f := newCleanupFixture(t)
+	f.policy.testAge = time.Hour
+	f.policy.tmplAge = time.Hour
+	testDB := f.create(t, f.policy.testPrefix+"fresh", false)
+	templateDB := f.create(t, f.policy.templatePrefix+"fresh", true)
+	age()
+
+	require.NoError(t, cleanupDatabases(context.Background(), f.admin, f.policy))
+	require.True(t, f.exists(t, testDB))
+	require.True(t, f.exists(t, templateDB))
+}
+
+func TestCleanupDropsASupersededTemplateButNotTheRequestedOne(t *testing.T) {
+	t.Parallel()
+	f := newCleanupFixture(t)
+	superseded := f.create(t, f.policy.templatePrefix+"old", true)
+	keep := f.create(t, f.policy.keepTemplate, true)
+	age()
+
+	require.NoError(t, cleanupDatabases(context.Background(), f.admin, f.policy))
+	require.False(t, f.exists(t, superseded))
+	require.True(t, f.exists(t, keep))
+}
+
+func TestCleanupKeepsATemplateThatIsBeingCloned(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newCleanupFixture(t)
+	template := f.create(t, f.policy.templatePrefix+"cloning", true)
+	age()
+	// A session in the template stands in for a clone in progress.
+	databaseURL, err := withDatabase(f.url, template)
+	require.NoError(t, err)
+	conn, err := pgx.Connect(ctx, databaseURL)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, conn.Close(context.Background())) })
+
+	require.Error(t, cleanupDatabases(ctx, f.admin, f.policy))
+	require.True(t, f.exists(t, template))
+	var isTemplate bool
+	require.NoError(t, f.admin.QueryRow(ctx,
+		`SELECT datistemplate FROM pg_database WHERE datname = $1`, template).Scan(&isTemplate))
+	require.True(t, isTemplate)
+}
+
+func TestCleanupOnlyTouchesTheHarnessPrefixes(t *testing.T) {
+	t.Parallel()
+	f := newCleanupFixture(t)
+	foreign := f.create(t, "mouseion_foreign_"+randomHex(t), false)
+	age()
+
+	require.NoError(t, cleanupDatabases(context.Background(), f.admin, f.policy))
+	require.True(t, f.exists(t, foreign))
+	require.Equal(t, "mouseion_t_", testDatabasePrefix)
+	require.Equal(t, "mouseion_tmpl_", templateDatabasePrefix)
+}
+
+func TestACleanedUpTemplateIsRebuiltTransparently(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newCleanupFixture(t)
+	template := f.policy.templatePrefix + "rebuilt"
+	f.policy.keepTemplate = "" // nothing is requested, so the template is superseded
+	require.NoError(t, ensureTemplateDatabase(ctx, f.admin, f.url, template, migrateFreshTemplate))
+	Cleanup(t, "rebuilt template", func() error {
+		if _, err := f.admin.Exec(context.Background(),
+			"ALTER DATABASE "+quoteIdent(template)+" WITH is_template false"); err != nil {
+			return nil //nolint:nilerr // the database is already gone
+		}
+		return dropDatabase(context.Background(), f.url, template)
+	})
+	age()
+	require.NoError(t, cleanupDatabases(ctx, f.admin, f.policy))
+	require.False(t, f.exists(t, template))
+
+	require.NoError(t, ensureTemplateDatabase(ctx, f.admin, f.url, template, migrateFreshTemplate))
+	require.True(t, f.exists(t, template))
 }
 
 func TestRepairTemplateReportsAnInvalidServerURL(t *testing.T) {
