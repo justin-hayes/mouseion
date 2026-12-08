@@ -369,7 +369,7 @@ func classicalAddConfirmationIn(report classical.AddReport, preparation classica
 	if !classicalAddNamesOtherLanguageThan(activeLanguage, language) {
 		return classicalAddConfirmation{Message: message + classicalAddPreparationMessage(preparation)}
 	}
-	// Every membership message is one sentence ending with a period, so the
+	// Every Add confirmation is one sentence ending with a period, so the
 	// language joins that sentence instead of starting a second one.
 	confirmation := classicalAddConfirmation{
 		Message: strings.TrimSuffix(message, ".") + " in " + englishLanguageName(language) + ". Your study language is unchanged." + classicalAddPreparationMessage(preparation),
@@ -508,7 +508,7 @@ func (h *Handler) openCatalogBookInMyBooks(w http.ResponseWriter, r *http.Reques
 
 // openBookInMyBooks redirects to the row's
 // visible bucket page. A classical Book must still carry its Reading unit; an
-// OPDS Book only needs an owned membership and a chosen language.
+// OPDS Book only needs a chosen language.
 func (h *Handler) openBookInMyBooks(w http.ResponseWriter, r *http.Request, bookID string, requireReadingUnit bool) {
 	owner := user(r).ID
 	book, err := h.services.Store.MyBooks.GetBookDetail(r.Context(), owner, bookID)

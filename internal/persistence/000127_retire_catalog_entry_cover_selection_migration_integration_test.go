@@ -47,7 +47,7 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 		require.NoError(t, err)
 		// The new writers stopped filling book_membership, but this schema's
 		// my_books_evidence view still joins it and the assertions read the view.
-		exec(`INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, owner.ID, book.ID)
+		insertLegacyActiveMembership(t, ctx, pool, owner.ID, book.ID)
 		return book.ID
 	}
 	entryCover := func(entry, state string) {

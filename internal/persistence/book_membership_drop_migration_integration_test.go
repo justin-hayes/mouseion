@@ -35,58 +35,56 @@ func TestBookMembershipDropMigration(t *testing.T) {
 		require.NoError(t, err)
 		books = append(books, book)
 	}
+	// The pre-142 writers would have filled the table; the new writers do not,
+	// so seed the rows the drop must actually remove.
+	for _, book := range books {
+		insertLegacyActiveMembership(t, ctx, pool, owner.ID, book.ID)
+	}
+	var seeded int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM book_membership WHERE owner_id = $1`, owner.ID).Scan(&seeded))
+	require.Equal(t, len(books), seeded, "the table holds rows before the drop")
 
-	// The pre-drop table exists but the new writers no longer fill it; the down
-	// script rebuilds its rows from the Books.
 	migrateApplicationMigrationsToLatest(t, databaseURL)
 
-	t.Run("up drops the table", func(t *testing.T) {
-		var present bool
-		require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.book_membership') IS NOT NULL`).Scan(&present))
-		require.False(t, present, "book_membership is dropped")
-	})
+	var present bool
+	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.book_membership') IS NOT NULL`).Scan(&present))
+	require.False(t, present, "book_membership is dropped")
 
-	t.Run("down restores one active row per Book", func(t *testing.T) {
-		moveApplicationMigrationsTo(t, databaseURL, 141)
+	moveApplicationMigrationsTo(t, databaseURL, 141)
 
-		var present bool
-		require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.book_membership') IS NOT NULL`).Scan(&present))
-		require.True(t, present, "the down script recreates book_membership")
+	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.book_membership') IS NOT NULL`).Scan(&present))
+	require.True(t, present, "the down script recreates book_membership")
 
-		rows, err := pool.Query(ctx, `
-			SELECT b.id::text, b.created_at, m.state, m.activated_at, m.removed_at
-			FROM books b
-			JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id
-			WHERE b.owner_id = $1
-			ORDER BY b.title, b.id`, owner.ID)
-		require.NoError(t, err)
-		defer rows.Close()
+	rows, err := pool.Query(ctx, `
+		SELECT b.id::text, b.created_at, m.state, m.activated_at, m.removed_at
+		FROM books b
+		JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id
+		WHERE b.owner_id = $1
+		ORDER BY b.title, b.id`, owner.ID)
+	require.NoError(t, err)
+	defer rows.Close()
 
-		restored := 0
-		for rows.Next() {
-			var (
-				bookID      string
-				createdAt   time.Time
-				state       string
-				activatedAt *time.Time
-				removedAt   *time.Time
-			)
-			require.NoError(t, rows.Scan(&bookID, &createdAt, &state, &activatedAt, &removedAt))
-			restored++
-			assert.Equal(t, "active", state, "%s is active", bookID)
-			assert.Nil(t, removedAt, "%s is not removed", bookID)
-			require.NotNil(t, activatedAt, "%s has an activation time", bookID)
-			assert.True(t, activatedAt.Equal(createdAt), "%s activated when it was created", bookID)
-		}
-		require.NoError(t, rows.Err())
-		assert.Equal(t, len(books), restored, "one restored row per Book")
-	})
+	restored := 0
+	for rows.Next() {
+		var (
+			bookID      string
+			createdAt   time.Time
+			state       string
+			activatedAt *time.Time
+			removedAt   *time.Time
+		)
+		require.NoError(t, rows.Scan(&bookID, &createdAt, &state, &activatedAt, &removedAt))
+		restored++
+		assert.Equal(t, "active", state, "%s is active", bookID)
+		assert.Nil(t, removedAt, "%s is not removed", bookID)
+		require.NotNil(t, activatedAt, "%s has an activation time", bookID)
+		assert.True(t, activatedAt.Equal(createdAt), "%s activated when it was created", bookID)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, len(books), restored, "one restored row per Book")
 
-	t.Run("up runs again", func(t *testing.T) {
-		migrateApplicationMigrationsToLatest(t, databaseURL)
+	migrateApplicationMigrationsToLatest(t, databaseURL)
 
-		var present bool
-		require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.book_membership') IS NOT NULL`).Scan(&present))
-		require.False(t, present, "book_membership is dropped again")
-	})
+	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.book_membership') IS NOT NULL`).Scan(&present))
+	require.False(t, present, "book_membership is dropped again")
 }
