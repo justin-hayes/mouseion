@@ -34,6 +34,7 @@ type reviewContextFakeStore struct {
 	missingProgress  bool
 	failListContexts bool
 	failSignals      bool
+	failClock        bool
 }
 
 var errReviewContextStore = errors.New("review context store failed")
@@ -103,6 +104,9 @@ func (s *reviewContextFakeStore) RecordStudyReviewContext(_ context.Context, _ s
 }
 
 func (s *reviewContextFakeStore) DatabaseNow(context.Context) (time.Time, error) {
+	if s.failClock {
+		return time.Time{}, errReviewContextStore
+	}
 	return time.Now(), nil
 }
 
@@ -528,6 +532,11 @@ func TestReviewContextWorkerReturnsItsReadFailures(t *testing.T) {
 	t.Run("the word's contexts", func(t *testing.T) {
 		worker, store, _ := newReviewContextFixture()
 		store.failListContexts = true
+		require.ErrorIs(t, reviewContextWork(worker), errReviewContextStore)
+	})
+	t.Run("the database clock", func(t *testing.T) {
+		worker, store, _ := newReviewContextFixture()
+		store.failClock = true
 		require.ErrorIs(t, reviewContextWork(worker), errReviewContextStore)
 	})
 	t.Run("the upcoming forms", func(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/require"
 )
@@ -54,4 +55,14 @@ func TestRecordStudyReviewContextExhaustedRefusesAnUnparseableWord(t *testing.T)
 	t.Parallel()
 	store := &PostgresStore{}
 	require.ErrorIs(t, store.RecordStudyReviewContextExhausted(context.Background(), uuid.NewString(), "not-a-uuid", time.Now()), ErrNotFound)
+}
+
+func TestDatabaseNowReturnsTheQueryFailure(t *testing.T) {
+	t.Parallel()
+	// An unreachable address: the pool connects lazily, so the query fails.
+	pool, err := pgxpool.New(context.Background(), "postgres://postgres@127.0.0.1:1/none?connect_timeout=1")
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	_, err = (&PostgresStore{pool: pool}).DatabaseNow(context.Background())
+	require.Error(t, err)
 }
