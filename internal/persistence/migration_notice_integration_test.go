@@ -87,3 +87,34 @@ INSERT INTO schema_migrations VALUES (99, false)`)
 	var logged noticeLog
 	require.Error(t, applyApplicationMigrations(databaseURL, source, logged.logf))
 }
+
+// TestApplyMigrationsFailures proves every way the runner can fail still
+// returns an error rather than logging and carrying on.
+func TestApplyMigrationsFailures(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	databaseURL, pool := testutil.Postgres(t, ctx, func(string) error { return nil })
+	var logged noticeLog
+
+	t.Run("a URL that does not parse", func(t *testing.T) {
+		t.Parallel()
+		require.Error(t, applyApplicationMigrations("postgres://host:notaport/db", fstest.MapFS{}, logged.logf))
+	})
+	t.Run("a database that cannot be reached", func(t *testing.T) {
+		t.Parallel()
+		require.Error(t, applyApplicationMigrations("postgres://postgres@127.0.0.1:1/none?sslmode=disable&connect_timeout=1", fstest.MapFS{}, logged.logf))
+	})
+	t.Run("a migration that fails leaves the database dirty", func(t *testing.T) {
+		t.Parallel()
+		source := fstest.MapFS{
+			"000001_broken.up.sql":   {Data: []byte(`DO $$ BEGIN RAISE NOTICE 'before the failure'; END $$; SELECT id FROM missing_table;`)},
+			"000001_broken.down.sql": {Data: []byte(`SELECT 1;`)},
+		}
+		var failed noticeLog
+		require.Error(t, applyApplicationMigrations(databaseURL, source, failed.logf))
+		require.Equal(t, "migration 000001: NOTICE: before the failure", failed.text())
+		var dirty bool
+		require.NoError(t, pool.QueryRow(ctx, `SELECT dirty FROM schema_migrations`).Scan(&dirty))
+		require.True(t, dirty)
+	})
+}
