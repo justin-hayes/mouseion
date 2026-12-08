@@ -213,7 +213,7 @@ func constructionConcordanceRevision(ctx context.Context, tx pgx.Tx, owner, lang
 		    FROM current_analysis_identity ca
 		    JOIN books b ON b.owner_id=ca.owner_id AND b.id=ca.book_id
 		    LEFT JOIN construction_run_markers m ON m.owner_id=ca.owner_id AND m.analysis_run_id=ca.analysis_run_id
-		    WHERE ca.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2), '[]')
+		    WHERE ca.owner_id=$1 AND b.language_tag=$2), '[]')
 		  || '|construction|' || $3::text
 		  || CASE WHEN $4::boolean THEN '|' || COALESCE((SELECT jsonb_agg(jsonb_build_array(d.book_id, d.corpus_id, d.analysis_run_id,
 		        d.source_document_id, d.start_offset, d.end_offset, d.canonical_lemma, d.excluded)
@@ -222,7 +222,7 @@ func constructionConcordanceRevision(ctx context.Context, tx pgx.Tx, owner, lang
 		    JOIN current_analysis_identity ca ON ca.owner_id=d.owner_id AND ca.book_id=d.book_id
 		      AND ca.analysis_run_id=d.analysis_run_id AND ca.corpus_id=d.corpus_id
 		    JOIN books b ON b.owner_id=ca.owner_id AND b.id=ca.book_id
-		    WHERE d.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2), '[]') ELSE '' END)`,
+		    WHERE d.owner_id=$1 AND b.language_tag=$2), '[]') ELSE '' END)`,
 		owner, language, strconv.Itoa(constructions.AGDTDetectorVersion), withDecisions).Scan(&revision)
 	return revision, err
 }

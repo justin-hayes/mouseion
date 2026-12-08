@@ -177,7 +177,6 @@ func TestDetailsBelongsOnlyWhereNoOtherActionExplainsTheBook(t *testing.T) {
 		state domain.BookState
 		want  bool
 	}{
-		{"a dead end with no language", domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage}, true},
 		{"a retry", domain.BookState{Group: domain.BookStateRetry, Condition: domain.ConditionAnalysisFailed}, true},
 		{"a dead end only a new file fixes", domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionUnusableFile}, false},
 		{"a stopped re-analysis", domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionReanalysisCancelled}, false},
@@ -194,13 +193,12 @@ func TestAttentionSummaryNamesEachGroup(t *testing.T) {
 	stated := func(group domain.BookStateGroup, condition domain.BookCondition) myBooksStatedBook {
 		return myBooksStatedBook{State: domain.BookState{Group: group, Condition: condition}}
 	}
-	assert.Equal(t, "2 to retry · 1 may be stuck · 2 need a new file · 1 blocked · 1 stopped", attentionSummary([]myBooksStatedBook{
+	assert.Equal(t, "2 to retry · 1 may be stuck · 2 need a new file · 1 stopped", attentionSummary([]myBooksStatedBook{
 		stated(domain.BookStateRetry, domain.ConditionAnalysisFailed),
 		stated(domain.BookStateRetry, domain.ConditionDownloadFailed),
 		stated(domain.BookStateMaybeStuck, domain.ConditionOrphaned),
 		stated(domain.BookStateDeadEnd, domain.ConditionUnusableFile),
 		stated(domain.BookStateDeadEnd, domain.ConditionOversizeFile),
-		stated(domain.BookStateDeadEnd, domain.ConditionNoLanguage),
 		stated(domain.BookStateStopped, domain.ConditionCancelled),
 	}))
 	assert.Empty(t, attentionSummary(nil))
@@ -221,7 +219,6 @@ func TestEveryNeedsActionConditionHasAPillAPhraseAndAnAction(t *testing.T) {
 		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionOversizeFile},
 		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionPushedFileMissing},
 		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNotOnServer},
-		{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage},
 		{Group: domain.BookStateStopped, Condition: domain.ConditionCancelled},
 		{Group: domain.BookStateStopped, Condition: domain.ConditionReanalysisCancelled},
 	}
@@ -230,8 +227,7 @@ func TestEveryNeedsActionConditionHasAPillAPhraseAndAnAction(t *testing.T) {
 		assert.NotEmpty(t, bookStatePhrase(state.Condition), state)
 		assert.False(t, bookStateOffersRecovery(state) && state.Group == domain.BookStateDeadEnd, "a dead end never retries: %v", state)
 		offersSomething := bookStateOffersRecovery(state) || bookStateOffersPushAgain(state)
-		// A Book with no language offers Details, where its language is chosen.
-		wantsAction := state.Condition != domain.ConditionTakingLong && state.Condition != domain.ConditionNoLanguage
+		wantsAction := state.Condition != domain.ConditionTakingLong
 		assert.Equal(t, wantsAction, offersSomething, "only a job taking longer than usual offers no main action: %v", state)
 	}
 	assert.Empty(t, attentionStatePill(domain.BookState{Group: domain.BookStateFine}).Label)
@@ -283,14 +279,13 @@ func TestBookStateMessageUsesTheEvidenceWhateverTheReadingStatus(t *testing.T) {
 	t.Parallel()
 	finished := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
 	book := domain.MyBook{
-		Book:               domain.Book{ID: "read", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Book:               domain.Book{ID: "read", LanguageTag: "de"},
 		Acquired:           &domain.SourceMaterialSummary{Signals: testFailed},
 		ReadingBucket:      domain.ReadingBucketRead,
 		LatestCompletionAt: &finished,
 	}
 	stated := myBooksStatedBook{Book: book, State: domain.ClassifyBookState(book, finished, nil)}
 	assert.Equal(t, "Analysis failed.", bookStateMessage(stated, finished), "a Read Book's failure is explained, not its finished date")
-	assert.Equal(t, "Choose a Book language.", bookStateMessage(myBooksStatedBook{State: domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage}}, finished))
 	assert.Equal(t, bookLanguageUnsupportedMessage, bookStateMessage(myBooksStatedBook{State: domain.BookState{Group: domain.BookStateUnavailable, Condition: domain.ConditionLanguageUnsupported}}, finished))
 	assert.NotContains(t, bookLanguageUnsupportedMessage, "Remove")
 }
@@ -299,7 +294,7 @@ func TestUnavailableNoticeNamesEachBookAndFollowsTheLanguageFilter(t *testing.T)
 	t.Parallel()
 	book := func(id, title, language string, condition domain.BookCondition) myBooksStatedBook {
 		return myBooksStatedBook{
-			Book:  domain.MyBook{Book: domain.Book{ID: id, Title: title, LanguageState: domain.LanguageChosen, LanguageTag: language}},
+			Book:  domain.MyBook{Book: domain.Book{ID: id, Title: title, LanguageTag: language}},
 			State: domain.BookState{Group: domain.BookStateUnavailable, Condition: condition},
 		}
 	}

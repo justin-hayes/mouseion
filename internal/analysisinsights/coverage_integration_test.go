@@ -32,7 +32,7 @@ func TestCoverageEndToEndOwnerIsolationAndLegacyReanalysis(t *testing.T) {
 		{CanonicalLemma: "drei", UPOS: "ADJ", Morphology: []byte(`{}`), Frequency: 10},
 	})
 	require.NoError(t, err)
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Insights", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Insights", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	text := "eins zwei drei"
 	source, err := store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{OwnerID: alice.ID, Language: "de", SourceIdentifier: "insights-e2e", Title: "Insights", MediaType: "application/epub+zip", ContentHash: artifact.ContentHash, Content: []byte(text), FullText: text},

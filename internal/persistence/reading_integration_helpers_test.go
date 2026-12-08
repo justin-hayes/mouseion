@@ -17,7 +17,7 @@ func createReadingFixture(t *testing.T, ctx context.Context, store *PostgresStor
 
 func createReadingFixtureInLanguage(t *testing.T, ctx context.Context, store *PostgresStore, owner, language, suffix string) (domain.Book, domain.SourceMaterial) {
 	t.Helper()
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner, Title: "Reading " + suffix, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: language})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner, Title: "Reading " + suffix, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language})
 	require.NoError(t, err)
 	return createReadingSource(t, ctx, store, owner, book, suffix)
 }

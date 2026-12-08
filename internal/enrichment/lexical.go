@@ -76,12 +76,19 @@ type LexicalEntry struct {
 	Genders    []string
 	PluralOnly bool
 	// Feminines and Neuters are an Ancient Greek adjective's head-template forms
-	// from the Kaikki entries (ADR 0170), for the Study forms line only, in the
+	// from the Kaikki entries (ADR 0171), for the Study forms line only, in the
 	// template's order with length marks stripped. A two-ending adjective has no
 	// Feminines. Both are empty when no entry matches or the matching entries
 	// disagree.
-	Feminines             []string
-	Neuters               []string
+	Feminines []string
+	Neuters   []string
+	// GreekVerbParts is an Ancient Greek verb's principal parts after the
+	// present, from the Kaikki entries (ADR 0170), for the Study forms line only:
+	// future, aorist, perfect active, perfect middle/passive and aorist passive,
+	// with length marks stripped. A part the tables lack is empty, so every part
+	// keeps its position. It is nil when no entry matches or the matching
+	// entries disagree.
+	GreekVerbParts        []string
 	OmittedCandidateCount int
 }
 

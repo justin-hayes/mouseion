@@ -31,6 +31,7 @@ func TestBookAliasesConnectionContractMigrationValidatesExistingAliases(t *testi
 		return migrateApplicationBefore(url, retireCatalogueEntryAliasesMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 
 	require.True(t, bookAliasesConnectionContractValidated(ctx, t, pool),
 		"a database before 125 must report the constraint validated")
@@ -46,7 +47,6 @@ func TestBookAliasesConnectionContractMigrationValidatesExistingAliases(t *testi
 		OwnerID:            owner.ID,
 		Title:              "Catalog book",
 		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState:      domain.LanguageChosen,
 		LanguageTag:        "de",
 	})
 	require.NoError(t, err)

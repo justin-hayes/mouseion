@@ -22,7 +22,7 @@ func TestThePositionReportSchemaAllowsOnlyDeviceSources(t *testing.T) {
 	store := openIntegrationStore(t, ctx, databaseURL)
 	owner, err := store.CreateUser(ctx, "position-source-owner")
 	require.NoError(t, err)
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Narrowed Position", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Narrowed Position", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "position-source-palma", "hash")
 	require.NoError(t, err)

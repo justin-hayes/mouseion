@@ -621,8 +621,8 @@ func TestClassicalPreparationLegacyRowsCodeAppearsOnJobsSurface(t *testing.T) {
 	h := newClassicalFailureHarness(t, classicalFailureOptions{})
 	learner, cookies, _ := h.learner("classical-failure-legacy")
 	bookID := h.addBook(learner.ID)
-	_, err := h.pool.Exec(h.ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag)
-		VALUES ($1, 'Legacy Greek', 'catalog_sync', 'chosen', $2)`, learner.ID, classical.Language)
+	_, err := h.pool.Exec(h.ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_tag)
+		VALUES ($1, 'Legacy Greek', 'catalog_sync', $2)`, learner.ID, classical.Language)
 	require.NoError(t, err)
 
 	page := h.jobsPage(cookies)

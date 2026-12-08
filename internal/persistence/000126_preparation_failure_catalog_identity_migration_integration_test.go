@@ -25,11 +25,12 @@ func TestPreparationFailureCatalogIdentityDropKeepsStageAndCode(t *testing.T) {
 		return migrateApplicationBefore(url, preparationFailureCatalogIdentityMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "preparation-failure-drop-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Entry missing", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	require.NoError(t, store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
@@ -67,11 +68,12 @@ func TestPreparationFailureCatalogIdentityDropRefusesRowsThatStillNameOne(t *tes
 		return migrateApplicationBefore(url, preparationFailureCatalogIdentityMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "preparation-failure-guard-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Still named", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	connection := insertTestConnection(t, ctx, pool, owner.ID, "Catalog")

@@ -34,7 +34,7 @@ func seedAliasedBook(t *testing.T, ctx context.Context, store *PostgresStore, ow
 	t.Helper()
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner, Title: title, Author: author, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: language,
+		LanguageTag: language,
 	})
 	if err != nil {
 		return err

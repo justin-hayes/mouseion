@@ -20,8 +20,8 @@ func newGreekAdjectiveFormsIndex(t *testing.T, seedStatements ...string) *Index 
 	path := filepath.Join(t.TempDir(), "dictionary.sqlite")
 	db, err := sql.Open("sqlite", path)
 	require.NoError(t, err)
-	schema := strings.Replace(dictionaryGreekFixtureSchema, "('index_format', '2')", "('index_format', '12')", 1)
-	for _, statement := range append([]string{schema, greekNounFormsTable, greekAdjectiveFormsTable}, seedStatements...) {
+	schema := strings.Replace(dictionaryGreekFixtureSchema, "('index_format', '2')", "('index_format', '13')", 1)
+	for _, statement := range append([]string{schema, greekNounFormsTable, greekVerbFormsTable, greekAdjectiveFormsTable}, seedStatements...) {
 		_, err = db.ExecContext(t.Context(), statement)
 		require.NoError(t, err)
 	}

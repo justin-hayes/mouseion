@@ -64,7 +64,7 @@ func TestSummaryAndMyBookDeriveTheOfferFromTheCandidate(t *testing.T) {
 	candidate := &AnalysisUpdateCandidate{PublishedRunID: "run"}
 	summary := SourceMaterialSummary{Source: SourceMaterial{Language: "de"}, Signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunCompleted}, AnalysisUpdate: candidate}
 	assert.Equal(t, AnalysisUpdateAvailable, summary.EvidenceClassification().Update)
-	book := MyBook{Book: Book{LanguageState: LanguageChosen, LanguageTag: "de"}, ReadingBucket: ReadingBucketToRead, Acquired: &summary}
+	book := MyBook{Book: Book{LanguageTag: "de"}, ReadingBucket: ReadingBucketToRead, Acquired: &summary}
 	assert.Equal(t, AnalysisUpdateAvailable, book.Classification().Update)
 	book.IsCurrentReading = true
 	assert.Equal(t, AnalysisUpdateAvailable, book.Classification().Update, "the Current reading is offered the ordinary update")

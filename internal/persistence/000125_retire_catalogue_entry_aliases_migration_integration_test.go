@@ -27,13 +27,14 @@ func TestRetireCatalogueEntryAliasesMigration(t *testing.T) {
 		return migrateApplicationBefore(url, retireCatalogueEntryAliasesMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 
 	owner, err := store.CreateUser(ctx, "alias-retirement-owner")
 	require.NoError(t, err)
 	newBook := func(title string) string {
 		book, err := store.CreateBook(ctx, domain.Book{
 			OwnerID: owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-			LanguageState: domain.LanguageChosen, LanguageTag: "de",
+			LanguageTag: "de",
 		})
 		require.NoError(t, err)
 		return book.ID
@@ -146,12 +147,13 @@ func TestRetireCatalogueEntryAliasesMigrationRefusesAConnectionScopedAlias(t *te
 		return migrateApplicationBefore(url, retireCatalogueEntryAliasesMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 
 	owner, err := store.CreateUser(ctx, "alias-retirement-guard-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Still catalogued", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	connection := insertTestConnection(t, ctx, pool, owner.ID, "Retained catalog")

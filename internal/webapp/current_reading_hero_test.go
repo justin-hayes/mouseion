@@ -111,11 +111,6 @@ func TestCurrentReadingHeroStatusLineAppearsOnlyWhenTheBookNeedsAction(t *testin
 			item.Book.Signals.LatestRun = domain.RunFailed
 			return item
 		}, "Re-analysis failed."},
-		{"missing Book language", func() readingBookView {
-			item := heroTestBook()
-			item.LanguageMissing = true
-			return item
-		}, "Choose a Book language."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			html := renderHero(t, test.item())

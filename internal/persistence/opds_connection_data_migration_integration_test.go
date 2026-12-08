@@ -31,6 +31,7 @@ func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationBefore(url, opdsDataMigration) })
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "opds-data-owner")
 	require.NoError(t, err)
 	other, err := store.CreateUser(ctx, "opds-data-other")
@@ -50,7 +51,7 @@ func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 		require.NoError(t, err)
 	}
 	newBook := func(ownerID, title string) string {
-		book, err := store.CreateBook(ctx, domain.Book{OwnerID: ownerID, Title: title, Author: "Catalog author", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+		book, err := store.CreateBook(ctx, domain.Book{OwnerID: ownerID, Title: title, Author: "Catalog author", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 		require.NoError(t, err)
 		return book.ID
 	}

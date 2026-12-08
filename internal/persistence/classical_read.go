@@ -70,8 +70,7 @@ func createReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner st
 		Title:              unit.WorkTitle,
 		Author:             unit.WorkAuthor,
 		MetadataProvenance: domain.MetadataProvenanceOperatorRegistration,
-		LanguageState:      domain.LanguageChosen,
-		LanguageTag:        textArg(language),
+		LanguageTag:        language,
 	})
 	if err != nil {
 		return domain.CatalogueReadResult{}, err

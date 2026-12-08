@@ -12,7 +12,7 @@ JOIN idiom_candidate_count_readiness r ON r.owner_id=c.owner_id AND r.book_id=c.
  AND r.analysis_run_id=c.analysis_run_id AND r.corpus_id=c.corpus_id
  AND r.builder_version=sqlc.arg(builder_version)::int AND r.index_version=sqlc.arg(index_version)::text
 JOIN books b ON b.owner_id=c.owner_id AND b.id=c.book_id
- AND b.language_state='chosen' AND b.language_tag=sqlc.arg(language)::text
+ AND b.language_tag=sqlc.arg(language)::text
 JOIN current_analysis_identity cai ON cai.owner_id=c.owner_id AND cai.book_id=c.book_id
  AND cai.analysis_run_id=c.analysis_run_id AND cai.corpus_id=c.corpus_id
 WHERE c.owner_id=sqlc.arg(owner_id)::uuid AND c.language=sqlc.arg(language)::text
@@ -27,7 +27,7 @@ ORDER BY c.headword;
 SELECT count(*)::bigint AS pending
 FROM current_analysis_identity cai
 JOIN books b ON b.owner_id=cai.owner_id AND b.id=cai.book_id
- AND b.language_state='chosen' AND b.language_tag=sqlc.arg(language)::text
+ AND b.language_tag=sqlc.arg(language)::text
 LEFT JOIN idiom_candidate_count_readiness r ON r.owner_id=cai.owner_id AND r.book_id=cai.book_id
  AND r.analysis_run_id=cai.analysis_run_id AND r.corpus_id=cai.corpus_id
  AND r.builder_version=sqlc.arg(builder_version)::int AND r.index_version=sqlc.arg(index_version)::text
@@ -43,7 +43,7 @@ SELECT
     SELECT 1
     FROM current_analysis_identity cai
     JOIN books b ON b.owner_id=cai.owner_id AND b.id=cai.book_id
-     AND b.language_state='chosen' AND b.language_tag=sqlc.arg(language)::text
+     AND b.language_tag=sqlc.arg(language)::text
     WHERE cai.owner_id=sqlc.arg(owner_id)::uuid AND cai.book_id=sqlc.arg(book_id)::uuid
   ) AS has_current_analysis,
   EXISTS (
@@ -53,7 +53,7 @@ SELECT
      AND r.analysis_run_id=cai.analysis_run_id AND r.corpus_id=cai.corpus_id
      AND r.builder_version=sqlc.arg(builder_version)::int AND r.index_version=sqlc.arg(index_version)::text
     JOIN books b ON b.owner_id=cai.owner_id AND b.id=cai.book_id
-     AND b.language_state='chosen' AND b.language_tag=sqlc.arg(language)::text
+     AND b.language_tag=sqlc.arg(language)::text
     WHERE cai.owner_id=sqlc.arg(owner_id)::uuid AND cai.book_id=sqlc.arg(book_id)::uuid
   ) AS ready;
 
@@ -70,7 +70,7 @@ JOIN idiom_candidate_count_readiness r ON r.owner_id=c.owner_id AND r.book_id=c.
 JOIN current_analysis_identity cai ON cai.owner_id=c.owner_id AND cai.book_id=c.book_id
  AND cai.analysis_run_id=c.analysis_run_id AND cai.corpus_id=c.corpus_id
 JOIN books b ON b.owner_id=c.owner_id AND b.id=c.book_id
- AND b.language_state='chosen' AND b.language_tag=sqlc.arg(language)::text
+ AND b.language_tag=sqlc.arg(language)::text
 WHERE c.owner_id=sqlc.arg(owner_id)::uuid AND c.book_id=sqlc.arg(book_id)::uuid
  AND c.language=sqlc.arg(language)::text
 ORDER BY c.headword;

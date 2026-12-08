@@ -153,7 +153,7 @@ func (b chooserEvidenceBooks) ListMyBooksWithEvidence(context.Context, string) (
 // and whose corpus is known, so the chooser reads coverage for it.
 func chooserReadyCandidate() domain.MyBook {
 	return domain.MyBook{
-		Book:          domain.Book{ID: "book-1", OwnerID: fixtures.OwnerID, Title: "book-1", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Book:          domain.Book{ID: "book-1", OwnerID: fixtures.OwnerID, Title: "book-1", LanguageTag: "de"},
 		ReadingBucket: domain.ReadingBucketToRead,
 		Acquired: &domain.SourceMaterialSummary{
 			Source:        domain.SourceMaterial{MediaType: "application/epub+zip", ContentRevisionID: "revision", ContentSnapshotID: "snapshot"},

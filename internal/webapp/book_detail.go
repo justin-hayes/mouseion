@@ -15,7 +15,7 @@ type bookDetailView struct {
 	Book          domain.MyBook
 	Language      string
 	LanguageLabel string
-	// Words is nil when the Book has no chosen language, so no word list exists.
+	// Words is nil when the Book's language is empty, so no word list exists.
 	Words *bookWordsView
 	// CanExportAnalysis offers the CoNLL-U download: the Book has a published
 	// analysis.
@@ -59,7 +59,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	adoptDetailLanguage(r.Context(), detail)
 	language, languageLabel := activeStudyLanguageForContext(r.Context())
-	if bookLanguage := bookStudyLanguage(detail); detail.Book.LanguageState == domain.LanguageChosen && bookLanguage != "" {
+	if bookLanguage := bookStudyLanguage(detail); bookLanguage != "" {
 		language = bookLanguage
 	}
 	h.annotateBookToReadLanguage(r.Context(), owner.ID, language, &detail)
@@ -77,7 +77,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	view.Lookups = h.loadBookLookups(r, owner.ID, detail.Book.ID, bookStudyLanguage(detail))
 	highlightsLanguage := ""
-	if bookLanguage := bookStudyLanguage(detail); detail.Book.LanguageState == domain.LanguageChosen {
+	if bookLanguage := bookStudyLanguage(detail); bookLanguage != "" {
 		highlightsLanguage = bookLanguage
 	}
 	view.Highlights = h.loadBookHighlights(r, owner.ID, detail.Book.ID, highlightsLanguage)
@@ -86,7 +86,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	view.ReadSpans = h.loadBookReadSpans(r, owner.ID, detail.Book.ID)
 	view.FeedHint = h.loadBookFeedHint(r, owner.ID, detail)
 	status := http.StatusOK
-	if detail.Book.LanguageState == domain.LanguageChosen && language != "" {
+	if language != "" {
 		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)
 		view.Words, status = &words, wordsStatus
 	}

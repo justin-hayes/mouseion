@@ -11,7 +11,7 @@ import (
 
 func classicalStatusBook(status domain.ClassicalPreparationStatus) domain.MyBook {
 	return domain.MyBook{
-		Book:                 domain.Book{ID: "greek", Title: "Anabasis", LanguageState: domain.LanguageChosen, LanguageTag: "grc"},
+		Book:                 domain.Book{ID: "greek", Title: "Anabasis", LanguageTag: "grc"},
 		ReadingBucket:        domain.ReadingBucketToRead,
 		ReadingUnit:          &domain.BookReadingUnit{ReadingUnitKey: "greek-1", Revision: status.CurrentRevision, Withdrawn: status.Withdrawn},
 		ClassicalPreparation: &status,
@@ -89,7 +89,7 @@ func TestClassicalPreparationRecoveryAfterCompletionOffersTheOrdinaryRetry(t *te
 func TestClassicalPreparationForWithdrawnUnitWithoutStatus(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
-		Book:          domain.Book{ID: "greek", Title: "Anabasis", LanguageState: domain.LanguageChosen, LanguageTag: "grc"},
+		Book:          domain.Book{ID: "greek", Title: "Anabasis", LanguageTag: "grc"},
 		ReadingBucket: domain.ReadingBucketToRead,
 		ReadingUnit:   &domain.BookReadingUnit{ReadingUnitKey: "greek-1", Revision: 2, Withdrawn: true},
 	}

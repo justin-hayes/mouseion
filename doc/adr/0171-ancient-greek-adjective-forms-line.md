@@ -1,4 +1,4 @@
-# ADR 0170: Ancient Greek adjective forms line from Kaikki
+# ADR 0171: Ancient Greek adjective forms line from Kaikki
 
 Status: **Accepted; implemented (#3482)** · Date: 2026-12-08 · Author: Justin + OpenCode
 
@@ -56,10 +56,10 @@ for a two-ending adjective.
    `greek_adjective_forms` table, one row per distinct `grc-adj-*` head template
    of an adjective entry (`headword`, `etymology_number`, `feminines_json`,
    `neuters_json`; a two-ending adjective stores no feminines), and index
-   format 12 (LSJ and non-LSJ alike). The Go index loads it with the Greek
+   format 13 (LSJ and non-LSJ alike). The Go index loads it with the Greek
    entries and its `Lookup` for `grc` + `ADJ` returns the forms on
    `enrichment.LexicalEntry` (`Feminines`, `Neuters`). An index built before
-   format 12 has no such data, so the card shows no line and no error; the
+   format 13 has no such data, so the card shows no line and no error; the
    operator rebuilds the index to get the lines.
 8. **Attribution.** A `grc` card with an adjective forms line shows
    `dictionary.AttributionNotice` under Sources through the existing rule (a

@@ -411,7 +411,7 @@ func TestVocabularyBrowseUsesCurrentOwnerScopedEvidence(t *testing.T) {
 		Tokens: []concordanceToken{{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 0, End: 4}},
 	}})
 	require.NoError(t, store.MarkBookPreviouslyRead(ctx, alice.ID, staleBook.ID))
-	_, err = store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Italian", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "it"})
+	_, err = store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Italian", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "it"})
 	require.NoError(t, err)
 	var corpusID, analysisRunID string
 	err = store.Pool().QueryRow(ctx, `SELECT corpus_id::text, analysis_run_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, alice.ID, aliceBook).Scan(&corpusID, &analysisRunID)
@@ -744,7 +744,7 @@ func createConcordanceBook(t *testing.T, ctx context.Context, store *PostgresSto
 	t.Helper()
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	var fullTextBuilder strings.Builder

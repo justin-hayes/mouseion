@@ -463,12 +463,12 @@ a provider, and is absent rather than guessed when no label precedes.
 _Avoid_: speaker detection, dialogue tag, character id.
 
 **Book language**:
-A book's chosen language tag, or its absence recorded as an unknown-language
-state. A chosen tag is stored in one canonical base form — lowercased, with `_`
-as `-` and region subtags collapsed, so `de_DE` and `de-de` are the same as `de`.
-Chosen book languages are the raw material from which a learner's study
-languages are derived. A Book without a chosen language belongs to no study
-language partition; a Catalog entry without a language is never offered.
+The one language tag every Book has. A tag is stored in one canonical base
+form — lowercased, with `_` as `-` and region subtags collapsed, so `de_DE` and
+`de-de` are the same as `de`. Chosen book languages are the raw material from
+which a learner's study languages are derived, and a Book's tag is never absent,
+so every Book belongs to a study language partition. A Catalog entry without a
+language is never offered.
 _Avoid_: detected language, inferred language (nothing is ever inferred from
 content).
 
@@ -850,10 +850,9 @@ only its Reading status shows. **Wait**: preparation queued, running or not
 started yet (Reading's Preparing). **Maybe stuck**: an Orphaned analysis run,
 an interrupted analysis, an Analysis publication failure, or work Taking longer
 than usual. **Retry**: a failed download, analysis, Classical preparation or
-re-analysis, or content unavailable. **Dead end**: only a new push from Calibre,
-a resync from Calibre, or choosing the Book's language helps (an unusable,
-oversize or missing pushed file, the legacy no-language and not-on-the-server
-states).
+re-analysis, or content unavailable. **Dead end**: only a new push from Calibre
+or a resync from Calibre helps (an unusable, oversize or missing pushed file,
+the legacy not-on-the-server state).
 **Stopped**: a cancelled analysis. **Unavailable**: cannot be prepared and
 nothing in Mouseion or Calibre fixes it (a language this server cannot analyse,
 a refused Classical source and the legacy Classical catalog-unavailable state);

@@ -86,6 +86,7 @@ func newBookPreparationFailureFixture(t *testing.T, migrateDB func(string) error
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, migrateDB)
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "preparation-failure-owner")
 	require.NoError(t, err)
 	require.NoError(t, store.ReconcileClassicalManifest(ctx, classicalAddDefinitions()))
@@ -105,7 +106,6 @@ func newBookPreparationFailureFixture(t *testing.T, migrateDB func(string) error
 		OwnerID:            owner.ID,
 		Title:              "An EPUB book",
 		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState:      domain.LanguageChosen,
 		LanguageTag:        "de",
 	})
 	require.NoError(t, err)
@@ -228,7 +228,6 @@ func TestBookPreparationFailureConstraintsPinTheStageAndCodeProvenance(t *testin
 			OwnerID:            f.owner,
 			Title:              "Provenance " + t.Name(),
 			MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-			LanguageState:      domain.LanguageChosen,
 			LanguageTag:        "de",
 		})
 		require.NoError(t, err)

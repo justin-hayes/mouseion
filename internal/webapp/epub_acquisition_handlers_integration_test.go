@@ -80,7 +80,7 @@ func (f acquisitionHandlerFixture) createToReadBook(t *testing.T, title string) 
 	t.Helper()
 	book, err := f.store.CreateBook(context.Background(), domain.Book{
 		OwnerID: f.owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	return book

@@ -10,9 +10,9 @@ import (
 )
 
 // indexFormatWithGreekAdjectiveForms is the index format that first carried the
-// greek_adjective_forms table (issue #3482, ADR 0170). An older index has no such
+// greek_adjective_forms table (issue #3482, ADR 0171). An older index has no such
 // data, so an Ancient Greek adjective card shows no forms line and no error.
-const indexFormatWithGreekAdjectiveForms = 12
+const indexFormatWithGreekAdjectiveForms = 13
 
 // greekAdjectiveForms is one Ancient Greek adjective's head-template feminine
 // and neuter forms. A two-ending adjective has no feminines.

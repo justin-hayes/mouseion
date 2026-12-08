@@ -49,19 +49,11 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	if language == "" {
 		language = storecontract.Language
 	}
-	if seed.LanguageUnknown {
-		// An empty source language is how the fixtures shelf reports an unchosen language.
-		language = ""
-	}
 	h.store.mu.Lock()
 	defer h.store.mu.Unlock()
 	if seed.MetadataOnly {
-		languageState, languageTag := domain.LanguageChosen, language
-		if seed.LanguageUnknown {
-			languageState, languageTag = domain.LanguageUnknown, ""
-		}
 		h.store.myBooks = append(h.store.myBooks, domain.MyBook{
-			Book: domain.Book{ID: bookID, OwnerID: owner, Title: "Contract Book", LanguageState: languageState, LanguageTag: languageTag},
+			Book: domain.Book{ID: bookID, OwnerID: owner, Title: "Contract Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language},
 		})
 		if seed.SourceIdentifier != "" {
 			h.store.aliases = append(h.store.aliases, domain.BookAlias{
@@ -173,6 +165,14 @@ func (h *contractHarness) GetBookDetailWithChapter(owner, bookID string) (domain
 
 func (h *contractHarness) ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error) {
 	return h.store.ImportPreviouslyRead(context.Background(), owner, bookID)
+}
+
+func (h *contractHarness) CreateBook(book domain.Book) (domain.Book, error) {
+	return h.store.CreateBook(context.Background(), book)
+}
+
+func (h *contractHarness) UpdateBookMetadata(owner, bookID, title, author, languageTag string) (domain.Book, error) {
+	return h.store.UpdateBookMetadata(context.Background(), owner, bookID, title, author, languageTag)
 }
 
 func (h *contractHarness) MarkBookPreviouslyRead(owner, bookID string) error {

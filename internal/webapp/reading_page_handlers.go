@@ -32,8 +32,6 @@ type readingBookView struct {
 	// Now is the time a device position's age and a job's running time count
 	// to.
 	Now time.Time
-	// LanguageMissing is true when the Book has no chosen Book language.
-	LanguageMissing bool
 	// State is the Book's state from the one classifier, so the hero agrees
 	// with every other surface on what the learner can do about it. It is the
 	// zero value when the Book has no MyBook evidence to classify.
@@ -135,7 +133,6 @@ type readingBookIndex struct {
 	covers                map[string]domain.BookCover
 	readingUnits          map[string]*domain.BookReadingUnit
 	classicalPreparations map[string]*domain.ClassicalPreparationStatus
-	languageMissing       map[string]bool
 	myBooks               map[string]domain.MyBook
 }
 
@@ -145,7 +142,6 @@ func newReadingBookIndex(books []domain.SourceMaterialSummary, myBooks []domain.
 		covers:                make(map[string]domain.BookCover),
 		readingUnits:          make(map[string]*domain.BookReadingUnit, len(myBooks)),
 		classicalPreparations: make(map[string]*domain.ClassicalPreparationStatus, len(myBooks)),
-		languageMissing:       make(map[string]bool, len(myBooks)),
 		myBooks:               make(map[string]domain.MyBook, len(myBooks)),
 	}
 	for _, book := range books {
@@ -156,7 +152,6 @@ func newReadingBookIndex(books []domain.SourceMaterialSummary, myBooks []domain.
 		index.covers[myBook.Book.ID] = myBook.Cover
 		index.readingUnits[myBook.Book.ID] = myBook.ReadingUnit
 		index.classicalPreparations[myBook.Book.ID] = myBook.ClassicalPreparation
-		index.languageMissing[myBook.Book.ID] = myBook.Book.LanguageState != domain.LanguageChosen
 		if myBook.Acquired != nil {
 			book := *myBook.Acquired
 			book.BookTitle = myBook.Book.Title
@@ -204,7 +199,6 @@ func (h *Handler) buildReadingView(ctx context.Context, owner string, myBooks []
 		book.ReadingUnit = index.readingUnits[currentReading.BookID]
 		book.ClassicalPreparation = index.classicalPreparations[currentReading.BookID]
 		book.Cover = index.covers[currentReading.BookID]
-		book.LanguageMissing = index.languageMissing[currentReading.BookID]
 		book.ReadingSince = currentReading.CreatedAt
 		book.LastRead = features.HeroLastRead
 		if myBook, ok := index.myBooks[currentReading.BookID]; ok {
@@ -286,7 +280,6 @@ func (h *Handler) alsoReadingCards(ctx context.Context, owner string, books []do
 		card.ClassicalPreparation = book.ClassicalPreparation
 		card.Cover = book.Cover
 		card.LastRead = book.LastRead
-		card.LanguageMissing = book.Book.LanguageState != domain.LanguageChosen
 		card.Now = h.now()
 		card.Coverage, card.CountsUpdating = readingCoverageFor(book)
 		cards = append(cards, card)

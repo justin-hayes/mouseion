@@ -49,9 +49,6 @@ type BookSeed struct {
 	// Occurrences are the observed tokens the Book's analysis contributes to
 	// lemma review, in sentence order. Each one becomes its own sentence.
 	Occurrences []OccurrenceSeed
-	// LanguageUnknown reports that the Book's language is not chosen, so it
-	// cannot be imported as previously read.
-	LanguageUnknown bool
 	// MetadataOnly reports a Book with no acquired source, as a chosen Book
 	// looks before its EPUB is acquired.
 	MetadataOnly bool
@@ -178,6 +175,12 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 type BookStateStore interface {
 	// GetBookDetail returns the Book with its projection bucket.
 	GetBookDetail(owner, bookID string) (domain.MyBook, error)
+	// CreateBook creates a To Read Book with active My Books membership,
+	// refusing a Book the domain does not validate (spec #3543).
+	CreateBook(book domain.Book) (domain.Book, error)
+	// UpdateBookMetadata replaces a Book's title, author and Book language,
+	// refusing a candidate the domain does not validate.
+	UpdateBookMetadata(owner, bookID, title, author, languageTag string) (domain.Book, error)
 	ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
 	// read in one transition. It refuses any other bucket with

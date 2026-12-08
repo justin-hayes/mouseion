@@ -42,8 +42,8 @@ func (h *Handler) loadCardForms(ctx context.Context, language string, progress d
 
 // studyFormsApply reports whether a word of the language and part of speech can
 // have a forms line: nouns in German, Italian, Modern Greek, French and
-// Ancient Greek, German and Italian verbs, and Ancient Greek adjectives. Every
-// other language and part of speech has none.
+// Ancient Greek, German and Italian verbs, Ancient Greek verbs and adjectives.
+// Every other language and part of speech has none.
 func studyFormsApply(language, upos string) bool {
 	upos = strings.ToUpper(strings.TrimSpace(upos))
 	switch canonicalization.NormalizeLanguage(language) {
@@ -52,7 +52,7 @@ func studyFormsApply(language, upos string) bool {
 	case "el", "fr":
 		return upos == "NOUN"
 	case "grc":
-		return upos == "NOUN" || upos == "ADJ"
+		return upos == "NOUN" || upos == "ADJ" || upos == "VERB"
 	default:
 		return false
 	}
@@ -68,7 +68,10 @@ func studyFormsLine(language, upos, headword string, entry enrichment.LexicalEnt
 	}
 	language = canonicalization.NormalizeLanguage(language)
 	if strings.EqualFold(strings.TrimSpace(upos), "VERB") {
-		if language == "it" {
+		switch language {
+		case "grc":
+			return ancientGreekVerbForms(strings.TrimSpace(headword), entry)
+		case "it":
 			return italianPrincipalParts(entry.PrincipalParts)
 		}
 		return germanPrincipalParts(entry.PrincipalParts)
@@ -166,7 +169,7 @@ func ancientGreekNounForms(headword string, entry enrichment.LexicalEntry) strin
 
 // ancientGreekAdjectiveForms is an Ancient Greek adjective's headword and full
 // nominative singular forms ("ἀγαθός, ἀγαθή, ἀγαθόν"; "ἄδικος, ἄδικον" for a
-// two-ending adjective), from the head template (ADR 0170). Alternatives within
+// two-ending adjective), from the head template (ADR 0171). Alternatives within
 // one slot are joined by " / " in the template's order. It is empty without a
 // neuter, so a card never shows a half line.
 func ancientGreekAdjectiveForms(headword string, entry enrichment.LexicalEntry) string {
@@ -191,6 +194,35 @@ func trimmedForms(forms []string) []string {
 	}
 	return kept
 }
+
+// ancientGreekVerbForms is an Ancient Greek verb's headword followed by its
+// principal parts, joined by " · " (ADR 0170): future, aorist, perfect active,
+// perfect middle/passive and aorist passive. A part the tables lack shows as
+// "—" in its slot so every part keeps its position. It is empty when every part
+// is missing, because the present alone is no line.
+func ancientGreekVerbForms(headword string, entry enrichment.LexicalEntry) string {
+	parts := []string{headword}
+	found := false
+	for slot := range ancientGreekVerbPartCount {
+		part := ""
+		if slot < len(entry.GreekVerbParts) {
+			part = strings.TrimSpace(entry.GreekVerbParts[slot])
+		}
+		if part == "" {
+			part = "—"
+		} else {
+			found = true
+		}
+		parts = append(parts, part)
+	}
+	if !found {
+		return ""
+	}
+	return strings.Join(parts, principalPartsSeparator)
+}
+
+// ancientGreekVerbPartCount is the principal parts after the present.
+const ancientGreekVerbPartCount = 5
 
 // ancientGreekArticle is the definite article of a gender: ὁ, ἡ, τό in the
 // singular, and οἱ, αἱ, τά in the nominative plural.

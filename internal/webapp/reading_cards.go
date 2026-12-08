@@ -7,11 +7,8 @@ import (
 )
 
 // readingBookLanguage is the language a Book's title, author and label carry:
-// the Book's study language, empty when it has none.
+// the Book's source language, empty when it has none.
 func readingBookLanguage(item readingBookView) string {
-	if item.LanguageMissing {
-		return ""
-	}
 	return strings.TrimSpace(item.Book.Source.Language)
 }
 

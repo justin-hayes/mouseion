@@ -170,8 +170,8 @@ func seedLegacyCatalogueBook(t *testing.T, pool *pgxpool.Pool, owner, title stri
 	t.Helper()
 	ctx := context.Background()
 	var bookID string
-	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag)
-		VALUES ($1, $2, 'catalog_sync', 'chosen', 'de') RETURNING id::text`, owner, title).Scan(&bookID))
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_tag)
+		VALUES ($1, $2, 'catalog_sync', 'de') RETURNING id::text`, owner, title).Scan(&bookID))
 	return bookID
 }
 
@@ -200,7 +200,7 @@ func TestSubmitEPUBAcquisitionKeepsOneLiveJobPerBook(t *testing.T) {
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Submission Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	workers := river.NewWorkers()

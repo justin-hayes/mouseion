@@ -49,7 +49,7 @@ def test_fixture_derives_filtered_entries_and_metadata(tmp_path: Path):
     ).fetchone() == ("Wiktionary contributors; CC BY-SA 4.0 / GFDL",)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("12",)
+    ).fetchone() == ("13",)
     row = connection.execute(
         "SELECT language, lemma, upos, senses_json, gender, article, plural FROM entries WHERE lemma = 'haus'"
     ).fetchone()
@@ -446,7 +446,7 @@ def test_french_derivation_writes_no_form_of_tables(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("12",)
+    ).fetchone() == ("13",)
     tables = {
         name
         for (name,) in connection.execute(
@@ -986,6 +986,231 @@ def test_greek_noun_forms_skip_other_entries(tmp_path: Path):
     assert rows == []
 
 
+def grc_verb(word: str, tables: list[tuple[str, list[tuple[str, list[str]]]]], **extra) -> dict:
+    """A lemma verb entry; each table is its marker name and its (form, tags) rows."""
+    forms: list[dict] = []
+    for name, rows in tables:
+        forms.append({"form": name, "source": "conjugation", "tags": ["table-tags"]})
+        forms.extend({"form": form, "source": "conjugation", "tags": tags} for form, tags in rows)
+    item = {
+        "word": word,
+        "lang_code": "grc",
+        "pos": "verb",
+        "senses": [{"glosses": ["x"]}],
+        "head_templates": [{"name": "grc-verb", "args": {}, "expansion": f"{word} • (x)"}],
+        "forms": forms,
+    }
+    item.update(extra)
+    return item
+
+
+FIRST = ["first-person", "indicative", "singular"]
+ACTIVE = ["active", *FIRST]
+MIDDLE = ["middle", *FIRST]
+PASSIVE = ["passive", *FIRST]
+MIDDLE_PASSIVE = ["middle", "passive", *FIRST]
+
+
+def derive_grc_verb_forms(tmp_path: Path, items: list[dict]) -> list[tuple]:
+    module = load_script()
+    source = tmp_path / "greek.jsonl"
+    source.write_text(
+        "\n".join(json.dumps(item, ensure_ascii=False) for item in items), encoding="utf-8"
+    )
+    output = tmp_path / "dictionary.sqlite"
+    module.derive(source, output, "fixture-v1")
+    connection = sqlite3.connect(output)
+    rows = connection.execute(
+        "SELECT headword, etymology_number, future, aorist, perfect_active, "
+        "perfect_middle_passive, aorist_passive FROM greek_verb_forms "
+        "ORDER BY headword, etymology_number"
+    ).fetchall()
+    connection.close()
+    return rows
+
+
+def test_greek_verb_forms_pick_each_part_from_its_plain_table(tmp_path: Path):
+    rows = derive_grc_verb_forms(
+        tmp_path,
+        [
+            grc_verb(
+                "λύω",
+                [
+                    ("present", [("λῡ́ω", ACTIVE)]),
+                    ("future", [("λῡ́σω", ACTIVE), ("λῡ́σομαι", MIDDLE), ("λῠθήσομαι", PASSIVE)]),
+                    (
+                        "aorist",
+                        [("ἔλῡσᾰ", ACTIVE), ("ἐλῡσᾰ́μην", MIDDLE), ("ἐλῠ́θην", PASSIVE)],
+                    ),
+                    ("perfect", [("λέλῠκᾰ", ACTIVE), ("λέλῠμαι", MIDDLE_PASSIVE)]),
+                ],
+            )
+        ],
+    )
+
+    # Length marks are stripped; accents, breathings and iota subscript stay.
+    assert rows == [("λύω", "", "λύσω", "ἔλυσα", "λέλυκα", "λέλυμαι", "ἐλύθην")]
+
+
+def test_greek_verb_forms_read_only_first_person_singular_indicative(tmp_path: Path):
+    rows = derive_grc_verb_forms(
+        tmp_path,
+        [
+            grc_verb(
+                "λύω",
+                [
+                    (
+                        "future",
+                        [
+                            ("λῡ́σωμεν", ["active", "first-person", "indicative", "plural"]),
+                            ("λῡ́σῃς", ["active", "second-person", "indicative", "singular"]),
+                            ("λῡ́σω", ["active", "first-person", "subjunctive", "singular"]),
+                            ("λῡ́σω", ACTIVE),
+                        ],
+                    )
+                ],
+            )
+        ],
+    )
+
+    assert rows == [("λύω", "", "λύσω", "", "", "", "")]
+
+
+def test_greek_verb_forms_middle_fills_a_future_or_aorist_without_an_active_form(tmp_path: Path):
+    rows = derive_grc_verb_forms(
+        tmp_path,
+        [
+            grc_verb(
+                "γίγνομαι",
+                [
+                    ("future", [("γενήσομαι", MIDDLE)]),
+                    ("aorist", [("ἐγενόμην", MIDDLE)]),
+                    # The perfect active never takes a middle form: that is the fourth part.
+                    ("perfect", [("γεγένημαι", MIDDLE_PASSIVE)]),
+                ],
+            )
+        ],
+    )
+
+    assert rows == [("γίγνομαι", "", "γενήσομαι", "ἐγενόμην", "", "γεγένημαι", "")]
+
+
+def test_greek_verb_forms_prefer_an_active_form_to_the_middle_one(tmp_path: Path):
+    rows = derive_grc_verb_forms(
+        tmp_path,
+        [grc_verb("λύω", [("future", [("λῡ́σομαι", MIDDLE), ("λῡ́σω", ACTIVE)])])],
+    )
+
+    assert rows[0][2] == "λύσω"
+
+
+def test_greek_verb_forms_take_the_first_form_in_the_tables_order(tmp_path: Path):
+    rows = derive_grc_verb_forms(
+        tmp_path,
+        [
+            grc_verb(
+                "ἄγω",
+                [
+                    (
+                        "perfect",
+                        [("ἦχᾰ", ACTIVE), ("ἀγήοχᾰ", ACTIVE), ("ἀγήοχᾱ", ACTIVE)],
+                    )
+                ],
+            )
+        ],
+    )
+
+    assert rows == [("ἄγω", "", "", "", "ἦχα", "", "")]
+
+
+def test_greek_verb_forms_ignore_dialect_koine_and_contracted_tables(tmp_path: Path):
+    rows = derive_grc_verb_forms(
+        tmp_path,
+        [
+            grc_verb(
+                "λύω",
+                [
+                    ("Epic future", [("λῡ́σω", ACTIVE)]),
+                    ("Attic future", [("λῡ́σω", ACTIVE)]),
+                    ("Koine aorist", [("ἔλῡσᾰ", ACTIVE)]),
+                    ("contracted present", [("λῡ́ω", ACTIVE)]),
+                    ("Epic perfect", [("λέλῠκᾰ", ACTIVE)]),
+                    ("future perfect", [("λελῡ́σομαι", MIDDLE_PASSIVE)]),
+                    ("pluperfect", [("ἐλελῠ́κειν", ACTIVE)]),
+                ],
+            )
+        ],
+    )
+
+    assert rows == [("λύω", "", "", "", "", "", "")]
+
+
+def test_greek_verb_forms_the_aorist_passive_needs_a_passive_only_form(tmp_path: Path):
+    rows = derive_grc_verb_forms(
+        tmp_path,
+        [
+            grc_verb(
+                "ἔρχομαι",
+                [("aorist", [("ἦλθον", ACTIVE), ("ἐλῡσᾰ́μην", MIDDLE_PASSIVE)])],
+            ),
+            # A passive form in another table is not the aorist passive.
+            grc_verb("λύω", [("future", [("λῠθήσομαι", PASSIVE)])]),
+        ],
+    )
+
+    assert rows == [
+        ("λύω", "", "", "", "", "", ""),
+        ("ἔρχομαι", "", "", "ἦλθον", "", "", ""),
+    ]
+
+
+def test_greek_verb_forms_a_perfect_passive_only_form_is_the_fourth_part(tmp_path: Path):
+    rows = derive_grc_verb_forms(
+        tmp_path, [grc_verb("λέγω", [("perfect", [("εἴρημαι", PASSIVE)])])]
+    )
+
+    assert rows == [("λέγω", "", "", "", "", "εἴρημαι", "")]
+
+
+def test_greek_verb_forms_keep_each_homograph_and_a_verb_without_tables(tmp_path: Path):
+    rows = derive_grc_verb_forms(
+        tmp_path,
+        [
+            grc_verb("δέω", [("future", [("δήσω", ACTIVE)])], etymology_number=1),
+            grc_verb("δέω", [("future", [("δεήσω", ACTIVE)])], etymology_number=2),
+            grc_verb("ἀγαπάω", []),
+        ],
+    )
+
+    assert rows == [
+        ("δέω", "1", "δήσω", "", "", "", ""),
+        ("δέω", "2", "δεήσω", "", "", "", ""),
+        ("ἀγαπάω", "", "", "", "", "", ""),
+    ]
+
+
+def test_greek_verb_forms_skip_other_entries(tmp_path: Path):
+    rows = derive_grc_verb_forms(
+        tmp_path,
+        [
+            # An inflected-form entry and a participle are not lemma verbs.
+            {
+                **grc_verb("λύσει", [("future", [("λῡ́σω", ACTIVE)])]),
+                "head_templates": [{"name": "grc-verb form", "expansion": "λύσει"}],
+            },
+            {
+                **grc_verb("λύων", [("future", [("λῡ́σω", ACTIVE)])]),
+                "head_templates": [{"name": "grc-part", "expansion": "λύων"}],
+            },
+            {**grc_verb("λύω", []), "head_templates": []},
+            {**grc_verb("λόγος", []), "pos": "noun"},
+            {**grc_verb("Haus", []), "lang_code": "de"},
+        ],
+    )
+
+    assert rows == []
+
+
 def grc_adjective(word: str, template: str, expansion: str, **extra) -> dict:
     item = {
         "word": word,
@@ -1216,7 +1441,7 @@ def test_lsj_entries_preserve_identity_hierarchy_and_xenophon_citations(tmp_path
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("12",)
+    ).fetchone() == ("13",)
     assert connection.execute("SELECT value FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         "pin123",
     )
@@ -1436,7 +1661,7 @@ def test_without_lsj_dir_the_index_still_has_every_modern_table(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("12",)
+    ).fetchone() == ("13",)
     assert connection.execute("SELECT count(*) FROM lsj_entries").fetchone() == (0,)
     assert connection.execute("SELECT count(*) FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         0,
@@ -2440,7 +2665,7 @@ def ls_index(tmp_path: Path, module, xml: str = SYNTHETIC_LS) -> list:
         )
         assert connection.execute(
             "SELECT value FROM metadata WHERE key = 'index_format'"
-        ).fetchone() == ("12",)
+        ).fetchone() == ("13",)
         return connection.execute(
             "SELECT entry_id, headword, orth, senses_json, homograph FROM ls_entries"
         ).fetchall()

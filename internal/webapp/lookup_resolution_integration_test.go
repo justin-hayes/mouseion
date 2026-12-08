@@ -269,7 +269,7 @@ func TestALookupOfABookWithNoTextOrAnalysisSaysWhy(t *testing.T) {
 	s := newLookupsSetup(t)
 	ctx := t.Context()
 	// A Previously read Book that was never acquired has no text.
-	noText, err := s.store.CreateBook(ctx, domain.Book{OwnerID: s.alice.ID, Title: "Gelesen", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	noText, err := s.store.CreateBook(ctx, domain.Book{OwnerID: s.alice.ID, Title: "Gelesen", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	s.pushUnlinked(t)
 	status, body := s.postAsAlice(t, lookupBatchJSON(t, lookupJSON{Digest: lookupsDigest, Word: "Haus", ContextBefore: "das", ContextAfter: "am See", LookedUpAt: 1790000001}))

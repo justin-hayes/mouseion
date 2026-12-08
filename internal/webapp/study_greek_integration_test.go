@@ -39,8 +39,7 @@ func readyGreek() staticCapabilities {
 
 // greekStudyLexicon is a synthetic LSJ lexicon: one entry for the study lemma.
 // pin is its dictionary revision, which a test changes to move the pin.
-// forms, when set, is the Kaikki entry its Lookup returns for the study noun or
-// adjective.
+// forms, when set, is the Kaikki entry its Lookup returns for the study noun or verb.
 type greekStudyLexicon struct {
 	pin   *string
 	forms *enrichment.LexicalEntry
@@ -49,7 +48,7 @@ type greekStudyLexicon struct {
 func (greekStudyLexicon) Name() string    { return "greek-study-stub" }
 func (greekStudyLexicon) Version() string { return "1" }
 func (l greekStudyLexicon) Lookup(_ context.Context, request enrichment.LexicalLookupRequest) (enrichment.LexicalEntry, bool, error) {
-	if l.forms == nil || request.CanonicalLemma != greekStudyLemma || (request.UPOS != "NOUN" && request.UPOS != "ADJ") {
+	if l.forms == nil || request.CanonicalLemma != greekStudyLemma || (request.UPOS != "NOUN" && request.UPOS != "VERB" && request.UPOS != "ADJ") {
 		return enrichment.LexicalEntry{}, false, nil
 	}
 	return *l.forms, true, nil
@@ -226,29 +225,35 @@ func TestGreekStudyIntroducesAWordWithItsCitedMeaning(t *testing.T) {
 	assert.Equal(t, progress[0].MaterialID, again[0].MaterialID)
 }
 
-// TestGreekStudyCardShowsTheFormsLineAndCreditsWiktionary holds the
-// Ancient Greek forms line (#3478, #3482): a noun's headword, genitive and
-// article, or an adjective's headword, feminine and neuter, after the part of
-// speech, from Kaikki's head-template data, with Wiktionary credited. A card
-// whose word has no such entry shows neither.
-func TestGreekStudyCardShowsTheFormsLineAndCreditsWiktionary(t *testing.T) {
+// TestGreekStudyCardShowsTheNounsFormsLineAndCreditsWiktionary holds the
+// Ancient Greek forms line (#3478): the headword, genitive and article after the
+// part of speech, from Kaikki's head-template data, with Wiktionary credited.
+// A card whose noun has no such entry shows neither.
+func TestGreekStudyCardShowsTheNounsFormsLineAndCreditsWiktionary(t *testing.T) {
 	t.Parallel()
-	for _, tt := range []struct {
-		name  string
-		upos  string
-		forms *enrichment.LexicalEntry
-		want  string
-	}{
-		{"with forms", "NOUN", &enrichment.LexicalEntry{Genitives: []string{"λόγου"}, Genders: []string{"Masc"}}, "λόγος, λόγου, ὁ"},
-		{"without an entry", "NOUN", nil, ""},
-		{"an adjective with forms", "ADJ", &enrichment.LexicalEntry{Feminines: []string{"λόγη"}, Neuters: []string{"λόγον"}}, "λόγος, λόγη, λόγον"},
-		{"a two-ending adjective", "ADJ", &enrichment.LexicalEntry{Neuters: []string{"λόγον"}}, "λόγος, λόγον"},
-		{"an adjective without an entry", "ADJ", nil, ""},
-	} {
+	runGreekFormsCases(t, "NOUN", []formsCase{
+		{"with forms", &enrichment.LexicalEntry{Genitives: []string{"λόγου"}, Genders: []string{"Masc"}}, "λόγος, λόγου, ὁ"},
+		{"without an entry", nil, ""},
+	})
+}
+
+// formsCase is one Greek Study card whose dictionary answers with forms, and
+// the forms line the card must show ("" for none).
+type formsCase struct {
+	name  string
+	forms *enrichment.LexicalEntry
+	want  string
+}
+
+// runGreekFormsCases takes a new word of the part of speech into a batch and
+// checks the revealed card's forms line and Wiktionary notice for each case.
+func runGreekFormsCases(t *testing.T, upos string, cases []formsCase) {
+	t.Helper()
+	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			g := newGreekStudyHarnessForms(t, false, tt.forms)
-			g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: tt.upos, Occurrences: 3})
+			g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: upos, Occurrences: 3})
 			g.prepareGreek()
 			require.Equal(t, http.StatusSeeOther, g.post("/study/batches/take", url.Values{"language": {"grc"}}).Code)
 
@@ -274,6 +279,32 @@ func TestGreekStudyCardShowsTheFormsLineAndCreditsWiktionary(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestGreekStudyCardShowsTheAdjectivesFormsAndCreditsWiktionary holds the
+// Ancient Greek adjective forms line (#3482): the headword, feminine and neuter
+// after the part of speech, with Wiktionary credited.
+func TestGreekStudyCardShowsTheAdjectivesFormsAndCreditsWiktionary(t *testing.T) {
+	t.Parallel()
+	runGreekFormsCases(t, "ADJ", []formsCase{
+		{"with forms", &enrichment.LexicalEntry{Feminines: []string{"λόγη"}, Neuters: []string{"λόγον"}}, "λόγος, λόγη, λόγον"},
+		{"a two-ending adjective", &enrichment.LexicalEntry{Neuters: []string{"λόγον"}}, "λόγος, λόγον"},
+		{"without an entry", nil, ""},
+	})
+}
+
+// TestGreekStudyCardShowsTheVerbsPrincipalPartsAndCreditsWiktionary holds the
+// Ancient Greek verb forms line (#3481): the headword and the five principal
+// parts after the part of speech, with "—" for a missing part, and Wiktionary
+// credited. A verb with no part, or no entry, shows neither.
+func TestGreekStudyCardShowsTheVerbsPrincipalPartsAndCreditsWiktionary(t *testing.T) {
+	t.Parallel()
+	runGreekFormsCases(t, "VERB", []formsCase{
+		{"with every part", &enrichment.LexicalEntry{GreekVerbParts: []string{"λύσω", "ἔλυσα", "λέλυκα", "λέλυμαι", "ἐλύθην"}}, "λόγος · λύσω · ἔλυσα · λέλυκα · λέλυμαι · ἐλύθην"},
+		{"with a missing part", &enrichment.LexicalEntry{GreekVerbParts: []string{"λύσω", "ἔλυσα", "", "", "ἐλύθην"}}, "λόγος · λύσω · ἔλυσα · — · — · ἐλύθην"},
+		{"with no part", &enrichment.LexicalEntry{GreekVerbParts: []string{"", "", "", "", ""}}, ""},
+		{"without an entry", nil, ""},
+	})
 }
 
 func TestGreekStudyUndoRestoresTheLearnedMeaningsCitations(t *testing.T) {
