@@ -13,6 +13,8 @@ test.describe('Sign in page', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
     await expect(page.locator('.login-brand__wordmark')).toHaveText('Μουσεῖον');
     await expect(page.locator('.login-brand__submark')).toHaveText('/muˈsi.on/');
+    await expect(page.locator('.login-brand__wordmark')).toBeVisible();
+    await expect(page.locator('.login-brand__submark')).toBeVisible();
     await page.getByLabel('Username').fill('fixture-learner');
     await page.getByLabel('Password').fill('fixture-password');
     await page.getByRole('button', { name: 'Sign in' }).click();
