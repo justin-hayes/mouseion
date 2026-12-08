@@ -372,9 +372,6 @@ Boost keeps its Study progress and is ordered like any other.
 
 ### Keep going
 
-*Proposed in [ADR 0164](../adr/0164-keep-going-after-done.md); not yet
-built.*
-
 - **When it appears.** Once a language's Today is Done, its Study page offers
   **Keep going**: an optional stream that serves one item at a time. Today,
   its finish line and New-word batches are unchanged, and Keep going is never
@@ -383,12 +380,21 @@ built.*
   language's words in study that are not yet due and, under Acquiring, new
   words whose Study material is ready. Same-day repeats of words it
   introduced or that were answered Again in it come first.
-  - A review scores the memory gain FSRS predicts for reviewing it now, times
-    the word's reading weight, per expected second.
-  - A new word scores its reading weight, less a fixed charge for the reviews
-    it will need over the following weeks.
+  - Both kinds of item are scored as expected memory gained per second, times
+    the word's reading weight.
+  - A review scores the memory gain FSRS predicts for reviewing it now, over
+    the expected seconds a review takes.
+  - A new word scores the memory an introduction gains, over its full time
+    cost: the introduction plus the reviews it will need over the following
+    weeks. The charge is part of that cost.
   - The reading weight comes from the evidence the reading tiers use: upcoming
     counts, Lookups and library frequency. Today's batches keep the tiers.
+  - The constants are provisional and named together in the domain package:
+    `KeepGoingRecallFloor` 0.97, `KeepGoingReviewSeconds` 8,
+    `KeepGoingIntroductionSeconds` 20, `KeepGoingNewWordReviews` 3.9,
+    `KeepGoingNewWordSeconds` 20 + 3.9 × 8 ≈ 51, `KeepGoingNewWordGain` 0.99
+    (`ln(1 + 1.7)`), `KeepGoingStopScore` ≈ 0.0097 a second (half an unweighted
+    new word's) and `KeepGoingContextPlanLimit` 10.
 - **Early reviews.** A review of a word not yet due is an **Early review**. It
   is graded and scheduled like any review, so it moves the word's next due date
   and shrinks later due sets.
@@ -405,7 +411,8 @@ built.*
   uses, **Already known** included, and count against the same daily cap as
   batches: 30 words a Study day in all. The backlog brake applies to the
   total: at 100 or more reviews forecast for the next Study day no more than
-  10 new words that day, at 150 or more none.
+  10 new words that day, at 150 or more none. Today offers a batch only while
+  the day's count leaves room for a full one, so the two paths share the cap.
 - **Study status.** Acquiring offers Early reviews and new words, Maintaining
   Early reviews only, and Paused no Keep going.
 - **How it ends.** When nothing left is worth the time, Keep going says
