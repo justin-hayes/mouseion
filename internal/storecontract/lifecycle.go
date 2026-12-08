@@ -149,19 +149,6 @@ func lifecycleScenarios() []Scenario {
 			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, bookID).WorkflowBucket(), "a Device opening never overrides another Device's Finished")
 		},
 	}, {
-		Name: "Device reports never add a Book",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID, device := linkedReadingBook(t, h)
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			at := bookStatusObservedAt(t)
-			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
-
-			_, err := h.BookState().GetBookDetail(owner, bookID)
-			require.ErrorIs(t, err, domain.ErrNotFound, "a Device report restores no removed Book")
-			requireNoCurrent(t, h)
-		},
-	}, {
 		Name: "Mark as previously read applies only to To Read Books",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

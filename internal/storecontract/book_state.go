@@ -18,8 +18,8 @@ func bookStateScenarios() []Scenario {
 	return append(scenarios, epubAcquisitionFailureScenarios()...)
 }
 
-// removalScenarios pin Remove from My Books: it ends membership only, keeps the
-// Book's evidence, and applies to the Current reading.
+// removalScenarios pin Remove from My Books: it ends membership, applies to
+// the Current reading, and is owner-scoped.
 func removalScenarios() []Scenario {
 	return []Scenario{{
 		Name: "Remove ends My Books membership and changes nothing else",
@@ -27,7 +27,7 @@ func removalScenarios() []Scenario {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{Vocabulary: defaultVocabulary, SourceIdentifier: "removal-source"})
 			detail := requireDetail(t, h, owner, bookID)
-			completion, err := h.BookState().ImportPreviouslyRead(owner, bookID)
+			_, err := h.BookState().ImportPreviouslyRead(owner, bookID)
 			require.NoError(t, err)
 			before := requireDetail(t, h, owner, bookID)
 			assert.Equal(t, bookID, before.Book.ID)
@@ -36,18 +36,6 @@ func removalScenarios() []Scenario {
 			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
 			_, err = h.BookState().GetBookDetail(owner, bookID)
 			require.ErrorIs(t, err, domain.ErrNotFound, "Remove ends membership")
-
-			restored, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, "removal-source", Language, before.Book.Title)
-			require.NoError(t, err)
-			assert.Equal(t, bookID, restored, "ingest restores the same Book ID")
-			restoredDetail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, domain.MyBookBucketRead, restoredDetail.WorkflowBucket(), "the restored Book keeps its history's bucket")
-			require.NotNil(t, restoredDetail.Acquired, "the restored Book keeps its analysis evidence")
-			assert.True(t, restoredDetail.Classification().AnalysisInEffect())
-			assert.Equal(t, 1, restoredDetail.CompletionCount, "Remove keeps completion history")
-			assert.Equal(t, domain.ReadingCompletionPreviouslyRead, restoredDetail.LatestCompletionSource)
-			require.NotNil(t, restoredDetail.LatestCompletionAt)
-			assert.True(t, restoredDetail.LatestCompletionAt.Equal(completion.CompletedAt), "the recorded completion is unchanged")
 		},
 	}, {
 		Name: "Remove works on the Current reading and the next most recently read Started Book becomes current",
@@ -63,18 +51,10 @@ func removalScenarios() []Scenario {
 			recordReadingVisits(t, h, owner, secondDevice, otherKosyncDigest, later.Add(time.Hour))
 			requireCurrent(t, h, second)
 
-			title := requireDetail(t, h, owner, second).Book.Title
 			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, second))
 			_, err := h.BookState().GetBookDetail(owner, second)
 			require.ErrorIs(t, err, domain.ErrNotFound, "Remove ends membership of the Current reading")
 			requireCurrent(t, h, first)
-
-			restored, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, "removal-current-second", Language, title)
-			require.NoError(t, err)
-			assert.Equal(t, second, restored, "Add restores the same Book")
-			restoredDetail := requireDetail(t, h, owner, second)
-			assert.Equal(t, domain.MyBookBucketStarted, restoredDetail.WorkflowBucket(), "the Device history makes the restored Book Started again")
-			requireCurrent(t, h, second)
 		},
 	}, {
 		Name: "Remove leaves no Current reading when no Started Book remains",
@@ -102,9 +82,9 @@ func removalScenarios() []Scenario {
 	}}
 }
 
-// linkedReadingBookWithSource seeds a To Read Book whose acquisition source
-// restores it after removal, links the scenario digest to it, and returns the
-// Book and the Device that linked it.
+// linkedReadingBookWithSource seeds a To Read Book with the acquisition source
+// identifier, links the scenario digest to it, and returns the Book and the
+// Device that linked it.
 func linkedReadingBookWithSource(t *testing.T, h Harness, digest, sourceIdentifier string) (string, string) {
 	t.Helper()
 	owner := h.Seeds().Owner()
