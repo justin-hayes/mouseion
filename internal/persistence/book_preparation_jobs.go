@@ -20,9 +20,7 @@ const bookPreparationJobsLimit = 100
 // ListBookPreparationJobs returns the owner's Book preparation rows: the one
 // shape /jobs shows Classical preparation, EPUB acquisition and analysis jobs
 // in, newest first. An EPUB preparation contributes its acquisition row and
-// its analysis row; every row names and links to its Book, and reports whether
-// that Book is still a My Books member, so the row's link resolves exactly
-// when My Books would open the Book.
+// its analysis row; every row names and links to its Book.
 func (s *PostgresStore) ListBookPreparationJobs(ctx context.Context, owner string) ([]domain.BookPreparationJob, error) {
 	analysisJobs, err := s.ListAnalysisJobs(ctx, owner)
 	if err != nil {
@@ -60,9 +58,6 @@ func (s *PostgresStore) ListBookPreparationJobs(ctx context.Context, owner strin
 			FinishedAt:    job.FinishedAt,
 			Attempt:       job.Attempt,
 		})
-	}
-	if err := s.markMyBooksMembership(ctx, owner, jobs); err != nil {
-		return nil, err
 	}
 	if err := s.attachDecisionCarryOvers(ctx, owner, jobs); err != nil {
 		return nil, err
@@ -145,50 +140,6 @@ func bookPreparationJobBefore(a, b domain.BookPreparationJob) bool {
 		return a.Kind < b.Kind
 	}
 	return a.JobID > b.JobID
-}
-
-// markMyBooksMembership populates BookInMyBooks on every row kind. The
-// predicate is the one GetBookDetail resolves a Book through — active My Books
-// membership — which is the same evidence /catalogs/books/{id}/in-my-books
-// trusts before it opens a Book, so a row's flag is true exactly when that
-// route would not report the Book missing.
-func (s *PostgresStore) markMyBooksMembership(ctx context.Context, owner string, jobs []domain.BookPreparationJob) error {
-	ids := make([]string, 0, len(jobs))
-	seen := make(map[string]bool, len(jobs))
-	for _, job := range jobs {
-		if job.BookID == "" || seen[job.BookID] {
-			continue
-		}
-		seen[job.BookID] = true
-		ids = append(ids, job.BookID)
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	rows, err := s.pool.Query(ctx, `
-		SELECT b.id::text
-		FROM books b
-		JOIN book_membership m ON m.owner_id = b.owner_id AND m.book_id = b.id AND m.state = 'active'
-		WHERE b.owner_id = $1::uuid AND b.id::text = ANY($2::text[])`, owner, ids)
-	if err != nil {
-		return fmt.Errorf("read My Books membership: %w", err)
-	}
-	defer rows.Close()
-	member := make(map[string]bool, len(ids))
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return fmt.Errorf("scan My Books membership: %w", err)
-		}
-		member[id] = true
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("read My Books membership: %w", err)
-	}
-	for i := range jobs {
-		jobs[i].BookInMyBooks = member[jobs[i].BookID]
-	}
-	return nil
 }
 
 // attachPushedFromLibrary names, on every row, the Calibre library that last
