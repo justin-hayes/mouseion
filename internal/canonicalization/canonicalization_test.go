@@ -204,3 +204,25 @@ func TestRegistryErrors(t *testing.T) {
 	require.NoError(t, registry.Register(GermanPost1996(), true))
 	assert.ErrorIs(t, registry.Register(GermanPost1996(), false), ErrDuplicateProfile)
 }
+
+func TestWithoutCombiningMarks(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		value  string
+		marks  []rune
+		wanted string
+	}{
+		{"an acute is removed and the word recomposed", "γράφω", []rune{'\u0301'}, "γραφω"},
+		{"a cedilla is removed", "garçon", []rune{'\u0327'}, "garcon"},
+		{"an umlaut not listed is kept", "schön", []rune{'\u0301'}, "schön"},
+		{"no marks still recomposes the text", "e\u0301", nil, "é"},
+		{"another mark beside a removed one is kept", "ä\u0301", []rune{'\u0301'}, "ä"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, test.wanted, WithoutCombiningMarks(test.value, test.marks))
+		})
+	}
+}

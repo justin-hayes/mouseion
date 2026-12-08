@@ -45,3 +45,77 @@ func (s *Store) StudyEvidence(_ context.Context, owner, language string) (domain
 	}
 	return domain.StudyEvidenceFacts{Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{}}, nil
 }
+
+// StudyEvidenceForms is the forms Study has shown the learner in a language,
+// built from the same sources as the PostgreSQL store (ADR 0088): a graded
+// review's or an Already-known answer's material target, and every used Review
+// context's form. Seeded evidence is included, so a browser scenario can state
+// the forms its Review-context ranking sees.
+func (s *Store) StudyEvidenceForms(_ context.Context, owner, language string) (domain.StudyEvidenceForms, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	forms := domain.StudyEvidenceForms{}
+	s.addSeededStudyEvidenceForms(forms, owner, language)
+	materials := s.studyMaterialsByIDLocked()
+	s.addReviewedStudyEvidenceForms(forms, materials, owner, language)
+	s.addAlreadyKnownStudyEvidenceForms(forms, materials, owner, language)
+	return forms, nil
+}
+
+// addSeededStudyEvidenceForms adds the canned forms a browser scenario seeded.
+// The caller holds s.mu.
+func (s *Store) addSeededStudyEvidenceForms(forms domain.StudyEvidenceForms, owner, language string) {
+	for _, seeded := range s.studyEvidence {
+		if seeded.owner != owner || seeded.language != language {
+			continue
+		}
+		for item, surfaces := range seeded.facts.Forms {
+			for surface, at := range surfaces {
+				forms.Add(item, surface, at)
+			}
+		}
+	}
+}
+
+// addReviewedStudyEvidenceForms adds the material target and the used Review
+// context form of every graded review. The caller holds s.mu.
+func (s *Store) addReviewedStudyEvidenceForms(forms domain.StudyEvidenceForms, materials map[string]domain.StudyMaterial, owner, language string) {
+	for _, entry := range s.studyReviewLog {
+		progress := s.progressByIDLocked(owner, entry.ProgressID)
+		if progress == nil || progress.Language != language {
+			continue
+		}
+		if material, ok := materials[entry.MaterialID]; ok {
+			forms.Add(progress.StudyItem, material.TargetWord, entry.ReviewedAt)
+		}
+		if entry.ReviewContextID == "" {
+			continue
+		}
+		if context, ok := s.reviewContextLocked(owner, progress.ID, entry.ReviewContextID); ok {
+			forms.Add(progress.StudyItem, context.Form.Surface, entry.ReviewedAt)
+		}
+	}
+}
+
+// addAlreadyKnownStudyEvidenceForms adds the material target of every
+// Already-known answer. The caller holds s.mu.
+func (s *Store) addAlreadyKnownStudyEvidenceForms(forms domain.StudyEvidenceForms, materials map[string]domain.StudyMaterial, owner, language string) {
+	for _, answer := range s.studyAlreadyKnown {
+		if answer.OwnerID != owner || answer.Language != language {
+			continue
+		}
+		if material, ok := materials[answer.MaterialID]; ok {
+			forms.Add(answer.StudyItem, material.TargetWord, answer.AnsweredAt)
+		}
+	}
+}
+
+// studyMaterialsByIDLocked indexes every material record, current and
+// superseded. The caller holds s.mu.
+func (s *Store) studyMaterialsByIDLocked() map[string]domain.StudyMaterial {
+	materials := make(map[string]domain.StudyMaterial, len(s.studyMaterial))
+	for _, material := range s.studyMaterial {
+		materials[material.ID] = material
+	}
+	return materials
+}

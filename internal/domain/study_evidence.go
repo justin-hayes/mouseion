@@ -108,6 +108,21 @@ func (f StudyEvidenceForms) Add(identity StudyItem, surface string, at time.Time
 	}
 }
 
+// Surfaces returns the case-folded written forms Study has shown the word, the
+// input the Distinct-form predicate compares against. A word with no shown form
+// gives an empty list.
+func (f StudyEvidenceForms) Surfaces(identity StudyItem) []string {
+	forms := f[identity]
+	if len(forms) == 0 {
+		return nil
+	}
+	surfaces := make([]string, 0, len(forms))
+	for surface := range forms {
+		surfaces = append(surfaces, surface)
+	}
+	return surfaces
+}
+
 // Shown reports whether the word was shown the surface before the moment, or
 // at it. Forms and surfaces compare case-folded, as Study compares them.
 func (f StudyEvidenceForms) Shown(identity StudyItem, surface string, moment time.Time) bool {

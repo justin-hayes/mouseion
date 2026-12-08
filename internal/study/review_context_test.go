@@ -480,6 +480,20 @@ func TestReviewContextWorkerNeverShowsASentenceOutsideReadTextForAnUpcomingForm(
 	assert.Equal(t, 3, store.recorded[0].RankingStep, "the read sentence falls through to step 3")
 }
 
+func TestReviewContextWorkerPrefersADistinctFormAmongOtherForms(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	// The regular form comes first in concordance order; the stem change must
+	// win within step 3.
+	store.addOccurrence(2, "hauses", map[string]string{"Number": "Sing", "Case": "Gen"})
+	store.addOccurrence(3, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
+
+	require.NoError(t, reviewContextWork(worker))
+	require.Len(t, enricher.requests, 1)
+	assert.Equal(t, "haeuser", enricher.requests[0].TargetWord, "a Distinct form is asked about first within its step")
+	require.Len(t, store.recorded, 1)
+	assert.Equal(t, 3, store.recorded[0].RankingStep)
+}
+
 func TestReviewContextWorkerTreatsAShownMetFormAsAnyOtherForm(t *testing.T) {
 	worker, store, _ := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})

@@ -156,11 +156,11 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 	if h.services.StudyScheduler == nil || h.services.StudyRecaller == nil {
 		return false, errors.New("study keep going needs a scheduler and a recaller")
 	}
-	contexts, readText, err := h.studyKeepGoingReviewData(ctx, store, owner, view.Language, progress)
+	contexts, readText, shownForms, err := h.studyKeepGoingReviewData(ctx, store, owner, view.Language, progress)
 	if err != nil {
 		return false, err
 	}
-	readyContexts := domain.StudyKeepGoingReadyContexts(progress, contexts, readText)
+	readyContexts := domain.StudyKeepGoingReadyContexts(progress, contexts, readText, shownForms)
 	// A Show answer without the script names the card it was on. Reveal that
 	// card while it is still one Keep going may show; otherwise fall through to
 	// the next card the selector picks.
@@ -296,25 +296,29 @@ func (h *Handler) keepGoingCard(r *http.Request, owner, language string, choice 
 	return card, progress, true, nil
 }
 
-// studyKeepGoingReviewData reads the Review contexts and Read text the selector
-// needs, but only when a Mature word may rotate: an ordinary Early review pays
-// for neither.
-func (h *Handler) studyKeepGoingReviewData(ctx context.Context, store StudyStore, owner, language string, progress []domain.StudyProgress) ([]domain.ReviewContext, []domain.StudyBookReadText, error) {
+// studyKeepGoingReviewData reads the Review contexts, Read text and shown forms
+// the selector needs, but only when a Mature word may rotate: an ordinary Early
+// review pays for none of them.
+func (h *Handler) studyKeepGoingReviewData(ctx context.Context, store StudyStore, owner, language string, progress []domain.StudyProgress) ([]domain.ReviewContext, []domain.StudyBookReadText, domain.StudyEvidenceForms, error) {
 	for _, item := range progress {
 		if !domain.StudyReviewRotates(item) {
 			continue
 		}
 		contexts, err := store.ListStudyReviewContexts(ctx, owner, language, "")
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		readText, err := store.StudyReadText(ctx, owner, language)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
-		return contexts, readText, nil
+		shownForms, err := store.StudyEvidenceForms(ctx, owner, language)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		return contexts, readText, shownForms, nil
 	}
-	return nil, nil, nil
+	return nil, nil, nil, nil
 }
 
 // planStudyKeepGoingReviewContexts asks for a Review context for the leading

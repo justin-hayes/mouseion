@@ -279,15 +279,15 @@ func TestStudyTodayDoneForKeepGoingLeavesASameDayRepeatToKeepGoing(t *testing.T)
 
 // matureWord is earlyWord on a Mature schedule: an Early review candidate that
 // rotates through Review contexts.
-func matureWord(lemma string) domain.StudyProgress {
-	word := earlyWord(lemma, 5, 5)
+func matureWord() domain.StudyProgress {
+	word := earlyWord("reif", 5, 5)
 	word.Memory.ScheduledDays = domain.MatureDays
 	return word
 }
 
 func TestNextStudyKeepGoingNeedsAReadyContextForAMatureWord(t *testing.T) {
 	t.Parallel()
-	word := matureWord("reif")
+	word := matureWord()
 
 	_, ok := keepGoing(t, []domain.StudyProgress{word}, domain.StudyStatusAcquiring)
 	assert.False(t, ok, "a Mature word without a ready Review context is not offered")
@@ -304,24 +304,44 @@ func TestNextStudyKeepGoingNeedsAReadyContextForAMatureWord(t *testing.T) {
 
 func TestStudyKeepGoingReadyContextsNeedReadText(t *testing.T) {
 	t.Parallel()
-	word := matureWord("reif")
+	word := matureWord()
 	context := domain.ReviewContext{
 		ID: "ready", ProgressID: word.ID, Agreement: domain.LearnedMeaningAgrees,
 		BookID: "book", BookStartOffset: 10,
 	}
 	read := []domain.StudyBookReadText{{BookID: "book", Ranges: []domain.StudyReadRange{{Start: 0, End: 100}}}}
 
-	ready := domain.StudyKeepGoingReadyContexts([]domain.StudyProgress{word}, []domain.ReviewContext{context}, read)
+	ready := domain.StudyKeepGoingReadyContexts([]domain.StudyProgress{word}, []domain.ReviewContext{context}, read, nil)
 	require.Contains(t, ready, word.ID)
 	assert.Equal(t, context.ID, ready[word.ID].ID, "a ready context inside Read text is the word's next one")
 
-	outside := domain.StudyKeepGoingReadyContexts([]domain.StudyProgress{word}, []domain.ReviewContext{context}, nil)
+	outside := domain.StudyKeepGoingReadyContexts([]domain.StudyProgress{word}, []domain.ReviewContext{context}, nil, nil)
 	assert.NotContains(t, outside, word.ID, "a context outside Read text is not ready")
+}
+
+func TestStudyKeepGoingReadyContextsPreferADistinctForm(t *testing.T) {
+	t.Parallel()
+	word := matureWord()
+	regular := domain.ReviewContext{
+		ID: "regular", ProgressID: word.ID, Agreement: domain.LearnedMeaningAgrees, BookID: "book",
+		SentenceOrdinal: 1, TokenOrdinal: 1, Form: domain.StudyContextForm{Surface: "reif"},
+	}
+	distinct := domain.ReviewContext{
+		ID: "distinct", ProgressID: word.ID, Agreement: domain.LearnedMeaningAgrees, BookID: "book",
+		SentenceOrdinal: 9, TokenOrdinal: 1, Form: domain.StudyContextForm{Surface: "rief"},
+	}
+	read := []domain.StudyBookReadText{{BookID: "book", Ranges: []domain.StudyReadRange{{Start: 0, End: 100}}}}
+	shown := domain.StudyEvidenceForms{word.StudyItem: {"reif": keepGoingNow}}
+
+	ready := domain.StudyKeepGoingReadyContexts([]domain.StudyProgress{word}, []domain.ReviewContext{regular, distinct}, read, shown)
+
+	require.Contains(t, ready, word.ID)
+	assert.Equal(t, "distinct", ready[word.ID].ID, "Keep going uses a Distinct form first within its step")
 }
 
 func TestStudyKeepGoingEarlyReviewsScoresAMatureWordWithoutAContextAsIfReady(t *testing.T) {
 	t.Parallel()
-	word := matureWord("reif")
+	word := matureWord()
 
 	scored, err := domain.StudyKeepGoingEarlyReviews(
 		[]domain.StudyProgress{word}, nil, domain.KeepGoingReading{}, keepGoingNow, NewScheduler(), NewScheduler())
