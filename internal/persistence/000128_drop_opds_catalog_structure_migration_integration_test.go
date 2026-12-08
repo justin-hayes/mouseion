@@ -36,6 +36,10 @@ func TestDropOPDSCatalogStructureKeepsLearnerData(t *testing.T) {
 		LanguageState:      domain.LanguageChosen, LanguageTag: "de",
 	})
 	require.NoError(t, err)
+	// The new writers stopped filling book_membership, but this schema still
+	// has it and the OPDS drop must leave its rows alone.
+	_, err = pool.Exec(ctx, `INSERT INTO book_membership(owner_id, book_id, state, activated_at) VALUES ($1, $2, 'active', now())`, owner.ID, book.ID)
+	require.NoError(t, err)
 	err = seedAliasedBook(t, ctx, store, owner.ID, "kept-identifier", "Aliased", "Author", "de")
 	require.NoError(t, err)
 	require.NoError(t, store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{

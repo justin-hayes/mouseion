@@ -72,11 +72,6 @@ func TestBookDispositionAndPrimaryGoalDropMigration(t *testing.T) {
 		require.Equal(t, 1, completions)
 		require.Equal(t, domain.ReadingCompletionPreviouslyRead, completion.Source)
 	})
-	t.Run("Reading membership survives", func(t *testing.T) {
-		var memberships int
-		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM book_membership WHERE owner_id=$1 AND book_id=$2 AND state='active'`, owner.ID, book.ID).Scan(&memberships))
-		require.Equal(t, 1, memberships)
-	})
 	t.Run("the Device survives", func(t *testing.T) {
 		var devices int
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM devices WHERE owner_id=$1`, owner.ID).Scan(&devices))

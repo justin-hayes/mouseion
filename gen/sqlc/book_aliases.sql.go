@@ -306,21 +306,6 @@ func (q *Queries) InsertBookAlias(ctx context.Context, arg InsertBookAliasParams
 	return id, err
 }
 
-const insertBookMembership = `-- name: InsertBookMembership :exec
-INSERT INTO book_membership(owner_id, book_id, state, activated_at)
-VALUES ($1, $2, 'active', now())
-`
-
-type InsertBookMembershipParams struct {
-	OwnerID string
-	BookID  string
-}
-
-func (q *Queries) InsertBookMembership(ctx context.Context, arg InsertBookMembershipParams) error {
-	_, err := q.db.Exec(ctx, insertBookMembership, arg.OwnerID, arg.BookID)
-	return err
-}
-
 const listStudyLanguages = `-- name: ListStudyLanguages :many
 
 WITH chosen_languages AS (
@@ -339,8 +324,8 @@ type ListStudyLanguagesRow struct {
 	DisplayName pgtype.Text
 }
 
-// Book, membership, and alias identity queries. Domain-level conflict and
-// ownership decisions remain in the persistence methods.
+// Book and alias identity queries. Domain-level conflict and ownership
+// decisions remain in the persistence methods.
 func (q *Queries) ListStudyLanguages(ctx context.Context, ownerID string) ([]ListStudyLanguagesRow, error) {
 	rows, err := q.db.Query(ctx, listStudyLanguages, ownerID)
 	if err != nil {

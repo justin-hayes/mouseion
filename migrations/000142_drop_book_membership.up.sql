@@ -1,0 +1,31 @@
+-- A Book, once it exists, is in Reading for good (ADR 0167 decision 1), so
+-- book_membership only ever recorded that every Book is active. Nothing reads
+-- its state: the My Books evidence view stopped joining it in migration 141,
+-- and the last writer, InsertBookMembership, goes with this change. The table
+-- is retired by ADR 0167 decision 6; this STRUCTURAL drop discards it and no
+-- data backfill replaces it, because no Book is removed in production.
+--
+-- Ownership: the release operator, through the normal startup migration pass.
+-- Expected impact: one DROP TABLE on an unreferenced table; no rows elsewhere
+-- change. Plain DROP TABLE, not CASCADE: a dependent added since the drop was
+-- planned makes the migration fail loudly instead of being dropped with it.
+--
+-- Idempotent and safe to retry: golang-migrate records this version once, so
+-- the statement does not run twice, and a failure rolls it back whole. If the
+-- version is rewound by hand while the table is already gone, DROP TABLE fails;
+-- apply the down script first, then retry.
+--
+-- Recovery: a failure leaves golang-migrate's version dirty and the server
+-- refuses to start. Fix the reported cause, set schema_migrations.version back
+-- to 141 with dirty = false, then restart; see doc/operations.md ("Start the
+-- rest of the stack").
+--
+-- Failure detection: a missed dependent makes the statement fail and the
+-- migration abort before anything is dropped; a surviving table shows as an
+-- unexpected relation on a fresh schema.
+--
+-- Rollback: forward-only in production (ADR 0038, ADR 0070). The down script
+-- recreates the shipped table and one active row per Book for development and
+-- recovery only; it restores the schema and a usable approximation of the
+-- rows, not the original membership history.
+DROP TABLE public.book_membership;
