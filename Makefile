@@ -136,6 +136,7 @@ test-integration: go-tmp
 	go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) $(if $(GO_COVERAGE_ON),-coverpkg=./... -coverprofile=$(COVERAGE_DIR)/go-integration.raw) ./cmd/... ./internal/...
 	$(if $(GO_COVERAGE_ON),tools/coverage-filter.sh <$(COVERAGE_DIR)/go-integration.raw >$(COVERAGE_DIR)/go-integration.out && rm -f $(COVERAGE_DIR)/go-integration.raw)
 
+# The image major version matches postgres in compose.yaml.
 test-integration-shared: go-tmp
 	@set -eu; \
 	if test -n "$${MOUSEION_TEST_DATABASE_URL:-}"; then \
@@ -151,7 +152,7 @@ test-integration-shared: go-tmp
 		--env POSTGRES_PASSWORD=postgres \
 		--env POSTGRES_DB=mouseion_test \
 		--publish "127.0.0.1:$${port}:5432" \
-		postgres:16-alpine \
+		postgres:19-alpine \
 		-c shared_preload_libraries=pg_stat_statements \
 		-c pg_stat_statements.track=all \
 		-c pg_stat_statements.max=100000 \

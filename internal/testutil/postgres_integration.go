@@ -91,7 +91,9 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 		// os.Setenv, not t.Setenv: the first caller may be a parallel test, and
 		// the setting must outlive it anyway.
 		require.NoError(t, os.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true")) //nolint:usetesting // t.Setenv panics in a parallel test and would end with the test
-		container, err := postgres.Run(ctx, "postgres:16-alpine",
+		// Keep the image major version in step with postgres in compose.yaml, and the
+		// reuse name below carries it: reuse matches by name and ignores the image.
+		container, err := postgres.Run(ctx, "postgres:19-alpine",
 			postgres.WithDatabase("mouseion_test"),
 			postgres.WithUsername("postgres"),
 			postgres.WithPassword("postgres"),
@@ -114,7 +116,7 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 			// segment", #3435). A 1 GB tmpfs replaces Docker's default mount.
 			// A reused container keeps the size it was created with.
 			testcontainers.WithTmpfs(map[string]string{"/dev/shm": "rw,nosuid,nodev,size=1g"}),
-			testcontainers.WithReuseByName("mouseion-test-postgres"),
+			testcontainers.WithReuseByName("mouseion-test-postgres-19"),
 		)
 		if err != nil {
 			t.Logf("Testcontainers unavailable; using external PostgreSQL fallback %s: %v", databaseURL, err)

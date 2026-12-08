@@ -173,7 +173,9 @@ build tag is not analysed.
   migrated once per migration set and every test gets its own clone, so tests
   are isolated and packages run in parallel. Without Docker, set
   `MOUSEION_TEST_DATABASE_URL` to a PostgreSQL role with `CREATEDB`. Remove the
-  reusable container and its data volume with `docker rm -fv mouseion-test-postgres`.
+  reusable container and its data volume with `docker rm -fv mouseion-test-postgres-19`. The name carries the PostgreSQL major
+  version (matching `compose.yaml`); remove an old `mouseion-test-postgres`
+  container, which tested against PostgreSQL 16.
   A reused container keeps the settings it was created with, so recreate it the
   same way after its configuration changes (for example, its 1 GB `/dev/shm`).
   `make test-integration-shared` runs the shared-database runner. CI's
