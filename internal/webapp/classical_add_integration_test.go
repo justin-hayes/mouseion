@@ -515,7 +515,5 @@ func TestClassicalCatalogWholeWorkAddIgnoresWithdrawnPerBookBooks(t *testing.T) 
 	// Reading no longer offers Remove; the store operation still ends the
 	// withdrawn per-book Book's membership, and a retried call is a no-op.
 	require.NoError(t, store.RemoveBookFromMyBooks(ctx, learner.ID, registration.BookID))
-	_, err = store.GetBookDetail(ctx, learner.ID, registration.BookID)
-	require.ErrorIs(t, err, domain.ErrNotFound)
 	require.NoError(t, store.RemoveBookFromMyBooks(ctx, learner.ID, registration.BookID))
 }

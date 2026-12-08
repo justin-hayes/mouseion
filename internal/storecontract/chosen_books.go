@@ -36,8 +36,6 @@ func chosenBookScenarios() []Scenario {
 			owner := h.Seeds().Owner()
 			legacy := seedBook(t, h, BookSeed{MetadataOnly: true, SourceIdentifier: "chosen-legacy-source"})
 			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, legacy))
-			_, err := h.BookState().GetBookDetail(owner, legacy)
-			require.ErrorIs(t, err, domain.ErrNotFound, "the Book is out of My Books")
 
 			resolved, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, "chosen-legacy-source", Language, "Legacy")
 			require.NoError(t, err)

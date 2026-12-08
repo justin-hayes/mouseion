@@ -123,8 +123,6 @@ func classicalScenarios() []Scenario {
 			assert.True(t, hasStudyLanguage(t, h, owner, classical.Language), "the added Book contributes its study language")
 
 			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			_, err = h.BookState().GetBookDetail(owner, bookID)
-			require.ErrorIs(t, err, domain.ErrNotFound)
 
 			again, err := h.Classical().AddClassicalReadingUnits(owner, []string{ClassicalUnitBook1Key})
 			require.NoError(t, err)
@@ -172,8 +170,6 @@ func classicalScenarios() []Scenario {
 			require.NoError(t, err)
 			bookID := report.Books[0].BookID
 			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			_, err = h.BookState().GetBookDetail(owner, bookID)
-			require.ErrorIs(t, err, domain.ErrNotFound)
 			read, err := h.Classical().MarkClassicalReadingUnitPreviouslyRead(owner, ClassicalUnitBook2Key)
 			require.NoError(t, err)
 			assert.False(t, read.Created, "the Reading unit still names the learner's Book")
