@@ -140,8 +140,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	}
 	report := struct {
 		Owner, Language, Date, Model, Reasoning, ProviderVersion string
-		Calls, MaxRequest                                         int64
-		Results                                                   []wordResult
+		Calls, MaxRequest                                        int64
+		Results                                                  []wordResult
 	}{
 		Owner: learner, Language: *language, Date: started.UTC().Format("2006-01-02"),
 		Model: cfg.Model, Reasoning: cfg.ReasoningEffort, ProviderVersion: codec.ContextualGlossProviderVersion(),
