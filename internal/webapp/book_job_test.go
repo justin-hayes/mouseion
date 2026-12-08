@@ -118,7 +118,7 @@ func TestReadingAndBookDetailRenderTheJobsElapsedTime(t *testing.T) {
 	assert.Contains(t, row.String(), want)
 
 	var detail bytes.Buffer
-	require.NoError(t, BookDetailActions(book, "csrf", false, bookJobNow, nil).Render(context.Background(), &detail))
+	require.NoError(t, BookDetailActions(book, domain.ClassifyBookState(book, bookJobNow, nil), "csrf", false, bookJobNow).Render(context.Background(), &detail))
 	assert.Contains(t, detail.String(), want)
 }
 

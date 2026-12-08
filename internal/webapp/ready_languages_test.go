@@ -8,6 +8,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // countingCapabilities counts the provider reads one page performs.
@@ -34,9 +35,15 @@ func TestReadyLanguagesReadsTheProviderOncePerPageRequest(t *testing.T) {
 	first := h.readyLanguages(ctx)
 	second := h.readyLanguages(ctx)
 
-	assert.Equal(t, 1, provider.calls, "a page reads the provider once, not once per Book")
-	assert.Equal(t, domain.NewReadyLanguages([]string{"de"}), first)
-	assert.Equal(t, first, second)
+	t.Run("a page reads the provider once, not once per Book", func(t *testing.T) {
+		require.Equal(t, 1, provider.calls)
+	})
+	t.Run("only a language ready for dependency parsing is ready", func(t *testing.T) {
+		require.Equal(t, domain.NewReadyLanguages([]string{"de"}), first)
+	})
+	t.Run("every read in the page gets the same set", func(t *testing.T) {
+		require.Equal(t, first, second)
+	})
 }
 
 func TestReadyLanguagesIsEmptyWhenTheServiceCannotBeRead(t *testing.T) {

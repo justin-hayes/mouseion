@@ -21,7 +21,7 @@ func needsActionBook(signals domain.AnalysisSignals) domain.MyBook {
 	}
 }
 
-func TestMyBookNeedsActionNamesEachStateWithAStatusLine(t *testing.T) {
+func TestMyBookStatusLineNamesEachStateWithAStatusLine(t *testing.T) {
 	t.Parallel()
 	failedAcquisition := needsActionBook(domain.AnalysisSignals{})
 	failedAcquisition.Acquired = nil
@@ -99,7 +99,7 @@ func TestMyBookNeedsActionNamesEachStateWithAStatusLine(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := myBookNeedsAction(tt.book, needsActionClock, ready)
+			got, ok := myBookStatusLine(domain.ClassifyBookState(tt.book, needsActionClock, ready))
 			assert.Equal(t, tt.want != "", ok)
 			assert.Equal(t, tt.want, got)
 		})

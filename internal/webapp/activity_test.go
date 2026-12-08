@@ -668,20 +668,39 @@ func TestActivityListsAFailedUnavailableBookUnderDoneWithItsNote(t *testing.T) {
 	book.Book.ID = "french"
 	book.Book.Title = "Le livre indisponible"
 	book.Book.LanguageTag = "fr"
-	job := domain.BookPreparationJob{
-		Kind: domain.BookPreparationKindAnalysis, JobID: 1, BookID: "french",
-		Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageAnalysis,
-		Code:      domain.BookPreparationCodeDependencyParsingUnavailable,
-		CreatedAt: now.Add(-2 * time.Hour), FinishedAt: &finished,
+	// The EPUB acquisition completed, so the ready line would claim the Book is
+	// ready to read; its failed analysis makes it Unavailable instead.
+	acquired := now.Add(-90 * time.Minute)
+	jobs := []domain.BookPreparationJob{
+		{
+			Kind: domain.BookPreparationKindEPUBAcquisition, JobID: 2, BookID: "french",
+			Lifecycle: domain.JobLifecycleCompleted, Stage: domain.BookPreparationStageFetch,
+			CreatedAt: now.Add(-2 * time.Hour), FinishedAt: &acquired,
+		},
+		{
+			Kind: domain.BookPreparationKindAnalysis, JobID: 1, BookID: "french",
+			Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageAnalysis,
+			Code:      domain.BookPreparationCodeDependencyParsingUnavailable,
+			CreatedAt: now.Add(-2 * time.Hour), FinishedAt: &finished,
+		},
 	}
 
-	view := newActivityView([]domain.MyBook{book}, []domain.BookPreparationJob{job}, now, false, domain.NewReadyLanguages([]string{"de"}))
-	require.Empty(t, view.Attention, "an Unavailable Book never needs attention")
-	require.Len(t, view.Done, 1)
+	view := newActivityView([]domain.MyBook{book}, jobs, now, false, domain.NewReadyLanguages([]string{"de"}))
+	t.Run("an Unavailable Book never needs attention", func(t *testing.T) {
+		require.Empty(t, view.Attention)
+	})
+	t.Run("the finished Book is listed under Done", func(t *testing.T) {
+		require.Len(t, view.Done, 1)
+	})
 
 	var out bytes.Buffer
 	require.NoError(t, activityDoneCard(view.Done[0], now, "csrf").Render(context.Background(), &out))
-	html := out.String()
-	assert.Contains(t, html, "This server can&#39;t analyse this Book&#39;s language. You can still read it without word counts.")
-	assert.NotContains(t, html, "Ready to read")
+	card := out.String()
+	t.Run("the card says why the Book cannot be prepared", func(t *testing.T) {
+		require.Contains(t, card, "This server can&#39;t analyse this Book&#39;s language. You can still read it without word counts.")
+	})
+	t.Run("the card does not call it ready to read", func(t *testing.T) {
+		require.NotContains(t, card, "Ready to read")
+		require.NotContains(t, card, "ready since", "the note takes the ready line's place")
+	})
 }
