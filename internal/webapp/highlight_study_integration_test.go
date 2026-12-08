@@ -100,20 +100,6 @@ func TestSentenceStudyEmphasisFallsBackToTheTargetForAMalformedRange(t *testing.
 	assert.Equal(t, 1, emphasised(link.String()), "a range past the sentence's words")
 }
 
-func TestAHighlightOffersNoStudyForAnUnchosenLanguage(t *testing.T) {
-	t.Parallel()
-	s := newResolutionSetup(t)
-	s.resolvedHighlights(t, highlightJSON("k", "Berlin liegt", "", 1))
-	require.NotEmpty(t, studyHref(s.detail(t), "Berlin liegt"))
-
-	_, err := s.store.Pool().Exec(t.Context(), `UPDATE books SET language_state='unknown', language_tag=NULL WHERE owner_id=$1 AND id=$2`, s.alice.ID, s.book.ID)
-	require.NoError(t, err)
-
-	detail := s.detail(t)
-	require.NotEmpty(t, highlightItem(detail, "Berlin liegt"), "the Highlight is still listed")
-	assert.Empty(t, studyHref(detail, "Berlin liegt"))
-}
-
 func TestAHighlightOffersNoStudyOnASpeakerLabelSentence(t *testing.T) {
 	t.Parallel()
 	s := newResolutionSetup(t)

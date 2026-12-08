@@ -39,13 +39,6 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 				@BookLookups(view.Lookups, bookStudyLanguage(view.Book))
 				if view.Words != nil {
 					@BookWords(*view.Words)
-				} else {
-					<section id="vocabulary-workflow" class="book-card book-words" aria-labelledby="reading-browse-heading">
-						<div class="book-words__header">
-							<h2 id="reading-browse-heading" class="book-card__title">Words in this book</h2>
-						</div>
-						<p class="book-words__notice" role="status">This Book has no chosen Book language, so its words cannot be listed yet.</p>
-					</section>
 				}
 				@BookHighlights(view.Highlights)
 			</div>
@@ -596,11 +589,8 @@ func bookDetailAuthor(book domain.MyBook) string {
 	return strings.TrimSpace(book.Book.Author)
 }
 
-// bookDetailLanguageText names the Book's chosen language, or says it has none.
+// bookDetailLanguageText names the Book's chosen language.
 func bookDetailLanguageText(book domain.MyBook) string {
-	if book.Book.LanguageState != domain.LanguageChosen || book.Book.LanguageTag == "" {
-		return "not chosen"
-	}
 	return book.Book.LanguageTag
 }
 

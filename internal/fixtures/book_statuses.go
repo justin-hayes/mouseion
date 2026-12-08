@@ -277,7 +277,7 @@ func sortBackfillReports(reports []fixtureBookStatusReport) {
 // applyBackfillBookStatusCompletionLocked records the completion one stored
 // backfill Finished report produces: noon UTC on its status date, with Finish's
 // effects. It records nothing when the digest is not linked to a Book in
-// Reading, the Book has no Book language, or the Book already has a completion
+// Reading, the Book's language is empty, or the Book already has a completion
 // on or after the status date.
 func (s *Store) applyBackfillBookStatusCompletionLocked(report fixtureBookStatusReport) {
 	bookID, linked := s.linkedBookLocked(report.owner, report.digest)
