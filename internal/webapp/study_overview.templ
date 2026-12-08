@@ -70,11 +70,12 @@ templ StudyOverviewPage(user domain.User, csrf string, startAll, startAllUnavail
 	}
 }
 
-// studyOverviewHeroCard is the one focus card on compact widths: the next
-// language in the Study run, its reviews due or the New-word batches left, the
-// action that enters that language's Today in the run, and its Current reading
-// when the learner has one there. study.css shows it only below 48rem and hides
-// Start all there, since the card's action is the run's entry point.
+// studyOverviewHeroCard is the one focus card on compact widths: the first
+// language in Study priority order with work left, its reviews due or the
+// New-word batches left, the action that opens that language's Today, and its
+// Current reading when the learner has one there. study.css shows it only
+// below 48rem and hides Start all there, since the card's action is the
+// compact screen's way into Study.
 templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
 	<section id="study-hero" class="study-hero" data-language={ hero.Language } aria-labelledby="study-hero-language">
 		<div class="study-hero__head">
@@ -92,7 +93,7 @@ templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
 				<span class="study-hero__figure-label">{ figure }</span>
 			</p>
 		}
-		<a class="button study-hero__action" href={ templ.SafeURL(studyRun{On: true}.todayPath(hero.Language)) }>{ studyOverviewHeroAction(hero) }</a>
+		<a class="button study-hero__action" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, hero.Language)) }>{ studyOverviewHeroAction(hero) }</a>
 		if hero.Reading != "" {
 			<p class="study-hero__reading">Reading: <span class="study-hero__book">{ hero.Reading }</span></p>
 		}
