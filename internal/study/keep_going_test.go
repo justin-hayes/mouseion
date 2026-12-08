@@ -31,10 +31,17 @@ func earlyWord(lemma string, stability float64, elapsed int) domain.StudyProgres
 	return word
 }
 
-// keepGoing picks what Keep going serves with the real FSRS scheduler.
+// keepGoing picks what Keep going serves with the real FSRS scheduler, when no
+// Mature word has a ready Review context.
 func keepGoing(t *testing.T, progress []domain.StudyProgress, status domain.StudyStatus) (domain.StudyProgress, bool) {
 	t.Helper()
-	item, ok, err := domain.NextStudyKeepGoing(progress, status, keepGoingNow, NewScheduler(), NewScheduler())
+	return keepGoingWith(t, progress, status, nil)
+}
+
+// keepGoingWith is keepGoing with the ready Review contexts the selector reads.
+func keepGoingWith(t *testing.T, progress []domain.StudyProgress, status domain.StudyStatus, readyContexts map[string]domain.ReviewContext) (domain.StudyProgress, bool) {
+	t.Helper()
+	item, ok, err := domain.NextStudyKeepGoing(progress, status, readyContexts, keepGoingNow, NewScheduler(), NewScheduler())
 	require.NoError(t, err)
 	return item, ok
 }
@@ -167,4 +174,90 @@ func TestStudyTodayDoneForKeepGoingLeavesASameDayRepeatToKeepGoing(t *testing.T)
 	assert.False(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{}, true, keepGoingNow), "an undecided batch keeps Today open")
 	assert.True(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{Declined: 1}, true, keepGoingNow), "a declined batch keeps Today Done")
 	assert.True(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{}, false, keepGoingNow))
+}
+
+// matureWord is earlyWord on a Mature schedule: an Early review candidate that
+// rotates through Review contexts.
+func matureWord(lemma string) domain.StudyProgress {
+	word := earlyWord(lemma, 5, 5)
+	word.Memory.ScheduledDays = domain.MatureDays
+	return word
+}
+
+func TestNextStudyKeepGoingNeedsAReadyContextForAMatureWord(t *testing.T) {
+	t.Parallel()
+	word := matureWord("reif")
+
+	_, ok := keepGoing(t, []domain.StudyProgress{word}, domain.StudyStatusAcquiring)
+	assert.False(t, ok, "a Mature word without a ready Review context is not offered")
+	assert.False(t, domain.StudyKeepGoingCandidate(word, nil, keepGoingNow))
+
+	ready := map[string]domain.ReviewContext{
+		word.ID: {ID: "context", ProgressID: word.ID, Agreement: domain.LearnedMeaningAgrees},
+	}
+	assert.True(t, domain.StudyKeepGoingCandidate(word, ready, keepGoingNow), "a ready Review context makes the Mature word a candidate")
+	item, ok := keepGoingWith(t, []domain.StudyProgress{word}, domain.StudyStatusAcquiring, ready)
+	require.True(t, ok)
+	assert.Equal(t, "reif", item.CanonicalLemma, "a Mature word with a ready Review context is offered")
+}
+
+func TestStudyKeepGoingReadyContextsNeedReadText(t *testing.T) {
+	t.Parallel()
+	word := matureWord("reif")
+	context := domain.ReviewContext{
+		ID: "ready", ProgressID: word.ID, Agreement: domain.LearnedMeaningAgrees,
+		BookID: "book", BookStartOffset: 10,
+	}
+	read := []domain.StudyBookReadText{{BookID: "book", Ranges: []domain.StudyReadRange{{Start: 0, End: 100}}}}
+
+	ready := domain.StudyKeepGoingReadyContexts([]domain.StudyProgress{word}, []domain.ReviewContext{context}, read)
+	require.Contains(t, ready, word.ID)
+	assert.Equal(t, context.ID, ready[word.ID].ID, "a ready context inside Read text is the word's next one")
+
+	outside := domain.StudyKeepGoingReadyContexts([]domain.StudyProgress{word}, []domain.ReviewContext{context}, nil)
+	assert.NotContains(t, outside, word.ID, "a context outside Read text is not ready")
+}
+
+func TestStudyKeepGoingEarlyReviewsScoresAMatureWordWithoutAContextAsIfReady(t *testing.T) {
+	t.Parallel()
+	word := matureWord("reif")
+
+	scored, err := domain.StudyKeepGoingEarlyReviews(
+		[]domain.StudyProgress{word}, nil, keepGoingNow, NewScheduler(), NewScheduler())
+	require.NoError(t, err)
+	require.Len(t, scored, 1)
+	assert.True(t, scored[0].NeedsContext, "a Mature word without a ready context needs one")
+
+	ready := map[string]domain.ReviewContext{word.ID: {ID: "context", ProgressID: word.ID}}
+	scored, err = domain.StudyKeepGoingEarlyReviews(
+		[]domain.StudyProgress{word}, ready, keepGoingNow, NewScheduler(), NewScheduler())
+	require.NoError(t, err)
+	require.Len(t, scored, 1)
+	assert.False(t, scored[0].NeedsContext, "a Mature word with a ready context needs none")
+}
+
+func TestKeepGoingContextPlanTakesTheLeadingWordsUpToTheLimit(t *testing.T) {
+	t.Parallel()
+	scored := []domain.StudyKeepGoingScored{
+		{Progress: domain.StudyProgress{ID: "low"}, Score: 0.1, NeedsContext: true},
+		{Progress: domain.StudyProgress{ID: "ready"}, Score: 0.9},
+		{Progress: domain.StudyProgress{ID: "high"}, Score: 0.8, NeedsContext: true},
+		{Progress: domain.StudyProgress{ID: "top"}, Score: 0.95, NeedsContext: true},
+	}
+	for range 12 {
+		scored = append(scored, domain.StudyKeepGoingScored{
+			Progress:     domain.StudyProgress{ID: "many"},
+			Score:        0.01,
+			NeedsContext: true,
+		})
+	}
+
+	plan := domain.KeepGoingContextPlan(scored, domain.KeepGoingContextPlanLimit)
+	require.Len(t, plan, domain.KeepGoingContextPlanLimit, "planning takes at most the limit")
+	assert.Equal(t, "top", plan[0].ID, "the highest score leads")
+	assert.Equal(t, "high", plan[1].ID)
+	assert.Equal(t, "low", plan[2].ID)
+	for _, word := range plan {
+		assert.NotEqual(t, "ready", word.ID, "a word with a ready context is not planned")
+	}
 }

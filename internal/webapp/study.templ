@@ -75,7 +75,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 					</section>
 				}
 				if studyKeepGoingLink(view) {
-					<p id="study-keep-going"><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyKeepGoing, view.Language)) }>Keep going</a></p>
+					<p id="study-keep-going"><a href={ templ.SafeURL(studyKeepGoingPath(view.Language)) }>Keep going</a></p>
 				}
 			}
 			@studyTodayDetails(view)

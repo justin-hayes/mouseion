@@ -1162,9 +1162,25 @@ func studyActionBack(values url.Values, back string, progress []domain.StudyProg
 // studyCardAnswerable reports whether an answer may be recorded for the card a
 // request names: a card due in Today, or, in Keep going, an Early review, which
 // is by definition not due. It never loosens Today's own protection: a stale,
-// finished or held card is still refused there.
-func studyCardAnswerable(p domain.StudyProgress, keepGoing bool, now time.Time) bool {
-	return domain.StudyCardIsDue(p, now) || (keepGoing && domain.StudyKeepGoingCandidate(p, now))
+// finished or held card is still refused there. readyContexts is the Keep going
+// page's bulk readiness read; a Mature word's form is only answerable while its
+// Review context is ready.
+func studyCardAnswerable(p domain.StudyProgress, keepGoing bool, readyContexts map[string]domain.ReviewContext, now time.Time) bool {
+	return domain.StudyCardIsDue(p, now) || (keepGoing && domain.StudyKeepGoingCandidate(p, readyContexts, now))
+}
+
+// studyKeepGoingReadyContexts is the readiness read a Keep going form needs to
+// answer a Mature word. It reads nothing outside Keep going, where no Mature
+// word can be answered without its Review context.
+func (h *Handler) studyKeepGoingReadyContexts(r *http.Request, owner, language string, progress []domain.StudyProgress, keepGoing bool) (map[string]domain.ReviewContext, error) {
+	if !keepGoing {
+		return map[string]domain.ReviewContext{}, nil
+	}
+	contexts, readText, err := h.studyKeepGoingReviewData(r.Context(), h.services.Store.Study, owner, language, progress)
+	if err != nil {
+		return nil, err
+	}
+	return domain.StudyKeepGoingReadyContexts(progress, contexts, readText), nil
 }
 
 // takeStudyBatch introduces the words of today's New-word batch.
@@ -1309,7 +1325,13 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if current.Memory.Reps != reps || !studyCardAnswerable(*current, studyKeepGoingOf(r.Form), now) {
+	keepGoing := studyKeepGoingOf(r.Form)
+	readyContexts, err := h.studyKeepGoingReadyContexts(r, owner, language, progress, keepGoing)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if current.Memory.Reps != reps || !studyCardAnswerable(*current, keepGoing, readyContexts, now) {
 		redirect(w, r, back)
 		return
 	}
@@ -1387,7 +1409,7 @@ func (h *Handler) alreadyKnownStudyCard(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	if current.Memory.Reps != reps || !studyCardAnswerable(*current, studyKeepGoingOf(r.Form), now) || !domain.StudyAlreadyKnownOffered(*current) {
+	if current.Memory.Reps != reps || !studyCardAnswerable(*current, studyKeepGoingOf(r.Form), nil, now) || !domain.StudyAlreadyKnownOffered(*current) {
 		redirect(w, r, back)
 		return
 	}
