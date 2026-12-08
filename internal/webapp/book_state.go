@@ -256,20 +256,21 @@ func bookStateOffersPushAgain(state domain.BookState) bool {
 	return state.Group == domain.BookStateDeadEnd && bookStateNeedsNewFile(state.Condition)
 }
 
-// bookStateOffersRemove reports an attention row whose other action is Remove:
-// a dead end or a stopped analysis. Retry and Maybe stuck offer Details.
-func bookStateOffersRemove(state domain.BookState) bool {
+// bookStateOffersDetails reports an attention row that also offers Details
+// beside its main action. Retry and Maybe stuck do; a dead end only a new file
+// fixes and a stopped analysis with Start again carry that action alone. A
+// dead end with no language and a cancelled re-analysis have no other action,
+// so Details is where the learner goes.
+func bookStateOffersDetails(state domain.BookState) bool {
 	if state.Condition == domain.ConditionNoLanguage {
-		// The Book's language is chosen on its detail page, so it offers
-		// Details instead.
-		return false
+		// The Book's language is chosen on its detail page.
+		return true
 	}
 	if state.Condition == domain.ConditionReanalysisCancelled {
-		// The Book stays readable on its published analysis, so a cancelled
-		// re-analysis offers only Start again.
-		return false
+		// The Book stays readable on its published analysis.
+		return true
 	}
-	return state.Group == domain.BookStateDeadEnd || state.Group == domain.BookStateStopped
+	return state.Group == domain.BookStateRetry || state.Group == domain.BookStateMaybeStuck
 }
 
 // bookPushAgainURL is where the Calibre plugin is explained.
@@ -434,15 +435,6 @@ func attentionPrimaryClass(state domain.BookState) string {
 		return "button--outline"
 	}
 	return ""
-}
-
-// attentionRemoveClass styles Remove as the main action of a dead end with
-// nothing else to offer, and as a quiet action beside another one.
-func attentionRemoveClass(state domain.BookState) string {
-	if state.Group == domain.BookStateDeadEnd && !bookStateOffersPushAgain(state) {
-		return "button--outline"
-	}
-	return "button--quiet attention-row__quiet"
 }
 
 // myBooksFilterName names a filter segment for tests and styling; All has

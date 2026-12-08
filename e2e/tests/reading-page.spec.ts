@@ -92,10 +92,10 @@ test.describe('the Reading page', () => {
 
   test('opens More actions as a native menu that Escape and a click elsewhere close', async ({ page }) => {
     await openGermanReading(page);
-    const row = page.locator('#book-row-fixture-route-match');
+    const row = page.locator('#book-row-fixture-route-tie-a');
     const menu = row.locator('details.row-menu');
-    const trigger = menu.locator('summary');
-    await expect(trigger).toHaveText('More actions for Route match: familiar German');
+    const trigger = menu.locator('summary.row-menu__trigger');
+    await expect(trigger).toHaveText('More actions for Route tie A');
     const box = (await trigger.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
@@ -103,11 +103,8 @@ test.describe('the Reading page', () => {
     await trigger.focus();
     await page.keyboard.press('Enter');
     await expect(menu).toHaveAttribute('open', '');
-    const remove = row.getByRole('button', { name: 'Remove from Reading', exact: true });
-    await expect(remove).toBeVisible();
-    const removeStyle = await remove.evaluate(node => ({ background: getComputedStyle(node).backgroundColor, color: getComputedStyle(node).color }));
-    expect(removeStyle.background, 'a destructive action is red text, not a red fill').toBe('rgba(0, 0, 0, 0)');
-    expect(await contrast(remove)).toBeGreaterThanOrEqual(4.5);
+    await expect(row.getByText('Mark as previously read', { exact: true })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Remove from Reading', exact: true })).toHaveCount(0);
     const panel = (await row.locator('.row-menu__panel').boundingBox())!;
     const viewport = page.viewportSize()!;
     expect(panel.x).toBeGreaterThanOrEqual(0);

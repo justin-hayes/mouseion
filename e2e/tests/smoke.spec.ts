@@ -53,27 +53,28 @@ test.describe('authenticated learner smoke', () => {
   test('expired enhanced Reading mutation explains that it was not completed', async ({ page }) => {
     await page.goto('/reading');
     const csrf = await page.locator('input[name="csrf_token"]').first().inputValue();
-    await page.evaluate(token => {
+    const action = '/library/books/fixture-route-tie-a/previously-read';
+    await page.evaluate(({ url, token }) => {
       const form = document.createElement('form');
       form.method = 'post';
-      form.action = '/library/books/fixture-not-analyzed/remove';
-      form.setAttribute('hx-post', form.action);
+      form.action = url;
+      form.setAttribute('hx-post', url);
       form.setAttribute('hx-target', '#library-results');
-      form.innerHTML = '<input type="hidden" name="csrf_token"><button type="submit">Remove</button>';
+      form.innerHTML = '<input type="hidden" name="csrf_token"><button type="submit">Mark as previously read</button>';
       form.querySelector('input[name="csrf_token"]')!.value = token;
       document.getElementById('main-content')!.prepend(form);
       window.htmx.process(form);
-    }, csrf);
+    }, { url: action, token: csrf });
 
     await page.context().clearCookies();
-    let removeRequests = 0;
+    let actionRequests = 0;
     page.on('request', request => {
-      if (request.url().includes('/library/books/fixture-not-analyzed/remove')) removeRequests++;
+      if (request.url().includes(action)) actionRequests++;
     });
     const unauthorized = page.waitForResponse(response =>
-      response.url().includes('/library/books/fixture-not-analyzed/remove') && response.status() === 401,
+      response.url().includes(action) && response.status() === 401,
     );
-    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('button', { name: 'Mark as previously read', exact: true }).click();
     await unauthorized;
 
     await expect(page).toHaveURL(/\/login\?/);
@@ -84,7 +85,7 @@ test.describe('authenticated learner smoke', () => {
     await page.getByRole('button', { name: /sign in|log in/i }).click();
 
     await expect(page).toHaveURL(/\/reading$/);
-    expect(removeRequests).toBe(1);
+    expect(actionRequests).toBe(1);
   });
 
   test('login and library expose representative content', async ({ page }) => {

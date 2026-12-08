@@ -303,7 +303,7 @@ test.describe('Reading collection browsing', () => {
       const book = page.locator('.library-books .library-book').filter({ hasText: 'Veraltete Analyse' });
       await expect(book).toBeVisible();
       await book.locator('summary', { hasText: 'More actions' }).click();
-      await expect(book.getByRole('button', { name: 'Remove from Reading', exact: true })).toBeVisible();
+      await expect(book.getByRole('button', { name: 'Remove from Reading', exact: true })).toHaveCount(0);
       await expect(book.getByText('Set aside', { exact: true })).toHaveCount(0);
       await expect(book.getByRole('button', { name: 'Confirm set aside' })).toHaveCount(0);
       await expect(page.getByRole('link', { name: /Set Aside/ })).toHaveCount(0);

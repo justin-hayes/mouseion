@@ -110,8 +110,9 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 	})
 
 	t.Run("removing the Book keeps its links and reports, and later pushes still reach it", func(t *testing.T) {
-		removed := perform(t, h, http.MethodPost, "/library/books/"+book.ID+"/remove", url.Values{"csrf_token": {aliceCSRF}}, aliceCookies)
-		require.Equal(t, http.StatusSeeOther, removed.Code)
+		// Reading no longer offers Remove, so the store operation is called
+		// directly to end the Book's membership.
+		require.NoError(t, store.RemoveBookFromMyBooks(ctx, alice.ID, book.ID))
 		push("/body/DocFragment[7]/body/p.0", "0.7")
 		var links, reports, deviceReports int
 		require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM document_links WHERE owner_id=$1 AND book_id=$2`, alice.ID, book.ID).Scan(&links))

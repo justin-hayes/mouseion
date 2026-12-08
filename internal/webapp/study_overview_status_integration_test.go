@@ -111,8 +111,9 @@ func TestStudyStatusSurvivesTheLastBookLeavingAndComingBack(t *testing.T) {
 	book := s.seedBookIn("it", "casa", testutil.CorpusWord{Lemma: "casa", UPOS: "NOUN", Occurrences: 2})
 	require.Equal(t, http.StatusSeeOther, s.post("/study/status", url.Values{"language": {"it"}, "status": {"paused"}}).Code)
 
-	removed := s.post("/library/books/"+book.ID+"/remove", url.Values{})
-	require.Equal(t, http.StatusSeeOther, removed.Code, removed.Body.String())
+	// Reading no longer offers Remove, so the store operation is called
+	// directly to end the Book's membership.
+	require.NoError(t, s.store.RemoveBookFromMyBooks(s.ctx, s.owner.ID, book.ID))
 	assert.Equal(t, domain.StudyStatusPaused, s.studyStatuses()["it"], "the language left the derived set, its status did not")
 
 	languages, _ := s.overviewRows()

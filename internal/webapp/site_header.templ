@@ -196,8 +196,7 @@ templ activityPopoverPreparingRow(entry activityBook) {
 }
 
 // activityPopoverAttentionRow is a Book that needs action: its state and
-// message, its one non-destructive action, and Details on Activity. Remove
-// stays on Activity.
+// message, its one main action, and Details on Activity.
 templ activityPopoverAttentionRow(csrf string, entry activityBook, now time.Time) {
 	<div class="activity-popover__row activity-popover__row--attention" data-book-state={ string(entry.State.Group) } data-book-condition={ string(entry.State.Condition) } data-book-key={ entry.Key }>
 		<svg class="activity-popover__icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 7.5v5.5M12 16.5v.5"></path></svg>

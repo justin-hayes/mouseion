@@ -540,6 +540,52 @@ func TestRemoveAllBooksIfRequested(t *testing.T) {
 	})
 }
 
+func TestClearBooksNeedingActionIfRequested(t *testing.T) {
+	ctx := context.Background()
+	capabilities, err := fixtures.Capabilities{}.GetCapabilities(ctx)
+	require.NoError(t, err)
+	ready := domain.NewReadyLanguages(capabilities.ReadyLanguages())
+	needingAction := func(t *testing.T, store *fixtures.Store) []string {
+		t.Helper()
+		books, err := store.ListMyBooksWithEvidence(ctx, fixtures.OwnerID)
+		require.NoError(t, err)
+		var ids []string
+		for _, book := range books {
+			if domain.ClassifyBookState(book, time.Now(), ready).NeedsAction() {
+				ids = append(ids, book.Book.ID)
+			}
+		}
+		return ids
+	}
+	t.Run("deletes the Books that need action when the browser spec asks", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_NOTHING_NEEDS_ACTION", "1")
+		store := fixtures.NewStore()
+		before := needingAction(t, store)
+		require.NotEmpty(t, before)
+		listedBefore, err := store.ListMyBooksWithEvidence(ctx, fixtures.OwnerID)
+		require.NoError(t, err)
+
+		clearBooksNeedingActionIfRequested(store)
+
+		assert.Empty(t, needingAction(t, store), "no Book needs action any more")
+		listedAfter, err := store.ListMyBooksWithEvidence(ctx, fixtures.OwnerID)
+		require.NoError(t, err)
+		assert.Len(t, listedAfter, len(listedBefore)-len(before), "only the Books that needed action are gone")
+		_, err = store.GetBookDetail(ctx, fixtures.OwnerID, fixtures.BookID)
+		require.NoError(t, err, "a Book that did not need action stays")
+	})
+	t.Run("keeps them otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_NOTHING_NEEDS_ACTION", "")
+		store := fixtures.NewStore()
+		before := needingAction(t, store)
+		require.NotEmpty(t, before)
+
+		clearBooksNeedingActionIfRequested(store)
+
+		assert.Equal(t, before, needingAction(t, store))
+	})
+}
+
 func TestNewFixtureHandlerServesTheFixtureApp(t *testing.T) {
 	handler := newFixtureHandler(time.Now())
 

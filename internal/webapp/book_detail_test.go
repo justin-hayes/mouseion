@@ -95,7 +95,7 @@ func TestBookDetailHostsTheBookRetryAction(t *testing.T) {
 	assert.Contains(t, analysis, `name="csrf_token"`)
 }
 
-func TestBookDetailOffersRemoveOncePerWidth(t *testing.T) {
+func TestBookDetailOffersNoRemoveAtEitherWidth(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL("fixture-failed"), nil, cookies)
@@ -103,10 +103,10 @@ func TestBookDetailOffersRemoveOncePerWidth(t *testing.T) {
 	body := response.Body.String()
 	compact, rest, found := strings.Cut(body, `id="book-detail-summary"`)
 	require.True(t, found)
-	assert.Equal(t, 1, strings.Count(compact, "Remove from Reading"), "compact: inside More actions")
+	assert.Equal(t, 0, strings.Count(compact, "Remove from Reading"), "compact: More actions has no Remove")
 	assert.Contains(t, compact, `id="book-more-actions"`)
 	_, wide, found := strings.Cut(rest, `id="book-detail-analysis"`)
 	require.True(t, found)
-	assert.Equal(t, 1, strings.Count(wide, "Remove from Reading"), "wide: inside the Analysis card")
+	assert.Equal(t, 0, strings.Count(wide, "Remove from Reading"), "wide: the Analysis card has no Remove")
 	assert.Equal(t, 1, strings.Count(body, `id="book-more-actions"`))
 }

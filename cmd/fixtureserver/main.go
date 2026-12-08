@@ -740,7 +740,7 @@ func fixtureReadSpan(start time.Time, i int) domain.ReadSpan {
 	}
 }
 
-// clearBooksNeedingActionIfRequested removes every Book that needs action
+// clearBooksNeedingActionIfRequested deletes every Book that needs action
 // when the browser spec asks, so the header shows its running pill instead of
 // its attention pill. Every other spec keeps the full set of Book states.
 func clearBooksNeedingActionIfRequested(store *fixtures.Store) {
@@ -758,14 +758,13 @@ func clearBooksNeedingActionIfRequested(store *fixtures.Store) {
 	}
 	ready := domain.NewReadyLanguages(capabilities.ReadyLanguages())
 	now := time.Now()
+	var needingAction []string
 	for _, book := range books {
-		if !domain.ClassifyBookState(book, now, ready).NeedsAction() {
-			continue
-		}
-		if err := store.RemoveBookFromMyBooks(ctx, fixtures.OwnerID, book.Book.ID); err != nil {
-			log.Fatalf("remove Book needing action %q: %v", book.Book.ID, err)
+		if domain.ClassifyBookState(book, now, ready).NeedsAction() {
+			needingAction = append(needingAction, book.Book.ID)
 		}
 	}
+	store.DeleteBooks(needingAction...)
 }
 
 // removeAllBooksIfRequested leaves the learner with no Book, job or word in
