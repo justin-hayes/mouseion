@@ -328,9 +328,7 @@ func TestRankReviewContextCandidatesPrefersADistinctFormWithinEachStep(t *testin
 		"step-3-distinct", "step-3-regular",
 		"step-4-introducing",
 	}
-	if got := reviewContextCandidateKeys(ranked); !equalStrings(got, want) {
-		t.Fatalf("ranked keys = %v, want a Distinct form first within each step %v", got, want)
-	}
+	require.Equal(t, want, reviewContextCandidateKeys(ranked), "a Distinct form comes first within each step")
 }
 
 func TestRankReviewContextCandidatesKeepsTheStepsAboveADistinctForm(t *testing.T) {
@@ -346,9 +344,8 @@ func TestRankReviewContextCandidatesKeepsTheStepsAboveADistinctForm(t *testing.T
 
 	ranked := RankReviewContextCandidates("de", introduced, candidates, met, ReviewContextFormTimes{}, upcoming)
 
-	if got, want := reviewContextCandidateKeys(ranked), []string{"step-1-regular", "step-2-distinct"}; !equalStrings(got, want) {
-		t.Fatalf("ranked keys = %v, want a step-1 form before a step-2 Distinct form %v", got, want)
-	}
+	require.Equal(t, []string{"step-1-regular", "step-2-distinct"}, reviewContextCandidateKeys(ranked),
+		"a step-1 form comes before a step-2 Distinct form")
 }
 
 func TestRankReviewContextCandidatesKeepsAnIdiomLastAmongDistinctForms(t *testing.T) {
@@ -360,7 +357,6 @@ func TestRankReviewContextCandidatesKeepsAnIdiomLastAmongDistinctForms(t *testin
 
 	ranked := RankReviewContextCandidates("de", introduced, []ReviewContextCandidate{inIdiom, outside}, ReviewContextFormTimes{}, ReviewContextFormTimes{}, nil)
 
-	if got, want := reviewContextCandidateKeys(ranked), []string{"outside", "idiom"}; !equalStrings(got, want) {
-		t.Fatalf("ranked keys = %v, want an occurrence outside an Idiom first even when the Idiom is Distinct %v", got, want)
-	}
+	require.Equal(t, []string{"outside", "idiom"}, reviewContextCandidateKeys(ranked),
+		"an occurrence outside an Idiom comes first even when the Idiom is Distinct")
 }

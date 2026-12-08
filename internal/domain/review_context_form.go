@@ -69,16 +69,27 @@ func (s StudyUpcomingFormSet) ReviewContextForms() ReviewContextUpcomingForms {
 // compare as the Review-context ranking compares them: case-folded surface,
 // features and split, so a sentence-initial "Sah" matches a context's "sah".
 func (s StudyUpcomingFormSet) Contains(form StudyContextForm) bool {
+	return len(s.BookCounts(form)) > 0
+}
+
+// BookCounts returns each Started Book's upcoming occurrences of the form,
+// folding surfaces as the ranking folds them, so a sentence-initial "Sah"
+// adds to "sah". A form with no upcoming occurrence gives an empty map.
+func (s StudyUpcomingFormSet) BookCounts(form StudyContextForm) map[string]int {
 	key := form.fullKey()
 	if key == "" {
-		return false
+		return nil
 	}
-	for upcoming := range s {
-		if upcoming.fullKey() == key {
-			return true
+	counts := map[string]int{}
+	for upcoming, books := range s {
+		if upcoming.fullKey() != key {
+			continue
+		}
+		for bookID, occurrences := range books {
+			counts[bookID] += occurrences
 		}
 	}
-	return false
+	return counts
 }
 
 // ReviewContextUpcomingForms is the set of full forms a word takes in the

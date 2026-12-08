@@ -61,6 +61,25 @@ func (s *PostgresStore) StudyEvidenceForms(ctx context.Context, owner, language 
 	return facts.Forms, nil
 }
 
+// studyWordEvidenceForms is the forms Study has shown one word, from the same
+// sources as StudyEvidenceForms: the target of material a graded review or an
+// Already-known answer displayed (superseded material included), and the form
+// a used Review context showed. Today reads it per card, so it reads one word
+// instead of the language (ADR 0165 decision 3).
+func (s *PostgresStore) studyWordEvidenceForms(ctx context.Context, owner string, progress domain.StudyProgress) ([]string, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyWordEvidenceForms(ctx, sqlcgen.ListStudyWordEvidenceFormsParams{Owner: owner, Progress: progress.ID})
+	if err != nil {
+		return nil, fmt.Errorf("read the forms Study has shown a word: %w", err)
+	}
+	surfaces := make([]string, 0, len(rows))
+	for _, surface := range rows {
+		if surface != "" {
+			surfaces = append(surfaces, surface)
+		}
+	}
+	return surfaces, nil
+}
+
 // addStudyEvidenceWaitingWords counts the words that wait on exactly the
 // language's current reading evidence: pending material that recorded an
 // attempt, not in study, discarded or held, and not below the Study frequency

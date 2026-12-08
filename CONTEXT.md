@@ -1364,8 +1364,9 @@ _Avoid_: sense (a dictionary entry's meaning), pedagogical sense, definition.
 
 **Review context**:
 A study context other than a word's Study material that agrees with its Learned
-meaning, used by Mature reviews. Each Mature review shows the word's oldest
-ready, unused Review context; with none ready it keeps the introducing
+meaning, used by Mature reviews. Each Mature review shows the word's ready,
+unused Review context in rank order: the lowest step first, then a Distinct
+form, then a fixed occurrence order; with none ready it keeps the introducing
 sentence. Review contexts are prepared one ahead, prefer a form the learner has
 met or one coming up in their reading, and their sentence never comes from
 outside the Book's Read text (ADR 0159). A Review context is shown once and

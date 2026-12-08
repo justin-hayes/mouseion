@@ -413,7 +413,7 @@ func TestStudyKeepGoingEarlyReviewsWeighADistinctForm(t *testing.T) {
 				[]domain.StudyProgress{word}, map[string]domain.ReviewContext{word.ID: tc.context}, tc.reading, keepGoingNow, NewScheduler(), NewScheduler())
 			require.NoError(t, err)
 			require.Len(t, weighted, 1)
-			assert.InDelta(t, plain[0].Score*tc.want, weighted[0].Score, 1e-9)
+			require.InDelta(t, plain[0].Score*tc.want, weighted[0].Score, 1e-9)
 		})
 	}
 }
@@ -594,34 +594,54 @@ func TestStudyKeepGoingFormReasonNamesTheFormAndItsBook(t *testing.T) {
 	form := domain.StudyContextForm{Surface: "rief"}
 	context := domain.ReviewContext{ProgressID: word.ID, Form: form}
 	shown := domain.StudyEvidenceForms{word.StudyItem: {"reif": keepGoingNow}}
-
-	_, ok := domain.StudyKeepGoingFormReason(word, domain.ReviewContext{Form: domain.StudyContextForm{Surface: "reif"}},
-		domain.KeepGoingReading{Shown: shown})
-	assert.False(t, ok, "a form Study has shown is not Distinct")
-
 	reading := domain.KeepGoingReading{Shown: shown}
-	reason, ok := domain.StudyKeepGoingFormReason(word, context, reading)
-	require.True(t, ok)
-	assert.Equal(t, "rief", reason.Surface, "the reason names the form as the context shows it")
-	assert.Zero(t, reason.Count, "a form no Started Book is about to need has no count")
-	assert.Empty(t, reason.BookID)
 
-	reading.Signals = domain.StudyReadingSignals{
-		UpcomingForms: map[domain.StudyItem]domain.StudyUpcomingFormSet{
-			word.StudyItem: {
-				form:              {"beta": 2, "alpha": 2, "gamma": 1},
-				{Surface: "Rief"}: {"beta": 1, "alpha": 1},
+	t.Run("a form Study has shown is not Distinct", func(t *testing.T) {
+		t.Parallel()
+		_, ok := domain.StudyKeepGoingFormReason(word, domain.ReviewContext{Form: domain.StudyContextForm{Surface: "reif"}}, reading)
+		require.False(t, ok)
+	})
+
+	t.Run("the reason names the form as the context shows it", func(t *testing.T) {
+		t.Parallel()
+		reason, ok := domain.StudyKeepGoingFormReason(word, context, reading)
+		require.True(t, ok)
+		require.Equal(t, "rief", reason.Surface)
+		require.Zero(t, reason.Count, "a form no Started Book is about to need has no count")
+		require.Empty(t, reason.BookID)
+	})
+
+	withUpcoming := domain.KeepGoingReading{
+		Shown: shown,
+		Signals: domain.StudyReadingSignals{
+			UpcomingForms: map[domain.StudyItem]domain.StudyUpcomingFormSet{
+				word.StudyItem: {
+					form:              {"beta": 2, "alpha": 2, "gamma": 1},
+					{Surface: "Rief"}: {"beta": 1, "alpha": 1},
+				},
 			},
 		},
 	}
-	reason, ok = domain.StudyKeepGoingFormReason(word, context, reading)
-	require.True(t, ok)
-	assert.Equal(t, 3, reason.Count, "the count is of the form, not of the word, summed across its casing")
-	assert.Equal(t, "alpha", reason.BookID, "among the Books the lower Book ID wins a tie")
+	t.Run("the count is of the form, not the word, summed across its casing", func(t *testing.T) {
+		t.Parallel()
+		reason, ok := domain.StudyKeepGoingFormReason(word, context, withUpcoming)
+		require.True(t, ok)
+		require.Equal(t, 3, reason.Count)
+	})
 
-	reading.Signals.CurrentBookID = "beta"
-	reason, _ = domain.StudyKeepGoingFormReason(word, context, reading)
-	assert.Equal(t, "beta", reason.BookID, "the Current reading keeps a tie against another Book")
+	t.Run("among the Books the lower Book ID wins a tie", func(t *testing.T) {
+		t.Parallel()
+		reason, _ := domain.StudyKeepGoingFormReason(word, context, withUpcoming)
+		require.Equal(t, "alpha", reason.BookID)
+	})
+
+	t.Run("the Current reading keeps a tie against another Book", func(t *testing.T) {
+		t.Parallel()
+		current := withUpcoming
+		current.Signals.CurrentBookID = "beta"
+		reason, _ := domain.StudyKeepGoingFormReason(word, context, current)
+		require.Equal(t, "beta", reason.BookID)
+	})
 }
 
 // newWord is a ready new word in stream order, with ProgressID set for a word

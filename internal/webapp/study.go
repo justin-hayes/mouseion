@@ -1173,11 +1173,11 @@ func (h *Handler) studyKeepGoingReadyContexts(r *http.Request, owner, language s
 	if !keepGoing {
 		return map[string]domain.ReviewContext{}, nil
 	}
-	contexts, readText, shownForms, err := h.studyKeepGoingReviewData(r.Context(), h.services.Store.Study, owner, language, progress)
+	selection, err := h.studyKeepGoingReviewData(r.Context(), h.services.Store.Study, owner, language, progress)
 	if err != nil {
 		return nil, err
 	}
-	return domain.StudyKeepGoingReadyContexts(progress, contexts, readText, shownForms), nil
+	return domain.StudyKeepGoingReadyContexts(progress, selection.Contexts, selection.ReadText, selection.Shown), nil
 }
 
 // takeStudyBatch introduces the words of today's New-word batch.

@@ -247,18 +247,20 @@ func TestSeedStudyEvidence(t *testing.T) {
 
 	tallies := facts.Tallies()
 	t.Run("one word of each state keeps the rows meaningful", func(t *testing.T) {
-		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 4, Lookups: 2}, tallies[domain.StudyEvidenceRowNotInStudy])
-		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 3, Lookups: 1}, tallies[domain.StudyEvidenceRowInStudy])
+		require.Equal(t, domain.StudyEvidenceTally{Encounters: 4, Lookups: 2}, tallies[domain.StudyEvidenceRowNotInStudy])
+		require.Equal(t, domain.StudyEvidenceTally{Encounters: 3, Lookups: 1}, tallies[domain.StudyEvidenceRowInStudy])
 	})
 	t.Run("the Mature word is split by whether its form was shown", func(t *testing.T) {
-		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 4}, tallies[domain.StudyEvidenceRowMatureShown])
+		require.Equal(t, domain.StudyEvidenceTally{Encounters: 4}, tallies[domain.StudyEvidenceRowMatureShown])
 	})
-	t.Run("an unshown form is split by whether it is Distinct", func(t *testing.T) {
-		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 2, Lookups: 1}, tallies[domain.StudyEvidenceRowMatureDistinctNotShown])
-		assert.Equal(t, domain.StudyEvidenceTally{Encounters: 1}, tallies[domain.StudyEvidenceRowMatureOtherNotShown])
+	t.Run("a Distinct unshown form counts its Encounters and Lookups", func(t *testing.T) {
+		require.Equal(t, domain.StudyEvidenceTally{Encounters: 2, Lookups: 1}, tallies[domain.StudyEvidenceRowMatureDistinctNotShown])
+	})
+	t.Run("another unshown form counts only its Encounters", func(t *testing.T) {
+		require.Equal(t, domain.StudyEvidenceTally{Encounters: 1}, tallies[domain.StudyEvidenceRowMatureOtherNotShown])
 	})
 	t.Run("two words wait for a read sentence", func(t *testing.T) {
-		assert.Equal(t, 2, facts.WaitingWords)
+		require.Equal(t, 2, facts.WaitingWords)
 	})
 }
 

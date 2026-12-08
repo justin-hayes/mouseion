@@ -314,7 +314,7 @@ func TestStudyTodayPreparesOneReviewContextAhead(t *testing.T) {
 		   AND NOT (t.sentence_ordinal = $6 AND t.token_ordinal = $7)`,
 		s.owner.ID, material.AnalysisRunID, material.CorpusID, word.CanonicalLemma, word.UPOS, material.SentenceOrdinal, material.TokenOrdinal)
 	require.NoError(t, err)
-	defer rows.Close()
+	t.Cleanup(rows.Close)
 	regular := false
 	for rows.Next() {
 		var surface string

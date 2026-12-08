@@ -167,18 +167,22 @@ func TestNextReadyReviewContextPrefersADistinctFormWithinAStep(t *testing.T) {
 		AnalysisRunID: "run", SentenceOrdinal: 9, TokenOrdinal: 1, RankingStep: 3, CreatedAt: at,
 		Form: StudyContextForm{Surface: "haeuser"},
 	}
-	shown := []string{"haus"}
+	t.Run("a Distinct form comes before the occurrence order within its step", func(t *testing.T) {
+		t.Parallel()
+		next, ok := NextReadyReviewContext("de", []ReviewContext{regular, distinct}, reviewContextReadBook(), []string{"haus"})
+		require.True(t, ok)
+		require.Equal(t, "distinct", next.ID)
+	})
 
-	next, ok := NextReadyReviewContext("de", []ReviewContext{regular, distinct}, reviewContextReadBook(), shown)
-	require.True(t, ok)
-	require.Equal(t, "distinct", next.ID, "a Distinct form comes before the occurrence order within its step")
-
-	// The same copies judged against a stem Study has shown by now: the umlaut
-	// form is no longer Distinct, so the fixed occurrence order returns.
-	shown = append(shown, "haeuser")
-	next, ok = NextReadyReviewContext("de", []ReviewContext{regular, distinct}, reviewContextReadBook(), shown)
-	require.True(t, ok)
-	require.Equal(t, "regular", next.ID, "a form Study has shown since is not Distinct at this moment")
+	t.Run("a form Study has shown since is not Distinct at this moment", func(t *testing.T) {
+		t.Parallel()
+		// The same copies judged against a stem Study has shown by now: the
+		// umlaut form is no longer Distinct, so the fixed occurrence order
+		// returns.
+		next, ok := NextReadyReviewContext("de", []ReviewContext{regular, distinct}, reviewContextReadBook(), []string{"haus", "haeuser"})
+		require.True(t, ok)
+		require.Equal(t, "regular", next.ID)
+	})
 }
 
 func TestNextReadyReviewContextKeepsTheStepAboveADistinctForm(t *testing.T) {

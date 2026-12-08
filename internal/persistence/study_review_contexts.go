@@ -279,11 +279,11 @@ func (s *PostgresStore) NextStudyReviewContext(ctx context.Context, owner string
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
-	shown, err := s.StudyEvidenceForms(ctx, owner, language)
+	shown, err := s.studyWordEvidenceForms(ctx, owner, progress)
 	if err != nil {
 		return domain.ReviewContext{}, false, err
 	}
-	next, ok := domain.NextReadyReviewContext(language, contexts, read, shown.Surfaces(progress.StudyItem))
+	next, ok := domain.NextReadyReviewContext(language, contexts, read, shown)
 	return next, ok, nil
 }
 

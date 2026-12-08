@@ -210,31 +210,40 @@ UPDATE corpus_tokens SET surface='sah'
 	assert.Equal(t, []string{"2", "1", "50.0"}, evidenceNumbers(t, inStudy),
 		"the two Encounters and the one Lookup after the review")
 
-	shown := evidenceRow(t, body, "Mature, in a form Study has shown")
-	assert.Contains(t, shown, `<th scope="row">Mature, in a form Study has shown</th>`)
-	shownNumbers := evidenceNumbers(t, shown)
-	assert.Equal(t, []string{"1", "1", "100.0"}, shownNumbers,
-		"the haus Event and Lookup after the Already-known answer")
+	t.Run("a Mature word in a form Study has shown counts its Encounter and Lookup", func(t *testing.T) {
+		shown := evidenceRow(t, body, "Mature, in a form Study has shown")
+		require.Contains(t, shown, `<th scope="row">Mature, in a form Study has shown</th>`)
+		require.Equal(t, []string{"1", "1", "100.0"}, evidenceNumbers(t, shown),
+			"the haus Event and Lookup after the Already-known answer")
+	})
 
-	distinct := evidenceRow(t, body, "Mature, in a Distinct form Study has not shown")
-	assert.Contains(t, distinct, `<th scope="row">Mature, in a Distinct form Study has not shown</th>`)
-	distinctNumbers := evidenceNumbers(t, distinct)
-	assert.Equal(t, []string{"1", "1", "100.0"}, distinctNumbers,
-		"the sehen Encounter and Lookup in \"sah\", Distinct from the shown \"sehen\"")
+	t.Run("a Mature word in a Distinct form counts its Encounter and Lookup", func(t *testing.T) {
+		distinct := evidenceRow(t, body, "Mature, in a Distinct form Study has not shown")
+		require.Contains(t, distinct, `<th scope="row">Mature, in a Distinct form Study has not shown</th>`)
+		require.Equal(t, []string{"1", "1", "100.0"}, evidenceNumbers(t, distinct),
+			"the sehen Encounter and Lookup in \"sah\", Distinct from the shown \"sehen\"")
+	})
 
-	otherForm := evidenceRow(t, body, "Mature, in another form Study has not shown")
-	assert.Contains(t, otherForm, `<th scope="row">Mature, in another form Study has not shown</th>`)
-	otherNumbers := evidenceNumbers(t, otherForm)
-	assert.Equal(t, []string{"2", "0", "0.0"}, otherNumbers, "both of the wind Events, in a form Study never showed")
+	t.Run("a Mature word in another form counts only its Encounters", func(t *testing.T) {
+		otherForm := evidenceRow(t, body, "Mature, in another form Study has not shown")
+		require.Contains(t, otherForm, `<th scope="row">Mature, in another form Study has not shown</th>`)
+		require.Equal(t, []string{"2", "0", "0.0"}, evidenceNumbers(t, otherForm),
+			"both of the wind Events, in a form Study never showed")
+	})
 
-	shownEncounters, err := strconv.ParseInt(shownNumbers[0], 10, 64)
-	require.NoError(t, err)
-	distinctEncounters, err := strconv.ParseInt(distinctNumbers[0], 10, 64)
-	require.NoError(t, err)
-	otherEncounters, err := strconv.ParseInt(otherNumbers[0], 10, 64)
-	require.NoError(t, err)
-	assert.Equal(t, int64(4), shownEncounters+distinctEncounters+otherEncounters,
-		"the three Mature rows count every Mature Encounter")
+	t.Run("the three Mature rows count every Mature Encounter", func(t *testing.T) {
+		var total int64
+		for _, label := range []string{
+			"Mature, in a form Study has shown",
+			"Mature, in a Distinct form Study has not shown",
+			"Mature, in another form Study has not shown",
+		} {
+			encounters, err := strconv.ParseInt(evidenceNumbers(t, evidenceRow(t, body, label))[0], 10, 64)
+			require.NoError(t, err)
+			total += encounters
+		}
+		require.Equal(t, int64(4), total)
+	})
 
 	unprefixed := getAs(t, s.h, "/study/evidence", s.cookies)
 	assert.Equal(t, http.StatusSeeOther, unprefixed.Code, "the unprefixed route redirects to the language's page")

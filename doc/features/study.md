@@ -179,9 +179,11 @@ them. The hour is a pilot constant, not a learner setting.
   revealing adds no history entry: Back leaves the card as it does for any
   other page.
 - **Mature reviews rotate contexts.** A review rotates when the word is Mature
-  before it, with an interval of at least 21 days. It shows the word's oldest
-  ready, unused, still-valid **Review context**: a study context other than its
-  Study material, agreeing with its Learned meaning. Learning and relearning
+  before it, with an interval of at least 21 days. It shows the word's ready,
+  unused, still-valid **Review context** in rank order: the lowest step first,
+  then a Distinct form, then a fixed occurrence order; a Review context is a
+  study context other than its Study material, agreeing with its Learned
+  meaning. Learning and relearning
   reviews, including a same-day repeat after Again, keep the introducing
   sentence, and a lapse needs no special rule: the next review after the word
   re-matures rotates again. Only words rotate; an Idiom keeps its one sentence.
