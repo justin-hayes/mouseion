@@ -1399,6 +1399,16 @@ def strip_greek_length_marks(form: str) -> str:
     return unicodedata.normalize("NFC", decomposed)
 
 
+def greek_verb_form_row(entry: object) -> tuple[str, set[str]] | None:
+    """A conjugation row's form and tags, or None when the row is malformed."""
+    if not isinstance(entry, dict):
+        return None
+    form, tags = entry.get("form"), entry.get("tags")
+    if not isinstance(form, str) or not isinstance(tags, list):
+        return None
+    return form.strip(), {tag for tag in tags if isinstance(tag, str)}
+
+
 def greek_verb_table_forms(item: dict) -> dict[str, list[tuple[str, set[str]]]]:
     """Each plain table's first-person singular indicatives, in order, with tags.
 
@@ -1408,18 +1418,16 @@ def greek_verb_table_forms(item: dict) -> dict[str, list[tuple[str, set[str]]]]:
     collected: dict[str, list[tuple[str, set[str]]]] = {name: [] for name in GREEK_VERB_TABLES}
     table = ""
     for entry in item.get("forms") or []:
-        form = entry.get("form") if isinstance(entry, dict) else None
-        tags = entry.get("tags") if isinstance(entry, dict) else None
-        if not isinstance(form, str) or not isinstance(tags, list):
+        row = greek_verb_form_row(entry)
+        if row is None:
             continue
+        form, tags = row
         if "table-tags" in tags:
-            table = form.strip()
-            continue
-        tag_set = {tag for tag in tags if isinstance(tag, str)}
-        if table in collected and tag_set >= GREEK_VERB_FIRST_PERSON:
-            cleaned = strip_greek_length_marks(unicodedata.normalize("NFC", form.strip()))
+            table = form
+        elif table in collected and tags >= GREEK_VERB_FIRST_PERSON:
+            cleaned = strip_greek_length_marks(unicodedata.normalize("NFC", form))
             if cleaned:
-                collected[table].append((cleaned, tag_set))
+                collected[table].append((cleaned, tags))
     return collected
 
 
