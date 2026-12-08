@@ -48,10 +48,10 @@ body.login-shell {
   font-weight: 600;
 }
 
-.login-brand__greek {
+.login-brand__submark {
   font-family: var(--font-serif);
   font-size: 0.9375rem;
-  font-style: italic;
+  letter-spacing: 0.02em;
   color: var(--on-focus-muted);
 }
 
