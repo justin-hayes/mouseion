@@ -1,6 +1,6 @@
 # ADR 0165: Distinct forms
 
-Status: **Proposed** · Date: 2026-12-08 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#3497 and its tickets)** · Date: 2026-12-08 · Author: Justin + OpenCode
 
 Amends [ADR 0157](0157-mature-reviews-rotate-contexts.md) decision 4 (the
 tie-break within a step) and extends

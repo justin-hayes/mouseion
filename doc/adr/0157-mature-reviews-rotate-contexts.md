@@ -5,7 +5,8 @@ Status: **Accepted; D1 and D2 implemented 2026-12-07
 pass ran ([#3438](https://github.com/justin-hayes/mouseion/issues/3438)) and
 migration 139 dropped the three Fluency tables and the Review-context seed
 reference, so Today no longer has an ungraded Fluency round; §5 amended by ADR
-0159; §8 and §15 amended 2026-12-06** · Date: 2026-12-04 ·
+0159; §8 and §15 amended 2026-12-06; decision 4 amended by ADR
+0165** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Decided in [#3149](https://github.com/justin-hayes/mouseion/issues/3149),
