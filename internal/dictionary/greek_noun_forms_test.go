@@ -68,15 +68,19 @@ func TestGreekNounLookupStripsLengthMarksAndKeepsEverythingElse(t *testing.T) {
 	)
 
 	t.Run("a macron goes", func(t *testing.T) {
+		t.Parallel()
 		require.Equal(t, []string{"χώρας"}, lookupGreekNoun(t, index, "χώρα").Genitives)
 	})
 	t.Run("a breve goes and the breathing stays", func(t *testing.T) {
+		t.Parallel()
 		require.Equal(t, []string{"ἀνθρώπου"}, lookupGreekNoun(t, index, "ἄνθρωπος").Genitives)
 	})
 	t.Run("the iota subscript stays", func(t *testing.T) {
+		t.Parallel()
 		require.Equal(t, []string{"ᾠδῆς"}, lookupGreekNoun(t, index, "ᾠδή").Genitives)
 	})
 	t.Run("a common-gender noun keeps both genders", func(t *testing.T) {
+		t.Parallel()
 		require.Equal(t, []string{"Masc", "Fem"}, lookupGreekNoun(t, index, "ἄνθρωπος").Genders)
 	})
 }
@@ -91,9 +95,11 @@ func TestGreekNounLookupKeepsSeveralGenitivesInOrderAndPluralOnly(t *testing.T) 
 	)
 
 	t.Run("several genitives keep the template's order", func(t *testing.T) {
+		t.Parallel()
 		require.Equal(t, []string{"σκύλεος", "σκύλους"}, lookupGreekNoun(t, index, "σκῦλος").Genitives)
 	})
 	t.Run("a plural-only noun is flagged", func(t *testing.T) {
+		t.Parallel()
 		athens := lookupGreekNoun(t, index, "Ἀθῆναι")
 		require.True(t, athens.PluralOnly)
 		require.Equal(t, []string{"Fem"}, athens.Genders)
@@ -118,12 +124,14 @@ func TestGreekNounLookupSharesFormsOnlyWhenHomographsAgree(t *testing.T) {
 	)
 
 	t.Run("agreeing rows collapse into one record", func(t *testing.T) {
+		t.Parallel()
 		agreed := lookupGreekNoun(t, index, "δέος")
 		require.Equal(t, []string{"δέους"}, agreed.Genitives)
 		require.Equal(t, []string{"Neut"}, agreed.Genders)
 	})
 	for name, lemma := range map[string]string{"rows disagreeing on genitive give no forms": "μέλος", "rows disagreeing on gender give no forms": "ἅλς"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			entry := lookupGreekNoun(t, index, lemma)
 			require.Empty(t, entry.Genitives)
 			require.Empty(t, entry.Genders)
@@ -174,6 +182,7 @@ func TestStripGreekLengthMarks(t *testing.T) {
 		"iota subscript kept":  {"ᾠδῆς", "ᾠδῆς"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			require.Equal(t, tt.want, stripGreekLengthMarks(tt.in))
 		})
 	}

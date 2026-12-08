@@ -248,14 +248,22 @@ func TestGreekStudyCardShowsTheNounsFormsLineAndCreditsWiktionary(t *testing.T) 
 
 			page := getAs(t, g.h, "/grc/study?answer=1", g.cookies).Body.String()
 			if tt.want == "" {
-				t.Run("no forms line", func(t *testing.T) { require.NotContains(t, page, "data-study-forms") })
-				t.Run("no Wiktionary notice", func(t *testing.T) { require.Zero(t, strings.Count(page, dictionary.AttributionNotice)) })
+				t.Run("no forms line", func(t *testing.T) {
+					t.Parallel()
+					require.NotContains(t, page, "data-study-forms")
+				})
+				t.Run("no Wiktionary notice", func(t *testing.T) {
+					t.Parallel()
+					require.Zero(t, strings.Count(page, dictionary.AttributionNotice))
+				})
 				return
 			}
 			t.Run("the forms line", func(t *testing.T) {
+				t.Parallel()
 				require.Contains(t, page, `<span class="study-card__forms" data-study-forms lang="grc">`+tt.want+`</span>`)
 			})
 			t.Run("the Wiktionary notice once", func(t *testing.T) {
+				t.Parallel()
 				require.Equal(t, 1, strings.Count(page, dictionary.AttributionNotice))
 			})
 		})
