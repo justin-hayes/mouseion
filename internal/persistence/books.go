@@ -66,7 +66,7 @@ func (s *PostgresStore) ListStudyLanguages(ctx context.Context, owner string) ([
 	}
 	var out []domain.StudyLanguage
 	for _, row := range rows {
-		out = append(out, domain.StudyLanguage{Language: pgText(row.Language), DisplayName: pgText(row.DisplayName)})
+		out = append(out, domain.StudyLanguage{Language: row.Language, DisplayName: row.DisplayName})
 	}
 	return out, nil
 }
@@ -516,7 +516,7 @@ func (s *PostgresStore) CreateBook(ctx context.Context, b domain.Book) (domain.B
 	if err := b.Validate(); err != nil {
 		return domain.Book{}, err
 	}
-	row, err := s.queries().InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: b.OwnerID, Title: b.Title, Author: b.Author, MetadataProvenance: b.MetadataProvenance, LanguageTag: textArg(b.LanguageTag)})
+	row, err := s.queries().InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: b.OwnerID, Title: b.Title, Author: b.Author, MetadataProvenance: b.MetadataProvenance, LanguageTag: b.LanguageTag})
 	if err != nil {
 		return domain.Book{}, err
 	}
@@ -536,7 +536,7 @@ func (s *PostgresStore) UpdateBookMetadata(ctx context.Context, owner, bookID, t
 	var updated domain.Book
 	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
-		row, err := q.UpdateBookMetadata(ctx, sqlcgen.UpdateBookMetadataParams{OwnerID: owner, ID: bookID, Title: candidate.Title, Author: candidate.Author, LanguageTag: textArg(candidate.LanguageTag)})
+		row, err := q.UpdateBookMetadata(ctx, sqlcgen.UpdateBookMetadataParams{OwnerID: owner, ID: bookID, Title: candidate.Title, Author: candidate.Author, LanguageTag: candidate.LanguageTag})
 		if err != nil {
 			return err
 		}
@@ -770,7 +770,7 @@ func matchAcquisitionBook(ctx context.Context, tx pgx.Tx, q *sqlcgen.Queries, ow
 
 // createAcquisitionBook creates a new acquisition-provenance Book.
 func createAcquisitionBook(ctx context.Context, q *sqlcgen.Queries, owner, language, title string) (string, error) {
-	createdRow, err := q.InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: owner, Title: title, Author: "", MetadataProvenance: domain.MetadataProvenanceAcquisition, LanguageTag: textArg(language)})
+	createdRow, err := q.InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: owner, Title: title, Author: "", MetadataProvenance: domain.MetadataProvenanceAcquisition, LanguageTag: language})
 	if err != nil {
 		return "", err
 	}

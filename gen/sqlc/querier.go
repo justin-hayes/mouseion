@@ -821,7 +821,7 @@ type Querier interface {
 	// feature and never refuses an Add.
 	// Legacy classical source rows are counted from the shared definition in
 	// ListLegacyClassicalSourceCandidates, not from a second predicate here.
-	ListLegacyLanguageRows(ctx context.Context, languageTag pgtype.Text) ([]ListLegacyLanguageRowsRow, error)
+	ListLegacyLanguageRows(ctx context.Context, languageTag string) ([]ListLegacyLanguageRowsRow, error)
 	// Sentence selection and review queries.
 	ListLemmaReviewOccurrences(ctx context.Context, arg ListLemmaReviewOccurrencesParams) ([]ListLemmaReviewOccurrencesRow, error)
 	// The unit rune span each text spine file of a generated Library file holds, in
@@ -1292,7 +1292,7 @@ type Querier interface {
 	// The most recently created Book with a chosen language. No Book is ever
 	// restored (ADR 0167), so creation time stands in for the retired membership
 	// activation time.
-	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (pgtype.Text, error)
+	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (string, error)
 	// Makes the Book's pending Library file current, recording the content revision
 	// imported from it and when it became current. A file already current, or replaced, matches nothing.
 	PromoteLibraryFile(ctx context.Context, arg PromoteLibraryFileParams) (int64, error)

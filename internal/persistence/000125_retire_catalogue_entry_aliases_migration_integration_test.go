@@ -27,6 +27,7 @@ func TestRetireCatalogueEntryAliasesMigration(t *testing.T) {
 		return migrateApplicationBefore(url, retireCatalogueEntryAliasesMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 
 	owner, err := store.CreateUser(ctx, "alias-retirement-owner")
 	require.NoError(t, err)
@@ -146,6 +147,7 @@ func TestRetireCatalogueEntryAliasesMigrationRefusesAConnectionScopedAlias(t *te
 		return migrateApplicationBefore(url, retireCatalogueEntryAliasesMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 
 	owner, err := store.CreateUser(ctx, "alias-retirement-guard-owner")
 	require.NoError(t, err)

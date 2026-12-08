@@ -418,7 +418,7 @@ func TestClassicalCatalogAddIsUnavailableWithLegacyRows(t *testing.T) {
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-add-legacy", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
-	_, err := pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag) VALUES ($1, 'Legacy Greek', 'catalog_sync', 'chosen', 'grc')`, learner.ID)
+	_, err := pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_tag) VALUES ($1, 'Legacy Greek', 'catalog_sync', 'grc')`, learner.ID)
 	require.NoError(t, err)
 
 	work := perform(t, h, "GET", "/catalogs/classical/works/homer-iliad", nil, cookies)

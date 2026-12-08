@@ -11,6 +11,7 @@ import (
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
@@ -97,14 +98,50 @@ func TestReadingHistoryBackfillPreservesOwnerLanguageAndKnownState(t *testing.T)
 func insertLegacyBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, title, language string) domain.Book {
 	t.Helper()
 	var bookID string
-	err := store.Pool().QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag) VALUES ($1, $2, $3, 'chosen', $4) RETURNING id::text`, owner, title, domain.MetadataProvenanceCatalogueSync, language).Scan(&bookID)
-	require.NoError(t, err)
+	// Migration 144 drops books.language_state, so a scenario at the latest
+	// schema must not name it; the store's own writers stopped writing it too.
+	if bookLanguageStateColumn(t, ctx, store.Pool()) {
+		err := store.Pool().QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag) VALUES ($1, $2, $3, 'chosen', $4) RETURNING id::text`, owner, title, domain.MetadataProvenanceCatalogueSync, language).Scan(&bookID)
+		require.NoError(t, err)
+	} else {
+		err := store.Pool().QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_tag) VALUES ($1, $2, $3, $4) RETURNING id::text`, owner, title, domain.MetadataProvenanceCatalogueSync, language).Scan(&bookID)
+		require.NoError(t, err)
+	}
 	var membershipTable bool
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT to_regclass('public.book_membership') IS NOT NULL`).Scan(&membershipTable))
 	if membershipTable {
 		insertLegacyActiveMembership(t, ctx, store.Pool(), owner, bookID)
 	}
 	return domain.Book{ID: bookID, OwnerID: owner, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language}
+}
+
+// bookLanguageStateColumn reports whether the schema still has the retired
+// books.language_state column (before migration 144).
+func bookLanguageStateColumn(t *testing.T, ctx context.Context, pool *pgxpool.Pool) bool {
+	t.Helper()
+	var present bool
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM information_schema.columns
+			WHERE table_schema='public' AND table_name='books' AND column_name='language_state'
+		)`).Scan(&present))
+	return present
+}
+
+// defaultRetiredBookLanguageState gives books.language_state the default a
+// pre-drop writer had, for a migration test that rewinds to a schema before
+// migration 144 and then seeds a Book through the store. The store's InsertBook
+// targets the latest schema and names no language_state, so the old NOT NULL
+// column would reject the row. It is a no-op once the column is gone, and
+// migration 144 drops the column anyway, so the default never reaches a live
+// schema.
+func defaultRetiredBookLanguageState(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	if !bookLanguageStateColumn(t, ctx, pool) {
+		return
+	}
+	_, err := pool.Exec(ctx, `ALTER TABLE public.books ALTER COLUMN language_state SET DEFAULT 'chosen'`)
+	require.NoError(t, err)
 }
 
 func moveApplicationMigrationsTo(t *testing.T, databaseURL string, version uint) {

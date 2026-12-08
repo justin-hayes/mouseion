@@ -104,7 +104,7 @@ SELECT b.title,
 type GetConcordancePriorityBookParams struct {
 	Owner    string
 	Book     string
-	Language pgtype.Text
+	Language string
 }
 
 type GetConcordancePriorityBookRow struct {

@@ -17,8 +17,7 @@ FROM current_analysis_identity cai
 JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
 JOIN corpora c ON c.owner_id = cai.owner_id AND c.id = cai.corpus_id
 JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
-  AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id AND r.builder_version = 3
-WHERE b.language_state = 'chosen';
+  AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id AND r.builder_version = 3;
 
 CREATE TEMP TABLE measured_identities AS
 SELECT mb.owner_id, mb.book_id, mb.lang, v.canonical_lemma AS lemma, v.upos, v.occurrence_count AS n,

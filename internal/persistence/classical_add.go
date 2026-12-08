@@ -144,7 +144,7 @@ func addClassicalReadingUnitTx(ctx context.Context, q *sqlcgen.Queries, owner, k
 		Title:              unit.WorkTitle,
 		Author:             unit.WorkAuthor,
 		MetadataProvenance: domain.MetadataProvenanceOperatorRegistration,
-		LanguageTag:        textArg(language),
+		LanguageTag:        language,
 	})
 	if err != nil {
 		return classical.AddedBook{}, err

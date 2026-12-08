@@ -31,6 +31,7 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 		return migrateApplicationBefore(url, catalogEntryCoverSelectionMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "cover-selection-drop-owner")
 	require.NoError(t, err)
 
@@ -236,6 +237,7 @@ func TestCatalogEntryCoverSelectionRetirementRefusesAnUncopiedCover(t *testing.T
 		return migrateApplicationBefore(url, catalogEntryCoverSelectionMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "cover-selection-guard-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{

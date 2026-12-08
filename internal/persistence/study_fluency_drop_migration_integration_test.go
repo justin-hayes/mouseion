@@ -22,6 +22,7 @@ func TestStudyFluencyDropMigration(t *testing.T) {
 		return migrateApplicationTo(url, 138)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "fluency-drop")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{

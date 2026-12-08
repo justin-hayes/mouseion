@@ -825,9 +825,9 @@ LIMIT 1
 // The most recently created Book with a chosen language. No Book is ever
 // restored (ADR 0167), so creation time stands in for the retired membership
 // activation time.
-func (q *Queries) MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (pgtype.Text, error) {
+func (q *Queries) MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (string, error) {
 	row := q.db.QueryRow(ctx, mostRecentlyActivatedStudyLanguage, ownerID)
-	var language_tag pgtype.Text
+	var language_tag string
 	err := row.Scan(&language_tag)
 	return language_tag, err
 }
