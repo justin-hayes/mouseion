@@ -7,9 +7,8 @@
 -- return to their previous definitions, including the column and the
 -- 'chosen'-only concordance filter.
 --
--- The unknown state is not recovered: every Book reads 'chosen'. Rows removed
--- by the forward migration (there were none) and the prior per-Book state are
--- not restored.
+-- The unknown state is not recovered: every Book reads 'chosen' and the prior
+-- per-Book state is not restored.
 DROP VIEW public.my_books_evidence;
 
 DROP VIEW public.concordance_occurrences;

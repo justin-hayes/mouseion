@@ -4,7 +4,6 @@ package persistence
 
 import (
 	"context"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -42,7 +41,7 @@ func TestDropBookLanguageStateMigration(t *testing.T) {
 		}},
 	})
 
-	evidenceBefore := myBooksEvidenceColumns(t, ctx, pool, owner.ID, book.ID)
+	evidenceBefore := myBooksEvidenceRowJSON(t, ctx, pool, owner.ID, book.ID, true)
 	occurrencesBefore := concordanceOccurrenceRows(t, ctx, pool, owner.ID, book.ID)
 	require.NotEmpty(t, evidenceBefore, "the seeded Book is in my_books_evidence")
 	require.NotEmpty(t, occurrencesBefore, "the seeded Book has concordance occurrences")
@@ -67,7 +66,7 @@ func TestDropBookLanguageStateMigration(t *testing.T) {
 	})
 
 	t.Run("the recreated views keep the same rows", func(t *testing.T) {
-		assert.Equal(t, evidenceBefore, myBooksEvidenceColumns(t, ctx, pool, owner.ID, book.ID))
+		assert.Equal(t, evidenceBefore, myBooksEvidenceRowJSON(t, ctx, pool, owner.ID, book.ID, false))
 		assert.Equal(t, occurrencesBefore, concordanceOccurrenceRows(t, ctx, pool, owner.ID, book.ID))
 	})
 
@@ -146,20 +145,22 @@ func TestDropBookLanguageStateMigrationRefusesABookWithoutLanguage(t *testing.T)
 	assert.True(t, languageStateColumnExists(t, ctx, pool), "the failed migration changes nothing")
 }
 
-// myBooksEvidenceColumns reads the my_books_evidence columns that survive
-// migration 144 for one Book, as one comparable slice.
-func myBooksEvidenceColumns(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner, book string) []string {
+// myBooksEvidenceRowJSON reads one my_books_evidence row as JSON. With
+// dropState it removes the retired book_language_state key, because before the
+// up the column exists and after it does not; comparing those forms checks
+// every surviving column.
+func myBooksEvidenceRowJSON(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner, book string, dropState bool) string {
 	t.Helper()
-	var bookID, title, languageTag, author, coverState, analysisStatus string
-	var acquired bool
-	err := pool.QueryRow(ctx, `
-		SELECT book_id, book_title, book_language_tag, book_author, book_cover_state,
-		       acquired, analysis_status
-		FROM my_books_evidence
-		WHERE book_owner_id=$1 AND book_id=$2`, owner, book).
-		Scan(&bookID, &title, &languageTag, &author, &coverState, &acquired, &analysisStatus)
-	require.NoError(t, err)
-	return []string{bookID, title, languageTag, author, coverState, analysisStatus, strconv.FormatBool(acquired)}
+	expression := `to_jsonb(v)::text`
+	if dropState {
+		expression = `(to_jsonb(v) - 'book_language_state')::text`
+	}
+	var row string
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT `+expression+`
+		FROM my_books_evidence v
+		WHERE v.book_owner_id=$1 AND v.book_id=$2`, owner, book).Scan(&row))
+	return row
 }
 
 // concordanceOccurrenceRows reads every concordance_occurrences row for one
