@@ -44,12 +44,13 @@ No Book is in the removed state in production.
    group, **Unavailable**, holds the conditions the learner cannot fix from
    Mouseion or Calibre: a language this server cannot analyse
    (`language-unsupported`), a refused Classical source awaiting a catalog
-   update (`awaiting-catalog-update`), and the legacy `not-on-server` and
-   `catalog-unavailable` states. Like Updates it is named in one calm notice,
-   the Book stays in its Reading section, and it never counts towards Needs
-   action or the header's attention pill. Dead end keeps the conditions the
-   learner can fix: an unusable, oversize or missing pushed file (push again
-   from Calibre) and no language (choose one on Book detail).
+   update (`awaiting-catalog-update`), and the legacy `catalog-unavailable`
+   state. Like Updates it is named in one calm notice, the Book stays in its
+   Reading section, and it never counts towards Needs action or the header's
+   attention pill. Dead end keeps the conditions the learner can fix: an
+   unusable, oversize or missing pushed file (push again from Calibre), the
+   legacy `not-on-server` state (push it from Calibre), and no language (choose
+   one on Book detail).
    A push or Catalog Add in a language the NLP service does not report ready
    is already refused, so `language-unsupported` arises only when the service
    stops supporting a language after a Book was admitted, a server

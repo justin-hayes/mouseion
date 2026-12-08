@@ -14,9 +14,10 @@ import (
 // far it is read, its coverage or evidence, and a menu of the less common
 // actions. Now is the time a queued or running job's elapsed time counts to.
 // showLanguageLabels names the Book's language in the meta line when the
-// Started Books span two or more languages.
-templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, jobs []domain.BookPreparationJob, showLanguageLabels bool) {
-	{{ state := domain.ClassifyBookState(book, now) }}
+// Started Books span two or more languages. ready is the set of languages the
+// NLP service reports ready for dependency parsing.
+templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, jobs []domain.BookPreparationJob, showLanguageLabels bool, ready domain.ReadyLanguages) {
+	{{ state := domain.ClassifyBookState(book, now, ready) }}
 	{{ margin := myBookRowMargin(book, state, now) }}
 	{{ language := myBookStudyLanguage(book) }}
 	<li id={ myBookRowID(book.Book.ID) } class="library-book" aria-labelledby={ "book-title-" + book.Book.ID }>
@@ -73,7 +74,7 @@ templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time,
 			}
 			if myBookOffersStartNow(book, state) {
 				@MyBookStartNow(book, csrf)
-			} else if margin.Evidence != "" || margin.Coverage.Ready {
+			} else if state.Group != domain.BookStateUnavailable && (margin.Evidence != "" || margin.Coverage.Ready) {
 				@MyBookEvidenceRecovery(book, csrf, "")
 			}
 			@AnalysisUpdateNotice(book, csrf, "", "btn btn-outline")
@@ -233,6 +234,22 @@ templ MyBooksUpdatesNotice(browse MyBooksBrowseState) {
 	}
 }
 
+// MyBooksUnavailableNotice names the Books that can't be prepared in one calm
+// line. Unavailable Books are counted on their own and never need action, and
+// the notice follows the language filter.
+templ MyBooksUnavailableNotice(browse MyBooksBrowseState) {
+	{{ books := unavailableNoticeBooks(browse) }}
+	if len(books) > 0 {
+		<section class="reading-notices" aria-label="Unavailable books">
+			<div class="reading-notice reading-notice--update" data-unavailable-notice>
+				<svg class="reading-notice__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 7.5v5.5M12 16.5v.5"></path></svg>
+				<p class="reading-notice__text"><strong>{ unavailableNoticeLead(len(books)) }</strong> { unavailableNoticeText(books) }</p>
+				<a class="reading-notice__link" href={ templ.SafeURL(unavailableReviewURL(books)) }>Review books</a>
+			</div>
+		</section>
+	}
+}
+
 // MyBooksFilter is the segmented filter: All, Needs action and Preparing with
 // their counts, as links that keep the choice in the address. An enhanced
 // search swaps it out of band, so its links carry the new search.
@@ -357,7 +374,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 					if len(section.Books) > 0 {
 						<ul class="library-books" role="list">
 							for _, book := range section.Books {
-								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels)
+								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready)
 							}
 						</ul>
 					}
@@ -365,7 +382,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 						<h3 id={ section.ID + "-not-read-recently-heading" } class="library-section__subheading">Not read recently <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(section.NotReadRecently)) }</span></h3>
 						<ul class="library-books" role="list" aria-labelledby={ section.ID + "-not-read-recently-heading" }>
 							for _, book := range section.NotReadRecently {
-								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels)
+								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready)
 							}
 						</ul>
 					}
@@ -411,6 +428,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 		}
 		if browse.Enabled && browse.AllCount > 0 {
 			@MyBooksAttention(csrf, browse)
+			@MyBooksUnavailableNotice(browse)
 			@MyBooksUpdatesNotice(browse)
 			<div class="reading-books__head">
 				<h2 id="reading-books-heading" class="reading-books__heading">Your books</h2>
@@ -446,7 +464,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 				<h2 id="acquired-books-heading">Books</h2>
 				<ul class="library-books" role="list">
 					for _, book := range books {
-						@MyBookRow(csrf, book, readingPath(), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels)
+						@MyBookRow(csrf, book, readingPath(), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready)
 					}
 				</ul>
 			</section>

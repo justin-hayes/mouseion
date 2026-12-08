@@ -34,6 +34,10 @@ type readingBookView struct {
 	Now time.Time
 	// LanguageMissing is true when the Book has no chosen Book language.
 	LanguageMissing bool
+	// State is the Book's state from the one classifier, so the hero agrees
+	// with every other surface on what the learner can do about it. It is the
+	// zero value when the Book has no MyBook evidence to classify.
+	State domain.BookState
 }
 
 func readingBookAnchorID(bookID string) string {
@@ -210,6 +214,9 @@ func (h *Handler) buildReadingView(ctx context.Context, owner string, myBooks []
 		}
 		if err := h.addReadingPosition(ctx, owner, &book); err != nil {
 			return readingPageView{}, err
+		}
+		if myBook, ok := index.myBooks[currentReading.BookID]; ok {
+			book.State = domain.ClassifyBookState(myBook, book.Now, h.readyLanguages(ctx))
 		}
 		view.CurrentReading = &book
 	}

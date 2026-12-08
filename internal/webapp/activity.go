@@ -100,6 +100,9 @@ type activityView struct {
 	DoneAll bool
 	// DoneHidden counts the finished Books older than the window.
 	DoneHidden int
+	// Ready are the languages the NLP service reports ready for dependency
+	// parsing, so a failed analysis in one of them offers Retry.
+	Ready domain.ReadyLanguages
 	// CatalogCode is the Classical catalog's stable failure code while
 	// preparing and adding Classical works is blocked.
 	CatalogCode string
@@ -115,8 +118,8 @@ func (v activityView) Empty() bool {
 // that needs action is under Needs attention and a Book in the Wait group
 // under In progress, whether or not it has a job; any other Book is Done once
 // it has a job, newest first, within the last seven days unless all is set.
-func newActivityView(books []domain.MyBook, jobs []domain.BookPreparationJob, now time.Time, all bool) activityView {
-	view := activityView{Now: now, DoneAll: all}
+func newActivityView(books []domain.MyBook, jobs []domain.BookPreparationJob, now time.Time, all bool, ready domain.ReadyLanguages) activityView {
+	view := activityView{Now: now, DoneAll: all, Ready: ready}
 	byKey := map[string][]domain.BookPreparationJob{}
 	var order []string
 	for _, job := range jobs {
@@ -129,7 +132,7 @@ func newActivityView(books []domain.MyBook, jobs []domain.BookPreparationJob, no
 	var done []activityBook
 	for i := range books {
 		book := books[i]
-		entry := activityBook{Key: book.Book.ID, Title: myBookDisplayTitle(book), Book: &book, State: domain.ClassifyBookState(book, now), Jobs: byKey[book.Book.ID]}
+		entry := activityBook{Key: book.Book.ID, Title: myBookDisplayTitle(book), Book: &book, State: domain.ClassifyBookState(book, now, ready), Jobs: byKey[book.Book.ID]}
 		delete(byKey, book.Book.ID)
 		switch {
 		case entry.State.NeedsAction():
@@ -454,7 +457,8 @@ func activityFoundLine(entry activityBook, now time.Time) string {
 // activityReadyLine is a Done Book's line: its author, then since when it is
 // ready to read, from its newest completed preparation job. A device-file
 // generation job runs after the Book is readable, so it never changes that
-// date. A Book that left Reading says so instead.
+// date. A Book that left Reading says so instead, and an Unavailable Book
+// leaves the line to its state note rather than claiming it is ready.
 func activityReadyLine(entry activityBook, now time.Time) string {
 	var parts []string
 	if author := entry.Author(); author != "" {
@@ -463,10 +467,22 @@ func activityReadyLine(entry activityBook, now time.Time) string {
 	if !entry.InReading() {
 		return strings.Join(append(parts, "no longer in Reading"), " · ")
 	}
+	if entry.State.Group == domain.BookStateUnavailable {
+		return strings.Join(parts, " · ")
+	}
 	if at, ok := activityReadyAt(entry); ok {
 		parts = append(parts, "ready since "+activityWhen(at, now))
 	}
 	return strings.Join(parts, " · ")
+}
+
+// activityUnavailableNote is a Done Book's reason when it cannot be prepared,
+// so the card says why instead of claiming it is ready to read.
+func activityUnavailableNote(entry activityBook) string {
+	if entry.State.Group != domain.BookStateUnavailable {
+		return ""
+	}
+	return bookStateStatusLine(entry.State.Condition)
 }
 
 // activityTone is a timeline dot's colour.
@@ -794,7 +810,7 @@ func (h *Handler) activity(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	view := newActivityView(books, jobs, h.activityNow(), r.URL.Query().Get(activityDoneParam) == activityDoneAll)
+	view := newActivityView(books, jobs, h.activityNow(), r.URL.Query().Get(activityDoneParam) == activityDoneAll, h.readyLanguages(r.Context()))
 	view.CatalogCode, err = h.classicalCatalogCode(r.Context())
 	if err != nil {
 		fail(w, err)

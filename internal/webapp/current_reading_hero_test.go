@@ -126,6 +126,21 @@ func TestCurrentReadingHeroStatusLineAppearsOnlyWhenTheBookNeedsAction(t *testin
 	}
 }
 
+func TestCurrentReadingHeroStaysCalmForAnUnavailableBook(t *testing.T) {
+	t.Parallel()
+	item := testReadingBook("unavailable", "Le livre indisponible", testFailed)
+	item.Book.Source.MediaType = "application/epub+zip"
+	item.Book.Source.Language = "fr"
+	status, ok := currentReadingHeroStatusFor(item)
+	require.True(t, ok, "the hero would name the failure without the classifier's state")
+	require.Equal(t, "Analysis failed.", status.Label)
+
+	item.State = domain.BookState{Group: domain.BookStateUnavailable, Condition: domain.ConditionLanguageUnsupported}
+	html := renderHero(t, item)
+	require.NotContains(t, html, "data-needs-action", "an Unavailable Book needs nothing from the learner")
+	require.NotContains(t, html, "Analysis failed.")
+}
+
 func TestCurrentReadingHeroLinksTheTitleToBookDetailEvenWithoutReadyAnalysis(t *testing.T) {
 	t.Parallel()
 	html := renderHero(t, testReadingBook("goal", "Not yet", testNoContent))

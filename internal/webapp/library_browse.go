@@ -213,8 +213,9 @@ type MyBooksBrowseState struct {
 	MostReadable  bool
 	LanguageLabel string
 	// LanguageFilter is the active choice of the "Your books" language
-	// filter: empty for All. It narrows only the sections; the hero, Needs
-	// your attention and the Updates notice stay cross-language.
+	// filter: empty for All. It narrows only the sections and the Unavailable
+	// notice; the hero, Needs your attention and the Updates notice stay
+	// cross-language.
 	LanguageFilter string
 	// LanguageFilterLabel names LanguageFilter in English, empty for All.
 	LanguageFilterLabel string
@@ -244,6 +245,9 @@ type MyBooksBrowseState struct {
 	Onboarding *onboardingView
 	// Now is the time a queued or running job's elapsed time counts to.
 	Now time.Time
+	// Ready are the languages the NLP service reports ready for dependency
+	// parsing, so a failed analysis in one of them offers Retry.
+	Ready domain.ReadyLanguages
 	// Jobs are the Books' preparation job rows by Book id, read for the step
 	// progress a preparing row shows.
 	Jobs map[string][]domain.BookPreparationJob
@@ -664,7 +668,7 @@ func myBooksSections(books []domain.MyBook, browse MyBooksBrowseState) []myBooks
 		{Bucket: domain.MyBookBucketRead, ID: "reading-read", Label: domain.ReadingBucketRead.Label()},
 	}
 	for _, book := range books {
-		state := domain.ClassifyBookState(book, browse.Now)
+		state := domain.ClassifyBookState(book, browse.Now, browse.Ready)
 		switch {
 		case state.NeedsAction():
 		case state.Group.Preparing():
@@ -788,13 +792,12 @@ func myBooksBrowseBooks(browse MyBooksBrowseState, books []domain.MyBook) []doma
 	return visible
 }
 
-// myBookNeedsAction is the status line of a Book at now that needs the
-// learner's action or offers an update, read from the Book's state group so
-// Book detail and Reading agree on when. A Book with nothing to do has no
-// status line.
-func myBookNeedsAction(book domain.MyBook, now time.Time) (string, bool) {
-	state := domain.ClassifyBookState(book, now)
-	if !state.NeedsAction() && state.Group != domain.BookStateUpdates {
+// myBookStatusLine is the status line Book detail shows for a state at now that
+// needs the learner's action, is Unavailable, or offers an update, read from
+// the Book's state so Book detail and Reading agree on when. A Book with
+// nothing to do has no status line.
+func myBookStatusLine(state domain.BookState) (string, bool) {
+	if !state.NeedsAction() && state.Group != domain.BookStateUnavailable && state.Group != domain.BookStateUpdates {
 		return "", false
 	}
 	return bookStateStatusLine(state.Condition), true

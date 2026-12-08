@@ -222,3 +222,13 @@ func TestCapabilitiesLanguageMatchesNormalizedCodes(t *testing.T) {
 	_, ok = value.Language("fr")
 	assert.False(t, ok)
 }
+
+func TestCapabilitiesReadyLanguagesNamesOnlyDependencyParsingLanguages(t *testing.T) {
+	t.Parallel()
+	capabilities := Capabilities{Languages: []LanguageCapability{
+		{Language: "de", SupportedFeatures: []string{FeatureDepparse}},
+		{Language: "it", SupportedFeatures: []string{FeatureNER}},
+		{Language: "fr"},
+	}}
+	assert.Equal(t, []string{"de"}, capabilities.ReadyLanguages())
+}
