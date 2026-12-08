@@ -27,12 +27,116 @@ const (
 	// Keep going stops rather than offer a card: half an unweighted new word's
 	// score. In practice the recall floor ends most sessions; it is a backstop.
 	KeepGoingStopScore = 0.0097
+
+	// The reading weight's coefficients are provisional (ADR 0164 decision 2).
+	// The Current reading matters most, then the other Started Books and the
+	// Lookup count equally, then the library occurrence count.
+	// KeepGoingUpcomingCurrentCoefficient weights the Current reading's upcoming
+	// count, the one the learner is about to read.
+	KeepGoingUpcomingCurrentCoefficient = 1.0
+	// KeepGoingUpcomingOtherCoefficient weights the sum of the other Started
+	// Books' upcoming counts.
+	KeepGoingUpcomingOtherCoefficient = 0.5
+	// KeepGoingLookupCoefficient weights the language-wide Lookup count.
+	KeepGoingLookupCoefficient = 0.5
+	// KeepGoingOccurrenceCoefficient weights the library occurrence count.
+	KeepGoingOccurrenceCoefficient = 0.25
 )
 
-// studyKeepGoingWeight is an Early review's reading weight. Until Keep going
-// reads the reading signals, every word's weight is 1, so the score is a word's
-// expected memory gain per second.
-const studyKeepGoingWeight = 1.0
+// KeepGoingReading is the reading evidence that weights Keep going's score: the
+// language-wide reading signals and each item's library occurrence count. The
+// page reads both in one pass when the card is chosen and stores neither.
+type KeepGoingReading struct {
+	Signals StudyReadingSignals
+	// Occurrences is each item's count across the learner's currently analyzed
+	// Books in Reading, by identity. An item absent here has none.
+	Occurrences map[StudyItem]int64
+}
+
+// weight is the reading weight of an item: one plus the log-scaled reading
+// evidence a word in study has. A word with no reading evidence weighs 1, so its
+// score is its expected memory gain per second; the library occurrence count
+// lifts every word by its own term.
+func (r KeepGoingReading) weight(item StudyItem) float64 {
+	var other int
+	for _, book := range r.Signals.UpcomingOther {
+		if book.BookID == r.Signals.CurrentBookID {
+			continue
+		}
+		other += book.Counts[item]
+	}
+	return 1 +
+		KeepGoingUpcomingCurrentCoefficient*math.Log1p(float64(r.Signals.UpcomingCurrent[item])) +
+		KeepGoingUpcomingOtherCoefficient*math.Log1p(float64(other)) +
+		KeepGoingLookupCoefficient*math.Log1p(float64(r.Signals.LookupCounts[item])) +
+		KeepGoingOccurrenceCoefficient*math.Log1p(float64(r.Occurrences[item]))
+}
+
+// KeepGoingReason is why Keep going offered an Early review, from the same
+// reading signals its score was weighted by. Exactly one reason is filled: the
+// Started Book the word is upcoming in most, else its Lookup count, else how many
+// Study days until it is due.
+type KeepGoingReason struct {
+	// Count is the word's upcoming occurrences in BookID, the Started Book
+	// with the most.
+	Count  int
+	BookID string
+	// LookupCount is the language-wide resolved Lookup count, set when no
+	// Started Book is about to need the word.
+	LookupCount int
+	// DueInDays is how many Study days until the word is due, set when the
+	// reading evidence gives no reason.
+	DueInDays int
+}
+
+// StudyKeepGoingReason picks why Keep going offers the Early review of p at now:
+// "Coming up N× in Title" when a Started Book is about to need the word, else
+// "You looked this up M×", else "Due in N days". The Book comes first whether it
+// is the Current reading or another Started Book; among Books only the count
+// decides, ties going to the Current reading, then the lower Book ID.
+func StudyKeepGoingReason(p StudyProgress, signals StudyReadingSignals, now time.Time) KeepGoingReason {
+	if bookID, count := keepGoingUpcomingBook(p.StudyItem, signals); count > 0 {
+		return KeepGoingReason{Count: count, BookID: bookID}
+	}
+	if lookups := signals.LookupCounts[p.StudyItem]; lookups > 0 {
+		return KeepGoingReason{LookupCount: lookups}
+	}
+	return KeepGoingReason{DueInDays: studyDaysUntil(p.Memory.Due, now)}
+}
+
+// keepGoingUpcomingBook is the Started Book about to need the item most, with
+// the count it is upcoming there. The Current reading keeps a tie against the
+// other Books; among them the lower Book ID wins, so the named Book does not
+// depend on read order.
+func keepGoingUpcomingBook(item StudyItem, signals StudyReadingSignals) (bookID string, count int) {
+	if signals.CurrentBookID != "" {
+		bookID, count = signals.CurrentBookID, signals.UpcomingCurrent[item]
+	}
+	for _, book := range signals.UpcomingOther {
+		if book.BookID == signals.CurrentBookID {
+			continue
+		}
+		upcoming := book.Counts[item]
+		if upcoming > count || (upcoming == count && upcoming > 0 && book.BookID < bookID) {
+			bookID, count = book.BookID, upcoming
+		}
+	}
+	return bookID, count
+}
+
+// studyDaysUntil is how many Study days lie between now and due: 1 when due falls
+// on the next Study day, 0 when it falls today or earlier. Counting Study day
+// starts keeps it right across daylight-saving changes.
+func studyDaysUntil(due, now time.Time) int {
+	start := StudyDayStart(now)
+	end := StudyDayStart(due)
+	days := 0
+	for end.After(start) {
+		start = start.AddDate(0, 0, 1)
+		days++
+	}
+	return days
+}
 
 // StudyKeepGoingCandidate reports whether Keep going may offer the word as an
 // Early review at now: it is in the Review state (never a new word, a same-day
@@ -72,11 +176,11 @@ func StudyTodayDoneForKeepGoing(progress []StudyProgress, ledger StudyBatchLedge
 // NextStudyKeepGoing picks what Keep going serves next at now: a due same-day
 // repeat first, as in Today, then the highest-scoring Early review above the
 // stop score. It is a pure function of the progress, the language's Study
-// status, the time and the scheduler, and it writes nothing. ok is false when
-// nothing is worth studying now: no candidate remains, or the best Early review
-// scores below KeepGoingStopScore. A language that is Paused offers nothing
-// (ADR 0164 decision 7).
-func NextStudyKeepGoing(progress []StudyProgress, status StudyStatus, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (item StudyProgress, ok bool, err error) {
+// status, the reading evidence, the time and the scheduler, and it writes
+// nothing. ok is false when nothing is worth studying now: no candidate remains,
+// or the best Early review scores below KeepGoingStopScore. A language that is
+// Paused offers nothing (ADR 0164 decision 7).
+func NextStudyKeepGoing(progress []StudyProgress, status StudyStatus, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (item StudyProgress, ok bool, err error) {
 	if status == StudyStatusPaused {
 		return StudyProgress{}, false, nil
 	}
@@ -86,12 +190,12 @@ func NextStudyKeepGoing(progress []StudyProgress, status StudyStatus, now time.T
 	if scheduler == nil || recaller == nil {
 		return StudyProgress{}, false, errKeepGoingNoScheduling
 	}
-	return keepGoingBestEarlyReview(progress, now, scheduler, recaller)
+	return keepGoingBestEarlyReview(progress, reading, now, scheduler, recaller)
 }
 
 // keepGoingBestEarlyReview is the highest-scoring Early review above the stop
 // score, or nothing.
-func keepGoingBestEarlyReview(progress []StudyProgress, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (StudyProgress, bool, error) {
+func keepGoingBestEarlyReview(progress []StudyProgress, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (StudyProgress, bool, error) {
 	best := StudyProgress{}
 	bestScore := 0.0
 	found := false
@@ -99,7 +203,7 @@ func keepGoingBestEarlyReview(progress []StudyProgress, now time.Time, scheduler
 		if !StudyKeepGoingCandidate(candidate, now) {
 			continue
 		}
-		score, kept, err := keepGoingEarlyScore(candidate, now, scheduler, recaller)
+		score, kept, err := keepGoingEarlyScore(candidate, reading, now, scheduler, recaller)
 		if err != nil {
 			return StudyProgress{}, false, err
 		}
@@ -132,11 +236,12 @@ func keepGoingRepeats(progress []StudyProgress, now time.Time) []StudyProgress {
 }
 
 // keepGoingEarlyScore is an Early review's score: its predicted recall times the
-// memory it gains, divided by the seconds a review takes. R is the predicted
-// recall now, S the current stability and S_gotit the stability after a Got it
-// previewed through the scheduler. kept is false when the word is above the
-// recall floor, which the caller must not offer.
-func keepGoingEarlyScore(item StudyProgress, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (float64, bool, error) {
+// memory it gains, divided by the seconds a review takes, times the word's
+// reading weight. R is the predicted recall now, S the current stability and
+// S_gotit the stability after a Got it previewed through the scheduler. kept is
+// false when the word is above the recall floor, which the caller must not
+// offer.
+func keepGoingEarlyScore(item StudyProgress, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (float64, bool, error) {
 	recall, err := recaller.Recall(item.Memory, now)
 	if err != nil {
 		return 0, false, err
@@ -149,7 +254,5 @@ func keepGoingEarlyScore(item StudyProgress, now time.Time, scheduler StudySched
 		return 0, false, err
 	}
 	gain := math.Log1p(after.Stability) - math.Log1p(item.Memory.Stability)
-	// The reading weight is the one multiplication point: a later ticket
-	// replaces the constant with the word's own weight.
-	return studyKeepGoingWeight * recall * gain / KeepGoingReviewSeconds, true, nil
+	return reading.weight(item.StudyItem) * recall * gain / KeepGoingReviewSeconds, true, nil
 }

@@ -26,6 +26,10 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// GetStudyStreamAmong is the same fact for the given identities only,
 	// without reading the library's other candidates.
 	GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
+	// ListStudyCandidatesAmong is the candidate read alone for the given
+	// identities, without the language-wide reading signals, so a caller that
+	// needs both reads each once (Keep going's score and reason).
+	ListStudyCandidatesAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
 	// ListStudyFrequencyForms reads the distinct Corpus surface forms of the
 	// given identities for the Study frequency floor (ADR 0160).
 	ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
