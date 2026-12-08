@@ -221,5 +221,6 @@ func TestStudyKeepGoingOverTheFixtureStoreWaitsForADoneToday(t *testing.T) {
 
 	page := getAs(t, h, "/de/study/keep-going", cookies)
 	require.Equal(t, http.StatusOK, page.Code)
-	assert.Contains(t, page.Body.String(), "Nothing worth studying now", "the fixture holds no Early review")
+	assert.Contains(t, page.Body.String(), "New word", "the fixture's ready new word is introduced")
+	assert.Contains(t, page.Body.String(), "Already known", "on Today's introduction card")
 }

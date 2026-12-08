@@ -457,6 +457,10 @@ func (h *postgresHarness) DeclineStudyBatch(owner, language, studyDay string, ba
 	return h.store.DeclineStudyBatch(h.ctx, owner, language, studyDay, batchLimit)
 }
 
+func (h *postgresHarness) IntroduceStudyWord(owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
+	return h.store.IntroduceStudyWord(h.ctx, owner, language, now, word)
+}
+
 func (h *postgresHarness) NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error) {
 	return h.store.NextStudyCard(h.ctx, owner, language, now)
 }

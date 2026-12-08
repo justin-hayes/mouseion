@@ -39,10 +39,23 @@ test.describe('Keep going', () => {
     await expect(page.locator('#study-keep-going-label')).toHaveText('Keep going');
     await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();
 
-    // The last candidate ends Keep going with its own view.
+    // The last Early review goes too.
     await page.getByRole('button', { name: 'Show answer' }).click();
     await page.getByRole('button', { name: 'Got it' }).click();
     await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going');
+
+    // The Early reviews run out and Keep going introduces its ready new words
+    // one at a time, on the same introduction card.
+    await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
+    for (let i = 0; i < 10; i++) {
+      if (await page.getByRole('heading', { name: 'Nothing worth studying now' }).isVisible()) break;
+      await page.getByRole('button', { name: 'Show answer' }).click();
+      await expect(page.getByRole('button', { name: 'Already known' })).toBeVisible();
+      await page.getByRole('button', { name: 'Got it' }).click();
+      await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going');
+    }
+
+    // No candidate remains: Keep going ends itself with its own view.
     await expect(page.getByRole('heading', { name: 'Nothing worth studying now' })).toBeVisible();
     await page.getByRole('link', { name: 'Back to Study' }).click();
     await expect(page).toHaveURL(url => url.pathname === '/de/study');

@@ -72,6 +72,12 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// batches are all answered.
 	TakeStudyBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error)
 	DeclineStudyBatch(ctx context.Context, owner, language, studyDay string, batchLimit int) error
+	// IntroduceStudyWord introduces one word from its ready Study material, new
+	// and due now, without taking a batch slot: a Keep going introduction. A
+	// carried-over word is taken again rather than introduced. A word whose
+	// material is no longer ready, or that is already in study, held or
+	// discarded, is domain.ErrNotFound.
+	IntroduceStudyWord(ctx context.Context, owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error)
 	// ListCorpusSentences reads sentences with their tokens, which an Idiom
 	// card's matched words are taken from.
 	ListCorpusSentences(ctx context.Context, owner, corpusID string, ordinals []int64) (map[int64]analyzer.Sentence, error)

@@ -179,10 +179,10 @@ func (s *studyHarness) keepGoingCard(t *testing.T) domain.StudyProgress {
 	require.NoError(t, err)
 	progress, err = s.h.unintroducedAboveStudyFrequencyFloor(s.ctx, s.owner.ID, "de", progress)
 	require.NoError(t, err)
-	item, ok, err := domain.NextStudyKeepGoing(progress, domain.StudyStatusAcquiring, s.clock.Now(), s.h.services.StudyScheduler, s.h.services.StudyRecaller)
+	choice, ok, err := domain.NextStudyKeepGoing(progress, nil, domain.StudyStatusAcquiring, s.clock.Now(), s.h.services.StudyScheduler, s.h.services.StudyRecaller)
 	require.NoError(t, err)
 	require.True(t, ok, "Keep going should have a card")
-	return item
+	return choice.Progress
 }
 
 func TestStudyKeepGoingAgainStaysAndServesTheRepeat(t *testing.T) {
