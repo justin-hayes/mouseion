@@ -124,7 +124,6 @@ func TestMyBooksFilterIsKeptInTheAddress(t *testing.T) {
 	assert.False(t, ok, "an unknown filter is not Reading")
 
 	browse := MyBooksBrowseState{Filter: myBooksFilterNeedsAction, Query: "faust"}
-	assert.Equal(t, "/reading?filter=needs-action&q=faust", myBooksResultsURL(browse))
 	assert.Equal(t, "/reading?filter=needs-action", myBooksClearSearchURL(browse))
 	assert.Equal(t, "/reading?filter=preparing&q=faust", myBooksFilterURL(browse, myBooksFilterPreparing))
 	assert.Equal(t, "/reading?q=faust", myBooksFilterURL(browse, myBooksFilterAll))

@@ -1,6 +1,6 @@
 # ADR 0167: A Book is never removed from Reading
 
-Status: **Proposed** · Date: 2026-12-08 · Author: Justin + OpenCode
+Status: **Accepted and implemented for decisions 1–3 and 5–6; the `book_membership` table drop is #3514** · Date: 2026-12-08 · Author: Justin + OpenCode
 
 Amends [ADR 0117](0117-one-catalog-my-books-holds-chosen-books.md) ("Add means
 To Read; Remove is its opposite") and

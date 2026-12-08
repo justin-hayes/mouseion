@@ -17,7 +17,7 @@ type UnlinkedDocumentStore interface {
 	ListUnlinkedDocuments(ctx context.Context, owner string) ([]domain.UnlinkedDocument, error)
 	// LinkUnlinkedDocument links a pushed Document to a Book in the owner's
 	// Reading as a confirmed link. domain.ErrNotFound refuses a Document nobody
-	// pushed or that was dismissed and a Book outside the owner's Reading;
+	// pushed or that was dismissed and a Book that is not the owner's;
 	// domain.ErrDocumentAlreadyLinked refuses a linked digest.
 	LinkUnlinkedDocument(ctx context.Context, owner, digest, bookID string) error
 	// DismissUnlinkedDocument hides an Unlinked document for good. A digest

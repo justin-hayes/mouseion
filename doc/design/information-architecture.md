@@ -129,7 +129,7 @@ featured in the hero, the Also reading cards or the started summary row still
 stays in Your books, so it can be opened there as well. A row shows the cover,
 title and author, a Status pill, how far the Book is read, coverage ("<Mature>%
 Mature · <In study>% in study") or its evidence note, and a row actions menu
-(Mark as previously read, Remove from Reading). Coverage labels evidence; it
+(Mark as previously read). Coverage labels evidence; it
 never ranks Books or points to a next Book. A Book without a chosen language is
 not listed.
 

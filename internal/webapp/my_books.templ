@@ -16,7 +16,7 @@ import (
 // showLanguageLabels names the Book's language in the meta line when the
 // Started Books span two or more languages. ready is the set of languages the
 // NLP service reports ready for dependency parsing.
-templ MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, jobs []domain.BookPreparationJob, showLanguageLabels bool, ready domain.ReadyLanguages) {
+templ MyBookRow(csrf string, book domain.MyBook, now time.Time, jobs []domain.BookPreparationJob, showLanguageLabels bool, ready domain.ReadyLanguages) {
 	{{ state := domain.ClassifyBookState(book, now, ready) }}
 	{{ margin := myBookRowMargin(book, state, now) }}
 	{{ language := myBookStudyLanguage(book) }}
@@ -146,7 +146,7 @@ templ MyBooksAttention(csrf string, browse MyBooksBrowseState) {
 			</div>
 			<ul class="reading-attention__list" role="list">
 				for _, stated := range browse.States.Attention {
-					@MyBookAttentionRow(csrf, stated, myBooksResultsURL(browse), browse.Now)
+					@MyBookAttentionRow(csrf, stated, browse.Now)
 				}
 			</ul>
 		</section>
@@ -157,7 +157,7 @@ templ MyBooksAttention(csrf string, browse MyBooksBrowseState) {
 // and state, the sentence that explains it, and its main action. Retry and
 // Maybe stuck add Details; a dead end only a new file fixes, and a stopped
 // analysis with Start again, carry that action alone.
-templ MyBookAttentionRow(csrf string, stated myBooksStatedBook, returnTo string, now time.Time) {
+templ MyBookAttentionRow(csrf string, stated myBooksStatedBook, now time.Time) {
 	{{ book := stated.Book }}
 	{{ pill := attentionStatePill(stated.State) }}
 	<li id={ myBookRowID(book.Book.ID) } class="attention-row" data-book-state={ string(stated.State.Group) } data-book-condition={ string(stated.State.Condition) }>
@@ -169,7 +169,7 @@ templ MyBookAttentionRow(csrf string, stated myBooksStatedBook, returnTo string,
 			}
 		</div>
 		<div class="attention-row__actions">
-			@BookStateActions(csrf, stated, returnTo, "")
+			@BookStateActions(csrf, stated, "")
 		</div>
 	</li>
 }
@@ -179,7 +179,7 @@ templ MyBookAttentionRow(csrf string, stated myBooksStatedBook, returnTo string,
 // Start again), How to push again for a dead end only a new file fixes, and
 // Details where no other action explains the Book. recoveryReturn, when set,
 // is where the recovery returns instead of Reading.
-templ BookStateActions(csrf string, stated myBooksStatedBook, returnTo, recoveryReturn string) {
+templ BookStateActions(csrf string, stated myBooksStatedBook, recoveryReturn string) {
 	{{ book := stated.Book }}
 	@bookStatePrimaryActions(csrf, stated, recoveryReturn)
 	if bookStateOffersDetails(stated.State) {
@@ -363,7 +363,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 					if len(section.Books) > 0 {
 						<ul class="library-books" role="list">
 							for _, book := range section.Books {
-								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready)
+								@MyBookRow(csrf, book, browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready)
 							}
 						</ul>
 					}
@@ -371,7 +371,7 @@ templ MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSt
 						<h3 id={ section.ID + "-not-read-recently-heading" } class="library-section__subheading">Not read recently <span aria-hidden="true">·</span> <span class="numeric">{ fmt.Sprint(len(section.NotReadRecently)) }</span></h3>
 						<ul class="library-books" role="list" aria-labelledby={ section.ID + "-not-read-recently-heading" }>
 							for _, book := range section.NotReadRecently {
-								@MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready)
+								@MyBookRow(csrf, book, browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready)
 							}
 						</ul>
 					}
@@ -453,7 +453,7 @@ templ MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message,
 				<h2 id="acquired-books-heading">Books</h2>
 				<ul class="library-books" role="list">
 					for _, book := range books {
-						@MyBookRow(csrf, book, readingPath(), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready)
+						@MyBookRow(csrf, book, browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready)
 					}
 				</ul>
 			</section>

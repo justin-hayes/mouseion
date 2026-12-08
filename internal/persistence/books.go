@@ -582,24 +582,6 @@ func (s *PostgresStore) LockBookForUpdateTx(ctx context.Context, tx pgx.Tx, owne
 	return lockBookForUpdate(ctx, sqlcgen.New(tx), owner, bookID)
 }
 
-func (s *PostgresStore) RemoveBookFromMyBooks(ctx context.Context, owner, bookID string) (err error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	q := sqlcgen.New(tx)
-	// The Book lock is the first lock a Book deck writer takes, so a removal
-	// cannot interleave with a concurrent restore.
-	if err := lockBookForUpdate(ctx, q, owner, bookID); err != nil {
-		return err
-	}
-	if err := q.RemoveBookMembership(ctx, sqlcgen.RemoveBookMembershipParams{OwnerID: owner, BookID: bookID}); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
-}
-
 // ResolveBookID maps an owner-scoped Book or source-material identity to its
 // canonical Book ID. Source materials may link directly to a Book or through
 // the legacy source-identifier alias.

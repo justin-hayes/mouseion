@@ -492,12 +492,11 @@ _Avoid_: My Books, cache, feed.
 **Catalog entry** (retired for OPDS; a Classical entry is a Reading unit):
 An offering from a learner-owned catalog, identified by the catalog
 connection plus that connection's stable entry identifier. It is not a Book:
-adding it creates the learner's Book, or restores the one it had. A Book may
-carried one catalog-entry alias per connection in the OPDS flow; two
-connections may each offer the same entry identifier without identifying the
-same offering. Retired by ADR 0147: a Book whose entry identifier was
-`urn:uuid:<uuid>` keeps that identity as its Calibre book identity, so a later
-push reaches the same Book.
+adding it creates the learner's Book. A Book may have carried one catalog-entry
+alias per connection in the OPDS flow; two connections may each offer the same
+entry identifier without identifying the same offering. Retired by ADR 0147: a
+Book whose entry identifier was `urn:uuid:<uuid>` keeps that identity as its
+Calibre book identity, so a later push reaches the same Book.
 _Avoid_: source identifier on its own, OPDS entry (as a standalone identity),
 Book.
 
@@ -527,13 +526,12 @@ _Avoid_: Calibre-Web (an OPDS server), catalog connection, client.
 
 **Push**:
 Sending a book from a Calibre library to Mouseion. A push is the learner's Add:
-it creates the Book, or restores the one the learner had, as To Read, and
-prepares it. A Book already in Reading keeps its place, and only its metadata
-and Library file change. The book is identified by the
-learner and Calibre's own book identity, whichever Calibre library sends it, so
-pushing it again reaches the same Book, as does a Book added from a Catalog
-entry that carries the same identity. A push without one ready, non-English
-Book language, or without an EPUB, is refused and creates no Book. A push whose
+it creates the Book as To Read and prepares it. A Book already in Reading keeps
+its place, and only its metadata and Library file change. The book is identified
+by the learner and Calibre's own book identity, whichever Calibre library sends
+it, so pushing it again reaches the same Book, as does a Book added from a
+Catalog entry that carries the same identity. A push without one ready,
+non-English Book language, or without an EPUB, is refused and creates no Book. A push whose
 file is an Unchanged Library file starts no analysis (ADR 0149). Removing a
 book from Calibre changes nothing in Mouseion. Once a Book has been pushed,
 pushes alone change its title, author and cover.
@@ -746,10 +744,9 @@ addressed by its owner-scoped Book ID; its current acquired source and analysis
 evidence are resolved underneath that identity. A Book comes into being only
 when the learner adds a Catalog entry or Reading unit, pushes it from a
 Calibre library, or records it as Previously read; a learner never creates one
-by typing in its details, and listing or syncing an entry never creates one. Removing a Book from Reading ends its
-membership but not the Book, and adding the same entry again restores it.
-ADR 0167 proposes that a Book, once it exists, stays in Reading for good (see
-Remove from Reading).
+by typing in its details, and listing or syncing an entry never creates one. A
+Book, once it exists, stays in Reading for good (ADR 0167; see Remove from
+Reading).
 Analysis is Book-level evidence, not membership state.
 _Avoid_: source material (the acquired evidence, not the identity), acquired
 book.
@@ -773,17 +770,17 @@ _Avoid_: generated cover, placeholder cover, cover (when no catalog supplied one
 **Book disposition** (retired):
 Retired by ADR 0153. A Book's Reading placement is its **Book workflow
 bucket**, worked out by the reading state projection from its Reading events;
-no stored disposition is read or written. A newly added Book starts To Read;
-restoring a removed Book keeps its events, so its bucket is worked out from
-them.
+no stored disposition is read or written. A newly added Book starts To Read,
+and its bucket is worked out from its Reading events.
 _Avoid_: book status, reading state, workflow state.
 
 **Hidden (Book visibility)** (retired):
-Retired by ADR 0117; removing the Book from Reading replaces it. The code no
-longer reads or writes the former owner-and-Book visibility choice: no surface
-hides a Book, Hide/Unhide and Show hidden books are gone, and their routes are
-unsupported. The `book_visibility` rows are retained for a separate, reviewed
-data cleanup, and a Book with a stored row is an ordinary Book.
+Retired by ADR 0117, and ADR 0167 retired its replacement, Remove from Reading.
+The code no longer reads or writes the former owner-and-Book visibility
+choice: no surface hides a Book, Hide/Unhide and Show hidden books are gone,
+and their routes are unsupported. The `book_visibility` rows are retained for a
+separate, reviewed data cleanup, and a Book with a stored row is an ordinary
+Book.
 _Avoid_: archived, deleted, set aside.
 
 **Book workflow bucket**:
@@ -832,10 +829,10 @@ hero at the top with its coverage, Also reading below the hero, then "Needs your
 attention" listing every Book that needs action with its one main action, calm
 notices of Unavailable Books and Updates, and the other Books in sections:
 Preparing (the Wait group), then Started, On hold, To Read and Read by Reading
-status. It owns Mark as previously read and Remove from Reading (proposed for
-retirement by ADR 0167), but not finding texts (Catalog). A language filter (All,
-then every language with a Book) and a segmented status filter (All, Needs
-action, Preparing) show their counts and keep their choices in the address.
+status. It owns Mark as previously read, but not finding texts (Catalog). A
+language filter (All, then every language with a Book) and a segmented status
+filter (All, Needs action, Preparing) show their counts and keep their choices
+in the address.
 Needs action counts Retry, Dead end, Stopped and Maybe stuck (see Book state
 group). To Read is in title order unless the learner chooses the optional **most
 readable** sort by Mature coverage, which the address keeps. It was called My
@@ -950,17 +947,18 @@ _Avoid_: not opened recently, stale, dormant, abandoned.
 Retired by ADR 0153 §3: the reading state is a projection of Device facts, so a
 learner starts and stops a Book by reading it on a Device. The former action
 cleared the Current reading role without a completion and left the Book To Read.
-Its route is gone, and a request to it is an ordinary not-found; a Book leaves
-Reading only by Remove, and it is not a pause.
+Its route is gone, and a request to it is an ordinary not-found; it was never a
+pause.
 _Avoid_: pause, stop, set aside.
 
-**Remove from Reading** (proposed for retirement):
-The action that ends a Book's membership of Reading without deleting the Book,
-its evidence or its history; adding the same entry again, or pushing the Book
-again from Calibre, restores it. ADR 0167 proposes retiring it: a Book, once it
-exists, stays in Reading for good, KOReader's Book status decides where it is
-shown (an abandoned Book is On hold, an unopened one To Read), and there is no
-Mouseion-side "not interested" state.
+**Remove from Reading** (retired):
+Retired by ADR 0167: a Book, once it exists, stays in Reading for good.
+KOReader's Book status decides where it is shown (an abandoned Book is On hold,
+an unopened one To Read), and there is no Mouseion-side "not interested" state.
+The former action ended a Book's membership of Reading without deleting the
+Book, its evidence or its history; adding the same entry again, or pushing the
+Book again from Calibre, restored it. Its route is gone, and a request to it is
+an ordinary not-found.
 _Avoid_: delete, archive, hide (the retired Hidden visibility).
 
 **Read next** (retired):
@@ -991,8 +989,7 @@ _Avoid_: working desk (the retired Reading surface), Reading page.
 
 **Reading history**:
 Append-only, Book-anchored reading completions and previously-read assertions.
-History remains when a Book is removed and added again, and when it is reread on
-a Device.
+History remains when a Book is reread on a Device.
 _Avoid_: Read disposition, completed list, Journey history.
 
 **Reading position**:
@@ -1130,8 +1127,7 @@ _Avoid_: client, token, app password.
 **Reading feed**:
 The OPDS catalog Mouseion offers the learner's Devices: one list of every Book
 in Reading that has a Library file, whatever its bucket, which a Device
-can sync. A Book removed from Reading leaves it; the copy on the Device stays.
-Under ADR 0167, proposed, no Book leaves it, and removing a Book from a Device
+can sync. A Book never leaves it (ADR 0167), and removing a Book from a Device
 is KOReader's concern.
 _Avoid_: Catalog (where the learner finds texts), OPDS connection, library.
 
@@ -1301,7 +1297,7 @@ _Avoid_: learning item, card, entry, word (for an Idiom).
 **In study**:
 A word Today has introduced, which therefore has Study progress. A word stays
 in study whichever Book is the Current reading, and whichever Books are in
-Reading: removing a Book never costs Study progress.
+Reading.
 _Avoid_: learning, active card, enrolled, learning item.
 
 **Study progress**:

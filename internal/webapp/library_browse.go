@@ -463,11 +463,6 @@ func myBookSearchURL(book domain.MyBook) string {
 	return myBooksFilteredURL(myBooksBrowseSettings{Query: book.Book.Title})
 }
 
-// myBooksResultsURL is the page's current search and filter state.
-func myBooksResultsURL(browse MyBooksBrowseState) string {
-	return myBooksFilteredURL(browse.settings())
-}
-
 // myBooksClearSearchURL keeps every control except the search text.
 func myBooksClearSearchURL(browse MyBooksBrowseState) string {
 	settings := browse.settings()

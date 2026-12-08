@@ -54,9 +54,8 @@ follows Reading membership.
 
 Preparation gets the Book's file (or, for a Classical Work, prepares it from the
 pinned source) and ensures one whole-book analysis for the current content
-revision. Re-adding a removed Book reuses current completed or in-flight work.
-Duplicate submission resolves to the existing run rather than enqueuing
-competing work. There is no separate "Analyze" button.
+revision. Duplicate submission resolves to the existing run rather than
+enqueuing competing work. There is no separate "Analyze" button.
 
 ### 2. Monitor analysis
 
@@ -72,7 +71,7 @@ Book became ready to read.
 
 Each Book's state is in plain words. Attention states offer one main action
 (Retry, Restart, Start again; for a dead end about the pushed file, how to push
-again and Remove). A job taking longer than usual offers no action; the job
+again). A job taking longer than usual offers no action; the job
 timeout ends a hung job, which then becomes a Retry. Job codes, stages,
 attempts and UTC times sit behind **Technical details**; times elsewhere are
 local. The actions run through Reading's routes (`POST /jobs/{id}/retry` and

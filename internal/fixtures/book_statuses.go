@@ -410,12 +410,9 @@ func withinOneDay(left, right time.Time) bool {
 	return diff >= -24*time.Hour && diff <= 24*time.Hour
 }
 
-// bookInReadingLocked is the Book when it has active My Books membership: only
-// membership keeps a Book in Reading (ADR 0153).
+// bookInReadingLocked is the Book when it is the owner's: a Book never leaves
+// Reading (ADR 0167).
 func (s *Store) bookInReadingLocked(owner, bookID string) (domain.MyBook, bool) {
-	if !s.fixtureBookActiveLocked(owner, bookID) {
-		return domain.MyBook{}, false
-	}
 	for _, book := range s.myBooksForOwner(owner) {
 		if book.Book.ID == bookID {
 			return book, true

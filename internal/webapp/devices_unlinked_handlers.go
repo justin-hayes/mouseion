@@ -27,8 +27,8 @@ var devicesRefusalCopy = map[string]string{
 }
 
 // linkUnlinkedDocument links the learner's Unlinked document to the Book they
-// chose. A digest nobody pushed, a Book outside their Reading and another
-// learner's Book are not found; a linked digest is refused with its reason.
+// chose. A digest nobody pushed and a Book that is not theirs are not found; a
+// linked digest is refused with its reason.
 func (h *Handler) linkUnlinkedDocument(w http.ResponseWriter, r *http.Request) {
 	h.linkChosenBook(w, r, h.services.Store.UnlinkedDocuments.LinkUnlinkedDocument)
 }

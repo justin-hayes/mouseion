@@ -25,14 +25,12 @@ func TestMyBooksMostReadableSortIsKeptInTheAddress(t *testing.T) {
 	assert.False(t, ok, "an unknown sort value is not Reading")
 
 	browse := MyBooksBrowseState{MostReadable: true, Query: "faust"}
-	assert.Equal(t, "/reading?q=faust&sort=readable", myBooksResultsURL(browse))
 	assert.Equal(t, "/reading?sort=readable", myBooksClearSearchURL(browse))
 	assert.Equal(t, "/reading?q=faust", myBooksSortToggleURL(browse), "the toggle returns to the default title order")
 	assert.Equal(t, "/reading?q=faust&sort=readable", myBooksSortToggleURL(MyBooksBrowseState{Query: "faust"}))
 
 	// The sort composes with the segmented filter in one address.
 	filtered := MyBooksBrowseState{Filter: myBooksFilterNeedsAction, MostReadable: true, Query: "faust"}
-	assert.Equal(t, "/reading?filter=needs-action&q=faust&sort=readable", myBooksResultsURL(filtered))
 	assert.Equal(t, "/reading?q=faust&sort=readable", myBooksFilterURL(filtered, myBooksFilterAll), "All keeps the sort")
 }
 

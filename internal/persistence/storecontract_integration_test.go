@@ -78,10 +78,6 @@ func (h *postgresHarness) PositionAnchorCount(owner, bookID string) (int, error)
 	return count, err
 }
 
-func (h *postgresHarness) RemoveBookFromMyBooks(owner, bookID string) error {
-	return h.store.RemoveBookFromMyBooks(h.ctx, owner, bookID)
-}
-
 func (h *postgresHarness) ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error) {
 	return h.store.ImportPreviouslyRead(h.ctx, owner, bookID)
 }

@@ -24,7 +24,7 @@ import (
 // showLanguageLabels names the Book's language in the meta line when the
 // Started Books span two or more languages. ready is the set of languages the
 // NLP service reports ready for dependency parsing.
-func MyBookRow(csrf string, book domain.MyBook, returnTo string, now time.Time, jobs []domain.BookPreparationJob, showLanguageLabels bool, ready domain.ReadyLanguages) templ.Component {
+func MyBookRow(csrf string, book domain.MyBook, now time.Time, jobs []domain.BookPreparationJob, showLanguageLabels bool, ready domain.ReadyLanguages) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -814,7 +814,7 @@ func MyBooksAttention(csrf string, browse MyBooksBrowseState) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			for _, stated := range browse.States.Attention {
-				templ_7745c5c3_Err = MyBookAttentionRow(csrf, stated, myBooksResultsURL(browse), browse.Now).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = MyBookAttentionRow(csrf, stated, browse.Now).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -832,7 +832,7 @@ func MyBooksAttention(csrf string, browse MyBooksBrowseState) templ.Component {
 // and state, the sentence that explains it, and its main action. Retry and
 // Maybe stuck add Details; a dead end only a new file fixes, and a stopped
 // analysis with Start again, carry that action alone.
-func MyBookAttentionRow(csrf string, stated myBooksStatedBook, returnTo string, now time.Time) templ.Component {
+func MyBookAttentionRow(csrf string, stated myBooksStatedBook, now time.Time) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -968,7 +968,7 @@ func MyBookAttentionRow(csrf string, stated myBooksStatedBook, returnTo string, 
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = BookStateActions(csrf, stated, returnTo, "").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = BookStateActions(csrf, stated, "").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -985,7 +985,7 @@ func MyBookAttentionRow(csrf string, stated myBooksStatedBook, returnTo string, 
 // Start again), How to push again for a dead end only a new file fixes, and
 // Details where no other action explains the Book. recoveryReturn, when set,
 // is where the recovery returns instead of Reading.
-func BookStateActions(csrf string, stated myBooksStatedBook, returnTo, recoveryReturn string) templ.Component {
+func BookStateActions(csrf string, stated myBooksStatedBook, recoveryReturn string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -2260,7 +2260,7 @@ func MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSta
 						return templ_7745c5c3_Err
 					}
 					for _, book := range section.Books {
-						templ_7745c5c3_Err = MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready).Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = MyBookRow(csrf, book, browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -2315,7 +2315,7 @@ func MyBooksSections(csrf string, books []domain.MyBook, browse MyBooksBrowseSta
 						return templ_7745c5c3_Err
 					}
 					for _, book := range section.NotReadRecently {
-						templ_7745c5c3_Err = MyBookRow(csrf, book, myBooksResultsURL(browse), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready).Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = MyBookRow(csrf, book, browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -2621,7 +2621,7 @@ func MyBooksPage(user domain.User, csrf string, books []domain.MyBook, message, 
 					return templ_7745c5c3_Err
 				}
 				for _, book := range books {
-					templ_7745c5c3_Err = MyBookRow(csrf, book, readingPath(), browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = MyBookRow(csrf, book, browse.Now, browse.Jobs[book.Book.ID], browse.ShowLanguageLabels, browse.Ready).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

@@ -44,7 +44,7 @@ current-reading presentation.
   cross-language.
 - Reading holds only chosen Books: every Book is Started, On hold, To Read or
   Read. Books without a chosen language are not listed; one with reading history
-  keeps its membership. See
+  is still listed. See
   [Upgrading existing accounts](#upgrading-existing-accounts).
 - The language filter is a finding aid carried in the address and the filter
   control; a row names its own language only when the Started Books span two or
@@ -95,23 +95,13 @@ current-reading presentation.
   recovery action and the More actions menu.
 - The list does not expose batch-select-then-analyze behavior.
 
-### Removing from Reading
+### Remove from Reading (retired)
 
-- **Remove from Reading** is the opposite of Catalog Add and belongs to every
-  Book's More actions. It ends Reading membership and changes nothing else:
-  Book identity, analysis, corrections, exclusions, completions and Study
-  material all remain.
-- The Current reading can be removed too: it ends membership like any other
-  Book, and the Started Book with the latest qualifying Reading day becomes
-  current; while no Started Book qualifies, the most recently read Started Book
-  stands in.
-- The Catalog offers **Add** for a Classical entry whose Book left Reading.
-  Adding it again restores the same Book with its evidence. A pushed Book is
-  restored by pushing it again from Calibre.
-- *Proposed in [ADR 0167](../adr/0167-a-book-is-never-removed-from-reading.md),
-  not yet built:* Remove from Reading retires and a Book, once it exists, stays
-  in Reading for good. KOReader's Book status decides its section: an abandoned
-  Book is On hold, an unopened one stays To Read.
+Retired by [ADR 0167](../adr/0167-a-book-is-never-removed-from-reading.md): a
+Book, once it exists, stays in Reading for good, and nothing in Mouseion ends
+its membership. KOReader's Book status decides its section: an abandoned Book
+is On hold, an unopened one stays To Read. The action's route is gone, and a
+request to it is an ordinary not-found.
 
 ### Classical works
 
@@ -120,10 +110,8 @@ current-reading presentation.
   Book 1" and "Book 1 of 9" for a leftover per-book Book (a whole Work has no
   position), Greek title, and Classical catalog provenance.
 - Two Editions of one Work are two rows, told apart by their Edition labels.
-- A leftover Book on a withdrawn per-book definition stays an ordinary row. The
-  learner removes it with **Remove from Reading**, one Book at a time.
-  *Proposed in [ADR 0167](../adr/0167-a-book-is-never-removed-from-reading.md):*
-  it stays in Reading like every other Book; none exists in production.
+- A leftover Book on a withdrawn per-book definition stays an ordinary row in
+  Reading. None exists in production (ADR 0167).
 - Each Book carries the ordinary per-Book Analysis update notice, the current
   Reading's Book included.
 - Search matches title, author, English title, or Greek title ignoring accents.
@@ -151,7 +139,7 @@ current-reading presentation.
 | State | Required presentation | Primary action |
 |---|---|---|
 | Empty collection | Explain Reading and lead to the Catalog. | Browse the Catalog |
-| Collection available | Show the hero, the attention block, the language and status filters, search and the status sections for every language or the filtered one. | Open a Book from its title; More actions offer Mark as previously read (unstarted To Read) or Remove from Reading |
+| Collection available | Show the hero, the attention block, the language and status filters, search and the status sections for every language or the filtered one. | Open a Book from its title; More actions offer Mark as previously read (unstarted To Read) |
 | Cover unavailable or pending | Keep the title and author visible beside a truthful placeholder. | The same actions as with a cover |
 | Search empty | Retain the query and language filter and state that the local collection has no match. | Revise or clear search |
 | Filter empty | Name the empty filter ("No books need action", "No Books … are being prepared"). | Show all books |
@@ -189,9 +177,8 @@ members.
 - Search covers the local collection and performs no upstream request.
 - Every row links its title to the Book's detail page.
 - Empty, no-match and filter-empty states are distinct.
-- Remove on any Book in Reading, the Current reading included, ends membership
-  only, and the Catalog then offers Add again.
-- Add restores the same Book after Remove.
+- Remove from Reading is retired: no surface offers it, and its route is an
+  ordinary not-found.
 - The full workflow is keyboard-operable and usable without JavaScript; HTMX
   enhancement preserves focus, announcements, and URL meaning.
 - Narrow and long-content cases retain bibliographic identity and usable actions.

@@ -37,10 +37,6 @@ func TestMyBooksLanguageFilterIsKeptInTheAddress(t *testing.T) {
 		require.Empty(t, request.languageFilter)
 	})
 
-	t.Run("the results address keeps every choice", func(t *testing.T) {
-		require.Equal(t, "/reading?filter=needs-action&language=it&q=faust&sort=readable", myBooksResultsURL(browse))
-	})
-
 	t.Run("clearing the search keeps the language, filter and sort", func(t *testing.T) {
 		require.Equal(t, "/reading?filter=needs-action&language=it&sort=readable", myBooksClearSearchURL(browse))
 	})

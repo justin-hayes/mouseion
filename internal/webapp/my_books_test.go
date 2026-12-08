@@ -550,7 +550,7 @@ func TestMyBookRowRendersRegisteredEditionAndPreparation(t *testing.T) {
 		ReadingUnit: &domain.BookReadingUnit{EditionLabel: "Marchant 1904"},
 	}
 	var output bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil, false, nil).Render(context.Background(), &output))
+	require.NoError(t, MyBookRow("csrf", book, time.Time{}, nil, false, nil).Render(context.Background(), &output))
 	html := output.String()
 	for _, want := range []string{"Anabasis", ">Xenophon</span>", "Marchant 1904", notPreparedYetNote} {
 		assert.Contains(t, html, want, "registered Reading row missing %q: %s", want, html)
@@ -604,7 +604,7 @@ func TestMyBookRowShowsReadyCoverageAsFigures(t *testing.T) {
 		CoverageTotalTokens:   1000,
 	}
 	var output bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil, false, nil).Render(context.Background(), &output))
+	require.NoError(t, MyBookRow("csrf", book, time.Time{}, nil, false, nil).Render(context.Background(), &output))
 	html := output.String()
 	requireInOrder(t, html,
 		`status-pill--blue`,
@@ -624,7 +624,7 @@ func TestMyBookRowWithoutCoverageShowsNoFigures(t *testing.T) {
 		ReadingBucket: domain.ReadingBucketToRead,
 	}
 	var output bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil, false, nil).Render(context.Background(), &output))
+	require.NoError(t, MyBookRow("csrf", book, time.Time{}, nil, false, nil).Render(context.Background(), &output))
 	html := output.String()
 	assert.Contains(t, html, `<p class="library-book__evidence">Coverage updating.</p>`)
 	assert.NotContains(t, html, "data-coverage")
@@ -640,7 +640,7 @@ func TestMyBookRowShowsHowFarItIsRead(t *testing.T) {
 		ReadingPosition: &domain.ReadingPosition{Fraction: 0.42},
 	}
 	var output bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "", time.Time{}, nil, false, nil).Render(context.Background(), &output))
+	require.NoError(t, MyBookRow("csrf", book, time.Time{}, nil, false, nil).Render(context.Background(), &output))
 	html := output.String()
 	requireInOrder(t, html,
 		`data-reading-position="42"><strong>42%</strong> read</p>`,
@@ -654,7 +654,7 @@ func TestMyBookRowShowsLastReadOnlyOnStartedRows(t *testing.T) {
 	lastRead := now.Add(-3 * time.Minute)
 	render := func(book domain.MyBook) string {
 		var output bytes.Buffer
-		require.NoError(t, MyBookRow("csrf", book, "", now, nil, false, nil).Render(context.Background(), &output))
+		require.NoError(t, MyBookRow("csrf", book, now, nil, false, nil).Render(context.Background(), &output))
 		return output.String()
 	}
 	started := func(lastRead *time.Time) domain.MyBook {
@@ -698,7 +698,7 @@ func TestMyBookRowMoreActionsIsANativeMenu(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{Book: domain.Book{ID: "menu-book", OwnerID: "owner", Title: "Menu book", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead}
 	var output bytes.Buffer
-	require.NoError(t, MyBookRow("csrf", book, "/reading", time.Time{}, nil, false, nil).Render(context.Background(), &output))
+	require.NoError(t, MyBookRow("csrf", book, time.Time{}, nil, false, nil).Render(context.Background(), &output))
 	html := output.String()
 	requireInOrder(t, html,
 		`<details class="more-actions row-menu"><summary class="row-menu__trigger">`,

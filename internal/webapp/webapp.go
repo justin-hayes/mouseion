@@ -46,7 +46,7 @@ type ShellStore interface {
 }
 
 // MyBooksStore provides the Reading (/library/**) browse, intent,
-// membership-removal, reading-history, and metadata-refresh reads and writes.
+// reading-history, and metadata-refresh reads and writes.
 type MyBooksStore interface {
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
 	// GetBookDetailWithChapter is GetBookDetail with the Reading position's
@@ -58,7 +58,6 @@ type MyBooksStore interface {
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
 	// read in one transition.
 	MarkBookPreviouslyRead(context.Context, string, string) error
-	RemoveBookFromMyBooks(context.Context, string, string) error
 }
 
 // ReadingStore provides the Reading (/reading/**) surface: the owner-scoped

@@ -122,7 +122,7 @@ templ activityAttentionCard(csrf string, entry activityBook, now time.Time) {
 				@activityTechnical(entry)
 			</div>
 			<div class="activity-card__actions">
-				@BookStateActions(csrf, activityStatedBook(entry), activityPath, activityPath)
+				@BookStateActions(csrf, activityStatedBook(entry), activityPath)
 			</div>
 		</div>
 	</article>

@@ -540,7 +540,7 @@ func activityAttentionCard(csrf string, entry activityBook, now time.Time) templ
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = BookStateActions(csrf, activityStatedBook(entry), activityPath, activityPath).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = BookStateActions(csrf, activityStatedBook(entry), activityPath).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

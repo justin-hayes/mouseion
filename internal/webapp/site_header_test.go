@@ -321,7 +321,7 @@ func TestActivityPollNoticesABookThatBecameReady(t *testing.T) {
 		h, cookies, _, _ := readingFixtureSessionWith(t, nil)
 		assert.NotContains(t, pollActivity(t, h, cookies, "fixture-running", "fixture-failed").Body.String(), "ready-notice")
 	})
-	t.Run("a Book that left Reading or is unknown gets no notice", func(t *testing.T) {
+	t.Run("an unknown Book gets no notice", func(t *testing.T) {
 		t.Parallel()
 		h, cookies, _, _ := readingFixtureSessionWith(t, nil)
 		assert.NotContains(t, pollActivity(t, h, cookies, "fixture-running", "no-such-book").Body.String(), "ready-notice")
