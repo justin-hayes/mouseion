@@ -106,6 +106,11 @@ nothing, records no batch offer and does not change the Last study language. It
 is not a shared Today: each language's reviews and batches stay on its own
 page.
 
+Below 48rem the overview opens with one focus card above the list: the first
+language in Study priority order with work left. It shows that language's
+reviews due or New-word batches left, and an action that opens that language's
+ordinary Today.
+
 ### Study status
 
 Each study language Study serves has a **Study status**: Acquiring, Maintaining

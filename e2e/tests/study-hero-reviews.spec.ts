@@ -6,7 +6,7 @@ const isCompact = isCompactProject;
 
 // The fixture server for this file seeds two German reviews due today.
 test.describe('Study overview focus card with reviews due', () => {
-  test('shows the real due count and enters the run from its action', async ({ page }) => {
+  test('shows the real due count and opens German Today from its action', async ({ page }) => {
     await signIn(page);
     await page.goto('/study');
 
@@ -28,7 +28,7 @@ test.describe('Study overview focus card with reviews due', () => {
     await expect(hero).not.toContainText('Reviews done');
 
     const review = hero.getByRole('link', { name: 'Review 2' });
-    await expect(review).toHaveAttribute('href', '/de/study?run=1');
+    await expect(review).toHaveAttribute('href', '/de/study');
     await expect(page.locator('#study-run-start')).toBeHidden();
 
     for (const text of [hero.locator('.study-hero__language'), hero.locator('.study-hero__figure'), review]) {
@@ -36,6 +36,6 @@ test.describe('Study overview focus card with reviews due', () => {
     }
 
     await review.click();
-    await expect(page).toHaveURL(url => url.pathname === '/de/study' && url.searchParams.get('run') === '1');
+    await expect(page).toHaveURL(url => url.pathname === '/de/study' && !url.searchParams.has('run'));
   });
 });

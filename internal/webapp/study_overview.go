@@ -14,9 +14,9 @@ import (
 )
 
 // studyOverviewHeroView is the compact-width focus card at the top of the Study
-// overview (StudyMobile): the language the Study run would start with, what
-// work is left there, and the line into its Today inside a run. The page
-// renders it at every width and study.css shows it only at compact widths.
+// overview (StudyMobile): the first language in Study priority order with work
+// left, and the line into that language's Today. The page renders it at every
+// width and study.css shows it only at compact widths.
 type studyOverviewHeroView struct {
 	Language, Label string
 	// Due is the reviews still due today; zero means they are done.
