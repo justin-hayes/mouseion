@@ -1,6 +1,7 @@
 package study
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -184,6 +185,72 @@ func TestNextStudyKeepGoingLiftsAProductionCandidateByItsReading(t *testing.T) {
 	require.True(t, ok)
 	require.NotNil(t, choice.Production)
 	assert.Equal(t, "gelesen", choice.Production.Progress.CanonicalLemma, "the word the learner keeps looking up comes first")
+}
+
+// keepGoingChoiceWithProductionProgress picks what Keep going serves with the
+// Production progress rows Keep going reads too, which the day's first-attempt
+// cap counts.
+func keepGoingChoiceWithProductionProgress(t *testing.T, production []domain.StudyProductionCandidate, productionProgress []domain.ProductionProgress) (domain.StudyKeepGoingChoice, bool) {
+	t.Helper()
+	choice, ok, err := domain.NextStudyKeepGoing(nil, nil, production, productionProgress, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{}, keepGoingNow, NewScheduler(), NewScheduler())
+	require.NoError(t, err)
+	return choice, ok
+}
+
+// productionAttemptAt is Production progress created at the given time: a first
+// production attempt made then. Its memory is a long review seen a day ago, so
+// its own production review is above the recall floor and counts against the
+// cap without being served.
+func productionAttemptAt(progressID string, created time.Time) domain.ProductionProgress {
+	attempt := productionReview(progressID, 30, 1)
+	attempt.CreatedAt = created
+	return attempt
+}
+
+// productionAttempts are n first production attempts created at the given time.
+func productionAttempts(n int, created time.Time) []domain.ProductionProgress {
+	rows := make([]domain.ProductionProgress, 0, n)
+	for i := range n {
+		rows = append(rows, productionAttemptAt(fmt.Sprintf("word%02d", i), created))
+	}
+	return rows
+}
+
+func TestNextStudyKeepGoingCapsFirstProductionAttemptsPerStudyDay(t *testing.T) {
+	t.Parallel()
+	first := productionCandidate("haus", domain.ProductionProgress{})
+	day := domain.StudyDayStart(keepGoingNow)
+
+	choice, ok := keepGoingChoiceWithProductionProgress(t, []domain.StudyProductionCandidate{first},
+		productionAttempts(domain.KeepGoingFirstProductionsPerDay-1, day))
+	require.True(t, ok)
+	require.NotNil(t, choice.Production, "the day's last first attempt is offered")
+	assert.Empty(t, choice.Production.Production.ID)
+
+	_, ok = keepGoingChoiceWithProductionProgress(t, []domain.StudyProductionCandidate{first},
+		productionAttempts(domain.KeepGoingFirstProductionsPerDay, day))
+	assert.False(t, ok, "the day's eleventh first attempt is not offered")
+
+	// The count starts again at 05:00: yesterday's attempts do not cap today.
+	choice, ok = keepGoingChoiceWithProductionProgress(t, []domain.StudyProductionCandidate{first},
+		productionAttempts(domain.KeepGoingFirstProductionsPerDay, day.Add(-time.Second)))
+	require.True(t, ok)
+	require.NotNil(t, choice.Production, "a first attempt is offered again on the next Study day")
+}
+
+func TestNextStudyKeepGoingStillOffersAProductionReviewAfterTheCap(t *testing.T) {
+	t.Parallel()
+	first := productionCandidate("haus", domain.ProductionProgress{})
+	review := productionCandidate("maus", productionReview("maus", 5, 5))
+	// The review's Production progress was created before this Study day, so it
+	// does not count; the day's ten first attempts do.
+	progress := append(productionAttempts(domain.KeepGoingFirstProductionsPerDay, domain.StudyDayStart(keepGoingNow)), review.Production)
+
+	choice, ok := keepGoingChoiceWithProductionProgress(t, []domain.StudyProductionCandidate{first, review}, progress)
+	require.True(t, ok)
+	require.NotNil(t, choice.Production)
+	assert.Equal(t, review.Production.ID, choice.Production.Production.ID, "Production reviews are not capped")
+	assert.Equal(t, "maus", choice.Production.Progress.CanonicalLemma)
 }
 
 func TestNextStudyKeepGoingOffersProductionUnderAcquiringAndMaintaining(t *testing.T) {

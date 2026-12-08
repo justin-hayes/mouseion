@@ -42,26 +42,28 @@ func newStudyProductionCardView(language string, candidate domain.StudyProductio
 
 // studyKeepGoingProduction reads the Production candidates Keep going may serve
 // now: the language's Production progress, the current Study material and, when
-// a Book leaves text outside Read text, the material's positions. Only a Mature
+// a Book leaves text outside Read text, the material's positions. It returns
+// every Production progress row too, because the day's first-attempt cap counts
+// them, including the rows of words that are no longer candidates. Only a Mature
 // word can produce, so a page with none reads nothing here.
-func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language string, progress []domain.StudyProgress, readText []domain.StudyBookReadText) ([]domain.StudyProductionCandidate, error) {
+func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language string, progress []domain.StudyProgress, readText []domain.StudyBookReadText) ([]domain.StudyProductionCandidate, []domain.ProductionProgress, error) {
 	if !keepGoingHasMatureWord(progress) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	store := h.services.Store.Study
 	production, err := store.ListStudyProduction(ctx, owner, language)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	material, err := store.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var positions map[string]domain.StudyMaterialPosition
 	if materialBookRestrictsReadText(readText, material) {
 		positions, err = store.ListStudyMaterialPositions(ctx, owner, language)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	byWord := make(map[string]domain.ProductionProgress, len(production))
@@ -84,7 +86,7 @@ func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language 
 		}
 		candidates = append(candidates, domain.StudyProductionCandidate{Progress: item, Production: byWord[item.ID], Material: wordMaterial})
 	}
-	return candidates, nil
+	return candidates, production, nil
 }
 
 // keepGoingHasMatureWord reports whether any word may rotate: only such a word

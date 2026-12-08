@@ -46,6 +46,64 @@ func TestStudyProductionEligibleNeedsAMatureEligibleWord(t *testing.T) {
 	}
 }
 
+// firstProductionAt is Production progress created at the given time: a first
+// production attempt made then.
+func firstProductionAt(created time.Time) ProductionProgress {
+	return ProductionProgress{ID: "production", CreatedAt: created}
+}
+
+func TestStudyKeepGoingFirstProductionsAllowedCountsTheStudyDaysAttempts(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 26, 9, 0)
+	start, boundary := StudyDayStart(now), NextStudyDayStart(now)
+	firstAttempts := func(n int, created time.Time) []ProductionProgress {
+		rows := make([]ProductionProgress, 0, n)
+		for range n {
+			rows = append(rows, firstProductionAt(created))
+		}
+		return rows
+	}
+
+	assert.True(t, StudyKeepGoingFirstProductionsAllowed(nil, now), "a day with no first attempt allows one")
+	assert.True(t, StudyKeepGoingFirstProductionsAllowed(firstAttempts(KeepGoingFirstProductionsPerDay-1, now), now),
+		"the day's last first attempt is offered")
+	assert.False(t, StudyKeepGoingFirstProductionsAllowed(firstAttempts(KeepGoingFirstProductionsPerDay, now), now),
+		"the day's eleventh first attempt is not offered")
+	assert.True(t, StudyKeepGoingFirstProductionsAllowed(firstAttempts(KeepGoingFirstProductionsPerDay, start.Add(-time.Second)), now),
+		"an attempt before 05:00 belongs to the day before")
+	assert.True(t, StudyKeepGoingFirstProductionsAllowed(firstAttempts(KeepGoingFirstProductionsPerDay, boundary), now),
+		"an attempt at the boundary belongs to the next day")
+}
+
+// Both daylight-saving changes move the clock by an hour, so the Study day is
+// 23 or 25 hours long, and the count follows the boundary at 05:00 local.
+func TestStudyKeepGoingFirstProductionsAllowedUsesTheStudyDayBoundaryAcrossDaylightSavingChanges(t *testing.T) {
+	cases := []struct {
+		name string
+		late time.Time
+	}{
+		{"spring forward", berlin(3, 28, 22, 0)},
+		{"autumn back", berlin(10, 24, 22, 0)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			start := StudyDayStart(tc.late)
+			boundary := NextStudyDayStart(tc.late)
+			rows := []ProductionProgress{
+				firstProductionAt(start),
+				firstProductionAt(tc.late),
+				firstProductionAt(boundary.Add(-3 * time.Hour)),
+				firstProductionAt(boundary.Add(-time.Second)),
+				firstProductionAt(start.Add(-time.Second)),
+				firstProductionAt(boundary),
+			}
+			assert.Equal(t, 4, StudyFirstProductionCount(rows, tc.late), "the day is as long as the clock change makes it")
+			assert.Zero(t, StudyFirstProductionCount(rows[1:4], boundary), "the day before's attempts are not in the new day")
+			assert.Equal(t, 1, StudyFirstProductionCount(rows, boundary), "only the attempt at the boundary is in the new day")
+		})
+	}
+}
+
 func TestStudyProductionEligibleNeedsATranslatedSentenceInReadText(t *testing.T) {
 	t.Parallel()
 	word := productionEligibleWord()
