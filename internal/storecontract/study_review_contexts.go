@@ -83,11 +83,14 @@ func reviewContextRotationScenario(t *testing.T, h Harness) {
 	word := matureReviewContextWord(t, h, owner, studyNoun("weg"))
 	occurrences := reviewContextRefs(t, h, owner)
 	first, second := reviewContextRecord(t, h, owner, word, occurrences[0]), reviewContextRecord(t, h, owner, word, occurrences[1])
+	first.MatchedTokenOrdinals = []int{1, 3}
 	require.NoError(t, progress.RecordStudyReviewContext(owner, first))
 	require.NoError(t, progress.RecordStudyReviewContext(owner, second))
 
 	contexts := storedReviewContexts(t, h, owner, word)
 	require.Len(t, contexts, 2, "both assessed occurrences are ready")
+	assert.Equal(t, []int{1, 3}, contexts[0].MatchedTokenOrdinals, "a separable verb's marked tokens are stored with its context")
+	assert.Empty(t, contexts[1].MatchedTokenOrdinals, "any other word's context marks its verb alone")
 
 	due := word.Memory.Due
 	card, err := progress.NextStudyCard(owner, Language, due)

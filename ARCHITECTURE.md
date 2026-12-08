@@ -450,7 +450,6 @@ Shared reference data has no owner: `normalized_corpus_artifacts`,
 ```mermaid
 erDiagram
     users ||--o{ books : owns
-    books ||--o| book_membership : "in Reading"
     books ||--o{ library_files : "pushed as"
     books ||--o{ source_materials : "acquired as"
     source_materials ||--o{ source_content_revisions : "has revisions"
@@ -489,8 +488,8 @@ erDiagram
 
 Notes on naming and grouping:
 
-- `books` is the learner's Book; `book_membership` says whether it is in
-  Reading. `source_materials` is an acquired EPUB or Classical source, and
+- `books` is the learner's Book, and every Book is in Reading (ADR 0167).
+  `source_materials` is an acquired EPUB or Classical source, and
   `library_files` the pushed EPUBs, with `book_push_provenance` naming the
   Calibre library a Book came from. Vocabulary identity throughout is
   `(language, canonical_lemma, upos)`.

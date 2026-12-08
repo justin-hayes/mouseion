@@ -147,7 +147,7 @@ func myBookMostReadableBefore(left, right MyBook) bool {
 }
 
 // MyBook is the complete learner-facing My Books read model. Acquired is nil
-// for metadata-only membership; when present it contains only the current
+// for a metadata-only Book; when present it contains only the current
 // owner-scoped acquired source and its derived analysis state.
 type MyBook struct {
 	Book                 Book
@@ -216,8 +216,8 @@ func (m MyBook) ChosenBucket() (MyBookBucket, bool) {
 	return bucket, bucket != MyBookBucketNone
 }
 
-// ValidateMembership rejects a Book with active My Books membership that has
-// no visible bucket. Every Book in Reading has exactly one.
+// ValidateMembership rejects a Book in Reading that has no visible bucket.
+// Every Book in Reading has exactly one.
 func (m MyBook) ValidateMembership() error {
 	if _, ok := m.ChosenBucket(); !ok {
 		return ErrBookNotChosen

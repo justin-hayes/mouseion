@@ -19,9 +19,9 @@ import (
 const calibrePushLockSalt = 471
 
 // PushCalibreBook accepts a push in one transaction. A Calibre book
-// Mouseion has not seen gets the learner's To Read Book with its membership,
-// To Read intent and Calibre-book alias, its pending Library file, its push
-// provenance and the Calibre library's last-push time. A Calibre book that
+// Mouseion has not seen gets the learner's To Read Book, its To Read intent and
+// Calibre-book alias, its pending Library file, its push provenance and the
+// Calibre library's last-push time. A Calibre book that
 // already has a Book, whichever Calibre library pushed it, keeps that Book: the
 // push refreshes title, author, language and provenance, leaving the Book where
 // it is in Reading. A file that is not the Book's current or pending Library file
@@ -72,9 +72,6 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 		LanguageTag:        textArg(push.Language),
 	})
 	if err != nil {
-		return domain.CalibrePushResult{}, err
-	}
-	if err := q.InsertBookMembership(ctx, sqlcgen.InsertBookMembershipParams{OwnerID: owner, BookID: book.ID}); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
 	if err := q.InsertCalibreBookAlias(ctx, sqlcgen.InsertCalibreBookAliasParams{

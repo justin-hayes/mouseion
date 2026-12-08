@@ -146,7 +146,8 @@ batch is declined its **Learn these words** stays under Today's finished line.
   "Done". No figure is invented.
 - **Card:** the kind as a pill (New word, Review, Reported), the
   sentence large in Literata (`--font-serif`) with the studied word marked in
-  the In-study tint and underline, and the answer panel, rendered hidden until
+  the In-study tint and underline (a separable verb marks its verb and each
+  particle, ADR 0067), and the answer panel, rendered hidden until
   **Show answer** reveals it in place: the headword in Literata with its part
   of speech, the Meaning, the sentence translation in italic Literata, the
   encounter line, a "From *Book*" line beside it whenever the sentence comes

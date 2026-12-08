@@ -85,7 +85,7 @@ func upsertReadingUnitDefinition(ctx context.Context, q *sqlcgen.Queries, defini
 }
 
 // registerReadingUnitBookTx returns the owner's existing Book for the Reading
-// unit, or creates the Book, its membership and its immutable association.
+// unit, or creates the Book and its immutable association.
 func registerReadingUnitBookTx(ctx context.Context, q *sqlcgen.Queries, owner string, definition domain.ReadingUnitDefinition, readingUnitID string) (domain.ReadingUnitBookRegistration, error) {
 	existing, err := q.GetRegisteredBookID(ctx, sqlcgen.GetRegisteredBookIDParams{OwnerID: owner, ReadingUnitID: readingUnitID})
 	err = missing(err)
@@ -103,9 +103,6 @@ func registerReadingUnitBookTx(ctx context.Context, q *sqlcgen.Queries, owner st
 		LanguageTag:        textArg(definition.Language),
 	})
 	if err != nil {
-		return domain.ReadingUnitBookRegistration{}, err
-	}
-	if err := q.InsertBookMembership(ctx, sqlcgen.InsertBookMembershipParams{OwnerID: owner, BookID: book.ID}); err != nil {
 		return domain.ReadingUnitBookRegistration{}, err
 	}
 	if err := q.InsertBookReadingUnit(ctx, sqlcgen.InsertBookReadingUnitParams{OwnerID: owner, BookID: book.ID, ReadingUnitID: readingUnitID}); err != nil {

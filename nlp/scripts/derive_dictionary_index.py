@@ -51,9 +51,10 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 # format 9 (and non-LSJ format 6) adds each German idiom entry's placeholder
 # positions (spec #3361, ticket #3370); format 10 (and non-LSJ format 7) drops
 # the unread Greek form lists and the French form-of tables
-# (issue #3467).
-INDEX_FORMAT_VERSION = 7
-LSJ_INDEX_FORMAT_VERSION = 10
+# (issue #3467); format 11 adds the greek_noun_forms table, an Ancient Greek
+# noun's head-template genitive and gender (issue #3478, ADR 0168).
+INDEX_FORMAT_VERSION = 11
+LSJ_INDEX_FORMAT_VERSION = 11
 # Idiom candidates are two to four words. Longer expressions are not idioms for
 # the matcher; shorter ones are a single lemma already.
 IDIOM_MIN_WORDS = 2
@@ -205,6 +206,13 @@ CREATE TABLE greek_entries (
     etymology_number TEXT NOT NULL,
     senses_json TEXT NOT NULL
 );
+CREATE TABLE greek_noun_forms (
+    headword TEXT NOT NULL,
+    etymology_number TEXT NOT NULL,
+    genitives_json TEXT NOT NULL,
+    genders_json TEXT NOT NULL,
+    plural_only INTEGER NOT NULL
+);
 CREATE TABLE lsj_entries (
     entry_id TEXT NOT NULL,
     headword TEXT NOT NULL,
@@ -246,6 +254,11 @@ INSERT_ENTRIES_SQL = (
 )
 INSERT_GREEK_ENTRIES_SQL = (
     "INSERT INTO greek_entries(headword, upos, etymology_number, senses_json) VALUES (?, ?, ?, ?)"
+)
+INSERT_GREEK_NOUN_FORMS_SQL = (
+    "INSERT INTO greek_noun_forms"
+    "(headword, etymology_number, genitives_json, genders_json, plural_only) "
+    "VALUES (?, ?, ?, ?, ?)"
 )
 INSERT_LSJ_ENTRIES_SQL = (
     "INSERT INTO lsj_entries(entry_id, headword, senses_json, subordinate) VALUES (?, ?, ?, ?)"
@@ -1260,6 +1273,95 @@ def collect_greek_entries(input_path: Path) -> list[tuple[str, str, str, str]]:
     return sorted(rows)
 
 
+# ---- Ancient Greek noun forms (issue #3478) ---------------------------------
+#
+# The forms line of an Ancient Greek noun is its head-template genitive and
+# gender, read from the tagged Wiktextract entry. The declension tables in
+# "forms" are never read: they mix in Epic and other dialect genitives. The
+# expansion looks like "λόγος • (lógos) m (genitive λόγου); second declension".
+
+GREEK_NOUN_HEAD_TEMPLATE = "grc-noun"
+GREEK_NOUN_HEAD = re.compile(
+    r" • \([^)]*\)(?: (?P<gender>[^(;]+?))?"
+    r"(?: \((?:genitive (?P<genitive>.+)|[^)]*)\))?(?:;.*)?$"
+)
+GREEK_NOUN_GENDER = re.compile(r"^[mfn](?P<plural> pl)?$")
+# Greek letters and marks; the only parenthesis allowed is a movable nu, "(ν)".
+GREEK_NOUN_FORM = re.compile(r"^(?:[\u0300-\u036f\u0370-\u03ff\u1f00-\u1fff ]|\(ν\))+$")
+
+
+def greek_noun_genders(gender: str) -> tuple[list[str], bool]:
+    """Return the genders ("m", "f", "n") and whether the noun is plural-only.
+
+    A gender that is unknown, dual, or mixes plural and singular readings gives
+    no genders: the card then shows no article rather than a wrong one.
+    """
+    genders: list[str] = []
+    plural_flags: set[bool] = set()
+    for token in gender.split(" or "):
+        match = GREEK_NOUN_GENDER.match(token.strip())
+        if match is None:
+            return [], False
+        if token.strip()[0] not in genders:
+            genders.append(token.strip()[0])
+        plural_flags.add(match.group("plural") is not None)
+    if len(plural_flags) != 1:
+        return [], False
+    return genders, plural_flags == {True}
+
+
+def greek_noun_genitives(genitive: str | None) -> list[str]:
+    """Return the head template's genitives in its order, or none if any is odd."""
+    if not genitive:
+        return []
+    genitives: list[str] = []
+    for part in genitive.split(" or "):
+        form = unicodedata.normalize("NFC", part.strip())
+        if not GREEK_NOUN_FORM.match(form):
+            return []
+        if form not in genitives:
+            genitives.append(form)
+    return genitives
+
+
+def greek_noun_forms_for_item(item: dict) -> list[tuple[str, str, str, str, int]]:
+    """One row per distinct head template of a Wiktextract noun entry."""
+    word = item.get("word")
+    if item.get("pos") != "noun" or not isinstance(word, str) or not word.strip():
+        return []
+    headword = unicodedata.normalize("NFC", word.strip())
+    etymology_number = greek_etymology_number(item)
+    rows: list[tuple[str, str, str, str, int]] = []
+    for template in item.get("head_templates") or []:
+        if not isinstance(template, dict) or template.get("name") != GREEK_NOUN_HEAD_TEMPLATE:
+            continue
+        expansion = template.get("expansion")
+        match = GREEK_NOUN_HEAD.search(expansion) if isinstance(expansion, str) else None
+        if match is None:
+            continue
+        genders, plural_only = greek_noun_genders(match.group("gender") or "")
+        genitives = greek_noun_genitives(match.group("genitive"))
+        row = (
+            headword,
+            etymology_number,
+            json.dumps(genitives, ensure_ascii=False, separators=(",", ":")),
+            json.dumps(genders, separators=(",", ":")),
+            int(plural_only),
+        )
+        if row not in rows:
+            rows.append(row)
+    return rows
+
+
+def collect_greek_noun_forms(input_path: Path) -> list[tuple[str, str, str, str, int]]:
+    rows: list[tuple[str, str, str, str, int]] = []
+    for item in parsed_items(input_path):
+        if item.get("lang_code") != ANCIENT_GREEK_LANGUAGE:
+            continue
+        rows.extend(greek_noun_forms_for_item(item))
+    return sorted(rows)
+
+
 # ---- LSJ (Perseus TEI P4) derivation --------------------------------------
 #
 # The Perseus LSJ files are TEI P4: each main entry is an <entryFree type="main">
@@ -1695,8 +1797,12 @@ LS_SUBENTRY_HEADWORD = re.compile(r"^[^\W\d_]+$")
 # Italic text after the first citation counts as a definition only when the
 # sense has none before it (a sense that opens with a citation, as "turtur" does).
 LS_LATE_DEFINITIONS = 3
+# A sense that holds this many translations of Latin phrases (translations inside
+# quotations, and italic text that Latin prose led) is a list of example phrases;
+# its italic text after the first citation is phrase translations, not meanings.
+LS_PHRASE_LIST_MIN = 4
 # What a redirect copies from the entry it names.
-LS_INHERITED_KEYS = ("id", "n", "level", "definitions", "glosses")
+LS_INHERITED_KEYS = ("id", "n", "level", "definitions", "glosses", "phrases")
 # Italic text in an L&S sense is a definition unless it is one of the dictionary's
 # own abbreviations, a grammatical label or a connective. Compared after
 # casefolding and dropping punctuation and spaces.
@@ -1725,8 +1831,32 @@ LS_SHORTHAND_WORDS = frozenset(
         "perf", "pers", "pl", "plqpf", "plur", "pos", "posit", "pr", "praes", "pres", "pron",
         "propr",
         "sing", "subj", "subst", "sup", "tant", "trans", "v", "voc",
+        "sync", "obsol", "conject", "rel",
     }
 )  # fmt: skip
+# "2d pers" and "first pers" are grammatical only beside a shorthand word, so an
+# ordinal never makes a fragment alone.
+LS_ORDINAL_WORDS = frozenset({"1st", "2d", "3d", "first", "second", "third"})
+# Latin function words the dictionary italicises as construction notes ("With
+# quantus", "usually with ut or qui") and correlatives. None is an English word,
+# so an italic run made only of them and shorthand is a note, not a meaning.
+LS_CONSTRUCTION_WORDS = frozenset(
+    {
+        "ab", "ac", "adversus", "apud", "atque", "aut", "cum", "de", "deinde", "dum",
+        "donec", "enim", "etiam", "etsi", "ex", "igitur", "ita", "itaque", "magis",
+        "ne", "nec", "neque", "nisi", "postquam", "potius", "priusquam", "quam",
+        "quamquam", "quamvis", "quando", "quanta", "quanto", "quantum", "quantus",
+        "quasi", "que", "qui", "quidem", "quin", "quod", "quominus", "se", "sed", "seu",
+        "si", "sic", "sive", "tam", "tamen", "tamquam", "tanta", "tanto", "tantum",
+        "tantus", "ubi", "ut", "uti", "vel", "vero", "quot", "quotiens", "quoties", "tot",
+        "totiens", "toties",
+    }
+)  # fmt: skip
+# Italic text that follows Latin prose translates that prose (a phrase, not the
+# sense's meaning); these words do not make the text before it Latin.
+LS_LEAD_CONNECTIVES = frozenset({"also", "and", "or"})
+LS_LEAD_WORD = re.compile(r"[^\W\d_]+")
+LS_DASH = "—"
 # An opening connective is an English word, not shorthand.
 LS_SHORTHAND_NOT_FIRST = frozenset({"and", "or"})
 LS_REPEAT_AUTHORS = frozenset({"id"})
@@ -1755,25 +1885,55 @@ def ls_opens_with_article(text: str, words: list[str]) -> bool:
     return words[0] == "a" and len(words) > 1 and not text.lstrip().casefold().startswith("a.")
 
 
-def ls_is_shorthand(text: str) -> bool:
-    """Whether text is only L&S grammatical abbreviations ("gen. sing")."""
+def ls_is_fragment(text: str) -> bool:
+    """Whether text is only grammatical shorthand and Latin construction words
+    ("gen. sing", "2d pers", "rel. qui", "ut, ne"): a note, not a meaning."""
     words = LS_PUNCTUATION.sub(" ", text.casefold()).split()
     if not words or words[0] in LS_SHORTHAND_NOT_FIRST or ls_opens_with_article(text, words):
         return False
-    return all(word in LS_SHORTHAND_WORDS for word in words)
+    known = LS_SHORTHAND_WORDS | LS_CONSTRUCTION_WORDS
+    return all(word in known or word in LS_ORDINAL_WORDS for word in words) and any(
+        word in known for word in words
+    )
+
+
+def ls_drop_open_parenthesis(text: str) -> str:
+    """Cut a parenthetical the source text never closes ("(2d pers"): the italic
+    run ended inside it, so what is left of it is a fragment."""
+    opening = text.rfind("(")
+    return text[:opening] if opening >= 0 and ")" not in text[opening:] else text
+
+
+def ls_drop_dash_fragments(text: str) -> str:
+    """Drop each dash-joined part that is only a fragment ("ex conject.—Inf")."""
+    parts = [part for part in text.split(LS_DASH) if not ls_is_fragment(part.strip(" ,;:."))]
+    return LS_DASH.join(parts)
+
+
+def ls_normalize_italic_run(text: str) -> str:
+    """One italic run with its list punctuation trimmed."""
+    return clean_gloss(" ".join(text.split())).rstrip(".")
 
 
 def ls_definition(text: str) -> str:
     """Clean one italic run into a definition, or the empty string."""
-    text = clean_gloss(" ".join(text.split())).rstrip(".")
-    return "" if not text or ls_is_abbreviation(text) or ls_is_shorthand(text) else text
+    text = ls_normalize_italic_run(text)
+    text = clean_gloss(ls_drop_dash_fragments(ls_drop_open_parenthesis(text))).rstrip(".")
+    return "" if not text or ls_is_abbreviation(text) or ls_is_fragment(text) else text
 
 
 def ls_lost_to_shorthand(text: str) -> bool:
-    """Whether a definition run is dropped only because it is shorthand; a run the
+    """Whether a definition run is dropped only because it is a fragment; a run the
     older abbreviation list already dropped does not count."""
-    text = clean_gloss(" ".join(text.split())).rstrip(".")
-    return ls_is_shorthand(text) and not ls_is_abbreviation(text)
+    base = ls_normalize_italic_run(text)
+    return bool(base) and not ls_is_abbreviation(base) and not ls_definition(text)
+
+
+def ls_lead_is_latin(lead: str) -> bool:
+    """Whether the text before an italic run holds words of its own: the Latin it
+    translates. Connectives and punctuation between italic runs do not."""
+    words = LS_LEAD_WORD.findall(lead.casefold())
+    return any(word not in LS_LEAD_CONNECTIVES for word in words)
 
 
 def ls_homograph_number(key: str) -> int:
@@ -1821,10 +1981,19 @@ class LsContent:
 
     definitions: list[str] = field(default_factory=list)
     translations: list[str] = field(default_factory=list)
+    # Translations of quoted or example Latin: kept apart from the meanings.
+    phrases: list[str] = field(default_factory=list)
     citations: list[dict] = field(default_factory=list)
     crossrefs: list[dict] = field(default_factory=list)
-    late_definitions: list[str] = field(default_factory=list)
+    # Italic text after the first citation, each with whether Latin prose led it.
+    late_definitions: list[tuple[str, bool]] = field(default_factory=list)
     cited: bool = False
+    # Inside a <cit>, where a <tr> translates the quotation.
+    quoting: int = 0
+    # The italic run just read follows Latin prose, so a run that continues it does too.
+    phrase_run: bool = False
+    # A phrase translation has been read: italic text after it is an example's too.
+    phrased: bool = False
     author: str = ""
     shorthand: bool = False
 
@@ -1914,7 +2083,7 @@ def ls_collect(element, content: LsContent) -> None:
             and element_text(child).strip()
         ):
             content.crossrefs.append({"text": element_text(child).strip()})
-        ls_collect_child(child, content)
+        ls_collect_child(child, content, lead)
         ls_text(child.tail, content)
         lead = child.tail or ""
         if child.tag == "hi" and ls_plain(element_text(child)).rstrip(".") == "v":
@@ -1924,9 +2093,13 @@ def ls_collect(element, content: LsContent) -> None:
             content.crossrefs.append({"text": reference})
 
 
-def ls_collect_child(child, content: LsContent) -> None:
+def ls_collect_child(child, content: LsContent, lead: str) -> None:
+    """Read one child of a sense; lead is the text written just before it."""
     if child.tag == "sense":
         return
+    italic = child.tag == "hi" and child.get("rend") == "ital"
+    if not italic:
+        content.phrase_run = False
     if child.tag in ("bibl", "cit"):
         content.cited = True
     if child.tag == "bibl":
@@ -1936,26 +2109,67 @@ def ls_collect_child(child, content: LsContent) -> None:
         if reference := ls_reference(child):
             content.crossrefs.append({"text": reference})
     elif child.tag == "tr":
-        if gloss := clean_gloss(element_text(child)):
-            content.translations.append(gloss)
-    elif child.tag == "hi" and child.get("rend") == "ital":
-        ls_add_definition(child, content)
+        ls_add_translation(child, content)
+    elif italic:
+        ls_add_definition(child, content, lead)
     else:
+        quoting = child.tag == "cit"
+        content.quoting += quoting
         ls_collect(child, content)
+        content.quoting -= quoting
 
 
-def ls_add_definition(element, content: LsContent) -> None:
+def ls_add_translation(element, content: LsContent) -> None:
+    """A <tr> inside a <cit> translates the quotation, a phrase and not a meaning;
+    one outside any quotation is a translation of the headword."""
+    if gloss := clean_gloss(element_text(element)):
+        (content.phrases if content.quoting else content.translations).append(gloss)
+        content.phrased |= bool(content.quoting)
+
+
+def ls_add_definition(element, content: LsContent, lead: str) -> None:
     """Record italic text before the first citation as a definition, and keep
-    the italic text after it for a sense that has no definition before it."""
-    if definition := ls_definition(element_text(element)):
-        (content.late_definitions if content.cited else content.definitions).append(definition)
-    else:
+    the italic text after it for a sense that has no definition before it. After
+    a citation, italic text that follows Latin prose may translate that prose
+    rather than state the meaning; ls_sense decides, by how many such phrases the
+    sense holds."""
+    if not (definition := ls_definition(element_text(element))):
         content.shorthand |= ls_lost_to_shorthand(element_text(element))
+    elif not content.cited:
+        content.phrase_run = False
+        content.definitions.append(definition)
+    else:
+        led = content.phrase_run or ls_lead_is_latin(lead)
+        content.phrase_run = led
+        led = led or content.phrased
+        content.phrased = led
+        content.late_definitions.append((definition, led))
 
 
 def ls_reference(xr) -> str:
     ref = xr.find("ref")
     return element_text(ref) if ref is not None else ""
+
+
+def ls_split_phrases(content: LsContent) -> tuple[list[str], list[str]]:
+    """Split a sense's text into its phrase translations and the late meanings it
+    falls back on when it has no definition.
+
+    A <tr> inside a quotation is always a phrase. Italic text after the first
+    citation that Latin prose led is one too, but only in a sense that holds many
+    of them (a list of example phrases, as under "multus"): one such italic in a
+    sense with few is how the dictionary states a meaning after an example. Italic
+    text that no Latin led is a meaning."""
+    led = [text for text, is_led in content.late_definitions if is_led]
+    phrase_list = len(content.phrases) + len(led) >= LS_PHRASE_LIST_MIN
+    if content.definitions:
+        meanings: list[str] = []
+    else:
+        meanings = [
+            text for text, is_led in content.late_definitions if not (is_led and phrase_list)
+        ][:LS_LATE_DEFINITIONS]
+    phrases = content.phrases + (led if phrase_list else [])
+    return phrases, meanings
 
 
 def ls_sense(element, content: LsContent) -> dict:
@@ -1968,8 +2182,11 @@ def ls_sense(element, content: LsContent) -> dict:
         sense["level"] = 0
     if content.definitions:
         sense["definitions"] = dedupe(content.definitions)
-    late = [] if content.definitions else content.late_definitions[:LS_LATE_DEFINITIONS]
-    sense["glosses"] = dedupe(content.definitions + late + content.translations)
+    phrases, late = ls_split_phrases(content)
+    glosses = dedupe(content.definitions + late + content.translations)
+    sense["glosses"] = glosses
+    if phrases := [phrase for phrase in dedupe(phrases) if phrase not in glosses]:
+        sense["phrases"] = phrases
     if content.citations:
         sense["citations"] = [dict(item) for item in dedupe_dicts(content.citations)]
     if content.crossrefs:
@@ -2040,7 +2257,7 @@ def ls_span_end(senses: list[dict], start: int) -> int:
     own ("1. lēgātus, i, m.") is followed by senses written one level above it, so
     its run ends only at the next sense of its own level."""
     level = senses[start].get("level", 0)
-    bare = not senses[start].get("glosses")
+    bare = not ls_sense_has_text(senses[start])
     for index in range(start + 1, len(senses)):
         later = senses[index].get("level", 0)
         if later == level or (later < level and not bare):
@@ -2181,8 +2398,13 @@ def ls_resolve(entries: list[dict]) -> None:
                     reference["headword"] = target["headword"]
 
 
+def ls_sense_has_text(sense: dict) -> bool:
+    """Whether a sense has any text of its own, meaning or phrase."""
+    return bool(sense.get("glosses") or sense.get("phrases"))
+
+
 def ls_has_text(entry: dict) -> bool:
-    return any(sense.get("glosses") for sense in entry["senses"])
+    return any(ls_sense_has_text(sense) for sense in entry["senses"])
 
 
 def ls_keep(entry: dict) -> bool:
@@ -2196,14 +2418,14 @@ def ls_pointed_senses(target: list[dict], number: str | None) -> list[dict]:
     """The target's own senses a stub points at. "fin. N." is the last sense
     numbered N with the deeper senses that follow it; a bare "fin." is the entry's
     last top-level section; no pointer is the whole entry."""
-    own = [sense for sense in target if sense.get("level", 0) > 0 and sense.get("glosses")]
+    own = [sense for sense in target if sense.get("level", 0) > 0 and ls_sense_has_text(sense)]
     if number is None:
         return own
     if number == "":
         tops = [i for i, sense in enumerate(target) if sense.get("level", 0) == 1]
         if len(tops) < 2:
             return own
-        return [sense for sense in target[tops[-1] :] if sense.get("glosses")]
+        return [sense for sense in target[tops[-1] :] if ls_sense_has_text(sense)]
     start = next(
         (i for i in range(len(target) - 1, -1, -1) if target[i].get("n") == number),
         None,
@@ -2211,7 +2433,7 @@ def ls_pointed_senses(target: list[dict], number: str | None) -> list[dict]:
     if start is None:
         return []
     end = ls_span_end(target, start)
-    return [sense for sense in target[start:end] if sense.get("glosses")]
+    return [sense for sense in target[start:end] if ls_sense_has_text(sense)]
 
 
 def ls_redirect_targets(entry: dict) -> list[str]:
@@ -2329,6 +2551,7 @@ class DerivedRows:
 
     entries: dict[tuple[str, str, str], dict]
     greek_entries: list[tuple[str, str, str, str]]
+    greek_noun_forms: list[tuple[str, str, str, str, int]]
     lsj_entries: list[tuple[str, str, str, int]]
     ls_entries: list[tuple[str, str, str, str, int]]
     idiom_entries: list[tuple[str, str, str, str, str, str, str, str]]
@@ -2424,6 +2647,7 @@ def write_index(  # noqa: PLR0913 - one pin per derived dictionary source
         )
         connection.executemany(INSERT_ENTRIES_SQL, entry_rows(rows.entries))
         connection.executemany(INSERT_GREEK_ENTRIES_SQL, rows.greek_entries)
+        connection.executemany(INSERT_GREEK_NOUN_FORMS_SQL, rows.greek_noun_forms)
         connection.executemany(INSERT_LSJ_ENTRIES_SQL, rows.lsj_entries)
         connection.executemany(INSERT_LS_ENTRIES_SQL, rows.ls_entries)
         connection.executemany(INSERT_IDIOM_ENTRIES_SQL, rows.idiom_entries)
@@ -2467,6 +2691,7 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
     rows = DerivedRows(
         entries=collect_entries(input_path),
         greek_entries=collect_greek_entries(input_path),
+        greek_noun_forms=collect_greek_noun_forms(input_path),
         lsj_entries=collect_lsj_entries(lsj.directory) if lsj else [],
         ls_entries=collect_ls_entries(ls.directory) if ls else [],
         idiom_entries=idiom_entries,

@@ -880,8 +880,21 @@ func (s *Store) fixtureStudyContent(owner string, identity domain.StudyItem) dom
 	}
 }
 
-// ListCorpusSentences reads no sentence: the fixture server has no Idiom card
-// whose matched words need its tokens.
-func (s *Store) ListCorpusSentences(context.Context, string, string, []int64) (map[int64]analyzer.Sentence, error) {
-	return map[int64]analyzer.Sentence{}, nil
+// ListCorpusSentences reads no sentence but the separable-verb card's, which
+// stands at the default source: the fixture server has no Idiom card whose
+// matched words need its tokens.
+func (s *Store) ListCorpusSentences(_ context.Context, _, corpusID string, ordinals []int64) (map[int64]analyzer.Sentence, error) {
+	sentences := map[int64]analyzer.Sentence{}
+	if corpusID != fixtureStudyDefaultSource.CorpusID {
+		return sentences, nil
+	}
+	for _, ordinal := range ordinals {
+		if ordinal != fixtureStudyDefaultSource.SentenceOrdinal {
+			continue
+		}
+		sentences[ordinal] = analyzer.Sentence{Text: fixtureSeparableSentence, Tokens: []analyzer.Token{
+			{Surface: "Morgen"}, {Surface: "früh"}, {Surface: "stehe"}, {Surface: "ich"}, {Surface: "auf"}, {Surface: "."},
+		}}
+	}
+	return sentences, nil
 }

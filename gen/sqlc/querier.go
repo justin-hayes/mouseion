@@ -341,6 +341,9 @@ type Querier interface {
 	GetCurrentLibraryFileForGeneration(ctx context.Context, arg GetCurrentLibraryFileForGenerationParams) (GetCurrentLibraryFileForGenerationRow, error)
 	GetCurrentSourceEvidenceForUpdate(ctx context.Context, arg GetCurrentSourceEvidenceForUpdateParams) (GetCurrentSourceEvidenceForUpdateRow, error)
 	GetCurrentSourceMaterialContent(ctx context.Context, arg GetCurrentSourceMaterialContentParams) (GetCurrentSourceMaterialContentRow, error)
+	// The database clock, so a scan is dated by the same clock as the times it is
+	// compared with (#2820).
+	GetDatabaseNow(ctx context.Context) (time.Time, error)
 	// Any Device with the username, revoked ones included; the auth service decides.
 	GetDeviceByUsername(ctx context.Context, username string) (GetDeviceByUsernameRow, error)
 	// Document links (ADR 0143, spec #2873): a learner's Document digest joined to
@@ -471,7 +474,6 @@ type Querier interface {
 	HasUsers(ctx context.Context) (bool, error)
 	InsertBook(ctx context.Context, arg InsertBookParams) (InsertBookRow, error)
 	InsertBookAlias(ctx context.Context, arg InsertBookAliasParams) (string, error)
-	InsertBookMembership(ctx context.Context, arg InsertBookMembershipParams) error
 	InsertBookReadingUnit(ctx context.Context, arg InsertBookReadingUnitParams) error
 	// Book status reports (#3111, spec #3109, ADR 0153): the status KOReader keeps
 	// for a Book on a Device, keyed by Document digest. Every query is scoped to
@@ -1064,8 +1066,8 @@ type Querier interface {
 	// Study status per study language (ADR 0145, spec #2958).
 	// Every status the learner has chosen; a language with no row is Acquiring.
 	ListStudyLanguageStatuses(ctx context.Context, owner string) ([]ListStudyLanguageStatusesRow, error)
-	// Book, membership, and alias identity queries. Domain-level conflict and
-	// ownership decisions remain in the persistence methods.
+	// Book and alias identity queries. Domain-level conflict and ownership
+	// decisions remain in the persistence methods.
 	ListStudyLanguages(ctx context.Context, ownerID string) ([]ListStudyLanguagesRow, error)
 	// For each of the owner's current ready Study material records in the study
 	// language, the token it was taken from in its own run, the same token in the

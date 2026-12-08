@@ -21,6 +21,21 @@ func newTestBook(b domain.Book) (domain.Book, error) {
 	return b, b.Validate()
 }
 
+func TestCreateBookReturnsTheInsertError(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	url, _ := testutil.Postgres(t, ctx, Migrate)
+	store := openIntegrationStore(t, ctx, url)
+
+	book, err := store.CreateBook(ctx, domain.Book{
+		OwnerID: "00000000-0000-0000-0000-000000000000", Title: "Ownerless",
+		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
+		LanguageTag:        "de",
+	})
+	require.Error(t, err, "a Book for an unknown owner violates the owner foreign key")
+	assert.Equal(t, domain.Book{}, book)
+}
+
 func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -242,26 +257,31 @@ func TestActiveStudyLanguagePersistenceResolvesLazily(t *testing.T) {
 	assert.Equal(t, "it", domain.ResolveActiveStudyLanguage(languages, "fr", recent))
 }
 
-// TestMyBooksEvidenceListsEveryBookWhateverItsMembership pins ADR 0167: the My
-// Books evidence view no longer joins book_membership, so a Book whose row is
-// not active is still part of the learner's collection.
-func TestMyBooksEvidenceListsEveryBookWhateverItsMembership(t *testing.T) {
+// TestMyBooksEvidenceListsEveryBook pins ADR 0167: a Book, once it exists, is
+// in Reading, so the My Books evidence view lists every Book the learner has.
+func TestMyBooksEvidenceListsEveryBook(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	url, pool := testutil.Postgres(t, ctx, Migrate)
+	url, _ := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
 
 	owner, err := store.CreateUser(ctx, "every-book-owner")
 	require.NoError(t, err)
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Never removed", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `UPDATE book_membership SET state = 'removed', removed_at = now(), activated_at = NULL WHERE owner_id = $1 AND book_id = $2`, owner.ID, book.ID)
-	require.NoError(t, err)
+	var ids []string
+	for _, title := range []string{"First Book", "Second Book"} {
+		book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
+		require.NoError(t, err)
+		ids = append(ids, book.ID)
+	}
 
 	listed, err := store.ListMyBooksWithEvidence(ctx, owner.ID)
 	require.NoError(t, err)
-	require.Len(t, listed, 1, "a non-active membership never hides the Book")
-	assert.Equal(t, book.ID, listed[0].Book.ID)
+	require.Len(t, listed, len(ids), "every Book is in the collection")
+	listedIDs := make([]string, 0, len(listed))
+	for _, book := range listed {
+		listedIDs = append(listedIDs, book.Book.ID)
+	}
+	assert.ElementsMatch(t, ids, listedIDs)
 }
 
 func TestGetBookDetailResolvesBookAndSourceIDsWithinOwner(t *testing.T) {

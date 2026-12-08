@@ -96,6 +96,15 @@ A closed-class list of German separable prefixes (for example `ab`, `an`,
 `weiter`, ...). It lives beside the German normalization table in the NLP
 producer and is the guard against free-adverb and prepositional homographs.
 
+*umhin* (*Die Kirche kam nicht umhin, …*, *Ich kann nicht umhin, …*) is in
+the set: Stanza tags it `ADV`/`compound:prt`, so *kommen* and *können* become
+*umhinkommen* and *umhinkönnen*. Where Stanza tags it `advmod` instead, the
+reviewed evidence table below holds the same two pairs. The German
+normalization version moved from 12 to 13, so Books analysed earlier are
+offered an Analysis update where eligible (ADR 0107); an update can end a Study report
+(ADR 0135). A past-tense *konnte … nicht umhin* that Stanza tags `AUX` is
+not reattached.
+
 ### ADVMod recovery
 
 When Stanza tags a separated particle as an adverb, the verb token keeps the

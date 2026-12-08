@@ -75,11 +75,12 @@ func (s *PostgresStore) allStudyReviewContexts(ctx context.Context, owner, langu
 			BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID,
 			SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
 			Sentence: row.Sentence, TargetWord: row.TargetWord, Gloss: row.Gloss, SentenceTranslation: row.SentenceTranslation,
-			Form:        domain.StudyContextForm{Surface: row.FormSurface, Features: row.FormFeatures, Split: row.FormSplit},
-			RankingStep: row.RankingStep,
-			Cited:       domain.StudyCitations{SenseIDs: row.CitedSenseIds, EntryIDs: row.CitedEntryIds, DictionaryPin: row.DictionaryPin},
-			Used:        row.Used,
-			CreatedAt:   row.CreatedAt,
+			Form:                 domain.StudyContextForm{Surface: row.FormSurface, Features: row.FormFeatures, Split: row.FormSplit},
+			MatchedTokenOrdinals: matchedTokenOrdinals(row.MatchedTokenOrdinals),
+			RankingStep:          row.RankingStep,
+			Cited:                domain.StudyCitations{SenseIDs: row.CitedSenseIds, EntryIDs: row.CitedEntryIds, DictionaryPin: row.DictionaryPin},
+			Used:                 row.Used,
+			CreatedAt:            row.CreatedAt,
 		}
 		if err := json.Unmarshal(row.SentenceTranslationTargets, &item.SentenceTranslationTargets); err != nil {
 			return nil, fmt.Errorf("decode review context targets: %w", err)
@@ -281,6 +282,17 @@ func (s *PostgresStore) NextStudyReviewContext(ctx context.Context, owner string
 	return next, ok, nil
 }
 
+// DatabaseNow returns the database clock's current time. A Review-context scan
+// is dated with it, so the scan time and the Corpus change times it is compared
+// with share one clock (#2820).
+func (s *PostgresStore) DatabaseNow(ctx context.Context) (time.Time, error) {
+	now, err := sqlcgen.New(s.pool).GetDatabaseNow(ctx)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("get database now: %w", err)
+	}
+	return now, nil
+}
+
 // RecordStudyReviewContextExhausted records that a scan of the word, begun at
 // scannedAt, found no unassessed Review-context candidate in the Corpus
 // (ADR 0157 §9). It returns ErrNotFound when the word is not the learner's.
@@ -351,7 +363,8 @@ func (s *PostgresStore) RecordStudyReviewContext(ctx context.Context, owner stri
 		SentenceTranslationTargets: encoded,
 		CitedSenseIds:              nonNilStrings(record.Cited.SenseIDs), CitedEntryIds: nonNilStrings(record.Cited.EntryIDs), DictionaryPin: record.Cited.DictionaryPin,
 		FormSurface: record.Form.Surface, FormFeatures: record.Form.Features, FormSplit: record.Form.Split,
-		RankingStep: record.RankingStep,
+		MatchedTokenOrdinals: matchedOrdinalsArg(record.MatchedTokenOrdinals),
+		RankingStep:          record.RankingStep,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrReviewContextNotStored

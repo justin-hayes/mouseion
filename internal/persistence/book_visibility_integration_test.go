@@ -13,7 +13,7 @@ import (
 )
 
 // TestMyBooksCountsIncludeALegacyMemberWithoutADisposition proves the bucket
-// comes from membership and the projection: a row the retired disposition never
+// comes from the Book and the projection: a Book the retired disposition never
 // named is still a To Read Book in Reading.
 func TestMyBooksCountsIncludeALegacyMemberWithoutADisposition(t *testing.T) {
 	t.Parallel()

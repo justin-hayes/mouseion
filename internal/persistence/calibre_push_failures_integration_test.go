@@ -69,7 +69,6 @@ func TestPushingANewCalibreBookReportsEachWriteFailure(t *testing.T) {
 	}{
 		{"supported_languages", "INSERT"},
 		{"books", "INSERT"},
-		{"book_membership", "INSERT"},
 		{"book_aliases", "INSERT"},
 		{"library_files", "INSERT"},
 		{"book_push_provenance", "INSERT"},

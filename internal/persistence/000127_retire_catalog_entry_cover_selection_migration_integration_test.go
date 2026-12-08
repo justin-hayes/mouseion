@@ -45,6 +45,9 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 			LanguageTag: "de",
 		})
 		require.NoError(t, err)
+		// The new writers stopped filling book_membership, but this schema's
+		// my_books_evidence view still joins it and the assertions read the view.
+		insertLegacyActiveMembership(t, ctx, pool, owner.ID, book.ID)
 		return book.ID
 	}
 	entryCover := func(entry, state string) {

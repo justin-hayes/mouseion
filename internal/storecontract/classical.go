@@ -63,8 +63,8 @@ func classicalDefinition(workKey, title, author, originalTitle, key, citationSta
 }
 
 // classicalScenarios pin the Classical catalog Add transition: one To Read
-// Book per current Reading unit, and an owner-scoped membership that returns
-// the existing Book rather than duplicating it.
+// Book per current Reading unit, and an owner-scoped Add that returns the
+// existing Book rather than duplicating it.
 func classicalScenarios() []Scenario {
 	return []Scenario{{
 		Name: "classical add creates one metadata-only To Read book per unit",

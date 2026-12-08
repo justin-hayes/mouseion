@@ -137,7 +137,7 @@ lemmatizer returns *fangen* for *fängt* and treats *an* as a separate token.
 Counted that way, the learner would study *fangen* ("catch") instead of
 *anfangen* ("begin"). The NLP producer reattaches a particle to its verb when
 the dependency parse marks it `compound:prt` *and* its surface form is in a
-closed list of 49 separable prefixes. The relation alone isn't enough,
+closed list of separable prefixes. The relation alone isn't enough,
 because it doesn't reliably separate particles from free adverbs and
 homographs. When Stanza instead tags the particle `ADV`/`advmod`, the producer
 recovers the full lexeme only for an explicit, reviewed particle-and-verb

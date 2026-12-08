@@ -142,6 +142,17 @@ type reviewContextFormStore interface {
 	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
 }
 
+// reviewContextScanStore dates and records a scan that found a word's Corpus
+// exhausted.
+type reviewContextScanStore interface {
+	// DatabaseNow is the database clock, which dates a scan so it shares one
+	// clock with the Corpus change times it is compared with (#2820).
+	DatabaseNow(ctx context.Context) (time.Time, error)
+	// RecordStudyReviewContextExhausted records that a scan begun at scannedAt
+	// found no unassessed candidate for the word (#3289).
+	RecordStudyReviewContextExhausted(ctx context.Context, owner, progressID string, scannedAt time.Time) error
+}
+
 // ReviewContextStore is what the Review-context worker needs from the store.
 type ReviewContextStore interface {
 	GetStudyProgress(ctx context.Context, owner, id string) (domain.StudyProgress, error)
@@ -151,9 +162,7 @@ type ReviewContextStore interface {
 	reviewContextFormStore
 	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
 	RecordStudyReviewContext(ctx context.Context, owner string, record domain.ReviewContextRecord) error
-	// RecordStudyReviewContextExhausted records that a scan begun at scannedAt
-	// found no unassessed candidate for the word (#3289).
-	RecordStudyReviewContextExhausted(ctx context.Context, owner, progressID string, scannedAt time.Time) error
+	reviewContextScanStore
 	// readTextStore reads every Book's Read text, so a Review context never
 	// comes from text outside it (spec #3261, #3349).
 	readTextStore
@@ -215,9 +224,13 @@ func (w *ReviewContextWorker) Work(ctx context.Context, job *river.Job[PrepareRe
 	if job == nil || w.Store == nil || w.Enricher == nil || w.MaySend == nil {
 		return errors.New("study: review context worker is not configured")
 	}
-	// The scan is dated by its start: a Corpus change made while it ran is
-	// later than the record, so the word is scanned again.
-	scannedAt := time.Now()
+	// The scan is dated by its start, on the database clock: a Corpus change
+	// made while it ran is later than the record less the safety margin
+	// (domain.ReviewContextCorpusChangeMargin), so the word is scanned again.
+	scannedAt, err := w.Store.DatabaseNow(ctx)
+	if err != nil {
+		return err
+	}
 	owner := job.Args.OwnerID
 	word, err := w.Store.GetStudyProgress(ctx, owner, job.Args.ProgressID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -378,8 +391,9 @@ func (w *ReviewContextWorker) record(ctx context.Context, owner string, word dom
 		BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
 		SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
 		Sentence: choice.sentence, TargetWord: choice.target, Form: choice.form,
-		RankingStep: choice.step,
-		Gloss:       answer.Gloss, SentenceTranslation: answer.SentenceTranslation,
+		MatchedTokenOrdinals: choice.marks,
+		RankingStep:          choice.step,
+		Gloss:                answer.Gloss, SentenceTranslation: answer.SentenceTranslation,
 		SentenceTranslationTargets: answer.SentenceTranslationTargets,
 		Cited:                      answer.Cited,
 	}
