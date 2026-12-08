@@ -211,8 +211,9 @@ type studyCardView struct {
 	// material, which cannot be prepared while the language's idiom switch is
 	// off, so it is not offered then.
 	NoReport bool
-	// Reason is the New-word reason shown on an introduction for a reading
-	// tier (spec #3261); nil on a review and a frequency-order word.
+	// Reason is why the card was offered: the New-word reason shown on an
+	// introduction for a reading tier (spec #3261), or an Early review's reason
+	// in Keep going (ADR 0164); nil where it has none.
 	Reason *newWordReason
 	// ContextKind and ContextID say which sentence the card showed: the
 	// introducing material, or a prepared Review context.
@@ -220,18 +221,23 @@ type studyCardView struct {
 	ContextID   string
 }
 
-// newWordReason is why Study offered a new word before the answer: the word is
+// newWordReason is why Study offered a card before the answer: a new word is
 // coming up repeatedly in a Book's upcoming text, was looked up repeatedly in
-// the language, or both in the Current reading.
+// the language, or both in the Current reading; an Early review in Keep going
+// says the same, or how many days until it is due.
 type newWordReason struct {
 	// Count is the upcoming count that placed the word in tier 1, tier 2 or
 	// tier 3; LookupCount is the resolved Lookup count that placed it in tier 1
-	// or tier 4. At least one is set, and a tier-1 reason sets both.
+	// or tier 4. At least one is set, and a tier-1 reason sets both. An Early
+	// review sets at most one of them, in the order Keep going decides.
 	Count       int
 	LookupCount int
 	BookTitle   string
 	// Language is the Book's language, for pronunciation of the title.
 	Language string
+	// DueInDays is how many Study days until an Early review is due, set only
+	// when no reading evidence explains why Keep going offered it.
+	DueInDays int
 }
 
 // study serves /{language}/study. Opening it asks for Study material to be
