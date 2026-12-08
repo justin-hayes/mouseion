@@ -258,10 +258,21 @@ func (s *Store) ListCurrentStudyMaterial(_ context.Context, owner, language stri
 	return material, nil
 }
 
-// ListStudyMaterialPositions is empty in the fixture store: it stores no token
-// offsets, so no canned material is ever outside Read text.
-func (s *Store) ListStudyMaterialPositions(context.Context, string, string) (map[string]domain.StudyMaterialPosition, error) {
-	return map[string]domain.StudyMaterialPosition{}, nil
+// ListStudyMaterialPositions returns each current material's Book at offset
+// zero. The fixture's Read text is the whole of every Book it lists, so no
+// canned material is ever outside it, and it stores no token offsets to derive
+// another position.
+func (s *Store) ListStudyMaterialPositions(_ context.Context, owner, language string) (map[string]domain.StudyMaterialPosition, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	positions := make(map[string]domain.StudyMaterialPosition, len(s.studyMaterial))
+	for _, item := range s.studyMaterial {
+		if item.OwnerID != owner || item.Language != language || s.studySuperseded[item.ID] || item.IsRefresh() || item.BookID == "" {
+			continue
+		}
+		positions[item.ID] = domain.StudyMaterialPosition{BookID: item.BookID}
+	}
+	return positions, nil
 }
 
 // GetStudyMaterial returns one Study material record.

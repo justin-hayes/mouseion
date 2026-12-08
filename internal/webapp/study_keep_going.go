@@ -206,6 +206,9 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, owner string, view *st
 // Keep going may show. ok is false when the request reveals no card or the card
 // is no longer eligible, so the selector picks the next one.
 func (h *Handler) loadStudyKeepGoingReveal(r *http.Request, owner string, view *studyPageView, progress []domain.StudyProgress, selection studyReviewSelectionInput, readyContexts map[string]domain.ReviewContext, now time.Time) (bool, error) {
+	if !studyKeepGoingReveals(r) {
+		return false, nil
+	}
 	if studyProductionReveals(r) {
 		return h.showStudyProductionReveal(r, owner, view, progress, readyContexts, selection, now)
 	}

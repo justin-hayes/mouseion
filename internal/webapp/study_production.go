@@ -67,7 +67,7 @@ func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language 
 	if err != nil {
 		return nil, nil, err
 	}
-	positions, err := h.studyProductionPositions(ctx, store, owner, language, material, readText)
+	positions, err := h.studyProductionPositions(ctx, store, owner, language)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -86,19 +86,11 @@ func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language 
 }
 
 // studyProductionPositions is where each current Study material's introducing
-// occurrence sits in its Book, read only when a Book leaves text outside Read
-// text. A Book whose Read text is the whole Book needs no stored position: any
-// offset lies in it, so each material gets a position in its own Book and the
-// domain's Read-text check passes.
-func (h *Handler) studyProductionPositions(ctx context.Context, store StudyStore, owner, language string, material []domain.StudyMaterial, readText []domain.StudyBookReadText) (map[string]domain.StudyMaterialPosition, error) {
-	if materialBookRestrictsReadText(readText, material) {
-		return store.ListStudyMaterialPositions(ctx, owner, language)
-	}
-	positions := make(map[string]domain.StudyMaterialPosition, len(material))
-	for _, item := range material {
-		positions[item.ID] = domain.StudyMaterialPosition{BookID: item.BookID}
-	}
-	return positions, nil
+// occurrence sits in its Book now. The set-based read is always made: a
+// material whose sentence the current analysis no longer holds has no position,
+// so the domain refuses it (CONTEXT.md, Read text).
+func (h *Handler) studyProductionPositions(ctx context.Context, store StudyStore, owner, language string) (map[string]domain.StudyMaterialPosition, error) {
+	return store.ListStudyMaterialPositions(ctx, owner, language)
 }
 
 // studyProductionUses is each Production progress's sentences and their last
@@ -239,11 +231,10 @@ func studyProductionReveals(r *http.Request) bool {
 
 // showStudyProductionReveal shows the answer side of the Production card a Show
 // answer names, while the word is still eligible and the named sentence is
-// still usable. ok is false when it is not, so the selector picks the next card.
+// still usable. The caller has checked that the request is a Keep going Show
+// answer. ok is false when the named sentence is gone, so the selector picks the
+// next card.
 func (h *Handler) showStudyProductionReveal(r *http.Request, owner string, view *studyPageView, progress []domain.StudyProgress, readyContexts map[string]domain.ReviewContext, selection studyReviewSelectionInput, now time.Time) (bool, error) {
-	if !studyProductionReveals(r) {
-		return false, nil
-	}
 	id := strings.TrimSpace(r.URL.Query().Get(studyKeepGoingCardParam))
 	if id == "" {
 		return false, nil
