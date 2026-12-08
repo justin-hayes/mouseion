@@ -526,6 +526,17 @@ when one is ready.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
   reason and skipped. Any other provider omission is retried later.
+- When the provider answers `lemma_mismatch` for a word's sentence (the
+  sentence uses a different lexeme), preparation tries the word's next sentence
+  in the same order, at most three provider calls per preparation (#2723). The
+  rejected sentence is remembered for the word in that analysis run, so it is
+  never sent to the provider again for the word until an Analysis update gives
+  it a new run. A refresh does not move on to another occurrence. When every
+  sentence is rejected, or the three calls are spent, the word is unpreparable
+  for its meaning; its next attempt, once its evidence changes, starts after
+  the rejected sentences. The answer flags no occurrence, changes no vocabulary
+  identity and is not shown to the learner: a wrong word is still repaired from
+  a Wrong-word Study report.
 - When an Analysis update changes the sentence holding a word's token, material
   prepared for a word not yet introduced is prepared again from current
   evidence, so the word is never introduced from a sentence the update fixed.

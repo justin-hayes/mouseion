@@ -56,8 +56,10 @@ one-to-three-word cue would mislead, especially for function words or idioms.
   empty when a Gloss is resolved and required when the Gloss is empty. Return
   `lemma_mismatch` when the sentence evidently uses a different lexeme than the
   supplied lemma, such as a separable verb whose particle analysis missed or an
-  idiom headed elsewhere. An unresolved word is omitted from Study with the
-  meaning reason, like any other unresolved outcome; nothing is flagged for
+  idiom headed elsewhere. A `lemma_mismatch` answer moves Study material
+  preparation to the word's next sentence (#2723, `doc/features/study.md`); a
+  word with no sentence left, like any other unresolved outcome, is omitted
+  from Study with the meaning reason; nothing is flagged for
   review, and nothing proposes a lemma. A wrong word is fixed only from a
   Wrong-word Study report. An unknown kind is an invalid response. No schema
   change.
@@ -138,6 +140,10 @@ one-to-three-word cue would mislead, especially for function words or idioms.
 - [x] A `lemma_mismatch` response omits the word with the meaning reason;
       malformed `unresolved_kind` values are rejected and a stray kind beside a
       resolved Gloss is discarded (#2325).
+- [x] A `lemma_mismatch` response moves Study material preparation to the
+      word's next sentence, and the rejected sentence is never sent again for
+      the word in the same analysis run; the meaning omission applies once no
+      sentence is left (#2723).
 - [x] The prompt contract version is bumped from
       `translation-v15-short-handles`, and the encoded request states the
       citation-form rule, the gloss/translation relationship and the
