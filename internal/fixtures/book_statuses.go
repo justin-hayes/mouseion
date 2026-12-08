@@ -426,11 +426,11 @@ func (s *Store) bookInReadingLocked(owner, bookID string) (domain.MyBook, bool) 
 		if source.Source.OwnerID != owner || (source.Source.ID != bookID && source.BookID != bookID) {
 			continue
 		}
-		book, err := s.fixtureMyBookFromSource(source)
+		language, err := fixtureSourceBookLanguage(source)
 		if err != nil {
 			return domain.MyBook{}, false
 		}
-		return book, true
+		return fixtureMyBookFromSource(source, language), true
 	}
 	return domain.MyBook{}, false
 }

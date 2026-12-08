@@ -579,6 +579,136 @@ func TestFixtureGetBookResolvesUntaggedSourceAndReportsMissing(t *testing.T) {
 	})
 }
 
+// TestReadPathsReportASourceWithoutABookLanguage holds spec #3543 for a store
+// that somehow holds a source with no Book language: every read path that
+// assembles the owner's Books reports an error, so the source never surfaces as
+// a Book with no language.
+func TestReadPathsReportASourceWithoutABookLanguage(t *testing.T) {
+	ctx := t.Context()
+	const (
+		blankSourceID = "fixture-blank-language-source"
+		blankBookID   = "fixture-blank-language-book"
+		blankDigest   = "fixture-blank-language-digest"
+	)
+	blankStore := func(t *testing.T) *Store {
+		t.Helper()
+		store := NewStore()
+		store.books = append(store.books, domain.SourceMaterialSummary{
+			Source: domain.SourceMaterial{ID: blankSourceID, OwnerID: OwnerID, Title: "Blank language"},
+			BookID: blankBookID,
+		})
+		return store
+	}
+
+	t.Run("Book detail", func(t *testing.T) {
+		_, err := blankStore(t).GetBookDetail(ctx, OwnerID, BookID)
+		require.Error(t, err)
+	})
+	t.Run("Collection browser", func(t *testing.T) {
+		_, err := blankStore(t).ListMyBooksBrowse(ctx, OwnerID, "", "", "", false, 0, 25)
+		require.Error(t, err)
+	})
+	t.Run("Book cover", func(t *testing.T) {
+		_, err := blankStore(t).GetBookCoverResource(ctx, OwnerID, BookID)
+		require.Error(t, err)
+		cover, err := NewStore().GetBookCoverResource(ctx, OwnerID, BookID)
+		require.NoError(t, err)
+		assert.Equal(t, BookID, cover.BookID)
+	})
+	t.Run("Book preparation jobs", func(t *testing.T) {
+		_, err := blankStore(t).ListBookPreparationJobs(ctx, OwnerID)
+		require.Error(t, err)
+	})
+	t.Run("Books in preparation", func(t *testing.T) {
+		_, err := blankStore(t).BooksInPreparation(ctx, OwnerID)
+		require.Error(t, err)
+	})
+	t.Run("Confirmed document links", func(t *testing.T) {
+		_, err := blankStore(t).ListConfirmedDocumentLinks(ctx, OwnerID)
+		require.Error(t, err)
+	})
+	t.Run("Ambiguous documents", func(t *testing.T) {
+		store := blankStore(t)
+		store.kosyncProgress = map[kosyncKey]fixtureKosyncDocument{{owner: OwnerID, document: blankDigest}: {}}
+		store.bookDocumentDigests = []fixtureBookDigest{
+			{owner: OwnerID, bookID: blankBookID, digest: blankDigest},
+			{owner: OwnerID, bookID: BookID, digest: blankDigest},
+		}
+		_, err := store.ListAmbiguousDocuments(ctx, OwnerID)
+		require.Error(t, err)
+	})
+	t.Run("Ambiguous document names a Book outside My Books", func(t *testing.T) {
+		store := NewStore()
+		store.kosyncProgress = map[kosyncKey]fixtureKosyncDocument{{owner: OwnerID, document: "fixture-ghost-digest"}: {}}
+		store.bookDocumentDigests = []fixtureBookDigest{
+			{owner: OwnerID, bookID: "fixture-ghost-book", digest: "fixture-ghost-digest"},
+			{owner: OwnerID, bookID: BookID, digest: "fixture-ghost-digest"},
+		}
+		documents, err := store.ListAmbiguousDocuments(ctx, OwnerID)
+		require.NoError(t, err)
+		require.Len(t, documents, 1)
+		assert.Contains(t, documents[0].Candidates, domain.AmbiguousCandidate{BookID: "fixture-ghost-book", Title: "fixture-ghost-book"})
+	})
+	t.Run("Mark previously read", func(t *testing.T) {
+		require.Error(t, blankStore(t).MarkBookPreviouslyRead(ctx, OwnerID, blankBookID))
+	})
+	t.Run("Import previously read", func(t *testing.T) {
+		_, err := blankStore(t).ImportPreviouslyRead(ctx, OwnerID, blankBookID)
+		require.Error(t, err)
+	})
+	t.Run("Classical previously read", func(t *testing.T) {
+		store := blankStore(t)
+		_, err := store.MarkClassicalReadingUnitPreviouslyRead(ctx, OwnerID, "fixture-odyssey")
+		require.Error(t, err, "the new Book's assertion assembles the owner's Books")
+		_, err = store.MarkClassicalReadingUnitPreviouslyRead(ctx, OwnerID, "fixture-odyssey")
+		require.Error(t, err, "the existing Book's assertion assembles the owner's Books")
+	})
+	t.Run("Classical previously read is idempotent", func(t *testing.T) {
+		store := NewStore()
+		_, err := store.MarkClassicalReadingUnitPreviouslyRead(ctx, OwnerID, "fixture-odyssey")
+		require.NoError(t, err)
+		result, err := store.MarkClassicalReadingUnitPreviouslyRead(ctx, OwnerID, "fixture-odyssey")
+		require.NoError(t, err)
+		assert.False(t, result.Changed, "a Book already read keeps its existing state")
+	})
+	t.Run("Current reading", func(t *testing.T) {
+		_, err := blankStore(t).GetCurrentReadingAcrossLanguages(ctx, OwnerID)
+		require.Error(t, err)
+	})
+	t.Run("Link unlinked document", func(t *testing.T) {
+		require.Error(t, blankStore(t).LinkUnlinkedDocument(ctx, OwnerID, "missing", blankBookID))
+	})
+	t.Run("Resolve ambiguous document", func(t *testing.T) {
+		store := blankStore(t)
+		store.kosyncProgress = map[kosyncKey]fixtureKosyncDocument{{owner: OwnerID, document: blankDigest}: {}}
+		require.Error(t, store.ResolveAmbiguousDocument(ctx, OwnerID, blankDigest, blankBookID))
+	})
+	t.Run("Resolve by alias", func(t *testing.T) {
+		store := blankStore(t)
+		store.aliases = []domain.BookAlias{{OwnerID: OwnerID, Namespace: "isbn", Value: "978", BookID: BookID}}
+		_, _, err := store.ResolveBookByAlias(ctx, OwnerID, "isbn", "978")
+		require.Error(t, err)
+		normal := NewStore()
+		normal.aliases = []domain.BookAlias{{OwnerID: OwnerID, Namespace: "isbn", Value: "978", BookID: BookID}}
+		resolved, found, err := normal.ResolveBookByAlias(ctx, OwnerID, "isbn", "978")
+		require.NoError(t, err)
+		assert.True(t, found)
+		assert.Equal(t, BookID, resolved.ID)
+	})
+	t.Run("Book in reading", func(t *testing.T) {
+		store := blankStore(t)
+		_, ok := store.bookInReadingLocked(OwnerID, blankBookID)
+		assert.False(t, ok)
+		store.unchosen[fixtureBookKey(OwnerID, BookID)] = true
+		_, ok = store.bookInReadingLocked(OwnerID, BookID)
+		assert.False(t, ok, "an unchosen Book is not in Reading")
+	})
+	t.Run("Update an unknown Book", func(t *testing.T) {
+		_, err := NewStore().UpdateBookMetadata(ctx, OwnerID, "missing", "Title", "Author", "de")
+		require.ErrorIs(t, err, domain.ErrNotFound)
+	})
+}
+
 // TestShippedFixturesCarryABookLanguage holds spec #3543: every Book the
 // fixtures ship, and every source they derive one from, carries a canonical
 // Book language, so no scenario starts from a Book the stores would refuse.
