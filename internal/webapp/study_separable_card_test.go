@@ -51,6 +51,14 @@ func TestStudyCardMarksASeparableVerbAndItsParticle(t *testing.T) {
 		assert.Contains(t, page, mark+"kam</mark> nicht "+mark+"umhin</mark>")
 	})
 
+	t.Run("a particle that looks like an earlier preposition is the one marked", func(t *testing.T) {
+		t.Parallel()
+		page := separableCardPage(t, "Er passt auf den Hund auf.", "passt", germanTokens("Er", "passt", "auf", "den", "Hund", "auf", "."), []int{1, 5})
+
+		assert.Equal(t, 2, strings.Count(page, mark))
+		assert.Contains(t, page, mark+"passt</mark> auf den Hund "+mark+"auf</mark>.")
+	})
+
 	t.Run("a joined form marks its one word", func(t *testing.T) {
 		t.Parallel()
 		page := separableCardPage(t, "Er ist früh aufgestanden.", "aufgestanden", germanTokens("Er", "ist", "früh", "aufgestanden", "."), nil)

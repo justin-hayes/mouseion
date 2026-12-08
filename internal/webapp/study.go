@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -653,11 +654,73 @@ func (h *Handler) markSeparableCard(ctx context.Context, owner string, progress 
 // particles, in the card's sentence. Fewer than two readable tokens leave the
 // single-span marking as it was.
 func (f *cardFace) markSeparable(tokens []analyzer.Token, marks []int) {
-	forms := matchedSurfaces(tokens, marks)
-	if len(forms) < 2 {
+	sentence := f.Before + f.Target + f.After
+	var spans []markedSpan
+	for _, ordinal := range marks {
+		if span, ok := tokenSpan(sentence, tokens, ordinal); ok {
+			spans = append(spans, span)
+		}
+	}
+	if len(spans) < 2 {
 		return
 	}
-	f.Segments = segmentMarked(f.Before+f.Target+f.After, forms)
+	sort.Slice(spans, func(i, j int) bool { return spans[i].start < spans[j].start })
+	if segments, ok := segmentSpans(sentence, spans); ok {
+		f.Segments = segments
+	}
+}
+
+// markedSpan is a byte range of a card's sentence.
+type markedSpan struct{ start, end int }
+
+// tokenSpan finds the token at ordinal in the sentence. The stored ordinal
+// names one token, so it is that occurrence of its surface that is found, not
+// the first: a particle auf is not taken for a preposition auf before it.
+func tokenSpan(sentence string, tokens []analyzer.Token, ordinal int) (markedSpan, bool) {
+	if ordinal < 0 || ordinal >= len(tokens) {
+		return markedSpan{}, false
+	}
+	surface := tokens[ordinal].Surface
+	skip := 0
+	for _, earlier := range tokens[:ordinal] {
+		if earlier.Surface == surface {
+			skip++
+		}
+	}
+	cursor := 0
+	for {
+		_, marked, after, found := markTarget(sentence[cursor:], surface)
+		if !found {
+			return markedSpan{}, false
+		}
+		start := len(sentence) - len(after) - len(marked)
+		if skip == 0 {
+			return markedSpan{start, start + len(marked)}, true
+		}
+		skip--
+		cursor = start + len(marked)
+	}
+}
+
+// segmentSpans splits the sentence around the ordered spans; it reports false
+// when they overlap.
+func segmentSpans(sentence string, spans []markedSpan) ([]sentenceSegment, bool) {
+	var segments []sentenceSegment
+	cursor := 0
+	for _, span := range spans {
+		if span.start < cursor {
+			return nil, false
+		}
+		if span.start > cursor {
+			segments = append(segments, sentenceSegment{Text: sentence[cursor:span.start]})
+		}
+		segments = append(segments, sentenceSegment{Text: sentence[span.start:span.end], Marked: true})
+		cursor = span.end
+	}
+	if cursor < len(sentence) {
+		segments = append(segments, sentenceSegment{Text: sentence[cursor:]})
+	}
+	return segments, true
 }
 
 // markIdiomCard marks an Idiom card's matched words from the positions its
