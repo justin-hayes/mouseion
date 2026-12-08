@@ -72,36 +72,39 @@ func (r KeepGoingReading) weight(item StudyItem) float64 {
 		KeepGoingOccurrenceCoefficient*math.Log1p(float64(r.Occurrences[item]))
 }
 
-// KeepGoingReason is why Keep going offered an Early review, from the same
-// reading signals its score was weighted by. Exactly one reason is filled: the
-// Started Book the word is upcoming in most, else its Lookup count, else how many
-// Study days until it is due.
+// KeepGoingReason is the reading evidence for why Keep going offered an Early
+// review, from the same signals its score was weighted by. The caller shows the
+// first fact it can name: the Started Book the word is upcoming in most, else its
+// Lookup count, else how many Study days until it is due.
 type KeepGoingReason struct {
 	// Count is the word's upcoming occurrences in BookID, the Started Book
-	// with the most.
+	// with the most. Both are zero when no Started Book is about to need the
+	// word.
 	Count  int
 	BookID string
-	// LookupCount is the language-wide resolved Lookup count, set when no
-	// Started Book is about to need the word.
+	// LookupCount is the language-wide resolved Lookup count; zero when the
+	// word was never looked up.
 	LookupCount int
-	// DueInDays is how many Study days until the word is due, set when the
-	// reading evidence gives no reason.
+	// DueInDays is how many Study days until the word is due, at least 1: an
+	// Early-review candidate is outside Today's due set.
 	DueInDays int
 }
 
-// StudyKeepGoingReason picks why Keep going offers the Early review of p at now:
-// "Coming up N× in Title" when a Started Book is about to need the word, else
-// "You looked this up M×", else "Due in N days". The Book comes first whether it
-// is the Current reading or another Started Book; among Books only the count
-// decides, ties going to the Current reading, then the lower Book ID.
+// StudyKeepGoingReason reads why Keep going may offer the Early review of p at
+// now: "Coming up N× in Title" when a Started Book is about to need the word,
+// else "You looked this up M×", else "Due in N days". The Book comes first
+// whether it is the Current reading or another Started Book; among Books only
+// the count decides, ties going to the Current reading, then the lower Book ID.
 func StudyKeepGoingReason(p StudyProgress, signals StudyReadingSignals, now time.Time) KeepGoingReason {
-	if bookID, count := keepGoingUpcomingBook(p.StudyItem, signals); count > 0 {
-		return KeepGoingReason{Count: count, BookID: bookID}
+	bookID, count := keepGoingUpcomingBook(p.StudyItem, signals)
+	return KeepGoingReason{
+		Count:       count,
+		BookID:      bookID,
+		LookupCount: signals.LookupCounts[p.StudyItem],
+		// A word in Today's due set never reaches here; the floor keeps a word
+		// that is due later today from reading as "Due in 0 days".
+		DueInDays: max(1, studyDaysUntil(p.Memory.Due, now)),
 	}
-	if lookups := signals.LookupCounts[p.StudyItem]; lookups > 0 {
-		return KeepGoingReason{LookupCount: lookups}
-	}
-	return KeepGoingReason{DueInDays: studyDaysUntil(p.Memory.Due, now)}
 }
 
 // keepGoingUpcomingBook is the Started Book about to need the item most, with

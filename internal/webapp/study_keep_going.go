@@ -149,32 +149,32 @@ func (h *Handler) loadStudyKeepGoingReading(ctx context.Context, owner, language
 	return domain.KeepGoingReading{Signals: signals, Occurrences: occurrences}, nil
 }
 
-// loadKeepGoingReason puts the Early review's reason on its card: "Coming up N×
-// in Title" when a Started Book is about to need the word, else "You looked this
-// up M×", else "Due in N days". The Book's title is read only when the reason
-// names it, and nothing is stored.
+// loadKeepGoingReason puts the Early review's reason on its card, in the order
+// the ticket gives: "Coming up N× in Title" when a Started Book is about to need
+// the word, else "You looked this up M×", else "Due in N days". The Book's title
+// is read only when the reason names it, and nothing is stored.
 func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language string, item domain.StudyProgress, signals domain.StudyReadingSignals, now time.Time, card *studyCardView) error {
 	reason := domain.StudyKeepGoingReason(item, signals, now)
-	switch {
-	case reason.BookID != "":
+	if reason.BookID != "" {
 		detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, reason.BookID)
-		if errors.Is(err, domain.ErrNotFound) {
-			// The Book has left the library, so its title cannot be named; the
-			// card still shows, without that reason.
+		if err == nil {
+			bookLanguage := detail.Book.LanguageTag
+			if bookLanguage == "" {
+				bookLanguage = language
+			}
+			card.Reason = &newWordReason{Count: reason.Count, BookTitle: myBookDisplayTitle(detail), Language: bookLanguage}
 			return nil
 		}
-		if err != nil {
+		if !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
-		bookLanguage := detail.Book.LanguageTag
-		if bookLanguage == "" {
-			bookLanguage = language
-		}
-		card.Reason = &newWordReason{Count: reason.Count, BookTitle: myBookDisplayTitle(detail), Language: bookLanguage}
-	case reason.LookupCount > 0:
-		card.Reason = &newWordReason{LookupCount: reason.LookupCount}
-	default:
-		card.Reason = &newWordReason{DueInDays: reason.DueInDays}
+		// The Book has left the library, so its title cannot be named: fall
+		// through to the next reason the card can honestly give.
 	}
+	if reason.LookupCount > 0 {
+		card.Reason = &newWordReason{LookupCount: reason.LookupCount}
+		return nil
+	}
+	card.Reason = &newWordReason{DueInDays: reason.DueInDays}
 	return nil
 }

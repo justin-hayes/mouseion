@@ -245,8 +245,8 @@ func TestStudyKeepGoingReasonPrefersTheBookAboutToNeedTheWord(t *testing.T) {
 	reason := domain.StudyKeepGoingReason(word, signals, keepGoingNow)
 	assert.Equal(t, 4, reason.Count, "the Book with the most upcoming occurrences wins")
 	assert.Equal(t, "other", reason.BookID)
-	assert.Zero(t, reason.LookupCount, "the first matching reason only")
-	assert.Zero(t, reason.DueInDays)
+	assert.Equal(t, 5, reason.LookupCount, "the Lookup count stays available as the next reason")
+	assert.Equal(t, 5, reason.DueInDays)
 
 	signals.UpcomingOther[0].Counts[word.StudyItem] = 2
 	reason = domain.StudyKeepGoingReason(word, signals, keepGoingNow)
@@ -268,4 +268,14 @@ func TestStudyKeepGoingReasonFallsBackToTheLookupCountThenTheDueDate(t *testing.
 	assert.Equal(t, 5, reason.DueInDays, "a word due in five Study days says so")
 	assert.Zero(t, reason.Count)
 	assert.Zero(t, reason.LookupCount)
+}
+
+func TestStudyKeepGoingReasonNeverSaysDayZero(t *testing.T) {
+	t.Parallel()
+	word := equalEarlyWord("spaeter")
+	word.Memory.Due = keepGoingNow.Add(2 * time.Hour)
+	word.Memory.LastReview = keepGoingNow.Add(-time.Hour)
+
+	reason := domain.StudyKeepGoingReason(word, domain.StudyReadingSignals{}, keepGoingNow)
+	assert.Equal(t, 1, reason.DueInDays, "a word due later today is not due in zero days")
 }
