@@ -24,7 +24,7 @@ func TestResolveOrCreateBookForAcquisitionPropagatesPersistenceFailures(t *testi
 		store := openIntegrationStore(t, ctx, url)
 		owner, err := store.CreateUser(ctx, "acquisition-lookup-failure")
 		require.NoError(t, err)
-		book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Selected", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+		book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Selected", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 		require.NoError(t, err)
 		_, err = store.Pool().Exec(ctx, statement)
 		require.NoError(t, err)

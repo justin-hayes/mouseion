@@ -1,6 +1,6 @@
 # ADR 0167: A Book is never removed from Reading
 
-Status: **Accepted; all decisions implemented, including the `book_membership` table drop (#3514)** · Date: 2026-12-08 · Author: Justin + OpenCode
+Status: **Accepted; all decisions implemented, including the `book_membership` table drop (#3514) and the retirement of the unknown-language state and `books.language_state` (#3549)** · Date: 2026-12-08 · Author: Justin + OpenCode
 
 Amends [ADR 0117](0117-one-catalog-my-books-holds-chosen-books.md) ("Add means
 To Read; Remove is its opposite") and
@@ -48,9 +48,8 @@ No Book is in the removed state in production.
    state. Like Updates it is named in one calm notice, the Book stays in its
    Reading section, and it never counts towards Needs action or the header's
    attention pill. Dead end keeps the conditions the learner can fix: an
-   unusable, oversize or missing pushed file (push again from Calibre), the
-   legacy `not-on-server` state (push it from Calibre), and no language (choose
-   one on Book detail).
+   unusable, oversize or missing pushed file (push again from Calibre) and the
+   legacy `not-on-server` state (push it from Calibre).
    A push or Catalog Add in a language the NLP service does not report ready
    is already refused, so `language-unsupported` arises only when the service
    stops supporting a language after a Book was admitted, a server
@@ -70,6 +69,12 @@ No Book is in the removed state in production.
    of the Study corpus change time, and the refusals for removed Books in
    analysis admission, document linking and Book status handling. Because no
    Book is removed in production, no data backfill restores any.
+7. **Every Book has a chosen Book language.** The Calibre push refuses a push
+   without a usable one, every other creation path writes one, and a Book's
+   language stays chosen for its life in Reading. A Book's language is corrected
+   by re-pushing it from Calibre with the right language; no Mouseion action
+   chooses it, so no Book is in a no-language state and Dead end carries no
+   such condition. This resolves #2804.
 
 ## Alternatives considered
 

@@ -330,7 +330,7 @@ func (f *idiomCountFixture) relink(t *testing.T, book string) {
 // unanalysedBook makes another Book of the owner with text and no analysis.
 func (f *idiomCountFixture) unanalysedBook(t *testing.T) string {
 	t.Helper()
-	book, err := f.store.CreateBook(f.ctx, domain.Book{OwnerID: f.owner, Title: "Third", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := f.store.CreateBook(f.ctx, domain.Book{OwnerID: f.owner, Title: "Third", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	source, err := putAnalysisSource(f.ctx, f.store, f.owner, "third-book", book.Title, "Guten Morgen.", "sha256:third-book")
 	require.NoError(t, err)
@@ -371,7 +371,7 @@ func TestALookupInAPersonEntityHasNoWordUntilALemmaCorrection(t *testing.T) {
 // analysis and returns its ID.
 func (f *idiomCountFixture) secondAnalysedBook(t *testing.T) string {
 	t.Helper()
-	book, err := f.store.CreateBook(f.ctx, domain.Book{OwnerID: f.owner, Title: "Second", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := f.store.CreateBook(f.ctx, domain.Book{OwnerID: f.owner, Title: "Second", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	source, err := putAnalysisSource(f.ctx, f.store, f.owner, "second-book", book.Title, "Guten Abend.", "sha256:second-book")
 	require.NoError(t, err)

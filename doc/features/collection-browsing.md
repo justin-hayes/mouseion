@@ -43,9 +43,8 @@ current-reading presentation.
   their counts. The Needs your attention block and the Updates notice stay
   cross-language.
 - Reading holds only chosen Books: every Book is Started, On hold, To Read or
-  Read. Books without a chosen language are not listed; one with reading history
-  is still listed. See
-  [Upgrading existing accounts](#upgrading-existing-accounts).
+  Read. Every Book has a chosen Book language; a push without one is refused.
+  See [Upgrading existing accounts](#upgrading-existing-accounts).
 - The language filter is a finding aid carried in the address and the filter
   control; a row names its own language only when the Started Books span two or
   more languages.

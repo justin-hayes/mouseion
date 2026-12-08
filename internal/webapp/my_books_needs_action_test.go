@@ -15,7 +15,7 @@ var needsActionClock = time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 
 func needsActionBook(signals domain.AnalysisSignals) domain.MyBook {
 	return domain.MyBook{
-		Book:          domain.Book{LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Book:          domain.Book{LanguageTag: "de"},
 		ReadingBucket: domain.ReadingBucketToRead,
 		Acquired:      &domain.SourceMaterialSummary{Signals: signals},
 	}
@@ -28,8 +28,6 @@ func TestMyBookStatusLineNamesEachStateWithAStatusLine(t *testing.T) {
 	failedAcquisition.EPUBAcquisition = &domain.EPUBAcquisitionStatus{
 		Stage: domain.BookPreparationStageFetch, Code: domain.BookPreparationCodeSourceDownloadFailed,
 	}
-	languageless := needsActionBook(testAnalyzed)
-	languageless.Book.LanguageState = domain.LanguageUnknown
 	outdated := needsActionBook(testAnalyzed)
 	outdated.Acquired.Signals.PipelineOutdated = true
 	outdated.Acquired.AnalysisUpdate = &domain.AnalysisUpdateCandidate{}
@@ -78,7 +76,6 @@ func TestMyBookStatusLineNamesEachStateWithAStatusLine(t *testing.T) {
 		{"re-analysis failed over a current publication", reanalysisFailed, "Re-analysis failed."},
 		{"analysis stale", needsActionBook(testStale), "Analysis out of date."},
 		{"acquisition failed", failedAcquisition, "Acquisition failed."},
-		{"missing Book language", languageless, "Choose a Book language."},
 		{"analysis update pending", outdated, "Analysis update available."},
 		{"main-text selection", mainText, "Main-text selection update available."},
 		{"healthy analysed Book", needsActionBook(testAnalyzed), ""},
@@ -95,7 +92,7 @@ func TestMyBookStatusLineNamesEachStateWithAStatusLine(t *testing.T) {
 		{"analysis running past its threshold is maybe stuck", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunRunning, RunSince: needsActionClock.Add(-20 * time.Minute)}), "Taking longer than usual."},
 		{"analysis running under its threshold is not action", needsActionBook(domain.AnalysisSignals{Content: domain.ContentCurrentEPUB, LatestRun: domain.RunRunning, RunSince: needsActionClock.Add(-19 * time.Minute)}), ""},
 		{"EPUB acquisition running past its threshold is maybe stuck", runningAcquisition, "Taking longer than usual."},
-		{"metadata only Book", domain.MyBook{Book: domain.Book{LanguageState: domain.LanguageChosen, LanguageTag: "de"}}, ""},
+		{"metadata only Book", domain.MyBook{Book: domain.Book{LanguageTag: "de"}}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -164,8 +164,6 @@ func bookStatePhrase(condition domain.BookCondition) string {
 		return "waiting for a catalog update"
 	case domain.ConditionNotOnServer:
 		return "not on the server"
-	case domain.ConditionNoLanguage:
-		return "no Book language"
 	case domain.ConditionCatalogUnavailable:
 		return "Classical catalog unavailable"
 	case domain.ConditionCancelled, domain.ConditionReanalysisCancelled:
@@ -179,8 +177,6 @@ func bookStatePhrase(condition domain.BookCondition) string {
 // action or offers an update: one short sentence per condition.
 func bookStateStatusLine(condition domain.BookCondition) string {
 	switch condition {
-	case domain.ConditionNoLanguage:
-		return "Choose a Book language."
 	case domain.ConditionTakingLong:
 		return bookJobTakingLongLabel + "."
 	case domain.ConditionOrphaned, domain.ConditionInterrupted:
@@ -222,12 +218,9 @@ func bookStateStatusLine(condition domain.BookCondition) string {
 const bookLanguageUnsupportedMessage = "This server can't analyse this Book's language. You can still read it without word counts."
 
 // bookStateMessage is an attention row's sentence: the Book's evidence note
-// whatever its Reading status, or the legacy status line for a Book with no
-// language.
+// whatever its Reading status.
 func bookStateMessage(stated myBooksStatedBook, now time.Time) string {
 	switch stated.State.Condition {
-	case domain.ConditionNoLanguage:
-		return "Choose a Book language."
 	case domain.ConditionLanguageUnsupported:
 		return bookLanguageUnsupportedMessage
 	default:
@@ -258,14 +251,8 @@ func bookStateOffersPushAgain(state domain.BookState) bool {
 
 // bookStateOffersDetails reports an attention row that also offers Details
 // beside its main action. Retry and Maybe stuck do; a dead end only a new file
-// fixes and a stopped analysis with Start again carry that action alone. A
-// dead end with no language has no other action, so Details is where the
-// learner goes.
+// fixes and a stopped analysis with Start again carry that action alone.
 func bookStateOffersDetails(state domain.BookState) bool {
-	if state.Condition == domain.ConditionNoLanguage {
-		// The Book's language is chosen on its detail page.
-		return true
-	}
 	return state.Group == domain.BookStateRetry || state.Group == domain.BookStateMaybeStuck
 }
 

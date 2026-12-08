@@ -28,7 +28,6 @@ func TestStudyCorpusChangedAtAdvancesWhenABookIsCreated(t *testing.T) {
 		OwnerID:            owner.ID,
 		Title:              "German",
 		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState:      domain.LanguageChosen,
 		LanguageTag:        "de",
 	})
 	require.NoError(t, err)

@@ -16,17 +16,13 @@ type currentReadingHeroStatus struct {
 }
 
 // currentReadingHeroStatusFor reports what the Current reading needs, the most
-// basic first: a missing Book language, then a Book job that may be stuck at
-// item.Now, then a failed preparation, then a failed or stale analysis. An
-// Unavailable Book needs nothing from the learner, so it has no status line,
-// agreeing with the one classifier every surface reads (ARCHITECTURE.md, Book
-// states).
+// basic first: a Book job that may be stuck at item.Now, then a failed
+// preparation, then a failed or stale analysis. An Unavailable Book needs
+// nothing from the learner, so it has no status line, agreeing with the one
+// classifier every surface reads (ARCHITECTURE.md, Book states).
 func currentReadingHeroStatusFor(item readingBookView) (currentReadingHeroStatus, bool) {
 	if item.State.Group == domain.BookStateUnavailable {
 		return currentReadingHeroStatus{}, false
-	}
-	if item.LanguageMissing {
-		return currentReadingHeroStatus{Label: "Choose a Book language."}, true
 	}
 	classification := item.classification()
 	if label, description, ok := bookJobMaybeStuckStatus(classification.Job, item.Now); ok {

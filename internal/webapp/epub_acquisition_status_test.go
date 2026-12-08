@@ -10,7 +10,7 @@ import (
 
 func acquisitionFailureBook(status domain.EPUBAcquisitionStatus) domain.MyBook {
 	return domain.MyBook{
-		Book:            domain.Book{ID: "book-1", Title: "Der lange Weg", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Book:            domain.Book{ID: "book-1", Title: "Der lange Weg", LanguageTag: "de"},
 		ReadingBucket:   domain.ReadingBucketToRead,
 		EPUBAcquisition: &status,
 	}

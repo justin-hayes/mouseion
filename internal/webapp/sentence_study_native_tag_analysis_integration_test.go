@@ -38,7 +38,7 @@ func analyzeNativeTagBook(t *testing.T, s *lookupsSetup, suffix, scheme string) 
 	t.Helper()
 	ctx := t.Context()
 	unitID := domain.EPUBUnitID(0, suffix)
-	book, err := s.store.CreateBook(ctx, domain.Book{OwnerID: s.alice.ID, Title: "Native " + suffix, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := s.store.CreateBook(ctx, domain.Book{OwnerID: s.alice.ID, Title: "Native " + suffix, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	source, err := s.store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{
 		OwnerID: s.alice.ID, Language: "de", SourceIdentifier: suffix, Title: "Native " + suffix,

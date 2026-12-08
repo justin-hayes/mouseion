@@ -9,12 +9,53 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// bookStateScenarios cover the Book workflow bucket and the previously read
-// import.
+// bookStateScenarios cover the Book workflow bucket, the Book language every
+// write requires, and the previously read import.
 func bookStateScenarios() []Scenario {
 	scenarios := bucketScenarios()
+	scenarios = append(scenarios, bookLanguageScenarios()...)
 	scenarios = append(scenarios, importScenarios()...)
 	return append(scenarios, epubAcquisitionFailureScenarios()...)
+}
+
+// bookLanguageScenarios pin that no store writes a Book without a Book
+// language (spec #3543).
+func bookLanguageScenarios() []Scenario {
+	const provenance = domain.MetadataProvenanceCatalogueSync
+	return []Scenario{{
+		Name: "creating a Book without a Book language is refused",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			created, err := h.BookState().CreateBook(domain.Book{
+				OwnerID: owner, Title: "Contract Book",
+				MetadataProvenance: provenance, LanguageTag: Language,
+			})
+			require.NoError(t, err)
+			require.NotEmpty(t, created.ID)
+
+			_, err = h.BookState().CreateBook(domain.Book{
+				OwnerID: owner, Title: "No language",
+				MetadataProvenance: provenance,
+			})
+			require.Error(t, err, "a Book without a Book language is refused")
+		},
+	}, {
+		Name: "updating a Book's metadata to no Book language is refused",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			bookID := seedBook(t, h, BookSeed{MetadataOnly: true})
+			updated, err := h.BookState().UpdateBookMetadata(owner, bookID, "Renamed", "An Author", Language)
+			require.NoError(t, err)
+			assert.Equal(t, "Renamed", updated.Title)
+			assert.Equal(t, Language, updated.LanguageTag)
+
+			_, err = h.BookState().UpdateBookMetadata(owner, bookID, "No language", "", "")
+			require.Error(t, err, "an update to no Book language is refused")
+			detail := requireDetail(t, h, owner, bookID)
+			assert.Equal(t, "Renamed", detail.Book.Title, "a refused update writes nothing")
+			assert.Equal(t, Language, detail.Book.LanguageTag, "a refused update keeps the Book language")
+		},
+	}}
 }
 
 // epubAcquisitionFailureScenarios pin the durable reason a failed EPUB
@@ -185,14 +226,6 @@ func importScenarios() []Scenario {
 			bookID, device := linkedReadingBook(t, h)
 			at := bookStatusObservedAt(t)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, at, false)), at)
-			_, err := h.BookState().ImportPreviouslyRead(owner, bookID)
-			require.ErrorIs(t, err, domain.ErrNotFound)
-		},
-	}, {
-		Name: "previously-read import refuses a Book whose language is not chosen",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			bookID := seedBook(t, h, BookSeed{LanguageUnknown: true})
 			_, err := h.BookState().ImportPreviouslyRead(owner, bookID)
 			require.ErrorIs(t, err, domain.ErrNotFound)
 		},

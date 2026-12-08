@@ -54,7 +54,7 @@ func queueStartedBookStudyPlanningTx(ctx context.Context, tx pgx.Tx, owner, book
 
 // queueBookStudyPlanningTx queues, in the caller's transaction, planning for the
 // chosen language of the Book, whatever its reading bucket: a resolved Lookup in
-// a Read or To Read Book still counts in tier 4. A Book with no chosen language
+// a Read or To Read Book still counts in tier 4. A Book whose language is empty
 // queues nothing.
 func queueBookStudyPlanningTx(ctx context.Context, tx pgx.Tx, owner, bookID string, enqueue StudyPlanningEnqueuer) error {
 	if enqueue == nil {
@@ -67,7 +67,7 @@ func queueBookStudyPlanningTx(ctx context.Context, tx pgx.Tx, owner, bookID stri
 	if err != nil {
 		return fmt.Errorf("read the language of a reported document's Book: %w", err)
 	}
-	if metadata.LanguageState != domain.LanguageChosen || metadata.LanguageTag == "" {
+	if metadata.LanguageTag == "" {
 		return nil
 	}
 	return enqueue(ctx, tx, owner, metadata.LanguageTag)

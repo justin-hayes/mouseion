@@ -24,8 +24,8 @@ const (
 	BookStateMaybeStuck BookStateGroup = "maybe-stuck"
 	// BookStateRetry is a failure a retry can fix.
 	BookStateRetry BookStateGroup = "retry"
-	// BookStateDeadEnd is a failure no retry fixes: only a new pushed file, a
-	// resync from Calibre, or choosing the Book's language helps.
+	// BookStateDeadEnd is a failure no retry fixes: only a new pushed file or a
+	// resync from Calibre helps.
 	BookStateDeadEnd BookStateGroup = "dead-end"
 	// BookStateStopped is a cancelled analysis.
 	BookStateStopped BookStateGroup = "stopped"
@@ -92,9 +92,7 @@ const (
 	ConditionUnusableFile      BookCondition = "unusable-file"
 	ConditionOversizeFile      BookCondition = "oversize-file"
 	ConditionPushedFileMissing BookCondition = "pushed-file-missing"
-	// Legacy conditions keep their earlier presentation.
-	ConditionNotOnServer BookCondition = "not-on-server"
-	ConditionNoLanguage  BookCondition = "no-language"
+	ConditionNotOnServer       BookCondition = "not-on-server"
 
 	// Unavailable.
 	ConditionLanguageUnsupported   BookCondition = "language-unsupported"
@@ -149,15 +147,12 @@ func (r ReadyLanguages) Has(language string) bool {
 
 // ClassifyBookState is the one mapping from a Book's evidence to its state
 // group at now. It reads the Book's classification, its pending Library file,
-// its chosen language, the update offers the caller annotated and the set of
-// languages the NLP service reports ready for dependency parsing, so the
-// Reading list, its counts and the header agree. The first applicable state
-// wins, most basic first: language, a pushed file's preparation, acquisition
-// and classical preparation, a job that may be stuck, then the analysis.
+// the update offers the caller annotated and the set of languages the NLP
+// service reports ready for dependency parsing, so the Reading list, its
+// counts and the header agree. The first applicable state wins, most basic
+// first: a pushed file's preparation, acquisition and classical preparation, a
+// job that may be stuck, then the analysis.
 func ClassifyBookState(book MyBook, now time.Time, ready ReadyLanguages) BookState {
-	if book.Book.LanguageState != LanguageChosen {
-		return BookState{BookStateDeadEnd, ConditionNoLanguage}
-	}
 	classification := book.Classification()
 	if acquisition, _ := book.PendingLibraryFileAcquisition(); acquisition.Applies() {
 		return acquisitionState(acquisition.State, book.PendingLibraryFileJob(), now)

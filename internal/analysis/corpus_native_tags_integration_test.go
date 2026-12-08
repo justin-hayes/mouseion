@@ -33,7 +33,7 @@ func TestAnalysisPersistsNativeTagsAndTheRunScheme(t *testing.T) {
 	const text = "Der Hund schläft."
 	source, err := putAnalysisSource(ctx, store, owner.ID, "native-source", "Native", text, "sha256:native")
 	require.NoError(t, err)
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Native", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Native", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
 

@@ -23,6 +23,7 @@ func TestBookMembershipDropMigration(t *testing.T) {
 		return migrateApplicationTo(url, 142)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 
 	owner, err := store.CreateUser(ctx, "book-membership-drop")
 	require.NoError(t, err)
@@ -30,7 +31,7 @@ func TestBookMembershipDropMigration(t *testing.T) {
 	for _, title := range []string{"First Book", "Second Book"} {
 		book, err := store.CreateBook(ctx, domain.Book{
 			OwnerID: owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-			LanguageState: domain.LanguageChosen, LanguageTag: "de",
+			LanguageTag: "de",
 		})
 		require.NoError(t, err)
 		books = append(books, book)

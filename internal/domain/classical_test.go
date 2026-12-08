@@ -90,11 +90,11 @@ func TestWithdrawnClassicalPreparationStatus(t *testing.T) {
 
 func TestMyBookAwaitingPreparation(t *testing.T) {
 	t.Parallel()
-	ordinary := MyBook{Book: Book{LanguageState: LanguageChosen, LanguageTag: "de"}}
+	ordinary := MyBook{Book: Book{LanguageTag: "de"}}
 	assert.False(t, ordinary.AwaitingPreparation(), "ordinary book never awaits preparation")
 
 	registered := MyBook{
-		Book:        Book{LanguageState: LanguageChosen, LanguageTag: "grc"},
+		Book:        Book{LanguageTag: "grc"},
 		ReadingUnit: &BookReadingUnit{ReadingUnitID: "unit", EditionLabel: "Marchant 1904"},
 	}
 	assert.True(t, registered.AwaitingPreparation(), "registered book without analysis awaits preparation")

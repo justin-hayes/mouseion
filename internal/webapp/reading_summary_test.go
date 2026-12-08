@@ -98,7 +98,7 @@ func TestStartedSummaryRowNamesOneOldBook(t *testing.T) {
 	now := time.Date(2026, time.December, 4, 12, 0, 0, 0, time.UTC)
 	lastRead := now.AddDate(0, 0, -20)
 	book := domain.MyBook{
-		Book:     domain.Book{ID: "old", Title: "Der ferne Spiegel", LanguageTag: "de", LanguageState: domain.LanguageChosen},
+		Book:     domain.Book{ID: "old", Title: "Der ferne Spiegel", LanguageTag: "de"},
 		LastRead: &lastRead,
 	}
 

@@ -33,7 +33,6 @@ func (s *PostgresStore) ListMyBooks(ctx context.Context, owner string) ([]domain
 			Title:              row.Title,
 			Author:             row.Author,
 			MetadataProvenance: row.MetadataProvenance,
-			LanguageState:      row.LanguageState,
 			LanguageTag:        row.LanguageTag,
 			CreatedAt:          row.CreatedAt,
 			UpdatedAt:          row.UpdatedAt,
@@ -58,7 +57,7 @@ func (s *PostgresStore) ListBooksInReading(ctx context.Context) ([]domain.Book, 
 }
 
 // ListStudyLanguages derives the learner's study languages from Books with a
-// chosen canonical language. Reference names are optional so newly discovered
+// canonical language tag. Reference names are optional so newly discovered
 // tags remain importable.
 func (s *PostgresStore) ListStudyLanguages(ctx context.Context, owner string) ([]domain.StudyLanguage, error) {
 	rows, err := s.queries().ListStudyLanguages(ctx, owner)
@@ -67,7 +66,7 @@ func (s *PostgresStore) ListStudyLanguages(ctx context.Context, owner string) ([
 	}
 	var out []domain.StudyLanguage
 	for _, row := range rows {
-		out = append(out, domain.StudyLanguage{Language: pgText(row.Language), DisplayName: pgText(row.DisplayName)})
+		out = append(out, domain.StudyLanguage{Language: row.Language, DisplayName: row.DisplayName})
 	}
 	return out, nil
 }
@@ -517,37 +516,27 @@ func (s *PostgresStore) CreateBook(ctx context.Context, b domain.Book) (domain.B
 	if err := b.Validate(); err != nil {
 		return domain.Book{}, err
 	}
-	row, err := s.queries().InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: b.OwnerID, Title: b.Title, Author: b.Author, MetadataProvenance: b.MetadataProvenance, LanguageState: b.LanguageState, LanguageTag: nullableTextArg(nullableLanguageTag(b.LanguageState, b.LanguageTag))})
+	row, err := s.queries().InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: b.OwnerID, Title: b.Title, Author: b.Author, MetadataProvenance: b.MetadataProvenance, LanguageTag: b.LanguageTag})
 	if err != nil {
 		return domain.Book{}, err
 	}
 	return domain.Book(row), nil
 }
 
-func nullableLanguageTag(state, tag string) string {
-	if state == domain.LanguageUnknown {
-		return ""
-	}
-	return tag
-}
-
-func (s *PostgresStore) UpdateBookMetadata(ctx context.Context, owner, bookID, title, author, languageState, languageTag string) (domain.Book, error) {
+func (s *PostgresStore) UpdateBookMetadata(ctx context.Context, owner, bookID, title, author, languageTag string) (domain.Book, error) {
 	current, err := s.GetBook(ctx, owner, bookID)
 	if err != nil {
 		return domain.Book{}, err
 	}
 	candidate := current
-	if languageState == domain.LanguageChosen {
-		languageTag = canonicalization.NormalizeLanguage(languageTag)
-	}
-	candidate.Title, candidate.Author, candidate.LanguageState, candidate.LanguageTag = strings.TrimSpace(title), strings.TrimSpace(author), languageState, languageTag
+	candidate.Title, candidate.Author, candidate.LanguageTag = strings.TrimSpace(title), strings.TrimSpace(author), canonicalization.NormalizeLanguage(languageTag)
 	if err := candidate.Validate(); err != nil {
 		return domain.Book{}, err
 	}
 	var updated domain.Book
 	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
-		row, err := q.UpdateBookMetadata(ctx, sqlcgen.UpdateBookMetadataParams{OwnerID: owner, ID: bookID, Title: candidate.Title, Author: candidate.Author, LanguageState: languageState, LanguageTag: nullableTextArg(nullableLanguageTag(languageState, languageTag))})
+		row, err := q.UpdateBookMetadata(ctx, sqlcgen.UpdateBookMetadataParams{OwnerID: owner, ID: bookID, Title: candidate.Title, Author: candidate.Author, LanguageTag: candidate.LanguageTag})
 		if err != nil {
 			return err
 		}
@@ -608,7 +597,7 @@ func (s *PostgresStore) ResolveBookByAlias(ctx context.Context, owner, namespace
 	if err != nil {
 		return domain.Book{}, false, err
 	}
-	return domain.Book{ID: row.BID, OwnerID: row.BOwnerID, Title: row.Title, Author: row.Author, MetadataProvenance: row.MetadataProvenance, LanguageState: row.LanguageState, LanguageTag: row.LanguageTag, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, true, nil
+	return domain.Book{ID: row.BID, OwnerID: row.BOwnerID, Title: row.Title, Author: row.Author, MetadataProvenance: row.MetadataProvenance, LanguageTag: row.LanguageTag, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, true, nil
 }
 
 func aliasConflictError(err error) error {
@@ -781,7 +770,7 @@ func matchAcquisitionBook(ctx context.Context, tx pgx.Tx, q *sqlcgen.Queries, ow
 
 // createAcquisitionBook creates a new acquisition-provenance Book.
 func createAcquisitionBook(ctx context.Context, q *sqlcgen.Queries, owner, language, title string) (string, error) {
-	createdRow, err := q.InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: owner, Title: title, Author: "", MetadataProvenance: domain.MetadataProvenanceAcquisition, LanguageState: domain.LanguageChosen, LanguageTag: textArg(language)})
+	createdRow, err := q.InsertBook(ctx, sqlcgen.InsertBookParams{OwnerID: owner, Title: title, Author: "", MetadataProvenance: domain.MetadataProvenanceAcquisition, LanguageTag: language})
 	if err != nil {
 		return "", err
 	}

@@ -18,7 +18,7 @@ WITH eligible AS MATERIALIZED (
     FROM current_analysis_identity cai
     JOIN analysis_runs ar ON ar.owner_id = cai.owner_id AND ar.id = cai.analysis_run_id
     JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
-     AND b.language_state = 'chosen' AND b.language_tag = $2::text
+     AND b.language_tag = $2::text
    WHERE cai.owner_id = $3::uuid
      AND EXISTS (SELECT 1 FROM idiom_candidate_counts c
                   WHERE c.owner_id = cai.owner_id AND c.book_id = cai.book_id

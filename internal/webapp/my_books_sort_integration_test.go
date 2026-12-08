@@ -48,7 +48,7 @@ func TestMyBooksToReadSortsByMatureCoverageOverHTTP(t *testing.T) {
 
 	// Mike None: a metadata-only To Read Book with no analysis, so no coverage
 	// figure sorts it last.
-	mike, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Mike None", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	mike, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Mike None", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 
 	// The projection grounds the expected order: 50%, 80% and no figure.

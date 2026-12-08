@@ -332,7 +332,7 @@ type ListLegacyLanguageRowsRow struct {
 // feature and never refuses an Add.
 // Legacy classical source rows are counted from the shared definition in
 // ListLegacyClassicalSourceCandidates, not from a second predicate here.
-func (q *Queries) ListLegacyLanguageRows(ctx context.Context, languageTag pgtype.Text) ([]ListLegacyLanguageRowsRow, error) {
+func (q *Queries) ListLegacyLanguageRows(ctx context.Context, languageTag string) ([]ListLegacyLanguageRowsRow, error) {
 	rows, err := q.db.Query(ctx, listLegacyLanguageRows, languageTag)
 	if err != nil {
 		return nil, err

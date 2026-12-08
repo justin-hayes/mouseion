@@ -23,10 +23,11 @@ type Querier interface {
 	// append. No row means the context was already used or was not the word's.
 	AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) (int64, error)
 	// Book identity and My Books evidence queries. The read models select from
-	// the my_books_evidence view (last defined in 000066 over the shared
-	// source_material_evidence view, with the membership filter removed in 000141)
-	// so the composed projection and its analysis status/state classification are
-	// one SQL artifact instead of Go string stitching.
+	// the my_books_evidence view (last defined in 000146, which dropped the
+	// retired language state; 000141 removed the membership filter, over the
+	// shared source_material_evidence view) so the composed projection and its
+	// analysis status/state classification are one SQL artifact instead of Go
+	// string stitching.
 	BookExists(ctx context.Context, arg BookExistsParams) (bool, error)
 	// Whether the Book has a Reading completion on or after a status date, the
 	// condition a backfill Finished report defers to. completed_at is a timestamptz
@@ -829,7 +830,7 @@ type Querier interface {
 	// feature and never refuses an Add.
 	// Legacy classical source rows are counted from the shared definition in
 	// ListLegacyClassicalSourceCandidates, not from a second predicate here.
-	ListLegacyLanguageRows(ctx context.Context, languageTag pgtype.Text) ([]ListLegacyLanguageRowsRow, error)
+	ListLegacyLanguageRows(ctx context.Context, languageTag string) ([]ListLegacyLanguageRowsRow, error)
 	// Sentence selection and review queries.
 	ListLemmaReviewOccurrences(ctx context.Context, arg ListLemmaReviewOccurrencesParams) ([]ListLemmaReviewOccurrencesRow, error)
 	// The unit rune span each text spine file of a generated Library file holds, in
@@ -1316,7 +1317,7 @@ type Querier interface {
 	// The most recently created Book with a chosen language. No Book is ever
 	// restored (ADR 0167), so creation time stands in for the retired membership
 	// activation time.
-	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (pgtype.Text, error)
+	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (string, error)
 	// Makes the Book's pending Library file current, recording the content revision
 	// imported from it and when it became current. A file already current, or replaced, matches nothing.
 	PromoteLibraryFile(ctx context.Context, arg PromoteLibraryFileParams) (int64, error)

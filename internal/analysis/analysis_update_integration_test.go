@@ -134,7 +134,7 @@ func newAnalysisUpdateHarness(t *testing.T, ctx context.Context, name string) an
 // pipeline's current identity and returns its published run.
 func (h analysisUpdateHarness) analyzedToReadBook(t *testing.T, ctx context.Context, slug string) (domain.Book, domain.SourceMaterial, Handle) {
 	t.Helper()
-	book, err := h.store.CreateBook(ctx, domain.Book{OwnerID: h.owner, Title: "Update " + slug, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := h.store.CreateBook(ctx, domain.Book{OwnerID: h.owner, Title: "Update " + slug, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	source, err := putAnalysisSource(ctx, h.store, h.owner, "update-"+slug, book.Title, "Tag Guten Wort Ende", "sha256:update-"+slug)
 	require.NoError(t, err)
@@ -366,7 +366,7 @@ func TestAnalysisUpdateCandidatesDeriveTheSnapshotSelection(t *testing.T) {
 	_, regularSource, regular := h.analyzedToReadBook(t, ctx, "regular")
 	assert.Equal(t, snapshotConfigIdentity, h.runConfigIdentity(t, ctx, regular.RunID))
 
-	book, err := h.store.CreateBook(ctx, domain.Book{OwnerID: h.owner, Title: "Gutenberg selection", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := h.store.CreateBook(ctx, domain.Book{OwnerID: h.owner, Title: "Gutenberg selection", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	texts := []string{
 		"Preamble.\n\n*** START OF THE PROJECT GUTENBERG EBOOK X ***\n\nBook one.",

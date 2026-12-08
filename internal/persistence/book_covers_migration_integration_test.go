@@ -31,12 +31,13 @@ func TestBookCoverBackfillCarriesExistingCoversThroughTheContract(t *testing.T) 
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationTo(url, catalogEntryCoversMigration) })
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, bookCoverMigrationOwnerLabel)
 	require.NoError(t, err)
 	connection := addFailureConnection(t, ctx, store, owner.ID, "Catalog")
 
 	newBook := func(title string) string {
-		book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+		book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 		require.NoError(t, err)
 		return book.ID
 	}
@@ -110,9 +111,10 @@ func TestBookCoverContractRefusesToDropImagesWithNoSelectedEntry(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationTo(url, catalogEntryCoversMigration) })
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, bookCoverMigrationOwnerLabel)
 	require.NoError(t, err)
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Orphan", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Orphan", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 		INSERT INTO book_covers(owner_id, book_id, state, media_type, width, height, content_hash, bytes)

@@ -44,7 +44,7 @@ func analyzedEntityTargetBook(t *testing.T, s *studyHarness, suffix string) doma
 		return analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: start, EndOffset: end}
 	}
 
-	book, err := s.store.CreateBook(ctx, domain.Book{OwnerID: s.owner.ID, Title: "Entity targets " + suffix, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := s.store.CreateBook(ctx, domain.Book{OwnerID: s.owner.ID, Title: "Entity targets " + suffix, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	source, err := s.store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{
 		OwnerID: s.owner.ID, Language: "de", SourceIdentifier: suffix, Title: "Entity targets " + suffix,

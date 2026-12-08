@@ -28,11 +28,10 @@ func (s *Store) StartAsLearnerWithAToReadBook() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.myBooks = append(s.myBooks, domain.MyBook{Book: domain.Book{
-		ID:            "fixture-first-book",
-		OwnerID:       OwnerID,
-		Title:         "Der erste Band",
-		Author:        "Erika Beispiel",
-		LanguageState: domain.LanguageChosen,
-		LanguageTag:   "de",
+		ID:          "fixture-first-book",
+		OwnerID:     OwnerID,
+		Title:       "Der erste Band",
+		Author:      "Erika Beispiel",
+		LanguageTag: "de",
 	}})
 }

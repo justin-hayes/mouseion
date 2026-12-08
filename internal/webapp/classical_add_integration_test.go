@@ -106,7 +106,7 @@ func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
 	learner := createAccount(t, ctx, store, "classical-add-whole", "learner-password")
 	_, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: learner.ID, Title: "Ein deutsches Buch", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, "de"))
@@ -182,7 +182,7 @@ func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
 	// An ordinary non-classical Book never reaches the classical landing route.
 	deBook, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: learner.ID, Title: "Ein anderes deutsches Buch", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	ordinary := perform(t, h, "GET", "/catalogs/classical/books/"+deBook.ID+"/in-my-books", nil, cookies)
@@ -261,7 +261,7 @@ func TestClassicalCatalogAddNamesAncientGreekForOneBook(t *testing.T) {
 	learner := createAccount(t, ctx, store, "classical-add-one-book", "learner-password")
 	_, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: learner.ID, Title: "Ein deutsches Buch", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, "de"))
@@ -345,7 +345,7 @@ func TestClassicalCatalogOffersAndAddsEachEditionSeparately(t *testing.T) {
 	learner := createAccount(t, ctx, store, "classical-add-editions", "learner-password")
 	_, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: learner.ID, Title: "Ein deutsches Buch", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, "de"))
@@ -418,7 +418,7 @@ func TestClassicalCatalogAddIsUnavailableWithLegacyRows(t *testing.T) {
 	ctx, store, pool, h, _ := classicalAddHarness(t)
 	learner := createAccount(t, ctx, store, "classical-add-legacy", "learner-password")
 	cookies, csrf := loginCookies(t, h, learner.Username, "learner-password")
-	_, err := pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag) VALUES ($1, 'Legacy Greek', 'catalog_sync', 'chosen', 'grc')`, learner.ID)
+	_, err := pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_tag) VALUES ($1, 'Legacy Greek', 'catalog_sync', 'grc')`, learner.ID)
 	require.NoError(t, err)
 
 	work := perform(t, h, "GET", "/catalogs/classical/works/homer-iliad", nil, cookies)

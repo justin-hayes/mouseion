@@ -31,6 +31,7 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 		return migrateApplicationBefore(url, catalogEntryCoverSelectionMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "cover-selection-drop-owner")
 	require.NoError(t, err)
 
@@ -42,7 +43,7 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 	newBook := func(title string) string {
 		book, err := store.CreateBook(ctx, domain.Book{
 			OwnerID: owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-			LanguageState: domain.LanguageChosen, LanguageTag: "de",
+			LanguageTag: "de",
 		})
 		require.NoError(t, err)
 		// The new writers stopped filling book_membership, but this schema's
@@ -236,11 +237,12 @@ func TestCatalogEntryCoverSelectionRetirementRefusesAnUncopiedCover(t *testing.T
 		return migrateApplicationBefore(url, catalogEntryCoverSelectionMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "cover-selection-guard-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Uncopied cover", MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag: "de",
 	})
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `

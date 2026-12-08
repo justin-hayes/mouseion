@@ -24,7 +24,6 @@ test.describe('migration and epistemic regression coverage', () => {
     await expect(page.locator('#library-page-title')).toHaveText('Reading');
     await expect(page.locator('#library-results .bibliographic-title', { hasText: 'Metadata-only migration book' })).toHaveCount(1);
     await expect(page.getByText('Analysis result ready')).toHaveCount(0);
-    await expect(page.getByText('language not chosen')).toHaveCount(0);
     await expectPostFormsCarryCSRF(page);
   });
 

@@ -29,6 +29,7 @@ func TestCopySelectedCatalogCoversMigration(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationBefore(url, coverCopyMigration) })
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "cover-copy-owner")
 	require.NoError(t, err)
 	connection := insertTestConnection(t, ctx, pool, owner.ID, "Cover copy")
@@ -41,7 +42,7 @@ func TestCopySelectedCatalogCoversMigration(t *testing.T) {
 		require.NoError(t, err)
 	}
 	newBook := func(title string) string {
-		book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: title, Author: "Catalog author", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+		book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: title, Author: "Catalog author", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 		require.NoError(t, err)
 		return book.ID
 	}

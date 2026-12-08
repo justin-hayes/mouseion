@@ -10,8 +10,6 @@ import (
 )
 
 const (
-	LanguageUnknown                 = "unknown"
-	LanguageChosen                  = "chosen"
 	MetadataProvenanceCatalogueSync = "catalog_sync"
 	MetadataProvenanceAcquisition   = "acquisition"
 	AliasStrongBibliographic        = "strong_bibliographic"
@@ -66,8 +64,8 @@ const (
 )
 
 type Book struct {
-	ID, OwnerID, Title, Author, MetadataProvenance, LanguageState, LanguageTag string
-	CreatedAt, UpdatedAt                                                       time.Time
+	ID, OwnerID, Title, Author, MetadataProvenance, LanguageTag string
+	CreatedAt, UpdatedAt                                        time.Time
 }
 
 type BookAlias struct {
@@ -232,7 +230,7 @@ func (m MyBook) ValidateMembership() error {
 // Read Book would rewrite a reading the learner already recorded.
 func (m MyBook) CanMarkPreviouslyRead() bool {
 	return m.WorkflowBucket() == MyBookBucketToRead &&
-		m.Book.LanguageState == LanguageChosen
+		strings.TrimSpace(m.Book.LanguageTag) != ""
 }
 
 // ErrInvalidBrowseFilter refuses a My Books bucket filter other than the empty
@@ -266,7 +264,7 @@ func (m MyBook) AcceptsAnalysisChange() bool {
 }
 
 // Classification classifies this Book's Analysis evidence with its bucket and
-// chosen language, so eligibility reflects the learner's Book. A Book with no
+// language, so eligibility reflects the learner's Book. A Book with no
 // acquired source has no signals.
 func (m MyBook) Classification() BookEvidenceClassification {
 	var signals AnalysisSignals
@@ -280,11 +278,7 @@ func (m MyBook) Classification() BookEvidenceClassification {
 	if m.EPUBAcquisition != nil {
 		signals.EPUBAcquisition = m.EPUBAcquisition
 	}
-	language := ""
-	if m.Book.LanguageState == LanguageChosen {
-		language = m.Book.LanguageTag
-	}
-	return ClassifyBookEvidence(signals, m.AcceptsAnalysisChange(), language)
+	return ClassifyBookEvidence(signals, m.AcceptsAnalysisChange(), m.Book.LanguageTag)
 }
 
 // EvidenceState classifies the acquired evidence shown in My Books.
@@ -317,20 +311,11 @@ func (b Book) Validate() error {
 	default:
 		return errors.New("domain: invalid book metadata provenance")
 	}
-	switch b.LanguageState {
-	case LanguageUnknown:
-		if b.LanguageTag != "" {
-			return errors.New("domain: unknown book language cannot have a tag")
-		}
-	case LanguageChosen:
-		if strings.TrimSpace(b.LanguageTag) == "" {
-			return errors.New("domain: chosen book language requires a tag")
-		}
-		if b.LanguageTag != canonicalization.NormalizeLanguage(b.LanguageTag) {
-			return errors.New("domain: chosen book language must be canonical")
-		}
-	default:
-		return errors.New("domain: invalid book language state")
+	if strings.TrimSpace(b.LanguageTag) == "" {
+		return errors.New("domain: book language is required")
+	}
+	if b.LanguageTag != canonicalization.NormalizeLanguage(b.LanguageTag) {
+		return errors.New("domain: book language must be canonical")
 	}
 	return nil
 }

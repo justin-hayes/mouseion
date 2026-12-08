@@ -277,7 +277,7 @@ func sortBackfillReports(reports []fixtureBookStatusReport) {
 // applyBackfillBookStatusCompletionLocked records the completion one stored
 // backfill Finished report produces: noon UTC on its status date, with Finish's
 // effects. It records nothing when the digest is not linked to a Book in
-// Reading, the Book has no Book language, or the Book already has a completion
+// Reading, the Book's language is empty, or the Book already has a completion
 // on or after the status date.
 func (s *Store) applyBackfillBookStatusCompletionLocked(report fixtureBookStatusReport) {
 	bookID, linked := s.linkedBookLocked(report.owner, report.digest)
@@ -411,12 +411,26 @@ func withinOneDay(left, right time.Time) bool {
 }
 
 // bookInReadingLocked is the Book when it is the owner's: a Book never leaves
-// Reading (ADR 0167).
+// Reading (ADR 0167). A source with no Book language names no Book, so it is
+// not in Reading; the read paths report that as an error.
 func (s *Store) bookInReadingLocked(owner, bookID string) (domain.MyBook, bool) {
-	for _, book := range s.myBooksForOwner(owner) {
-		if book.Book.ID == bookID {
+	if s.unchosen[fixtureBookKey(owner, bookID)] {
+		return domain.MyBook{}, false
+	}
+	for _, book := range s.myBooks {
+		if book.Book.OwnerID == owner && book.Book.ID == bookID {
 			return book, true
 		}
+	}
+	for _, source := range s.books {
+		if source.Source.OwnerID != owner || (source.Source.ID != bookID && source.BookID != bookID) {
+			continue
+		}
+		language, err := fixtureSourceBookLanguage(source)
+		if err != nil {
+			return domain.MyBook{}, false
+		}
+		return fixtureMyBookFromSource(source, language), true
 	}
 	return domain.MyBook{}, false
 }

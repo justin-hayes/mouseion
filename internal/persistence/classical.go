@@ -100,8 +100,7 @@ func registerReadingUnitBookTx(ctx context.Context, q *sqlcgen.Queries, owner st
 		Title:              definition.WorkTitle,
 		Author:             definition.WorkAuthor,
 		MetadataProvenance: domain.MetadataProvenanceOperatorRegistration,
-		LanguageState:      domain.LanguageChosen,
-		LanguageTag:        textArg(definition.Language),
+		LanguageTag:        definition.Language,
 	})
 	if err != nil {
 		return domain.ReadingUnitBookRegistration{}, err
@@ -186,7 +185,7 @@ func (s *PostgresStore) ListLegacyLanguageRows(ctx context.Context, language str
 // source-material surface is counted from the shared candidate query so the
 // check and startup conversion cannot drift apart.
 func listLegacyLanguageRows(ctx context.Context, q *sqlcgen.Queries, language string) ([]domain.LegacyLanguageRows, error) {
-	rows, err := q.ListLegacyLanguageRows(ctx, textArg(language))
+	rows, err := q.ListLegacyLanguageRows(ctx, language)
 	if err != nil {
 		return nil, err
 	}

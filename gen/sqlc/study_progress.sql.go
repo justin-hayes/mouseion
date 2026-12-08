@@ -263,7 +263,7 @@ SELECT GREATEST(
   COALESCE((SELECT max(d.updated_at)
               FROM occurrence_lemma_corrections d
               JOIN books b ON b.owner_id = d.owner_id AND b.id = d.book_id
-             WHERE d.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag = $2::text), 'epoch'::timestamptz),
+             WHERE d.owner_id = $1 AND b.language_tag = $2::text), 'epoch'::timestamptz),
   COALESCE((SELECT max(c.ready_at)
               FROM idiom_candidate_count_readiness c
              WHERE c.owner_id = $1 AND c.language = $2::text), 'epoch'::timestamptz),
@@ -274,13 +274,13 @@ SELECT GREATEST(
                AND r.end_reason IN ('undone', 'corrected', 'excluded')), 'epoch'::timestamptz),
   COALESCE((SELECT max(b.created_at)
               FROM books b
-             WHERE b.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag = $2::text), 'epoch'::timestamptz),
+             WHERE b.owner_id = $1 AND b.language_tag = $2::text), 'epoch'::timestamptz),
   COALESCE((SELECT max(r.completed_at)
               FROM analysis_runs r
               JOIN source_materials sm ON sm.owner_id = r.owner_id AND sm.id = r.source_material_id
               JOIN books b ON b.owner_id = sm.owner_id AND b.id = sm.book_id
              WHERE r.owner_id = $1 AND r.state = 'completed'
-               AND b.language_state = 'chosen' AND b.language_tag = $2::text), 'epoch'::timestamptz)
+               AND b.language_tag = $2::text), 'epoch'::timestamptz)
 )::timestamptz AS changed_at
 `
 

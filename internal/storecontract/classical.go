@@ -81,7 +81,6 @@ func classicalScenarios() []Scenario {
 			assert.Equal(t, ClassicalWorkTitle, first.Book.Title)
 			assert.Equal(t, ClassicalWorkAuthor, first.Book.Author)
 			assert.Equal(t, domain.MetadataProvenanceOperatorRegistration, first.Book.MetadataProvenance)
-			assert.Equal(t, domain.LanguageChosen, first.Book.LanguageState)
 			assert.Equal(t, classical.Language, first.Book.LanguageTag)
 			assert.Equal(t, domain.MyBookBucketToRead, first.WorkflowBucket())
 			require.NotNil(t, first.ReadingUnit)

@@ -43,7 +43,7 @@ WITH requested AS (
  SELECT cai.owner_id,cai.book_id,cai.analysis_run_id,cai.corpus_id,b.language_tag AS language
  FROM current_analysis_identity cai
  JOIN books b ON b.owner_id=cai.owner_id AND b.id=cai.book_id
- WHERE cai.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2
+ WHERE cai.owner_id=$1 AND b.language_tag=$2
 ), projection_status AS (
  SELECT NOT EXISTS (
    SELECT 1 FROM current_books cb

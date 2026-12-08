@@ -69,6 +69,7 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	// test stops at the migration immediately before the drop.
 	moveApplicationMigrationsTo(t, databaseURL, 121)
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, store.Pool())
 	alice, err := store.CreateUser(ctx, "backfill-alice")
 	require.NoError(t, err)
 	bob, err := store.CreateUser(ctx, "backfill-bob")
@@ -109,6 +110,7 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	// through it after the later migrations have run on them.
 	migrateApplicationMigrationsToLatest(t, databaseURL)
 	store = openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, store.Pool())
 
 	progress, err := store.ListStudyProgress(ctx, alice.ID, "de")
 	require.NoError(t, err)
@@ -192,6 +194,7 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	// again at the version the backfill ran against.
 	moveApplicationMigrationsTo(t, databaseURL, 121)
 	store = openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, store.Pool())
 	seedKnownVocabulary(t, ctx, store, alice.ID, bob.ID)
 	progressBefore, materialBefore, eventsBefore := backfillSnapshot(t, ctx, store)
 	runKnownVocabularyBackfill(t, ctx, store)
