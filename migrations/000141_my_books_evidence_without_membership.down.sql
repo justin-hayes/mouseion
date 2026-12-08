@@ -1,9 +1,9 @@
--- Restore the membership-filtered My Books evidence view from migration
--- 000066 (ADR 0038, ADR 0070). Development and recovery convenience only: the
--- forward path is production's, and a populated down migration is not assumed
--- safe for a destructive production rollback. Every column, its order and its
--- aliases stay identical to the forward definition; only the membership join
--- returns.
+-- Restore the membership-filtered My Books evidence view from its previous
+-- definition in migration 000066 (ADR 0038, ADR 0070). Development and recovery
+-- convenience only: the forward path is production's, and a populated down
+-- migration is not assumed safe for a destructive production rollback. Every
+-- column, its order and its aliases stay identical to the forward definition;
+-- only the membership join returns.
 DROP VIEW public.my_books_evidence;
 
 CREATE VIEW public.my_books_evidence AS

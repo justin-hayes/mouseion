@@ -357,8 +357,7 @@ func (h *Handler) preparingJobs(ctx context.Context, owner string, books []domai
 	}
 	byBook := map[string][]domain.BookPreparationJob{}
 	for _, row := range rows {
-		key := activityJobKey(row)
-		byBook[key] = append(byBook[key], row)
+		byBook[row.BookID] = append(byBook[row.BookID], row)
 	}
 	return byBook
 }

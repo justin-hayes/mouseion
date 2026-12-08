@@ -390,7 +390,7 @@ func TestStudyAnalysisUpdateThatChangesAReviewContextsSentenceRemovesIt(t *testi
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	testutil.Eventually(t, 60*time.Second, "a replacement Review context", func() (bool, string) {
 		for _, item := range s.reviewContexts() {
-			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used && !item.Stale {
+			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used {
 				return true, ""
 			}
 		}
@@ -408,7 +408,6 @@ func TestStudyAnalysisUpdateThatKeepsAReviewContextsSentenceKeepsItUsable(t *tes
 	newRun := s.republish(s.material(word.MaterialID).BookID, "")
 
 	relocated := s.reviewedContext(context.ID)
-	assert.False(t, relocated.Stale, "an unchanged sentence stays usable")
 	assert.Equal(t, newRun, relocated.AnalysisRunID, "the context names the new run")
 	assert.Equal(t, context.SentenceOrdinal+10, relocated.SentenceOrdinal, "the same token moved with the new run")
 	assert.Equal(t, context.Sentence, relocated.Sentence, "the sentence itself is unchanged")
@@ -445,7 +444,7 @@ func TestStudyMeaningChangeRetiresUnusedReviewContexts(t *testing.T) {
 	var replacement domain.ReviewContext
 	testutil.Eventually(t, 60*time.Second, "a replacement Review context", func() (bool, string) {
 		for _, item := range s.reviewContexts() {
-			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used && !item.Stale {
+			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used {
 				replacement = item
 				return true, ""
 			}
@@ -552,7 +551,6 @@ func TestStudyUsedReviewContextStaysAsHistoryAcrossAnAnalysisUpdate(t *testing.T
 
 	after := s.reviewedContext(context.ID)
 	assert.True(t, after.Used, "a used context stays used")
-	assert.False(t, after.Stale, "a used context is history, never retired")
 	assert.Equal(t, used.Sentence, after.Sentence, "a used context's sentence is unchanged")
 	assert.Equal(t, before, s.reviewLog(word.ID), "the review-log rows are unchanged")
 }

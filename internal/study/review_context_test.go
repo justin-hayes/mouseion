@@ -175,17 +175,17 @@ func TestReviewContextWorkerPreparesOneAheadInRankOrder(t *testing.T) {
 	assert.Len(t, enricher.requests, 1)
 }
 
-func TestReviewContextWorkerPreparesWhenTheOnlyContextIsStale(t *testing.T) {
+func TestReviewContextWorkerPreparesWhenTheOnlyContextIsRetired(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
 	store.contexts = append(store.contexts, domain.ReviewContext{
-		ID: "context-stale", ProgressID: "p1", Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
-		AnalysisRunID: "run-stale", CorpusID: "corpus-stale", SentenceOrdinal: 9,
-		Sentence: "Ein altes Haus.", Stale: true,
+		ID: "context-retired", ProgressID: "p1", Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
+		AnalysisRunID: "run-retired", CorpusID: "corpus-retired", SentenceOrdinal: 9,
+		Sentence: "Ein altes Haus.", Retired: true,
 	})
 
 	require.NoError(t, reviewContextWork(worker))
-	require.Len(t, enricher.requests, 1, "a stale context is not ready, so preparation runs")
+	require.Len(t, enricher.requests, 1, "a retired context is not ready, so preparation runs")
 	require.Len(t, store.recorded, 1, "a replacement is stored")
 	assert.Equal(t, domain.LearnedMeaningAgrees, store.recorded[0].Agreement)
 }

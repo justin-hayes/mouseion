@@ -76,7 +76,7 @@ func (s *PostgresStore) LinkUnlinkedDocument(ctx context.Context, owner, digest,
 	if err := lockDocumentAndBook(ctx, q, owner, digest, bookID, true); err != nil {
 		return err
 	}
-	inReading, err := q.BookInOwnersReading(ctx, sqlcgen.BookInOwnersReadingParams{Owner: owner, Book: bookID})
+	inReading, err := q.BookExists(ctx, sqlcgen.BookExistsParams{Owner: owner, Book: bookID})
 	if err != nil {
 		return err
 	}

@@ -12,28 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const bookInOwnersReading = `-- name: BookInOwnersReading :one
-SELECT EXISTS (
-    SELECT 1
-    FROM books b
-    WHERE b.owner_id = $1::uuid AND b.id = $2::uuid
-)
-`
-
-type BookInOwnersReadingParams struct {
-	Owner string
-	Book  string
-}
-
-// A Book is the owner's: it belongs to them. A Book is never removed from
-// Reading, so no My Books membership is required.
-func (q *Queries) BookInOwnersReading(ctx context.Context, arg BookInOwnersReadingParams) (bool, error) {
-	row := q.db.QueryRow(ctx, bookInOwnersReading, arg.Owner, arg.Book)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const deletePositionReport = `-- name: DeletePositionReport :execrows
 DELETE FROM reading_position_reports
 WHERE id = $1::bigint

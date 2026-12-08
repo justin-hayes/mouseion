@@ -327,6 +327,9 @@ func TestBookDetailOffersNoRecoveryForAnUnavailableBook(t *testing.T) {
 	t.Run("More actions offers no Remove", func(t *testing.T) {
 		require.NotContains(t, more.String(), "Remove from Reading")
 	})
+	t.Run("More actions renders no empty disclosure", func(t *testing.T) {
+		require.Empty(t, strings.TrimSpace(more.String()), "a Book with no action gets no disclosure")
+	})
 }
 
 func TestBookAnalysisCardShowsADeviceFileFailureNoticeOnlyWhileItFailed(t *testing.T) {

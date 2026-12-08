@@ -84,21 +84,21 @@ templ MyBookRow(csrf string, book domain.MyBook, now time.Time, jobs []domain.Bo
 				<p class="metadata"><strong>Latest completion</strong>: { myBooksCompletionDateLabel(book.LatestCompletionAt) } · { myBooksCompletionSourceLabel(book) }</p>
 			}
 		</div>
-		<div class="library-book__actions">
-			<details class="more-actions row-menu">
-				<summary class="row-menu__trigger">
-					@iconMore()
-					<span class="sr-only">More actions for { myBookDisplayTitle(book) }</span>
-				</summary>
-				<div class="more-actions__body row-menu__panel">
-					if book.CanMarkPreviouslyRead() {
+		if book.CanMarkPreviouslyRead() {
+			<div class="library-book__actions">
+				<details class="more-actions row-menu">
+					<summary class="row-menu__trigger">
+						@iconMore()
+						<span class="sr-only">More actions for { myBookDisplayTitle(book) }</span>
+					</summary>
+					<div class="more-actions__body row-menu__panel">
 						@Confirmation("Mark as previously read", "This records one completion from before Mouseion and moves the Book to Read.", StatusNeutral) {
 							<form method="post" action={ templ.SafeURL("/library/books/"+url.PathEscape(book.Book.ID)+"/previously-read") }><input type="hidden" name="csrf_token" value={ csrf }/><button type="submit" class="btn btn-outline">Confirm previously read</button></form>
 						}
-					}
-				</div>
-			</details>
-		</div>
+					</div>
+				</details>
+			</div>
+		}
 	</li>
 }
 

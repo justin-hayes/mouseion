@@ -40,8 +40,8 @@ the server with the learner's Calibre library credential (ADR 0144, spec #2934).
 - A network error, or a 502/503/504 answer, is retried after 1, 2 and then 4
   seconds. Rejected credentials stop the job; the rest are reported as not sent.
 - A book with no EPUB format is skipped as `no_epub`. The server never sees it.
-- When the job ends, one summary dialog lists every book as added, restored,
-  updated, new file or unchanged, or refused with its reason.
+- When the job ends, one summary dialog lists every book as added, updated,
+  new file or unchanged, or refused with its reason.
 
 ## Identity
 
@@ -79,7 +79,7 @@ A push answers `200` with `{"result", "book_id"}`:
 |---|---|
 | `added` | A new Book was created. |
 | `new_file` | A known Book gained a changed file, kept as its pending Library file. |
-| `updated` | The Book already held the file, and its metadata, provenance or placement changed. |
+| `updated` | The Book already held the file, and its metadata or provenance changed. |
 | `unchanged` | Nothing changed (a retry). |
 
 Pushes are idempotent on the Calibre UUID and the file's SHA-256: a file equal

@@ -172,11 +172,21 @@ func TestEnhancedSearchSwapsTheFilterSoItsLinksCarryTheSearch(t *testing.T) {
 
 func TestDetailsBelongsOnlyWhereNoOtherActionExplainsTheBook(t *testing.T) {
 	t.Parallel()
-	assert.True(t, bookStateOffersDetails(domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage}))
-	assert.True(t, bookStateOffersDetails(domain.BookState{Group: domain.BookStateRetry, Condition: domain.ConditionAnalysisFailed}))
-	assert.False(t, bookStateOffersDetails(domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionUnusableFile}))
-	assert.False(t, bookStateOffersDetails(domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionReanalysisCancelled}))
-	assert.False(t, bookStateOffersDetails(domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionCancelled}))
+	for _, tc := range []struct {
+		name  string
+		state domain.BookState
+		want  bool
+	}{
+		{"a dead end with no language", domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionNoLanguage}, true},
+		{"a retry", domain.BookState{Group: domain.BookStateRetry, Condition: domain.ConditionAnalysisFailed}, true},
+		{"a dead end only a new file fixes", domain.BookState{Group: domain.BookStateDeadEnd, Condition: domain.ConditionUnusableFile}, false},
+		{"a stopped re-analysis", domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionReanalysisCancelled}, false},
+		{"a stopped analysis", domain.BookState{Group: domain.BookStateStopped, Condition: domain.ConditionCancelled}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, bookStateOffersDetails(tc.state))
+		})
+	}
 }
 
 func TestAttentionSummaryNamesEachGroup(t *testing.T) {

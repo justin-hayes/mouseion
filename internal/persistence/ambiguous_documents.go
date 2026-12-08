@@ -152,7 +152,7 @@ func requireTitleAmbiguousChoice(ctx context.Context, q *sqlcgen.Queries, owner,
 	if !ambiguous {
 		return ErrNotFound
 	}
-	inReading, err := q.BookInOwnersReading(ctx, sqlcgen.BookInOwnersReadingParams{Owner: owner, Book: bookID})
+	inReading, err := q.BookExists(ctx, sqlcgen.BookExistsParams{Owner: owner, Book: bookID})
 	if err != nil {
 		return err
 	}

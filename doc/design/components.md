@@ -532,7 +532,7 @@ counts:
   attention rows use: the recovery (Retry, Restart, Start again), **How to push
   again** for a dead end only a new file fixes, and **Details**.
   A cancelled re-analysis over a published analysis (the Book stays readable)
-  offers Start again and Details.
+  offers Start again alone.
   The recovery returns to Activity.
 - **In progress · N**: every Book in the Wait group, and a readable Book with
   a live job. A card shows "Usually takes …" for its job kind, **Step

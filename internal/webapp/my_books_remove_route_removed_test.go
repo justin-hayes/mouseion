@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/fixtures"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -25,12 +24,20 @@ func TestMyBooksRemoveRouteIsNotFound(t *testing.T) {
 	form := url.Values{"csrf_token": {csrf}, "return_to": {"/reading"}}
 	response := readingTestRequest(t, h, "/library/books/"+fixtures.BookID+"/remove", form, cookies)
 
-	assert.Equal(t, http.StatusNotFound, response.Code)
+	t.Run("the retired route is an unknown route", func(t *testing.T) {
+		require.Equal(t, http.StatusNotFound, response.Code)
+	})
 	afterBook, err := store.GetBookDetail(ctx, fixtures.OwnerID, fixtures.BookID)
 	require.NoError(t, err)
-	assert.Equal(t, beforeBook.WorkflowBucket(), afterBook.WorkflowBucket(), "the retired route leaves the bucketing unchanged")
-	assert.Equal(t, beforeBook.CompletionCount, afterBook.CompletionCount, "the retired route records no completion")
+	t.Run("the retired route leaves the bucketing unchanged", func(t *testing.T) {
+		require.Equal(t, beforeBook.WorkflowBucket(), afterBook.WorkflowBucket())
+	})
+	t.Run("the retired route records no completion", func(t *testing.T) {
+		require.Equal(t, beforeBook.CompletionCount, afterBook.CompletionCount)
+	})
 	afterCurrent, err := store.GetCurrentReadingAcrossLanguages(ctx, fixtures.OwnerID)
 	require.NoError(t, err)
-	assert.Equal(t, beforeCurrent, afterCurrent, "the retired route leaves the Current reading unchanged")
+	t.Run("the retired route leaves the Current reading unchanged", func(t *testing.T) {
+		require.Equal(t, beforeCurrent, afterCurrent)
+	})
 }

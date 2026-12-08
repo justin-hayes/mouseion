@@ -72,11 +72,6 @@ type ReviewContext struct {
 	// context, so a retired context is unused and is never shown or counted as
 	// ready again. It is derived from the word's reports, never stored.
 	Retired bool
-	// Stale is true when the context must not be shown. Nothing sets it today;
-	// an unused agreeing context whose sentence or Learned meaning changed is
-	// removed rather than marked stale, so its occurrence can be assessed again
-	// (ADR 0157 §10).
-	Stale bool
 	// BookStartOffset is where the context's token sits in its Book's reading
 	// order, read from the current analysis. It is derived on read, kept out of
 	// storage, and lets the card check it against Read text (ADR 0157 §5).
@@ -221,9 +216,9 @@ func reviewContextUsedBefore(a, b ReviewContext) bool {
 }
 
 // Ready reports whether the context may be shown in a review: it agrees with
-// the Learned meaning, no graded review has used it, it is not stale, and no
-// report retired its sentence (ADR 0157 §3, §10, §12). It is the one readiness
-// check preparation, the stores and the page share.
+// the Learned meaning, no graded review has used it, and no report retired its
+// sentence (ADR 0157 §3, §10, §12). It is the one readiness check preparation,
+// the stores and the page share.
 func (c ReviewContext) Ready() bool {
-	return c.Agreement == LearnedMeaningAgrees && !c.Used && !c.Stale && !c.Retired
+	return c.Agreement == LearnedMeaningAgrees && !c.Used && !c.Retired
 }
