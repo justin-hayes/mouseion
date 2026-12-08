@@ -1,4 +1,4 @@
-# ADR 0169: Ancient Greek verb principal parts on the forms line, from Kaikki
+# ADR 0170: Ancient Greek verb principal parts on the forms line, from Kaikki
 
 Status: **Accepted; implemented (#3481)** · Date: 2026-12-08 · Author: Justin + OpenCode
 

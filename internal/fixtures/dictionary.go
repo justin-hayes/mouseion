@@ -29,7 +29,7 @@ var dictionaryEntries = map[[3]string]enrichment.LexicalEntry{
 		Senses:    []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "word"}},
 		Genitives: []string{"λόγου"}, Genders: []string{"Masc"},
 	},
-	// An Ancient Greek verb carries its principal parts after the present (ADR 0169).
+	// An Ancient Greek verb carries its principal parts after the present (ADR 0170).
 	{"grc", "λύω", "VERB"}: {
 		Senses:         []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "to loose"}},
 		GreekVerbParts: []string{"λύσω", "ἔλυσα", "λέλυκα", "λέλυμαι", "ἐλύθην"},

@@ -10,7 +10,7 @@ import (
 )
 
 // indexFormatWithGreekVerbForms is the index format that first carried the
-// greek_verb_forms table (issue #3481, ADR 0169). An older index has no such
+// greek_verb_forms table (issue #3481, ADR 0170). An older index has no such
 // data, so an Ancient Greek verb card shows no forms line and no error.
 const indexFormatWithGreekVerbForms = 12
 

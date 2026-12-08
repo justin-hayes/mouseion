@@ -76,7 +76,7 @@ type LexicalEntry struct {
 	Genders    []string
 	PluralOnly bool
 	// GreekVerbParts is an Ancient Greek verb's principal parts after the
-	// present, from the Kaikki entries (ADR 0169), for the Study forms line only:
+	// present, from the Kaikki entries (ADR 0170), for the Study forms line only:
 	// future, aorist, perfect active, perfect middle/passive and aorist passive,
 	// with length marks stripped. A part the tables lack is empty, so every part
 	// keeps its position. It is nil when no entry matches or the matching

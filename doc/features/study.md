@@ -258,7 +258,7 @@ them. The hour is a pilot constant, not a learner setting.
     joined by " · " ("λύω · λύσω · ἔλυσα · λέλυκα · λέλυμαι · ἐλύθην"): future,
     aorist, perfect active, perfect middle/passive and aorist passive, each the
     first first-person singular indicative of Kaikki's plain `future`, `aorist`
-    or `perfect` conjugation table ([ADR 0169](../adr/0169-ancient-greek-verb-principal-parts.md)).
+    or `perfect` conjugation table ([ADR 0169](../adr/0170-ancient-greek-verb-principal-parts.md)).
     Dialect, Koine and contracted tables are ignored, and only the first form of
     a slot shows. A future or aorist with no active form shows its middle form
     ("ἀκούω · ἀκούσομαι · …"); the perfect active never does. A missing part
@@ -537,6 +537,18 @@ when one is ready.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
   reason and skipped. Any other provider omission is retried later.
+- When the provider answers `lemma_mismatch` for a word's sentence (the
+  sentence uses a different lexeme), preparation tries the word's next sentence
+  in the same order, at most three provider calls per preparation (ADR 0169,
+  #2723). The
+  rejected sentence is remembered for the word in that analysis run, so it is
+  never sent to the provider again for the word until an Analysis update gives
+  it a new run. A refresh does not move on to another occurrence. When every
+  sentence is rejected, or the three calls are spent, the word is unpreparable
+  for its meaning; its next attempt, once its evidence changes, starts after
+  the rejected sentences. The answer flags no occurrence, changes no vocabulary
+  identity and is not shown to the learner: a wrong word is still repaired from
+  a Wrong-word Study report.
 - When an Analysis update changes the sentence holding a word's token, material
   prepared for a word not yet introduced is prepared again from current
   evidence, so the word is never introduced from a sentence the update fixed.

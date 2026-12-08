@@ -54,7 +54,7 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 # (issue #3467); format 11 adds the greek_noun_forms table, an Ancient Greek
 # noun's head-template genitive and gender (issue #3478, ADR 0168); format 12
 # adds the greek_verb_forms table, an Ancient Greek verb's principal parts
-# (issue #3481, ADR 0169).
+# (issue #3481, ADR 0170).
 INDEX_FORMAT_VERSION = 12
 LSJ_INDEX_FORMAT_VERSION = 12
 # Idiom candidates are two to four words. Longer expressions are not idioms for

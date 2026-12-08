@@ -165,7 +165,7 @@ func ancientGreekNounForms(headword string, entry enrichment.LexicalEntry) strin
 }
 
 // ancientGreekVerbForms is an Ancient Greek verb's headword followed by its
-// principal parts, joined by " · " (ADR 0169): future, aorist, perfect active,
+// principal parts, joined by " · " (ADR 0170): future, aorist, perfect active,
 // perfect middle/passive and aorist passive. A part the tables lack shows as
 // "—" in its slot so every part keeps its position. It is empty when every part
 // is missing, because the present alone is no line.
