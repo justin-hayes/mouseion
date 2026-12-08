@@ -158,24 +158,6 @@ func bookStatusScenarios() []Scenario {
 			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount, "a second Finished report records nothing while the latest was Finished")
 		},
 	}, {
-		Name: "a Finished Book status for a Book not in Reading is unaffected",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-			const identifier = "status-not-in-reading"
-			bookID := seedBook(t, h, BookSeed{SourceIdentifier: identifier})
-			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-
-			observed := bookStatusObservedAt(t)
-			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
-
-			restored, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, identifier, Language, "Contract Book")
-			require.NoError(t, err)
-			require.Equal(t, bookID, restored)
-			assert.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount, "a Book outside Reading records nothing")
-		},
-	}, {
 		Name: "a backfill Finished Book status records a completion at noon UTC on its status date",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
@@ -352,31 +334,6 @@ func bookStatusScenarios() []Scenario {
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Zero(t, detail.CompletionCount, "a report applied before the unlink is not applied again")
 			assert.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket())
-		},
-	}, {
-		Name: "a Book removed from Reading keeps its Device completion when a status is taken back",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-			const identifier = "status-removed-from-reading"
-			bookID := seedBook(t, h, BookSeed{SourceIdentifier: identifier})
-			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
-			observed := bookStatusObservedAt(t)
-			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
-			require.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount)
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-
-			reading := observed.Add(time.Hour)
-			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, "2026-01-16", reading, false)), reading)
-
-			restored, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, identifier, Language, "Contract Book")
-			require.NoError(t, err)
-			require.Equal(t, bookID, restored)
-			detail := requireDetail(t, h, owner, bookID)
-			assert.Equal(t, 1, detail.CompletionCount, "a Book outside Reading records nothing, so its completion stays")
-			assert.Equal(t, domain.ReadingCompletionDevice, detail.LatestCompletionSource)
-			require.NotNil(t, detail.LatestCompletionAt)
-			assert.True(t, detail.LatestCompletionAt.Equal(observed), "completed at %v, want %v", detail.LatestCompletionAt, observed)
 		},
 	}, {
 		Name: "a Device completion leaves Study candidates unchanged",
@@ -559,24 +516,6 @@ func bookStatusScenarios() []Scenario {
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Zero(t, detail.CompletionCount, "the later Reading report withdraws the completion on linking")
 			assert.Equal(t, domain.MyBookBucketStarted, detail.WorkflowBucket())
-		},
-	}, {
-		Name: "linking a digest whose Book is not in Reading records no completion",
-		Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-			const identifier = "status-link-not-in-reading"
-			bookID := seedBook(t, h, BookSeed{SourceIdentifier: identifier})
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, bookID))
-			observed := bookStatusObservedAt(t)
-			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
-			h.Seeds().SeedBookDocumentDigest(t, owner, bookID, kosyncDigest)
-			pushDocument(t, h, owner, device, "/body/DocFragment[1]", 0.05, observed)
-
-			restored, err := h.BookState().ResolveOrCreateBookForAcquisition(owner, identifier, Language, "Contract Book")
-			require.NoError(t, err)
-			require.Equal(t, bookID, restored)
-			assert.Zero(t, requireDetail(t, h, owner, bookID).CompletionCount, "a Book outside Reading records nothing")
 		},
 	}, {
 		Name: "unlinking keeps the completion the linked digest recorded",

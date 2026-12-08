@@ -9,10 +9,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// ReadingProjection gathers the stored facts of the owner's Books in Reading in
-// one round of queries and returns the reading state projection (ADR 0153):
-// membership, completions, the Book status reports of linked Document digests,
-// and the Page visits that give each Reading day's Reading time.
+// ReadingProjection gathers the stored facts of every one of the owner's Books
+// in one round of queries and returns the reading state projection (ADR 0153):
+// completions, the Book status reports of linked Document digests, and the Page
+// visits that give each Reading day's Reading time.
 func (s *PostgresStore) ReadingProjection(ctx context.Context, owner string) (domain.ReadingProjection, error) {
 	return loadReadingProjection(ctx, s.queries(), owner)
 }
@@ -22,7 +22,7 @@ func (s *PostgresStore) ReadingProjection(ctx context.Context, owner string) (do
 func loadReadingProjection(ctx context.Context, q *sqlcgen.Queries, owner string) (domain.ReadingProjection, error) {
 	books, err := q.ListReadingProjectionBooks(ctx, owner)
 	if err != nil {
-		return domain.ReadingProjection{}, fmt.Errorf("load Books in Reading: %w", err)
+		return domain.ReadingProjection{}, fmt.Errorf("load Books: %w", err)
 	}
 	facts := domain.ReadingFacts{Books: make([]domain.BookReadingFacts, 0, len(books))}
 	index := make(map[string]int, len(books))

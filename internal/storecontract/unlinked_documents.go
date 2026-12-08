@@ -168,19 +168,16 @@ func unlinkedDocumentScenarios() []Scenario {
 			assert.Nil(t, requireDetail(t, h, owner, second).ReadingPosition)
 		},
 	}, {
-		Name: "linking refuses a Document nobody pushed, a dismissed one, another owner's Book and a Book out of Reading",
+		Name: "linking refuses a Document nobody pushed, a dismissed one and another owner's Book",
 		Run: func(t *testing.T, h Harness) {
 			owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			bookID := seedBook(t, h, BookSeed{})
 			theirs := h.Seeds().SeedBook(t, other, BookSeed{})
-			removed := seedBook(t, h, BookSeed{SourceIdentifier: "unlinked-removed"})
-			require.NoError(t, h.BookState().RemoveBookFromMyBooks(owner, removed))
 			require.ErrorIs(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, bookID), domain.ErrNotFound)
 
 			pushDigest(t, h, owner, device, kosyncDigest, 0.4, domain.KosyncMetadata{}, positionEpoch)
 			require.ErrorIs(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, theirs), domain.ErrNotFound)
-			require.ErrorIs(t, h.Unlinked().LinkUnlinkedDocument(owner, kosyncDigest, removed), domain.ErrNotFound)
 			require.ErrorIs(t, h.Unlinked().LinkUnlinkedDocument(other, kosyncDigest, theirs), domain.ErrNotFound)
 			assert.Equal(t, []string{kosyncDigest}, unlinkedDigests(t, h, owner))
 
