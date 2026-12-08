@@ -832,15 +832,14 @@ hero at the top with its coverage, Also reading below the hero, then "Needs your
 attention" listing every Book that needs action with its one main action, calm
 notices of Unavailable Books and Updates, and the other Books in sections:
 Preparing (the Wait group), then Started, On hold, To Read and Read by Reading
-status. It owns Mark as
-previously read and Remove from Reading (proposed for retirement by ADR 0167),
-but not finding texts (Catalog). A
-language filter (All, then every language with a Book) and a segmented status
-filter (All, Needs action, Preparing) show their counts and keep their choices in
-the address. Needs action counts Retry, Dead end, Stopped
-and Maybe stuck (see Book state group). To Read is in title
-order unless the learner chooses the optional **most readable** sort by Mature
-coverage, which the address keeps. It was called My Books until the rename. A
+status. It owns Mark as previously read and Remove from Reading (proposed for
+retirement by ADR 0167), but not finding texts (Catalog). A language filter (All,
+then every language with a Book) and a segmented status filter (All, Needs
+action, Preparing) show their counts and keep their choices in the address.
+Needs action counts Retry, Dead end, Stopped and Maybe stuck (see Book state
+group). To Read is in title order unless the learner chooses the optional **most
+readable** sort by Mature coverage, which the address keeps. It was called My
+Books until the rename. A
 separate, earlier Reading page that held the Current reading was retired by ADR
 0136; its addresses still redirect, to Reading or to the Book detail page they
 name. A classical Book is a whole Work in one Edition, so it is read, finished
