@@ -192,10 +192,17 @@ test('compact word rows expand with their own disclosure without JavaScript', as
 
 test('Book detail offers no Remove control in More actions or the Analysis card', async ({ page }) => {
   await signIn(page);
+  // The fixture Book has no recovery action, so Book detail renders no More
+  // actions disclosure at all (doc/design/design-system.md).
   await page.goto(detail);
-  const more = page.locator('#book-more-actions');
   const analysis = page.locator('#book-detail-analysis');
   await expect(analysis.getByRole('button', { name: 'Remove from Reading' })).toHaveCount(0);
+  await expect(page.locator('#book-more-actions')).toHaveCount(0);
+
+  // A Book with a recovery action keeps the disclosure, which still offers no
+  // Remove control.
+  await page.goto('/books/fixture-stale');
+  const more = page.locator('#book-more-actions');
   await expect(more.getByRole('button', { name: 'Remove from Reading' })).toHaveCount(0);
   if (!isCompact(test.info().project.name)) {
     await expect(more).toBeHidden();
