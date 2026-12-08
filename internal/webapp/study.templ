@@ -302,12 +302,15 @@ templ studyCardIdiomSourceTarget(text string) {
 	<mark class="study-card__target"><strong>{ text }</strong></mark>
 }
 
-// cardSentenceView is a card's sentence with its target marked. A sentence
+// cardSentenceView is a card's sentence with its target marked; a separable
+// verb's card marks the verb and each particle (Segments). A sentence
 // with authorial breaks renders one block per source line; no-break prose keeps
 // the shipped inline markup, where the segments are adjacent and add no space.
 templ cardSentenceView(face cardFace) {
 	if face.Idiom {
 		@sourceTextLinesView(sourceTextLines(idiomSourceSegments(face.Segments)...), "study-card__source-line", studyCardIdiomSourceTarget)
+	} else if len(face.Segments) > 0 {
+		@sourceTextLinesView(sourceTextLines(idiomSourceSegments(face.Segments)...), "study-card__source-line", studyCardSourceTarget)
 	} else {
 		@sourceTextLinesView(sourceTextLines(sourceSentenceSegments(face.Before, face.Target, face.After, face.Marked)...), "study-card__source-line", studyCardSourceTarget)
 	}

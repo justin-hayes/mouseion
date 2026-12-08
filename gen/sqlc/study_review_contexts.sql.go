@@ -51,15 +51,15 @@ INSERT INTO study_review_context (owner_id, progress_id, agreement, reason,
                                   book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
                                   sentence, target_word, gloss, sentence_translation, sentence_translation_targets,
                                   cited_sense_ids, cited_entry_ids, dictionary_pin,
-                                  form_surface, form_features, form_split, ranking_step)
+                                  form_surface, form_features, form_split, matched_token_ordinals, ranking_step)
 SELECT p.owner_id, p.id, $1, $2,
        $3, $4, $5, $6, $7,
        $8, $9, $10, $11,
        $12::jsonb,
        $13::text[], $14::text[], $15,
-       $16, $17, $18, $19::smallint
+       $16, $17, $18, $19::int[], $20::smallint
   FROM study_progress p
- WHERE p.owner_id = $20 AND p.id = $21
+ WHERE p.owner_id = $21 AND p.id = $22
 ON CONFLICT DO NOTHING
 RETURNING id::text AS id
 `
@@ -83,6 +83,7 @@ type InsertStudyReviewContextParams struct {
 	FormSurface                string
 	FormFeatures               string
 	FormSplit                  bool
+	MatchedTokenOrdinals       []int
 	RankingStep                int
 	Owner                      string
 	Progress                   string
@@ -111,6 +112,7 @@ func (q *Queries) InsertStudyReviewContext(ctx context.Context, arg InsertStudyR
 		arg.FormSurface,
 		arg.FormFeatures,
 		arg.FormSplit,
+		arg.MatchedTokenOrdinals,
 		arg.RankingStep,
 		arg.Owner,
 		arg.Progress,
@@ -308,7 +310,7 @@ SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
        c.sentence_ordinal, c.token_ordinal, c.sentence, c.target_word, c.gloss,
        c.sentence_translation, c.sentence_translation_targets,
        c.cited_sense_ids, c.cited_entry_ids, c.dictionary_pin,
-       c.form_surface, c.form_features, c.form_split,
+       c.form_surface, c.form_features, c.form_split, c.matched_token_ordinals,
        c.ranking_step, c.created_at,
        EXISTS (SELECT 1 FROM study_review_log l
                 WHERE l.owner_id = c.owner_id AND l.review_context_id = c.id)::boolean AS used
@@ -348,6 +350,7 @@ type ListStudyReviewContextsRow struct {
 	FormSurface                string
 	FormFeatures               string
 	FormSplit                  bool
+	MatchedTokenOrdinals       []int
 	RankingStep                int
 	CreatedAt                  time.Time
 	Used                       bool
@@ -393,6 +396,7 @@ func (q *Queries) ListStudyReviewContexts(ctx context.Context, arg ListStudyRevi
 			&i.FormSurface,
 			&i.FormFeatures,
 			&i.FormSplit,
+			&i.MatchedTokenOrdinals,
 			&i.RankingStep,
 			&i.CreatedAt,
 			&i.Used,

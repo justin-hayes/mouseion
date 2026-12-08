@@ -116,6 +116,7 @@ func (w *MaterialWorker) workSourceEvidence(ctx context.Context, owner string, m
 		Gloss: meaning.Gloss, SentenceTranslation: meaning.SentenceTranslation,
 		SentenceTranslationTargets: meaning.SentenceTranslationTargets,
 		Cited:                      cited,
+		MatchedTokenOrdinals:       choice.marks,
 		Passage:                    domain.StudyPassage{Text: passage.Text, Citation: passage.Citation, TranslationPin: passage.Pin},
 	})
 }
