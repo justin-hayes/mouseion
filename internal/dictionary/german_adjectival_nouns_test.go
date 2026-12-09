@@ -1,49 +1,20 @@
 package dictionary
 
 import (
-	"database/sql"
 	"fmt"
-	"path/filepath"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/justin-hayes/mouseion/internal/enrichment"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 )
-
-const germanAdjectivalNounsTable = `CREATE TABLE german_adjectival_nouns (weak TEXT NOT NULL, masculine TEXT NOT NULL, female_equivalent INTEGER NOT NULL)`
-
-// createGermanIndexDatabase writes an index at the requested format, including
-// every table OpenIndex loads at that format, and returns its path.
-func createGermanIndexDatabase(t *testing.T, indexFormat int, withAdjectivalTable bool, seedStatements ...string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "dictionary.sqlite")
-	db, err := sql.Open("sqlite", path)
-	require.NoError(t, err)
-	schema := fmt.Sprintf(`CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, h_status TEXT NOT NULL, PRIMARY KEY(language, lemma, upos));
-CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL);
-INSERT INTO metadata VALUES ('provider_version', 'fixture-v1');
-INSERT INTO metadata VALUES ('index_format', '%d');`, indexFormat)
-	statements := []string{schema, greekNounFormsTable, greekVerbFormsTable, greekAdjectiveFormsTable}
-	if withAdjectivalTable {
-		statements = append(statements, germanAdjectivalNounsTable)
-	}
-	statements = append(statements, seedStatements...)
-	for _, statement := range statements {
-		_, err = db.ExecContext(t.Context(), statement)
-		require.NoError(t, err)
-	}
-	require.NoError(t, db.Close())
-	return path
-}
 
 // newGermanAdjectivalNounsIndex opens a German index at the requested format
 // with the german_adjectival_nouns table when that format carries it.
 func newGermanAdjectivalNounsIndex(t *testing.T, indexFormat int, seedStatements ...string) *Index {
 	t.Helper()
-	path := createGermanIndexDatabase(t, indexFormat, indexFormat >= 14, seedStatements...)
+	path := testutil.WriteDictionaryIndex(t, indexFormat, indexFormat >= 14, seedStatements...)
 	index, err := OpenIndex(t.Context(), path)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, index.Close()) })
@@ -83,64 +54,85 @@ func lookupGermanNoun(t *testing.T, index *Index, lemma string) enrichment.Lexic
 func TestGermanAdjectivalNounLookupReadsTheMasculineEntry(t *testing.T) {
 	t.Parallel()
 	index := newGermanAdjectivalNounsIndex(t, 14, germanAdjectivalNounsSeeds()...)
-
 	entry := lookupGermanNoun(t, index, "adlige")
 
-	assert.Equal(t, "nobleman, noble, patrician, aristocrat (male or of unspecified gender)", entry.Senses[0].Gloss)
-	assert.Equal(t, "Masc", entry.Gender)
-	assert.True(t, entry.AdjectivalNoun)
-	assert.True(t, entry.HasFemaleEquivalent)
-
-	direct := lookupGermanNoun(t, index, "adliger")
-	assert.Equal(t, entry.Senses[0].Gloss, direct.Senses[0].Gloss)
-	assert.NotEqual(t, direct.Senses[0].EvidenceID, entry.Senses[0].EvidenceID,
-		"the weak-form lookup keeps the requested lemma in its evidence identity")
+	t.Run("the masculine entry supplies the meaning and gender", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "nobleman, noble, patrician, aristocrat (male or of unspecified gender)", entry.Senses[0].Gloss)
+		require.Equal(t, "Masc", entry.Gender)
+	})
+	t.Run("the word is marked an Adjectival noun with a female equivalent", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, entry.AdjectivalNoun)
+		require.True(t, entry.HasFemaleEquivalent)
+	})
+	t.Run("the weak-form lookup keeps the requested lemma in its evidence identity", func(t *testing.T) {
+		t.Parallel()
+		direct := lookupGermanNoun(t, index, "adliger")
+		require.Equal(t, entry.Senses[0].Gloss, direct.Senses[0].Gloss)
+		require.NotEqual(t, direct.Senses[0].EvidenceID, entry.Senses[0].EvidenceID)
+	})
 }
 
 func TestGermanAdjectivalNounLookupWithoutAFemaleEquivalentUsesTheSyntheticWeakForm(t *testing.T) {
 	t.Parallel()
 	index := newGermanAdjectivalNounsIndex(t, 14, germanAdjectivalNounsSeeds()...)
-
 	entry := lookupGermanNoun(t, index, "beamte")
 
-	assert.Equal(t, "civil servant (male or of unspecified gender)", entry.Senses[0].Gloss)
-	assert.Equal(t, "Masc", entry.Gender)
-	assert.True(t, entry.AdjectivalNoun)
-	assert.False(t, entry.HasFemaleEquivalent)
+	t.Run("the masculine entry supplies the meaning and gender", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "civil servant (male or of unspecified gender)", entry.Senses[0].Gloss)
+		require.Equal(t, "Masc", entry.Gender)
+	})
+	t.Run("the word is marked an Adjectival noun without a female equivalent", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, entry.AdjectivalNoun)
+		require.False(t, entry.HasFemaleEquivalent)
+	})
 }
 
 func TestGermanNounLookupWithoutALinkIsUnchanged(t *testing.T) {
 	t.Parallel()
 	index := newGermanAdjectivalNounsIndex(t, 14, germanAdjectivalNounsSeeds()...)
 
-	rechte := lookupGermanNoun(t, index, "rechte")
-	assert.Equal(t, "right hand or side", rechte.Senses[0].Gloss)
-	assert.Equal(t, "Fem", rechte.Gender)
-	assert.False(t, rechte.AdjectivalNoun)
-	assert.False(t, rechte.HasFemaleEquivalent)
-
-	krieg := lookupGermanNoun(t, index, "krieg")
-	assert.Equal(t, "war", krieg.Senses[0].Gloss)
-	assert.Equal(t, "Masc", krieg.Gender)
-	assert.False(t, krieg.AdjectivalNoun)
-	assert.False(t, krieg.HasFemaleEquivalent)
+	t.Run("a weak adjectival entry that does not link keeps its own meaning", func(t *testing.T) {
+		t.Parallel()
+		rechte := lookupGermanNoun(t, index, "rechte")
+		require.Equal(t, "right hand or side", rechte.Senses[0].Gloss)
+		require.Equal(t, "Fem", rechte.Gender)
+		require.False(t, rechte.AdjectivalNoun)
+		require.False(t, rechte.HasFemaleEquivalent)
+	})
+	t.Run("an ordinary noun is unchanged", func(t *testing.T) {
+		t.Parallel()
+		krieg := lookupGermanNoun(t, index, "krieg")
+		require.Equal(t, "war", krieg.Senses[0].Gloss)
+		require.Equal(t, "Masc", krieg.Gender)
+		require.False(t, krieg.AdjectivalNoun)
+		require.False(t, krieg.HasFemaleEquivalent)
+	})
 }
 
 func TestGermanAdjectivalNounLinkAppliesOnlyToGermanNouns(t *testing.T) {
 	t.Parallel()
 	index := newGermanAdjectivalNounsIndex(t, 14, germanAdjectivalNounsSeeds()...)
 
-	adjective, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: "de", CanonicalLemma: "adlige", UPOS: "ADJ"})
-	require.NoError(t, err)
-	require.True(t, found)
-	assert.Equal(t, "noble (adjective)", adjective.Senses[0].Gloss)
-	assert.False(t, adjective.AdjectivalNoun, "the substitution is for German NOUN lookups only")
-
-	italian, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: "it", CanonicalLemma: "adlige", UPOS: "NOUN"})
-	require.NoError(t, err)
-	require.True(t, found)
-	assert.Equal(t, "an Italian word", italian.Senses[0].Gloss)
-	assert.False(t, italian.AdjectivalNoun, "the link is German only")
+	t.Run("an adjective keeps its own entry", func(t *testing.T) {
+		t.Parallel()
+		adjective, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: "de", CanonicalLemma: "adlige", UPOS: "ADJ"})
+		require.NoError(t, err)
+		require.True(t, found)
+		require.Equal(t, "noble (adjective)", adjective.Senses[0].Gloss)
+		require.False(t, adjective.AdjectivalNoun, "the substitution is for German NOUN lookups only")
+	})
+	t.Run("another language keeps its own entry", func(t *testing.T) {
+		t.Parallel()
+		italian, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: "it", CanonicalLemma: "adlige", UPOS: "NOUN"})
+		require.NoError(t, err)
+		require.True(t, found)
+		require.Equal(t, "an Italian word", italian.Senses[0].Gloss)
+		require.False(t, italian.AdjectivalNoun, "the link is German only")
+	})
 }
 
 func TestGermanAdjectivalNounLookupFallsBackWhenTheMasculineEntryIsMissing(t *testing.T) {
@@ -149,13 +141,18 @@ func TestGermanAdjectivalNounLookupFallsBackWhenTheMasculineEntryIsMissing(t *te
 		germanEntry("adlige", "noblewoman", "Fem", "die", "Adlige"),
 		`INSERT INTO german_adjectival_nouns VALUES ('adlige', 'adliger', 1)`,
 	)
-
 	entry := lookupGermanNoun(t, index, "adlige")
 
-	assert.Equal(t, "noblewoman", entry.Senses[0].Gloss)
-	assert.Equal(t, "Fem", entry.Gender)
-	assert.False(t, entry.AdjectivalNoun, "a dangling link is read as today")
-	assert.False(t, entry.HasFemaleEquivalent)
+	t.Run("the weak entry is read as today", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "noblewoman", entry.Senses[0].Gloss)
+		require.Equal(t, "Fem", entry.Gender)
+	})
+	t.Run("no Adjectival-noun fact is reported", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, entry.AdjectivalNoun, "a dangling link is read as today")
+		require.False(t, entry.HasFemaleEquivalent)
+	})
 }
 
 func TestGermanAdjectivalNounLookupOnAPreviousIndexFormatIsUnchanged(t *testing.T) {
@@ -164,34 +161,39 @@ func TestGermanAdjectivalNounLookupOnAPreviousIndexFormatIsUnchanged(t *testing.
 		germanEntry("adlige", "noblewoman", "Fem", "die", "Adlige"),
 		germanEntry("adliger", "nobleman, noble, patrician, aristocrat (male or of unspecified gender)", "Masc", "der", "Adlige"),
 	)
-
 	entry := lookupGermanNoun(t, index, "adlige")
 
-	assert.Equal(t, "noblewoman", entry.Senses[0].Gloss)
-	assert.Equal(t, "Fem", entry.Gender)
-	assert.False(t, entry.AdjectivalNoun)
-	assert.False(t, entry.HasFemaleEquivalent)
+	t.Run("the weak entry is read as today", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "noblewoman", entry.Senses[0].Gloss)
+		require.Equal(t, "Fem", entry.Gender)
+	})
+	t.Run("no Adjectival-noun fact is reported", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, entry.AdjectivalNoun)
+		require.False(t, entry.HasFemaleEquivalent)
+	})
 }
 
 func TestOpenIndexRejectsANewFormatWithoutTheAdjectivalNounTable(t *testing.T) {
 	t.Parallel()
-	path := createGermanIndexDatabase(t, 14, false)
+	path := testutil.WriteDictionaryIndex(t, 14, false)
 
 	index, err := OpenIndex(t.Context(), path)
 
 	require.Error(t, err)
-	assert.Nil(t, index)
+	require.Nil(t, index)
 	require.ErrorIs(t, err, ErrInvalidIndex)
 }
 
 func TestOpenIndexRejectsMalformedAdjectivalNounRows(t *testing.T) {
 	t.Parallel()
 	const nullableTable = `CREATE TABLE german_adjectival_nouns (weak TEXT, masculine TEXT, female_equivalent INTEGER NOT NULL)`
-	path := createGermanIndexDatabase(t, 14, false, nullableTable, `INSERT INTO german_adjectival_nouns VALUES (NULL, 'adliger', 1)`)
+	path := testutil.WriteDictionaryIndex(t, 14, false, nullableTable, `INSERT INTO german_adjectival_nouns VALUES (NULL, 'adliger', 1)`)
 
 	index, err := OpenIndex(t.Context(), path)
 
 	require.Error(t, err)
-	assert.Nil(t, index)
+	require.Nil(t, index)
 	require.ErrorIs(t, err, ErrInvalidIndex)
 }
