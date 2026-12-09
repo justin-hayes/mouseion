@@ -132,12 +132,13 @@ func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 		require.Contains(t, page, `id="study-production-translation"`)
 		require.Contains(t, page, "Here stands the house in the sentence.", "the translation is the cue")
 	})
-	t.Run("the sentence is blanked between the translation and the part of speech", func(t *testing.T) {
+	t.Run("the sentence is blanked above the translation and the part of speech", func(t *testing.T) {
 		t.Parallel()
 		require.Contains(t, page, `<span class="study-card__blank"><span class="sr-only">Blank</span></span>`, "the word is blanked")
-		require.Contains(t, page, `id="study-production-pos"`, "the part of speech is below the sentence")
-		require.Less(t, strings.Index(page, `id="study-production-translation"`), strings.Index(page, `class="study-card__blank"`), "the translation is above the blank")
-		require.Less(t, strings.Index(page, `class="study-card__blank"`), strings.Index(page, `id="study-production-pos"`), "the part of speech is below the blank")
+		require.Contains(t, page, `id="study-production-pos"`, "the part of speech follows the sentence")
+		require.Less(t, strings.Index(page, `id="study-production-sentence"`), strings.Index(page, `id="study-production-translation"`), "the sentence is above the translation")
+		require.Less(t, strings.Index(page, `class="study-card__blank"`), strings.Index(page, `id="study-production-translation"`), "the translation is below the blank")
+		require.Less(t, strings.Index(page, `id="study-production-translation"`), strings.Index(page, `id="study-production-pos"`), "the part of speech is below the translation")
 	})
 	t.Run("only the Production card's own controls are offered", func(t *testing.T) {
 		t.Parallel()

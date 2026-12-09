@@ -14,10 +14,10 @@ import (
 )
 
 // A Production card is Keep going's cloze (ADR 0166, ticket #3506): a Mature
-// word's sentence with the word blanked, the sentence's translation above and
-// the part of speech below. The learner recalls the word, shows the answer and
-// grades Again or Got it; a grade writes only the word's Production progress,
-// never Study progress or the review log.
+// word's sentence with the word blanked, the sentence's translation below it
+// and the part of speech below that. The learner recalls the word, shows the
+// answer and grades Again or Got it; a grade writes only the word's Production
+// progress, never Study progress or the review log.
 
 // studyProductionCardView is one Production card.
 type studyProductionCardView struct {

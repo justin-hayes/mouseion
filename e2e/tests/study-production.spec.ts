@@ -19,13 +19,18 @@ test.describe('Production cards', () => {
     await expect(page.locator('#study-keep-going-label')).toHaveText('Keep going');
     await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
 
-    // Before the answer: the translation is the cue, the word is blanked, and
-    // the part of speech sits below the sentence.
-    await expect(page.locator('#study-production-translation')).toHaveText('Here stands the house in the sentence.');
+    // Before the answer: the sentence leads, the translation is the cue below
+    // it, and the part of speech sits below the translation.
     await expect(page.locator('.study-card__blank')).toBeVisible();
     await expect(page.locator('#study-production-sentence')).not.toContainText('Haus');
+    await expect(page.locator('#study-production-translation')).toHaveText('Here stands the house in the sentence.');
     await expect(page.locator('#study-production-pos')).toHaveText('Noun');
     await expect(page.locator('#study-production-headword')).toBeHidden();
+    const sentenceBox = await page.locator('#study-production-sentence').boundingBox();
+    const translationBox = await page.locator('#study-production-translation').boundingBox();
+    const posBox = await page.locator('#study-production-pos').boundingBox();
+    expect(translationBox!.y).toBeGreaterThan(sentenceBox!.y);
+    expect(posBox!.y).toBeGreaterThan(translationBox!.y);
 
     // Show answer reveals the word, its Gloss and its forms line in place.
     await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click());
