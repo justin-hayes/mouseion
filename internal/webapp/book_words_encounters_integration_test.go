@@ -52,10 +52,10 @@ SELECT ca.corpus_id::text, u.unit_id
 	return corpusID, unitID
 }
 
-// buildWordListForRun publishes the word-list counts of the Book's analysis
+// buildWordListForRun publishes the German word-list counts of the Book's analysis
 // run, after leaving the owner with no other analysed Book, as the analysis
 // does.
-func buildWordListForRun(t *testing.T, store *persistence.PostgresStore, owner, language, bookID, sourceID, runID string) {
+func buildWordListForRun(t *testing.T, store *persistence.PostgresStore, owner, bookID, sourceID, runID string) {
 	t.Helper()
 	_, err := store.Pool().Exec(t.Context(), `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id<>$2`, owner, bookID)
 	require.NoError(t, err)
@@ -63,7 +63,7 @@ func buildWordListForRun(t *testing.T, store *persistence.PostgresStore, owner, 
 	require.NoError(t, store.Pool().QueryRow(t.Context(), `SELECT corpus_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner, runID).Scan(&corpus))
 	tx, err := store.Pool().Begin(t.Context())
 	require.NoError(t, err)
-	require.NoError(t, persistence.BuildVocabularyBrowseCountsTx(t.Context(), tx, owner, bookID, sourceID, runID, corpus, language))
+	require.NoError(t, persistence.BuildVocabularyBrowseCountsTx(t.Context(), tx, owner, bookID, sourceID, runID, corpus, "de"))
 	require.NoError(t, tx.Commit(t.Context()))
 }
 
@@ -163,7 +163,7 @@ func TestANewAnalysisRunIgnoresEarlierPlacements(t *testing.T) {
 	var newCorpus string
 	require.NoError(t, s.store.Pool().QueryRow(t.Context(), `SELECT corpus_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`, s.alice.ID, newRun).Scan(&newCorpus))
 	copyAnalysisCorpus(t, s.store, s.alice.ID, s.runID, newRun, newCorpus)
-	buildWordListForRun(t, s.store, s.alice.ID, "de", s.book.ID, s.source.ID, newRun)
+	buildWordListForRun(t, s.store, s.alice.ID, s.book.ID, s.source.ID, newRun)
 
 	assert.NotContains(t, s.words(t, ""), "met ", "the earlier run's placements count for nothing")
 	counts, err := s.store.BookEncounters(t.Context(), s.alice.ID, "de", s.book.ID)
@@ -209,7 +209,7 @@ func TestWordListCountsEachMemberOfAMultiwordToken(t *testing.T) {
 	_, err := s.store.Pool().Exec(t.Context(), `
 INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1, $2, $3, 'confirmed')`, s.alice.ID, digest, fixture.book.ID)
 	require.NoError(t, err)
-	buildWordListForRun(t, s.store, s.alice.ID, "de", fixture.book.ID, fixture.source.ID, fixture.runID)
+	buildWordListForRun(t, s.store, s.alice.ID, fixture.book.ID, fixture.source.ID, fixture.runID)
 	placeEncounterSpan(t, s.store, s.alice.ID, s.aliceDevice, digest, fixture.runID, fixture.corpusID, fixture.unitID, 0, int64(len([]rune(text))))
 
 	page := getAs(t, s.h, bookDetailURL(fixture.book.ID), s.aliceCookies).Body.String()

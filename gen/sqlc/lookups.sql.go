@@ -571,8 +571,13 @@ func (q *Queries) ListLookupMultiwordWords(ctx context.Context, arg ListLookupMu
 }
 
 const listResolvedLookupOccurrences = `-- name: ListResolvedLookupOccurrences :many
-SELECT DISTINCT ON (k.book_id, r.analysis_run_id, cai.corpus_id, r.sentence_ordinal, r.token_ordinal)
+SELECT DISTINCT ON (k.book_id, r.analysis_run_id, cai.corpus_id, r.sentence_ordinal, COALESCE(m.first_word_ordinal, r.token_ordinal))
        k.book_id::text AS book_id,
+       r.analysis_run_id::text AS analysis_run_id,
+       cai.corpus_id::text AS corpus_id,
+       r.sentence_ordinal::bigint AS sentence_ordinal,
+       COALESCE(m.first_word_ordinal, -1)::bigint AS multiword_first_word,
+       COALESCE(m.last_word_ordinal, -1)::bigint AS multiword_last_word,
        COALESCE(r.unit_id, '')::text AS unit_id,
        t.start_offset::bigint AS token_start,
        t.end_offset::bigint AS token_end,
@@ -599,6 +604,9 @@ SELECT DISTINCT ON (k.book_id, r.analysis_run_id, cai.corpus_id, r.sentence_ordi
    AND r.analysis_run_id = cai.analysis_run_id AND r.reason IS NULL
   JOIN corpus_tokens t ON t.owner_id = l.owner_id AND t.analysis_run_id = r.analysis_run_id
    AND t.corpus_id = cai.corpus_id AND t.sentence_ordinal = r.sentence_ordinal AND t.token_ordinal = r.token_ordinal
+  LEFT JOIN corpus_multiword_tokens m ON m.owner_id = l.owner_id AND m.analysis_run_id = r.analysis_run_id
+   AND m.corpus_id = cai.corpus_id AND m.sentence_ordinal = r.sentence_ordinal
+   AND r.token_ordinal BETWEEN m.first_word_ordinal AND m.last_word_ordinal
   LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = l.owner_id AND c.book_id = k.book_id
    AND c.corpus_id = cai.corpus_id AND c.analysis_run_id = r.analysis_run_id
    AND c.source_document_id = r.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
@@ -611,7 +619,7 @@ SELECT DISTINCT ON (k.book_id, r.analysis_run_id, cai.corpus_id, r.sentence_ordi
  WHERE l.owner_id = $1::uuid
    AND t.language = $2::text
    AND (COALESCE(cardinality($3::uuid[]), 0) = 0 OR k.book_id = ANY($3::uuid[]))
- ORDER BY k.book_id, r.analysis_run_id, cai.corpus_id, r.sentence_ordinal, r.token_ordinal, l.looked_up_at DESC
+ ORDER BY k.book_id, r.analysis_run_id, cai.corpus_id, r.sentence_ordinal, COALESCE(m.first_word_ordinal, r.token_ordinal), l.looked_up_at DESC
 `
 
 type ListResolvedLookupOccurrencesParams struct {
@@ -622,6 +630,11 @@ type ListResolvedLookupOccurrencesParams struct {
 
 type ListResolvedLookupOccurrencesRow struct {
 	BookID               string
+	AnalysisRunID        string
+	CorpusID             string
+	SentenceOrdinal      int64
+	MultiwordFirstWord   int64
+	MultiwordLastWord    int64
 	UnitID               string
 	TokenStart           int64
 	TokenEnd             int64
@@ -643,7 +656,10 @@ type ListResolvedLookupOccurrencesRow struct {
 // learner decision on it, so the caller counts the Lookups by effective
 // vocabulary identity. Repeats of one occurrence are listed once, with the
 // occurrence's newest Lookup time: a dictionary retry counts once, and an
-// evidence event takes the newest time. A non-empty books keeps only those
+// evidence event takes the newest time. A Lookup of a Multiword token is one
+// occurrence however it resolved, and carries the token's word range so the
+// caller counts each of its words (-1 when the token is a single word). A
+// non-empty books keeps only those
 // Books; an empty one lists every Book. A Lookup with no resolution, an
 // unresolved one or a stale one is not listed.
 func (q *Queries) ListResolvedLookupOccurrences(ctx context.Context, arg ListResolvedLookupOccurrencesParams) ([]ListResolvedLookupOccurrencesRow, error) {
@@ -657,6 +673,11 @@ func (q *Queries) ListResolvedLookupOccurrences(ctx context.Context, arg ListRes
 		var i ListResolvedLookupOccurrencesRow
 		if err := rows.Scan(
 			&i.BookID,
+			&i.AnalysisRunID,
+			&i.CorpusID,
+			&i.SentenceOrdinal,
+			&i.MultiwordFirstWord,
+			&i.MultiwordLastWord,
 			&i.UnitID,
 			&i.TokenStart,
 			&i.TokenEnd,

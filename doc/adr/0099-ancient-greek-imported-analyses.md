@@ -1,6 +1,6 @@
 # ADR 0099: Ancient Greek through imported analyses in the existing pipeline
 
-Status: **Accepted; straddle refusal, operator registration, To Read and legacy-row rules amended by [ADR 0116](0116-classical-catalog.md); syntax decision amended by [ADR 0122](0122-ancient-greek-native-agdt-syntax.md)** · Date: 2026-10-16 · Author: Justin + opencode
+Status: **Accepted; implemented (#2103); straddle refusal, operator registration, To Read and legacy-row rules amended by [ADR 0116](0116-classical-catalog.md); syntax decision amended by [ADR 0122](0122-ancient-greek-native-agdt-syntax.md)** · Date: 2026-10-16 · Author: Justin + opencode
 
 Tracked by [#2103](https://github.com/justin-hayes/mouseion/issues/2103), under
 the Ancient Greek MVP spec [#2098](https://github.com/justin-hayes/mouseion/issues/2098)
