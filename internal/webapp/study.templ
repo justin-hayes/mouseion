@@ -371,7 +371,13 @@ templ cardFaceView(language, prefix string, face cardFace) {
 					</div>
 					<div class="study-card__answer-translation">
 						<dt class="sr-only">Translation</dt>
-						<dd id={ prefix + "-translation" } class="study-card__translation">{ face.Translation }</dd>
+						<dd id={ prefix + "-translation" } class="study-card__translation">
+							if face.TranslationHTML != "" {
+								@templ.Raw(face.TranslationHTML)
+							} else {
+								{ face.Translation }
+							}
+						</dd>
 					</div>
 				</dl>
 				@cardEncounterSourceLine(face)

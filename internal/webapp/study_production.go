@@ -11,7 +11,6 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/studycard"
 )
 
 // A Production card is Keep going's cloze (ADR 0166, ticket #3506): a Mature
@@ -40,9 +39,8 @@ type studyProductionCardView struct {
 // rotation chose and its Production progress. A zero Production progress is a
 // first attempt, whose Reps is 0.
 func newStudyProductionCardView(language string, candidate domain.StudyProductionCandidate, sentence domain.StudyProductionSentence, showAnswer bool) *studyProductionCardView {
-	face := newCardFace(language, candidate.Progress, sentence.Sentence, sentence.TargetWord, sentence.SentenceTranslation, showAnswer)
+	face := newCardFace(language, candidate.Progress, sentence.Sentence, sentence.TargetWord, sentence.SentenceTranslation, sentence.SentenceTranslationTargets, showAnswer)
 	face.Gloss = sentence.Gloss
-	face.TranslationHTML = studycard.HighlightEnglishTargets(sentence.SentenceTranslation, sentence.SentenceTranslationTargets, "")
 	return &studyProductionCardView{
 		cardFace: face, ProgressID: candidate.Progress.ID, Reps: candidate.Production.Memory.Reps,
 		ContextKind: string(sentence.ContextKind), ContextID: sentence.ReviewContextID,
