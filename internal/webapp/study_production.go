@@ -277,8 +277,8 @@ func productionSentenceNamed(sentences []domain.StudyProductionSentence, kind do
 }
 
 // productionFrontSegments is the front of a Production card: every span the
-// answer side marks is a separate segment, so each gets its own fixed-width
-// blank. Authorial line breaks stay structure, as on the recognition card.
+// answer marks is a separate segment, so each gets its own blank and hidden
+// word pair. Authorial line breaks stay structure, as on the recognition card.
 func productionFrontSegments(face cardFace) []sourceTextSegment {
 	if len(face.Segments) > 0 {
 		return sentenceSourceSegments(face.Segments)
@@ -286,10 +286,13 @@ func productionFrontSegments(face cardFace) []sourceTextSegment {
 	return sourceSentenceSegments(face.Before, face.Target, face.After, face.Marked)
 }
 
-// productionBlank is the front sentence's target view: every marked span becomes
-// one blank of the same width.
-func productionBlank(string) templ.Component {
-	return studyProductionBlank()
+// productionTarget is the front sentence's target view: every marked span shows
+// a blank of the same width with the word present but hidden beside it, so Show
+// answer fills the blank in place.
+func productionTarget(showAnswer bool) sourceTargetView {
+	return func(text string) templ.Component {
+		return studyProductionTarget(text, showAnswer)
+	}
 }
 
 // gradeStudyProductionCard records the learner's grade for the Production card

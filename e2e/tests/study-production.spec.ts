@@ -20,20 +20,33 @@ test.describe('Production cards', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
 
     // Before the answer: the sentence leads, the translation is the cue below
-    // it, and the part of speech sits below the translation.
-    await expect(page.locator('.study-card__blank')).toBeVisible();
-    await expect(page.locator('#study-production-sentence')).not.toContainText('Haus');
+    // it, and the part of speech sits below the translation. The word is
+    // present but hidden behind the blank.
+    const sentence = page.locator('#study-production-sentence');
+    await expect(sentence.locator('.study-card__blank')).toBeVisible();
+    await expect(sentence.locator('.study-card__target')).toBeHidden();
+    await expect(sentence).toContainText('Haus');
     await expect(page.locator('#study-production-translation')).toHaveText('Here stands the house in the sentence.');
     await expect(page.locator('#study-production-pos')).toHaveText('Noun');
     await expect(page.locator('#study-production-headword')).toBeHidden();
-    const sentenceBox = await page.locator('#study-production-sentence').boundingBox();
+    const sentenceBox = await sentence.boundingBox();
     const translationBox = await page.locator('#study-production-translation').boundingBox();
     const posBox = await page.locator('#study-production-pos').boundingBox();
+    const blankBox = await sentence.locator('.study-card__blank').boundingBox();
     expect(translationBox!.y).toBeGreaterThan(sentenceBox!.y);
     expect(posBox!.y).toBeGreaterThan(translationBox!.y);
 
-    // Show answer reveals the word, its Gloss and its forms line in place.
+    // Show answer fills the blank in place: the word shows where the blank was
+    // and the sentence is not repeated.
     await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click());
+    await expect(sentence.locator('.study-card__blank')).toBeHidden();
+    const target = sentence.locator('.study-card__target');
+    await expect(target).toBeVisible();
+    await expect(target).toHaveText('Haus');
+    await expect(page.locator('.study-card__sentence')).toHaveCount(1);
+    const targetBox = await target.boundingBox();
+    expect(targetBox!.x).toBeGreaterThanOrEqual(blankBox!.x - 1);
+    expect(targetBox!.x).toBeLessThan(blankBox!.x + blankBox!.width);
     await expect(page.locator('#study-production-headword')).toBeVisible();
     await expect(page.locator('#study-production-headword')).toHaveText('Haus');
     await expect(page.locator('#study-production-gloss')).toHaveText('a building');

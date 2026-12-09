@@ -134,7 +134,8 @@ func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 	})
 	t.Run("the sentence is blanked above the translation and the part of speech", func(t *testing.T) {
 		t.Parallel()
-		require.Contains(t, page, `<span class="study-card__blank"><span class="sr-only">Blank</span></span>`, "the word is blanked")
+		require.Contains(t, page, `<span class="study-card__blank" data-study-blank><span class="sr-only">Blank</span></span>`, "the word is blanked")
+		require.Contains(t, page, `<mark class="study-card__target" data-study-answer hidden>`, "the word is present but hidden before the answer")
 		require.Contains(t, page, `id="study-production-pos"`, "the part of speech follows the sentence")
 		require.Less(t, strings.Index(page, `id="study-production-sentence"`), strings.Index(page, `id="study-production-translation"`), "the sentence is above the translation")
 		require.Less(t, strings.Index(page, `class="study-card__blank"`), strings.Index(page, `id="study-production-translation"`), "the translation is below the blank")
@@ -159,7 +160,9 @@ func TestStudyKeepGoingShowAnswerRevealsTheProductionAnswer(t *testing.T) {
 	require.NoError(t, err)
 
 	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
-	assert.Contains(t, revealed, `<mark class="study-card__target">`+material.TargetWord+`</mark>`, "Show answer marks the word in its sentence")
+	assert.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>`+material.TargetWord+`</mark>`, "Show answer marks the word in its sentence")
+	assert.Contains(t, revealed, `<span class="study-card__blank" data-study-blank hidden>`, "the answer hides the blank it fills")
+	assert.Equal(t, 1, strings.Count(revealed, `class="study-card__sentence"`), "the revealed card shows the sentence once")
 	assert.Contains(t, revealed, `id="study-production-headword"`, "the answer names the citation headword")
 	assert.Contains(t, revealed, "Haus", "the citation headword is the word")
 	assert.Contains(t, revealed, `id="study-production-gloss"`, "the answer gives the Gloss")
@@ -269,7 +272,7 @@ func TestStudyKeepGoingRotatesProductionCardsAmongStudySentences(t *testing.T) {
 	assert.Contains(t, page, `name="context_kind" value="introducing"`, "the card names the material it shows")
 	assert.NotContains(t, page, `name="context_id"`, "an introducing card names no context")
 	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
-	assert.Contains(t, revealed, `<mark class="study-card__target">`+material.TargetWord+`</mark>`, "the answer marks the material's sentence")
+	assert.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>`+material.TargetWord+`</mark>`, "the answer marks the material's sentence")
 	assert.Contains(t, revealed, material.Gloss, "the answer gives the material's Gloss")
 	assert.NotContains(t, revealed, context.Gloss, "not the Review context's Gloss")
 
@@ -290,7 +293,7 @@ func TestStudyKeepGoingRotatesProductionCardsAmongStudySentences(t *testing.T) {
 	assert.Contains(t, page, `name="context_kind" value="review-context"`, "the card names the context it shows")
 	assert.Contains(t, page, `name="context_id" value="`+context.ID+`"`)
 	revealed = getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
-	assert.Contains(t, revealed, `<mark class="study-card__target">`+context.TargetWord+`</mark>`, "the answer marks the context's sentence")
+	assert.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>`+context.TargetWord+`</mark>`, "the answer marks the context's sentence")
 	assert.Contains(t, revealed, context.Gloss, "the answer gives the context's own Gloss")
 
 	// Its grade records the Review context the card showed.
@@ -401,13 +404,14 @@ func TestStudyKeepGoingProductionBlanksASeparableVerbsVerbAndParticle(t *testing
 	require.True(t, found, "the sentence is a paragraph")
 	assert.Equal(t, 2, strings.Count(front, `class="study-card__blank"`), "the verb and its particle are both blanked")
 	assert.Equal(t, 2, strings.Count(front, "study-card__source-line"), "the authorial line break is kept")
-	assert.NotContains(t, front, "steht", "the verb's form gives no clue")
-	assert.NotContains(t, front, "auf", "the particle gives no clue")
+	assert.Contains(t, front, `<mark class="study-card__target" data-study-answer hidden>steht</mark>`, "the verb is present but hidden")
+	assert.Contains(t, front, `<mark class="study-card__target" data-study-answer hidden>auf</mark>`, "the particle is present but hidden")
 
 	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
-	assert.Equal(t, 2, strings.Count(revealed, `<mark class="study-card__target">`), "the answer marks the verb and its particle")
-	assert.Contains(t, revealed, `<mark class="study-card__target">steht</mark>`)
-	assert.Contains(t, revealed, `<mark class="study-card__target">auf</mark>`)
+	assert.Equal(t, 2, strings.Count(revealed, `<mark class="study-card__target" data-study-answer>`), "the answer marks the verb and its particle")
+	assert.Equal(t, 2, strings.Count(revealed, `<span class="study-card__blank" data-study-blank hidden>`), "the answer hides both blanks")
+	assert.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>steht</mark>`)
+	assert.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>auf</mark>`)
 }
 
 func TestStudyKeepGoingProductionShowAnswerNamesTheCardItReveals(t *testing.T) {
