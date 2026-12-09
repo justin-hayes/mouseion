@@ -1,6 +1,6 @@
 # ADR 0113: Recover German separable verbs whose particle is parsed as an adverb
 
-Status: **Accepted** · Date: 2026-10-29 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2329)** · Date: 2026-10-29 · Author: Justin + OpenCode
 
 Decided in [#2329](https://github.com/justin-hayes/mouseion/issues/2329).
 Amends [ADR 0061](0061-german-separable-verb-lemmatization.md); follows the

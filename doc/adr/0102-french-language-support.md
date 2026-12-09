@@ -1,6 +1,6 @@
 # ADR 0102: French language support
 
-Status: **Accepted** · Date: 2026-10-17 · Author: Justin + opencode
+Status: **Accepted; implemented (#2156)** · Date: 2026-10-17 · Author: Justin + opencode
 
 Tracked by [#2157](https://github.com/justin-hayes/mouseion/issues/2157) under
 [#2156](https://github.com/justin-hayes/mouseion/issues/2156). Builds on
