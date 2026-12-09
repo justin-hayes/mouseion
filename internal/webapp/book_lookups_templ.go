@@ -50,7 +50,7 @@ func BookLookups(view bookLookupsView, language string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-		} else if len(view.Page.Lookups) > 0 || view.Number > 1 {
+		} else if view.Page.Total > 0 || len(view.Page.Lookups) > 0 {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<section id=\"book-detail-lookups\" class=\"book-quotes book-lookups\" aria-labelledby=\"book-detail-lookups-heading\"><h2 id=\"book-detail-lookups-heading\" class=\"book-card__title\">Lookups</h2>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

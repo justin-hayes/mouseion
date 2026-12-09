@@ -3,7 +3,6 @@ package persistence
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -99,50 +98,36 @@ func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string,
 	if err != nil {
 		return domain.BookLookupsPage{}, err
 	}
-	merged := make([]domain.BookLookup, 0, len(rows))
-	seen := make(map[string]bool, len(rows))
+	entries := make([]domain.BookLookupEntry, 0, len(rows))
 	for _, row := range rows {
 		resolution := lookupResolution(structure, row)
-		key := bookLookupOccurrenceKey(row, resolution)
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
 		if resolution.Resolved && row.MultiwordFirstWord >= 0 {
 			if resolution.Words, err = lookupMultiwordWords(ctx, s.queries(), structure, ownerID, bookID, row); err != nil {
 				return domain.BookLookupsPage{}, err
 			}
 		}
-		merged = append(merged, domain.BookLookup{
-			Digest: row.DocumentDigest, Word: row.Word, Selection: row.Selection,
-			ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter, LookedUpAt: row.LookedUpAt,
-			DeviceName: row.DeviceName, Resolution: resolution,
+		var key domain.LookupOccurrenceKey
+		if resolution.Resolved {
+			key = domain.LookupOccurrenceKey{HasToken: true, Token: domain.LookupTokenKey{
+				AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID, UnitID: row.UnitID,
+				SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
+			}}
+		} else {
+			key = domain.LookupOccurrenceKey{
+				Digest: row.DocumentDigest, Selection: row.Selection,
+				ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter,
+			}
+		}
+		entries = append(entries, domain.BookLookupEntry{
+			Lookup: domain.BookLookup{
+				Digest: row.DocumentDigest, Word: row.Word, Selection: row.Selection,
+				ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter, LookedUpAt: row.LookedUpAt,
+				DeviceName: row.DeviceName, Resolution: resolution,
+			},
+			Key: key,
 		})
 	}
-	// A resolved occurrence with no word is not listed; unresolved and not-yet-
-	// tried Lookups stay. Drop them before the page is cut so pages stay full.
-	merged = slices.DeleteFunc(merged, func(lookup domain.BookLookup) bool { return !lookup.Resolution.Listed() })
-	if offset > len(merged) {
-		offset = len(merged)
-	}
-	merged = merged[offset:]
-	page := domain.BookLookupsPage{More: len(merged) > limit}
-	if page.More {
-		merged = merged[:limit]
-	}
-	page.Lookups = merged
-	return page, nil
-}
-
-// bookLookupOccurrenceKey is what makes two listed Lookups one occurrence: the
-// token a resolved Lookup names in the Book's current analysis, or for one with
-// no token its digest, selection and context. The looked-up word is never part
-// of the key, because a dictionary retry changes it (spec #3598).
-func bookLookupOccurrenceKey(row sqlcgen.ListBookLookupsRow, resolution domain.LookupResolution) string {
-	if resolution.Resolved {
-		return fmt.Sprintf("occurrence\x00%s\x00%s\x00%s\x00%d\x00%d", row.AnalysisRunID, row.CorpusID, row.UnitID, row.SentenceOrdinal, row.TokenOrdinal)
-	}
-	return "lookup\x00" + row.DocumentDigest + "\x00" + row.Selection + "\x00" + row.ContextBefore + "\x00" + row.ContextAfter
+	return domain.PageBookLookups(entries, offset, limit), nil
 }
 
 // registerPluginDocuments registers the batch's documents in digest order, so

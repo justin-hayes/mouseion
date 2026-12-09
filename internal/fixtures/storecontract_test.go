@@ -415,10 +415,10 @@ func (h *contractHarness) SeedDismissedDocument(_ *testing.T, owner, digest stri
 	h.store.kosyncProgress[key] = doc
 }
 
-// SeedLookupResolution stores the resolution as given: the fixtures store's
-// Lookups carry their resolution, and applying decisions is the persistence
-// store's concern.
-func (h *contractHarness) SeedLookupResolution(_ *testing.T, owner, _, digest, word string, at time.Time, resolution domain.LookupResolution) {
+// SeedLookupDecision stores the resolution the decision means: the fixtures
+// store's Lookups carry their resolution, and applying decisions is the
+// persistence store's concern.
+func (h *contractHarness) SeedLookupDecision(_ *testing.T, owner, _, digest, word string, at time.Time, resolution domain.LookupResolution) {
 	h.store.SeedLookupResolution(owner, digest, word, at, resolution)
 }
 

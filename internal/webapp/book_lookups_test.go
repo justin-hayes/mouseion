@@ -67,7 +67,7 @@ func TestBookDetailKeepsServingWhenTheLookupsCannotBeRead(t *testing.T) {
 
 func TestBookDetailBoundsTheLookupsOffsetAndExplainsAnEmptyPage(t *testing.T) {
 	t.Parallel()
-	stub := &lookupsStub{}
+	stub := &lookupsStub{page: domain.BookLookupsPage{Total: 1}}
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Lookups = stub })
 
 	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?lookups=9223372036854775807", nil, cookies)
@@ -77,11 +77,19 @@ func TestBookDetailBoundsTheLookupsOffsetAndExplainsAnEmptyPage(t *testing.T) {
 	body := response.Body.String()
 	assert.Contains(t, body, "There are no Lookups on this page")
 	assert.Contains(t, body, `href="`+bookDetailURL(fixtures.BookID)+`#book-detail-lookups"`, "a link back to the first page")
+}
 
-	first := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?lookups=-3", nil, cookies)
-	require.Equal(t, http.StatusOK, first.Code)
-	assert.Zero(t, stub.offset)
-	assert.NotContains(t, first.Body.String(), `id="book-detail-lookups"`, "a Book with no Lookups shows no section")
+func TestBookDetailShowsNoLookupsSectionWhenEveryLookupIsHidden(t *testing.T) {
+	t.Parallel()
+	stub := &lookupsStub{}
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Lookups = stub })
+
+	for _, query := range []string{"", "?lookups=2"} {
+		response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+query, nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		assert.NotContains(t, response.Body.String(), `id="book-detail-lookups"`,
+			"a Book whose Lookups are all hidden shows no section on %q", query)
+	}
 }
 
 // bookLookupOf is a Device's Lookup with its resolution.

@@ -390,11 +390,11 @@ type Seeder interface {
 	// SeedDismissedDocument marks the owner's already pushed Document digest
 	// dismissed, as dismissing an Unlinked document will.
 	SeedDismissedDocument(t *testing.T, owner, digest string)
-	// SeedLookupResolution makes the owner's Lookup at digest, word and time read
+	// SeedLookupDecision makes the owner's Lookup at digest, word and time read
 	// as resolution, as the resolve job would after the learner decision it
 	// names: an occurrence with no identity (an exclusion) or a corrected one.
 	// Adapters store the decision the resolution means, not the resolution.
-	SeedLookupResolution(t *testing.T, owner, bookID, digest, word string, at time.Time, resolution domain.LookupResolution)
+	SeedLookupDecision(t *testing.T, owner, bookID, digest, word string, at time.Time, resolution domain.LookupResolution)
 }
 
 // Scenario is one behavior every adapter must hold.

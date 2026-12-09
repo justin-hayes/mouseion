@@ -19,8 +19,9 @@ type fixtureLookup struct {
 	lookup          domain.Lookup
 	resolution      domain.LookupResolution
 	// occurrence names the token the resolution points at, when it resolved;
-	// empty otherwise. Two Lookups that name one occurrence are one Lookup.
-	occurrence string
+	// the zero value otherwise. Two Lookups that name one occurrence show as
+	// one card.
+	occurrence domain.LookupTokenKey
 	// analysis is which analysis of the Book the resolution was made against
 	// (see analysisGenerationLocked), 0 for none. A resolution made against
 	// another analysis than the Book's current one is stale.
@@ -63,61 +64,27 @@ func (s *Store) RecordLookups(_ context.Context, owner, deviceID string, batch d
 func (s *Store) BookLookups(_ context.Context, owner, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	type listed struct {
-		lookup     domain.BookLookup
-		occurrence string
-	}
-	var all []listed
+	var entries []domain.BookLookupEntry
 	for _, stored := range s.lookups {
 		if book, linked := s.linkedBookLocked(owner, stored.lookup.Digest); stored.owner == owner && linked && book == bookID {
 			resolution := s.currentResolutionLocked(owner, bookID, stored)
-			occurrence := ""
+			var key domain.LookupOccurrenceKey
 			if resolution.Resolved {
-				occurrence = stored.occurrence
+				key = domain.LookupOccurrenceKey{HasToken: true, Token: stored.occurrence}
+			} else {
+				key = domain.LookupOccurrenceKey{
+					Digest: stored.lookup.Digest, Selection: stored.lookup.Selection,
+					ContextBefore: stored.lookup.ContextBefore, ContextAfter: stored.lookup.ContextAfter,
+				}
 			}
-			all = append(all, listed{
-				lookup:     domain.BookLookup{Lookup: stored.lookup, DeviceName: s.deviceNames[stored.deviceID], Resolution: resolution},
-				occurrence: occurrence,
+			entries = append(entries, domain.BookLookupEntry{
+				Lookup: domain.BookLookup{Lookup: stored.lookup, DeviceName: s.deviceNames[stored.deviceID], Resolution: resolution},
+				Key:    key,
 			})
 		}
 	}
-	slices.SortStableFunc(all, func(a, b listed) int { return b.lookup.LookedUpAt.Compare(a.lookup.LookedUpAt) })
-	merged := all[:0]
-	seen := make(map[string]bool, len(all))
-	for _, entry := range all {
-		key := bookLookupOccurrenceKey(entry.lookup, entry.occurrence)
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		merged = append(merged, entry)
-	}
-	// A resolved occurrence with no word is not listed; unresolved and not-yet-
-	// tried Lookups stay. Drop them before the page is cut so pages stay full.
-	merged = slices.DeleteFunc(merged, func(entry listed) bool { return !entry.lookup.Resolution.Listed() })
-	if offset > len(merged) {
-		offset = len(merged)
-	}
-	merged = merged[offset:]
-	page := domain.BookLookupsPage{More: len(merged) > limit}
-	if page.More {
-		merged = merged[:limit]
-	}
-	for _, entry := range merged {
-		page.Lookups = append(page.Lookups, entry.lookup)
-	}
-	return page, nil
-}
-
-// bookLookupOccurrenceKey is what makes two listed Lookups one occurrence: a
-// resolved Lookup's token, or for one with no token its digest, selection and
-// context. The looked-up word is never part of the key, because a dictionary
-// retry changes it (spec #3598).
-func bookLookupOccurrenceKey(lookup domain.BookLookup, occurrence string) string {
-	if lookup.Resolution.Resolved && occurrence != "" {
-		return "occurrence\x00" + occurrence
-	}
-	return "lookup\x00" + lookup.Digest + "\x00" + lookup.Selection + "\x00" + lookup.ContextBefore + "\x00" + lookup.ContextAfter
+	slices.SortStableFunc(entries, func(a, b domain.BookLookupEntry) int { return b.Lookup.LookedUpAt.Compare(a.Lookup.LookedUpAt) })
+	return domain.PageBookLookups(entries, offset, limit), nil
 }
 
 // currentResolutionLocked is the resolution as the Lookups list shows it, as the
@@ -230,13 +197,13 @@ type fixtureUnit struct {
 }
 
 // resolveFixtureLookup is the resolution of one Lookup of the Book, and the
-// occurrence it names: its unit and span, empty when it did not resolve.
-func resolveFixtureLookup(book domain.MyBook, units []fixtureUnit, lookup domain.Lookup) (domain.LookupResolution, string) {
+// token it names: its unit and span, the zero value when it did not resolve.
+func resolveFixtureLookup(book domain.MyBook, units []fixtureUnit, lookup domain.Lookup) (domain.LookupResolution, domain.LookupTokenKey) {
 	switch {
 	case book.Acquired == nil:
-		return domain.LookupResolution{Tried: true, Reason: domain.LookupNoText}, ""
+		return domain.LookupResolution{Tried: true, Reason: domain.LookupNoText}, domain.LookupTokenKey{}
 	case !book.Classification().AnalysisInEffect():
-		return domain.LookupResolution{Tried: true, Reason: domain.LookupNoAnalysis}, ""
+		return domain.LookupResolution{Tried: true, Reason: domain.LookupNoAnalysis}, domain.LookupTokenKey{}
 	}
 	var found fixtureUnit
 	foundIndex := 0
@@ -254,20 +221,20 @@ func resolveFixtureLookup(book domain.MyBook, units []fixtureUnit, lookup domain
 	}
 	switch {
 	case hits > 1:
-		return domain.LookupResolution{Tried: true, Reason: domain.LookupAmbiguous}, ""
+		return domain.LookupResolution{Tried: true, Reason: domain.LookupAmbiguous}, domain.LookupTokenKey{}
 	case hits == 0:
-		return domain.LookupResolution{Tried: true, Reason: domain.LookupNotFound}, ""
+		return domain.LookupResolution{Tried: true, Reason: domain.LookupNotFound}, domain.LookupTokenKey{}
 	}
 	runes := []rune(found.text)
 	wordStart, wordEnd := fixtureWordSpan(runes, span.Start)
 	if wordStart == wordEnd {
-		return domain.LookupResolution{Tried: true, Reason: domain.LookupNotFound}, "" // text with no analysed word
+		return domain.LookupResolution{Tried: true, Reason: domain.LookupNotFound}, domain.LookupTokenKey{} // text with no analysed word
 	}
 	return domain.LookupResolution{
 		Tried: true, Resolved: true,
 		Sentence: domain.LookupSentence{Before: string(runes[:span.Start]), Surface: string(runes[span.Start:span.End]), After: string(runes[span.End:])},
 		Identity: &domain.LookupIdentity{Language: book.Acquired.Source.Language, CanonicalLemma: strings.ToLower(string(runes[wordStart:wordEnd])), UPOS: "NOUN"},
-	}, fmt.Sprintf("unit\x00%d\x00%d\x00%d", foundIndex, wordStart, wordEnd)
+	}, domain.LookupTokenKey{UnitID: fmt.Sprintf("unit-%d", foundIndex), TokenOrdinal: int64(wordStart)}
 }
 
 // fixtureWordSpan is where the whitespace-separated word at the rune offset
@@ -288,29 +255,44 @@ func fixtureWordSpan(runes []rune, at int) (int, int) {
 }
 
 // SeedLookupResolution stores the resolution of the owner's Lookup, as the
-// resolve job would, for browser scenarios.
+// resolve job would, for browser scenarios. A Lookup that already resolved
+// keeps the occurrence it resolved to; a seeded one without an occurrence is
+// keyed by the occurrence its sentence names.
 func (s *Store) SeedLookupResolution(owner, digest, word string, lookedUpAt time.Time, resolution domain.LookupResolution) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	bookID, _ := s.linkedBookLocked(owner, digest)
 	for i, stored := range s.lookups {
 		if stored.owner == owner && stored.lookup.Digest == digest && stored.lookup.Word == word && stored.lookup.LookedUpAt.Equal(lookedUpAt) {
 			s.lookups[i].resolution = resolution
-			s.lookups[i].occurrence = seededOccurrence(resolution)
-			bookID, _ := s.linkedBookLocked(owner, digest)
+			if stored.occurrence == (domain.LookupTokenKey{}) {
+				s.lookups[i].occurrence = s.seededOccurrenceLocked(owner, bookID, resolution)
+			}
 			s.lookups[i].analysis = s.analysisGenerationLocked(owner, bookID)
 		}
 	}
 }
 
-// seededOccurrence names the occurrence a seeded resolution points at, as the
-// sentence it names and where its surface starts in it. An unseeded resolution
-// carries no unit or span, so the sentence is all the store has.
-func seededOccurrence(resolution domain.LookupResolution) string {
+// seededOccurrenceLocked names the occurrence a seeded resolution points at.
+// When the Book's seeded text has the resolution's sentence, it is the unit and
+// the surface's start in it; otherwise the sentence alone is all the store has.
+// Callers hold s.mu.
+func (s *Store) seededOccurrenceLocked(owner, bookID string, resolution domain.LookupResolution) domain.LookupTokenKey {
 	if !resolution.Resolved {
-		return ""
+		return domain.LookupTokenKey{}
 	}
 	sentence := resolution.Sentence
+	text := sentence.Before + sentence.Surface + sentence.After
 	before := len([]rune(sentence.Before))
-	return fmt.Sprintf("sentence\x00%d\x00%d\x00%s\x00%s\x00%s",
-		before, before+len([]rune(sentence.Surface)), sentence.Before, sentence.Surface, sentence.After)
+	for _, seeded := range s.bookTexts {
+		if seeded.owner != owner || seeded.bookID != bookID {
+			continue
+		}
+		for index, unit := range seeded.units {
+			if unit.Text == text {
+				return domain.LookupTokenKey{UnitID: fmt.Sprintf("unit-%d", index), TokenOrdinal: int64(before)}
+			}
+		}
+	}
+	return domain.LookupTokenKey{UnitID: "sentence", SentenceOrdinal: int64(before), TokenOrdinal: int64(before + len([]rune(sentence.Surface)))}
 }

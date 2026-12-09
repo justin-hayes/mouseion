@@ -148,10 +148,78 @@ type BookLookup struct {
 }
 
 // BookLookupsPage is one page of a Book's Lookups, newest first. More is true
-// when another page follows.
+// when another page follows, and Total is how many listed Lookups the Book has
+// across every page, so a page past the last one still knows there are some.
 type BookLookupsPage struct {
 	Lookups []BookLookup
 	More    bool
+	Total   int
+}
+
+// LookupOccurrenceKey is the occurrence a listed Lookup belongs to: two Lookups
+// with one key are one card. A resolved Lookup's key is the token it resolved
+// to in the Book's current analysis; one with no token is keyed by its Document
+// digest, selection and context. The looked-up word is never part of it,
+// because a dictionary retry changes it (spec #3598).
+type LookupOccurrenceKey struct {
+	// Token is the token a resolved Lookup names; HasToken reports whether the
+	// Lookup resolved to one.
+	Token    LookupTokenKey
+	HasToken bool
+	// Digest, Selection, ContextBefore and ContextAfter identify a Lookup that
+	// has no token.
+	Digest, Selection, ContextBefore, ContextAfter string
+}
+
+// LookupTokenKey names one token of one analysis of one Book. A store that has
+// fewer facts leaves the rest zero, so long as tokens it must keep apart stay
+// apart.
+type LookupTokenKey struct {
+	AnalysisRunID, CorpusID, UnitID string
+	SentenceOrdinal, TokenOrdinal   int64
+}
+
+// BookLookupEntry is one of a Book's Lookups with the key of the occurrence it
+// belongs to.
+type BookLookupEntry struct {
+	Lookup BookLookup
+	Key    LookupOccurrenceKey
+}
+
+// PageBookLookups merges repeats of one occurrence, drops the resolved
+// occurrences that name no word, and pages the rest. Entries must be sorted
+// newest first, so the first entry of an occurrence is its newest and its card
+// takes that entry's date, Device and raw strings. Total is the number of
+// listed cards before the page is cut.
+func PageBookLookups(entries []BookLookupEntry, offset, limit int) BookLookupsPage {
+	merged := entries[:0]
+	seen := make(map[LookupOccurrenceKey]bool, len(entries))
+	for _, entry := range entries {
+		if seen[entry.Key] {
+			continue
+		}
+		seen[entry.Key] = true
+		if !entry.Lookup.Resolution.Listed() {
+			continue
+		}
+		merged = append(merged, entry)
+	}
+	total := len(merged)
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > total {
+		offset = total
+	}
+	merged = merged[offset:]
+	page := BookLookupsPage{More: len(merged) > limit, Total: total}
+	if page.More {
+		merged = merged[:limit]
+	}
+	for _, entry := range merged {
+		page.Lookups = append(page.Lookups, entry.Lookup)
+	}
+	return page
 }
 
 // Digests lists the Document digests the batch's Lookups and documents name. A
