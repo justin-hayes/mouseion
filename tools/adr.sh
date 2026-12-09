@@ -102,7 +102,11 @@ check() {
     local -a group=()
     mapfile -t group < <(printf '%s' "${files_by_number[$number]}")
     if ((${#group[@]} > 1)); then
-      violations+=("duplicate ADR number $number: ${group[*]}")
+      local listed="" entry
+      for entry in "${group[@]}"; do
+        listed+=$'\n  '"$entry"
+      done
+      violations+=("duplicate ADR number $number:$listed")
     fi
   done
 
@@ -115,6 +119,10 @@ check() {
 case ${1:-} in
   check)
     shift
+    if (($# > 1)); then
+      usage
+      exit 2
+    fi
     check "${1:-}"
     ;;
   *)

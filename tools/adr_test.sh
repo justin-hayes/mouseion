@@ -32,12 +32,17 @@ expect_pass() {
   fi
 }
 
-# expect_fail <name> <substring>...: the check fails and stderr contains each.
+# expect_fail <name> <substring>...: the check fails with a violation exit and
+# stderr contains each substring.
 expect_fail() {
   local name=$1 want
   shift
   if [[ $status -eq 0 ]]; then
     say_fail "$name" "expected failure, got exit 0"
+    return
+  fi
+  if [[ $status -ne 1 ]]; then
+    say_fail "$name" "expected a violation exit (1), got $status"
     return
   fi
   for want in "$@"; do
@@ -135,9 +140,20 @@ adr "$dir/subdir/0002-hidden.md" "# ADR 0002: Hidden" "Status: Accepted"
 run_check "$dir"
 expect_pass "non-ADR files and subdirectories are ignored"
 
+echo "== default directory"
+# The default is doc/adr beside the script's repository root, not the caller's
+# working directory. A copied tool under a fixture repository pins that.
+repo=$work/repo
+mkdir -p "$repo/tools"
+cp "$script" "$repo/tools/adr.sh"
+adr "$repo/doc/adr/0001-good.md" "# ADR 0001: Good" "Status: **Accepted**"
+out=$(cd / && bash "$repo/tools/adr.sh" check 2>"$work/stderr") && status=0 || status=$?
+err=$(<"$work/stderr")
+expect_pass "no argument checks doc/adr at the script's repository root"
+
 echo "== missing directory"
 run_check "$work/does-not-exist"
-if [[ $status -ne 0 && -n $err ]]; then
+if [[ $status -eq 1 && -n $err ]]; then
   say_ok "a missing ADR directory fails with a message"
 else
   say_fail "a missing ADR directory fails with a message" "exit $status, stderr [$err]"
