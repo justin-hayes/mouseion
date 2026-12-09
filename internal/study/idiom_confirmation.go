@@ -169,7 +169,7 @@ func (c *IdiomConfirmer) confirm(ctx context.Context, language, headword string,
 		confirmation.Failure = ""
 		meaning, err := c.Enricher.EnrichIdiomCard(ctx, enrichment.IdiomCard{
 			Language: language, Headword: headword, MatchedForms: choice.forms,
-			Sentence: choice.sentence, Senses: boundedIdiomSenses(choice.senses),
+			Sentence: choice.sentence, Senses: boundedSenses(choice.senses),
 		})
 		confirmation.Meaning = meaning
 		switch {

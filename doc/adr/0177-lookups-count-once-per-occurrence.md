@@ -1,4 +1,4 @@
-# ADR 0176: Lookups count once per occurrence
+# ADR 0177: Lookups count once per occurrence
 
 Status: **Accepted; implemented by [#3599](https://github.com/justin-hayes/mouseion/issues/3599) and [#3600](https://github.com/justin-hayes/mouseion/issues/3600) (spec [#3598](https://github.com/justin-hayes/mouseion/issues/3598))** · Date: 2026-12-09 · Author: Justin + OpenCode
 

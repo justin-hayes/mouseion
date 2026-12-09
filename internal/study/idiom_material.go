@@ -289,9 +289,9 @@ func (w *MaterialWorker) recordIdiomReady(ctx context.Context, owner, id string,
 	})
 }
 
-// boundedIdiomSenses is the entry's senses the request may carry, as a deck's
-// idiom request carries them.
-func boundedIdiomSenses(senses []enrichment.LexicalSense) []enrichment.LexicalSense {
+// boundedSenses is the senses a request may carry: at most
+// enrichment.DefaultMaxCandidateSenses, cloned.
+func boundedSenses(senses []enrichment.LexicalSense) []enrichment.LexicalSense {
 	if len(senses) > enrichment.DefaultMaxCandidateSenses {
 		senses = senses[:enrichment.DefaultMaxCandidateSenses]
 	}
