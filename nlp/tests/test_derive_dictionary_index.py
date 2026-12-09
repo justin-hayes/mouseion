@@ -49,7 +49,7 @@ def test_fixture_derives_filtered_entries_and_metadata(tmp_path: Path):
     ).fetchone() == ("Wiktionary contributors; CC BY-SA 4.0 / GFDL",)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("13",)
+    ).fetchone() == ("14",)
     row = connection.execute(
         "SELECT language, lemma, upos, senses_json, gender, article, plural FROM entries WHERE lemma = 'haus'"
     ).fetchone()
@@ -446,7 +446,7 @@ def test_french_derivation_writes_no_form_of_tables(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("13",)
+    ).fetchone() == ("14",)
     tables = {
         name
         for (name,) in connection.execute(
@@ -1384,6 +1384,208 @@ def test_greek_adjective_forms_skip_other_entries(tmp_path: Path):
     assert rows == []
 
 
+def german_noun(word: str, senses: list[dict], forms: list[dict] | None = None) -> dict:
+    """A German noun entry trimmed from the real Kaikki dump."""
+    return {
+        "word": word,
+        "lang_code": "de",
+        "pos": "noun",
+        "senses": senses,
+        "forms": forms or [],
+    }
+
+
+def adjectival_sense(tags: list[str], gloss: str, form_of: str | None = None) -> dict:
+    sense: dict = {"glosses": [gloss], "tags": ["adjectival", *tags]}
+    if form_of is not None:
+        sense["form_of"] = [{"word": form_of, "extra": gloss}]
+        sense["tags"].append("form-of")
+    return sense
+
+
+def masculine_form(word: str) -> dict:
+    return {"form": word, "tags": ["masculine"]}
+
+
+def derive_german_adjectival_nouns(tmp_path: Path, items: list[dict]) -> list[tuple]:
+    module = load_script()
+    source = tmp_path / "german.jsonl"
+    source.write_text(
+        "\n".join(json.dumps(item, ensure_ascii=False) for item in items), encoding="utf-8"
+    )
+    output = tmp_path / "dictionary.sqlite"
+    module.derive(source, output, "fixture-v1")
+    connection = sqlite3.connect(output)
+    rows = connection.execute(
+        "SELECT weak, masculine, female_equivalent FROM german_adjectival_nouns "
+        "ORDER BY weak, masculine"
+    ).fetchall()
+    connection.close()
+    return rows
+
+
+def test_german_adjectival_nouns_link_the_masculine_entries_of_real_dump_lines(tmp_path: Path):
+    rows = derive_german_adjectival_nouns(
+        tmp_path,
+        [
+            # Adlige has no form_of; its only link is forms: Adliger [masculine].
+            german_noun(
+                "Adlige",
+                [adjectival_sense(["feminine"], "noblewoman")],
+                [masculine_form("Adliger")],
+            ),
+            german_noun(
+                "Adliger",
+                [adjectival_sense(["masculine"], "nobleman, noble, aristocrat")],
+                [{"form": "Adlige", "tags": ["feminine"]}],
+            ),
+            # Geistliche links through structured form_of data.
+            german_noun(
+                "Geistliche",
+                [adjectival_sense(["feminine"], "female priest, clergywoman", "Geistlicher")],
+                [masculine_form("Geistlicher")],
+            ),
+            german_noun(
+                "Geistlicher",
+                [adjectival_sense(["masculine"], "priest, clergyman, cleric")],
+                [{"form": "Geistliche", "tags": ["feminine"]}],
+            ),
+            # Beamte is rare, so it links to Beamter without a female equivalent.
+            german_noun(
+                "Beamte",
+                [adjectival_sense(["feminine", "rare"], "female civil servant", "Beamter")],
+                [masculine_form("Beamter")],
+            ),
+            german_noun(
+                "Beamter",
+                [adjectival_sense(["masculine"], "civil servant")],
+                [
+                    {"form": "Beamtin", "tags": ["feminine"]},
+                    {"form": "Beamte", "tags": ["feminine", "rare"]},
+                ],
+            ),
+        ],
+    )
+
+    assert rows == [
+        ("adlige", "adliger", 1),
+        ("beamte", "beamter", 0),
+        ("geistliche", "geistlicher", 1),
+    ]
+
+
+def test_german_adjectival_nouns_write_no_row_for_rechte_taube_or_an_ordinary_noun(
+    tmp_path: Path,
+):
+    rows = derive_german_adjectival_nouns(
+        tmp_path,
+        [
+            # Rechte is adjectival but names no masculine, so Rechter gets no
+            # synthetic row under rechte.
+            german_noun("Rechte", [adjectival_sense(["feminine"], "right hand or side")]),
+            german_noun(
+                "Rechter",
+                [adjectival_sense(["masculine"], "right-winger")],
+                [{"form": "Rechte", "tags": ["feminine"]}],
+            ),
+            # Taube is an independent noun, so the adjectival Tauber link is
+            # dropped and taube keeps its own meaning.
+            german_noun("Taube", [{"glosses": ["pigeon, dove"], "tags": ["feminine"]}]),
+            german_noun(
+                "Taube",
+                [adjectival_sense(["feminine"], "female equivalent of Tauber", "Tauber")],
+                [masculine_form("Tauber")],
+            ),
+            german_noun(
+                "Tauber",
+                [adjectival_sense(["masculine"], "deaf person")],
+                [{"form": "Taube", "tags": ["feminine"]}],
+            ),
+            # Inflection form-of entries, such as Beamte m or Rechte m, are
+            # not adjectival. They must not supply a link even when their
+            # structured form_of data names a masculine entry.
+            german_noun(
+                "Beamte",
+                [
+                    {
+                        "glosses": ["inflection of Beamter:"],
+                        "tags": ["form-of", "masculine", "nominative", "weak"],
+                        "form_of": [{"word": "Beamter"}],
+                    }
+                ],
+            ),
+            german_noun(
+                "Rechte",
+                [
+                    {
+                        "glosses": ["inflection of Rechter:"],
+                        "tags": ["form-of", "masculine", "nominative", "weak"],
+                        "form_of": [{"word": "Rechter"}],
+                    }
+                ],
+            ),
+            # Weise is an independent noun, so a lone Weiser gets no synthetic
+            # row under weise.
+            german_noun("Weise", [{"glosses": ["way, manner"], "tags": ["feminine"]}]),
+            german_noun("Weiser", [adjectival_sense(["masculine"], "sage")]),
+            german_noun("Krieg", [{"glosses": ["war"], "tags": ["masculine"]}]),
+        ],
+    )
+
+    assert rows == []
+
+
+def test_german_adjectival_nouns_write_the_synthetic_weak_row_for_a_lone_masculine(
+    tmp_path: Path,
+):
+    rows = derive_german_adjectival_nouns(
+        tmp_path,
+        [german_noun("Beamter", [adjectival_sense(["masculine"], "civil servant")])],
+    )
+
+    assert rows == [("beamte", "beamter", 0)]
+
+
+def test_german_adjectival_nouns_link_through_form_of_alone(tmp_path: Path):
+    rows = derive_german_adjectival_nouns(
+        tmp_path,
+        [
+            german_noun(
+                "Geistliche",
+                [adjectival_sense(["feminine"], "female priest, clergywoman", "Geistlicher")],
+            ),
+            german_noun(
+                "Geistlicher",
+                [adjectival_sense(["masculine"], "priest, clergyman, cleric")],
+            ),
+        ],
+    )
+
+    assert rows == [("geistliche", "geistlicher", 1)]
+
+
+def test_german_adjectival_nouns_take_the_link_from_structured_data_not_the_gloss(
+    tmp_path: Path,
+):
+    rows = derive_german_adjectival_nouns(
+        tmp_path,
+        [
+            german_noun(
+                "Adliger",
+                [adjectival_sense(["masculine"], "nobleman, noble, aristocrat")],
+            ),
+            # The gloss names the female equivalent, but neither form_of nor
+            # a masculine-tagged form appears, so nothing links.
+            german_noun(
+                "Adlige",
+                [adjectival_sense(["feminine"], "female equivalent of Adliger: noblewoman")],
+            ),
+        ],
+    )
+
+    assert rows == []
+
+
 SYNTHETIC_LSJ = """<?xml version="1.0" encoding="UTF-8"?>
 <TEI.2>
 <text><body>
@@ -1441,7 +1643,7 @@ def test_lsj_entries_preserve_identity_hierarchy_and_xenophon_citations(tmp_path
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("13",)
+    ).fetchone() == ("14",)
     assert connection.execute("SELECT value FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         "pin123",
     )
@@ -1661,7 +1863,7 @@ def test_without_lsj_dir_the_index_still_has_every_modern_table(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("13",)
+    ).fetchone() == ("14",)
     assert connection.execute("SELECT count(*) FROM lsj_entries").fetchone() == (0,)
     assert connection.execute("SELECT count(*) FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         0,
@@ -2665,7 +2867,7 @@ def ls_index(tmp_path: Path, module, xml: str = SYNTHETIC_LS) -> list:
         )
         assert connection.execute(
             "SELECT value FROM metadata WHERE key = 'index_format'"
-        ).fetchone() == ("13",)
+        ).fetchone() == ("14",)
         return connection.execute(
             "SELECT entry_id, headword, orth, senses_json, homograph FROM ls_entries"
         ).fetchall()

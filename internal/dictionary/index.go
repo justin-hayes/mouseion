@@ -57,6 +57,11 @@ type Index struct {
 	// was not admissible and were therefore not indexed.
 	skippedGreekHeadwords int
 
+	// germanAdjectivalNouns maps a German weak -e lemma to the masculine -er
+	// entry its Adjectival-noun lookup reads, and whether a female equivalent
+	// exists (issue #3575, ADR 0172). Empty for an index built before the table.
+	germanAdjectivalNouns map[string]germanAdjectivalNoun
+
 	// lsjEntries maps each LSJ main entry's ancient-greek/1 key to the source
 	// entries that share it. A key with exactly one competing entry is an
 	// unambiguous match; a key with none or several is never matched.
@@ -154,6 +159,7 @@ func OpenIndex(ctx context.Context, path string) (*Index, error) {
 		index.loadGreekNounForms,
 		index.loadGreekAdjectiveForms,
 		index.loadGreekVerbForms,
+		index.loadGermanAdjectivalNouns,
 		index.loadAncientGreekLSJ,
 		index.loadLatinLS,
 	}
@@ -214,7 +220,7 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 	if language == "" || lemma == "" {
 		return enrichment.LexicalEntry{}, false, nil
 	}
-	exactSenses, weakSenses, morphology, foundExact, err := i.matchEntries(ctx, language, lemma, request.TargetWord, upos)
+	exactSenses, weakSenses, morphology, foundExact, adjectival, isAdjectival, err := i.matchGermanAdjectivalNoun(ctx, language, lemma, request.TargetWord, upos)
 	if err != nil {
 		return enrichment.LexicalEntry{}, false, err
 	}
@@ -228,6 +234,10 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 	orderedExact, orderedWeak := splitSensesByMatchStrength(senses)
 	ordered := combineSenses(enrichment.OrderSenses(request, orderedExact), enrichment.OrderSenses(request, orderedWeak))
 	result := enrichment.LexicalEntry{Senses: ordered, CandidateSenses: append([]enrichment.LexicalSense(nil), senses...), IPA: morphology.ipa, PrincipalParts: morphology.principalParts, HStatus: morphology.hStatus}
+	if isAdjectival {
+		result.AdjectivalNoun = true
+		result.HasFemaleEquivalent = adjectival.hasFemaleEquivalent
+	}
 	if language == "el" {
 		result.Gender, result.Article, result.Plural = morphology.gender, morphology.article, morphology.plural
 	} else if len(ordered) > 0 {
@@ -244,6 +254,40 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 		}
 	}
 	return result, true, nil
+}
+
+// matchGermanAdjectivalNoun reads a linked German Adjectival noun's masculine
+// entry instead of its weak -e lemma. A link whose masculine entry is absent
+// from the index falls back to the weak lemma's own row, as an index without
+// the link would, and reports no Adjectival-noun fact.
+func (i *Index) matchGermanAdjectivalNoun(ctx context.Context, language, lemma, targetWord, upos string) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, adjectival germanAdjectivalNoun, isAdjectival bool, err error) {
+	adjectival, isAdjectival = i.germanAdjectivalNoun(language, lemma, upos)
+	entryLemma := lemma
+	if isAdjectival {
+		entryLemma = adjectival.masculine
+	}
+	exactSenses, weakSenses, morphology, foundExact, err = i.matchEntries(ctx, language, entryLemma, targetWord, upos)
+	if err != nil {
+		return nil, nil, lookupMorphology{}, false, germanAdjectivalNoun{}, false, err
+	}
+	if !isAdjectival || foundExact || len(weakSenses) > 0 {
+		return exactSenses, weakSenses, morphology, foundExact, adjectival, isAdjectival, nil
+	}
+	exactSenses, weakSenses, morphology, foundExact, err = i.matchEntries(ctx, language, lemma, targetWord, upos)
+	if err != nil {
+		return nil, nil, lookupMorphology{}, false, germanAdjectivalNoun{}, false, err
+	}
+	return exactSenses, weakSenses, morphology, foundExact, germanAdjectivalNoun{}, false, nil
+}
+
+// germanAdjectivalNoun returns the masculine entry a German NOUN lookup reads
+// in place of a linked weak -e lemma (ADR 0172).
+func (i *Index) germanAdjectivalNoun(language, lemma, upos string) (germanAdjectivalNoun, bool) {
+	if language != "de" || upos != "NOUN" {
+		return germanAdjectivalNoun{}, false
+	}
+	adjectival, ok := i.germanAdjectivalNouns[lemma]
+	return adjectival, ok
 }
 
 // matchEntries resolves the candidate rows for one lookup. Ancient Greek uses
