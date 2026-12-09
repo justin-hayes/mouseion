@@ -50,8 +50,8 @@ surface, in three phases each Study day:
 
 1. **Today's reviews**, graded.
 2. **Primer batches**, optional: words coming up in the Current reading that
-   the learner has never met, without a sentence (ADR 0178, proposed; not yet
-   implemented).
+   the learner has never met, without a sentence (ADR 0178; not yet implemented,
+   #3646).
 3. **New-word batches**, optional.
 
 Today finishes once the reviews are answered and the day's batches are taken
@@ -318,9 +318,9 @@ come after the finish line and are never part of it.
 
 ### Primer batches
 
-Proposed in
+Decided in
 [ADR 0178](../adr/0178-primer-words-prepare-the-learner-for-upcoming-reading.md);
-not yet implemented. A **Primer word** is a word coming up in the Current
+not yet implemented ([#3646](https://github.com/justin-hayes/mouseion/issues/3646)). A **Primer word** is a word coming up in the Current
 reading that the learner has never met. Study offers it on a **Primer card**,
 without any sentence, so the next stretch of reading is easier. Priming creates
 no Study progress and claims no knowledge: a Primer word is not in study, and
@@ -589,7 +589,7 @@ when one is ready.
   meanwhile the batch uses other ready words. Material for a word already in
   study is never replaced by this rule, and a Study material refresh keeps the
   same occurrence.
-- **Primer words** (ADR 0178, proposed; not yet implemented). A Primer word's
+- **Primer words** (ADR 0178; not yet implemented, #3646). A Primer word's
   Study material is prepared from its soonest upcoming occurrence that passes
   the sentence-quality gate, the Idiom-avoiding search and the lemma-mismatch
   move-on, so its sentence is unread when it is prepared. It is never *shown*
@@ -755,7 +755,7 @@ Decided in [ADR 0146](../adr/0146-learners-can-discard-study-items.md). Some
 words are real but not worth learning, such as German *31er* ("the number 31
 bus"). The learner can **Discard** a word or Idiom when Study introduces it or
 on one of its reviews in Today, and a word on its Primer card (ADR 0178,
-proposed).
+not yet implemented).
 
 - **The action names what it discards**, for example "Discard *31er* (noun)
   everywhere", and sits beside **Report**, not in its place: a wrong identity
@@ -831,7 +831,7 @@ Its first table, **Lookups per 100 Encounters**, has one row per state of the
 word at the moment the learner met it:
 
 - not in study, where a Discarded word counts; once Primer batches ship
-  (ADR 0178, proposed), this row splits into words **primed** before that
+  (ADR 0178, #3646), this row splits into words **primed** before that
   moment (a Primer card of theirs was answered) and words **not primed**.
   Primer words are chosen for being frequent in the coming text, so the two rows
   are not matched groups and the comparison is indicative only;
