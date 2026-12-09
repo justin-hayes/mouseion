@@ -133,8 +133,9 @@ type cardFace struct {
 	Idiom    bool
 	Segments []sentenceSegment
 	// TranslationHTML is Translation with its validated English target
-	// alignment emphasised in the In-study tint (owned, escaped markup). It is
-	// empty for a face built without one, which renders Translation instead.
+	// alignment emphasised in the In-study tint (owned, escaped markup). Only a
+	// hand-built face without one (the Reported card) or an empty translation
+	// leaves it empty, and the template renders Translation instead.
 	TranslationHTML string
 	ShowAnswer      bool
 	Headword        string

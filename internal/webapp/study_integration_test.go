@@ -705,6 +705,21 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 	assert.Contains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), "Nothing to study right now.")
 }
 
+func TestStudyIntroductionCardLeavesAnInvalidEnglishTargetAlignmentUnemphasised(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	response := s.post("/study/batches/take", url.Values{"language": {"de"}})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	card := s.currentCard()
+	s.exec(`UPDATE study_material SET sentence_translation_targets=$2 WHERE owner_id=$1 AND id=$3`,
+		s.owner.ID, `["missing"]`, card.MaterialID)
+
+	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	assert.Contains(t, page, "Anna is not with the "+card.CanonicalLemma+".", "the translation is shown plain")
+	assert.NotContains(t, page, "<mark>"+card.CanonicalLemma+"</mark>", "an unusable alignment is never guessed")
+}
+
 func (s *studyHarness) progressByID(id string) domain.StudyProgress {
 	s.t.Helper()
 	for _, item := range s.progress() {
