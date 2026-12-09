@@ -54,9 +54,7 @@ var serverURL struct {
 func Postgres(t *testing.T, ctx context.Context, migrate func(string) error) (string, *pgxpool.Pool) {
 	t.Helper()
 	key, err := namedMigrateKey(migrate)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return postgresWithKey(t, ctx, key, migrate)
 }
 
@@ -70,11 +68,19 @@ func Postgres(t *testing.T, ctx context.Context, migrate func(string) error) (st
 // migration library versions, so key need not name those.
 func PostgresAt(t *testing.T, ctx context.Context, key string, migrate func(string) error) (string, *pgxpool.Pool) {
 	t.Helper()
+	explicit, err := explicitMigrateKey(key)
+	require.NoError(t, err)
+	return postgresWithKey(t, ctx, explicit, migrate)
+}
+
+// explicitMigrateKey returns the template key for a caller-stated key, and an
+// error, telling the caller how to fix the call, for an empty one.
+func explicitMigrateKey(key string) (string, error) {
 	if strings.TrimSpace(key) == "" {
-		t.Fatal("testutil.PostgresAt needs a non-empty key that states the schema state, " +
+		return "", errors.New("testutil.PostgresAt needs a non-empty key that states the schema state, " +
 			`for example "application before migration 000125"`)
 	}
-	return postgresWithKey(t, ctx, "key:"+key, migrate)
+	return "key:" + key, nil
 }
 
 // closureName matches the runtime name of an anonymous function, such as

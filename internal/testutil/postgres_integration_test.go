@@ -298,6 +298,19 @@ func TestNamedMigrateKeyRejectsARangeOverFuncClosure(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestExplicitMigrateKeyRejectsABlankKey(t *testing.T) {
+	t.Parallel()
+	_, err := explicitMigrateKey("  ")
+	require.ErrorContains(t, err, "non-empty key")
+}
+
+func TestExplicitMigrateKeyKeepsAKeyApartFromAFunctionName(t *testing.T) {
+	t.Parallel()
+	key, err := explicitMigrateKey("application before migration 000125")
+	require.NoError(t, err)
+	require.Equal(t, "key:application before migration 000125", key)
+}
+
 func TestTemplateDatabaseNameFollowsTheKeyNotTheFunction(t *testing.T) {
 	t.Parallel()
 	first := templateDatabaseName("key:a")
