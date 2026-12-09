@@ -28,7 +28,7 @@ func TestStudyKeepGoingWorkOnTheScaleLibrary(t *testing.T) {
 	s.gradeAll()
 	s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"2"}})
 	s.seedEarlyReview("frueh", 5)
-	s.quiesce()
+	s.prepare("de")
 
 	// measured 476 blocks
 	response := s.workRepeatablePage("the Keep going pull", 1_500, "/de/study/keep-going")

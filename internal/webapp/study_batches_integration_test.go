@@ -296,7 +296,7 @@ func TestStudyTakingABatchPreparesTheNextWordsAhead(t *testing.T) {
 	require.NoError(t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
 	testutil.Eventually(t, 60*time.Second, "a day's window to be prepared", func() (bool, string) {
-		return s.counts().Ready == domain.StudyPreparationWindow, "the window is not ready"
+		return s.counts().Ready == domain.StudyPreparationWindow, "the window is not ready; pending jobs: " + s.pendingStudyJobs()
 	})
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
@@ -304,7 +304,7 @@ func TestStudyTakingABatchPreparesTheNextWordsAhead(t *testing.T) {
 	// the batch moved out of the window.
 	s.take()
 	testutil.Eventually(t, 60*time.Second, "the next words to be prepared", func() (bool, string) {
-		return s.counts().Ready == len(words), "the remaining words are not prepared yet"
+		return s.counts().Ready == len(words), "the remaining words are not prepared yet; pending jobs: " + s.pendingStudyJobs()
 	})
 }
 

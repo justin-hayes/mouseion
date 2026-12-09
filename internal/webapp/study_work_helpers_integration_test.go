@@ -12,14 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// quiesce prepares the jobs an earlier request enqueued, so a measured
-// request's own jobs cannot run while it is being measured. No River client
-// runs, so there is none to stop.
-func (s *studyHarness) quiesce() {
-	s.t.Helper()
-	s.prepare("de")
-}
-
 // workWithin runs one request and holds the database work it did to budget.
 // It is the database-work counterpart of within: on failure it reports the
 // call, the work measured, the budget and the heaviest statements. Unlike the

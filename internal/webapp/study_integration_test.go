@@ -876,11 +876,6 @@ func TestStudyRetriesANoDictionaryEntryWordOnlyWhenTheDictionaryPinChanges(t *te
 	meaning := omit("schule", func(id string) error {
 		return s.store.RecordStudyMaterialUnpreparable(s.ctx, s.owner.ID, id, domain.StudyOmissionMeaning)
 	})
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	settle := func() {
-		testutil.Eventually(t, 60*time.Second, "planning to settle", func() (bool, string) { return s.settled() })
-	}
 	state := func(id string) domain.StudyMaterial {
 		item, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, id)
 		require.NoError(t, err)
@@ -888,14 +883,14 @@ func TestStudyRetriesANoDictionaryEntryWordOnlyWhenTheDictionaryPinChanges(t *te
 	}
 
 	getAs(t, s.h, "/de/study", s.cookies)
-	settle()
+	s.prepare("de")
 	assert.Equal(t, domain.StudyMaterialUnpreparable, state(noEntry).State, "with the pin unchanged the word is not retried")
 	assert.Equal(t, "pin-1", state(noEntry).OmissionDictionaryPin)
 	assert.Zero(t, s.provider.Calls(), "and no provider call is made")
 
 	setPin("pin-2")
 	getAs(t, s.h, "/de/study", s.cookies)
-	settle()
+	s.prepare("de")
 	retried := state(noEntry)
 	assert.Equal(t, noEntry, retried.ID, "the same record is prepared again")
 	assert.Equal(t, domain.StudyMaterialReady, retried.State, "after the pin changes the word is prepared against the new dictionary")

@@ -112,7 +112,7 @@ func TestStudyDayRolloverPreparesAReviewContextWithoutTodayBeingOpened(t *testin
 	require.NoError(t, err)
 
 	testutil.Eventually(t, 60*time.Second, "a Review context after the rollover", func() (bool, string) {
-		return s.readyReviewContext(word.ID), "the context is still being prepared"
+		return s.readyReviewContext(word.ID), "the context is still being prepared; pending jobs: " + s.pendingStudyJobs()
 	})
 }
 
