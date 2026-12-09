@@ -117,8 +117,12 @@ func TestGermanAgreementSharesTheAlignmentRule(t *testing.T) {
 			require.Contains(t, learnedMeaningAgreementSystemPrompt, rule)
 		})
 	}
-	require.NotContains(t, learnedMeaningAgreementSystemPrompt, "identify only the target word")
-	require.Contains(t, learnedMeaningAgreementSystemPrompt, "an empty array when no reliable alignment exists")
+	t.Run("the old wording is replaced", func(t *testing.T) {
+		require.NotContains(t, learnedMeaningAgreementSystemPrompt, "identify only the target word")
+	})
+	t.Run("the empty-array instruction is kept", func(t *testing.T) {
+		require.Contains(t, learnedMeaningAgreementSystemPrompt, "an empty array when no reliable alignment exists")
+	})
 }
 
 // TestSourceEvidenceAgreementSharesTheAlignmentRule proves the source-evidence
@@ -131,8 +135,12 @@ func TestSourceEvidenceAgreementSharesTheAlignmentRule(t *testing.T) {
 			require.Contains(t, learnedMeaningAgreementSourceEvidenceSystemPrompt, rule)
 		})
 	}
-	require.NotContains(t, learnedMeaningAgreementSourceEvidenceSystemPrompt, "identify only the target word")
-	require.Contains(t, learnedMeaningAgreementSourceEvidenceSystemPrompt, "an empty array when no reliable alignment exists")
+	t.Run("the old wording is replaced", func(t *testing.T) {
+		require.NotContains(t, learnedMeaningAgreementSourceEvidenceSystemPrompt, "identify only the target word")
+	})
+	t.Run("the empty-array instruction is kept", func(t *testing.T) {
+		require.Contains(t, learnedMeaningAgreementSourceEvidenceSystemPrompt, "an empty array when no reliable alignment exists")
+	})
 }
 
 // TestModernAndAgreementContractsArePinnedByteForByte pins the modern

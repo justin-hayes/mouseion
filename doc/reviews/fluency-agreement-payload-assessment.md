@@ -81,7 +81,7 @@ Status: **Addendum drafted, pending Justin's approval in the PR** · ticket
 [#3596](https://github.com/justin-hayes/mouseion/issues/3596), spec #3594.
 [#3595](https://github.com/justin-hayes/mouseion/issues/3595) measured this
 contract on real Review-context preparation and found two over-wide German
-highlights in 53 answers; [ADR 0176](../adr/0176-german-agreement-target-only-alignment.md)
+highlights in 53 answers; [ADR 0176](../adr/0176-learned-meaning-agreement-target-only-alignment.md)
 adopts #2779's target-only alignment rule as `fluency-agreement-v3`. This
 addendum asks for the same disposition, for German only, under the new prompt
 version.

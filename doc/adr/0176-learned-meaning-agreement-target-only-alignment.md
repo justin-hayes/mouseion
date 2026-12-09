@@ -1,6 +1,6 @@
 # ADR 0176: The learned-meaning agreement aligns only the target's own English words
 
-Status: **Accepted; implemented for the modern contract (#3596); the source-evidence variant follows in [#3597](https://github.com/justin-hayes/mouseion/issues/3597)** · Date: 2026-12-09 · Author: Justin + OpenCode
+Status: **Accepted; implemented for both contracts (#3596 and [#3597](https://github.com/justin-hayes/mouseion/issues/3597))** · Date: 2026-12-09 · Author: Justin + OpenCode
 
 Amends [ADR 0174](0174-modern-contextual-gloss-target-only-alignment.md) §4's
 carve-out for Review contexts and [ADR 0080](0080-llm-proposed-english-target-alignment.md)'s
@@ -49,10 +49,11 @@ over-wide highlights were exactly the shapes #2779's rule removes.
    separate version sequences, so each change is reviewed and recorded on its
    own.
 3. **German's re-recorded provider assessment lands in the same change.** The
-   record pins v3, keeps its field list and disposition, and names #3596; the
-   gate refuses v2 until then, so splitting the prompt change from the record
-   would stop Review-context preparation. The source-evidence variant keeps its
-   own records, re-recorded under #3597.
+   record pins v3, keeps its field list and disposition, and names #3596. The
+   gate fails closed on a version mismatch: if the prompt moved to v3 while the
+   record still pinned v2, the gate would refuse v3 and Review-context
+   preparation would stop, so prompt and record land together. The
+   source-evidence variant keeps its own records, re-recorded under #3597.
 4. **Only new Review contexts use v3. Existing contexts are not re-prepared.**
    No migration, backfill or invalidation follows the version change, and the
    Review-context worker does not compare a stored context's version with the
@@ -80,8 +81,9 @@ over-wide highlights were exactly the shapes #2779's rule removes.
 - A Review context prepared before v3 keeps its v2 highlight until the next
   context for that word is prepared, so learners will see both widths for a
   while.
-- The source-evidence variant's change and measurements follow in
-  [#3597](https://github.com/justin-hayes/mouseion/issues/3597).
+- The source-evidence variant's change landed in
+  [#3597](https://github.com/justin-hayes/mouseion/issues/3597) and is verified
+  by tests only: the deployment has no Greek or Latin Books to measure against.
 
 ## Alternatives considered
 
