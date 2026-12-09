@@ -1607,6 +1607,24 @@ def test_german_adjectival_nouns_take_the_link_from_structured_data_not_the_glos
     assert rows == []
 
 
+def test_german_adjectival_nouns_ignore_malformed_forms_entries(tmp_path: Path):
+    rows = derive_german_adjectival_nouns(
+        tmp_path,
+        [
+            # A forms entry without a string form is skipped; the link still
+            # comes from structured form_of data.
+            german_noun(
+                "Adlige",
+                [adjectival_sense(["feminine"], "noblewoman", "Adliger")],
+                [{"tags": ["masculine"]}, {"form": 7, "tags": ["masculine"]}],
+            ),
+            german_noun("Adliger", [adjectival_sense(["masculine"], "nobleman")]),
+        ],
+    )
+
+    assert rows == [("adlige", "adliger", 1)]
+
+
 SYNTHETIC_LSJ = """<?xml version="1.0" encoding="UTF-8"?>
 <TEI.2>
 <text><body>

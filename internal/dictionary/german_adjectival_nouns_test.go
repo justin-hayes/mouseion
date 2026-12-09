@@ -1,6 +1,7 @@
 package dictionary
 
 import (
+	"database/sql"
 	"fmt"
 	"testing"
 
@@ -183,6 +184,58 @@ func TestOpenIndexRejectsANewFormatWithoutTheAdjectivalNounTable(t *testing.T) {
 
 	require.Error(t, err)
 	require.Nil(t, index)
+	require.ErrorIs(t, err, ErrInvalidIndex)
+}
+
+func TestGermanAdjectivalNounLookupReportsAnUnreadableWeakEntry(t *testing.T) {
+	t.Parallel()
+	index := newGermanAdjectivalNounsIndex(t, 14,
+		// The masculine entry is absent, so the lookup falls back to this weak
+		// row; its unreadable senses must surface as an error, not be ignored.
+		`INSERT INTO entries VALUES ('de', 'adlige', 'NOUN', 'not-json', '', '', '', '', '', '')`,
+		`INSERT INTO german_adjectival_nouns VALUES ('adlige', 'adliger', 1)`,
+	)
+
+	_, _, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: "de", CanonicalLemma: "adlige", UPOS: "NOUN"})
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "dictionary senses")
+}
+
+func TestOpenIndexRejectsAnAdjectivalNounTableThatFailsMidRead(t *testing.T) {
+	t.Parallel()
+	// A view whose third row's computed column raises on read stands in for a
+	// corrupt table: the query succeeds but iteration reports the failure.
+	const erroringView = `CREATE VIEW german_adjectival_nouns AS SELECT rowid AS rowid, weak, masculine, ` +
+		`CASE WHEN weak = 'adliger' THEN abs(-9223372036854775808) ELSE female_equivalent END AS female_equivalent ` +
+		`FROM german_adjectival_noun_rows`
+	path := testutil.WriteDictionaryIndex(t, 14, false,
+		`CREATE TABLE german_adjectival_noun_rows (weak TEXT NOT NULL, masculine TEXT NOT NULL, female_equivalent INTEGER NOT NULL)`,
+		`INSERT INTO german_adjectival_noun_rows VALUES ('adlige', 'adliger', 1)`,
+		`INSERT INTO german_adjectival_noun_rows VALUES ('beamte', 'beamter', 0)`,
+		`INSERT INTO german_adjectival_noun_rows VALUES ('adliger', 'adliger', 1)`,
+		erroringView,
+	)
+
+	index, err := OpenIndex(t.Context(), path)
+
+	require.Error(t, err)
+	require.Nil(t, index)
+	require.ErrorIs(t, err, ErrInvalidIndex)
+}
+
+func TestLoadGermanAdjectivalNounsReportsAnUnreadableFormat(t *testing.T) {
+	t.Parallel()
+	// OpenIndex reads the format for earlier loaders first, so this loader's
+	// failure path is exercised directly against a database with no metadata.
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	index := &Index{db: db}
+
+	err = index.loadGermanAdjectivalNouns(t.Context())
+
 	require.ErrorIs(t, err, ErrInvalidIndex)
 }
 
