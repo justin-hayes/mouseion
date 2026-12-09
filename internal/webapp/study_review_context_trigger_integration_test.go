@@ -103,8 +103,9 @@ func TestStudyDayRolloverPreparesAReviewContextWithoutTodayBeingOpened(t *testin
 	word := s.matureHaus()
 	s.makeReviewDue(word.ID)
 
-	// The step never works a day-rollover job, so this test runs a client to
-	// work the rollover the test inserts.
+	// This test's subject is the wired day-rollover worker: the step
+	// deliberately never works a rollover job, so only a running client can
+	// exercise the job the test inserts.
 	require.NoError(t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
 	_, err := s.client.Insert(s.ctx, study.DayRolloverArgs{}, &river.InsertOpts{Queue: study.Queue})
@@ -192,10 +193,13 @@ func TestStudyAnalysisPublicationPreparesReviewContexts(t *testing.T) {
 	s.makeReviewDue(word.ID)
 	book := s.seedBook("published", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 
-	// Publishing a Book's analysis queues a plan; the step works it and the
-	// plan prepares the word's Review context, without Today being opened.
+	// Publishing a Book's analysis queues a plan; the step then works that
+	// queued plan, and the plan prepares the word's Review context, without
+	// Today being opened.
+	queued := s.planJobs()
 	require.NoError(t, (&analysis.BrowseCountsRebuildWorker{Pool: s.store.Pool()}).Work(s.ctx, &river.Job[analysis.BrowseCountsRebuildArgs]{
 		Args: analysis.BrowseCountsRebuildArgs{OwnerID: s.owner.ID, BookID: book.ID, RunID: s.currentRun(book.ID)}}))
+	require.Equal(t, queued+1, s.planJobs(), "publishing the analysis queues one plan")
 	s.prepare("de")
 	require.True(t, s.readyReviewContext(word.ID), "the publication's plan prepared the Review context")
 }
