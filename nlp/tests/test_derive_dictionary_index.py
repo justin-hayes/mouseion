@@ -49,7 +49,7 @@ def test_fixture_derives_filtered_entries_and_metadata(tmp_path: Path):
     ).fetchone() == ("Wiktionary contributors; CC BY-SA 4.0 / GFDL",)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("13",)
+    ).fetchone() == ("14",)
     row = connection.execute(
         "SELECT language, lemma, upos, senses_json, gender, article, plural FROM entries WHERE lemma = 'haus'"
     ).fetchone()
@@ -446,7 +446,7 @@ def test_french_derivation_writes_no_form_of_tables(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("13",)
+    ).fetchone() == ("14",)
     tables = {
         name
         for (name,) in connection.execute(
@@ -1384,6 +1384,78 @@ def test_greek_adjective_forms_skip_other_entries(tmp_path: Path):
     assert rows == []
 
 
+def german_adjectival_noun(word: str, *senses: dict) -> dict:
+    return {"word": word, "lang_code": "de", "pos": "noun", "senses": list(senses)}
+
+
+def adjectival_masculine(gloss: str = "x") -> dict:
+    return {"glosses": [gloss], "tags": ["adjectival", "masculine"]}
+
+
+def adjectival_female(form_of: str | None = None, gloss: str = "x") -> dict:
+    sense: dict = {"glosses": [gloss], "tags": ["adjectival", "feminine"]}
+    if form_of:
+        sense["form_of"] = [{"word": form_of}]
+        sense["tags"].append("form-of")
+    return sense
+
+
+def derive_german_adjectival_nouns(tmp_path: Path, items: list[dict]) -> list[tuple]:
+    module = load_script()
+    source = tmp_path / "german.jsonl"
+    source.write_text(
+        "\n".join(json.dumps(item, ensure_ascii=False) for item in items), encoding="utf-8"
+    )
+    output = tmp_path / "dictionary.sqlite"
+    module.derive(source, output, "fixture-v1")
+    connection = sqlite3.connect(output)
+    rows = connection.execute(
+        "SELECT weak, masculine, female_equivalent FROM german_adjectival_nouns "
+        "ORDER BY weak, masculine"
+    ).fetchall()
+    connection.close()
+    return rows
+
+
+def test_german_adjectival_nouns_record_the_masculine_entry_and_its_female_equivalent(
+    tmp_path: Path,
+):
+    rows = derive_german_adjectival_nouns(
+        tmp_path,
+        [
+            german_adjectival_noun("Adliger", adjectival_masculine("nobleman, noble")),
+            german_adjectival_noun(
+                "Adlige", adjectival_female("Adliger", "female equivalent of Adliger: noblewoman")
+            ),
+            # Beamter has no female equivalent, so the weak -e form comes from
+            # the -er lemma without its final r.
+            german_adjectival_noun("Beamter", adjectival_masculine("civil servant")),
+            # Rechte is adjectival but not a female equivalent, and Krieg is an
+            # ordinary noun: neither gets a row.
+            german_adjectival_noun("Rechte", adjectival_female()),
+            german_adjectival_noun("Krieg", {"glosses": ["war"], "tags": ["masculine"]}),
+        ],
+    )
+
+    assert rows == [("adlige", "adliger", 1), ("beamte", "beamter", 0)]
+
+
+def test_german_adjectival_nouns_take_the_link_from_form_of_not_the_gloss(tmp_path: Path):
+    rows = derive_german_adjectival_nouns(
+        tmp_path,
+        [
+            german_adjectival_noun("Adliger", adjectival_masculine("nobleman, noble")),
+            # The gloss names the female equivalent, but without structured
+            # form_of data there is no link.
+            german_adjectival_noun(
+                "Adlige", adjectival_female(gloss="female equivalent of Adliger: noblewoman")
+            ),
+        ],
+    )
+
+    assert rows == [("adlige", "adliger", 0)]
+
+
 SYNTHETIC_LSJ = """<?xml version="1.0" encoding="UTF-8"?>
 <TEI.2>
 <text><body>
@@ -1441,7 +1513,7 @@ def test_lsj_entries_preserve_identity_hierarchy_and_xenophon_citations(tmp_path
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("13",)
+    ).fetchone() == ("14",)
     assert connection.execute("SELECT value FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         "pin123",
     )
@@ -1661,7 +1733,7 @@ def test_without_lsj_dir_the_index_still_has_every_modern_table(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("13",)
+    ).fetchone() == ("14",)
     assert connection.execute("SELECT count(*) FROM lsj_entries").fetchone() == (0,)
     assert connection.execute("SELECT count(*) FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         0,
@@ -2665,7 +2737,7 @@ def ls_index(tmp_path: Path, module, xml: str = SYNTHETIC_LS) -> list:
         )
         assert connection.execute(
             "SELECT value FROM metadata WHERE key = 'index_format'"
-        ).fetchone() == ("13",)
+        ).fetchone() == ("14",)
         return connection.execute(
             "SELECT entry_id, headword, orth, senses_json, homograph FROM ls_entries"
         ).fetchall()

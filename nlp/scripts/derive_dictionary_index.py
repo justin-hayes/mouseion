@@ -55,9 +55,12 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 # noun's head-template genitive and gender (issue #3478, ADR 0168); format 12
 # adds the greek_verb_forms table, an Ancient Greek verb's principal parts
 # (issue #3481, ADR 0170); format 13 adds the greek_adjective_forms table, an
-# Ancient Greek adjective's feminine and neuter forms (issue #3482, ADR 0171).
-INDEX_FORMAT_VERSION = 13
-LSJ_INDEX_FORMAT_VERSION = 13
+# Ancient Greek adjective's feminine and neuter forms (issue #3482, ADR 0171);
+# format 14 adds the german_adjectival_nouns table, linking a German
+# Adjectival noun's weak -e lemma to its masculine -er entry (issue #3575,
+# ADR 0172).
+INDEX_FORMAT_VERSION = 14
+LSJ_INDEX_FORMAT_VERSION = 14
 # Idiom candidates are two to four words. Longer expressions are not idioms for
 # the matcher; shorter ones are a single lemma already.
 IDIOM_MIN_WORDS = 2
@@ -231,6 +234,11 @@ CREATE TABLE greek_verb_forms (
     perfect_middle_passive TEXT NOT NULL,
     aorist_passive TEXT NOT NULL
 );
+CREATE TABLE german_adjectival_nouns (
+    weak TEXT NOT NULL,
+    masculine TEXT NOT NULL,
+    female_equivalent INTEGER NOT NULL
+);
 CREATE TABLE lsj_entries (
     entry_id TEXT NOT NULL,
     headword TEXT NOT NULL,
@@ -286,6 +294,9 @@ INSERT_GREEK_VERB_FORMS_SQL = (
     "INSERT INTO greek_verb_forms"
     "(headword, etymology_number, future, aorist, perfect_active, "
     "perfect_middle_passive, aorist_passive) VALUES (?, ?, ?, ?, ?, ?, ?)"
+)
+INSERT_GERMAN_ADJECTIVAL_NOUNS_SQL = (
+    "INSERT INTO german_adjectival_nouns(weak, masculine, female_equivalent) VALUES (?, ?, ?)"
 )
 INSERT_LSJ_ENTRIES_SQL = (
     "INSERT INTO lsj_entries(entry_id, headword, senses_json, subordinate) VALUES (?, ?, ?, ?)"
@@ -1481,6 +1492,92 @@ def collect_greek_adjective_forms(input_path: Path) -> list[tuple[str, str, str,
             continue
         rows.extend(greek_adjective_forms_for_item(item))
     return sorted(rows)
+
+
+# ---- German Adjectival nouns (issue #3575) ---------------------------------
+#
+# Kaikki splits a German Adjectival noun into a masculine -er entry with the
+# general meaning (Adliger: "nobleman, noble, aristocrat") and, where it has
+# one, a weak -e entry that its structured form_of data marks as the female
+# equivalent (Adlige). The table records the link so a lookup of the weak form
+# can read the masculine entry, and whether a female equivalent exists. A
+# masculine entry with no female equivalent (Beamter) still gets a row, whose
+# weak lemma is the -er lemma without its final r. The gloss text is never
+# read: only form_of supplies the link.
+
+GERMAN_ADJECTIVAL_TAG = "adjectival"
+
+
+def german_adjectival_senses(item: dict) -> list[dict]:
+    """Return the entry's senses tagged adjectival."""
+    return [
+        raw_sense
+        for raw_sense in item.get("senses") or []
+        if isinstance(raw_sense, dict)
+        and GERMAN_ADJECTIVAL_TAG in {tag.casefold() for tag in tags_for(item, raw_sense)}
+    ]
+
+
+def german_form_of_words(sense: dict) -> list[str]:
+    """Return the words a sense's structured form_of data points at."""
+    words: list[str] = []
+    for link in sense.get("form_of") or []:
+        if isinstance(link, dict) and isinstance(link.get("word"), str):
+            words.append(link["word"])
+    return words
+
+
+def german_adjectival_entry(item: dict) -> tuple[str, list[dict]] | None:
+    """Return a German noun's normalized lemma and adjectival senses, if any."""
+    if item.get("lang_code") != GERMAN_LANGUAGE or item.get("pos") != "noun":
+        return None
+    word = item.get("word")
+    if not isinstance(word, str) or not word.strip():
+        return None
+    senses = german_adjectival_senses(item)
+    if not senses:
+        return None
+    return normalize(GERMAN_LANGUAGE, word), senses
+
+
+def german_form_of_targets(senses: list[dict]) -> set[str]:
+    """Return the normalized words the senses' structured form_of data names."""
+    return {
+        normalize(GERMAN_LANGUAGE, target)
+        for sense in senses
+        for target in german_form_of_words(sense)
+    }
+
+
+def collect_german_adjectival_nouns(input_path: Path) -> list[tuple[str, str, int]]:
+    """One row per masculine -er Adjectival noun, linked to its weak -e form.
+
+    The weak lemma is the form_of target of a tagged female-equivalent entry,
+    or the masculine lemma without its final r when there is none.
+    """
+    masculine: set[str] = set()
+    weak_links: dict[str, set[str]] = {}
+    for item in parsed_items(input_path):
+        entry = german_adjectival_entry(item)
+        if entry is None:
+            continue
+        lemma, senses = entry
+        if lemma.endswith("er"):
+            masculine.add(lemma)
+        elif lemma.endswith("e"):
+            targets = german_form_of_targets(senses)
+            if targets:
+                weak_links.setdefault(lemma, set()).update(targets)
+    rows: list[tuple[str, str, int]] = []
+    for masculine_lemma in sorted(masculine):
+        female_equivalents = sorted(
+            weak for weak, targets in weak_links.items() if masculine_lemma in targets
+        )
+        if female_equivalents:
+            rows.append((female_equivalents[0], masculine_lemma, 1))
+        else:
+            rows.append((masculine_lemma[:-1], masculine_lemma, 0))
+    return rows
 
 
 # ---- Ancient Greek verb principal parts (issue #3481) -----------------------
@@ -2786,6 +2883,7 @@ class DerivedRows:
     greek_noun_forms: list[tuple[str, str, str, str, int]]
     greek_adjective_forms: list[tuple[str, str, str, str]]
     greek_verb_forms: list[tuple[str, str, str, str, str, str, str]]
+    german_adjectival_nouns: list[tuple[str, str, int]]
     lsj_entries: list[tuple[str, str, str, int]]
     ls_entries: list[tuple[str, str, str, str, int]]
     idiom_entries: list[tuple[str, str, str, str, str, str, str, str]]
@@ -2884,6 +2982,7 @@ def write_index(  # noqa: PLR0913 - one pin per derived dictionary source
         connection.executemany(INSERT_GREEK_NOUN_FORMS_SQL, rows.greek_noun_forms)
         connection.executemany(INSERT_GREEK_ADJECTIVE_FORMS_SQL, rows.greek_adjective_forms)
         connection.executemany(INSERT_GREEK_VERB_FORMS_SQL, rows.greek_verb_forms)
+        connection.executemany(INSERT_GERMAN_ADJECTIVAL_NOUNS_SQL, rows.german_adjectival_nouns)
         connection.executemany(INSERT_LSJ_ENTRIES_SQL, rows.lsj_entries)
         connection.executemany(INSERT_LS_ENTRIES_SQL, rows.ls_entries)
         connection.executemany(INSERT_IDIOM_ENTRIES_SQL, rows.idiom_entries)
@@ -2930,6 +3029,7 @@ def derive(  # noqa: PLR0913 - the derivation's optional inputs, one per source
         greek_noun_forms=collect_greek_noun_forms(input_path),
         greek_adjective_forms=collect_greek_adjective_forms(input_path),
         greek_verb_forms=collect_greek_verb_forms(input_path),
+        german_adjectival_nouns=collect_german_adjectival_nouns(input_path),
         lsj_entries=collect_lsj_entries(lsj.directory) if lsj else [],
         ls_entries=collect_ls_entries(ls.directory) if ls else [],
         idiom_entries=idiom_entries,

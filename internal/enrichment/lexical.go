@@ -88,7 +88,13 @@ type LexicalEntry struct {
 	// with length marks stripped. A part the tables lack is empty, so every part
 	// keeps its position. It is nil when no entry matches or the matching
 	// entries disagree.
-	GreekVerbParts        []string
+	GreekVerbParts []string
+	// AdjectivalNoun is true when a German noun lookup used its masculine -er
+	// entry in place of the requested weak -e lemma (ADR 0172), for the Study
+	// forms line only. HasFemaleEquivalent is true when Kaikki records a female
+	// equivalent of that masculine entry. Both are false for every other word.
+	AdjectivalNoun        bool
+	HasFemaleEquivalent   bool
 	OmittedCandidateCount int
 }
 
