@@ -61,6 +61,13 @@ var livePreparationStates = []string{
 // works an existing job row and applies River's state transitions through the
 // driver's own SQL, so completion, retry, discard and uniqueness behave as under
 // a running client, with no client started.
+//
+// It does not use rivertest.WorkJob: importing rivertest pulls
+// go.uber.org/goleak into go.mod, which needs human review. The loop applies the
+// same JobUpdateFull and JobSetStateIfRunningMany SQL that rivertest runs.
+// Unlike a running client it does not recover a worker panic, handle a
+// JobCancelError, or honour a worker's own NextRetry; no Study worker does those,
+// and the harness fails fast instead of retrying a broken fixture.
 type preparationWorkers struct {
 	driver        *riverpgxv5.Driver
 	plan          *study.PlanWorker

@@ -251,7 +251,7 @@ func TestStudyTodayQueuesReviewContextPreparationWithoutCallingTheProvider(t *te
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
 	word := s.matureHaus()
 	s.makeReviewDue(word.ID)
-	// Stop the workers so only the page request can do anything.
+	// No client runs, so only the page request can act.
 	requests := len(s.provider.agreementRequests())
 
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)

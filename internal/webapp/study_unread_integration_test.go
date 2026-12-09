@@ -242,7 +242,7 @@ func TestStudyCountsARetryInProgressWhenTheReadingEvidenceChanges(t *testing.T) 
 	require.Equal(t, domain.StudyMaterialPending, waiting.State)
 	require.NotEmpty(t, waiting.ReadingEvidenceFingerprint)
 
-	// Stop the worker so the retry stays queued, then change the reading
+	// No client runs, so the retry stays queued; change the reading
 	// evidence again: the word is in progress until its job records an outcome.
 	s.moveCurrentReadingPosition(t, reading, 0)
 	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
