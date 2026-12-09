@@ -317,7 +317,7 @@ body.focus-shell {
   background: color-mix(in srgb, var(--in-study) 28%, var(--surface));
 }
 
-/* A Production card's translation cue above its blanked sentence. */
+/* A Production card's translation cue below its blanked sentence. */
 .study-card__cue {
   margin: 0;
 }
