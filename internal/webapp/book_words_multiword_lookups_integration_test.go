@@ -7,14 +7,14 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // multiwordLookupSetup analyses "Er geht zum Haus." with zum expanded to the
 // two words zu and dem (lemma der) under one Multiword token, as Stanza reports
 // them, and resolves the Lookups sent for it. firstUPOS is zu's part of speech:
-// an ADP is no word, a NOUN is one, so the tests can have the first word with
+// an ADP is no word, a NOUN is one (dem is a NOUN too, as in the other
+// Multiword fixtures, so its identity can be seen), so the tests can have the first word with
 // and without an identity.
 func multiwordLookupSetup(t *testing.T, suffix, firstUPOS string, lookups ...lookupJSON) *resolutionSetup {
 	t.Helper()
@@ -61,10 +61,18 @@ func TestWordListCountsAMultiwordLookupTowardsItsWordWithAnIdentity(t *testing.T
 		lookupJSON{Digest: lookupsDigest, Word: "Haus", Selection: "Haus", ContextBefore: "Er geht zum", ContextAfter: ".", LookedUpAt: 1790000003})
 
 	page := s.words(t, "")
-	assert.Contains(t, wordRow(page, "der"), "looked up 1×", "the article counts once, though zum was looked up twice")
-	assert.Empty(t, wordRow(page, "zu"), "a function word is no row and counts towards nothing")
-	assert.Contains(t, wordRow(page, "haus"), "looked up 1×", "a Lookup outside the token counts as before")
-	assert.Equal(t, 2, strings.Count(page, "looked up"), "one mark per looked-up word")
+	t.Run("the article counts once, though zum was looked up twice", func(t *testing.T) {
+		require.Contains(t, wordRow(page, "der"), "looked up 1×")
+	})
+	t.Run("a function word is no row and counts towards nothing", func(t *testing.T) {
+		require.Empty(t, wordRow(page, "zu"))
+	})
+	t.Run("a Lookup outside the token counts as before", func(t *testing.T) {
+		require.Contains(t, wordRow(page, "haus"), "looked up 1×")
+	})
+	t.Run("one mark per looked-up word", func(t *testing.T) {
+		require.Equal(t, 2, strings.Count(page, "looked up"))
+	})
 }
 
 // TestWordListCountsAMultiwordLookupTowardsEachWordAndFollowsDecisions holds
@@ -74,8 +82,11 @@ func TestWordListCountsAMultiwordLookupTowardsItsWordWithAnIdentity(t *testing.T
 func TestWordListCountsAMultiwordLookupTowardsEachWordAndFollowsDecisions(t *testing.T) {
 	t.Parallel()
 	s := multiwordLookupSetup(t, "multiword-lookups-noun", "NOUN", zumLookup(1790000001))
-	assert.Contains(t, wordRow(s.words(t, ""), "zu"), "looked up 1×")
-	assert.Contains(t, wordRow(s.words(t, ""), "der"), "looked up 1×")
+	before := s.words(t, "")
+	t.Run("each word counts once", func(t *testing.T) {
+		require.Contains(t, wordRow(before, "zu"), "looked up 1×")
+		require.Contains(t, wordRow(before, "der"), "looked up 1×")
+	})
 
 	// A decision on the token's span applies to its first word (ADR 0150).
 	_, err := s.store.Pool().Exec(t.Context(), `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
@@ -85,6 +96,10 @@ func TestWordListCountsAMultiwordLookupTowardsEachWordAndFollowsDecisions(t *tes
 	require.NoError(t, err)
 	buildWordListForRun(t, s.store, s.alice.ID, s.book.ID, s.source.ID, s.runID)
 	excluded := s.words(t, "")
-	assert.NotContains(t, wordRow(excluded, "zu"), "looked up", "the excluded word counts towards nothing")
-	assert.Contains(t, wordRow(excluded, "der"), "looked up 1×", "the token's other word still counts")
+	t.Run("the excluded word counts towards nothing", func(t *testing.T) {
+		require.NotContains(t, wordRow(excluded, "zu"), "looked up")
+	})
+	t.Run("the token's other word still counts", func(t *testing.T) {
+		require.Contains(t, wordRow(excluded, "der"), "looked up 1×")
+	})
 }

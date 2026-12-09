@@ -384,8 +384,8 @@ display only: it never changes Study, an order or a bucket.
 - **How a Lookup is counted.** A Lookup counts towards the same words that keep
   its card listed, at the occurrence it resolved to. A Lookup of a Multiword
   token (*zum* = *zu* + *dem*) counts once towards each of its words that has an
-  effective vocabulary identity, so a Lookup of *zum*, made for its article,
-  counts towards *der* though *zu* has none. Several Lookups of one occurrence
+  effective vocabulary identity, so a token whose first word has none still
+  counts towards the others (a Lemma correction can give a word one). Several Lookups of one occurrence
   count once per word (ADR 0177), and the Study evidence page's Lookup event
   takes the occurrence's newest Lookup time. A word with no identity counts
   towards nothing, and a confirmed Lemma correction or Occurrence exclusion
