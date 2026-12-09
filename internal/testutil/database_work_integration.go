@@ -26,8 +26,11 @@ type DatabaseWork struct {
 
 // StatementWork is one normalized statement's contribution to a measurement.
 type StatementWork struct {
-	QueryID           int64
-	Query             string
+	QueryID int64
+	Query   string
+	// Name is the generated query's name: the `-- name:` marker PostgreSQL
+	// kept, or the generated query the text matches; empty for hand-written SQL.
+	Name              string
 	Calls             int64
 	SharedBlocksHit   int64
 	SharedBlocksRead  int64
@@ -208,7 +211,7 @@ func evictionDuringMeasurement(before, after int64) error {
 	}
 	return fmt.Errorf("measure database work: pg_stat_statements evicted statements %d time(s) during the measurement, "+
 		"so it would under-count; raise pg_stat_statements.max on the test server (the reusable container sets it; "+
-		"recreate it with docker rm -fv mouseion-test-postgres if it predates that)", after-before)
+		"recreate it with docker rm -fv mouseion-test-postgres-19 if it predates that)", after-before)
 }
 
 // readDatabaseWork reads the counted statements of the database
@@ -231,7 +234,8 @@ func readDatabaseWork(ctx context.Context, pool *pgxpool.Pool, currentDatabase s
 			&statement.TempBlocksRead, &statement.TempBlocksWritten); err != nil {
 			return DatabaseWork{}, fmt.Errorf("measure database work: read pg_stat_statements row: %w", err)
 		}
-		if measurementStatement(statement.Query) || riverOwnsStatement(statement.Query) {
+		statement.Name = statementName(statement.Query)
+		if measurementStatement(statement.Query) || riverOwnsName(statement.Name) {
 			continue
 		}
 		work.Total += statement.Work()
@@ -261,7 +265,7 @@ func sortStatements(statements []StatementWork) {
 // existed. An external server needs the module preloaded with nested tracking
 // and the extension created in every test database.
 const pgStatStatementsHint = `database work measurement needs the pg_stat_statements extension:
-  - reusable Testcontainers server: recreate it with docker rm -fv mouseion-test-postgres
+  - reusable Testcontainers server: recreate it with docker rm -fv mouseion-test-postgres-19
   - external test database: start PostgreSQL with shared_preload_libraries=pg_stat_statements
     and pg_stat_statements.track=all (compute_query_id must be auto or on; PG 16's default auto
     enables it), then run CREATE EXTENSION pg_stat_statements in every test database as a
@@ -332,12 +336,26 @@ var riverJobInsertNames = map[string]bool{
 // their marker and are counted too, but a measured call settles its jobs
 // before measuring, so they do not run then.
 func riverOwnsStatement(query string) bool {
+	return riverOwnsName(markerName(query))
+}
+
+// markerName is the query name in a statement's `-- name:` marker, or empty
+// when it has none.
+func markerName(query string) string {
 	_, name, found := strings.Cut(query, riverQueryMarker)
 	if !found {
-		return false
+		return ""
 	}
 	if end := strings.IndexAny(name, " \t\r\n"); end >= 0 {
 		name = name[:end]
+	}
+	return name
+}
+
+// riverOwnsName reports whether a generated query name is River's own.
+func riverOwnsName(name string) bool {
+	if name == "" {
+		return false
 	}
 	if riverJobInsertNames[name] {
 		return false

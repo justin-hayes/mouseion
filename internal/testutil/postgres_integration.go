@@ -148,7 +148,9 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 		// os.Setenv, not t.Setenv: the first caller may be a parallel test, and
 		// the setting must outlive it anyway.
 		require.NoError(t, os.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true")) //nolint:usetesting // t.Setenv panics in a parallel test and would end with the test
-		container, err := postgres.Run(ctx, "postgres:16-alpine",
+		// Keep the image major version in step with postgres in compose.yaml, and the
+		// reuse name below carries it: reuse matches by name and ignores the image.
+		container, err := postgres.Run(ctx, "postgres:19-alpine",
 			postgres.WithDatabase("mouseion_test"),
 			postgres.WithUsername("postgres"),
 			postgres.WithPassword("postgres"),
@@ -158,8 +160,14 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 			// statements nested in functions, which database-work tests measure.
 			// A generous max keeps every parallel test database's statements
 			// from evicting another's; an evicted statement would under-count.
+			// The server is disposable, so durability is off: cloning a test
+			// database per test writes a great deal of WAL, and the suite ran about twice
+			// as slowly in CI on PostgreSQL 19 as on 16.
 			testcontainers.WithCmdArgs(
 				"-c", "max_connections=300",
+				"-c", "fsync=off",
+				"-c", "synchronous_commit=off",
+				"-c", "full_page_writes=off",
 				"-c", "shared_preload_libraries=pg_stat_statements",
 				"-c", "pg_stat_statements.track=all",
 				"-c", "pg_stat_statements.max=100000",
@@ -171,7 +179,7 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 			// segment", #3435). A 1 GB tmpfs replaces Docker's default mount.
 			// A reused container keeps the size it was created with.
 			testcontainers.WithTmpfs(map[string]string{"/dev/shm": "rw,nosuid,nodev,size=1g"}),
-			testcontainers.WithReuseByName("mouseion-test-postgres"),
+			testcontainers.WithReuseByName("mouseion-test-postgres-19"),
 		)
 		if err != nil {
 			t.Logf("Testcontainers unavailable; using external PostgreSQL fallback %s: %v", databaseURL, err)

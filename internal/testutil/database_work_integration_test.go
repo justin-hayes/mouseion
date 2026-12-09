@@ -15,12 +15,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// migrateDatabaseWork installs the table the work tests probe (an indexed
+// migrateDatabaseWorkProbe installs the table the work tests probe (an indexed
 // column and an unindexed one that forces a sequential scan), plus the River
 // tables a representative poll and maintenance statement touch. It stands in
 // for an application migration because testutil must not import the
 // persistence fixtures.
-func migrateDatabaseWork(databaseURL string) (err error) {
+func migrateDatabaseWorkProbe(databaseURL string) (err error) {
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, databaseURL)
 	if err != nil {
@@ -31,7 +31,7 @@ func migrateDatabaseWork(databaseURL string) (err error) {
 		CREATE TABLE work_probe(id bigint PRIMARY KEY, body text NOT NULL);
 		INSERT INTO work_probe SELECT n, 'body ' || n FROM generate_series(1, 100000) AS n;
 		CREATE TABLE river_job(id bigint PRIMARY KEY, state text NOT NULL);
-		CREATE TABLE river_leader(id text PRIMARY KEY, leader_id text NOT NULL);
+		CREATE TABLE river_leader(id text PRIMARY KEY, leader_id text NOT NULL, elected_at timestamptz, expires_at timestamptz, name text);
 		INSERT INTO river_job VALUES (1, 'available');
 		INSERT INTO river_leader VALUES ('default', 'test')`)
 	return err
@@ -40,7 +40,7 @@ func migrateDatabaseWork(databaseURL string) (err error) {
 func TestDatabaseWorkMeasuresStatements(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	_, pool := Postgres(t, ctx, migrateDatabaseWork)
+	_, pool := Postgres(t, ctx, migrateDatabaseWorkProbe)
 
 	t.Run("an indexed point lookup costs far less than a sequential scan", func(t *testing.T) {
 		var body string
@@ -59,7 +59,7 @@ func TestDatabaseWorkMeasuresStatements(t *testing.T) {
 	})
 
 	t.Run("work in another test database is not counted", func(t *testing.T) {
-		_, other := Postgres(t, ctx, migrateDatabaseWork)
+		_, other := Postgres(t, ctx, migrateDatabaseWorkProbe)
 		work := MeasureDatabaseWork(t, ctx, pool, func() {
 			var count int64
 			require.NoError(t, other.QueryRow(ctx, `SELECT count(*) FROM work_probe WHERE body <> ''`).Scan(&count))
@@ -68,20 +68,20 @@ func TestDatabaseWorkMeasuresStatements(t *testing.T) {
 		assert.Zero(t, work.Total, "another database's statements do not belong to this database's work")
 	})
 
-	t.Run("River's polling is excluded", func(t *testing.T) {
+	t.Run("River's own job queries are excluded", func(t *testing.T) {
 		poll := MeasureDatabaseWork(t, ctx, pool, func() {
-			_, err := pool.Exec(ctx, "-- name: JobGetAvailable :many\nSELECT id FROM river_job WHERE state = $1 FOR UPDATE SKIP LOCKED", "available")
+			_, err := pool.Exec(ctx, "-- name: JobCountByState :one\nSELECT count(*)\nFROM /* TEMPLATE: schema */river_job\nWHERE state = $1", "available")
 			require.NoError(t, err)
 		})
-		require.Zero(t, poll.Total, "JobGetAvailable is River's poll")
+		require.Zero(t, poll.Total, "JobCountByState is River's own query")
 	})
 
 	t.Run("River's leader maintenance is excluded", func(t *testing.T) {
 		maintenance := MeasureDatabaseWork(t, ctx, pool, func() {
-			_, err := pool.Exec(ctx, "-- name: LeaderAttemptElect :one\nUPDATE river_leader SET leader_id = $1 WHERE id = 'default'", "test")
+			_, err := pool.Exec(ctx, "-- name: LeaderGetElectedLeader :one\nSELECT elected_at, expires_at, leader_id, name\nFROM /* TEMPLATE: schema */river_leader")
 			require.NoError(t, err)
 		})
-		require.Zero(t, maintenance.Total, "LeaderAttemptElect is River's leader maintenance")
+		require.Zero(t, maintenance.Total, "LeaderGetElectedLeader is River's leader maintenance")
 	})
 
 	t.Run("a page's job insert stays counted", func(t *testing.T) {
@@ -96,7 +96,7 @@ func TestDatabaseWorkMeasuresStatements(t *testing.T) {
 func TestDatabaseWorkDoesNotDependOnWhenAutovacuumLastRan(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	_, pool := Postgres(t, ctx, migrateDatabaseWork)
+	_, pool := Postgres(t, ctx, migrateDatabaseWorkProbe)
 	// Autovacuum is off for the table, so it keeps its dead rows and has no
 	// statistics until something vacuums it, as a busy test server leaves a
 	// table whose autovacuum has not come round yet.
@@ -122,10 +122,10 @@ func TestDatabaseWorkDoesNotDependOnWhenAutovacuumLastRan(t *testing.T) {
 func TestDatabaseWorkForgetsDroppedTestDatabases(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	_, pool := Postgres(t, ctx, migrateDatabaseWork)
+	_, pool := Postgres(t, ctx, migrateDatabaseWorkProbe)
 	var dropped uint32
 	t.Run("a test database runs a statement and is dropped", func(t *testing.T) {
-		_, other := Postgres(t, ctx, migrateDatabaseWork)
+		_, other := Postgres(t, ctx, migrateDatabaseWorkProbe)
 		require.NoError(t, other.QueryRow(ctx, `SELECT oid FROM pg_database WHERE datname = current_database()`).Scan(&dropped))
 		var count int64
 		require.NoError(t, other.QueryRow(ctx, `SELECT count(*) FROM work_probe WHERE id < 10`).Scan(&count))
@@ -178,7 +178,7 @@ func TestDatabaseWorkNamesTheFixWhenTheExtensionIsMissing(t *testing.T) {
 	_, err = measureDatabaseWork(ctx, pool, func() {})
 	require.Error(t, err)
 	t.Run("names how to recreate the reusable container", func(t *testing.T) {
-		require.Contains(t, err.Error(), "docker rm -fv mouseion-test-postgres")
+		require.Contains(t, err.Error(), "docker rm -fv mouseion-test-postgres-19")
 	})
 	t.Run("names the preload setting", func(t *testing.T) {
 		require.Contains(t, err.Error(), "shared_preload_libraries=pg_stat_statements")
@@ -192,7 +192,7 @@ func TestDatabaseWorkNamesTheFixWhenTheExtensionIsMissing(t *testing.T) {
 	t.Run("reading the eviction counter names the fix", func(t *testing.T) {
 		_, err := evictions(ctx, pool)
 		require.ErrorContains(t, err, "read pg_stat_statements_info")
-		require.Contains(t, err.Error(), "docker rm -fv mouseion-test-postgres")
+		require.Contains(t, err.Error(), "docker rm -fv mouseion-test-postgres-19")
 	})
 	t.Run("reading statements names the fix", func(t *testing.T) {
 		_, err := readDatabaseWork(ctx, pool, `(SELECT oid FROM pg_database WHERE datname = current_database())`)
@@ -251,7 +251,7 @@ func TestDatabaseWorkNamesTheResetGrantWhenTheRoleCannotReset(t *testing.T) {
 		require.Contains(t, err.Error(), "pg_stat_statements_reset also needs superuser or a grant")
 	})
 	t.Run("names how to recreate the reusable container", func(t *testing.T) {
-		require.Contains(t, err.Error(), "docker rm -fv mouseion-test-postgres")
+		require.Contains(t, err.Error(), "docker rm -fv mouseion-test-postgres-19")
 	})
 }
 
@@ -415,4 +415,25 @@ func TestRiverOwnsStatement(t *testing.T) {
 			require.Equal(t, testCase.want, riverOwnsStatement(testCase.query))
 		})
 	}
+}
+
+func TestStatementNamesCoverRiverQueriesWithBackticks(t *testing.T) {
+	t.Parallel()
+	statementNamesOnce.Do(loadStatementNames)
+	require.Contains(t, mapValues(statementNames), "LeaderAttemptElect", "a query with a spliced backtick is indexed whole")
+}
+
+func mapValues(m map[string]string) []string {
+	values := make([]string, 0, len(m))
+	for _, v := range m {
+		values = append(values, v)
+	}
+	return values
+}
+
+func TestStatementShapeFoldsConstantLists(t *testing.T) {
+	t.Parallel()
+	require.Equal(t,
+		statementShape("SELECT 1 FROM river_job WHERE state IN ('retryable', 'scheduled')"),
+		statementShape("SELECT 1 FROM river_job WHERE state IN ($1 /*, ... */)"))
 }
