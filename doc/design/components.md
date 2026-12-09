@@ -149,7 +149,8 @@ batch is declined its **Learn these words** stays under Today's finished line.
   the In-study tint and underline (a separable verb marks its verb and each
   particle, ADR 0067), and the answer panel, rendered hidden until
   **Show answer** reveals it in place: the headword in Literata with its part
-  of speech, the Meaning, the sentence translation in italic Literata, the
+  of speech, the Meaning, the sentence translation in italic Literata with its
+  English target alignment emphasised in the In-study tint, the
   encounter line, a "From *Book*" line beside it whenever the sentence comes
   from a Book (D1, ADR 0157), and any source sections. Without JavaScript Show
   answer loads the `?answer=1` answer page instead.

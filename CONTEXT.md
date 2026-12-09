@@ -267,7 +267,8 @@ The optional correspondence between the tested vocabulary in a representative
 sentence and one or more spans of its complete English translation. A confident
 correspondence can be discontinuous; an uncertain one leaves the translation
 unemphasised.
-_Avoid_: English bolding (the presentation of an alignment, not the alignment).
+_Avoid_: English bolding (the presentation of an alignment, not the
+alignment), highlight (a Highlight is a device annotation).
 
 **Passage context**:
 The labelled English of the cited section or sections that contain a

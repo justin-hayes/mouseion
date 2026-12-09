@@ -648,6 +648,7 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 
 	// The card shows the sentence with the word marked, and the answer only
 	// after Show answer.
+	first := s.currentCard()
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	assert.Contains(t, page, "Show answer")
 	assert.Contains(t, page, `<mark class="study-card__target">`)
@@ -658,12 +659,12 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 	page = getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.Contains(t, page, "(gloss)")
 	assert.Contains(t, page, `id="study-translation"`)
+	assert.Contains(t, page, "<mark>"+first.CanonicalLemma+"</mark>", "the translation emphasises its English target alignment")
 	assert.Contains(t, page, `id="study-headword"`)
 	assert.Contains(t, page, `value="got-it"`)
 	assert.Contains(t, page, `value="again"`)
 	assert.NotContains(t, page, `value="hard"`)
 
-	first := s.currentCard()
 	// Got it on first sight: due at the start of the next Study day.
 	grade := func(card domain.StudyProgress, grade string) *httptest.ResponseRecorder {
 		return s.post("/study/grades", url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "grade": {grade}})

@@ -22,6 +22,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 	"github.com/justin-hayes/mouseion/internal/sentencequality"
 	"github.com/justin-hayes/mouseion/internal/study"
+	"github.com/justin-hayes/mouseion/internal/studycard"
 )
 
 // studyPageView is what the Study page renders for one study language.
@@ -127,10 +128,13 @@ type cardFace struct {
 	// Segments are the sentence with every marked word marked: an Idiom's
 	// matched words, or a separable verb's verb and particles. Empty, a word's
 	// single target is marked through Before, Target and After.
-	// Idiom marks an Idiom's card: TranslationHTML is the translation with its aligned
-	// excerpts emphasised in the In-study tint (owned, escaped markup).
-	Idiom           bool
-	Segments        []sentenceSegment
+	// Idiom marks an Idiom's card: its sentence marks every matched word and
+	// its answer uses the Idiom layout.
+	Idiom    bool
+	Segments []sentenceSegment
+	// TranslationHTML is Translation with its validated English target
+	// alignment emphasised in the In-study tint (owned, escaped markup). It is
+	// empty for a face built without one, which renders Translation instead.
 	TranslationHTML string
 	ShowAnswer      bool
 	Headword        string
@@ -158,13 +162,15 @@ type cardFace struct {
 }
 
 // newCardFace builds the face of a card from its sentence and the word's
-// learned meaning.
-func newCardFace(language string, progress domain.StudyProgress, sentence, targetWord, translation string, showAnswer bool) cardFace {
+// learned meaning. targets is the translation's stored English target
+// alignment, which is emphasised when it validates.
+func newCardFace(language string, progress domain.StudyProgress, sentence, targetWord, translation string, targets []string, showAnswer bool) cardFace {
 	face := cardFace{
-		ShowAnswer:  showAnswer,
-		Headword:    lemmadisplay.Format(language, progress.CanonicalLemma, progress.UPOS),
-		Gloss:       progress.LearnedMeaning,
-		Translation: translation,
+		ShowAnswer:      showAnswer,
+		Headword:        lemmadisplay.Format(language, progress.CanonicalLemma, progress.UPOS),
+		Gloss:           progress.LearnedMeaning,
+		Translation:     translation,
+		TranslationHTML: studycard.HighlightEnglishTargets(translation, targets, ""),
 	}
 	if !progress.IsIdiom() && progress.UPOS != "" {
 		face.PartOfSpeech = capitalized(concordancePartOfSpeechName(progress.UPOS))
@@ -1132,11 +1138,11 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 	memory := card.Progress.Memory
 	discardName, discardPartOfSpeech := studyDiscardParts(language, card.Progress)
 	sentence, target, translation := card.Material.Sentence, card.Material.TargetWord, card.Material.SentenceTranslation
-	face := newCardFace(language, card.Progress, sentence, target, translation, showAnswer)
+	face := newCardFace(language, card.Progress, sentence, target, translation, card.Material.SentenceTranslationTargets, showAnswer)
 	contextKind, contextID := domain.ReviewContextIntroducing, ""
 	if card.Context != nil {
 		context := card.Context
-		face = newCardFace(language, card.Progress, context.Sentence, context.TargetWord, context.SentenceTranslation, showAnswer)
+		face = newCardFace(language, card.Progress, context.Sentence, context.TargetWord, context.SentenceTranslation, context.SentenceTranslationTargets, showAnswer)
 		face.Gloss = context.Gloss
 		contextKind, contextID = domain.ReviewContextReview, context.ID
 	}

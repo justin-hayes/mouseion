@@ -39,7 +39,7 @@ type studyProductionCardView struct {
 // rotation chose and its Production progress. A zero Production progress is a
 // first attempt, whose Reps is 0.
 func newStudyProductionCardView(language string, candidate domain.StudyProductionCandidate, sentence domain.StudyProductionSentence, showAnswer bool) *studyProductionCardView {
-	face := newCardFace(language, candidate.Progress, sentence.Sentence, sentence.TargetWord, sentence.SentenceTranslation, showAnswer)
+	face := newCardFace(language, candidate.Progress, sentence.Sentence, sentence.TargetWord, sentence.SentenceTranslation, nil, showAnswer)
 	face.Gloss = sentence.Gloss
 	return &studyProductionCardView{
 		cardFace: face, ProgressID: candidate.Progress.ID, Reps: candidate.Production.Memory.Reps,

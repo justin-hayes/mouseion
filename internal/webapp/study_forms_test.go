@@ -128,7 +128,7 @@ func TestLoadCardFormsReadsTheDictionaryIndex(t *testing.T) {
 	krieg := domain.StudyProgress{StudyItem: domain.WordItem("de", "krieg", "NOUN", "")}
 	entry := enrichment.LexicalEntry{Gender: "Masc", Article: "der", Plural: "Kriege"}
 	load := func(lexical enrichment.LexicalProvider, progress domain.StudyProgress) cardFace {
-		face := newCardFace("de", progress, "Die Männer fielen im Krieg.", "Krieg", "", true)
+		face := newCardFace("de", progress, "Die Männer fielen im Krieg.", "Krieg", "", nil, true)
 		(&Handler{services: Services{Dictionary: lexical}}).loadCardForms(t.Context(), "de", progress, &face)
 		return face
 	}
@@ -236,7 +236,7 @@ func TestLoadCardFormsFollowsTheSentencesSense(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, index.Close()) })
 
 	progress := domain.StudyProgress{StudyItem: domain.WordItem("de", "see", "NOUN", "")}
-	face := newCardFace("de", progress, "Die See ist tief und salzig.", "See", "", true)
+	face := newCardFace("de", progress, "Die See ist tief und salzig.", "See", "", nil, true)
 	(&Handler{services: Services{Dictionary: index}}).loadCardForms(t.Context(), "de", progress, &face)
 	require.Equal(t, "die See, die Meere", face.Forms)
 }

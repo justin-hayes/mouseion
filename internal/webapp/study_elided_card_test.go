@@ -34,7 +34,7 @@ func TestCardMarksATargetWhoseApostropheEndsItsWord(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			face := newCardFace("it", domain.StudyProgress{}, tc.sentence, tc.target, "", false)
+			face := newCardFace("it", domain.StudyProgress{}, tc.sentence, tc.target, "", nil, false)
 			require.Equal(t, tc.want, markedSplit{face.Before, face.Target, face.After, face.Marked})
 		})
 	}
@@ -53,7 +53,7 @@ func TestCardKeepsTheWholeWordGuardOnATargetsLetterEdge(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			face := newCardFace("it", domain.StudyProgress{}, tc.sentence, tc.target, "", false)
+			face := newCardFace("it", domain.StudyProgress{}, tc.sentence, tc.target, "", nil, false)
 			require.False(t, face.Marked)
 		})
 	}
