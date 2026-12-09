@@ -1474,6 +1474,27 @@ def test_german_adjectival_nouns_link_the_masculine_entries_of_real_dump_lines(t
     ]
 
 
+def test_german_adjectival_nouns_take_the_female_equivalent_from_the_linking_entry(
+    tmp_path: Path,
+):
+    rows = derive_german_adjectival_nouns(
+        tmp_path,
+        [
+            # The linking entry is rare only; a separate non-rare adjectival
+            # entry at the same lemma does not supply the female equivalent.
+            # That entry does not block the link either, so the row stays.
+            german_noun(
+                "Adlige",
+                [adjectival_sense(["feminine", "rare"], "female noblewoman", "Adliger")],
+            ),
+            german_noun("Adlige", [adjectival_sense(["feminine"], "noblewoman")]),
+            german_noun("Adliger", [adjectival_sense(["masculine"], "nobleman, noble")]),
+        ],
+    )
+
+    assert rows == [("adlige", "adliger", 0)]
+
+
 def test_german_adjectival_nouns_write_no_row_for_rechte_taube_or_an_ordinary_noun(
     tmp_path: Path,
 ):

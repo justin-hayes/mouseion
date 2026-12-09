@@ -1500,10 +1500,12 @@ def collect_greek_adjective_forms(input_path: Path) -> list[tuple[str, str, str,
 # general meaning (Adliger: "nobleman, noble, aristocrat") and, where it has
 # one, a weak -e entry that its structured form_of or forms data marks as the
 # female equivalent (Adlige). The table records the link so a lookup of the
-# weak form can read the masculine entry, and whether a female equivalent
-# exists. A masculine entry with no linking -e entry (Beamter) still gets a
-# row under the -er lemma without its final r, unless the weak lemma is a word
-# of its own (Rechte, Taube). The gloss text is never read.
+# weak form can read the masculine entry, and whether the linking entry has a
+# female equivalent. A linked row is dropped when the weak lemma is a noun of
+# its own (Dicke "thickness", Taube "dove"), because that lemma is looked up as
+# today. A masculine entry with no linking -e entry (Beamter) still gets a row
+# under the -er lemma without its final r, unless the weak lemma is a word of
+# its own (Rechte, Weise). The gloss text is never read.
 
 GERMAN_ADJECTIVAL_TAG = "adjectival"
 
@@ -1564,7 +1566,7 @@ class GermanAdjectivalLinks:
 
     masculine: set[str] = field(default_factory=set)
     weak_adjectival: set[str] = field(default_factory=set)
-    weak_has_non_rare_sense: dict[str, bool] = field(default_factory=dict)
+    weak_link_has_non_rare_sense: dict[tuple[str, str], bool] = field(default_factory=dict)
     weak_links: dict[str, set[str]] = field(default_factory=dict)
     independent: set[str] = field(default_factory=set)
 
@@ -1589,11 +1591,15 @@ class GermanAdjectivalLinks:
     def add_weak(self, lemma: str, item: dict, senses: list[dict]) -> None:
         """Record a weak -e entry and the masculine lemmas its data names."""
         self.weak_adjectival.add(lemma)
-        sense_tags = [{tag.casefold() for tag in tags_for(item, sense)} for sense in senses]
-        self.weak_has_non_rare_sense[lemma] = self.weak_has_non_rare_sense.get(lemma, False) or any(
-            "rare" not in tags for tags in sense_tags
+        has_non_rare_sense = any(
+            "rare" not in {tag.casefold() for tag in tags_for(item, sense)} for sense in senses
         )
         targets = german_links_masculine(senses, item)
+        for target in targets:
+            key = (lemma, target)
+            self.weak_link_has_non_rare_sense[key] = (
+                self.weak_link_has_non_rare_sense.get(key, False) or has_non_rare_sense
+            )
         if targets:
             self.weak_links.setdefault(lemma, set()).update(targets)
 
@@ -1605,9 +1611,12 @@ class GermanAdjectivalLinks:
             for masculine_lemma in sorted(self.weak_links[weak] & self.masculine):
                 linked_masculine.add(masculine_lemma)
                 if weak not in self.independent:
+                    has_female_equivalent = self.weak_link_has_non_rare_sense[
+                        (weak, masculine_lemma)
+                    ]
                     rows.setdefault(
                         weak,
-                        (weak, masculine_lemma, int(self.weak_has_non_rare_sense[weak])),
+                        (weak, masculine_lemma, int(has_female_equivalent)),
                     )
         for masculine_lemma in sorted(self.masculine):
             weak = masculine_lemma[:-1]
@@ -1626,7 +1635,8 @@ def collect_german_adjectival_nouns(input_path: Path) -> list[tuple[str, str, in
 
     A weak -e entry links to a masculine -er entry when its adjectival senses'
     form_of data names it or its forms list it tagged masculine. The female
-    equivalent counts unless every adjectival sense is rare. A masculine entry
+    equivalent counts when the linking entry has a sense not tagged rare; a
+    separate non-linking entry for the same lemma does not. A masculine entry
     with no linking entry gets the weak lemma without its final r, unless that
     lemma is a word of its own.
     """

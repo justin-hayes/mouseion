@@ -3,11 +3,8 @@
 package webapp
 
 import (
-	"database/sql"
-	"fmt"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -21,27 +18,28 @@ import (
 const germanAdjectivalNounsFormat = 14
 
 // germanFormsIndex opens a dictionary index at indexFormat holding the German
-// words the forms tests ask for, as the derived index stores them. The tables
-// OpenIndex loads at that format are all present; from germanAdjectivalNounsFormat
-// the index also carries the weak-to-masculine Adjectival-noun links.
+// words the forms tests ask for, as the derived index stores them. From
+// germanAdjectivalNounsFormat the index also carries the weak-to-masculine
+// Adjectival-noun links.
 func germanFormsIndex(t *testing.T, indexFormat int) *dictionary.Index {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "dictionary.sqlite")
-	db, err := sql.Open("sqlite", path)
-	require.NoError(t, err)
-	statements := []string{fmt.Sprintf(`CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, h_status TEXT NOT NULL, PRIMARY KEY(language, lemma, upos)); CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL); CREATE TABLE greek_noun_forms (headword TEXT NOT NULL, etymology_number TEXT NOT NULL, genitives_json TEXT NOT NULL, genders_json TEXT NOT NULL, plural_only INTEGER NOT NULL); CREATE TABLE greek_adjective_forms (headword TEXT NOT NULL, etymology_number TEXT NOT NULL, feminines_json TEXT NOT NULL, neuters_json TEXT NOT NULL); CREATE TABLE greek_verb_forms (headword TEXT NOT NULL, etymology_number TEXT NOT NULL, future TEXT NOT NULL, aorist TEXT NOT NULL, perfect_active TEXT NOT NULL, perfect_middle_passive TEXT NOT NULL, aorist_passive TEXT NOT NULL); INSERT INTO metadata VALUES ('provider_version', 'fixture-v1'); INSERT INTO metadata VALUES ('index_format', '%d'); INSERT INTO entries VALUES ('de', 'haus', 'NOUN', '[{"Gloss":"house","Gender":"Neut","Article":"das","Plural":"Häuser"}]', 'Neut', 'das', 'Häuser', '', '', ''); INSERT INTO entries VALUES ('de', 'buch', 'NOUN', '[{"Gloss":"book","Gender":"Neut","Article":"das","Plural":"Bücher"}]', 'Neut', 'das', 'Bücher', '', '', ''); INSERT INTO entries VALUES ('de', 'krieg', 'NOUN', '[{"Gloss":"war","Gender":"Masc","Article":"der","Plural":"Kriege"}]', 'Masc', 'der', 'Kriege', '', '', ''); INSERT INTO entries VALUES ('de', 'adlige', 'NOUN', '[{"Gloss":"noblewoman","Gender":"Fem","Article":"die","Plural":"Adlige"}]', 'Fem', 'die', 'Adlige', '', '', ''); INSERT INTO entries VALUES ('de', 'adliger', 'NOUN', '[{"Gloss":"nobleman, noble, patrician, aristocrat (male or of unspecified gender)","Gender":"Masc","Article":"der","Plural":"Adlige"}]', 'Masc', 'der', 'Adlige', '', '', ''); INSERT INTO entries VALUES ('de', 'beamte', 'NOUN', '[{"Gloss":"female civil servant","Gender":"Fem","Article":"die","Plural":"Beamte"}]', 'Fem', 'die', 'Beamte', '', '', ''); INSERT INTO entries VALUES ('de', 'beamter', 'NOUN', '[{"Gloss":"civil servant (male or of unspecified gender)","Gender":"Masc","Article":"der","Plural":"Beamte"}]', 'Masc', 'der', 'Beamte', '', '', '')`, indexFormat)}
-	if indexFormat >= germanAdjectivalNounsFormat {
-		statements = append(statements,
-			`CREATE TABLE german_adjectival_nouns (weak TEXT NOT NULL, masculine TEXT NOT NULL, female_equivalent INTEGER NOT NULL)`,
+	seeds := []string{
+		`INSERT INTO entries VALUES ('de', 'haus', 'NOUN', '[{"Gloss":"house","Gender":"Neut","Article":"das","Plural":"Häuser"}]', 'Neut', 'das', 'Häuser', '', '', '')`,
+		`INSERT INTO entries VALUES ('de', 'buch', 'NOUN', '[{"Gloss":"book","Gender":"Neut","Article":"das","Plural":"Bücher"}]', 'Neut', 'das', 'Bücher', '', '', '')`,
+		`INSERT INTO entries VALUES ('de', 'krieg', 'NOUN', '[{"Gloss":"war","Gender":"Masc","Article":"der","Plural":"Kriege"}]', 'Masc', 'der', 'Kriege', '', '', '')`,
+		`INSERT INTO entries VALUES ('de', 'adlige', 'NOUN', '[{"Gloss":"noblewoman","Gender":"Fem","Article":"die","Plural":"Adlige"}]', 'Fem', 'die', 'Adlige', '', '', '')`,
+		`INSERT INTO entries VALUES ('de', 'adliger', 'NOUN', '[{"Gloss":"nobleman, noble, patrician, aristocrat (male or of unspecified gender)","Gender":"Masc","Article":"der","Plural":"Adlige"}]', 'Masc', 'der', 'Adlige', '', '', '')`,
+		`INSERT INTO entries VALUES ('de', 'beamte', 'NOUN', '[{"Gloss":"female civil servant","Gender":"Fem","Article":"die","Plural":"Beamte"}]', 'Fem', 'die', 'Beamte', '', '', '')`,
+		`INSERT INTO entries VALUES ('de', 'beamter', 'NOUN', '[{"Gloss":"civil servant (male or of unspecified gender)","Gender":"Masc","Article":"der","Plural":"Beamte"}]', 'Masc', 'der', 'Beamte', '', '', '')`,
+	}
+	withAdjectivalNouns := indexFormat >= germanAdjectivalNounsFormat
+	if withAdjectivalNouns {
+		seeds = append(seeds,
 			`INSERT INTO german_adjectival_nouns VALUES ('adlige', 'adliger', 1)`,
 			`INSERT INTO german_adjectival_nouns VALUES ('beamte', 'beamter', 0)`,
 		)
 	}
-	for _, statement := range statements {
-		_, err = db.ExecContext(t.Context(), statement)
-		require.NoError(t, err)
-	}
-	require.NoError(t, db.Close())
+	path := testutil.WriteDictionaryIndex(t, indexFormat, withAdjectivalNouns, seeds...)
 	index, err := dictionary.OpenIndex(t.Context(), path)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, index.Close()) })
@@ -101,10 +99,10 @@ func TestStudyCardShowsAnAdjectivalNounsFormsLine(t *testing.T) {
 	}
 }
 
-// TestStudyCardShowsTodaysFormsLineUnderAPreviousIndexFormat holds that an
+// TestStudyCardShowsTheUnchangedFormsLineUnderAPreviousIndexFormat holds that an
 // index built before the Adjectival-noun table keeps reading the weak -e
 // entry, so the card shows the line it showed before the fix.
-func TestStudyCardShowsTodaysFormsLineUnderAPreviousIndexFormat(t *testing.T) {
+func TestStudyCardShowsTheUnchangedFormsLineUnderAPreviousIndexFormat(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{
 		capabilities: readyGerman(),
