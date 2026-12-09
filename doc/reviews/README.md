@@ -96,7 +96,7 @@ both the Gloss and the idiom reports.
   Each case also shows the unresolved kind it returned.
 
 The command always runs the contract compiled into the binary (currently
-`translation-v17-clause-lemma-mismatch`). To reproduce a v15 run, check out a
+`translation-v22-target-only-alignment`). To reproduce a v15 run, check out a
 commit from before v16 and run the command there.
 
 The summary reports the full review-corpus "Gloss contains translation" rate
