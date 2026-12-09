@@ -1,6 +1,6 @@
 # German Review-context alignment width on `fluency-agreement-v3`, 2026-12-09
 
-Issue: [#3596](https://github.com/justin-hayes/mouseion/issues/3596), the ship slice of [spec #3594](https://github.com/justin-hayes/mouseion/issues/3594), repeating [#3595's measurement](german-review-context-alignment-width-2026-12-09.md). [#3595](https://github.com/justin-hayes/mouseion/issues/3595) measured the learned-meaning agreement contract, `fluency-agreement-v2`, which prepared German Review contexts with "identify only the target word". It found 51 of 53 alignments tight, 2 over-wide (an auxiliary for *verbreiten*, a modifier for *kraft*) and no misses or empty alignments, and recommended adopting #2779's rule. [ADR 0176](../adr/0176-german-agreement-target-only-alignment.md) applies that rule to the modern agreement contract as `fluency-agreement-v3`. This review measures v3 on the same words and sentences, and runs v2 on the same restored copy as a control.
+Issue: [#3596](https://github.com/justin-hayes/mouseion/issues/3596), the ship slice of [spec #3594](https://github.com/justin-hayes/mouseion/issues/3594), repeating [#3595's measurement](german-review-context-alignment-width-2026-12-09.md). [#3595](https://github.com/justin-hayes/mouseion/issues/3595) measured the learned-meaning agreement contract, `fluency-agreement-v2`, which prepared German Review contexts with "identify only the target word". It found 51 of 53 alignments tight, 2 over-wide (an auxiliary for *verbreiten*, a modifier for *kraft*) and no misses or empty alignments, and recommended adopting #2779's rule. [ADR 0176](../adr/0176-learned-meaning-agreement-target-only-alignment.md) applies that rule to the modern agreement contract as `fluency-agreement-v3`. This review measures v3 on the same words and sentences, and runs v2 on the same restored copy as a control.
 
 ## Question
 
@@ -53,7 +53,7 @@ The main run's only over-wide highlight, kraft, is the rule's modifier case and 
 | kraft | `forces` 4, `armed forces` 1 | `armed forces` 5 (one run also asked again and got `combined force`) |
 | verbreiten | `spread` 4, `was spread` 1 | `spread` 4, `was spread` 1 |
 
-kraft narrows under v3 in 4 of 5 repeats and under v2 in 0 of 5: the modifier case is the one the rule moves, but not deterministically, and the main run drew the v3 exception. verbreiten's auxiliary appears once under each version, so the main run's control also drew the tight highlight. With five repeats the kraft difference is directional evidence, not proof: v3 narrowed it 4 of 5 times and v2 0 of 5, which a one-sided Fisher exact test puts at p = 0.10.
+kraft narrows under v3 in 4 of 5 repeats and under v2 in 0 of 5: the modifier case is the one the rule moves, but not deterministically, and the main run drew the v3 exception. verbreiten's auxiliary appears once under each version, so the main run's control also drew the tight highlight. With five repeats the kraft difference is directional evidence, not proof: v3 narrowed it 4 of 5 times and v2 0 of 5, which a hypergeometric test (N=10, K=4, n=5) puts at p = 0.024 one-sided (0.048 two-sided).
 
 ## Empty alignments
 
@@ -65,7 +65,7 @@ The raw empty-array rate was 0 of 53 under v3 and 0 of 54 in the control; the st
 - **The miss and empty rates do not rise.** Misses are 0 under both versions and both were 0 in #3595. Raw and stored empty alignments are 0 under both. The acceptance condition for shipping v3 is met.
 - **The rule moves the case it names, at the margin.** kraft's "armed forces" takes the neighbouring adjective *bewaffneten*; v3 drops it in 4 of 5 repeats, v2 keeps it in every repeat. verbreiten's passive auxiliary varies under both, so it is the provider's choice rather than a rule effect in this run.
 - **The effect is small, as #3595 predicted.** The contract was already narrow (96% before the rule), so a 50-word sample cannot resolve a 2% improvement against provider variation. The change's value is consistency of the emphasis from the Study card to the Mature review, not a large correction, which is how #3595 and spec #3594 framed it.
-- **German only.** The modern agreement contract is shared by `de`, `it`, `el` and `fr`; this review measures German, and only German's payload assessment is recorded, so only German Review contexts are prepared under this contract. The source-evidence variant used for `grc` and `la` is a different prompt, which #3597 measures.
+- **German only.** The modern agreement contract is shared by `de`, `it`, `el` and `fr`; this review measures German, and only German's payload assessment is recorded, so only German Review contexts are prepared under this contract. The source-evidence variant used for `grc` and `la` is a different prompt, which #3597 changes and verifies by tests only: the deployment has no Greek or Latin Books to measure.
 
 ## Recommendation
 
@@ -75,7 +75,7 @@ Existing Review contexts are not re-prepared: the prompt version changes, and st
 
 ## Words
 
-The sentence's bold text is the target word. The translation's bold text is the provider's raw English target highlight; Study stores the same excerpt here in every row. "Words" is the highlight's word count. "v2 control" is the highlight the control gave for the same sentence on the same copy, with its category.
+The sentence's bold text is the target word. The translation's bold text is the provider's raw English target highlight; Study stores the same excerpt here in every row. "Words" is the highlight's word count. "v2 control" is the highlight the control gave for the same sentence on the same copy, with its category. The quoted sentences are committed under the same source-rights review as any other review excerpt ([`doc/reviews/README.md`](../reviews/README.md#sample-mode)).
 
 | # | Lemma | Sentence | Gloss | Sentence translation | Highlight | Words | Judgement | v2 control |
 |---|---|---|---|---|---|---|---|---|

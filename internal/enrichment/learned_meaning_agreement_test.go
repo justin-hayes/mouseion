@@ -114,12 +114,17 @@ func TestLearnedMeaningAgreementRequestStatesTheAlignmentRule(t *testing.T) {
 			require.Contains(t, system, rule)
 		})
 	}
-	require.Contains(t, system, "an empty array when no reliable alignment exists")
-	require.NotContains(t, system, "identify only the target word", "the old alignment rule is replaced")
-
-	var payload map[string]json.RawMessage
-	require.NoError(t, json.Unmarshal([]byte(request.Messages[1].Content), &payload))
-	require.Len(t, payload, len(LearnedMeaningAgreementPayloadFields()), "the payload is the unchanged field set")
+	t.Run("the empty-array instruction is kept", func(t *testing.T) {
+		require.Contains(t, system, "an empty array when no reliable alignment exists")
+	})
+	t.Run("the old wording is replaced", func(t *testing.T) {
+		require.NotContains(t, system, "identify only the target word", "the old alignment rule is replaced")
+	})
+	t.Run("the payload is the unchanged field set", func(t *testing.T) {
+		var payload map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal([]byte(request.Messages[1].Content), &payload))
+		require.Len(t, payload, len(LearnedMeaningAgreementPayloadFields()))
+	})
 }
 
 func TestLearnedMeaningAgreementAssessmentIsRecordedForGermanOnly(t *testing.T) {
@@ -250,13 +255,20 @@ func TestSourceEvidenceLearnedMeaningAgreementRequestStatesTheAlignmentRule(t *t
 			require.Contains(t, system, rule)
 		})
 	}
-	require.Contains(t, system, "use one excerpt for a contiguous phrase, multiple excerpts only for a confident discontinuous correspondence, and an empty array when no reliable alignment exists")
-	require.Contains(t, system, `"with" for ἔχων`, "the shared prompt names a Greek function word")
-	require.NotContains(t, system, "identify only the target word", "the old alignment rule is replaced")
-
-	var payload map[string]json.RawMessage
-	require.NoError(t, json.Unmarshal([]byte(request.Messages[1].Content), &payload))
-	require.Len(t, payload, len(LearnedMeaningAgreementSourceEvidencePayloadFields()), "the payload is the variant's unchanged ten-field set")
+	t.Run("the discontinuity and empty-array instruction is kept", func(t *testing.T) {
+		require.Contains(t, system, "use one excerpt for a contiguous phrase, multiple excerpts only for a confident discontinuous correspondence, and an empty array when no reliable alignment exists")
+	})
+	t.Run("the shared prompt names a Greek function word", func(t *testing.T) {
+		require.Contains(t, system, `"with" for ἔχων`)
+	})
+	t.Run("the old wording is replaced", func(t *testing.T) {
+		require.NotContains(t, system, "identify only the target word", "the old alignment rule is replaced")
+	})
+	t.Run("the payload is the variant's unchanged ten-field set", func(t *testing.T) {
+		var payload map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal([]byte(request.Messages[1].Content), &payload))
+		require.Len(t, payload, len(LearnedMeaningAgreementSourceEvidencePayloadFields()))
+	})
 }
 
 func TestModernLearnedMeaningAgreementContractIsNotTheVariants(t *testing.T) {
@@ -288,12 +300,20 @@ func TestSourceEvidenceLearnedMeaningAgreementAssessmentsAreRecordedForGreekAndL
 	t.Run("the superseded versions are refused", func(t *testing.T) {
 		greek, latin := learnedMeaningAgreementSourceEvidenceGreekAssessment, learnedMeaningAgreementSourceEvidenceLatinAssessment
 		greek.PromptVersion, latin.PromptVersion = "fluency-agreement-source-evidence-v2", "fluency-agreement-source-evidence-v2"
-		require.ErrorIs(t, ProviderAssessmentSet{greek}.MaySend(LearnedMeaningAgreementSourceEvidencePayload, "grc", passCodec(t)), ErrProviderAssessmentNotRecorded)
-		require.ErrorIs(t, ProviderAssessmentSet{latin}.MaySend(LearnedMeaningAgreementSourceEvidencePayload, "la", passCodec(t)), ErrProviderAssessmentNotRecorded)
+		t.Run("grc is refused", func(t *testing.T) {
+			require.ErrorIs(t, ProviderAssessmentSet{greek}.MaySend(LearnedMeaningAgreementSourceEvidencePayload, "grc", passCodec(t)), ErrProviderAssessmentNotRecorded)
+		})
+		t.Run("la is refused", func(t *testing.T) {
+			require.ErrorIs(t, ProviderAssessmentSet{latin}.MaySend(LearnedMeaningAgreementSourceEvidencePayload, "la", passCodec(t)), ErrProviderAssessmentNotRecorded)
+		})
 	})
 	t.Run("each record answers only for its own language", func(t *testing.T) {
-		require.ErrorIs(t, ProviderAssessmentSet{learnedMeaningAgreementSourceEvidenceGreekAssessment}.MaySend(LearnedMeaningAgreementSourceEvidencePayload, "la", passCodec(t)), ErrProviderAssessmentNotRecorded)
-		require.ErrorIs(t, ProviderAssessmentSet{learnedMeaningAgreementSourceEvidenceLatinAssessment}.MaySend(LearnedMeaningAgreementSourceEvidencePayload, "grc", passCodec(t)), ErrProviderAssessmentNotRecorded)
+		t.Run("the Greek record refuses Latin", func(t *testing.T) {
+			require.ErrorIs(t, ProviderAssessmentSet{learnedMeaningAgreementSourceEvidenceGreekAssessment}.MaySend(LearnedMeaningAgreementSourceEvidencePayload, "la", passCodec(t)), ErrProviderAssessmentNotRecorded)
+		})
+		t.Run("the Latin record refuses Greek", func(t *testing.T) {
+			require.ErrorIs(t, ProviderAssessmentSet{learnedMeaningAgreementSourceEvidenceLatinAssessment}.MaySend(LearnedMeaningAgreementSourceEvidencePayload, "grc", passCodec(t)), ErrProviderAssessmentNotRecorded)
+		})
 	})
 	t.Run("the Greek record is re-recorded", func(t *testing.T) {
 		require.Equal(t, "fluency-agreement-source-evidence-v3", learnedMeaningAgreementSourceEvidenceGreekAssessment.PromptVersion)

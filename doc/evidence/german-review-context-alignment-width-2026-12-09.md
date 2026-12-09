@@ -75,7 +75,7 @@ The tight shapes the contract already produces, for comparison:
 
 ## Words
 
-The sentence's bold text is the target word. The translation's bold text is the provider's raw English target highlight; Study stores the same excerpt here in every row. "Words" is the highlight's word count.
+The sentence's bold text is the target word. The translation's bold text is the provider's raw English target highlight; Study stores the same excerpt here in every row. "Words" is the highlight's word count. The quoted sentences are committed under the same source-rights review as any other review excerpt ([`doc/reviews/README.md`](../reviews/README.md#sample-mode)).
 
 | # | Lemma | Sentence | Gloss | Sentence translation | Highlight | Words | Judgement |
 |---|---|---|---|---|---|---|---|

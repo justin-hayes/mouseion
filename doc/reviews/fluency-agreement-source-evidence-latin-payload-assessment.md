@@ -128,7 +128,7 @@ runtime effect until Latin's Study switch is turned on (#2768).
 
 Status: **Addendum drafted, pending Justin's approval in the PR** · ticket
 [#3597](https://github.com/justin-hayes/mouseion/issues/3597), spec #3594.
-[ADR 0176](../adr/0176-german-agreement-target-only-alignment.md) adopted #2779's
+[ADR 0176](../adr/0176-learned-meaning-agreement-target-only-alignment.md) adopted #2779's
 target-only alignment rule for the learned-meaning agreement contracts as
 `fluency-agreement-v3` (German) and `fluency-agreement-source-evidence-v3` (this
 source-evidence variant). This addendum asks for the same disposition, for
