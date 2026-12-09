@@ -11,10 +11,8 @@ PROTOC_GEN_GO_GRPC = $(shell go tool -n protoc-gen-go-grpc)
 # binary); callers may override this with a locally installed executable.
 SQLC ?= sqlc
 SQLC_VERSION := v1.31.1
-MOUSEION_TEST_PG_PORT ?= 55432
-MOUSEION_TEST_PACKAGES ?= ./cmd/... ./internal/...
 # RACE=1 adds the race detector to the Go test targets (`test`, `test-go`,
-# `test-go-integration`, `test-integration`, and `test-integration-shared`). CI
+# `test-go-integration` and `test-integration`). CI
 # sets it for the unit suite, and the integration-test ticket (#1883) reuses the
 # same switch.
 RACE ?= 0
@@ -46,7 +44,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-integration-shared test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -135,35 +133,6 @@ test-integration: go-tmp
 	$(if $(GO_COVERAGE_ON),mkdir -p $(COVERAGE_DIR))
 	go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) $(if $(GO_COVERAGE_ON),-coverpkg=./... -coverprofile=$(COVERAGE_DIR)/go-integration.raw) ./cmd/... ./internal/...
 	$(if $(GO_COVERAGE_ON),tools/coverage-filter.sh <$(COVERAGE_DIR)/go-integration.raw >$(COVERAGE_DIR)/go-integration.out && rm -f $(COVERAGE_DIR)/go-integration.raw)
-
-# The image major version matches postgres in compose.yaml.
-test-integration-shared: go-tmp
-	@set -eu; \
-	if test -n "$${MOUSEION_TEST_DATABASE_URL:-}"; then \
-		go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) $(MOUSEION_TEST_PACKAGES); \
-		exit; \
-	fi; \
-	container="mouseion-test-postgres-$$$$"; \
-	port="$${MOUSEION_TEST_PG_PORT:-55432}"; \
-	database_url="postgres://postgres:postgres@127.0.0.1:$${port}/mouseion_test?sslmode=disable"; \
-	cleanup() { docker rm -f "$$container" >/dev/null 2>&1 || true; }; \
-	trap cleanup EXIT INT TERM; \
-	docker run --detach --rm --name "$$container" \
-		--env POSTGRES_PASSWORD=postgres \
-		--env POSTGRES_DB=mouseion_test \
-		--publish "127.0.0.1:$${port}:5432" \
-		postgres:19-alpine \
-		-c shared_preload_libraries=pg_stat_statements \
-		-c pg_stat_statements.track=all \
-		-c pg_stat_statements.max=100000 \
-		-c compute_query_id=on >/dev/null; \
-	ready=0; \
-	for attempt in $$(seq 1 60); do \
-		if docker exec "$$container" pg_isready -U postgres -d mouseion_test >/dev/null 2>&1; then ready=1; break; fi; \
-		sleep 1; \
-	done; \
-	if test "$$ready" -ne 1; then docker logs "$$container"; exit 1; fi; \
-	MOUSEION_TEST_DATABASE_URL="$$database_url" go test -count=1 -timeout=$(INTEGRATION_TIMEOUT) -tags=integration $(RACE_FLAG) $(MOUSEION_TEST_PACKAGES)
 
 # The wall-clock budget tests hold requests and queries to elapsed-time budgets,
 # so concurrency and instrumentation would distort them: they run one package at

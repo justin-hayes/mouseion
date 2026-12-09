@@ -94,6 +94,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedProductionIfRequested(store)
 	seedItalianVerbIfRequested(store)
 	seedAncientGreekNounIfRequested(store)
+	seedAncientGreekAdjectiveIfRequested(store)
 	seedAncientGreekVerbIfRequested(store)
 	seedWaitingStudyMaterialIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
@@ -429,6 +430,16 @@ func seedItalianVerbIfRequested(store *fixtures.Store) {
 func seedAncientGreekNounIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_GRC_NOUN") == "1" {
 		seedStudyCandidate(store, "grc", "λόγος", 0)
+	}
+}
+
+// seedAncientGreekAdjectiveIfRequested gives Ancient Greek one new adjective,
+// ἀγαθός, when the Study forms spec asks for it
+// (MOUSEION_FIXTURE_STUDY_GRC_ADJ), so every other spec keeps Ancient Greek with
+// no work left.
+func seedAncientGreekAdjectiveIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_GRC_ADJ") == "1" {
+		seedStudyCandidateAs(store, "grc", "ἀγαθός", "ADJ", 0)
 	}
 }
 

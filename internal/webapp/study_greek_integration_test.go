@@ -48,7 +48,7 @@ type greekStudyLexicon struct {
 func (greekStudyLexicon) Name() string    { return "greek-study-stub" }
 func (greekStudyLexicon) Version() string { return "1" }
 func (l greekStudyLexicon) Lookup(_ context.Context, request enrichment.LexicalLookupRequest) (enrichment.LexicalEntry, bool, error) {
-	if l.forms == nil || request.CanonicalLemma != greekStudyLemma || (request.UPOS != "NOUN" && request.UPOS != "VERB") {
+	if l.forms == nil || request.CanonicalLemma != greekStudyLemma || (request.UPOS != "NOUN" && request.UPOS != "VERB" && request.UPOS != "ADJ") {
 		return enrichment.LexicalEntry{}, false, nil
 	}
 	return *l.forms, true, nil
@@ -279,6 +279,18 @@ func runGreekFormsCases(t *testing.T, upos string, cases []formsCase) {
 			})
 		})
 	}
+}
+
+// TestGreekStudyCardShowsTheAdjectivesFormsAndCreditsWiktionary holds the
+// Ancient Greek adjective forms line (#3482): the headword, feminine and neuter
+// after the part of speech, with Wiktionary credited.
+func TestGreekStudyCardShowsTheAdjectivesFormsAndCreditsWiktionary(t *testing.T) {
+	t.Parallel()
+	runGreekFormsCases(t, "ADJ", []formsCase{
+		{"with forms", &enrichment.LexicalEntry{Feminines: []string{"λόγη"}, Neuters: []string{"λόγον"}}, "λόγος, λόγη, λόγον"},
+		{"a two-ending adjective", &enrichment.LexicalEntry{Neuters: []string{"λόγον"}}, "λόγος, λόγον"},
+		{"without an entry", nil, ""},
+	})
 }
 
 // TestGreekStudyCardShowsTheVerbsPrincipalPartsAndCreditsWiktionary holds the

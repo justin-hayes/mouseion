@@ -167,8 +167,8 @@ build tag is not analysed.
   test cache. CI's "Build and test" job runs the unit suite under the race
   detector with `make test-go RACE=1`, the same switch a developer uses to
   reproduce a race failure locally. `RACE=1` is shared with the other Go test
-  targets, so `make test`, `make test-go-integration`, `make test-integration`,
-  and `make test-integration-shared` all accept it.
+  targets, so `make test`, `make test-go-integration`, and
+  `make test-integration` all accept it.
 - **JavaScript unit tests** — `make test-js` (also run by `make test`) runs the
   tests under `internal/webapp/static/test/` with Node's built-in runner (Node 20
   or newer, no npm packages), using a hand-rolled fake DOM. `make coverage` also
@@ -197,15 +197,14 @@ build tag is not analysed.
   server, whose role needs the privilege to read `pg_stat_file` (a failed
   cleanup never fails a test). A reused container keeps the settings it was created with, so recreate it the
   same way after its configuration changes (for example, its 1 GB `/dev/shm`).
-  `make test-integration-shared` runs the shared-database runner. CI's
-  "Integration tests" job runs the suite under the race detector with
+  CI's "Integration tests" job runs the suite under the race detector with
   `make test-integration RACE=1 GO_COVERAGE=1`, the same switch a developer
   uses to reproduce a race failure locally; `GO_COVERAGE=1` also writes the
   coverage profile (see "Test coverage").
 - **Wall-clock budget tests** — `make test-budget` runs the tests that hold a
   page request or query to an elapsed-time budget. Their files carry both the
   `integration` and `budget` build tags, so `make test-integration`,
-  `make test-integration-shared`, `make coverage` and CI's race-detector
+  `make coverage` and CI's race-detector
   integration run do not build them. The target passes both tags, runs one
   package at a time (`-p 1`) with `-count=1`, and uses neither coverage nor the
   race detector, which would distort the measurements. It derives the packages

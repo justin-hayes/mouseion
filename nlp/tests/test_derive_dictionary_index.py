@@ -49,7 +49,7 @@ def test_fixture_derives_filtered_entries_and_metadata(tmp_path: Path):
     ).fetchone() == ("Wiktionary contributors; CC BY-SA 4.0 / GFDL",)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("12",)
+    ).fetchone() == ("13",)
     row = connection.execute(
         "SELECT language, lemma, upos, senses_json, gender, article, plural FROM entries WHERE lemma = 'haus'"
     ).fetchone()
@@ -446,7 +446,7 @@ def test_french_derivation_writes_no_form_of_tables(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("12",)
+    ).fetchone() == ("13",)
     tables = {
         name
         for (name,) in connection.execute(
@@ -1211,6 +1211,179 @@ def test_greek_verb_forms_skip_other_entries(tmp_path: Path):
     assert rows == []
 
 
+def grc_adjective(word: str, template: str, expansion: str, **extra) -> dict:
+    item = {
+        "word": word,
+        "lang_code": "grc",
+        "pos": "adj",
+        "senses": [{"glosses": ["x"]}],
+        "head_templates": [{"name": template, "args": {}, "expansion": expansion}],
+    }
+    item.update(extra)
+    return item
+
+
+def derive_grc_adjective_forms(tmp_path: Path, items: list[dict]) -> list[tuple]:
+    module = load_script()
+    source = tmp_path / "greek.jsonl"
+    source.write_text(
+        "\n".join(json.dumps(item, ensure_ascii=False) for item in items), encoding="utf-8"
+    )
+    output = tmp_path / "dictionary.sqlite"
+    module.derive(source, output, "fixture-v1")
+    connection = sqlite3.connect(output)
+    rows = connection.execute(
+        "SELECT headword, etymology_number, feminines_json, neuters_json "
+        "FROM greek_adjective_forms ORDER BY headword, etymology_number, feminines_json"
+    ).fetchall()
+    connection.close()
+    return rows
+
+
+def test_greek_adjective_forms_record_three_two_and_third_declension_endings(tmp_path: Path):
+    rows = derive_grc_adjective_forms(
+        tmp_path,
+        [
+            grc_adjective(
+                "ἀγαθός",
+                "grc-adj-1&2",
+                "ἀγᾰθός • (agăthós) m (feminine ἀγᾰθή, neuter ἀγᾰθόν); first/second declension",
+            ),
+            grc_adjective(
+                "ἡδύς",
+                "grc-adj-1&3",
+                "ἡδῠ́ς • (hēdŭ́s) m (feminine ἡδεῖᾰ, neuter ἡδῠ́); first/third declension",
+            ),
+            grc_adjective(
+                "μέγας",
+                "grc-adj-1&2",
+                "μέγᾰς • (mégăs) m (feminine μεγᾰ́λη, neuter μέγᾰ); first/second declension",
+            ),
+            grc_adjective(
+                "ἄδικος",
+                "grc-adj-2nd",
+                "ἄδικος • (ádikos) m or f (neuter ἄδικον); second declension",
+            ),
+            grc_adjective(
+                "ἀληθής",
+                "grc-adj-3rd",
+                "ἀληθής • (alēthḗs) m or f (neuter ἀληθές); third declension",
+            ),
+        ],
+    )
+
+    # Length marks stay as the source has them; the lookup strips them.
+    assert sorted(rows) == sorted(
+        [
+            ("ἀγαθός", "", '["ἀγᾰθή"]', '["ἀγᾰθόν"]'),
+            ("ἀληθής", "", "[]", '["ἀληθές"]'),
+            ("ἄδικος", "", "[]", '["ἄδικον"]'),
+            ("μέγας", "", '["μεγᾰ́λη"]', '["μέγᾰ"]'),
+            ("ἡδύς", "", '["ἡδεῖᾰ"]', '["ἡδῠ́"]'),
+        ]
+    )
+
+
+def test_greek_adjective_forms_keep_every_alternative_in_order(tmp_path: Path):
+    rows = derive_grc_adjective_forms(
+        tmp_path,
+        [
+            grc_adjective(
+                "ἅλιος",
+                "grc-adj-1&2",
+                "ἅλιος • (hálios) m (feminine ἁλία or ἁλίη, neuter ἅλιον); first/second declension",
+            ),
+            grc_adjective(
+                "ταὐτός",
+                "grc-adj-1&2",
+                "ταὐτός • (tautós) m (feminine ταὐτή, neuter ταὐτό or ταὐτόν); first/second declension",
+            ),
+        ],
+    )
+
+    assert rows == [
+        ("ταὐτός", "", '["ταὐτή"]', '["ταὐτό","ταὐτόν"]'),
+        ("ἅλιος", "", '["ἁλία","ἁλίη"]', '["ἅλιον"]'),
+    ]
+
+
+def test_greek_adjective_forms_keep_each_template_of_one_entry(tmp_path: Path):
+    two_and_three = grc_adjective(
+        "θνητός",
+        "grc-adj-1&2",
+        "θνητός • (thnētós) m (feminine θνητή, neuter θνητόν); first/second declension",
+    )
+    two_and_three["head_templates"].append(
+        {
+            "name": "grc-adj-2nd",
+            "expansion": "θνητός • (thnētós) m or f (neuter θνητόν); second declension",
+        }
+    )
+
+    rows = derive_grc_adjective_forms(tmp_path, [two_and_three])
+
+    assert rows == [
+        ("θνητός", "", '["θνητή"]', '["θνητόν"]'),
+        ("θνητός", "", "[]", '["θνητόν"]'),
+    ]
+
+
+def test_greek_adjective_forms_store_an_unreadable_template_with_no_forms(tmp_path: Path):
+    rows = derive_grc_adjective_forms(
+        tmp_path,
+        [
+            grc_adjective("σῦφαρ", "grc-adj-2nd", "σῦφᾰρ • (sûphăr) m or f (indeclinable)"),
+            grc_adjective(
+                "τρίσμακαρ",
+                "grc-adj-3rd",
+                "τρῐ́σμᾰκᾰρ • (trĭ́smăkăr) m or f (neuter —); third declension",
+            ),
+            grc_adjective(
+                "δενδρίτης",
+                "grc-adj-1&3",
+                "δενδρῑ́της • (dendrī́tēs) m (feminine δενδρῖτις, neuter —); first/third declension",
+            ),
+            grc_adjective(
+                "ταλασίφρων",
+                "grc-adj-3rd",
+                "τᾰλᾰσῐ́φρων • (tălăsĭ́phrōn) m or f (neuter *τᾰλᾰ́σῐφρον); third declension",
+            ),
+            # A three-ending template that names no feminine is not read.
+            grc_adjective(
+                "ψευδής",
+                "grc-adj-1&2",
+                "ψευδής • (pseudḗs) m or f (neuter ψευδές); second declension",
+            ),
+        ],
+    )
+
+    assert rows == [
+        ("δενδρίτης", "", "[]", "[]"),
+        ("σῦφαρ", "", "[]", "[]"),
+        ("ταλασίφρων", "", "[]", "[]"),
+        ("τρίσμακαρ", "", "[]", "[]"),
+        ("ψευδής", "", "[]", "[]"),
+    ]
+
+
+def test_greek_adjective_forms_skip_other_entries(tmp_path: Path):
+    expansion = "ἀγᾰθός • (agăthós) m (feminine ἀγᾰθή, neuter ἀγᾰθόν); first/second declension"
+    rows = derive_grc_adjective_forms(
+        tmp_path,
+        [
+            # A generic head template, an inflected form, and a noun give no row.
+            grc_adjective("καλός", "head", expansion),
+            grc_adjective("ἀγαθοῦ", "grc-adjective form", "ἀγαθοῦ • (agathoû)"),
+            {**grc_adjective("ἀγαθή", "grc-adj-1&2", expansion), "pos": "noun"},
+            {**grc_adjective("good", "grc-adj-1&2", expansion), "lang_code": "en"},
+            {**grc_adjective("πᾶς", "grc-adj-3rd", expansion), "pos": "det"},
+            {**grc_adjective("κακός", "grc-adj-1&2", expansion), "head_templates": []},
+        ],
+    )
+
+    assert rows == []
+
+
 SYNTHETIC_LSJ = """<?xml version="1.0" encoding="UTF-8"?>
 <TEI.2>
 <text><body>
@@ -1268,7 +1441,7 @@ def test_lsj_entries_preserve_identity_hierarchy_and_xenophon_citations(tmp_path
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("12",)
+    ).fetchone() == ("13",)
     assert connection.execute("SELECT value FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         "pin123",
     )
@@ -1488,7 +1661,7 @@ def test_without_lsj_dir_the_index_still_has_every_modern_table(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("12",)
+    ).fetchone() == ("13",)
     assert connection.execute("SELECT count(*) FROM lsj_entries").fetchone() == (0,)
     assert connection.execute("SELECT count(*) FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         0,
@@ -2492,7 +2665,7 @@ def ls_index(tmp_path: Path, module, xml: str = SYNTHETIC_LS) -> list:
         )
         assert connection.execute(
             "SELECT value FROM metadata WHERE key = 'index_format'"
-        ).fetchone() == ("12",)
+        ).fetchone() == ("13",)
         return connection.execute(
             "SELECT entry_id, headword, orth, senses_json, homograph FROM ls_entries"
         ).fetchall()

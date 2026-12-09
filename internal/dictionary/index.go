@@ -45,6 +45,9 @@ type Index struct {
 	// head-template genitive and gender when every matching source entry agrees
 	// (issue #3478). Empty for an index built before the table.
 	greekNounForms map[string]greekNounForms
+	// greekAdjectiveForms is the same for an Ancient Greek adjective's feminine
+	// and neuter (issue #3482). Empty for an index built before the table.
+	greekAdjectiveForms map[string]greekAdjectiveForms
 	// greekVerbForms maps an Ancient Greek verb's ancient-greek/1 key to its five
 	// principal parts after the present (a missing part is empty) when every
 	// matching source entry agrees (issue #3481). Empty for an index built before
@@ -149,6 +152,7 @@ func OpenIndex(ctx context.Context, path string) (*Index, error) {
 		index.loadIdiomAvailability,
 		index.loadGreekEntries,
 		index.loadGreekNounForms,
+		index.loadGreekAdjectiveForms,
 		index.loadGreekVerbForms,
 		index.loadAncientGreekLSJ,
 		index.loadLatinLS,
@@ -233,6 +237,8 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 		switch upos {
 		case "NOUN":
 			i.attachGreekNounForms(&result, lemma)
+		case "ADJ":
+			i.attachGreekAdjectiveForms(&result, lemma)
 		case "VERB":
 			i.attachGreekVerbForms(&result, lemma)
 		}

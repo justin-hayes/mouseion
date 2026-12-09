@@ -253,7 +253,7 @@ them. The hour is a pilot constant, not a learner setting.
     ὁ, ἡ"), and a plural-only noun the plural article ("Ἀθῆναι, Ἀθηνῶν, αἱ").
     Vowel-length marks are stripped, a missing gender or genitive is left out,
     and entries that share a lemma but disagree give no line. Ancient Greek
-    adjectives and proper nouns show none.
+    proper nouns show none.
   - An Ancient Greek verb shows its headword and five principal parts after it,
     joined by " · " ("λύω · λύσω · ἔλυσα · λέλυκα · λέλυμαι · ἐλύθην"): future,
     aorist, perfect active, perfect middle/passive and aorist passive, each the
@@ -265,6 +265,14 @@ them. The hour is a pilot constant, not a learner setting.
     shows "—" in its slot, and a verb with none of the five shows no line.
     Vowel-length marks are stripped, and entries that share a lemma but disagree
     give no line.
+  - An Ancient Greek adjective shows its full masculine, feminine and neuter,
+    read from the head template of Kaikki's `grc-adj-1&2`, `grc-adj-1&3`,
+    `grc-adj-2nd` and `grc-adj-3rd` entries ("Adjective · ἀγαθός, ἀγαθή,
+    ἀγαθόν"; "ἄδικος, ἄδικον" for a two-ending adjective, with no article or
+    gender note; [ADR 0171](../adr/0171-ancient-greek-adjective-forms-line.md)).
+    Alternatives within one slot are joined by " / ", vowel-length marks are
+    stripped, and templates that share a lemma but disagree, a generic `head`
+    template, or no neuter give no line. LSJ stays the only Meaning evidence.
   - A German verb shows its principal parts in the dictionary's order
     ("geht, ging, gegangen"). An Italian verb shows its first three parts
     comma-separated and its auxiliary, when it has one, in parentheses
@@ -273,7 +281,7 @@ them. The hour is a pilot constant, not a learner setting.
     entry, or nothing left, there is no forms line (an index built before the
     Ancient Greek forms, which the operator rebuilds, shows none for it). Every
     other language (Latin included) and part of speech, French verbs and
-    adjectives, Greek verbs, and an Idiom show none.
+    adjectives, Modern Greek adjectives, and an Idiom show none.
   - The forms are Wiktionary content, so a card showing them also shows the
     Wiktionary notice under Sources.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
