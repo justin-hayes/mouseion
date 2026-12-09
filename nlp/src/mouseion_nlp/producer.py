@@ -69,7 +69,10 @@ GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
 # sentence (``des 14. Jahrhunderts``). Version 12 also rejoins the cut when the
 # tokenizer splits the period off the ordinal (``des 14 .``). Version 13
 # reattaches the separable particle *umhin* (*umhinkommen*, *umhinkönnen*).
-GERMAN_NORMALIZATION_VERSION = "13"
+# Version 14 moves a German Adjectival noun off a colliding noun's lemma when
+# its surface and the determiner before it rule out every reading as that noun
+# (ADR 0172).
+GERMAN_NORMALIZATION_VERSION = "14"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
@@ -261,6 +264,163 @@ GERMAN_ADVMOD_SEPARABLE_VERBS: dict[tuple[str, str], str] = {
     ("umhin", "kommen"): "umhinkommen",
     ("umhin", "können"): "umhinkönnen",
 }
+
+
+@dataclass(frozen=True)
+class GermanAdjectivalNounCollision:
+    """One reviewed noun that collides with an Adjectival noun (ADR 0172)."""
+
+    gender: str
+    adjectival_lemma: str
+    forms: dict[str, frozenset[tuple[str, str]]]
+
+
+# Explicit, reviewed collisions between an ordinary noun and an Adjectival noun
+# (ADR 0172). A row holds the noun's gender, every inflected form with its case
+# and number, and the Adjectival noun's weak canonical lemma. The table is
+# reviewed data, not an ending rule: every row is a code change and a review.
+#
+# The proposals came from the pinned Kaikki dump (source_sha256
+# 3a5feb5c03181cfaf49bb615618e7342cf42c6c40df836bc4476270b59517887) through
+# nlp/scripts/propose_german_adjectival_noun_collisions.py, reviewed 2026-12-09.
+# That run proposed 19 candidates; only the rows below are accepted. The rest
+# were reviewed and left out pending precision evidence from a hand-labelled
+# sample (ADR 0172 decision 7), including das Gute, which has no masculine -er
+# entry. Sources: Kaikki, "Arm" and "Reich", reviewed 2026-12-09.
+GERMAN_ADJECTIVAL_NOUN_COLLISIONS: dict[str, GermanAdjectivalNounCollision] = {
+    "arm": GermanAdjectivalNounCollision(
+        gender="masc",
+        adjectival_lemma="arme",
+        forms={
+            "arm": frozenset(
+                {("nominative", "singular"), ("dative", "singular"), ("accusative", "singular")}
+            ),
+            "arme": frozenset(
+                {
+                    ("nominative", "plural"),
+                    ("genitive", "plural"),
+                    ("dative", "singular"),
+                    ("accusative", "plural"),
+                }
+            ),
+            "armes": frozenset({("genitive", "singular")}),
+            "arms": frozenset({("genitive", "singular")}),
+            "armen": frozenset({("dative", "plural")}),
+        },
+    ),
+    "reich": GermanAdjectivalNounCollision(
+        gender="neut",
+        adjectival_lemma="reiche",
+        forms={
+            "reich": frozenset(
+                {("nominative", "singular"), ("dative", "singular"), ("accusative", "singular")}
+            ),
+            "reiche": frozenset(
+                {
+                    ("nominative", "plural"),
+                    ("genitive", "plural"),
+                    ("dative", "singular"),
+                    ("accusative", "plural"),
+                }
+            ),
+            "reiches": frozenset({("genitive", "singular")}),
+            "reichs": frozenset({("genitive", "singular")}),
+            "reichen": frozenset({("dative", "plural")}),
+        },
+    ),
+}
+
+# German spells case, number and gender into the article, so the determiner
+# before a noun narrows which readings of a surface are possible. Each entry
+# lists the readings its surface can carry, with None gender for a plural,
+# where the article does not distinguish gender.
+GERMAN_DETERMINER_READINGS: dict[str, frozenset[tuple[str, str, str | None]]] = {
+    "der": frozenset(
+        {
+            ("nominative", "singular", "masc"),
+            ("genitive", "singular", "fem"),
+            ("dative", "singular", "fem"),
+            ("genitive", "plural", None),
+        }
+    ),
+    "die": frozenset(
+        {
+            ("nominative", "singular", "fem"),
+            ("accusative", "singular", "fem"),
+            ("nominative", "plural", None),
+            ("accusative", "plural", None),
+        }
+    ),
+    "das": frozenset({("nominative", "singular", "neut"), ("accusative", "singular", "neut")}),
+    "des": frozenset({("genitive", "singular", "masc"), ("genitive", "singular", "neut")}),
+    "dem": frozenset({("dative", "singular", "masc"), ("dative", "singular", "neut")}),
+    "den": frozenset({("accusative", "singular", "masc"), ("dative", "plural", None)}),
+    "ein": frozenset(
+        {
+            ("nominative", "singular", "masc"),
+            ("nominative", "singular", "neut"),
+            ("accusative", "singular", "masc"),
+            ("accusative", "singular", "neut"),
+        }
+    ),
+    "eine": frozenset({("nominative", "singular", "fem"), ("accusative", "singular", "fem")}),
+    "eines": frozenset({("genitive", "singular", "masc"), ("genitive", "singular", "neut")}),
+    "einem": frozenset({("dative", "singular", "masc"), ("dative", "singular", "neut")}),
+    "einen": frozenset({("accusative", "singular", "masc")}),
+    "einer": frozenset({("genitive", "singular", "fem"), ("dative", "singular", "fem")}),
+}
+
+
+def _adjectival_noun_forms(adjectival_lemma: str) -> frozenset[str]:
+    """Return the weak and strong forms of an Adjectival noun's lemma."""
+    stem = adjectival_lemma.removesuffix("e")
+    return frozenset(stem + ending for ending in ("e", "en", "er", "em", "es"))
+
+
+def _determiner_allows(determiner: Any, case: str, number: str, gender: str) -> bool:
+    """Return whether the determiner can carry the noun reading (case, number).
+
+    A determiner outside the reviewed table keeps every reading, so an
+    unfamiliar article never moves a token.
+    """
+    readings = GERMAN_DETERMINER_READINGS.get(determiner.surface.casefold())
+    if readings is None:
+        return True
+    return any(
+        reading_case == case
+        and reading_number == number
+        and (reading_number == "plural" or reading_gender == gender)
+        for reading_case, reading_number, reading_gender in readings
+    )
+
+
+def recovered_adjectival_noun_lemma(tokens: list[Any], token_ordinal: int) -> str | None:
+    """Return the Adjectival noun lemma for a token the reviewed table decides.
+
+    A token moves only when its surface and the determiner before it rule out
+    every reading as the colliding noun and the surface is a weak or strong form
+    of the Adjectival noun. The table, not an ending rule, decides; an
+    undecidable token keeps the analyzer's lemma.
+    """
+    token = tokens[token_ordinal]
+    if token.pos != "NOUN":
+        return None
+    collision = GERMAN_ADJECTIVAL_NOUN_COLLISIONS.get(token.canonical_lemma)
+    if collision is None:
+        return None
+    readings = collision.forms.get(token.surface.casefold(), frozenset())
+    if token_ordinal and tokens[token_ordinal - 1].pos == "DET":
+        determiner = tokens[token_ordinal - 1]
+        readings = frozenset(
+            reading
+            for reading in readings
+            if _determiner_allows(determiner, reading[0], reading[1], collision.gender)
+        )
+    if readings:
+        return None
+    if token.surface.casefold() not in _adjectival_noun_forms(collision.adjectival_lemma):
+        return None
+    return collision.adjectival_lemma
 
 
 def recovered_advmod_particles(
@@ -617,6 +777,7 @@ class Producer:
         )
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
+            self._recover_adjectival_nouns(tokens)
 
         multiword_tokens = self._multiword_tokens(source, sentence, words)
         named_entities = self._named_entities(sentence, words)
@@ -841,6 +1002,13 @@ class Producer:
             elif recovered:
                 # The evidence table already names the complete lemma.
                 verb.canonical_lemma = cls._canonical_lemma("de", recovered[0][1])
+
+    @classmethod
+    def _recover_adjectival_nouns(cls, tokens: list[Any]) -> None:
+        for token_ordinal in range(len(tokens)):
+            recovered = recovered_adjectival_noun_lemma(tokens, token_ordinal)
+            if recovered is not None:
+                tokens[token_ordinal].canonical_lemma = cls._canonical_lemma("de", recovered)
 
     @staticmethod
     def _is_german(language: str) -> bool:

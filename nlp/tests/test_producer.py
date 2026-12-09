@@ -335,7 +335,7 @@ def test_german_normalization_preserves_modern_sharp_s_and_maps_historical_forms
         "esszimmer",
     ]
     assert artifact.normalization_profile.name == "german-standard-post-1996"
-    assert artifact.normalization_profile.version == "13"
+    assert artifact.normalization_profile.version == "14"
 
 
 def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
@@ -566,7 +566,7 @@ def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
     assert prepositional[1].canonical_lemma == "stehen"
     assert fixed[1].canonical_lemma == "bleiben"
     assert unknown[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "13"
+    assert artifact.normalization_profile.version == "14"
 
 
 def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
@@ -765,7 +765,7 @@ def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
     assert pre_verbal[1].canonical_lemma == "sehen"
     assert homograph[1].canonical_lemma == "stehen"
     assert other_homograph[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "13"
+    assert artifact.normalization_profile.version == "14"
 
 
 def _german_sentence(text: str, rows: list[tuple[str, str, str, int, str]]) -> Any:
@@ -882,6 +882,194 @@ def test_german_umhin_reattaches_as_a_separable_particle() -> None:
     # A verb outside the reviewed evidence table, and a pre-verbal umhin, keep the base lemma.
     assert sentences[4].tokens[1].canonical_lemma == "gehen"
     assert sentences[5].tokens[1].canonical_lemma == "kommen"
+
+
+def test_german_moves_adjectival_nouns_the_determiner_rules_out() -> None:
+    # A colliding noun keeps a token only while a reading of its surface as that
+    # noun survives the determiner before it. These surfaces leave none, and
+    # each is a weak or strong form of the Adjectival noun.
+    result = SimpleNamespace(
+        sentences=[
+            _german_sentence(
+                "Die Reichen sind müde.",
+                [
+                    ("Die", "der", "DET", 2, "det"),
+                    ("Reichen", "Reich", "NOUN", 0, "root"),
+                    ("sind", "sein", "AUX", 2, "cop"),
+                    ("müde", "müde", "ADJ", 2, "xcomp"),
+                    (".", ".", "PUNCT", 2, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Der Reichen gedenken wir.",
+                [
+                    ("Der", "der", "DET", 2, "det"),
+                    ("Reichen", "Reich", "NOUN", 3, "obj"),
+                    ("gedenken", "gedenken", "VERB", 0, "root"),
+                    ("wir", "wir", "PRON", 3, "nsubj"),
+                    (".", ".", "PUNCT", 3, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Die Armen leiden.",
+                [
+                    ("Die", "der", "DET", 2, "det"),
+                    ("Armen", "Arm", "NOUN", 3, "nsubj"),
+                    ("leiden", "leiden", "VERB", 0, "root"),
+                    (".", ".", "PUNCT", 3, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Der Armen erbarmt sich niemand.",
+                [
+                    ("Der", "der", "DET", 2, "det"),
+                    ("Armen", "Arm", "NOUN", 3, "obj"),
+                    ("erbarmt", "erbarmen", "VERB", 0, "root"),
+                    ("sich", "sich", "PRON", 3, "obj"),
+                    ("niemand", "niemand", "PRON", 3, "nsubj"),
+                    (".", ".", "PUNCT", 3, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Ein Armer bittet.",
+                [
+                    ("Ein", "ein", "DET", 2, "det"),
+                    ("Armer", "Arm", "NOUN", 3, "nsubj"),
+                    ("bittet", "bitten", "VERB", 0, "root"),
+                    (".", ".", "PUNCT", 3, "punct"),
+                ],
+            ),
+        ]
+    )
+    producer = Producer(pipeline_factory=lambda _language: lambda _text: result)
+
+    sentences = producer.analyze("fixture", "de").sentences
+
+    # Each move keeps the analyzer's raw lemma and only rewrites the canonical one.
+    assert sentences[0].tokens[1].raw_lemma == "Reich"
+    assert sentences[0].tokens[1].canonical_lemma == "reiche"
+    assert sentences[1].tokens[1].raw_lemma == "Reich"
+    assert sentences[1].tokens[1].canonical_lemma == "reiche"
+    assert sentences[2].tokens[1].raw_lemma == "Arm"
+    assert sentences[2].tokens[1].canonical_lemma == "arme"
+    assert sentences[3].tokens[1].raw_lemma == "Arm"
+    assert sentences[3].tokens[1].canonical_lemma == "arme"
+    assert sentences[4].tokens[1].raw_lemma == "Arm"
+    assert sentences[4].tokens[1].canonical_lemma == "arme"
+
+
+def test_german_keeps_adjectival_nouns_a_noun_reading_can_still_explain() -> None:
+    # The determiner leaves a reading as the colliding noun, or there is no
+    # determiner to rule one out, so the analyzer's lemma stays.
+    result = SimpleNamespace(
+        sentences=[
+            _german_sentence(
+                "Den Armen hilft sie.",
+                [
+                    ("Den", "der", "DET", 2, "det"),
+                    ("Armen", "Arm", "NOUN", 3, "iobj"),
+                    ("hilft", "helfen", "VERB", 0, "root"),
+                    ("sie", "sie", "PRON", 3, "nsubj"),
+                    (".", ".", "PUNCT", 3, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Armen wird geholfen.",
+                [
+                    ("Armen", "Arm", "NOUN", 3, "iobj"),
+                    ("wird", "werden", "AUX", 3, "aux:pass"),
+                    ("geholfen", "helfen", "VERB", 0, "root"),
+                    (".", ".", "PUNCT", 3, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Des Reiches gedenken wir.",
+                [
+                    ("Des", "der", "DET", 2, "det"),
+                    ("Reiches", "Reich", "NOUN", 3, "obj"),
+                    ("gedenken", "gedenken", "VERB", 0, "root"),
+                    ("wir", "wir", "PRON", 3, "nsubj"),
+                    (".", ".", "PUNCT", 3, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Dem Arm fehlt Kraft.",
+                [
+                    ("Dem", "der", "DET", 2, "det"),
+                    ("Arm", "Arm", "NOUN", 3, "iobj"),
+                    ("fehlt", "fehlen", "VERB", 0, "root"),
+                    ("Kraft", "Kraft", "NOUN", 3, "nsubj"),
+                    (".", ".", "PUNCT", 3, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Dieser Reichen gedenken wir.",
+                [
+                    ("Dieser", "dieser", "DET", 2, "det"),
+                    ("Reichen", "Reich", "NOUN", 3, "obj"),
+                    ("gedenken", "gedenken", "VERB", 0, "root"),
+                    ("wir", "wir", "PRON", 3, "nsubj"),
+                    (".", ".", "PUNCT", 3, "punct"),
+                ],
+            ),
+        ]
+    )
+    producer = Producer(pipeline_factory=lambda _language: lambda _text: result)
+
+    sentences = producer.analyze("fixture", "de").sentences
+
+    assert sentences[0].tokens[1].canonical_lemma == "arm"
+    assert sentences[1].tokens[0].canonical_lemma == "arm"
+    assert sentences[2].tokens[1].canonical_lemma == "reich"
+    assert sentences[3].tokens[1].canonical_lemma == "arm"
+    # A determiner outside the reviewed table keeps every reading.
+    assert sentences[4].tokens[1].canonical_lemma == "reich"
+
+
+def test_german_leaves_adjectives_and_nouns_outside_the_table_untouched() -> None:
+    result = SimpleNamespace(
+        sentences=[
+            _german_sentence(
+                "Ein reicher Kaufmann kam.",
+                [
+                    ("Ein", "ein", "DET", 3, "det"),
+                    ("reicher", "reich", "ADJ", 3, "amod"),
+                    ("Kaufmann", "Kaufmann", "NOUN", 4, "nsubj"),
+                    ("kam", "kommen", "VERB", 0, "root"),
+                    (".", ".", "PUNCT", 4, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Der Tisch steht.",
+                [
+                    ("Der", "der", "DET", 2, "det"),
+                    ("Tisch", "Tisch", "NOUN", 3, "nsubj"),
+                    ("steht", "stehen", "VERB", 0, "root"),
+                    (".", ".", "PUNCT", 3, "punct"),
+                ],
+            ),
+            _german_sentence(
+                "Die Armut wächst.",
+                [
+                    ("Die", "der", "DET", 2, "det"),
+                    ("Armut", "Arm", "NOUN", 3, "nsubj"),
+                    ("wächst", "wachsen", "VERB", 0, "root"),
+                    (".", ".", "PUNCT", 3, "punct"),
+                ],
+            ),
+        ]
+    )
+    producer = Producer(pipeline_factory=lambda _language: lambda _text: result)
+
+    sentences = producer.analyze("fixture", "de").sentences
+
+    adjective = sentences[0].tokens[1]
+    assert adjective.pos == "ADJ"
+    assert adjective.raw_lemma == "reich"
+    assert adjective.canonical_lemma == "reich"
+    assert sentences[1].tokens[1].canonical_lemma == "tisch"
+    # A surface that is no Adjectival form never moves, even with a table lemma.
+    assert sentences[2].tokens[1].canonical_lemma == "arm"
 
 
 def test_modern_greek_canonicalization_matches_identity_contract() -> None:
@@ -3158,7 +3346,7 @@ def test_multiword_token_with_every_word_rejected_is_not_emitted() -> None:
 def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
-    assert producer.normalization_identity("de")[1] == "13"
+    assert producer.normalization_identity("de")[1] == "14"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("unicode-casefold", "1.5.0")

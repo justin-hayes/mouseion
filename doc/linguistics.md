@@ -154,7 +154,12 @@ adjective endings (*der Reiche*, "the rich"), and when its stem is also a real
 noun (*das Reich*, "empire") the analyzer gives it the real noun's lemma. The
 producer moves a token to the Adjectival noun's weak lemma only through a
 reviewed table, every row of which is a code change and a review
-([ADR 0172](adr/0172-german-adjectival-nouns.md)). A maintainer builds the
+([ADR 0172](adr/0172-german-adjectival-nouns.md)). Each row carries the noun's
+gender and its inflected forms with their case and number. A `NOUN` token whose
+canonical lemma is in the table moves only when its surface and the determiner
+before it rule out every reading as that noun and the surface is a weak or
+strong form of the Adjectival noun; otherwise, and with no determiner, it keeps
+the analyzer's lemma, and the raw lemma is always kept. A maintainer builds the
 proposal for that table by running
 `nlp/scripts/propose_german_adjectival_noun_collisions.py` on the pinned Kaikki
 dump:
