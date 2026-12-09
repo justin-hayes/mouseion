@@ -289,13 +289,15 @@ func TestContextualGlossPromptContract(t *testing.T) {
 		"adverbial homograph limit":         "a genuine adverbial particle homograph",
 		"separable verb limit":              "a correctly analysed separable verb whose particle the supplied lemma already includes",
 		"lookalikes are glossed":            "gloss those normally",
-		"alignment renders the target only": "only the English words that render the target itself, never its subject, object, complements or modifiers",
-		"function-word alignment":           "Where the English renders the target with a function word",
-		"function word alone":               "only that word is highlighted",
 		"empty alignment when unreliable":   "an empty array when no reliable alignment exists",
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.Contains(t, prompt, clause)
+		})
+	}
+	for _, rule := range citationFormAlignmentRules {
+		t.Run("alignment rule: "+rule, func(t *testing.T) {
+			require.Contains(t, prompt, rule)
 		})
 	}
 	t.Run("replaces the old alignment rule", func(t *testing.T) {
