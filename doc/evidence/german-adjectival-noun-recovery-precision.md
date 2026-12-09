@@ -37,10 +37,10 @@ Every move below was read in its complete sentence and labelled by hand.
 | Sentences | 291 |
 | Tokens | 5128 |
 | Moved tokens | 4 |
-| Moved tokens labelled correct | 4 |
-| Moved tokens labelled wrong | 0 |
+| Moved tokens correct | 4 |
+| Moved tokens wrong | 0 |
 | Moved tokens without a label | 0 |
-| Labels with no matching move | 0 |
+| Moved tokens to an unexpected lemma | 0 |
 | Tokens left on `arm` | 8 |
 | Tokens left on `reich` | 2 |
 
@@ -82,6 +82,19 @@ no Book text is copied into this report or the repository.
 | `arm` | 38 | 53 | 60 | 27 |
 | `reich` | 15 | 57 | 20 | 50 |
 
+- The 38 `arm` and 15 `reich` moves were judged token by token, not
+  from the totals: the collision evidence read every token of those
+  lemmas in its sentence and labelled it Adjectival noun, real noun,
+  or *Other*, and the maintainer checked each moved token against
+  that label. The zero-wrong claim on real prose rests on those
+  per-token labels.
+- The cross-check totals count every token of the lemma, including
+  the tokens the collision evidence puts in its *Other* column.
+  `arm` has four (three lowercase attributive adjectives and one
+  *Arme* for *Armee*) and `reich` has two (adjectives tagged
+  `NOUN`). Those explain the totals: `arm` 38 + 53 = 91 against
+  60 + 27 = 87, and `reich` 15 + 57 = 72 against 20 + 50 = 70. The
+  rule leaves all six on the noun.
 - `arm`: 38 of 60 hand-labelled
   *the poor* tokens moved. Those left are missed recoveries: the
   dative plural `den Armen` stays with the analyzer, superlatives
@@ -111,6 +124,10 @@ no Book text is copied into this report or the repository.
   is to show that the rule leaves its colliding noun tokens alone. The
   positive cases come from the hand-written sentences and the local
   cross-check.
+- The worked example *Ein Armer bittet.* does not appear as a move:
+  real Stanza tags *Armer* as `NOUN` with raw lemma *Armer* and
+  canonical lemma `armer`, the Adjectival noun itself, so the token
+  never reaches the rule as the colliding noun `arm`.
 - The cross-check counts are a hand-recorded maintainer claim over the
   live Book; no committed query or script regenerates them. They are
   evidence, not a CI gate. A re-analysis under normalization version 14

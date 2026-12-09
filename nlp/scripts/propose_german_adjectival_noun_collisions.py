@@ -45,7 +45,6 @@ def noun_gender(item: dict) -> str:
 def declension_forms(item: dict) -> list[dict]:
     """Every form in the entry's declension table that names a case and number."""
     forms: list[dict] = []
-    seen: set[tuple[str, str, str]] = set()
     for form in item.get("forms") or []:
         if not isinstance(form, dict) or form.get("source") != "declension":
             continue
@@ -57,10 +56,7 @@ def declension_forms(item: dict) -> list[dict]:
         numbers = [tag for tag in NUMBER_TAGS if tag in tags]
         if len(cases) != 1 or len(numbers) != 1:
             continue
-        key = (text.strip(), cases[0], numbers[0])
-        if key not in seen:
-            seen.add(key)
-            forms.append({"form": key[0], "case": key[1], "number": key[2]})
+        forms.append({"form": text.strip(), "case": cases[0], "number": numbers[0]})
     return forms
 
 

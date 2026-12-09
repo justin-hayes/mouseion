@@ -15,6 +15,7 @@ from mouseion_nlp.adjectival_noun_measurement import (
     CrossCheck,
     Judgement,
     Measurement,
+    MovedToken,
     PinnedEvidence,
     ReportProvenance,
     Sample,
@@ -136,8 +137,34 @@ def test_measure_extracts_moves_and_tokens_left_on_the_noun() -> None:
     ]
     assert measurement.moves[0].determiner == "Die"
     assert measurement.moves[0].sentence == "Die Reichen sind müde."
+    assert measurement.moves[0].raw_lemma == "Reich"
+    assert measurement.moves[0].expected_lemma == "reiche"
+    assert not measurement.moves[0].unexpected
     assert measurement.moves[0].key == ("sentences", 1, 1)
     assert dict(measurement.left_counts) == {"arm": 1}
+
+
+def test_measure_counts_a_rewrite_to_an_unexpected_lemma_as_a_move() -> None:
+    corpus = SimpleNamespace(
+        sentences=[
+            sentence(
+                "Die Armen leiden.",
+                token("Die", "DET", "der", "der"),
+                token("Armen", "NOUN", "Arm", "armee"),
+                token("leiden", "VERB", "leiden", "leiden"),
+            )
+        ]
+    )
+
+    measurement = measure(corpus, sample())
+
+    assert len(measurement.moves) == 1
+    move = measurement.moves[0]
+    assert move.noun_lemma == "arm"
+    assert move.adjectival_lemma == "armee"
+    assert move.expected_lemma == "arme"
+    assert move.unexpected
+    assert measurement.left_counts == ()
 
 
 def test_measure_of_an_empty_corpus_has_no_rows() -> None:
@@ -162,6 +189,7 @@ def test_load_evidence_accepts_pinned_samples(tmp_path: Path) -> None:
                 "sentence": 1,
                 "token": 1,
                 "surface": "Reichen",
+                "raw_lemma": "Reich",
                 "noun": "reich",
                 "adjectival": "reiche",
                 "correct": True,
@@ -173,6 +201,7 @@ def test_load_evidence_accepts_pinned_samples(tmp_path: Path) -> None:
 
     assert evidence.judgements[0].key == ("sentences", 1, 1)
     assert evidence.judgements[0].surface == "Reichen"
+    assert evidence.judgements[0].raw_lemma == "Reich"
     assert evidence.cross_check.moved == (("arm", 38), ("reich", 15))
 
 
@@ -186,7 +215,7 @@ def test_load_evidence_refuses_a_changed_sample(tmp_path: Path) -> None:
         load_evidence(path, (gutenberg, sentences))
 
 
-def test_render_report_labels_every_move_and_counts_stale_and_unjudged() -> None:
+def test_render_report_labels_every_move_and_counts_unjudged() -> None:
     measurement = Measurement(
         sources=(
             SourceMeasurement(
@@ -198,31 +227,40 @@ def test_render_report_labels_every_move_and_counts_stale_and_unjudged() -> None
                 sentence_count=3,
                 token_count=9,
                 moves=(
-                    SimpleNamespace(
-                        key=("sentences", 1, 1),
+                    MovedToken(
+                        source="sentences",
                         sentence_number=1,
+                        token_ordinal=1,
                         sentence="Die Reichen sind müde.",
                         surface="Reichen",
+                        raw_lemma="Reich",
                         noun_lemma="reich",
                         adjectival_lemma="reiche",
+                        expected_lemma="reiche",
                         determiner="Die",
                     ),
-                    SimpleNamespace(
-                        key=("sentences", 2, 1),
+                    MovedToken(
+                        source="sentences",
                         sentence_number=2,
+                        token_ordinal=1,
                         sentence="Der Armen erbarmt sich niemand.",
                         surface="Armen",
+                        raw_lemma="Arm",
                         noun_lemma="arm",
                         adjectival_lemma="arme",
+                        expected_lemma="arme",
                         determiner="Der",
                     ),
-                    SimpleNamespace(
-                        key=("sentences", 3, 1),
+                    MovedToken(
+                        source="sentences",
                         sentence_number=3,
+                        token_ordinal=1,
                         sentence="Die Armen leiden.",
                         surface="Armen",
+                        raw_lemma="Arm",
                         noun_lemma="arm",
                         adjectival_lemma="arme",
+                        expected_lemma="arme",
                         determiner="Die",
                     ),
                 ),
@@ -232,9 +270,8 @@ def test_render_report_labels_every_move_and_counts_stale_and_unjudged() -> None
     )
     evidence = PinnedEvidence(
         judgements=(
-            Judgement("sentences", 1, 1, "Reichen", "reich", "reiche", True),
-            Judgement("sentences", 2, 1, "Armen", "arm", "arme", False),
-            Judgement("sentences", 9, 1, "Reichen", "reich", "reiche", True),
+            Judgement("sentences", 1, 1, "Reichen", "Reich", "reich", "reiche", True),
+            Judgement("sentences", 2, 1, "Armen", "Arm", "arm", "arme", False),
         ),
         cross_check=cross_check(),
     )
@@ -245,16 +282,131 @@ def test_render_report_labels_every_move_and_counts_stale_and_unjudged() -> None
         evidence,
     )
 
-    assert "| Moved tokens labelled correct | 1 |" in report
-    assert "| Moved tokens labelled wrong | 1 |" in report
+    assert "| Moved tokens correct | 1 |" in report
+    assert "| Moved tokens wrong | 1 |" in report
     assert "| Moved tokens without a label | 1 |" in report
-    assert "| Labels with no matching move | 1 |" in report
+    assert "| Moved tokens to an unexpected lemma | 0 |" in report
     assert "| `arm` | 1 |" in report
     assert "| `arm` | 38 | 53 | 60 | 27 |" in report
     assert "correct | Die Reichen sind müde." in report
     assert "wrong | Der Armen erbarmt sich niemand." in report
     assert "unjudged | Die Armen leiden." in report
     assert "first cross-check found one wrong move" in report
+
+
+def test_render_report_counts_an_unexpected_rewrite_as_wrong() -> None:
+    measurement = Measurement(
+        sources=(
+            SourceMeasurement(
+                key="sentences",
+                label="Hand-written",
+                title="Hand-written sentences from #3578",
+                url="https://github.com/justin-hayes/mouseion/issues/3578",
+                sha256=sha256("text"),
+                sentence_count=1,
+                token_count=3,
+                moves=(
+                    MovedToken(
+                        source="sentences",
+                        sentence_number=1,
+                        token_ordinal=1,
+                        sentence="Die Armen leiden.",
+                        surface="Armen",
+                        raw_lemma="Arm",
+                        noun_lemma="arm",
+                        adjectival_lemma="armee",
+                        expected_lemma="arme",
+                        determiner="Die",
+                    ),
+                ),
+                left_counts=(),
+            ),
+        )
+    )
+    evidence = PinnedEvidence(judgements=(), cross_check=cross_check())
+
+    report = render_report(
+        measurement,
+        ReportProvenance(stanza_version="1.15.1", generator_command="generate"),
+        evidence,
+    )
+
+    assert "| Moved tokens correct | 0 |" in report
+    assert "| Moved tokens wrong | 1 |" in report
+    assert "| Moved tokens without a label | 0 |" in report
+    assert "| Moved tokens to an unexpected lemma | 1 |" in report
+    assert "wrong (unexpected rewrite) | Die Armen leiden." in report
+
+
+def test_render_report_fails_on_a_label_with_no_move() -> None:
+    measurement = Measurement(
+        sources=(
+            SourceMeasurement(
+                key="sentences",
+                label="Hand-written",
+                title="Hand-written sentences from #3578",
+                url="https://github.com/justin-hayes/mouseion/issues/3578",
+                sha256=sha256("text"),
+                sentence_count=1,
+                token_count=3,
+                moves=(),
+                left_counts=(),
+            ),
+        )
+    )
+    evidence = PinnedEvidence(
+        judgements=(Judgement("sentences", 9, 1, "Reichen", "Reich", "reich", "reiche", True),),
+        cross_check=cross_check(),
+    )
+
+    with pytest.raises(ValueError, match="matches no observed move"):
+        render_report(
+            measurement,
+            ReportProvenance(stanza_version="1.15.1", generator_command="generate"),
+            evidence,
+        )
+
+
+def test_render_report_fails_on_a_label_that_does_not_match_the_move() -> None:
+    measurement = Measurement(
+        sources=(
+            SourceMeasurement(
+                key="sentences",
+                label="Hand-written",
+                title="Hand-written sentences from #3578",
+                url="https://github.com/justin-hayes/mouseion/issues/3578",
+                sha256=sha256("text"),
+                sentence_count=1,
+                token_count=3,
+                moves=(
+                    MovedToken(
+                        source="sentences",
+                        sentence_number=1,
+                        token_ordinal=1,
+                        sentence="Die Reichen sind müde.",
+                        surface="Reichen",
+                        raw_lemma="Reich",
+                        noun_lemma="reich",
+                        adjectival_lemma="reiche",
+                        expected_lemma="reiche",
+                        determiner="Die",
+                    ),
+                ),
+                left_counts=(),
+            ),
+        )
+    )
+    evidence = PinnedEvidence(
+        judgements=(Judgement("sentences", 1, 1, "Reiche", "Reich", "reich", "reiche", True),),
+        cross_check=cross_check(),
+    )
+
+    with pytest.raises(ValueError, match="does not match the observed move"):
+        render_report(
+            measurement,
+            ReportProvenance(stanza_version="1.15.1", generator_command="generate"),
+            evidence,
+        )
 
 
 def test_render_report_of_an_empty_measurement_names_no_moves() -> None:
