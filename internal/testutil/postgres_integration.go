@@ -104,8 +104,14 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 			// statements nested in functions, which database-work tests measure.
 			// A generous max keeps every parallel test database's statements
 			// from evicting another's; an evicted statement would under-count.
+			// The server is disposable, so durability is off: cloning a test
+			// database per test writes a great deal of WAL, and the suite ran about twice
+			// as slowly in CI on PostgreSQL 19 as on 16.
 			testcontainers.WithCmdArgs(
 				"-c", "max_connections=300",
+				"-c", "fsync=off",
+				"-c", "synchronous_commit=off",
+				"-c", "full_page_writes=off",
 				"-c", "shared_preload_libraries=pg_stat_statements",
 				"-c", "pg_stat_statements.track=all",
 				"-c", "pg_stat_statements.max=100000",
