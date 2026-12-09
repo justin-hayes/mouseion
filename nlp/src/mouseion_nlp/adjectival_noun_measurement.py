@@ -59,13 +59,20 @@ class MovedToken:
     token_ordinal: int
     sentence: str
     surface: str
+    raw_lemma: str
     noun_lemma: str
     adjectival_lemma: str
+    expected_lemma: str | None
     determiner: str
 
     @property
     def key(self) -> tuple[str, int, int]:
         return (self.source, self.sentence_number, self.token_ordinal)
+
+    @property
+    def unexpected(self) -> bool:
+        """Return whether the learner-visible lemma is not the one the rule expects."""
+        return self.adjectival_lemma != self.expected_lemma
 
 
 @dataclass(frozen=True)
@@ -98,6 +105,7 @@ class Judgement:
     sentence_number: int
     token_ordinal: int
     surface: str
+    raw_lemma: str
     noun_lemma: str
     adjectival_lemma: str
     correct: bool
@@ -105,6 +113,16 @@ class Judgement:
     @property
     def key(self) -> tuple[str, int, int]:
         return (self.source, self.sentence_number, self.token_ordinal)
+
+    def matches(self, move: MovedToken) -> bool:
+        """Return whether the label describes this complete observed move."""
+        return (
+            self.key == move.key
+            and self.surface == move.surface
+            and self.raw_lemma == move.raw_lemma
+            and self.noun_lemma == move.noun_lemma
+            and self.adjectival_lemma == move.adjectival_lemma
+        )
 
 
 @dataclass(frozen=True)
@@ -147,7 +165,7 @@ class _Statistics:
     correct_count: int
     wrong_count: int
     unjudged_count: int
-    stale_count: int
+    unexpected_count: int
     left: tuple[tuple[str, int], ...]
     labelled_moves: tuple[tuple[SourceMeasurement, MovedToken, Judgement | None], ...]
 
@@ -171,16 +189,15 @@ def measure(corpus: Any, sample: Sample) -> SourceMeasurement:
         ]
         for token_ordinal, token in enumerate(tokens):
             analyzed_token = analyzed[token_ordinal]
-            if (
-                analyzed_token.pos != "NOUN"
-                or analyzed_token.canonical_lemma not in GERMAN_ADJECTIVAL_NOUN_COLLISIONS
-            ):
+            noun_lemma = analyzed_token.canonical_lemma
+            if analyzed_token.pos != "NOUN" or noun_lemma not in GERMAN_ADJECTIVAL_NOUN_COLLISIONS:
                 continue
-            recovered = recovered_adjectival_noun_lemma(analyzed, token_ordinal)
-            # Re-running the predicate confirms the change came from the
-            # reviewed table and not from another normalization step.
-            if recovered is None or token.canonical_lemma != recovered:
-                left[analyzed_token.canonical_lemma] += 1
+            expected = recovered_adjectival_noun_lemma(analyzed, token_ordinal)
+            # Count a rewrite of the noun's own lemma as a move even when the
+            # destination is not the Adjectival noun: the rule is not allowed
+            # to hide an unexpected rewrite by calling it "left".
+            if token.canonical_lemma == noun_lemma:
+                left[noun_lemma] += 1
                 continue
             moves.append(
                 MovedToken(
@@ -189,8 +206,10 @@ def measure(corpus: Any, sample: Sample) -> SourceMeasurement:
                     token_ordinal=token_ordinal,
                     sentence=" ".join(sentence.text.split()),
                     surface=token.surface,
-                    noun_lemma=analyzed_token.canonical_lemma,
-                    adjectival_lemma=recovered,
+                    raw_lemma=token.raw_lemma,
+                    noun_lemma=noun_lemma,
+                    adjectival_lemma=token.canonical_lemma,
+                    expected_lemma=expected,
                     determiner=(
                         tokens[token_ordinal - 1].surface
                         if token_ordinal and tokens[token_ordinal - 1].pos == "DET"
@@ -231,6 +250,7 @@ def load_evidence(path: Path, samples: tuple[Sample, ...]) -> PinnedEvidence:
                 sentence_number=row["sentence"],
                 token_ordinal=row["token"],
                 surface=row["surface"],
+                raw_lemma=row["raw_lemma"],
                 noun_lemma=row["noun"],
                 adjectival_lemma=row["adjectival"],
                 correct=row["correct"],
@@ -251,14 +271,25 @@ def load_evidence(path: Path, samples: tuple[Sample, ...]) -> PinnedEvidence:
 
 
 def _statistics(measurement: Measurement, evidence: PinnedEvidence) -> _Statistics:
-    """Join the measurement to its labels and total the counts."""
+    """Join the measurement to its labels, refusing stale or mismatched labels."""
     by_key = {judgement.key: judgement for judgement in evidence.judgements}
-    labelled_moves = tuple(
-        (source, move, by_key.get(move.key))
-        for source in measurement.sources
-        for move in source.moves
-    )
-    move_keys = {move.key for _, move, _ in labelled_moves}
+    move_keys = {move.key for source in measurement.sources for move in source.moves}
+    for pinned in evidence.judgements:
+        if pinned.key not in move_keys:
+            raise ValueError(f"label for {pinned.key} ({pinned.surface}) matches no observed move")
+    labelled_moves: list[tuple[SourceMeasurement, MovedToken, Judgement | None]] = []
+    for source in measurement.sources:
+        for move in source.moves:
+            judgement = by_key.get(move.key)
+            if judgement is not None and not judgement.matches(move):
+                raise ValueError(
+                    f"label for {judgement.key} does not match the observed move: "
+                    f"label has {judgement.surface!r} {judgement.raw_lemma!r} "
+                    f"{judgement.noun_lemma!r} -> {judgement.adjectival_lemma!r}, "
+                    f"measured {move.surface!r} {move.raw_lemma!r} "
+                    f"{move.noun_lemma!r} -> {move.adjectival_lemma!r}"
+                )
+            labelled_moves.append((source, move, judgement))
     left: Counter[str] = Counter()
     for source in measurement.sources:
         left.update(dict(source.left_counts))
@@ -267,17 +298,21 @@ def _statistics(measurement: Measurement, evidence: PinnedEvidence) -> _Statisti
         token_count=sum(source.token_count for source in measurement.sources),
         moved_count=len(labelled_moves),
         correct_count=sum(
-            1 for _, _, judgement in labelled_moves if judgement is not None and judgement.correct
+            1
+            for _, move, judgement in labelled_moves
+            if not move.unexpected and judgement is not None and judgement.correct
         ),
         wrong_count=sum(
             1
-            for _, _, judgement in labelled_moves
-            if judgement is not None and not judgement.correct
+            for _, move, judgement in labelled_moves
+            if move.unexpected or (judgement is not None and not judgement.correct)
         ),
-        unjudged_count=sum(1 for _, _, judgement in labelled_moves if judgement is None),
-        stale_count=sum(1 for judgement in evidence.judgements if judgement.key not in move_keys),
+        unjudged_count=sum(
+            1 for _, move, judgement in labelled_moves if judgement is None and not move.unexpected
+        ),
+        unexpected_count=sum(1 for _, move, _ in labelled_moves if move.unexpected),
         left=tuple(sorted(left.items())),
-        labelled_moves=labelled_moves,
+        labelled_moves=tuple(labelled_moves),
     )
 
 
@@ -358,10 +393,10 @@ def _counts_lines(measurement: Measurement, statistics: _Statistics) -> list[str
         f"| Sentences | {statistics.sentence_count} |",
         f"| Tokens | {statistics.token_count} |",
         f"| Moved tokens | {statistics.moved_count} |",
-        f"| Moved tokens labelled correct | {statistics.correct_count} |",
-        f"| Moved tokens labelled wrong | {statistics.wrong_count} |",
+        f"| Moved tokens correct | {statistics.correct_count} |",
+        f"| Moved tokens wrong | {statistics.wrong_count} |",
         f"| Moved tokens without a label | {statistics.unjudged_count} |",
-        f"| Labels with no matching move | {statistics.stale_count} |",
+        f"| Moved tokens to an unexpected lemma | {statistics.unexpected_count} |",
     ]
     lines.extend(f"| Tokens left on `{lemma}` | {count} |" for lemma, count in statistics.left)
     lines.extend(
@@ -395,7 +430,12 @@ def _moves_lines(statistics: _Statistics) -> list[str]:
     if not statistics.labelled_moves:
         lines.append("| — | — | — | — | — | — | No moved tokens. |")
     for source, move, judgement in statistics.labelled_moves:
-        label = "unjudged" if judgement is None else ("correct" if judgement.correct else "wrong")
+        if move.unexpected:
+            label = "wrong (unexpected rewrite)"
+        elif judgement is None:
+            label = "unjudged"
+        else:
+            label = "correct" if judgement.correct else "wrong"
         context = move.sentence.replace("|", "\\|")
         lines.append(
             f"| {source.label} | {move.sentence_number} | `{move.surface}` | "
@@ -443,6 +483,19 @@ def _cross_check_lines(cross: CrossCheck) -> list[str]:
     lines.extend(
         [
             "",
+            "- The 38 `arm` and 15 `reich` moves were judged token by token, not",
+            "  from the totals: the collision evidence read every token of those",
+            "  lemmas in its sentence and labelled it Adjectival noun, real noun,",
+            "  or *Other*, and the maintainer checked each moved token against",
+            "  that label. The zero-wrong claim on real prose rests on those",
+            "  per-token labels.",
+            "- The cross-check totals count every token of the lemma, including",
+            "  the tokens the collision evidence puts in its *Other* column.",
+            "  `arm` has four (three lowercase attributive adjectives and one",
+            "  *Arme* for *Armee*) and `reich` has two (adjectives tagged",
+            "  `NOUN`). Those explain the totals: `arm` 38 + 53 = 91 against",
+            "  60 + 27 = 87, and `reich` 15 + 57 = 72 against 20 + 50 = 70. The",
+            "  rule leaves all six on the noun.",
             f"- `arm`: {moved.get('arm', 0)} of {adjectival.get('arm', 0)} hand-labelled",
             "  *the poor* tokens moved. Those left are missed recoveries: the",
             "  dative plural `den Armen` stays with the analyzer, superlatives",
@@ -479,6 +532,10 @@ def _notes_lines() -> list[str]:
         "  is to show that the rule leaves its colliding noun tokens alone. The",
         "  positive cases come from the hand-written sentences and the local",
         "  cross-check.",
+        "- The worked example *Ein Armer bittet.* does not appear as a move:",
+        "  real Stanza tags *Armer* as `NOUN` with raw lemma *Armer* and",
+        "  canonical lemma `armer`, the Adjectival noun itself, so the token",
+        "  never reaches the rule as the colliding noun `arm`.",
         "- The cross-check counts are a hand-recorded maintainer claim over the",
         "  live Book; no committed query or script regenerates them. They are",
         "  evidence, not a CI gate. A re-analysis under normalization version 14",

@@ -151,7 +151,10 @@ def test_proposes_nothing_for_weise_gut_an_adjectival_noun_or_a_non_adjective(
             # "sage", so the table cannot tell them apart.
             german_noun("Weise", [ordinary_sense("feminine")]),
             german_noun("Weiser", [adjectival_sense("masculine")]),
-            # gut has no masculine -er Adjectival-noun entry (only das Gute).
+            # This fixture models the no-masculine-entry rule: a feminine
+            # Adjectival noun and a neuter ordinary noun propose nothing. The
+            # real dump does have a masculine Guter, so the actual gut row was
+            # held back for lack of precision evidence, not for this rule.
             german_noun("Gut", [ordinary_sense("neuter")]),
             # An entry already tagged adjectival is not a colliding ordinary
             # noun. It shares reich's adjective and has a masculine -er link,

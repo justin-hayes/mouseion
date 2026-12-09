@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import uuid4
 
 import stanza
@@ -266,13 +266,28 @@ GERMAN_ADVMOD_SEPARABLE_VERBS: dict[tuple[str, str], str] = {
 }
 
 
+class GermanNounReading(NamedTuple):
+    """One case-and-number reading a noun form can carry."""
+
+    case: str
+    number: str
+
+
+class GermanDeterminerReading(NamedTuple):
+    """One case, number and gender reading a determiner can carry."""
+
+    case: str
+    number: str
+    gender: str | None
+
+
 @dataclass(frozen=True)
 class GermanAdjectivalNounCollision:
     """One reviewed noun that collides with an Adjectival noun (ADR 0172)."""
 
     gender: str
     adjectival_lemma: str
-    forms: dict[str, frozenset[tuple[str, str]]]
+    forms: dict[str, frozenset[GermanNounReading]]
 
 
 # Explicit, reviewed collisions between an ordinary noun and an Adjectival noun
@@ -285,27 +300,33 @@ class GermanAdjectivalNounCollision:
 # nlp/scripts/propose_german_adjectival_noun_collisions.py, reviewed 2026-12-09.
 # That run proposed 19 candidates; only the rows below are accepted. The rest
 # were reviewed and left out pending precision evidence from a hand-labelled
-# sample (ADR 0172 decision 7), including das Gute, which has no masculine -er
-# entry. Sources: Kaikki, "Arm" and "Reich", reviewed 2026-12-09.
+# sample (ADR 0172 decision 7). That includes gut: the dump proposes it through
+# a masculine Guter, but its common Adjectival noun is the abstract neuter
+# das Gute, which ADR 0172 leaves out of the first table. Sources: Kaikki,
+# "Arm" and "Reich", reviewed 2026-12-09.
 GERMAN_ADJECTIVAL_NOUN_COLLISIONS: dict[str, GermanAdjectivalNounCollision] = {
     "arm": GermanAdjectivalNounCollision(
         gender="masc",
         adjectival_lemma="arme",
         forms={
             "arm": frozenset(
-                {("nominative", "singular"), ("dative", "singular"), ("accusative", "singular")}
+                {
+                    GermanNounReading("nominative", "singular"),
+                    GermanNounReading("dative", "singular"),
+                    GermanNounReading("accusative", "singular"),
+                }
             ),
             "arme": frozenset(
                 {
-                    ("nominative", "plural"),
-                    ("genitive", "plural"),
-                    ("dative", "singular"),
-                    ("accusative", "plural"),
+                    GermanNounReading("nominative", "plural"),
+                    GermanNounReading("genitive", "plural"),
+                    GermanNounReading("dative", "singular"),
+                    GermanNounReading("accusative", "plural"),
                 }
             ),
-            "armes": frozenset({("genitive", "singular")}),
-            "arms": frozenset({("genitive", "singular")}),
-            "armen": frozenset({("dative", "plural")}),
+            "armes": frozenset({GermanNounReading("genitive", "singular")}),
+            "arms": frozenset({GermanNounReading("genitive", "singular")}),
+            "armen": frozenset({GermanNounReading("dative", "plural")}),
         },
     ),
     "reich": GermanAdjectivalNounCollision(
@@ -313,19 +334,23 @@ GERMAN_ADJECTIVAL_NOUN_COLLISIONS: dict[str, GermanAdjectivalNounCollision] = {
         adjectival_lemma="reiche",
         forms={
             "reich": frozenset(
-                {("nominative", "singular"), ("dative", "singular"), ("accusative", "singular")}
+                {
+                    GermanNounReading("nominative", "singular"),
+                    GermanNounReading("dative", "singular"),
+                    GermanNounReading("accusative", "singular"),
+                }
             ),
             "reiche": frozenset(
                 {
-                    ("nominative", "plural"),
-                    ("genitive", "plural"),
-                    ("dative", "singular"),
-                    ("accusative", "plural"),
+                    GermanNounReading("nominative", "plural"),
+                    GermanNounReading("genitive", "plural"),
+                    GermanNounReading("dative", "singular"),
+                    GermanNounReading("accusative", "plural"),
                 }
             ),
-            "reiches": frozenset({("genitive", "singular")}),
-            "reichs": frozenset({("genitive", "singular")}),
-            "reichen": frozenset({("dative", "plural")}),
+            "reiches": frozenset({GermanNounReading("genitive", "singular")}),
+            "reichs": frozenset({GermanNounReading("genitive", "singular")}),
+            "reichen": frozenset({GermanNounReading("dative", "plural")}),
         },
     ),
 }
@@ -334,40 +359,80 @@ GERMAN_ADJECTIVAL_NOUN_COLLISIONS: dict[str, GermanAdjectivalNounCollision] = {
 # before a noun narrows which readings of a surface are possible. Each entry
 # lists the readings its surface can carry, with None gender for a plural,
 # where the article does not distinguish gender.
-GERMAN_DETERMINER_READINGS: dict[str, frozenset[tuple[str, str, str | None]]] = {
+GERMAN_DETERMINER_READINGS: dict[str, frozenset[GermanDeterminerReading]] = {
     "der": frozenset(
         {
-            ("nominative", "singular", "masc"),
-            ("genitive", "singular", "fem"),
-            ("dative", "singular", "fem"),
-            ("genitive", "plural", None),
+            GermanDeterminerReading("nominative", "singular", "masc"),
+            GermanDeterminerReading("genitive", "singular", "fem"),
+            GermanDeterminerReading("dative", "singular", "fem"),
+            GermanDeterminerReading("genitive", "plural", None),
         }
     ),
     "die": frozenset(
         {
-            ("nominative", "singular", "fem"),
-            ("accusative", "singular", "fem"),
-            ("nominative", "plural", None),
-            ("accusative", "plural", None),
+            GermanDeterminerReading("nominative", "singular", "fem"),
+            GermanDeterminerReading("accusative", "singular", "fem"),
+            GermanDeterminerReading("nominative", "plural", None),
+            GermanDeterminerReading("accusative", "plural", None),
         }
     ),
-    "das": frozenset({("nominative", "singular", "neut"), ("accusative", "singular", "neut")}),
-    "des": frozenset({("genitive", "singular", "masc"), ("genitive", "singular", "neut")}),
-    "dem": frozenset({("dative", "singular", "masc"), ("dative", "singular", "neut")}),
-    "den": frozenset({("accusative", "singular", "masc"), ("dative", "plural", None)}),
+    "das": frozenset(
+        {
+            GermanDeterminerReading("nominative", "singular", "neut"),
+            GermanDeterminerReading("accusative", "singular", "neut"),
+        }
+    ),
+    "des": frozenset(
+        {
+            GermanDeterminerReading("genitive", "singular", "masc"),
+            GermanDeterminerReading("genitive", "singular", "neut"),
+        }
+    ),
+    "dem": frozenset(
+        {
+            GermanDeterminerReading("dative", "singular", "masc"),
+            GermanDeterminerReading("dative", "singular", "neut"),
+        }
+    ),
+    "den": frozenset(
+        {
+            GermanDeterminerReading("accusative", "singular", "masc"),
+            GermanDeterminerReading("dative", "plural", None),
+        }
+    ),
     "ein": frozenset(
         {
-            ("nominative", "singular", "masc"),
-            ("nominative", "singular", "neut"),
-            ("accusative", "singular", "masc"),
-            ("accusative", "singular", "neut"),
+            GermanDeterminerReading("nominative", "singular", "masc"),
+            GermanDeterminerReading("nominative", "singular", "neut"),
+            GermanDeterminerReading("accusative", "singular", "masc"),
+            GermanDeterminerReading("accusative", "singular", "neut"),
         }
     ),
-    "eine": frozenset({("nominative", "singular", "fem"), ("accusative", "singular", "fem")}),
-    "eines": frozenset({("genitive", "singular", "masc"), ("genitive", "singular", "neut")}),
-    "einem": frozenset({("dative", "singular", "masc"), ("dative", "singular", "neut")}),
-    "einen": frozenset({("accusative", "singular", "masc")}),
-    "einer": frozenset({("genitive", "singular", "fem"), ("dative", "singular", "fem")}),
+    "eine": frozenset(
+        {
+            GermanDeterminerReading("nominative", "singular", "fem"),
+            GermanDeterminerReading("accusative", "singular", "fem"),
+        }
+    ),
+    "eines": frozenset(
+        {
+            GermanDeterminerReading("genitive", "singular", "masc"),
+            GermanDeterminerReading("genitive", "singular", "neut"),
+        }
+    ),
+    "einem": frozenset(
+        {
+            GermanDeterminerReading("dative", "singular", "masc"),
+            GermanDeterminerReading("dative", "singular", "neut"),
+        }
+    ),
+    "einen": frozenset({GermanDeterminerReading("accusative", "singular", "masc")}),
+    "einer": frozenset(
+        {
+            GermanDeterminerReading("genitive", "singular", "fem"),
+            GermanDeterminerReading("dative", "singular", "fem"),
+        }
+    ),
 }
 
 
@@ -377,20 +442,20 @@ def _adjectival_noun_forms(adjectival_lemma: str) -> frozenset[str]:
     return frozenset(stem + ending for ending in ("e", "en", "er", "em", "es"))
 
 
-def _determiner_allows(determiner: Any, case: str, number: str, gender: str) -> bool:
-    """Return whether the determiner can carry the noun reading (case, number).
+def _determiner_allows(determiner: Any, reading: GermanNounReading, gender: str) -> bool:
+    """Return whether the determiner can carry the noun reading.
 
     A determiner outside the reviewed table keeps every reading, so an
     unfamiliar article never moves a token.
     """
-    readings = GERMAN_DETERMINER_READINGS.get(determiner.surface.casefold())
-    if readings is None:
+    determiner_readings = GERMAN_DETERMINER_READINGS.get(determiner.surface.casefold())
+    if determiner_readings is None:
         return True
     return any(
-        reading_case == case
-        and reading_number == number
-        and (reading_number == "plural" or reading_gender == gender)
-        for reading_case, reading_number, reading_gender in readings
+        candidate.case == reading.case
+        and candidate.number == reading.number
+        and (reading.number == "plural" or candidate.gender == gender)
+        for candidate in determiner_readings
     )
 
 
@@ -416,7 +481,7 @@ def recovered_adjectival_noun_lemma(tokens: list[Any], token_ordinal: int) -> st
         readings = frozenset(
             reading
             for reading in readings
-            if _determiner_allows(determiner, reading[0], reading[1], collision.gender)
+            if _determiner_allows(determiner, reading, collision.gender)
         )
     if readings:
         return None

@@ -9,6 +9,7 @@
       "sentence": 1,
       "token": 1,
       "surface": "Reichen",
+      "raw_lemma": "Reich",
       "noun": "reich",
       "adjectival": "reiche",
       "correct": true
@@ -18,6 +19,7 @@
       "sentence": 2,
       "token": 1,
       "surface": "Reichen",
+      "raw_lemma": "Reich",
       "noun": "reich",
       "adjectival": "reiche",
       "correct": true
@@ -27,6 +29,7 @@
       "sentence": 3,
       "token": 1,
       "surface": "Armen",
+      "raw_lemma": "Arm",
       "noun": "arm",
       "adjectival": "arme",
       "correct": true
@@ -36,6 +39,7 @@
       "sentence": 4,
       "token": 1,
       "surface": "Armen",
+      "raw_lemma": "Arm",
       "noun": "arm",
       "adjectival": "arme",
       "correct": true
