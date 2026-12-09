@@ -252,6 +252,13 @@ body.focus-shell {
   margin: 0;
 }
 
+/* A Production card's answer belongs to its one face: the headword row, then
+   the Meaning beneath it, with no panel, divider or tint of its own. */
+.study-card__answer--production {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .study-card__answer > div {
   display: flex;
   min-width: 0;
@@ -317,7 +324,15 @@ body.focus-shell {
   background: color-mix(in srgb, var(--in-study) 28%, var(--surface));
 }
 
-/* A Production card's translation cue above its blanked sentence. */
+@media (forced-colors: active) {
+  .study-card__translation mark {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
+}
+
+/* A Production card's translation cue below its blanked sentence. */
 .study-card__cue {
   margin: 0;
 }
@@ -331,6 +346,12 @@ body.focus-shell {
   border-radius: 3px 3px 0 0;
   background: var(--fill);
   vertical-align: text-bottom;
+}
+
+/* The answer fills the blank in place: the class's display must not keep the
+   hidden blank in the sentence. */
+.study-card__blank[hidden] {
+  display: none;
 }
 
 .study-card__encounters {

@@ -479,11 +479,14 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md).
 - **What they are.** Keep going may serve a **Production card** for a Mature
   word: a sentence Study has shown for it (its Study material or a used Review
   context) with the word blanked, every part of a separable verb or multiword
-  token included, under the sentence's translation and above the word's part
-  of speech. The learner recalls the word, shows the answer and grades
-  **Again** or **Got it**; Got it means they recalled the word, in any form.
-  Nothing is typed. The answer shows the sentence with the word marked, its
-  Gloss, citation headword and forms line.
+  token included. The sentence's translation follows as the cue, with its
+  English target alignment emphasised, and the word's part of speech below it.
+  The learner recalls the word, shows the answer and grades **Again** or
+  **Got it**; Got it means they recalled the word, in any form. Nothing is
+  typed. Show answer fills each blank in place with the word, so the sentence
+  is not repeated; the part-of-speech hint becomes the citation headword row
+  with its part of speech and forms, and the Meaning follows in the same face,
+  with no back panel.
 - **Which sentence.** The one used least recently for production, a never-used
   sentence first of all; among equally recent sentences it avoids the sentence
   shown in the word's latest recognition review when another is equally recent.

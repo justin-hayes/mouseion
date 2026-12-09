@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -72,26 +73,57 @@ func (s *studyHarness) seedProductionWord() domain.StudyProgress {
 // words, with the Gloss and translation the card shows.
 func (s *studyHarness) seedProductionWordFor(lemma, gloss, translation string) domain.StudyProgress {
 	s.t.Helper()
+	return s.seedProductionWordWithTargets(lemma, gloss, translation, nil)
+}
+
+// seedProductionWordWithTargets is seedProductionWordFor whose sentence
+// translation carries the given English target alignment.
+func (s *studyHarness) seedProductionWordWithTargets(lemma, gloss, translation string, targets []string) domain.StudyProgress {
+	s.t.Helper()
 	occurrence := s.productionOccurrenceOf(s.t, lemma)
+	if targets == nil {
+		targets = []string{}
+	}
+	targetsJSON, err := json.Marshal(targets)
+	require.NoError(s.t, err)
 	now := s.clock.Now()
 	var id string
-	err := s.store.Pool().QueryRow(s.ctx, `
+	err = s.store.Pool().QueryRow(s.ctx, `
 WITH m AS (
   INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state,
     book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
-    sentence, target_word, gloss, sentence_translation)
-  VALUES ($1, 'de', $2, 'NOUN', 'ready', $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    sentence, target_word, gloss, sentence_translation, sentence_translation_targets)
+  VALUES ($1, 'de', $2, 'NOUN', 'ready', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
   RETURNING id)
 INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning,
   state, due, stability, difficulty, scheduled_days, reps, last_review)
-SELECT $1, 'de', $2, 'NOUN', id, $12, $10, 'review', $13, 5, 5, $14, 6, $15 FROM m
+SELECT $1, 'de', $2, 'NOUN', id, $13, $10, 'review', $14, 5, 5, $15, 6, $16 FROM m
 RETURNING id::text`,
 		s.owner.ID, lemma, occurrence.BookID, occurrence.RunID, occurrence.CorpusID,
 		occurrence.SentenceOrdinal, occurrence.TokenOrdinal, occurrence.Sentence, occurrence.TargetWord,
-		gloss, translation,
+		gloss, translation, targetsJSON,
 		now.AddDate(0, 0, -60), now.AddDate(0, 0, 30), domain.MatureDays, now.AddDate(0, 0, -30)).Scan(&id)
 	require.NoError(s.t, err)
 	return s.progressByID(id)
+}
+
+// alignReviewContext rewrites a seeded Review context's translation and
+// English target alignment, as preparation records them, and returns it.
+func (s *studyHarness) alignReviewContext(context domain.ReviewContext, translation string, targets []string) domain.ReviewContext {
+	s.t.Helper()
+	encoded, err := json.Marshal(targets)
+	require.NoError(s.t, err)
+	_, err = s.store.Pool().Exec(s.ctx,
+		`UPDATE study_review_context SET sentence_translation=$1, sentence_translation_targets=$2 WHERE owner_id=$3 AND id=$4`,
+		translation, encoded, s.owner.ID, context.ID)
+	require.NoError(s.t, err)
+	for _, stored := range s.reviewContexts() {
+		if stored.ID == context.ID {
+			return stored
+		}
+	}
+	s.t.Fatalf("no Review context %q", context.ID)
+	return domain.ReviewContext{}
 }
 
 // productionProgress is the word's stored Production progress.
@@ -122,7 +154,7 @@ func (s *studyHarness) productionLog(progressID string) []domain.StudyProduction
 func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
-	s.seedProductionWord()
+	s.seedProductionWordWithTargets("haus", "a building", "Here stands the house in the sentence.", []string{"house"})
 
 	page := s.keepGoingPage()
 	t.Run("the Mature word gets a Production card with its translation cue", func(t *testing.T) {
@@ -130,14 +162,22 @@ func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 		require.Contains(t, page, `id="study-production-heading"`, "the Mature word gets a Production card")
 		require.Contains(t, page, "Production")
 		require.Contains(t, page, `id="study-production-translation"`)
-		require.Contains(t, page, "Here stands the house in the sentence.", "the translation is the cue")
+		require.Contains(t, page, "Here stands the <mark>house</mark> in the sentence.", "the translation is the cue, its English target alignment emphasised")
 	})
-	t.Run("the sentence is blanked between the translation and the part of speech", func(t *testing.T) {
+	t.Run("the sentence is blanked above the translation and the part of speech", func(t *testing.T) {
 		t.Parallel()
-		require.Contains(t, page, `<span class="study-card__blank"><span class="sr-only">Blank</span></span>`, "the word is blanked")
-		require.Contains(t, page, `id="study-production-pos"`, "the part of speech is below the sentence")
-		require.Less(t, strings.Index(page, `id="study-production-translation"`), strings.Index(page, `class="study-card__blank"`), "the translation is above the blank")
-		require.Less(t, strings.Index(page, `class="study-card__blank"`), strings.Index(page, `id="study-production-pos"`), "the part of speech is below the blank")
+		require.Contains(t, page, `<span class="study-card__blank" data-study-replaced><span class="sr-only">Blank</span></span>`, "the word is blanked")
+		require.Contains(t, page, `<mark class="study-card__target" data-study-answer hidden>`, "the word is present but hidden before the answer")
+		require.Contains(t, page, `id="study-production-pos" class="study-card__pos" data-study-replaced`, "the part of speech follows the sentence and gives way to the headword row on reveal")
+		require.Less(t, strings.Index(page, `id="study-production-sentence"`), strings.Index(page, `id="study-production-translation"`), "the sentence is above the translation")
+		require.Less(t, strings.Index(page, `class="study-card__blank"`), strings.Index(page, `id="study-production-translation"`), "the translation is below the blank")
+		require.Less(t, strings.Index(page, `id="study-production-translation"`), strings.Index(page, `id="study-production-pos"`), "the part of speech is below the translation")
+		require.Contains(t, page, `<div id="study-production-answer" class="study-card__answer-region" data-study-answer tabindex="-1" hidden>`, "the answer is hidden in the card's one face")
+	})
+	t.Run("without the script Show answer names the revealed answer's fragment", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `action="/de/study/keep-going#study-production-answer"`, "the answer page's address moves the focus navigation start point to the answer")
+		require.NotContains(t, page, "autofocus", "the card never steals focus from a full-page response")
 	})
 	t.Run("only the Production card's own controls are offered", func(t *testing.T) {
 		t.Parallel()
@@ -150,6 +190,17 @@ func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 	})
 }
 
+func TestStudyKeepGoingProductionCueLeavesAnInvalidAlignmentUnemphasised(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	s.seedProductionWordWithTargets("haus", "a building", "Here stands the <house> in the sentence.", []string{"home"})
+
+	page := s.keepGoingPage()
+	assert.Contains(t, page,
+		`id="study-production-translation" class="study-card__translation study-card__cue">Here stands the &lt;house&gt; in the sentence.</p>`,
+		"an alignment that is not in the translation leaves it unemphasised and escaped")
+}
+
 func TestStudyKeepGoingShowAnswerRevealsTheProductionAnswer(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
@@ -158,13 +209,34 @@ func TestStudyKeepGoingShowAnswerRevealsTheProductionAnswer(t *testing.T) {
 	require.NoError(t, err)
 
 	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
-	assert.Contains(t, revealed, `<mark class="study-card__target">`+material.TargetWord+`</mark>`, "Show answer marks the word in its sentence")
-	assert.Contains(t, revealed, `id="study-production-headword"`, "the answer names the citation headword")
-	assert.Contains(t, revealed, "Haus", "the citation headword is the word")
-	assert.Contains(t, revealed, `id="study-production-gloss"`, "the answer gives the Gloss")
-	assert.Contains(t, revealed, "a building")
-	assert.Contains(t, revealed, `id="study-production-forms"`, "the answer gives the forms line")
-	assert.Contains(t, revealed, "das Haus, die Häuser")
+	t.Run("the blank fills in place with the word already marked", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>`+material.TargetWord+`</mark>`, "Show answer marks the word in its sentence")
+		require.Contains(t, revealed, `<span class="study-card__blank" data-study-replaced hidden>`, "the answer hides the blank it fills")
+		require.Equal(t, 1, strings.Count(revealed, `class="study-card__sentence"`), "the revealed card shows the sentence once")
+	})
+	t.Run("the answer names the citation headword and its forms", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, revealed, `id="study-production-headword"`, "the answer names the citation headword")
+		require.Contains(t, revealed, "Haus", "the citation headword is the word")
+		require.Contains(t, revealed, `id="study-production-forms"`, "the answer gives the forms line")
+		require.Contains(t, revealed, "das Haus, die Häuser")
+		require.Less(t, strings.Index(revealed, `id="study-production-headword"`), strings.Index(revealed, `id="study-production-gloss"`), "the Meaning follows the headword row")
+	})
+	t.Run("the answer gives the Gloss", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, revealed, `id="study-production-gloss"`, "the answer gives the Gloss")
+		require.Contains(t, revealed, "a building")
+	})
+	t.Run("the part-of-speech hint gives way to the headword row", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, revealed, `id="study-production-pos"`, "the part-of-speech hint is replaced by the headword row")
+	})
+	t.Run("the answer is in the card's one face", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, revealed, `class="study-card__back"`, "the Production card has no back panel")
+		require.Contains(t, revealed, `<div id="study-production-answer" class="study-card__answer-region" data-study-answer tabindex="-1">`, "the answer is in the same face")
+	})
 }
 
 func TestStudyKeepGoingProductionGradeWritesOnlyProductionState(t *testing.T) {
@@ -244,7 +316,7 @@ func TestStudyKeepGoingRotatesProductionCardsAmongStudySentences(t *testing.T) {
 	t.Parallel()
 	s := newReviewContextHarness(t)
 	word := s.matureHausBelowRecallFloor()
-	context := s.seedReviewContext(word)
+	context := s.alignReviewContext(s.seedReviewContext(word), "A house stands there.", []string{"house"})
 	require.NoError(t, s.client.Stop(s.ctx))
 
 	// Use the Review context in a recognition review, as a Mature review does.
@@ -263,12 +335,12 @@ func TestStudyKeepGoingRotatesProductionCardsAmongStudySentences(t *testing.T) {
 	// sentence the recognition review just showed: the material.
 	page := s.keepGoingPage()
 	require.Contains(t, page, `id="study-production-heading"`, "the Mature word gets a Production card")
-	assert.Contains(t, page, material.SentenceTranslation, "the card shows the material's translation")
+	assert.Contains(t, page, "<mark>"+word.CanonicalLemma+"</mark>", "the material's translation cue emphasises its English target alignment")
 	assert.NotContains(t, page, context.SentenceTranslation, "not the Review context's translation")
 	assert.Contains(t, page, `name="context_kind" value="introducing"`, "the card names the material it shows")
 	assert.NotContains(t, page, `name="context_id"`, "an introducing card names no context")
 	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
-	assert.Contains(t, revealed, `<mark class="study-card__target">`+material.TargetWord+`</mark>`, "the answer marks the material's sentence")
+	assert.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>`+material.TargetWord+`</mark>`, "the answer marks the material's sentence")
 	assert.Contains(t, revealed, material.Gloss, "the answer gives the material's Gloss")
 	assert.NotContains(t, revealed, context.Gloss, "not the Review context's Gloss")
 
@@ -284,12 +356,12 @@ func TestStudyKeepGoingRotatesProductionCardsAmongStudySentences(t *testing.T) {
 
 	page = s.keepGoingPage()
 	assert.Contains(t, page, `id="study-production-heading"`, "the production repeat is served in Keep going")
-	assert.Contains(t, page, context.SentenceTranslation, "the card shows the Review context's translation")
+	assert.Contains(t, page, "A <mark>house</mark> stands there.", "the card shows the Review context's translation, its English target alignment emphasised")
 	assert.NotContains(t, page, material.SentenceTranslation, "not the material's translation")
 	assert.Contains(t, page, `name="context_kind" value="review-context"`, "the card names the context it shows")
 	assert.Contains(t, page, `name="context_id" value="`+context.ID+`"`)
 	revealed = getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
-	assert.Contains(t, revealed, `<mark class="study-card__target">`+context.TargetWord+`</mark>`, "the answer marks the context's sentence")
+	assert.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>`+context.TargetWord+`</mark>`, "the answer marks the context's sentence")
 	assert.Contains(t, revealed, context.Gloss, "the answer gives the context's own Gloss")
 
 	// Its grade records the Review context the card showed.
@@ -400,13 +472,14 @@ func TestStudyKeepGoingProductionBlanksASeparableVerbsVerbAndParticle(t *testing
 	require.True(t, found, "the sentence is a paragraph")
 	assert.Equal(t, 2, strings.Count(front, `class="study-card__blank"`), "the verb and its particle are both blanked")
 	assert.Equal(t, 2, strings.Count(front, "study-card__source-line"), "the authorial line break is kept")
-	assert.NotContains(t, front, "steht", "the verb's form gives no clue")
-	assert.NotContains(t, front, "auf", "the particle gives no clue")
+	assert.Contains(t, front, `<mark class="study-card__target" data-study-answer hidden>steht</mark>`, "the verb is present but hidden")
+	assert.Contains(t, front, `<mark class="study-card__target" data-study-answer hidden>auf</mark>`, "the particle is present but hidden")
 
 	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
-	assert.Equal(t, 2, strings.Count(revealed, `<mark class="study-card__target">`), "the answer marks the verb and its particle")
-	assert.Contains(t, revealed, `<mark class="study-card__target">steht</mark>`)
-	assert.Contains(t, revealed, `<mark class="study-card__target">auf</mark>`)
+	assert.Equal(t, 2, strings.Count(revealed, `<mark class="study-card__target" data-study-answer>`), "the answer marks the verb and its particle")
+	assert.Equal(t, 2, strings.Count(revealed, `<span class="study-card__blank" data-study-replaced hidden>`), "the answer hides both blanks")
+	assert.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>steht</mark>`)
+	assert.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>auf</mark>`)
 }
 
 func TestStudyKeepGoingProductionShowAnswerNamesTheCardItReveals(t *testing.T) {

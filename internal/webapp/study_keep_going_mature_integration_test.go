@@ -44,6 +44,9 @@ func TestStudyKeepGoingServesAMatureWordInAReadyReviewContext(t *testing.T) {
 	}
 	assert.Contains(t, page, marked, "the card shows the Review context's sentence")
 	assert.Contains(t, page, context.Gloss, "the card shows the context's own Gloss")
+	t.Run("the card emphasises the Review context's own English target alignment", func(t *testing.T) {
+		require.Contains(t, page, "A <mark>translation</mark>.")
+	})
 	assert.Contains(t, page, "From <em lang=\"de\">Study reading</em>", "the answer names the context's Book")
 
 	form := s.keepGoingForm(word)
@@ -60,6 +63,33 @@ func TestStudyKeepGoingServesAMatureWordInAReadyReviewContext(t *testing.T) {
 	last := logs[len(logs)-1]
 	assert.Equal(t, domain.ReviewContextReview, last.ContextKind, "the review records the context it showed")
 	assert.Equal(t, context.ID, last.ReviewContextID)
+}
+
+func TestStudyKeepGoingLeavesAnUnusableEnglishTargetAlignmentUnemphasised(t *testing.T) {
+	t.Parallel()
+	answer := "/de/study/keep-going?answer=1&keep-going=1"
+	cases := []struct {
+		name    string
+		targets string
+	}{
+		{"no alignment", `[]`},
+		{"an alignment missing from the translation", `["missing"]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := newReviewContextHarness(t)
+			word := s.matureHausBelowRecallFloor()
+			context := s.seedReviewContext(word)
+			s.exec(`UPDATE study_review_context SET sentence_translation_targets=$2 WHERE owner_id=$1 AND id=$3`,
+				s.owner.ID, tc.targets, context.ID)
+			require.NoError(t, s.client.Stop(s.ctx))
+
+			page := getAs(t, s.h, answer, s.cookies).Body.String()
+			assert.Contains(t, page, "A translation.", "the translation is shown plain")
+			assert.NotContains(t, page, "<mark>translation</mark>", "an unusable alignment is never guessed")
+		})
+	}
 }
 
 func TestStudyKeepGoingDoesNotOfferAnEarlyReviewWithoutAReadyContext(t *testing.T) {

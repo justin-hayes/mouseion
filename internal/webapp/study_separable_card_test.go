@@ -14,7 +14,7 @@ import (
 // marks the target word, and markSeparable adds the stored particle positions.
 func separableCardPage(t *testing.T, sentence, target string, tokens []analyzer.Token, marks []int) string {
 	t.Helper()
-	face := newCardFace("de", domain.StudyProgress{}, sentence, target, "", false)
+	face := newCardFace("de", domain.StudyProgress{}, sentence, target, "", nil, false)
 	face.markSeparable(tokens, marks)
 	return renderStudyPage(t, studyPageView{
 		Language: "de", LanguageLabel: "German", Available: true,

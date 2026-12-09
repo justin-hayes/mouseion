@@ -63,6 +63,9 @@ type StudyProductionSentence struct {
 	BookID, CorpusID                                 string
 	SentenceOrdinal, TokenOrdinal                    int64
 	Sentence, TargetWord, Gloss, SentenceTranslation string
+	// SentenceTranslationTargets is the sentence translation's English target
+	// alignment, as stored: the excerpts the card's cue emphasises.
+	SentenceTranslationTargets []string
 	// MatchedTokenOrdinals are the tokens the card marks, as ordinals in the
 	// sentence in sentence order: a separable verb's verb token and particles
 	// (ADR 0067 decision 3). It is empty for any other word, and for a sentence
@@ -117,7 +120,8 @@ func StudyProductionSentences(material StudyMaterial, position StudyMaterialPosi
 			SentenceOrdinal: material.SentenceOrdinal, TokenOrdinal: material.TokenOrdinal,
 			Sentence: material.Sentence, TargetWord: material.TargetWord,
 			Gloss: material.Gloss, SentenceTranslation: material.SentenceTranslation,
-			MatchedTokenOrdinals: material.MatchedTokenOrdinals,
+			SentenceTranslationTargets: material.SentenceTranslationTargets,
+			MatchedTokenOrdinals:       material.MatchedTokenOrdinals,
 		})
 	}
 	used := make([]ReviewContext, 0, len(contexts))
@@ -138,7 +142,8 @@ func StudyProductionSentences(material StudyMaterial, position StudyMaterialPosi
 			SentenceOrdinal: context.SentenceOrdinal, TokenOrdinal: context.TokenOrdinal,
 			Sentence: context.Sentence, TargetWord: context.TargetWord,
 			Gloss: context.Gloss, SentenceTranslation: context.SentenceTranslation,
-			MatchedTokenOrdinals: context.MatchedTokenOrdinals,
+			SentenceTranslationTargets: context.SentenceTranslationTargets,
+			MatchedTokenOrdinals:       context.MatchedTokenOrdinals,
 		})
 	}
 	return sentences
