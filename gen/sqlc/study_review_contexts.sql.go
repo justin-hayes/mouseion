@@ -166,6 +166,9 @@ SELECT c.id::text AS context_id,
       FROM current_analysis_identity ca
       JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
        AND cs.corpus_id = ca.corpus_id AND cs.unit_id = ss.unit_id
+       -- Only the sentences that can hold the token (#3606): a token lies within
+       -- its sentence's offsets, as Study material reads rely on (#3451).
+       AND cs.start_offset <= st.start_offset AND cs.end_offset >= st.end_offset
       JOIN source_material_units csu ON csu.owner_id = ca.owner_id AND csu.source_material_id = ca.source_material_id
        AND csu.snapshot_id = ca.snapshot_id AND csu.unit_id = cs.unit_id
       JOIN corpus_tokens ct ON ct.owner_id = cs.owner_id AND ct.analysis_run_id = cs.analysis_run_id
