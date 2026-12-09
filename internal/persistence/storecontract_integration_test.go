@@ -528,6 +528,34 @@ func (h *postgresHarness) SeedDismissedDocument(t *testing.T, owner, digest stri
 	require.EqualValues(t, 1, tag.RowsAffected(), "the digest was pushed before it was dismissed")
 }
 
+// SeedLookupResolution records the learner decision the resolution names on the
+// occurrence the Lookup resolved to: an exclusion for a nil Identity, or a
+// correction to the identity's lemma. A later call replaces the first.
+func (h *postgresHarness) SeedLookupResolution(t *testing.T, owner, bookID, digest, word string, at time.Time, resolution domain.LookupResolution) {
+	t.Helper()
+	require.True(t, resolution.Resolved, "the seeded Lookup resolved")
+	var runID, corpusID, unitID string
+	var start, end int64
+	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `
+		SELECT r.analysis_run_id::text, c.id::text, r.unit_id, r.span_start, r.span_end
+		  FROM lookups l
+		  JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest AND k.book_id = $5
+		  JOIN lookup_resolutions r ON r.lookup_id = l.id
+		  JOIN corpora c ON c.owner_id = l.owner_id AND c.analysis_run_id = r.analysis_run_id
+		 WHERE l.owner_id = $1 AND l.document_digest = $2 AND l.word = $3 AND l.looked_up_at = $4`,
+		owner, digest, word, at, bookID).Scan(&runID, &corpusID, &unitID, &start, &end))
+	var lemma, profile, version *string
+	if resolution.Identity != nil {
+		lemma, profile, version = &resolution.Identity.CanonicalLemma, new("test"), new("1")
+	}
+	h.exec(t, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		ON CONFLICT (owner_id,book_id,analysis_run_id,source_document_id,start_offset,end_offset)
+		DO UPDATE SET canonical_lemma=EXCLUDED.canonical_lemma, normalization_profile=EXCLUDED.normalization_profile,
+		              normalization_version=EXCLUDED.normalization_version, excluded=EXCLUDED.excluded, updated_at=now()`,
+		owner, bookID, corpusID, runID, unitID, start, end, lemma, profile, version, resolution.Identity == nil)
+}
+
 // SeedBookAnalysis completes an analysis for the Book's source and publishes it.
 // A Book that is analysed already gets another run, which replaces the current
 // analysis as a re-analysis does.

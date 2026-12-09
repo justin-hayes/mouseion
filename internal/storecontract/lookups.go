@@ -298,6 +298,66 @@ func lookupScenarios() []Scenario {
 			assert.False(t, past.More)
 		},
 	}, {
+		Name: "a resolved Lookup with no word is not listed, and a correction brings it back",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{Text: &BookTextSeed{DocumentDigest: kosyncDigest, Units: []UnitSeed{{SpineIndex: 0}, {SpineIndex: 1}}}})
+			pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
+			recordLookups(t, h, owner, device, lookupOf("item-1", "item-1", "Text of", "", positionEpoch))
+
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, bookID))
+
+			listed, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			require.Len(t, listed.Lookups, 1, "a resolved word is listed")
+			require.NotNil(t, listed.Lookups[0].Resolution.Identity)
+
+			h.Seeds().SeedLookupResolution(t, owner, bookID, kosyncDigest, "item-1", positionEpoch, domain.LookupResolution{Tried: true, Resolved: true})
+			hidden, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			assert.Empty(t, hidden.Lookups, "a resolved occurrence with no word leaves no card")
+
+			h.Seeds().SeedLookupResolution(t, owner, bookID, kosyncDigest, "item-1", positionEpoch, domain.LookupResolution{
+				Tried: true, Resolved: true, Identity: &domain.LookupIdentity{Language: Language, CanonicalLemma: "heim", UPOS: "NOUN"},
+			})
+			restored, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			require.Len(t, restored.Lookups, 1, "a Lemma correction brings the occurrence back")
+			require.NotNil(t, restored.Lookups[0].Resolution.Identity)
+			assert.Equal(t, "heim", restored.Lookups[0].Resolution.Identity.CanonicalLemma)
+		},
+	}, {
+		Name: "hidden Lookups are dropped before a page is cut and More is decided",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			// The units read "Text of item-0" and "Text of item-1".
+			bookID := seedBook(t, h, BookSeed{Text: &BookTextSeed{DocumentDigest: kosyncDigest, Units: []UnitSeed{{SpineIndex: 0}, {SpineIndex: 1}}}})
+			pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
+			recordLookups(t, h, owner, device,
+				lookupOf("Text", "Text", "", "of item-0", positionEpoch.Add(time.Minute)),
+				lookupOf("of", "of", "Text", "item-0", positionEpoch.Add(2*time.Minute)),
+				lookupOf("item-0", "item-0", "Text of", "", positionEpoch.Add(3*time.Minute)))
+
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, bookID))
+
+			h.Seeds().SeedLookupResolution(t, owner, bookID, kosyncDigest, "of", positionEpoch.Add(2*time.Minute), domain.LookupResolution{Tried: true, Resolved: true})
+
+			first, err := h.Lookups().BookLookups(owner, bookID, 0, 1)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"item-0"}, lookupWords(first), "the hidden Lookup leaves a full page")
+			assert.True(t, first.More, "another visible card follows")
+			second, err := h.Lookups().BookLookups(owner, bookID, 1, 1)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"Text"}, lookupWords(second))
+			assert.False(t, second.More)
+			past, err := h.Lookups().BookLookups(owner, bookID, 10, 1)
+			require.NoError(t, err)
+			assert.Empty(t, past.Lookups, "a page past the visible cards is empty")
+			assert.False(t, past.More)
+		},
+	}, {
 		Name: "a Lookup is not tried until it is resolved, and then says why it could not be resolved",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

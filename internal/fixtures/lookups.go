@@ -58,7 +58,8 @@ func (s *Store) RecordLookups(_ context.Context, owner, deviceID string, batch d
 // BookLookups lists the Lookups of the owner's Book's linked digests, one card
 // per looked-up occurrence: newest first, limit of them after skipping offset,
 // and whether more follow. Repeats of one occurrence are one card; it takes its
-// date, Device and raw strings from its newest Lookup.
+// date, Device and raw strings from its newest Lookup. A resolved occurrence
+// that names no word is left out, so a later Lemma correction brings it back.
 func (s *Store) BookLookups(_ context.Context, owner, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -91,6 +92,9 @@ func (s *Store) BookLookups(_ context.Context, owner, bookID string, offset, lim
 		seen[key] = true
 		merged = append(merged, entry)
 	}
+	// A resolved occurrence with no word is not listed; unresolved and not-yet-
+	// tried Lookups stay. Drop them before the page is cut so pages stay full.
+	merged = slices.DeleteFunc(merged, func(entry listed) bool { return !entry.lookup.Resolution.Listed() })
 	if offset > len(merged) {
 		offset = len(merged)
 	}
