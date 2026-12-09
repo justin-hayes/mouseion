@@ -16,12 +16,12 @@ func TestCardBoldsAMultiwordTokensWrittenFormForTheWordInsideIt(t *testing.T) {
 	multiwords := []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirglielo"}}
 
 	t.Run("the target word alone is not found in the sentence", func(t *testing.T) {
-		face := newCardFace("it", domain.StudyProgress{}, sentence, "dire", "", false)
+		face := newCardFace("it", domain.StudyProgress{}, sentence, "dire", "", nil, false)
 		assert.False(t, face.Marked)
 	})
 
 	t.Run("the written form is marked for a word inside the token", func(t *testing.T) {
-		face := newCardFace("it", domain.StudyProgress{}, sentence, "dire", "", false)
+		face := newCardFace("it", domain.StudyProgress{}, sentence, "dire", "", nil, false)
 		face.markWrittenForm(multiwords, 3)
 		assert.True(t, face.Marked)
 		assert.Equal(t, "Mario non vuole ", face.Before)
@@ -30,7 +30,7 @@ func TestCardBoldsAMultiwordTokensWrittenFormForTheWordInsideIt(t *testing.T) {
 	})
 
 	t.Run("a word outside the token keeps its own marking", func(t *testing.T) {
-		face := newCardFace("it", domain.StudyProgress{}, sentence, "domani", "", false)
+		face := newCardFace("it", domain.StudyProgress{}, sentence, "domani", "", nil, false)
 		face.markWrittenForm(multiwords, 6)
 		assert.Equal(t, "domani", face.Target)
 	})
