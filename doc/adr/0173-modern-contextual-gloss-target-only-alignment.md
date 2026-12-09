@@ -30,7 +30,7 @@ exclusively of", "his territory", "it came to"), 1 missed the target and 4 added
 only an article.
 
 #3582 starts emphasising the English target alignment on every Study card, so
-learners now see these spans.
+learners will see these spans once it ships.
 
 ## Decision
 
@@ -56,13 +56,15 @@ learners now see these spans.
    This overrides #2800's recommendation to re-prepare cached results. A word's
    v17 highlight lasts until its Study material is next prepared, for example
    after an Analysis update; once the word is Mature, its reviews move to
-   Review contexts (ADR 0157).
+   Review contexts (ADR 0157), which this decision does not change (§4).
 4. **Review contexts are not covered by this decision.** They are prepared by
    the learned-meaning agreement contracts (`fluency-agreement-v2` and
    `fluency-agreement-source-evidence-v2`), not the contextual-Gloss contract.
    Those contracts ask for excerpts that "identify only the target word", and
    their payloads are pinned by recorded provider assessments. Changing them
-   needs its own measurement and assessment.
+   needs its own measurement and assessment. Until then, a Mature word's
+   reviews show alignments under that rule, not v22's, so v22 does not by
+   itself narrow what Mature reviews show.
 5. **The validator is unchanged, and no length cap is added.** #2800 showed
    that two-word highlights include tight ones ("after all") as well as
    over-wide ones, so a cap cannot stand in for the rule.
@@ -70,11 +72,14 @@ learners now see these spans.
 ## Consequences
 
 - The [v22 Gloss review](../reviews/contextual-gloss-v22-2026-12-09.md) found
-  no Gloss regression against v17. The
+  no Gloss regression against v17, on drafted verdicts awaiting operator
+  confirmation. The
   [v22 highlight-width review](../evidence/german-highlight-width-review-2026-12-09.md)
   ran v22 and v17 on the same 50 German words and sentences. Over-wide
   highlights fell from 5 to 0 and article-only additions from 3 to 0. The miss
-  stayed at 1 (*dazu*), and repeat runs showed no rise in empty alignments.
+  stayed at 1 (*dazu*). The main run stored 2 empty highlights against the
+  control's 0, both from the validator's uniqueness rule; repeat runs of those
+  two words emptied them less often under v22 than under v17.
 - Italian, Modern Greek and French highlights change under the same rule but
   were not measured separately.
 - Study material prepared before v22 keeps its v17 highlights, so learners

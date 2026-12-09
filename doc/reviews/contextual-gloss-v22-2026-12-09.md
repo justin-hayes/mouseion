@@ -1,6 +1,6 @@
 # Contextual Gloss review — `translation-v22-target-only-alignment`
 
-Status: **Gate passed — no Gloss regression against v17** (#3583)
+Status: **Gate passed on drafted verdicts — awaiting operator confirmation** (#3583)
 
 - Date: 2026-12-09
 - Model: `gpt-5.6-luna`
@@ -23,7 +23,7 @@ does.
 | --- | --- |
 | Keep every protected contextual win | **Pass**: `de-schiessen` ("to gush out") and `it-palazzo` ("apartment building") |
 | No definition paraphrase on the case set | **Pass** |
-| No sentence-inflected Gloss on the case set | **Pass**, with one borderline Gloss: `de-biegen` returned the evidence sense verbatim, "to bend; to turn (a corner)", whose "(a corner)" matches the sentence's object. v17 returned "to turn", and so did both confirmation runs below, so it is run-to-run variance. `el-kano-kryo` ("to be cold") is the known κάνει κρύο idiom limitation (#2351), not counted, as in the v16 and v17 reviews |
+| No sentence-inflected Gloss on the case set | **Pass on the drafted verdicts**, with one borderline Gloss for the operator to confirm: `de-biegen` returned the evidence sense verbatim, "to bend; to turn (a corner)", whose "(a corner)" matches the sentence's object. v17 returned "to turn", and so did both confirmation runs below, so it is run-to-run variance. `el-kano-kryo` ("to be cold") is the known κάνει κρύο idiom limitation (#2351), not counted, as in the v16 and v17 reviews |
 | Return `lemma_mismatch` for every missed-particle case | **Pass**: `de-sehen-fern`, `de-ruft-an`, `de-steht-auf` and `de-kauft-ein` |
 | No `lemma_mismatch` for any lookalike control or ordinary case | **Pass**: `de-liegt-fern` and `de-fernsehen` are glossed |
 
@@ -33,8 +33,11 @@ the Gloss "to be situated" is narrower than the translation "to lie; to be
 situated".
 
 **Confirmation runs.** Provider output varies between runs, so the case set
-was run twice more on the same contract, the same day; those reports were not
-kept. Both passed every gate condition above, both returned "to turn" for
+was run twice more on the same contract, the same day:
+[confirmation 1](contextual-gloss-v22-2026-12-09-confirmation-1.md) and
+[confirmation 2](contextual-gloss-v22-2026-12-09-confirmation-2.md). This
+report's run is the authoritative one; the confirmation runs carry no
+per-case verdicts. Both passed every gate condition above, both returned "to turn" for
 `de-biegen`, and no Gloss in either was a definition paraphrase or carried
 sentence material other than `el-kano-kryo`'s known "to be cold". Across the
 three runs the other Glosses that vary pick among the evidence's own
@@ -45,8 +48,9 @@ confirmation run returned "come on" for `de-doch`, a cue for the urging
 particle that borrows *komm*; this report's run and the other returned v17's
 "do".
 
-**Decision:** v22 keeps v17's Gloss behaviour on the case set, so this review
-does not block it. Whether v22 ships also depends on the repeat
+**Proposed decision:** v22 keeps v17's Gloss behaviour on the case set, so this
+review does not block it, once the operator confirms the verdicts, including
+the borderline `de-biegen`. Whether v22 ships also depends on the repeat
 highlight-width review.
 
 Verdicts drafted by Claude on 2026-12-09; **awaiting operator confirmation**.
@@ -416,7 +420,7 @@ Verdicts drafted by Claude on 2026-12-09; **awaiting operator confirmation**.
 
 - [x] Citation form — verdict: pass
 - [x] No definition paraphrase — verdict: pass
-- [x] No sentence inflection or arguments — verdict: borderline, counted — "(a corner)" is the evidence sense's own qualifier, but it matches the sentence's object *Ecke*, and the Gloss runs past three words. v17 returned "to turn", and both confirmation runs of v22 returned "to turn", so this is run-to-run variance rather than an effect of the alignment wording, which says nothing about the Gloss
+- [x] No sentence inflection or arguments — verdict: borderline, not counted as a failure pending operator confirmation — "(a corner)" is the evidence sense's own qualifier, but it matches the sentence's object *Ecke*, and the Gloss runs past three words. v17 returned "to turn", and both confirmation runs of v22 returned "to turn", so this is run-to-run variance rather than an effect of the alignment wording, which says nothing about the Gloss
 - [x] Protected win kept — verdict: n/a — not a protected-win case
 
 ## `de-schiessen` — de `schießen` (`VERB`)

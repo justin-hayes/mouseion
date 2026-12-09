@@ -54,14 +54,14 @@ Under v22, two words end with no stored highlight, against none in the control r
 - **fordern:** *Er **forderte** einen Urteilsspruch … und verlangte ein Gottesurteil* → "He **demanded** a verdict … and demanded an ordeal". The highlight is tight, but the translation also renders *verlangte* as "demanded".
 - **ruhm:** the sentence has *Ruhm* twice, and the translation renders both as "fame". The provider highlighted both, as the control did ("the fame", "renown").
 
-Both depend on how the sentence translation happens to word a repeat, not on the alignment rule, so each word was run 5 more times under each version:
+Taken literally, the stored empty rate rose from 0 of 50 to 2 of 50. Both cases depend on how the sentence translation happens to word a repeat, not on the alignment rule, so each word was run 5 more times under each version:
 
 | Word | v17: stored empty | v22: stored empty |
 |---|---|---|
 | fordern | 4 of 5 | 0 of 5 |
 | ruhm | 4 of 5 | 2 of 5 |
 
-v17 empties these words more often than v22. The two empties in the main run are provider variation on the validator's existing uniqueness rule, and **v22 does not raise the empty-alignment rate**. The provider never returned an empty array.
+v17 empties these words more often than v22, so the two empties in the main run look like provider variation on the validator's existing uniqueness rule rather than an effect of v22. Only these two words were re-sampled, not the full 50, so this is evidence, not proof. The provider never returned an empty array.
 
 ## Earlier problem words
 
@@ -85,17 +85,17 @@ All four over-wide highlights from #2800 are now tight. The v17 control on this 
 
 - **The rule narrows highlights.** On the same 50 words and sentences, v22 has no highlight that takes in an argument, a modifier, an auxiliary or an infinitive marker; v17 had 5. All four of #2800's over-wide highlights are tight under v22.
 - **The miss is unchanged.** dazu is a correlative whose meaning English carries in the infinitive, so there may be no word to highlight; the contract's instruction to return an empty array then is not followed. The highlight shrank to "to". No new wording is proposed for it here.
-- **No rise in empty alignments.** See above.
+- **Empty alignments: the main run rose from 0 to 2 stored empties; the repeats point to variance.** See above. Under the issue's criterion this is the owner's call to make.
 - **One sentence translation carried Markdown.** In the main v22 run, the provider wrapped "for it" in `**` inside darauf's sentence translation, and Study would have stored the asterisks. The highlight itself is tight. Five more v22 runs and six v17 runs of darauf did not repeat it, No other sentence translation in this review had markup, and neither did any Gloss or lemma translation in the three Gloss review runs. The contract already says not to return markup; the validator rejects `<` and `>` but not `*`. This is a separate, pre-existing gap and is not changed here.
 - **German only.** The contract is shared by de, it, el and fr; as in #2800, this review measures German. The Gloss review of the same contract ([`contextual-gloss-v22-2026-12-09.md`](../reviews/contextual-gloss-v22-2026-12-09.md)) covers Italian and Modern Greek Glosses, but not their highlights.
 
 ## Recommendation
 
-**Ship v22.** It narrows highlights as #2800 asked, and raises neither the miss rate nor the empty-alignment rate. Existing Study material and Review contexts keep their v17 highlights; they are not re-prepared (ADR 0173).
+**Ship v22, subject to the owner accepting the empty-alignment reading above.** It narrows highlights as #2800 asked, and keeps the miss rate at 1 of 50. Its main run stored 2 empty highlights against 0 in #2800 and in the v17 control; the repeats attribute both to the validator's uniqueness rule, not to v22. Existing Study material keeps its v17 highlights; it is not re-prepared (ADR 0173). Review contexts are prepared by the learned-meaning agreement contracts and are unchanged.
 
 ## Words
 
-The sentence's bold text is the target word. The translation's bold text is the English target highlight Study would store, marked here at its word-bounded match; this report's markup, not a Study card. "Words" is the highlight's word count. "v17 control" is the highlight the v17 control gave for the same sentence, with its category.
+The sentence's bold text is the target word. The translation's bold text is the provider's raw English target highlight, marked here at its word-bounded match; Study stores it unless the validator discards it (ruhm and fordern here); this report's markup, not a Study card. "Words" is the highlight's word count. "v17 control" is the highlight the v17 control gave for the same sentence, with its category.
 
 | # | Lemma | Sentence | Gloss | Sentence translation | Highlight | Words | Judgement | v17 control |
 |---|---|---|---|---|---|---|---|---|
