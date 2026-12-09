@@ -6511,6 +6511,13 @@
       background: color-mix(in srgb, var(--in-study) 28%, var(--surface));
     }
   }
+  @media (forced-colors: active) {
+    .study-card__translation mark {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+  }
   .study-card__cue {
     margin: 0;
   }
