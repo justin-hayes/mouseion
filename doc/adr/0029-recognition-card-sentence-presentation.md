@@ -2,6 +2,10 @@
 
 Status: **Accepted; amended by ADRs 0062, 0064, 0067, 0068, 0069 and 0080; retired by ADR 0136 (recognition cards removed with the Prepared deck)** · Date: 2026-08-27 · Author: Justin + Hermes
 
+> **Amendment (2026-12-09):** The validated English target alignment of
+> decision 5 is now emphasised in the In-study tint rather than bold
+> ([#3582](https://github.com/justin-hayes/mouseion/issues/3582)).
+
 ## Context
 
 Mouseion's generated cards are recognition cards. The learner should see the

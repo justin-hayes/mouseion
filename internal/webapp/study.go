@@ -128,7 +128,7 @@ type cardFace struct {
 	// matched words, or a separable verb's verb and particles. Empty, a word's
 	// single target is marked through Before, Target and After.
 	// Idiom marks an Idiom's card: TranslationHTML is the translation with its aligned
-	// excerpts highlighted (owned, escaped markup).
+	// excerpts emphasised in the In-study tint (owned, escaped markup).
 	Idiom           bool
 	Segments        []sentenceSegment
 	TranslationHTML string

@@ -310,8 +310,8 @@ An Idiom's Study card uses one face (ADR 0137, the deck's idiom card, ADR 0067).
 The sentence marks every matched word in bold, not one target; the words come
 from the positions the material stored. The answer side swaps the target rows
 for a definition list: the headword with an **idiom** label, the Meaning, and
-the sentence translation with its aligned excerpts highlighted. The labels
-"Word" and "Translation" of a card's answer rows
+the sentence translation with its aligned excerpts emphasised in the In-study
+tint. The labels "Word" and "Translation" of a card's answer rows
 are visually hidden: the headword and translation read as themselves, as in the
 Study session design, and only "Meaning" is shown.
 
