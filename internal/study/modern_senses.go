@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 )
 
@@ -16,12 +17,12 @@ import (
 // A word is never held on this account: no dictionary, no entry or a failed
 // lookup sends the request without senses, and a failure is logged, not
 // returned.
-func (w *MaterialWorker) modernCandidateSenses(ctx context.Context, language, lemma, upos string, evidence sentenceChoice) []enrichment.LexicalSense {
+func (w *MaterialWorker) modernCandidateSenses(ctx context.Context, material domain.StudyMaterial, evidence sentenceChoice) []enrichment.LexicalSense {
 	if w.Dictionary == nil {
 		return nil
 	}
 	entry, found, err := w.Dictionary.Lookup(ctx, enrichment.LexicalLookupRequest{
-		Language: language, CanonicalLemma: lemma, UPOS: upos,
+		Language: material.Language, CanonicalLemma: material.CanonicalLemma, UPOS: material.UPOS,
 		TargetWord: evidence.target, RepresentativeSentence: evidence.sentence,
 	})
 	if err != nil {
@@ -31,5 +32,5 @@ func (w *MaterialWorker) modernCandidateSenses(ctx context.Context, language, le
 	if !found {
 		return nil
 	}
-	return boundedIdiomSenses(entry.CandidateSenses)
+	return boundedSenses(entry.CandidateSenses)
 }

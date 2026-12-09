@@ -231,7 +231,7 @@ func (w *MaterialWorker) prepareWordFrom(ctx context.Context, owner string, mate
 		Language: material.Language, CanonicalLemma: material.CanonicalLemma, UPOS: material.UPOS,
 		TargetWord:      evidence.target,
 		ExampleSentence: evidence.sentence,
-		CandidateSenses: w.modernCandidateSenses(ctx, material.Language, material.CanonicalLemma, material.UPOS, evidence),
+		CandidateSenses: w.modernCandidateSenses(ctx, material, evidence),
 	})
 	switch {
 	case errors.Is(err, enrichment.ErrExternalNotConfigured):

@@ -49,13 +49,19 @@ func TestModernWordRequestCarriesDictionarySenses(t *testing.T) {
 
 	require.NoError(t, work(worker))
 
-	require.NotNil(t, store.ready)
-	require.Len(t, enricher.requests, 1)
-	assert.Equal(t, senseList(3), enricher.requests[0].CandidateSenses, "senses in dictionary order with their evidence IDs")
-	require.Len(t, dictionary.requests, 1)
-	assert.Equal(t, enrichment.LexicalLookupRequest{
-		Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", TargetWord: "Haus", RepresentativeSentence: goodText,
-	}, dictionary.requests[0], "the lookup the Forms line makes")
+	t.Run("material is ready", func(t *testing.T) {
+		require.NotNil(t, store.ready)
+	})
+	t.Run("request carries senses in dictionary order", func(t *testing.T) {
+		require.Len(t, enricher.requests, 1)
+		assert.Equal(t, senseList(3), enricher.requests[0].CandidateSenses)
+	})
+	t.Run("lookup uses the Forms line inputs", func(t *testing.T) {
+		require.Len(t, dictionary.requests, 1)
+		assert.Equal(t, enrichment.LexicalLookupRequest{
+			Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", TargetWord: "Haus", RepresentativeSentence: goodText,
+		}, dictionary.requests[0])
+	})
 }
 
 func TestModernWordSensesAreCapped(t *testing.T) {
@@ -81,9 +87,13 @@ func TestModernWordWithoutSensesIsStillPrepared(t *testing.T) {
 
 			require.NoError(t, work(worker))
 
-			require.NotNil(t, store.ready, "the word is never held on the lookup")
-			require.Len(t, enricher.requests, 1)
-			assert.Empty(t, enricher.requests[0].CandidateSenses)
+			t.Run("material is ready", func(t *testing.T) {
+				require.NotNil(t, store.ready, "the word is never held on the lookup")
+			})
+			t.Run("request has no senses", func(t *testing.T) {
+				require.Len(t, enricher.requests, 1)
+				assert.Empty(t, enricher.requests[0].CandidateSenses)
+			})
 		})
 	}
 }

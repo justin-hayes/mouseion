@@ -574,12 +574,7 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 			return false
 		}
 	}
-	// A nil index must not become a non-nil interface holding a nil pointer.
-	var modernDictionary enrichment.LexicalProvider
-	if dictionaryIndex != nil {
-		modernDictionary = dictionaryIndex
-	}
-	study.AddMaterialWorker(workers, store, enricher, evidence, idioms, modernDictionary)
+	study.AddMaterialWorker(workers, store, enricher, evidence, idioms, evidence.Lexical)
 	planWorker := study.AddPlanWorker(workers)
 	rolloverWorker := study.AddDayRolloverWorker(workers)
 	// Review contexts use the agreement payload; a Mature review rotates to
