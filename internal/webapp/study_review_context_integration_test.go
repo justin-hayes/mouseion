@@ -292,10 +292,8 @@ func TestStudyTodayPreparesOneReviewContextAhead(t *testing.T) {
 			ready++
 		}
 	}
-	require.GreaterOrEqual(t, ready, 1, "the context is still being prepared")
-	assert.Eventually(t, func() bool {
-		return len(s.reviewContexts()) == 1
-	}, 5*time.Second, 50*time.Millisecond, "preparation keeps one ahead, not a batch")
+	require.GreaterOrEqual(t, ready, 1, "the context is ready")
+	require.Len(t, s.reviewContexts(), 1, "preparation keeps one ahead, not a batch")
 	material, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, word.MaterialID)
 	require.NoError(t, err)
 	context := s.reviewContexts()[0]

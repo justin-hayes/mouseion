@@ -326,13 +326,10 @@ func TestLatinStudyRefreshStillCitesADictionarySense(t *testing.T) {
 	s.provider.citeLast = true
 	book := s.seedBookIn("la", "gallic", testutil.CorpusWord{Lemma: latinStudyLemma, UPOS: "VERB", Occurrences: 1})
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/la/study", s.cookies).Code)
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "Latin material to settle", func() (bool, string) {
-		counts, err := s.store.CountStudyMaterial(s.ctx, s.owner.ID, "la")
-		require.NoError(t, err)
-		return s.planJobs() == 0 && counts.Ready == 1, "the Latin material is still preparing"
-	})
+	s.prepare("la")
+	counts, err := s.store.CountStudyMaterial(s.ctx, s.owner.ID, "la")
+	require.NoError(t, err)
+	require.Equal(t, 1, counts.Ready, "the Latin material is prepared")
 
 	require.Equal(t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"la"}}).Code)
 	progress, err := s.store.ListStudyProgress(s.ctx, s.owner.ID, "la")
@@ -355,17 +352,14 @@ func TestLatinStudyRefreshStillCitesADictionarySense(t *testing.T) {
 	s.changeSentenceText(newRun, original.Sentence, whole)
 	s.clock.Advance(24 * time.Hour)
 	getAs(t, s.h, "/la/study", s.cookies)
+	s.prepare("la")
+	getAs(t, s.h, "/la/study", s.cookies)
 
-	testutil.Eventually(t, 60*time.Second, "the Latin word to be refreshed", func() (bool, string) {
-		getAs(t, s.h, "/la/study", s.cookies)
-		progress, err := s.store.ListStudyProgress(s.ctx, s.owner.ID, "la")
-		require.NoError(t, err)
-		return len(progress) == 1 && progress[0].MaterialID != word.MaterialID, "the word still has its earlier material"
-	})
 	progress, err = s.store.ListStudyProgress(s.ctx, s.owner.ID, "la")
 	require.NoError(t, err)
 	require.Len(t, progress, 1)
 	refreshed := progress[0]
+	require.NotEqual(t, word.MaterialID, refreshed.MaterialID, "the word moved onto its refreshed material")
 	replacement := s.material(refreshed.MaterialID)
 	assert.Equal(t, whole, replacement.Sentence)
 	assert.NotEmpty(t, replacement.Cited.SenseIDs, "a source-evidence refresh still cites a sense")

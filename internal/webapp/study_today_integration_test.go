@@ -215,11 +215,7 @@ func TestStudyProgressIsUnchangedByTheReadingLifecycle(t *testing.T) {
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	s.seedBook("other", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) {
-		return s.settled()
-	})
+	s.prepare("de")
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 	s.introduceAllGotIt()
 	s.clock.Set(berlinTime(t, 26, 9, 0))
