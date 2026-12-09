@@ -6,9 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
-	"time"
 
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -24,10 +22,6 @@ func TestStudyEvidenceWorkOnTheScaleLibrary(t *testing.T) {
 	t.Parallel()
 	s := newScaleWorkStudyHarness(t)
 	s.seedEvidenceScale()
-
-	// Background preparation must be settled before measuring, because
-	// pg_stat_statements counts every statement in the test's database.
-	testutil.Eventually(t, 60*time.Second, "preparation to settle", s.settled)
 
 	// A first request warms the connection pool and Postgres plans; the
 	// measured request is the page as a learner sees it repeatedly.

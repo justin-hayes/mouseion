@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -99,7 +98,6 @@ func TestStudyCardNeverBoldsATargetInsideANamedEntity(t *testing.T) {
 	s := newStudyHarness(t)
 	analyzedEntityTargetBook(t, s, "entity-target")
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
 
 	material, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
