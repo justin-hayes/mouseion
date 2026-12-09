@@ -1,6 +1,6 @@
 # ADR 0172: German Adjectival nouns are their own words
 
-Status: **Accepted; lookup and forms line implemented by [#3572](https://github.com/justin-hayes/mouseion/issues/3572) ([#3575](https://github.com/justin-hayes/mouseion/issues/3575), [#3576](https://github.com/justin-hayes/mouseion/issues/3576)); collision recovery follows in [#3573](https://github.com/justin-hayes/mouseion/issues/3573)** · Date: 2026-12-09 · Author: Justin + OpenCode
+Status: **Accepted; lookup and forms line implemented by [#3572](https://github.com/justin-hayes/mouseion/issues/3572) ([#3575](https://github.com/justin-hayes/mouseion/issues/3575), [#3576](https://github.com/justin-hayes/mouseion/issues/3576)); decision 3 amended by [ADR 0174](0174-german-adjectival-noun-link-rule.md); collision recovery follows in [#3573](https://github.com/justin-hayes/mouseion/issues/3573)** · Date: 2026-12-09 · Author: Justin + OpenCode
 
 Follows the analysis identity of
 [ADR 0107](0107-analysis-pipeline-identity-and-analysis-updates.md) and the
@@ -46,17 +46,9 @@ spelling matches a real noun Stanza handles it badly too:
    collision, and Duden's citation form; *Reicher* would collide with the
    comparative *reicher* and rename existing identities.
 3. **Lookup.** For a German `NOUN` whose *-e* entry is tagged `adjectival` and
-   links to an *-er* entry — one of its adjectival senses' `form_of` names that
-   entry, or its `forms` list it tagged `masculine`, both structured fields and
-   never gloss text — the lookup uses the *-er* entry: its senses are the
-   Meaning evidence and its gender is the word's. The female equivalent counts
-   only when the linking *-e* entry is not tagged `rare` only, so the rare
-   feminine *Beamte* links without one. A *-e* entry that does not link (*die
-   Rechte*, "right hand or side") is used as it is. An *-er* entry with no
-   linking *-e* entry gets a row under its lemma without the final *r*, unless
-   that weak lemma has its own `adjectival` entry that does not link back
-   (*Rechte*) or its own independent noun (*Taube*, "dove"; *Weise*, "way");
-   those lemmas are looked up as today.
+   is a form-of "female equivalent" of an *-er* entry, the lookup uses the
+   *-er* entry: its senses are the Meaning evidence and its gender is the
+   word's. A *-e* entry that is not a female equivalent is used as it is.
 4. **Forms line.** An Adjectival noun's forms line is built from its lemma,
    not from Kaikki's article and plural fields: the weak singular with its
    article, the strong masculine after *ein*, and the weak plural, as in
