@@ -57,8 +57,8 @@
       answer.hidden = false;
     });
     if (hidden === 0) return false;
-    doc.querySelectorAll(REPLACED_SELECTOR).forEach(function (blank) {
-      blank.hidden = true;
+    doc.querySelectorAll(REPLACED_SELECTOR).forEach(function (replaced) {
+      replaced.hidden = true;
     });
     var actions = form.closest?.('.study-session__actions--reveal');
     if (actions?.remove) {
