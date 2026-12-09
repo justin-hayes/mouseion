@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/migrations"
 	"github.com/stretchr/testify/require"
@@ -29,8 +30,10 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
-// integrationLockKey serializes template builds across package processes. It
-// is taken in the server's maintenance database, never in a test database.
+// integrationLockKey is the first key of every template lock. The second key
+// is a hash of the template's name, so each template has its own lock and
+// builds of different templates run concurrently. Locks are taken in the
+// server's maintenance database, never in a test database.
 const integrationLockKey = 90420009
 
 var serverURL struct {
@@ -190,23 +193,59 @@ func createDatabase(ctx context.Context, adminURL, name, key string, migrate fun
 		return fmt.Errorf("open integration server: %w", err)
 	}
 	defer func() { err = errors.Join(err, admin.Close(context.Background())) }()
+	return cloneTemplate(ctx, admin, adminURL, name, templateDatabaseName(key), migrate)
+}
 
-	template := templateDatabaseName(key)
-	// The clone runs under the template lock too, so a concurrent run's
-	// cleanup cannot drop the template between its preparation and its use.
-	unlock, err := lockTemplates(ctx, admin)
-	if err != nil {
-		return err
+// SQLSTATEs of the clone failures worth retrying.
+const (
+	sqlstateInvalidCatalogName = "3D000" // the template does not exist
+	sqlstateObjectInUse        = "55006" // a session is connected to the template
+)
+
+// maxCloneAttempts bounds the retries of a clone that failed for a transient
+// reason; each is a rebuild or a short wait.
+const maxCloneAttempts = 100
+
+// cloneTemplate clones name from template. A template this process has seen
+// complete is cloned without a lock. If the clone fails because the template
+// was dropped since (by another run's cleanup), it is rebuilt and the clone
+// retried; if another session is connected to the template (a process
+// repairing it), the clone waits and retries.
+func cloneTemplate(ctx context.Context, admin *pgx.Conn, adminURL, name, template string, migrate func(string) error) error {
+	var err error
+	for range maxCloneAttempts {
+		if _, known := completeTemplates.Load(template); !known {
+			if err = ensureTemplateDatabase(ctx, admin, adminURL, template, migrate); err != nil {
+				return fmt.Errorf("prepare template database: %w", err)
+			}
+			// Housekeeping must never fail the test that happens to run it;
+			// a database it cannot drop is retried by the next run. It runs
+			// once per process and template, not before every clone.
+			cleanupOnOwnConnection(ctx, adminURL, defaultCleanup(template))
+		}
+		_, err = admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(name)+" TEMPLATE "+quoteIdent(template))
+		switch pgErrorCode(err) {
+		case sqlstateInvalidCatalogName:
+			// The template was dropped after this process saw it complete.
+			completeTemplates.Delete(template)
+		case sqlstateObjectInUse:
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(100 * time.Millisecond):
+			}
+		default:
+			return err
+		}
 	}
-	defer func() { err = errors.Join(err, unlock()) }()
-	if err = buildTemplateDatabase(ctx, admin, adminURL, template, migrate); err != nil {
-		return fmt.Errorf("prepare template database: %w", err)
+	return fmt.Errorf("clone template %s: %w", template, err)
+}
+
+func pgErrorCode(err error) string {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return pgErr.Code
 	}
-	// Housekeeping must never fail the test that happens to run it; a
-	// database it cannot drop is retried by the next run.
-	cleanupOnOwnConnection(ctx, adminURL, defaultCleanup(template))
-	_, err = admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(name)+" TEMPLATE "+quoteIdent(template))
-	return err
+	return ""
 }
 
 // cleanupOnOwnConnection runs cleanupDatabases on a separate connection with
@@ -283,44 +322,96 @@ WHERE d.datname <> $3
 	}
 	var errs []error
 	for _, c := range candidates {
-		if c.isTemplate {
-			// A template cannot be dropped until it stops being one.
-			if _, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(c.name)+" WITH is_template false"); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-		}
-		if _, err = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoteIdent(c.name)); err != nil {
+		if err = dropCandidate(ctx, admin, policy, c.name, c.isTemplate); err != nil {
 			errs = append(errs, err)
-			if c.isTemplate {
-				// Still in use: restore it as a completed template.
-				_, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(c.name)+" WITH is_template true")
-				errs = append(errs, err)
-			}
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// lockTemplates takes the server-wide template lock on admin's session and
-// returns the function that releases it.
-func lockTemplates(ctx context.Context, admin *pgx.Conn) (func() error, error) {
-	if _, err := admin.Exec(ctx, `SELECT pg_advisory_lock($1)`, integrationLockKey); err != nil {
-		return nil, fmt.Errorf("lock template build: %w", err)
+// dropCandidate drops one abandoned database. A template is dropped only
+// while its lock is free, so it is never dropped while being built; a
+// template that is being cloned has open sessions, which fail the drop.
+func dropCandidate(ctx context.Context, admin *pgx.Conn, policy cleanupPolicy, name string, isTemplate bool) (err error) {
+	if strings.HasPrefix(name, policy.templatePrefix) {
+		var unlock func() error
+		var locked bool
+		unlock, locked, err = tryLockTemplate(ctx, admin, name)
+		if err != nil || !locked {
+			return err
+		}
+		defer func() { err = errors.Join(err, unlock()) }()
+		// The listing is stale: another run may have dropped this template and
+		// published a fresh one under the name while this waited. Judge the
+		// database that exists now.
+		err = admin.QueryRow(ctx, `
+SELECT d.datistemplate FROM pg_database d
+WHERE d.datname = $1
+  AND (pg_stat_file('base/' || d.oid || '/PG_VERSION', true)).modification < now() - make_interval(secs => $2)`,
+			name, policy.tmplAge.Seconds()).Scan(&isTemplate)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
 	}
-	return func() error {
-		_, err := admin.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, integrationLockKey)
+	if isTemplate {
+		// A template cannot be dropped until it stops being one.
+		if _, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(name)+" WITH is_template false"); err != nil {
+			return err
+		}
+	}
+	if _, err = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoteIdent(name)); err != nil {
+		if isTemplate {
+			// Still in use: restore it as a completed template.
+			_, restoreErr := admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(name)+" WITH is_template true")
+			err = errors.Join(err, restoreErr)
+		}
 		return err
-	}, nil
+	}
+	return nil
 }
 
-// ensureTemplateDatabase builds template under the template lock.
+// lockTemplate takes template's lock on admin's session and returns the
+// function that releases it.
+func lockTemplate(ctx context.Context, admin *pgx.Conn, template string) (func() error, error) {
+	if _, err := admin.Exec(ctx, `SELECT pg_advisory_lock($1::int, hashtext($2))`, integrationLockKey, template); err != nil {
+		return nil, fmt.Errorf("lock template build: %w", err)
+	}
+	return unlockTemplate(admin, template), nil
+}
+
+// tryLockTemplate is lockTemplate without the wait; locked is false when
+// another session holds the lock.
+func tryLockTemplate(ctx context.Context, admin *pgx.Conn, template string) (unlock func() error, locked bool, err error) {
+	err = admin.QueryRow(ctx, `SELECT pg_try_advisory_lock($1::int, hashtext($2))`, integrationLockKey, template).Scan(&locked)
+	if err != nil || !locked {
+		return nil, false, err
+	}
+	return unlockTemplate(admin, template), true, nil
+}
+
+func unlockTemplate(admin *pgx.Conn, template string) func() error {
+	return func() error {
+		_, err := admin.Exec(context.Background(), `SELECT pg_advisory_unlock($1::int, hashtext($2))`, integrationLockKey, template)
+		return err
+	}
+}
+
+// ensureTemplateDatabase builds template under its own lock, so builds of
+// different templates run concurrently and a template wanted by several
+// processes is built once.
 func ensureTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, template string, migrate func(string) error) (err error) {
-	unlock, err := lockTemplates(ctx, admin)
+	unlock, err := lockTemplate(ctx, admin, template)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, unlock()) }()
+	if _, known := completeTemplates.Load(template); known {
+		// Another test in this process finished it while this one waited.
+		return nil
+	}
 	return buildTemplateDatabase(ctx, admin, adminURL, template, migrate)
 }
 
@@ -328,7 +419,7 @@ func ensureTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, temp
 // exists; is_template marks completion, so an interrupted build is rebuilt. A
 // completed template is repaired once per process too, because a template
 // built before the database-work extension existed would keep cloning without
-// it. The caller holds the template lock.
+// it. The caller holds the template's lock.
 func buildTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, template string, migrate func(string) error) (err error) {
 	var complete bool
 	err = admin.QueryRow(ctx, `SELECT datistemplate FROM pg_database WHERE datname=$1`, template).Scan(&complete)
@@ -341,39 +432,45 @@ func buildTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, templ
 	if _, err = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoteIdent(template)+" WITH (FORCE)"); err != nil {
 		return err
 	}
-	if _, err = admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(template)); err != nil {
+	// Build under a scratch name and rename once complete, so the template's
+	// own name never exists half built: a process with a stale entry in
+	// completeTemplates clones without a lock and must never find a partial
+	// database there.
+	building := template + "_b" + randomSuffix()
+	if _, err = admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(building)); err != nil {
 		return err
 	}
-	templateURL, err := withDatabase(adminURL, template)
+	buildingURL, err := withDatabase(adminURL, building)
 	if err != nil {
 		return err
 	}
-	if err = migrate(templateURL); err != nil {
+	if err = migrate(buildingURL); err != nil {
 		return fmt.Errorf("migrate template database: %w", err)
 	}
-	if installErr := installDatabaseWorkExtension(ctx, templateURL); installErr != nil {
+	if installErr := installDatabaseWorkExtension(ctx, buildingURL); installErr != nil {
 		return installErr
 	}
-	if _, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(template)+" WITH is_template true"); err != nil {
+	if _, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(building)+" WITH is_template true"); err != nil {
 		return err
 	}
-	repairedTemplates.Store(template, true)
+	if _, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(building)+" RENAME TO "+quoteIdent(template)); err != nil {
+		return fmt.Errorf("complete template database: %w", err)
+	}
+	completeTemplates.Store(template, true)
 	return nil
 }
 
-// repairedTemplates holds the completed templates this process has checked
-// for the database-work extension. ensureTemplateDatabase runs under the
-// server-wide template lock before every test database is cloned, so repairing
-// a template on every call would serialize every package's database creation
-// behind a connection to the template; one check per process is enough, since
-// nothing removes the extension from a template.
-var repairedTemplates sync.Map
+// completeTemplates holds the templates this process has seen complete and
+// checked for the database-work extension. Later clones of one take no lock,
+// and the check is not repeated: nothing removes the extension from a
+// template. A clone that finds the template dropped removes its entry.
+var completeTemplates sync.Map
 
 // repairTemplateOnce installs the database-work extension in a completed
 // template the first time this process clones it. The caller holds the
-// template lock.
+// template's lock.
 func repairTemplateOnce(ctx context.Context, adminURL, template string) error {
-	if _, repaired := repairedTemplates.Load(template); repaired {
+	if _, repaired := completeTemplates.Load(template); repaired {
 		return nil
 	}
 	templateURL, err := withDatabase(adminURL, template)
@@ -383,7 +480,7 @@ func repairTemplateOnce(ctx context.Context, adminURL, template string) error {
 	if err := installDatabaseWorkExtension(ctx, templateURL); err != nil {
 		return err
 	}
-	repairedTemplates.Store(template, true)
+	completeTemplates.Store(template, true)
 	return nil
 }
 
@@ -455,9 +552,12 @@ func quoteIdent(name string) string { return pgx.Identifier{name}.Sanitize() }
 
 func randomHex(t *testing.T) string {
 	t.Helper()
+	return randomSuffix()
+}
+
+func randomSuffix() string {
+	// rand.Read never returns an error (Go 1.24+); it crashes the program instead.
 	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		t.Fatalf("random integration database name: %v", err)
-	}
+	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
