@@ -149,6 +149,27 @@ particle is excluded from candidates and included in the card's bolded target
 [ADR 0061](adr/0061-german-separable-verb-lemmatization.md),
 [ADR 0113](adr/0113-german-advmod-separable-verb-recovery.md)).
 
+**German Adjectival-noun collisions.** A noun formed from an adjective keeps
+adjective endings (*der Reiche*, "the rich"), and when its stem is also a real
+noun (*das Reich*, "empire") the analyzer gives it the real noun's lemma. The
+producer moves a token to the Adjectival noun's weak lemma only through a
+reviewed table, every row of which is a code change and a review
+([ADR 0172](adr/0172-german-adjectival-nouns.md)). A maintainer builds the
+proposal for that table by running
+`nlp/scripts/propose_german_adjectival_noun_collisions.py` on the pinned Kaikki
+dump:
+
+    PYTHONPATH=nlp/src:gen/python .venv/bin/python \
+      nlp/scripts/propose_german_adjectival_noun_collisions.py \
+      --input <kaikki.jsonl.gz> --output <proposal.json>
+
+Each proposed row carries the colliding noun's canonical lemma, its gender, its
+declension forms by case and number, and the Adjectival noun's weak lemma
+(*Reich* → *reiche*). It proposes nothing when the weak lemma is the noun's own
+(*die Weise*) or when the adjective has no masculine *-er* Adjectival noun
+(*gut* → *das Gute*). The file is a proposal only; a person reads every row
+before any of it enters the producer's table.
+
 **Modern Greek.** The `modern-greek` profile applies Unicode NFC normalization
 and full case folding, which also unifies final *ς* with medial *σ*. It is
 deliberately **accent-sensitive**: the tonos distinguishes words in Greek
