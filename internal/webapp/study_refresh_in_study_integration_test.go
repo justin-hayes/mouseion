@@ -16,14 +16,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// waitForRefresh opens Study until haus has moved onto its refreshed material.
+// waitForRefresh prepares Study until haus has moved onto its refreshed
+// material.
 func (s *studyHarness) waitForRefresh(oldMaterialID string) domain.StudyProgress {
 	s.t.Helper()
-	testutil.Eventually(s.t, 60*time.Second, "the word to be refreshed", func() (bool, string) {
-		s.page()
-		return s.word("haus").MaterialID != oldMaterialID, "the word still has its earlier material"
-	})
-	return s.word("haus")
+	s.prepare("de")
+	s.page()
+	word := s.word("haus")
+	require.NotEqual(s.t, oldMaterialID, word.MaterialID, "the word still has its earlier material")
+	return word
 }
 
 func TestStudyAnalysisUpdateThatMakesTheSentenceWholeRefreshesAWordInStudy(t *testing.T) {
@@ -154,9 +155,7 @@ func TestStudyRetiredPinnedSentenceStartsNoRefresh(t *testing.T) {
 	s.changeSentenceAt(newRun, original.SentenceOrdinal+10, retiredWhole)
 	require.Equal(t, http.StatusSeeOther, s.report(haus, "unsuitable_context", "").Code)
 	s.page()
-	testutil.Eventually(t, 60*time.Second, "planning to settle", func() (bool, string) {
-		return s.planJobs() == 0, "planning jobs remain"
-	})
+	s.prepare("de")
 
 	refreshes, err := s.store.ListStudyRefreshes(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
@@ -230,13 +229,7 @@ func TestStudyRefreshStaleAfterAFurtherAnalysisUpdateIsRefreshedAgain(t *testing
 
 	// The next planning completes the now-stale refresh and refreshes the word
 	// again from the sentence it left current.
-	testutil.Eventually(t, 60*time.Second, "the stale refresh to be refreshed again", func() (bool, string) {
-		s.page()
-		word := s.word("haus")
-		current := s.material(word.MaterialID)
-		return word.MaterialID != haus.MaterialID && current.Sentence == wholeAgain,
-			"the word still shows " + current.Sentence + " (material " + current.ID + ")"
-	})
+	s.prepare("de")
 	refreshed := s.word("haus")
 	assert.Equal(t, original.Gloss, refreshed.LearnedMeaning, "the meanings agree")
 	assert.False(t, refreshed.Corrected())
@@ -257,12 +250,7 @@ func TestStudyFailedRefreshLeavesTheEarlierCardAndIsNotRetriedOnTheSameEvidence(
 	newRun := s.republish(bookID, "")
 	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
 	s.page()
-	testutil.Eventually(t, 60*time.Second, "the refresh to fail", func() (bool, string) {
-		s.page()
-		refreshes, err := s.store.ListStudyRefreshes(s.ctx, s.owner.ID, "de")
-		require.NoError(t, err)
-		return len(refreshes) == 1 && refreshes[0].State == domain.StudyMaterialUnpreparable, "the refresh has not failed yet"
-	})
+	s.prepare("de")
 	kept := s.word("haus")
 	assert.Equal(t, haus.MaterialID, kept.MaterialID, "the earlier card stays current")
 	assert.False(t, kept.Reintroducing)
@@ -286,10 +274,8 @@ func TestStudyFailedRefreshLeavesTheEarlierCardAndIsNotRetriedOnTheSameEvidence(
 	secondRun := s.republish(bookID, "")
 	const wholeAgain = wholeSentence + " Und dann ging es weiter."
 	s.changeSentenceText(secondRun, wholeSentence, wholeAgain)
-	testutil.Eventually(t, 60*time.Second, "the word to be refreshed", func() (bool, string) {
-		s.page()
-		return s.word("haus").MaterialID != haus.MaterialID, "the word still has its earlier material"
-	})
+	s.prepare("de")
+	s.page()
 	refreshed := s.word("haus")
 	assert.Equal(t, wholeAgain, s.material(refreshed.MaterialID).Sentence)
 	assert.False(t, refreshed.Corrected())
@@ -313,9 +299,7 @@ func TestStudyOpenWrongWordReportHoldsTheWordAndStartsNoRefresh(t *testing.T) {
 	newRun := s.republish(bookID, "")
 	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
 	s.page()
-	testutil.Eventually(t, 60*time.Second, "planning to settle", func() (bool, string) {
-		return s.planJobs() == 0, "planning jobs remain"
-	})
+	s.prepare("de")
 
 	held := s.word("haus")
 	assert.True(t, held.Held)

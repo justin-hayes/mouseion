@@ -5,7 +5,6 @@ package webapp
 import (
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -38,9 +37,7 @@ func newIdiomStudyHarness(t *testing.T, headword string, on bool) *studyHarness 
 func (s *studyHarness) preparedSentence() string {
 	s.t.Helper()
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(s.t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(s.t, "study River client", s.client.Stop)
-	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+	s.prepare("de")
 	material, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
 	require.NoError(s.t, err)
 	for _, item := range material {

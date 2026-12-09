@@ -6,9 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
-	"time"
 
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,7 +23,7 @@ func TestStudyPreparesNothingForADiscardedIdiom(t *testing.T) {
 	before := len(s.lemmasByReservation())
 
 	require.NoError(t, s.planner.EnqueueStudyPreparation(s.ctx, s.owner.ID, "de"))
-	testutil.Eventually(t, 60*time.Second, "planning to settle", func() (bool, string) { return s.settled() })
+	s.prepare("de")
 
 	assert.Len(t, s.lemmasByReservation(), before, "no material is prepared for the Discarded Idiom")
 	_, inStudy := s.progressOfIdiom()

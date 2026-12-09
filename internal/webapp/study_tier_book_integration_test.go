@@ -25,7 +25,6 @@ func TestTierTwoWordIsIntroducedFromTheCurrentReadingsReadPart(t *testing.T) {
 	s.seedCurrentReadingPosition(t, reading, 1)
 
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
 
 	material := s.materialByLemma()["haus"]
 	require.Equal(t, domain.StudyMaterialReady, material.State)
@@ -56,7 +55,6 @@ func TestTierThreeWordIsIntroducedFromItsTierBooksReadPart(t *testing.T) {
 	s.placeBookReadSpan(s.encounterDevice(), "studytiertier", tier, s.clock.Now().Add(time.Hour))
 
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
 
 	material := s.materialByLemma()["zukunft"]
 	require.Equal(t, domain.StudyMaterialReady, material.State)
@@ -83,7 +81,6 @@ func TestLookupTierWordHasNoBookPreference(t *testing.T) {
 	s.placeBookReadSpan(s.encounterDevice(), "studytierlookup", library, s.clock.Now().Add(time.Hour))
 
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
 
 	material := s.materialByLemma()["affe"]
 	require.Equal(t, domain.StudyMaterialReady, material.State)
@@ -107,7 +104,6 @@ func TestFrequencyTierWordHasNoBookPreference(t *testing.T) {
 	s.placeBookReadSpan(s.encounterDevice(), "studytierfrequency", library, s.clock.Now().Add(time.Hour))
 
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
 
 	material := s.materialByLemma()["affe"]
 	require.Equal(t, domain.StudyMaterialReady, material.State)
@@ -126,7 +122,6 @@ func TestTierBookUnreadSentenceIsNotUsed(t *testing.T) {
 	s.seedCurrentReadingPosition(t, reading, 0)
 
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
 
 	material := s.materialByLemma()["haus"]
 	require.Equal(t, domain.StudyMaterialReady, material.State)
@@ -149,7 +144,6 @@ func TestMetSentenceStillWinsOverTheTierBook(t *testing.T) {
 	s.placeBookReadSpan(device, "studytiermetsentence", metBook, s.clock.Now().Add(time.Hour))
 
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", s.settled)
 
 	material := s.materialByLemma()["haus"]
 	require.Equal(t, domain.StudyMaterialReady, material.State)

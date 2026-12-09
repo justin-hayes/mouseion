@@ -34,7 +34,6 @@ func TestStudyKeepGoingServesAMatureWordInAReadyReviewContext(t *testing.T) {
 	s := newReviewContextHarness(t)
 	word := s.matureHausBelowRecallFloor()
 	context := s.seedReviewContext(word)
-	require.NoError(t, s.client.Stop(s.ctx))
 
 	page := getAs(t, s.h, keepGoingEntry, s.cookies).Body.String()
 	assert.Contains(t, page, `id="study-card-heading"`, "the Mature review is served")
@@ -83,7 +82,6 @@ func TestStudyKeepGoingLeavesAnUnusableEnglishTargetAlignmentUnemphasised(t *tes
 			context := s.seedReviewContext(word)
 			s.exec(`UPDATE study_review_context SET sentence_translation_targets=$2 WHERE owner_id=$1 AND id=$3`,
 				s.owner.ID, tc.targets, context.ID)
-			require.NoError(t, s.client.Stop(s.ctx))
 
 			page := getAs(t, s.h, answer, s.cookies).Body.String()
 			assert.Contains(t, page, "A translation.", "the translation is shown plain")
@@ -97,7 +95,6 @@ func TestStudyKeepGoingDoesNotOfferAnEarlyReviewWithoutAReadyContext(t *testing.
 	s := newReviewContextHarness(t)
 	s.matureHausBelowRecallFloor()
 	require.Empty(t, s.reviewContexts(), "the word has no Review context")
-	require.NoError(t, s.client.Stop(s.ctx))
 
 	page := getAs(t, s.h, keepGoingEntry, s.cookies).Body.String()
 	assert.NotContains(t, page, `id="study-card-heading"`, "a Mature word without a ready context is no Early review")
@@ -115,7 +112,6 @@ func TestStudyKeepGoingPlansReviewContextsForLeadingMatureCandidates(t *testing.
 	// worth reviewing early, but with no context yet.
 	s.exec(`UPDATE study_progress SET due=$2, last_review=$3 WHERE owner_id=$1 AND language='de'`,
 		s.owner.ID, s.clock.Now().AddDate(0, 0, 30), s.clock.Now().AddDate(0, 0, -30))
-	require.NoError(t, s.client.Stop(s.ctx))
 
 	require.Equal(t, http.StatusOK, getAs(t, s.h, keepGoingEntry, s.cookies).Code)
 	assert.Equal(t, domain.KeepGoingContextPlanLimit, s.reviewContextJobs(), "the first pull plans at most ten candidates")

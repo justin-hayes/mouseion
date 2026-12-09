@@ -13,17 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// preparedBook seeds an analyzed Book, opens Study so its words' material is
-// enqueued and waits until every word is settled. It returns the Book's ID.
+// preparedBook seeds an analyzed Book, opens Study and prepares every word's
+// material. It returns the Book's ID.
 func (s *studyHarness) preparedBook(words ...testutil.CorpusWord) string {
 	s.t.Helper()
 	book := s.seedBook("reading", words...)
 	s.page()
-	require.NoError(s.t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(s.t, "study River client", s.client.Stop)
-	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) {
-		return s.settled()
-	})
+	s.prepare("de")
 	return book.ID
 }
 
@@ -94,10 +90,8 @@ func TestStudyCorrectionReintroducesAWordInNewMaterialAndKeepsItsProgress(t *tes
 
 	// The study job prepares the replacement; the next visit moves the word
 	// onto it.
-	testutil.Eventually(t, 60*time.Second, "the word to be re-introduced", func() (bool, string) {
-		s.page()
-		return s.word("haus").MaterialID != haus.MaterialID, "the word is still waiting for new material"
-	})
+	s.prepare("de")
+	s.page()
 	reintroduced := s.word("haus")
 	replacement := s.material(reintroduced.MaterialID)
 	assert.NotEqual(t, original.SentenceOrdinal, replacement.SentenceOrdinal, "the new sentence is another occurrence")
@@ -264,10 +258,8 @@ func TestStudyAnalysisUpdateThatChangesTheLemmaReintroducesTheWord(t *testing.T)
 	s.page()
 	assert.True(t, s.word("haus").Reintroducing, "the introducing occurrence now resolves to another word")
 
-	testutil.Eventually(t, 60*time.Second, "the word to be re-introduced", func() (bool, string) {
-		s.page()
-		return s.word("haus").MaterialID != haus.MaterialID, "the word is still waiting for new material"
-	})
+	s.prepare("de")
+	s.page()
 	reintroduced := s.word("haus")
 	assert.True(t, reintroduced.Corrected())
 	assert.Equal(t, haus.Memory, reintroduced.Memory)
@@ -285,18 +277,17 @@ func TestStudyWordWithdrawnForUnpreparableMaterialReturnsOnlyWhenItsEvidenceChan
 	s.clock.Advance(24 * time.Hour)
 	s.grade(s.word("buch"), "got-it")
 
-	testutil.Eventually(t, 60*time.Second, "the word to be withdrawn", func() (bool, string) {
-		s.page()
-		return s.word("haus").Withdrawn, "the word is not withdrawn yet"
-	})
-	assert.Equal(t, haus.Memory, s.word("haus").Memory, "its progress is kept")
+	s.prepare("de")
+	s.page()
+	s.prepare("de")
 	page := s.page()
+	assert.Equal(t, haus.Memory, s.word("haus").Memory, "its progress is kept")
 	assert.Contains(t, page, "Waiting for a usable sentence", "valid occurrences remain, so the word is not withdrawn by a correction")
 	assert.NotContains(t, page, "Withdrawn by a correction")
 	assert.True(t, s.today().Finished, "the word stays out of Today")
 
 	// The same evidence is not tried again: no provider is asked.
-	testutil.Eventually(t, 30*time.Second, "preparation to settle", s.settled)
+	s.prepare("de")
 	calls := s.provider.Calls()
 	for range 3 {
 		s.page()
@@ -309,11 +300,9 @@ func TestStudyWordWithdrawnForUnpreparableMaterialReturnsOnlyWhenItsEvidenceChan
 	// tried again, and now succeeds.
 	s.provider.omit("haus", false)
 	s.seedBook("library", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
-	testutil.Eventually(t, 60*time.Second, "the word to return", func() (bool, string) {
-		s.page()
-		returned := s.word("haus")
-		return !returned.Withdrawn && returned.MaterialID != haus.MaterialID, "the word has not returned"
-	})
+	s.page()
+	s.prepare("de")
+	s.page()
 	assert.True(t, s.word("haus").Corrected())
 	assert.Equal(t, haus.Memory, s.word("haus").Memory)
 }

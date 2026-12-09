@@ -27,18 +27,16 @@ func (s *studyHarness) idiomMaterial() (domain.StudyMaterial, bool) {
 	return domain.StudyMaterial{}, false
 }
 
-// idiomSettled reports that the words have settled and the Idiom's material is
-// no longer pending (Today's counts are of words only).
-func (s *studyHarness) idiomSettled() (bool, string) {
-	if ok, why := s.settled(); !ok {
-		return false, why
-	}
-	item, ok := s.idiomMaterial()
-	return ok && item.State != domain.StudyMaterialPending, "the Idiom is still preparing"
+// startStudy opens the page and prepares the words and the Idiom.
+func (s *studyHarness) startStudy() {
+	s.t.Helper()
+	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
+	s.prepare("de")
 }
 
-// startStudy opens the page so planning is queued and starts River.
-func (s *studyHarness) startStudy() {
+// startStudyRiver opens the page and starts the real River client, for a test
+// whose subject is the job wiring or a retry that changes between attempts.
+func (s *studyHarness) startStudyRiver() {
 	s.t.Helper()
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
 	require.NoError(s.t, s.client.Start(s.ctx))
@@ -61,7 +59,6 @@ func TestStudyPreparesIdiomMaterialAlongsideWordsInStreamOrder(t *testing.T) {
 	t.Parallel()
 	s := idiomStudyHarness(t, true)
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.idiomSettled() })
 
 	assert.Equal(t, []string{"haus", "mit dem haus", "buch"}, s.lemmasByReservation(),
 		"an Idiom ranks by its candidate count among the words, a tie going to the word")
@@ -90,7 +87,6 @@ func TestStudySkipsAnIdiomWhoseSentenceIsLiteralOrAmbiguous(t *testing.T) {
 			s := idiomStudyHarness(t, true)
 			s.provider.answerIdioms("mit dem haus", answer)
 			s.startStudy()
-			testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.idiomSettled() })
 
 			item, ok := s.idiomMaterial()
 			require.True(t, ok)
@@ -105,7 +101,9 @@ func TestStudyRetriesAnIdiomAfterAProviderFailure(t *testing.T) {
 	t.Parallel()
 	s := idiomStudyHarness(t, true)
 	s.provider.answerIdioms("mit dem haus", idiomFailure)
-	s.startStudy()
+	// This test's subject is the retry: the provider's answer changes between
+	// two attempts, so the real River client works them.
+	s.startStudyRiver()
 	testutil.Eventually(t, 60*time.Second, "the provider to fail once", func() (bool, string) {
 		return len(s.provider.idiomRequests()) > 0, "no idiom request yet"
 	})
@@ -124,7 +122,6 @@ func TestStudyPreparesNoIdiomWhileTheSwitchIsOff(t *testing.T) {
 	t.Parallel()
 	s := idiomStudyHarness(t, false)
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 
 	assert.Equal(t, []string{"haus", "buch"}, s.lemmasByReservation())
 	assert.Empty(t, s.provider.idiomRequests())
@@ -140,7 +137,6 @@ func TestStudyIdiomsFollowFrequencyWhateverTheCurrentReading(t *testing.T) {
 	s.buildIdiomCounts(library, lookup)
 
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 
 	assert.Equal(t, []string{"buch", "baum", "haus", "mit dem haus"}, s.lemmasByReservation(),
 		"the Current reading orders nothing: words and Idioms follow their frequency")
@@ -163,7 +159,6 @@ SELECT t.owner_id, cai.book_id, t.corpus_id, t.analysis_run_id, s.unit_id, t.sta
 	s.buildIdiomCounts(domain.Book{ID: book}, newFakeIdiomLookup(germanIdiom("mit dem haus")))
 
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.idiomSettled() })
 	item, ok := s.idiomMaterial()
 	require.True(t, ok)
 	assert.Equal(t, domain.StudyMaterialReady, item.State)

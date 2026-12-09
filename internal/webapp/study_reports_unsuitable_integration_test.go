@@ -31,15 +31,15 @@ func (s *studyHarness) retiredReportID(progressID string) string {
 	return id
 }
 
-// waitForNewMaterial opens Study until the word is moved onto material other
-// than the one it was reported in.
+// waitForNewMaterial prepares Study until the word is moved onto material
+// other than the one it was reported in.
 func (s *studyHarness) waitForNewMaterial(lemma, oldMaterialID string) domain.StudyProgress {
 	s.t.Helper()
-	testutil.Eventually(s.t, 60*time.Second, "the word to be re-introduced", func() (bool, string) {
-		s.page()
-		return s.word(lemma).MaterialID != oldMaterialID, "the word is still waiting for new material"
-	})
-	return s.word(lemma)
+	s.prepare("de")
+	s.page()
+	word := s.word(lemma)
+	require.NotEqual(s.t, oldMaterialID, word.MaterialID, "the word is still waiting for new material")
+	return word
 }
 
 func TestStudyUnsuitableContextReplacesTheSentenceAndReintroducesTheWordNextDay(t *testing.T) {
@@ -147,10 +147,8 @@ func TestStudyWordWithNoContextLeftIsWithdrawnWithItsOwnReasonAndReturnsWithANew
 	require.Equal(t, second.MaterialID, card.MaterialID)
 	require.Equal(t, http.StatusSeeOther, s.report(card, "unsuitable_context", "").Code)
 
-	testutil.Eventually(t, 60*time.Second, "the word to be withdrawn", func() (bool, string) {
-		s.page()
-		return s.word("buch").Withdrawn, "the word is not withdrawn yet"
-	})
+	s.prepare("de")
+	s.page()
 	withdrawn := s.word("buch")
 	assert.Equal(t, domain.StudyWithdrawnNoSuitableContext, withdrawn.WithdrawnReason)
 	assert.Equal(t, buch.Memory, withdrawn.Memory, "its progress is kept")
@@ -162,7 +160,7 @@ func TestStudyWordWithNoContextLeftIsWithdrawnWithItsOwnReasonAndReturnsWithANew
 	assert.NotContains(t, page, "Waiting for a usable sentence")
 
 	// The same evidence is not tried again, and no provider is asked.
-	testutil.Eventually(t, 30*time.Second, "preparation to settle", s.settled)
+	s.prepare("de")
 	calls := s.provider.Calls()
 	for range 3 {
 		s.page()
@@ -172,11 +170,9 @@ func TestStudyWordWithNoContextLeftIsWithdrawnWithItsOwnReasonAndReturnsWithANew
 
 	// A new Book gives the word a context: it returns, in the new sentence.
 	s.seedBook("library", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
-	testutil.Eventually(t, 60*time.Second, "the word to return", func() (bool, string) {
-		s.page()
-		returned := s.word("buch")
-		return !returned.Withdrawn && returned.MaterialID != card.MaterialID, "the word has not returned"
-	})
+	s.page()
+	s.prepare("de")
+	s.page()
 	returned := s.word("buch")
 	assert.Empty(t, returned.WithdrawnReason)
 	assert.Equal(t, buch.Memory, returned.Memory)

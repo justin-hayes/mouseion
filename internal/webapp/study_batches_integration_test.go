@@ -18,7 +18,7 @@ import (
 // stream order is fixed: the first batch of ten leaves the last two.
 var twelveWords = []string{"baum", "blume", "brot", "fisch", "garten", "kind", "katze", "licht", "mond", "stadt", "wald", "wasser"}
 
-// preparedTwelve seeds a Book with twelve words and waits for their Study
+// preparedTwelve seeds a Book with twelve words and prepares their Study
 // material, so a batch of ten and a short batch of two both exist.
 func (s *studyHarness) preparedTwelve() {
 	s.t.Helper()
@@ -28,11 +28,7 @@ func (s *studyHarness) preparedTwelve() {
 	}
 	s.seedBook("reading", words...)
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(s.t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(s.t, "study River client", s.client.Stop)
-	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) {
-		return s.counts().Ready == len(twelveWords), "words are still being prepared"
-	})
+	s.prepare("de")
 }
 
 // seedReviews puts n words in study on a day-scale schedule, each due at due.

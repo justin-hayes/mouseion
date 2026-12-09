@@ -317,7 +317,6 @@ func TestStudyKeepGoingRotatesProductionCardsAmongStudySentences(t *testing.T) {
 	s := newReviewContextHarness(t)
 	word := s.matureHausBelowRecallFloor()
 	context := s.alignReviewContext(s.seedReviewContext(word), "A house stands there.", []string{"house"})
-	require.NoError(t, s.client.Stop(s.ctx))
 
 	// Use the Review context in a recognition review, as a Mature review does.
 	// The latest recognition review now shows the context's sentence.

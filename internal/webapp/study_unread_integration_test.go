@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/study"
@@ -27,16 +26,6 @@ func (s *studyHarness) materialByLemma() map[string]domain.StudyMaterial {
 	return byLemma
 }
 
-// liveMaterialJobs is the number of preparation jobs River has not finished.
-func (s *studyHarness) liveMaterialJobs() int {
-	s.t.Helper()
-	var n int
-	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx,
-		`SELECT count(*) FROM river_job WHERE kind=$1 AND state IN ('available','pending','retryable','scheduled','running')`,
-		(study.PrepareMaterialArgs{}).Kind()).Scan(&n))
-	return n
-}
-
 // materialJobCount is how many preparation jobs River has recorded for the material,
 // finished or not.
 func (s *studyHarness) materialJobCount(materialID string) int {
@@ -46,24 +35,6 @@ func (s *studyHarness) materialJobCount(materialID string) int {
 		`SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'material_id'=$2`,
 		(study.PrepareMaterialArgs{}).Kind(), materialID).Scan(&n))
 	return n
-}
-
-// jobsSettled reports that no planning or material job is still live.
-func (s *studyHarness) jobsSettled() (bool, string) {
-	if s.planJobs() > 0 || s.liveMaterialJobs() > 0 {
-		return false, "jobs remain"
-	}
-	return true, ""
-}
-
-// unreadWaitingSettled reports that every job is done while a word is
-// deliberately left pending because its only passing sentences are unread.
-func (s *studyHarness) unreadWaitingSettled() (bool, string) {
-	if ok, why := s.jobsSettled(); !ok {
-		return false, why
-	}
-	counts := s.counts()
-	return counts.Ready > 0 && counts.Preparing > 0, "material has not settled"
 }
 
 // moveCurrentReadingPosition moves the Book's Reading position to the sentence,
@@ -110,7 +81,6 @@ func TestStudyNeverIntroducesAWordFromOutsideReadText(t *testing.T) {
 	s.seedCurrentReadingPosition(t, reading, 1)
 
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle with an unread word waiting", s.unreadWaitingSettled)
 
 	material := s.materialByLemma()
 	require.Equal(t, domain.StudyMaterialReady, material["haus"].State)
@@ -121,11 +91,7 @@ func TestStudyNeverIntroducesAWordFromOutsideReadText(t *testing.T) {
 
 	// Move the Reading position past zukunft's sentence, and plan again.
 	s.moveCurrentReadingPosition(t, reading, 4)
-	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
-	testutil.Eventually(t, 60*time.Second, "the word to be prepared once its sentence is read", func() (bool, string) {
-		item, ok := s.materialByLemma()["zukunft"]
-		return ok && item.State == domain.StudyMaterialReady, "zukunft is still preparing"
-	})
+	s.prepare("de")
 	assert.Equal(t, int64(3), s.materialByLemma()["zukunft"].SentenceOrdinal,
 		"the passing sentence is used once the position has moved")
 
@@ -148,7 +114,6 @@ func TestStudyDoesNotRetryAWaitingWordWhileTheReadingEvidenceIsUnchanged(t *test
 	)
 	s.seedCurrentReadingPosition(t, reading, 1)
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle with a word waiting", s.unreadWaitingSettled)
 
 	waiting := s.materialByLemma()["zukunft"]
 	require.Equal(t, domain.StudyMaterialPending, waiting.State, "the unread-only word waits")
@@ -163,13 +128,8 @@ func TestStudyDoesNotRetryAWaitingWordWhileTheReadingEvidenceIsUnchanged(t *test
 
 	// Move the Reading position past the word's sentence, then plan once.
 	s.moveCurrentReadingPosition(t, reading, 2)
-	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+	s.prepare("de")
 	assert.Equal(t, 2, s.materialJobCount(waiting.ID), "the moved position queues the word exactly once more")
-
-	testutil.Eventually(t, 60*time.Second, "the word to be prepared once its sentence is read", func() (bool, string) {
-		item, ok := s.materialByLemma()["zukunft"]
-		return ok && item.State == domain.StudyMaterialReady, "zukunft is still preparing"
-	})
 	assert.Equal(t, int64(1), s.materialByLemma()["zukunft"].SentenceOrdinal)
 }
 
@@ -185,7 +145,6 @@ func TestStudyDoesNotRetryAWaitingIdiomWhileTheReadingEvidenceIsUnchanged(t *tes
 	// Nothing is read, so both the word and the Idiom wait.
 	s.seedCurrentReadingPosition(t, reading, 0)
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "preparation to settle with an Idiom waiting", s.jobsSettled)
 
 	waiting, ok := s.idiomMaterial()
 	require.True(t, ok)
@@ -202,10 +161,7 @@ func TestStudyDoesNotRetryAWaitingIdiomWhileTheReadingEvidenceIsUnchanged(t *tes
 	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
 	assert.Equal(t, 2, s.materialJobCount(waiting.ID), "the moved position queues the Idiom exactly once more")
 
-	testutil.Eventually(t, 60*time.Second, "the Idiom to be prepared once its sentence is read", func() (bool, string) {
-		item, ok := s.idiomMaterial()
-		return ok && item.State == domain.StudyMaterialReady, "the Idiom is still preparing"
-	})
+	s.prepare("de")
 }
 
 // With the whole head of the stream waiting, the preparation window reaches the
@@ -232,7 +188,6 @@ func TestStudyPreparesNewWordsWhileTheHeadOfTheStreamWaits(t *testing.T) {
 	// Read the opening sentences only: every waiting word's sentences lie ahead.
 	s.seedCurrentReadingPosition(t, book, int64(len(read)))
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "the waiting head to settle", s.jobsSettled)
 
 	// The first plan could only know the waiting words after their attempts
 	// recorded the reading evidence. They now fill a whole window.
@@ -250,13 +205,7 @@ func TestStudyPreparesNewWordsWhileTheHeadOfTheStreamWaits(t *testing.T) {
 	require.Zero(t, s.counts().Ready, "the whole window was waiting")
 
 	// The next plan reaches past the waiting head to the words after it.
-	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
-	testutil.Eventually(t, 60*time.Second, "the words after the waiting head to be prepared", func() (bool, string) {
-		if ok, why := s.jobsSettled(); !ok {
-			return false, why
-		}
-		return s.counts().Ready == len(read), "the words after the waiting head are not ready"
-	})
+	s.prepare("de")
 
 	material := s.materialByLemma()
 	readStates := make([]domain.StudyMaterialState, 0, len(read))
@@ -288,15 +237,13 @@ func TestStudyCountsARetryInProgressWhenTheReadingEvidenceChanges(t *testing.T) 
 	)
 	s.seedCurrentReadingPosition(t, reading, 1)
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle with a word waiting", s.unreadWaitingSettled)
 
 	waiting := s.materialByLemma()["zukunft"]
 	require.Equal(t, domain.StudyMaterialPending, waiting.State)
 	require.NotEmpty(t, waiting.ReadingEvidenceFingerprint)
 
-	// Stop the worker so the retry stays queued, then change the reading
+	// No client runs, so the retry stays queued; change the reading
 	// evidence again: the word is in progress until its job records an outcome.
-	require.NoError(t, s.client.Stop(s.ctx))
 	s.moveCurrentReadingPosition(t, reading, 0)
 	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
 

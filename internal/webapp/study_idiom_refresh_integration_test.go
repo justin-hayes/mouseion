@@ -5,7 +5,6 @@ package webapp
 import (
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -63,9 +62,7 @@ func TestStudyAnalysisUpdateThatChangesAnIdiomsSentenceRepreparesItBeforeIntrodu
 
 	newRun := h.publishChangedIdiomSentence(original.Sentence)
 	h.page()
-	testutil.Eventually(t, 60*time.Second, "the changed Idiom sentence to be prepared again", func() (bool, string) {
-		return h.settled()
-	})
+	h.prepare("de")
 
 	refreshed, ok := h.idiomMaterial()
 	require.True(t, ok)
@@ -100,11 +97,10 @@ func TestStudyAnalysisUpdateThatChangesAnIdiomsSentenceRefreshesItInStudy(t *tes
 	assert.True(t, domain.StudyCardIsDue(kept, h.clock.Now()))
 
 	var refreshed domain.StudyProgress
-	testutil.Eventually(t, 60*time.Second, "the Idiom to be refreshed", func() (bool, string) {
-		h.page()
-		refreshed = h.word("mit dem haus")
-		return refreshed.MaterialID != original.ID, "the Idiom still has its earlier material"
-	})
+	h.prepare("de")
+	h.page()
+	refreshed = h.word("mit dem haus")
+	require.NotEqual(h.t, original.ID, refreshed.MaterialID, "the Idiom still has its earlier material")
 	replacement := h.material(refreshed.MaterialID)
 	assert.Equal(t, wholeSentence, replacement.Sentence, "the card shows the whole sentence")
 	assert.Equal(t, newRun, replacement.AnalysisRunID, "from the same occurrence in the new run")
@@ -135,12 +131,7 @@ func TestStudyFailedIdiomRefreshKeepsTheEarlierCardAndDoesNotLoop(t *testing.T) 
 	h.provider.answerIdioms("mit dem haus", idiomLiteralUse)
 	h.publishChangedIdiomSentence(original.Sentence)
 	h.page()
-	testutil.Eventually(t, 60*time.Second, "the Idiom refresh to fail", func() (bool, string) {
-		h.page()
-		refreshes, err := h.store.ListStudyRefreshes(h.ctx, h.owner.ID, "de")
-		require.NoError(t, err)
-		return len(refreshes) == 1 && refreshes[0].State == domain.StudyMaterialUnpreparable, "the refresh has not failed yet"
-	})
+	h.prepare("de")
 	kept := h.word("mit dem haus")
 	assert.Equal(t, original.ID, kept.MaterialID, "the earlier card stays current")
 	assert.False(t, kept.Reintroducing)
@@ -176,10 +167,9 @@ func TestStudyIdiomRefreshDoesNotRunWhileTheSwitchIsOff(t *testing.T) {
 	// the switch says. Its refresh is reserved by the same planning that would
 	// start the Idiom's, so once the word has moved onto its refresh that
 	// planning has run.
-	testutil.Eventually(t, 60*time.Second, "the word sharing the sentence to be refreshed", func() (bool, string) {
-		h.page()
-		return h.word("haus").MaterialID != haus, "haus still has its earlier material"
-	})
+	h.prepare("de")
+	h.page()
+	require.NotEqual(h.t, haus, h.word("haus").MaterialID, "haus still has its earlier material")
 
 	kept := h.material(h.word("mit dem haus").MaterialID)
 	assert.Equal(t, original.ID, kept.ID, "an Idiom whose switch is off keeps its material")
@@ -206,10 +196,7 @@ func TestStudyAnalysisUpdateThatKeepsAnIdiomsSentenceLeavesItAlone(t *testing.T)
 	h.republish(h.book.ID, "")
 	h.buildIdiomCountsAt(h.book, h.lookup, idiomTestIndexVersion)
 	h.page()
-	testutil.Eventually(t, 60*time.Second, "planning to settle", func() (bool, string) {
-		h.page()
-		return h.settled()
-	})
+	h.prepare("de")
 
 	kept := h.material(h.word("mit dem haus").MaterialID)
 	assert.Equal(t, original.ID, kept.ID, "an unchanged sentence keeps its material")

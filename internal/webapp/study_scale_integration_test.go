@@ -4,9 +4,7 @@ package webapp
 
 import (
 	"net/http"
-	"time"
 
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -30,16 +28,12 @@ SELECT b.owner_id,b.book_id,b.language,b.analysis_run_id,b.corpus_id,'zz'||lpad(
 	require.NoError(s.t, err)
 }
 
-// settle opens the page until the preparation it enqueues is done, so a timed
-// request does not compete with the jobs of an earlier one.
+// settle opens the page and prepares the jobs it enqueues, so a timed request
+// does not compete with the jobs of an earlier one.
 func (s *studyHarness) settle() {
 	s.t.Helper()
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
-	testutil.Eventually(s.t, 60*time.Second, "preparation to settle", func() (bool, string) {
-		return s.counts().Preparing == 0, "words are still being prepared"
-	})
+	s.prepare("de")
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
-	testutil.Eventually(s.t, 60*time.Second, "preparation to settle", func() (bool, string) {
-		return s.counts().Preparing == 0, "words are still being prepared"
-	})
+	s.prepare("de")
 }

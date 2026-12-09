@@ -28,8 +28,6 @@ func TestStudyReviewContextExhaustedSkipsAWordUntilItsCorpusChangesOrItLapses(t 
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
 	word := s.matureHaus()
 	s.makeReviewDue(word.ID)
-	// With the workers stopped, nothing prepares the word behind the test.
-	require.NoError(t, s.client.Stop(s.ctx))
 	_, err := s.store.Pool().Exec(s.ctx, `DELETE FROM study_review_context WHERE owner_id=$1`, s.owner.ID)
 	require.NoError(t, err)
 	s.enqueuedReviewContextJobs()

@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
@@ -68,16 +67,14 @@ func TestStudyDiscardingANewWordLeavesTheBatchAndIsNeverOfferedAgain(t *testing.
 	// two but never the discarded identity.
 	// Planning from the batch taken earlier has finished, so the new plan reads
 	// the new Book.
-	testutil.Eventually(t, 60*time.Second, "earlier planning to settle", func() (bool, string) { return s.settled() })
+	s.prepare("de")
 	materialBefore := len(s.lemmasByReservation())
 	s.seedBook("later",
 		testutil.CorpusWord{Lemma: card.CanonicalLemma, UPOS: "NOUN", Occurrences: 5},
 		testutil.CorpusWord{Lemma: card.CanonicalLemma, UPOS: "VERB", Occurrences: 2},
 		testutil.CorpusWord{Lemma: "kind", UPOS: "NOUN", Occurrences: 2})
 	require.NoError(t, s.planner.EnqueueStudyPreparation(s.ctx, s.owner.ID, "de"))
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) {
-		return s.settled()
-	})
+	s.prepare("de")
 	assert.Len(t, s.lemmasByReservation(), materialBefore+2, "only the verb and the new noun are prepared")
 
 	// Finish the remaining card, so Today offers the next batch.
