@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -16,8 +15,8 @@ import (
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/riverdriver"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertest"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/require"
 )
@@ -57,34 +56,29 @@ var livePreparationStates = []string{
 	string(rivertype.JobStateRunning),
 }
 
-// preparationWorkers are the Study workers the prepare step runs in-process. It
-// works an existing job row and applies River's state transitions through the
-// driver's own SQL, so completion, retry, discard and uniqueness behave as under
-// a running client, with no client started.
-//
-// It does not use rivertest.WorkJob: importing rivertest pulls
-// go.uber.org/goleak into go.mod, which needs human review. The loop applies the
-// same JobUpdateFull and JobSetStateIfRunningMany SQL that rivertest runs.
-// Unlike a running client it does not recover a worker panic, handle a
-// JobCancelError, or honour a worker's own NextRetry; no Study worker does those,
-// and the harness fails fast instead of retrying a broken fixture.
+// preparationWorkers are the Study workers the prepare step runs in-process,
+// one River test worker per preparation kind. A test worker works an existing
+// job row inside the caller's transaction and applies River's own state
+// transitions, so completion, retry, discard, snooze and uniqueness behave as
+// under a running client, with no client started.
 type preparationWorkers struct {
-	driver        *riverpgxv5.Driver
-	plan          *study.PlanWorker
-	material      *study.MaterialWorker
-	reviewContext *study.ReviewContextWorker
+	plan          *rivertest.Worker[study.PlanPreparationArgs, pgx.Tx]
+	material      *rivertest.Worker[study.PrepareMaterialArgs, pgx.Tx]
+	reviewContext *rivertest.Worker[study.PrepareReviewContextArgs, pgx.Tx]
 }
 
-// newPreparationWorkers holds the workers the harness registers with its River
-// client. The harness constructs the material and Review-context workers itself
-// rather than through AddMaterialWorker and AddReviewContextWorker because those
-// return nothing to hold.
-func newPreparationWorkers(store *persistence.PostgresStore, plan *study.PlanWorker, material *study.MaterialWorker, reviewContext *study.ReviewContextWorker) preparationWorkers {
+// newPreparationWorkers builds a test worker for each worker the harness
+// registers, from the same driver and River config (so the harness's
+// quickRetryPolicy applies). The harness constructs the material and
+// Review-context workers itself rather than through AddMaterialWorker and
+// AddReviewContextWorker because those return nothing to hold.
+func newPreparationWorkers(t *testing.T, store *persistence.PostgresStore, config *river.Config, plan *study.PlanWorker, material *study.MaterialWorker, reviewContext *study.ReviewContextWorker) preparationWorkers {
+	t.Helper()
+	driver := riverpgxv5.New(store.Pool())
 	return preparationWorkers{
-		driver:        riverpgxv5.New(store.Pool()),
-		plan:          plan,
-		material:      material,
-		reviewContext: reviewContext,
+		plan:          rivertest.NewWorker(t, driver, config, plan),
+		material:      rivertest.NewWorker(t, driver, config, material),
+		reviewContext: rivertest.NewWorker(t, driver, config, reviewContext),
 	}
 }
 
@@ -120,17 +114,15 @@ func (s *studyHarness) prepareErr(language string) error {
 			_ = tx.Rollback(s.ctx) //nolint:errcheck // roll back the held fetch before failing the test
 			return fmt.Errorf("preparation did not converge after %d jobs; still pending: %s", maxPreparationJobs, s.pendingStudyJobs())
 		}
-		workErr, state, err := s.workPreparationJob(tx, job)
+		result, err := s.workPreparationJob(tx, job)
 		if err != nil {
 			return err
 		}
-		if workErr != nil {
-			if snooze, snoozed := errors.AsType[*rivertype.JobSnoozeError](workErr); snoozed {
-				return fmt.Errorf("preparation job %d (%s) was snoozed for %s: %s", job.ID, job.Kind, snooze.Duration, s.pendingStudyJobs())
-			}
-			if state == rivertype.JobStateDiscarded {
-				return fmt.Errorf("preparation job %d (%s) used its attempts: %s", job.ID, job.Kind, s.pendingStudyJobs())
-			}
+		if result.EventKind == river.EventKindJobSnoozed {
+			return fmt.Errorf("preparation job %d (%s) was snoozed for %s: %s", job.ID, job.Kind, time.Until(result.Job.ScheduledAt).Round(time.Second), s.pendingStudyJobs())
+		}
+		if result.Job.State == rivertype.JobStateDiscarded {
+			return fmt.Errorf("preparation job %d (%s) used its attempts: %s", job.ID, job.Kind, s.pendingStudyJobs())
 		}
 	}
 	// A job another client is running, or one parked pending, can never be
@@ -174,10 +166,13 @@ SELECT id, attempt, COALESCE(attempted_by, '{}'), args, kind, state::text, prior
 	return tx, job, true
 }
 
-// workPreparationJob works one job and commits the transaction that records its
-// outcome. It returns the worker's error and the state River recorded, so the
-// caller can report a snooze or a discard.
-func (s *studyHarness) workPreparationJob(tx pgx.Tx, job *rivertype.JobRow) (workErr error, state rivertype.JobState, err error) {
+// workPreparationJob works one fetched job with the test worker for its kind and
+// commits the transaction that records the outcome. The test worker applies
+// River's own state transition, so the returned row and event are what a running
+// client would record. It returns an error only when the job could not be
+// worked or the outcome could not be committed; a worker's own error is part of
+// the recorded outcome, not a returned error.
+func (s *studyHarness) workPreparationJob(tx pgx.Tx, job *rivertype.JobRow) (*rivertest.WorkResult, error) {
 	s.t.Helper()
 	committed := false
 	defer func() {
@@ -186,93 +181,28 @@ func (s *studyHarness) workPreparationJob(tx pgx.Tx, job *rivertype.JobRow) (wor
 			_ = tx.Rollback(s.ctx) //nolint:errcheck // best-effort rollback of a discarded transaction
 		}
 	}()
-	exec := s.preparation.driver.UnwrapExecutor(tx)
-	now := time.Now()
-	startedAt := now
-	running, err := exec.JobUpdateFull(s.ctx, &riverdriver.JobUpdateFullParams{
-		ID: job.ID, AttemptDoUpdate: true, Attempt: job.Attempt + 1,
-		AttemptedAtDoUpdate: true, AttemptedAt: &now,
-		AttemptedByDoUpdate: true, AttemptedBy: append(job.AttemptedBy, "study-harness"),
-		StateDoUpdate: true, State: rivertype.JobStateRunning,
-	})
-	if err != nil {
-		return nil, "", fmt.Errorf("mark preparation job %d running: %w", job.ID, err)
-	}
-	workErr = s.runPreparationWorker(running)
-	state, err = s.recordPreparationOutcome(exec, running, startedAt, workErr)
-	if err != nil {
-		return nil, "", err
-	}
-	if err := tx.Commit(s.ctx); err != nil {
-		return nil, "", fmt.Errorf("commit preparation job %d: %w", job.ID, err)
-	}
-	committed = true
-	return workErr, state, nil
-}
-
-// runPreparationWorker runs the real worker for the job's kind.
-func (s *studyHarness) runPreparationWorker(job *rivertype.JobRow) error {
-	s.t.Helper()
+	var (
+		result  *rivertest.WorkResult
+		workErr error
+	)
 	switch job.Kind {
 	case (study.PlanPreparationArgs{}).Kind():
-		var args study.PlanPreparationArgs
-		require.NoError(s.t, json.Unmarshal(job.EncodedArgs, &args))
-		return s.preparation.plan.Work(s.ctx, &river.Job[study.PlanPreparationArgs]{JobRow: job, Args: args})
+		result, workErr = s.preparation.plan.WorkJob(s.ctx, s.t, tx, job)
 	case (study.PrepareMaterialArgs{}).Kind():
-		var args study.PrepareMaterialArgs
-		require.NoError(s.t, json.Unmarshal(job.EncodedArgs, &args))
-		return s.preparation.material.Work(s.ctx, &river.Job[study.PrepareMaterialArgs]{JobRow: job, Args: args})
+		result, workErr = s.preparation.material.WorkJob(s.ctx, s.t, tx, job)
 	case (study.PrepareReviewContextArgs{}).Kind():
-		var args study.PrepareReviewContextArgs
-		require.NoError(s.t, json.Unmarshal(job.EncodedArgs, &args))
-		return s.preparation.reviewContext.Work(s.ctx, &river.Job[study.PrepareReviewContextArgs]{JobRow: job, Args: args})
+		result, workErr = s.preparation.reviewContext.WorkJob(s.ctx, s.t, tx, job)
 	default:
-		s.t.Fatalf("unexpected preparation job kind %q", job.Kind)
-		return nil
+		return nil, fmt.Errorf("unexpected preparation job kind %q", job.Kind)
 	}
-}
-
-// recordPreparationOutcome applies River's state transition for the worked job:
-// completion, an at-once retry, a snooze, or a discard when its attempts are
-// spent. The SQL is River's own, so the recorded state and errors are what a
-// running client would record.
-func (s *studyHarness) recordPreparationOutcome(exec riverdriver.ExecutorTx, job *rivertype.JobRow, startedAt time.Time, workErr error) (rivertype.JobState, error) {
-	var params *riverdriver.JobSetStateIfRunningParams
-	if workErr == nil {
-		params = riverdriver.JobSetStateCompleted(job.ID, time.Now(), nil)
-	} else if snooze, ok := errors.AsType[*rivertype.JobSnoozeError](workErr); ok {
-		params = riverdriver.JobSetStateSnoozed(job.ID, time.Now().Add(snooze.Duration), job.Attempt-1, nil)
-	} else {
-		errData, err := json.Marshal(rivertype.AttemptError{At: startedAt, Attempt: job.Attempt, Error: workErr.Error()})
-		if err != nil {
-			return "", err
-		}
-		if job.Attempt >= job.MaxAttempts {
-			params = riverdriver.JobSetStateDiscarded(job.ID, time.Now(), errData, nil)
-		} else {
-			next := quickRetryPolicy{}.NextRetry(job)
-			params = riverdriver.JobSetStateErrorRetryable(job.ID, next, errData, nil)
-		}
+	if result == nil {
+		return nil, fmt.Errorf("work preparation job %d: %w", job.ID, workErr)
 	}
-	rows, err := exec.JobSetStateIfRunningMany(s.ctx, &riverdriver.JobSetStateIfRunningManyParams{
-		ID:              []int64{params.ID},
-		Attempt:         []*int{params.Attempt},
-		ErrData:         [][]byte{params.ErrData},
-		FinalizedAt:     []*time.Time{params.FinalizedAt},
-		MetadataDoMerge: []bool{params.MetadataDoMerge},
-		MetadataUpdates: [][]byte{params.MetadataUpdates},
-		ScheduledAt:     []*time.Time{params.ScheduledAt},
-		State:           []rivertype.JobState{params.State},
-	})
-	if err != nil {
-		return "", err
+	if err := tx.Commit(s.ctx); err != nil {
+		return nil, fmt.Errorf("commit preparation job %d: %w", job.ID, err)
 	}
-	for _, row := range rows {
-		if row.ID == job.ID {
-			return row.State, nil
-		}
-	}
-	return "", fmt.Errorf("preparation job %d was not updated", job.ID)
+	committed = true
+	return result, nil
 }
 
 // pendingStudyJobs names every Study preparation job that has not settled: its
@@ -403,7 +333,9 @@ func TestStudyPrepareFailsWhenPreparationDoesNotConverge(t *testing.T) {
 
 	prepareErr := s.prepareErr("de")
 	require.ErrorContains(t, prepareErr, "did not converge")
-	require.ErrorContains(t, prepareErr, "state=retryable")
+	// River records a retry due sooner than its scheduler interval as available
+	// rather than retryable, which the harness's quick retry always is.
+	require.ErrorContains(t, prepareErr, "state=available")
 	require.ErrorContains(t, prepareErr, "word=haus")
 }
 
