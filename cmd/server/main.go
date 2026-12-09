@@ -574,7 +574,7 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 			return false
 		}
 	}
-	study.AddMaterialWorker(workers, store, enricher, evidence, idioms)
+	study.AddMaterialWorker(workers, store, enricher, evidence, idioms, evidence.Lexical)
 	planWorker := study.AddPlanWorker(workers)
 	rolloverWorker := study.AddDayRolloverWorker(workers)
 	// Review contexts use the agreement payload; a Mature review rotates to
