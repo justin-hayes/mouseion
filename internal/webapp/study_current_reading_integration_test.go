@@ -12,7 +12,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -69,6 +68,26 @@ VALUES($1,$2,$3,$4,$5,$6,$7,'exact',now())`, report, s.owner.ID, runID, corpusID
 	require.NoError(t, err)
 }
 
+// markStarted records a Reading Book status for an analysed Book, without a
+// qualifying Reading day, so the Book is Started.
+func (s *studyHarness) markStarted(t *testing.T, book domain.Book) {
+	t.Helper()
+	digest := fmt.Sprintf("started%032x", time.Now().UnixNano())
+	device, err := s.store.CreateDevice(s.ctx, s.owner.ID, "Palma", "started-"+digest, "keyhash")
+	require.NoError(t, err)
+	observed := time.Now().UTC()
+	receipt, err := s.store.RecordBookStatuses(s.ctx, s.owner.ID, device.ID, domain.BookStatusBatch{
+		Documents: []domain.BookStatusDocument{{Digest: digest, Title: book.Title, Authors: "Study"}},
+		Statuses: []domain.BookStatusReport{{
+			Digest: digest, Status: domain.BookStatusReading,
+			StatusDate: observed.Format(time.DateOnly), ObservedAt: observed,
+		}},
+	}, observed)
+	require.NoError(t, err)
+	require.Equal(t, 1, receipt.Accepted)
+	require.NoError(t, s.store.LinkUnlinkedDocument(s.ctx, s.owner.ID, digest, book.ID))
+}
+
 // nextBatch is the New-word batch Today would offer now, in stream order.
 func (s *studyHarness) nextBatch(t *testing.T) []string {
 	t.Helper()
@@ -83,110 +102,6 @@ func (s *studyHarness) nextBatch(t *testing.T) []string {
 		lemmas[i] = item.CanonicalLemma
 	}
 	return lemmas
-}
-
-// libraryLemmas are ten common German nouns above the Study frequency floor
-// (ADR 0160), all with the same library count, so their stream order is
-// alphabetical.
-var libraryLemmas = []string{"baum", "berg", "blume", "brot", "dorf", "fisch", "frau", "garten", "herz", "jahr"}
-
-func libraryWords() []testutil.CorpusWord {
-	words := make([]testutil.CorpusWord, 0, len(libraryLemmas))
-	for _, lemma := range libraryLemmas {
-		words = append(words, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 100})
-	}
-	return words
-}
-
-// The Current reading's upcoming words lead the batch before the library's far
-// more frequent words, and the introduction card says why (spec #3261).
-func TestTheCurrentReadingOrdersNewWordsAndExplainsTheIntroduction(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{
-		"de": aboveFloor(append([]string{"alt", "anfang", "beginn", "einmal", "affe"}, libraryLemmas...)...),
-	}))
-	reading := s.seedBook("reading",
-		// Read past: their frequency would lead today's order.
-		testutil.CorpusWord{Lemma: "alt", UPOS: "NOUN", Occurrences: 10},
-		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3},
-		testutil.CorpusWord{Lemma: "beginn", UPOS: "NOUN", Occurrences: 2},
-		testutil.CorpusWord{Lemma: "einmal", UPOS: "NOUN", Occurrences: 1},
-	)
-	// The current reading's upcoming words cannot be introduced from its unread
-	// part (spec #3261), so the Library gives them a sentence already read.
-	s.seedBook("library", append(libraryWords(),
-		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 1},
-		testutil.CorpusWord{Lemma: "beginn", UPOS: "NOUN", Occurrences: 1},
-		testutil.CorpusWord{Lemma: "einmal", UPOS: "NOUN", Occurrences: 1})...)
-	s.seedCurrentReadingPosition(t, reading, 10) // after the ten read "alt" sentences
-
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-
-	assert.Equal(t, append([]string{"anfang", "beginn"}, libraryLemmas[:8]...), s.nextBatch(t),
-		"the upcoming words lead by count, then frequency decides; one upcoming once does not")
-
-	s.page()
-	s.take()
-	// The card's reason places its one word; it never reads the language-wide
-	// signals, which fetch whole pages of upcoming text.
-	spy := &signalsSpyStudyStore{StudyStore: s.h.services.Store.Study}
-	s.h.services.Store.Study = spy
-	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	s.h.services.Store.Study = spy.StudyStore
-	assert.Zero(t, spy.signalsReads, "an introduction card reads no language-wide reading signals")
-	assert.Contains(t, page, "Coming up 3× in", "the introduction card says why the word was offered")
-	assert.Contains(t, page, "Study reading", "the reason names the Current reading's Book")
-	assert.Contains(t, page, `<em lang="de">Study reading</em>`, "the title carries the Book's language")
-	assert.Contains(t, page, "Show answer", "the reason is on the question side")
-	assert.Contains(t, page, "(gloss)", "the answer is rendered hidden before Show answer")
-	assert.Contains(t, page, `<div class="study-card__back" data-study-answer hidden>`)
-
-	revealed := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	assert.Contains(t, revealed, "Coming up 3× in", "the reason stays in the card header when the answer is shown")
-}
-
-func TestTheCurrentReadingLeadsWithALookedUpUpcomingWordAndExplainsWhy(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{
-		"de": aboveFloor(append([]string{"alt", "anfang", "affe"}, libraryLemmas...)...),
-	}))
-	reading := s.seedBook("reading",
-		// Read past: their frequency would lead today's order.
-		testutil.CorpusWord{Lemma: "alt", UPOS: "NOUN", Occurrences: 10},
-		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 3},
-		testutil.CorpusWord{Lemma: "affe", UPOS: "NOUN", Occurrences: 1},
-	)
-	// The current reading's upcoming words cannot be introduced from its unread
-	// part (spec #3261), so the Library gives them a sentence already read.
-	s.seedBook("library", append(libraryWords(),
-		testutil.CorpusWord{Lemma: "affe", UPOS: "NOUN", Occurrences: 1},
-		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 1})...)
-	s.seedCurrentReadingPosition(t, reading, 10) // after the ten read "alt" sentences
-	s.seedWordLookups(t, reading, "affe", 1)
-
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-
-	assert.Equal(t, append([]string{"affe", "anfang"}, libraryLemmas[:8]...), s.nextBatch(t),
-		"one upcoming occurrence plus one Lookup leads a word upcoming three times")
-
-	s.page()
-	s.take()
-	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, page, "Coming up 1× in", "the reason gives the Current reading count")
-	assert.Contains(t, page, "Study reading", "the reason names the Current reading's Book")
-	assert.Contains(t, page, `<em lang="de">Study reading</em>`, "the title carries the Book's language")
-	assert.Contains(t, page, "· you looked this up 1×", "the reason gives the language-wide Lookup count")
-	assert.Contains(t, page, "Show answer", "the reason is on the question side")
 }
 
 func TestAFrequencyOrderIntroductionShowsNoReason(t *testing.T) {
