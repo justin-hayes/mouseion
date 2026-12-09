@@ -1501,8 +1501,9 @@ def test_german_adjectival_nouns_write_no_row_for_rechte_taube_or_an_ordinary_no
                 [adjectival_sense(["masculine"], "deaf person")],
                 [{"form": "Taube", "tags": ["feminine"]}],
             ),
-            # Inflection form-of entries, such as Beamte m, are not adjectival
-            # and must not enter the table.
+            # Inflection form-of entries, such as Beamte m or Rechte m, are
+            # not adjectival. They must not supply a link even when their
+            # structured form_of data names a masculine entry.
             german_noun(
                 "Beamte",
                 [
@@ -1513,11 +1514,54 @@ def test_german_adjectival_nouns_write_no_row_for_rechte_taube_or_an_ordinary_no
                     }
                 ],
             ),
+            german_noun(
+                "Rechte",
+                [
+                    {
+                        "glosses": ["inflection of Rechter:"],
+                        "tags": ["form-of", "masculine", "nominative", "weak"],
+                        "form_of": [{"word": "Rechter"}],
+                    }
+                ],
+            ),
+            # Weise is an independent noun, so a lone Weiser gets no synthetic
+            # row under weise.
+            german_noun("Weise", [{"glosses": ["way, manner"], "tags": ["feminine"]}]),
+            german_noun("Weiser", [adjectival_sense(["masculine"], "sage")]),
             german_noun("Krieg", [{"glosses": ["war"], "tags": ["masculine"]}]),
         ],
     )
 
     assert rows == []
+
+
+def test_german_adjectival_nouns_write_the_synthetic_weak_row_for_a_lone_masculine(
+    tmp_path: Path,
+):
+    rows = derive_german_adjectival_nouns(
+        tmp_path,
+        [german_noun("Beamter", [adjectival_sense(["masculine"], "civil servant")])],
+    )
+
+    assert rows == [("beamte", "beamter", 0)]
+
+
+def test_german_adjectival_nouns_link_through_form_of_alone(tmp_path: Path):
+    rows = derive_german_adjectival_nouns(
+        tmp_path,
+        [
+            german_noun(
+                "Geistliche",
+                [adjectival_sense(["feminine"], "female priest, clergywoman", "Geistlicher")],
+            ),
+            german_noun(
+                "Geistlicher",
+                [adjectival_sense(["masculine"], "priest, clergyman, cleric")],
+            ),
+        ],
+    )
+
+    assert rows == [("geistliche", "geistlicher", 1)]
 
 
 def test_german_adjectival_nouns_take_the_link_from_structured_data_not_the_gloss(
@@ -1532,7 +1576,10 @@ def test_german_adjectival_nouns_take_the_link_from_structured_data_not_the_glos
             ),
             # The gloss names the female equivalent, but neither form_of nor
             # a masculine-tagged form appears, so nothing links.
-            german_noun("Adlige", [adjectival_sense(["feminine"], "noblewoman")]),
+            german_noun(
+                "Adlige",
+                [adjectival_sense(["feminine"], "female equivalent of Adliger: noblewoman")],
+            ),
         ],
     )
 
