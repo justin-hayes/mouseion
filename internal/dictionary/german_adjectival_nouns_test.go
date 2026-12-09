@@ -61,6 +61,8 @@ func germanAdjectivalNounsSeeds() []string {
 	return []string{
 		germanEntry("adlige", "noblewoman", "Fem", "die", "Adlige"),
 		germanEntry("adliger", "nobleman, noble, patrician, aristocrat (male or of unspecified gender)", "Masc", "der", "Adlige"),
+		`INSERT INTO entries VALUES ('de', 'adlige', 'ADJ', '[{"Gloss":"noble (adjective)"}]', '', '', '', '', '', '')`,
+		`INSERT INTO entries VALUES ('it', 'adlige', 'NOUN', '[{"Gloss":"an Italian word"}]', '', '', '', '', '', '')`,
 		germanEntry("beamte", "female civil servant", "Fem", "die", "Beamte"),
 		germanEntry("beamter", "civil servant (male or of unspecified gender)", "Masc", "der", "Beamte"),
 		germanEntry("rechte", "right hand or side", "Fem", "die", "Rechte"),
@@ -122,6 +124,23 @@ func TestGermanNounLookupWithoutALinkIsUnchanged(t *testing.T) {
 	assert.Equal(t, "Masc", krieg.Gender)
 	assert.False(t, krieg.AdjectivalNoun)
 	assert.False(t, krieg.HasFemaleEquivalent)
+}
+
+func TestGermanAdjectivalNounLinkAppliesOnlyToGermanNouns(t *testing.T) {
+	t.Parallel()
+	index := newGermanAdjectivalNounsIndex(t, 14, germanAdjectivalNounsSeeds()...)
+
+	adjective, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: "de", CanonicalLemma: "adlige", UPOS: "ADJ"})
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "noble (adjective)", adjective.Senses[0].Gloss)
+	assert.False(t, adjective.AdjectivalNoun, "the substitution is for German NOUN lookups only")
+
+	italian, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: "it", CanonicalLemma: "adlige", UPOS: "NOUN"})
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "an Italian word", italian.Senses[0].Gloss)
+	assert.False(t, italian.AdjectivalNoun, "the link is German only")
 }
 
 func TestGermanAdjectivalNounLookupOnAPreviousIndexFormatIsUnchanged(t *testing.T) {
