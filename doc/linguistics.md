@@ -173,7 +173,12 @@ declension forms by case and number, and the Adjectival noun's weak lemma
 (*Reich* → *reiche*). It proposes nothing when the weak lemma is the noun's own
 (*die Weise*) or when the adjective has no masculine *-er* Adjectival noun
 (*gut* → *das Gute*). The file is a proposal only; a person reads every row
-before any of it enters the producer's table.
+before any of it enters the producer's table. The German normalization version
+moved from 13 to 14, so Books analysed earlier are offered an Analysis update
+(ADR 0107). German capitalizes a noun, so a lowercase word the analyzer tags
+`NOUN` — an attributive adjective whose noun is elided — stays on its lemma;
+the precision measurement that found and fixed that case is
+[German Adjectival-noun recovery](evidence/german-adjectival-noun-recovery-precision.md).
 
 **Modern Greek.** The `modern-greek` profile applies Unicode NFC normalization
 and full case folding, which also unifies final *ς* with medial *σ*. It is

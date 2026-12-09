@@ -1,0 +1,66 @@
+{
+  "sample_sha256": {
+    "gutenberg": "4df686b0ebd4cd4cd0091fad6b1dd5cc67cd00c733ec3dc86f161e8aa4b90659",
+    "sentences": "4cf94b913fe412ff0f22679035787b447bc46f12902789c09f8010325fa2823d"
+  },
+  "judgements": [
+    {
+      "source": "sentences",
+      "sentence": 1,
+      "token": 1,
+      "surface": "Reichen",
+      "noun": "reich",
+      "adjectival": "reiche",
+      "correct": true
+    },
+    {
+      "source": "sentences",
+      "sentence": 2,
+      "token": 1,
+      "surface": "Reichen",
+      "noun": "reich",
+      "adjectival": "reiche",
+      "correct": true
+    },
+    {
+      "source": "sentences",
+      "sentence": 3,
+      "token": 1,
+      "surface": "Armen",
+      "noun": "arm",
+      "adjectival": "arme",
+      "correct": true
+    },
+    {
+      "source": "sentences",
+      "sentence": 4,
+      "token": 1,
+      "surface": "Armen",
+      "noun": "arm",
+      "adjectival": "arme",
+      "correct": true
+    }
+  ],
+  "cross_check": {
+    "analysis_run": "e3bd83c7",
+    "measured_at": "2026-12-09",
+    "sentences": 13298,
+    "tokens": 293066,
+    "moved": {
+      "arm": 38,
+      "reich": 15
+    },
+    "left": {
+      "arm": 53,
+      "reich": 57
+    },
+    "evidence_adjectival": {
+      "arm": 60,
+      "reich": 20
+    },
+    "evidence_real_noun": {
+      "arm": 27,
+      "reich": 50
+    }
+  }
+}
