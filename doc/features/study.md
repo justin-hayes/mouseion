@@ -237,6 +237,13 @@ them. The hour is a pilot constant, not a learner setting.
     is *οι* for a masculine or feminine noun and *τα* for a neuter one (none
     when the gender is unknown), and Italian shows the plural without an
     article ("il libro, libri").
+  - A German Adjectival noun (*der Adlige*, *die Beamten*) shows the weak
+    singular with its article, the strong masculine after *ein* and the weak
+    plural, built from the card's weak headword and ignoring the dictionary's
+    article and plural ("der/die Adlige, ein Adliger, die Adligen"; [ADR
+    0172](../adr/0172-german-adjectival-nouns.md)). "der/die" appears when the
+    dictionary records a female equivalent and "der" alone when it does not
+    ("der Beamte, ein Beamter, die Beamten").
   - A French noun follows ADR 0102's article rule, from the dictionary
     entry's gender and aspirated-h evidence: *le*/*la* before a consonant or an
     aspirated h ("la guerre, les guerres"); *l'* plus a gender label before a
@@ -279,9 +286,10 @@ them. The hour is a pilot constant, not a learner setting.
     ("vado, andai, andato (essere)"; "vado, andai, andato" without one).
   - A missing article or plural is left out ("der Krieg"). With no index, no
     entry, or nothing left, there is no forms line (an index built before the
-    Ancient Greek forms, which the operator rebuilds, shows none for it). Every
-    other language (Latin included) and part of speech, French verbs and
-    adjectives, Modern Greek adjectives, and an Idiom show none.
+    Ancient Greek forms, which the operator rebuilds, shows none for it; an
+    index built before the German Adjectival-noun table shows today's German
+    line). Every other language (Latin included) and part of speech, French
+    verbs and adjectives, Modern Greek adjectives, and an Idiom show none.
   - The forms are Wiktionary content, so a card showing them also shows the
     Wiktionary notice under Sources.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
