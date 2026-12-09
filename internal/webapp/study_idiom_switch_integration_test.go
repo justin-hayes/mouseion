@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -71,7 +70,6 @@ func TestStudyPlanningPreparesNoReplacementForAnIdiomWhileTheSwitchIsOff(t *test
 	s, on := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 	card := s.showIdiomCard()
-	testutil.Eventually(t, 60*time.Second, "planning to settle", s.settled)
 	on.Store(false)
 	require.NoError(t, s.store.SupersedeStudyMaterial(s.ctx, s.owner.ID, card.MaterialID), "a correction replaces its material")
 	require.True(t, s.progressByID(card.ID).Reintroducing)
@@ -89,9 +87,6 @@ func TestStudyTodayDoesNotCountAnIdiomInStudyAsNewWhileTheSwitchIsOff(t *testing
 	t.Parallel()
 	s, on := idiomTodayHarness(t)
 	s.preparedIdiom()
-	testutil.Eventually(t, 30*time.Second, "the words and the Idiom to be ready", func() (bool, string) {
-		return s.counts().Ready == 3, "material is still being prepared"
-	})
 	s.take()
 	_, ok := s.progressOfIdiom()
 	require.True(t, ok, "the Idiom is in study")

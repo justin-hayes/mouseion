@@ -50,11 +50,10 @@ SELECT $1, $2, $3, 'NOUN', id, $4, 'seeded', 'review', $5, 30, 5, 30, 1, $4 FROM
 	require.NoError(s.t, err)
 }
 
-// clearPlanJobs stops the workers and drops every planning and Review-context
-// job, so a trigger's enqueue is measured on its own.
+// clearPlanJobs drops every planning and Review-context job, so a trigger's
+// enqueue is measured on its own.
 func (s *studyHarness) clearPlanJobs() {
 	s.t.Helper()
-	require.NoError(s.t, s.client.Stop(s.ctx))
 	_, err := s.store.Pool().Exec(s.ctx,
 		`DELETE FROM river_job WHERE kind = ANY($1)`,
 		[]string{(study.PlanPreparationArgs{}).Kind(), (study.PrepareReviewContextArgs{}).Kind(), (study.DayRolloverArgs{}).Kind()})
@@ -77,7 +76,6 @@ func TestStudyDayRolloverQueuesOnePlanForABurst(t *testing.T) {
 	s := newStudyHarness(t)
 	s.seedReviews(1, s.clock.Now().Add(time.Hour))
 	s.exec(`UPDATE study_progress SET scheduled_days=30 WHERE owner_id=$1`, s.owner.ID)
-	require.NoError(t, s.client.Stop(s.ctx))
 
 	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
 	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
@@ -92,7 +90,6 @@ func TestStudyDayRolloverPlansEveryLanguageAndStatus(t *testing.T) {
 	s.seedMatureWord("it", "casa")
 	s.setStatus(domain.StudyStatusPaused)
 	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "it", domain.StudyStatusMaintaining, s.clock.Now()))
-	require.NoError(t, s.client.Stop(s.ctx))
 
 	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
 
@@ -104,6 +101,8 @@ func TestStudyDayRolloverPreparesAReviewContextWithoutTodayBeingOpened(t *testin
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
 	word := s.matureHaus()
+	require.NoError(t, s.client.Start(s.ctx))
+	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
 	testutil.Eventually(t, 60*time.Second, "the earlier plan to finish", func() (bool, string) {
 		return s.planJobs() == 0, "planning jobs remain"
 	})
@@ -191,6 +190,8 @@ func TestStudyAnalysisPublicationPreparesReviewContexts(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
 	word := s.matureHaus()
+	require.NoError(t, s.client.Start(s.ctx))
+	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
 	testutil.Eventually(t, 60*time.Second, "the earlier plan to finish", func() (bool, string) {
 		return s.planJobs() == 0, "planning jobs remain"
 	})

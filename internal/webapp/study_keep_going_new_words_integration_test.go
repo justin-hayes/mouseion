@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// preparedWords seeds count ready German words and waits for their Study
-// material, so a test can introduce more words than one batch holds.
+// preparedWords seeds count ready German words, so a test can introduce more
+// words than one batch holds.
 func (s *studyHarness) preparedWords(count int) {
 	s.t.Helper()
 	words := make([]testutil.CorpusWord, 0, count)
@@ -29,11 +29,7 @@ func (s *studyHarness) preparedWords(count int) {
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": table}))
 	s.seedBook("reading", words...)
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(s.t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(s.t, "study River client", s.client.Stop)
-	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) {
-		return s.counts().Ready == count, "words are still being prepared"
-	})
+	s.prepare("de")
 }
 
 // declineNewWordBatch makes Today Done without introducing a word.

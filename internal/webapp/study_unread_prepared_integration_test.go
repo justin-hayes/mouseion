@@ -4,7 +4,6 @@ package webapp
 
 import (
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -34,15 +33,13 @@ func TestStudyReplacesMaterialPreparedOutsideReadText(t *testing.T) {
 	s.seedBook("library", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 
 	before := s.materialByLemma()
 	require.Equal(t, domain.StudyMaterialReady, before["haus"].State)
 	assert.Equal(t, int64(0), before["haus"].SentenceOrdinal, "the Book's Read text may supply any passing sentence")
 
 	// The sentence is Read text, so a plan replaces nothing.
-	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+	s.prepare("de")
 	assert.Equal(t, before["haus"].ID, s.materialByLemma()["haus"].ID,
 		"a sentence in Read text is allowed")
 
@@ -55,7 +52,7 @@ func TestStudyReplacesMaterialPreparedOutsideReadText(t *testing.T) {
 	assert.Equal(t, []string{"buch"}, s.nextBatch(t),
 		"a ready material outside Read text is not offered, and other ready words fill the batch")
 
-	testutil.Eventually(t, 60*time.Second, "material to settle with haus waiting", s.unreadWaitingSettled)
+	s.prepare("de")
 
 	after := s.materialByLemma()
 	require.Equal(t, domain.StudyMaterialPending, after["haus"].State, "the unread-only word waits")
@@ -78,24 +75,13 @@ func TestStudyWaitsForAWordInAToReadBookWithNoReadTextUntilASpanCoversIt(t *test
 	book := s.seedBook("toread", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
 	s.clearBookReadText(t, book)
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "the word to wait with no Read text", func() (bool, string) {
-		if ok, why := s.jobsSettled(); !ok {
-			return false, why
-		}
-		item, ok := s.materialByLemma()["haus"]
-		return ok && item.State == domain.StudyMaterialPending, "haus is not waiting yet"
-	})
 	waiting := s.materialByLemma()["haus"]
 	require.Empty(t, waiting.OmissionReason, "a Book with no Read text does not make the word unpreparable")
 
 	// A counting span covers the sentence. A new span is new reading evidence,
 	// so the next plan tries the word again.
 	s.readWholeBook(t, book)
-	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
-	testutil.Eventually(t, 60*time.Second, "the word to be prepared once its sentence is read", func() (bool, string) {
-		item, ok := s.materialByLemma()["haus"]
-		return ok && item.State == domain.StudyMaterialReady, "haus is still preparing"
-	})
+	s.prepare("de")
 	assert.Equal(t, int64(0), s.materialByLemma()["haus"].SentenceOrdinal)
 }
 
@@ -108,7 +94,6 @@ func TestStudyDoesNotReplaceAnInStudyWordsMaterialOutsideReadText(t *testing.T) 
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 
 	before := s.materialByLemma()
 	require.Equal(t, domain.StudyMaterialReady, before["haus"].State)
@@ -117,10 +102,10 @@ func TestStudyDoesNotReplaceAnInStudyWordsMaterialOutsideReadText(t *testing.T) 
 	require.Len(t, s.progress(), 1, "haus is in study")
 	// Let the plan the take queued finish before the Reading position moves, so
 	// the direct plan below is the only one running.
-	testutil.Eventually(t, 60*time.Second, "the take's plan to settle", func() (bool, string) { return s.settled() })
+	s.prepare("de")
 
 	s.seedCurrentReadingPosition(t, reading, 0)
-	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+	s.prepare("de")
 
 	after := s.materialByLemma()
 	require.Equal(t, domain.StudyMaterialReady, after["haus"].State)

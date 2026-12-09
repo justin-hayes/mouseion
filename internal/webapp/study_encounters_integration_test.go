@@ -49,16 +49,12 @@ VALUES ($1, $2, $3, $4, 0, $5, 'exact', 'exact')`, spanID, runID, corpusID, unit
 	require.NoError(s.t, err)
 }
 
-// prepareStudyBooks waits until the seeded Books' words are prepared, so the
-// test controls what the batch holds.
+// prepareStudyBooks prepares the seeded Books' words, so the test controls what
+// the batch holds.
 func (s *studyHarness) prepareStudyBooks() {
 	s.t.Helper()
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(s.t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(s.t, "study River client", s.client.Stop)
-	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) {
-		return s.settled()
-	})
+	s.prepare("de")
 }
 
 func TestStudyCardShowsMetAcrossBooksOnlyAfterTheAnswer(t *testing.T) {

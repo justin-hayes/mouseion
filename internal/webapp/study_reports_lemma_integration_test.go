@@ -95,10 +95,8 @@ func TestStudyLemmaCorrectionOfTheReportedOccurrenceEndsTheReportAndReintroduces
 	s.grade(s.word("buch"), "got-it")
 	s.page()
 	assert.True(t, s.word("haus").Reintroducing)
-	testutil.Eventually(t, 60*time.Second, "the word to be re-introduced", func() (bool, string) {
-		s.page()
-		return s.word("haus").MaterialID != word.MaterialID, "the word is still waiting for new material"
-	})
+	s.prepare("de")
+	s.page()
 	reintroduced := s.word("haus")
 	assert.True(t, reintroduced.Corrected())
 	assert.Equal(t, s.material(reintroduced.MaterialID).Gloss, reintroduced.LearnedMeaning, "the learned meaning is re-anchored")

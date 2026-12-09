@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -74,9 +73,7 @@ func TestStudyAnalysisUpdateThatChangesTheSentenceRepreparesAWordNotYetIntroduce
 	newRun := s.republish(bookID, "")
 	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
 	s.page()
-	testutil.Eventually(t, 60*time.Second, "the changed sentence to be prepared again", func() (bool, string) {
-		return s.settled()
-	})
+	s.prepare("de")
 
 	refreshed := s.currentMaterialByLemma("haus")
 	assert.NotEqual(t, original.ID, refreshed.ID, "the material from the fragment is replaced")

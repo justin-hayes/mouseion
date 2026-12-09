@@ -200,6 +200,8 @@ type studyHarness struct {
 	provider *studyProvider
 	client   *river.Client[pgx.Tx]
 	clock    *testutil.ManualClock
+	// preparation holds River's test workers the prepare step works jobs with.
+	preparation preparationWorkers
 	// planner is the Study service the planning job runs, so a test can run a
 	// plan at a chosen point instead of waiting on River.
 	planner *study.Service
@@ -327,8 +329,16 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	if options.evidence != nil {
 		evidence = options.evidence(store)
 	}
-	study.AddMaterialWorker(workers, store, enricher, evidence, options.idioms, nil)
-	study.AddReviewContextWorker(workers, store, enricher, func(string) error { return nil }, evidence, func(string) error { return nil }, options.idioms)
+	// The harness constructs the material and Review-context workers itself
+	// rather than through AddMaterialWorker and AddReviewContextWorker, which
+	// return nothing, so the prepare step can work the same workers in-process.
+	materialWorker := &study.MaterialWorker{Store: store, Enricher: enricher, Evidence: evidence, Idioms: options.idioms}
+	river.AddWorker(workers, materialWorker)
+	reviewContextWorker := &study.ReviewContextWorker{
+		Store: store, Enricher: enricher, MaySend: func(string) error { return nil },
+		Evidence: evidence, MaySendAgreement: func(string) error { return nil }, Idioms: options.idioms,
+	}
+	river.AddWorker(workers, reviewContextWorker)
 	client, err := river.NewClient[pgx.Tx](riverpgxv5.New(store.Pool()), &river.Config{
 		Queues: map[string]river.QueueConfig{study.Queue: {MaxWorkers: 2}}, Workers: workers,
 		RetryPolicy: quickRetryPolicy{},
@@ -339,6 +349,7 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	studyService := study.NewService(store, client).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithClock(clock.Func()).WithReviewContexts(options.reviewContexts)
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
+	preparation := newPreparationWorkers(store, planWorker, materialWorker, reviewContextWorker)
 	webAuth := auth.New(store, time.Hour)
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),
@@ -348,7 +359,7 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	})
 	owner := createAccount(t, ctx, store, "study-learner", "study-password")
 	cookies, _ := loginCookies(t, h, owner.Username, "study-password")
-	return &studyHarness{t: t, ctx: ctx, store: store, h: h, cookies: cookies, owner: owner, provider: provider, client: client, clock: clock, planner: studyService}
+	return &studyHarness{t: t, ctx: ctx, store: store, h: h, cookies: cookies, owner: owner, provider: provider, client: client, clock: clock, preparation: preparation, planner: studyService}
 }
 
 // seedBook gives the learner an analyzed German Book whose analysis holds each
@@ -473,10 +484,12 @@ func (s *studyHarness) planJobs() int {
 	return n
 }
 
-// settled reports that no planning job is waiting and no word is preparing.
+// settled reports that no Study preparation job is waiting and no word is
+// preparing. Its pending description names every remaining job, so a timeout is
+// diagnosable from the CI log.
 func (s *studyHarness) settled() (bool, string) {
-	if s.planJobs() > 0 {
-		return false, "planning jobs remain"
+	if report := s.pendingStudyJobs(); report != "" {
+		return false, report
 	}
 	return s.counts().Preparing == 0, "preparing words remain"
 }
@@ -564,17 +577,13 @@ func TestStudyIsNotAvailableForALanguageWithItsSwitchOff(t *testing.T) {
 	assert.Zero(t, s.provider.Calls())
 }
 
-// prepared seeds a Book with two words, opens the page so their material is
-// enqueued and waits until both are ready.
+// prepared seeds a Book with two words and prepares their material, so both
+// are ready.
 func (s *studyHarness) prepared() domain.Book {
 	s.t.Helper()
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(s.t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(s.t, "study River client", s.client.Stop)
-	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) {
-		return s.settled()
-	})
+	s.prepare("de")
 	return book
 }
 

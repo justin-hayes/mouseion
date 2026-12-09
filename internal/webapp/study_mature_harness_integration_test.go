@@ -72,11 +72,7 @@ func (s *studyHarness) matureHaus() domain.StudyProgress {
 		s.addContextSentence("reading", form)
 	}
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(s.t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(s.t, "study River client", s.client.Stop)
-	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) {
-		return s.settled()
-	})
+	s.prepare("de")
 	s.clock.Set(berlinTime(s.t, 25, 9, 0))
 	require.Equal(s.t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
 	s.grade(s.currentCard(), "got-it")

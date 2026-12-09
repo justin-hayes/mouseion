@@ -252,7 +252,6 @@ func TestStudyTodayQueuesReviewContextPreparationWithoutCallingTheProvider(t *te
 	word := s.matureHaus()
 	s.makeReviewDue(word.ID)
 	// Stop the workers so only the page request can do anything.
-	require.NoError(t, s.client.Stop(s.ctx))
 	requests := len(s.provider.agreementRequests())
 
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
@@ -270,7 +269,6 @@ func TestStudyTodayQueuesReviewContextPreparationInEveryStatus(t *testing.T) {
 			word := s.matureHaus()
 			s.makeReviewDue(word.ID)
 			require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", status, s.clock.Now()))
-			require.NoError(t, s.client.Stop(s.ctx))
 
 			require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 			var queued int
@@ -287,15 +285,14 @@ func TestStudyTodayPreparesOneReviewContextAhead(t *testing.T) {
 	s.makeReviewDue(word.ID)
 
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
-	testutil.Eventually(t, 60*time.Second, "one Review context", func() (bool, string) {
-		ready := 0
-		for _, context := range s.reviewContexts() {
-			if context.ProgressID == word.ID && context.Agreement == domain.LearnedMeaningAgrees && !context.Used {
-				ready++
-			}
+	s.prepare("de")
+	ready := 0
+	for _, context := range s.reviewContexts() {
+		if context.ProgressID == word.ID && context.Agreement == domain.LearnedMeaningAgrees && !context.Used {
+			ready++
 		}
-		return ready >= 1, "the context is still being prepared"
-	})
+	}
+	require.GreaterOrEqual(t, ready, 1, "the context is still being prepared")
 	assert.Eventually(t, func() bool {
 		return len(s.reviewContexts()) == 1
 	}, 5*time.Second, 50*time.Millisecond, "preparation keeps one ahead, not a batch")
@@ -424,14 +421,14 @@ func TestStudyAnalysisUpdateThatChangesAReviewContextsSentenceRemovesIt(t *testi
 	// The freed slot is prepared: opening Today replaces it with another
 	// sentence, with no provider call on the page.
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
-	testutil.Eventually(t, 60*time.Second, "a replacement Review context", func() (bool, string) {
-		for _, item := range s.reviewContexts() {
-			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used {
-				return true, ""
-			}
+	s.prepare("de")
+	replaced := false
+	for _, item := range s.reviewContexts() {
+		if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used {
+			replaced = true
 		}
-		return false, "the freed slot is still empty"
-	})
+	}
+	require.True(t, replaced, "the freed slot is still empty")
 }
 
 func TestStudyAnalysisUpdateThatKeepsAReviewContextsSentenceKeepsItUsable(t *testing.T) {
@@ -477,16 +474,14 @@ func TestStudyMeaningChangeRetiresUnusedReviewContexts(t *testing.T) {
 	// A new candidate is checked against the meaning now in force: it is
 	// prepared from the Corpus, so the provider is asked.
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	s.prepare("de")
 	var replacement domain.ReviewContext
-	testutil.Eventually(t, 60*time.Second, "a replacement Review context", func() (bool, string) {
-		for _, item := range s.reviewContexts() {
-			if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used {
-				replacement = item
-				return true, ""
-			}
+	for _, item := range s.reviewContexts() {
+		if item.ProgressID == word.ID && item.ID != context.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used {
+			replacement = item
 		}
-		return false, "no replacement is ready"
-	})
+	}
+	require.NotEmpty(t, replacement.ID, "no replacement is ready")
 	assert.False(t, replacement.CreatedAt.Before(refreshed.MeaningRefreshedAt), "the replacement is judged against the new meaning")
 	requests := s.provider.agreementRequests()
 	require.NotEmpty(t, requests)
@@ -619,31 +614,17 @@ func newReviewContextHarness(t *testing.T) *studyHarness {
 func (s *studyHarness) introduceHausForReviewContext() domain.StudyProgress {
 	s.t.Helper()
 	s.startStudy()
-	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
 	s.clock.Set(berlinTime(s.t, 25, 9, 0))
 	require.Equal(s.t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
 	s.grade(s.currentCard(), "got-it")
 	return s.makeMature()
 }
 
-// liveReviewContextJobs counts the Review-context preparation jobs River has
-// not finished.
-func (s *studyHarness) liveReviewContextJobs() int {
-	s.t.Helper()
-	var n int
-	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx,
-		`SELECT count(*) FROM river_job WHERE kind=$1 AND state IN ('available','pending','retryable','scheduled','running')`,
-		(study.PrepareReviewContextArgs{}).Kind()).Scan(&n))
-	return n
-}
-
-// waitForReviewContextPreparation waits until every queued Review-context job
-// has finished, including one that finds nothing to store.
+// waitForReviewContextPreparation prepares the Review context the page
+// enqueued, including one that finds nothing to store.
 func (s *studyHarness) waitForReviewContextPreparation() {
 	s.t.Helper()
-	testutil.Eventually(s.t, 60*time.Second, "Review-context preparation to finish", func() (bool, string) {
-		return s.liveReviewContextJobs() == 0, "Review-context jobs remain"
-	})
+	s.prepare("de")
 }
 
 // recordReviewContextBookStatus records a KOReader status for the Book, so the

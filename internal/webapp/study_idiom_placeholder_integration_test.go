@@ -5,7 +5,6 @@ package webapp
 import (
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -93,10 +92,6 @@ func TestStudyPreparesGermanIdiomMaterialWhenTheSentenceOmitsThePlaceholder(t *t
 	book := s.seedBookSentence("reading", testutil.CorpusWord{Lemma: "arm", UPOS: "NOUN"}, germanArmSentence())
 	s.buildIdiomCounts(book, lookup)
 	s.startStudy()
-	testutil.Eventually(t, 60*time.Second, "Idiom material to become ready", func() (bool, string) {
-		item, ok := s.idiomMaterialFor(entry.Headword)
-		return ok && item.State == domain.StudyMaterialReady, "the Idiom material is not ready yet"
-	})
 
 	item, ok := s.idiomMaterialFor(entry.Headword)
 	require.True(t, ok)
