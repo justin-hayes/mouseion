@@ -141,6 +141,13 @@ printf '  (§5, §6)** · Date: 2026-01-01\n' >>"$dir/0001-multi.md"
 run_check "$dir"
 expect_pass "a bold status closing on a later line is still bold"
 
+echo "== status bold opening never closed"
+dir=$work/unclosed
+adr "$dir/0001-unclosed.md" "# ADR 0001: Unclosed" "Status: **Accepted; implemented (#1); amended by ADR 0002"
+printf '  (§5, §6) · Date: 2026-01-01\n' >>"$dir/0001-unclosed.md"
+run_check "$dir"
+expect_fail "a bold status never closed is reported" "0001-unclosed.md" "Status" "bold"
+
 echo "== duplicate numbers"
 dir=$work/duplicate
 adr "$dir/0001-one.md" "# ADR 0001: One" "Status: **Accepted**"
@@ -255,6 +262,7 @@ printf '  (§5, §6)** · Date: 2026-01-01\n' >>"$dir/0001-multi.md"
 run_list "$dir"
 expect_list_ok "a multiline status lists with exit 0"
 expect_output "the status begins with the text on the Status: line" "Accepted; implemented (#1); amended by ADR 0002"
+expect_output "the wrapped status line joins the listing with a single space" "ADR 0002 (§5, §6)"
 
 echo "== list: --current omits superseded decisions"
 run_list --current "$work/list-order"

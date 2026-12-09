@@ -2,7 +2,8 @@
 # Reads the ADR directory. An ADR is a top-level file whose name starts with a
 # four-digit number and a hyphen; its number comes from the file name, its
 # title from line 1 ('# ADR NNNN: <title>') and its status from the bold text
-# of the first line starting 'Status:'.
+# starting on the first line beginning 'Status:', through its closing '**'
+# (wrapped lines join with a single space).
 #
 # `check` reports every violation at once on stderr and exits 1: two files
 # sharing a number (naming both), a missing title line, a title whose number
@@ -28,8 +29,8 @@ Usage: tools/adr.sh check [adr-directory]
        tools/adr.sh list [--current] [adr-directory]
 
 Checks every ADR for a unique number, a matching '# ADR NNNN:' title line and
-a bold Status: line, reporting every violation at once; a well-formed directory
-exits 0 silently.
+a bold Status: line whose '**' closes, reporting every violation at once; a
+well-formed directory exits 0 silently.
 
 Lists every ADR's number, title and status as written, current decisions first
 in number order and superseded ones after. An ADR is superseded when its status
@@ -54,7 +55,7 @@ read_adr_files() {
 # broken rule to adr_errors. It never exits non-zero: a caller collecting
 # violations must see all of them.
 parse_adr() {
-  local file=$1 base first status_line after
+  local file=$1 base first line status_text started after
   base=$(basename "$file")
   adr_number=${base:0:4}
   adr_title=""
@@ -72,25 +73,47 @@ parse_adr() {
     adr_errors+=("missing title line: expected '# ADR $adr_number: <title>' on line 1")
   fi
 
-  status_line=$(grep -m1 '^Status:' "$file" || true)
-  if [[ -z $status_line ]]; then
+  # Read the bold status from the first 'Status:' line through its closing
+  # '**', joining wrapped physical lines with a single space. The opening '**'
+  # must be on the 'Status:' line; a run that never closes is a violation.
+  status_text=""
+  started=0
+  while IFS= read -r line || [[ -n $line ]]; do
+    if ((!started)); then
+      [[ $line == Status:* ]] || continue
+      started=1
+      line=${line#Status:}
+    fi
+    # Trim each physical line, then join the continuation with one space.
+    line=${line#"${line%%[![:space:]]*}"}
+    line=${line%"${line##*[![:space:]]}"}
+    if [[ -n $line ]]; then
+      if [[ -n $status_text ]]; then
+        status_text+=" "
+      fi
+      status_text+=$line
+    fi
+    if [[ $status_text != *'**'* ]]; then
+      # The opening '**' must be on the Status: line itself.
+      adr_errors+=("Status: line has no bold status")
+      return
+    fi
+    if [[ ${status_text#*\*\*} == *'**'* ]]; then
+      # The bold run has closed.
+      break
+    fi
+  done <"$file"
+
+  if ((!started)); then
     adr_errors+=("missing Status: line")
     return
   fi
-  after=${status_line#Status:}
+  after=${status_text#*\*\*}
   if [[ $after != *'**'* ]]; then
-    adr_errors+=("Status: line has no bold status")
+    adr_errors+=("Status: bold status is never closed")
     return
   fi
-  after=${after#*\*\*}
-  if [[ $after == *'**'* ]]; then
-    # The bold run closes on this line; the status ends at its first '**'.
-    adr_status=${after%%\*\**}
-  else
-    # The bold run opens here and closes on a later line; keep what this line
-    # carries.
-    adr_status=$after
-  fi
+  adr_status=${after%%\*\**}
   adr_status=${adr_status#"${adr_status%%[![:space:]]*}"}
   adr_status=${adr_status%"${adr_status##*[![:space:]]}"}
   if [[ -z $adr_status ]]; then
