@@ -96,15 +96,27 @@ func TestCitationFormPassContractsAreRecordedExactly(t *testing.T) {
 	})
 }
 
-// TestCitationFormChangeLeavesOtherContractsByteForByte pins the contracts the
-// change must not touch by the SHA-256 of their system prompts and their
-// prompt versions: the modern contextual-Gloss contract, German's learned-meaning
-// agreement contract and its source-evidence variant.
-func TestCitationFormChangeLeavesOtherContractsByteForByte(t *testing.T) {
+// TestModernContractSharesTheAlignmentRule proves the modern contextual-Gloss
+// contract carries the same tightened alignment rule as the Greek and Latin
+// passes (#3583, ADR 0174).
+func TestModernContractSharesTheAlignmentRule(t *testing.T) {
+	for _, rule := range citationFormAlignmentRules {
+		t.Run(rule, func(t *testing.T) {
+			require.Contains(t, contextualGlossSystemPrompt, rule)
+		})
+	}
+}
+
+// TestModernAndAgreementContractsArePinnedByteForByte pins the modern
+// contextual-Gloss contract, German's learned-meaning agreement contract and its
+// source-evidence variant by the SHA-256 of their system prompts and their
+// prompt versions, so none changes without a new prompt version. The modern
+// contract's pin is the v22 prompt that adopted the alignment rule (#3583).
+func TestModernAndAgreementContractsArePinnedByteForByte(t *testing.T) {
 	tests := []struct {
 		name, prompt, hash string
 	}{
-		{"modern contextual Gloss", contextualGlossSystemPrompt, "8da909d12ca1801c8cf69d3433e2833e9143c46db4082a755c93e82f6f022dfe"},
+		{"modern contextual Gloss", contextualGlossSystemPrompt, "97313b7c0e7b2c097f7156b2a98533240f506fe444705a64f3fa4e7c71c7ca8f"},
 		{"learned-meaning agreement", learnedMeaningAgreementSystemPrompt, "250b76d75a294df28c6c612b7519414527676d975f5c27cdb8d2b35e49be3560"},
 		{"learned-meaning agreement, source evidence", learnedMeaningAgreementSourceEvidenceSystemPrompt, "27979bd063f2d59e78557fb160203a5fdcba836dcf5f7371a1a7cbee94619825"},
 	}
@@ -113,9 +125,16 @@ func TestCitationFormChangeLeavesOtherContractsByteForByte(t *testing.T) {
 			assert.Equal(t, tc.hash, sha256Hex(tc.prompt))
 		})
 	}
-	assert.Equal(t, "translation-v17-clause-lemma-mismatch", contextualGlossPromptVersion)
-	assert.Equal(t, "fluency-agreement-v2", learnedMeaningAgreementPromptVersion)
-	assert.Equal(t, "fluency-agreement-source-evidence-v2", learnedMeaningAgreementSourceEvidencePromptVersion)
+	versions := []struct{ name, got, want string }{
+		{"modern contextual Gloss version", contextualGlossPromptVersion, "translation-v22-target-only-alignment"},
+		{"learned-meaning agreement version", learnedMeaningAgreementPromptVersion, "fluency-agreement-v2"},
+		{"learned-meaning agreement, source evidence version", learnedMeaningAgreementSourceEvidencePromptVersion, "fluency-agreement-source-evidence-v2"},
+	}
+	for _, tc := range versions {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, tc.got)
+		})
+	}
 }
 
 // TestCheckPassAssessmentAllowsFrozenWorkUnderTheRecordedContracts proves the
