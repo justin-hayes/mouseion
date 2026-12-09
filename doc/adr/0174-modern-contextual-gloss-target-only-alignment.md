@@ -72,14 +72,14 @@ learners will see these spans once it ships.
 ## Consequences
 
 - The [v22 Gloss review](../reviews/contextual-gloss-v22-2026-12-09.md) found
-  no Gloss regression against v17, on drafted verdicts awaiting operator
-  confirmation. The
+  no Gloss regression against v17. The
   [v22 highlight-width review](../evidence/german-highlight-width-review-2026-12-09.md)
   ran v22 and v17 on the same 50 German words and sentences. Over-wide
   highlights fell from 5 to 0 and article-only additions from 3 to 0. The miss
   stayed at 1 (*dazu*). The main run stored 2 empty highlights against the
   control's 0, both from the validator's uniqueness rule; repeat runs of those
-  two words emptied them less often under v22 than under v17.
+  two words emptied them less often under v22 than under v17, and that
+  reading was accepted.
 - Italian, Modern Greek and French highlights change under the same rule but
   were not measured separately.
 - Study material prepared before v22 keeps its v17 highlights, so learners

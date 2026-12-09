@@ -1,6 +1,6 @@
 # Contextual gloss preparation
 
-Status: **Implemented; target-only alignment v22 reviewed, verdicts awaiting operator confirmation** · Date: 2026-09-27 · Scope revised: 2026-12-09 · Decisions:
+Status: **Implemented; target-only alignment v22 reviewed** · Date: 2026-09-27 · Scope revised: 2026-12-09 · Decisions:
 [ADR 0079](../adr/0079-contextual-glosses-require-llm.md),
 [ADR 0112](../adr/0112-gloss-is-lemma-sense-in-citation-form.md),
 [ADR 0174](../adr/0174-modern-contextual-gloss-target-only-alignment.md)
@@ -174,12 +174,11 @@ one-to-three-word cue would mislead, especially for function words or idioms.
 - [x] The English target alignment covers only the target's own words, under
       `translation-v22-target-only-alignment`; existing Study material is not
       re-prepared (#3583, ADR 0174). v22 passed the
-      [Gloss review](../reviews/contextual-gloss-v22-2026-12-09.md) on drafted
-      verdicts awaiting operator confirmation, and the
+      [Gloss review](../reviews/contextual-gloss-v22-2026-12-09.md), and the
       [German highlight-width review](../evidence/german-highlight-width-review-2026-12-09.md)
       found over-wide highlights falling from 5 to 0 of 50 on the same words,
       with the miss rate unchanged; its main run stored 2 empty highlights
-      against 0, which repeat runs attribute to variance.
+      against 0, which repeat runs attribute to variance (accepted).
 
 ## Sources and prior contracts
 
