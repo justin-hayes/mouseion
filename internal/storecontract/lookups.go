@@ -29,6 +29,11 @@ func lookupAt(word string, at time.Time) domain.Lookup {
 	return domain.Lookup{Digest: kosyncDigest, Word: word, Selection: word, ContextBefore: "before", ContextAfter: "after", LookedUpAt: at}
 }
 
+// lookupOf is a Lookup of the word with the selection and context given.
+func lookupOf(word, selection, before, after string, at time.Time) domain.Lookup {
+	return domain.Lookup{Digest: kosyncDigest, Word: word, Selection: selection, ContextBefore: before, ContextAfter: after, LookedUpAt: at}
+}
+
 func lookupWords(page domain.BookLookupsPage) []string {
 	var words []string
 	for _, l := range page.Lookups {
@@ -73,7 +78,7 @@ func lookupScenarios() []Scenario {
 			assert.True(t, got.LookedUpAt.Equal(positionEpoch.Add(time.Minute)))
 		},
 	}, {
-		Name: "resending a Lookup is a duplicate and a repeat lookup of the word is a second Lookup",
+		Name: "resending a Lookup is a duplicate and a repeat lookup of the same occurrence is one card",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
@@ -88,7 +93,8 @@ func lookupScenarios() []Scenario {
 
 			page, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
 			require.NoError(t, err)
-			assert.Len(t, page.Lookups, 3)
+			assert.Equal(t, []string{"alt", "neu"}, lookupWords(page), "the two alt events are one occurrence, and it is newest")
+			assert.True(t, page.Lookups[0].LookedUpAt.Equal(positionEpoch.Add(time.Minute)), "the merged card takes its newest member's time")
 		},
 	}, {
 		Name: "Lookups follow the Document link: kept before it, gone when it is removed",
@@ -170,6 +176,126 @@ func lookupScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Equal(t, []string{"a"}, lookupWords(second))
 			assert.False(t, second.More)
+		},
+	}, {
+		Name: "repeat Lookups of one occurrence are one card, its newest Lookup's",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			firstDevice := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			secondDevice := h.Kosync().SeedDevice(t, owner, "PocketBook")
+			// The units read "Text of item-0" and "Text of item-1".
+			bookID := seedBook(t, h, BookSeed{Text: &BookTextSeed{DocumentDigest: kosyncDigest, Units: []UnitSeed{{SpineIndex: 0}, {SpineIndex: 1}}}})
+			pushDigest(t, h, owner, firstDevice, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
+			// A dictionary retry: the inflected form finds nothing, the learner looks
+			// the lemma up again while the same text is still selected.
+			recordLookups(t, h, owner, firstDevice, lookupOf("entbehrungsreiche", "item-1", "Text of", "", positionEpoch.Add(time.Minute)))
+			recordLookups(t, h, owner, secondDevice, lookupOf("entbehrungsreich", "item-1", "Text of", "", positionEpoch.Add(2*time.Minute)))
+
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, bookID))
+
+			page, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			require.Len(t, page.Lookups, 1, "one occurrence, whatever word each Lookup sent")
+			card := page.Lookups[0]
+			assert.Equal(t, "entbehrungsreich", card.Word, "the newest member's word")
+			assert.Equal(t, "item-1", card.Selection)
+			assert.Equal(t, "PocketBook", card.DeviceName, "the newest member's Device")
+			assert.True(t, card.LookedUpAt.Equal(positionEpoch.Add(2*time.Minute)), "the newest member's time")
+			require.True(t, card.Resolution.Resolved)
+			require.NotNil(t, card.Resolution.Identity)
+			assert.Equal(t, "item-1", card.Resolution.Identity.CanonicalLemma)
+		},
+	}, {
+		Name: "repeat Lookups of one unresolved occurrence are one card, their newest Lookup's",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{MetadataOnly: true})
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			receipt := recordLookups(t, h, owner, device,
+				lookupOf("alt", "alten", "before", "after", positionEpoch.Add(time.Minute)),
+				lookupOf("neu", "alten", "before", "after", positionEpoch.Add(2*time.Minute)),
+				lookupOf("anders", "anders", "before", "after", positionEpoch.Add(3*time.Minute)))
+			assert.Equal(t, domain.LookupReceipt{Accepted: 3}, receipt, "every event is stored")
+
+			page, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			require.Len(t, page.Lookups, 2, "same digest, selection and context are one occurrence")
+			assert.Equal(t, []string{"anders", "neu"}, lookupWords(page))
+			assert.True(t, page.Lookups[1].LookedUpAt.Equal(positionEpoch.Add(2*time.Minute)), "the newest member's time")
+		},
+	}, {
+		Name: "two selections of one occurrence are one card",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{Text: &BookTextSeed{DocumentDigest: kosyncDigest, Units: []UnitSeed{{SpineIndex: 0}}}})
+			pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
+			// "Text of" and its first word both cover the token "Text" of the
+			// Book's analysis.
+			recordLookups(t, h, owner, device,
+				lookupOf("Text", "Text", "", "of item-0", positionEpoch.Add(time.Minute)),
+				lookupOf("Texte", "Text of", "", "item-0", positionEpoch.Add(2*time.Minute)))
+
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, bookID))
+
+			page, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			require.Len(t, page.Lookups, 1, "both selections name the token Text")
+			assert.Equal(t, "Texte", page.Lookups[0].Word, "the newest member's word")
+			assert.Equal(t, "Text of", page.Lookups[0].Selection)
+			require.True(t, page.Lookups[0].Resolution.Resolved)
+			require.NotNil(t, page.Lookups[0].Resolution.Identity)
+			assert.Equal(t, "text", page.Lookups[0].Resolution.Identity.CanonicalLemma)
+		},
+	}, {
+		Name: "the same word at two occurrences is two cards",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{Text: &BookTextSeed{DocumentDigest: kosyncDigest, Units: []UnitSeed{{SpineIndex: 0}, {SpineIndex: 1}}}})
+			pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
+			recordLookups(t, h, owner, device,
+				lookupOf("Text", "Text", "", "of item-0", positionEpoch.Add(time.Minute)),
+				lookupOf("Text", "Text", "", "of item-1", positionEpoch.Add(2*time.Minute)))
+
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, bookID))
+
+			page, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			require.Len(t, page.Lookups, 2, "two occurrences are two Lookups, however alike")
+			assert.Equal(t, []string{"Text", "Text"}, lookupWords(page))
+			for _, card := range page.Lookups {
+				assert.True(t, card.Resolution.Resolved)
+			}
+		},
+	}, {
+		Name: "a Book's Lookups are paged after repeats merge",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			bookID := seedBook(t, h, BookSeed{MetadataOnly: true})
+			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)
+			recordLookups(t, h, owner, device,
+				lookupOf("a-old", "a", "before", "after", positionEpoch.Add(time.Minute)),
+				lookupOf("b-old", "b", "before", "after", positionEpoch.Add(2*time.Minute)),
+				lookupOf("c-old", "c", "before", "after", positionEpoch.Add(3*time.Minute)),
+				lookupOf("a", "a", "before", "after", positionEpoch.Add(4*time.Minute)),
+				lookupOf("b", "b", "before", "after", positionEpoch.Add(5*time.Minute)),
+				lookupOf("c", "c", "before", "after", positionEpoch.Add(6*time.Minute)))
+
+			first, err := h.Lookups().BookLookups(owner, bookID, 0, 2)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"c", "b"}, lookupWords(first), "a full page of merged cards")
+			assert.True(t, first.More, "another card follows")
+			second, err := h.Lookups().BookLookups(owner, bookID, 2, 2)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"a"}, lookupWords(second))
+			assert.False(t, second.More)
+			past, err := h.Lookups().BookLookups(owner, bookID, 10, 2)
+			require.NoError(t, err)
+			assert.Empty(t, past.Lookups, "a page past the last is empty")
+			assert.False(t, past.More)
 		},
 	}, {
 		Name: "a Lookup is not tried until it is resolved, and then says why it could not be resolved",

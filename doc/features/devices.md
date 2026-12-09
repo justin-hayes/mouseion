@@ -209,8 +209,11 @@ learner has dismissed (see "Unlinked documents") are dropped, but counted as
 accepted so the plugin does not resend them; ones sent before the dismissal stay
 under the digest, which no Book can show. A
 revoked Device's Lookups stay, under its name. Book detail lists them in a
-**Lookups** section, newest first and 20 to a page: the selection (or the word)
-emphasised in its context, the word when it differs, the Device and the date.
+**Lookups** section, newest first and 20 to a page: one card per looked-up
+occurrence, so a word looked up again at the same occurrence, whichever word was
+sent, is one card that takes its date, Device and strings from its newest
+Lookup. Each card shows the selection (or the word) emphasised in its context,
+the word when it differs, the Device and the date.
 The section is absent when the Book has none. For a Book with a current
 completed analysis, each Lookup is also tied to the word the learner selected
 in its sentence: the list then shows the sentence with the surface emphasised

@@ -109,9 +109,13 @@ func TestStudyEvidencePageClassifiesEventsByTheirMomentAcrossTheLanguage(t *test
 	learningBook := s.seedBook("evidence-learning", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
 	formBook := s.seedBook("evidence-form", testutil.CorpusWord{Lemma: "wind", UPOS: "NOUN", Occurrences: 1})
 	distinctBook := s.seedBook("evidence-distinct", testutil.CorpusWord{Lemma: "sehen", UPOS: "VERB", Occurrences: 1})
+	// The same Mature word's second occurrence, looked up after it became
+	// Mature, with no Encounters of its own: one occurrence is one Lookup event.
+	matureAfter := s.seedBook("evidence-mature-after", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
 	s.prepareStudyBooks()
 	s.clearBookReadText(t, matureBook)
 	s.clearBookReadText(t, learningBook)
+	s.clearBookReadText(t, matureAfter)
 	device := s.encounterDevice()
 	start := s.clock.Now()
 
@@ -166,7 +170,10 @@ UPDATE study_material SET target_word='sehen'
 	s.placeBookReadSpan(device, "evid_buch_after", learningBook, after.Add(time.Hour))
 	s.placeBookReadSpan(device, "evid_buch_after_again", learningBook, after.Add(2*time.Hour))
 	s.placeBookReadSpan(device, "evid_tisch_after", outside, after.Add(3*time.Hour))
-	s.seedEvidenceLookup(device, "evid_haus_after", matureBook, "haus", "Haus", after.Add(time.Minute))
+	_, err = s.store.Pool().Exec(s.ctx, `INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1, $2, $3, 'confirmed')`,
+		s.owner.ID, "evid_haus_after_lookup", matureAfter.ID)
+	require.NoError(t, err)
+	s.seedEvidenceLookup(device, "evid_haus_after_lookup", matureAfter, "haus", "Haus", after.Add(time.Minute))
 	s.seedEvidenceLookup(device, "evid_buch_after", learningBook, "buch", "Buch", after.Add(time.Hour+time.Minute))
 	s.seedEvidenceLookup(device, "evid_tisch_after", outside, "tisch", "Tisch", after.Add(3*time.Hour+time.Minute))
 	// wind is met twice after it became Mature, each time in "wind".

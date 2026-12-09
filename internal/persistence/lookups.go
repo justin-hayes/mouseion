@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -79,35 +80,64 @@ func storeLookupBatch(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID
 	return receipt, nil
 }
 
-// BookLookups lists the Lookups of the owner's Book's linked digests, newest
-// first: limit of them after skipping offset, and whether more follow.
+// BookLookups lists the Lookups of the owner's Book's linked digests, one card
+// per looked-up occurrence: newest first, limit of them after skipping offset,
+// and whether more follow. Repeats of one occurrence are one card, which takes
+// its date, Device and raw strings from its newest Lookup. A resolved Lookup's
+// occurrence is the token it resolved to in the Book's current analysis; one
+// with no token is keyed by its digest, selection and context. The list is read
+// whole and merged and paged here, because the merge depends on the resolution
+// the Book's current analysis gives.
 func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
-	rows, err := s.queries().ListBookLookups(ctx, sqlcgen.ListBookLookupsParams{Owner: ownerID, Book: bookID, RowLimit: limit + 1, RowOffset: offset})
+	rows, err := s.queries().ListBookLookups(ctx, sqlcgen.ListBookLookupsParams{Owner: ownerID, Book: bookID})
 	if err != nil {
 		return domain.BookLookupsPage{}, err
-	}
-	page := domain.BookLookupsPage{More: len(rows) > limit}
-	if page.More {
-		rows = rows[:limit]
 	}
 	structure, err := bookLookupStructure(ctx, s.pool, ownerID, bookID)
 	if err != nil {
 		return domain.BookLookupsPage{}, err
 	}
+	merged := make([]domain.BookLookup, 0, len(rows))
+	seen := make(map[string]bool, len(rows))
 	for _, row := range rows {
 		resolution := lookupResolution(structure, row)
+		key := bookLookupOccurrenceKey(row, resolution)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		if resolution.Resolved && row.MultiwordFirstWord >= 0 {
 			if resolution.Words, err = lookupMultiwordWords(ctx, s.queries(), structure, ownerID, bookID, row); err != nil {
 				return domain.BookLookupsPage{}, err
 			}
 		}
-		page.Lookups = append(page.Lookups, domain.BookLookup{
+		merged = append(merged, domain.BookLookup{
 			Digest: row.DocumentDigest, Word: row.Word, Selection: row.Selection,
 			ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter, LookedUpAt: row.LookedUpAt,
 			DeviceName: row.DeviceName, Resolution: resolution,
 		})
 	}
+	if offset > len(merged) {
+		offset = len(merged)
+	}
+	merged = merged[offset:]
+	page := domain.BookLookupsPage{More: len(merged) > limit}
+	if page.More {
+		merged = merged[:limit]
+	}
+	page.Lookups = merged
 	return page, nil
+}
+
+// bookLookupOccurrenceKey is what makes two listed Lookups one occurrence: the
+// token a resolved Lookup names in the Book's current analysis, or for one with
+// no token its digest, selection and context. The looked-up word is never part
+// of the key, because a dictionary retry changes it (spec #3598).
+func bookLookupOccurrenceKey(row sqlcgen.ListBookLookupsRow, resolution domain.LookupResolution) string {
+	if resolution.Resolved {
+		return fmt.Sprintf("occurrence\x00%s\x00%s\x00%s\x00%d\x00%d", row.AnalysisRunID, row.CorpusID, row.UnitID, row.SentenceOrdinal, row.TokenOrdinal)
+	}
+	return "lookup\x00" + row.DocumentDigest + "\x00" + row.Selection + "\x00" + row.ContextBefore + "\x00" + row.ContextAfter
 }
 
 // registerPluginDocuments registers the batch's documents in digest order, so

@@ -348,6 +348,15 @@ display only: it never changes Study, an order or a bucket.
   it, preferring one that covers the whole surface. A match inside text the
   analysis dropped, such as a Distributor's front matter, has no occurrence and
   is **not found**.
+- **One card per occurrence.** Lookups that name the same occurrence are one
+  Lookup when the list is read, whichever word each sent: a dictionary retry of
+  the lemma after the inflected form found nothing is not a second Lookup. It
+  takes its date, Device and raw strings from its newest Lookup, so the list
+  stays newest first. A resolved Lookup's occurrence is the token it resolved to
+  in the Book's current analysis; a Lookup that is unresolved or not tried yet
+  has no token, and Lookups of the same Document digest with the same selection,
+  context before and context after are one Lookup. Two occurrences of one word
+  stay two Lookups.
 - **Why a Lookup stays unresolved.** Each unresolved Lookup records a reason:
   **no link** (its document is linked to no Book), **no text** (the Book has
   no acquired text, as a Previously read Book added by its title alone),
@@ -361,6 +370,13 @@ display only: it never changes Study, an order or a bucket.
   speaker label of the snapshot's recorded structure is such an occurrence: it
   is listed, resolved to its sentence, but is no word and is not counted. An
   imported classical word shows its citation headword, as the word list does.
+- **Counts are per occurrence.** "looked up N×" on the Book's word list, the
+  language-wide and per-identity Lookup counts that order Study, and the Study
+  evidence page's Lookup events count each occurrence once, however many times
+  it was looked up; an evidence event takes the occurrence's newest Lookup
+  time. Confirmed Lemma corrections and Occurrence exclusions apply to the count
+  as to the word shown, and a Lookup that is unresolved or counts as no word
+  counts for nothing.
 - **Too rare to study.** A resolved word below the Study frequency floor
   (ADR 0160) that is not in study shows the neutral status badge "Too rare to
   study" beside it, titled "Used less than about once per million words of

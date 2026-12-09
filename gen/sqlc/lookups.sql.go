@@ -211,6 +211,7 @@ SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_befor
        COALESCE(r.analysis_run_id::text, '')::text AS analysis_run_id,
        COALESCE(cai.corpus_id::text, '')::text AS corpus_id,
        COALESCE(r.sentence_ordinal, 0)::bigint AS sentence_ordinal,
+       COALESCE(r.token_ordinal, 0)::bigint AS token_ordinal,
        (t.owner_id IS NOT NULL)::boolean AS has_occurrence,
        COALESCE(s.sentence_text, '')::text AS sentence_text,
        COALESCE(s.start_offset, 0)::bigint AS sentence_start,
@@ -260,15 +261,11 @@ SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_befor
  WHERE l.owner_id = $1::uuid
    AND k.book_id = $2::uuid
  ORDER BY l.looked_up_at DESC, l.id
- LIMIT $4::int
-OFFSET $3::int
 `
 
 type ListBookLookupsParams struct {
-	Owner     string
-	Book      string
-	RowOffset int
-	RowLimit  int
+	Owner string
+	Book  string
 }
 
 type ListBookLookupsRow struct {
@@ -289,6 +286,7 @@ type ListBookLookupsRow struct {
 	AnalysisRunID        string
 	CorpusID             string
 	SentenceOrdinal      int64
+	TokenOrdinal         int64
 	HasOccurrence        bool
 	SentenceText         string
 	SentenceStart        int64
@@ -313,15 +311,10 @@ type ListBookLookupsRow struct {
 // Lookup reads as not tried yet. A "no text" resolution reads as "no analysis"
 // once the Book has text. A resolved Lookup carries its occurrence's
 // analyzer facts and any learner decision on it, so the caller applies
-// confirmed corrections and exclusions when it shows the Lookups. The caller
-// asks for one row more than a page to know whether another page follows.
+// confirmed corrections and exclusions when it shows the Lookups, and merges
+// the Lookups of one occurrence into one card before paging them.
 func (q *Queries) ListBookLookups(ctx context.Context, arg ListBookLookupsParams) ([]ListBookLookupsRow, error) {
-	rows, err := q.db.Query(ctx, listBookLookups,
-		arg.Owner,
-		arg.Book,
-		arg.RowOffset,
-		arg.RowLimit,
-	)
+	rows, err := q.db.Query(ctx, listBookLookups, arg.Owner, arg.Book)
 	if err != nil {
 		return nil, err
 	}
@@ -347,6 +340,7 @@ func (q *Queries) ListBookLookups(ctx context.Context, arg ListBookLookupsParams
 			&i.AnalysisRunID,
 			&i.CorpusID,
 			&i.SentenceOrdinal,
+			&i.TokenOrdinal,
 			&i.HasOccurrence,
 			&i.SentenceText,
 			&i.SentenceStart,
@@ -577,7 +571,8 @@ func (q *Queries) ListLookupMultiwordWords(ctx context.Context, arg ListLookupMu
 }
 
 const listResolvedLookupOccurrences = `-- name: ListResolvedLookupOccurrences :many
-SELECT k.book_id::text AS book_id,
+SELECT DISTINCT ON (k.book_id, r.analysis_run_id, cai.corpus_id, r.sentence_ordinal, r.token_ordinal)
+       k.book_id::text AS book_id,
        COALESCE(r.unit_id, '')::text AS unit_id,
        t.start_offset::bigint AS token_start,
        t.end_offset::bigint AS token_end,
@@ -616,6 +611,7 @@ SELECT k.book_id::text AS book_id,
  WHERE l.owner_id = $1::uuid
    AND t.language = $2::text
    AND (COALESCE(cardinality($3::uuid[]), 0) = 0 OR k.book_id = ANY($3::uuid[]))
+ ORDER BY k.book_id, r.analysis_run_id, cai.corpus_id, r.sentence_ordinal, r.token_ordinal, l.looked_up_at DESC
 `
 
 type ListResolvedLookupOccurrencesParams struct {
@@ -645,9 +641,11 @@ type ListResolvedLookupOccurrencesRow struct {
 // The occurrence each of the learner's Lookups in one study language resolved
 // to against its Book's current analysis, with the analyzer's facts and any
 // learner decision on it, so the caller counts the Lookups by effective
-// vocabulary identity. A non-empty books keeps only those Books; an empty one
-// lists every Book. A Lookup with no resolution, an unresolved one or a stale
-// one is not listed.
+// vocabulary identity. Repeats of one occurrence are listed once, with the
+// occurrence's newest Lookup time: a dictionary retry counts once, and an
+// evidence event takes the newest time. A non-empty books keeps only those
+// Books; an empty one lists every Book. A Lookup with no resolution, an
+// unresolved one or a stale one is not listed.
 func (q *Queries) ListResolvedLookupOccurrences(ctx context.Context, arg ListResolvedLookupOccurrencesParams) ([]ListResolvedLookupOccurrencesRow, error) {
 	rows, err := q.db.Query(ctx, listResolvedLookupOccurrences, arg.Owner, arg.Language, arg.Books)
 	if err != nil {
