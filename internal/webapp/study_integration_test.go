@@ -339,17 +339,18 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 		Evidence: evidence, MaySendAgreement: func(string) error { return nil }, Idioms: options.idioms,
 	}
 	river.AddWorker(workers, reviewContextWorker)
-	client, err := river.NewClient[pgx.Tx](riverpgxv5.New(store.Pool()), &river.Config{
+	config := &river.Config{
 		Queues: map[string]river.QueueConfig{study.Queue: {MaxWorkers: 2}}, Workers: workers,
 		RetryPolicy: quickRetryPolicy{},
-	})
+	}
+	client, err := river.NewClient[pgx.Tx](riverpgxv5.New(store.Pool()), config)
 	require.NoError(t, err)
 
 	clock := testutil.NewManualClock(time.Date(2026, 11, 25, 4, 0, 0, 0, time.UTC))
 	studyService := study.NewService(store, client).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithClock(clock.Func()).WithReviewContexts(options.reviewContexts)
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
-	preparation := newPreparationWorkers(store, planWorker, materialWorker, reviewContextWorker)
+	preparation := newPreparationWorkers(t, store, config, planWorker, materialWorker, reviewContextWorker)
 	webAuth := auth.New(store, time.Hour)
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),
