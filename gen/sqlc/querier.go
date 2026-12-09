@@ -1155,7 +1155,10 @@ type Querier interface {
 	// holding it there, and the word's two meaning-change times: when a material
 	// refresh changed the Gloss and when a correction re-introduced the word. A
 	// context whose token the current analysis does not hold has empty current
-	// fields. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+	// fields. It also returns the word's Study-item identity and the current
+	// token's effective lemma, part of speech and exclusion, read as Study material
+	// reads them, so the caller can tell whether the token still belongs to the
+	// word. One read decides every context (ADR 0154 §6, ADR 0157 §10).
 	ListStudyReviewContextCurrentSentences(ctx context.Context, arg ListStudyReviewContextCurrentSentencesParams) ([]ListStudyReviewContextCurrentSentencesRow, error)
 	// The Review-context scans of the owner's words in the study language, each
 	// with the word's last lapse: its newest "again" review; the Unix epoch means

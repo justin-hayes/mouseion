@@ -142,11 +142,17 @@ SELECT c.id::text AS context_id,
        COALESCE(cur.book_start_offset, 0)::bigint AS current_book_start_offset,
        COALESCE(cur.corpus_id::text, '')::text AS current_corpus_id,
        COALESCE(cur.sentence_ordinal, -1)::bigint AS current_sentence_ordinal,
-       COALESCE(cur.token_ordinal, -1)::bigint AS current_token_ordinal,
+       COALESCE(idt.token_ordinal, -1)::bigint AS current_token_ordinal,
        COALESCE(cur.unit_id, '') AS current_unit_id,
        COALESCE(cur.start_offset, 0)::bigint AS current_start_offset,
        COALESCE(cur.end_offset, 0)::bigint AS current_end_offset,
-       COALESCE(cur.sentence_text, '') AS current_sentence_text
+       COALESCE(cur.sentence_text, '') AS current_sentence_text,
+       p.item_kind,
+       p.canonical_lemma AS item_lemma,
+       p.upos AS item_upos,
+       COALESCE(d.canonical_lemma, idt.canonical_lemma, '')::text AS effective_lemma,
+       COALESCE(idt.upos, '')::text AS current_upos,
+       COALESCE(d.excluded, false)::boolean AS excluded
   FROM study_review_context c
   JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
   LEFT JOIN corpus_tokens st ON st.owner_id = c.owner_id AND st.analysis_run_id = c.analysis_run_id
@@ -169,6 +175,30 @@ SELECT c.id::text AS context_id,
      ORDER BY ct.sentence_ordinal, ct.token_ordinal
      LIMIT 1
   ) cur ON true
+  -- The word of a shared span (a Multiword token's words, ADR 0150) the context
+  -- was stored on: the word at the same rank in the span now, or the last one
+  -- when the span lost words. cur above is always the span's first word; the
+  -- context's current token is this one, so relocating it keeps its word.
+  LEFT JOIN LATERAL (
+    SELECT w.canonical_lemma, w.upos, w.token_ordinal
+      FROM (SELECT it.canonical_lemma, it.upos, it.token_ordinal,
+                   (row_number() OVER (ORDER BY it.token_ordinal) - 1) AS rank,
+                   count(*) OVER () AS size
+              FROM corpus_tokens it
+             WHERE it.owner_id = c.owner_id AND it.analysis_run_id = cur.analysis_run_id AND it.corpus_id = cur.corpus_id
+               AND it.sentence_ordinal = cur.sentence_ordinal
+               AND it.start_offset = cur.start_offset AND it.end_offset = cur.end_offset) w
+     WHERE w.rank = LEAST((SELECT count(*) FROM corpus_tokens sw
+                            WHERE sw.owner_id = st.owner_id AND sw.analysis_run_id = st.analysis_run_id
+                              AND sw.corpus_id = st.corpus_id AND sw.sentence_ordinal = st.sentence_ordinal
+                              AND sw.start_offset = st.start_offset AND sw.end_offset = st.end_offset
+                              AND sw.token_ordinal < st.token_ordinal), w.size - 1)
+  ) idt ON true
+  -- A decision on a shared span applies to its first word only (ADR 0150).
+  LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = c.owner_id
+   AND d.book_id = c.book_id AND d.analysis_run_id = cur.analysis_run_id AND d.corpus_id = cur.corpus_id
+   AND d.source_document_id = cur.unit_id AND d.start_offset = cur.start_offset AND d.end_offset = cur.end_offset
+   AND idt.token_ordinal = cur.token_ordinal
  WHERE c.owner_id = $1::uuid
    AND ($2::text = '' OR p.language = $2::text)
    AND ($3::text = '' OR c.progress_id::text = $3::text)
@@ -205,6 +235,12 @@ type ListStudyReviewContextCurrentSentencesRow struct {
 	CurrentStartOffset     int64
 	CurrentEndOffset       int64
 	CurrentSentenceText    string
+	ItemKind               string
+	ItemLemma              string
+	ItemUpos               string
+	EffectiveLemma         string
+	CurrentUpos            string
+	Excluded               bool
 }
 
 // Every stored context of the owner's words in the study language (or of one
@@ -213,7 +249,10 @@ type ListStudyReviewContextCurrentSentencesRow struct {
 // holding it there, and the word's two meaning-change times: when a material
 // refresh changed the Gloss and when a correction re-introduced the word. A
 // context whose token the current analysis does not hold has empty current
-// fields. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+// fields. It also returns the word's Study-item identity and the current
+// token's effective lemma, part of speech and exclusion, read as Study material
+// reads them, so the caller can tell whether the token still belongs to the
+// word. One read decides every context (ADR 0154 §6, ADR 0157 §10).
 func (q *Queries) ListStudyReviewContextCurrentSentences(ctx context.Context, arg ListStudyReviewContextCurrentSentencesParams) ([]ListStudyReviewContextCurrentSentencesRow, error) {
 	rows, err := q.db.Query(ctx, listStudyReviewContextCurrentSentences, arg.Owner, arg.Language, arg.Progress)
 	if err != nil {
@@ -248,6 +287,12 @@ func (q *Queries) ListStudyReviewContextCurrentSentences(ctx context.Context, ar
 			&i.CurrentStartOffset,
 			&i.CurrentEndOffset,
 			&i.CurrentSentenceText,
+			&i.ItemKind,
+			&i.ItemLemma,
+			&i.ItemUpos,
+			&i.EffectiveLemma,
+			&i.CurrentUpos,
+			&i.Excluded,
 		); err != nil {
 			return nil, err
 		}
