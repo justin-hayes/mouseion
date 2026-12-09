@@ -1,6 +1,6 @@
 # ADR 0178: Primer words prepare the learner for upcoming reading
 
-Status: **Proposed** · Date: 2026-12-09 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#3646](https://github.com/justin-hayes/mouseion/issues/3646)** · Date: 2026-12-09 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Decided in a grilling session on
 pre-learning the words of the next stretch of reading. The stored shape is
