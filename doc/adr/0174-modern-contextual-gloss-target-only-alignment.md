@@ -1,6 +1,6 @@
 # ADR 0174: The modern contextual Gloss aligns only the target's own English words
 
-Status: **Accepted; implemented (#3583)** · Date: 2026-12-09 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#3583)**; amended by [ADR 0176](0176-german-agreement-target-only-alignment.md) (the learned-meaning agreement aligns only the target's own words) · Date: 2026-12-09 · Author: Justin + OpenCode
 
 Amends [ADR 0080](0080-llm-proposed-english-target-alignment.md)'s provider
 instruction for the modern contextual-Gloss contract. ADR 0080's validation,

@@ -95,6 +95,11 @@ var idiomCardAssessment = ProviderAssessment{
 // disposition on #2702, so Review contexts are prepared for German (ADR 0133,
 // ADR 0134 §7).
 //
+// The record was re-recorded on #3596 for the target-only alignment contract of
+// #2779 (v3, ADR 0176): only the prompt changed, the field set and transport are
+// the same, and the v2 contract is refused. See the addendum in the review
+// document.
+//
 // PromptVersion and Fields are written out as the recorded literals, not taken
 // from the codec, so the record is a real pin: changing the prompt contract or
 // the payload without re-recording the disposition fails the gate and sends
@@ -103,13 +108,13 @@ var learnedMeaningAgreementAssessment = ProviderAssessment{
 	Kind:          LearnedMeaningAgreementPayload,
 	Language:      "de",
 	Provider:      "openai-compatible",
-	PromptVersion: "fluency-agreement-v2",
+	PromptVersion: "fluency-agreement-v3",
 	Fields: []string{
 		"item_id", "language", "target_language", "canonical_lemma", "upos",
 		"target_word", "example_sentence", "learned_meaning",
 	},
 	Disposition: "approved for personal use of the locally produced Study surface",
-	Ticket:      "#2702",
+	Ticket:      "#3596",
 	Recorded:    true,
 }
 
