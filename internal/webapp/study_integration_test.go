@@ -327,7 +327,7 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	if options.evidence != nil {
 		evidence = options.evidence(store)
 	}
-	study.AddMaterialWorker(workers, store, enricher, evidence, options.idioms)
+	study.AddMaterialWorker(workers, store, enricher, evidence, options.idioms, nil)
 	study.AddReviewContextWorker(workers, store, enricher, func(string) error { return nil }, evidence, func(string) error { return nil }, options.idioms)
 	client, err := river.NewClient[pgx.Tx](riverpgxv5.New(store.Pool()), &river.Config{
 		Queues: map[string]river.QueueConfig{study.Queue: {MaxWorkers: 2}}, Workers: workers,
