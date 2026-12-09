@@ -143,6 +143,21 @@ func TestGermanAdjectivalNounLinkAppliesOnlyToGermanNouns(t *testing.T) {
 	assert.False(t, italian.AdjectivalNoun, "the link is German only")
 }
 
+func TestGermanAdjectivalNounLookupFallsBackWhenTheMasculineEntryIsMissing(t *testing.T) {
+	t.Parallel()
+	index := newGermanAdjectivalNounsIndex(t, 14,
+		germanEntry("adlige", "noblewoman", "Fem", "die", "Adlige"),
+		`INSERT INTO german_adjectival_nouns VALUES ('adlige', 'adliger', 1)`,
+	)
+
+	entry := lookupGermanNoun(t, index, "adlige")
+
+	assert.Equal(t, "noblewoman", entry.Senses[0].Gloss)
+	assert.Equal(t, "Fem", entry.Gender)
+	assert.False(t, entry.AdjectivalNoun, "a dangling link is read as today")
+	assert.False(t, entry.HasFemaleEquivalent)
+}
+
 func TestGermanAdjectivalNounLookupOnAPreviousIndexFormatIsUnchanged(t *testing.T) {
 	t.Parallel()
 	index := newGermanAdjectivalNounsIndex(t, 13,

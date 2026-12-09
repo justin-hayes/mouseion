@@ -1498,12 +1498,12 @@ def collect_greek_adjective_forms(input_path: Path) -> list[tuple[str, str, str,
 #
 # Kaikki splits a German Adjectival noun into a masculine -er entry with the
 # general meaning (Adliger: "nobleman, noble, aristocrat") and, where it has
-# one, a weak -e entry that its structured form_of data marks as the female
-# equivalent (Adlige). The table records the link so a lookup of the weak form
-# can read the masculine entry, and whether a female equivalent exists. A
-# masculine entry with no female equivalent (Beamter) still gets a row, whose
-# weak lemma is the -er lemma without its final r. The gloss text is never
-# read: only form_of supplies the link.
+# one, a weak -e entry that its structured form_of or forms data marks as the
+# female equivalent (Adlige). The table records the link so a lookup of the
+# weak form can read the masculine entry, and whether a female equivalent
+# exists. A masculine entry with no linking -e entry (Beamter) still gets a
+# row under the -er lemma without its final r, unless the weak lemma is a word
+# of its own (Rechte, Taube). The gloss text is never read.
 
 GERMAN_ADJECTIVAL_TAG = "adjectival"
 
@@ -1527,57 +1527,113 @@ def german_form_of_words(sense: dict) -> list[str]:
     return words
 
 
-def german_adjectival_entry(item: dict) -> tuple[str, list[dict]] | None:
-    """Return a German noun's normalized lemma and adjectival senses, if any."""
-    if item.get("lang_code") != GERMAN_LANGUAGE or item.get("pos") != "noun":
-        return None
-    word = item.get("word")
-    if not isinstance(word, str) or not word.strip():
-        return None
-    senses = german_adjectival_senses(item)
-    if not senses:
-        return None
-    return normalize(GERMAN_LANGUAGE, word), senses
+def german_masculine_forms(item: dict) -> list[str]:
+    """Return the words the entry's forms list tags masculine."""
+    words: list[str] = []
+    for form in item.get("forms") or []:
+        if not isinstance(form, dict) or not isinstance(form.get("form"), str):
+            continue
+        tags = {tag.casefold() for tag in values(form.get("tags"))}
+        if "masculine" in tags:
+            words.append(form["form"])
+    return words
 
 
-def german_form_of_targets(senses: list[dict]) -> set[str]:
-    """Return the normalized words the senses' structured form_of data names."""
-    return {
+def german_has_non_form_of_sense(item: dict) -> bool:
+    """Report whether a non-adjectival entry carries a sense of its own."""
+    return any(
+        isinstance(raw_sense, dict) and not sense_is_form_or_alt_of(item, raw_sense)
+        for raw_sense in item.get("senses") or []
+    )
+
+
+def german_links_masculine(senses: list[dict], item: dict) -> set[str]:
+    """Return the normalized masculine lemmas a weak entry's structured data names."""
+    targets = {
         normalize(GERMAN_LANGUAGE, target)
         for sense in senses
         for target in german_form_of_words(sense)
     }
+    targets.update(normalize(GERMAN_LANGUAGE, word) for word in german_masculine_forms(item))
+    return targets
+
+
+@dataclass
+class GermanAdjectivalLinks:
+    """The structured links among German Adjectival-noun entries."""
+
+    masculine: set[str] = field(default_factory=set)
+    weak_adjectival: set[str] = field(default_factory=set)
+    weak_has_non_rare_sense: dict[str, bool] = field(default_factory=dict)
+    weak_links: dict[str, set[str]] = field(default_factory=dict)
+    independent: set[str] = field(default_factory=set)
+
+    def add(self, item: dict) -> None:
+        """Record the links one German noun entry carries."""
+        if item.get("lang_code") != GERMAN_LANGUAGE or item.get("pos") != "noun":
+            return
+        word = item.get("word")
+        if not isinstance(word, str) or not word.strip():
+            return
+        lemma = normalize(GERMAN_LANGUAGE, word)
+        senses = german_adjectival_senses(item)
+        if not senses:
+            if german_has_non_form_of_sense(item):
+                self.independent.add(lemma)
+            return
+        if lemma.endswith("er"):
+            self.masculine.add(lemma)
+        elif lemma.endswith("e"):
+            self.add_weak(lemma, item, senses)
+
+    def add_weak(self, lemma: str, item: dict, senses: list[dict]) -> None:
+        """Record a weak -e entry and the masculine lemmas its data names."""
+        self.weak_adjectival.add(lemma)
+        sense_tags = [{tag.casefold() for tag in tags_for(item, sense)} for sense in senses]
+        self.weak_has_non_rare_sense[lemma] = self.weak_has_non_rare_sense.get(lemma, False) or any(
+            "rare" not in tags for tags in sense_tags
+        )
+        targets = german_links_masculine(senses, item)
+        if targets:
+            self.weak_links.setdefault(lemma, set()).update(targets)
+
+    def rows(self) -> list[tuple[str, str, int]]:
+        """One row per masculine -er entry, linked to its weak -e form."""
+        rows: dict[str, tuple[str, str, int]] = {}
+        linked_masculine: set[str] = set()
+        for weak in sorted(self.weak_links):
+            for masculine_lemma in sorted(self.weak_links[weak] & self.masculine):
+                linked_masculine.add(masculine_lemma)
+                if weak not in self.independent:
+                    rows.setdefault(
+                        weak,
+                        (weak, masculine_lemma, int(self.weak_has_non_rare_sense[weak])),
+                    )
+        for masculine_lemma in sorted(self.masculine):
+            weak = masculine_lemma[:-1]
+            if (
+                masculine_lemma in linked_masculine
+                or weak in self.weak_adjectival
+                or weak in self.independent
+            ):
+                continue
+            rows.setdefault(weak, (weak, masculine_lemma, 0))
+        return sorted(rows.values())
 
 
 def collect_german_adjectival_nouns(input_path: Path) -> list[tuple[str, str, int]]:
     """One row per masculine -er Adjectival noun, linked to its weak -e form.
 
-    The weak lemma is the form_of target of a tagged female-equivalent entry,
-    or the masculine lemma without its final r when there is none.
+    A weak -e entry links to a masculine -er entry when its adjectival senses'
+    form_of data names it or its forms list it tagged masculine. The female
+    equivalent counts unless every adjectival sense is rare. A masculine entry
+    with no linking entry gets the weak lemma without its final r, unless that
+    lemma is a word of its own.
     """
-    masculine: set[str] = set()
-    weak_links: dict[str, set[str]] = {}
+    links = GermanAdjectivalLinks()
     for item in parsed_items(input_path):
-        entry = german_adjectival_entry(item)
-        if entry is None:
-            continue
-        lemma, senses = entry
-        if lemma.endswith("er"):
-            masculine.add(lemma)
-        elif lemma.endswith("e"):
-            targets = german_form_of_targets(senses)
-            if targets:
-                weak_links.setdefault(lemma, set()).update(targets)
-    rows: list[tuple[str, str, int]] = []
-    for masculine_lemma in sorted(masculine):
-        female_equivalents = sorted(
-            weak for weak, targets in weak_links.items() if masculine_lemma in targets
-        )
-        if female_equivalents:
-            rows.append((female_equivalents[0], masculine_lemma, 1))
-        else:
-            rows.append((masculine_lemma[:-1], masculine_lemma, 0))
-    return rows
+        links.add(item)
+    return links.rows()
 
 
 # ---- Ancient Greek verb principal parts (issue #3481) -----------------------

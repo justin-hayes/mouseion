@@ -220,12 +220,7 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 	if language == "" || lemma == "" {
 		return enrichment.LexicalEntry{}, false, nil
 	}
-	entryLemma := lemma
-	adjectival, isAdjectival := i.germanAdjectivalNoun(language, lemma, upos)
-	if isAdjectival {
-		entryLemma = adjectival.masculine
-	}
-	exactSenses, weakSenses, morphology, foundExact, err := i.matchEntries(ctx, language, entryLemma, request.TargetWord, upos)
+	exactSenses, weakSenses, morphology, foundExact, adjectival, isAdjectival, err := i.matchGermanAdjectivalNoun(ctx, language, lemma, request.TargetWord, upos)
 	if err != nil {
 		return enrichment.LexicalEntry{}, false, err
 	}
@@ -259,6 +254,30 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 		}
 	}
 	return result, true, nil
+}
+
+// matchGermanAdjectivalNoun reads a linked German Adjectival noun's masculine
+// entry instead of its weak -e lemma. A link whose masculine entry is absent
+// from the index falls back to the weak lemma's own row, as an index without
+// the link would, and reports no Adjectival-noun fact.
+func (i *Index) matchGermanAdjectivalNoun(ctx context.Context, language, lemma, targetWord, upos string) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, adjectival germanAdjectivalNoun, isAdjectival bool, err error) {
+	adjectival, isAdjectival = i.germanAdjectivalNoun(language, lemma, upos)
+	entryLemma := lemma
+	if isAdjectival {
+		entryLemma = adjectival.masculine
+	}
+	exactSenses, weakSenses, morphology, foundExact, err = i.matchEntries(ctx, language, entryLemma, targetWord, upos)
+	if err != nil {
+		return nil, nil, lookupMorphology{}, false, germanAdjectivalNoun{}, false, err
+	}
+	if !isAdjectival || foundExact || len(weakSenses) > 0 {
+		return exactSenses, weakSenses, morphology, foundExact, adjectival, isAdjectival, nil
+	}
+	exactSenses, weakSenses, morphology, foundExact, err = i.matchEntries(ctx, language, lemma, targetWord, upos)
+	if err != nil {
+		return nil, nil, lookupMorphology{}, false, germanAdjectivalNoun{}, false, err
+	}
+	return exactSenses, weakSenses, morphology, foundExact, germanAdjectivalNoun{}, false, nil
 }
 
 // germanAdjectivalNoun returns the masculine entry a German NOUN lookup reads
