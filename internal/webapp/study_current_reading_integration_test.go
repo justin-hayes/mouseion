@@ -121,10 +121,7 @@ func TestTheCurrentReadingOrdersNewWordsAndExplainsTheIntroduction(t *testing.T)
 		testutil.CorpusWord{Lemma: "einmal", UPOS: "NOUN", Occurrences: 1})...)
 	s.seedCurrentReadingPosition(t, reading, 10) // after the ten read "alt" sentences
 
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+	s.startStudy()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
 	assert.Equal(t, append([]string{"anfang", "beginn"}, libraryLemmas[:8]...), s.nextBatch(t),
@@ -170,10 +167,7 @@ func TestTheCurrentReadingLeadsWithALookedUpUpcomingWordAndExplainsWhy(t *testin
 	s.seedCurrentReadingPosition(t, reading, 10) // after the ten read "alt" sentences
 	s.seedWordLookups(t, reading, "affe", 1)
 
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+	s.startStudy()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
 	assert.Equal(t, append([]string{"affe", "anfang"}, libraryLemmas[:8]...), s.nextBatch(t),

@@ -5,7 +5,6 @@ package webapp
 import (
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -38,12 +37,10 @@ func TestPageHeadingsNameACalibrePushedLanguageInEnglish(t *testing.T) {
 	})
 	t.Run("Study", func(t *testing.T) {
 		require.Equal(t, http.StatusOK, getAs(t, s.h, "/fr/study", s.cookies).Code)
-		require.NoError(t, s.client.Start(s.ctx))
-		testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-		testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) {
-			counts, err := s.store.CountStudyMaterial(s.ctx, s.owner.ID, "fr")
-			return err == nil && counts.Ready == 1, "the word is still being prepared"
-		})
+		s.prepare("fr")
+		counts, err := s.store.CountStudyMaterial(s.ctx, s.owner.ID, "fr")
+		require.NoError(t, err)
+		require.Equal(t, 1, counts.Ready, "the word is ready")
 		study := getAs(t, s.h, "/fr/study", s.cookies)
 		require.Equal(t, http.StatusOK, study.Code)
 		require.Contains(t, study.Body.String(), "Study · French")
