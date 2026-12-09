@@ -13,7 +13,7 @@ type lookedUpIdentity struct{ upos, lemma, discriminator string }
 
 // identityLookupCounts totals the owner's Lookups in one study language that
 // resolved, against their Books' current analyses, to each asked-for effective
-// vocabulary identity, across every Book. It reads once, applies each Book's
+// vocabulary identity, across every Book. It reads once (plus one read of the words of each Multiword occurrence), applies each Book's
 // Lemma corrections and Occurrence exclusions as the word list does, and keys
 // the result like identityEncounterStats; Headword is not part of an identity,
 // so it is ignored. Identities with no resolved Lookup are absent.
@@ -41,7 +41,7 @@ func identityLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language 
 // languageLookupCounts totals the owner's Lookups in one study language by
 // effective vocabulary identity, across every Book and with no time window:
 // the language-wide count that places repeatedly looked-up words in tier 4
-// (spec #3261). It reads once, applies each Book's Lemma corrections and
+// (spec #3261). It reads once (plus one read of the words of each Multiword occurrence), applies each Book's Lemma corrections and
 // Occurrence exclusions as the word list does, and keys the result like a Study
 // item. An unresolved or stale Lookup and a Lookup that resolves to no identity
 // or another identity counts for nothing. Identities with no resolved Lookup are
@@ -60,10 +60,11 @@ func languageLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language 
 
 // markLookedUpWords sets LookedUpCount on the page's rows: how many occurrences
 // of the Book's current analysis the owner's Lookups resolved to with each row's
-// effective vocabulary identity. Repeats of one occurrence count once. Confirmed
+// effective vocabulary identity. Repeats of one occurrence count once, and a
+// Multiword occurrence counts towards each of its words that has one. Confirmed
 // corrections move a Lookup to the corrected identity and an excluded
-// occurrence, or one with no identity, counts for nothing. It reads once for the
-// whole page, never per word, and leaves the page alone while its counts are not
+// occurrence, or one with no identity, counts for nothing. It reads once (plus one read per Multiword occurrence) for the
+// whole page, never per word (a Multiword occurrence reads its words once more), and leaves the page alone while its counts are not
 // ready, so a word list that is withheld shows no marks.
 func markLookedUpWords(ctx context.Context, db sqlcgen.DBTX, owner, language, bookID string, page *domain.VocabularyBrowsePage) error {
 	if bookID == "" || len(page.Rows) == 0 || page.BrowseCountsUpdating || page.BrowseCountsUnavailable {
@@ -79,14 +80,15 @@ func markLookedUpWords(ctx context.Context, db sqlcgen.DBTX, owner, language, bo
 	if err != nil {
 		return err
 	}
+	q := sqlcgen.New(db)
 	counts := make(map[lookedUpIdentity]int64, len(rows))
 	for _, row := range rows {
-		identity := lookupIdentity(structure, lookupOccurrence{
-			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
-			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
-			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma, Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
-		})
-		if identity != nil && identity.Language == language {
+		words, err := resolvedLookupWords(ctx, q, structure, owner, language, row)
+		if err != nil {
+			return err
+		}
+		for _, word := range words {
+			identity := word.identity
 			counts[lookedUpIdentity{identity.UPOS, identity.CanonicalLemma, identity.LexicalDiscriminator}]++
 		}
 	}

@@ -381,6 +381,17 @@ display only: it never changes Study, an order or a bucket.
   time. Confirmed Lemma corrections and Occurrence exclusions apply to the count
   as to the word shown, and a Lookup that is unresolved or counts as no word
   counts for nothing.
+- **How a Lookup is counted.** A Lookup counts towards the same words that keep
+  its card listed, at the occurrence it resolved to. A Lookup of a Multiword
+  token (*zum* = *zu* + *dem*) counts once towards each of its words that has an
+  effective vocabulary identity, so a token whose first word has none still
+  counts towards the others (a Lemma correction can give a word one). Several Lookups of one occurrence
+  count once per word (ADR 0177), and the Study evidence page's Lookup event
+  takes the occurrence's newest Lookup time. A word with no identity counts
+  towards nothing, and a confirmed Lemma correction or Occurrence exclusion
+  applies to each word, as it does on the list. "looked up N×" on the Book's
+  word list, the Study Lookup counts and the evidence page's Lookup events all
+  read this one count.
 - **Too rare to study.** A resolved word below the Study frequency floor
   (ADR 0160) that is not in study shows the neutral status badge "Too rare to
   study" beside it, titled "Used less than about once per million words of
