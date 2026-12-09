@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,7 +30,8 @@ func (s *placementStudyStore) StudyReadingSignals(context.Context, string, strin
 	return domain.StudyReadingSignals{}, nil
 }
 
-// reasonBooks is the library the reason names its Book from.
+// reasonBooks is the library the reason names its Book from. A Book it does
+// not hold is not found.
 type reasonBooks struct {
 	MyBooksStore
 	books map[string]domain.Book
@@ -59,22 +59,27 @@ var newWordReasonLibrary = reasonBooks{books: map[string]domain.Book{
 	"book-untagged": {ID: "book-untagged", Title: "Untagged"},
 }}
 
-// newWordReason is the reason loadNewWordReason gives a German word placed as
-// the test says, with the question side rendered.
-func newWordReason(t *testing.T, placement domain.StudyPlacement) (*studyCardReason, string) {
+var newWordReasonWord = domain.StudyProgress{StudyItem: domain.WordItem("de", "anfang", "NOUN", "")}
+
+// loadedNewWordReason is the reason loadNewWordReason gives a German word placed
+// as the test says, after checking it read no language-wide reading signals.
+func loadedNewWordReason(t *testing.T, placement domain.StudyPlacement) *studyCardReason {
 	t.Helper()
 	study := &placementStudyStore{placement: placement}
 	card := &studyCardView{Introduction: true}
-	progress := domain.StudyProgress{StudyItem: domain.WordItem("de", "anfang", "NOUN", "")}
-	require.NoError(t, newWordReasonHandler(study, newWordReasonLibrary).loadNewWordReason(t.Context(), "owner", "de", progress, card))
-	assert.Zero(t, study.signalsReads, "an introduction card places its one word; it reads no language-wide reading signals")
-	if card.Reason == nil {
-		return nil, ""
-	}
+	require.NoError(t, newWordReasonHandler(study, newWordReasonLibrary).loadNewWordReason(t.Context(), "owner", "de", newWordReasonWord, card))
+	require.Zero(t, study.signalsReads, "an introduction card places its one word; it reads no language-wide reading signals")
+	return card.Reason
+}
+
+// renderedNewWordReason renders an introduction card carrying the reason, on
+// the question side or with the answer shown.
+func renderedNewWordReason(t *testing.T, reason *studyCardReason, showAnswer bool) string {
+	t.Helper()
 	view := studySessionCardView()
-	view.Card.ShowAnswer = false
-	view.Card.Reason = card.Reason
-	return card.Reason, renderStudyPage(t, view)
+	view.Card.ShowAnswer = showAnswer
+	view.Card.Reason = reason
+	return renderStudyPage(t, view)
 }
 
 // An introduction in a reading tier says why Study offered the word (spec
@@ -82,41 +87,56 @@ func newWordReason(t *testing.T, placement domain.StudyPlacement) (*studyCardRea
 // language-wide Lookup count when tier 1 combines the two.
 func TestStudyNewWordReasonSaysWhyAReadingTierOfferedTheWord(t *testing.T) {
 	t.Parallel()
+	cases := []struct {
+		name      string
+		placement domain.StudyPlacement
+		shown     []string
+		notShown  []string
+	}{
+		{
+			name:      "a word upcoming in the Current reading names that Book",
+			placement: domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 3, BookID: "book-reading"},
+			shown:     []string{`Coming up 3× in <em lang="de">Study reading</em>`},
+			notShown:  []string{"you looked this up"},
+		},
+		{
+			name:      "an upcoming word looked up gives both counts",
+			placement: domain.StudyPlacement{Tier: domain.StudyTierUpcomingLookedUp, UpcomingCount: 1, LookupCount: 1, BookID: "book-reading"},
+			shown:     []string{`Coming up 1× in <em lang="de">Study reading</em>`, "· you looked this up 1×"},
+		},
+		{
+			name:      "a word upcoming in another Started Book names that Book",
+			placement: domain.StudyPlacement{Tier: domain.StudyTierUpcomingOther, UpcomingCount: 2, BookID: "book-other"},
+			shown:     []string{`Coming up 2× in <em lang="de">Study other</em>`},
+			notShown:  []string{"Study reading"},
+		},
+		{
+			name:      "a word looked up repeatedly names no Book",
+			placement: domain.StudyPlacement{Tier: domain.StudyTierLookedUp, LookupCount: 2},
+			shown:     []string{"You looked this up 2×"},
+			notShown:  []string{"Coming up"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reason := loadedNewWordReason(t, tc.placement)
+			require.NotNil(t, reason)
+			page := renderedNewWordReason(t, reason, false)
+			for _, text := range tc.shown {
+				require.Contains(t, page, text)
+			}
+			for _, text := range tc.notShown {
+				require.NotContains(t, page, text)
+			}
+		})
+	}
 
-	t.Run("a word upcoming in the Current reading names that Book", func(t *testing.T) {
+	t.Run("an empty language tag takes the card's language", func(t *testing.T) {
 		t.Parallel()
-		reason, page := newWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 3, BookID: "book-reading"})
+		reason := loadedNewWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 2, BookID: "book-untagged"})
 		require.NotNil(t, reason)
-		assert.Contains(t, page, `Coming up 3× in <em lang="de">Study reading</em>`)
-		assert.NotContains(t, page, "you looked this up", "no Lookup count is claimed without one")
-	})
-
-	t.Run("an upcoming word looked up gives both counts", func(t *testing.T) {
-		t.Parallel()
-		_, page := newWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingLookedUp, UpcomingCount: 1, LookupCount: 1, BookID: "book-reading"})
-		assert.Contains(t, page, `Coming up 1× in <em lang="de">Study reading</em>`)
-		assert.Contains(t, page, "· you looked this up 1×")
-	})
-
-	t.Run("a word upcoming in another Started Book names that Book", func(t *testing.T) {
-		t.Parallel()
-		_, page := newWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingOther, UpcomingCount: 2, BookID: "book-other"})
-		assert.Contains(t, page, `Coming up 2× in <em lang="de">Study other</em>`)
-		assert.NotContains(t, page, "Study reading")
-	})
-
-	t.Run("a word looked up repeatedly names no Book", func(t *testing.T) {
-		t.Parallel()
-		_, page := newWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierLookedUp, LookupCount: 2})
-		assert.Contains(t, page, "You looked this up 2×")
-		assert.NotContains(t, page, "Coming up")
-	})
-
-	t.Run("a Book with no language tag takes the card's language", func(t *testing.T) {
-		t.Parallel()
-		reason, _ := newWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 2, BookID: "book-untagged"})
-		require.NotNil(t, reason)
-		assert.Equal(t, "de", reason.Language)
+		require.Equal(t, "de", reason.Language)
 	})
 }
 
@@ -124,16 +144,23 @@ func TestStudyNewWordReasonSaysWhyAReadingTierOfferedTheWord(t *testing.T) {
 // before the answer and stays when the answer is shown.
 func TestStudyNewWordReasonIsOnTheQuestionSide(t *testing.T) {
 	t.Parallel()
-	_, question := newWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 3, BookID: "book-reading"})
-	reasonAt := strings.Index(question, "data-study-reason")
-	backAt := strings.Index(question, `<div class="study-card__back" data-study-answer hidden>`)
-	require.Positive(t, reasonAt)
-	require.Positive(t, backAt, "the answer is rendered hidden before Show answer")
-	assert.Less(t, reasonAt, backAt, "the reason is on the question side, outside the hidden answer")
+	reason := loadedNewWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 3, BookID: "book-reading"})
+	require.NotNil(t, reason)
 
-	view := studySessionCardView()
-	view.Card.Reason = &studyCardReason{Count: 3, BookTitle: "Study reading", Language: "de"}
-	assert.Contains(t, renderStudyPage(t, view), "Coming up 3× in", "the reason stays when the answer is shown")
+	t.Run("the reason shows before the hidden answer", func(t *testing.T) {
+		t.Parallel()
+		question := renderedNewWordReason(t, reason, false)
+		reasonAt := strings.Index(question, "data-study-reason")
+		backAt := strings.Index(question, `<div class="study-card__back" data-study-answer hidden>`)
+		require.Positive(t, reasonAt)
+		require.Positive(t, backAt, "the answer is rendered hidden before Show answer")
+		require.Less(t, reasonAt, backAt, "the reason is on the question side, outside the hidden answer")
+	})
+
+	t.Run("the reason stays when the answer is shown", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, renderedNewWordReason(t, reason, true), "Coming up 3× in")
+	})
 }
 
 func TestStudyNewWordReasonIsLeftOffWhenNoReadingExplainsTheWord(t *testing.T) {
@@ -141,14 +168,13 @@ func TestStudyNewWordReasonIsLeftOffWhenNoReadingExplainsTheWord(t *testing.T) {
 
 	t.Run("a frequency-order word", func(t *testing.T) {
 		t.Parallel()
-		reason, _ := newWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierFrequency})
-		assert.Nil(t, reason)
+		require.Nil(t, loadedNewWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierFrequency}))
 	})
 
-	t.Run("a Book that has left the library", func(t *testing.T) {
+	t.Run("a placed Book that is not found", func(t *testing.T) {
 		t.Parallel()
-		reason, _ := newWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 3, BookID: "book-gone"})
-		assert.Nil(t, reason, "the card still shows, without a reason")
+		require.Nil(t, loadedNewWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 3, BookID: "book-missing"}),
+			"the card still shows, without a reason")
 	})
 
 	t.Run("an Idiom is never placed", func(t *testing.T) {
@@ -157,21 +183,26 @@ func TestStudyNewWordReasonIsLeftOffWhenNoReadingExplainsTheWord(t *testing.T) {
 		card := &studyCardView{Introduction: true}
 		progress := domain.StudyProgress{StudyItem: domain.IdiomItem("de", "ins gras beissen")}
 		require.NoError(t, newWordReasonHandler(study, newWordReasonLibrary).loadNewWordReason(t.Context(), "owner", "de", progress, card))
-		assert.Nil(t, card.Reason)
-		assert.Empty(t, study.placed, "Idioms take no part in the reading tiers (ADR 0156)")
+		require.Nil(t, card.Reason)
+		require.Empty(t, study.placed, "Idioms take no part in the reading tiers (ADR 0156)")
 	})
 }
 
 func TestStudyNewWordReasonReturnsAFailedRead(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("database unavailable")
-	progress := domain.StudyProgress{StudyItem: domain.WordItem("de", "anfang", "NOUN", "")}
 
-	placementFails := newWordReasonHandler(&placementStudyStore{err: failure}, newWordReasonLibrary)
-	require.ErrorIs(t, placementFails.loadNewWordReason(t.Context(), "owner", "de", progress, &studyCardView{}), failure)
+	t.Run("a failed placement read", func(t *testing.T) {
+		t.Parallel()
+		h := newWordReasonHandler(&placementStudyStore{err: failure}, newWordReasonLibrary)
+		require.ErrorIs(t, h.loadNewWordReason(t.Context(), "owner", "de", newWordReasonWord, &studyCardView{}), failure)
+	})
 
-	bookFails := newWordReasonHandler(
-		&placementStudyStore{placement: domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 3, BookID: "book-reading"}},
-		reasonBooks{err: failure})
-	require.ErrorIs(t, bookFails.loadNewWordReason(t.Context(), "owner", "de", progress, &studyCardView{}), failure)
+	t.Run("a failed Book read", func(t *testing.T) {
+		t.Parallel()
+		h := newWordReasonHandler(
+			&placementStudyStore{placement: domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 3, BookID: "book-reading"}},
+			reasonBooks{err: failure})
+		require.ErrorIs(t, h.loadNewWordReason(t.Context(), "owner", "de", newWordReasonWord, &studyCardView{}), failure)
+	})
 }

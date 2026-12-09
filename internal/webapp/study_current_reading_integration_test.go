@@ -68,9 +68,8 @@ VALUES($1,$2,$3,$4,$5,$6,$7,'exact',now())`, report, s.owner.ID, runID, corpusID
 	require.NoError(t, err)
 }
 
-// markStarted records the Reading Book status that makes an analysed Book
-// Started without a qualifying Reading day, so it is another Started Book
-// rather than the Current reading.
+// markStarted records a Reading Book status for an analysed Book, without a
+// qualifying Reading day, so the Book is Started.
 func (s *studyHarness) markStarted(t *testing.T, book domain.Book) {
 	t.Helper()
 	digest := fmt.Sprintf("started%032x", time.Now().UnixNano())

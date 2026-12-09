@@ -737,13 +737,45 @@ func TestStudyReadingSignalsLeaveACurrentReadingInAnotherLanguageOut(t *testing.
 	require.NoError(t, err)
 	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 
-	assert.Empty(t, signals.CurrentBookID, "a Current reading in another language gives German no tier 1 or 2")
-	assert.Empty(t, signals.UpcomingCurrent, "a Current reading in another language gives German no tier 1 or 2")
-	require.Len(t, signals.UpcomingOther, 1, "the German Started Book's upcoming text places its words in tier 3")
-	assert.Equal(t, started.book.ID, signals.UpcomingOther[0].BookID)
-	assert.Equal(t, 2, signals.UpcomingOther[0].Counts[started.word("zukunft")])
-	assert.Equal(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingOther, UpcomingCount: 2, BookID: started.book.ID},
-		domain.StudyPlacementOf(started.word("zukunft"), signals))
+	t.Run("German has no Current reading, so no tier 1 or 2", func(t *testing.T) {
+		require.Empty(t, signals.CurrentBookID)
+		require.Empty(t, signals.UpcomingCurrent)
+	})
+	t.Run("the German Started Book's upcoming text places its words in tier 3", func(t *testing.T) {
+		require.Len(t, signals.UpcomingOther, 1)
+		require.Equal(t, started.book.ID, signals.UpcomingOther[0].BookID)
+		require.Equal(t, 2, signals.UpcomingOther[0].Counts[started.word("zukunft")])
+		require.Equal(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingOther, UpcomingCount: 2, BookID: started.book.ID},
+			domain.StudyPlacementOf(started.word("zukunft"), signals))
+	})
+}
+
+// A word coming up once in the Current reading and looked up once is tier 1
+// (ADR 0156), and the one-word placement an introduction card reads agrees
+// with the language-wide signals.
+func TestStudyPlacementOfAnUpcomingWordLookedUpIsTierOne(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-looked-up")
+	require.NoError(t, err)
+	current := newUpcomingBook(t, ctx, store, owner.ID, "current", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "current", "affe", 0, 4)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:current", 0, 0, "affe", noun("affe", 0, 4))})
+	current.visit(time.Now().UTC().Add(-15*time.Minute), 600)
+	library := seedStudiedLookupBook(t, ctx, store, owner.ID, "Library", "library", "upcominglookeduplibrary", "affe")
+	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "upcoming-looked-up-palma", "keyhash")
+	require.NoError(t, err)
+	recordLookups(t, ctx, store, owner.ID, device.ID, "upcominglookeduplibrary", domain.Lookup{Word: "affe", LookedUpAt: time.Now().UTC().Add(-time.Hour)})
+	resolveLookup(t, ctx, store, owner.ID, "upcominglookeduplibrary", "affe", library)
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
+
+	placement, err := store.StudyPlacement(ctx, owner.ID, current.word("affe"))
+	require.NoError(t, err)
+	require.Equal(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingLookedUp, UpcomingCount: 1, LookupCount: 1, BookID: current.book.ID}, placement)
 }
 
 func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {
