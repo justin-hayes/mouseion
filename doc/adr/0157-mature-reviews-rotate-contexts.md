@@ -6,7 +6,7 @@ pass ran ([#3438](https://github.com/justin-hayes/mouseion/issues/3438)) and
 migration 139 dropped the three Fluency tables and the Review-context seed
 reference, so Today no longer has an ungraded Fluency round; §5 amended by ADR
 0159; §8 and §15 amended 2026-12-06; decision 4 amended by ADR
-0165** · Date: 2026-12-04 ·
+0165; §10 amended 2026-12-09** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Decided in [#3149](https://github.com/justin-hayes/mouseion/issues/3149),
@@ -364,3 +364,26 @@ word's copies are used in rank order. Copies a later meaning change
 invalidates are removed under §10 as any unused context would be. A Fluency
 context whose sentence is outside Read text when the pass last runs is lost
 with the tables, as an accepted loss.
+
+## Amendment (2026-12-09): a token that no longer identifies the word
+
+§10 is amended with a third event that invalidates an unused agreeing Review
+context ([#3571](https://github.com/justin-hayes/mouseion/issues/3571)): its
+token in the Book's current analysis no longer identifies the word. That happens
+when the token is excluded, or when its effective lemma or part of speech no
+longer matches the word's Study item, through a Lemma correction, an Occurrence
+exclusion or an Analysis update that re-lemmatizes it. The context is removed on
+read, freeing its occurrence, as Study material is treated (ADR 0154).
+
+The check is `domain.StudyOccurrenceIdentifies`, the rule Study material uses,
+so an Idiom's context is removed only when its token is excluded. The token's
+identity is read as Study material reads it: a decision on the current
+analysis's token overrides the analyzer's lemma, and a decision on a shared span
+applies to its first word only (ADR 0150), so a context on a later word of the
+span is judged by that word. A used context stays as history, and a
+disagreeing context stays as evidence, as before.
+
+Before this, only a re-introduction cleared such a context, indirectly, by
+advancing `corrected_at`. A Lemma correction that left the word's Study material
+alone, or a withdrawal, advanced nothing, so the context stayed and could be
+shown with its marked word belonging to another word.
