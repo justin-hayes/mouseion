@@ -14,6 +14,7 @@
   var TYPING_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
   var REVEAL_FORM_SELECTOR = 'form[data-study-reveal-form]';
   var ANSWER_SELECTOR = '[data-study-answer]';
+  var BLANK_SELECTOR = '[data-study-blank]';
 
   // A shortcut never fires while the learner types or uses another control's
   // own keys, or with a modifier held, so browser and assistive-technology
@@ -41,9 +42,11 @@
     return query ? base + '?' + query : base;
   }
 
-  // revealAnswer shows the answer side in place. It returns false when the
-  // page has no hidden answer regions, so a form that is not a reveal form (or
-  // a page without the answer side) still submits normally.
+  // revealAnswer shows the answer side in place. A Production card's blank gives
+  // way to the word beside it, so the answer fills the blank in the sentence. It
+  // returns false when the page has no hidden answer regions, so a form that is
+  // not a reveal form (or a page without the answer side) still submits
+  // normally.
   function revealAnswer(doc, history, form) {
     var answers = doc.querySelectorAll(ANSWER_SELECTOR);
     var hidden = 0;
@@ -52,6 +55,9 @@
       answer.hidden = false;
     });
     if (hidden === 0) return false;
+    doc.querySelectorAll(BLANK_SELECTOR).forEach(function (blank) {
+      blank.hidden = true;
+    });
     var actions = form.closest?.('.study-session__actions--reveal');
     if (actions?.remove) {
       actions.remove();

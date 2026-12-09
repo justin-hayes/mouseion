@@ -4,10 +4,10 @@ import "fmt"
 
 // StudyProductionCard is Keep going's Production card (ADR 0166): a Mature
 // word's sentence with the word blanked, its translation below it and its part
-// of speech below the translation. Show answer reveals the sentence with the
-// word marked, its Gloss, citation headword and forms line. Already known,
-// Discard and the reports belong to the word's recognition card and are not
-// offered here.
+// of speech below the translation. Show answer fills each blank in place with
+// the word marked and reveals its Gloss, citation headword and forms line.
+// Already known, Discard and the reports belong to the word's recognition card
+// and are not offered here.
 templ StudyProductionCard(csrf string, view studyPageView) {
 	<section class="study-card study-card--production" aria-labelledby="study-production-heading">
 		<div class="study-card__face">
@@ -17,7 +17,7 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 					@studyCardReasonView(view.Production.Reason)
 				}
 				<p id="study-production-sentence" class="study-card__sentence" lang={ view.Language }>
-					@sourceTextLinesView(sourceTextLines(productionFrontSegments(view.Production.cardFace)...), "study-card__source-line", productionBlank)
+					@sourceTextLinesView(sourceTextLines(productionFrontSegments(view.Production.cardFace)...), "study-card__source-line", productionTarget(view.Production.ShowAnswer))
 				</p>
 				<p id="study-production-translation" class="study-card__translation study-card__cue">@templ.Raw(view.Production.TranslationHTML)</p>
 				if view.Production.PartOfSpeech != "" {
@@ -25,7 +25,6 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 				}
 			</div>
 			<div class="study-card__back" data-study-answer hidden?={ !view.Production.ShowAnswer }>
-				<p class="study-card__sentence" lang={ view.Language }>@cardSentenceView(view.Production.cardFace)</p>
 				<dl class="study-card__answer">
 					<div class="study-card__answer-word">
 						<dt class="sr-only">Word</dt>
@@ -63,10 +62,11 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 	</section>
 }
 
-// studyProductionBlank is one span of a Production card's front the answer will
-// mark, blanked at a constant width so the word's length gives no clue.
-templ studyProductionBlank() {
-	<span class="study-card__blank"><span class="sr-only">Blank</span></span>
+// studyProductionTarget is one span of a Production card's front the answer
+// fills: the blank shows first and the word is present but hidden, so the
+// answer swaps them inside the same sentence line.
+templ studyProductionTarget(text string, showAnswer bool) {
+	<span class="study-card__blank" data-study-blank hidden?={ showAnswer }><span class="sr-only">Blank</span></span><mark class="study-card__target" data-study-answer hidden?={ !showAnswer }>{ text }</mark>
 }
 
 // studyProductionGradeForm answers a Production card. It names the word and the

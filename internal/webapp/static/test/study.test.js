@@ -70,7 +70,7 @@ function submit(target) {
   };
 }
 
-function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [], back = null, readyState = 'complete' } = {}) {
+function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [], blanks = [], back = null, readyState = 'complete' } = {}) {
   const listeners = {};
   const classes = new Set();
   return {
@@ -82,6 +82,7 @@ function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [
       if (selector === 'button[data-study-key]') return buttons;
       if (selector === '[data-study-report-cancel]') return cancels;
       if (selector === '[data-study-answer]') return answers;
+      if (selector === '[data-study-blank]') return blanks;
       if (selector === 'button') return allButtons;
       return [];
     },
@@ -232,6 +233,16 @@ test('the reveal form reveals the answer in place and focuses the answer', () =>
   assert.equal(actions.removed, 1);
   assert.equal(back.attrs.tabindex, '-1');
   assert.equal(back.focused, 1);
+});
+
+test('the reveal form hides the blanks its answer fills in place', () => {
+  const blanks = [{ hidden: false }, { hidden: false }];
+  const doc = fakeDocument({ answers: [{ hidden: true }], blanks });
+  install(doc);
+  const evt = submit(fakeRevealForm());
+  doc.listeners.submit(evt);
+  assert.equal(evt.prevented, true);
+  assert.deepEqual(blanks.map((blank) => blank.hidden), [true, true]);
 });
 
 test("the reveal form's history entry is the address it would have loaded", () => {
