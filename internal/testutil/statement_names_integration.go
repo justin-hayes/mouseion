@@ -3,9 +3,7 @@
 package testutil
 
 import (
-	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -67,7 +65,7 @@ func loadStatementNames() {
 	statementNames = map[string]string{}
 	dirs := generatedQueryDirs()
 	if len(dirs) < 2 {
-		panic("testutil: cannot locate the generated sqlc sources (is the build using -trimpath, or is go missing?)")
+		panic("testutil: cannot locate the generated sqlc sources (is the build using -trimpath, or is River's module missing from the module cache?)")
 	}
 	for _, dir := range dirs {
 		files, err := filepath.Glob(filepath.Join(dir, "*.sql.go"))
@@ -98,10 +96,39 @@ func generatedQueryDirs() []string {
 	}
 	root := filepath.Join(filepath.Dir(here), "..", "..")
 	dirs := []string{filepath.Join(root, "gen", "sqlc")}
-	cmd := exec.CommandContext(context.Background(), "go", "list", "-m", "-f", "{{.Dir}}", riverDriverModule)
-	cmd.Dir = root
-	if out, err := cmd.Output(); err == nil {
-		dirs = append(dirs, filepath.Join(strings.TrimSpace(string(out)), "internal", "dbsqlc"))
+	if river := riverDriverDir(root); river != "" {
+		dirs = append(dirs, filepath.Join(river, "internal", "dbsqlc"))
 	}
 	return dirs
+}
+
+// riverDriverDir is the River driver's directory in the module cache, at the
+// version go.mod in root requires; empty when it cannot be found.
+func riverDriverDir(root string) string {
+	goMod, err := os.ReadFile(filepath.Join(root, "go.mod")) //nolint:gosec // this module's own go.mod
+	if err != nil {
+		return ""
+	}
+	var version string
+	for line := range strings.SplitSeq(string(goMod), "\n") {
+		if fields := strings.Fields(line); len(fields) >= 2 && fields[0] == riverDriverModule {
+			version = fields[1]
+		}
+	}
+	if version == "" {
+		return ""
+	}
+	cache := os.Getenv("GOMODCACHE")
+	if cache == "" {
+		gopath := os.Getenv("GOPATH")
+		if gopath == "" {
+			home, homeErr := os.UserHomeDir()
+			if homeErr != nil {
+				return ""
+			}
+			gopath = filepath.Join(home, "go")
+		}
+		cache = filepath.Join(filepath.SplitList(gopath)[0], "pkg", "mod")
+	}
+	return filepath.Join(cache, riverDriverModule+"@"+version)
 }
