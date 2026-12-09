@@ -289,6 +289,15 @@ func TestNamedMigrateKeyRejectsAnAnonymousFunction(t *testing.T) {
 	require.Contains(t, err.Error(), "key")
 }
 
+func TestNamedMigrateKeyRejectsARangeOverFuncClosure(t *testing.T) {
+	t.Parallel()
+	var err error
+	for range func(yield func(int) bool) { yield(1) } {
+		_, err = namedMigrateKey(func(string) error { return nil })
+	}
+	require.Error(t, err)
+}
+
 func TestTemplateDatabaseNameFollowsTheKeyNotTheFunction(t *testing.T) {
 	t.Parallel()
 	first := templateDatabaseName("key:a")

@@ -78,8 +78,9 @@ func PostgresAt(t *testing.T, ctx context.Context, key string, migrate func(stri
 }
 
 // closureName matches the runtime name of an anonymous function, such as
-// "pkg.TestFoo.func1" or "pkg.TestFoo.func1.2".
-var closureName = regexp.MustCompile(`\.func\d+(\.|$)`)
+// "pkg.TestFoo.func1", "pkg.TestFoo.func1.2", or, for a function literal in a
+// range-over-function loop, "pkg.TestFoo-range1".
+var closureName = regexp.MustCompile(`\.func\d+(\.|$)|-range\d+`)
 
 // namedMigrateKey returns the template key for a named migrate function and an
 // error, telling the caller how to fix the call, for an anonymous one.

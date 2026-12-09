@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
 	"github.com/stretchr/testify/require"
 )
@@ -20,9 +19,7 @@ import (
 func TestDropBookLanguageStateMigration(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, 146)
-	})
+	databaseURL, pool := postgresBefore(t, ctx, 146)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	// The current InsertBook no longer names language_state, so the pre-drop
 	// schema needs the old writer's default while this test seeds a Book.
@@ -171,9 +168,7 @@ func TestDropBookLanguageStateMigration(t *testing.T) {
 func TestDropBookLanguageStateMigrationRefusesABookWithoutLanguage(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, 146)
-	})
+	databaseURL, pool := postgresBefore(t, ctx, 146)
 	store := openIntegrationStore(t, ctx, databaseURL)
 
 	owner, err := store.CreateUser(ctx, "language-state-drop-guard")
