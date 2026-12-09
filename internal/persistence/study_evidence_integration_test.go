@@ -310,3 +310,39 @@ VALUES ($1, 'word', 'de', 'wartet', 'NOUN', '', $2, now(), 'the waiting', 'learn
 	require.NoError(t, err)
 	require.Zero(t, facts.WaitingWords, "a word already in study is not waiting for a sentence")
 }
+
+// TestStudyEvidenceListsOneLookupEventPerOccurrenceAtItsNewestTime holds the
+// Lookups column's merge: repeats of one occurrence are one event, timed at the
+// occurrence's newest Lookup.
+func TestStudyEvidenceListsOneLookupEventPerOccurrenceAtItsNewestTime(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-evidence-lookups")
+	require.NoError(t, err)
+	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "study-evidence-lookups-palma", "keyhash")
+	require.NoError(t, err)
+	book := seedStudiedLookupBook(t, ctx, store, owner.ID, "Book", "evidence-lookups", "studyevevidenceoccurrence", "haus")
+	first := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
+	recordLookups(t, ctx, store, owner.ID, device.ID, "studyevevidenceoccurrence",
+		domain.Lookup{Word: "Haus", LookedUpAt: first},
+		domain.Lookup{Word: "Haus", LookedUpAt: first.Add(30 * time.Minute)})
+
+	resolveLookup(t, ctx, store, owner.ID, "studyevevidenceoccurrence", "Haus", book)
+
+	facts, err := store.StudyEvidence(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	var lookups []domain.StudyEvidenceEvent
+	for _, event := range facts.Events {
+		if event.Kind == domain.StudyEvidenceLookup {
+			lookups = append(lookups, event)
+		}
+	}
+	require.Len(t, lookups, 1, "one event per occurrence, whatever the number of Lookups")
+	t.Run("the event names the occurrence's identity", func(t *testing.T) {
+		require.Equal(t, domain.WordItem("de", "haus", "NOUN", ""), lookups[0].Identity)
+	})
+	t.Run("the event takes the occurrence's newest Lookup time", func(t *testing.T) {
+		require.True(t, lookups[0].At.Equal(first.Add(30*time.Minute)))
+	})
+}

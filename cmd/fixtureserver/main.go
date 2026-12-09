@@ -558,10 +558,10 @@ func seedBookHighlights(store *fixtures.Store) {
 }
 
 // seedBookLookups gives the lemma-flag fixture Book 23 Lookups from a linked
-// Document, so Book detail shows a first page, a second page and the selection
-// emphasised in its context. The last is a rare word, for the "Too rare to
-// study" badge. Only the Previously read Book without text has Lookups too
-// (seedNeedsTextPosition).
+// Document, one of which names no word and so is not listed, so Book detail
+// shows a first page, a second page and the selection emphasised in its context.
+// The last is a rare word, for the "Too rare to study" badge. Only the
+// Previously read Book without text has Lookups too (seedNeedsTextPosition).
 func seedBookLookups(store *fixtures.Store) {
 	now := time.Now().UTC().Truncate(time.Second)
 	lookups := make([]domain.Lookup, 0, 23)
@@ -586,9 +586,9 @@ func seedBookLookups(store *fixtures.Store) {
 	const digest = "11111111111111111111111111111111"
 	store.SeedBookLookups(fixtures.OwnerID, fixtures.LemmaFlagBookID, digest, "Fixture Boox", lookups)
 	// They were tried: one resolved to a common word, one to an occurrence that
-	// is no word, one that could not be found, one tried before the Book had
-	// text (which now reads as waiting for the Book's analysis), and the oldest
-	// to a rare word.
+	// names no word (so it is not listed), one that could not be found, one
+	// tried before the Book had text (which now reads as waiting for the Book's
+	// analysis), and the oldest to a rare word.
 	resolutions := map[int]domain.LookupResolution{
 		2: {Tried: true, Resolved: true, Sentence: domain.LookupSentence{
 			Before:  "Habe nun, ach! Philosophie, Juristerei und Medizin, und leider auch ",

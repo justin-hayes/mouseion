@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"testing"
 	"time"
 
@@ -27,17 +26,6 @@ type signalsSpyStudyStore struct {
 func (s *signalsSpyStudyStore) StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error) {
 	s.signalsReads++
 	return s.StudyStore.StudyReadingSignals(ctx, owner, language)
-}
-
-// introducedLemmas are the lemmas the learner has taken, sorted.
-func (s *studyHarness) introducedLemmas() []string {
-	s.t.Helper()
-	var lemmas []string
-	for _, word := range s.progress() {
-		lemmas = append(lemmas, word.CanonicalLemma)
-	}
-	slices.Sort(lemmas)
-	return lemmas
 }
 
 // seedCurrentReadingPosition makes the Book the one Current reading and

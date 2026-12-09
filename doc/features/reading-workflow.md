@@ -348,6 +348,15 @@ display only: it never changes Study, an order or a bucket.
   it, preferring one that covers the whole surface. A match inside text the
   analysis dropped, such as a Distributor's front matter, has no occurrence and
   is **not found**.
+- **One card per occurrence.** Lookups that name the same occurrence show as
+  one card when the list is read, whichever word each sent: a dictionary retry
+  of the lemma after the inflected form found nothing is not a second card. It
+  takes its date, Device and raw strings from its newest Lookup, so the list
+  stays newest first. A resolved Lookup's occurrence is the token it resolved to
+  in the Book's current analysis; a Lookup that is unresolved or not tried yet
+  has no token, and Lookups of the same Document digest with the same selection,
+  context before and context after show as one card. Two occurrences of one word
+  stay two cards.
 - **Why a Lookup stays unresolved.** Each unresolved Lookup records a reason:
   **no link** (its document is linked to no Book), **no text** (the Book has
   no acquired text, as a Previously read Book added by its title alone),
@@ -356,11 +365,22 @@ display only: it never changes Study, an order or a bucket.
   the analysis as soon as the Book has its text, without a new resolution.
 - **The word shown.** The occurrence's effective vocabulary identity is read
   whenever the Lookups are listed, never stored, so a confirmed correction to
-  the lemma changes the word shown and an excluded occurrence shows **no
-  word**. A proper noun, a particle, a function word (ADR 0140) or a
-  speaker label of the snapshot's recorded structure is such an occurrence: it
-  is listed, resolved to its sentence, but is no word and is not counted. An
-  imported classical word shows its citation headword, as the word list does.
+  the lemma changes the word shown and an excluded occurrence is not listed at
+  all. A proper noun, a particle, a function word (ADR 0140) or a speaker label
+  of the snapshot's recorded structure is such an occurrence: it is not listed
+  and is not counted, and a later correction that gives it a word brings it
+  back. A Multiword Lookup is listed while at least one of its words is a word.
+  Unresolved and not-yet-tried Lookups stay listed. The list drops the others
+  before it pages, so a page stays full and "more" stays true only when another
+  listed card follows. An imported classical word shows its citation headword,
+  as the word list does.
+- **Counts are per occurrence.** "looked up N×" on the Book's word list, the
+  language-wide and per-identity Lookup counts that order Study, and the Study
+  evidence page's Lookup events count each occurrence once, however many times
+  it was looked up; an evidence event takes the occurrence's newest Lookup
+  time. Confirmed Lemma corrections and Occurrence exclusions apply to the count
+  as to the word shown, and a Lookup that is unresolved or counts as no word
+  counts for nothing.
 - **Too rare to study.** A resolved word below the Study frequency floor
   (ADR 0160) that is not in study shows the neutral status badge "Too rare to
   study" beside it, titled "Used less than about once per million words of

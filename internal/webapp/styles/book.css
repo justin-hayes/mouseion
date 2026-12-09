@@ -487,14 +487,6 @@ body.reading-shell details.book-side-more > summary {
   text-decoration: underline;
 }
 
-.book-quote__word--none {
-  color: var(--muted);
-  font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  font-style: italic;
-  font-weight: 500;
-}
-
 .book-quote__meta {
   color: var(--muted);
   font-size: 0.75rem;

@@ -149,6 +149,41 @@ particle is excluded from candidates and included in the card's bolded target
 [ADR 0061](adr/0061-german-separable-verb-lemmatization.md),
 [ADR 0113](adr/0113-german-advmod-separable-verb-recovery.md)).
 
+**German Adjectival-noun collisions.** A noun formed from an adjective keeps
+adjective endings (*der Reiche*, "the rich"), and when its stem is also a real
+noun (*das Reich*, "empire") the analyzer gives it the real noun's lemma. The
+producer moves a token to the Adjectival noun's weak lemma only through a
+reviewed table, every row of which is a code change and a review
+([ADR 0172](adr/0172-german-adjectival-nouns.md)). Each row carries the noun's
+gender and its inflected forms with their case and number. A `NOUN` token whose
+canonical lemma is in the table moves only when no reading of its surface as
+that noun survives the determiner before it and the surface is a weak or strong
+form of the Adjectival noun. With no determiner every reading survives, so a
+bare surface the noun can carry (*Armen*, dative plural) stays on the analyzer's
+lemma; a surface that is no reading of the noun at all (*Armer*) can still move.
+Otherwise it keeps the analyzer's lemma, and the raw lemma is always kept. A
+maintainer builds the proposal for that table by running
+`nlp/scripts/propose_german_adjectival_noun_collisions.py` on the pinned Kaikki
+dump:
+
+    PYTHONPATH=nlp/src:gen/python .venv/bin/python \
+      nlp/scripts/propose_german_adjectival_noun_collisions.py \
+      --input <kaikki.jsonl.gz> --output <proposal.json>
+
+Each proposed row carries the colliding noun's canonical lemma, its gender, its
+declension forms by case and number, and the Adjectival noun's weak lemma
+(*Reich* → *reiche*). It proposes nothing when the weak lemma is the noun's own
+(*die Weise*). The pinned dump does propose *gut*, through a masculine *Guter*;
+that row was held back for lack of precision evidence and because its common
+Adjectival noun, the abstract neuter *das Gute*, is outside ADR 0172's first
+table. The file is a proposal only; a person reads every row
+before any of it enters the producer's table. The German normalization version
+moved from 13 to 14, so Books analysed earlier are offered an Analysis update
+(ADR 0107). German capitalizes a noun, so a lowercase word the analyzer tags
+`NOUN` — an attributive adjective whose noun is elided — stays on its lemma;
+the precision measurement that found and fixed that case is
+[German Adjectival-noun recovery](evidence/german-adjectival-noun-recovery-precision.md).
+
 **Modern Greek.** The `modern-greek` profile applies Unicode NFC normalization
 and full case folding, which also unifies final *ς* with medial *σ*. It is
 deliberately **accent-sensitive**: the tonos distinguishes words in Greek

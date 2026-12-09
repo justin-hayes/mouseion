@@ -53,7 +53,7 @@ func TestStudyKeepGoingReasonNamesNoBookWhenTheCurrentReadingDoesNotNeedTheWord(
 func TestStudyKeepGoingLookedUpWordSaysWhy(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	book := s.seedBook("library", testutil.CorpusWord{Lemma: "gesucht", UPOS: "NOUN", Occurrences: 1})
+	book := s.seedBook("library", testutil.CorpusWord{Lemma: "gesucht", UPOS: "NOUN", Occurrences: 2})
 	s.seedWordLookups(t, book, "gesucht", 2)
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 	s.seedEarlyReview("gesucht", 5)

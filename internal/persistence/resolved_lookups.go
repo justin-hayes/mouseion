@@ -8,12 +8,14 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// forEachResolvedLookup runs visit for every one of the owner's Lookups in the
-// language that resolved, against its Book's current analysis, to an effective
-// vocabulary identity in that language. It reads the rows once and each Book's
-// structure once, applying the Book's Lemma corrections and Occurrence
-// exclusions as the word list does. An unresolved Lookup, a stale resolution
-// and one that resolves to no identity or another language is skipped.
+// forEachResolvedLookup runs visit for every occurrence one of the owner's
+// Lookups in the language resolved, against its Book's current analysis, to an
+// effective vocabulary identity in that language. Repeats of one occurrence are
+// visited once, at their newest Lookup's time: a dictionary retry counts once.
+// It reads the rows once and each Book's structure once, applying the Book's
+// Lemma corrections and Occurrence exclusions as the word list does. An
+// unresolved Lookup, a stale resolution and one that resolves to no identity or
+// another language is skipped.
 func forEachResolvedLookup(ctx context.Context, db sqlcgen.DBTX, owner, language string, visit func(sqlcgen.ListResolvedLookupOccurrencesRow, domain.LookupIdentity) error) error {
 	rows, err := sqlcgen.New(db).ListResolvedLookupOccurrences(ctx, sqlcgen.ListResolvedLookupOccurrencesParams{
 		Owner: owner, Language: language,

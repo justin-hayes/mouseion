@@ -11,17 +11,18 @@ import (
 // word beside the passage it was made in with the text looked up marked. A
 // Lookup resolved to the word selected in the Book's text shows that word, by
 // its effective vocabulary identity, and the sentence it was made in; one that
-// is not shows its reason. It shows nothing when the Book has none. A Lookup is
-// a signal only: nothing here changes Study. A page past the last one says so
-// and links back; a failed read says so in place of the list. Language is the
-// Book's, for the quoted text.
+// is not shows its reason. A resolved occurrence that names no word is not
+// listed at all. It shows nothing when the Book has none. A Lookup is a signal
+// only: nothing here changes Study. A page past the last one says so and links
+// back; a failed read says so in place of the list. Language is the Book's, for
+// the quoted text.
 templ BookLookups(view bookLookupsView, language string) {
 	if view.Failed {
 		<section id="book-detail-lookups" class="book-quotes book-lookups" aria-labelledby="book-detail-lookups-heading">
 			<h2 id="book-detail-lookups-heading" class="book-card__title">Lookups</h2>
 			<p role="alert">The Lookups could not be loaded. The rest of this Book is unaffected; reload the page to try again.</p>
 		</section>
-	} else if len(view.Page.Lookups) > 0 || view.Number > 1 {
+	} else if view.Page.Total > 0 || len(view.Page.Lookups) > 0 {
 		<section id="book-detail-lookups" class="book-quotes book-lookups" aria-labelledby="book-detail-lookups-heading">
 			<h2 id="book-detail-lookups-heading" class="book-card__title">Lookups</h2>
 			if len(view.Page.Lookups) == 0 {
@@ -89,8 +90,6 @@ templ lookupWord(view bookLookupsView, lookup domain.BookLookup, language string
 			</span>
 		} else if lookup.Resolution.Identity != nil {
 			<span class="book-quote__word" data-lookup-resolved-word lang={ language }><a class="vocabulary-lemma-link" href={ templ.SafeURL(lookupWordURL(*lookup.Resolution.Identity)) }>{ lookupWordText(*lookup.Resolution.Identity) }</a>@lookupTooRareBadge(view, lookup.Resolution.Identity, language)</span>
-		} else {
-			<span class="book-quote__word book-quote__word--none" data-lookup-no-word>no word</span>
 		}
 	} else {
 		<span class="book-quote__word" lang={ language } data-lookup-word>{ lookupHeadWord(lookup) }</span>
