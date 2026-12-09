@@ -66,8 +66,7 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 // fills: the blank shows first and the word is present but hidden, so the
 // answer swaps them inside the same sentence line.
 templ studyProductionTarget(text string, showAnswer bool) {
-	<span class="study-card__blank" data-study-blank hidden?={ showAnswer }><span class="sr-only">Blank</span></span>
-	<mark class="study-card__target" data-study-answer hidden?={ !showAnswer }>{ text }</mark>
+	<span class="study-card__blank" data-study-blank hidden?={ showAnswer }><span class="sr-only">Blank</span></span><mark class="study-card__target" data-study-answer hidden?={ !showAnswer }>{ text }</mark>
 }
 
 // studyProductionGradeForm answers a Production card. It names the word and the
