@@ -35,7 +35,10 @@ func (s *studyHarness) startStudy() {
 }
 
 // startStudyRiver opens the page and starts the real River client, for a test
-// whose subject is the job wiring or a retry that changes between attempts.
+// that must observe a job between attempts: a provider answer that changes
+// between two of them, or an item the page counts while its provider keeps
+// failing. The prepare step leaves neither state to inspect, so these tests stay
+// on the client (spec #3619 stories 16-17).
 func (s *studyHarness) startStudyRiver() {
 	s.t.Helper()
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
@@ -105,7 +108,10 @@ func TestStudyRetriesAnIdiomAfterAProviderFailure(t *testing.T) {
 	// two attempts, so the real River client works them.
 	s.startStudyRiver()
 	testutil.Eventually(t, 60*time.Second, "the provider to fail once", func() (bool, string) {
-		return len(s.provider.idiomRequests()) > 0, "no idiom request yet"
+		if len(s.provider.idiomRequests()) > 0 {
+			return true, ""
+		}
+		return false, "no idiom request yet; pending jobs: " + s.pendingStudyJobs()
 	})
 	item, ok := s.idiomMaterial()
 	require.True(t, ok)
@@ -114,7 +120,10 @@ func TestStudyRetriesAnIdiomAfterAProviderFailure(t *testing.T) {
 	s.provider.answerIdioms("mit dem haus", idiomConfirmed)
 	testutil.Eventually(t, 90*time.Second, "the retry to succeed", func() (bool, string) {
 		item, _ := s.idiomMaterial()
-		return item.State == domain.StudyMaterialReady, "the Idiom is not ready yet"
+		if item.State == domain.StudyMaterialReady {
+			return true, ""
+		}
+		return false, "the Idiom is not ready yet; pending jobs: " + s.pendingStudyJobs()
 	})
 }
 
