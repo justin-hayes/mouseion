@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"net/http"
 	"net/url"
 	"testing"
 	"time"
@@ -82,10 +81,7 @@ func TestStudyNeverOffersAWordBelowTheFrequencyFloor(t *testing.T) {
 	s.seedWordLookups(t, reading, belowFloorWord, 1)
 	s.seedWordLookups(t, library, "zisterne", domain.LookupMinCount)
 
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) { return s.settled() })
+	s.startStudy()
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
 	material := s.materialByLemma()

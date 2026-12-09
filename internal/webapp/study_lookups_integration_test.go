@@ -118,12 +118,7 @@ func TestStudyLeadsWithWordsLookedUpRepeatedlyAndExplainsWhy(t *testing.T) {
 		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 	s.seedWordLookups(t, book, "buch", domain.LookupMinCount)
 
-	require.Equal(t, 200, getAs(t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "material to settle", func() (bool, string) {
-		return s.settled()
-	})
+	s.startStudy()
 
 	stream, err := s.store.GetStudyStream(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
